@@ -1069,6 +1069,82 @@ struct SafeDIToolMockWorldsTableTests: ~Copyable {
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
+	@Test(arguments: [
+		// Named to sort before the panel it builds, and after it: the shared graph's walk meets the panel's reads of its
+		// builder in the other order from the world built whole in one of the two.
+		"AlphaScreen",
+		"Screen",
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesSharedVariantParameterOfLabel_whenItsTreeReadsLabelUnderAnotherNameToo(screenName: String) async throws {
+		let reports = try await Self.tableReports(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct \(screenName): Instantiable {
+					    public init(store: Store, panelBuilder: Instantiator<Panel>, anyRowBuilder: ErasedInstantiator<(), AnyRow>) {
+					        self.store = store
+					        self.panelBuilder = panelBuilder
+					        self.anyRowBuilder = anyRowBuilder
+					    }
+
+					    @Instantiated let store: Store
+					    @Instantiated let panelBuilder: Instantiator<Panel>
+					    @Instantiated(fulfilledByType: "Row", erasedToConcreteExistential: true) let anyRowBuilder: ErasedInstantiator<(), AnyRow>
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct Panel: Instantiable {
+					    public init(lazyTab: LazilyInstantiated<Tab>, rowBuilder: Instantiator<Row>, store: Store) {
+					        self.lazyTab = lazyTab
+					        self.rowBuilder = rowBuilder
+					        self.store = store
+					    }
+
+					    @Instantiated let lazyTab: LazilyInstantiated<Tab>
+					    @Instantiated let rowBuilder: Instantiator<Row>
+					    @Received let store: Store
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Tab: Instantiable {
+					    public init(rowBuilderAlias: Instantiator<Row>) {
+					        self.rowBuilderAlias = rowBuilderAlias
+					    }
+
+					    @Received(fulfilledByDependencyNamed: "rowBuilder", ofType: Instantiator<Row>.self) let rowBuilderAlias: Instantiator<Row>
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Row: Instantiable {
+					    public init() {}
+					}
+
+					public struct AnyRow {
+					    public init(_ row: Row) {
+					        self.row = row
+					    }
+
+					    public let row: Row
+					}
+					""",
+					Self.type("Store"),
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `Panel` is shared between its own mock and the screen's, and its variant takes `rowBuilder` as a parameter: its
+		// tree reads it by value and, through `Tab`'s rename, under `rowBuilderAlias`. The rename's read types no parameter,
+		// so the variant takes the value's whichever read the graph's walk meets first, as each world built whole does.
+		#expect(reports.map(\.sharedDeclarationCount) == [3])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
