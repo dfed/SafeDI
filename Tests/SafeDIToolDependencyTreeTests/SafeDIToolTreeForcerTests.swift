@@ -519,13 +519,16 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// `Plain`, a root node records lay out, and `Looping`, a root they refuse, since a type of its tree builds itself
-	/// again through an `Instantiator` and a type beneath it receives a `LazilyInstantiated` wrapper.
+	/// `Plain`, a root node records lay out, and `Looping`, a root a run no test observes keeps on its tree: `Step` and
+	/// `Inner` open each other through instantiators, `Step` declares `tag`, and `Inner`'s tree receives it in two forms,
+	/// so a label may be passed around the cycle in forms no one parameter can take (`mayHaveUnpassableCycleLabel`).
 	private static let plainAndLoopingRoots = [
 		seamFixtureType(named: "Looping", isRoot: true, declarations: ["@Instantiated let stepBuilder: Instantiator<Step>"]),
 		seamFixtureType(named: "Plain", isRoot: true, declarations: ["@Instantiated let service: Service"]),
-		seamFixtureType(named: "Step", declarations: ["@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let tag: LazilyInstantiated<Tag>", "@Instantiated let detail: Detail"]),
+		seamFixtureType(named: "Step", declarations: ["@Instantiated let tag: LazilyInstantiated<Tag>", "@Instantiated let innerBuilder: Instantiator<Inner>"]),
+		seamFixtureType(named: "Inner", declarations: ["@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail", "@Instantiated let badge: Badge"]),
 		seamFixtureType(named: "Detail", declarations: ["@Received let tag: LazilyInstantiated<Tag>"]),
+		seamFixtureType(named: "Badge", declarations: ["@Received let tag: Tag"]),
 		seamFixtureType(named: "Tag", declarations: []),
 		seamFixtureType(named: "Service", declarations: []),
 	]

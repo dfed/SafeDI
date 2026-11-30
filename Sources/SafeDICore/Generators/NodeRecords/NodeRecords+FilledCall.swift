@@ -107,7 +107,7 @@ struct FilledCallRecords: Sendable {
 					// No fill of an accepted root call reads its inner scopes (`FillFacts.readsInnerScopes`).
 					innerScopeParameters: [],
 					declaresFunction: facts.declaresFunction,
-					readLabels: Set(facts.readLabels),
+					readLabels: facts.labelsReceived,
 				)
 			},
 			dispatchers: levels.dispatchers,
