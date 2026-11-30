@@ -174,26 +174,17 @@ public enum SeamPlacesOracle {
 			compare("stack", at: path, today: todayStack, graph: query.stack(along: route).map { "\($0.property.asSource)@\($0.concreteType.asSource)" }, into: &report)
 
 			compare("fields", at: path, today: hole.fields.map { json($0) }, graph: answers.fields.map { json($0) }, into: &report)
-			// The place's own uncarried declarations come first, a public mock's root declaration bound from its caller's
-			// argument replaced where a path to a call that presents the place binds its label; then those the calls and the
-			// called copies add (`SeamSignature.Places.Case`'s stored facts).
+			// The place's own uncarried declarations come first; then those the calls and the called copies add (`SeamSignature.Places.Case`'s stored facts).
 			let placeCase = places.cases[caseIndex]
 			let graphUncarried = answers.uncarried.compactMap { query.uncarriedDeclaration(of: $0, at: caseIndex) }
 			let ownGraph = graphUncarried.map { uncarriedJSON($0) }
 			let today = hole.uncarriedDeclarations.map { uncarriedJSON($0) }
-			let replacedOfCase = Set(placeCase.uncarriedReplacedOnPathsToCalls.map { uncarriedJSON($0) })
 			let calledCopiesOfCase = Set(placeCase.calledCopyDeclarations.map { uncarriedJSON($0) })
 			var ownToday = [(label: String, json: String)]()
-			var replaced = [String]()
 			var ownMatches = today.count >= ownGraph.count
 			for (index, graphJSON) in ownGraph.enumerated() where index < today.count {
 				let label = hole.uncarriedDeclarations[index].property.label
-				// The case records, of the declarations bound from the caller's argument, what the place holds in place of each
-				// one a path to a call binds otherwise.
-				if graphUncarried[index].isBoundFromCallersArgument, today[index] != graphJSON {
-					replaced.append(today[index])
-				}
-				if today[index] == graphJSON || graphUncarried[index].isBoundFromCallersArgument && replacedOfCase.contains(today[index]) {
+				if today[index] == graphJSON {
 					ownToday.append((label, graphJSON))
 				} else {
 					ownMatches = false
@@ -203,7 +194,7 @@ public enum SeamPlacesOracle {
 			if !ownMatches || !added.allSatisfy(calledCopiesOfCase.contains) {
 				report.record("uncarried declarations at \(path): today \(today) graph \(ownGraph) then of the case's called copies \(placeCase.calledCopyDeclarations.map { uncarriedJSON($0) })")
 			}
-			siteFacts[site] = SiteFacts(ownUncarried: ownToday, calledCopies: added, replaced: replaced)
+			siteFacts[site] = SiteFacts(ownUncarried: ownToday, calledCopies: added)
 			// The cases of the places a tree the seam's caller could build holds: a level variant is shared by routes whose places
 			// in the tree fall in different cases, so the graph holds, per declaration, the union over every site that reads it.
 			for (uncarried, answer) in zip(hole.uncarriedDeclarations, answers.uncarried) where uncarried.isBuildableAboveSeam {
@@ -296,7 +287,6 @@ public enum SeamPlacesOracle {
 			// facts reads their order (a finding is ordered by source location). Seam corpus seeds 557 and 583 hold a case whose
 			// sites add the same called copies in another interleaving.
 			compare("called copy declarations", at: path, today: distinctSorted(sites.flatMap { siteFacts[$0]?.calledCopies ?? [] }), graph: places.cases[caseIndex].calledCopyDeclarations.map { uncarriedJSON($0) }.sorted(), into: &report)
-			compare("declarations replaced on paths to calls", at: path, today: distinctSorted(sites.flatMap { siteFacts[$0]?.replaced ?? [] }), graph: places.cases[caseIndex].uncarriedReplacedOnPathsToCalls.map { uncarriedJSON($0) }.sorted(), into: &report)
 			compare("re-entering call declarations", at: path, today: distinctSorted(siteHoles.flatMap { $0.reenteringCallDeclarations.map { json($0) } }), graph: places.cases[caseIndex].reenteringCallDeclarations.map { json($0) }.sorted(), into: &report)
 			compare("re-entering place fields", at: path, today: distinctSorted(siteHoles.flatMap { $0.reenteringPlaceFields.map { json($0) } }), graph: places.cases[caseIndex].reenteringPlaceFields.map { json($0) }.sorted(), into: &report)
 			compare("passed on @Sendable", at: path, today: String(siteHoles.contains(where: \.isSendable)), graph: String(places.cases[caseIndex].isPassedOnSendable), into: &report)
@@ -343,12 +333,10 @@ public enum SeamPlacesOracle {
 
 	/// What the per-site comparison found of a site's uncarried declarations, for the per-case one.
 	private struct SiteFacts {
-		/// The place's own uncarried declarations, each replaced one as the route declares it.
+		/// The place's own uncarried declarations.
 		let ownUncarried: [(label: String, json: String)]
 		/// Those the calls and called copies added after them.
 		let calledCopies: [String]
-		/// The declarations that stand in place of one the route declares.
-		let replaced: [String]
 	}
 
 	private static func distinctSorted(_ entries: [String]) -> [String] {
@@ -457,7 +445,6 @@ public enum SeamPlacesOracle {
 				}
 			}
 			facts.uncarried.formUnion(placeCase.calledCopyDeclarations.map { uncarriedJSON($0) })
-			facts.uncarried.formUnion(placeCase.uncarriedReplacedOnPathsToCalls.map { uncarriedJSON($0) })
 			// The called seam's own place takes its builder `@Sendable` where it is built inside a `@Sendable` function, which
 			// its seam settles with its builders, after its places.
 			facts.isPassedOnSendable = facts.isPassedOnSendable || placeCase.isPassedOnSendable || placeCase.isBuiltInSendableFunction || placeCase.siteOpensSendableFunction
@@ -692,82 +679,38 @@ public enum SeamPlacesOracle {
 
 	/// What a plain walk of one route's levels finds for its place: each label's nearest declaration, judged as today's
 	/// per-site walk judges it, with no memo and no other route.
+	/// The route's answers of the place graph (`SeamSignature.Places.RouteAnswers`), which the hole contents from facts read
+	/// too, and the cycle re-entries along it, which the fold gives later.
 	private struct RouteAnswers {
-		struct Located {
-			let level: Int
-			let declaration: Int
+		let route: SeamSignature.Places.Route
+		var labels: Set<String> {
+			graph.labels
 		}
 
-		let route: SeamSignature.Places.Route
-		/// The labels the route's levels declare.
-		var labels = Set<String>()
-		var fields = [SeamSignature.Hole.Field]()
-		/// The answers of the labels whose nearest declaration is no field of the place, in binding order.
-		var uncarried = [SeamSignature.Places.Answer]()
+		var fields: [SeamSignature.Hole.Field] {
+			graph.fields
+		}
+
+		var uncarried: [SeamSignature.Places.Answer] {
+			graph.uncarried
+		}
+
+		var hiddenByFields: [SeamSignature.Hole.DeclarationHiddenByField] {
+			graph.hiddenByFields
+		}
+
+		var labelsOfFillFieldsHiding: Set<String> {
+			graph.labelsOfFillFieldsHiding
+		}
+
 		var cycleReentries = [SeamSignature.Hole.CycleReentryDeclaration]()
-		var hiddenByFields = [SeamSignature.Hole.DeclarationHiddenByField]()
-		/// The labels whose nearest declaration is a fill's field bound from a parameter of the filled seam.
-		var labelsOfFillFieldsHiding = Set<String>()
+		private let graph: SeamSignature.Places.RouteAnswers
 
 		init(route: SeamSignature.Places.Route, siteProperty: Property, siteOpensSendableFunction: Bool, places: SeamSignature.Places, reentriesAlongRoutes: CycleReentriesAlongRoutes) {
 			self.route = route
-			// The nearest declaration of each label, by its position on the route, and the order the labels are bound in: a
-			// label bound again moves to its later place.
-			var nearest = [String: (position: Int, declaration: Int)]()
-			var labelsInBindingOrder = [String]()
-			for (position, level) in route.levels.enumerated() {
-				for (index, declaration) in places.declarationsBeforeAnyNextProperty(ofLevel: level).enumerated() {
-					let label = declaration.field.property.label
-					if nearest.updateValue((position, index), forKey: label) != nil {
-						labelsInBindingOrder.removeAll { $0 == label }
-					}
-					labelsInBindingOrder.append(label)
-				}
-			}
-			labels = Set(labelsInBindingOrder)
-			// The innermost `@Sendable` function the route opens below each position: a level's own declarations are inside the
-			// function it opens.
-			let openingPositions = route.levels.indices.filter { places.levels[route.levels[$0]].opensSendableFunction != nil }
-			for label in labelsInBindingOrder {
-				guard let (position, index) = nearest[label] else { continue }
-				let level = route.levels[position]
-				let declaration = places.declaration(level: level, declaration: index)
-				guard declaration.isBoundBeforeNextProperty else {
-					uncarried.append(.uncarried(level: level, declaration: index))
-					continue
-				}
-				let innermostFunction: Int? = if siteOpensSendableFunction {
-					SeamSignature.Places.Answer.siteFunction
-				} else {
-					openingPositions.last { $0 > position }.map { route.levels[$0] }
-				}
-				guard let innermostFunction else {
-					fields.append(declaration.field)
-					if let hiding = declaration.fillFieldHiding {
-						labelsOfFillFieldsHiding.insert(label)
-						if let hidden = Self.declaration(before: index, at: position, ofLabel: label, along: route, places: places),
-						   hidden.field.property != declaration.field.property
-						{
-							let calledSeam = if case let .boundByPassingUpSeam(_, _, place) = hidden.reason {
-								place.seamType
-							} else {
-								hiding.calledSeam
-							}
-							hiddenByFields.append(SeamSignature.Hole.DeclarationHiddenByField(
-								property: hidden.field.property,
-								declaringType: hidden.field.declaringType,
-								declarationLocation: hidden.field.declarationLocation,
-								calledSeam: calledSeam,
-								receivingSeam: hiding.receivingSeam,
-							))
-						}
-					}
-					continue
-				}
-				// A parameter of the seam is the caller's own, which a fill reads from its own scope.
-				guard !declaration.isSeamParameter else { continue }
-				uncarried.append(.boundOutsideSendableFunction(level: level, declaration: index, functionLevel: innermostFunction))
-			}
+			graph = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: siteOpensSendableFunction, places: places)
+			let nearest = graph.nearest
+			let openingPositions = graph.openingPositions
 			// A cycle that closes on a level below the root hands its type, built again, what a scope between declares, the
 			// outermost such level first per label, where the place's nearest declaration of the label is outside the level.
 			var reenteredLabels = Set<String>()
@@ -792,18 +735,6 @@ public enum SeamPlacesOracle {
 					))
 				}
 			}
-		}
-
-		/// The declaration of `label` the route binds last before the declaration at `index` of the level at `position`.
-		private static func declaration(before index: Int, at position: Int, ofLabel label: String, along route: SeamSignature.Places.Route, places: SeamSignature.Places) -> SeamSignature.Places.Declaration? {
-			for (candidatePosition, level) in route.levels.enumerated().prefix(position + 1).reversed() {
-				let declarations = places.declarationsBeforeAnyNextProperty(ofLevel: level)
-				let end = candidatePosition == position ? index : declarations.count
-				if let earlier = declarations[..<end].lastIndex(where: { $0.field.property.label == label }) {
-					return places.declaration(level: level, declaration: earlier)
-				}
-			}
-			return nil
 		}
 	}
 

@@ -5341,6 +5341,10 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// this run generates, from its module's configuration (`SeamResolution.generatesPlainDependencyTreeInitializers`).
 		/// No signature, call or guard reads it, so no caller depends on another module's setting.
 		var generatesPlainInitializers = false
+		/// The path of each of the seam's own sites, in the order the seam's tree reaches them, a site's key (`SeamSiteID`)
+		/// being its position (`SeamBuilderParameters.HolesAndPlaces.sitePathsInWalkOrder`). As `callRoutes`, only the
+		/// generation of the seam's own tree reads it, so no signature holds it and no module info file stores it.
+		var sitePathsInWalkOrder = [[Property]]()
 
 		/// The call of each deferred parameter's autoclosure that an alias the seam declares, keeping the parameter's
 		/// label, is bound from, by label. Such an alias is the parameter's only reader – every declaration beneath it
@@ -6979,60 +6983,29 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		}
 	}
 
-	/// The lines that bind the run structs the box's arguments read, before the box.
-	nonisolated private var runStructBindingLinesBeforeBox: String {
-		valuesBindings.filter { $0.formsRunAfter != nil }.map { "\($0.line(readingInstancesOf: callSiteLazilyInstantiatedInstanceProperties))\n" }.joined()
+	/// What `valuesBindingArguments` reads, as a text place lists its reads (`SeamHoles.ValuesBinding.reads(readingInstancesOf:)`).
+	nonisolated private var valuesBindingArgumentReads: [PlaceRead] {
+		valuesBindings.filter { $0.formsRunAfter == nil }.flatMap { $0.reads(readingInstancesOf: callSiteLazilyInstantiatedInstanceProperties) }
 	}
 
-	/// The lines at the top of a boxed loop member's builder function that unbox its own payloads under their names, so
-	/// everything beneath reads them as it reads a payload bound before the function.
-	nonisolated private func loopLevelsUnboxingLines(from loopLevelsName: String) -> [String] {
-		valuesBindings.filter { $0.formsRunAfter == nil }.map { "\(Self.standardIndent)let \($0.bindingName) = \(loopLevelsName).\($0.bindingName)" }
+	/// The payloads this scope binds where it is a member of a loop that is not boxed, each a place of its own, which its
+	/// parent writes before the loop's first member (`BodyChildren.valuesBindingPlacesByLoop`).
+	nonisolated private var loopValuesBindingPlaces: [GeneratedCode] {
+		HoleSitePlaces.valuesBindingPlaces(of: valuesBindings, readingInstancesOf: callSiteLazilyInstantiatedInstanceProperties, bindsLoopPayloads: true) ?? []
 	}
 
-	/// The binding of a boxed loop's box, `name`, an instance of `typeName` made of `arguments`, the payloads of the loop's
-	/// members in the order the body generates them (see `boxedLoops`).
-	private static func loopLevelsBinding(named name: String, ofType typeName: String, arguments: [String]) -> String {
-		var lines = ["let \(name) = \(typeName)("]
-		lines.append(arguments.map { "\(standardIndent)\($0)" }.joined(separator: ",\n"))
-		lines.append(")")
-		return lines.joined(separator: "\n") + "\n"
+	/// The run structs the box's arguments read, each a place of its own, bound before the box.
+	nonisolated private var runStructBindingPlacesBeforeBox: [GeneratedCode] {
+		HoleSitePlaces.valuesBindingPlaces(of: valuesBindings.filter { $0.formsRunAfter != nil }, readingInstancesOf: callSiteLazilyInstantiatedInstanceProperties, bindsLoopPayloads: true) ?? []
 	}
 
-	/// The private class a boxed loop's box is (`boxedLoops`), which the seam whose tree it is declares beside its
-	/// initializers: a local type cannot be declared in a generic context, which a seam's initializer can be, and a type
-	/// nested in the seam reaches the generic parameters of an enclosing generic type. Each binding is a stored property of
-	/// its own, so that a member's function reads its own in constant time; a tuple held behind a generic parameter was
-	/// copied whole on each read, and a walk of the loop grew with its square.
-	struct LoopLevelsType {
-		/// The class that holds `bindings`, the payloads of a loop's members, in the order the body generates them.
-		init(holding bindings: [SeamHoles.ValuesBinding]) {
-			// Named after what it holds, so that two loops that hold the same bindings share one declaration, and no other loop
-			// of the seam's tree, nor any tier, can declare another class of the name.
-			var hash = SeamSignatureHash()
-			for binding in bindings {
-				hash.combine(binding.bindingName)
-				hash.combine(binding.boundType.asSource)
-			}
-			name = "\(ReservedName.loopLevelsTypeName)_\(hash.hexadecimal)"
-			let memberIndent = ScopeGenerator.standardIndent + ScopeGenerator.standardIndent
-			var lines = [
-				"\(ScopeGenerator.standardIndent)/// Holds the payloads of a loop of builders, so that each builder function of the loop captures one reference.",
-				"\(ScopeGenerator.standardIndent)nonisolated private final class \(name) {",
-				"\(memberIndent)init(",
-			]
-			lines.append(bindings.map { "\(memberIndent)\(ScopeGenerator.standardIndent)\($0.bindingName): \($0.boundType.asSource)" }.joined(separator: ",\n"))
-			lines.append("\(memberIndent)) {")
-			lines += bindings.map { "\(memberIndent)\(ScopeGenerator.standardIndent)self.\($0.bindingName) = \($0.bindingName)" }
-			lines += ["\(memberIndent)}", ""]
-			lines += bindings.map { "\(memberIndent)let \($0.bindingName): \($0.boundType.asSource)" }
-			lines.append("\(ScopeGenerator.standardIndent)}")
-			declaration = lines.joined(separator: "\n")
+	/// The places at the top of a boxed loop member's builder function that unbox its own payloads under their names, so
+	/// everything beneath reads them as it reads a payload bound before the function, each reading the box, as a member
+	/// call's place reads its struct (`memberCallPlaces`).
+	nonisolated private func loopLevelsUnboxingPlaces(from loopLevelsName: String) -> [GeneratedCode] {
+		valuesBindings.filter { $0.formsRunAfter == nil }.map { binding in
+			LoopLevelsType.unboxingPlace(of: binding.bindingName, boundType: binding.boundType, from: loopLevelsName)
 		}
-
-		let name: String
-		/// The class's declaration, indented as a member of the seam's extension.
-		let declaration: String
 	}
 
 	/// The labels two or more of this scope's children declare, each as another property. Only a mock root has any: it
@@ -7977,9 +7950,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// seam call, and no member call, but where the payloads or the member calls are places of their own
 	/// (`separatesValuesBindings`, `separatesMemberCalls`).
 	nonisolated private func isPlannedByTypeKey(builderFunctionNames: BuilderFunctionNames, fillPlaceBindings: FillPlaceBindings, separatesValuesBindings: Bool = false, separatesMemberCalls: Bool = false, isBuiltByFillPlanned: Bool = false) -> Bool {
-		(valuesBindingLines.isEmpty || separatesValuesBindings)
-			&& builderFunctionNames.loopValuesBindingLines?.isEmpty != false
-			&& builderFunctionNames.loopLevelsName == nil
+		// A loop member's payloads are places its parent writes before the loop (`BodyChildren.valuesBindingPlacesByLoop`).
+		(valuesBindingLines.isEmpty || separatesValuesBindings || builderFunctionNames.loopBindsPayloads)
 			&& builderFunctionNames.receivedFunctionName == nil
 			&& rebindingsArePlannedByTypeKey(builderFunctionNames: builderFunctionNames)
 			&& (memberCallLines.isEmpty || separatesMemberCalls)
@@ -8171,9 +8143,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		let loopMemberDeclarationsByLoop: [Int: [Property: LoopRebinding]]
 		/// The `_received` function of each member, by its index among `orderedChildren`, that takes cycle parameters.
 		let receivedFunctionNameByIndex: [Int: String]
-		/// Per loop: the lines binding its members' payloads, the index of the member that binds them, and the name of a
-		/// boxed loop's box.
-		let valuesBindingLinesByLoop: [Int: String]
+		/// Per loop: the places binding its members' payloads (a boxed loop's run structs, then its box), which the body writes
+		/// before the member at the index that follows, and the name of a boxed loop's box.
+		let valuesBindingPlacesByLoop: [Int: [GeneratedCode]]
 		let valuesBindingMemberIndexByLoop: [Int: Int]
 		let loopLevelsNameByLoop: [Int: String]
 		/// The fills an override closure of the call is handed a function over.
@@ -8260,10 +8232,11 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		var memberFunctionByProperty = [Property: (property: Property, generator: ScopeGenerator, functionName: String)]()
 		// The payloads of each loop's members, in the order the body generates them, and the index of the member that binds
 		// them all: the loop's first. A boxed loop (`boxedLoops`) binds them in its box, named in `loopLevelsNameByLoop`.
-		var valuesBindingLinesByLoop = [Int: String]()
+		var valuesBindingPlacesByLoop = [Int: [GeneratedCode]]()
 		var valuesBindingMemberIndexByLoop = [Int: Int]()
 		var boxedArgumentsByLoop = [Int: [String]]()
-		var runStructLinesByLoop = [Int: String]()
+		var boxedReadsByLoop = [Int: [PlaceRead]]()
+		var runStructPlacesByLoop = [Int: [GeneratedCode]]()
 		var loopLevelsNameByLoop = [Int: String]()
 		if !receivedBuilderLoops.loopByChildIndex.isEmpty {
 			// A child is told apart from its siblings by its index, never by its generator, which a sibling can hold too.
@@ -8272,9 +8245,10 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				guard let loop = loopByChildIndex[child.index] else { continue }
 				if boxedLoops[loop] != nil {
 					boxedArgumentsByLoop[loop, default: []] += child.generator.valuesBindingArguments
-					runStructLinesByLoop[loop, default: ""] += child.generator.runStructBindingLinesBeforeBox
+					boxedReadsByLoop[loop, default: []] += child.generator.valuesBindingArgumentReads
+					runStructPlacesByLoop[loop, default: []] += child.generator.runStructBindingPlacesBeforeBox
 				} else {
-					valuesBindingLinesByLoop[loop, default: ""] += child.generator.valuesBindingLines
+					valuesBindingPlacesByLoop[loop, default: []] += child.generator.loopValuesBindingPlaces
 				}
 				if valuesBindingMemberIndexByLoop[loop] == nil {
 					valuesBindingMemberIndexByLoop[loop] = index
@@ -8309,7 +8283,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				)
 				if let loopLevelsName = claimedNames.loopLevelsName, let box {
 					loopLevelsNameByLoop[loop] = loopLevelsName
-					valuesBindingLinesByLoop[loop] = runStructLinesByLoop[loop, default: ""] + Self.loopLevelsBinding(named: loopLevelsName, ofType: box.typeName, arguments: box.arguments)
+					valuesBindingPlacesByLoop[loop] = runStructPlacesByLoop[loop, default: []] + [LoopLevelsType.place(named: loopLevelsName, ofType: box.typeName, arguments: box.arguments, reads: boxedReadsByLoop[loop, default: []])]
 				}
 				if let receivedFunctionName = claimedNames.receivedFunctionName {
 					functionName = receivedFunctionName
@@ -8401,7 +8375,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			childBuilderFunctionNames: childBuilderFunctionNames,
 			loopMemberDeclarationsByLoop: loopMemberDeclarationsByLoop,
 			receivedFunctionNameByIndex: receivedFunctionNameByIndex,
-			valuesBindingLinesByLoop: valuesBindingLinesByLoop,
+			valuesBindingPlacesByLoop: valuesBindingPlacesByLoop,
 			valuesBindingMemberIndexByLoop: valuesBindingMemberIndexByLoop,
 			loopLevelsNameByLoop: loopLevelsNameByLoop,
 			overrideFillKeys: overrideFillKeys,
@@ -8446,7 +8420,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			builderFunctionNames.loopMemberDeclarations = body.loopMemberDeclarationsByLoop[loop, default: [:]]
 			builderFunctionNames.receivedFunctionName = body.receivedFunctionNameByIndex[index]
 			if !child.generator.isAlias {
-				builderFunctionNames.loopValuesBindingLines = body.valuesBindingMemberIndexByLoop[loop] == index ? body.valuesBindingLinesByLoop[loop, default: ""] : ""
+				builderFunctionNames.loopBindsPayloads = true
 				builderFunctionNames.loopLevelsName = body.loopLevelsNameByLoop[loop]
 			}
 		}
@@ -8484,7 +8458,14 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 					body.seamCallBody.readsWhatNoRecordLists = true
 				}
 			}
-			body.generatedProperties.append(code)
+			// The first member of a loop of builders follows the places that bind every member's payloads.
+			if let loop = receivedBuilderLoops.loopByChildIndex[child.index], body.valuesBindingMemberIndexByLoop[loop] == index, let places = body.valuesBindingPlacesByLoop[loop], !places.isEmpty {
+				// Each a statement of the body, indented as the child's code is (`generateCode(codeGeneration:leadingWhitespace:…)`).
+				body.generatedProperties += leadingMemberWhitespace.isEmpty ? places : places.map { GeneratedCode.indented($0, by: leadingMemberWhitespace) }
+				body.generatedProperties.append(code)
+			} else {
+				body.generatedProperties.append(code)
+			}
 		}
 	}
 
@@ -9176,11 +9157,11 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// For a member of a loop of builders whose function takes parameters a lazy cycle needs, the name of the function
 		/// of no such parameters its wrappers hand, which passes them; `nil` for every other scope.
 		var receivedFunctionName: String?
-		/// For a member of a loop of builders, the lines that bind the payloads of every member of its loop, which the first
-		/// member emits before its declarations and every other member leaves out: a member's function can call any other
-		/// member's, which reads that member's payload, so each is bound before the loop's first function. `nil` for every
-		/// other scope, which binds its own payloads before its builder function.
-		var loopValuesBindingLines: String?
+		/// Whether the scope is a member of a loop of builders, whose payloads its parent binds with every other member's
+		/// before the loop's first member, each a place of its own (`BodyChildren.valuesBindingPlacesByLoop`): a member's
+		/// function can call any other member's, which reads that member's payload. Every other scope binds its own
+		/// payloads before its builder function.
+		var loopBindsPayloads = false
 		/// For a member of a loop its parent boxes (`boxedLoops`), the name of the box, from which its builder function
 		/// first unboxes its own payloads and levels under their names; `nil` for every other scope.
 		var loopLevelsName: String?
@@ -9498,7 +9479,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				valuesBindings: valuesBindings,
 				carrierUse: siteCarrierUse,
 				readingInstancesOf: callSiteLazilyInstantiatedInstanceProperties,
-				loopBindsPayloads: builderFunctionNames.loopValuesBindingLines != nil,
+				loopBindsPayloads: builderFunctionNames.loopBindsPayloads,
 			)
 		case let .fill(hole, functionName):
 			let fillCode = try await generateFillCode(
@@ -9601,7 +9582,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// reads, so the type key lays them out as the scope's parent's statements; `nil` where there are none, or where a
 	/// loop's box holds them.
 	nonisolated private func valuesBindingPlaces(builderFunctionNames: BuilderFunctionNames) -> [GeneratedCode]? {
-		guard builderFunctionNames.loopValuesBindingLines == nil else { return nil }
+		guard !builderFunctionNames.loopBindsPayloads else { return nil }
 		return HoleSitePlaces.valuesBindingPlaces(of: valuesBindings, readingInstancesOf: callSiteLazilyInstantiatedInstanceProperties)
 	}
 
@@ -9785,11 +9766,11 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				cycleArguments: cycleParameterArguments(unavailableProperties: unavailableProperties).joined(separator: ", "),
 				erasedToConcreteExistential: erasedToConcreteExistential,
 			)
-			return "\(builderFunctionNames.loopValuesBindingLines ?? valuesBindingLines)\(BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled) = \(lazilyInstantiatedInstantiation)"
+			return "\(builderFunctionNames.loopBindsPayloads ? "" : valuesBindingLines)\(BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled) = \(lazilyInstantiatedInstantiation)"
 		case .constant:
 			// It is typed as a constant with content is. A closer builds nothing, so it holds no seam's site and
 			// `valuesBindingLines` is empty, as it is for every closer.
-			let valuesBindingLines = builderFunctionNames.loopValuesBindingLines ?? valuesBindingLines
+			let valuesBindingLines = builderFunctionNames.loopBindsPayloads ? "" : valuesBindingLines
 			let callArguments = cycleParameterArguments(unavailableProperties: unavailableProperties).joined(separator: ", ")
 			let call = Expression.call(function: closedOnFunctionName(builtFor: property, enclosingFunctionNames: builderFunctionNames.enclosingFunctionNames), arguments: callArguments)
 			return if erasedToConcreteExistential {
@@ -9884,7 +9865,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		// The payloads of the cases on the routes to the places beneath this scope, bound before its builder function, where
 		// the scope's parent binds its labels: each field read as the parent's receivers read it.
 		// Where they are places of their own (`valuesBindingPlaces`), the scope's parent holds them before this place.
-		let valuesBindingLines = separatesValuesBindings ? "" : builderFunctionNames.loopValuesBindingLines ?? valuesBindingLines
+		let valuesBindingLines = separatesValuesBindings || builderFunctionNames.loopBindsPayloads ? "" : valuesBindingLines
 		// What ends the line that constructs the type, after the construction. A seam built inline here is built with the
 		// caller's isolation; across modules, its generated initializer builds its tree with the type's isolation, or the
 		// one `generatedInitializerAttributes` spells. A deliberate gap, which
@@ -9915,6 +9896,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		let isBuiltPlacePlannedByTypeKey = seamCall == nil && isPlannedByTypeKey(builderFunctionNames: builderFunctionNames, fillPlaceBindings: fillPlaceBindings, separatesValuesBindings: separatesValuesBindings, separatesMemberCalls: separatesMemberCalls, isBuiltByFillPlanned: property.propertyType == .constant)
 		let isPlannedByTypeKey = seamCall == nil && isPlannedByTypeKey(builderFunctionNames: builderFunctionNames, fillPlaceBindings: fillPlaceBindings, separatesValuesBindings: separatesValuesBindings)
 		// A member of a loop of builders writes its rebindings, places of their own, between its member calls and its children.
+		// A member of a boxed loop first unboxes its own payloads, which the scope bound in the loop's box.
+		let unboxingPlaces = builderFunctionNames.loopLevelsName.map(loopLevelsUnboxingPlaces(from:)) ?? []
 		func builtRecord(functionName: String, hasFunction: Bool, rebindings: [GeneratedCode] = []) throws(Initializer.GenerationError) -> PlaceRecord? {
 			guard isBuiltPlacePlannedByTypeKey, let arguments = try constructionReads(of: instantiable, unavailableProperties: unavailableProperties) else { return nil }
 			return .built(BuiltPlaceRecord(
@@ -9932,7 +9915,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				typesDeclaredEscaping: typesDeclaredEscaping,
 				lineEnd: constructionLineEnd,
 				hasFunction: hasFunction,
-				children: memberCallCode + rebindings + childCode,
+				children: unboxingPlaces + memberCallCode + rebindings + childCode,
 				node: PlanNode(),
 			))
 		}
@@ -9984,8 +9967,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 					}
 				}
 			}
-			// A member of a boxed loop first unboxes its own payloads, which the scope bound in the loop's box.
-			let unboxingLines = builderFunctionNames.loopLevelsName.map(loopLevelsUnboxingLines(from:)) ?? []
 			// A fill that returns the builder the wrapper keeps is handed, for each struct of its own level, the function the inner
 			// seam's member returns, which takes the forwarded value: the builder function calls it with what it was forwarded,
 			// `()` where it forwards nothing, one value as itself, several as the labeled tuple the wrapper forwards.
@@ -10000,7 +9981,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			}
 			// Appended part by part: Linux's Swift 6.2 cannot type-check these parts joined with `+` in one expression ("the
 			// compiler is unable to type-check this expression in reasonable time").
-			var generatedProperties = unboxingLines.map(GeneratedCode.text)
+			var generatedProperties = unboxingPlaces
 			generatedProperties += forwardedInnerScopeLines.map(GeneratedCode.text)
 			generatedProperties += memberCallCode
 			generatedProperties += rebindingLines
@@ -10094,7 +10075,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				// and its function takes the values the wrapper is forwarded. Laid out by the type key, a root that holds a call
 				// forwarded values declares a lazily instantiated builder function that reads nothing in the root's body, where
 				// its text nests it in the function that uses it: a stated difference of the type key's form, the same values.
-				try seamCallRecord(of: property, instantiable: instantiable, seamCall: seamCall, erasedToConcreteExistential: erasedToConcreteExistential, code: code, seamCallBody: seamCallBody, declaredFunctionName: functionName, forwardedProperties: forwardedProperties, unavailableProperties: unavailableProperties, builderFunctionNames: builderFunctionNames, fillPlaceBindings: fillPlaceBindings, inlinePlaceBuilder: inlinePlaceBuilder, separatesValuesBindings: separatesValuesBindings, inPlaceStatements: valuesBindingLines.isEmpty && unboxingLines.isEmpty && forwardedInnerScopeLines.isEmpty && rebindingLines.isEmpty ? (before: memberCallCode, after: fillPlaceBindingLines + childCode) : nil, lineEnd: constructionLineEnd)
+				try seamCallRecord(of: property, instantiable: instantiable, seamCall: seamCall, erasedToConcreteExistential: erasedToConcreteExistential, code: code, seamCallBody: seamCallBody, declaredFunctionName: functionName, forwardedProperties: forwardedProperties, unavailableProperties: unavailableProperties, builderFunctionNames: builderFunctionNames, fillPlaceBindings: fillPlaceBindings, inlinePlaceBuilder: inlinePlaceBuilder, separatesValuesBindings: separatesValuesBindings, inPlaceStatements: valuesBindingLines.isEmpty && unboxingPlaces.isEmpty && forwardedInnerScopeLines.isEmpty && rebindingLines.isEmpty ? (before: memberCallCode, after: fillPlaceBindingLines + childCode) : nil, lineEnd: constructionLineEnd)
 			} else {
 				try builtRecord(functionName: functionName, hasFunction: true, rebindings: rebindingLines)
 			}
