@@ -185,9 +185,17 @@ extension SeamSiteWalk {
 		// walk of the fills' trees meets the calls (`hiddenByReenteringCalls(ofFills:)`).
 		let orderedReentries = reentries.sorted { first, second in
 			first.route.map { step -> Int in
-				if case .fill = step.kind { fillRank(of: step.level) } else { Int(step.level.edge) }
+				if case .fill = step.kind {
+					fillRank(of: step.level)
+				} else {
+					Int(step.level.edge)
+				}
 			}.lexicographicallyPrecedes(second.route.map { step -> Int in
-				if case .fill = step.kind { fillRank(of: step.level) } else { Int(step.level.edge) }
+				if case .fill = step.kind {
+					fillRank(of: step.level)
+				} else {
+					Int(step.level.edge)
+				}
 			})
 		}
 		var hiddenByFill = [Int32: DependencyTreeGenerator.FillReentryHidings]()
