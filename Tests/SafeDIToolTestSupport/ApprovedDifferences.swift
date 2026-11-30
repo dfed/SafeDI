@@ -48,6 +48,7 @@ enum ApprovedDifferences {
 		ApprovedDifference(entry: 52, name: "a rename laid out by type", rewrite: RenameByTypeRewrite.rewritten),
 		ApprovedDifference(entry: 55, name: "an inner builder declared apart where the tree shadows it", rewrite: ShadowedBuilderRewrite.rewritten),
 		ApprovedDifference(entry: 56, name: "a function reused where the tree nests a fresh copy", rewrite: ReusedFunctionRewrite.rewritten),
+		ApprovedDifference(entry: 59, name: "one function per type takes an optional parameter", rewrite: OptionalParameterByTypeRewrite.rewritten),
 		ApprovedDifference(entry: 24, name: "one @Sendable function closes a cycle both families open", rewrite: SharedCycleFunctionRewrite.rewritten),
 		ApprovedDifference(entry: 42, name: "the functions of a cycle's members side by side", rewrite: NestedCycleFunctionRewrite.rewritten),
 	]
@@ -758,6 +759,15 @@ enum RenameByTypeRewrite {
 		return (text, String(text[..<open]), nilLabels, arguments.filter { !$0.hasSuffix(": nil") })
 	}
 
+	/// Whether a call in `text` passes `nil` for a parameter of a builder function `text` declares.
+	static func passesNilToADeclaredFunction(_ text: String) -> Bool {
+		let lines = text.components(separatedBy: "\n")
+		return lines.contains { line in
+			guard let call = nilCall(in: line) else { return false }
+			return lines.contains { FlattenedFunctionText.declaredName(in: $0) == call.name }
+		}
+	}
+
 	/// Whether a function `text` declares binds a rename, `let x: T = y // Declared as Type.x`, from a parameter of its own.
 	static func bindsARenameFromAParameter(_ text: String) -> Bool {
 		let lines = text.components(separatedBy: "\n")
@@ -779,6 +789,18 @@ enum RenameByTypeRewrite {
 				return parameters.contains(String(value))
 			}
 		}
+	}
+}
+
+/// Entry 59: where calls of one type's builder function find other answers to a read only if available, laid out from
+/// node records the function is declared once and takes the read as an optional parameter, each call passing the
+/// declaration it finds or `nil`, where the tree declares a function for each path, which captures the declaration or
+/// reads `nil`. The texts are compared as entry 52's are (`RenameByTypeRewrite.declaresTheTreesFunctions`), which
+/// leaves every call's arguments out: `SafeDIToolNodeRecordsAnsweredApartTests` compares the values the two texts build.
+enum OptionalParameterByTypeRewrite {
+	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
+		guard RenameByTypeRewrite.passesNilToADeclaredFunction(nodeRecordsText), RenameByTypeRewrite.declaresTheTreesFunctions(nodeRecordsText, treeText: treeText) else { return nil }
+		return treeText
 	}
 }
 
