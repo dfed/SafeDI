@@ -80,6 +80,15 @@ struct ApprovedDifferencesTests: ~Copyable {
 	}
 
 	@Test
+	func normalized_stopsAtTheTreesText_whenALaterEntryWouldRewriteItAgain() {
+		let differences = [
+			ApprovedDifference(entry: 1, name: "writes the tree's text", rewrite: { _, treeText in treeText }),
+			ApprovedDifference(entry: 2, name: "rewrites any text", rewrite: { text, _ in text + "\n// rewritten" }),
+		]
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: "let a = B()", treeText: "let a = A()", by: differences)?.entries == [1])
+	}
+
+	@Test
 	func normalized_returnsNil_whenTextsAreEqual() {
 		#expect(ApprovedDifferences.normalized(nodeRecordsText: "let a = A()", treeText: "let a = A()") == nil)
 	}
