@@ -2783,6 +2783,17 @@ jobs:
         with:
           path: .build
           key: ${{ steps.build-cache.outputs.cache-primary-key }}
+      # The async frame each task planning a root, seam, scope or fill holds
+      # while its children's code is planned, against
+      # Scripts/async-frame-ceilings.txt (Scripts/async-frame-check.py): a
+      # frame that grew from 5.2 to 13.7 KB held 8 MB more at the peak of
+      # 1,200 seams, and a byte-identical change passes every other check.
+      # It reads symbols only, so it needs no limit of more than a minute.
+      - name: Check Async Frame Sizes
+        timeout-minutes: 1
+        run: |
+          python3 -I Scripts/async-frame-check.py --self-test "$RUNNER_TEMP/async-frame-self-test"
+          python3 -I Scripts/async-frame-check.py --summary "$GITHUB_STEP_SUMMARY" .generate-time/head/SafeDITool
       # The comparison of every shape took 5.6 minutes in this container
       # (run 44968921336, comparing a tool with itself). Before the four
       # large-memory shapes it took 3.9 minutes for eight shapes (probe run

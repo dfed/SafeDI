@@ -129,6 +129,47 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		#expect(reports.map { $0.comparedTexts.map { $0.tree == $0.nodeRecords } } == [true])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesRecordsAsSeveralVariants_whenRootTheEngineCannotLayOutDiffersOnlyByOptionalParameter() async throws {
+		// Beside the root's loop of builders, which the engine does not lay out, no text shows the call that finds no
+		// declaration passing `nil`, so the records are refused (`nodeHasSeveralVariants`) and the root keeps its tree's code.
+		let fixture = ShapeLaidOut.callerDeclaresNothing.fixture.replacingOccurrences(
+			of: """
+			    @Instantiated let b: B
+			    public init(a: A, b: B) { self.a = a; self.b = b }
+			""",
+			with: """
+			    @Instantiated let b: B
+			    @Instantiated let xBuilder: Instantiator<X>
+			    @Instantiated let yBuilder: Instantiator<Y>
+			    public init(a: A, b: B, xBuilder: Instantiator<X>, yBuilder: Instantiator<Y>) { self.a = a; self.b = b; self.xBuilder = xBuilder; self.yBuilder = yBuilder }
+			""",
+		) + "\n" + """
+		@Instantiable public final class X: Instantiable {
+		    @Received let yBuilder: Instantiator<Y>
+		    public init(yBuilder: Instantiator<Y>) { self.yBuilder = yBuilder }
+		}
+		@Instantiable public final class Y: Instantiable {
+		    @Received let xBuilder: Instantiator<X>
+		    public init(xBuilder: Instantiator<X>) { self.xBuilder = xBuilder }
+		}
+		"""
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream where report.root == "Root" {
+			reports.append(report)
+		}
+		#expect(reports.map(\.refusal) == [NodeRecordRefusal.nodeHasSeveralVariants.rawValue])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+	}
+
 	@Test(arguments: 0..<6)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootAsTheTreeWritesIt_whateverOrderCallersThatAnswerAndDoNotAreMetIn(rotation: Int) async throws {
