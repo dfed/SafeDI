@@ -3110,7 +3110,7 @@ extension DependencyTreeGenerator {
 		// presented as that call's (`Places.Case.uncarriedReplacedOnPathsToCalls`).
 		let replacements = query.places.cases[caseIndex].uncarriedReplacedOnPathsToCalls.filter { $0.property.label == label }
 		let graphDeclarations = query.answers(ofLabel: label, at: caseIndex).compactMap { query.uncarriedDeclaration(of: $0, at: caseIndex) } + replacements
-		let variantDeclaration = query.uncarriedDeclarationAndGraphDeclaration(of: variant.answer, at: caseIndex).map { uncarried, graphDeclaration in
+		let variantDeclaration = query.uncarriedDeclarationAndGraphDeclaration(of: variant.answer, at: caseIndex).map { uncarried, graphDeclaration, _ in
 			uncarried.isBoundFromCallersArgument ? replacements.first ?? uncarried : resolvingBuildability(uncarried, graphDeclaration)
 		}.flatMap { declaration -> SeamSignature.Hole.UncarriedDeclaration? in
 			// The fill reads the caller's own where the caller binds the form the called mock binds from its argument

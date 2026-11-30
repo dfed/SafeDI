@@ -181,12 +181,11 @@ public enum SeamPlacesWalkedOnceChecks {
 		return ["The place graph one walk of `\(observation.seamType.asSource)` builds differs from the per-site walk's: " + found.joined(separator: "; ")]
 	}
 
-	/// An uncarried declaration's record without the sites of the places its tree holds, which the graph holds as cases.
+	/// An uncarried declaration's record, the labels held above the seam sorted.
 	private static func uncarriedJSON(_ value: SeamSignature.Hole.UncarriedDeclaration) -> String {
 		let encoder = JSONEncoder()
 		encoder.outputFormatting = .sortedKeys
 		guard let data = try? encoder.encode(value), var object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return "unencodable" }
-		object.removeValue(forKey: "placesInTree")
 		if let labels = object["labelsHeldAboveSeam"] as? [String] {
 			object["labelsHeldAboveSeam"] = labels.sorted()
 		}
