@@ -69,22 +69,22 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 			}()
 			"""),
 		], values: """
-			probe Root.mock(safeDIOverrides: .init(p1: .init(flow: .init(aBuilder: .init(leaf: .init(value: 7)))), p2: .init(flow: .init(aBuilder: .init(leaf: .init(value: 9)))))).p1.flow.aBuilder.instantiate().leaf.value
-			Int 7
-			probe Root.mock(safeDIOverrides: .init(p1: .init(flow: .init(aBuilder: .init(leaf: .init(value: 7)))), p2: .init(flow: .init(aBuilder: .init(leaf: .init(value: 9)))))).p2.flow.aBuilder.instantiate().leaf.value
-			Int 9
-			probe Root.mock(safeDIOverrides: .init(p1: .init(flow: .init(aBuilder: .init(leaf: .init(value: 7)))), p2: .init(flow: .init(aBuilder: .init(leaf: .init(value: 9)))))).p1.flow.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value
-			Int 7
-			probe Root.mock(safeDIOverrides: .init(p1: .init(flow: .init(aBuilder: .init(leaf: .init(value: 7)))), p2: .init(flow: .init(aBuilder: .init(leaf: .init(value: 9)))))).p2.flow.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value
-			Int 9
-			probe {\\n    var calls = [String]()\\n    let root = Root.mock(safeDIOverrides: .init(\\n        p1: .init(flow: .init(bBuilder: { aBuilder in calls.append("p1"); return B(aBuilder: aBuilder) })),\\n        p2: .init(flow: .init(bBuilder: { aBuilder in calls.append("p2"); return B(aBuilder: aBuilder) })),\\n    ))\\n    _ = root.p1.flow.bBuilder.instantiate()\\n    _ = root.p1.flow.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()\\n    _ = root.p2.flow.aBuilder.instantiate().bBuilder.instantiate()\\n    return calls\\n}()
-			Array<String>
-			  0: String "p1"
-			  1: String "p1"
-			  2: String "p1"
-			  3: String "p2"
+		probe Root.mock(safeDIOverrides: .init(p1: .init(flow: .init(aBuilder: .init(leaf: .init(value: 7)))), p2: .init(flow: .init(aBuilder: .init(leaf: .init(value: 9)))))).p1.flow.aBuilder.instantiate().leaf.value
+		Int 7
+		probe Root.mock(safeDIOverrides: .init(p1: .init(flow: .init(aBuilder: .init(leaf: .init(value: 7)))), p2: .init(flow: .init(aBuilder: .init(leaf: .init(value: 9)))))).p2.flow.aBuilder.instantiate().leaf.value
+		Int 9
+		probe Root.mock(safeDIOverrides: .init(p1: .init(flow: .init(aBuilder: .init(leaf: .init(value: 7)))), p2: .init(flow: .init(aBuilder: .init(leaf: .init(value: 9)))))).p1.flow.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value
+		Int 7
+		probe Root.mock(safeDIOverrides: .init(p1: .init(flow: .init(aBuilder: .init(leaf: .init(value: 7)))), p2: .init(flow: .init(aBuilder: .init(leaf: .init(value: 9)))))).p2.flow.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value
+		Int 9
+		probe {\\n    var calls = [String]()\\n    let root = Root.mock(safeDIOverrides: .init(\\n        p1: .init(flow: .init(bBuilder: { aBuilder in calls.append("p1"); return B(aBuilder: aBuilder) })),\\n        p2: .init(flow: .init(bBuilder: { aBuilder in calls.append("p2"); return B(aBuilder: aBuilder) })),\\n    ))\\n    _ = root.p1.flow.bBuilder.instantiate()\\n    _ = root.p1.flow.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()\\n    _ = root.p2.flow.aBuilder.instantiate().bBuilder.instantiate()\\n    return calls\\n}()
+		Array<String>
+		  0: String "p1"
+		  1: String "p1"
+		  2: String "p1"
+		  3: String "p2"
 
-			""", filesToDelete: &filesToDelete)
+		""", filesToDelete: &filesToDelete)
 	}
 
 	@Test
@@ -109,21 +109,21 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 			}()
 			"""),
 		], values: """
-			probe Root.mock(safeDIOverrides: .init(p1: .init(flow: .init(aBuilder: .init(leaf: .init(value: 7)))), p2: .init(flow: .init(aBuilder: .init(leaf: .init(value: 9)))))).p1.flow.aBuilder.instantiate().leaf.value
-			Int 7
-			probe Root.mock(safeDIOverrides: .init(p1: .init(flow: .init(aBuilder: .init(leaf: .init(value: 7)))), p2: .init(flow: .init(aBuilder: .init(leaf: .init(value: 9)))))).p2.flow.aBuilder.instantiate().leaf.value
-			Int 9
-			probe Root.mock(safeDIOverrides: .init(p1: .init(flow: .init(aBuilder: .init(leaf: .init(value: 7)))), p2: .init(flow: .init(aBuilder: .init(leaf: .init(value: 9)))))).p1.flow.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value
-			Int 7
-			probe Root.mock(safeDIOverrides: .init(p1: .init(flow: .init(aBuilder: .init(leaf: .init(value: 7)))), p2: .init(flow: .init(aBuilder: .init(leaf: .init(value: 9)))))).p2.flow.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value
-			Int 9
-			probe {\\n    let given = B(aBuilder: SendableInstantiator<A> { A(bBuilder: SendableInstantiator<B> { fatalError() }, leaf: Leaf(value: 0)) })\\n    let root = Root.mock(safeDIOverrides: .init(p2: .init(flow: .init(bBuilder: { _ in given }))))\\n    return [\\n        root.p2.flow.aBuilder.instantiate().bBuilder.instantiate() === given,\\n        root.p2.flow.bBuilder.instantiate() === given,\\n        root.p1.flow.aBuilder.instantiate().bBuilder.instantiate() === given,\\n    ]\\n}()
-			Array<Bool>
-			  0: Bool true
-			  1: Bool true
-			  2: Bool false
+		probe Root.mock(safeDIOverrides: .init(p1: .init(flow: .init(aBuilder: .init(leaf: .init(value: 7)))), p2: .init(flow: .init(aBuilder: .init(leaf: .init(value: 9)))))).p1.flow.aBuilder.instantiate().leaf.value
+		Int 7
+		probe Root.mock(safeDIOverrides: .init(p1: .init(flow: .init(aBuilder: .init(leaf: .init(value: 7)))), p2: .init(flow: .init(aBuilder: .init(leaf: .init(value: 9)))))).p2.flow.aBuilder.instantiate().leaf.value
+		Int 9
+		probe Root.mock(safeDIOverrides: .init(p1: .init(flow: .init(aBuilder: .init(leaf: .init(value: 7)))), p2: .init(flow: .init(aBuilder: .init(leaf: .init(value: 9)))))).p1.flow.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value
+		Int 7
+		probe Root.mock(safeDIOverrides: .init(p1: .init(flow: .init(aBuilder: .init(leaf: .init(value: 7)))), p2: .init(flow: .init(aBuilder: .init(leaf: .init(value: 9)))))).p2.flow.bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value
+		Int 9
+		probe {\\n    let given = B(aBuilder: SendableInstantiator<A> { A(bBuilder: SendableInstantiator<B> { fatalError() }, leaf: Leaf(value: 0)) })\\n    let root = Root.mock(safeDIOverrides: .init(p2: .init(flow: .init(bBuilder: { _ in given }))))\\n    return [\\n        root.p2.flow.aBuilder.instantiate().bBuilder.instantiate() === given,\\n        root.p2.flow.bBuilder.instantiate() === given,\\n        root.p1.flow.aBuilder.instantiate().bBuilder.instantiate() === given,\\n    ]\\n}()
+		Array<Bool>
+		  0: Bool true
+		  1: Bool true
+		  2: Bool false
 
-			""", filesToDelete: &filesToDelete)
+		""", filesToDelete: &filesToDelete)
 	}
 
 	@Test(arguments: ["`default`", "`in`", "`class`", "any", "async", "🎨"])
@@ -197,12 +197,12 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 			DifferentialValueProbe("Root.mock().t2Builder.instantiate().t2Builder.instantiate().anyT5Builder?.instantiate().value.t2Builder.instantiate().anyT5Builder != nil"),
 			DifferentialValueProbe("Root.mock().anyT5Builder.instantiate().value.t2Builder.instantiate().t2Builder.instantiate().anyT5Builder != nil"),
 		], values: """
-			probe Root.mock().t2Builder.instantiate().t2Builder.instantiate().anyT5Builder?.instantiate().value.t2Builder.instantiate().anyT5Builder != nil
-			Bool true
-			probe Root.mock().anyT5Builder.instantiate().value.t2Builder.instantiate().t2Builder.instantiate().anyT5Builder != nil
-			Bool true
+		probe Root.mock().t2Builder.instantiate().t2Builder.instantiate().anyT5Builder?.instantiate().value.t2Builder.instantiate().anyT5Builder != nil
+		Bool true
+		probe Root.mock().anyT5Builder.instantiate().value.t2Builder.instantiate().t2Builder.instantiate().anyT5Builder != nil
+		Bool true
 
-			""", filesToDelete: &filesToDelete)
+		""", filesToDelete: &filesToDelete)
 	}
 
 	@Test(arguments: [("Instantiator", true), ("Instantiator", false), ("SendableInstantiator", false)])
