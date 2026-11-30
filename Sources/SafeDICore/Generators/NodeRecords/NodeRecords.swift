@@ -649,6 +649,10 @@ struct NodeRecords: Sendable {
 		var variantsClosedOn = [Set<VariantID>](repeating: [], count: world.variantCount)
 		var cycleVariantsBuilt = [Set<VariantID>](repeating: [], count: world.variantCount)
 		var isOnPath = [Bool](repeating: false, count: world.variantCount)
+		// A mock world whose cycle builds one identity lazily and by value keeps its places: the per-type plan's one function
+		// of such twins would build the lazy one's body where the value twin is built, while a mock's place serves each twin
+		// (`mockPlace`), as production's partition refuses the world (`NodeRecordRefusal.cycleVariantsPartitionApart`).
+		let mockKeepsPlacesOfTwins = world.isMockWorld && Self.cycleBuildsIdentityLazilyAndByValue(in: world)
 		var labelsDeclaredBetween = [Set<String>](repeating: [], count: world.variantCount)
 		var variantsBetween = [Set<VariantID>](repeating: [], count: world.variantCount)
 		var twinsClosedOn = [[VariantID]](repeating: [], count: world.variantCount)
@@ -808,7 +812,7 @@ struct NodeRecords: Sendable {
 					// two variants build one concrete type, a new place reads the nearest place of that type from the
 					// entered slots (`MockEnteredSlot.nearestOfTypeSlotName`), as the walk does. A production world lays
 					// the member built two ways out from the per-type plan of its cycles.
-					if !variantsClosedOn[Int(callee)].allSatisfy({ isOnPath[Int($0)] }) || cycleVariantsBuilt[Int(callee)].contains(where: { isOnPath[Int($0)] }) {
+					if !mockKeepsPlacesOfTwins, !variantsClosedOn[Int(callee)].allSatisfy({ isOnPath[Int($0)] }) || cycleVariantsBuilt[Int(callee)].contains(where: { isOnPath[Int($0)] }) {
 						isBuiltTwoWays = true
 					}
 					// Today's tree closes the cycle on a place of the declaration, or of its twin, above, where the shared place
