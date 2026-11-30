@@ -658,6 +658,12 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	// Every check of sections D, F and H on a mock root's records must find what the Scope path's finds.
+	observers.append { generate in
+		try await MockRootPromotionRecordsChecks.comparingChecks(handingOn: MockRootPromotionObservation.comparesChecks) {
+			try await generate()
+		}
+	}
 	// Every mock root’s `Sendable` configurations from its world’s fold must equal the walk of its generator tree’s
 	// (`TypeFactsSendableConfigurationsChecks`).
 	observers.append { generate in

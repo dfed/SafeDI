@@ -57,4 +57,33 @@ enum MockRootPromotionRecordsChecks {
 			try await operation()
 		}
 	}
+
+	/// Runs `operation` while comparing what each check of a mock root's declarations, promoted trees and constructions
+	/// finds on the records path, run on its promotion plan, with what the Scope path's finds, handing each comparison to
+	/// `enclosingObserver` too, and records an issue for each check whose two paths find otherwise. Out of line and
+	/// unoptimized, as `comparing(handingOn:_:)` is.
+	@inline(never)
+	@_optimize(none)
+	static func comparingChecks<Result>(
+		handingOn enclosingObserver: TaskLocalFunction<@Sendable (MockRootPromotionCheckComparison) -> Void>?,
+		_ operation: () async throws -> Result,
+	) async throws -> Result {
+		try await MockRootPromotionObservation.$comparesChecks.withValue(TaskLocalFunction { comparison in
+			if let path = ProcessInfo.processInfo.environment["SAFEDI_PROMOTION_RECORDS_LOG"], !path.isEmpty {
+				TypeFactsChecks.append("checks compared \(comparison.records == comparison.scopes ? "equal" : "different") \(comparison.checks) \(comparison.scopes == "passes" ? "passes" : "finds") \(comparison.mockedType)\n", toFileAt: path)
+			}
+			if comparison.records != comparison.scopes {
+				Issue.record(Comment(rawValue: """
+				The records path's \(comparison.checks) checks of the mock of \(comparison.mockedType) find otherwise than the Scope path's:
+				scopes:
+				\(comparison.scopes)
+				records:
+				\(comparison.records)
+				"""))
+			}
+			enclosingObserver?(comparison)
+		}) {
+			try await operation()
+		}
+	}
 }
