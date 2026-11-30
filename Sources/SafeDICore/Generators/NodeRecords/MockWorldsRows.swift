@@ -670,7 +670,10 @@ struct MockWorldsRowWorld: NodeRecordSources {
 
 	/// A whole path from the local the world's `@Sendable` function captures: the body that places the row's record
 	/// resolves only the overrides it hands its own children (`resolvingBuiltRecordsHandedToChildren(to:)`). The rows share
-	/// nothing a cycle reaches, so no slot enters it.
+	/// nothing a cycle reaches, so no slot enters it. The logged answer is the whole path, as long as the row is deep beneath
+	/// the function's child, so a world's log of a chain of k links spells k(k - 1) / 2 members, though the walk that answers
+	/// it is memoized (`MockWorldSharedParents.overridesHandedToChildren(ofShared:in:)`). A known cost: logging the member the
+	/// row appends to an interned id of its parent's path, shared across the worlds, makes each entry level-sized.
 	func overridesHandedToChildren(ofCapturingChild declaration: DeclarationID, slots: MockEnteredSlots?) -> ValuePath? {
 		guard let parents else { return graph.overridesHandedToChildren(ofCapturingChild: declaration, slots: slots) }
 		let answer = parents.overridesHandedToChildren(ofCapturingChild: declaration)

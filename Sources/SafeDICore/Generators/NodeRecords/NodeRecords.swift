@@ -291,6 +291,12 @@ protocol NodeRecordParentFacts {
 	/// (`NodeRecords.mockSendableRefusalsBeneathChildOfSendableNode(of:in:)`); every other world's walk reaches it.
 	func isBeneathChildOfSendableNodeOutsideOwnGraph(_ declaration: DeclarationID) -> Bool
 	/// Whether the world is a row's of the mock worlds' shared graph (`MockWorldsRowWorld`), whose edges are every world's.
+	/// One decision reads it, at its two sites: who judges a node beneath a child of a node built in a `@Sendable`
+	/// function. The walk down from that node (`NodeRecords.mockSendableRefusals(of:in:)`) judges it in a world whose
+	/// `edges(from:)` are its own; in a row's world they name every world's children, so the walk stops at the child and
+	/// each row beneath judges itself from the world's answers (`NodeRecords.mockSendableRefusalsBeneathChildOfSendableNode(of:in:)`).
+	/// No fact of a declaration can say it: a fact holds alike in every world that reaches the declaration, while this
+	/// says whose edges the world walks, which differs between a row's world and a top graph that holds the same declaration.
 	var isRowOfSharedGraph: Bool { get }
 	/// Whether the world takes rows of the mock worlds' shared graph: a row's world (`MockWorldsRowWorld`), whose parents
 	/// are the shared graph's, or a mock world's top graph with a frontier, whose frontiers hold rows. Such a world keeps

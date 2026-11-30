@@ -352,7 +352,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			// answer the world keeps (what it reads, what it hands), the walks' ends at the frontier visiting less:
 			// 7k(k - 1) + 4k - 6. So this step grows as `matchingMockWorldsRows` does, with the rows the worlds check: a link's
 			// answer follows from the answers of the one row above it, which the world matched already, so a row that carried
-			// that rule rather than its answers would make it level-sized.
+			// that rule rather than its answers would make it level-sized. Before these rows laid out from the world's answers,
+			// the step was 6k (24, 48, 96), as for the plain chain, and asking 2k(k - 1); `matchingMockWorldsRows` was the same.
 			#expect(work[.answeringWorldParents] == 7 * k * (k - 1) + 4 * k - 6)
 		}
 	}
@@ -1612,6 +1613,157 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		GammaScreen: clean, own 1, shared 1, built whole 5
 		differences:
 		""")
+		#expect(report.differences == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutCleanWorldsAsWorldsBuiltWhole_whenOneWorldBuildsSendableNodeOfSharedChainAloneAndAnotherBeneathItsOwnChild() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					seamFixtureType(named: "AlphaScreen", declarations: ["@Instantiated let sourceBuilder: SendableInstantiator<Source>"])
+						.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
+					seamFixtureType(named: "BetaScreen", declarations: ["@Instantiated let frame: Frame"])
+						.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
+					seamFixtureType(named: "Frame", declarations: ["@Instantiated let sourceBuilder: SendableInstantiator<Source>"], conformances: ", Sendable"),
+					seamFixtureType(named: "Source", declarations: ["@Instantiated let channel: Channel"], conformances: ", Sendable"),
+					seamFixtureType(named: "Channel", declarations: ["@Instantiated let signal: Signal"], conformances: ", Sendable"),
+					"""
+					@Instantiable
+					public struct Signal: Instantiable, Sendable {
+					    public init(level: Int = 1) {
+					        self.level = level
+					    }
+
+					    let level: Int
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `channel` is the child of the `@Sendable` function of `sourceBuilder` in both worlds, but only `AlphaScreen` builds
+		// `sourceBuilder` itself, whose own row hands `channel` its overrides; `BetaScreen` builds it beneath `frame`. So the
+		// rows of `signal` differ only in `readsOverridesOfChildCapturingLocal`: where the rows do not log it, `BetaScreen`
+		// takes `AlphaScreen`'s row of `signal`, and its clean world builds `signal` without the overrides its world built
+		// whole passes it, which the differences show.
+		#expect(report.printed == """
+		rows:
+		0: channel: Channel, reading hasParentBuiltInSendableFunction(d0): true, hasExactlyOneParent(d0): true, firstParentCapturesOverridesLocal(d0): true, sendableConfigurationTypeNames(): [Channel, Signal, Source], edgesConfigurationsLeaveOut(): [], overridesHandedToChildren(d0): __safeDI_sourceBuilder__overrides: Source.SafeDIMockConfiguration.channel
+		1: signal: Signal, reading isBeneathChildOfSendableNode(d1): true, readsOverridesOfChildCapturingLocal(d1): true, sendableConfigurationTypeNames(): [Channel, Signal, Source], edgesConfigurationsLeaveOut(): []
+		2: sourceBuilder: SendableInstantiator<Source>, reading hasExactlyOneParent(d2): true, sendableConfigurationTypeNames(): [Channel, Signal, Source], edgesConfigurationsLeaveOut(): [], firstParentCapturesOverridesLocal(d2): false
+		0: channel: Channel, reading hasParentBuiltInSendableFunction(d0): true, hasExactlyOneParent(d0): true, firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [Channel, Signal, Source], edgesConfigurationsLeaveOut(): []
+		1: signal: Signal, reading isBeneathChildOfSendableNode(d1): true, readsOverridesOfChildCapturingLocal(d1): false, sendableConfigurationTypeNames(): [Channel, Signal, Source], edgesConfigurationsLeaveOut(): []
+		worlds:
+		AlphaScreen: clean, own 1, shared 1, built whole 3
+		BetaScreen: clean, own 1, shared 1, built whole 4
+		differences:
+		""")
+		#expect(report.differences == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutCleanWorldsAsWorldsBuiltWhole_whenDeclarationWithTwoParentsIsChildOfSendableNodeInOneWorldOnly() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					seamFixtureType(named: "AlphaScreen", declarations: ["@Instantiated let sourceBuilder: SendableInstantiator<Source>", "@Instantiated let relay: Relay"])
+						.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
+					seamFixtureType(named: "BetaScreen", declarations: ["@Instantiated let frame: Frame", "@Instantiated let relay: Relay"])
+						.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
+					seamFixtureType(named: "Frame", declarations: ["@Instantiated let signal: Signal"], conformances: ", Sendable"),
+					seamFixtureType(named: "Source", declarations: ["@Instantiated let signal: Signal"], conformances: ", Sendable"),
+					seamFixtureType(named: "Relay", declarations: ["@Instantiated let signal: Signal"], conformances: ", Sendable"),
+					"""
+					@Instantiable
+					public struct Signal: Instantiable, Sendable {
+					    public init(level: Int = 1) {
+					        self.level = level
+					    }
+
+					    let level: Int
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `signal` has two parents in each world, and is the child of a `@Sendable` function's node (`Source`) only in
+		// `AlphaScreen`; `BetaScreen` builds `Frame` and `Relay` by value. The rows of `signal` differ only in
+		// `hasParentBuiltInSendableFunction`: where the rows do not log it, `BetaScreen` takes `AlphaScreen`'s row, and its
+		// clean world lays `signal` out as built in a `@Sendable` function, which the differences show.
+		#expect(report.printed == """
+		rows:
+		0: signal: Signal, reading hasParentBuiltInSendableFunction(d0): true, hasExactlyOneParent(d0): false, sendableConfigurationTypeNames(): [Signal, Source], edgesConfigurationsLeaveOut(): []
+		0: signal: Signal, reading hasParentBuiltInSendableFunction(d0): true, hasExactlyOneParent(d0): false, sendableConfigurationTypeNames(): [Signal, Source], edgesConfigurationsLeaveOut(): []
+		0: signal: Signal, reading hasParentBuiltInSendableFunction(d0): false, firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [Signal, Source], edgesConfigurationsLeaveOut(): []
+		worlds:
+		AlphaScreen: clean, own 2, shared 2, built whole 4
+		BetaScreen: clean, own 2, shared 1, built whole 3
+		differences:
+		""")
+		#expect(report.differences == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWorldWhole_whenDeclarationWithTwoParentsIsBeneathChildOfSendableNodeInOneWorldOnly() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					seamFixtureType(named: "AlphaScreen", declarations: ["@Instantiated let kit: Kit", "@Instantiated let relay: Relay"])
+						.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
+					seamFixtureType(named: "BetaScreen", declarations: ["@Instantiated let kit: Kit", "@Instantiated let frame: Frame"])
+						.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
+					seamFixtureType(named: "GammaScreen", declarations: ["@Instantiated let frame: Frame"])
+						.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
+					seamFixtureType(named: "Kit", declarations: ["@Instantiated let sourceBuilder: SendableInstantiator<Source>"], conformances: ", Sendable"),
+					seamFixtureType(named: "Frame", declarations: ["@Instantiated let hubBuilder: SendableInstantiator<Hub>"], conformances: ", Sendable"),
+					seamFixtureType(named: "Hub", declarations: ["@Instantiated let relay: Relay"], conformances: ", Sendable"),
+					seamFixtureType(named: "Source", declarations: ["@Instantiated let signal: Signal"], conformances: ", Sendable"),
+					seamFixtureType(named: "Relay", declarations: ["@Instantiated let signal: Signal"], conformances: ", Sendable"),
+					"""
+					@Instantiable
+					public struct Signal: Instantiable, Sendable {
+					    public init(level: Int = 1) {
+					        self.level = level
+					    }
+
+					    let level: Int
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `signal` has two parents in each world, and is beneath a child of a `@Sendable` function's node (`relay`, the child
+		// of `hubBuilder`'s function) only where `frame` is built. `BetaScreen` builds both, so it is refused and built whole,
+		// as the world built whole refuses the same shape, and no reference stands beside it: where the rows do not log
+		// `isBeneathChildOfSendableNode`, `GammaScreen` takes `AlphaScreen`'s row of `signal` and is refused too, which
+		// `cleanWorldFallbackCount` shows as a second fallback.
+		#expect(report.printed == """
+		rows:
+		0: sourceBuilder: SendableInstantiator<Source>, reading hasExactlyOneParent(d0): true, sendableConfigurationTypeNames(): [Hub, Relay, Signal, Source], edgesConfigurationsLeaveOut(): [], firstParentCapturesOverridesLocal(d0): false
+		1: signal: Signal, reading isBeneathChildOfSendableNode(d1): false, hasParentBuiltInSendableFunction(d1): true, hasExactlyOneParent(d1): false, sendableConfigurationTypeNames(): [Hub, Relay, Signal, Source], edgesConfigurationsLeaveOut(): []
+		1: signal: Signal, reading isBeneathChildOfSendableNode(d1): false, hasParentBuiltInSendableFunction(d1): true, hasExactlyOneParent(d1): false, sendableConfigurationTypeNames(): [Hub, Relay, Signal, Source], edgesConfigurationsLeaveOut(): []
+		0: sourceBuilder: SendableInstantiator<Source>, reading hasExactlyOneParent(d0): true, sendableConfigurationTypeNames(): [Hub, Relay, Signal, Source], edgesConfigurationsLeaveOut(): [], firstParentCapturesOverridesLocal(d0): false
+		2: hubBuilder: SendableInstantiator<Hub>, reading hasExactlyOneParent(d2): true, sendableConfigurationTypeNames(): [Hub, Relay, Signal, Source], edgesConfigurationsLeaveOut(): [], firstParentCapturesOverridesLocal(d2): false
+		3: relay: Relay, reading hasParentBuiltInSendableFunction(d3): true, hasExactlyOneParent(d3): true, firstParentCapturesOverridesLocal(d3): false, sendableConfigurationTypeNames(): [Hub, Relay, Signal, Source], edgesConfigurationsLeaveOut(): []
+		2: hubBuilder: SendableInstantiator<Hub>, reading hasExactlyOneParent(d2): true, sendableConfigurationTypeNames(): [Hub, Relay, Signal, Source], edgesConfigurationsLeaveOut(): [], firstParentCapturesOverridesLocal(d2): false
+		3: relay: Relay, reading hasParentBuiltInSendableFunction(d3): true, hasExactlyOneParent(d3): true, firstParentCapturesOverridesLocal(d3): false, sendableConfigurationTypeNames(): [Hub, Relay, Signal, Source], edgesConfigurationsLeaveOut(): []
+		1: signal: Signal, reading isBeneathChildOfSendableNode(d1): true, hasExactlyOneParent(d1): true, hasParentBuiltInSendableFunction(d1): false, firstParentCapturesOverridesLocal(d1): false, readsOverridesOfChildCapturingLocal(d1): false, sendableConfigurationTypeNames(): [Hub, Relay, Signal, Source], edgesConfigurationsLeaveOut(): []
+		worlds:
+		AlphaScreen: clean, own 2, shared 2, built whole 5
+		BetaScreen: built whole (recordsRefused), own 6, shared 0, built whole 6
+		GammaScreen: clean, own 1, shared 1, built whole 4
+		differences:
+		""")
+		#expect(report.cleanWorldFallbackCount == 1)
 		#expect(report.differences == [])
 	}
 
