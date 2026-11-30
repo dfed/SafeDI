@@ -214,11 +214,10 @@ struct SafeDIToolLaidOutCycleRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_passesNilToOptionalParameter_whenNearestDeclarationOfLabelIsOfAnotherForm() async throws {
-		// `Detail` receives `mark: Stamp?` only if available, so its function takes `mark` optionally, as `Flow`, another
-		// scope of the cycle, declares it. `Flow` forwards `mark: Mark?`: hiding is by label, so the call beneath `Flow`
-		// passes what its nearest declaration of `mark` provides of `Stamp?`, which is nothing, and passes `nil`, as today's
-		// tree does.
+	mutating func generate_passesNil_whenNearestDeclarationOfLabelIsOfAnotherForm() async throws {
+		// `Detail` receives `mark: Stamp?` only if available. `Flow`, another scope of the cycle, forwards `mark: Mark?`:
+		// hiding is by label, so every path to `Detail` reaches it beneath `Flow`'s `mark`, which provides nothing of
+		// `Stamp?`, and `Detail`'s function takes no parameter and passes `nil`.
 		try await generate(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
 		    @Instantiated let screenBuilder: Instantiator<Screen>
@@ -258,14 +257,12 @@ struct SafeDIToolLaidOutCycleRootTests: ~Copyable {
 		            return Screen(flowBuilder: flowBuilder)
 		        }
 		        func __safeDI_flowBuilder(mark: Mark?) -> Flow {
-		            let detailBuilder = Instantiator<Detail> {
-		                __safeDI_detailBuilder(mark: nil)
-		            }
+		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
 		            return Flow(mark: mark, detailBuilder: detailBuilder)
 		        }
-		        func __safeDI_detailBuilder(mark: Stamp?) -> Detail {
+		        func __safeDI_detailBuilder() -> Detail {
 		            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-		            return Detail(mark: mark, screenBuilder: screenBuilder)
+		            return Detail(mark: nil, screenBuilder: screenBuilder)
 		        }
 		        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
 		        self.init(screenBuilder: screenBuilder)
