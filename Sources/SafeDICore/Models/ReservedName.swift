@@ -185,7 +185,7 @@ public enum ReservedName: Hashable, Sendable {
 	static let fillBodyFunctionNamePrefix = "\(builderFunctionNamePrefix)fillBody_"
 
 	/// The start of the name of each private final class a seam declares beside its initializers when its tree holds a
-	/// loop's levels in one box, which the hash of what the class holds follows (`ScopeGenerator.LoopLevelsType`).
+	/// loop's levels in one box, which the hash of what the class holds follows (`LoopLevelsType`).
 	static let loopLevelsTypeName = "\(builderFunctionNamePrefix)LoopLevels"
 	/// The name of the class a generated `mock()` whose tree holds a cycle declares: a place a function on a path has
 	/// entered, which points at the one above it (`MockEnteredSlot.mockEnteredPlacesDeclaration`).

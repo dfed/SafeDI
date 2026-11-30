@@ -550,10 +550,6 @@ struct NodeRecords: Sendable {
 				typesDeclaredEscapingOf: { typesDeclaredEscaping[Int(variantByDeclaration[Int($0)])] },
 				filledCalls: &filledCalls,
 			)
-			// A box is captured by every member's function, which a `@Sendable` one could not (`ScopeGenerator.loopBoxes`).
-			if seamLoops.boxedMembers.contains(variant), case let .built(built) = record, built.isSendable {
-				throw NodeRecordRefusal.builderLoopBoxed
-			}
 			// A member wrapped through a `_received` function declares only its builder function: the statement after it, which
 			// declares that function, binds the member's wrapper.
 			var receivedFunctionPlace: GeneratedCode?
@@ -1259,7 +1255,7 @@ struct NodeRecords: Sendable {
 	let rootTypesDeclaredEscaping: Set<TypeDescription>
 
 	/// The class of each box a seam's own loop of builders holds its payloads in, by name, which the seam declares beside
-	/// its initializers (`ScopeGenerator.LoopLevelsType`); empty in every other world.
+	/// its initializers (`LoopLevelsType`); empty in every other world.
 	let loopLevelsTypesInTree: [String: String]
 
 	/// Whether the world holds a call of a seam, whose checks only a tree answers today

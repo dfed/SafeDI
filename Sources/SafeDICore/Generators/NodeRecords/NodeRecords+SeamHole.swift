@@ -257,11 +257,10 @@ extension NodeRecords {
 				guard let first = members.first, bindings.contains(where: { !$0.bindings.isEmpty }) else { continue }
 				for member in members.compactMap(\.member) {
 					// A member's place is shared by every parent that builds it, so it leaves its payloads to its loop only where
-					// every parent builds it in a loop.
+					// every parent builds it in a loop. A member another parent builds outside a loop is shared apart, which
+					// `checkMakesNoLoopMemberAgain` refuses first, so no test reaches this refusal.
 					let declaration = world.declaration(of: member)
-					guard world.parents(of: declaration).allSatisfy({ parent in world.edgeFacts(from: parent.parent).contains { $0.child == declaration && $0.loop >= 0 } }) else {
-						throw .builderLoopBoxed
-					}
+					guard world.parents(of: declaration).allSatisfy({ parent in world.edgeFacts(from: parent.parent).contains { $0.child == declaration && $0.loop >= 0 } }) else { throw .builderLoopBoxed }
 					payloads.hoistedMembers.insert(member)
 				}
 				// The box's class holds the bindings in the order the parent declares its members, as the tree's does
@@ -275,7 +274,7 @@ extension NodeRecords {
 					continue
 				}
 				guard let firstMember = first.member, let name = claimingName(ReservedName.loopLevelsName(of: functionName(firstMember))) else { throw .builderLoopBoxed }
-				let type = ScopeGenerator.LoopLevelsType(holding: boxedBindings)
+				let type = LoopLevelsType(holding: boxedBindings)
 				if payloads.loopLevelsTypes[type.name] == nil {
 					payloads.loopLevelsTypes[type.name] = type.declaration
 				}
@@ -292,9 +291,9 @@ extension NodeRecords {
 					payloads.boxedMembers.insert(member)
 					guard !boxed.isEmpty else { continue }
 					guard payloads.unboxingPlacesByMember[member] == nil else { throw .builderLoopBoxed }
-					payloads.unboxingPlacesByMember[member] = boxed.map { ScopeGenerator.loopLevelsUnboxingPlace(of: $0.bindingName, boundType: $0.boundType, from: name) }
+					payloads.unboxingPlacesByMember[member] = boxed.map { LoopLevelsType.unboxingPlace(of: $0.bindingName, boundType: $0.boundType, from: name) }
 				}
-				places.append(ScopeGenerator.loopLevelsPlace(named: name, ofType: type.name, arguments: arguments, reads: reads))
+				places.append(LoopLevelsType.place(named: name, ofType: type.name, arguments: arguments, reads: reads))
 				payloads.placesBeforeEntry[parent, default: [:]][first.entryIndex] = places
 			}
 		}

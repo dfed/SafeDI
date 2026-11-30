@@ -2404,6 +2404,31 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsSeamsOwnRootOnTree_whenLoopMemberIsAlsoBuiltOutsideItsLoop() async throws {
+		// `Other` builds `aBuilder` outside any loop, while `Flow` builds it in its loop with `bBuilder`. A record of a member is
+		// shared by every parent that builds it, so it cannot leave its payloads to the loop under one parent only: `Flow`'s
+		// own root keeps the tree's layout, refused as a boxed loop, until a member's record is made per parent.
+		let feature = [
+			"public protocol Widget {}",
+			"public protocol Gadget {}",
+			seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "A", declarations: ["@Instantiated let mark: Mark", "@Received let bBuilder: Instantiator<B>", "@Instantiated let widget: any Widget"]),
+			seamFixtureType(named: "B", declarations: ["@Instantiated let mark: Mark", "@Received let aBuilder: Instantiator<A>", "@Instantiated let gadget: any Gadget"]),
+			seamFixtureType(named: "Other", declarations: ["@Instantiated let aBuilder: Instantiator<A>"]),
+			seamFixtureType(named: "Flow", isSeam: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>", "@Instantiated let other: Other"]),
+		]
+		let fulfillers = [
+			Self.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: ["@Received let mark: Mark"]),
+			Self.fulfillingType(named: "DefaultGadget", fulfilling: "Gadget", declarations: ["@Received let mark: Mark"]),
+		]
+		let modules = Self.modules(feature: feature, app: fulfillers + [Self.flowRoot])
+		let reports = try await Self.flowReports(laidOutFrom: modules, filesToDelete: &filesToDelete)
+		#expect(reports.map(\.refusal) == ["builderLoopBoxed"])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+	}
+
 	// MARK: Private
 
 	/// The feature module of a seam, `Flow`, declared with `generateDependencyTree: true` and `seamAttributes`, whose `T4`
