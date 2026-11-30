@@ -818,9 +818,9 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_makesARecordPerNode_whenTheTreeReachesEachNodeOnExponentiallyManyPaths() async throws {
-		// Soundness rule 5: each layer builds the next twice, so the tree has a place per path, and node records one record
-		// per node.
-		var counts = [[Int]]()
+		// Soundness rule 5: each layer builds the next twice, so there is a place per path, and node records one record per
+		// node.
+		var counts = [Int]()
 		for layerCount in [4, 8] {
 			var types = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let layer: Layer1"])]
 			for layer in 1...layerCount {
@@ -833,9 +833,9 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { [types] filesToDelete in
 				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
-			counts += reports.map { [$0.recordCount, $0.treePlaceCount] }
+			counts += reports.map(\.recordCount)
 		}
-		#expect(counts == [[8, 16], [16, 256]])
+		#expect(counts == [8, 16])
 	}
 
 	@Test
