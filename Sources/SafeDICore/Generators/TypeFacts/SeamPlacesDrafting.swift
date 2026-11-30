@@ -850,12 +850,9 @@ struct SeamPlacesDrafts: Sendable {
 			differences.append("case \(draftKey): \(draftCount) drafted, \(storedCount) stored")
 		}
 		let draftCaseKeys = Set(caseKeys)
+		differences += draftCaseKeys.subtracting(storedCasesByKey.keys).sorted().map { "case \($0): drafted, not stored" }
 		for (draftCase, draftKey) in zip(cases, caseKeys) {
-			guard let storedCases = storedCasesByKey[draftKey] else {
-				differences.append("case \(draftKey): drafted, not stored")
-				continue
-			}
-			guard storedCases.count == 1, draftCountByKey[draftKey] == 1 else { continue }
+			guard let storedCases = storedCasesByKey[draftKey], storedCases.count == 1, draftCountByKey[draftKey] == 1 else { continue }
 			let draftRoute = draftCase.namingRoute.dropLast().flatMap { Self.pathLabels(of: $0, in: world) }
 			let storedRoute = storedCases[0].namingRoute.flatMap { places.levels[$0].pathSegment.map(\.label.spelledWithoutBackticks) }
 			if draftRoute != storedRoute {
@@ -863,9 +860,7 @@ struct SeamPlacesDrafts: Sendable {
 				differences.append("case \(draftKey): named by \(draftRoute.joined(separator: ".")) drafted, \(storedRoute.joined(separator: ".")) stored (drafted steps \(draftSteps.joined(separator: " ")))")
 			}
 		}
-		for storedKey in Set(storedCasesByKey.keys).subtracting(draftCaseKeys).sorted() {
-			differences.append("case \(storedKey): stored, not drafted")
-		}
+		differences += Set(storedCasesByKey.keys).subtracting(draftCaseKeys).sorted().map { "case \($0): stored, not drafted" }
 		// The naming fold's work beside the seam's size, which a growth row reads.
 		// Indexed by a call's position among every variant's calls, made-again calls included (`callOffset(of:)`).
 		let callCount = world.variants.callOffset(of: world.variantCount)
