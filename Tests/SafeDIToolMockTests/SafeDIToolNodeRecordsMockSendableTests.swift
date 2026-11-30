@@ -284,6 +284,74 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		// Nothing is described where compile verification is off.
 		guard let description else { return }
 		let pinnedValues: [String: String] = [
+			"autoclosure": """
+			probe Root.mock(engine: marked(Engine(), "engine"))
+			Root
+			  engine: Engine
+			    marker: String "engine"
+			  carBuilder: <1> SendableInstantiator<Car>
+			    instantiate(): Car
+			      engine: Engine
+			        marker: String "engine"
+			      wheelBuilder: <2> Instantiator<Wheel>
+			        instantiate(): Wheel
+			          engine: Engine
+			            marker: String "engine"
+			          marker: String "built"
+			        instantiate() again: Wheel
+			          engine: Engine
+			            marker: String "engine"
+			          marker: String "built"
+			      marker: String "built"
+			    instantiate() again: Car
+			      engine: Engine
+			        marker: String "engine"
+			      wheelBuilder: <3> Instantiator<Wheel>
+			        instantiate(): Wheel
+			          engine: Engine
+			            marker: String "engine"
+			          marker: String "built"
+			      marker: String "built"
+			probe Root.mock(engine: marked(Engine(), "engine")).carBuilder.instantiate()
+			Car
+			  engine: Engine
+			    marker: String "engine"
+			  wheelBuilder: <1> Instantiator<Wheel>
+			    instantiate(): Wheel
+			      engine: Engine
+			        marker: String "engine"
+			      marker: String "built"
+			    instantiate() again: Wheel
+			      engine: Engine
+			        marker: String "engine"
+			      marker: String "built"
+			  marker: String "built"
+			probe Root.mock(engine: marked(Engine(), "engine")).carBuilder.instantiate().wheelBuilder.instantiate()
+			Wheel
+			  engine: Engine
+			    marker: String "engine"
+			  marker: String "built"
+			probe overridden car
+			Car
+			  engine: Engine
+			    marker: String "engine"
+			  wheelBuilder: <1> Instantiator<Wheel>
+			    instantiate(): Wheel
+			      engine: Engine
+			        marker: String "engine"
+			      marker: String "carBuilder.wheelBuilder"
+			    instantiate() again: Wheel
+			      engine: Engine
+			        marker: String "engine"
+			      marker: String "carBuilder.wheelBuilder"
+			  marker: String "carBuilder"
+			probe overridden wheel
+			Wheel
+			  engine: Engine
+			    marker: String "engine"
+			  marker: String "carBuilder.wheelBuilder"
+
+			""",
 			"root": """
 			probe Root.mock()
 			Root
