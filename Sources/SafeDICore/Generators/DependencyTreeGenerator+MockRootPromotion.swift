@@ -136,6 +136,9 @@ extension DependencyTreeGenerator {
 				comparesChecks(MockRootPromotionCheckComparison(mockedType: instantiable.concreteInstantiable.asSource, checks: name, scopes: scopes, records: records))
 			}
 		}
+		func compareCheckOfScopes(named name: String, scopes: String, records: String) {
+			MockRootPromotionObservation.comparesChecks?(MockRootPromotionCheckComparison(mockedType: instantiable.concreteInstantiable.asSource, checks: name, scopes: scopes, records: records))
+		}
 		if let comparesRecords = MockRootPromotionObservation.comparesRecords {
 			// No step finds anything yet, so none throws.
 			try PromotionCheckSteps.stubbed.run(on: plan)
@@ -218,7 +221,26 @@ extension DependencyTreeGenerator {
 		// walk, which follows received dependencies between scopes, then reports the
 		// cycle. Running that walk on every mock root instead would add a
 		// received-dependency walk for every node of every mock tree.
-		let mockRootChildrenRequiringEachOther = Self.childrenRequiringEachOther(in: mockRootScope, cache: &cache)
+		// The mock root's children are its own, each built as the plan builds it, then the promoted ones, in the plan's
+		// order, as `Scope(plan:mockedTypeScope:promotedScopes:)` lists them.
+		var mockRootChildren = [(property: Property, record: ScopeRecord)]()
+		for (propertyToGenerate, builtProperty) in zip(rows.propertiesToGenerate(of: plan.rootRecord), plan.ownChildProperties) {
+			if case let .instantiated(_, childID, _, _) = propertyToGenerate {
+				mockRootChildren.append((property: builtProperty, record: frozenScopeMap.table[childID]))
+			}
+		}
+		for promotedChild in plan.promoted {
+			mockRootChildren.append((property: promotedChild.property, record: promotedChild.record))
+		}
+		let mockRootChildrenRequiringEachOther = Self.childrenRequiringEachOther(of: plan.rootRecord, children: mockRootChildren, rows: rows)
+		if MockRootPromotionObservation.comparesChecks != nil {
+			var scopeCache = cache
+			compareCheckOfScopes(
+				named: "children requiring each other",
+				scopes: Self.childrenRequiringEachOther(in: mockRootScope, cache: &scopeCache).map { "\($0.error)" } ?? MockRootPromotionCheckOutcomes.passes,
+				records: mockRootChildrenRequiringEachOther.map { "\($0.error)" } ?? MockRootPromotionCheckOutcomes.passes,
+			)
+		}
 		try validatePropertiesAreFulfillable(
 			onRootScopes: mockRootChildrenRequiringEachOther != nil
 				? [ValidatedRootScope(scope: mockRootScope, boundProperties: allReceived, isMock: !instantiable.isRoot)]
@@ -236,13 +258,37 @@ extension DependencyTreeGenerator {
 		if let mockRootChildrenRequiringEachOther {
 			throw mockRootChildrenRequiringEachOther.error
 		} else {
-			var mockRootChildScopes = [Scope]()
-			for case let .instantiated(_, childScope, _) in mockRootScope.propertiesToGenerate {
-				mockRootChildScopes.append(childScope)
+			if MockRootPromotionObservation.comparesChecks != nil {
+				var mockRootChildScopes = [Scope]()
+				for case let .instantiated(_, childScope, _) in mockRootScope.propertiesToGenerate {
+					mockRootChildScopes.append(childScope)
+				}
+				var scopeCache = cache
+				var scopeValidation = ChildrenRequiringEachOtherValidation()
+				var recordValidation = childrenRequiringEachOtherValidation
+				let scopes: String
+				do {
+					try Self.validateChildrenDoNotRequireEachOther(inTreesRootedAt: mockRootChildScopes, cache: &scopeCache, validation: &scopeValidation)
+					scopes = MockRootPromotionCheckOutcomes.passes
+				} catch {
+					scopes = "\(error)"
+				}
+				let records: String
+				do {
+					// Walked whole, as the scopes are, and uncounted, where a test compares the two.
+					recordValidation.validatedRecords = []
+					try GenerationWork.$observer.withValue(nil) {
+						try Self.validateChildrenDoNotRequireEachOther(inTreesRootedAt: mockRootChildren.map(\.record), rows: rows, validation: &recordValidation)
+					}
+					records = MockRootPromotionCheckOutcomes.passes
+				} catch {
+					records = "\(error)"
+				}
+				compareCheckOfScopes(named: "children’s trees", scopes: scopes, records: records)
 			}
 			try Self.validateChildrenDoNotRequireEachOther(
-				inTreesRootedAt: mockRootChildScopes,
-				cache: &cache,
+				inTreesRootedAt: mockRootChildren.map(\.record),
+				rows: rows,
 				validation: &childrenRequiringEachOtherValidation,
 			)
 		}
