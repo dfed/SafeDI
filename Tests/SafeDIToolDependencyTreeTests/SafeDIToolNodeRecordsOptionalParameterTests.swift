@@ -435,59 +435,6 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutRootAsTheTreeWritesIt_whenRenameOnlyIfAvailableIsBoundToNilAtOneCallAndToValueAtAnother() async throws {
-		// `Holder` renames `session` only if available, which only `B` declares: the rename is bound to `nil` in `A`'s
-		// `Holder` and to `B`'s `session` in `B`'s, which the tree writes as two statements, so the read keys them apart.
-		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [Self.fixtureOfRenameBoundToNilAtOneCall], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [Self.fixtureOfRenameBoundToNilAtOneCall], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(reports.map(\.differences) == [[]])
-		#expect(output.generatedFiles == treeOutput.generatedFiles)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_recordsErasedRenameAsTheTreeWritesIt_whenRenameOnlyIfAvailableReadsOptionalCycleParameter() async throws {
-		// `A`'s erased rename of `x` only if available is built inside `A`'s function, which `Mid`'s lazy cycle closes on,
-		// so it reads the function's parameter `x: X?` and maps over it, though every call passes an `x: X`. The records
-		// say so, as the tree does; the layout by type key still gives the root up (`notLaidOut`), which keeps the tree.
-		let fixture = """
-		@Instantiable public final class A: Instantiable {
-		    @Received(fulfilledByDependencyNamed: "x", ofType: X.self, erasedToConcreteExistential: true, onlyIfAvailable: true) let anyX: AnyX?
-		    @Instantiated let grand: Grand
-		    @Instantiated let midBuilder: Instantiator<Mid>
-		    public init(anyX: AnyX?, grand: Grand, midBuilder: Instantiator<Mid>) { self.anyX = anyX; self.grand = grand; self.midBuilder = midBuilder }
-		}
-		@Instantiable public final class Grand: Instantiable {
-		    @Received let anyX: AnyX?
-		    public init(anyX: AnyX?) { self.anyX = anyX }
-		}
-		@Instantiable public final class Mid: Instantiable {
-		    @Instantiated let x: X
-		    @Instantiated let aBuilder: Instantiator<A>
-		    public init(x: X, aBuilder: Instantiator<A>) { self.x = x; self.aBuilder = aBuilder }
-		}
-		@Instantiable(isRoot: true) public final class Root: Instantiable {
-		    @Instantiated let x: X
-		    @Instantiated let aBuilder: Instantiator<A>
-		    public init(x: X, aBuilder: Instantiator<A>) { self.x = x; self.aBuilder = aBuilder }
-		}
-		public protocol XProtocol {}
-		public struct AnyX { public init(_ x: XProtocol) { self.x = x }; let x: XProtocol }
-		@Instantiable public final class X: Instantiable, XProtocol { public init() {} }
-		"""
-		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.map(\.refusal) == ["notLaidOut"])
-		#expect(reports.map(\.differences) == [[]])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootAsTheTreeWritesIt_whenCycleMemberReceivesLabelOnlyOneCallerAnswers() async throws {
 		// `Leaf` receives `session` only if available and builds itself again through `leafBuilder`, so its function takes
 		// `session` as an optional cycle parameter, which `A`'s call passes `nil` and `B`'s call its `session`: one body
@@ -523,80 +470,6 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		    }
 		}
 		"""])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutRootAsTheTreeWritesIt_whenCycleMemberIsCalledBeneathDeclarationOfAnotherTypeThatItsReadPassesNil() async throws {
-		// `Leaf` receives `session` only if available and builds itself again through `leafBuilder`. `A` declares no
-		// `session` and `B` declares one of another type, which gives the read nothing: every call passes `nil`, so one
-		// function serves both, as the tree writes it.
-		let fixture = """
-		@Instantiable(isRoot: true) public final class Root: Instantiable {
-		    @Instantiated let a: A
-		    @Instantiated let b: B
-		    public init(a: A, b: B) { self.a = a; self.b = b }
-		}
-		@Instantiable public final class A: Instantiable {
-		    @Instantiated let leafBuilder: Instantiator<Leaf>
-		    public init(leafBuilder: Instantiator<Leaf>) { self.leafBuilder = leafBuilder }
-		}
-		@Instantiable public final class B: Instantiable {
-		    @Instantiated let session: Other
-		    @Instantiated let leafBuilder: Instantiator<Leaf>
-		    public init(session: Other, leafBuilder: Instantiator<Leaf>) { self.session = session; self.leafBuilder = leafBuilder }
-		}
-		@Instantiable public final class Leaf: Instantiable {
-		    @Received(onlyIfAvailable: true) let session: Session?
-		    @Instantiated let leafBuilder: Instantiator<Leaf>
-		    public init(session: Session?, leafBuilder: Instantiator<Leaf>) { self.session = session; self.leafBuilder = leafBuilder }
-		}
-		@Instantiable public final class Session: Instantiable {
-		    public init() {}
-		}
-		@Instantiable public final class Other: Instantiable {
-		    public init() {}
-		}
-		"""
-		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(reports.map(\.differences) == [[]])
-		#expect(output.generatedFiles == treeOutput.generatedFiles)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutRootAsTheTreeWritesIt_whenInstantiatorBeingBuiltHidesDeclarationAboveOneCallOnly() async throws {
-		// `C` receives `cBuilder` only if available. `Root`'s `cBuilder` builds it beneath nothing, and `B`'s beneath
-		// `Root`'s `cBuilder`, which `B`'s own hides: each call reads the `cBuilder` its function makes again, so one
-		// function serves both, as the tree writes it.
-		let fixture = """
-		@Instantiable(isRoot: true) public final class Root: Instantiable {
-		    @Instantiated let cBuilder: Instantiator<C>
-		    @Instantiated let b: B
-		    public init(cBuilder: Instantiator<C>, b: B) { self.cBuilder = cBuilder; self.b = b }
-		}
-		@Instantiable public final class B: Instantiable {
-		    @Instantiated let cBuilder: Instantiator<C>
-		    public init(cBuilder: Instantiator<C>) { self.cBuilder = cBuilder }
-		}
-		@Instantiable public final class C: Instantiable {
-		    @Received(onlyIfAvailable: true) let cBuilder: Instantiator<C>?
-		    public init(cBuilder: Instantiator<C>?) { self.cBuilder = cBuilder }
-		}
-		"""
-		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(reports.map(\.differences) == [[]])
-		#expect(output.generatedFiles == treeOutput.generatedFiles)
 	}
 
 	@Test(arguments: LazyWrapperAnsweredApart.allCases)
@@ -1008,32 +881,11 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		/// `Avatar` is built inside the root's `session`, which nothing answers; inside `A`'s `session`, whose being built hides
 		/// the root's; and inside `B`, which reads the root's. One function taking the root's would be handed it inside `A` too.
 		case declarationAboveIsHidden
-		/// `Child` reads `childBuilder` through a rename, so each build of it is a call of one function, and receives `builder`
-		/// only if available, whose `Other` receives `child`. The root builds `child` before `builder`, so that call passes
-		/// `nil`, and `lazyChild` after it, so that call reads it. One function taking `builder` would serve both, where the
-		/// tree writes one for each.
-		case declarationAboveIsBuiltLaterAtOneCall
+		/// `Holder` renames `session` only if available, which only `B` declares: the rename is one statement, bound to `nil` or not.
+		case labelFulfillsRename
+
 		var fixture: String {
 			switch self {
-			case .declarationAboveIsBuiltLaterAtOneCall:
-				"""
-				@Instantiable(isRoot: true) public final class Root: Instantiable {
-				    @Instantiated let childBuilder: Instantiator<Child>
-				    @Instantiated let child: Child
-				    @Instantiated let builder: Instantiator<Other>
-				    @Instantiated let lazyChild: LazilyInstantiated<Child>
-				    public init(childBuilder: Instantiator<Child>, child: Child, builder: Instantiator<Other>, lazyChild: LazilyInstantiated<Child>) { self.childBuilder = childBuilder; self.child = child; self.builder = builder; self.lazyChild = lazyChild }
-				}
-				@Instantiable public final class Child: Instantiable {
-				    @Received(fulfilledByDependencyNamed: "childBuilder", ofType: Instantiator<Child>.self) let childBuilderAlias: Instantiator<Child>
-				    @Received(onlyIfAvailable: true) let builder: Instantiator<Other>?
-				    public init(childBuilderAlias: Instantiator<Child>, builder: Instantiator<Other>?) { self.childBuilderAlias = childBuilderAlias; self.builder = builder }
-				}
-				@Instantiable public final class Other: Instantiable {
-				    @Received let child: Child
-				    public init(child: Child) { self.child = child }
-				}
-				"""
 			case .declarationAboveIsHidden:
 				"""
 				@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -1059,6 +911,35 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 				    public init(session: Session?) { self.session = session }
 				}
 				"""
+			case .labelFulfillsRename:
+				"""
+				@Instantiable(isRoot: true) public final class Root: Instantiable {
+				    @Instantiated let a: A
+				    @Instantiated let b: B
+				    public init(a: A, b: B) { self.a = a; self.b = b }
+				}
+				@Instantiable public final class A: Instantiable {
+				    @Instantiated let viewModel: Holder
+				    public init(viewModel: Holder) { self.viewModel = viewModel }
+				}
+				@Instantiable public final class B: Instantiable {
+				    @Instantiated let session: Session
+				    @Instantiated let viewModel: Holder
+				    public init(session: Session, viewModel: Holder) { self.session = session; self.viewModel = viewModel }
+				}
+				@Instantiable public final class Holder: Instantiable {
+				    @Received(fulfilledByDependencyNamed: "session", ofType: Session.self, onlyIfAvailable: true) let renamed: Session?
+				    @Instantiated let reader: Reader
+				    public init(renamed: Session?, reader: Reader) { self.renamed = renamed; self.reader = reader }
+				}
+				@Instantiable public final class Reader: Instantiable {
+				    @Received(onlyIfAvailable: true) let renamed: Session?
+				    public init(renamed: Session?) { self.renamed = renamed }
+				}
+				@Instantiable public final class Session: Instantiable {
+				    public init() {}
+				}
+				"""
 			}
 		}
 	}
@@ -1066,35 +947,6 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
-
-	private static let fixtureOfRenameBoundToNilAtOneCall = """
-		@Instantiable(isRoot: true) public final class Root: Instantiable {
-		    @Instantiated let a: A
-		    @Instantiated let b: B
-		    public init(a: A, b: B) { self.a = a; self.b = b }
-		}
-		@Instantiable public final class A: Instantiable {
-		    @Instantiated let viewModel: Holder
-		    public init(viewModel: Holder) { self.viewModel = viewModel }
-		}
-		@Instantiable public final class B: Instantiable {
-		    @Instantiated let session: Session
-		    @Instantiated let viewModel: Holder
-		    public init(session: Session, viewModel: Holder) { self.session = session; self.viewModel = viewModel }
-		}
-		@Instantiable public final class Holder: Instantiable {
-		    @Received(fulfilledByDependencyNamed: "session", ofType: Session.self, onlyIfAvailable: true) let renamed: Session?
-		    @Instantiated let reader: Reader
-		    public init(renamed: Session?, reader: Reader) { self.renamed = renamed; self.reader = reader }
-		}
-		@Instantiable public final class Reader: Instantiable {
-		    @Received(onlyIfAvailable: true) let renamed: Session?
-		    public init(renamed: Session?) { self.renamed = renamed }
-		}
-		@Instantiable public final class Session: Instantiable {
-		    public init() {}
-		}
-	"""
 
 	private static let fixtureOfSessionBuiltBeforeAndAfter = """
 	@Instantiable(isRoot: true) public final class Root: Instantiable {

@@ -35,9 +35,6 @@ enum ReadChannel: UInt8, Sendable {
 	/// being built, all of which the optional parameter it is passed carries (rule 1). A required receive of the label
 	/// reads `value` beside it, whose answer keys in full. Logged as `value`'s read is.
 	case optionalValue
-	/// Whether a rename only if available is bound to a value or to `nil` where its alias is declared: one statement binds
-	/// it, so the two key apart, though the value's declaration keys as rule 1 does.
-	case optionalRename
 	/// What a renamed receive is bound from where its alias is declared, and whether that sibling is still being built.
 	case alias
 	/// Whether a member of a loop of builders, or one of two twins, is made again where the place is built: a value the
@@ -59,7 +56,7 @@ enum ReadChannel: UInt8, Sendable {
 	/// Whether a read of the channel asks about a label.
 	var asksAboutLabel: Bool {
 		switch self {
-		case .value, .optional, .optionalValue, .optionalRename, .alias, .madeAgain, .mock, .carrier, .fill:
+		case .value, .optional, .optionalValue, .alias, .madeAgain, .mock, .carrier, .fill:
 			true
 		case .family, .override:
 			false
@@ -73,7 +70,7 @@ enum ReadChannel: UInt8, Sendable {
 		switch self {
 		case .value, .optional, .optionalValue, .alias, .madeAgain, .override, .fill:
 			true
-		case .family, .carrier, .mock, .optionalRename:
+		case .family, .carrier, .mock:
 			false
 		}
 	}
@@ -87,8 +84,6 @@ enum ReadChannel: UInt8, Sendable {
 			"optional"
 		case .optionalValue:
 			"optionalValue"
-		case .optionalRename:
-			"optionalRename"
 		case .alias:
 			"alias"
 		case .madeAgain:
