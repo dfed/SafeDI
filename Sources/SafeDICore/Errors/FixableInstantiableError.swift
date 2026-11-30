@@ -81,8 +81,15 @@ public enum FixableInstantiableError: DiagnosticError {
 	/// dependency. `argumentLabel` is the name a fix-it gives the parameter, when one is offered.
 	case unnamedInstantiateDependency(argumentLabel: String)
 	/// The type of a dependency, `spelling`, names an opaque type (`some P`), which generated code cannot spell.
-	/// `existentialSpelling` spells each `some` of it as `any`, which takes the same values.
-	case opaqueDependencyType(spelling: String, existentialSpelling: String)
+	/// `existentialSpelling` spells each `some` of it as `any`, which takes the same values where every `some` is the
+	/// type itself or what an optional wraps, and every value `spelling` takes and more (`takesMoreValues`) where one
+	/// is an array's element or a dictionary's value.
+	case opaqueDependencyType(spelling: String, existentialSpelling: String, takesMoreValues: Bool)
+	/// The type of a dependency, `spelling`, names an opaque type (`some P`) where `any` in its place can name a type
+	/// that takes none of its values: a generic type's argument (`Box<some P>`, which `Box<any P>` does not take), a
+	/// dictionary's key, a metatype's base (`(some P).Type`, whose `any` spelling is `P.Protocol`), a function's
+	/// parameter, or a constraint of another `some`. No fix-it: only the declaration's author knows the type it holds.
+	case opaqueDependencyTypeInsideAnotherType(spelling: String)
 	/// Two names of one declaration that SafeDI matches by name, `earlierName` and `laterName`, are equal as `String`s
 	/// but differ in their UTF-8 bytes: Swift reads them as two names, and SafeDI as one.
 	case namesEncodedDifferently(earlierName: String, laterName: String)
@@ -291,8 +298,14 @@ public enum FixableInstantiableError: DiagnosticError {
 			}
 		case let .namesEncodedDifferently(earlierName, laterName):
 			"The names `\(earlierName)` (\(earlierName.codePoints)) and `\(laterName)` (\(laterName.codePoints)) look the same but are encoded differently, so SafeDI cannot tell them apart. Rename one of them."
-		case let .opaqueDependencyType(spelling, existentialSpelling):
-			"`\(spelling)` names an opaque type, which only this declaration can spell, but SafeDI spells each dependency’s type in the code it generates. Write `\(existentialSpelling)`, which takes the same values."
+		case let .opaqueDependencyType(spelling, existentialSpelling, takesMoreValues):
+			if takesMoreValues {
+				"`\(spelling)` names an opaque type, which only this declaration can spell, but SafeDI spells each dependency’s type in the code it generates. Write `\(existentialSpelling)`, which takes every value `\(spelling)` takes."
+			} else {
+				"`\(spelling)` names an opaque type, which only this declaration can spell, but SafeDI spells each dependency’s type in the code it generates. Write `\(existentialSpelling)`, which takes the same values."
+			}
+		case let .opaqueDependencyTypeInsideAnotherType(spelling):
+			"`\(spelling)` names an opaque type, which only this declaration can spell, but SafeDI spells each dependency’s type in the code it generates. Write the type each `some` stands for in its place: there, `any` can name a type that takes none of the values `\(spelling)` takes."
 		case .unnamedInstantiateDependency:
 			"This parameter of `instantiate(…)` has no default value, so it is a dependency, which SafeDI names by the parameter’s inner name. `_` names no dependency, so nothing can fulfill it. Name the parameter, or give it a default value."
 		case let .nestedTypeSpelledThroughSelf(typeNames):
@@ -367,6 +380,7 @@ public enum FixableInstantiableError: DiagnosticError {
 			     .reservedName,
 			     .unnamedInstantiateDependency,
 			     .opaqueDependencyType,
+			     .opaqueDependencyTypeInsideAnotherType,
 			     .namesEncodedDifferently,
 			     .renameOfRename,
 			     .renameOfItself,
@@ -474,8 +488,11 @@ public enum FixableInstantiableError: DiagnosticError {
 				}
 			case let .unnamedInstantiateDependency(argumentLabel):
 				"Name the parameter `\(argumentLabel)`"
-			case let .opaqueDependencyType(spelling, existentialSpelling):
+			case let .opaqueDependencyType(spelling, existentialSpelling, _):
 				"Replace `\(spelling)` with `\(existentialSpelling)`"
+			case .opaqueDependencyTypeInsideAnotherType:
+				// The visitor offers no fix-it for this error: only the declaration’s author knows the type it holds.
+				"Write the type each `some` stands for"
 			case let .namesEncodedDifferently(_, laterName):
 				"Rename `\(laterName)`"
 			case let .nestedTypeSpelledThroughSelf(typeNames):

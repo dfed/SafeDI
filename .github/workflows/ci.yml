@@ -2553,8 +2553,9 @@ jobs:
   # request rather than a publish: Swift 6.3.3 crashed compiling SafeDICore
   # with -Osize while publishing 2.3.0-alpha-1, on x86_64 and arm64 alike,
   # though the same commit had passed the test job's release build under
-  # Swift 6.2. It therefore runs in publish's container, swift:6.3, not the
-  # test job's swift:6.2; keep it in step with publish.yml, flags included:
+  # Swift 6.2. It therefore runs in publish's container, swift:6.4-noble, not
+  # the test job's swift:6.2, with publish's build command; keep it in step
+  # with publish.yml, flags included:
   # publish built for size then, and now builds for speed, with the -O that
   # `-c release` passes. It caches nothing,
   # so every module is compiled from scratch, as publish compiles it.
@@ -2562,13 +2563,14 @@ jobs:
   # Because every module compiles here, this job also fails when SafeDI's own
   # sources produce a compiler warning. After the product it builds, one at a
   # time, every target whose path `swift package describe` lists under Sources
-  # or Plugins (SafeDIMacros and the plugins among them), and fails on any
-  # warning located under Sources or Plugins of this checkout. A whole-package
+  # or Plugins (SafeDIMacros through SafeDI, which depends on it, and the
+  # plugins with verbose output, as the step says), and fails on any warning
+  # located under Sources or Plugins of this checkout. A whole-package
   # build would not do: with these flags it fails compiling
   # SafeDIToolTestSupport ("no such module 'Testing'"). Warnings in
   # dependencies (swift-syntax, swift-argument-parser, under .build) are
   # ignored, which is why it reads the log instead of passing
-  # -warnings-as-errors. It sees only what Swift 6.3 reports on Linux: code
+  # -warnings-as-errors. It sees only what Swift 6.4 reports on Linux: code
   # under `#if canImport(Darwin)` and other Apple-only branches is not compiled
   # here.
   linux-release-build:
@@ -2578,7 +2580,9 @@ jobs:
     needs: [changes, passed-on-this-tree, stack-position]
     if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && !(github.event_name == 'push' && needs.passed-on-this-tree.outputs.linux-release-build == 'true') && needs.changes.outputs.source != 'false' }}
     runs-on: ubuntu-latest
-    container: swift:6.3
+    # Swift 6.4 on Ubuntu 24.04 ("noble"), as publish builds: the default `swift:6.4` image is Ubuntu 26.04, whose
+    # glibc the binary would then need ("Check the Oldest glibc the Release SafeDITool Runs On").
+    container: swift:6.4-noble
     permissions:
       contents: read
     steps:
@@ -2589,22 +2593,39 @@ jobs:
         run: |
           set -eo pipefail
           log="$RUNNER_TEMP/swift-build.log"
-          swift build -c release --product SafeDITool --static-swift-stdlib 2>&1 | tee "$log"
-          targets=$(swift package describe | awk '/^ *Name: /{name=$2} /^ *Path: (Sources|Plugins)\//{print name}' | sort -u)
+          build=(swift build -c release --product SafeDITool --static-swift-stdlib)
+          "${build[@]}" 2>&1 | tee "$log"
+          echo "SAFEDI_TOOL=$("${build[@]}" --show-bin-path)/SafeDITool" >> "$GITHUB_ENV"
+          # Each target's name and the first `Type:` of its own description (a plugin's capability is indented further).
+          targets=$(swift package describe | awk '/^    Name: /{name=$2; type=""} /^    Type: /{if (type == "") type=$2} /^    Path: (Sources|Plugins)\//{print name, type}' | sort -u)
           if [ -z "$targets" ]; then
             echo "::error::swift package describe listed no target under Sources or Plugins."
             exit 1
           fi
-          for target in $targets; do
-            swift build -c release --target "$target" --static-swift-stdlib 2>&1 | tee -a "$log"
-          done
-          if grep -F ': warning: ' "$log" | grep -F -e "$PWD/Sources/" -e "$PWD/Plugins/" > "$RUNNER_TEMP/source-warnings.log"; then
+          while read -r target type; do
+            case "$type" in
+              library|executable)
+                swift build -c release --target "$target" --static-swift-stdlib 2>&1 | tee -a "$log" ;;
+              # Swift 6.4's Swift Build refuses `--target` for a macro ("Found multiple targets named 'SafeDIMacros'",
+              # since it plans a macro once for the host and once for the destination), and builds a macro only as a
+              # dependency: building SafeDI, which depends on it, compiles SafeDIMacros and reports its warnings.
+              macro) ;;
+              # Swift 6.4's Swift Build compiles a plugin but prints its diagnostics only in verbose output.
+              plugin)
+                swift build -c release --target "$target" --static-swift-stdlib -v 2>&1 | tee -a "$log" ;;
+              *)
+                echo "::error::swift package describe gave $target the type '$type', which this step does not build."
+                exit 1 ;;
+            esac
+          done <<< "$targets"
+          # Swift Build colors its diagnostics even when it writes to a file.
+          if sed 's/\x1b\[[0-9;]*m//g' "$log" | grep -F ': warning: ' | grep -F -e "$PWD/Sources/" -e "$PWD/Plugins/" > "$RUNNER_TEMP/source-warnings.log"; then
             echo "::error::SafeDI's own sources produced a compiler warning:"
             sort -u "$RUNNER_TEMP/source-warnings.log"
             exit 1
           fi
       - name: Smoke test
-        run: .build/release/SafeDITool --version
+        run: '"$SAFEDI_TOOL" --version'
       # The only place a miscompile of the tool shows before a publish: 2.3.1's
       # release binaries, built as this job builds, made `query` return no
       # modules or crash, while every test passed, because no job ran a
@@ -2616,7 +2637,21 @@ jobs:
       # (under a minute on a 4-core Linux machine); set it from the first runs.
       - name: Run generate and query with the Release SafeDITool
         timeout-minutes: 5
-        run: Scripts/query-release-smoke-test.sh .build/release/SafeDITool
+        run: Scripts/query-release-smoke-test.sh "$SAFEDI_TOOL"
+      # `--static-swift-stdlib` links Swift's runtime into the binary but not
+      # glibc, so the newest glibc symbol version it binds is the oldest glibc
+      # it runs on. Publish builds in Ubuntu 24.04 (`swift:6.4-noble`) so that
+      # the binary runs on Ubuntu 24.04 (glibc 2.39): built against Ubuntu
+      # 26.04's glibc 2.43, the default `swift:6.4` image's, it binds float
+      # math functions (`sqrtf`, `atan2f`, `log10f`) at GLIBC_2.43.
+      - name: Check the Oldest glibc the Release SafeDITool Runs On
+        run: |
+          newest=$(objdump -T "$SAFEDI_TOOL" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -n 1)
+          echo "The release SafeDITool needs glibc $newest or newer."
+          if [ -z "$newest" ] || [ "$(printf '%s\n' "$newest" 2.39 | sort -V | tail -n 1)" != 2.39 ]; then
+            echo "::error::The release SafeDITool needs glibc ${newest:-(unread)}, newer than Ubuntu 24.04's 2.39."
+            exit 1
+          fi
 
   # Compares how long `SafeDITool generate` takes on synthetic dependency
   # graphs, the change's tool against the tool of the commit it is based on,
@@ -2762,6 +2797,17 @@ jobs:
         with:
           path: .build
           key: ${{ steps.build-cache.outputs.cache-primary-key }}
+      # The async frame each task planning a root, seam, scope or fill holds
+      # while its children's code is planned, against
+      # Scripts/async-frame-ceilings.txt (Scripts/async-frame-check.py): a
+      # frame that grew from 5.2 to 13.7 KB held 8 MB more at the peak of
+      # 1,200 seams, and a byte-identical change passes every other check.
+      # It reads symbols only, so it needs no limit of more than a minute.
+      - name: Check Async Frame Sizes
+        timeout-minutes: 1
+        run: |
+          python3 -I Scripts/async-frame-check.py --self-test "$RUNNER_TEMP/async-frame-self-test"
+          python3 -I Scripts/async-frame-check.py --summary "$GITHUB_STEP_SUMMARY" .generate-time/head/SafeDITool
       # The comparison of every shape took 5.6 minutes in this container
       # (run 44968921336, comparing a tool with itself). Before the four
       # large-memory shapes it took 3.9 minutes for eight shapes (probe run
@@ -2778,9 +2824,11 @@ jobs:
       # published 2.4.0 tool, four runs of each row at both depths), so about
       # 10 minutes in all; there are now thirty-two, whose time in this
       # container the next run of this step measures, and this comment then
-      # carries. The limit is about twice the measurement: a head
-      # tool slow enough to pass it fails the wall-time limit on its shapes
-      # first.
+      # carries. RT20-roots-over-tree and RT100-roots-over-tree add about
+      # 1.3 minutes (1.2 s and 5.3 s a run of each tool, six runs each, on
+      # a four-core Linux machine). The limit is about twice the
+      # measurement: a head tool slow enough to pass it fails the wall-time
+      # limit on its shapes first.
       - name: Compare Generate Time
         timeout-minutes: 20
         run: |
