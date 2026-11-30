@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 13, 16 with a
 loop at two levels, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
-function and with one family, 49, 50, and 13 where a cycle closes on the copy that was handed nil), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
+function, with one family, and read per mock where two mocks each declare a function of one name, 49, 50, and 13 where
+a cycle closes on the copy that was handed nil), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
 must differ. Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
 
   node-records-mock-approved-differences-self-test.py
@@ -389,6 +390,11 @@ CASES = [
      once('__safeDI_leafBuilder(safeDIOverrides: safeDIOverrides.leafBuilder)', '__safeDI_leafBuilder_(safeDIOverrides: safeDIOverrides.leafBuilder)')),
     ('41', 'the plain family’s function is called inside the @Sendable function',
      once('__safeDI_leafBuilder_(safeDIOverrides: __safeDI_rightBuilder__overrides.leafBuilder)', '__safeDI_leafBuilder(safeDIOverrides: __safeDI_rightBuilder__overrides.leafBuilder)')),
+    # entry 41 read per mock: two mocks of one file declare a function of one name, one in each family
+    ('41-mocks', 'the second mock’s @Sendable family’s function is called outside every @Sendable function',
+     once('__safeDI_x0_(safeDIOverrides: safeDIOverrides.x0)', '__safeDI_x0(safeDIOverrides: safeDIOverrides.x0)')),
+    ('41-mocks', 'the first mock’s plain family’s function is called inside the second mock’s @Sendable function',
+     once('__safeDI_x0(safeDIOverrides: __safeDI_m0Builder__overrides.x0)', '__safeDI_x0_(safeDIOverrides: __safeDI_m0Builder__overrides.x0)')),
     ('20-self-nearest', 'the root’s call enters the place with another configuration',
      once('__safeDI_entered.enteringNearest(__safeDI_screenBuilder__overrides)',
           '__safeDI_entered.enteringNearest(__safeDI_anyScreenBuilder__overrides)')),

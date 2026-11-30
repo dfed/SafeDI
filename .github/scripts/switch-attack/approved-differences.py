@@ -1814,6 +1814,9 @@ def e41(text,walk=None):
             raise SystemExit('entry 41: the @Sendable function of a family is called outside every @Sendable function')
         ALSO_USED.append('41')
     return text
+# one mock's family is read from that mock alone: two mocks in one file may each declare a function of one name in
+# another family, and pooling their declarations and calls refused pairs whose every mock keeps its families apart
+e41=per_mock(e41)
 
 def e50(text,walk):
     # entry 50 (proposed 2026-11-30, the lead numbers it): the walk's function on a cycle declares a parameter whose
