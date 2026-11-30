@@ -2349,6 +2349,15 @@ jobs:
           SAFEDI_COMPILE_CHECK_PASSED_CACHE: ${{ github.workspace }}/.compile-check-cache/passed.txt
           LLVM_PROFILE_FILE: ${{ runner.temp }}/unit-suite-profiles/unit-suite-%p.profraw
         run: .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest --testing-library swift-testing
+      # As in "Build and Test on Xcode 26": a test step stopped at its limit
+      # leaves its processes writing the directory the next steps save
+      # (.github/scripts/stop-test-processes.sh names the run that lost its
+      # checks to that). Three minutes is about twice the longest it can take.
+      - name: Stop What the Tests Left Running
+        if: ${{ always() && steps.tests.outcome != 'skipped' }}
+        continue-on-error: true
+        timeout-minutes: 3
+        run: .github/scripts/stop-test-processes.sh .compile-check-cache
       # A run keeps in its branch's cache only the value comparison outputs it
       # read or printed and those the newest artifacts of its identity hold,
       # since the restore adds other runs' outputs to the directory, and keeps
