@@ -179,25 +179,30 @@ extension TypeFactsGraph {
 		// Every place of a declaration on a cycle, in the order a walk from the root first meets each.
 		var places = [CyclePlace]()
 		var visitedPlaces = Set<CyclePlace>()
-		// An explicit stack, which pops in the order recursion would visit: a tree is as deep as the module has types.
-		var path = [Int32]()
-		var walk: [(declaration: Int32, exits: Bool)] = [(0, false)]
-		while let (declaration, exits) = walk.popLast() {
-			guard !exits else {
-				path.removeLast()
-				continue
-			}
-			let place = CyclePlace(declaration: declaration, componentMembersAbove: componentMembers(of: declaration, in: path))
-			guard visitedPlaces.insert(place).inserted else { continue }
+		// An explicit stack keeps the recursive order (a place before the places beneath it, children in edge order), so a
+		// deep tree takes no frame per level. `visitPath` holds the declaration of each frame, outermost first.
+		var visitPath = [Int32]()
+		var visitFrames = [(declaration: Int32, children: ArraySlice<Int32>)]()
+		func enterVisit(_ declaration: Int32) {
+			let place = CyclePlace(declaration: declaration, componentMembersAbove: componentMembers(of: declaration, in: visitPath))
+			guard visitedPlaces.insert(place).inserted else { return }
 			if cycleGroups[Int(declaration)] >= 0 {
 				places.append(place)
 			}
-			let children = edges(from: declaration).filter { child in
-				!closes(child, on: declaration) && !path.contains(where: { closes(child, on: $0) })
+			visitFrames.append((declaration, edges(from: declaration)))
+			visitPath.append(declaration)
+		}
+		enterVisit(0)
+		while let frame = visitFrames.last {
+			guard let child = frame.children.first else {
+				visitFrames.removeLast()
+				visitPath.removeLast()
+				continue
 			}
-			path.append(declaration)
-			walk.append((declaration, true))
-			walk.append(contentsOf: children.reversed().map { ($0, false) })
+			visitFrames[visitFrames.count - 1].children = frame.children.dropFirst()
+			if !visitPath.contains(where: { closes(child, on: $0) }) {
+				enterVisit(child)
+			}
 		}
 
 		var parameters = [CyclePlace: [String: (property: Property, passedForms: Set<Property>, requiredForms: Set<Property>)]]()
@@ -221,41 +226,53 @@ extension TypeFactsGraph {
 						body.requiredForms.insert(property)
 					}
 				}
-				// An explicit stack, since a body is as deep as the module has types. What a walk gathers goes into sets and
-				// merges that keep the first declaration in source order, and a visit is keyed by all it reads, so the
-				// order of the visits decides nothing.
-				var walk: [(declaration: Int32, path: [Int32], hidden: Set<Property>, declaredBelow: [String: CycleParameter.Redeclaration])] = [
-					(place.declaration, place.componentMembersAbove, [], [:]),
-				]
-				while let (declaration, path, hidden, declaredBelow) = walk.popLast() {
-					let membersAbove = componentMembers(of: declaration, in: path)
-					guard visited.insert([declaration, membersAbove, hidden, declaredBelow]).inserted else { continue }
+				// An explicit stack keeps the recursive order, so a deep body takes no frame per level. `walkPath` holds the
+				// component members above the place, then the declaration of each frame, outermost first.
+				var walkPath = place.componentMembersAbove
+				var walkFrames = [(declaration: Int32, hiddenBeneath: Set<Property>, declaredBeneath: [String: CycleParameter.Redeclaration], children: ArraySlice<Int32>)]()
+				func enterWalk(_ declaration: Int32, hidden: Set<Property>, declaredBelow: [String: CycleParameter.Redeclaration]) {
+					let membersAbove = componentMembers(of: declaration, in: walkPath)
+					guard visited.insert([declaration, membersAbove, hidden, declaredBelow]).inserted else { return }
 					for ownReceive in ownReceives[Int(declaration)] {
 						receive(ownReceive.property, isRequired: ownReceive.isRequired, beneath: hidden)
 					}
-					let hiddenBeneath = hidden.union(declaredForms[Int(declaration)])
-					let declaredBeneath = declaration == place.declaration ? declaredBelow : merging(declaredBelow, declaredLabels[Int(declaration)])
-					let pathBeneath = path + [declaration]
-					for child in edges(from: declaration) where !reentersFill(child, in: pathBeneath, closesOn: { closes(child, on: $0) }) {
-						if closes(child, on: place.declaration) {
-							body.labelsDeclaredBeforeACloser = merging(body.labelsDeclaredBeforeACloser, declaredBeneath)
-						} else if let position = pathBeneath.firstIndex(where: { closes(child, on: $0) }) {
-							// A call that closes a cycle on another function hands it its parameters.
-							let closedOn = CyclePlace(declaration: pathBeneath[position], componentMembersAbove: componentMembers(of: pathBeneath[position], in: Array(pathBeneath[..<position])))
-							// Only a function above this one is called again wherever this one is: one built inside this
-							// function's body is called beneath this function's own declarations alone.
-							if position < place.componentMembersAbove.count {
-								closedOnPlaces.insert(closedOn)
-							}
-							// The closing scope receives what the function's body receives under each parameter's label.
-							for parameter in parameters[closedOn, default: [:]].values {
-								for form in parameter.passedForms.union(parameter.requiredForms) {
-									receive(form, isRequired: parameter.requiredForms.contains(form), beneath: hiddenBeneath)
-								}
-							}
-						} else {
-							walk.append((child, pathBeneath, hiddenBeneath, declaredBeneath))
+					walkFrames.append((
+						declaration,
+						hidden.union(declaredForms[Int(declaration)]),
+						declaration == place.declaration ? declaredBelow : merging(declaredBelow, declaredLabels[Int(declaration)]),
+						edges(from: declaration),
+					))
+					walkPath.append(declaration)
+				}
+				enterWalk(place.declaration, hidden: [], declaredBelow: [:])
+				while let frame = walkFrames.last {
+					guard let child = frame.children.first else {
+						walkFrames.removeLast()
+						walkPath.removeLast()
+						continue
+					}
+					walkFrames[walkFrames.count - 1].children = frame.children.dropFirst()
+					let pathBeneath = walkPath
+					if reentersFill(child, in: pathBeneath, closesOn: { closes(child, on: $0) }) {
+						continue
+					} else if closes(child, on: place.declaration) {
+						body.labelsDeclaredBeforeACloser = merging(body.labelsDeclaredBeforeACloser, frame.declaredBeneath)
+					} else if let position = pathBeneath.firstIndex(where: { closes(child, on: $0) }) {
+						// A call that closes a cycle on another function hands it its parameters.
+						let closedOn = CyclePlace(declaration: pathBeneath[position], componentMembersAbove: componentMembers(of: pathBeneath[position], in: Array(pathBeneath[..<position])))
+						// Only a function above this one is called again wherever this one is: one built inside this
+						// function's body is called beneath this function's own declarations alone.
+						if position < place.componentMembersAbove.count {
+							closedOnPlaces.insert(closedOn)
 						}
+						// The closing scope receives what the function's body receives under each parameter's label.
+						for parameter in parameters[closedOn, default: [:]].values {
+							for form in parameter.passedForms.union(parameter.requiredForms) {
+								receive(form, isRequired: parameter.requiredForms.contains(form), beneath: frame.hiddenBeneath)
+							}
+						}
+					} else {
+						enterWalk(child, hidden: frame.hiddenBeneath, declaredBelow: frame.declaredBeneath)
 					}
 				}
 				let declaredBeforeACloser = merging(body.labelsDeclaredBeforeACloser, labelsDeclaredBeforeACloser[place, default: [:]])

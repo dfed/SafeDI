@@ -268,6 +268,7 @@ extension BuiltPlaceRecord {
 			node: node,
 		)
 		record.sharingFields = sharingFields
+		record.row = row
 		return record
 	}
 }
