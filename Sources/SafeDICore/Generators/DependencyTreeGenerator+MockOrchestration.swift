@@ -829,15 +829,19 @@ extension DependencyTreeGenerator {
 			}
 		}
 
-		// Built after every other report and with no observer, so that the comparison changes nothing a test observes.
-		for (instantiable, promoted, laidOut) in comparedLaidOutRoots {
-			let scopeGenerator = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold).generator
-			let walked = try await NodeRecordsObservation.$laysOutMockRoots.withValue(false) {
-				try await NodeRecordsObservation.$observer.withValue(nil) {
-					try await scopeGenerator.lowerMockRoot(context: mockContext, promotion: promotions[instantiable.concreteInstantiable])
+		// Built after every other report and with no observer, so that the comparison changes nothing a test observes. The work
+		// of building and lowering the trees a test compares is no run's, so the tests that count a run's work count none of
+		// it: each is a whole world per root, which the root laid out with no tree never builds.
+		try await GenerationWork.$observer.withValue(nil) {
+			for (instantiable, promoted, laidOut) in comparedLaidOutRoots {
+				let scopeGenerator = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold).generator
+				let walked = try await NodeRecordsObservation.$laysOutMockRoots.withValue(false) {
+					try await NodeRecordsObservation.$observer.withValue(nil) {
+						try await scopeGenerator.lowerMockRoot(context: mockContext, promotion: promotions[instantiable.concreteInstantiable])
+					}
 				}
+				Self.reportMockTextDifferences(of: instantiable.concreteInstantiable.asSource, walked: walked.code, laidOut: laidOut.code)
 			}
-			Self.reportMockTextDifferences(of: instantiable.concreteInstantiable.asSource, walked: walked.code, laidOut: laidOut.code)
 		}
 
 		// Freeing the mock roots' trees keeps a core busy for a while on a large module, and nothing generated waits for it.
