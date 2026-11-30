@@ -808,7 +808,7 @@ struct NodeRecords: Sendable {
 					// two variants build one concrete type, a new place reads the nearest place of that type from the
 					// entered slots (`MockEnteredSlot.nearestOfTypeSlotName`), as the walk does. A production world lays
 					// the member built two ways out from the per-type plan of its cycles.
-					if !world.isMockWorld, !variantsClosedOn[Int(callee)].allSatisfy({ isOnPath[Int($0)] }) || cycleVariantsBuilt[Int(callee)].contains(where: { isOnPath[Int($0)] }) {
+					if !variantsClosedOn[Int(callee)].allSatisfy({ isOnPath[Int($0)] }) || cycleVariantsBuilt[Int(callee)].contains(where: { isOnPath[Int($0)] }) {
 						isBuiltTwoWays = true
 					}
 					// Today's tree closes the cycle on a place of the declaration, or of its twin, above, where the shared place
@@ -883,6 +883,21 @@ struct NodeRecords: Sendable {
 			for variant in postOrder where world.isOnCycle(world.declaration(of: variant)) {
 				cycleVariantIndex[Int(variant)] = cycleVariants.count
 				cycleVariants.append(variant)
+			}
+			// A mock's function on a cycle reads the configuration of the nearest place of its configuration's type
+			// (`MockEnteredSlot.nearestOfTypeSlotName`), where the walk reads the nearest node of its type as instantiated
+			// and as built (`MockLowering.cycleNodeKey(of:builtAs:)`): two members of one concrete type built as two types,
+			// as a type and a protocol it fulfills, would read each other's, so such a world keeps the walk.
+			if world.isMockWorld {
+				var instantiatedTypeByConcreteType = [TypeDescription: TypeDescription]()
+				for variant in cycleVariants {
+					let declaration = world.declaration(of: variant)
+					guard let property = world.property(of: declaration) else { continue }
+					let concreteType = world.scope(of: declaration).instantiable.concreteInstantiable
+					let instantiatedType = property.typeDescription.asInstantiatedType
+					guard instantiatedTypeByConcreteType[concreteType, default: instantiatedType] == instantiatedType else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+					instantiatedTypeByConcreteType[concreteType] = instantiatedType
+				}
 			}
 		}
 		// Each place, made after the places its body holds.
@@ -1197,7 +1212,9 @@ struct NodeRecords: Sendable {
 						callingVariant: index,
 						of: world.declaration(of: callee),
 						cycleArguments: Self.cycleArguments(of: twoWaysParameters(of: callee), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)),
+						from: variant,
 						in: world,
+						enteredSlots: enteredSlots,
 					)
 					children.append(.indented(.place(PlacePlan(code: .empty, record: record)), by: indentation))
 					continue
@@ -1408,7 +1425,7 @@ struct NodeRecords: Sendable {
 	/// The record of a call of the function of the per-type plan's variant at `index`, which builds `declaration`, passing
 	/// its parameters `cycleArguments`: each the label's nearest declaration where the call is made, which the layout
 	/// resolves there, `nil` where none is available yet, so each call hands its own answer.
-	private static func callPlaceRecord(callingVariant index: Int, of declaration: DeclarationID, cycleArguments: [PlaceRead], in world: some NodeRecordSources) throws(NodeRecordRefusal) -> PlaceRecord {
+	private static func callPlaceRecord(callingVariant index: Int, of declaration: DeclarationID, cycleArguments: [PlaceRead], from caller: VariantID, in world: some NodeRecordSources, enteredSlots: MockEnteredSlots?) throws(NodeRecordRefusal) -> PlaceRecord {
 		// Every node a call reaches is built as a property: the root is called by none.
 		guard let property = world.property(of: declaration) else { throw .noInitializer }
 		let instantiable = world.scope(of: declaration).instantiable
@@ -1421,6 +1438,11 @@ struct NodeRecords: Sendable {
 			cycleArguments: cycleArguments,
 		)
 		closer.targetVariant = index
+		// A mock's function on a cycle is handed its overrides and the places entered, as a call that closes the cycle on
+		// it hands them (`closingRecord(closingOn:building:from:functionName:cycleArguments:in:enteredSlots:)`).
+		if let enteredSlots {
+			closer.passedArguments = mockArgumentsHanded(to: declaration, labeled: property.label, by: world.declaration(of: caller), in: world, slots: enteredSlots)
+		}
 		return .closer(closer)
 	}
 
