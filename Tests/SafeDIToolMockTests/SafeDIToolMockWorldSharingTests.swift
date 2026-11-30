@@ -4217,67 +4217,15 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		}
 		return report
 	}
-}
 
-/// What a run generated, each file by name, which `sharingReport` compares between sharing on and off.
-private protocol GeneratedFilesByName {
-	var generatedFilesByName: [String: String]? { get }
-}
+	struct ImportsWork: CustomStringConvertible {
+		var rootVisits = 0
+		var rowsVisited = 0
+		var hostedVisits = 0
 
-@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-extension TestOutput: GeneratedFilesByName {
-	fileprivate var generatedFilesByName: [String: String]? {
-		generatedFiles
-	}
-}
-
-@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-extension MultiModuleTestOutput: GeneratedFilesByName {
-	/// Every module's generated files, each named after its module.
-	fileprivate var generatedFilesByName: [String: String]? {
-		var files = [String: String]()
-		for moduleName in moduleNames {
-			for (name, file) in modules[moduleName]?.generatedFiles ?? [:] {
-				files["\(moduleName)/\(name)"] = file
-			}
+		var description: String {
+			"root visits \(rootVisits), rows \(rowsVisited), hosted \(hostedVisits)"
 		}
-		return files
-	}
-}
-
-extension MockWorldSharingReport {
-	/// The report as the tests compare it: its rows, its worlds and its differences, a line each, under a heading each.
-	fileprivate var printed: String {
-		var lines = ["rows:"]
-		lines.append(contentsOf: rows.map(\.printed))
-		lines.append("worlds:")
-		lines.append(contentsOf: worlds.map(\.printed))
-		lines.append("differences:")
-		lines.append(contentsOf: differences)
-		return lines.joined(separator: "\n")
-	}
-}
-
-extension MockWorldSharingReport.Row {
-	/// `<declaration>: <label>: <type>`, then `, every parent the root` where every parent is the root, then
-	/// `, reading <name>, <name>` where the record read names of a root's.
-	fileprivate var printed: String {
-		var line = "\(declaration): \(label): \(type)"
-		if isEveryParentTheRoot {
-			line += ", every parent the root"
-		}
-		if !namesRead.isEmpty {
-			line += ", reading \(namesRead.joined(separator: ", "))"
-		}
-		return line
-	}
-}
-
-extension MockWorldSharingReport.World {
-	/// `<mocked type>: clean` or `built whole (<reason>)`, then the records it made, took, and makes built whole.
-	fileprivate var printed: String {
-		let state = builtWholeReason.map { "built whole (\($0.rawValue))" } ?? "clean"
-		return "\(mockedType): \(state), own \(ownRecordCount), shared \(sharedRecordCount), built whole \(recordCountBuiltWhole)"
 	}
 
 	@Test
@@ -4364,5 +4312,67 @@ extension MockWorldSharingReport.World {
 			work.rowsVisited += report.sharedDeclarationsVisitedForImports
 		}
 		return work
+	}
+}
+
+/// What a run generated, each file by name, which `sharingReport` compares between sharing on and off.
+private protocol GeneratedFilesByName {
+	var generatedFilesByName: [String: String]? { get }
+}
+
+@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+extension TestOutput: GeneratedFilesByName {
+	fileprivate var generatedFilesByName: [String: String]? {
+		generatedFiles
+	}
+}
+
+@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+extension MultiModuleTestOutput: GeneratedFilesByName {
+	/// Every module's generated files, each named after its module.
+	fileprivate var generatedFilesByName: [String: String]? {
+		var files = [String: String]()
+		for moduleName in moduleNames {
+			for (name, file) in modules[moduleName]?.generatedFiles ?? [:] {
+				files["\(moduleName)/\(name)"] = file
+			}
+		}
+		return files
+	}
+}
+
+extension MockWorldSharingReport {
+	/// The report as the tests compare it: its rows, its worlds and its differences, a line each, under a heading each.
+	fileprivate var printed: String {
+		var lines = ["rows:"]
+		lines.append(contentsOf: rows.map(\.printed))
+		lines.append("worlds:")
+		lines.append(contentsOf: worlds.map(\.printed))
+		lines.append("differences:")
+		lines.append(contentsOf: differences)
+		return lines.joined(separator: "\n")
+	}
+}
+
+extension MockWorldSharingReport.Row {
+	/// `<declaration>: <label>: <type>`, then `, every parent the root` where every parent is the root, then
+	/// `, reading <name>, <name>` where the record read names of a root's.
+	fileprivate var printed: String {
+		var line = "\(declaration): \(label): \(type)"
+		if isEveryParentTheRoot {
+			line += ", every parent the root"
+		}
+		if !namesRead.isEmpty {
+			line += ", reading \(namesRead.joined(separator: ", "))"
+		}
+		return line
+	}
+}
+
+extension MockWorldSharingReport.World {
+	/// `<mocked type>: clean` or `built whole (<reason>)`, then the records it made, took, and makes built whole.
+	fileprivate var printed: String {
+		let state = builtWholeReason.map { "built whole (\($0.rawValue))" } ?? "clean"
+		return "\(mockedType): \(state), own \(ownRecordCount), shared \(sharedRecordCount), built whole \(recordCountBuiltWhole)"
 	}
 }

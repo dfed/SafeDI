@@ -171,7 +171,7 @@ struct MockWorldsSharing: Sendable {
 		let rowOfVariant = rows.rowOfVariantByWorld[index]
 		var isVisited = [Bool](repeating: false, count: rows.rows.count)
 		var spelledRowCount = 0
-		var pending = callsOwnHome ? [] : sharedWorld.frontierCalls.compactMap { rowOfVariant[Int($0.sharedVariant)] }
+		var pending = callsOwnHome ? [] : sharedWorld.frontierCalls.compactMap { rowOfVariant.row(of: $0.sharedVariant) }
 		while let row = pending.popLast() {
 			guard !isVisited[Int(row)], !calledThroughHomes.contains(row) else { continue }
 			isVisited[Int(row)] = true
