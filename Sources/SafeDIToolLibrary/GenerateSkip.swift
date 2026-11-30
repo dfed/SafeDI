@@ -209,7 +209,7 @@ enum GenerateSkip {
 	struct Checksum: Codable, Hashable, Sendable {
 		init(of bytes: [UInt8]) {
 			let (first, second) = bytes.withUnsafeBytes { bytes in
-				(Self.lane(of: bytes, seed: 0x27D4_EB2F_1656_67C5), Self.lane(of: bytes, seed: 0x1656_67B1_9E37_79F9))
+				(Self.lane(of: bytes, seed: 0x27D4EB2F165667C5), Self.lane(of: bytes, seed: 0x165667B19E3779F9))
 			}
 			self.first = first
 			self.second = second
@@ -228,9 +228,9 @@ enum GenerateSkip {
 			let checksum = BinaryFile.checksum(of: bytes, seed: seed)
 			// xxHash64's avalanche, so that every bit of the last round reaches every bit of the lane.
 			var mixed = checksum ^ (checksum >> 33)
-			mixed = mixed &* 0xC2B2_AE3D_27D4_EB4F
+			mixed = mixed &* 0xC2B2AE3D27D4EB4F
 			mixed ^= mixed >> 29
-			mixed = mixed &* 0x1656_67B1_9E37_79F9
+			mixed = mixed &* 0x165667B19E3779F9
 			return mixed ^ (mixed >> 32)
 		}
 	}

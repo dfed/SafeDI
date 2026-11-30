@@ -308,8 +308,7 @@ struct SafeDIToolGenerateSkipTests: ~Copyable {
 		}
 	}
 
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	static let entryMutations: [EntryMutation] = [
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) static let entryMutations: [EntryMutation] = [
 		EntryMutation(entry: .module, mutate: { project in
 			try project.write(files: Self.files.merging(["Root.swift": Self.rootSource(childLabel: "renamedChild")]) { $1 })
 		}),
@@ -492,7 +491,6 @@ struct SafeDIToolGenerateSkipTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func makeProject(
 		files: [String: String],
@@ -653,4 +651,3 @@ struct SkipProject: Sendable {
 		}
 	}
 }
-
