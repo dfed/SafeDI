@@ -368,9 +368,12 @@ public actor DependencyTreeGenerator {
 		// The roots' plans generate in a child task while the warnings and the DOT graph are made from the same trees.
 		// The mocks are made only once the trees are released, so a module's root trees and its mock trees are never held
 		// at once: making them beside the plans raised a mock-heavy module's peak memory by a fifth.
-		let treeForcers = TreeForcerReport(forcersByRoot: trees?.roots.map { root in
-			(root: root.instantiable.concreteInstantiable.asSource, forcers: root.treeForcers + (request.namesNodeRecordRefusals ? Self.nodeRecordRefusal(ofSeamWorldRoot: root, typeFacts: trees?.typeFacts, declaredTypeNames: declaredTypeNames) : []))
-		} ?? [])
+		var forcersByRoot = [(root: String, forcers: [TreeForcer])]()
+		for root in trees?.roots ?? [] {
+			let refusal = request.namesNodeRecordRefusals ? await Self.nodeRecordRefusal(ofSeamWorldRoot: root, typeFacts: trees?.typeFacts, declaredTypeNames: declaredTypeNames) : []
+			forcersByRoot.append((root: root.instantiable.concreteInstantiable.asSource, forcers: root.treeForcers + refusal))
+		}
+		let treeForcers = TreeForcerReport(forcersByRoot: forcersByRoot)
 		let storedSeamSignatures = if request.generatesDependencyTrees, let trees {
 			trees.storedSeamSignatures
 		} else {
@@ -905,8 +908,8 @@ public actor DependencyTreeGenerator {
 		let rootsOfOtherModules: [Instantiable]
 		/// See `GenerationResults.storedSeamSignatures`.
 		let storedSeamSignatures: [StoredSeamSignature]
-		/// The module's type facts, frozen before any root's code is planned: every world the roots' code and the report of
-		/// what node records refuse read.
+		/// The module's type facts, frozen before any root's code is planned: every world a step after the trees reads,
+		/// each given up at its last reader (`TypeFactsModuleSet.Reader`).
 		let typeFacts: TypeFactsModuleSet
 	}
 
