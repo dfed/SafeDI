@@ -574,11 +574,11 @@ enum RenameByTypeRewrite {
 	/// (`handsEachParameterItsOwnName(_:orNil:besideText:)`).
 	private static func isHanded(_ argument: String, itsOwnName label: String, orNil: Bool, besideText otherText: String) -> Bool {
 		if argument == "\(label): \(label)" || argument == "\(label): $0.\(label)" {
-			return true
+			true
 		} else if orNil, argument == "\(label): nil" {
-			return true
+			true
 		} else {
-			return argument == "\(label): $0" && otherText.contains(argument)
+			argument == "\(label): $0" && otherText.contains(argument)
 		}
 	}
 
