@@ -59,8 +59,8 @@ extension SeamPlacesLevelAssembly {
 		return assembledRoute
 	}
 
-	/// The cases of `drafts`, whose levels these are: its own cases in builder-label order, then the cases its calls pass
-	/// up, in the order of the calls. A passed-up case is owned by the level of the called seam its call encloses. Cases
+	/// The cases of `drafts`, whose levels these are: its own cases in the order the walk reaches their sites, then the
+	/// cases its calls pass up, in the order of the calls. A passed-up case is owned by the level of the called seam its call encloses. Cases
 	/// that present the same places, those whose references lead to one own case of one seam (`origin(of:through:)`),
 	/// name the first of them, and only that first one has a naming route: the least route to its owner. The cases whose
 	/// levels were not assembled are left out, and named in `unassembled`. With `access`, each case holds the narrowest
