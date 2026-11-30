@@ -19,7 +19,9 @@ trailing underscore) read one fact from the walk's text, as does 36 (a constant 
 function that builds the mocked type again in its own mock, states its type where the walk's copy there does not),
 and 49 (a lazy instance a cycle of builders is handed: the walk's function takes the instance and the records'
 the wrapper) read one fact from the walk's text, as does 50 (proposed: a parameter the walk's function on a cycle
-declares and binds again in its first line, which the records' function does not declare). 5 as ruled 17:35Z (a dependency nothing fulfills, bound once by mock() in the records and first in each
+declares and binds again in its first line, which the records' function does not declare). Entry 13's channel (one function
+with an optional parameter serving a place that hands nil) also covers a call that closes a cycle on the copy handed
+nil, where that call hands nil too. 5 as ruled 17:35Z (a dependency nothing fulfills, bound once by mock() in the records and first in each
 function that declares it in the walk; both binding it in mock()'s body at points with no read of it between, as
 ruled 11-29 18:30Z) and 17 (a local only the records read) read one too. Not rewritten, so
 such a pair fails: 12. 16 (a member of a loop of builders takes its level's configuration): the level's
@@ -197,6 +199,10 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             chain=entered.get(('scopes',),())
             since=next((n for n,(keys,_) in enumerate(chain) if closes in keys),0)
             rebound=frozenset().union(*[labels for _,labels in chain[since:]]) if chain else frozenset()
+            # entry 13's channel: a copy that no longer declares an optional parameter, because the call that
+            # placed it handed nil, is called again with nil where the cycle closes on it; any other value differs
+            for label in entered.get(('nil',closes),()):
+                newline=drop_nil_argument(newline,name,label)
             newline=reference(newline,name,hoisted,entered.get(('kept',closes),()),rebound)
             newline=re.sub(r'(?<![\w.])'+re.escape(name)+r'(?=\()',entered[closes],newline)
             if how:
@@ -263,7 +269,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
         loop_parameter=LOOP_PARAMETER.search(m.group(4))
         params=LOOP_PARAMETER.sub('',m.group(4))
         params=re.sub(r'(^|, )safeDIOverrides: .*$','',params)
-        handed=None;kept_labels=[]
+        handed=None;kept_labels=[];nil_labels=[]
         if loop_parameter and loop is not None:
             handed=re.compile(r'(?<![\w.])'+re.escape(loop_parameter.group(2))+r'(?![\w:])')
         # a parameter every call hands the value of its own name was a capture
@@ -271,7 +277,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
         callm=re.search(r'(?<![\w.])'+re.escape(name)+r'\((.*)\)',newline)
         if callm:
             alist=split_top(callm.group(1))
-            keep_p=[];keep_a=[];kept_labels=[]
+            keep_p=[];keep_a=[];kept_labels=[];nil_labels=[]
             for pp in plist:
                 lab=pp.split(':')[0]
                 ident=lab+': '+lab
@@ -293,6 +299,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
                     alist.remove(absent)
                     read=re.compile(r'(?<![\w.`])'+re.escape(lab)+r'(?![\w:`])')
                     body=[read.sub('nil',x) for x in body]
+                    nil_labels.append(lab)
                     ALSO_USED.append('13')
                 else:
                     # a parameter the function keeps because this call hands another value than its own name
@@ -347,10 +354,12 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
         if how and how[0] in ('enteringNearest','passing'):
             inside[('self',name)]=newname
             inside[('kept',('self',name))]=kept_labels
+            inside[('nil',('self',name))]=nil_labels
         if not how: inside[name]=newname
         elif how[0]=='entering':
             inside[('slot',how[1])]=newname
             inside[('kept',('slot',how[1]))]=kept_labels
+            inside[('nil',('slot',how[1]))]=nil_labels
             inside[('left',('slot',how[1]))]=left_out
             inside[('expr',('slot',how[1]))]=expr
         inside[('left out',)]=left_out
@@ -481,6 +490,16 @@ def names_bound(line):
     for group in re.findall(r'\bfunc [^(]+\((.*)\)(?: async| throws)* ->',line):
         found.update(part.split(':')[0].split()[-1].strip('`') for part in split_top(group) if part.split(':')[0].split())
     return found
+def drop_nil_argument(newline,name,label):
+    """the argument `label: nil` of a call of name dropped, where the call hands it"""
+    call=re.search(r'(?<![\w.])'+re.escape(name)+r'\((.*)\)',newline)
+    if not call: return newline
+    arguments=split_top(call.group(1))
+    absent=label.strip('`')+': nil'
+    if absent not in arguments: return newline
+    arguments.remove(absent)
+    ALSO_USED.append('13')
+    return newline[:call.start(1)]+', '.join(arguments)+newline[call.end(1):]
 def reference(newline,name,hoisted,kept=(),rebound=frozenset()):
     """a call of a function declared above: an argument handed under its own name was a capture there"""
     call=re.search(r'(?<![\w.])'+re.escape(name)+r'\((.*)\)',newline)
