@@ -1344,31 +1344,48 @@ extension DependencyTreeGenerator {
 		return mockDeclarationLocations
 	}
 
-	/// Computes the set of `(parent, child)` type-reference edges that, when removed,
-	/// makes the global type graph acyclic. Walks the graph with a DFS, starting from
-	/// each node in alphabetical order; any edge into a node already on the active DFS
-	/// stack is recorded as a back-edge. Determinism comes from sorted iteration over
-	/// both roots and successors. The DFS keeps its own stack, since a chain of types
-	/// can be as long as the module has types.
+	/// Computes the set of `(parent, child)` type-reference edges that, when removed, makes the global type graph acyclic,
+	/// so that every root that enters a cycle configures its types in one shape. Walks the graph with a DFS and records any
+	/// edge into a node already on the active DFS stack as a back-edge. No renaming moves which edge it records where one
+	/// entry leads into a cycle: each type's successors are its properties in declaration order, and the walk starts from
+	/// the types nothing instantiates, in source order, before any other type, also in source order, so a cycle is entered
+	/// where the declarations first lead into it. Only a cycle entered from two places of types in two files still follows
+	/// the order of those files. The DFS keeps its own stack, since a chain of types can be as long as the module has types.
 	private static func computeCycleEdges(
 		in scopeMap: [TypeDescription: Scope],
 	) -> Set<ScopeGenerator.CycleEdge> {
+		// One concrete type can have several scopes (`resolveSafeDIFulfilledTypes`); each is read in the order of its key, and
+		// a successor is kept where it first appears.
 		var adjacency = [TypeDescription: [TypeDescription]]()
-		for scope in Set(scopeMap.values) {
+		var declarationLocations = [TypeDescription: Dependency.DeclarationLocation]()
+		var instantiated = Set<TypeDescription>()
+		var edgesRead = Set<ScopeGenerator.CycleEdge>()
+		var scopesRead = Set<ObjectIdentifier>()
+		for (_, scope) in scopeMap.sorted(by: { $0.key < $1.key }) where scopesRead.insert(ObjectIdentifier(scope)).inserted {
 			let parent = scope.instantiable.concreteInstantiable
+			if declarationLocations[parent] == nil {
+				declarationLocations[parent] = scope.instantiable.declarationLocation
+			}
 			for property in scope.propertiesToGenerate {
 				if case let .instantiated(_, childScope, _) = property {
-					adjacency[parent, default: []].append(childScope.instantiable.concreteInstantiable)
+					let child = childScope.instantiable.concreteInstantiable
+					instantiated.insert(child)
+					if edgesRead.insert(ScopeGenerator.CycleEdge(parent: parent.asSource, child: child.asSource)).inserted {
+						adjacency[parent, default: []].append(child)
+					}
 				}
 			}
 		}
-		for key in adjacency.keys {
-			adjacency[key]?.sort { $0.asSource < $1.asSource }
-		}
-
 		let allNodes = Set(adjacency.keys)
 			.union(adjacency.values.flatMap(\.self))
-			.sorted { $0.asSource < $1.asSource }
+			.sorted { (first: TypeDescription, second: TypeDescription) -> Bool in
+				let firstIsInstantiated = instantiated.contains(first)
+				guard firstIsInstantiated == instantiated.contains(second) else { return !firstIsInstantiated }
+				let firstLocation = declarationLocations[first]
+				let secondLocation = declarationLocations[second]
+				guard firstLocation != secondLocation else { return first < second }
+				return Dependency.DeclarationLocation.precedesInSourceOrder(firstLocation, secondLocation)
+			}
 
 		var visited = Set<TypeDescription>()
 		var onStack = Set<TypeDescription>()
