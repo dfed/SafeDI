@@ -1573,10 +1573,10 @@ jobs:
       # module, the resolved dependencies. With it goes the compiler's own
       # description of itself, which a part compares with its runner's.
       # Already compressed, so the upload does not compress it again.
-      # The limits are not measured yet: set them from the first runs' step
-      # lists.
+      # Packing took 14 seconds and the upload 11 in the first run, so each
+      # limit is the least a step that started slowly still fits in.
       - name: Package Test Build
-        timeout-minutes: 10
+        timeout-minutes: 2
         run: |
           xcrun swift --version > .build/built-with-compiler.txt 2>&1
           tar -cf - .build | zstd -T0 -3 -q -o xcode-test-build.tar.zst
@@ -1584,7 +1584,7 @@ jobs:
       # Kept three days, as the Linux bundle is: a part re-run after the
       # build expired needs "Re-run all jobs".
       - name: Upload Test Build
-        timeout-minutes: 10
+        timeout-minutes: 2
         uses: actions/upload-artifact@v7
         with:
           name: xcode-test-build
@@ -1734,15 +1734,16 @@ jobs:
           echo "report-part=$report_part" >> "$GITHUB_OUTPUT"
       # The build "Build Tests on Xcode 26" made of this commit, into the
       # place a build of this job's own would be: every runner checks the
-      # repository out at one path, which the build's files name. The limits
-      # are not measured yet: set them from the first runs' step lists.
+      # repository out at one path, which the build's files name. The
+      # download took 11 to 59 seconds over the first run's four parts and
+      # unpacking 9 to 14.
       - name: Download Test Build
-        timeout-minutes: 10
+        timeout-minutes: 3
         uses: actions/download-artifact@v8
         with:
           name: xcode-test-build
       - name: Unpack Test Build
-        timeout-minutes: 10
+        timeout-minutes: 2
         run: |
           zstd -dc xcode-test-build.tar.zst | tar -xf -
           rm xcode-test-build.tar.zst
