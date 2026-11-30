@@ -270,7 +270,7 @@ extension DependencyTreeGenerator {
 						// A public mock left unbuilt reads its findings and the plan its module stores from its world, as a root that
 						// keeps its tree reads them from its tree below.
 						if instantiable.generateMock == .public, let publicMockContext {
-							let ofWorld = Self.publicMockOfWorld(of: instantiable, unbuilt: unbuilt, mockDefaults: flatParameterMockDefaults, publicMockContext: publicMockContext)
+							let ofWorld = Self.publicMockOfWorld(of: instantiable, unbuilt: unbuilt, mockDefaults: flatParameterMockDefaults, publicMockContext: publicMockContext, recordFacts: &moduleRecordFacts)
 							var findings = ofWorld.findings
 							if findings.isEmpty, let finding = try await callersViewFinding(
 								of: instantiable,

@@ -175,21 +175,6 @@ struct FillInnerScopes: Sendable {
 		return ancestors
 	}
 
-	/// Whether some node above `declaration` along some path from the root is a fill. Read from the world's parents
-	/// (`TypeFactsWorld.parents(of:)`): a map of every node's callers made for each call grew with the calls times the world.
-	static func isInsideFill(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> Bool {
-		var visited = Set<DeclarationID>()
-		var stack = world.parents(of: declaration).map(\.parent)
-		while let ancestor = stack.popLast() {
-			guard visited.insert(ancestor).inserted else { continue }
-			if world.construction(of: ancestor) == .fill {
-				return true
-			}
-			stack.append(contentsOf: world.parents(of: ancestor).map(\.parent))
-		}
-		return false
-	}
-
 	/// Whether a call among `ancestors`, the nodes above `call`, reaches a level of a seam `call` reaches too. A seam call's
 	/// edges are its fills, so every call above `call` encloses it in a fill.
 	static func reentersEnclosingCall(_ call: DeclarationID, ancestors: some Sequence<DeclarationID>, in world: some NodeRecordVariantFacts) -> Bool {

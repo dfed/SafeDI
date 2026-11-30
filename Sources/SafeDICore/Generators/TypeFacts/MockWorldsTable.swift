@@ -296,6 +296,11 @@ struct MockWorldsTable: Sendable {
 		edgeTargets[Int(edgeOffsets[Int(declaration)])..<Int(edgeOffsets[Int(declaration) + 1])]
 	}
 
+	/// How many declarations the table holds, each by its ID, in the order the worlds first reach them.
+	var declarationCount: Int {
+		interning.declarationCount
+	}
+
 	/// How many worlds the table is built over.
 	var worldCount: Int {
 		worldRootDeclarations.count

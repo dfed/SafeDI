@@ -95,6 +95,19 @@ struct UnbuiltMockRoot: Sendable {
 		}
 	}
 
+	/// The root's world built whole, as `worldBuiltWhole(reading:)` gives it, in the driver's serial phase: a world built
+	/// now makes the facts of its records in `recordFacts`, the module's store.
+	func worldBuiltWhole(recordFacts: inout TypeFactsRecordFacts.ByRecord) -> TypeFactsGraph {
+		switch namedFrom {
+		case let .worldBuiltWhole(world):
+			return world
+		case .topGraph:
+			let world = Self.worldBuiltWhole(of: worldRoot.scope, recordFacts: &recordFacts)
+			GenerationWork.record(world.declarationCount, by: .buildingMockRootWorld)
+			return world
+		}
+	}
+
 	/// The world of the mock root whose world's root is `worldRoot`, built whole, outside the driver's serial phase: its
 	/// records' facts are read from `moduleRecordFacts`, and those it lacks made for this world alone.
 	static func worldBuiltWhole(of worldRoot: ConstructionScope, reading moduleRecordFacts: TypeFactsRecordFacts.ByRecord.Frozen) -> TypeFactsGraph {
@@ -661,7 +674,7 @@ extension ScopeGenerator {
 				return (property: property, name: bindingName)
 			},
 			builders: nil,
-			receiverModulesByLabel: receiverModules(ofTypesBuiltFrom: MockTreeNamesFromWorld.builtInstantiables(ofWorld: root.worldBuiltWhole()), context: publicMockContext),
+			receiverModulesByLabel: receiverModules(ofTypesBuiltFrom: MockTreeNamesFromWorld.builtInstantiables(ofWorld: root.worldBuiltWhole(reading: context.moduleRecordFacts)), context: publicMockContext),
 			filledFamilies: nil,
 			hasOverrides: builtProperties.contains { $0 != nil },
 			context: context,
