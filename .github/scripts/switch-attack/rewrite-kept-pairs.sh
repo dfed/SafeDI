@@ -2,7 +2,7 @@
 # rewrite-kept-pairs.sh REPORTS_DIRECTORY OUTPUT_DIRECTORY
 # The mock gate's verdict on the graphs its shards kept as differing. REPORTS_DIRECTORY holds the shards' report
 # artifacts (`targeted-report-*/`, each with `all.log` and `keep/<seed><order>/{on,off}.swift`). Every kept DIFF
-# graph's two outputs are handed to approved-differences.py as one pair, the layout-on output as the records' text and
+# graph's two outputs are handed to the commit under test's reader (GATE_TESTED_MOCK_READER) as one pair, the layout-on output as the records' text and
 # the layout-off output as the walk's, so a graph the shards' line-by-line normalizer left differing is judged again
 # by the rewrite of the approved mock differences. Prints the entries the rewrite used and every pair it leaves, copies
 # each left pair into OUTPUT_DIRECTORY as <seed><order>.records.swift and <seed><order>.walk.swift beside the script's
@@ -23,7 +23,7 @@ for seed in $(grep ' DIFF ' "$out/all.log" | awk '{ print $1 }' | sort -n); do
   cmp -s "$kept/on.swift" "$kept/off.swift" || printf '%s\t%s\n' "$kept/on.swift" "$kept/off.swift" >> "$pairs"
 done
 kept=$(wc -l < "$pairs" | tr -d ' ')
-python3 -I "$here/approved-differences.py" --pairs "$pairs" > "$out/rewrite.txt" 2>&1
+python3 -I "${GATE_TESTED_MOCK_READER:?names the Scripts/node-records-mock-approved-differences.py of the commit under test}" --pairs "$pairs" > "$out/rewrite.txt" 2>&1
 rewrite=$?
 grep -E '^(entry |held for|[0-9]+ of [0-9]+ pairs)' "$out/rewrite.txt"
 : > "$out/left.txt"

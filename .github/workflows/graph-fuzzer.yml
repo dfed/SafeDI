@@ -796,6 +796,16 @@ jobs:
             3) echo "::error::No reader of approved production differences was built (no swiftc, or the commit under test has no Tests/SafeDIToolTestSupport/ApprovedDifferences.swift). Without it every approved difference would count as a DIFF, so the run stops here."; exit 1 ;;
             *) echo "::error::The reader of approved production differences did not compile."; exit 1 ;;
           esac
+      # The mock gate reads with the commit under test's own reader of approved
+      # mock differences (gate.sh), and neither a shard nor the report job has a
+      # checkout of that commit. The homes line's copy is only printed, as a
+      # difference in the report: a line that approved its own difference shows.
+      - name: Take the Commit Under Test's Reader of Approved Mock Differences
+        if: ${{ inputs.targeted_mocks && matrix.side == 'on' }}
+        run: |
+          reader=node-records-mock-approved-differences.py
+          cp "Scripts/$reader" tool/
+          git fetch --quiet --depth 1 origin claude/project-thread-knsfr2-opaque-homes && git show "FETCH_HEAD:Scripts/$reader" > "tool/homes-$reader" || echo "::warning::The homes line's reader could not be read."
       - name: Upload the Tool
         uses: actions/upload-artifact@v7
         with:
@@ -1248,6 +1258,14 @@ jobs:
           {
             echo "## Targeted fuzzer"
             echo "on: $(cat "$RUNNER_TEMP/tools/targeted-tool-on/commit.txt"), off: $(cat "$RUNNER_TEMP/tools/targeted-tool-off/commit.txt")"
+            if [ "$TARGETED_MOCKS" = "true" ]; then
+              tools=$RUNNER_TEMP/tools/targeted-tool-on; reader=node-records-mock-approved-differences.py
+              echo
+              echo "Approved mock differences: blob $(git hash-object --no-filters "$tools/$reader"), the commit under test's own; difference from the homes line's:"
+              echo '```'
+              if [ -s "$tools/homes-$reader" ]; then diff -u "$tools/homes-$reader" "$tools/$reader" | head -300; else echo "the homes line's could not be read"; fi
+              echo '```'
+            fi
             echo
             echo "$graphs of $expected graphs ran (seeds $FIRST_SEED...$LAST_SEED, two declaration orders)."
             echo
@@ -1288,12 +1306,8 @@ jobs:
             # Mocks: a graph the shards' normalizer leaves differing is judged by the rewrite of the approved mock
             # differences over its kept outputs, and only what the rewrite leaves fails (lead, 11-28 22:04Z). The pairs
             # it leaves are uploaded as `mock-gate-left`.
-            # ci.yml checks the same on a pull request; a dispatched run has no such check before it.
-            if [ -f Scripts/node-records-mock-approved-differences.py ] && ! cmp -s Scripts/node-records-mock-approved-differences.py .github/scripts/switch-attack/approved-differences.py; then
-              echo "::error::The gate's approved-differences.py differs from Scripts/node-records-mock-approved-differences.py on this commit: copy the source over it."; exit 1
-            fi
             rewrite=0
-            .github/scripts/switch-attack/rewrite-kept-pairs.sh "$RUNNER_TEMP/reports" "$RUNNER_TEMP/mock-gate-left" > "$RUNNER_TEMP/rewrite-verdict.txt" 2>&1 || rewrite=$?
+            GATE_TESTED_MOCK_READER="$RUNNER_TEMP/tools/targeted-tool-on/node-records-mock-approved-differences.py" .github/scripts/switch-attack/rewrite-kept-pairs.sh "$RUNNER_TEMP/reports" "$RUNNER_TEMP/mock-gate-left" > "$RUNNER_TEMP/rewrite-verdict.txt" 2>&1 || rewrite=$?
             { echo "### Kept differing graphs, after the rewrite of the approved mock differences"; echo '```'; cat "$RUNNER_TEMP/rewrite-verdict.txt"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
             # The slice judges what the rewrite leaves by the list of known issues, below; an exit or error difference
             # and a kept output that is missing still fail it here.
