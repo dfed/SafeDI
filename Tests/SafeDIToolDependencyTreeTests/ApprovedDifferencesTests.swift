@@ -70,6 +70,22 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(OptionalChannelRewrite.rewritten(treeText, treeText: treeText) == nil)
 	}
 
+	@Test(arguments: [
+		// A read dropped, `nil` passed, another value passed, and two arguments swapped.
+		["let twig = Twig(theme: theme)", "let twig = Twig()"],
+		["let twig = Twig(theme: theme)", "let twig = Twig(theme: nil)"],
+		["return Leaf(theme: theme, twig: twig)", "return Leaf(theme: other, twig: twig)"],
+		["return Leaf(theme: theme, twig: twig)", "return Leaf(theme: twig, twig: theme)"],
+	])
+	mutating func rewrite_returnsNil_whenFunctionOfDeclaredFormBuildsOtherwiseThanTheWrappers(mutation: [String]) async throws {
+		let treeText = try await treeText(of: Self.wrapperAndNilFixture)
+		// The function of the declared form, which the rewrite removes, builds another value than the wrapper's function.
+		let nodeRecordsText = (Self.generatedFilePreamble + Self.wrapperAndNilUnderRuleA).replacingOccurrences(of: mutation[0], with: mutation[1])
+		#expect(nodeRecordsText != Self.generatedFilePreamble + Self.wrapperAndNilUnderRuleA)
+		#expect(OptionalChannelRewrite.rewritten(nodeRecordsText, treeText: treeText) == nil)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: treeText) == nil)
+	}
+
 	@Test
 	mutating func normalized_returnsNil_whenRewrittenTextStillDiffersFromTrees() async throws {
 		let treeText = try await treeText(of: Self.wrapperAndNilFixture)

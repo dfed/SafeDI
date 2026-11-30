@@ -115,13 +115,19 @@ enum OptionalChannelRewrite {
 	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
 		var code = FunctionText(nodeRecordsText)
 		var removedCalls = [String]()
+		var movedLabels = Set<String>()
 		while let move = code.nextMove(treeText: treeText) {
 			code.makeOptional(move.label, wrapperType: move.wrapperType, inFunctionNamed: move.target)
 			code.retargetCalls(of: move.source, passingNilFor: move.label, to: move.target)
 			removedCalls.append(move.source)
+			movedLabels.insert(move.label)
 		}
 		guard !removedCalls.isEmpty else { return nil }
-		let removedNames = code.removeFunctionsNothingReferences(startingFrom: removedCalls)
+		// A function of the declared form is removed only where a function that stays builds what it builds, reading the
+		// moved label through the optional wrapper's instance: a body that drops a read, passes `nil` or another value, or
+		// swaps two arguments is another program, which no entry approves
+		// (`rewrite_returnsNil_whenFunctionOfDeclaredFormBuildsOtherwiseThanTheWrappers`).
+		guard let removedNames = code.removeFunctionsNothingReferences(startingFrom: removedCalls, whoseBodiesEqualFunctionsThatStayReadingInstancesOf: movedLabels) else { return nil }
 		code.moveFunctionsBeforeFirstReference(removedCalls.filter { !removedNames.contains($0) })
 		code.renumberFunctions(sharingNameWith: removedNames)
 		return code.text
@@ -343,6 +349,36 @@ struct FunctionText {
 			else { continue }
 			let body = lines[function.range]
 			pending += functions.map(\.name).filter { other in other != name && body.contains { Self.references(other, in: $0) } }
+			lines.removeSubrange(function.range)
+			removed.append(name)
+		}
+		return removed
+	}
+
+	/// Removes functions as `removeFunctionsNothingReferences(startingFrom:)` does, each only where a function that stays,
+	/// of its name apart from trailing underscores, has its body once each read of the instance of an optional wrapper
+	/// labeled one of `labels` (`label?.instance`) is read as the label and each function is named without its trailing
+	/// underscores. Returns `nil`, removing nothing more, where a function to remove has no such function.
+	mutating func removeFunctionsNothingReferences(startingFrom names: [String], whoseBodiesEqualFunctionsThatStayReadingInstancesOf labels: Set<String>) -> [String]? {
+		var pending = names
+		var removed = [String]()
+		while let name = pending.popLast() {
+			let functions = functions
+			guard let function = functions.first(where: { $0.name == name }),
+			      !lines.indices.contains(where: { !function.range.contains($0) && Self.references(name, in: lines[$0]) })
+			else { continue }
+			let stems = functions.reduce(into: [String: String]()) { $0[$1.name] = Self.stem(of: $1.name) }
+			let currentLines = lines
+			let comparedBody = { (function: Function) -> [String] in
+				currentLines[function.range.dropFirst()].map { line in
+					let readingLabels = labels.sorted().reduce(line) { Self.replacingReferences(to: "\($1)?.instance", with: $1, in: $0) }
+					return Self.renaming(stems, in: String(readingLabels.drop { $0 == " " }))
+				}
+			}
+			let body = comparedBody(function)
+			guard functions.contains(where: { $0.name != name && Self.stem(of: $0.name) == Self.stem(of: name) && comparedBody($0) == body }) else { return nil }
+			let declaration = lines[function.range]
+			pending += functions.map(\.name).filter { other in other != name && declaration.contains { Self.references(other, in: $0) } }
 			lines.removeSubrange(function.range)
 			removed.append(name)
 		}
