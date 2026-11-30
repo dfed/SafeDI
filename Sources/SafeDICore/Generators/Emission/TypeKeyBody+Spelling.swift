@@ -113,7 +113,7 @@ extension TypeKeyLayout {
 		let classesByDepth = membersByClass.indices.dropFirst().sorted { placementDepth[$0] > placementDepth[$1] }
 		for owner in classesByDepth {
 			guard let representative = representative(of: owner),
-			      var body = spelledStatements(ofClass: owner, indentation: ScopeGenerator.standardIndent, functionCode: functionCode),
+			      let body = spelledStatements(ofClass: owner, indentation: ScopeGenerator.standardIndent, functionCode: functionCode),
 			      let argumentValues = spelledArgumentValues(representative.arguments, replacedAt: representative.argumentValues, inClass: owner, before: statements(ofClass: owner).count, sourceAtMember: { member, position in bodies[member].record?.arguments[position].source })
 			else { return nil }
 			let arguments = Self.labeled(argumentValues, of: representative.arguments)
@@ -146,11 +146,6 @@ extension TypeKeyLayout {
 				}
 				guard let construction = spelledConstruction(of: representative, call: value.spelled, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, inClass: owner, before: end) else { return nil }
 				value = .spelledConstruction(construction)
-			}
-			// A seam call that makes a member of a loop of builders again ends its statements with its guard line, after the
-			// rebindings (`NodeRecords.seamCallRecord`); every member of the class has it, which the class's key holds.
-			if let leadingStatement = representative.leadingStatement {
-				body.append(.text("\(ScopeGenerator.standardIndent)\(leadingStatement.spelled)"))
 			}
 			var builderBody = BuilderBody(statements: body)
 			builderBody.alwaysWritesReturn = representative.functionAlwaysWritesReturn

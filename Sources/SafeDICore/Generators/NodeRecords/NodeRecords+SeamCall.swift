@@ -34,11 +34,16 @@ extension NodeRecords {
 		// A call held in a wrapper, erased or not, or in a `@Sendable` function is bound as a built place of its form is, which
 		// discharges what that form's claim does.
 		let wrapperDischarges = (erasedClaim(of: declaration, in: world) ?? lazyClaim(of: declaration, in: world) ?? sendableClaim(of: declaration, in: world))?.discharges ?? []
+		// A call that makes a member of a loop of builders again rebinds it in the call's body, which the tree writes as text
+		// rather than spelling the call where its place is (`ScopeGenerator`'s `seamCallRecord`). The record holds the
+		// rebindings (`seamCallRecord`'s `loopRebindings`), but the call spelled from it passes `nil` for a member it rebinds
+		// where the member is an `ErasedInstantiator` another module's seam receives, so the call is refused until it reads them.
+		let rebindsLoopMember = !world.madeAgain(from: declaration).isEmpty
 		return NodeRecordClaim(
 			kind: .seamCall,
 			// Every builder the call passes is passed up: a call that fills a place is claimed above (`filledSeamCallClaim(of:in:filledCalls:)`).
 			discharges: Set<NodeRecordRefusal>([.construction, .fill, .onlyIfAvailable]).union(wrapperDischarges),
-			refusals: [],
+			refusals: rebindsLoopMember ? [.builderLoop] : [],
 		)
 	}
 
@@ -59,23 +64,15 @@ extension NodeRecords {
 	}
 
 	/// The record of `declaration`'s place, a node of kind `seamCall`, in any form: a call the engine spells where its place is
-	/// written (`InPlaceCall`), whose function builds `loopRebindings`, then the call's guard line
-	/// (`CallFields.leadingStatement`), then `children`, and whose construction calls the seam's tier's initializer (the
-	/// scope's instantiable is the seam's leaf) with `builtByInitializerRecord`'s arguments and, where the call passes builders
-	/// up, the member of the struct it passes each (`SeamCallRoutes`). Its `text` is empty: the engine spells the call from the
-	/// record. A call that makes a member of a loop of builders again is a built place instead, whose function begins with the
-	/// rebindings and ends with the guard line: the engine reads a built place's statements, so the construction reads each
-	/// member's rebinding as the nearest declaration of its label, where a call in place, whose statements the engine does
-	/// not read, would look it up outside the function and pass `nil` for a member declared after the call.
+	/// written (`InPlaceCall`), whose function begins with the call's guard line (`CallFields.leadingStatement`) and builds
+	/// `children` after it (after `loopRebindings`, the members of a loop of builders it makes again, before it), and whose construction calls the seam's tier's initializer (the scope's instantiable is the
+	/// seam's leaf) with `builtByInitializerRecord`'s arguments and, where the call passes builders up, the member of the
+	/// struct it passes each (`SeamCallRoutes`). Its `text` is empty: the engine spells the call from the record.
 	/// - Parameters:
 	///   - answers: Which of the parameters the call's leaf receives only if available the call is passed `nil` for.
 	///   - lazilyInstantiatedInstanceProperties: The by-value properties the call passes as the instance of a lazily
 	///     instantiated property declared above it.
-	///   - loopRebindings: The places the call's function begins with, before its guard line: the member calls a `@Sendable`
-	///     builder function makes, a seam's own mock's place bindings, and the members of a loop of builders it makes again.
-	/// - Throws: `NodeRecordRefusal.fill` where the call passes a builder up that `routes` holds no one read for, and
-	///   `NodeRecordRefusal.builderLoop` where a call that makes a member of a loop of builders again builds a child after
-	///   its guard line, which a built place's function does not write.
+	/// - Throws: `NodeRecordRefusal.fill` where the call passes a builder up that `routes` holds no one read for.
 	static func seamCallRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
@@ -86,7 +83,7 @@ extension NodeRecords {
 		typesDeclaredEscaping: Set<TypeDescription>,
 		loopRebindings: [GeneratedCode],
 		children: [GeneratedCode],
-	) throws -> PlaceRecord {
+	) throws -> AliasPlaceRecord {
 		let scope = world.scope(of: declaration)
 		let construction = try builtByInitializerRecord(of: declaration, variant: variant, in: world, unavailableProperties: answers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties.union(answers.rootWrappersInstancesRead(by: variant)), alwaysDeclaresFunction: true, typesDeclaredEscaping: typesDeclaredEscaping, children: [])
 		var arguments = construction.arguments
@@ -131,15 +128,11 @@ extension NodeRecords {
 		}
 		// Never `nil`: the node is of kind `seamCall` (`seamCallClaim(of:in:)`), whose construction is a call of the seam.
 		record.callFields = CallFields(leadingStatement: scope.seamCall?.callGuard(for: construction.concreteType), closureArguments: closureArguments)
-		guard world.madeAgain(of: variant).isEmpty else {
-			guard children.isEmpty else { throw NodeRecordRefusal.builderLoop }
-			record.children = loopRebindings
-			return .built(record)
-		}
 		var alias = AliasPlaceRecord(property: construction.property, fulfillingProperty: nil, text: "", reads: reads)
 		alias.declaredFunctionNames = [construction.functionName]
+		// A call that makes a member of a loop of builders again rebinds it before the seam's guard, as the tree writes it.
 		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: loopRebindings, statementsAfterLeadingStatement: children)
-		return .alias(alias)
+		return alias
 	}
 }
 

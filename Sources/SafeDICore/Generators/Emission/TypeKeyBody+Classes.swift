@@ -115,10 +115,6 @@ extension TypeKeyLayout {
 		// A function that returns the property's type spells it, and erases in its body.
 		if record.returnsPropertyType {
 			key.append(parts.id(of: .text("returns|\(record.property.typeDescription.asSource)|\(record.isErased)")))
-		} else if keysPlacesByForm, record.isErased, !bodies[body].statements.isEmpty {
-			// The path key writes the function of an erased place that holds a statement apart from the function of a place
-			// that builds the type as it is; one whose body is its call alone calls its twin's.
-			key.append(parts.id(of: .text("erased")))
 		}
 		// A function that writes `return` before a lone value is another function's text.
 		if record.functionAlwaysWritesReturn {
@@ -171,7 +167,9 @@ extension TypeKeyLayout {
 			let arguments = record.arguments.map { "\($0.argumentLabel):\($0.label):\($0.property.asSource)" }.joined(separator: ",")
 			return .text("inline|\(record.property.asSource)|\(record.concreteType.asSource)|\(record.target.callee)|\(record.isErased)|\(record.isExtension)|\(record.lineEnd)|\(arguments)|\(record.constructionShape(shapes: &parts).joined(separator: ";"))")
 		case let .alias(record):
-			let reads = record.listedReads.map { "\($0.label):\($0.property.asSource)" }.joined(separator: ",")
+			// A read the call passes `nil` is another statement than one it passes a value: the path key writes each where its
+			// place is, so two places whose reads differ only there are no class of one.
+			let reads = record.listedReads.map { "\($0.label):\($0.property.asSource)\($0.source == .nil ? ":nil" : "")" }.joined(separator: ",")
 			// Two renames of one text read their value apart where one reads it only if available: the type they read
 			// differs, so the places are no class of one.
 			guard let call = record.call else { return .text("alias|\(record.text)|\(reads)|\(record.readsOnlyIfAvailable)") }
