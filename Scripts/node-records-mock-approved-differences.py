@@ -123,6 +123,16 @@ def declares_again(body,label):
     name=re.escape(label.strip('`'))
     again=re.compile(r'\b(?:let|var) `?'+name+r'`?\b|\{ *(?:[\w`, ]*, *)?`?'+name+r'`?(?: *,[\w`, ]*)? in\b|\bfunc [^(]+\((?:.*, )?(?:\w+ )?`?'+name+r'`?: ')
     return any(again.search(line) for line in body)
+def loop_member_key(name,expr,loop,entered):
+    """entry 16 with entry 20: a member of a loop of builders, called with its configuration and the level's.
+    Where no place is entered above the call, the places it hands are mock()'s own, which hold none, so two calls
+    that hand them on alike, with one configuration, are one call wherever they are: the number that keeps how
+    each call hands them apart is read through. Below an entered place a call hands that place's list, and keeps
+    its own key."""
+    if expr is not None and expr.startswith(HANDED) and not any(isinstance(k,tuple) and k[0]=='slot' for k in entered):
+        number,rest=expr[1:].split(HANDED,1)
+        return (name,HANDS[int(number)],rest,loop)
+    return (name,expr,loop)
 def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),referenced=None):
     """lines: body of one function (or root) at base_indent. returns new lines."""
     out=[]
@@ -139,7 +149,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
                 r=find_call_arg(line,name)
                 # two equal keys are one value only because every configuration in these lines was written out
                 # in terms of the enclosing scope before the level's calls are collected here
-                if r and r[3] is not None: level.add((name,r[2],r[3]))
+                if r and r[3] is not None: level.add(loop_member_key(name,r[2],r[3],entered))
     members=[];seen_nothing_handed=set()
     # a function the records declare inside a function hides a function of its name that mock()'s own level
     # declares: a use of the name there, and in what is nested there, is a use of the nearer one
@@ -180,7 +190,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
         name,s,e,expr,loop=hit
         newline=line[:s]+line[e:]
         # entry 20, the places enum: how the call hands its configuration on, which the rewrite kept beside it
-        key=(name,expr,loop)
+        key=loop_member_key(name,expr,loop,entered)
         how=None
         if expr is not None and expr.startswith(HANDED):
             number,expr=expr[1:].split(HANDED,1)
@@ -230,6 +240,9 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             referenced.add(key)
             ALSO_USED.append('16')
             newline=reference(newline,name,hoisted)
+            if how:
+                # with entry 20, the call is written in a closure on one line, as a call that closes a cycle is
+                newline=ONE_LINE_WRAPPER.sub(r'\1(\2)',newline)
             lines[i]=newline
             mm=re.match(r'^\s*(__safeDI_\w+)\(\)$',newline)
             if mm and out and out[-1].rstrip().endswith('> {') and i+1<len(lines) and lines[i+1].strip()=='}':
@@ -262,7 +275,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             # (required line for line above), so an optional configuration finds no nil of another type.
             # A slot entered anywhere above is looked up first, as the declaration's loop returns it first.
             kind,slot,asks_nearest,_=how
-            configuration=re.search(r'(?:^|, )safeDIOverrides: (.*)$',m.group(4))
+            configuration=re.search(r'(?:^|, )safeDIOverrides: (.*)$',LOOP_PARAMETER.sub('',m.group(4)))
             if not configuration: raise SystemExit('a call hands places to a function that takes none')
             of_type=('type',configuration.group(1))
             # the nearest place of the type answers only where it is not left out; the place entered with its
@@ -843,7 +856,8 @@ def places_declaration_classes(sendable, enters_nearest, passes, leaves_out, slo
                   i * 2 + '.init(configuration: handed, top: top%s)' % carried,
                   i + '}']
     return lines + ['}', 'let __safeDI_entered = %s(configuration: ())' % entered]
-ENTERED_PARAMETER=re.compile(r'(^|, )__safeDI_entered: __safeDI_Entered<(.*)>$')
+# entry 16 with entry 20: a loop member's level argument follows its places, as it follows its overrides
+ENTERED_PARAMETER=re.compile(r'(^|, )__safeDI_entered: __safeDI_Entered<(.*)>((?:, __safeDI_\w+_loopConfiguration_*: [^,<>]*)?)$')
 HANDS_ON=re.compile(r'__safeDI_entered: __safeDI_entered\.(leavingOut\.)?(entering|enteringNearest|passing)\(')
 # a slot is a string in the enum's text and a number in the classes'
 SLOT=re.compile(r'^(?:"((?:[^"\\])*)"|(\d+))$')
@@ -893,7 +907,7 @@ def e20_places(text):
             parameter=ENTERED_PARAMETER.search(f.group(4))
             if parameter:
                 inside=(len(f.group(1)),block_end(lines,i))
-                line=f.group(1)+f.group(2)+f.group(3)+'('+f.group(4)[:parameter.start()]+parameter.group(1)+'safeDIOverrides: '+parameter.group(2)+')'+f.group(5)+' {'
+                line=f.group(1)+f.group(2)+f.group(3)+'('+f.group(4)[:parameter.start()]+parameter.group(1)+'safeDIOverrides: '+parameter.group(2)+parameter.group(3)+')'+f.group(5)+' {'
         if inside and i>inside[1]: inside=None
         while True:
             call=HANDS_ON.search(line)
