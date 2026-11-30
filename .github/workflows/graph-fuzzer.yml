@@ -786,21 +786,22 @@ jobs:
           tool/SafeDITool --version
         env:
           RESTORED: ${{ steps.off-tool.outputs.cache-hit }}
-      # The production gate's reader of approved differences, built beside
-      # the on tool so that a shard, which has no Swift, finds it there
-      # (gate.sh). The registry it is compiled with is the commit under
+      # The reader of approved production differences, built beside the on
+      # tool so that a shard, which has no Swift, finds it there (gate.sh).
+      # The mock gate reads with it too: a mock graph holds production roots,
+      # and one whose production code alone differs was a DIFF without it. The registry it is compiled with is the commit under
       # test's, as that commit's tests read it; the reader's own source and
       # the script that builds it come from the commit the run is dispatched
       # on, as the other switch-attack scripts do. A commit under test with
       # no registry builds none, and every differing graph is then a DIFF.
       - name: Checkout the Approval Reader's Source
-        if: ${{ !inputs.targeted_mocks && matrix.side == 'on' }}
+        if: ${{ matrix.side == 'on' }}
         uses: actions/checkout@v7
         with:
           path: dispatch
           sparse-checkout: .github/scripts/switch-attack
       - name: Build the Reader of Approved Production Differences
-        if: ${{ !inputs.targeted_mocks && matrix.side == 'on' }}
+        if: ${{ matrix.side == 'on' }}
         run: |
           status=0
           dispatch/.github/scripts/switch-attack/build-approved-production-differences.sh . tool/approved-production-differences || status=$?

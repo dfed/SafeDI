@@ -24,19 +24,24 @@ import Foundation
 // production code. It is compiled with Tests/SafeDIToolTestSupport/ApprovedDifferences.swift and nothing else
 // (build-approved-production-differences.sh), so the gate approves exactly what the tests' registry does.
 //
-// usage: approved-production-differences ON_FILE OFF_FILE
+// usage: approved-production-differences ON_FILE OFF_FILE [--write-rewritten FILE]
 // ON_FILE is the generated file of the tool under test, OFF_FILE the base tool's. Prints
 // `equal after rewrite (entries: 13, 52)` and exits 0 where the registry's rewrites turn the first text into the
 // second; prints `left by the rewrite` and exits 1 where they do not. Exits 2 for a file it cannot read.
+//
+// With `--write-rewritten FILE`, which the mock gate passes, it also writes the first text after every rewrite of
+// the registry that applies to it, whether or not that gives the second text, and where some applied without giving
+// it prints `rewritten (entries: 52)` and exits 1: the graph's production code differs in an approved way and its
+// mocks differ too, so the mock readers judge FILE against the second text.
 @main
 enum ApprovedProductionDifferences {
 	static func main() {
 		let arguments = CommandLine.arguments
-		guard arguments.count == 3,
+		guard arguments.count == 3 || (arguments.count == 5 && arguments[3] == "--write-rewritten"),
 		      let onText = try? String(contentsOfFile: arguments[1], encoding: .utf8),
 		      let offText = try? String(contentsOfFile: arguments[2], encoding: .utf8)
 		else {
-			FileHandle.standardError.write(Data("usage: approved-production-differences ON_FILE OFF_FILE\n".utf8))
+			FileHandle.standardError.write(Data("usage: approved-production-differences ON_FILE OFF_FILE [--write-rewritten FILE]\n".utf8))
 			exit(2)
 		}
 		if onText == offText {
@@ -45,6 +50,21 @@ enum ApprovedProductionDifferences {
 		} else if let normalized = ApprovedDifferences.normalized(nodeRecordsText: onText, treeText: offText) {
 			print("equal after rewrite (entries: " + normalized.entries.map(String.init).joined(separator: ", ") + ")")
 			exit(0)
+		} else if arguments.count == 5 {
+			// The registry's own loop (`ApprovedDifferences.normalized`), kept where it does not end at the second text.
+			var text = onText
+			var entries = [Int]()
+			for difference in ApprovedDifferences.all {
+				guard let rewritten = difference.rewrite(text, offText) else { continue }
+				text = rewritten
+				entries.append(difference.entry)
+			}
+			guard !entries.isEmpty, (try? text.write(toFile: arguments[4], atomically: true, encoding: .utf8)) != nil else {
+				print("left by the rewrite")
+				exit(1)
+			}
+			print("rewritten (entries: " + entries.map(String.init).joined(separator: ", ") + ")")
+			exit(1)
 		} else {
 			print("left by the rewrite")
 			exit(1)
