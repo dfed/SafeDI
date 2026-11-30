@@ -569,6 +569,7 @@ enum RenameByTypeRewrite {
 	static func withNilSpecialized(_ text: String) -> String {
 		var lines = text.components(separatedBy: "\n")
 		var copies = 0
+		var copiedNames = Set<String>()
 		for _ in 0..<64 {
 			guard let call = lines.indices.lazy.compactMap({ index in nilCall(in: lines[index]).map { (index: index, call: $0) } }).first,
 			      let declaration = lines.firstIndex(where: { FlattenedFunctionText.declaredName(in: $0) == call.call.name })
@@ -576,6 +577,7 @@ enum RenameByTypeRewrite {
 			let indentation = String(lines[declaration].prefix { $0 == " " })
 			guard let end = lines[(declaration + 1)...].firstIndex(of: indentation + "}") else { break }
 			copies += 1
+			copiedNames.insert(call.call.name)
 			let copyName = call.call.name + "__nil\(copies)"
 			var copy = Array(lines[declaration...end])
 			copy[0] = copy[0].replacingOccurrences(of: "func " + call.call.name + "(", with: "func " + copyName + "(")
@@ -591,6 +593,20 @@ enum RenameByTypeRewrite {
 			}
 			lines[call.index] = lines[call.index].replacingOccurrences(of: call.call.text, with: copyName + "(" + call.call.keptArguments.joined(separator: ", ") + ")")
 			lines.insert(contentsOf: copy, at: end + 1)
+		}
+		// A copied function every call of which passed `nil` is left with no call once each call goes to a copy: the tree
+		// declares none of them. Only a copied function is dropped, so a function the records leave with no call stays.
+		while let declaration = lines.indices.first(where: { index in
+			guard let name = FlattenedFunctionText.declaredName(in: lines[index]), copiedNames.contains(name) else { return false }
+			let indentation = String(lines[index].prefix { $0 == " " })
+			let end = lines[(index + 1)...].firstIndex(of: indentation + "}") ?? lines.endIndex - 1
+			return !lines.indices.contains { other in
+				!(index...end).contains(other) && lines[other].range(of: "(?<![A-Za-z0-9_])" + name + "(?![A-Za-z0-9_])", options: .regularExpression) != nil
+			}
+		}) {
+			let indentation = String(lines[declaration].prefix { $0 == " " })
+			let end = lines[(declaration + 1)...].firstIndex(of: indentation + "}") ?? lines.endIndex - 1
+			lines.removeSubrange(declaration...end)
 		}
 		// The function that keeps the parameter takes the wrapper itself, read as `x.instance`, where the copy reads `nil`.
 		return lines.joined(separator: "\n").replacingOccurrences(of: "?.instance", with: ".instance")
