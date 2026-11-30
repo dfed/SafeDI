@@ -1469,7 +1469,6 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  answersAbove(d2 logger: Logger?): [value logger: Logger, value logger: Logger?]
 		  sendableConfigurationTypeNames(): []
 		3: v1 rightBuilder: Instantiator<Right>, record, calls [2]
-		  isSentToActor(d3): false
 		  firstParentCapturesOverridesLocal(d3): false
 		  sendableConfigurationTypeNames(): []
 		  edgesConfigurationsLeaveOut(): []
