@@ -29,7 +29,8 @@ extension MockWorldsGraph {
 	/// once (`filledCallsFindingNothing`), for the module `callerModule` that makes the calls: in the first world's graph
 	/// built whole, since a top graph ends a fill's tree at each frontier, which the judgement of the fill reads through.
 	/// One world is built whole per world a part is first made in, never one per root that makes the call.
-	mutating func makeCallParts(callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) {
+	/// Each world built whole reads and makes its records' facts in `recordFacts`, the driver's store.
+	mutating func makeCallParts(callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
 		// Each key, with the first world that makes a call of it and how many worlds do. A call of another module's public
 		// mock is never shared, so every world holds its calls among its top declarations (`MockWorldsTable`).
 		var keys = [(key: PublicMockCallKey, firstWorld: Int)]()
@@ -73,7 +74,7 @@ extension MockWorldsGraph {
 				if let made = callsByWorldBuiltWhole[firstWorld] {
 					whole = made
 				} else {
-					let built = UnbuiltMockRoot.worldBuiltWhole(of: worlds[firstWorld].root)
+					let built = UnbuiltMockRoot.worldBuiltWhole(of: worlds[firstWorld].root, recordFacts: &recordFacts)
 					GenerationWork.record(built.declarationCount, by: .buildingMockRootWorld)
 					whole = Self.calls(in: built)
 					callsByWorldBuiltWhole[firstWorld] = whole
