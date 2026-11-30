@@ -70,6 +70,8 @@ extension NodeRecords {
 	/// - Parameter autoclosureCall: Where the rename is a seam's own that keeps a deferred parameter's label, the call of
 	///   the parameter's autoclosure it is bound from (`ScopeGenerator.SeamRoot.autoclosureCallByLabel(of:)`), which reads
 	///   no declaration.
+	/// - Parameter fulfillingBindingIsOptionalCycleParameter: Whether the rename is bound inside a function that takes its
+	///   fulfilling label as a cycle parameter made optional, which the tree maps over whatever binds it above the function.
 	static func renameRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
@@ -77,6 +79,7 @@ extension NodeRecords {
 		answers: OnlyIfAvailableAnswers,
 		autoclosureCall: String? = nil,
 		nameReadApart: String? = nil,
+		fulfillingBindingIsOptionalCycleParameter: Bool = false,
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		guard let (declaredProperty, renamedProperty, erasedToConcreteExistential, _, declarationReference) = rename(of: declaration, in: world) else { throw .renameOrHole }
 		// A rename of a mock root's level whose label another value of the level binds is bound under the name the root gives
@@ -107,7 +110,7 @@ extension NodeRecords {
 			// read as it keys `nil`, so the answers say which declaration binds it.
 			// Any other wrapper's instance is read from a non-optional wrapper, which the tree binds the rename from as itself.
 			guard readsRootWrappersInstance || !(readsWrappersInstance && fulfillingBindingIsOptional) else { throw .lazy }
-			return renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance || readsRootWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: fulfillingBindingIsOptional || world.isMockWorld, declarationReference: declarationReference)
+			return renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance || readsRootWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: fulfillingBindingIsOptional || fulfillingBindingIsOptionalCycleParameter || world.isMockWorld, declarationReference: declarationReference)
 		case nil:
 			// A required rename is bound from its fulfilling property, which its scope requires.
 			return renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: false, declarationReference: declarationReference)

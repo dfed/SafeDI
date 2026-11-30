@@ -629,6 +629,7 @@ struct NodeRecords: Sendable {
 			cycleParameters: [Property],
 			callCycleArguments: [PlaceRead],
 			instanceProperties: Set<Property>,
+			renameReadsOptionalCycleParameter: Bool,
 		) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: GeneratedCode?) {
 			// A hole's place is its site's code, written as text, and the payloads bound before it: places, not one record.
 			guard kinds[Int(declaration)] != .seamHole else {
@@ -649,6 +650,7 @@ struct NodeRecords: Sendable {
 				instanceProperties: instanceProperties,
 				childPlaces: childPlaces,
 				typesDeclaredEscapingOf: { typesDeclaredEscaping[Int(variantByDeclaration[Int($0)])] },
+				renameReadsOptionalCycleParameter: renameReadsOptionalCycleParameter,
 				filledCalls: &filledCalls,
 			)
 			// The record reads its configuration of the overrides the body that places it hands its children, which each
@@ -1164,6 +1166,21 @@ struct NodeRecords: Sendable {
 				return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)
 			}
 		}
+		// Whether the rename `variant` is bound inside a function that takes its fulfilling label as a cycle parameter made
+		// optional, as one required only through an only-if-available alias is (`CycleParameter.isRequired`): today's tree
+		// then maps the fulfilling value however the declaration above the function is spelled.
+		func renameReadsOptionalCycleParameter(_ variant: VariantID, declaration: DeclarationID) -> Bool {
+			guard !walkParent.isEmpty, let label = Self.rename(of: declaration, in: world)?.fulfillingProperty.label else { return false }
+			var frame = walkParent[Int(variant)]
+			while frame >= 0 {
+				if let parameter = cycleParameters(of: frame).first(where: { $0.property.label == label }) {
+					return parameter.property.typeDescription.isOptional
+				}
+				guard !world.scope(of: world.declaration(of: frame)).declaredLabels.contains(label) else { return false }
+				frame = walkParent[Int(frame)]
+			}
+			return false
+		}
 		func body(of variant: VariantID) throws -> (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>) {
 			let indentation = variant == world.rootVariant ? TypeKeyBody.rootStatementIndentation : ScopeGenerator.standardIndent
 			var children = [GeneratedCode]()
@@ -1251,6 +1268,7 @@ struct NodeRecords: Sendable {
 				cycleParameters: !isBuiltTwoWays && body.closedOn.contains(variant) ? cycleParameters(of: variant).map(\.property) : [],
 				callCycleArguments: !isBuiltTwoWays && body.closedOn.contains(variant) ? cycleArguments(of: variant, holding: instancePropertiesAtCall[Int(variant)], at: .firstCall(of: variant), inBodyOf: walkParent.isEmpty ? -1 : walkParent[Int(variant)]) : [],
 				instanceProperties: instancePropertiesInFunction[Int(variant)],
+				renameReadsOptionalCycleParameter: kinds[Int(declaration)] == .rename && renameReadsOptionalCycleParameter(variant, declaration: declaration),
 			)
 			records[Int(variant)] = record
 			places[Int(variant)] = place
@@ -1698,6 +1716,7 @@ extension NodeRecords {
 			instanceProperties: Set<Property>,
 			childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
 			typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
+			renameReadsOptionalCycleParameter: Bool,
 			filledCalls: inout FilledCallRecordsMemo,
 		) throws -> (record: PlaceRecord, escaping: Set<TypeDescription>) {
 			let escaping = NodeRecords.typesDeclaredEscaping(by: declaration, in: world, besideChildrens: childrensEscaping)
@@ -1750,6 +1769,7 @@ extension NodeRecords {
 						// The root declares no rename through a variant of its own, so it is the scope of each rename among its edges.
 						autoclosureCall: world.edges(from: world.rootDeclaration).contains(declaration) ? world.property(of: declaration).flatMap { autoclosureCallByLabel[$0.label] } : nil,
 						nameReadApart: mockNamesReadApart.namesReadByRenames[variant],
+						fulfillingBindingIsOptionalCycleParameter: renameReadsOptionalCycleParameter,
 					))
 				case .cycle:
 					try .built(NodeRecords.cycleRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, children: children))

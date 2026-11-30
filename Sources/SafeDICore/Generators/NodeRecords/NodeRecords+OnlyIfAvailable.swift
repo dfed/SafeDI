@@ -282,6 +282,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 						calleeContext[property.label] = [Binding(property: property, state: .available)]
 					}
 				}
+				// In a production world, a label the callee's subtree reads nothing of from above answers nothing there, so
+				// two calls that see it apart, as one call seeing a declaration of the label the callee hides by its own
+				// property and another seeing none, give the variant one context.
+				if !world.isMockWorld {
+					let labelsCalleeReads = Set(world.reads(of: world.declaration(of: callee)).map { world.text(ofLabel: world.read($0).label) })
+					calleeContext = calleeContext.filter { labelsCalleeReads.contains($0.key) }
+				}
 				if let existingContext = contextByVariant[Int(callee)] {
 					var labelsOneCallAnswers = Set(existingContext.keys).symmetricDifference(calleeContext.keys)
 					// In a mock's world, a call that sees a declaration of a label only hidden by a child its caller builds after
