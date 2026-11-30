@@ -3169,6 +3169,7 @@ struct SeamHoles: Sendable {
 		seamType = nil
 		routeCasesByCall = [:]
 		sitesByPath = [:]
+		sitePathsInWalkOrder = []
 		routeMembersByPath = [:]
 		passedUpHolesBySite = [:]
 		valuesBindingsByPath = [:]
@@ -3377,6 +3378,7 @@ struct SeamHoles: Sendable {
 		self.memberCallsInsideFunctionByPath = memberCallsInsideFunctionByPath
 		self.seamType = seamType
 		self.sitesByPath = sitesByPath
+		sitePathsInWalkOrder = []
 		self.routeMembersByPath = routeMembersByPath
 		self.passedUpHolesBySite = passedUpHolesBySite
 		self.valuesBindingsByPath = valuesBindingsByPath
@@ -3690,6 +3692,10 @@ struct SeamHoles: Sendable {
 
 	private let routeCasesByCall: [RouteCall: RouteCase]
 	private let sitesByPath: [[Property]: SeamSignature.Hole]
+	/// The path of each own site, in the order the seam's tree reaches them, as the site walk numbers them (`SeamSiteWalk`):
+	/// a site's key (`SeamSiteID`) is its position (`ScopeGenerator.SeamRoot.sitePathsInWalkOrder`). Empty when the seam's
+	/// root holds none.
+	private(set) var sitePathsInWalkOrder: [[Property]]
 	private let routeMembersByPath: [[Property]: [SeamSignature.Hole.RouteStep.Member?]]
 	private let passedUpHolesBySite: [SeamSignature.Hole.Site: SeamSignature.Hole]
 	private let valuesBindingsByPath: [[Property]: [ValuesBinding]]
@@ -4122,6 +4128,7 @@ extension SeamHoles {
 	/// The holes, builders and routes of `seamRoot`, the seam root of `seamType`, as a tree of the seam reads them.
 	init(of seamRoot: ScopeGenerator.SeamRoot, seamType: TypeDescription) {
 		self.init(seamType: seamType, holes: seamRoot.signature.holes, builders: seamRoot.signature.builders, parameters: seamRoot.signature.parameters, callRoutes: seamRoot.callRoutes, routeMembersBySite: seamRoot.routeMembersBySite, scopeEnums: seamRoot.signature.scopeEnums, holdsLoopPayloadsInBoxes: true)
+		sitePathsInWalkOrder = seamRoot.sitePathsInWalkOrder
 	}
 }
 

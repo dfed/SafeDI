@@ -86,7 +86,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// Detached, so the run inherits none of the observers a test sets, as a build's run has none.
 		let (stream, continuation) = AsyncStream.makeStream(of: Int.self)
 		try await Task.detached {
-			try await NodeRecordsObservation.$heldWorldsObserver.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await TypeFactsModuleSetObservation.$heldWorldsObserver.withValue(TaskLocalFunction { continuation.yield($0) }) {
 				try await Generate.parse(arguments).run()
 			}
 		}.value
@@ -95,7 +95,9 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		for await heldWorldCount in stream {
 			heldWorldCounts.append(heldWorldCount)
 		}
-		#expect(heldWorldCounts == [0])
+		// The observer is handed the count each time it changes, so a run that never holds a world hands it nothing; one that
+		// kept every root's would count up to twenty.
+		#expect(heldWorldCounts == [])
 	}
 
 	@Test

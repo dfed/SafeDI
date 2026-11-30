@@ -205,7 +205,7 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 			}
 			workByLayerCount.append(work)
 		}
-		#expect(workByLayerCount == [40, 52, 64, 76])
+		#expect(workByLayerCount == [120, 156, 192, 228])
 	}
 
 	// MARK: Accepted

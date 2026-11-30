@@ -414,7 +414,6 @@ extension SeamSignature {
 				firstCasePresentingSamePlaces: Int? = nil,
 				isPassedOnSendable: Bool = false,
 				calledCopyDeclarations: [Hole.UncarriedDeclaration] = [],
-				uncarriedReplacedOnPathsToCalls: [Hole.UncarriedDeclaration] = [],
 				reenteringCallDeclarations: [Hole.ReenteringCallDeclaration] = [],
 				reenteringPlaceFields: [Hole.ReenteringPlaceField] = [],
 				namingRoute: [Int] = [],
@@ -429,7 +428,6 @@ extension SeamSignature {
 				self.firstCasePresentingSamePlaces = firstCasePresentingSamePlaces
 				self.isPassedOnSendable = isPassedOnSendable
 				self.calledCopyDeclarations = calledCopyDeclarations
-				self.uncarriedReplacedOnPathsToCalls = uncarriedReplacedOnPathsToCalls
 				self.reenteringCallDeclarations = reenteringCallDeclarations
 				self.reenteringPlaceFields = reenteringPlaceFields
 			}
@@ -467,9 +465,6 @@ extension SeamSignature {
 			/// called inside fills on their paths leave uncarried (`SiteAdditions.presenting`, `calledCopyDeclarations`),
 			/// appended to the places' own uncarried declarations.
 			public let calledCopyDeclarations: [Hole.UncarriedDeclaration]
-			/// For a declaration a public mock's root binds from its caller's argument (`isBoundFromCallersArgument`), the
-			/// declaration a path to a call that presents the place binds of its label, which stands in its place, by label.
-			public let uncarriedReplacedOnPathsToCalls: [Hole.UncarriedDeclaration]
 			/// `Hole.reenteringCallDeclarations` of the places.
 			public let reenteringCallDeclarations: [Hole.ReenteringCallDeclaration]
 			/// `Hole.reenteringPlaceFields` of the places.
