@@ -107,11 +107,20 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesSeamsWorld_whenOnlyTheSecondPathToAHoleIsThroughALazyWrapper() async throws {
-		// `Panel`'s node is built plainly beneath `first`, and beneath `second`'s `LazilyInstantiated`: the places per path bind
-		// no wrapper's payloads apart.
+	mutating func generate_makesAPlaceOfTheHoleForEachPath_whenOnlyTheSecondPathToItIsThroughALazyWrapper() async throws {
+		// `Panel`'s node is built plainly beneath `first`, and beneath `second`'s `LazilyInstantiated`, whose place on that
+		// path binds the wrapper's payloads.
 		let reports = try await reportsOfOffice(officeDeclarations: ["@Instantiated let first: First", "@Instantiated let second: LazySecond"])
-		#expect(reports.map(\.refusal) == ["holeOnSeveralPaths"])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesAPlaceOfTheHoleForEachPath_whenOnlyTheSecondPathToItIsThroughAnErasedInstantiator() async throws {
+		let reports = try await reportsOfOffice(officeDeclarations: ["@Instantiated let plain: PlainPanelHolder", "@Instantiated let erased: ErasedPanelHolder"])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
 	}
 
 	@Test
@@ -245,6 +254,10 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 				seamFixtureType(named: "First", declarations: ["@Instantiated let panel: Panel"]),
 				seamFixtureType(named: "Second", declarations: ["@Instantiated let panel: Panel"]),
 				seamFixtureType(named: "LazySecond", declarations: ["@Instantiated let panel: LazilyInstantiated<Panel>"]),
+				"public protocol PanelScreen {}",
+				seamFixtureType(named: "ScreenPanel", declarations: ["@Instantiated let api: any Api"], conformances: ", PanelScreen"),
+				seamFixtureType(named: "PlainPanelHolder", declarations: ["@Instantiated let panel: ScreenPanel"]),
+				seamFixtureType(named: "ErasedPanelHolder", declarations: [#"@Instantiated(fulfilledByType: "ScreenPanel") let panelBuilder: ErasedInstantiator<(), any PanelScreen>"#]),
 				seamFixtureType(named: "Service", declarations: []),
 				seamFixtureType(named: "Window", declarations: ["@Instantiated let service: Service", "@Instantiated let api: any Api"]),
 				seamFixtureType(named: "Middle", declarations: ["@Instantiated let left: Left", "@Instantiated let right: Right"]),
