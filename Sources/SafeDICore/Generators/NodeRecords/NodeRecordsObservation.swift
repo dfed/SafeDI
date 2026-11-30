@@ -99,11 +99,6 @@ public enum NodeRecordsObservation {
 	/// tree that the plan would lay out. Only a test sets it.
 	@TaskLocal public static var cycleVariantsWalkObserver: TaskLocalFunction<@Sendable (_ root: String, _ walkFindsMemberBuiltTwoWays: Bool, _ planHoldsCycleVariant: Bool) -> Void>?
 
-	/// Handed the count of worlds the module's type facts keep for steps after a root's own (`TypeFactsModuleSet`), as
-	/// the driver freezes them, before any root's code is planned: each one is alive until every root is planned. Only a
-	/// test sets it.
-	@TaskLocal static var heldWorldsObserver: TaskLocalFunction<@Sendable (_ heldWorldCount: Int) -> Void>?
-
 	/// Handed the body of the root a tree's places build, beside the node records made for the same root, where a root's
 	/// plan is observed: set by the generator around one root's plan.
 	@TaskLocal static var rootBodyObserver: TaskLocalFunction<@Sendable (_ rootBody: [GeneratedCode]) -> Void>?
