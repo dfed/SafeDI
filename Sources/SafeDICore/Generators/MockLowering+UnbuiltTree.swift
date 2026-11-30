@@ -829,6 +829,9 @@ extension DependencyTreeGenerator {
 			let comparedCode: String? = cleanConfigurations.codeWithoutHomes ?? result.code
 			let difference = comparedCode.map { Self.difference(ofCleanLowering: MockLowering.Result(code: $0, configurations: configurationsExpandedWhole), from: oraclesLowering, of: mockedType) } ?? "\(mockedType): its clean world lays out with homes but not without them"
 			settled[index].oracleDifference = difference
+			// The comparison ran, whatever it found: a test that counts the oracle's events tells a clean root compared and
+			// equal from one never compared.
+			NodeRecordsOracleObservation.report(.compared(root: mockedType, against: .worldBuiltWhole))
 			if let difference {
 				var report = NodeRecordsReport(root: mockedType, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [difference], recordCount: 0, treePlaceCount: 0, treeForcers: [])
 				report.isMockRoot = true
