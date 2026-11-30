@@ -41,14 +41,14 @@ extension SeamPlacesDrafts {
 			let builtType = world.typeTable[Int(world.builtTypes[callee])].asSource
 			let label = world.graph.nodes[callee].property?.label ?? "fill"
 			switch function {
-			case .none, .instantiatorBuilder:
+			case .none, .instantiatorBuilder, .otherSendableFunction:
+				// Only a fill's edge opens another `@Sendable` function (`TypeFactsGraph`'s edge facts), into the fill's own
+				// declaration, whose levels this report leaves out, so no level spelled here is opened by one.
 				return "none"
 			case .sendableInstantiatorBuilder:
 				return "\(label) instantiator \(builtType)"
 			case .sendableLazyWrapper:
 				return "\(label) lazy wrapper \(builtType)"
-			case .otherSendableFunction:
-				return "\(label) other"
 			}
 		}
 		let closesOn = Dictionary(closedOnEntries().map { ($0.level, $0.entry) }, uniquingKeysWith: { first, _ in first })

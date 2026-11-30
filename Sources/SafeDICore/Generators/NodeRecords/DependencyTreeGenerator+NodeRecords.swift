@@ -58,10 +58,9 @@ extension DependencyTreeGenerator {
 			(holdsCycle, walkFindsMemberMayBeBuiltTwoWays, skipsWorld) = (true, true, walk.readsValueOnlyIfAvailable || mayHaveUnpassableCycleLabel())
 		}
 		guard !skipsWorld || NodeRecordsObservation.observer != nil else { return (nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)], walk) }
-		// The world is read by the records and the layout made here, and kept in the module's type facts only where a step
-		// after them can read it, which finds it through the root's kept scope (`RootScopeInfo.kept(_:)`). Elsewhere it is
-		// released when this returns, so a finished root's world is never alive beside the roots after it.
-		let world = typeFacts.build(rootedAt: constructionScope, forMockGeneration: false, walk: walk, keeps: RootScopeInfo.kept(constructionScope) != nil).world
+		// The world is read by the records and the layout made here, and kept in the module's type facts for any reader
+		// after them, where one can look the root up (`RootScopeInfo.kept(_:)`): otherwise it dies with this step.
+		let world = typeFacts.build(rootedAt: constructionScope, forMockGeneration: false, walk: walk, holds: RootScopeInfo.kept(constructionScope) != nil).world
 		switch NodeRecords.refusingWhatRecordsThrow({ () throws -> NodeRecordsLayout? in
 			let nodeRecords = try NodeRecords(world: world, declaredTypeNames: declaredTypeNames)
 			NodeRecordsObservation.cycleVariantsWalkObserver?(instantiable.concreteInstantiable.asSource, walkFindsMemberMayBeBuiltTwoWays, !nodeRecords.cycleVariants.isEmpty)
@@ -201,8 +200,8 @@ extension DependencyTreeGenerator {
 
 	/// The kind node records refuse the world of `rootInfo`, a root of a module with seams, with; empty where they make its
 	/// records, or the root is of a module without seams, whose forcers name the kind already.
-	static func nodeRecordRefusal(ofSeamWorldRoot rootInfo: RootScopeInfo, typeFacts: TypeFactsModuleSet?, declaredTypeNames: DeclaredTypeNames) -> [TreeForcer] {
-		guard rootInfo.treeForcers.contains(.seamWorld), let rootScope = rootInfo.rootScope, let world = typeFacts?.facts(of: rootScope, forMockGeneration: false)?.world, case let .failure(refusal) = NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world, seamTree: rootInfo.seamTree, declaredTypeNames: declaredTypeNames) }) else { return [] }
+	static func nodeRecordRefusal(ofSeamWorldRoot rootInfo: RootScopeInfo, typeFacts: TypeFactsModuleSet?, declaredTypeNames: DeclaredTypeNames) async -> [TreeForcer] {
+		guard rootInfo.treeForcers.contains(.seamWorld), let rootScope = rootInfo.rootScope, let world = await typeFacts?.facts(of: rootScope, forMockGeneration: false, readBy: .refusalReport)?.world, case let .failure(refusal) = NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world, seamTree: rootInfo.seamTree, declaredTypeNames: declaredTypeNames) }) else { return [] }
 		return [.nodeRecordKind(refusal.rawValue)]
 	}
 
@@ -242,8 +241,9 @@ extension DependencyTreeGenerator {
 		reportPlacesDraft(of: rootInfo)
 		guard let rootScope = rootInfo.rootScope, NodeRecordsObservation.observer != nil || NodeRecordsObservation.laysOutRoots else {
 			// A seam's own root is laid out from its node records where they accept its world, holes included: each hole
-			// they accept is reached on one route (`NodeRecords.holesReachedOnSeveralRoutes(in:)`). Its tree is still
-			// built, for its signature and the checks that read it, but its places are not planned.
+			// they accept is reached on one route or placed for each
+			// (`NodeRecords.holesReachedOnSeveralRoutes(in:placedPerPath:)`). Its tree is still built, for its signature
+			// and the checks that read it, but its places are not planned.
 			guard let ownSeamRoot = rootInfo.ownSeamRoot,
 			      let code = laidOutOwnSeamRootCode(of: rootInfo, ownSeamRoot: ownSeamRoot, declaredTypeNames: declaredTypeNames)
 			else { return try await scopeGenerator.generatePlan() }
@@ -252,7 +252,7 @@ extension DependencyTreeGenerator {
 		// Every root but a seam's own reads the world the driver built (`buildWorldsReadAfterTrees(of:into:)`); a seam's own
 		// root is handed its parameters (`SeamTree.rootDeclarations`), which no world of the module's set holds.
 		guard let world = rootInfo.ownSeamRoot == nil
-			? typeFacts.facts(of: rootScope, forMockGeneration: false)?.world
+			? await typeFacts.facts(of: rootScope, forMockGeneration: false, readBy: .plannedCode)?.world
 			: TypeFactsGraph(root: rootScope, forMockGeneration: false, rootDeclarations: rootInfo.seamTree?.rootDeclarations ?? [])
 		else {
 			return try await scopeGenerator.generatePlan()
@@ -361,8 +361,9 @@ extension DependencyTreeGenerator {
 			treePlaceCount: placeComparisons.map(\.treePlaceCount).reduce(0, +),
 		)]
 		// A root whose tree's body holds nothing is compared nowhere.
-		// A hole's one record stands for its place only where one route reaches it (`holesReachedOnSeveralRoutes(in:)`).
-		let holeDifferences = NodeRecords.holesReachedOnSeveralRoutes(in: world).map { "root: node records accept the hole \($0), which more than one route reaches" }
+		// A hole's records stand for its places only where one route reaches it or it is placed for each
+		// (`holesReachedOnSeveralRoutes(in:placedPerPath:)`).
+		let holeDifferences = NodeRecords.holesReachedOnSeveralRoutes(in: world, placedPerPath: nodeRecords.holesPlacedPerPath).map { "root: node records accept the hole \($0), which more than one route reaches" }
 		let codeDifferences = (laidOutCode.map { Self.textDifferences(tree: treeCode.spelled(), nodeRecords: $0.spelled()) } ?? []) + fillLevelDifferences + holeDifferences
 		// A root that keeps its tree's code is still laid out from its records where they differ from the tree's by an
 		// optional parameter's argument, for the comparison alone: a test approves that difference only where the two
@@ -605,39 +606,52 @@ extension DependencyTreeGenerator {
 				TypeKeyBody.statements(ofRootBody: nodeRecords.rootBody, variants: nodeRecords.cycleVariants, outerDeclarations: declarations.outerDeclarations, namesInScope: declarations.namesInScope, hoisting: hoisting)
 			}
 			guard let statements = laidOutStatements else { return nil }
-			// Node records make no box of a loop's levels: a seam's own world that makes a loop member again is refused before
-			// (`NodeRecordRefusal.builderLoopBoxed`).
 			return try .text(ScopeGenerator.seamRootCode(
 				of: instantiable,
 				seamRoot: seamRoot,
 				narrowestTierStatements: statements,
 				unavailableProperties: [],
 				typesDeclaredEscaping: nodeRecords.rootTypesDeclaredEscaping,
-				loopLevelsTypesInTree: [:],
+				loopLevelsTypesInTree: nodeRecords.loopLevelsTypesInTree,
 			))
 		}
 	}
 }
 
 extension DependencyTreeGenerator {
-	/// Builds into `typeFacts` the world of each of `roots` that a step after its tree reads: the plan of a root's code
-	/// where a test observes node records, or roots are laid out from them (`plannedRootCode(of:typeFacts:declaredTypeNames:)`),
-	/// and the report of what node records refuse of a seam world's root
-	/// (`nodeRecordRefusal(ofSeamWorldRoot:typeFacts:declaredTypeNames:)`). A world the root's step before its tree built
-	/// already (`nodeRecordsLayout`) is not built again. Run in the serial phase, before the set is frozen.
+	/// Builds into `typeFacts` the world of each of `roots` that a step after its tree reads, and counts each such step
+	/// among the world's readers, so the frozen set gives the world up once the last of them has read it: the plan of a
+	/// root's code where a test observes node records, or roots are laid out from them
+	/// (`plannedRootCode(of:typeFacts:declaredTypeNames:)`), which a seam's own root reads no world of the set for; the
+	/// report of what node records refuse of a seam world's root (`nodeRecordRefusal(ofSeamWorldRoot:typeFacts:declaredTypeNames:)`);
+	/// and the fill findings a test compares, which read a world only where a step built one. A world the root's step
+	/// before its tree built already (`nodeRecordsLayout`) is not built again. Run in the serial phase, before the set is
+	/// frozen.
 	static func buildWorldsReadAfterTrees(of roots: [RootScopeInfo], into typeFacts: inout TypeFactsModuleSet.Builder) {
 		for root in roots {
 			guard let rootScope = root.rootScope else { continue }
-			let plansFromWorld = switch root.built {
-			case .tree:
-				NodeRecordsObservation.observer != nil || NodeRecordsObservation.laysOutRoots && root.ownSeamRoot == nil
-			case .nodeRecords, .perType:
-				false
+			if plansCodeFromWorld(of: root) {
+				typeFacts.read(rootedAt: rootScope, forMockGeneration: false, by: .plannedCode)
 			}
-			let reportsRefusal = RootScopeInfo.keepsRootScopes && root.treeForcers.contains(.seamWorld)
-			if plansFromWorld || reportsRefusal {
-				typeFacts.build(rootedAt: rootScope, forMockGeneration: false)
+			if RootScopeInfo.keepsRootScopes, root.treeForcers.contains(.seamWorld) {
+				typeFacts.read(rootedAt: rootScope, forMockGeneration: false, by: .refusalReport)
 			}
+			if FillFindingsObservation.observer != nil, root.scopeGenerator != nil, root.ownSeamRoot == nil {
+				typeFacts.readIfHeld(rootedAt: rootScope, forMockGeneration: false, by: .fillFindings)
+			}
+		}
+	}
+
+	/// Whether the plan of `root`'s code reads its world from the module's type facts
+	/// (`plannedTreeCode(of:scopeGenerator:typeFacts:declaredTypeNames:)`): a root whose code its tree plans, where a test
+	/// observes node records or roots are laid out from them, and that is no seam's own root, which is handed its
+	/// parameters instead.
+	private static func plansCodeFromWorld(of root: RootScopeInfo) -> Bool {
+		switch root.built {
+		case .tree:
+			(NodeRecordsObservation.observer != nil || NodeRecordsObservation.laysOutRoots) && root.ownSeamRoot == nil
+		case .nodeRecords, .perType:
+			false
 		}
 	}
 }

@@ -1460,7 +1460,61 @@ struct SafeDIToolSeamSendableScopeByTypeTests: ~Copyable {
 		)
 	}
 
+	@Test(arguments: ["SendableInstantiator<A>", "Instantiator<A>"], ["SendableInstantiator<C>", "Instantiator<C>"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillReadsEachLevelsTagThroughCycleParameter_whenClosingCallPassesTagAcrossNestedFunction(aBuilderType: String, cBuilderType: String) async throws {
+		// `B` declares `tag` and builds `C` behind `cBuilder`, whose call of `aBuilder` closes the cycle on `Hub`'s: it passes
+		// `B`'s `tag` to `A`'s builder function, from outside `C`'s function where `cBuilder` is a `SendableInstantiator`.
+		// The laps of `api`'s place are one case, whose fill reads the cycle parameter, so each level's `LiveApi` receives
+		// the `tag` its own call passed, as the inline build's does: `Hub`'s, then `B`'s.
+		try await expectFillReadsEachLevelsTag(aBuilderType: aBuilderType, cBuilderType: cBuilderType, hubDeclarations: ["@Instantiated public let tag: Tag"])
+	}
+
+	@Test(arguments: ["SendableInstantiator<A>", "Instantiator<A>"], ["SendableInstantiator<C>", "Instantiator<C>"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillReadsNilThenTagThroughCycleParameter_whenOnlyTheClosingCallHasTagAvailable(aBuilderType: String, cBuilderType: String) async throws {
+		// As above, with no `tag` in `Hub`: the first level's `LiveApi` receives `nil`, and the level the closing call builds
+		// receives `B`'s `tag`, as the inline build's do.
+		try await expectFillReadsEachLevelsTag(aBuilderType: aBuilderType, cBuilderType: cBuilderType, hubDeclarations: [])
+	}
+
 	// MARK: Private
+
+	/// Expects `Hub`'s seam build, whose `A` holds `api`'s place on a cycle through `B` and `C` that closes on
+	/// `Hub`'s `aBuilder`, to build the values the same graph built inline builds, on the first two laps and the third.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectFillReadsEachLevelsTag(aBuilderType: String, cBuilderType: String, hubDeclarations: [String], sourceLocation: SourceLocation = #_sourceLocation) async throws {
+		let receive = "@Received(onlyIfAvailable: true) public let tag: Tag?"
+		let feature = [
+			"public protocol Api: Sendable {}",
+			seamFixtureType(named: "Tag", declarations: [], conformances: ", Sendable"),
+			seamFixtureType(named: "Reader", declarations: [receive], conformances: ", Sendable"),
+			seamFixtureType(named: "A", declarations: ["@Instantiated public let reader: Reader", "@Instantiated public let api: any Api", "@Instantiated public let bBuilder: Instantiator<B>"], conformances: ", @unchecked Sendable"),
+			seamFixtureType(named: "B", declarations: ["@Instantiated public let tag: Tag", "@Instantiated public let cBuilder: \(cBuilderType)"], conformances: ", @unchecked Sendable"),
+			seamFixtureType(named: "C", declarations: ["@Instantiated public let aBuilder: \(aBuilderType)"], conformances: ", @unchecked Sendable"),
+			seamFixtureType(named: "Hub", isSeam: true, declarations: hubDeclarations + ["@Instantiated public let aBuilder: \(aBuilderType)"], conformances: ", @unchecked Sendable"),
+		]
+		let liveApi = SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: [receive])
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let hub: Hub"])
+		let modules = SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: [liveApi, root])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		guard compileVerificationIsEnabled else { return }
+		let visibleModules = SafeDIToolSeamBuilderParameterTests.modules(feature: inlineFixture(feature + [liveApi]), app: [root])
+		let visibleOutput = try await executeSafeDIToolMultiModuleTest(modules: visibleModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let firstLap = "Root().hub.aBuilder.instantiate()"
+		let secondLap = firstLap + ".bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate()"
+		try await expectDifferentialValuesAgree(
+			feature: SafeDIToolSeamBuilderParameterTests.differentialValuePath(of: output, modules: modules),
+			knownRight: SafeDIToolSeamBuilderParameterTests.differentialValuePath(of: visibleOutput, modules: visibleModules),
+			probes: [
+				DifferentialValueProbe(firstLap),
+				DifferentialValueProbe(secondLap),
+				DifferentialValueProbe(secondLap + ".bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+			sourceLocation: sourceLocation,
+		)
+	}
 
 	private var filesToDelete: [URL]
 
