@@ -426,6 +426,7 @@ struct NodeRecords: Sendable {
 			world: world,
 			rootParameters: seamTree?.parameters ?? Self.mockRootBindings(outerDeclarations: outerDeclarations, in: world),
 			receivesPassedNil: mockNamesReadApart.receivesPassedNil,
+			requiredReceivesBoundAgain: mockNamesReadApart.requiredReceivesBoundAgain(in: world),
 		)
 		mockNamesReadApart.removeReceivesBoundAgain(passedNilBy: onlyIfAvailableAnswers)
 		try mockNamesReadApart.bindNamesToNil(beneathPinsFoundBy: onlyIfAvailableAnswers, in: world)

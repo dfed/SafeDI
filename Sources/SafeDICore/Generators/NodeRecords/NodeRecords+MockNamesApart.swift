@@ -70,6 +70,15 @@ extension NodeRecords {
 		/// built before it declares what the receive reads (`OnlyIfAvailableAnswers`).
 		var receivesPassedNil: [Set<Property>]
 
+		/// By variant, the required receives it binds again from a name the mock root binds apart, which no answer of a
+		/// receive only if available removes (`removeReceivesBoundAgain(passedNilBy:)`).
+		func requiredReceivesBoundAgain(in world: some NodeRecordSources) -> [[Property]] {
+			receivesBoundAgain.enumerated().map { variant, receives in
+				let requiredReceives = Set(world.scope(of: world.declaration(of: VariantID(variant))).instantiable.dependencies.lazy.filter { $0.source == .received(onlyIfAvailable: false) }.map(\.property))
+				return receives.lazy.filter { $0.nameApart != nil && requiredReceives.contains($0.property) }.map(\.property)
+			}
+		}
+
 		/// Leaves each variant only the receives it binds again that it is not passed `nil` for: a receive only if
 		/// available whose name apart is not built where the variant is, as `answers` find it, binds nothing, as the walk
 		/// binds nothing for a receive it passes `nil` (`ScopeGenerator.bodyUnavailableProperties(_:)`).
