@@ -500,7 +500,7 @@ extension ScopeGenerator {
 	/// so the names its level binds are read from that signature and the level's nodes alone
 	/// (`MockLowering.rootLevelDeclarations(of:signature:rootLevelNodes:)`), and no record of its world is made; `nil`
 	/// where that call does not lay it out, and the root is named.
-	static func lowerUnbuiltMockRoot(_ root: UnbuiltMockRoot, of instantiable: Instantiable, names: UnbuiltMockRootNames?, context: MockContext, cleanWorld: MockWorldsSharing.CleanWorld? = nil, prelaidRows: PrelaidRows? = nil, enteredSlots: MockModuleEnteredSlots? = nil) -> (result: MockLowering.Result, cleanConfigurationWalk: MockConfigurationWalk?)? {
+	static func lowerUnbuiltMockRoot(_ root: UnbuiltMockRoot, of instantiable: Instantiable, names: UnbuiltMockRootNames?, context: MockContext, cleanWorld: MockWorldsSharing.CleanWorld? = nil, prelaidRows: PrelaidRows? = nil) -> (result: MockLowering.Result, cleanConfigurationWalk: MockConfigurationWalk?)? {
 		// A type with no dependencies and no default-valued parameter is one call of its construction (`lowerMockRoot(context:worldRoot:promotion:)`),
 		// but for a public mock, whose tiers and guard its plan writes.
 		if instantiable.generateMock != .public, instantiable.dependencies.isEmpty, (instantiable.mockInitializer ?? instantiable.initializer)?.arguments.contains(where: \.hasDefaultValue) == false {
@@ -527,8 +527,6 @@ extension ScopeGenerator {
 			world.mockRootNames = names.names
 		}
 		world.publicMockCallParts = context.publicMockCallParts
-		// The module's numbering of its entered slots, where the mock worlds' pre-pass made one.
-		world.moduleEnteredSlots = enteredSlots
 		// A public mock's plan, from the names its level binds its children under, as the walk of a tree plans it
 		// (`lowerMockRootWithTree(of:context:worldRoot:)`), and the names its records read of it. Its root is named from its
 		// world built whole (`UnbuiltMockRoot.leavingTreeUnbuilt`), so no clean world lays it out.
@@ -746,24 +744,24 @@ extension DependencyTreeGenerator {
 	///
 	/// A root made before its names whose world takes no rows has `names` `nil`, and is lowered with none as one call of its
 	/// own type's home, or else its tree is built; only the oracle names it (`nameRoot`), as no work of generation's.
-	static func lowering(of root: UnbuiltMockRoot, of instantiable: Instantiable, names: UnbuiltMockRootNames?, nameRoot: () -> (instantiable: Instantiable, root: UnbuiltMockRoot, names: UnbuiltMockRootNames)?, cleanWorld: MockWorldsSharing.CleanWorld?, prelaidRows: PrelaidRows?, enteredSlots: MockModuleEnteredSlots? = nil, context: ScopeGenerator.MockContext, oracle: CleanLoweringOracle?) -> UnbuiltMockRootLowering {
+	static func lowering(of root: UnbuiltMockRoot, of instantiable: Instantiable, names: UnbuiltMockRootNames?, nameRoot: () -> (instantiable: Instantiable, root: UnbuiltMockRoot, names: UnbuiltMockRootNames)?, cleanWorld: MockWorldsSharing.CleanWorld?, prelaidRows: PrelaidRows?, context: ScopeGenerator.MockContext, oracle: CleanLoweringOracle?) -> UnbuiltMockRootLowering {
 		guard let names else {
 			// Where its world's records refuse it, its tree is built, as for every root whose records refuse it.
-			guard let clean = cleanWorld.flatMap({ ScopeGenerator.lowerUnbuiltMockRoot(root, of: instantiable, names: nil, context: context, cleanWorld: $0, prelaidRows: prelaidRows, enteredSlots: enteredSlots) }) else {
+			guard let clean = cleanWorld.flatMap({ ScopeGenerator.lowerUnbuiltMockRoot(root, of: instantiable, names: nil, context: context, cleanWorld: $0, prelaidRows: prelaidRows) }) else {
 				return UnbuiltMockRootLowering(result: nil, path: .worldBuiltWhole, oracleDifference: nil)
 			}
 			// The oracle lowers the root named, no work of generation's, and hands on its world built whole, which the module's
 			// configuration step compares the lowering with no names with.
-			let oracles = oracle.flatMap { _ in GenerationWork.$observer.withValue(nil) { nameRoot() }.flatMap { Self.lowering(of: $0.root, of: instantiable, names: $0.names, nameRoot: nameRoot, cleanWorld: cleanWorld, prelaidRows: prelaidRows, enteredSlots: enteredSlots, context: context, oracle: oracle).cleanConfigurations } }
+			let oracles = oracle.flatMap { _ in GenerationWork.$observer.withValue(nil) { nameRoot() }.flatMap { Self.lowering(of: $0.root, of: instantiable, names: $0.names, nameRoot: nameRoot, cleanWorld: cleanWorld, prelaidRows: prelaidRows, context: context, oracle: oracle).cleanConfigurations } }
 			return UnbuiltMockRootLowering(result: clean.result, path: .cleanWorld, oracleDifference: nil, cleanConfigurations: .init(walk: clean.cleanConfigurationWalk, oraclesLowering: oracles?.oraclesLowering, codeWithoutHomes: oracles?.codeWithoutHomes, lowerWorldBuiltWhole: { nil }))
 		}
 		let lowerWorldBuiltWhole: @Sendable () -> MockLowering.Result? = {
-			ScopeGenerator.lowerUnbuiltMockRoot(root, of: instantiable, names: names, context: context, enteredSlots: enteredSlots)?.result
+			ScopeGenerator.lowerUnbuiltMockRoot(root, of: instantiable, names: names, context: context)?.result
 		}
 		guard let cleanWorld else {
 			return UnbuiltMockRootLowering(result: lowerWorldBuiltWhole(), path: .worldBuiltWhole, oracleDifference: nil)
 		}
-		let clean = ScopeGenerator.lowerUnbuiltMockRoot(root, of: instantiable, names: names, context: context, cleanWorld: cleanWorld, prelaidRows: prelaidRows, enteredSlots: enteredSlots)
+		let clean = ScopeGenerator.lowerUnbuiltMockRoot(root, of: instantiable, names: names, context: context, cleanWorld: cleanWorld, prelaidRows: prelaidRows)
 		// The oracle's world built whole is no work of generation's (`GenerationWork.Step.buildingTypeFactsGraphs`).
 		let oraclesLowering: MockLowering.Result?? = oracle.map { oracle in
 			GenerationWork.$observer.withValue(nil) {
@@ -783,7 +781,7 @@ extension DependencyTreeGenerator {
 					return ScopeGenerator.lowerUnbuiltMockRoot(root, of: instantiable, names: names, context: context, cleanWorld: everyWorldLaidOut.sharing.cleanWorld(ofMockedType: instantiable.concreteInstantiable), prelaidRows: everyWorldLaidOut.prelaidRows).map(\.result.code)
 				}
 				prelaidWithoutHomes.homes = nil
-				return ScopeGenerator.lowerUnbuiltMockRoot(root, of: instantiable, names: names, context: context, cleanWorld: cleanWorld, prelaidRows: prelaidWithoutHomes, enteredSlots: enteredSlots).map(\.result.code)
+				return ScopeGenerator.lowerUnbuiltMockRoot(root, of: instantiable, names: names, context: context, cleanWorld: cleanWorld, prelaidRows: prelaidWithoutHomes).map(\.result.code)
 			}()
 		} else {
 			nil

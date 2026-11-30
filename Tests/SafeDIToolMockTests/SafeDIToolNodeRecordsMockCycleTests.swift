@@ -297,9 +297,9 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenTwoSpellingsOfOnePropertyCloseRingOnEachOtherInTheModulesSlots() async throws {
-		// The module numbers the slots once over its shared mock worlds (`MockModuleEnteredSlots`), keyed as the world's
-		// own cycle identities are, so `Ring1`'s `ringBuilder` enters the screen's slot there too.
+	mutating func mock_buildsTheWalksValues_whenTwoSpellingsOfOnePropertyCloseRingOnEachOtherWhileTheModuleSharesItsMockWorlds() async throws {
+		// A world laid out from the module's shared mock worlds numbers its own slots too, keyed by its cycle identities,
+		// so `Ring1`'s `ringBuilder` enters the screen's slot there as well.
 		try await expectTwoSpellingsRingBuildsTheWalksValues(sharingMockWorlds: true)
 	}
 
@@ -2220,9 +2220,10 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_numbersEachSlotOnceForTheModule_whenTwentyOneMockRootsEachEnterARingAtAnotherMember() async throws {
-		// Each root enters the ring of builders at its own member, so a numbering of each world's own, from where its walk
-		// first reaches the ring, would give every member another number in every mock.
+	mutating func mock_numbersEachMocksSlotsFromItsOwnWorld_whenTwentyOneMockRootsEachEnterARingAtAnotherMember() async throws {
+		// Each root enters the ring of builders at its own member, so a numbering made once for the module, over every
+		// root's world, would number the ring from where some other root enters it, and would change one mock's text
+		// whenever another type gets a mock.
 		let memberCount = 21
 		let members = (0..<memberCount).map { "Member\(String(format: "%02d", $0))" }
 		func builderLabel(of typeName: String) -> String {
@@ -2240,9 +2241,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 			}
 		}
-		// The module numbers the slots in the order its walk of the worlds first reaches each, the worlds in the order the
-		// module lowers its mock roots: `Root00`'s world first, which enters the ring at `member00Builder`.
-		let expected = Dictionary(members.enumerated().map { (builderLabel(of: $0.element), $0.offset) }) { first, _ in first }
+		// Each mock numbers the slots in its own world's declaration order: from the member its root enters the ring at.
 		let entering = /let (\w+) = Instantiator<\w+> \x7B __safeDI_\w+\x28__safeDI_entered: __safeDI_entered\.entering\x28(\d+),/
 		for index in 0..<memberCount {
 			let name = "Root\(String(format: "%02d", index))+SafeDIMock.swift"
@@ -2251,6 +2250,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			for match in mock.matches(of: entering) {
 				slotByLabel[String(match.output.1)] = Int(match.output.2)
 			}
+			let expected = Dictionary(uniqueKeysWithValues: (0..<memberCount).map { (builderLabel(of: members[(index + $0) % memberCount]), $0) })
 			#expect(slotByLabel == expected, "\(name) numbers the ring’s slots otherwise")
 		}
 	}

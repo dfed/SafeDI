@@ -99,24 +99,9 @@ struct MockEnteredSlots: Sendable {
 		func configurationBuilt(by declaration: DeclarationID) -> MockEnteredConfiguration {
 			MockEnteredConfiguration(type: world.scope(of: declaration).instantiable.concreteInstantiable, isBuiltWithHandWrittenMock: world.construction(of: declaration) == .handWrittenMock)
 		}
-		let slots: [MockEnteredSlot]
-		let slotIndexByDeclaration: [Int32]
-		let nearestName: (MockEnteredConfiguration) -> String?
-		// Only a world's own graph carries its module's slots (`TypeFactsGraph.moduleEnteredSlots`); any other world, such as
-		// a row of the mock worlds' shared graph (`MockWorldsRowWorld`), numbers its own.
-		if let graph = world as? TypeFactsGraph, let module = graph.moduleEnteredSlots {
-			// The module's slots, made once over every world (`MockModuleEnteredSlots`): each declaration built as a property
-			// takes the slot of its identity there.
-			var slotIndexByDeclarationBeingMade = [Int32](repeating: -1, count: world.declarationCount)
-			for (declaration, _) in declarationsBuiltAsProperties {
-				slotIndexByDeclarationBeingMade[Int(declaration)] = graph.moduleEnteredSlotIndex(of: declaration) ?? -1
-			}
-			slots = module.slots
-			slotIndexByDeclaration = slotIndexByDeclarationBeingMade
-			nearestName = module.nearestName(of:)
-		} else {
-			(slots, slotIndexByDeclaration, nearestName) = Self.worldSlots(of: world, declarationsBuiltAsProperties: declarationsBuiltAsProperties, configurationBuilt: configurationBuilt(by:))
-		}
+		// Every world numbers and names its own slots, from its own declarations alone, so that no other mock root of the
+		// module, nor its name, changes a mock's text.
+		let (slots, slotIndexByDeclaration, nearestName) = Self.worldSlots(of: world, declarationsBuiltAsProperties: declarationsBuiltAsProperties, configurationBuilt: configurationBuilt(by:))
 		var walkStepCount = 0
 		var isAboveASlot = [Bool](repeating: false, count: world.declarationCount)
 		var pendingUp = declarations.filter { slotIndexByDeclaration[Int($0)] >= 0 }
@@ -300,8 +285,7 @@ struct MockEnteredSlots: Sendable {
 		return groupByDeclaration.map { $0 >= 0 && groupSendsActorValue[Int($0)] }
 	}
 
-	/// The slots of a world whose module made none (`MockModuleEnteredSlots`), numbered and named over the world alone: a
-	/// slot per identity a path of the world can close on, in declaration order, its name its property's label unless an
+	/// The slots of a world, numbered and named over the world alone: a slot per identity a path of the world can close on, in declaration order, its name its property's label unless an
 	/// earlier slot took it, and a nearest-of-type member per configuration the world builds under two identities.
 	private static func worldSlots(of world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts, declarationsBuiltAsProperties: some Sequence<(DeclarationID, Property)>, configurationBuilt: (DeclarationID) -> MockEnteredConfiguration) -> (slots: [MockEnteredSlot], slotIndexByDeclaration: [Int32], nearestName: (MockEnteredConfiguration) -> String?) {
 		// The identities a path can close on: of each declaration on a cycle that is built as a property.
@@ -387,4 +371,15 @@ struct MockEnteredPlacesUse: Hashable, Sendable {
 	let leavesOut: Bool
 	/// How many slots the calls enter: a call names its slot by its position among them.
 	let slotCount: Int
+}
+
+/// A configuration a new place of a mock's cycle may read (`MockEnteredSlots`): a concrete type, built the one way.
+struct MockEnteredConfiguration: Hashable, Sendable {
+	let type: TypeDescription
+	let isBuiltWithHandWrittenMock: Bool
+
+	init(type: TypeDescription, isBuiltWithHandWrittenMock: Bool) {
+		self.type = type
+		self.isBuiltWithHandWrittenMock = isBuiltWithHandWrittenMock
+	}
 }

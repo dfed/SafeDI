@@ -2349,11 +2349,6 @@ struct TypeFactsGraph: Sendable {
 	/// than makes (`MockWorldsGraph.callParts`): set by the root's lowering, empty in every other world.
 	var publicMockCallParts = MockWorldsCallParts()
 
-	/// The entered slots of every mock root of the module, which a mock root's lowering sets where the module made them
-	/// (`MockModuleEnteredSlots`), so that the world's slots are numbered and named as every other world's; `nil` where it
-	/// made none. A fact of the module, whose collections every world shares with the module.s copy.
-	var moduleEnteredSlots: MockModuleEnteredSlots?
-
 	/// What each node's subtree reads from above it, by read ID.
 	let reads: ReadsFromAbove
 
@@ -2779,9 +2774,8 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// A node's identity as cycle validation sees it: the run's ID of its property as validated for cycles, or -1 for a
-	/// root, and the run's ID of its concrete type. The run's IDs are the generator's (`ConstructionInternerSpace`), so
-	/// one identity names one cycle identity in every world of the run (`MockModuleEnteredSlots`).
-	struct CycleIdentity: Hashable, Sendable {
+	/// root, and the run's ID of its concrete type.
+	private struct CycleIdentity: Hashable, Sendable {
 		let property: Int32
 		let concreteType: Int32
 

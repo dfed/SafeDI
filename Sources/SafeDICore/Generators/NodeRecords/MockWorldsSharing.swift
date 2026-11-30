@@ -590,7 +590,6 @@ struct MockWorldsGraph: Sendable {
 		self.worlds = worlds
 		self.table = table
 		self.shared = shared
-		enteredSlots = MockModuleEnteredSlots(table: table)
 		let columns = MockWorldsSharedColumns(shared: shared.graph, declaredTypeNames: declaredTypeNames)
 		self.columns = columns
 		var indexByMockedType = [TypeDescription: Int]()
@@ -638,8 +637,6 @@ struct MockWorldsGraph: Sendable {
 	let worlds: [(mockedType: TypeDescription, root: ConstructionScope)]
 	let table: MockWorldsTable
 	let shared: MockWorldsSharedGraph
-	/// The entered slots of every world's cycles, numbered and named once for the module.
-	let enteredSlots: MockModuleEnteredSlots
 	/// What each shared declaration's subtree answers of a root's decision, folded once (`MockWorldsSharedColumns`).
 	let columns: MockWorldsSharedColumns
 	private let indexByMockedType: [TypeDescription: Int]
