@@ -27,7 +27,8 @@ import Testing
 /// An internal mock root one of whose variants is called where the calls answer a receive only if available apart: a
 /// required receive, the mocked type’s own or one on a cycle, pins the label at some calls (`OnlyIfAvailableAnswers`),
 /// and the variant reads the mock root’s override, named apart in its own form or its optional
-/// (`NodeRecords+MockNamesApart.swift`), at the others. Each shape is laid out from its world’s node records, and its
+/// (`NodeRecords+MockNamesApart.swift`), at the others; or a rename only if available reads a label its calls answer
+/// apart. Each shape is laid out from its world’s node records, and its
 /// values equal those the mock’s walk builds, which writes what 2.4.5 writes.
 struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 	// MARK: Initialization
@@ -51,6 +52,8 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 		Self.pinnedPlaceBeneathChildBuiltAfterPromotedDependency,
 		Self.requiredReceiveOnSecondLap,
 		Self.requiredReceiveAbovePins,
+		Self.renameOfRenameBuiltBesideAndBeneathItsFulfillingRename,
+		Self.renameOfRenameBuiltBeforeItsFulfillingRename,
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenCallsOfOneVariantAnswerReceiveOnlyIfAvailableApart(shape: OnlyIfAvailableApartShape) async throws {
@@ -454,6 +457,110 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests: ~Copyable {
 			@Instantiable public final class Other: Instantiable {
 			    @Received(onlyIfAvailable: true) let value: Draft?
 			    public init(value: Draft?) { self.value = value }
+			}
+			""",
+		],
+	)
+
+	/// `Relay` renames the rename `Holder` declares: beneath `Holder` it reads the rename, and beside it the mock root’s
+	/// override of the rename’s label.
+	private static let renameOfRenameBuiltBesideAndBeneathItsFulfillingRename: OnlyIfAvailableApartShape = .init(
+		name: "renameOfRenameBuiltBesideAndBeneathItsFulfillingRename",
+		mockRoot: "Screen",
+		laterProbes: ["Screen.mock(safeDIOverrides: .init(renamedService: Service()))"],
+		files: [
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(service: Service, holder: Holder, relay: Relay) {
+			        self.service = service
+			        self.holder = holder
+			        self.relay = relay
+			    }
+
+			    @Instantiated let service: Service
+			    @Instantiated let holder: Holder
+			    @Instantiated let relay: Relay
+			}
+			""",
+			"Holder.swift": """
+			@Instantiable
+			public final class Holder: Instantiable {
+			    public init(renamedService: Service?, relay: Relay) {
+			        self.renamedService = renamedService
+			        self.relay = relay
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "service", ofType: Service.self, onlyIfAvailable: true) let renamedService: Service?
+			    @Instantiated let relay: Relay
+			}
+			""",
+			"Relay.swift": """
+			@Instantiable
+			public final class Relay: Instantiable {
+			    public init(renamedAgain: Service?) {
+			        self.renamedAgain = renamedAgain
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "renamedService", ofType: Service?.self, onlyIfAvailable: true) let renamedAgain: Service?
+			}
+			""",
+			"Service.swift": """
+			@Instantiable
+			public final class Service: Instantiable {
+			    public init() {}
+			}
+			""",
+		],
+	)
+
+	/// `Relay`, built before `Holder`, renames the rename `Holder` declares: beside `Holder` it reads the mock root’s
+	/// override of the rename’s label, and beneath it the rename, so that its one function takes the label as a parameter.
+	private static let renameOfRenameBuiltBeforeItsFulfillingRename: OnlyIfAvailableApartShape = .init(
+		name: "renameOfRenameBuiltBeforeItsFulfillingRename",
+		mockRoot: "Screen",
+		laterProbes: ["Screen.mock(safeDIOverrides: .init(renamedService: Service()))"],
+		files: [
+			"Screen.swift": """
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(relay: Relay, service: Service, holder: Holder) {
+			        self.relay = relay
+			        self.service = service
+			        self.holder = holder
+			    }
+
+			    @Instantiated let relay: Relay
+			    @Instantiated let service: Service
+			    @Instantiated let holder: Holder
+			}
+			""",
+			"Holder.swift": """
+			@Instantiable
+			public final class Holder: Instantiable {
+			    public init(renamedService: Service?, relay: Relay) {
+			        self.renamedService = renamedService
+			        self.relay = relay
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "service", ofType: Service.self, onlyIfAvailable: true) let renamedService: Service?
+			    @Instantiated let relay: Relay
+			}
+			""",
+			"Relay.swift": """
+			@Instantiable
+			public final class Relay: Instantiable {
+			    public init(renamedAgain: Service?) {
+			        self.renamedAgain = renamedAgain
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "renamedService", ofType: Service?.self, onlyIfAvailable: true) let renamedAgain: Service?
+			}
+			""",
+			"Service.swift": """
+			@Instantiable
+			public final class Service: Instantiable {
+			    public init() {}
 			}
 			""",
 		],
