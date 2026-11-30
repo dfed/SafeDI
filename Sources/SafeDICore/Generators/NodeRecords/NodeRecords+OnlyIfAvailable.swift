@@ -498,11 +498,6 @@ struct OnlyIfAvailableAnswers: Sendable {
 		/// is one the variant's one function cannot write.
 		var readsRootWrappersInstanceAtSomeCalls = false
 
-		/// The declaration apart from how it is read.
-		var declared: Binding {
-			Binding(property: property, state: state)
-		}
-
 		/// Whether a read of `property` is of the instance of the wrapper a seam's root holds.
 		/// - Throws: `lazy` where only some of the calls that see this declaration see that wrapper.
 		func readsRootWrappersInstance(_ property: Property) throws(NodeRecordRefusal) -> Bool {
