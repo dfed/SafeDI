@@ -61,6 +61,18 @@ public enum NodeRecordsObservation {
 	/// captures the root's.
 	@TaskLocal public static var laysOutMockRoots = false
 
+	/// Whether a module's mock generation runs the mock worlds' pre-pass (`MockWorldsSharing`) before it lowers any mock
+	/// root, where it has two mock roots or more: the worlds' table, their shared graph and its rows, once per module, and
+	/// the complete names of each mock root left unbuilt, which its lowering reads, and each root whose world the pre-pass
+	/// decides clean is laid out from its top graph and its rows, with no world built whole
+	/// (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`). The driver reads it once per module.
+	/// `sharesMockWorldsInProduction` unless a test turns it on.
+	@TaskLocal public static var sharesMockWorlds = sharesMockWorldsInProduction
+
+	/// Whether a run no test sets `sharesMockWorlds` in shares its mock worlds: the one switch of production's sharing, off
+	/// so that no run's output can move until the sharing path is proven byte-equal on every test and corpus graph.
+	static let sharesMockWorldsInProduction = false
+
 	/// Whether a mock root's world joins the terms that claim a node in the reverse of their order
 	/// (`NodeRecords.joiningProductionMarks(_:to:of:in:)`), so that a test shows the order cannot matter. Only a test sets it.
 	@TaskLocal public static var joinsMockWorldTermsInReverse = false
@@ -358,7 +370,13 @@ public enum NodeRecordsObservation {
 		compare("forwardedProperties", tree.forwardedProperties, nodeRecords.forwardedProperties)
 		compare("cycleParameters", tree.cycleParameters, nodeRecords.cycleParameters)
 		compare("callCycleArguments", tree.callCycleArguments, nodeRecords.callCycleArguments)
-		compare("functionName", tree.functionName, nodeRecords.functionName)
+		// One variant's place serves every body that holds it, so its function takes the name apart that any of them gives it
+		// (`CycleFunctionNames`), while the tree's place in a body that gives none names the function by its label, and calls
+		// the function the place's shared generator declares under the name apart: such a difference has a name of its own,
+		// which a test may approve where the two texts are equal. A tree's place that names its function apart keeps the
+		// plain name.
+		let namesApartWhereTreeKeepsLabel = tree.functionName == ScopeGenerator.functionName(toBuildPropertyNamed: tree.property.label) && nodeRecords.functionName != tree.functionName
+		compare(namesApartWhereTreeKeepsLabel ? NodeRecordsReport.functionNamedApartByAnotherBodyDifferenceName : "functionName", tree.functionName, nodeRecords.functionName)
 		compare("isSendable", tree.isSendable, nodeRecords.isSendable)
 		compare("typesDeclaredEscaping", tree.typesDeclaredEscaping, nodeRecords.typesDeclaredEscaping)
 		compare("lineEnd", tree.lineEnd, nodeRecords.lineEnd)
@@ -376,6 +394,14 @@ public struct NodeRecordsReport: Sendable {
 	/// optional parameter makes them differ: the tree's place reads `nil` where the records read the nearest declaration
 	/// of the argument's label.
 	public static let argumentsOfOptionalParameterDifferenceName = "arguments of an optional parameter"
+	/// The name, in a line of `differences`, of a place's function name where the records' variant takes a name apart that
+	/// another body gives it and the tree's place, in a body that gives none, names it by its label.
+	public static let functionNamedApartByAnotherBodyDifferenceName = "functionName of a variant another body names apart"
+	/// Whether `difference`, a line of `differences`, is of a kind a test approves where the two texts are equal.
+	public static func isApprovedWhereTextsAreEqual(_ difference: String) -> Bool {
+		// safedi-source-rule: allow stringScan — only where a test observes node records, once for each difference of a root.
+		difference.contains(": \(argumentsOfOptionalParameterDifferenceName) is ") || difference.contains(": \(functionNamedApartByAnotherBodyDifferenceName) is ")
+	}
 
 	/// The root's concrete type.
 	public let root: String

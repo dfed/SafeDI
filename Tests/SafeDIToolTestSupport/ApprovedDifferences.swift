@@ -37,7 +37,11 @@ struct ApprovedDifference: Sendable {
 
 enum ApprovedDifferences {
 	/// Every approved difference the check of node records knows, in the order it applies them.
+	/// Entry 39 (one builder per mocked type) is not here: its rewrite puts each mocked type's home back from the
+	/// `homeClaims` a test records beside its output, reading each home from the emitted file of its type's module, so
+	/// `review-expectation-diffs`'s approved file holds it (`restoreHomes`).
 	static let all: [ApprovedDifference] = [
+		ApprovedDifference(entry: 58, name: "a function the tree names apart, under its own name", rewrite: OwnNameRewrite.rewritten),
 		ApprovedDifference(entry: 13, name: "optional channel, rule A", rewrite: OptionalChannelRewrite.rewritten),
 		ApprovedDifference(entry: 24, name: "a filled call’s root laid out by the type key", rewrite: FilledCallFunctionsRewrite.rewritten),
 		ApprovedDifference(entry: 28, name: "one function for properties of one type", rewrite: SharedFunctionRewrite.rewritten),
@@ -61,6 +65,41 @@ enum ApprovedDifferences {
 		}
 		guard text == treeText else { return nil }
 		return (text, entries)
+	}
+}
+
+/// Entry 58, a function the tree names apart written under its own name (lead, 2026-11-30; entry 29 retired). Where
+/// another body nests a function `__safeDI_<label>`, the tree names a function of that label `__safeDI_<label>_`; the
+/// type key writes `__safeDI_<label>` for both and relies on Swift's scopes, where a nested function hides an outer one
+/// of its name. The rewrite resolves each reference to the declaration nearest it, as Swift does, and gives a declaration
+/// the tree's name where the tree declares a function of that name on the line the declaration spells, and the records'
+/// text declares nothing of it: the new name is one no other declaration has, so every reference reads what it read.
+enum OwnNameRewrite {
+	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
+		let declaredNames = Set(nodeRecordsText.components(separatedBy: "\n").compactMap(FlattenedFunctionText.declaredName(in:)))
+		let treeLines = Set(treeText.components(separatedBy: "\n"))
+		var lines = RenameByTypeRewrite.withEachDeclarationNamedApart(nodeRecordsText).components(separatedBy: "\n")
+		var renames = [(declaration: String, name: String)]()
+		for line in lines {
+			guard let declaration = FlattenedFunctionText.declaredName(in: line), let marker = declaration.range(of: declarationMarker) else { continue }
+			let name = String(declaration[..<marker.lowerBound]) + "_"
+			guard !declaredNames.contains(name), treeLines.contains(withoutDeclarationMarkers(line.replacingOccurrences(of: declaration + "(", with: name + "("))) else { continue }
+			renames.append((declaration, name))
+		}
+		guard !renames.isEmpty else { return nil }
+		for index in lines.indices {
+			lines[index] = withoutDeclarationMarkers(renames.reduce(lines[index]) { line, rename in
+				line.replacingOccurrences(of: "(?<![A-Za-z0-9_])" + rename.declaration + "(?![A-Za-z0-9_])", with: rename.name, options: .regularExpression)
+			})
+		}
+		return lines.joined(separator: "\n")
+	}
+
+	/// What `RenameByTypeRewrite.withEachDeclarationNamedApart` appends to a name, before the declaration's number.
+	private static let declarationMarker = "__declaration"
+
+	private static func withoutDeclarationMarkers(_ line: String) -> String {
+		line.replacingOccurrences(of: declarationMarker + "[0-9]+(?![A-Za-z0-9_])", with: "", options: .regularExpression)
 	}
 }
 
@@ -760,8 +799,10 @@ struct FlattenedFunctionText: Equatable {
 			var declaration = lines[function.range].map { $0.hasPrefix(function.indentation) ? String($0.dropFirst(function.indentation.count)) : $0 }
 			// A function declared inside a `@Sendable` function is spelled as the `@Sendable` one the type key declares outside
 			// it, which that function calls (entry 24, lead 11-28 05:07Z).
-			if !declaration[0].hasPrefix(Self.sendablePrefix), Self.isInsideSendableFunction(function.range, in: lines) {
-				declaration[0] = Self.sendablePrefix + declaration[0]
+			if !Self.isSendableDeclaration(declaration[0]), Self.isInsideSendableFunction(function.range, in: lines),
+			   let keyword = declaration[0].range(of: "func ")
+			{
+				declaration[0].replaceSubrange(keyword, with: Self.sendablePrefix + "func ")
 			}
 			functions.append(declaration)
 			lines.removeSubrange(function.range)
@@ -788,12 +829,18 @@ struct FlattenedFunctionText: Equatable {
 
 	private static let sendablePrefix = "@Sendable nonisolated "
 
+	/// Whether `line` declares a `@Sendable` function, whatever attributes, such as `@inline(never)`, come before the mark.
+	private static func isSendableDeclaration(_ line: String) -> Bool {
+		guard declaredName(in: line) != nil, let keyword = line.range(of: "func ") else { return false }
+		return (" " + line[..<keyword.lowerBound]).contains(" " + sendablePrefix)
+	}
+
 	/// Whether a `@Sendable` function `lines` declare holds `range`.
 	private static func isInsideSendableFunction(_ range: Range<Int>, in lines: [String]) -> Bool {
 		lines[..<range.lowerBound].indices.contains { index in
 			let line = lines[index]
 			let indentation = String(line.prefix { $0 == " " })
-			guard line.dropFirst(indentation.count).hasPrefix(sendablePrefix), declaredName(in: line) != nil,
+			guard isSendableDeclaration(line),
 			      let end = lines[(index + 1)...].firstIndex(of: indentation + "}")
 			else { return false }
 			return end >= range.upperBound
@@ -923,8 +970,11 @@ enum SharedCycleFunctionRewrite {
 		      let binding = lines[...reader].lastIndex(where: { $0.hasPrefix(indentation + "let ") })
 		else { return nil }
 		let label = lines[binding].dropFirst(indentation.count + "let ".count).prefix { $0.isLetter || $0.isNumber || $0 == "_" }
-		let name = "__safeDI_" + label
-		guard name == shared.name || !lines.contains(where: { containsWord(name, in: $0) }) else { return nil }
+		// The tree names the function after the binding, with `_` appended while another function of the text has that name.
+		var name = "__safeDI_" + label
+		while name != shared.name, lines.contains(where: { containsWord(name, in: $0) }) {
+			name += "_"
+		}
 		lines.insert(contentsOf: sharedLines, at: binding)
 		lines = lines.map { replacingWord(shared.name, with: name, in: $0) }
 		while let moved = movingNextSendableFunctionToItsReader(in: lines, indentation: indentation) {

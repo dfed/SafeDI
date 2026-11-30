@@ -5403,6 +5403,10 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// The public mocks other modules generate, by type, whose declarations decide which places of one the mock builds
 		/// inline are holes of its module (`ScopeGenerator.holeBuildersByInlinePlace(in:buildersByFamily:foreignPublicMocks:)`).
 		let foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock]
+		/// The call parts of the module's filled calls of other modules' public mocks, made once for the module, which each
+		/// mock root's world reads rather than makes (`MockWorldsGraph.callParts`); empty where the module builds no mock
+		/// worlds' graph.
+		let publicMockCallParts: MockWorldsCallParts
 	}
 
 	let scopeData: ScopeData
@@ -7832,16 +7836,14 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		var record = AliasPlaceRecord(property: property, fulfillingProperty: nil, text: text, reads: reads)
 		record.declaredFunctionNames = declaredFunctionName.map { [$0] } ?? []
 		record.calledRootFunctionNames = rootFunctionNames
+		record.listsEveryRootFunctionOfPlan = true
 		record.keptFunctionNames = keptFunctionNames
-		// A call that passes every place up and reaches no root function is spelled by the engine from its record where its
-		// text is written: the guard line, and a construction that hands each builder the member of the struct it passes up.
-		// A call that fills a place keeps its text, whose dispatchers the record does not hold, and so does a call whose text
-		// keeps functions in place (`keptFunctionNames`): the level functions a builder argument's closure declares, which no
-		// closure argument of the record spells. A call that makes a member of a loop of builders again is a built place, as
-		// node records make it (`NodeRecords.seamCallRecord`): its function's statements are the rebindings, which the engine
-		// reads, so the construction reads each one, then the guard line; it keeps its text where it builds anything after
-		// its guard line.
-		if let inPlaceStatements, !fillsAPlace, rootFunctionNames.isEmpty, keptFunctionNames.isEmpty, reboundProperties.isEmpty || inPlaceStatements.after.isEmpty, let declaredFunctionName {
+		// A call that passes every place up and reaches no root function, outside a loop of builders, is spelled by the
+		// engine from its record where its text is written: the guard line, and a construction that hands each builder the
+		// member of the struct it passes up. A call that fills a place keeps its text, whose dispatchers the record does not
+		// hold, and so does a call whose text keeps functions in place (`keptFunctionNames`): the level functions a builder
+		// argument's closure declares, which no closure argument of the record spells.
+		if let inPlaceStatements, !fillsAPlace, rootFunctionNames.isEmpty, keptFunctionNames.isEmpty, reboundProperties.isEmpty, let declaredFunctionName {
 			var arguments = argumentReads
 			var argumentValues = [Int: ValuePath]()
 			var closureArguments = [ClosureArgumentEntry]()
@@ -7889,10 +7891,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				leadingStatement: seamCall.callGuard(for: instantiable.concreteInstantiable),
 				closureArguments: closureArguments,
 			)
-			guard reboundProperties.isEmpty else {
-				callRecord.children = inPlaceStatements.before
-				return .built(callRecord)
-			}
 			record.call = InPlaceCall(
 				record: callRecord,
 				statementsBeforeLeadingStatement: inPlaceStatements.before,
@@ -10082,7 +10080,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				// and its function takes the values the wrapper is forwarded. Laid out by the type key, a root that holds a call
 				// forwarded values declares a lazily instantiated builder function that reads nothing in the root's body, where
 				// its text nests it in the function that uses it: a stated difference of the type key's form, the same values.
-				try seamCallRecord(of: property, instantiable: instantiable, seamCall: seamCall, erasedToConcreteExistential: erasedToConcreteExistential, code: code, seamCallBody: seamCallBody, declaredFunctionName: functionName, forwardedProperties: forwardedProperties, unavailableProperties: unavailableProperties, builderFunctionNames: builderFunctionNames, fillPlaceBindings: fillPlaceBindings, inlinePlaceBuilder: inlinePlaceBuilder, separatesValuesBindings: separatesValuesBindings, inPlaceStatements: valuesBindingLines.isEmpty && unboxingPlaces.isEmpty && forwardedInnerScopeLines.isEmpty ? (before: memberCallCode + rebindingLines, after: fillPlaceBindingLines + childCode) : nil, lineEnd: constructionLineEnd)
+				try seamCallRecord(of: property, instantiable: instantiable, seamCall: seamCall, erasedToConcreteExistential: erasedToConcreteExistential, code: code, seamCallBody: seamCallBody, declaredFunctionName: functionName, forwardedProperties: forwardedProperties, unavailableProperties: unavailableProperties, builderFunctionNames: builderFunctionNames, fillPlaceBindings: fillPlaceBindings, inlinePlaceBuilder: inlinePlaceBuilder, separatesValuesBindings: separatesValuesBindings, inPlaceStatements: valuesBindingLines.isEmpty && unboxingPlaces.isEmpty && forwardedInnerScopeLines.isEmpty && rebindingLines.isEmpty ? (before: memberCallCode, after: fillPlaceBindingLines + childCode) : nil, lineEnd: constructionLineEnd)
 			} else {
 				try builtRecord(functionName: functionName, hasFunction: true, rebindings: rebindingLines)
 			}
@@ -11342,7 +11340,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 
 			/// A builder of a call of another module's public mock whose places the call fills.
 			struct FilledCallBuilder {
-				/// The generator of the call.
+				/// The generator of the call, or, where the builders are read from the root's world, which holds no generator,
+				/// the call's scope record (`filledFamilies(ofCallsFillingEveryBuilder:)`), which no reader looks a call up by.
 				let call: ObjectIdentifier
 				/// The called builder's label.
 				let label: String
@@ -11976,6 +11975,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		var namesDeclaredInFills = Set<String>()
 		/// The calls of other modules' public mocks that fill builders, at the root's level or inside fills (`FilledCall`).
 		var filledCalls = [FilledCall]()
+		/// The families those calls fill places of, where the names are read from the root's world, which holds no
+		/// generator for `filledCalls` to name (`MockTreeNamesFromWorld`); `nil` where they are read from the tree.
+		var filledFamiliesOfWorld: [FilledFamily]?
 		/// The family of each builder the tree's calls pass up, by the property each call's leaf receives it as.
 		var passedUpBuilderFamilies = [Property: MockLowering.PassedUpBuilderFamily]()
 		/// Every node of the tree that builds a type, a node that closes a cycle included, each before its children, depth
@@ -12360,7 +12362,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 					.union(instantiable.generatesDependencyTree ? [] : uncoveredParameters.map(\.label))
 					.union([ReservedName.mockOverridesParameterName]),
 				flatReceivedProperties: flatReceivedProperties,
-				filledCalls: treeNames.filledCalls,
+				filledFamilies: treeNames.filledFamiliesOfWorld ?? Self.filledFamilies(of: treeNames.filledCalls),
 				typesDeclaredEscaping: typesDeclaredEscaping,
 				builderFunctionNames: treeNames.builderFunctionNames,
 				// The fills' labels name the builders apart only where a fill calls one; a builder `mock()` takes optional is
@@ -12499,7 +12501,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		passedUpBuilders: [Property: MockLowering.PassedUpBuilderFamily],
 		otherParameterLabels: Set<String>,
 		flatReceivedProperties: [Property],
-		filledCalls: [FilledCall],
+		filledFamilies: [FilledFamily],
 		typesDeclaredEscaping: Set<TypeDescription>,
 		builderFunctionNames: Set<String>,
 		namesBoundInTheTree: Set<String>,
@@ -12542,7 +12544,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		}
 		// Each builder a call fills places of joins the builder of its family where the mock takes one; every other family is a
 		// builder `mock()` takes optional, which replaces the calls' fills of its places where it is passed.
-		let filledFamilies = Self.filledFamilies(of: filledCalls)
 		guard !familiesInOrder.isEmpty || !filledFamilies.isEmpty else { return [] }
 		let requiredFamilies = Set(familiesInOrder)
 		let optionalFamilies = filledFamilies.filter { !requiredFamilies.contains($0.family) }
@@ -12675,6 +12676,32 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				} else {
 					indexByFamily[family] = filledFamilies.count
 					filledFamilies.append(FilledFamily(family: family, callBuilders: [callBuilder], placeProperties: filledFamilies[enclosingIndex].placeProperties, receivedProperty: filledFamilies[enclosingIndex].receivedProperty))
+				}
+			}
+		}
+		return filledFamilies.sorted { ($0.receivedProperty, $0.family.isSendable ? 1 : 0) < ($1.receivedProperty, $1.family.isSendable ? 1 : 0) }
+	}
+
+	/// The same families, read from a mock root's world (`MockTreeNamesFromWorld`): `calls` are its calls of other
+	/// modules' public mocks that fill every builder they take and pass none up, none inside a fill, each with whether it
+	/// is made inside a `@Sendable` function, in the order the tree generates them. Such a call fills each builder the
+	/// called mock takes, so each is of a family, and no call re-enters another.
+	static func filledFamilies(ofCallsFillingEveryBuilder calls: [(call: PublicMockCall, record: ObjectIdentifier, isInsideSendableFunction: Bool)]) -> [FilledFamily] {
+		var filledFamilies = [FilledFamily]()
+		var indexByFamily = [MockRootParameters.SeamMockBuilder.Family: Int]()
+		for (call, record, isInsideSendableFunction) in calls {
+			for builder in call.builders {
+				guard let receivedProperty = call.passedParameters.first(where: { $0.builder?.label == builder.label })?.dependency.property else { continue }
+				let family = MockRootParameters.SeamMockBuilder.Family(holeType: builder.enumKey.holeType, isSendable: builder.enumKey.isSendable || isInsideSendableFunction)
+				let callBuilder = MockRootParameters.SeamMockBuilder.FilledCallBuilder(call: record, label: builder.label)
+				let placeProperties = MockRootParameters.SeamMockBuilder.PassedUpBuilder(family: family, calledBuilders: [(builder, call.calledBuilders)]).placeProperties
+				if let index = indexByFamily[family] {
+					filledFamilies[index].callBuilders.append(callBuilder)
+					filledFamilies[index].placeProperties += placeProperties
+					filledFamilies[index].receivedProperty = min(filledFamilies[index].receivedProperty, receivedProperty)
+				} else {
+					indexByFamily[family] = filledFamilies.count
+					filledFamilies.append(FilledFamily(family: family, callBuilders: [callBuilder], placeProperties: placeProperties, receivedProperty: receivedProperty))
 				}
 			}
 		}
