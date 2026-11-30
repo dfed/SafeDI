@@ -34,7 +34,13 @@ extension TypeFactsDeclaration {
 	var edges: [Edge] {
 		guard key.leaf == .none else { return [] }
 		var edges = [Edge]()
+		// A mock root lists a property again where a promoted dependency's tree receives one it instantiates, and code is
+		// generated for the first listing alone (`ScopeGenerator.orderedPropertiesToGenerate`), so the second is no edge.
+		var instantiatedProperties = Set<Property>()
 		for (index, propertyToGenerate) in scope.propertiesToGenerate.enumerated() {
+			if case let .instantiated(property, _, _, _) = propertyToGenerate {
+				guard instantiatedProperties.insert(property).inserted else { continue }
+			}
 			let target = switch propertyToGenerate {
 			case let .instantiated(property, child, erasedToConcreteExistential, propertyID):
 				TypeFactsDeclaration(scope: child, property: property, propertyID: propertyID, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false)

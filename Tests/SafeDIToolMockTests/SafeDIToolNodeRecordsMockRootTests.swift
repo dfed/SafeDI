@@ -233,9 +233,9 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalksStatements_whenRootListsDependencyPromotedAgainFromTreeThatReceivesIt() async throws {
-		// The root lists `shared` again, promoted from `Consumer`’s scope: one node, which keeps its label, so the root names no
-		// child of `shared` apart and keeps the walk’s statements, which build it once, as two children of one label do.
+	mutating func mock_laysOutWalksStatements_whenRootListsDependencyPromotedAgainFromTreeThatReceivesIt() async throws {
+		// The root lists `shared` again, promoted from `Consumer`’s scope: code is generated for the first listing alone, so the
+		// second is no edge of the root’s world, and the records build `shared` once, as the walk does.
 		let fixture = [
 			"""
 			@Instantiable(generateMock: true)
@@ -311,8 +311,8 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
-		#expect(output.generatedFiles == walkOutput.generatedFiles)
-		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["mockOverrideNotParentField"])
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
