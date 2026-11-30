@@ -543,7 +543,7 @@ extension TypeKeyLayout {
 	/// the child is.
 	static func statementCodes(of codes: [GeneratedCode]) -> [GeneratedCode] {
 		// Most bodies hold no sequence of places, and keep their children as they are, with no copy.
-		guard codes.contains(where: isSequenceOfPlaces) else { return codes }
+		guard codes.contains(where: \.isSequenceOfRecordedPlaces) else { return codes }
 		var statements = [GeneratedCode]()
 		for code in codes {
 			var indentations = [String]()
@@ -552,7 +552,7 @@ extension TypeKeyLayout {
 				indentations.append(indentation)
 				inner = wrapped
 			}
-			guard case let .sequence(pieces) = inner.node, pieces.allSatisfy({ record(of: $0) != nil }) else {
+			guard inner.isSequenceOfRecordedPlaces, case let .sequence(pieces) = inner.node else {
 				statements.append(code)
 				continue
 			}
@@ -563,24 +563,9 @@ extension TypeKeyLayout {
 		return statements
 	}
 
-	/// Whether `code`, under its indentations, is pieces one after another, each a place (`statementCodes(of:)`).
-	private static func isSequenceOfPlaces(_ code: GeneratedCode) -> Bool {
-		var inner = code
-		while case let .indented(wrapped, _) = inner.node {
-			inner = wrapped
-		}
-		guard case let .sequence(pieces) = inner.node else { return false }
-		return pieces.allSatisfy { record(of: $0) != nil }
-	}
-
 	/// The record of a place's code, as a body holds it: indented, around the place's plan.
 	static func record(of code: GeneratedCode) -> PlaceRecord? {
-		var code = code
-		while case let .indented(inner, _) = code.node {
-			code = inner
-		}
-		guard case let .place(plan) = code.node else { return nil }
-		return plan.record
+		code.placeRecord
 	}
 
 	/// The property `statement` declares under `label`: its own, or, for a place written as text, one of the others it binds.
