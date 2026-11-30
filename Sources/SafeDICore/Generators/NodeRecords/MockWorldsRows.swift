@@ -418,9 +418,9 @@ struct MockWorldsRows: Sendable {
 			for dependency in dependencies where dependency.property == world.property(of: declaration) {
 				if case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) = dependency.source {
 					renameBinding = try world.renameBinding(of: declaration, fulfilledBy: fulfillingProperty).map {
-					// Only a seam's root holds a wrapper whose instance a rename reads, and no mock world is one: a constant.
-					.bound(fulfillingBindingIsOptional: $0.typeDescription.isOptional, readsRootWrappersInstance: false)
-				} ?? .boundToNil
+						// Only a seam's root holds a wrapper whose instance a rename reads, and no mock world is one: a constant.
+						.bound(fulfillingBindingIsOptional: $0.typeDescription.isOptional, readsRootWrappersInstance: false)
+					} ?? .boundToNil
 				}
 			}
 		} else {
