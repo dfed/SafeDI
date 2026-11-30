@@ -33,7 +33,9 @@ extension DependencyTreeGenerator {
 	public func receivedValueSupplies() async throws -> ReceivedValueSupplies? {
 		let proof = ownAccessProof()
 		let roots = try await TypeFactsReceivedValueSupplies.$readsWhereTreesAreBuilt.withValue(unfulfilledReceiveLocations.isEmpty) {
-			try await dependencyTrees(unreadTypeComment: nil, ownAccessProof: proof, plansCyclesPerType: false, readersOfEveryTree: [.reader(.receivedValueSupplies)]).roots
+			// The fold reads each root's world, so only trees built around receives nothing provides, which the walk reads, keep
+			// a tree for this reader.
+			try await dependencyTrees(unreadTypeComment: nil, ownAccessProof: proof, plansCyclesPerType: false, readersOfEveryTree: unfulfilledReceiveLocations.isEmpty ? [] : [.reader(.receivedValueSupplies)]).roots
 		}
 		var supplies = [ReceivedValueSupply]()
 		var constructedTypes = [TypeDescription]()
