@@ -46,6 +46,8 @@ struct MockHomes: Sendable {
 	let homeByType: [TypeDescription: Home]
 	/// Each home's declaration, by row.
 	let declarationByRow: [Int32: Declaration]
+	/// The rows that may have a home before the pass lays any out, which these homes are spelled from.
+	let table: Table
 
 	/// A home's declaration: its text, a member of its type's extension, the rows of the homes it calls, and the names its
 	/// text gives what a world's text would name otherwise, which the claims of a world restore
@@ -57,19 +59,18 @@ struct MockHomes: Sendable {
 		let callNames: [String]
 		/// The name of each function the text declares or calls through a home, by the text the function is spelled from.
 		let functionNames: [RowTextKey: String]
+		/// The rows whose text the declaration spells: the home's own row, then each row it declares as a local function, in
+		/// the order it declares them. The file that hosts the home imports what these rows need imported themselves.
+		let heldRows: [Int32]
 	}
 
-	/// The homes of `decisions`, the module's rows' (`MockWorldsSharing.homes()`), spelled from `prelaid`, the module's pass
-	/// of rows; `nil` where no row has a home that can be spelled from the pass's text, where every world keeps its rows'
-	/// functions, as without homes. A type with more than one row that could have a home has none: which of its
-	/// rows a name stood for would depend on the module's other rows.
-	init?(decisions: [MockBuilderHome.Decision], prelaid: PrelaidRows) {
+	/// The homes of `table`, the module's rows' (`MockHomes.Table`), spelled from `prelaid`, the module's pass of rows;
+	/// `nil` where no row has a home that can be spelled from the pass's text, where every world keeps its rows'
+	/// functions, as without homes.
+	init?(table: Table, prelaid: PrelaidRows) {
 		var candidates = [Int32: Home]()
-		var rowCountByType = [TypeDescription: Int]()
-		for (index, decision) in decisions.enumerated() {
-			guard case let .home(home) = decision else { continue }
-			rowCountByType[home.type, default: 0] += 1
-			let row = Int32(index)
+		for (row, home) in table.homeByRow {
+			// What only the pass's layout knows: the row's skeleton, whether its class is `Sendable` of itself, and its text.
 			guard let skeleton = prelaid.skeletons[row] else { continue }
 			let prelaidClass = prelaid.classes[skeleton.passClass]
 			let key = RowTextKey(row: row, isSendable: false, parameters: prelaidClass.parameters)
@@ -83,11 +84,12 @@ struct MockHomes: Sendable {
 				key: key,
 			)
 		}
+		self.table = table
 		// A home that cannot be spelled from the pass's text is no home, and the homes that would call it are spelled again
 		// without it, until every home left is spelled: each home stands on its row and its callees, never on the module's
 		// other rows. A round spells again only the homes that called a home the last round removed, and each home is
 		// removed at most once.
-		var homeByRow = candidates.filter { rowCountByType[$0.value.type] == 1 }
+		var homeByRow = candidates
 		var declarationByRow = [Int32: Declaration]()
 		var toSpell = Array(homeByRow.keys)
 		while !toSpell.isEmpty {
@@ -113,12 +115,94 @@ struct MockHomes: Sendable {
 		homeByType = Dictionary(homeByRow.values.map { ($0.type, $0) }, uniquingKeysWith: { first, _ in first })
 	}
 
-	/// The statement of a `mock()` that is one call of its own type's `home`, handing it a configuration made of each of
-	/// `fields`, the members of the mock's overrides, read from them, at `indent`.
-	static func ownHomeCall(of home: Home, fields: [MockLowering.OverridesField], indent: String) -> String {
+	/// A `mock()` that is one call of its own type's home: the home, the name in `mock()`'s scope of the value it hands
+	/// each label the home captures, in the home's order, and the arguments it forwards the home's row, each
+	/// `label: name`, in property order.
+	struct OneCall {
+		let home: Home
+		let capturedArguments: [String]
+		let forwardedArguments: [String]
+	}
+
+	/// Why a mocked type's `mock()` is not one call of its own type's home, though the type has one
+	/// (`oneCall(of:signature:overridesBoundBeforeNodes:)`).
+	enum OneCallRefusal: String, Error {
+		/// The mocked type's root enters a cycle, whose entered places its body hands (the cycles lane's arm).
+		case entersCycle
+		/// The mocked type's configuration is of the `Sendable` form.
+		case sendableConfiguration
+		/// The row has no home.
+		case noHome
+		/// The home spells other attributes than the mocked type's `mock()`.
+		case mockAttributesDiffer
+		/// `mock()` takes a default-valued argument of the mocked type's initializer, which the home reads from its configuration.
+		case rootDefaultParameter
+		/// `mock()` wraps an instance it takes in a `LazilyInstantiated`, where the home's row reads the wrapper.
+		case lazilyInstantiatedBinding
+		/// `mock()` takes a builder.
+		case builder
+		/// `mock()` binds an override of a dependency instantiated only if available that nothing fulfills.
+		case unavailableDependencyOverride
+		/// `mock()` reads a parameter it takes as a `@Sendable` autoclosure into a local.
+		case sendableAutoclosure
+		/// The home captures a value `mock()` binds as a node of its level, such as one promoted to the mock, rather than one
+		/// its signature binds.
+		case captureBoundByNode
+		/// `mock()` takes a value the home does not capture, so the home's row was laid out in another variant.
+		case valueNotCaptured
+	}
+
+	/// Whether a mock root of a type is laid out, or is one call of its own type's home, as far as the facts of the type's
+	/// declaration and the module say, before any row exists.
+	enum OneCallDecision: Equatable, Sendable {
+		case oneCall
+		case laidOut(OneCallRefusal)
+	}
+
+	/// Why a mock root of `instantiable` is laid out whatever its row: it enters a cycle (`rootOnCycle`), or its
+	/// configuration is of the `Sendable` form; `nil` where its row decides (`oneCallRowFacts(ofRow:mockAttributes:)`).
+	static func oneCallDeclarationFacts(of instantiable: Instantiable, sendableConfigurationTypeNames: Set<String>, rootOnCycle: Bool) -> OneCallRefusal? {
+		guard !rootOnCycle else { return .entersCycle }
+		guard !sendableConfigurationTypeNames.contains(instantiable.concreteInstantiable.asSource) else { return .sendableConfiguration }
+		return nil
+	}
+
+	/// The call of `home`, its own type's, that a `mock()` taking `signature` and binding `overridesBoundBeforeNodes` before
+	/// its nodes is, or why it is none: each label the home captures is a flat received or uncovered parameter of `mock()`,
+	/// or an override it binds, of the captured type, handed under its name in `mock()`'s scope, and `mock()` takes nothing
+	/// the home does not capture. Linear in the home's captures and `mock()`'s parameters.
+	static func oneCall(of home: Home, signature: MockLowering.RootSignature, overridesBoundBeforeNodes: [ScopeGenerator.OnlyIfAvailableOverride]) -> Result<OneCall, OneCallRefusal> {
+		guard signature.rootDefaultParameters.isEmpty else { return .failure(.rootDefaultParameter) }
+		guard signature.lazilyInstantiatedBindings.isEmpty else { return .failure(.lazilyInstantiatedBinding) }
+		guard signature.passedUpBuilders.isEmpty else { return .failure(.builder) }
+		guard signature.unavailableDependencyOverrideNames.isEmpty else { return .failure(.unavailableDependencyOverride) }
+		guard signature.sendableAutoclosureBindings.isEmpty else { return .failure(.sendableAutoclosure) }
+		// The values `mock()` binds from its signature, by label and type: each is one of the home's captures.
+		var nameByCapture = [String: [TypeDescription: String]]()
+		for parameter in signature.flatReceivedParameters + signature.uncoveredParameters {
+			nameByCapture[parameter.property.label, default: [:]][parameter.property.typeDescription] = parameter.name
+		}
+		for override in overridesBoundBeforeNodes {
+			nameByCapture[override.receivedProperty.label, default: [:]][override.receivedProperty.typeDescription] = override.name
+		}
+		let boundCount = nameByCapture.values.reduce(0) { $0 + $1.count }
+		var capturedArguments = [String]()
+		for (label, type) in zip(home.capturedLabels, home.capturedTypes) {
+			guard let name = nameByCapture[label]?[type] else { return .failure(.captureBoundByNode) }
+			capturedArguments.append(name)
+		}
+		guard capturedArguments.count == boundCount else { return .failure(.valueNotCaptured) }
+		// The row's function is handed each `@Forwarded` value as its own parameter, before its configuration.
+		return .success(OneCall(home: home, capturedArguments: capturedArguments, forwardedArguments: signature.forwardedParameters.map { "\($0.property.label): \($0.name)" }))
+	}
+
+	/// The statement of a `mock()` that is one call of its own type's home, handing it each value it captures and a
+	/// configuration made of each of `fields`, the members of the mock's overrides, read from them, at `indent`.
+	static func ownHomeCall(of oneCall: OneCall, fields: [MockLowering.OverridesField], indent: String) -> String {
 		let overrides = ReservedName.mockOverridesParameterName
-		let arguments = fields.map { "\($0.name): \(overrides).\($0.name)" }.joined(separator: ", ")
-		return "\(indent)return \(callOpening(of: home))\(overrides): .init(\(arguments)))"
+		var arguments = zip(oneCall.home.capturedLabels, oneCall.capturedArguments).map { "\($0): \($1)" } + oneCall.forwardedArguments
+		arguments.append("\(overrides): .init(\(fields.map { "\($0.name): \(overrides).\($0.name)" }.joined(separator: ", ")))")
+		return "\(indent)return \(oneCall.home.type.asSource).\(ReservedName.mockBuilderFunctionName)(\(arguments.joined(separator: ", ")))"
 	}
 
 	/// Whether code whose `mock()` or home spells `callerAttributes` may call `home`: the two spell the same attributes, or
@@ -214,10 +298,12 @@ struct MockHomes: Sendable {
 		let indentation = TypeKeyBody.rootStatementIndentation
 		var references = [RowReference]()
 		var markedLines = [String]()
+		var heldRows = [home.row]
 		for passClass in localClasses {
 			guard let reference = reference(ofClass: passClass) else { return nil }
 			markedLines.append(indentation + NameSlots.rowReference(references.count))
 			references.append(reference)
+			heldRows.append(reference.key.row)
 		}
 		guard let ownReference = reference(ofClass: skeleton.passClass),
 		      let ownFunction = NameSlots.replacingRowReferences(in: indentation + NameSlots.rowReference(0), references: [ownReference], texts: prelaid.texts),
@@ -243,7 +329,7 @@ struct MockHomes: Sendable {
 			let key = passClass == skeleton.passClass ? home.key : RowTextKey(row: row, isSendable: sendableClasses.contains(passClass), parameters: classes[passClass].parameters)
 			functionNamesByKey[key] = name
 		}
-		return Declaration(text: called.text, calledRows: calledRows, callNames: called.names, functionNames: functionNamesByKey)
+		return Declaration(text: called.text, calledRows: calledRows, callNames: called.names, functionNames: functionNamesByKey, heldRows: heldRows)
 	}
 
 	/// `code` with one level of indentation, four spaces, removed from each line that starts with it. Run once per home.
@@ -457,8 +543,9 @@ struct MockHomes: Sendable {
 	/// A home of a type this run does not mock sits in the extension of its parent's host, the host of the first home in
 	/// that order that calls it, so it changes with the file that declares what calls it; one no written home calls sits
 	/// with the first caller in source order whose `mock()` calls it. Linear in the homes and their calls: each row is
-	/// hosted once, and each home's calls are read once per pass, of which there are two.
-	func declarationsByHost(callers: [(host: TypeDescription, calledRows: [Int32])], selfHostedTypes: [TypeDescription]) -> [TypeDescription: [(type: TypeDescription, text: String)]] {
+	/// hosted once, and each home's calls are read once per pass, of which there are two. Each declaration comes with the
+	/// rows its text spells (`Declaration.heldRows`), whose own imports its host's file takes.
+	func declarationsByHost(callers: [(host: TypeDescription, calledRows: [Int32])], selfHostedTypes: [TypeDescription]) -> [TypeDescription: [(type: TypeDescription, text: String, rows: [Int32])]] {
 		let selfHosted = Set(selfHostedTypes)
 		var hostByRow = [Int32: TypeDescription]()
 		var queue = [Int32]()
@@ -499,10 +586,10 @@ struct MockHomes: Sendable {
 			}
 		}
 		hostingCalls()
-		var textsByHost = [TypeDescription: [(type: TypeDescription, text: String)]]()
+		var textsByHost = [TypeDescription: [(type: TypeDescription, text: String, rows: [Int32])]]()
 		for row in queue {
 			guard let home = homeByRow[row], let declaration = declarationByRow[row], let host = hostByRow[row] else { continue }
-			textsByHost[host, default: []].append((type: home.type, text: declaration.text))
+			textsByHost[host, default: []].append((type: home.type, text: declaration.text, rows: declaration.heldRows))
 		}
 		return textsByHost.mapValues { $0.sorted { $0.type < $1.type } }
 	}
@@ -594,4 +681,121 @@ public struct MockHomeClaims: Codable, Equatable, Sendable {
 public enum MockHomeClaimsObservation {
 	/// Handed, by mocked type, the claims of each `mock()` that calls homes, where set. Only a test sets it.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable ([TypeDescription: MockHomeClaims]) -> Void>?
+}
+
+extension MockHomes {
+	/// Which of the module's rows may have a home, from what is known before the module's pass of rows lays any out: a
+	/// row has one where its decision homes it (`MockWorldsSharing.homes(isDeclaredInModule:)`), no other row of its
+	/// type has such a decision, it is an input of the pass, whose function exists, and each label it captures is
+	/// captured under one type by every input that captures it (`TypeKeyBody.modulePassOfRows(_:)`). Rows are added in
+	/// rounds (`adding(decisions:inputs:)`), each costing what it adds: a later row only takes homes away, where it gives
+	/// a type a second homed row or a label a second type, and each type and label does so once.
+	struct Table: Sendable {
+		/// `calleesByRow` is each row's callees (`MockWorldsRows.Row.callees`): an input's record places the rows it calls, so
+		/// each of them is laid out wherever the input is.
+		init(decisions: [MockBuilderHome.Decision], inputs: [RowPrelayInput], calleesByRow: [[Int32]]) {
+			self.calleesByRow = calleesByRow
+			adding(decisions: decisions.enumerated().map { (Int32($0.offset), $0.element) }, inputs: inputs)
+		}
+
+		/// The home each row that may have one would be.
+		private(set) var homeByRow = [Int32: MockBuilderHome]()
+
+		/// Adds `decisions`, each row's, and `inputs`, the rows of them the pass takes.
+		mutating func adding(decisions: [(row: Int32, decision: MockBuilderHome.Decision)], inputs: [RowPrelayInput]) {
+			var touched = [Int32]()
+			for (row, decision) in decisions {
+				guard case let .home(home) = decision else { continue }
+				homingDecisionByRow[row] = home
+				homedRowsByType[home.type, default: []].append(row)
+				// A type's second homed row takes the first's home away; any later one has none to take.
+				if let rows = homedRowsByType[home.type], rows.count <= 2 {
+					touched += rows
+				}
+			}
+			for input in inputs where input.record.hasFunction {
+				let capturedReads = input.reads.filter { !$0.isPassed }
+				capturedLabelsByRow[input.row] = capturedReads.map(\.label)
+				for read in capturedReads {
+					rowsByCapturedLabel[read.label, default: []].append(input.row)
+					let typeSource = read.type?.asSource ?? ""
+					// A label's second type takes the home of every row that captures it; a later type has none to take.
+					if typeSourcesByLabel[read.label, default: []].insert(typeSource).inserted, typeSourcesByLabel[read.label]?.count == 2 {
+						for capturingRow in rowsByCapturedLabel[read.label] ?? [] {
+							touched.append(capturingRow)
+							touched += placedRowsByInput[capturingRow] ?? []
+						}
+					}
+				}
+				touched.append(input.row)
+				// The rows the input's record places, each laid out where the input is.
+				var stack = calleesByRow[Int(input.row)]
+				var placed = Set<Int32>()
+				while let callee = stack.popLast() {
+					guard placed.insert(callee).inserted else { continue }
+					reachingInputsByRow[callee, default: []].append(input.row)
+					stack += calleesByRow[Int(callee)]
+				}
+				placedRowsByInput[input.row] = placed.sorted()
+				touched += placedRowsByInput[input.row] ?? []
+			}
+			for row in touched {
+				homeByRow[row] = mayHaveHome(row) ? homingDecisionByRow[row] : nil
+			}
+		}
+
+		/// Whether a mock root whose `mock()` spells `mockAttributes` and whose own row is `row` is one call of its home, from
+		/// this table alone: the row may have a home, the root may call it, and the home captures nothing. A home that
+		/// captures a value is one call only where `mock()` binds each from its signature
+		/// (`MockHomes.oneCall(of:signature:overridesBoundBeforeNodes:)`), which these facts do not class yet, so a caller
+		/// deciding before the signature counts it laid out (`OneCallRefusal.captureBoundByNode`).
+		func oneCallRowFacts(ofRow row: Int32, mockAttributes: String) -> OneCallDecision {
+			guard let home = homeByRow[row] else { return .laidOut(.noHome) }
+			guard home.mockAttributes.isEmpty || home.mockAttributes == mockAttributes else { return .laidOut(.mockAttributesDiffer) }
+			guard home.capturedParameters.isEmpty else { return .laidOut(.captureBoundByNode) }
+			return .oneCall
+		}
+
+		private let calleesByRow: [[Int32]]
+		private var reachingInputsByRow = [Int32: [Int32]]()
+		private var placedRowsByInput = [Int32: [Int32]]()
+		private var homingDecisionByRow = [Int32: MockBuilderHome]()
+		private var homedRowsByType = [TypeDescription: [Int32]]()
+		private var capturedLabelsByRow = [Int32: [String]]()
+		private var rowsByCapturedLabel = [String: [Int32]]()
+		private var typeSourcesByLabel = [String: Set<String>]()
+
+		/// Whether `row` may have a home: its decision homes it, no other row of its type has such a decision, and it is an
+		/// input the pass takes or a row placed by one.
+		private func mayHaveHome(_ row: Int32) -> Bool {
+			guard let home = homingDecisionByRow[row], homedRowsByType[home.type]?.count == 1 else { return false }
+			return isTakenInput(row) || (reachingInputsByRow[row] ?? []).contains(where: isTakenInput)
+		}
+
+		/// Whether `row` is an input the pass takes: its function exists, and each label it captures is captured under one type.
+		private func isTakenInput(_ row: Int32) -> Bool {
+			guard let capturedLabels = capturedLabelsByRow[row] else { return false }
+			return capturedLabels.allSatisfy { typeSourcesByLabel[$0]?.count == 1 }
+		}
+	}
+}
+
+/// What a test observes of whether each mock root of a clean world whose type has a home it may call is one call of that
+/// home (`MockHomes.oneCall(of:signature:overridesBoundBeforeNodes:)`).
+public enum MockOneCallObservation {
+	/// Handed each such root and, where it is no call of its home, why (`MockHomes.OneCallRefusal`), where set. Only a test
+	/// sets it.
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ root: String, _ refusal: String?) -> Void>?
+
+	/// The call `outcome` holds, if any, which `observer` is handed for `root` with the refusal otherwise.
+	static func observed(_ outcome: Result<MockHomes.OneCall, MockHomes.OneCallRefusal>, root: TypeDescription) -> MockHomes.OneCall? {
+		switch outcome {
+		case let .success(oneCall):
+			observer?(root.asSource, nil)
+			return oneCall
+		case let .failure(refusal):
+			observer?(root.asSource, refusal.rawValue)
+			return nil
+		}
+	}
 }

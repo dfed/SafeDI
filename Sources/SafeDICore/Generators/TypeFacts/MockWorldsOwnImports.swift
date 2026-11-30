@@ -67,6 +67,13 @@ struct MockWorldsOwnImports: Sendable {
 		}
 	}
 
+	/// What a call of the home that builds `declaration` needs imported in the calling file: the home is called on the type
+	/// it builds (`Type.__safeDI_mock(…)`), so the module of that type where the property does not name it, but not the
+	/// module that writes a hand-written mock the home calls, which only the home's own text names.
+	static func callFulfillers(of declaration: TypeFactsDeclaration) -> Set<FulfillerImports.Fulfiller> {
+		TypeFactsImports.fulfillers(of: declaration, buildingMock: false)
+	}
+
 	/// The module's fulfillers, interned in node order, each node's sorted by line.
 	private let fulfillers: [FulfillerImports.Fulfiller]
 	/// Where each node's fulfillers start in `column`, and, last, its count.

@@ -216,6 +216,12 @@ public struct GenerationWork: Sendable {
 		/// and names every row beneath the homes it calls, so the work grows with the mock roots times those rows, and is
 		/// counted so that the change that stops it can show the work gone.
 		case claimingNamesBeneathHomes
+		/// Collecting what a laid-out mock root's file imports (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsVisited:)`):
+		/// each declaration of its world's top graph and each row its file spells, never a row beneath a home it calls.
+		case collectingImportsOfLaidOutRoots
+		/// Collecting what the files that host homes import for them (`MockWorldsSharing.importsOfHostedRows(_:homes:)`):
+		/// each row a home's text spells, once per home that spells it.
+		case collectingImportsOfHostedRows
 		/// Building a world's facts (`TypeFactsGraph.init(walk:forMockGeneration:mockRootNames:seeds:frontierRows:)`): each
 		/// declaration of each graph built, a world built whole, the mock worlds' shared graph, or a world's top graph.
 		case buildingTypeFactsGraphs
@@ -250,6 +256,10 @@ public struct GenerationWork: Sendable {
 		/// names because its expansion, or a callee's beneath it, reads them, where every other row is the module's
 		/// (`MockWorldsExpandedRows`). Each row expanded per world that reaches it would grow with the worlds times the rows.
 		case expandingCleanWorldRows
+		/// Each fold of a declaration's summary by the fold of what mock roots' worlds cannot answer yes to
+		/// (`TypeFactsWorldAnswersFold`): each declaration is folded once for the module, however many roots reach it, and a
+		/// member of a cycle again only once a member it builds grew.
+		case foldingMockRootWorldAnswers
 	}
 
 	/// The step that did the work.

@@ -109,6 +109,9 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	case readAnsweredTwoWays
 	/// The engine could not lay the root out from the records.
 	case notLaidOut
+	/// A public mock's root whose world holds a form its records do not lay out yet (`NodeRecords.publicMockRootRefusal(in:)`):
+	/// the root keeps the walk's body.
+	case publicMockForm
 	/// A seam's own root, whose initializers are written around its tree's body: the root keeps its tree's code where a
 	/// run lays roots out, which is no refusal of the engine's, so the census counts it apart from `notLaidOut`.
 	case ownSeamRoot
@@ -208,23 +211,9 @@ protocol NodeRecordSources: TypeFactsWorld, NodeRecordVariantFacts {
 	/// from the shared graph, which no world logs, so such a world keeps refusing the `@Sendable` shapes whose records read
 	/// a node's parents (`NodeRecords.mockSendableRefusals(of:in:)`).
 	var takesRows: Bool { get }
-	/// The entered slots of every mock root of the world's module, which a mock world's slots read where the module made
-	/// them (`MockModuleEnteredSlots`); `nil` where it made none, and the world numbers its own.
-	var moduleEnteredSlots: MockModuleEnteredSlots? { get }
-	/// The position among `moduleEnteredSlots`' slots of the slot of `declaration`'s cycle identity, `nil` where no path of
-	/// any world of the module closes on one of it, or the module made no slots.
-	func moduleEnteredSlotIndex(of declaration: DeclarationID) -> Int32?
 }
 
 extension NodeRecordSources {
-	var moduleEnteredSlots: MockModuleEnteredSlots? {
-		nil
-	}
-
-	func moduleEnteredSlotIndex(of _: DeclarationID) -> Int32? {
-		nil
-	}
-
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
 		parents(of: declaration).contains { NodeRecords.isActorBuiltWithInitializer($0.parent, in: self) }
 	}
@@ -243,13 +232,15 @@ extension NodeRecordSources {
 }
 
 extension TypeFactsGraph: NodeRecordSources {
+	/// The position among `moduleEnteredSlots`' slots of the slot of `declaration`'s cycle identity, `nil` where no path of
+	/// any world of the module closes on one of it, or the module made no slots.
+	func moduleEnteredSlotIndex(of declaration: DeclarationID) -> Int32? {
+		moduleEnteredSlots?.slotIndex(of: graph.nodes[Int(declaration)])
+	}
+
 	/// A mock world's top graph has a frontier where any node holds rows (`frontierBuildsMockChildWithOverride`).
 	var takesRows: Bool {
 		!frontierBuildsMockChildWithOverride.isEmpty
-	}
-
-	func moduleEnteredSlotIndex(of declaration: DeclarationID) -> Int32? {
-		moduleEnteredSlots?.slotIndex(of: graph.nodes[Int(declaration)])
 	}
 
 	func buildsMockChildWithOverride(_ declaration: DeclarationID) -> Bool {
@@ -515,13 +506,19 @@ struct NodeRecords: Sendable {
 			}
 			// A mock's `@Sendable` function captures its override from a local its parent's body binds just before it, which
 			// a node with one parent has, or with the root alone as its parents (`mockSendableRefusals(of:in:)`).
-			let binding = Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration).map { binding in
-				GeneratedCode.place(PlacePlan(code: .empty, record: .built(firstParentsOverrides.map(binding.resolvingHandedToChildrenByPlacingBody(to:)) ?? binding)))
+			func bindingPlace(_ binding: BuiltPlaceRecord) -> GeneratedCode {
+				.place(PlacePlan(code: .empty, record: .built(firstParentsOverrides.map(binding.resolvingHandedToChildrenByPlacingBody(to:)) ?? binding)))
 			}
+			// A public mock's binds a local of each member its function reads (`publicMockSendableBindingPlaces(of:record:in:)`),
+			// and is on no loop of builders (`publicMockRootRefusal(in:)`).
+			let publicMockBindings = Self.publicMockSendableBindingPlaces(of: declaration, record: record, in: world)
+			let binding = publicMockBindings == nil ? Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration).map(bindingPlace) : nil
 			// A member of a loop of builders calls the functions of the others, which capture their locals, so its level
 			// binds every member's local before the first member (`mockLoopOverridesBindings`).
 			let loopOverridesBinding = Self.isMockLoopMember(declaration, in: world) ? binding : nil
-			let boundPlace: GeneratedCode = if let binding, loopOverridesBinding == nil {
+			let boundPlace: GeneratedCode = if let publicMockBindings {
+				.sequence(publicMockBindings.map(bindingPlace) + [place])
+			} else if let binding, loopOverridesBinding == nil {
 				.sequence([binding, place])
 			} else {
 				place

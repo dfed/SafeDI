@@ -8,6 +8,13 @@ on:
     # Runs at 00:00 UTC every Monday to ensure that CI does not bitrot.
     - cron: '0 0 * * 1'
   pull_request:
+  # Runs every check on a branch with no pull request, such as a stack of
+  # pull requests merged for landing: `gh workflow run ci.yml --ref BRANCH`.
+  # "Detect Changed Files" treats the run as changing everything, no job
+  # reads a stack position, and the jobs that compare with a base
+  # ("Check Generate Time on Linux", "Build the Base SafeDITool on Linux")
+  # take the branch's merge base with main.
+  workflow_dispatch:
 
 # Keyed on the pull request, not its branch's name: pull requests from two forks often share a branch name
 # (`main`, `patch-1`), and would cancel each other's runs.
@@ -1366,7 +1373,7 @@ jobs:
           retention-days: 3
           overwrite: true
 
-  # The Xcode 26 tests, as two jobs, cut where "Choose How the Xcode 26 Tests
+  # The Xcode 26 tests, as several jobs, cut where "Choose How the Xcode 26 Tests
   # Run" decides: by what compiles when few compile checks passed in an
   # earlier run, and by what runs longest when most did. A run's time is
   # mostly compile checks when none is skipped: main's run 44839883136
@@ -1378,11 +1385,19 @@ jobs:
   # to 27 minutes of a macOS runner, and ends the run as many minutes sooner
   # as its part's tests take.
   #
-  # When few checks have passed, the two parts are every test of the two
-  # targets whose tests compile the most (`seams-and-mocks`), and every
+  # When few checks have passed, the three parts are every test of the two
+  # targets whose tests compile the most (`seams-and-mocks`), the
+  # differential value comparator's suite (`value-comparator`), and every
   # other test (`the-rest`). With every check compiling, Verify's Linux
   # groups took 5.5 minutes for the seams and 5.0 for the mocks, 10.5 of the
   # 19.6 that all seven took (run 43766692766, which verify.yml describes).
+  # The comparator's suite has its own part because, with every check
+  # compiling, `the-rest` held it and ran past its 65-minute limit twice on
+  # the same tree (runs 46282738294 and 46310627157, cut off at 65.2 and
+  # 65.3 minutes), while `seams-and-mocks` took 37.9; each of the
+  # comparator's tests ended about 49 minutes into the step, the last of the
+  # part's tests to end. The same part, with the first attempt's checks
+  # passed, took 43.4 (run 46282738294's fourth attempt).
   #
   # When most have passed, the time is in the graph fuzzer's test target,
   # so the cut goes through it: the target without the seam smoke seeds
@@ -1399,8 +1414,8 @@ jobs:
   # 6.9; the seam smoke seeds against the rest, 6.0 and 15.9. No run has
   # measured this cut on macOS yet.
   #
-  # In each cut the second part skips what the first selects, so no test
-  # runs in neither.
+  # In each cut the last part skips what the others select, so no test
+  # runs in none.
   spm-tests:
     name: Build and Test on Xcode 26 (${{ matrix.part }})
     needs: [changes, spm-plan, stack-position]
@@ -1423,8 +1438,9 @@ jobs:
       # A part that fails says nothing about the other's tests.
       fail-fast: false
       matrix:
-        # `seams-and-mocks` and `the-rest`, or `fuzzer-without-seam-smoke` and
-        # `seam-smoke-and-other-targets`; `all` only when no choice was made.
+        # `seams-and-mocks`, `value-comparator` and `the-rest`, or
+        # `fuzzer-without-seam-smoke` and `seam-smoke-and-other-targets`;
+        # `all` only when no choice was made.
         part: ${{ fromJSON(needs.spm-plan.outputs.parts || '["all"]') }}
     outputs:
       # The same from every part: they build one commit with one compiler.
@@ -1463,11 +1479,16 @@ jobs:
               ;;
             seams-and-mocks)
               selection='--filter ^SafeDIToolSeamTests\. --filter ^SafeDIToolMockTests\.'
-              report_part='1 of 2'
+              report_part='1 of 3'
               ;;
+            value-comparator)
+              selection='--filter ^SafeDIToolFuzzerTests\.DifferentialValueComparatorTests(/|$)'
+              report_part='2 of 3'
+              ;;
+            # Skips what the two parts before it select.
             the-rest)
-              selection='--skip ^SafeDIToolSeamTests\. --skip ^SafeDIToolMockTests\.'
-              report_part='2 of 2'
+              selection='--skip ^SafeDIToolSeamTests\. --skip ^SafeDIToolMockTests\. --skip ^SafeDIToolFuzzerTests\.DifferentialValueComparatorTests(/|$)'
+              report_part='3 of 3'
               ;;
             fuzzer-without-seam-smoke)
               selection='--filter ^SafeDIToolFuzzerTests\. --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/seamSmokeSeeds'
@@ -1639,10 +1660,10 @@ jobs:
           xcrun swift build --build-tests $SWIFT_TEST_ARGUMENTS
       # After the build rather than at the job's end, so the cache holds
       # the build alone and a failing test does not lose it.
-      # One part saves it, the first of either cut: the two build the same
+      # One part saves it, the first of either cut: the parts build the same
       # sources, under one key.
       - name: Save Build Directory
-        if: ${{ github.ref == 'refs/heads/main' && steps.build-cache.outputs.cache-hit != 'true' && matrix.part != 'the-rest' && matrix.part != 'seam-smoke-and-other-targets' }}
+        if: ${{ github.ref == 'refs/heads/main' && steps.build-cache.outputs.cache-hit != 'true' && matrix.part != 'value-comparator' && matrix.part != 'the-rest' && matrix.part != 'seam-smoke-and-other-targets' }}
         uses: actions/cache/save@v6
         with:
           path: .build
@@ -1651,8 +1672,12 @@ jobs:
       # that has measured the two with every check compiling, rounded up to
       # 5 minutes: 32.1 minutes for seams-and-mocks and 30.8 for the-rest
       # (run 45034492743), half each of the 62.7 the one job took then (run
-      # 44843308363). One run is thin: set it again from the step lists once
-      # eight two-part runs exist. The parts of the other cut, which runs
+      # 44843308363). The suite has grown since: the-rest ran past it twice
+      # (the comment on "Build and Test on Xcode 26 (…)" has the runs), and
+      # the comparator's suite left it for a part of its own rather than the
+      # limit growing, since each further minute is one a stalled test holds
+      # a macOS runner. Set it again from the step lists once eight runs of
+      # the three parts exist. The parts of the other cut, which runs
       # when most checks are skipped, take the same limit until a run has
       # measured them on macOS: the one job tested for 26.5 to 34.6 minutes
       # then, and neither part can take longer than the whole.
@@ -1704,8 +1729,8 @@ jobs:
         uses: ./.github/actions/upload-passed-compile-checks
         with:
           identity: ${{ steps.compile-check-identity.outputs.identity }}
-      # Two parts would upload to share under one name, and the second would
-      # replace the first. Each hands on the checks it passed and the value
+      # The parts would upload to share under one name, and each would
+      # replace the one before. Each hands on the checks it passed and the value
       # comparison outputs it printed, and "Build and Test on Xcode 26" joins
       # and uploads them, as "Save Passed Compile Checks of Verify" does for
       # Verify's groups.
@@ -1754,8 +1779,8 @@ jobs:
         run: rm -r line-coverage
       # Each part uploads under the one flag, and Codecov sums a flag's
       # uploads. codecov.yml holds its status for one `macos` upload, so with
-      # two parts the status, which gates nothing, is first posted from one
-      # part and then corrected by the other.
+      # several parts the status, which gates nothing, is first posted from
+      # one part and then corrected by the others.
       - name: Upload Coverage Reports
         if: success()
         uses: codecov/codecov-action@v7
@@ -1769,8 +1794,8 @@ jobs:
 
   # Reports the parts of the Xcode 26 tests under the name the one job had,
   # which the required check is, and fails unless every part passed: skipped,
-  # a part would satisfy the check. With two parts, which every run has whose
-  # choice was made, it also joins the compile
+  # a part would satisfy the check. With several parts, which every run has
+  # whose choice was made, it also joins the compile
   # checks they passed into the one list other runs read, which cannot fail
   # the job, since sharing only saves compiles. It only reads results and
   # moves lists, so it runs on Linux and needs no container.
@@ -2329,7 +2354,7 @@ jobs:
   # builds 2.3.0 (restored from a cache after its first run on main), the
   # shards of each corpus and the job that combines their reports. No required check.
   # graph-fuzzer.yml's `release_acceptance` input checks a branch by hand.
-  # Chooses where the Xcode 26 tests are cut into two jobs, which the comment
+  # Chooses where the Xcode 26 tests are cut into jobs, which the comment
   # on "Build and Test on Xcode 26 (…)" explains: by what compiles when few
   # of the suite's compile checks have passed under this commit's identity,
   # and by how long the tests run otherwise.
@@ -2343,7 +2368,7 @@ jobs:
   # after a new Xcode or runner image, which empties only macOS's, and such a
   # run is cut by how long the tests run although every check compiles.
   #
-  # Both macOS parts and the line coverage check read this one answer, so
+  # The macOS parts and the line coverage check read this one answer, so
   # they cannot disagree about how many reports there are. A failure here
   # leaves the answer empty, which each reads as one job, `all`.
   spm-plan:
@@ -2363,6 +2388,9 @@ jobs:
     outputs:
       parts: ${{ steps.choose.outputs.parts }}
       split: ${{ steps.choose.outputs.split }}
+      # How many parts `parts` names, which the line coverage check needs
+      # before it can index the list.
+      count: ${{ steps.choose.outputs.count }}
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
@@ -2392,9 +2420,9 @@ jobs:
       # has passed: main's run 44839883136 skipped 4,260 on macOS, and the
       # first run of a change to the macro plugin's sources skipped none (run
       # 44843308363). A list between the two is a run that was cancelled part
-      # way. The first name of either pair is the part that saves the build,
-      # and the line coverage check reads the two by their place in the list.
-      - name: Choose Where to Cut the Tests in Two
+      # way. The first name of either list is the part that saves the build,
+      # and the line coverage check reads the parts by their place in it.
+      - name: Choose Where to Cut the Tests
         id: choose
         env:
           FEWEST_PASSED_CHECKS_TO_CUT_BY_TEST_TIME: 2000
@@ -2405,10 +2433,12 @@ jobs:
           fi
           if [ "$passed" -lt "$FEWEST_PASSED_CHECKS_TO_CUT_BY_TEST_TIME" ]; then
             echo "$passed compile checks have passed under this identity, fewer than $FEWEST_PASSED_CHECKS_TO_CUT_BY_TEST_TIME: the Xcode 26 tests are cut by what compiles."
-            echo 'parts=["seams-and-mocks","the-rest"]' >> "$GITHUB_OUTPUT"
+            echo 'parts=["seams-and-mocks","value-comparator","the-rest"]' >> "$GITHUB_OUTPUT"
+            echo 'count=3' >> "$GITHUB_OUTPUT"
           else
             echo "$passed compile checks have passed under this identity: the Xcode 26 tests are cut by how long the tests run."
             echo 'parts=["fuzzer-without-seam-smoke","seam-smoke-and-other-targets"]' >> "$GITHUB_OUTPUT"
+            echo 'count=2' >> "$GITHUB_OUTPUT"
           fi
           echo "split=true" >> "$GITHUB_OUTPUT"
 
@@ -2894,7 +2924,7 @@ jobs:
   base-tool:
     name: Build the Base SafeDITool on Linux
     needs: [changes, stack-position]
-    if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && github.event_name == 'pull_request' && needs.changes.outputs.source != 'false' }}
+    if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.source != 'false' }}
     runs-on: ubuntu-latest
     container: swift:6.2
     # A cold build is the job's long pole: 8.6 minutes locally, and 10 to 11
@@ -2920,10 +2950,19 @@ jobs:
         id: parents
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
-          base=$(git rev-parse --verify "$GITHUB_SHA^1")
-          head=$(git rev-parse --verify "$GITHUB_SHA^2")
-          if [ "$base" != "$EVENT_BASE" ]; then
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            # A dispatched run checks out the branch's own head, which is no
+            # merge GitHub made: its base is where it leaves main.
+            if [ -f "$(git rev-parse --git-dir)/shallow" ]; then git fetch --no-tags --unshallow origin; fi
+            git fetch --no-tags origin "+refs/heads/main:refs/remotes/origin/main"
+            base=$(git merge-base origin/main "$GITHUB_SHA")
+            head=$(git rev-parse --verify "$GITHUB_SHA")
+          else
+            git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
+            base=$(git rev-parse --verify "$GITHUB_SHA^1")
+            head=$(git rev-parse --verify "$GITHUB_SHA^2")
+          fi
+          if [ -n "$EVENT_BASE" ] && [ "$base" != "$EVENT_BASE" ]; then
             echo "::notice::The merge commit $GITHUB_SHA was made from the base $base, not from $EVENT_BASE, which the event names: the base branch moved before this run was queued. The base tool is built from $base."
           fi
           echo "BASE=$base" >> "$GITHUB_ENV"
@@ -3415,8 +3454,14 @@ jobs:
           # made from says nothing about the pull request, whichever way it
           # comes out, so it fails here and names both.
           if [ "$BASE_TOOL_RESULT" = "success" ]; then
-            git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
-            merge_base=$(git rev-parse --verify "$GITHUB_SHA^1")
+            if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+              if [ -f "$(git rev-parse --git-dir)/shallow" ]; then git fetch --no-tags --unshallow origin; fi
+              git fetch --no-tags origin "+refs/heads/main:refs/remotes/origin/main"
+              merge_base=$(git merge-base origin/main "$GITHUB_SHA")
+            else
+              git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
+              merge_base=$(git rev-parse --verify "$GITHUB_SHA^1")
+            fi
             if [ "$COMPARED_BASE" != "$merge_base" ]; then
               echo "::error::The base tool was built from '$COMPARED_BASE', but the merge commit $GITHUB_SHA this run tests was made from the base $merge_base, so the comparison says nothing about this pull request."
               exit 1
@@ -3568,17 +3613,28 @@ jobs:
         with:
           name: line-coverage-macos-${{ fromJSON(needs.spm-plan.outputs.parts)[1] }}
           path: ${{ runner.temp }}/line-coverage/line-coverage-macos-second-part
-      # When the Xcode 26 tests ran as two jobs, each uploaded the report of
-      # its part, and the script sums the two. It refuses a part without the
-      # other, whichever directories this step names, since each report says
+      - name: Download the Xcode 26 Coverage Report of the Third Part
+        if: ${{ needs.spm-plan.outputs.split == 'true' && needs.spm-plan.outputs.count == '3' }}
+        continue-on-error: true
+        uses: ./.github/actions/download-artifact
+        with:
+          name: line-coverage-macos-${{ fromJSON(needs.spm-plan.outputs.parts)[2] }}
+          path: ${{ runner.temp }}/line-coverage/line-coverage-macos-third-part
+      # When the Xcode 26 tests ran as several jobs, each uploaded the report
+      # of its part, and the script sums them. It refuses a part without the
+      # others, whichever directories this step names, since each report says
       # which part of how many it is.
       - name: Find Lines No Test Executes
         env:
           XCODE_TESTS_SPLIT: ${{ needs.spm-plan.outputs.split }}
+          XCODE_TESTS_PARTS: ${{ needs.spm-plan.outputs.count }}
         run: |
           reports="$RUNNER_TEMP/line-coverage"
           if [ "$XCODE_TESTS_SPLIT" = true ]; then
             macos=(macos="$reports/line-coverage-macos-first-part" macos="$reports/line-coverage-macos-second-part")
+            if [ "$XCODE_TESTS_PARTS" = 3 ]; then
+              macos+=(macos="$reports/line-coverage-macos-third-part")
+            fi
           else
             macos=(macos="$reports/line-coverage-macos")
           fi

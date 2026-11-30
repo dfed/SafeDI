@@ -37,9 +37,8 @@ struct PrelaidClass: Sendable {
 	let parameters: [String]
 	/// The class each statement of the class's body calls, by statement, `nil` for a statement that calls none.
 	let calleeClasses: [Int?]
-	/// What the class's structural key starts with, as text: a body a world reads itself that starts alike may share its
-	/// class.
-	let header: String?
+	/// What the class's structural key starts with: a body a world reads itself that starts alike may share its class.
+	let header: StructuralKeyParts.Part?
 }
 
 /// A class a world names without reading it, beneath a row it reads as a leaf: which class of the module's pass it is, and
@@ -68,7 +67,7 @@ extension TypeKeyLayout {
 				isSendableOfItself: owner != 0 && membersByClass[owner].contains { bodies[$0].record?.isSendable == true },
 				parameters: owner == 0 ? [] : parameterSignature(ofClass: owner),
 				calleeClasses: statements(ofClass: owner).map(calleeClass(of:)),
-				header: owner == 0 ? nil : structuralHeaderText(of: firstMember),
+				header: owner == 0 ? nil : structuralHeader(of: firstMember),
 			)
 		}
 	}
@@ -81,9 +80,9 @@ extension TypeKeyLayout {
 		}
 	}
 
-	/// The text of `body`'s structural header in its family, which two layouts compare.
-	func structuralHeaderText(of body: Int) -> String? {
-		structuralHeaderPart(of: body, isInSendableFamily: bodies[body].isInSendableFamily).map { String(describing: $0) }
+	/// `body`'s structural header in its family, which two layouts compare as a value: no layout's part ids reach another.
+	func structuralHeader(of body: Int) -> StructuralKeyParts.Part? {
+		structuralHeaderPart(of: body, isInSendableFamily: bodies[body].isInSendableFamily)
 	}
 
 	/// The skeleton of the row `owner`'s members are read as a leaf of, or `nil` for a class whose bodies this layout read.
@@ -105,11 +104,11 @@ extension TypeKeyLayout {
 		}
 		var rowsToWalk = Set<Int32>()
 		var walkedPassClasses = [Int]()
-		var headersOfReadBodies = Set<String>()
+		var headersOfReadBodies = Set<StructuralKeyParts.Part>()
 		// A row the world walks is a body it reads too.
 		for owner in membersByClass.indices.dropFirst() where leafSkeleton(ofClass: owner) == nil {
 			for member in membersByClass[owner] {
-				if let header = structuralHeaderText(of: member) {
+				if let header = structuralHeader(of: member) {
 					headersOfReadBodies.insert(header)
 				}
 			}
@@ -191,7 +190,7 @@ extension TypeKeyLayout {
 	/// row’s body is read, so its class’s header joins the headers of read bodies and the rows it calls become leaves, and
 	/// a leaf whose class or whose descendants meet a read header or another leaf’s row is walked in turn. The world’s own
 	/// classes can still tell a later layout of another row to walk, which walks it then.
-	static func closingRowsToWalk(_ rowsToWalk: Set<Int32>, walkedPassClasses: [Int], passClassesOfLeaves: [Int], headersOfReadBodies: Set<String>, classes: [PrelaidClass], readsRowAsCall: (Int32) -> Bool) -> Set<Int32> {
+	static func closingRowsToWalk(_ rowsToWalk: Set<Int32>, walkedPassClasses: [Int], passClassesOfLeaves: [Int], headersOfReadBodies: Set<StructuralKeyParts.Part>, classes: [PrelaidClass], readsRowAsCall: (Int32) -> Bool) -> Set<Int32> {
 		var walked = rowsToWalk
 		var headers = headersOfReadBodies
 		var leaves = passClassesOfLeaves

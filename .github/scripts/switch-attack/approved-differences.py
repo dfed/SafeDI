@@ -67,8 +67,8 @@ def block_end(lines,i):
     j=i+1
     while j<len(lines) and lines[j]!=close: j+=1
     return j
-LOOP_ARGUMENT=re.compile(r'^__safeDI_\w+_loopConfiguration: ')
-LOOP_PARAMETER=re.compile(r'(^|, )(__safeDI_\w+_loopConfiguration): [^,]*$')
+LOOP_ARGUMENT=re.compile(r'^__safeDI_\w+_loopConfiguration_*: ')
+LOOP_PARAMETER=re.compile(r'(^|, )(__safeDI_\w+_loopConfiguration_*): [^,]*$')
 def find_call_arg(line,name):
     """returns (start,end,expr) of ', safeDIOverrides: EXPR' in a call of name"""
     for m in re.finditer(r'(?<![\w.])'+re.escape(name)+r'\(',line):
@@ -126,7 +126,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
     # entry 16: the members of a loop of builders this level calls, which the walk declares together at the level
     level=set()
     for line in lines:
-        if '_loopConfiguration: ' not in line: continue
+        if not re.search(r'_loopConfiguration_*: ',line): continue
         for name in hoisted:
             if name in line:
                 r=find_call_arg(line,name)
@@ -530,7 +530,7 @@ def unhoist(text,walk=None):
             hoisted={};rest=[];k=0;nothing_handed={}
             while k<len(body):
                 m=FUNC.match(body[k])
-                if m and len(m.group(1))==8 and re.search(r'(^|, )(?:safeDIOverrides|__safeDI_\w+_loopConfiguration): ',m.group(4)):
+                if m and len(m.group(1))==8 and re.search(r'(^|, )(?:safeDIOverrides|__safeDI_\w+_loopConfiguration_*): ',m.group(4)):
                     e=block_end(body,k)
                     # entry 10: a public mock's guard line stands before the function that calls the mock
                     guard=rest.pop() if rest and GUARD.match(rest[-1]) else None
@@ -1342,7 +1342,7 @@ e21=per_mock(e21)
 e3=per_mock(e3)
 e5=per_mock(e5)
 e11=per_mock(e11)
-LOOP_INIT=re.compile(r'(__safeDI_\w+_loopConfiguration): \.init\(')
+LOOP_INIT=re.compile(r'(__safeDI_\w+_loopConfiguration_*): \.init\(')
 def e16_init(text,walk=None):
     """entry 16, a loop built at two levels (11-28 03:45Z): a level hands a member the first level's configuration
     as `.init(<label>: P.<label>, …)` of its own configuration P. Each member reads only those labels of it
@@ -1814,6 +1814,9 @@ def e41(text,walk=None):
             raise SystemExit('entry 41: the @Sendable function of a family is called outside every @Sendable function')
         ALSO_USED.append('41')
     return text
+# one mock's family is read from that mock alone: two mocks in one file may each declare a function of one name in
+# another family, and pooling their declarations and calls refused pairs whose every mock keeps its families apart
+e41=per_mock(e41)
 
 def e50(text,walk):
     # entry 50 (proposed 2026-11-30, the lead numbers it): the walk's function on a cycle declares a parameter whose
