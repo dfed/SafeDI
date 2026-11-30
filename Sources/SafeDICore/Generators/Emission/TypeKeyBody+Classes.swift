@@ -108,9 +108,17 @@ extension TypeKeyLayout {
 			membersByClass[id].append(body)
 		}
 		// Every lookup in a class's body asks whether its function is handed a label, so each class's labels are kept once.
-		parameterLabelsByClass = membersByClass.map { members in
-			members.first.map { Set(parameterProperties(ofBody: $0).map(\.label)) } ?? []
+		// A loop rather than nested closures, which in this mutating method copied the whole layout for every class.
+		var parameterLabelsByClass = [Set<String>]()
+		parameterLabelsByClass.reserveCapacity(membersByClass.count)
+		for members in membersByClass {
+			if let first = members.first {
+				parameterLabelsByClass.append(Set(parameterProperties(ofBody: first).map(\.label)))
+			} else {
+				parameterLabelsByClass.append([])
+			}
 		}
+		self.parameterLabelsByClass = parameterLabelsByClass
 	}
 
 	/// The properties `body`'s function is handed: a place's (`BuiltPlaceRecord.parameterProperties`), or the parameters of
