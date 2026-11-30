@@ -123,6 +123,38 @@ extension SeamSiteWalk {
 			return declarations
 		}
 
+		/// What the types `route`'s steps leave declare themselves, root first, as `declarationsBound(by:…)` gives them, each
+		/// with reason `.other`: for a path inside a fill whose levels lead to no place, which the graph does not assemble.
+		/// `nil` where the path crosses a fill, whose fields only its level holds.
+		func typeDeclarations(along route: ArraySlice<SeamSiteWalkStep>) -> [SeamSignature.Hole.UncarriedDeclaration]? {
+			var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
+			for step in route {
+				switch step.kind {
+				case .property:
+					let built = instantiable(of: step.level.variant)
+					for dependency in built.dependencies {
+						switch dependency.source {
+						case .instantiated, .aliased, .forwarded:
+							declarations.append(SeamSignature.Hole.UncarriedDeclaration(
+								property: dependency.property,
+								declaringType: built.concreteInstantiable,
+								declarationLocation: dependency.declarationLocation,
+								builtAfter: nil,
+								reason: .other,
+							))
+						case .received:
+							continue
+						}
+					}
+				case .fill:
+					return nil
+				case .filled:
+					break
+				}
+			}
+			return declarations
+		}
+
 		// Each call's fills, the edges of its declaration that are fills, in the order the tree's walk of the fills' trees
 		// visits them (`withFillsSortedByDeclarationLocations`): by their places' declarations, never by their labels.
 		var fillRankByLevel = [SeamPlacesLevelID: Int]()
@@ -160,8 +192,15 @@ extension SeamSiteWalk {
 		}
 		var hiddenByFill = [Int32: DependencyTreeGenerator.FillReentryHidings]()
 		for reentry in orderedReentries {
+			// The fill of the reused fill's own call that holds the reentering call, which may be the reused fill or another
+			// fill of that call: the tree hides from the reused fill what the path from the holding fill's root declares,
+			// naming the holding fill's place (`hiddenByReenteringCalls(ofFills:)`).
+			let reusedEdge = world.fills[Int(reentry.reusedFill)].edge
 			guard let fillPosition = reentry.route.lastIndex(where: { step in
-				if case let .fill(fill, _) = step.kind { fill == reentry.reusedFill } else { false }
+				guard case .fill = step.kind else { return false }
+				let declaration = world.declaration(of: step.level.variant)
+				let edgeOffset = Int32(world.graph.edgeOffset(of: Int(declaration)))
+				return reusedEdge >= edgeOffset && reusedEdge < edgeOffset + Int32(world.edgeFacts(from: declaration).count)
 			}), let pathHole = walk.filledHole(ofEdge: reentry.route[fillPosition].level) else { continue }
 			var hidden = hiddenByFill.removeValue(forKey: reentry.reusedFill) ?? DependencyTreeGenerator.FillReentryHidings()
 			for declaration in reentry.reenteredHole?.uncarriedDeclarations ?? [] {
@@ -174,7 +213,8 @@ extension SeamSiteWalk {
 				let callStep = reentry.route.count - 1
 				if callStep > fillPosition + 1 {
 					let callingType = instantiable(of: reentry.route[callStep - 1].callee).concreteInstantiable
-					guard let pathDeclarations = declarations(boundAlong: reentry.route[(fillPosition + 2)...], startsAtRoot: false) else { return nil }
+					let pathRoute = reentry.route[(fillPosition + 2)...]
+					guard let pathDeclarations = declarations(boundAlong: pathRoute, startsAtRoot: false) ?? typeDeclarations(along: pathRoute) else { return nil }
 					var labelsOfThisPath = Set<String>()
 					for declaration in pathDeclarations where labelsOfThisPath.insert(declaration.property.label).inserted {
 						hidden.pathDeclarations[declaration.property.label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declaration, pathHole: pathHole, callingType: callingType, callProperty: callProperty, calledSeam: calledSeam))
