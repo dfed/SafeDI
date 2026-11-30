@@ -241,6 +241,11 @@ extension ScopeGenerator {
 			}
 			outerDeclarations += rootPlaces.compactMap { placeBuilderBindings[$0]?.property }
 			outerDeclarations += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
+			// The override of a property instantiated only if available that nothing fulfills is an ordinary read from above
+			// in the records, so `mock()` binds it before its nodes too, where the walk has the type that declares the
+			// property read `mock()`'s overrides. A public mock takes no override of one: it takes a builder.
+			let unavailableDependencyOverrides = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] != nil }
+			outerDeclarations += unavailableDependencyOverrides.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
 			// The mocked type's own receives bound again follow, then each lazy wrapper `mock()` makes of an instance it takes,
 			// under the name it binds it by.
 			let declarationsAfterReceivesBoundAgain = signature.lazilyInstantiatedBindings.map { Property(label: $0.name, typeDescription: $0.boundType) }
@@ -276,9 +281,12 @@ extension ScopeGenerator {
 				let statements = layout.statements
 				// The builders' and the overrides' bindings, and the mocked type's own receives bound again, stay before the nodes
 				// that read them.
+				let unavailableDependencyOverrideLines = unavailableDependencyOverrides.map { override in
+					"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"
+				}
 				let linesBoundBesideLaidOutNodes: [String] = signature.lazilyInstantiatedBindingLines(indent: bodyIndent) + layout.bindings.receiverBindingLines
 				let laidOutLines: [String] = statements.isEmpty ? [] : [statements]
-				bindingLines = Array(bindingLines.prefix(bindingsBeforeNodes)) + linesBoundBesideLaidOutNodes + laidOutLines
+				bindingLines = Array(bindingLines.prefix(bindingsBeforeNodes)) + unavailableDependencyOverrideLines + linesBoundBesideLaidOutNodes + laidOutLines
 			}
 		}
 		// A public mock's tiers, overrides and guard (`MockLowering+PublicMocks.swift`).

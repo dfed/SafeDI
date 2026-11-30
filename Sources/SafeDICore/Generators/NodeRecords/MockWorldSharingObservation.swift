@@ -66,7 +66,7 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 		case rootOnCycle
 		/// The root of a public mock or of a seam reaches a hole, a place its builder fills.
 		case rootReachesHole
-		/// The root keeps its generator tree and its world does not name it (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:worldsBuiltWhole:)`):
+		/// The root keeps its generator tree and its world does not name it (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:)`):
 		/// the tree names the root inside its walk, after the mock worlds' pre-pass has made the rows
 		/// (`MockWorldsSharing`), so the pre-pass holds no names of the world to take rows with.
 		case rootKeepsTree
@@ -76,7 +76,7 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 		/// root statement, a parameter, or nothing): built whole, the world joins their calls into one variant, whose
 		/// outcome neither shared variant has.
 		case callsSharedDeclarationInOtherClasses
-		/// The records of the world's top graph with its rows (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:outerDeclarations:)`)
+		/// The records of the world's top graph with its rows (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:expandedRows:outerDeclarations:)`)
 		/// refuse the world, after the pre-pass named its root and its rows were made.
 		case cleanRecordsRefused
 	}
@@ -138,10 +138,10 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 	/// How many mock roots left with no tree folded their imports over their world, each its world's declarations: none
 	/// whose world the pre-pass decides clean, which reads them from the shared graph beneath its frontiers.
 	public let worldsWalkedForImports: Int
-	/// How many shared declarations the clean roots' imports visited beneath their frontiers, each once per root that
-	/// reaches it (`MockWorldsSharing.imports(ofCleanMockedType:sharedDeclarationsVisited:)`).
+	/// How many rows the clean roots' imports visited, the rows each root's file spells, each once per root that spells
+	/// it, never one beneath a home it calls (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsVisited:)`).
 	public let sharedDeclarationsVisitedForImports: Int
-	/// How many worlds the roots' naming built whole (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:worldsBuiltWhole:)`),
+	/// How many worlds the roots' naming built whole (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:)`),
 	/// each a graph of a root's whole world.
 	public let worldsBuiltWholeForNames: Int
 	/// How many declarations the tree names of the roots named from their top graphs visited, each top graph's own

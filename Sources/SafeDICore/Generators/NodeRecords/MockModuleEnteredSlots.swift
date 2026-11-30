@@ -31,7 +31,7 @@
 /// itself. A slot's name is its property's label unless an earlier slot of the module took it, and a configuration built
 /// under two identities anywhere in the module has one nearest-of-type member, named by its first slot's position.
 ///
-/// Made only where the mock worlds' pre-pass runs (`MockWorldsSharing.Graphs`), from one pass over the table's
+/// Made only where the mock worlds' pre-pass runs (`MockWorldsGraph`), from one pass over the table's
 /// declarations, and held with the table for as long as `generateMockCode` keeps it: an entry per slot, per identity
 /// with a slot and per configuration built under two identities or more.
 struct MockModuleEnteredSlots: Sendable {
