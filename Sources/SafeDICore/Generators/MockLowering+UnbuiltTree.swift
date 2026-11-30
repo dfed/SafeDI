@@ -82,9 +82,13 @@ struct UnbuiltMockRoot: Sendable {
 	func worldBuiltWhole() -> TypeFactsGraph {
 		switch namedFrom {
 		case let .worldBuiltWhole(world):
-			world
+			return world
 		case .topGraph:
-			Self.worldBuiltWhole(of: worldRoot.scope)
+			// Counted as the naming's is (`namedFromWorld`), so a root named from its top graph that is then lowered from its
+			// world built whole shows as a world built.
+			let world = Self.worldBuiltWhole(of: worldRoot.scope)
+			GenerationWork.record(world.declarationCount, by: .buildingMockRootWorld)
+			return world
 		}
 	}
 
@@ -122,9 +126,14 @@ struct UnbuiltMockRoot: Sendable {
 		let treeChecks = answeredChecks.asksWorldForFills ? answeredChecks.leavingFilledCallsToWorld() : answeredChecks
 		guard treeChecks.needingTree.isEmpty, !treeChecks.callsThatNeedTree else { return .keepsTree(.treeCheck) }
 		// A root whose world the pre-pass can decide clean before it is named is named from its top graph, with no world
-		// built whole, but a root that holds a call, which the top graphs' naming was not shown to name: its world is built
-		// whole.
-		if !treeChecks.holdsCall, let outcome = topGraphNaming?.named(promoted, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes) {
+		// built whole. One whose calls that fill builders were left to its world is, where its world's join answers for them
+		// (`MockWorldsTopGraphNaming.namedAnsweringFilledCalls(_:join:answeredByCall:flatParameterMockDefaults:foreignPublicMockTypes:)`);
+		// any other root that holds a call, which the top graphs' naming was not shown to name, has its world built whole.
+		if treeChecks.asksWorldForFills {
+			if let join, let outcome = topGraphNaming?.namedAnsweringFilledCalls(promoted, join: join, answeredByCall: filledCalls.answeredByCall, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes) {
+				return outcome
+			}
+		} else if !treeChecks.holdsCall, let outcome = topGraphNaming?.named(promoted, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes) {
 			return outcome
 		}
 		return namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, scansForErasedInstantiators: scansForErasedInstantiators, foreignPublicMockTypes: foreignPublicMockTypes, join: join, filledCalls: treeChecks.asksWorldForFills ? filledCalls : nil, worldsBuiltWhole: &worldsBuiltWhole)
@@ -302,7 +311,7 @@ struct MockWorldsTopGraphNaming {
 		guard let graphs, !scansForErasedInstantiators else { return nil }
 		self.graphs = graphs
 		candidacies = MockWorldsCandidacies(graphs: graphs, scansForErasedInstantiators: scansForErasedInstantiators)
-		nameListReader = MockWorldsTreeNameListReader(lists: graphs.shared.treeNameLists)
+		nameListReader = MockWorldsTreeNameListReader(lists: graphs.shared.treeNameLists, labelsDeclaredInFillsByCall: graphs.labelsDeclaredInFillsByCall)
 		var indexByMockedType = [TypeDescription: Int]()
 		for (index, world) in graphs.worlds.enumerated() {
 			indexByMockedType[world.mockedType] = index

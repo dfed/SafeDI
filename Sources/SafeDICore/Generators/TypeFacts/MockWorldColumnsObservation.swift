@@ -34,8 +34,10 @@ public enum MockWorldColumnsObservation {
 
 	/// The report over the worlds of `graph`, each compared where `comparedRoots` holds its root's promotion, joined from
 	/// the columns the module folded once. The worlds built whole are built here, and their work is no step of the run's
-	/// (`GenerationWork`).
-	static func report(of graph: MockWorldsGraph, comparedRoots: [TypeDescription: ComparedRoot]) -> MockWorldColumnsReport {
+	/// (`GenerationWork`). Whether a world's calls that fill builders need no tree is compared wherever the join answers
+	/// (`MockWorldJoin.filledCallsNeedNoTree(answeredByCall:)`), for every world, a root that never asks included; the
+	/// world built whole answers for `callerModule`, the module that makes the calls.
+	static func report(of graph: MockWorldsGraph, comparedRoots: [TypeDescription: ComparedRoot], callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> MockWorldColumnsReport {
 		var differences = [String]()
 		var worldsCompared = 0
 		for world in graph.worlds {
@@ -51,6 +53,14 @@ public enum MockWorldColumnsObservation {
 					joined: ["\(join.holdsErasedInstantiatorForwardingOtherProperties)"],
 					builtWhole: ["\(MockWorldsSharedColumns.holdsErasedInstantiatorForwardingOtherProperties(inWorld: whole, declaredTypeNames: graph.columns.declaredTypeNames))"],
 				)
+				if let joinedAnswer = join.filledCallsNeedNoTree(answeredByCall: graph.filledCallsFindingNothing) {
+					differences += difference(
+						of: name,
+						"filled calls need no tree",
+						joined: ["\(joinedAnswer)"],
+						builtWhole: ["\(whole.filledCallsNeedNoTree(answeredByCall: graph.filledCallsFindingNothing, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks))"],
+					)
+				}
 				differences += difference(of: name, "root level nodes", joined: MockLowering.rootLevelNodes(ofWorld: join.topGraph).map { "\($0)" }, builtWhole: MockLowering.rootLevelNodes(ofWorld: whole).map { "\($0)" })
 				differences += difference(
 					of: name,
