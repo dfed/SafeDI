@@ -232,6 +232,12 @@ extension NodeRecordSources {
 }
 
 extension TypeFactsGraph: NodeRecordSources {
+	/// The position among `moduleEnteredSlots`' slots of the slot of `declaration`'s cycle identity, `nil` where no path of
+	/// any world of the module closes on one of it, or the module made no slots.
+	func moduleEnteredSlotIndex(of declaration: DeclarationID) -> Int32? {
+		moduleEnteredSlots?.slotIndex(of: graph.nodes[Int(declaration)])
+	}
+
 	/// A mock world's top graph has a frontier where any node holds rows (`frontierBuildsMockChildWithOverride`).
 	var takesRows: Bool {
 		!frontierBuildsMockChildWithOverride.isEmpty

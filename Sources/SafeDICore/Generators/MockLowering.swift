@@ -30,12 +30,17 @@ public enum MockLowering {
 		let calledHomeRows: [Int32]
 		/// What a test records of the homes the code calls, where it observes them (`MockHomeClaimsObservation`).
 		let homeClaims: MockHomeClaims?
+		/// What the code's functions on its cycles enter places with, where the module declares the places' types once for
+		/// every root (`MockEnteredSlot.mockEnteredPlacesDeclaration(isSendable:entersNearest:passes:leavesOut:slotCount:)`)
+		/// and the code binds only the value with none entered.
+		let moduleEnteredPlacesUse: MockEnteredPlacesUse?
 
-		init(code: String, configurations: [ConfigurationRecord] = [], calledHomeRows: [Int32] = [], homeClaims: MockHomeClaims? = nil) {
+		init(code: String, configurations: [ConfigurationRecord] = [], calledHomeRows: [Int32] = [], homeClaims: MockHomeClaims? = nil, moduleEnteredPlacesUse: MockEnteredPlacesUse? = nil) {
 			self.code = code
 			self.configurations = configurations
 			self.calledHomeRows = calledHomeRows
 			self.homeClaims = homeClaims
+			self.moduleEnteredPlacesUse = moduleEnteredPlacesUse
 		}
 	}
 
