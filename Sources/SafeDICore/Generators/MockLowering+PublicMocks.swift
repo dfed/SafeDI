@@ -99,22 +99,21 @@ extension ScopeGenerator {
 		})
 	}
 
-	/// The public mock of `instantiable`, whose tree's top-level nodes are `nodes`, in generation order, bound by
-	/// `bindingLines`, as `generateMockRootCode` emits it for a public mock: its `public` `SafeDIOverrides` where a node is
-	/// built, the `mock()` and `__safeDI_mock` pair of each tier, which takes `signature`'s parameters, the overrides last,
-	/// the narrowest tier's binding each node and returning the type built from them, and the guard enum. `plan` is the plan
-	/// the walk named the promoted nodes' parameters and the calls' builders from.
-	func publicMockWithTree(
+	/// The public mock of `instantiable`, whose root's nodes `surface` describes, bound by `bindingLines`, as
+	/// `generateMockRootCode` emits it for a public mock: its `public` `SafeDIOverrides` where a node is built, the `mock()`
+	/// and `__safeDI_mock` pair of each tier, which takes `signature`'s parameters, the overrides last, the narrowest tier's
+	/// binding each node and returning the type built from them, and the guard enum. `plan` is the plan the promoted nodes'
+	/// parameters and the calls' builders are named from: the walk's, or, for a root that builds no tree, its world's.
+	static func publicMock(
 		of instantiable: Instantiable,
 		plan: PublicMockPlan,
 		publicMockContext: PublicMockContext,
 		signature: MockLowering.RootSignature,
-		nodes: [MockLowering.TreeNode],
+		surface: MockLowering.RootSurface,
 		bindingLines: [String],
 		rootRenames: [String: [TypeDescription: String]],
 		unavailableProperties: Set<Property>,
 		instancesReadByValue: Set<Property>,
-		configurations: [MockLowering.ConfigurationRecord],
 		context: MockContext,
 	) -> MockLowering.Result {
 		let indent = Self.standardIndent
@@ -123,7 +122,7 @@ extension ScopeGenerator {
 		let mockAttributesPrefix = instantiable.mockAttributes.isEmpty ? "" : "\(instantiable.mockAttributes) "
 		// A public mock takes each property received only if available as a parameter, so only the tree's nodes make a
 		// `SafeDIOverrides`.
-		let hasOverrides = nodes.contains(where: \.isPropertyNode)
+		let hasOverrides = surface.buildsPropertyNode
 		var lines = ["extension \(typeName) {"]
 		if !plan.providerDeclarations.isEmpty {
 			// The providers of the type's own optional-typed defaults, which the parameters default to.
@@ -149,11 +148,8 @@ extension ScopeGenerator {
 			}
 		}
 		if hasOverrides {
-			// The members are in inline order: the build's order without a child that holds a place starting after its
-			// siblings (`inlineOrdered(_:property:)`).
-			let inlineOrderedNodes = inlineOrdered(nodes, property: \.property)
 			lines.append(MockLowering.publicOverridesStruct(
-				members: inlineOrderedNodes.compactMap(MockLowering.PublicConstructionRecord.ChildMember.init(of:)),
+				members: surface.publicOverridesMembers,
 				mockedTypeModuleName: instantiable.moduleName,
 				context: publicMockContext,
 				indent: indent,
@@ -185,7 +181,7 @@ extension ScopeGenerator {
 		} else {
 			code
 		}
-		return MockLowering.Result(code: lowered, configurations: configurations)
+		return MockLowering.Result(code: lowered, configurations: surface.configurations)
 	}
 
 	/// The plan of the public mock of `instantiable`, whose root's signature is `signature`, that promotes `promotedNodes`,

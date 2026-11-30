@@ -188,6 +188,11 @@ extension ScopeGenerator {
 			overridesFields: inlineOrdered(nodes, property: \.property).compactMap(\.overridesField),
 			configurations: walk.configurationRecords,
 		)
+		if publicMockRoot != nil {
+			// The members are in inline order: the build's order without a child that holds a place starting after its
+			// siblings (`inlineOrdered(_:property:)`).
+			surface.publicOverridesMembers = inlineOrdered(nodes, property: \.property).compactMap(MockLowering.PublicConstructionRecord.ChildMember.init(of:))
+		}
 		// Where a test observes node records, an internal mock that binds nothing but its nodes has the statements that build
 		// them laid out from the records of its world (`nodeRecordsMockStatements(of:worldRoot:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:)`).
 		if let worldRoot {
@@ -293,7 +298,7 @@ extension ScopeGenerator {
 		// A public mock's tiers, overrides and guard (`MockLowering+PublicMocks.swift`).
 		if let publicMockRoot {
 			// A public mock's parameters named apart and its values passed `nil`, as the internal mock's.
-			return publicMockWithTree(of: instantiable, plan: publicMockRoot.plan, publicMockContext: publicMockRoot.context, signature: signature, nodes: nodes, bindingLines: bindingLines, rootRenames: rootRenames, unavailableProperties: unavailableOptionalProperties, instancesReadByValue: rootInstancesReadByValue, configurations: walk.configurationRecords, context: context)
+			return Self.publicMock(of: instantiable, plan: publicMockRoot.plan, publicMockContext: publicMockRoot.context, signature: signature, surface: surface, bindingLines: bindingLines, rootRenames: rootRenames, unavailableProperties: unavailableOptionalProperties, instancesReadByValue: rootInstancesReadByValue, context: context)
 		} else {
 			return MockLowering.Result(code: Self.mockWithTree(of: instantiable, signature: signature, surface: surface, bindingLines: bindingLines, builders: builders, rootRenames: rootRenames, unavailableProperties: unavailableOptionalProperties, instancesReadByValue: rootInstancesReadByValue, context: context), configurations: surface.configurations)
 		}

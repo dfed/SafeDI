@@ -175,4 +175,53 @@ extension NodeRecords {
 	static func publicMockSendableFieldValue(of argument: Initializer.Argument, readFrom local: PlaceRead, storesFieldsAsClosures: Bool) -> ValuePath {
 		mockConfigurationStoresAsClosure(argument, storesFieldsAsClosures: storesFieldsAsClosures) ? .spliced([.value(.read(local)), .text("()")]) : .read(local)
 	}
+
+	/// The construction `declaration`, a configured node of a public mock's world, builds its type with, whose configuration
+	/// holds a member for each of `children`, as the walk records it (`MockLowering.PublicConstructionRecord.init(of:children:)`).
+	static func publicMockConstructionRecord(
+		of declaration: DeclarationID,
+		children: [MockConfigurationChild],
+		requiresSendable: Bool,
+		childrenAreBuiltForActorArgument: Bool,
+		defaultFields: [MockLowering.DefaultField],
+		in world: some NodeRecordSources,
+	) -> MockLowering.PublicConstructionRecord {
+		MockLowering.PublicConstructionRecord(
+			building: world.scope(of: declaration).instantiable,
+			usesMockInitializer: usesHandWrittenMock(declaration, in: world),
+			childMembers: publicMockChildMembers(of: children, requiresSendable: requiresSendable, childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument, in: world),
+			defaultFields: defaultFields,
+		)
+	}
+
+	/// The member of a public configuration, or of a public mock's `SafeDIOverrides`, for each of `children`, the places a
+	/// body of a public mock's world holds, in order, as the walk spells it (`MockLowering.PublicConstructionRecord.ChildMember.init(of:)`):
+	/// a node it builds has its configuration where it is overridden by one, else the closure that overrides it, `@Sendable`
+	/// as an internal mock's member is (`mockChildFieldSources(of:requiresSendable:childrenAreBuiltForActorArgument:in:)`);
+	/// a rename and a property nothing fulfills have none. A public mock's records lay out no call and no cycle
+	/// (`publicMockRootRefusal(in:)`), so every child is a place.
+	static func publicMockChildMembers(
+		of children: [MockConfigurationChild],
+		requiresSendable: Bool,
+		childrenAreBuiltForActorArgument: Bool,
+		in world: some NodeRecordSources,
+	) -> [MockLowering.PublicConstructionRecord.ChildMember] {
+		var members = [MockLowering.PublicConstructionRecord.ChildMember]()
+		for case let .place(childDeclaration, record?, isOverriddenByConfiguration) in children {
+			let childInstantiable = world.scope(of: childDeclaration).instantiable
+			let propertyType = (world.property(of: childDeclaration) ?? record.property).typeDescription
+			let builderParameters = MockLowering.BuilderParameters(of: childInstantiable, usesMockInitializer: usesHandWrittenMock(childDeclaration, in: world))
+			members.append(MockLowering.PublicConstructionRecord.ChildMember(
+				name: record.property.label,
+				concreteType: childInstantiable.concreteInstantiable,
+				source: .built(
+					isConfigured: isOverriddenByConfiguration,
+					builderClosureType: "(\(builderParameters.spelled)) -> \(propertyType.asInstantiatedTypeSpelledAsDeclared.asSource)",
+					requiresSendable: requiresSendable || record.isSendable || childrenAreBuiltForActorArgument,
+					accessTypes: (childInstantiable.initializer?.arguments ?? []).map(\.typeDescription) + [propertyType.asInstantiatedType],
+				),
+			))
+		}
+		return members
+	}
 }

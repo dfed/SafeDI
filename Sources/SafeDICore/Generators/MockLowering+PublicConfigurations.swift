@@ -268,24 +268,31 @@ extension MockLowering.PublicConstructionRecord {
 	/// The construction a public mock's `node`, whose children `children` are in inline order, builds its type with: its
 	/// initializer, or an extension's `instantiate(…)`.
 	init(of node: MockLowering.ConstantNode, children: [MockLowering.TreeNode]) {
+		self.init(building: node.instantiable, usesMockInitializer: node.usesMockInitializer, childMembers: children.compactMap(ChildMember.init(of:)), defaultFields: node.defaultFields)
+	}
+
+	/// The construction a public mock's node of `instantiable` builds its type with, with its hand-written mock where
+	/// `usesMockInitializer`, whose configuration holds `childMembers`, in inline order, and `defaultFields`: what the walk
+	/// records of a node (`init(of:children:)`) and node records of a declaration alike.
+	init(building instantiable: Instantiable, usesMockInitializer: Bool, childMembers: [ChildMember], defaultFields: [MockLowering.DefaultField]) {
 		// The arguments the construction is passed, which leave out a parameter left to its default
 		// (`ScopeGenerator.MockConstruction.callSiteArguments`).
 		// Or its hand-written mock, which a public mock builds it with too.
-		let construction = ScopeGenerator.MockConstruction(instantiable: node.instantiable, useMockInitializer: node.usesMockInitializer, builderTypesDeclaredEscaping: [])
+		let construction = ScopeGenerator.MockConstruction(instantiable: instantiable, useMockInitializer: usesMockInitializer, builderTypesDeclaredEscaping: [])
 		self.init(
 			concreteType: construction.concreteType,
-			usesMockInitializer: node.usesMockInitializer,
+			usesMockInitializer: usesMockInitializer,
 			isExtensionBased: construction.isExtensionBased,
 			customMockName: construction.customMockName,
 			constructionAttributes: construction.constructionAttributes,
 			// What the hand-written mock returns, for a node built with it
 			// (`MockLowering.PublicConstructionRecord.constructionReturnType`).
 			constructionReturnType: construction.constructionReturnType,
-			sendsArguments: node.instantiable.declarationType == .actorType && !node.usesMockInitializer,
+			sendsArguments: instantiable.declarationType == .actorType && !usesMockInitializer,
 			arguments: construction.callSiteArguments.map { Argument(label: $0.label, innerLabel: $0.innerLabel, typeDescription: $0.typeDescription) },
 			builderParameterTypes: construction.builderParameterTypes,
-			childMembers: children.compactMap(ChildMember.init(of:)),
-			defaultFields: node.defaultFields,
+			childMembers: childMembers,
+			defaultFields: defaultFields,
 		)
 	}
 
