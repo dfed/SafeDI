@@ -280,21 +280,21 @@ extension ScopeGenerator {
 					mockRootHoles: mockRootHoles,
 				)
 			} else if let layout = Self.nodeRecordsMockStatements(
-				of: instantiable,
-				worldRoot: worldRoot.scope,
-				mockRootHoles: mockRootHoles,
-				bindsOnlyNodesBesideNames: bindsOnlyNodesBesideNames,
-				rootBindings: rootBindings(of:),
-				sendableConfigurationTypeNames: context.sendableConfigurationTypeNames,
-				rootNames: rootNames,
-				outerDeclarations: (beforeReceivesBoundAgain: outerDeclarations, afterReceivesBoundAgain: declarationsAfterReceivesBoundAgain),
-				levelNamesTaken: walk.rootLevelNamesTaken,
-				renamesAbove: walk.renames,
-				handWrittenMockDefaultParameters: context.handWrittenMockDefaultParameters,
-			),
-				// Records a test only observes are made for its report, never laid out: the root keeps its walk unless the test
-				// lays mock roots out from records, so whether a test observes them never changes what the mock writes.
-				NodeRecordsObservation.laysOutMockRoots
+			          	of: instantiable,
+			          	worldRoot: worldRoot.scope,
+			          	mockRootHoles: mockRootHoles,
+			          	bindsOnlyNodesBesideNames: bindsOnlyNodesBesideNames,
+			          	rootBindings: rootBindings(of:),
+			          	sendableConfigurationTypeNames: context.sendableConfigurationTypeNames,
+			          	rootNames: rootNames,
+			          	outerDeclarations: (beforeReceivesBoundAgain: outerDeclarations, afterReceivesBoundAgain: declarationsAfterReceivesBoundAgain),
+			          	levelNamesTaken: walk.rootLevelNamesTaken,
+			          	renamesAbove: walk.renames,
+			          	handWrittenMockDefaultParameters: context.handWrittenMockDefaultParameters,
+			          ),
+			          // Records a test only observes are made for its report, never laid out: the root keeps its walk unless the test
+			          // lays mock roots out from records, so whether a test observes them never changes what the mock writes.
+			          NodeRecordsObservation.laysOutMockRoots
 			{
 				if NodeRecordsObservation.observer != nil {
 					walked = (surface: surface, bindingLines: bindingLines, rootRenames: rootRenames)
