@@ -173,11 +173,11 @@ struct MockWorldsRows: Sendable {
 			func rowMatches(_ candidate: Int32) -> Bool {
 				func settled(_ row: Int32) -> Bool? {
 					if let taken = rowOfVariant.row(of: rows[Int(row)].sharedVariant) {
-						return taken == row
+						taken == row
 					} else if rowsFailed.contains(row) {
-						return false
+						false
 					} else {
-						return nil
+						nil
 					}
 				}
 				if let settled = settled(candidate) {
@@ -233,19 +233,19 @@ struct MockWorldsRows: Sendable {
 					walkVisits += 1
 					let calleeRows = top.callees.compactMap { rowOfVariant.row(of: $0) }
 					let log = MockRootNamesLog()
-						let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log), parents: parents)
-						let childrensEscaping = Set(calleeRows.flatMap { rows[Int($0)].escaping })
-						let escaping = NodeRecords.typesDeclaredEscaping(by: graph.declaration(of: top.variant), in: graph, besideChildrens: childrensEscaping)
-						let (content, reads) = Self.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, childrensEscaping: childrensEscaping, mockLoopLevels: mockLoopLevels, noNamesReadApart: noNamesReadApart, arrivals: arrivals)
-						let calleesLeftOut: [Bool]? = if case .success = content {
-							Self.calleesLeftOut(of: top.variant, callees: top.callees, in: rowWorld)
-						} else {
-							nil
-						}
-						let id = Int32(rows.count)
-						rows.append(Row(sharedVariant: top.variant, content: content, escaping: escaping, callees: calleeRows, namesLog: log.entries, calleesLeftOut: calleesLeftOut, isInSendableFamily: graph.family(of: top.variant) == .sendable, reads: reads))
-						rowsByVariant[Int(top.variant)].append(id)
-						rowOfVariant.setRow(id, of: top.variant)
+					let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log), parents: parents)
+					let childrensEscaping = Set(calleeRows.flatMap { rows[Int($0)].escaping })
+					let escaping = NodeRecords.typesDeclaredEscaping(by: graph.declaration(of: top.variant), in: graph, besideChildrens: childrensEscaping)
+					let (content, reads) = Self.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, childrensEscaping: childrensEscaping, mockLoopLevels: mockLoopLevels, noNamesReadApart: noNamesReadApart, arrivals: arrivals)
+					let calleesLeftOut: [Bool]? = if case .success = content {
+						Self.calleesLeftOut(of: top.variant, callees: top.callees, in: rowWorld)
+					} else {
+						nil
+					}
+					let id = Int32(rows.count)
+					rows.append(Row(sharedVariant: top.variant, content: content, escaping: escaping, callees: calleeRows, namesLog: log.entries, calleesLeftOut: calleesLeftOut, isInSendableFamily: graph.family(of: top.variant) == .sendable, reads: reads))
+					rowsByVariant[Int(top.variant)].append(id)
+					rowOfVariant.setRow(id, of: top.variant)
 				}
 			}
 		}
