@@ -520,6 +520,14 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: Self.flattenedCycleTreeText) == nil)
 	}
 
+	@Test(arguments: ["__safeDI_panelBuilder", "__safeDI_itemBuilder"])
+	func normalized_returnsNil_whenSideBySideFunctionDeclaresParameterOfAnotherTypeThanItCaptures(function: String) {
+		// The tree's nested function captures the enclosing `item: Item`, so a records' parameter of another type is not it.
+		let nodeRecordsText = Self.flattenedCycleRecordsText.replacingOccurrences(of: "func \(function)(item: Item)", with: "func \(function)(item: OtherItem)")
+		#expect(nodeRecordsText != Self.flattenedCycleRecordsText)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: Self.flattenedCycleTreeText) == nil)
+	}
+
 	@Test
 	func normalized_returnsNil_whenBindingCallsSideBySideFunctionBeforeItIsDeclared() {
 		// Swift rejects a statement that uses a local function declared after it.
