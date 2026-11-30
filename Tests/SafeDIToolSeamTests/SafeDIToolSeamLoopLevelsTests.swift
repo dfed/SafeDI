@@ -1396,6 +1396,40 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 		])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutSeamsOwnRootFromNodeRecords_whenLoopsLevelsAreHeldInOneBox() async throws {
+		// The ring of three screens of `generate_holdsLoopsLevelsInOneBox_whenSeamsBuildersReceiveEachOtherAroundPlaces`:
+		// node records bind the box before the loop's first function and unbox each member's levels at the top of its
+		// function, as the tree does, so the seam's root is laid out from them.
+		let modules = Self.modules(feature: Self.ringFeature, app: [Self.defaultApi, Self.root])
+		let reports = try await Self.homeReports(laidOutFrom: modules, filesToDelete: &filesToDelete)
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutSeamsOwnRootFromNodeRecords_whenLoopMembersTypeDeclaresAnotherLoop() async throws {
+		// The loops of `generate_holdsEachLoopsLevelsInABoxOfItsOwn_whenLoopMembersTypeDeclaresAnotherLoop`: the inner loop's
+		// box is bound inside `ScreenA`'s function, after the outer box's unboxing, and the type key reads both as statements
+		// of the bodies that hold them.
+		let feature = [
+			"public protocol Api {}",
+			seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let screenABuilder: Instantiator<ScreenA>", "@Instantiated let screenBBuilder: Instantiator<ScreenB>"]),
+			seamFixtureType(named: "ScreenA", isFinalClass: true, declarations: ["@Instantiated let api: any Api", "@Received let screenBBuilder: Instantiator<ScreenB>", "@Instantiated let tabXBuilder: Instantiator<TabX>", "@Instantiated let tabYBuilder: Instantiator<TabY>"]),
+			seamFixtureType(named: "ScreenB", isFinalClass: true, declarations: ["@Instantiated let api: any Api", "@Received let screenABuilder: Instantiator<ScreenA>"]),
+			seamFixtureType(named: "TabX", isFinalClass: true, declarations: ["@Instantiated let api: any Api", "@Received let tabYBuilder: Instantiator<TabY>"]),
+			seamFixtureType(named: "TabY", isFinalClass: true, declarations: ["@Instantiated let api: any Api", "@Received let tabXBuilder: Instantiator<TabX>"]),
+		]
+		let modules = Self.modules(feature: feature, app: [Self.defaultApi, Self.root])
+		let reports = try await Self.homeReports(laidOutFrom: modules, filesToDelete: &filesToDelete)
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -1436,6 +1470,25 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 
 	/// The root, which builds `Home`.
 	private static let root = seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let home: Home"])
+
+	/// The reports of node records of `Home`'s own root, laid out from them, in a run of `modules`. A seam's own root also
+	/// reports how its place graph's drafts differ from its places, which compares no records and is left out.
+	private static func homeReports(laidOutFrom modules: [ModuleFixture], filesToDelete: inout [URL]) async throws -> [NodeRecordsReport] {
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		_ = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream where report.root == "Home" && report.placesDraftDifferences == nil {
+			reports.append(report)
+		}
+		return reports
+	}
 
 	private static func modules(feature: [String], app: [String]) -> [ModuleFixture] {
 		SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: app)
