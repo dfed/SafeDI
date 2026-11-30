@@ -102,17 +102,7 @@ struct SeamPlacesCycleParameters {
 	/// for the seam's root and for a declaration that makes nothing again.
 	func reboundDeclarations(atVariant variant: VariantID, drafter: SeamPlacesDeclarationDrafter) -> [SeamSignature.Places.Declaration] {
 		let world = drafter.world
-		guard variant != drafter.rootVariant, let madeAgain = world.madeAgain else { return [] }
-		let declaration = Int(world.declaration(of: variant))
-		let node = world.graph.nodes[declaration]
-		var parameterLabels = Set(node.scope.instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property.label))
-		for variantParameter in variantParameters?.parameters(of: variant) ?? [] {
-			parameterLabels.insert(variantParameter.parameter.property.label)
-		}
-		// What the variant makes again is the set of the edge that first called it (`TypeFactsWorld.madeAgain(of:)`).
-		let madeAgainSet = world.variants.madeAgainSet(of: Int(variant))
-		return zip(madeAgain.targets(ofSet: madeAgainSet), madeAgain.parentEdges(ofSet: madeAgainSet)).compactMap { target, parentEdge in
-			guard let property = world.graph.nodes[Int(target)].property, !parameterLabels.contains(property.label) else { return nil }
+		return reboundProperties(atVariant: variant, rootVariant: drafter.rootVariant, takingCycleParameters: variantParameters?.parameters(of: variant) ?? [], in: world).map { property, parentEdge in
 			let parent = world.graph.nodes[TypeFactsGraph.source(ofEdge: Int(parentEdge), in: world.graph)].scope.instantiable
 			let declaringType = parent.concreteInstantiable
 			let fieldAccess = drafter.access?.access(of: property, declaredBy: declaringType)
@@ -140,6 +130,27 @@ struct SeamPlacesCycleParameters {
 				fillFieldHiding: nil,
 				buildability: nil,
 			)
+		}
+	}
+
+	/// The members of loops of builders `variant`'s function makes again at its top, in the order its body rebinds them
+	/// (`TypeFactsWorld.madeAgain(from:)`), each with the edge its loop's parent declares it along, but for a label the
+	/// function takes as a parameter (`cycleParameters`) or its type forwards, which its body reads instead
+	/// (`ScopeGenerator.reboundProperties`). Empty for the seam's root `rootVariant` and for a declaration that makes nothing
+	/// again.
+	func reboundProperties(atVariant variant: VariantID, rootVariant: VariantID, takingCycleParameters cycleParameters: [TypeFactsVariantCycleParameters.Parameter], in world: TypeFactsGraph) -> [(property: Property, parentEdge: Int32)] {
+		guard variant != rootVariant, let madeAgain = world.madeAgain else { return [] }
+		let declaration = Int(world.declaration(of: variant))
+		let node = world.graph.nodes[declaration]
+		var parameterLabels = Set(node.scope.instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property.label))
+		for variantParameter in cycleParameters {
+			parameterLabels.insert(variantParameter.parameter.property.label)
+		}
+		// What the variant makes again is the set of the edge that first called it (`TypeFactsWorld.madeAgain(of:)`).
+		let madeAgainSet = world.variants.madeAgainSet(of: Int(variant))
+		return zip(madeAgain.targets(ofSet: madeAgainSet), madeAgain.parentEdges(ofSet: madeAgainSet)).compactMap { target, parentEdge in
+			guard let property = world.graph.nodes[Int(target)].property, !parameterLabels.contains(property.label) else { return nil }
+			return (property, parentEdge)
 		}
 	}
 }
