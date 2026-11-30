@@ -30,7 +30,8 @@ import Testing
 /// (the cell, the root, `laid out` or every refusal its world holds) and the values the laid out mock built for each
 /// probe, which show the place each lap entered. A kind's own commit adds the assertion that its cells are laid out.
 ///
-/// Under the sweep's switch (`SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS`), both paths lay out, so the cells run without it.
+/// The walk's run pins its mode (`NodeRecordsChecks.pinnedLaysOutMockRoots`), so it is the walk under the sweep's switch
+/// (`SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS`) too.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum MockKindsAcceptance {
 	/// Generates the mock of `fixtureFiles` both ways and records an issue for each probe whose values differ.
@@ -40,7 +41,7 @@ enum MockKindsAcceptance {
 		filesToDelete: inout [URL],
 		sourceLocation: SourceLocation = #_sourceLocation,
 	) async throws {
-		let walk = try await NodeRecordsObservation.$laysOutMockRoots.withValue(false) {
+		let walk = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) {
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)

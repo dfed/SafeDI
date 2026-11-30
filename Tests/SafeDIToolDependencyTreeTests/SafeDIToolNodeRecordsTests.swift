@@ -43,6 +43,63 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsNoFinishedRootsTypeFactsWorld_whenNoTestObservesTheRun() async throws {
+		// Twenty roots over one shared tree, each laid out from its node records. A run no test observes reads each root's
+		// world only while that root's records are made, so the module's type facts keep none of them for the roots after
+		// it: a kept world is alive until the last root is planned, and twenty roots would hold twenty at once.
+		let rootDirectory = TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString)
+		try FileManager.default.createDirectory(at: rootDirectory, withIntermediateDirectories: true)
+		let rootFile = rootDirectory.appendingPathComponent("Roots.swift")
+		try ((0..<20).map { index in
+			"""
+			@Instantiable(isRoot: true)
+			public struct Root\(index): Instantiable {
+			    public init(service: Service) {
+			        self.service = service
+			    }
+			    @Instantiated let service: Service
+			}
+			"""
+		} + [
+			"""
+			@Instantiable
+			public struct Service: Instantiable {
+			    public init(store: Store) {
+			        self.store = store
+			    }
+			    @Instantiated let store: Store
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Store: Instantiable {
+			    public init() {}
+			}
+			""",
+		]).joined(separator: "\n").write(to: rootFile, atomically: true, encoding: .utf8)
+		let swiftFileCSV = TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString)
+		try rootFile.relativePath.write(to: swiftFileCSV, atomically: true, encoding: .utf8)
+		let combinedOutput = TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString + ".swift")
+		filesToDelete += [rootDirectory, swiftFileCSV, combinedOutput]
+		let arguments = [swiftFileCSV.relativePath, "--combined-output", combinedOutput.relativePath, "--module-name", "Example"]
+
+		// Detached, so the run inherits none of the observers a test sets, as a build's run has none.
+		let (stream, continuation) = AsyncStream.makeStream(of: Int.self)
+		try await Task.detached {
+			try await NodeRecordsObservation.$heldWorldsObserver.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await Generate.parse(arguments).run()
+			}
+		}.value
+		continuation.finish()
+		var heldWorldCounts = [Int]()
+		for await heldWorldCount in stream {
+			heldWorldCounts.append(heldWorldCount)
+		}
+		#expect(heldWorldCounts == [0])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootAsTheTreeDoes_whenOneNodeIsBuiltAtTwoPlaces() async throws {
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: Self.sharedLoggerFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
@@ -2250,11 +2307,17 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// mock world with a cycle asks which edges its module's configurations leave out (`CycleEdge`), a fact of the module's
 		// types together that the world is made with until an edge fact holds it. A mock world's configuration records
 		// (`NodeRecords+MockConfigurations.swift`) read how a mock builds one type (`MockConstruction`), a fact of that type
-		// alone, as the walk's records read it.
+		// alone, as the walk's records read it. The mock worlds' sharing (`MockWorldsSharing.swift`) hands the signature's
+		// lowering the module's defaults for flat `mock()` parameters (`FlatParameterMockDefault`), a fact of the module's
+		// types together, which it reads and does not make. The fill findings a world answers (`FillFindingsFromFacts.swift`)
+		// declare the forms of a hole's fields and the properties its fill builds as the tree's fills do (`fieldForms`,
+		// `propertiesBeingBuilt`), facts of the hole alone, and key a declaration as the tree's cycle walk does (`BuiltDeclaration`).
+		// A mock world's candidacy (`MockWorldsCandidacy.swift`) reads whether its root's type takes default-valued `mock()`
+		// parameters (`defaultValuedMockParameterArguments`), a fact of that type alone.
 		let directory = URL(fileURLWithPath: #filePath)
 			.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 			.appendingPathComponent("Sources/SafeDICore/Generators/NodeRecords")
-		let staticHelpers: Set = ["functionName", "standardIndent", "provides", "referencingDeclaration", "aliasDeclaration", "isBuilder", "DefaultParameter", "mockConfigurationStructName", "fillKey", "fillCaseKey", "FillDispatcher", "FillFieldSelection", "identifierSafeNames", "CycleEdge", "MockConstruction", "irreconcilableFields"]
+		let staticHelpers: Set = ["functionName", "standardIndent", "provides", "referencingDeclaration", "aliasDeclaration", "isBuilder", "DefaultParameter", "mockConfigurationStructName", "fillKey", "fillCaseKey", "FillDispatcher", "FillFieldSelection", "identifierSafeNames", "CycleEdge", "MockConstruction", "irreconcilableFields", "FlatParameterMockDefault", "fieldForms", "propertiesBeingBuilt", "BuiltDeclaration", "defaultValuedMockParameterArguments"]
 		let files = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasSuffix(".swift") && $0 != "DependencyTreeGenerator+NodeRecords.swift" }.sorted()
 		#expect(files.count >= 4)
 		for file in files {
@@ -3436,6 +3499,38 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				""",
 			], dependencies: ["Feature"]),
 		]
+	}
+
+	@Test
+	func rowAndHomeFiles_readNoFactJoinedOverEveryWorld_whenReadAsSource() throws {
+		// The mock worlds' shared graph adds worlds in rounds and makes the facts joined over the final set of worlds once,
+		// after the last round (`MockWorldsSharedGraph.finishJoinedFacts()`): whether a variant is called once, its
+		// `@Sendable` mark, and its twin group. A row, a record or a home decided while the set still grows must read none of
+		// them, or a later world would change it after it was made. A row's sources forward the two a report reads
+		// (`MockWorldsRows`), each in the body of the requirement of its own name, which reads nothing itself.
+		let generators = URL(fileURLWithPath: #filePath)
+			.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+			.appendingPathComponent("Sources/SafeDICore/Generators")
+		var files = [URL]()
+		for directory in ["NodeRecords", "Emission"] {
+			let url = generators.appendingPathComponent(directory)
+			files += try FileManager.default.contentsOfDirectory(atPath: url.path).filter { $0.hasSuffix(".swift") }.map(url.appendingPathComponent)
+		}
+		files += try FileManager.default.contentsOfDirectory(atPath: generators.path).filter { $0.hasPrefix("MockHome") && $0.hasSuffix(".swift") }.map(generators.appendingPathComponent)
+		#expect(files.contains { $0.lastPathComponent == "MockWorldsRows.swift" })
+		#expect(files.contains { $0.lastPathComponent == "MockHome.swift" })
+		for file in files.sorted(by: { $0.path < $1.path }) {
+			let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+			for (index, line) in lines.enumerated() where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
+				for name in ["oneFunctionGroups", "variantBuildsInSendableFunction", "initiallyMarked"] {
+					#expect(!line.contains(name), "\(file.lastPathComponent):\(index + 1) reads \(name)")
+				}
+				for match in line.matches(of: /(\w+)\.(isCalledOnce|buildsInSendableFunction)\b/) where match.1 != "Self" && match.1 != "NodeRecords" {
+					let forwardsRequirement = index > 0 && lines[index - 1].contains("func \(match.2)(_ variant: VariantID)")
+					#expect(forwardsRequirement, "\(file.lastPathComponent):\(index + 1) reads \(match.1).\(match.2)")
+				}
+			}
+		}
 	}
 
 	// MARK: Private

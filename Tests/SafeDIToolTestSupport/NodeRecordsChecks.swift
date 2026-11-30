@@ -29,7 +29,9 @@ import Testing
 /// approved differences that account for the root's differences (`outcome(of:approving:)`), which
 /// `Scripts/node-records-approved-differences.py` tallies. Where `SAFEDI_NODE_RECORDS_LAY_OUT` is `1`, every production
 /// root node records accept is laid out from them, and where `SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS` is `1`, every internal
-/// mock root: a sweep's switches, under which a test that compares a file with a function fails on the other text, and
+/// mock root, and where `SAFEDI_NODE_RECORDS_SHARE_MOCK_WORLDS` is `1`, a module's mock worlds share the rows of their
+/// shared graph (`NodeRecordsObservation.sharesMockWorlds`), and where `SAFEDI_NODE_RECORDS_WRITES_HOMES` is `1`, those
+/// mocks call their types' homes (`MockBuilderHomesObservation.writesHomes`): a sweep's switches, under which a test that compares a file with a function fails on the other text, and
 /// what is read is what does not compile.
 /// Where `SAFEDI_PLACES_DRAFT_REPORT` names a file, each line of each seam's comparison of its place graph's drafts with
 /// its stored places (`NodeRecordsReport.placesDraftDifferences`) is appended to it, after the test and the seam.
@@ -43,8 +45,16 @@ enum NodeRecordsChecks {
 
 	/// Whether a run lays out from node records every internal mock root they accept, as `laysOutRoots` says of
 	/// production roots.
+	/// A mode the test pins (`pinnedLaysOutMockRoots`) wins over the sweep's switch.
 	static var laysOutMockRoots: Bool {
 		pinnedLaysOutMockRoots ?? (NodeRecordsObservation.laysOutMockRoots || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS"] == "1")
+	}
+
+	/// Whether a run's mock worlds share the rows of their module's shared graph: a test said so, or the sweep's switch
+	/// did, as `laysOutRoots` says of production roots. A mode the test pins (`pinnedSharesMockWorlds`) wins over the
+	/// sweep's switch.
+	static var sharesMockWorlds: Bool {
+		pinnedSharesMockWorlds ?? (NodeRecordsObservation.sharesMockWorlds || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_SHARE_MOCK_WORLDS"] == "1")
 	}
 
 	/// Whether node records make the records of filled calls (`NodeRecordsObservation.recordsFilledCalls`): a test said so,
@@ -52,6 +62,13 @@ enum NodeRecordsChecks {
 	/// (`pinnedRecordsFilledCalls`) wins over the sweep's switch.
 	static var recordsFilledCalls: Bool {
 		pinnedRecordsFilledCalls ?? (NodeRecordsObservation.recordsFilledCalls || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_FILLED_CALLS"] == "1")
+	}
+
+	/// Whether the mocks the worlds' pre-pass lays out call their types' homes (`MockBuilderHomesObservation.writesHomes`): a
+	/// test said so, or `SAFEDI_NODE_RECORDS_WRITES_HOMES` is `1`, as `laysOutRoots` says of laying out. With the other three
+	/// switches it runs a suite with mocks in their end state: laid out, worlds shared, filled calls recorded, homes written.
+	static var writesHomes: Bool {
+		MockBuilderHomesObservation.writesHomes || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_WRITES_HOMES"] == "1"
 	}
 
 	/// Whether the runs inside make the records of filled calls, whatever the sweep's switch says: set by a test whose
@@ -64,11 +81,17 @@ enum NodeRecordsChecks {
 	/// `NodeRecordsObservation.laysOutMockRoots` and the sweep's switch, which can only turn it on.
 	@TaskLocal static var pinnedLaysOutMockRoots: Bool?
 
+	/// Whether the runs inside share their module's mock worlds, whatever the sweep's switch says, as
+	/// `pinnedLaysOutMockRoots` says of the layout: set by a test whose fixture is meant for one path of the rows.
+	@TaskLocal static var pinnedSharesMockWorlds: Bool?
+
 	static func checking<Result>(_ body: () async throws -> Result) async rethrows -> Result {
 		let reportPath = ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_REPORT"]
 		let testName = Test.current?.name ?? "unknown test"
 		let laysOutRoots = laysOutRoots
 		let laysOutMockRoots = laysOutMockRoots
+		let sharesMockWorlds = sharesMockWorlds
+		let writesHomes = writesHomes
 		let enclosingObserver = NodeRecordsObservation.observer
 		let enclosingSeamCallObserver = SeamCallRecordObservation.observer
 		// What the tree writes of each filled call's functions and closure arguments, and what node records spell of them,
@@ -172,13 +195,27 @@ enum NodeRecordsChecks {
 		// Where `SAFEDI_PLACES_FROM_FACTS` is `1`, each seam's place graph is the one its facts drafts assemble: the oracle of
 		// the places from facts. The switch is set only then, so a default run sets no more task-local values.
 		let assemblesPlacesFromFacts = ProcessInfo.processInfo.environment["SAFEDI_PLACES_FROM_FACTS"] == "1"
+		// Where `SAFEDI_MOCK_WORLDS_TABLE_ORACLE` is `1` and no test observes the table itself, every module's mock worlds'
+		// table is the oracle (`MockWorldsTableObservation`): each world's facts taken from the shared graph must equal those
+		// of the world built whole, and the shared graph those its worlds make added one per round. A sweep's switch, beside
+		// `SAFEDI_NODE_RECORDS_SHARE_MOCK_WORLDS` and `SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS`, which record the worlds it reads. A
+		// test that counts generation's work (`GenerationWork.observer`) gets no oracle, whose work it would count.
+		let mockWorldsTableObserver = MockWorldsTableObservation.observer ?? (ProcessInfo.processInfo.environment["SAFEDI_MOCK_WORLDS_TABLE_ORACLE"] == "1" && GenerationWork.observer == nil ? TaskLocalFunction { report in
+			for difference in report.differences {
+				Issue.record(Comment(rawValue: "The mock worlds' shared graph differs from its worlds: \(difference)"))
+			}
+		} : nil)
 		let result = try await LevelFunctionRecordsObservation.$observer.withValue(levelFunctionObserver) { try await FilledCallRecordsObservation.$observer.withValue(filledCallObserver) {
 			try await checkingFills(seamCallObserver: seamCallObserver, dispatcherObserver: dispatcherObserver, fillObserver: fillObserver, decisionsObserver: decisionsObserver, fillFactsObserver: fillFactsObserver, namesObserver: namesObserver) {
 				guard assemblesPlacesFromFacts else {
-					return try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body)
+					return try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) { try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
+						try await MockWorldsTableObservation.$observer.withValue(mockWorldsTableObserver) { try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body) }
+					} }
 				}
 				return try await NodeRecordsObservation.$assemblesPlacesFromFacts.withValue(true) {
-					try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body)
+					try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) { try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
+						try await MockWorldsTableObservation.$observer.withValue(mockWorldsTableObserver) { try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body) }
+					} }
 				}
 			}
 		} }
@@ -268,7 +305,8 @@ enum NodeRecordsChecks {
 							}
 							let outcome = Self.outcomeJudgingMockText(of: report)
 							for difference in outcome.differences {
-								Issue.record(Comment(rawValue: "Node records differ from the tree’s records of root \(report.root): \(difference)"))
+								let kind = difference.contains(": holdsCall is ") ? "holdsCall" : "other"
+								CheckKnownIssues.judge(report.root, of: .nodeRecords, kind: kind, fails: true, Comment(rawValue: "Node records differ from the tree’s records of root \(report.root): \(difference)"))
 							}
 							if let reportPath {
 								let state = report.comparesWholeMockText ? "whole text" : report.isLaidOutFromNodeRecords ? "laid out" : report.refusal ?? "accepted"
@@ -365,7 +403,7 @@ enum NodeRecordsChecks {
 		// (`NodeRecordsReport.argumentsOfOptionalParameterDifferenceName`), no text shows it, and no rewrite of the
 		// approved differences runs for it, so it is counted under no entry. Any other difference of a root whose texts
 		// are equal fails (`ApprovedDifferencesTests`).
-		if texts.nodeRecords == texts.tree, report.differences.allSatisfy({ $0.contains(": \(NodeRecordsReport.argumentsOfOptionalParameterDifferenceName) is ") }) {
+		if texts.nodeRecords == texts.tree, report.differences.allSatisfy(NodeRecordsReport.isApprovedWhereTextsAreEqual) {
 			return (report.differencesNoTextShows, [])
 		} else if let normalized = ApprovedDifferences.normalized(nodeRecordsText: texts.nodeRecords, treeText: texts.tree, by: approvedDifferences) {
 			return (report.differencesNoTextShows, normalized.entries)

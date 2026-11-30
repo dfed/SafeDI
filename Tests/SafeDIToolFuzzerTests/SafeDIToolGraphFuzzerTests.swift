@@ -2405,6 +2405,57 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	@Test
+	func differences_areNone_whenRenamingMovesHomeOfTypeWithNoMockBetweenCallersFiles() {
+		let renaming = GraphFuzzerRenaming.all[0]
+		let moved = GraphFuzzerToolOutcome.differences(between: Self.hostedHomeOutcome(homeIn: "S47_T0", homeBody: "S47_T5()"), and: Self.hostedHomeOutcome(homeIn: "S47_T1", homeBody: "S47_T5()"), renaming: renaming)
+
+		#expect(moved.isEmpty)
+	}
+
+	@Test
+	func differences_holdHomesOfTypesWithNoMock_whenRenamingChangesHostedHomesText() {
+		let renaming = GraphFuzzerRenaming.all[0]
+		let changed = GraphFuzzerToolOutcome.differences(between: Self.hostedHomeOutcome(homeIn: "S47_T0", homeBody: "S47_T5()"), and: Self.hostedHomeOutcome(homeIn: "S47_T1", homeBody: "S47_T5(other: ())"), renaming: renaming)
+
+		#expect(changed.map { $0.description } == ["its generated mock code, in the homes written for types with no mock of their own"])
+	}
+
+	@Test
+	func differences_holdHomesOfTypesWithNoMock_whenRenamingDropsHostedHome() {
+		let renaming = GraphFuzzerRenaming.all[0]
+		let dropped = GraphFuzzerToolOutcome.differences(between: Self.hostedHomeOutcome(homeIn: "S47_T0", homeBody: "S47_T5()"), and: Self.hostedHomeOutcome(homeIn: nil, homeBody: "S47_T5()"), renaming: renaming)
+
+		#expect(dropped.map { $0.description } == ["its generated mock code, in the homes written for types with no mock of their own"])
+	}
+
+	/// Two mock files, of `S47_T0` and `S47_T1`, the one `homeIn` names also holding the home of `S47_T5`, which has no mock
+	/// of its own, whose body is `homeBody`; neither file holds it where `homeIn` is `nil`.
+	private static func hostedHomeOutcome(homeIn host: String?, homeBody: String) -> GraphFuzzerToolOutcome {
+		let home = """
+
+		#if DEBUG
+		extension S47_T5 {
+		    static func __safeDI_mockBuilder(safeDIOverrides: S47_T5.SafeDIMockConfiguration) -> S47_T5 {
+		        \(homeBody)
+		    }
+		}
+		#endif
+		"""
+		func file(of type: String) -> String {
+			"""
+			#if DEBUG
+			extension \(type) {
+			    static func mock() -> \(type) {
+			        S47_T5.__safeDI_mockBuilder(safeDIOverrides: .init())
+			    }
+			}
+			#endif
+			""" + (type == host ? home : "")
+		}
+		return .accepted(generatedFiles: ["S47_T0+SafeDIMock.swift": file(of: "S47_T0"), "S47_T1+SafeDIMock.swift": file(of: "S47_T1")], warnings: [])
+	}
+
+	@Test
 	func finding_isFailure_whenKnownValueOracleRejectionIsFollowedByRenameFailureTheKnownIssueDoesNotDocument() {
 		// A known rejection of the value-oracle fixture masks nothing: the comparison does not run, and the wrapper and
 		// rename oracles judge the drawn graph, so a renamed graph that gives other results is reported as it would be alone.
@@ -6870,6 +6921,32 @@ struct SafeDIToolGraphFuzzerTests {
 
 	// MARK: Long run
 
+	/// Binds the long run's sharing and homes switches around `body`. Swift 6.2.4's release builds on Linux abort in
+	/// `swift_task_dealloc` ("freed pointer was not the last allocation") when these two nested async `withValue` calls
+	/// are inlined into the long run's frame (graph-fuzzer.yml run 46279045661, every slice), so they stay out of line
+	/// and unoptimized here.
+	@inline(never) @_optimize(none)
+	private static func bindingMockWorldSwitches(_ body: () async throws -> Void) async throws {
+		try await NodeRecordsObservation.$sharesMockWorlds.withValue(NodeRecordsObservation.sharesMockWorlds || GraphFuzzerLongRunConfiguration.sharesMockWorlds) {
+			try await MockBuilderHomesObservation.$writesHomes.withValue(MockBuilderHomesObservation.writesHomes || GraphFuzzerLongRunConfiguration.writesHomes) {
+				// Where the mocks call their homes, each module's layout of its mock worlds is observed, and its oracle's
+				// differences (`MockWorldsLayoutReport.differences`: the rows, the homes, and each root's candidacy from facts
+				// against its names) fail the run.
+				guard GraphFuzzerLongRunConfiguration.writesHomes else { return try await body() }
+				let (layoutStream, layoutContinuation) = AsyncStream.makeStream(of: [String].self)
+				try await MockWorldsLayoutObservation.$observer.withValue(TaskLocalFunction { layoutContinuation.yield($0.differences) }) {
+					try await body()
+				}
+				layoutContinuation.finish()
+				var layoutDifferences = [String]()
+				for await differences in layoutStream {
+					layoutDifferences += differences
+				}
+				#expect(layoutDifferences == [], "The layout oracle of the mock worlds differs")
+			}
+		}
+	}
+
 	@Test(.enabled(if: GraphFuzzerLongRunConfiguration.current != nil, "Set SAFEDI_GRAPH_FUZZER_ITERATIONS or SAFEDI_GRAPH_FUZZER_SEEDS to run"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func longRun_findsNoUnknownFailures_whenEnabledByEnvironment() async throws {
@@ -6881,7 +6958,9 @@ struct SafeDIToolGraphFuzzerTests {
 			planContinuation.yield((bodiesOfPlan.count, !twinValues.isEmpty))
 		}) {
 			try await NodeRecordsObservation.$laysOutMockRoots.withValue(NodeRecordsObservation.laysOutMockRoots || GraphFuzzerLongRunConfiguration.laysOutMockRoots) {
-				try await longRun()
+				try await Self.bindingMockWorldSwitches {
+					try await longRun()
+				}
 			}
 		}
 		planContinuation.finish()
@@ -8113,7 +8192,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// rejects as it rejects the seam whose own tree receives both forms. Pinned by `seamSmokeAndKnownIssueFixtureHash`.
 	static let seamSmokeSeeds: [UInt64] = [0, 1, 16, 24, 31, 68, 78, 84, 92, 93, 151, 153, 164, 180, 215, 227, 273, 277, 304, 309, 347, 468, 594, 605, 705, 743, 850, 881, 892, 934, 969, 1_010, 1_020, 1_450, 1_815, 1_837, 1_890, 1_986, 2_006, 3_575, 4_668]
 
-	static let seamSmokeAndKnownIssueFixtureHash: UInt64 = 0x313A025E26635184
+	static let seamSmokeAndKnownIssueFixtureHash: UInt64 = 0xB56D9ABC27F3DA4E
 
 	/// How many of the seam corpus's graphs each shape of `addingSeam` lands in, exactly, as the corpus run observed,
 	/// so a draw that stops landing, or a change in a shape's share, fails
@@ -10523,6 +10602,22 @@ struct GraphFuzzerLongRunConfiguration {
 	/// sources, so that it can run the tests Verify built.
 	static var laysOutMockRoots: Bool {
 		!(ProcessInfo.processInfo.environment["SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS"] ?? "").isEmpty
+	}
+
+	/// Whether the long run shares a module's mock worlds (`NodeRecordsObservation.sharesMockWorlds` bound to `true` around
+	/// the whole run): `SAFEDI_GRAPH_FUZZER_SHARES_MOCK_WORLDS` is set to anything but the empty string. Set beside
+	/// `SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS`, so that the value oracle compiles and compares the mocks the worlds'
+	/// pre-pass lays out, until production's sharing switch flips.
+	static var sharesMockWorlds: Bool {
+		!(ProcessInfo.processInfo.environment["SAFEDI_GRAPH_FUZZER_SHARES_MOCK_WORLDS"] ?? "").isEmpty
+	}
+
+	/// Whether the long run's mocks call their types' homes (`MockBuilderHomesObservation.writesHomes` bound to `true` around
+	/// the whole run): `SAFEDI_GRAPH_FUZZER_WRITES_HOMES` is set to anything but the empty string. Homes are written only by
+	/// the worlds' pre-pass, so it is set beside `SAFEDI_GRAPH_FUZZER_SHARES_MOCK_WORLDS`; the mock corpora run once with
+	/// it and once without, so that the value oracle judges both forms.
+	static var writesHomes: Bool {
+		!(ProcessInfo.processInfo.environment["SAFEDI_GRAPH_FUZZER_WRITES_HOMES"] ?? "").isEmpty
 	}
 
 	/// The process's settings: `configuration(inEnvironment:)` of its environment.

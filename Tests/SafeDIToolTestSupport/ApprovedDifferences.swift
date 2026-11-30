@@ -36,8 +36,15 @@ struct ApprovedDifference: Sendable {
 }
 
 enum ApprovedDifferences {
-	/// Every approved difference the check of node records knows, in the order it applies them.
+	/// Every approved difference the check of node records knows, in the order it applies them. Entry 43 goes first: it
+	/// removes a copy only where the tree's text declares no function of the copy's name, which entry 29, renaming the copy
+	/// back to the name of the function it copies, would otherwise make it do.
+	/// Entry 39 (one builder per mocked type) is not here: its rewrite puts each mocked type's home back from the
+	/// `homeClaims` a test records beside its output, reading each home from the emitted file of its type's module, so
+	/// `review-expectation-diffs`'s approved file holds it (`restoreHomes`).
 	static let all: [ApprovedDifference] = [
+		ApprovedDifference(entry: 43, name: "a mock row's function copied for a second call", rewrite: RowCopyRewrite.rewritten),
+		ApprovedDifference(entry: 51, name: "a @Sendable function hoisted out of its one @Sendable caller", rewrite: SendableCalleeNestingRewrite.rewritten),
 		ApprovedDifference(entry: 58, name: "a function the tree names apart, under its own name", rewrite: OwnNameRewrite.rewritten),
 		ApprovedDifference(entry: 13, name: "optional channel, rule A", rewrite: OptionalChannelRewrite.rewritten),
 		ApprovedDifference(entry: 24, name: "a filled call’s root laid out by the type key", rewrite: FilledCallFunctionsRewrite.rewritten),
@@ -217,6 +224,278 @@ extension FunctionText {
 		guard statement.hasPrefix("let ") else { return nil }
 		let label = statement.dropFirst("let ".count).prefix { isIdentifierCharacter($0) }
 		return label.isEmpty ? nil : String(label)
+	}
+}
+
+/// Entry 29, a function named apart from another body's function of its name. The type key names every builder function
+/// it lays out apart from every other, whatever body declares it, so a function whose name a function of another body
+/// already has takes underscores; the tree names each `__safeDI_<label>` and relies on Swift's scopes, where a nested
+/// function hides an outer one of its name. The rewrite gives such a function the tree's name back only where no
+/// reference to it lies inside a body that declares that name, so the name it takes back hides nothing it reads.
+enum NameKeptApartRewrite {
+	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
+		var code = FunctionText(nodeRecordsText)
+		let treeLines = Set(treeText.components(separatedBy: "\n"))
+		var renamed = false
+		while code.restoreNextNameKeptApart(treeLines: treeLines) {
+			renamed = true
+		}
+		return renamed ? code.text : nil
+	}
+}
+
+extension FunctionText {
+	/// Gives the next function whose name ends in underscores the tree's name without them, where the tree declares a
+	/// function of that name at the same line and no reference to the function lies inside a body that declares a
+	/// function of that name,
+	/// and returns whether it found one.
+	mutating func restoreNextNameKeptApart(treeLines: Set<String>) -> Bool {
+		let functions = functions
+		for function in functions {
+			let name = String(function.name.reversed().drop { $0 == "_" }.reversed())
+			guard name != function.name, name.hasPrefix("__safeDI_"),
+			      treeLines.contains(Self.replacingReferences(to: function.name, with: name, in: lines[function.range.lowerBound]))
+			else { continue }
+			// A local function is in scope throughout the body that declares it, and a reference reads the nearest declaration of
+			// its name: the one whose declaring body, the function enclosing it or the whole text where none does, is the
+			// innermost holding the reference.
+			func declaringBody(of declaration: Function) -> Range<Int> {
+				functions.filter { $0.range.lowerBound < declaration.range.lowerBound && $0.range.upperBound >= declaration.range.upperBound }
+					.min { $0.range.count < $1.range.count }?.range ?? lines.indices
+			}
+			func lies(_ body: Range<Int>, within enclosingBody: Range<Int>) -> Bool {
+				enclosingBody.lowerBound <= body.lowerBound && body.upperBound <= enclosingBody.upperBound
+			}
+			let ownBody = declaringBody(of: function)
+			let hidingBodies = functions.filter { $0.name == name }.map(declaringBody(of:))
+			// Under the tree's name, the function must be the nearest declaration at each of its references: no body that
+			// declares that name lies within its own body and holds a reference, as a function it encloses would hide it there,
+			// or one beside it would clash with it. And each reference to the tree's name inside its own body must keep the
+			// declaration it reads, one whose body lies within the function's own, or the function, nearer, would take it.
+			guard !lines.indices.contains(where: { index in
+			      	Self.references(function.name, in: lines[index])
+			      		&& (!ownBody.contains(index) || hidingBodies.contains { $0.contains(index) && lies($0, within: ownBody) })
+			      }),
+			      !lines.indices.contains(where: { index in
+			      	ownBody.contains(index)
+			      		&& Self.references(name, in: lines[index])
+			      		&& !hidingBodies.contains { $0.contains(index) && lies($0, within: ownBody) && $0 != ownBody }
+			      })
+			else { continue }
+			lines = lines.map { Self.replacingReferences(to: function.name, with: name, in: $0) }
+			return true
+		}
+		return false
+	}
+}
+
+/// Entry 43, a mock row's function copied for a second call. A mock root's clean world lays out each row it takes from
+/// the row's own layout, so a row two calls reach can be declared once for each, the second a copy named apart
+/// (`__safeDI_t0Builder_`) or for its own label (`__safeDI_t7Builder` beside `__safeDI_t6Builder`); the world built whole
+/// shares one function per type key across the calls. Its values are the same, since the copy reads what the function it
+/// copies reads. The rewrite removes each function declared in the same scope as an earlier one whose parameters, return
+/// type and body are that one's, apart from its name, where the world built whole declares no function of the copy's name,
+/// and calls the earlier one wherever the copy was called. The rewritten text must then be the world built whole's byte for
+/// byte, so a copy that reads another declaration than the function it copies, a call of a copy the text does not
+/// declare, and a copy the world built whole declares too each leave the difference standing; and the clean world's text
+/// holds no more lines than the world built whole's and the copies'.
+enum RowCopyRewrite {
+	static func rewritten(_ cleanText: String, treeText: String) -> String? {
+		var code = FunctionText(cleanText)
+		var removedLineCount = 0
+		while let removed = code.removeNextCopy(treeText: treeText) {
+			removedLineCount += removed
+		}
+		guard removedLineCount > 0,
+		      cleanText.components(separatedBy: "\n").count <= treeText.components(separatedBy: "\n").count + removedLineCount
+		else { return nil }
+		return code.text
+	}
+}
+
+extension FunctionText {
+	/// Removes the next function that copies an earlier one declared in its scope, where `treeText` declares no function
+	/// of its name, calls the earlier one in its place, and returns the number of lines removed.
+	mutating func removeNextCopy(treeText: String) -> Int? {
+		let functions = functions
+		// The function whose body declares `function`, or `nil` for the text's own scope.
+		func declaringBody(of function: Function) -> Range<Int>? {
+			functions.filter { $0.range.lowerBound < function.range.lowerBound && $0.range.upperBound >= function.range.upperBound }
+				.min { $0.range.count < $1.range.count }?.range
+		}
+		// The declaration's lines with its own name taken out, so that two functions are compared apart from their names.
+		func linesApartFromName(of function: Function) -> [String] {
+			lines[function.range].map { Self.replacingReferences(to: function.name, with: "", in: $0) }
+		}
+		for (position, copy) in functions.enumerated() where !treeText.contains("func \(copy.name)(") {
+			let copiedLines = linesApartFromName(of: copy)
+			guard let original = functions[..<position].first(where: { original in
+				original.name != copy.name
+					&& declaringBody(of: original) == declaringBody(of: copy)
+					&& linesApartFromName(of: original) == copiedLines
+			})
+			else { continue }
+			lines.removeSubrange(copy.range)
+			lines = lines.map { Self.replacingReferences(to: copy.name, with: original.name, in: $0) }
+			return copy.range.count
+		}
+		return nil
+	}
+}
+
+/// Entry 51, a `@Sendable` function hoisted out of its one `@Sendable` caller. The type key declares every builder
+/// function in the root's body, since Swift 6.2's compile time doubles with each level of nested local functions past
+/// about twenty, and marks `@Sendable` a function that a `@Sendable` function calls; a mock root's clean world, laid out by
+/// the type key, so declares a row's function that only one `@Sendable` function calls beside it, while the world built
+/// whole declares it in its caller's body, as a plain `func`. Its values are the same: the caller calls the same body,
+/// and a local function captures what the functions it calls capture. The rewrite nests each `@Sendable nonisolated`
+/// function into the `@Sendable nonisolated` function declared after it in its scope that holds every reference to it,
+/// where only whole function declarations lie between the two, no name the function reads is declared in its caller or
+/// bound in its scope after its caller, and the world built whole declares it nested; it drops the marks, indents it one
+/// level and puts it right before its caller's first statement that names it. The rewritten text must then be the world
+/// built whole's byte for byte, and the clean world's text holds as many lines as the world built whole's.
+enum SendableCalleeNestingRewrite {
+	static func rewritten(_ cleanText: String, treeText: String) -> String? {
+		var code = FunctionText(cleanText)
+		var nested = false
+		while code.nestNextHoistedSendableCallee(treeText: treeText) {
+			nested = true
+		}
+		guard nested,
+		      cleanText.components(separatedBy: "\n").count == treeText.components(separatedBy: "\n").count
+		else { return nil }
+		return code.text
+	}
+}
+
+extension FunctionText {
+	/// The mark the type key puts on a function that a `@Sendable` function calls.
+	private static let sendableMark = "@Sendable nonisolated "
+	/// One level of the generated code's indentation.
+	private static let indentationLevel = "    "
+
+	/// Nests the next `@Sendable nonisolated` function that only the `@Sendable nonisolated` function after it in its scope
+	/// calls into that function, as the world built whole declares it, and returns whether it found one.
+	mutating func nestNextHoistedSendableCallee(treeText: String) -> Bool {
+		let functions = functions
+		for (position, callee) in functions.enumerated() {
+			let indentation = Self.indentation(of: lines[callee.range.lowerBound])
+			let signature = lines[callee.range.lowerBound].dropFirst(indentation.count)
+			guard signature.hasPrefix(Self.sendableMark) else { continue }
+			let nestedSignature = indentation + Self.indentationLevel + String(signature.dropFirst(Self.sendableMark.count))
+			guard Self.count(of: nestedSignature, in: treeText) > Self.count(of: nestedSignature, in: text),
+			      Self.count(of: String(lines[callee.range.lowerBound]), in: treeText) < Self.count(of: String(lines[callee.range.lowerBound]), in: text)
+			else { continue }
+			let scope = enclosingBlock(of: callee.range.lowerBound)
+			// The caller: the first function after the callee in its scope that names it, with only whole function
+			// declarations of the scope between the two.
+			var between = callee.range.upperBound
+			var caller: Function?
+			for candidate in functions[(position + 1)...] where candidate.range.lowerBound >= between {
+				guard candidate.range.lowerBound == between, Self.indentation(of: lines[candidate.range.lowerBound]) == indentation else { break }
+				if lines[candidate.range].contains(where: { Self.references(callee.name, in: $0) }) {
+					caller = candidate
+					break
+				}
+				between = candidate.range.upperBound
+			}
+			guard let caller,
+			      lines[caller.range.lowerBound].dropFirst(indentation.count).hasPrefix(Self.sendableMark),
+			      // Every reference to the callee in its scope lies inside its caller.
+			      !scope.contains(where: { index in
+			      	!callee.range.contains(index) && !caller.range.contains(index) && Self.references(callee.name, in: lines[index])
+			      })
+			else { continue }
+			// The callee reads the same declarations from inside its caller: the caller declares none of the names it reads,
+			// and its scope binds none of them after the caller, so the caller captures nothing it did not capture before.
+			let readNames = names(readBy: callee)
+			let callerBodyIndentation = indentation + Self.indentationLevel
+			let namesCallerDeclares = Set(caller.parameters.compactMap { $0.label.split(separator: " ").last.map(String.init) })
+				.union(lines[caller.range.dropFirst().dropLast()].compactMap { Self.declaredName(of: $0, indentation: callerBodyIndentation) })
+			let namesBoundAfterCaller = Set(lines[caller.range.upperBound..<scope.upperBound].compactMap { Self.declaredName(of: $0, indentation: indentation) })
+			guard readNames.isDisjoint(with: namesCallerDeclares), readNames.isDisjoint(with: namesBoundAfterCaller),
+			      let firstReference = caller.range.dropFirst().first(where: { Self.references(callee.name, in: lines[$0]) }),
+			      // The statement of the caller's body that holds the first reference.
+			      let firstUse = lines[..<(firstReference + 1)].lastIndex(where: { Self.indentation(of: $0) == callerBodyIndentation }),
+			      firstUse > caller.range.lowerBound
+			else { continue }
+			var calleeLines = lines[callee.range].map { $0.isEmpty ? $0 : Self.indentationLevel + $0 }
+			calleeLines[0] = nestedSignature
+			lines.insert(contentsOf: calleeLines, at: firstUse)
+			lines.removeSubrange(callee.range)
+			return true
+		}
+		return false
+	}
+
+	/// The lines of the block that holds the line at `index`: from the line after the nearest line above it that is
+	/// indented less, up to the first line below it that is indented less.
+	private func enclosingBlock(of index: Int) -> Range<Int> {
+		let indentation = Self.indentation(of: lines[index]).count
+		let start = lines[..<index].lastIndex { !$0.isEmpty && Self.indentation(of: $0).count < indentation }.map { $0 + 1 } ?? lines.startIndex
+		let end = lines[index...].firstIndex { !$0.isEmpty && Self.indentation(of: $0).count < indentation } ?? lines.endIndex
+		return start..<end
+	}
+
+	/// The identifiers the function's body names outside comments and after no `.`, less those its parameters and its
+	/// body bind: every name it can read from outside it, and some it cannot, which only makes the rewrite refuse more.
+	private func names(readBy function: Function) -> Set<String> {
+		var names = Set<String>()
+		var bound = Set(function.parameters.compactMap { $0.label.split(separator: " ").last.map(String.init) })
+		for line in lines[function.range.dropFirst().dropLast()] {
+			let code = line.range(of: "//").map { line[..<$0.lowerBound] } ?? line[...]
+			var identifier = ""
+			var previous: Character = " "
+			var afterDot = false
+			for character in code + " " {
+				if Self.isIdentifierCharacter(character) {
+					if identifier.isEmpty {
+						afterDot = previous == "."
+					}
+					identifier.append(character)
+				} else {
+					if !identifier.isEmpty, !afterDot, !(identifier.first?.isNumber ?? false) {
+						names.insert(identifier)
+					}
+					identifier = ""
+				}
+				previous = character
+			}
+			for marker in ["let ", "var "] {
+				var searchStart = code.startIndex
+				while let range = code.range(of: marker, range: searchStart..<code.endIndex) {
+					let name = code[range.upperBound...].prefix { Self.isIdentifierCharacter($0) }
+					if !name.isEmpty {
+						bound.insert(String(name))
+					}
+					searchStart = range.upperBound
+				}
+			}
+		}
+		return names.subtracting(bound)
+	}
+
+	/// The name a `let`, `var` or function declared at `indentation` binds, or `nil` for any other line.
+	private static func declaredName(of line: String, indentation: String) -> String? {
+		guard line.hasPrefix(indentation), self.indentation(of: line).count == indentation.count else { return nil }
+		var statement = line.dropFirst(indentation.count)
+		if statement.hasPrefix(sendableMark) {
+			statement = statement.dropFirst(sendableMark.count)
+		}
+		for keyword in ["let ", "var ", "func "] where statement.hasPrefix(keyword) {
+			let name = statement.dropFirst(keyword.count).prefix { isIdentifierCharacter($0) }
+			return name.isEmpty ? nil : String(name)
+		}
+		return nil
+	}
+
+	private static func indentation(of line: some StringProtocol) -> String {
+		String(line.prefix { $0 == " " })
+	}
+
+	/// The number of lines of `text` that are `line`.
+	private static func count(of line: String, in text: String) -> Int {
+		text.components(separatedBy: "\n").count { $0 == line }
 	}
 }
 

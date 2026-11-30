@@ -4090,6 +4090,14 @@ jobs:
       - name: Check the Step Limits Script Against Its Fixtures
         if: ${{ !cancelled() }}
         run: python3 -I .claude/skills/ci-step-limits/step-limits.py --self-test
+      # Scripts/node-records-mock-approved-differences.py rewrites the mock
+      # differences approved between node records and the walk, so it proves
+      # on its fixtures that each rewrite makes its real pair equal and that a
+      # hand edit after it makes the pair differ again. It goes when the tree's
+      # deletion removes the walk it compares with.
+      - name: Check the Approved Mock Differences Script Against Its Fixtures
+        if: ${{ !cancelled() }}
+        run: TMPDIR="$RUNNER_TEMP" python3 -I Scripts/node-records-mock-approved-differences-self-test.py
       # This job has no container, so it does not run as the superuser, and
       # the script's read-only file case runs here.
       - name: Check the Edit Script Against Its Fixtures
