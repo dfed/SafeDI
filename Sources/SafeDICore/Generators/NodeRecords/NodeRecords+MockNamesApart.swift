@@ -88,21 +88,24 @@ extension NodeRecords {
 		/// then takes the name as a parameter, which a call beneath the pin passes `nil` and every other call the mock
 		/// root's binding, where the walk writes two functions, one of which passes `nil`. A parameter in place of a
 		/// rebinding, for mocks only, since production rejects the receive that makes the pin.
-		/// - Throws: `onlyIfAvailableAnsweredApart` where the receive reads no name of its own unwrapped form, such as a
-		///   lazy wrapper's, or its variant is a call of another module's public mock, whose record passes no name.
+		/// The mock root binds nothing to `nil`: it has no builder function, and calls beneath its own pin only before it
+		/// binds the name (`OnlyIfAvailableAnswers`), so they pass `nil` for a name not declared yet.
+		/// - Throws: `onlyIfAvailableAnsweredApart` where the receive reads no name of its own unwrapped form or its
+		///   optional, such as a lazy wrapper's, or its variant is a call of another module's public mock, whose record
+		///   passes no name.
 		mutating func bindNamesToNil(beneathPinsFoundBy answers: OnlyIfAvailableAnswers, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) throws(NodeRecordRefusal) {
 			var namesBoundToNil = [Int: Set<Property>]()
 			for variant in receivesBoundAgain.indices {
 				for (property, pinningVariants) in answers.variantsPinningReceives(of: VariantID(variant)) {
 					guard let index = receivesBoundAgain[variant].firstIndex(where: { $0.property == property }),
 					      let nameApart = receivesBoundAgain[variant][index].nameApart,
-					      nameApart.typeDescription == property.asUnwrappedProperty.typeDescription,
+					      nameApart.typeDescription.unwrapped == property.asUnwrappedProperty.typeDescription,
 					      world.scope(of: world.declaration(of: VariantID(variant))).publicMockCall == nil
 					else { throw .onlyIfAvailableAnsweredApart }
 					receivesBoundAgain[variant].remove(at: index)
 					wrapperArgumentNames[variant][property] = nameApart.label
-					for pinningVariant in pinningVariants {
-						namesBoundToNil[Int(pinningVariant), default: []].insert(Property(label: nameApart.label, typeDescription: .optional(nameApart.typeDescription)))
+					for pinningVariant in pinningVariants where pinningVariant != world.rootVariant {
+						namesBoundToNil[Int(pinningVariant), default: []].insert(Property(label: nameApart.label, typeDescription: .optional(nameApart.typeDescription.unwrapped)))
 					}
 				}
 			}
@@ -180,6 +183,22 @@ extension NodeRecords {
 				}
 				let wrapperNames = MockLowering.removingRenames(hiddenBy: declarations, from: visible.wrapperNames)
 				functionNames = (namesApart, wrapperNames)
+				// A rename only if available whose fulfilling label a required receive pins the same way is bound to `nil`
+				// (`Scope`'s `aliasBindings`, which asks `passesNil(to:receivedBy:on:in:log:)` of the fulfilling property).
+				for dependency in instantiable.dependencies {
+					guard case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) = dependency.source,
+					      !((namesApart[fulfillingProperty.label]?.isEmpty ?? true) && (wrapperNames[fulfillingProperty.label]?.isEmpty ?? true)),
+					      world.mockRootNames.passesNilWhereverBuilt(toReceiveOf: fulfillingProperty, on: instantiable.concreteInstantiable)
+					else { continue }
+					namesRead.receivesPassedNil[Int(variant)].insert(fulfillingProperty)
+				}
+				// The labels the node's renames only if available read, those it binds to `nil` aside.
+				let labelsRenamed = Set(instantiable.dependencies.compactMap { dependency -> String? in
+					guard case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) = dependency.source,
+					      !namesRead.receivesPassedNil[Int(variant)].contains(fulfillingProperty)
+					else { return nil }
+					return fulfillingProperty.label
+				})
 				for dependency in instantiable.dependencies where dependency.source.isReceived {
 					// A receive only if available that a required receive on its type, or beneath it, pins is passed `nil`
 					// where the label's nearest declaration is the mock root's, unless a sibling built before the node declares
@@ -199,7 +218,13 @@ extension NodeRecords {
 					guard let names = namesApart[dependency.property.label] else { continue }
 					// The receive's own form, or the non-optional form the root binds for its optional one.
 					if let nameApart: Property = [dependency.property.typeDescription, dependency.property.asUnwrappedProperty.typeDescription].lazy.compactMap({ type in names[type].map { Property(label: $0, typeDescription: type) } }).first {
-						namesRead.receivesBoundAgain[Int(variant)].append(MockReceiveBoundAgain(property: dependency.property, nameApart: nameApart))
+						if labelsRenamed.contains(dependency.property.label) {
+							// A rename on the node reads the label's own binding, which a binding again under the label would
+							// hide, so the construction is passed the name apart, as the walk passes it.
+							namesRead.wrapperArgumentNames[Int(variant)][dependency.property] = nameApart.label
+						} else {
+							namesRead.receivesBoundAgain[Int(variant)].append(MockReceiveBoundAgain(property: dependency.property, nameApart: nameApart))
+						}
 					} else if let wrapper = Self.lazyWrapperNamedApart(providingInstanceReadBy: dependency.property, among: names) {
 						// A receive by value of a lazy wrapper's instance binds the wrapper named apart again under its label,
 						// whose instance its construction reads, as the walk binds it.

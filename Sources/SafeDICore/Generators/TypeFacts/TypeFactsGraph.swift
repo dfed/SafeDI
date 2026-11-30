@@ -2336,6 +2336,14 @@ struct TypeFactsGraph: Sendable {
 	/// What a mock root’s lowering names that the node records of its world read (`NodeRecordSources`). Its names apart
 	/// are set once the world is made, from the world’s edges from the root (`NodeRecords.mockRootLevelNames(in:besideNamesTaken:renamesAbove:)`).
 	var mockRootNames: MockRootNames
+	/// The call parts of the module's filled calls of other modules' public mocks that a mock root's world reads rather
+	/// than makes (`MockWorldsGraph.callParts`): set by the root's lowering, empty in every other world.
+	var publicMockCallParts = MockWorldsCallParts()
+
+	/// The entered slots of every mock root of the module, which a mock root's lowering sets where the module made them
+	/// (`MockModuleEnteredSlots`), so that the world's slots are numbered and named as every other world's; `nil` where it
+	/// made none. A fact of the module, whose collections every world shares with the module.s copy.
+	var moduleEnteredSlots: MockModuleEnteredSlots?
 
 	/// What each node's subtree reads from above it, by read ID.
 	let reads: ReadsFromAbove
@@ -2764,10 +2772,23 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// A node's identity as cycle validation sees it: the run's ID of its property as validated for cycles, or -1 for a
-	/// root, and the run's ID of its concrete type.
-	private struct CycleIdentity: Hashable, Sendable {
+	/// root, and the run's ID of its concrete type. The run's IDs are the generator's (`ConstructionInternerSpace`), so
+	/// one identity names one cycle identity in every world of the run (`MockModuleEnteredSlots`).
+	struct CycleIdentity: Hashable, Sendable {
 		let property: Int32
 		let concreteType: Int32
+
+		/// The identity of `node`, `nil` for a leaf, which builds no scope and closes no cycle.
+		init?(of node: TypeFactsDeclaration) {
+			guard node.key.leaf == .none else { return nil }
+			property = node.propertyID.map { node.scope.interner.asValidatedForDependencyCycles($0).raw } ?? -1
+			concreteType = node.scope.concreteTypeID.raw
+		}
+
+		init(property: Int32, concreteType: Int32) {
+			self.property = property
+			self.concreteType = concreteType
+		}
 	}
 
 	/// A declaration's key without its record: what two records of one declaration in two scope maps share.
@@ -2804,19 +2825,29 @@ struct TypeFactsGraph: Sendable {
 	/// (`DependencyTreeGenerator.internerSpace`), which never renumbers, so a raw `PropertyID` names one property in either,
 	/// as the identity above already reads it.
 	static func cycleIdentitiesAndTwins(count: Int, declaration: (Int) -> TypeFactsDeclaration?) -> (cycleIDs: [CycleID], twins: [Int32]) {
+		// A cycle repeats a declaration by class, as `ContextStack` compares, so two spellings of one property (`any P` and
+		// `P`) close on each other. Twins stay keyed by the exact spelling: two spellings of one declaration are no twins,
+		// and a mock root that holds both is still laid out from its records.
 		var cycleIdentities = TypeFactsInterner<CycleIdentity>()
+		var exactIdentities = TypeFactsInterner<CycleIdentity>()
+		var exactIDs = [Int32]()
+		exactIDs.reserveCapacity(count)
 		let cycleIDs = (0..<count).map { index -> Int32 in
-			guard let node = declaration(index), node.key.leaf == .none else {
-				return cycleIdentities.id(of: CycleIdentity(property: -2 - Int32(index), concreteType: -1))
+			guard let node = declaration(index), let exactIdentity = CycleIdentity(of: node) else {
+				let identity = CycleIdentity(property: -2 - Int32(index), concreteType: -1)
+				exactIDs.append(exactIdentities.id(of: identity))
+				return cycleIdentities.id(of: identity)
 			}
-			let property = node.propertyID.map { node.scope.interner.asValidatedForDependencyCycles($0).raw } ?? -1
-			return cycleIdentities.id(of: CycleIdentity(property: property, concreteType: node.scope.concreteTypeID.raw))
+			exactIDs.append(exactIdentities.id(of: exactIdentity))
+			let interner = node.scope.interner
+			let property = node.propertyID.map { interner.classID(of: interner.asValidatedForDependencyCycles($0)).raw } ?? -1
+			return cycleIdentities.id(of: CycleIdentity(property: property, concreteType: interner.classID(of: node.scope.concreteTypeID).raw))
 		}
 		// Each identity's first node, and its first node whose key differs from that one's in more than its record.
-		var firstNodeByIdentity = [Int32](repeating: -1, count: cycleIdentities.values.count)
-		var firstNodeOfOtherDeclarationByIdentity = [Int32](repeating: -1, count: cycleIdentities.values.count)
+		var firstNodeByIdentity = [Int32](repeating: -1, count: exactIdentities.values.count)
+		var firstNodeOfOtherDeclarationByIdentity = [Int32](repeating: -1, count: exactIdentities.values.count)
 		let builtDeclarations = (0..<count).map { declaration($0).map { BuiltDeclaration(of: $0.key) } }
-		for (index, identity) in cycleIDs.enumerated() {
+		for (index, identity) in exactIDs.enumerated() {
 			let first = firstNodeByIdentity[Int(identity)]
 			if first < 0 {
 				firstNodeByIdentity[Int(identity)] = Int32(index)
@@ -2824,7 +2855,7 @@ struct TypeFactsGraph: Sendable {
 				firstNodeOfOtherDeclarationByIdentity[Int(identity)] = Int32(index)
 			}
 		}
-		let twins = cycleIDs.enumerated().map { index, identity -> Int32 in
+		let twins = exactIDs.enumerated().map { index, identity -> Int32 in
 			let first = firstNodeByIdentity[Int(identity)]
 			return builtDeclarations[index] == builtDeclarations[Int(first)] ? firstNodeOfOtherDeclarationByIdentity[Int(identity)] : first
 		}

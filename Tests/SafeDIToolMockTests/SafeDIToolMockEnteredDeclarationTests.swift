@@ -24,7 +24,7 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// What a mock root declares once for the functions on its tree's cycles
-/// (`MockEnteredSlot.mockEnteredPlacesDeclaration(isSendable:entersNearest:passes:leavesOut:slotCount:)`): the list of the places entered
+/// (`MockEnteredSlot.mockEnteredPlacesDeclaration(form:entersNearest:passes:leavesOut:slotCount:)`): the list of the places entered
 /// along a path, and the struct a function is handed. The text tests compare the whole declaration; the others compile it
 /// into a program of hand-made functions that are handed the struct as a function of a mock is, walk a route through
 /// them, and print the configuration each function reads.
@@ -45,7 +45,7 @@ struct SafeDIToolMockEnteredDeclarationTests: ~Copyable {
 
 	@Test
 	func mockEnteredPlacesDeclaration_declaresOnlyTheFunctionThatEntersASlot_whenNoCallEntersTheNearestOrPasses() {
-		#expect(MockEnteredSlot.mockEnteredPlacesDeclaration(isSendable: false, entersNearest: false, passes: false, leavesOut: false, slotCount: 1).joined(separator: "\n") == """
+		#expect(MockEnteredSlot.mockEnteredPlacesDeclaration(form: .plain, entersNearest: false, passes: false, leavesOut: false, slotCount: 1).joined(separator: "\n") == """
 		struct __safeDI_Configured<Configuration> {
 		    let configuration: Configuration
 		}
@@ -126,7 +126,7 @@ struct SafeDIToolMockEnteredDeclarationTests: ~Copyable {
 
 	@Test
 	func mockEnteredPlacesDeclaration_declaresAFunctionForEachWayACallHandsThePlaces_whenCallsEnterTheNearestAndPass() {
-		#expect(MockEnteredSlot.mockEnteredPlacesDeclaration(isSendable: false, entersNearest: true, passes: true, leavesOut: false, slotCount: 1).joined(separator: "\n") == """
+		#expect(MockEnteredSlot.mockEnteredPlacesDeclaration(form: .plain, entersNearest: true, passes: true, leavesOut: false, slotCount: 1).joined(separator: "\n") == """
 		struct __safeDI_Configured<Configuration> {
 		    let configuration: Configuration
 		}
@@ -213,7 +213,7 @@ struct SafeDIToolMockEnteredDeclarationTests: ~Copyable {
 
 	@Test
 	func mockEnteredPlacesDeclaration_declaresWhetherAPlaceWasEnteredLeftOut_whenSomePlaceMayBe() {
-		#expect(MockEnteredSlot.mockEnteredPlacesDeclaration(isSendable: false, entersNearest: true, passes: true, leavesOut: true, slotCount: 1).joined(separator: "\n") == """
+		#expect(MockEnteredSlot.mockEnteredPlacesDeclaration(form: .plain, entersNearest: true, passes: true, leavesOut: true, slotCount: 1).joined(separator: "\n") == """
 		struct __safeDI_Configured<Configuration> {
 		    let configuration: Configuration
 		}
@@ -304,7 +304,7 @@ struct SafeDIToolMockEnteredDeclarationTests: ~Copyable {
 
 	@Test
 	func mockEnteredPlacesDeclaration_declaresBothTypesSendableAndNonisolated_whenAFunctionHandedThePlacesIsSendable() {
-		#expect(MockEnteredSlot.mockEnteredPlacesDeclaration(isSendable: true, entersNearest: true, passes: true, leavesOut: false, slotCount: 65).joined(separator: "\n") == """
+		#expect(MockEnteredSlot.mockEnteredPlacesDeclaration(form: .sendable, entersNearest: true, passes: true, leavesOut: false, slotCount: 65).joined(separator: "\n") == """
 		nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
 		    let configuration: Configuration
 		}
@@ -505,7 +505,7 @@ struct SafeDIToolMockEnteredDeclarationTests: ~Copyable {
 		// `Int?`, passes it and reads the place of `Int?` above, and every `Parent` reads the root's configuration past the
 		// places of other types. The root's configuration holds a marker, which is released with the tree: a place points
 		// only at the places above it.
-		let declaration = MockEnteredSlot.mockEnteredPlacesDeclaration(isSendable: false, entersNearest: true, passes: true, leavesOut: false, slotCount: 3).map { "    " + $0 }.joined(separator: "\n")
+		let declaration = MockEnteredSlot.mockEnteredPlacesDeclaration(form: .plain, entersNearest: true, passes: true, leavesOut: false, slotCount: 3).map { "    " + $0 }.joined(separator: "\n")
 		let printed = try await DifferentialValueOracle.output(
 			of: DifferentialValuePath(fixtureFiles: ["Program.swift": """
 			final class Marker {}
@@ -767,7 +767,7 @@ struct SafeDIToolMockEnteredDeclarationTests: ~Copyable {
 		lines.append("    static func reads(along route: ArraySlice<String>) -> [String] {")
 		lines.append("        let safeDIOverrides = Root.SafeDIMockConfiguration(name: \"root\")")
 		lines += MockEnteredSlot.mockEnteredPlacesDeclaration(
-			isSendable: isSendable,
+			form: isSendable ? .sendable : .plain,
 			entersNearest: functions.contains {
 				if case .nearest = $0.entry {
 					true

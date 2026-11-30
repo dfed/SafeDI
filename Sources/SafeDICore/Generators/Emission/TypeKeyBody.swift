@@ -39,7 +39,8 @@ enum TypeKeyBody {
 	/// root's body may name each of `rootPassedArgumentNames`, the parameters of the function the body is written in that
 	/// its places read as a function's place reads a passed argument; the layout takes each as a name in scope too. A mock,
 	/// whose body the type key's layout replaces whatever it holds, lays out every loop of builders (`laysOutEveryLoop`);
-	/// production keeps the path key's body where it writes each member's function once. Where
+	/// production keeps the path key's body where it writes each member's function once. A mock's layout takes a body
+	/// that declares a label after a read of it as answering the read (`hidesDeclarationsAboveLaterOnes`). Where
 	/// `declaresLoopMembersAsThePathKeyDoes` is set, the function of each member of a loop of builders that one statement of
 	/// the root's body builds is declared right before that statement, as the path key declares a loop it writes once,
 	/// rather than with the loop's other functions, and every other function is declared in the body that calls it, as the
@@ -57,12 +58,14 @@ enum TypeKeyBody {
 		namesInScope: Set<String> = [],
 		rootPassedArgumentNames: Set<String> = [],
 		laysOutEveryLoop: Bool = false,
+		hidesDeclarationsAboveLaterOnes: Bool = false,
 		declaresLoopMembersAsThePathKeyDoes: Bool = false,
 		nestsFunctionsWhereNoLoopIs: Bool = false,
 		hoisting: RootFunctionHoisting.Hoisting? = nil,
 		indentation: String = rootStatementIndentation,
 	) -> [GeneratedCode]? {
 		var layout = TypeKeyLayout()
+		layout.hidesDeclarationsAboveLaterOnes = hidesDeclarationsAboveLaterOnes
 		layout.declareOuter(outerDeclarations)
 		layout.namesInScope = namesInScope.union(rootPassedArgumentNames)
 		layout.rootPassedArgumentNames = rootPassedArgumentNames
@@ -129,13 +132,6 @@ enum TypeKeyBody {
 		// A root whose loops of builders the path key writes once each keeps the path key's body, the members' functions
 		// nested as before the type key laid loops out.
 		let laysOutLoops = layout.laysOutLoops()
-		// Where the tree keeps the path key's body, the path key writes an erased place's function apart from that of a place
-		// that builds the type as it is, so a layout that declares loop members as the path key does keys places by form too.
-		// Where the tree lays its body out by type, one function serves both, whichever form a walk reaches first.
-		if declaresLoopMembersAsThePathKeyDoes, !laysOutLoops {
-			layout.keysPlacesByForm = true
-			layout.computeClasses()
-		}
 		// A body with no loop lays its loops out (`laysOutLoops()`), and nests its functions only where the path key nests a
 		// fill's.
 		layout.declaresLoopMembersAsThePathKeyDoes = declaresLoopMembersAsThePathKeyDoes && (!laysOutLoops || nestsFunctionsWhereNoLoopIs && layout.loopRebindingBodies.isEmpty)
@@ -350,6 +346,11 @@ struct TypeKeyLayout {
 	var keptRootFunctionNames = Set<String>()
 	/// The names bound around the root's body, which no function the layout declares takes.
 	var namesInScope = Set<String>()
+	/// Whether a body that declares a label after a read of it answers the read, as the tree does (`bodyAnswers`), so that
+	/// the read finds no declaration above the body: a mock's layout, where one variant's calls may see a declaration and
+	/// that declaration hidden (`OnlyIfAvailableAnswers.context(merging:with:isMockWorld:)`). Production refuses such
+	/// calls, and keeps look-ups that climb past a body's later declarations until F5 lifts that refusal.
+	var hidesDeclarationsAboveLaterOnes = false
 	/// The parameters of the function the root's body is written in that a value path of the root's body may name as a
 	/// passed argument.
 	var rootPassedArgumentNames = Set<String>()
@@ -359,9 +360,6 @@ struct TypeKeyLayout {
 	var postOrder = [Int]()
 	/// The domain of each plan node the walk reached.
 	var domainsByNode = [PlanNode: Domain]()
-	/// The statements of each plan node's function's body and their records (`childStatements(of:)`), read once per node
-	/// for its domain and its view, rather than once for each: emptied when the walk ends.
-	var childStatementsByNode = [PlanNode: ChildStatements]()
 	/// The functions the statements of each body the walk has reached declare, by name, the first of each name: where a
 	/// closer's function is resolved (`resolvedFunction(named:from:)`), in one look-up per enclosing body rather than a scan
 	/// of its statements, which a wide body of a cycle would repeat for each of its statements.
@@ -399,12 +397,6 @@ struct TypeKeyLayout {
 	/// Whether each member of a loop of builders whose function one statement of the root's body alone reaches is declared
 	/// right before that statement (`TypeKeyBody.statements(ofRootBody:…)`), and the members so declared.
 	var declaresLoopMembersAsThePathKeyDoes = false
-	/// Whether places of one type that hold a statement are one class only where each erases it or none does, as the path
-	/// key writes such an erased place's function apart (one whose body is its call alone calls its twin's function): set
-	/// where `TypeKeyBody.statements(ofRootBody:…)` declares loop members as the path key does and the tree keeps the path
-	/// key's body (a loop of builders it writes once). A tree laid out by type, and a mock's layout, keep one function for
-	/// both.
-	var keysPlacesByForm = false
 	var loopMembersDeclaredAsThePathKeyDoes = [Int]()
 	var outcomes = [[String: ReadOutcome]]()
 	/// For each variant body of the per-type plan, the labels of its cycle parameters that every call passes one
@@ -427,6 +419,8 @@ struct TypeKeyLayout {
 	/// Whether the layout is the module's pass of rows (`TypeKeyBody.prelaidRows`), which checks and spells no call
 	/// its root makes.
 	var isModulePass = false
+	/// Whether the layout spells each name it claims as a slot (`NameSlots`): only a layout that reads or writes rows.
+	var spellsNamesAsSlots = false
 	/// What the module's pass read of each row it laid out (`PrelaidRows`), which a world reads in place of the row's
 	/// records, or `nil` where the layout reads every record itself.
 	var prelaidRows: PrelaidRows?

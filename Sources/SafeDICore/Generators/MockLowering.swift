@@ -30,12 +30,17 @@ public enum MockLowering {
 		let calledHomeRows: [Int32]
 		/// What a test records of the homes the code calls, where it observes them (`MockHomeClaimsObservation`).
 		let homeClaims: MockHomeClaims?
+		/// What the code's functions on its cycles enter places with, where the module declares the places' types once for
+		/// every root (`MockEnteredSlot.mockEnteredPlacesDeclaration(form:entersNearest:passes:leavesOut:slotCount:)`)
+		/// and the code binds only the value with none entered.
+		let moduleEnteredPlacesUse: MockEnteredPlacesUse?
 
-		init(code: String, configurations: [ConfigurationRecord] = [], calledHomeRows: [Int32] = [], homeClaims: MockHomeClaims? = nil) {
+		init(code: String, configurations: [ConfigurationRecord] = [], calledHomeRows: [Int32] = [], homeClaims: MockHomeClaims? = nil, moduleEnteredPlacesUse: MockEnteredPlacesUse? = nil) {
 			self.code = code
 			self.configurations = configurations
 			self.calledHomeRows = calledHomeRows
 			self.homeClaims = homeClaims
+			self.moduleEnteredPlacesUse = moduleEnteredPlacesUse
 		}
 	}
 
@@ -53,6 +58,9 @@ public enum MockLowering {
 		/// For a root laid out from its clean world, the walk of its configured nodes, whose frontier positions take the
 		/// entries of the module's configuration records (`MockWorldsConfigurationRecords.surface(of:handWrittenMockDefaultParameters:)`).
 		var cleanConfigurationWalk: MockConfigurationWalk?
+		/// A public mock's `SafeDIOverrides` members, one per child of its root that builds a property, in inline order; none
+		/// for an internal mock.
+		var publicOverridesMembers = [PublicConstructionRecord.ChildMember]()
 	}
 
 	/// A configuration a node of a mock's tree is configured by: what the `SafeDIMockConfiguration` of its concrete type,
@@ -231,7 +239,7 @@ public enum MockLowering {
 extension ScopeGenerator {
 	/// This mock root's code, lowered from its finished generator tree. The walk rethrows what the steps it shares with the
 	/// emitter throw. `worldRoot` is the mock root's world, where a test observes node records
-	/// (`nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:)`),
+	/// (`nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`),
 	/// and `promotion` what `createMockRootScopeGenerator` decided of the root, where a test compares tree names.
 	func lowerMockRoot(context: MockContext, worldRoot: MockWorldRoot? = nil, promotion: MockRootPromotion? = nil) async throws -> MockLowering.Result {
 		// A mock root's scope is always a root's.
@@ -250,6 +258,7 @@ extension ScopeGenerator {
 				flatParameterMockDefaults: context.flatParameterMockDefaults,
 				worldRoot: worldRoot.scope,
 				promotion: promotion,
+				publicMockContext: instantiable.generateMock == .public ? context.publicMockContext : nil,
 			))
 		}
 		if instantiable.generateMock == .public, let publicMockContext = context.publicMockContext {
