@@ -53,6 +53,7 @@ struct FilledCallRecords: Sendable {
 	/// - Throws: The refusal of a call node records leave to the tree (`FillFacts.refusal(ofCall:in:routeCount:)`), and of
 	///   one whose inner scope levels they do not make.
 	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, reservedNames: [String]) throws(NodeRecordRefusal) -> FilledCallRecords {
+		GenerationWork.record(1, by: .makingRecordsOfAFilledCall)
 		let allFacts: [FillFacts]
 		switch FillFacts.of(call: call, in: world) {
 		case let .facts(facts):
@@ -84,15 +85,15 @@ struct FilledCallRecords: Sendable {
 			}
 		}
 		let fillParameters = allFacts.map { (fillKey: $0.key, parameters: $0.memberParameters) }
-		// The names are claimed from the dispatchers' stems, which do not depend on names; the dispatchers are then made again
-		// naming each other and their fills as the call does.
+		// The names are claimed from the dispatchers' stems, which do not depend on names; the dispatchers are then named,
+		// each other and their fills, as the call names them.
 		let unnamedLevels = FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes)
 		let names = FillNames(
 			reserving: reservedNames,
 			fills: allFacts.map { FillNames.Fill(caseKey: ScopeGenerator.fillCaseKey(of: $0.hole), functionNameStem: $0.functionNameStem, labelsReadOrDeclared: $0.labelsReadOrDeclared) },
 			dispatchers: unnamedLevels.dispatchers.map { FillNames.Dispatcher(key: $0.key, functionNameStem: $0.dispatcher.functionNameStem) },
 		)
-		let levels = FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, names: names)
+		let levels = unnamedLevels.named(by: names) ?? FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, names: names)
 		let decisions = FillEmissionDecisions.of(
 			fills: allFacts.map { facts in
 				FillEmissionDecisions.Fill(
@@ -128,7 +129,8 @@ struct FilledCallRecords: Sendable {
 			else { continue }
 			fills.append(Fill(
 				facts: facts,
-				signature: signature(of: facts, isSendable: decisions.sendableKeys.contains(facts.key) || keysInsideSendableFunction.contains(facts.key)),
+				// A seam's call has no override closure.
+				signature: signature(of: facts, isSendable: decisions.sendableKeys.contains(facts.key) || keysInsideSendableFunction.contains(facts.key), isCalledByOverrideClosure: false),
 				functionName: functionName,
 				scopeParameterName: scopeParameterName,
 				callerDeclarations: callerSources.visibleDeclarations(facts: facts, call: call, variant: variant),
@@ -188,13 +190,17 @@ struct FilledCallRecords: Sendable {
 
 	/// The record of the function of the fill `facts` are of: how it takes and binds its case's values, as the tree writes it
 	/// (`ScopeGenerator.generateFillCode`).
-	static func signature(of facts: FillFacts, isSendable: Bool) -> FillSignature {
+	/// - Parameter isCalledByOverrideClosure: Whether an override closure of the call is handed a function over the fill,
+	///   which then takes each field of its payload by itself (`PublicMockFilledCallRecords.overrideFillsByLabel`).
+	static func signature(of facts: FillFacts, isSendable: Bool, isCalledByOverrideClosure: Bool) -> FillSignature {
 		let hole = facts.hole
 		let form: FillSignature.Form
 		var bound = [FillSignature.BoundValue]()
 		if facts.takesPayloadFields {
 			// No fill of a root's call reads its inner scopes (`FillFacts.readsInnerScopes`).
 			form = .wrapperBuilder(parameters: facts.memberParameters, innerScopeLabels: [])
+		} else if isCalledByOverrideClosure {
+			form = .payloadFields(parameters: facts.payloadFields + facts.parametersTaken)
 		} else {
 			let valuesType = hole.valuesType(qualifiedBy: hole.scopeSeamType)
 			// A seam's carrier hands the fill the case's values as arguments.
@@ -349,5 +355,60 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
+	/// The records of `call`, a call of another module's public mock in `world` that fills places, made the first time they
+	/// are asked for: the call's claim (`NodeRecords.publicMockCallClaim(of:in:filledCalls:)`) and its place
+	/// (`NodeRecords.publicMockFilledCallRecord`) both read them.
+	mutating func publicMockRecords(of call: DeclarationID, in world: some NodeRecordVariantFacts) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
+		if let records = publicMockRecordsByCall[call] {
+			return records
+		} else {
+			let records = world.publicMockFilledCallRecords(of: call)
+			publicMockRecordsByCall[call] = records
+			return records
+		}
+	}
+
+	/// Whether a fill's tree builds `declaration`, beneath the fill: found for every declaration of `world` in one walk
+	/// down from its fills, the first time it is asked.
+	mutating func isBuiltBeneathFill(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
+		if let isBeneathFillByDeclaration {
+			return isBeneathFillByDeclaration[Int(declaration)]
+		} else {
+			var isBeneathFill = Array(repeating: false, count: world.declarationCount)
+			var pending = [DeclarationID]()
+			for fill in 0..<DeclarationID(world.declarationCount) where world.construction(of: fill) == .fill {
+				pending.append(contentsOf: world.edges(from: fill))
+			}
+			while let node = pending.popLast() {
+				guard !isBeneathFill[Int(node)] else { continue }
+				isBeneathFill[Int(node)] = true
+				pending.append(contentsOf: world.edges(from: node))
+			}
+			isBeneathFillByDeclaration = isBeneathFill
+			return isBeneathFill[Int(declaration)]
+		}
+	}
+
+	/// Whether one call of `world` passes one fill that builds `fill`'s type: counted over every edge of the world to a
+	/// fill in one pass, the first time it is asked.
+	mutating func isOnlyFillOfItsType(_ fill: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
+		let type = world.scope(of: fill).instantiable.concreteInstantiable
+		if let fillCountByType {
+			return fillCountByType[type] == 1
+		} else {
+			var counts = [TypeDescription: Int]()
+			for declaration in 0..<DeclarationID(world.declarationCount) {
+				for target in world.edges(from: declaration) where world.construction(of: target) == .fill {
+					counts[world.scope(of: target).instantiable.concreteInstantiable, default: 0] += 1
+				}
+			}
+			fillCountByType = counts
+			return counts[type] == 1
+		}
+	}
+
+	private var fillCountByType: [TypeDescription: Int]?
+	private var isBeneathFillByDeclaration: [Bool]?
 	private var recordsByCall = [DeclarationID: Result<FilledCallRecords, NodeRecordRefusal>]()
+	private var publicMockRecordsByCall = [DeclarationID: Result<PublicMockFilledCallRecords, NodeRecordRefusal>]()
 }

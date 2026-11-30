@@ -79,10 +79,12 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// world has the cycle facts the order takes: `SafeDIToolTypeFactsStorageTests` counts it on a chain inside a lazy
 		// cycle, and counts none on a tree without one.
 		// Holding a world's facts grows with the world's declarations: `SafeDIToolTypeFactsStorageTests` counts it on a chain.
+		// Walking the bodies of the functions lazy cycles close on runs only in a world that holds a cycle, as ordering their
+		// parameters does: `SafeDIToolSeamHoleCycleParameterFormsTests` counts it on layers of builders inside a cycle.
 		// Hashing a world's values grows with the world's declarations: `SafeDIToolTypeFactsStorageTests` counts it on a chain.
 		// Folding a per-type plan's `@Sendable` captures runs only for a root laid out from its plan, which no seam's tree is:
 		// `SafeDIToolPerTypePlanShapesTests` counts it on layers of screens that open the layer above.
-		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .findingCarrierASiblingRequires, .findingSeamTierOmissions, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts, .orderingCycleParameters, .holdingWorldFacts, .hashingWorldValues, .foldingPlanCaptures, .judgingSeamTierOmissionsFromPlaces, .judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes, .judgingSeamTierOmissionsByWalkForProviderIsCycleParameter, .judgingSeamTierOmissionsByWalkForProviderInUnreadableFile])
+		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .findingCarrierASiblingRequires, .findingSeamTierOmissions, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts, .orderingCycleParameters, .walkingCycleFunctionBodies, .holdingWorldFacts, .hashingWorldValues, .foldingPlanCaptures, .hidingOnlyIfAvailableReceives, .findingRootEnumOfAFamily, .judgingSeamTierOmissionsFromPlaces, .judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes, .judgingSeamTierOmissionsByWalkForProviderIsCycleParameter, .judgingSeamTierOmissionsByWalkForProviderInUnreadableFile, .findingDispatchersOfAFilledCall, .makingRecordsOfAFilledCall])
 		var countedSteps = Set<GenerationWork.Step>()
 		for shape in Shape.allCases {
 			var measures = [Measure]()
@@ -182,13 +184,16 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 				],
 			)
 			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				_ = try await executeSafeDIToolMultiModuleTest(
-					modules: modules,
-					integration: .moduleInfo,
-					compileVerification: holderCount == 8 ? .recordingIssues : .skipped,
-					filesToDelete: &filesToDelete,
-				)
+			// The tree's passes are the subject, which a root laid out from records of filled calls does not run.
+			try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(false) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					_ = try await executeSafeDIToolMultiModuleTest(
+						modules: modules,
+						integration: .moduleInfo,
+						compileVerification: holderCount == 8 ? .recordingIssues : .skipped,
+						filesToDelete: &filesToDelete,
+					)
+				}
 			}
 			continuation.finish()
 			var count = 0

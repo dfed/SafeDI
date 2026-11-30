@@ -27,6 +27,15 @@ extension NodeRecords {
 		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union([.construction]))
 	}
 
+	/// The claim of `declaration` as `builtByInitializer` where only the trees of fills build it in a mock root's world,
+	/// once a test turns on records of filled calls: no override reaches a fill's tree, so the node is built as its type's
+	/// initializer builds it, as the fill above it is (`fillClaim(of:in:)`). Only a fill whose whole tree is so built has
+	/// its call's record made (`NodeRecords.buildsTreeRecordsMake(_:in:filledCalls:)`); any other root keeps the walk.
+	static func insideFillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
+		guard NodeRecordsObservation.recordsFilledCalls, filledCalls.isBuiltBeneathFill(declaration, in: world) else { return nil }
+		return NodeRecordClaim(kind: .builtByInitializer, discharges: [])
+	}
+
 	/// The record of `declaration`'s place where its call fills places of the seam it calls (`FilledCallRecords`): a call the
 	/// engine spells where its place is written (`InPlaceCall`), as `seamCallRecord` makes one, whose function holds after
 	/// its guard line the call's children, each fill's function or, where a dispatcher's case holds it, nothing, and then the
@@ -76,6 +85,11 @@ extension NodeRecords {
 					   let inlinedFill = try ScopeGenerator.FillDispatcher.InlinedFill(hole: fill.facts.hole, carrierUse: fill.facts.carrierUse, builtProperty: world.property(of: fill.facts.declaration), code: fill.functionLines(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope).map { indent + $0 }.joined(separator: "\n"), leadingMemberWhitespace: indent)
 					{
 						inlinedFills[fill.facts.key] = inlinedFill
+					} else if records.decisions.rootFunctionFillKeys.contains(fill.facts.key) {
+						// A fill that is a function of what it is handed alone, which the root declares once for every call and the call
+						// leaves out where it is spelled, as the tree's `fillRootFunction(of:code:in:leadingMemberWhitespace:)` records it.
+						let record = try fill.rootFunctionRecord(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, indent: indent)
+						statements.append(.omittingRootFunctions(.rootFunction(record), named: [record.name]))
 					} else {
 						try statements.append(.indented(fill.functionCode(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope), by: indent))
 					}
@@ -183,6 +197,16 @@ extension FilledCallRecords.Fill {
 	}
 }
 
+extension FilledCallRecords.Fill {
+	/// The fill's function as a root function the root declares once for every call
+	/// (`FillEmissionDecisions.rootFunctionFillKeys`), written in place after `indent` where the root does not declare it.
+	/// A fill of a call no fill encloses names no other fill or dispatcher of its call (`FillReferences`).
+	/// - Throws: `NodeRecordRefusal.notLaidOut` where the engine cannot lay the place out.
+	func rootFunctionRecord(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, indent: String) throws(NodeRecordRefusal) -> RootFunctionRecord {
+		try .sharedFill(code: functionCode(place: place, typesDeclaredEscaping: typesDeclaredEscaping, namesInScope: namesInScope), name: functionName, calledSeam: facts.hole.scopeSeamType, level: facts.key, isSendable: signature.isSendable, calls: [], inPlaceIndentation: indent)
+	}
+}
+
 extension FilledCallRecords {
 	/// The declarations of the call's dispatchers, in the order the call declares them, each indented by `indent`: a root
 	/// function the root declares once where it captures nothing of the call, and otherwise text in the call's body.
@@ -229,8 +253,16 @@ extension FilledCallRecords {
 		}
 	}
 
-	/// What the root dispatcher hands of the caller's scope: a read of each declaration the caller's arguments name.
+	/// What the call reads of the caller's scope: each declaration visible where the call declares a fill of a label the
+	/// fill's tree reads from above it (`Fill.callerDeclarations`), which the fill captures or the root dispatcher hands
+	/// it, once per label, in label order, so that a function that holds the call takes or captures each as the tree's does.
 	var callerReads: [PlaceRead] {
-		[]
+		var readsByLabel = [String: PlaceRead]()
+		for fill in fills {
+			for declaration in fill.callerDeclarations where readsByLabel[declaration.label] == nil {
+				readsByLabel[declaration.label] = PlaceRead(argumentLabel: declaration.label, label: declaration.label, property: declaration, source: .binding(label: declaration.label))
+			}
+		}
+		return readsByLabel.sorted { $0.key < $1.key }.map(\.value)
 	}
 }

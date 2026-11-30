@@ -21,7 +21,7 @@ function that declares it in the walk; both binding it in mock()'s body at point
 ruled 11-29 18:30Z) and 17 (a local only the records read) read one too. Not rewritten, so
 such a pair fails: 12. 16 (a member of a loop of builders takes its level's configuration): the level's
 configuration is written out, a call of another member the level declares is a reference to it, and the
-members are declared one after another. 20 (cycle kind, form c) removes the places list's declaration and the calls that
+members of each loop are declared one after another, before that loop's first member. 20 (cycle kind, form c) removes the places list's declaration and the calls that
 hand it on; a call of a function the caller is nested in closes on that function, and a fresh configuration
 holds no override; a function reading the nearest place of its type takes the configuration that place was
 entered with. 21 gives a nested cycle function the type suffix the walk declares it with.
@@ -366,9 +366,18 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             if key in level:
                 # entry 16: the walk declares a loop's members one after another, in the order this level
                 # binds them (its own declaration order, which a second level of the loop may not share with
-                # the first), before the first is bound
-                if not members: out.insert(k,MEMBERS)
-                members.append((list(hoisted).index(name),inst))
+                # the first), before the first is bound. A level that builds two loops declares each loop's
+                # members before that loop's first: a member joins the loop of a member its body calls or that
+                # calls it.
+                text_of=lambda body:'\n'.join(body)
+                calls=lambda body,called:re.search(r'(?<![\w`])'+re.escape(called)+r'(?![\w`])',text_of(body))
+                group=next((g for g in members if any(calls(inst,other) for other in g['names']) or any(calls(body,name) for _,body in g['members'])),None)
+                if group is None:
+                    group={'marker':MEMBERS+str(len(members)),'names':set(),'members':[]}
+                    out.insert(k,group['marker'])
+                    members.append(group)
+                group['names'].add(name)
+                group['members'].append((list(hoisted).index(name),inst))
             else:
                 out[k:k]=inst
             declared.add(key)
@@ -386,9 +395,9 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             i+=2; continue
         # re-scan same line for more calls
         continue
-    if members:
-        at=out.index(MEMBERS)
-        out[at:at+1]=[line for _,inst in members for line in inst]
+    for group in members:
+        at=out.index(group['marker'])
+        out[at:at+1]=[line for _,inst in group['members'] for line in inst]
     return out
 # entry 20, the places enum: the records write a wrapper's closure on one line where the function is handed the
 # places; once the call hands nothing, the walk hands the wrapper the function itself
@@ -1390,9 +1399,11 @@ def e19(text,walk=None):
         if not all(fields): return text
         fields=[field.group(1) for field in fields]
         struct=found.group(2);level=found.group(3)
-        configuration='__safeDI_'+level+'_loopConfiguration'
-        built=[k for k,line in enumerate(lines) if line.strip().startswith('let '+configuration+' = '+struct+'(')]
+        # the struct's name, named apart from the level's configuration with trailing underscores where the level
+        # also hands its configuration to a loop of plain members (entry 11)
+        built=[k for k,line in enumerate(lines) if re.match(r'^ *let __safeDI_'+re.escape(level)+r'_loopConfiguration_* = '+re.escape(struct)+r'\(',line)]
         if len(built)!=1: return text
+        configuration=re.match(r'^ *let (\w+) = ',lines[built[0]]).group(1)
         b=built[0]
         call=re.match(r'^( *)let '+configuration+' = '+struct+r'\((.*)\)$',lines[b])
         if not call: return text

@@ -382,7 +382,20 @@ extension TypeKeyLayout {
 				conditions.append("\(value) == nil")
 			}
 			let callee = alternative.bindingName ?? closure
-			guard let calledWith = alternative.positionsCalledWithArgumentAsRead.isEmpty ? argumentValues : argumentValuesAsRead(alternative.positionsCalledWithArgumentAsRead) else { return nil }
+			guard let valuesAsRead = alternative.positionsCalledWithArgumentAsRead.isEmpty ? argumentValues : argumentValuesAsRead(alternative.positionsCalledWithArgumentAsRead) else { return nil }
+			var calledWith = valuesAsRead
+			for (position, pieces) in alternative.argumentsMadeOfOtherArguments {
+				var value = ""
+				for piece in pieces {
+					switch piece {
+					case let .text(text):
+						value += text
+					case let .argument(at: other):
+						value += valuesAsRead[other]
+					}
+				}
+				calledWith[position] = value
+			}
 			let result = switch alternative.use {
 			case .calledWithConstructionArguments:
 				"\(callee)(\(calledWith.joined(separator: ", ")))"
