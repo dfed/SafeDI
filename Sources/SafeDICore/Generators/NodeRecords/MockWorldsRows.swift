@@ -491,9 +491,9 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		true
 	}
 
-	var publicMockCallParts: MockWorldsCallParts {
-		graph.publicMockCallParts
-	}
+	/// None: a row is a declaration the worlds share, and a call of another module's public mock is never shared
+	/// (`MockWorldsTable`), so no row reads a call part.
+	let publicMockCallParts = MockWorldsCallParts()
 
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
 		parents.map { logged(.isSentToActor(declaration), $0.isSentToActor(declaration)) } ?? graph.isSentToActor(declaration)

@@ -99,7 +99,7 @@ extension NodeRecords {
 	}
 
 	/// `fill`'s function, spelled with `place` and the other inputs, read from the module's store where the first root of
-	/// the call's key spelled it with equal inputs (`MockWorldsCallParts.fillFunctionCode(for:)`), so that a call many
+	/// the call's key spelled it with equal inputs (`SpelledFillKey`, `MockWorldsCallParts.fillFunctionCode(for:)`), so that a call many
 	/// roots make spells each fill once for the module. Where `callKey` is `nil` the call's part is the root's own, and the
 	/// root spells it. A root that spells it records it while the driver collects the first roots' functions
 	/// (`SpelledFillRecording`).
@@ -108,7 +108,7 @@ extension NodeRecords {
 			GenerationWork.record(1, by: .spellingFillFunction)
 			return try fill.functionCode(place: place, typesDeclaredEscaping: typesDeclaredEscaping, namesInScope: namesInScope)
 		}
-		let key = SpelledFillKey(call: callKey, fill: fill.facts.key, place: place.spelled(), typesDeclaredEscaping: typesDeclaredEscaping, namesInScope: namesInScope)
+		let key = SpelledFillKey(call: callKey, fill: fill.facts.key, fillRecord: world.scope(of: fill.facts.declaration).identity, typesDeclaredEscaping: typesDeclaredEscaping, namesInScope: namesInScope)
 		if let code = world.publicMockCallParts.fillFunctionCode(for: key) {
 			return code
 		} else {

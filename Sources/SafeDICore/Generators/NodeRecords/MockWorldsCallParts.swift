@@ -71,15 +71,39 @@ struct MockWorldsCallParts: Sendable {
 }
 
 /// Everything a fill's function reads when a root spells it (`FilledCallRecords.Fill.functionCode(place:typesDeclaredEscaping:namesInScope:)`):
-/// the call's key, which decides the fill's records, the fill's own key, its place as the place's text spells it, the
-/// types its tree declares `@escaping`, and the names in scope where the call declares it. Two roots whose inputs are
-/// equal spell equal functions, so one spelling serves every root of the module that makes the call with them.
+/// the call's key, which decides the fill's records, the fill's own key, the scope record its place is built from, the
+/// types its tree declares `@escaping`, and the names in scope where the call declares it. A fill's place is its node's
+/// records, made from that scope record and those beneath it, which every world of the module shares, and from nothing
+/// of the root's: a fill of another module's public mock reads nothing of its caller here (`MockWorldsCallParts` holds no
+/// such call), and declares no override of its root. So two roots whose inputs are equal spell equal functions, and one
+/// spelling serves every root of the module that makes the call with them. The record is held, so no other record takes
+/// its address while the store lives, and compared by identity, never by a synthesized `==`.
 struct SpelledFillKey: Hashable, Sendable {
-	let call: PublicMockCallKey
-	let fill: String
-	let place: String
-	let typesDeclaredEscaping: Set<TypeDescription>
-	let namesInScope: Set<String>
+	init(call: PublicMockCallKey, fill: String, fillRecord: ScopeRecord, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>) {
+		self.call = call
+		self.fill = fill
+		self.fillRecord = fillRecord
+		self.typesDeclaredEscaping = typesDeclaredEscaping
+		self.namesInScope = namesInScope
+	}
+
+	static func == (lhs: SpelledFillKey, rhs: SpelledFillKey) -> Bool {
+		lhs.call == rhs.call && lhs.fill == rhs.fill && lhs.fillRecord === rhs.fillRecord && lhs.typesDeclaredEscaping == rhs.typesDeclaredEscaping && lhs.namesInScope == rhs.namesInScope
+	}
+
+	func hash(into hasher: inout Hasher) {
+		hasher.combine(call)
+		hasher.combine(fill)
+		hasher.combine(ObjectIdentifier(fillRecord))
+		hasher.combine(typesDeclaredEscaping)
+		hasher.combine(namesInScope)
+	}
+
+	private let call: PublicMockCallKey
+	private let fill: String
+	private let fillRecord: ScopeRecord
+	private let typesDeclaredEscaping: Set<TypeDescription>
+	private let namesInScope: Set<String>
 }
 
 /// The functions the fills of the first root of each shared call spell, which the driver collects in its serial phase
