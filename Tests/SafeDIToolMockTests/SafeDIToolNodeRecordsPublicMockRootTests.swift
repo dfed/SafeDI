@@ -1262,6 +1262,105 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutNodeBuiltByHandWrittenMockReturningAnotherType_whenPublicMockHoldsTypeAsProtocol() async throws {
+		// `clock` is built by `SystemClock`'s hand-written mock, which returns `Clock`: its construction function returns
+		// `Clock`, which the node binds as its property.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: .public)
+			public struct Panel: Instantiable {
+			    public init(clock: Clock) {
+			        self.clock = clock
+			    }
+
+			    @Instantiated let clock: Clock
+			}
+			""",
+			"""
+			public protocol Clock {}
+
+			@Instantiable(fulfillingAdditionalTypes: [Clock.self])
+			public struct SystemClock: Clock, Instantiable {
+			    public init(zone: String = "UTC") {}
+			}
+
+			public struct StubClock: Clock {}
+
+			@Instantiable(fulfillingAdditionalTypes: [Clock.self], mockOnly: true)
+			extension SystemClock {
+			    public static func mock(zone: String = "mock") -> Clock {
+			        StubClock()
+			    }
+			}
+			""",
+		]
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsWalksBody_whenPublicMocksNodeBuiltByHandWrittenMockReturningAnotherTypeIsOnlyBeneathCycleEdge() async throws {
+		// `service`, built by `ConcreteService`'s hand-written mock, which returns `ServiceProtocol`, is reached only
+		// beneath the edge the configurations leave out where `ConcreteService` repeats, so its construction function,
+		// which no node built with the initializer shares, is declared by no configured node.
+		let fixture = [
+			"""
+			public protocol ServiceProtocol {}
+
+			@Instantiable(fulfillingAdditionalTypes: [ServiceProtocol.self])
+			public final class ConcreteService: ServiceProtocol, Instantiable {
+			    public init(name: String = "init", tickerBuilder: Instantiator<Ticker>) {
+			        self.tickerBuilder = tickerBuilder
+			    }
+
+			    @Instantiated let tickerBuilder: Instantiator<Ticker>
+			}
+
+			public struct StubService: ServiceProtocol {}
+
+			@Instantiable(fulfillingAdditionalTypes: [ServiceProtocol.self], mockOnly: true)
+			extension ConcreteService {
+			    public static func mock(name: String = "mock") -> ServiceProtocol {
+			        StubService()
+			    }
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Ticker: Instantiable {
+			    public init(service: ServiceProtocol) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: ServiceProtocol
+			}
+			""",
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Root: Instantiable {
+			    public init(concreteService: ConcreteService) {
+			        self.concreteService = concreteService
+			    }
+
+			    @Instantiated let concreteService: ConcreteService
+			}
+			""",
+		]
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
+	}
+
 	private var filesToDelete: [URL]
 
 	/// Runs `body` with mock roots laid out from node records, and the reports of the records it makes.

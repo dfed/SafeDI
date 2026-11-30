@@ -45,7 +45,7 @@ struct PublicMockRootNames: Sendable {
 
 extension NodeRecords {
 	/// Why the records of `world`, a public mock root's, leave its body to the walk, or `nil` where they lay out every
-	/// node: a node is built by its type's initializer or by a hand-written mock that returns its type, as a constant,
+	/// node: a node is built by its type's initializer or by a hand-written mock (one that returns another type only where a path reaches it along no edge the configurations leave out), as a constant,
 	/// an `Instantiator` or a `LazilyInstantiated`, erased or not, or is a rename, and is neither built in a `@Sendable`
 	/// function, unless it builds no child and no name its locals take is taken (`isPublicMockSendableLeaf(_:in:)`), on a cycle or a loop of builders, an actor or sent to one, a place, a call nor a property nothing fulfills
 	/// (a default-valued parameter is read from the node's configuration, as its construction function takes it); a child
@@ -56,6 +56,8 @@ extension NodeRecords {
 		guard let publicMock = world.mockRootNames.publicMock else { return nil }
 		guard world.mockRootNames.wrapperBindingNames.isEmpty else { return .publicMockForm }
 		let rootChildren = Set(world.edges(from: world.rootDeclaration))
+		var walkStepCount = 0
+		let isReachedAlongKeptEdges = MockEnteredSlots.isReachedAlongKeptEdgesByDeclaration(in: world, walkStepCount: &walkStepCount)
 		for declaration in DeclarationID(0)..<DeclarationID(world.declarationCount) where declaration != world.rootDeclaration {
 			let kind = world.kind(of: declaration)
 			let scope = world.scope(of: declaration)
@@ -64,7 +66,7 @@ extension NodeRecords {
 			case .alias:
 				true
 			case .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .lazy, .sendableLazy:
-				isBuiltAsItsTypeOrByInitializer(declaration, in: world)
+				isBuiltByInitializerOrConfiguredHandWrittenMock(declaration, isReachedAlongKeptEdges: isReachedAlongKeptEdges[Int(declaration)], in: world)
 					&& (!isBuiltInSendableFunction(declaration, in: world) || isPublicMockSendableLeaf(declaration, in: world))
 					&& !world.isOnCycle(declaration)
 					&& !isMockLoopMember(declaration, in: world)
@@ -80,15 +82,20 @@ extension NodeRecords {
 		return nil
 	}
 
-	/// Whether `declaration` is built by its type's initializer, or by a hand-written mock that returns the concrete type,
-	/// which its construction function returns as it is; a mock that returns another type is converted at each node.
-	private static func isBuiltAsItsTypeOrByInitializer(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+	/// Whether `declaration` is built by its type's initializer, or by a hand-written mock: one that returns the concrete
+	/// type, which its construction function returns as it is, or one that returns another type, which each node binds as
+	/// its property, where a path reaches the node along no edge the configurations leave out
+	/// (`isReachedAlongKeptEdges`). A node reached only beneath such an edge calls its construction function with no
+	/// builder, and the records declare no construction function a configured node does not reach, so a hand-written mock
+	/// that returns another type, whose function no node built with the initializer shares, keeps the walk's body.
+	private static func isBuiltByInitializerOrConfiguredHandWrittenMock(_ declaration: DeclarationID, isReachedAlongKeptEdges: Bool, in world: some NodeRecordSources) -> Bool {
 		switch world.construction(of: declaration) {
 		case .initializer:
 			return true
 		case .handWrittenMock:
 			let instantiable = world.scope(of: declaration).instantiable
-			return ScopeGenerator.MockConstruction(instantiable: instantiable, useMockInitializer: true, builderTypesDeclaredEscaping: []).constructionReturnType == instantiable.concreteInstantiable
+			return isReachedAlongKeptEdges
+				|| ScopeGenerator.MockConstruction(instantiable: instantiable, useMockInitializer: true, builderTypesDeclaredEscaping: []).constructionReturnType == instantiable.concreteInstantiable
 		case .seamCall, .publicMockCall, .constructionFunction, .fill:
 			return false
 		}
