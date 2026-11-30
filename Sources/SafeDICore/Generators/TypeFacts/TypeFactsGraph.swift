@@ -2792,6 +2792,15 @@ struct TypeFactsGraph: Sendable {
 			concreteType = node.scope.concreteTypeID.raw
 		}
 
+		/// The identity a cycle repeats `node` by, `nil` for a leaf: its property and concrete type by class, as
+		/// `ContextStack` compares, so two spellings of one property (`any P` and `P`) close on each other.
+		init?(classOf node: TypeFactsDeclaration) {
+			guard node.key.leaf == .none else { return nil }
+			let interner = node.scope.interner
+			property = node.propertyID.map { interner.classID(of: interner.asValidatedForDependencyCycles($0)).raw } ?? -1
+			concreteType = interner.classID(of: node.scope.concreteTypeID).raw
+		}
+
 		init(property: Int32, concreteType: Int32) {
 			self.property = property
 			self.concreteType = concreteType
@@ -2840,15 +2849,13 @@ struct TypeFactsGraph: Sendable {
 		var exactIDs = [Int32]()
 		exactIDs.reserveCapacity(count)
 		let cycleIDs = (0..<count).map { index -> Int32 in
-			guard let node = declaration(index), let exactIdentity = CycleIdentity(of: node) else {
-				let identity = CycleIdentity(property: -2 - Int32(index), concreteType: -1)
-				exactIDs.append(exactIdentities.id(of: identity))
-				return cycleIdentities.id(of: identity)
+			guard let node = declaration(index), let exactIdentity = CycleIdentity(of: node), let identity = CycleIdentity(classOf: node) else {
+				let ownIdentity = CycleIdentity(property: -2 - Int32(index), concreteType: -1)
+				exactIDs.append(exactIdentities.id(of: ownIdentity))
+				return cycleIdentities.id(of: ownIdentity)
 			}
 			exactIDs.append(exactIdentities.id(of: exactIdentity))
-			let interner = node.scope.interner
-			let property = node.propertyID.map { interner.classID(of: interner.asValidatedForDependencyCycles($0)).raw } ?? -1
-			return cycleIdentities.id(of: CycleIdentity(property: property, concreteType: interner.classID(of: node.scope.concreteTypeID).raw))
+			return cycleIdentities.id(of: identity)
 		}
 		// Each identity's first node, and its first node whose key differs from that one's in more than its record.
 		var firstNodeByIdentity = [Int32](repeating: -1, count: exactIdentities.values.count)
