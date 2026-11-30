@@ -247,6 +247,27 @@ public struct GenerationWork: Sendable {
 		/// Building a world's facts (`TypeFactsGraph.init(walk:forMockGeneration:mockRootNames:seeds:frontierRows:)`): each
 		/// declaration of each graph built, a world built whole, the mock worlds' shared graph, or a world's top graph.
 		case buildingTypeFactsGraphs
+		/// Walking a mock world to make the rows it takes (`MockWorldsRows.Builder.addWorlds(_:)`), where the mock worlds'
+		/// pre-pass runs: each world walked. Where homes are written, a world whose root is one call of its own type's home is
+		/// walked only where it has no home without it (`MockWorldsSharing.worldsLaidOut(startingFrom:isCandidate:adding:)`).
+		case walkingMockWorldsForRows
+		/// Naming a mock root left unbuilt (`UnbuiltMockRoot.named(_:worldRoot:spelledAs:from:flatParameterMockDefaults:foreignPublicMockTypesBuiltInline:declarationVisits:nameListReader:)`):
+		/// each root named. Where homes are written, a root that may be one call of its own type's home is named only once
+		/// its world is laid out (`MockWorldsSharing.worldsLaidOut(startingFrom:isCandidate:state:adding:ownHomes:)`), so
+		/// the roots named are the worlds laid out.
+		case namingMockRoots
+		/// Naming a mock root whose world takes no rows (`DependencyTreeGenerator.lowering(of:of:names:nameRoot:cleanWorld:prelaidRows:context:oracle:)`):
+		/// each root named. Only the oracle names one, uncounted, so generation's count is 0.
+		case namingMockRootsLeftOutOfRows
+		/// Building the mock worlds' shared graph of a module (`MockWorldsSharedGraph.init(table:)`): one element per
+		/// build, which generation makes once per module and mock map, whatever its mock roots.
+		case buildingMockWorldsSharedGraph
+		/// Adding a round of seeds to the mock worlds' shared graph (`TypeFactsGraph.SeededRounds.add(_:)`): each seed of the
+		/// round, the calls some worlds' top graphs make into it.
+		case addingRoundToSharedGraph
+		/// Folding the outcomes of the mock worlds' shared graph's variants over its rounds (`TypeFactsOutcomes.Rounds`):
+		/// each variant once, in the round that reaches it first.
+		case findingSharedGraphOutcomes
 		/// Making the mock worlds' rows (`MockWorldsRows.init(shared:namesByWorld:rootBindingsByWorld:)`): each slot written
 		/// of a column by variant of the shared graph, the names read apart, made once per module (three columns), and each
 		/// world's row of each variant it reaches (`MockWorldsRows.WorldRows`), as its walk writes it and as the renumbering
@@ -305,6 +326,40 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsWorldAnswersFold`): each declaration is folded once for the module, however many roots reach it, and a
 		/// member of a cycle again only once a member it builds grew.
 		case foldingMockRootWorldAnswers
+		/// Folding what the parents of each declaration of the mock worlds' shared graph answer in every world
+		/// (`MockWorldsSharedParentsFold`), once per module: each edge of the build with no seed, and each edge out of each
+		/// world's top declarations, the table's, which is what every world's frontier entries are. Never per round.
+		case foldingSharedDeclarationParents
+		/// Answering, for one world, the parents of the declarations it reaches through the mock worlds' shared graph
+		/// (`MockWorldSharedParents`): each frontier and top declaration of the world asked, each parent edge read of one,
+		/// and each shared declaration the world's reach is walked above where a parent's answer is not a constant of the
+		/// fold. A world whose every shared declaration answers by the fold walks nothing beneath its own level.
+		case answeringWorldParents
+		/// Making a mock world's top graph before the rounds of the mock worlds' shared graph
+		/// (`MockWorldsSharedGraph.makeTopGraphsBeforeRounds()`): one element per world, each made once, which a round that
+		/// adds the world takes. The stand-in until parts A and B of the out-root work.
+		case makingMockWorldTopGraphs
+		/// Seeding a dropped copy of the mock worlds' shared graph's rounds with every world, for why each would be built
+		/// whole for its calls (`MockWorldsSharedGraph.standInBuiltWholeReasons()`): one element per seed. The stand-in until
+		/// part A of the out-root work, which takes it to 0.
+		case seedingStandInWorlds
+		/// The worlds no round of the mock worlds' shared graph added, whose top graphs only the stand-in made
+		/// (`MockWorldsSharedGraph.finishJoinedFacts()`): one element per such world, which parts A and B take to 0.
+		case standingInForWorldsNotAdded
+		/// Finding where each read arrives in the mock worlds' shared graph after a round of worlds
+		/// (`MockWorldsRows.Builder.addWorlds(_:)`, `TypeFactsReadArrivals`): one element per shared variant, each round.
+		case findingMockWorldsRowArrivals
+		/// Walking one world to the mock worlds' rows it takes (`MockWorldsRows.init(shared:namesByWorld:rootBindingsByWorld:)`):
+		/// each frontier call the world makes, and each row it makes, after the rows it calls. A frontier call whose subtree
+		/// an existing row matches is not walked beneath.
+		case walkingMockWorldsRows
+		/// Checking, for one world, whether an existing row of the mock worlds matches it: each row whose own log the world
+		/// replays, at most once per world, the rows a matching row calls included. It grows with the rows a world's
+		/// frontier calls reach, not with its own level: a row carrying a digest of its whole subtree's answers would make it
+		/// level-sized.
+		case matchingMockWorldsRows
+		/// Each question of a row's own log that a world answers while its rows are matched (`matchingMockWorldsRows`).
+		case askingMockWorldsRowQuestions
 	}
 
 	/// The step that did the work.

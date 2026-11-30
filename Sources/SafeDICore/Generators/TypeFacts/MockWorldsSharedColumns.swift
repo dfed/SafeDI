@@ -113,7 +113,7 @@ struct MockWorldJoin: Sendable {
 		topGraph = world.topGraph
 		self.columns = columns
 		var sharedNodeByTopNode = [Int32](repeating: -1, count: world.topGraph.declarationCount)
-		for frontier in world.frontierNodes {
+		for frontier in world.frontiers {
 			sharedNodeByTopNode[Int(frontier.topNode)] = frontier.sharedNode
 		}
 		self.sharedNodeByTopNode = sharedNodeByTopNode

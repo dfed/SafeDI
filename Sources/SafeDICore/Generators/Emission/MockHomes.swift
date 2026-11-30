@@ -131,7 +131,12 @@ struct MockHomes: Sendable {
 	/// Whether code whose `mock()` or home spells `callerAttributes` may call `home`: the two spell the same attributes, or
 	/// the home spells none (a nonisolated caller cannot call a home on an actor).
 	static func may(callFromAttributes callerAttributes: String, _ home: Home) -> Bool {
-		home.mockAttributes.isEmpty || home.mockAttributes == callerAttributes
+		may(callFromAttributes: callerAttributes, homeAttributes: home.mockAttributes)
+	}
+
+	/// The same, for a home that spells `homeAttributes`.
+	static func may(callFromAttributes callerAttributes: String, homeAttributes: String) -> Bool {
+		homeAttributes.isEmpty || homeAttributes == callerAttributes
 	}
 
 	/// The call of `home` that replaces a call of the function named `name`: `name(` becomes this text, which hands the

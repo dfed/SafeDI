@@ -3404,6 +3404,38 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		]
 	}
 
+	@Test
+	func rowAndHomeFiles_readNoFactJoinedOverEveryWorld_whenReadAsSource() throws {
+		// The mock worlds' shared graph adds worlds in rounds and makes the facts joined over the final set of worlds once,
+		// after the last round (`MockWorldsSharedGraph.finishJoinedFacts()`): whether a variant is called once, its
+		// `@Sendable` mark, and its twin group. A row, a record or a home decided while the set still grows must read none of
+		// them, or a later world would change it after it was made. A row's sources forward the two a report reads
+		// (`MockWorldsRows`), each in the body of the requirement of its own name, which reads nothing itself.
+		let generators = URL(fileURLWithPath: #filePath)
+			.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+			.appendingPathComponent("Sources/SafeDICore/Generators")
+		var files = [URL]()
+		for directory in ["NodeRecords", "Emission"] {
+			let url = generators.appendingPathComponent(directory)
+			files += try FileManager.default.contentsOfDirectory(atPath: url.path).filter { $0.hasSuffix(".swift") }.map(url.appendingPathComponent)
+		}
+		files += try FileManager.default.contentsOfDirectory(atPath: generators.path).filter { $0.hasPrefix("MockHome") && $0.hasSuffix(".swift") }.map(generators.appendingPathComponent)
+		#expect(files.contains { $0.lastPathComponent == "MockWorldsRows.swift" })
+		#expect(files.contains { $0.lastPathComponent == "MockHome.swift" })
+		for file in files.sorted(by: { $0.path < $1.path }) {
+			let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+			for (index, line) in lines.enumerated() where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
+				for name in ["oneFunctionGroups", "variantBuildsInSendableFunction", "initiallyMarked"] {
+					#expect(!line.contains(name), "\(file.lastPathComponent):\(index + 1) reads \(name)")
+				}
+				for match in line.matches(of: /(\w+)\.(isCalledOnce|buildsInSendableFunction)\b/) where match.1 != "Self" && match.1 != "NodeRecords" {
+					let forwardsRequirement = index > 0 && lines[index - 1].contains("func \(match.2)(_ variant: VariantID)")
+					#expect(forwardsRequirement, "\(file.lastPathComponent):\(index + 1) reads \(match.1).\(match.2)")
+				}
+			}
+		}
+	}
+
 	// MARK: Private
 
 	/// `App`'s `Root` builds `Outer`, which builds `Inner`, which calls `Feature`'s seam `Screen` and fills its hole `api`.

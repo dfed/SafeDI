@@ -88,7 +88,6 @@ struct TypeFactsModuleSet: Sendable {
 				forMockGeneration: forMockGeneration,
 				mockRootNames: MockRootNames(),
 				seeds: nil,
-				frontierRows: { _ in nil },
 				recordFacts: &recordFacts,
 			))
 			viewsByRoot[key] = Entry(record: scope.identity, view: view)
