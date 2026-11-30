@@ -90,8 +90,7 @@ enum GraphFuzzerRestoredHomes {
 				let line = body[start]
 				let name = (line as NSString).substring(with: header.range(at: 1))
 				// A function beneath it that takes overrides of its own would read the substituted name as its own.
-				guard !body[(start + 1)..<end].contains(where: { $0.contains("safeDIOverrides:") && $0.contains("func ") }) else { continue }
-				guard let read = singleOverridesArgument(ofCallsOf: name, in: outside) else { continue }
+				guard !body[(start + 1)..<end].contains(where: { $0.contains("safeDIOverrides:") && $0.contains("func ") }), let read = singleOverridesArgument(ofCallsOf: name, in: outside) else { continue }
 				var parameters = topLevelParts(of: (line as NSString).substring(with: header.range(at: 2)))
 				parameters.removeLast()
 				body[start] = (line as NSString).replacingCharacters(in: header.range(at: 2), with: parameters.joined(separator: ", "))
