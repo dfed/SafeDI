@@ -78,7 +78,7 @@ struct MockWorldsActorScan: Sendable {
 		let topGraph = world.topGraph
 		var actor = false
 		var sendableField = false
-		for (_, sharedNode) in world.frontiers {
+		for (_, sharedNode) in world.frontierNodes {
 			actor = actor || actorBeneath[Int(sharedNode)]
 			sendableField = sendableField || sendableFieldBeneath[Int(sharedNode)]
 		}

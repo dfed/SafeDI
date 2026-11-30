@@ -158,7 +158,7 @@ struct MockWorldsSharing: Sendable {
 		}
 		let graph = shared.graph.graph
 		var isVisited = [Bool](repeating: false, count: graph.nodes.count)
-		var pending = sharedWorld.frontiers.map(\.sharedNode)
+		var pending = sharedWorld.frontierNodes.map(\.sharedNode)
 		while let node = pending.popLast() {
 			guard !isVisited[Int(node)] else { continue }
 			isVisited[Int(node)] = true
