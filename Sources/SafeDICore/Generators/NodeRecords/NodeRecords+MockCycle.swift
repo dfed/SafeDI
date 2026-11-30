@@ -70,7 +70,9 @@ extension NodeRecords {
 	/// (`mockPlace(_:record:of:builtBy:in:slots:)`) and a call that closes a cycle on the node both take their argument
 	/// from here, so two calls of one function differ only by who calls.
 	static func mockArgumentsHanded(to declaration: DeclarationID, labeled label: String, by parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> [PassedArgument] {
-		let configurationType = mockConfigurationType(of: world.scope(of: declaration).instantiable)
+		// An edge the configurations leave out closes a cycle of configurations, so it builds a configured node, which an
+		// empty configuration initializes.
+		let configurationType = mockOverridesType(ofNode: declaration, in: world)
 		let held: ValuePath = takesMockEnteredPlaces(parent, in: slots)
 			? .passedArgument(ReservedName.mockEnteredPlacesParameterName)
 			: .rootDeclaration(ReservedName.mockEnteredPlacesParameterName)
@@ -100,7 +102,7 @@ extension NodeRecords {
 	/// with the places `entered`, looking the node's slot up among them where a path can close on the node, entering the
 	/// nearest place of its type where only that is entered beneath it, and otherwise only handing them on.
 	static func mockEnteredPlacesArgument(to declaration: DeclarationID, handing configuration: ValuePath, from entered: ValuePath, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> PassedArgument {
-		let configurationType = mockConfigurationType(of: world.scope(of: declaration).instantiable)
+		let configurationType = mockOverridesType(ofNode: declaration, in: world)
 		let value: ValuePath = if let slot = mockEnteredSlot(of: declaration, in: slots) {
 			.callHanding(
 				ReservedName.mockEnteringFunctionName,

@@ -1,0 +1,75 @@
+#if DEBUG
+extension Root {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            p: P.SafeDIMockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                p: p
+            )
+        }
+
+        var p: P.SafeDIMockConfiguration { __safeDI_storage.p }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                p: P.SafeDIMockConfiguration
+            ) {
+                self.p = p
+            }
+
+            let p: P.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> Root {
+        func __safeDI_p() -> P {
+            func __safeDI_aBuilder() -> A {
+                let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+                func __safeDI_leaf() -> Leaf {
+                    return if let safeDIBuilder = safeDIOverrides.p.aBuilder.leaf.safeDIBuilder { safeDIBuilder(safeDIOverrides.p.aBuilder.leaf.value) } else { Leaf(value: safeDIOverrides.p.aBuilder.leaf.value) }
+                }
+                let leaf: Leaf = __safeDI_leaf()
+                return if let safeDIBuilder = safeDIOverrides.p.aBuilder.safeDIBuilder { safeDIBuilder(bBuilder, leaf) } else { A(bBuilder: bBuilder, leaf: leaf) }
+            }
+            func __safeDI_bBuilder() -> B {
+                let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+                return if let safeDIBuilder = safeDIOverrides.p.bBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
+            }
+            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+            func __safeDI_x() -> X {
+                func __safeDI_pBuilder() -> P {
+                    func __safeDI_aBuilder() -> A {
+                        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+                        func __safeDI_leaf() -> Leaf {
+                            return if let safeDIBuilder = safeDIOverrides.p.aBuilder.leaf.safeDIBuilder { safeDIBuilder(safeDIOverrides.p.aBuilder.leaf.value) } else { Leaf(value: safeDIOverrides.p.aBuilder.leaf.value) }
+                        }
+                        let leaf: Leaf = __safeDI_leaf()
+                        return if let safeDIBuilder = safeDIOverrides.p.aBuilder.safeDIBuilder { safeDIBuilder(bBuilder, leaf) } else { A(bBuilder: bBuilder, leaf: leaf) }
+                    }
+                    func __safeDI_bBuilder() -> B {
+                        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+                        return if let safeDIBuilder = safeDIOverrides.p.bBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
+                    }
+                    let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+                    let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+                    let x: X = __safeDI_x()
+                    return if let safeDIBuilder = safeDIOverrides.p.safeDIBuilder { safeDIBuilder(aBuilder, bBuilder, x) } else { P(aBuilder: aBuilder, bBuilder: bBuilder, x: x) }
+                }
+                let pBuilder = Instantiator<P>(__safeDI_pBuilder)
+                return if let safeDIBuilder = safeDIOverrides.p.x.safeDIBuilder { safeDIBuilder(pBuilder) } else { X(pBuilder: pBuilder) }
+            }
+            let x: X = __safeDI_x()
+            return if let safeDIBuilder = safeDIOverrides.p.safeDIBuilder { safeDIBuilder(aBuilder, bBuilder, x) } else { P(aBuilder: aBuilder, bBuilder: bBuilder, x: x) }
+        }
+        let p: P = __safeDI_p()
+        return Root(p: p)
+    }
+}
+#endif

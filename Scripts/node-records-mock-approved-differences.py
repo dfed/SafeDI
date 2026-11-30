@@ -40,6 +40,8 @@ WALK_PARAMETERS={}
 WALK_PLAIN=set()
 HANDED='\x01'
 HANDS=[]
+# every copy a mock's rewrite placed, in order: names the places a copy entered apart from another copy's
+PLACES_COPIES=[]
 # entry 24 in a mock (lead, 11-28 08:00Z): only where the enclosing function is nonisolated; a function marked
 # @Sendable @MainActor is not one
 NONISOLATED_MARKS=('@Sendable nonisolated func ','@Sendable func ')
@@ -122,6 +124,15 @@ def loop_member_key(name,expr,loop,entered):
     if expr is not None and expr.startswith(HANDED) and not any(isinstance(k,tuple) and k[0]=='slot' for k in entered):
         number,rest=expr[1:].split(HANDED,1)
         return (name,HANDS[int(number)],rest,loop)
+    if expr is not None and expr.startswith(HANDED):
+        # Below an entered place, a call that hands its places on unchanged hands the places of the copy it is
+        # written in, which are those of the nearest copy above that entered a place or was handed none
+        # (`('places',)`): two such calls with one configuration hand one list, so they are one call, as a
+        # member of a loop whose level is on a cycle hands another member its level's places
+        # (`MockEnteredSlots` on the loops lane). Any other call keeps its own key.
+        number,rest=expr[1:].split(HANDED,1)
+        how=HANDS[int(number)]
+        if how[0]=='passing': return (name,how,rest,loop,entered.get(('places',)))
     return (name,expr,loop)
 def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),referenced=None):
     """lines: body of one function (or root) at base_indent. returns new lines."""
@@ -367,6 +378,9 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             inside[('left',('slot',how[1]))]=left_out
             inside[('expr',('slot',how[1]))]=expr
         inside[('left out',)]=left_out
+        # the copy whose places this copy's body hands on: its own, unless it was handed them on unchanged
+        inside[('places',)]=entered.get(('places',)) if how and how[0]=='passing' else (name,base_indent,len(PLACES_COPIES))
+        PLACES_COPIES.append(name)
         inside[('sendable above',)]=entered.get(('sendable above',),False) or marker in NONISOLATED_MARKS
         inside[('shadowed',)]=shadowed
         # the names this copy binds for itself (its body's lets, closure parameters and the parameters it keeps),

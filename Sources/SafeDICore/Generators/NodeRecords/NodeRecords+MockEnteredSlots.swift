@@ -38,7 +38,7 @@ extension NodeRecords {
 	/// validation keys a cycle (`TypeFactsWorld.cycle(of:)`), so a value and a `LazilyInstantiated` of one label share
 	/// one slot, whichever of the two is on the cycle, and a plain and a `@Sendable` builder of one label have two. The
 	/// root is built under no property, so no step returns to it.
-	static func mockEnteredSlots(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts) -> [MockEnteredSlot] {
+	static func mockEnteredSlots(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts & NodeRecordLoopFacts) -> [MockEnteredSlot] {
 		MockEnteredSlots(world: world).slots
 	}
 
@@ -85,7 +85,7 @@ extension NodeRecords {
 /// that read a field of their configuration, each following an edge once (`walkStepCount`). No walk is made per configuration, which would cost the configurations
 /// times the declarations. Memory: a few entries per declaration and one per slot, for as long as a caller holds it.
 struct MockEnteredSlots: Sendable {
-	init(world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts) {
+	init(world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts & NodeRecordLoopFacts) {
 		let declarations = 0..<Int32(world.declarationCount)
 		// The root is built as no property, so no step returns to it: it has no slot, even where its type is on a cycle.
 		let declarationsBuiltAsProperties = declarations.lazy.compactMap { declaration in world.property(of: declaration).map { (declaration, $0) } }
@@ -201,14 +201,28 @@ struct MockEnteredSlots: Sendable {
 		}
 		mayBeEnteredLeftOutByDeclaration = mayBeEnteredLeftOut
 		let nearestEntered = nearestEnteredByDeclaration
-		takesEnteredPlacesByDeclaration = declarations.map { declaration in
+		var takesPlaces = declarations.map { declaration in
 			declaration != world.rootDeclaration && (world.isOnCycle(declaration)
 				|| slotIndexByDeclaration[Int(declaration)] >= 0
 				|| nearestEntered[Int(declaration)] != nil
 				|| isBeneathAnEntry[Int(declaration)] && isAboveASlot[Int(declaration)]
 				|| mayBeEnteredLeftOut[Int(declaration)])
 		}
-		let takesEnteredPlaces = takesEnteredPlacesByDeclaration
+		// A loop of builders a level on a cycle builds hands the level's configuration between its members, which the call
+		// that closes the cycle hands that level: where one member takes the entered places, every member of its loop takes
+		// them, so each member's rebinding of another hands on its own function's places
+		// (`NodeRecords.mockLoopRefusesNothing(ofMember:in:)`). Each loop is found once, from its first member that takes them.
+		var isInLoopSeen = [Bool](repeating: false, count: world.declarationCount)
+		for declaration in declarations where takesPlaces[Int(declaration)] && !isInLoopSeen[Int(declaration)] && NodeRecords.isMockLoopMember(declaration, in: world) {
+			let component = NodeRecords.mockLoopComponent(of: declaration, in: world)
+			let levelIsOnCycle = NodeRecords.mockLoopLevelIsOnCycle(component, in: world)
+			for member in component {
+				isInLoopSeen[Int(member)] = true
+				takesPlaces[Int(member)] = takesPlaces[Int(member)] || levelIsOnCycle
+			}
+		}
+		takesEnteredPlacesByDeclaration = takesPlaces
+		let takesEnteredPlaces = takesPlaces
 		handsPlacesToSendableFunction = declarations.contains { declaration in
 			NodeRecords.isBuiltInSendableFunction(declaration, in: world)
 				&& (takesEnteredPlaces[Int(declaration)] || world.edges(from: declaration).contains { takesEnteredPlaces[Int($0)] })

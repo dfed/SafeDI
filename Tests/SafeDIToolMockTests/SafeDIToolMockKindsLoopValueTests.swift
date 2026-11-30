@@ -186,6 +186,39 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: Self.probesOfLoopWhoseMemberBuildsItself(levelIsRoot: levelIsRoot, closesThroughChild: true), filesToDelete: &filesToDelete)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValues_whenLoopsLevelIsOnCycle() async throws {
+		// `P` declares `aBuilder` and `bBuilder`, which receive each other, and builds an `X` that builds `P` again: the
+		// loop's level is on a cycle, entered again with the configuration `X`'s closer hands it, which its members follow.
+		let wrapper = "Instantiator"
+		let fixtureFiles = [
+			"Root.swift": Self.type("Root", generateMock: true, properties: ["@Instantiated let p: P"]),
+			"P.swift": Self.type("P", properties: ["@Instantiated let aBuilder: \(wrapper)<A>", "@Instantiated let bBuilder: \(wrapper)<B>", "@Instantiated let x: X"]),
+			"X.swift": Self.type("X", properties: ["@Instantiated let pBuilder: \(wrapper)<P>"]),
+			"A.swift": Self.type("A", properties: ["@Received let bBuilder: \(wrapper)<B>", "@Instantiated let leaf: Leaf"]),
+			"B.swift": Self.type("B", properties: ["@Received let aBuilder: \(wrapper)<A>"]),
+			"Leaf.swift": """
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(value: Int = 3) {
+			        self.value = value
+			    }
+
+			    let value: Int
+			}
+			""",
+		]
+		let overriding = "Root.mock(safeDIOverrides: .init(p: .init(aBuilder: .init(leaf: .init(value: 7)))))"
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+			DifferentialValueProbe("\(overriding).p.aBuilder.instantiate().leaf.value"),
+			DifferentialValueProbe("\(overriding).p.bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+			DifferentialValueProbe("\(overriding).p.x.pBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+			DifferentialValueProbe("\(overriding).p.x.pBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+			DifferentialValueProbe("\(overriding).p.x.pBuilder.instantiate().x.pBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+		], expectingLaidOut: true, filesToDelete: &filesToDelete)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

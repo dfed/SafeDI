@@ -52,19 +52,16 @@ extension NodeRecords {
 	}
 
 	/// Whether the loop of builders `member` belongs to, in a mock root's world, is of a shape these records make: every
-	/// member at its level is handed nothing (`mockLoopMemberTakesNothing(_:in:)`), or no level that builds a member is on
-	/// a cycle, every level that builds one member of the loop builds every member and reads the overrides it hands it
-	/// alike, each loop's members are all `@Sendable` or none is (`@Sendable` members take their level's overrides in a `Sendable`
+	/// member at its level is handed nothing (`mockLoopMemberTakesNothing(_:in:)`), or no member is on a cycle where a level
+	/// that builds one is, every level that builds one member of the loop builds every member and reads the overrides it
+	/// hands it alike, each loop's members are all `@Sendable` or none is (`@Sendable` members take their level's overrides in a `Sendable`
 	/// struct, `MockLoopLevels.sendableStructByLevel`), none builds a property nothing fulfills, whose override a member's
 	/// function would take beside its own, and none is a call of another module's public mock, whose function takes no
 	/// level's configuration.
 	static func mockLoopRefusesNothing(ofMember member: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> Bool {
 		let members = mockLoopMembers(atLevelOf: member, in: world)
 		guard !members.allSatisfy({ mockLoopMemberTakesNothing($0, in: world) }) else { return true }
-		// A level on a cycle of the mock is entered again with another configuration, which its members' level argument
-		// would not follow.
 		let level = world.parents(of: member).first { $0.parent != member }?.parent ?? world.rootDeclaration
-		guard level == world.rootDeclaration || !world.isOnCycle(level) else { return false }
 		// A member another level builds too has one function, whose level's argument is typed as the loop's home level's
 		// (`MockLoopLevels.homeLevelByMember`), so every level that builds a member hands it the members' fields of its own
 		// overrides, and must build each member and read those overrides alike at each. A member that makes only itself
@@ -89,9 +86,7 @@ extension NodeRecords {
 			// The member's own type that builds it again, closing a cycle on it at the top of its function, is no level: that
 			// call hands the function the level argument the function was handed (`NodeRecords.swift`'s closers).
 			for parent in world.parents(of: member) where parent.parent != member {
-				guard parent.parent == world.rootDeclaration || !world.isOnCycle(parent.parent),
-				      mockOverridesOfChildren(of: parent.parent, in: world, slots: nil) == overrides
-				else { return false }
+				guard mockOverridesOfChildren(of: parent.parent, in: world, slots: nil) == overrides else { return false }
 				let edges = edgesByLevel[parent.parent] ?? Set(world.edges(from: parent.parent))
 				edgesByLevel[parent.parent] = edges
 				guard component.isSubset(of: edges) else { return false }
@@ -105,9 +100,22 @@ extension NodeRecords {
 		// A `@Sendable` member on a cycle of the mock reads its overrides from a local its level binds just before the
 		// member's place (`mockEnteredConfigurationLocal`), ahead of the struct the level binds of every member's.
 		guard sendableMembers == 0 || !component.contains(where: { world.isOnCycle($0) }) else { return false }
+		// A level on a cycle of the mock is entered again, with the configuration the call that closes the cycle hands it,
+		// which its members' level argument follows: each member then takes the places entered above it
+		// (`MockEnteredSlots`), so a member that makes another again hands it its own. A member on a cycle beside such a
+		// level keeps the walk.
+		guard !mockLoopLevelIsOnCycle(component, in: world) || !component.contains(where: { world.isOnCycle($0) }) else { return false }
 		return members.allSatisfy { member in
 			world.scope(of: member).publicMockCall == nil
 				&& !buildsUnavailableDependency(beneath: member, in: world)
+		}
+	}
+
+	/// Whether a level that builds a member of `component`, a loop's members in a mock root's world, is on a cycle of the
+	/// mock: the root, and a member's own type that builds it again at the top of its function, are no level.
+	static func mockLoopLevelIsOnCycle(_ component: some Collection<DeclarationID>, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> Bool {
+		component.contains { member in
+			world.parents(of: member).contains { $0.parent != member && $0.parent != world.rootDeclaration && world.isOnCycle($0.parent) }
 		}
 	}
 
@@ -401,12 +409,20 @@ extension NodeRecords {
 	/// the local its level reads it into is typed (`mockOverrideType(of:usesHandWrittenMock:isConfigured:isSendable:instantiable:)`).
 	/// `nil` where its function is handed nothing (`mockLoopMemberTakesNothing(_:in:)`).
 	private static func mockLoopOverridesType(of member: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> TypeDescription? {
-		guard !mockLoopMemberTakesNothing(member, in: world), let property = world.property(of: member) else { return nil }
-		let instantiable = world.scope(of: member).instantiable
-		let usesHandWrittenMock = world.construction(of: member) == .handWrittenMock && instantiable.mockInitializer != nil
-		return isConfigured(member, in: world)
-			? mockConfigurationType(of: instantiable)
-			: .unknown(text: "(\(property.propertyType.isSendable ? "@Sendable " : "")(\(MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: usesHandWrittenMock).spelled)) -> \(property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource))?")
+		guard !mockLoopMemberTakesNothing(member, in: world) else { return nil }
+		return mockOverridesType(ofNode: member, in: world)
+	}
+
+	/// The type of the overrides a node of a mock root's world reads as its own: its configuration, or its override
+	/// closure where it reads no configuration, `@Sendable` for a `@Sendable` node, as the local its level reads it into
+	/// is typed (`mockOverrideType(of:usesHandWrittenMock:isConfigured:isSendable:instantiable:)`). The places entered are
+	/// handed with it (`mockEnteredPlacesArgument(to:handing:from:in:slots:)`): a member of a loop of builders that reads
+	/// no configuration takes them where its loop's level is on a cycle (`MockEnteredSlots`).
+	static func mockOverridesType(ofNode declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> TypeDescription {
+		let instantiable = world.scope(of: declaration).instantiable
+		guard !isConfigured(declaration, in: world), let property = world.property(of: declaration) else { return mockConfigurationType(of: instantiable) }
+		let usesHandWrittenMock = world.construction(of: declaration) == .handWrittenMock && instantiable.mockInitializer != nil
+		return .unknown(text: "(\(property.propertyType.isSendable ? "@Sendable " : "")(\(MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: usesHandWrittenMock).spelled)) -> \(property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource))?")
 	}
 
 	/// Whether `declaration` is a member of a loop of builders in a mock root's world: its function makes another member
