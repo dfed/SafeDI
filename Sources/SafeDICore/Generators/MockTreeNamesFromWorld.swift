@@ -152,6 +152,12 @@ enum MockTreeNamesFromWorld {
 				false
 			}
 		}
+		/// Whether `declaration` is a call of another module's public mock that fills no builder and passes none up: a leaf
+		/// the tree names as it names any node, by the receives its scope declares.
+		func isCallThatBindsNothing(_ declaration: DeclarationID) -> Bool {
+			let scope = world.scope(of: declaration)
+			return world.construction(of: declaration) == .publicMockCall && scope.holeArguments.isEmpty
+		}
 		var reached = [DeclarationID]()
 		var isReached = [Bool](repeating: false, count: declarationCount)
 		var pending: [DeclarationID] = [0]
@@ -160,7 +166,7 @@ enum MockTreeNamesFromWorld {
 			declarationVisits += 1
 			reached.append(declaration)
 			for edge in world.edgeFacts(from: declaration) {
-				guard !edge.isFill, world.kind(of: edge.child) != .hole, !isCall(world.construction(of: edge.child)) else { return .refused(.callOrPlace) }
+				guard !edge.isFill, world.kind(of: edge.child) != .hole, !isCall(world.construction(of: edge.child)) || isCallThatBindsNothing(edge.child) else { return .refused(.callOrPlace) }
 			}
 			let declarationChildren = children(of: declaration, declaredBy: dependencies(of: declaration))
 			childrenByDeclaration[Int(declaration)] = declarationChildren

@@ -363,7 +363,7 @@ public actor DependencyTreeGenerator {
 		// The checks run in this task, not the one that plans the code: their walks are as deep as the trees, and a task
 		// frees the memory its frames took when it ends, which on a deep module took as long as releasing the trees.
 		if request.generatesDependencyTrees, let trees {
-			try await validateBeforeGeneratingCode(of: trees.roots)
+			try await validateBeforeGeneratingCode(of: trees.roots, typeFacts: trees.typeFacts)
 		}
 		// The roots' plans generate in a child task while the warnings and the DOT graph are made from the same trees.
 		// The mocks are made only once the trees are released, so a module's root trees and its mock trees are never held
@@ -425,7 +425,25 @@ public actor DependencyTreeGenerator {
 	}
 
 	/// Runs every whole-module check of `roots`, the trees this module generates, which their code needs to pass.
-	private func validateBeforeGeneratingCode(of roots: [RootScopeInfo]) async throws {
+	private func validateBeforeGeneratingCode(of roots: [RootScopeInfo], typeFacts: TypeFactsModuleSet) async throws {
+		// Each root's fill findings, from its tree and from its world, before the check below throws any. A seam's own
+		// root reads no world of the module's set (`plannedRootCode(of:typeFacts:declaredTypeNames:)`), so its world is
+		// built here as node records build it, and only its hidings of re-entering calls are compared.
+		if let observer = FillFindingsObservation.observer {
+			for root in roots {
+				guard let tree = root.scopeGenerator, let rootScope = root.rootScope else { continue }
+				if root.ownSeamRoot == nil {
+					guard let world = typeFacts.facts(of: rootScope, forMockGeneration: false)?.world else { continue }
+					FillFindingsObservation.observe(root: root.instantiable.concreteInstantiable.asSource, tree: tree, world: world, callerModule: seams.currentModule, compilesGeneratedMocks: true, comparesFindings: true, handingTo: observer.function)
+				} else {
+					// The work of making this world is no run's, so the tests that count a run's work count none of it.
+					GenerationWork.$observer.withValue(nil) {
+						let world = TypeFactsGraph(root: rootScope, forMockGeneration: false, rootDeclarations: root.seamTree?.rootDeclarations ?? [])
+						FillFindingsObservation.observe(root: root.instantiable.concreteInstantiable.asSource, tree: tree, world: world, callerModule: seams.currentModule, compilesGeneratedMocks: true, comparesFindings: false, handingTo: observer.function)
+					}
+				}
+			}
+		}
 		// A root laid out from its node records has no tree, and needs none of these checks: node records refuse a world
 		// with a fill (`fill`), one whose `@Sendable` function captures a wrapper that is not `Sendable`
 		// (`sendableFunctionCapturesWrapper`, a seam call's `@Sendable` deferrals included), and one whose seam call omits
