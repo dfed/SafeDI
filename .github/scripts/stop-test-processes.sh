@@ -19,6 +19,9 @@ for name in swift-test swiftpm-testing-helper xctest swift-frontend swiftc swift
 	pkill -KILL -x "$name" 2>/dev/null || true
 done
 pkill -KILL -f '/SafeDITests/test-run-' 2>/dev/null || true
+# On Linux the test process is the bundle itself, `SafeDIPackageTests.xctest`,
+# whose name the kernel cuts to fifteen characters, so it is found by its path.
+pkill -KILL -f '/SafeDIPackageTests\.xctest' 2>/dev/null || true
 marker="$directory/.quiet-since"
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
 	touch "$marker" 2>/dev/null || exit 0
