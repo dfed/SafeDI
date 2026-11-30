@@ -8,6 +8,13 @@ on:
     # Runs at 00:00 UTC every Monday to ensure that CI does not bitrot.
     - cron: '0 0 * * 1'
   pull_request:
+  # Runs every check on a branch with no pull request, such as a stack of
+  # pull requests merged for landing: `gh workflow run ci.yml --ref BRANCH`.
+  # "Detect Changed Files" treats the run as changing everything, no job
+  # reads a stack position, and the jobs that compare with a base
+  # ("Check Generate Time on Linux", "Build the Base SafeDITool on Linux")
+  # take the branch's merge base with main.
+  workflow_dispatch:
 
 # Keyed on the pull request, not its branch's name: pull requests from two forks often share a branch name
 # (`main`, `patch-1`), and would cancel each other's runs.
@@ -2903,7 +2910,7 @@ jobs:
   base-tool:
     name: Build the Base SafeDITool on Linux
     needs: [changes, stack-position]
-    if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && github.event_name == 'pull_request' && needs.changes.outputs.source != 'false' }}
+    if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.source != 'false' }}
     runs-on: ubuntu-latest
     container: swift:6.2
     # A cold build is the job's long pole: 8.6 minutes locally, and 10 to 11
@@ -2929,10 +2936,19 @@ jobs:
         id: parents
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
-          base=$(git rev-parse --verify "$GITHUB_SHA^1")
-          head=$(git rev-parse --verify "$GITHUB_SHA^2")
-          if [ "$base" != "$EVENT_BASE" ]; then
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            # A dispatched run checks out the branch's own head, which is no
+            # merge GitHub made: its base is where it leaves main.
+            if [ -f "$(git rev-parse --git-dir)/shallow" ]; then git fetch --no-tags --unshallow origin; fi
+            git fetch --no-tags origin "+refs/heads/main:refs/remotes/origin/main"
+            base=$(git merge-base origin/main "$GITHUB_SHA")
+            head=$(git rev-parse --verify "$GITHUB_SHA")
+          else
+            git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
+            base=$(git rev-parse --verify "$GITHUB_SHA^1")
+            head=$(git rev-parse --verify "$GITHUB_SHA^2")
+          fi
+          if [ -n "$EVENT_BASE" ] && [ "$base" != "$EVENT_BASE" ]; then
             echo "::notice::The merge commit $GITHUB_SHA was made from the base $base, not from $EVENT_BASE, which the event names: the base branch moved before this run was queued. The base tool is built from $base."
           fi
           echo "BASE=$base" >> "$GITHUB_ENV"
@@ -3417,8 +3433,14 @@ jobs:
           # made from says nothing about the pull request, whichever way it
           # comes out, so it fails here and names both.
           if [ "$BASE_TOOL_RESULT" = "success" ]; then
-            git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
-            merge_base=$(git rev-parse --verify "$GITHUB_SHA^1")
+            if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+              if [ -f "$(git rev-parse --git-dir)/shallow" ]; then git fetch --no-tags --unshallow origin; fi
+              git fetch --no-tags origin "+refs/heads/main:refs/remotes/origin/main"
+              merge_base=$(git merge-base origin/main "$GITHUB_SHA")
+            else
+              git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
+              merge_base=$(git rev-parse --verify "$GITHUB_SHA^1")
+            fi
             if [ "$COMPARED_BASE" != "$merge_base" ]; then
               echo "::error::The base tool was built from '$COMPARED_BASE', but the merge commit $GITHUB_SHA this run tests was made from the base $merge_base, so the comparison says nothing about this pull request."
               exit 1
