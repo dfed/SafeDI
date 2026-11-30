@@ -286,6 +286,41 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsOneWorldOfTypeFactsForEverySeam_whenModuleDeclaresManyIndependentSeams() async throws {
+		// Each seam instantiates a leaf of its own and an `any Api` the module cannot build, a hole, as the lifelike
+		// benchmark's one-seam-per-feature shape does. The seams share no declaration, so a world per seam ran each of a
+		// world's passes once per seam, paying each pass's setup for three declarations; one world over every seam runs
+		// each pass once, so the worlds built stay the same at 4 seams and at 16.
+		var worldsBySeamCount = [Int]()
+		for seamCount in [4, 16] {
+			var types = ["public protocol Api {}"]
+			for seam in 0..<seamCount {
+				types.append(seamFixtureType(named: "Leaf\(seam)", isFinalClass: true, declarations: []))
+				types.append(seamFixtureType(named: "Seam\(seam)", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf\(seam)", "@Instantiated let api: any Api"]))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+				var filesToDelete = [URL]()
+				defer {
+					for file in filesToDelete {
+						try? FileManager.default.removeItem(at: file)
+					}
+				}
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true, moduleMembershipArguments: ["--module-name", "Feature"])
+			}
+			continuation.finish()
+			var worlds = 0
+			for await work in stream where work.step == .holdingWorldFacts {
+				worlds += 1
+			}
+			worldsBySeamCount.append(worlds)
+		}
+		#expect(worldsBySeamCount[0] > 0)
+		#expect(worldsBySeamCount[1] == worldsBySeamCount[0], "\(worldsBySeamCount)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_foldsNoDeclarationOfReadsFromAbove_whenNoDeclarationReadsFromAbove() async throws {
 		// A chain whose declarations only instantiate receives nothing from above, so every fold of what its subtrees
 		// receive returns its empty rows without visiting a declaration. The same chain whose last link receives the root's
