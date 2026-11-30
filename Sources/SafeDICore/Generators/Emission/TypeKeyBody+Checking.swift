@@ -109,6 +109,12 @@ extension TypeKeyLayout {
 	/// Whether every read of every place reads in the type key's code the declaration it reads in the path key's.
 	mutating func checkEveryRead() -> Bool {
 		normalizeCycleParameters()
+		return everyReadChecks()
+	}
+
+	/// `checkEveryRead()` past normalizing the cycle parameters, which mutates nothing: a mutating function copies the whole
+	/// layout for each closure it makes over `self`.
+	private func everyReadChecks() -> Bool {
 		// Whether each read is `nil` in every member of its class, asked once per class rather than once per member: the
 		// answer is the class's, and asking it for every member walked every member again.
 		var isNilByRead = [NilReadKey: Bool]()
@@ -118,8 +124,13 @@ extension TypeKeyLayout {
 			let statements = bodies[body].statements
 			if let record = bodies[body].record {
 				for (position, argument) in record.arguments.enumerated() where record.argumentValues[position] == nil {
-					let isNil = Self.memoized(&isNilByRead, NilReadKey(owner: owner, statement: -1, position: position)) {
-						isNilAtEveryMember(owner: owner) { $0.arguments[position] }
+					let key = NilReadKey(owner: owner, statement: -1, position: position)
+					let isNil: Bool
+					if let known = isNilByRead[key] {
+						isNil = known
+					} else {
+						isNil = isNilAtEveryMember(owner: owner) { $0.arguments[position] }
+						isNilByRead[key] = isNil
 					}
 					guard checkRead(argument, inBody: body, before: statements.count, owner: owner, isNilAtEveryMember: isNil) else { return false }
 				}
@@ -128,15 +139,25 @@ extension TypeKeyLayout {
 				switch statement {
 				case let .inline(record):
 					for position in record.arguments.indices where record.argumentValues[position] == nil {
-						let isNil = Self.memoized(&isNilByRead, NilReadKey(owner: owner, statement: index, position: position)) {
-							isNilAtEveryMember(owner: owner, inlineStatement: index, argument: position)
+						let key = NilReadKey(owner: owner, statement: index, position: position)
+						let isNil: Bool
+						if let known = isNilByRead[key] {
+							isNil = known
+						} else {
+							isNil = isNilAtEveryMember(owner: owner, inlineStatement: index, argument: position)
+							isNilByRead[key] = isNil
 						}
 						guard checkRead(record.arguments[position], inBody: body, before: index, owner: owner, isNilAtEveryMember: isNil) else { return false }
 					}
 				case let .alias(record):
 					for position in record.listedReads.indices {
-						let isNil = Self.memoized(&isNilByRead, NilReadKey(owner: owner, statement: index, position: position)) {
-							isNilAtEveryMember(owner: owner, aliasStatement: index, read: position)
+						let key = NilReadKey(owner: owner, statement: index, position: position)
+						let isNil: Bool
+						if let known = isNilByRead[key] {
+							isNil = known
+						} else {
+							isNil = isNilAtEveryMember(owner: owner, aliasStatement: index, read: position)
+							isNilByRead[key] = isNil
 						}
 						guard checkRead(record.listedReads[position], inBody: body, before: index, owner: owner, isNilAtEveryMember: isNil),
 						      isNil || readsDeclarationOfSameType(record.listedReads[position], inBody: body, before: index, owner: owner)
@@ -166,15 +187,6 @@ extension TypeKeyLayout {
 		let owner: Int
 		let statement: Int
 		let position: Int
-	}
-
-	static func memoized(_ answers: inout [NilReadKey: Bool], _ key: NilReadKey, _ answer: () -> Bool) -> Bool {
-		if let known = answers[key] {
-			return known
-		}
-		let computed = answer()
-		answers[key] = computed
-		return computed
 	}
 
 	func isNilAtEveryMember(owner: Int, read: (BuiltPlaceRecord) -> PlaceRead) -> Bool {

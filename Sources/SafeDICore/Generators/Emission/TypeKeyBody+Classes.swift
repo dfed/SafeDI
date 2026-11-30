@@ -68,7 +68,12 @@ extension TypeKeyLayout {
 		var groupedClasses = [[Int]: Int]()
 		var classesWithForms = [Int](repeating: 0, count: count)
 		for body in bodies.indices.dropFirst() {
-			let forms: [String?] = reads[body].map { label in type(of: resolution(of: label, atPlace: body), label: label)?.unwrapped.asSource }
+			// A loop, not a closure: a closure in a mutating function copies the whole layout each time it is made.
+			var forms = [String?]()
+			forms.reserveCapacity(reads[body].count)
+			for label in reads[body] {
+				forms.append(type(of: resolution(of: label, atPlace: body), label: label)?.unwrapped.asSource)
+			}
 			var groups = groupsByClass[refined[body], default: []]
 			var groupIndex = groups.firstIndex { group in
 				zip(group, forms).allSatisfy { $0 == nil || $1 == nil || $0 == $1 }
