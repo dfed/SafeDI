@@ -180,6 +180,10 @@ public struct GenerationWork: Sendable {
 		/// children its callees' records placed. A row expanded per world that reaches it, as each world's own expansion did,
 		/// would grow with the worlds times the rows each reaches.
 		case expandingPrelayRows
+		/// Expanding the rows a clean world's walk takes (`FrontierRowRecords`): each row the world expands again with its own
+		/// names because its expansion, or a callee's beneath it, reads them, where every other row is the module's
+		/// (`MockWorldsExpandedRows`). Each row expanded per world that reaches it would grow with the worlds times the rows.
+		case expandingCleanWorldRows
 	}
 
 	/// The step that did the work.

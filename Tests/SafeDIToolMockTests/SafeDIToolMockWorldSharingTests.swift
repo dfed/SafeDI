@@ -308,6 +308,32 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(expandedByK == [4: 5, 8: 13, 16: 29])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_expandsNoRowForCleanWorlds_whenNoRowsExpansionReadsWorldsNames() async throws {
+		var expandedByFixture = [String: Int]()
+		for k in [4, 8, 16] {
+			expandedByFixture["chain \(k)"] = try await work(by: .expandingCleanWorldRows, swiftFileContent: Self.chainOfSharedLinks(k: k))
+			expandedByFixture["pairs \(k)"] = try await work(by: .expandingCleanWorldRows, swiftFileContent: Self.pairsSharingChains(k: k))
+			expandedByFixture["nested \(k)"] = try await work(by: .expandingCleanWorldRows, swiftFileContent: Self.nestedMockRoots(k: k))
+		}
+		// No row of the three calls a rename or reads a world's names, so each clean world's walk takes every row it reaches
+		// from the module's expanded rows and expands none again. Each world expanding the rows it reaches, as each did,
+		// would expand k * k on the chain, 2k on the pairs and (k - 1) * (k - 1) on the nested roots.
+		#expect(expandedByFixture == ["chain 4": 0, "pairs 4": 0, "nested 4": 0, "chain 8": 0, "pairs 8": 0, "nested 8": 0, "chain 16": 0, "pairs 16": 0, "nested 16": 0])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_expandsRowsAboveRenameForEachCleanWorld_whenRowCallsUnavailableDependencyEachRootNamesOtherwise() async throws {
+		let expanded = try await work(by: .expandingCleanWorldRows, swiftFileContent: Self.unavailableDependencyTwoLevelsUnderFrontier)
+		// `card` calls a rename, `ticket`'s place, which each mock binds before its nodes or not as its names say, so each
+		// world expands `card` again with its own names, and `panel`, whose callee `card` does: two rows for each of the two
+		// worlds. `ticket`'s own row reads its names in its making, not in its expansion, and is the module's.
+		// `generate_keepsRowsAboveUnavailableDependencyApart_…` shows the same fixture's mocks in full.
+		#expect(expanded == 4)
+	}
+
 	@Test(arguments: [2, 4, 8])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsSharedRecordsOnceAndOnlyTopRecordsPerWorld_whenMockRootsShareSubtree(rootCount: Int) async throws {
@@ -1362,63 +1388,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		var output: TestOutput?
 		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
 			let made = try await executeSafeDIToolTest(
-				swiftFileContent: [
-					"""
-					@Instantiable(generateMock: true)
-					public struct AlphaScreen: Instantiable {
-					    public init(shell: Shell) {
-					        self.shell = shell
-					    }
-
-					    @Instantiated let shell: Shell
-					}
-					""",
-					"""
-					@Instantiable(generateMock: true)
-					public struct BetaScreen: Instantiable {
-					    public init(ticket: String, shell: Shell) {
-					        self.ticket = ticket
-					        self.shell = shell
-					    }
-
-					    @Forwarded let ticket: String
-					    @Instantiated let shell: Shell
-					}
-					""",
-					"""
-					@Instantiable
-					public struct Shell: Instantiable {
-					    public init(panel: Panel) {
-					        self.panel = panel
-					    }
-
-					    @Instantiated let panel: Panel
-					}
-					""",
-					"""
-					@Instantiable
-					public struct Panel: Instantiable {
-					    public init(card: Card) {
-					        self.card = card
-					    }
-
-					    @Instantiated let card: Card
-					}
-					""",
-					"""
-					@Instantiable
-					public struct Card: Instantiable {
-					    public init(ticket: Ticket?) {
-					        self.ticket = ticket
-					    }
-
-					    @Instantiated(onlyIfAvailable: true) let ticket: Ticket?
-					}
-					""",
-					"""
-					public struct Ticket {}
-					""",
-				],
+				swiftFileContent: Self.unavailableDependencyTwoLevelsUnderFrontier,
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
 			)
@@ -3643,6 +3613,67 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		}
 		return elementCount
 	}
+
+	/// Two mock roots that build `shell: Shell`, which builds the shared frontier `panel: Panel`, which builds `card: Card`,
+	/// which instantiates only if available `ticket: Ticket?`, which nothing fulfills. `BetaScreen` forwards a
+	/// `ticket: String`, so its mock names the override of `ticket` apart, where `AlphaScreen`'s binds it under its label.
+	private static let unavailableDependencyTwoLevelsUnderFrontier = [
+		"""
+		@Instantiable(generateMock: true)
+		public struct AlphaScreen: Instantiable {
+		    public init(shell: Shell) {
+		        self.shell = shell
+		    }
+
+		    @Instantiated let shell: Shell
+		}
+		""",
+		"""
+		@Instantiable(generateMock: true)
+		public struct BetaScreen: Instantiable {
+		    public init(ticket: String, shell: Shell) {
+		        self.ticket = ticket
+		        self.shell = shell
+		    }
+
+		    @Forwarded let ticket: String
+		    @Instantiated let shell: Shell
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Shell: Instantiable {
+		    public init(panel: Panel) {
+		        self.panel = panel
+		    }
+
+		    @Instantiated let panel: Panel
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Panel: Instantiable {
+		    public init(card: Card) {
+		        self.card = card
+		    }
+
+		    @Instantiated let card: Card
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Card: Instantiable {
+		    public init(ticket: Ticket?) {
+		        self.ticket = ticket
+		    }
+
+		    @Instantiated(onlyIfAvailable: true) let ticket: Ticket?
+		}
+		""",
+		"""
+		public struct Ticket {}
+		""",
+	]
 
 	/// `k` mock roots, `Screen0` to `Screen<k-1>`, each but the last building the next, `screen<i+1>: Screen<i+1>`, and
 	/// each a leaf of its own, `leaf<i>: Leaf<i>`.

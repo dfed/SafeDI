@@ -53,7 +53,7 @@ extension ScopeGenerator {
 	/// root's tree is built after a refusal, and its walk asks the records again (`lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`).
 	///
 	/// Where `cleanWorld` is given, the pre-pass decided the root's world clean (`MockWorldsSharing.cleanWorld(ofMockedType:)`):
-	/// the records are those of its top graph with its rows (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:outerDeclarations:)`),
+	/// the records are those of its top graph with its rows (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:expandedRows:outerDeclarations:)`),
 	/// `world` is then that top graph with the root's names, no world is built whole, and nothing is reported, since a
 	/// refusal there builds the world whole after, whose lowering reports; the actor scan is the pre-pass's
 	/// (`CleanWorld.readsSendableFieldBeneathActor`).
@@ -91,7 +91,7 @@ extension ScopeGenerator {
 		// check.
 		switch NodeRecords.refusingWhatRecordsThrow({
 			if let cleanWorld {
-				try NodeRecords(cleanWorld: laidOutWorld, frontierCalls: cleanWorld.frontierCalls, rows: cleanWorld.rows, rowOfVariant: cleanWorld.rowOfVariant, outerDeclarations: outerDeclarations)
+				try NodeRecords(cleanWorld: laidOutWorld, frontierCalls: cleanWorld.frontierCalls, rows: cleanWorld.rows, rowOfVariant: cleanWorld.rowOfVariant, expandedRows: cleanWorld.expandedRows, outerDeclarations: outerDeclarations)
 			} else {
 				try NodeRecords(world: world, outerDeclarations: outerDeclarations, declaredTypeNames: nil)
 			}

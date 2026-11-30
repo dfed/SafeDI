@@ -23,7 +23,7 @@ extension MockWorldsSharing {
 	/// or built whole with its reason, every way a clean world's records differ from those of the same world built
 	/// whole, and every label whose receives pinned wherever their type is built differ between a world's pins
 	/// (`pinsByWorld`) and the world built whole's, as do the receives of each world's root, pins applied, from its top
-	/// graph and from the world built whole. A clean world's records are made here again (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:outerDeclarations:)`),
+	/// graph and from the world built whole. A clean world's records are made here again (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:expandedRows:outerDeclarations:)`),
 	/// as its root's lowering made them, to compare them record by record with the world built whole its oracle made
 	/// (`CleanLoweringOracle`); each root's clean lowering beside its oracle's is a difference too, and the report counts
 	/// the roots laid out clean, those that fell back to the world built whole, and the worlds a clean root's lowering built
@@ -245,7 +245,7 @@ extension MockWorldsSharing {
 		let rowOfVariant = rows.rowOfVariantByWorld[index]
 		topGraph.mockRootNames = builtWhole.world.mockRootNames
 		let cleanWorld = topGraph
-		let made = NodeRecords.refusingWhatRecordsThrow { try NodeRecords(cleanWorld: cleanWorld, frontierCalls: sharedWorld.frontierCalls, rows: rows, rowOfVariant: rowOfVariant, outerDeclarations: outerDeclarations) }
+		let made = NodeRecords.refusingWhatRecordsThrow { try NodeRecords(cleanWorld: cleanWorld, frontierCalls: sharedWorld.frontierCalls, rows: rows, rowOfVariant: rowOfVariant, expandedRows: expandedRows, outerDeclarations: outerDeclarations) }
 		guard case let .success(records) = made else { return .builtWhole(.cleanRecordsRefused) }
 		return .clean(records, topGraph: cleanWorld, builtWhole: builtWhole, wholeRecords: wholeRecords, outerDeclarations: outerDeclarations)
 	}

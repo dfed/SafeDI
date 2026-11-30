@@ -65,7 +65,7 @@ struct MockWorldsExpandedRows: Sendable {
 	/// Expands into `expanded` each of `rowIDs` and each row it calls, callees first, read with `mockRootNames`, but a row
 	/// `expanded` holds already, and a row `module` holds whose expansion reads no world's names, which `expanded` takes as
 	/// `module` holds it.
-	static func expand(_ rowIDs: [Int32], rows: MockWorldsRows, mockRootNames: MockRootNames, reusing module: MockWorldsExpandedRows?, into expanded: inout [Int32: Row], countingWorkAs step: GenerationWork.Step?) {
+	static func expand(_ rowIDs: [Int32], rows: MockWorldsRows, mockRootNames: MockRootNames, reusing module: MockWorldsExpandedRows?, into expanded: inout [Int32: Row], countingWorkAs step: GenerationWork.Step) {
 		// Callees first, so that each row's children are its callees' records as placed, each made once.
 		var pending = rowIDs.map { (row: $0, calleesPlaced: false) }
 		while let (rowID, calleesPlaced) = pending.popLast() {
