@@ -117,7 +117,7 @@ extension DependencyTreeGenerator {
 		// worlds: there its `Sendable` configuration types are folded with every other world's once the roots are accepted
 		// (`TypeFactsSendableConfigurations.typeNames(ofWorldsRootedAt:folds:)`), and its imports are read once
 		// the pre-pass has decided its world, from the shared graph where it is clean
-		// (`MockWorldsSharing.imports(ofCleanMockedType:sharedDeclarationsVisited:)`) and folded over its world otherwise.
+		// (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsVisited:)`) and folded over its world otherwise.
 		var foldedFactsOfUnbuiltRoots = [TypeDescription: MockRootTreeFacts.Folded]()
 		let foldsMockRootWorlds = NodeRecordsObservation.laysOutMockRoots
 		// Each mock root that keeps its tree whose world names it, by mocked type, which the pre-pass names it with
@@ -674,7 +674,7 @@ extension DependencyTreeGenerator {
 		}
 
 		// The roots laid out with no tree join the others in type order. Where the module shares its mock worlds, a root
-		// whose world the pre-pass decides clean reads its imports from the shared graph, beneath its frontiers, and any other
+		// whose world the pre-pass decides clean reads its file's own imports from the shared graph, and any other
 		// folds them over its world, counted in `worldsWalkedForImports`.
 		var worldsWalkedForImports = 0
 		var sharedDeclarationsVisitedForImports = 0
@@ -682,7 +682,7 @@ extension DependencyTreeGenerator {
 			let fulfillersOfWorld: Set<FulfillerImports.Fulfiller>
 			if let folded = foldedFactsOfUnbuilt[instantiable.concreteInstantiable] {
 				fulfillersOfWorld = folded.fulfillers
-			} else if let fromSharedGraph = sharing?.imports(ofCleanMockedType: instantiable.concreteInstantiable, sharedDeclarationsVisited: &sharedDeclarationsVisitedForImports) {
+			} else if let fromSharedGraph = sharing?.imports(ofCleanMockedType: instantiable.concreteInstantiable, calledHomeRows: lowered.calledHomeRows, homes: prelaidRows?.homes, rowsVisited: &sharedDeclarationsVisitedForImports) {
 				fulfillersOfWorld = fromSharedGraph
 			} else {
 				worldsWalkedForImports += 1
@@ -793,8 +793,14 @@ extension DependencyTreeGenerator {
 					code += "\n\n\(extensionText)"
 				}
 			}
-			return GeneratedRoot(typeDescription: root.typeDescription, sourceFilePath: root.sourceFilePath, code: code, fulfillers: root.fulfillers)
+			// A host's file imports what the homes it writes spell, which no caller's file imports for them.
+			var fulfillers = root.fulfillers
+			if let homeTexts = homeTextsByHost[root.typeDescription], let sharing, let homes = prelaidRows?.homes {
+				fulfillers.formUnion(sharing.importsOfHostedRows(homeTexts.map(\.rows), homes: homes))
+			}
+			return GeneratedRoot(typeDescription: root.typeDescription, sourceFilePath: root.sourceFilePath, code: code, fulfillers: fulfillers)
 		}
+		MockFileImportsObservation.report(sharing: sharing, homes: prelaidRows?.homes, laidOutRoots: laidOutUnbuiltMockRoots, homeTextsByHost: homeTextsByHost, generatedRoots: generatedRoots, mockDefaults: flatParameterMockDefaults)
 
 		// The plan of each of the module's own public mocks, as a module that calls the mock reads it, made from the mock
 		// root this run built once every check has passed, so that no module above builds the mock's tree to compute it

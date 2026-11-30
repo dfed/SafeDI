@@ -141,14 +141,84 @@ struct MockWorldsSharing: Sendable {
 		return CleanWorld(topGraph: shared.worlds[index].topGraph, frontierCalls: shared.worlds[index].frontierCalls, rows: rows, rowOfVariant: rows.rowOfVariantByWorld[index], expandedRows: expandedRows, configurations: configurations, outerDeclarations: outerDeclarations, readsSendableFieldBeneathActor: actorScan.readsSendableFieldBeneathActor(ofWorldRootedAt: worlds[index].root))
 	}
 
-	/// What the root of `mockedType` needs imported for the types its world builds where the pre-pass decides its world clean,
-	/// else `nil`, read with no world built whole: each own declaration of its top graph that builds a type
-	/// (`MockWorldsOwnImports.fulfillers(of:)`), and the own imports of every shared declaration beneath each of its frontiers,
-	/// which the shared graph holds once per declaration (`MockWorldsSharedGraph.ownImports`). A declaration's fact is its
-	/// own whichever root reaches it, so this is the union over its world's declarations (`TypeFactsImports.init(root:buildingMock:)`).
-	/// It visits the world's own declarations and the shared ones beneath its frontiers, each once, and counts the shared
-	/// ones in `sharedDeclarationsVisited`.
-	func imports(ofCleanMockedType mockedType: TypeDescription, sharedDeclarationsVisited: inout Int) -> Set<FulfillerImports.Fulfiller>? {
+	/// What the root of `mockedType`'s file needs imported for the types its own text builds where the pre-pass decides its
+	/// world clean, else `nil`, read with no world built whole: each own declaration of its top graph that builds a type
+	/// (`MockWorldsOwnImports.fulfillers(of:)`), the own imports of every row its file spells, which the shared graph holds
+	/// once per declaration (`MockWorldsSharedGraph.ownImports`), and what each home its text calls (`calledHomeRows`) names
+	/// in its call (`MockWorldsOwnImports.callFulfillers(of:)`). The rows its file spells are those its frontier calls take,
+	/// descending through each to the rows it calls, up to a row it calls through a home, whose text is in the file that
+	/// hosts the home (`importsOfHostedRows(_:homes:)`); a world that is one call of its own type's home spells no row.
+	/// It visits the world's own declarations and the rows its file spells, each once, counted in `visited`
+	/// (`GenerationWork.Step.collectingImportsOfLaidOutRoots`), and the rows among them in `rowsVisited`: never a row
+	/// beneath a home it calls.
+	func imports(ofCleanMockedType mockedType: TypeDescription, calledHomeRows: [Int32], homes: MockHomes?, rowsVisited: inout Int) -> Set<FulfillerImports.Fulfiller>? {
+		guard let index = indexByMockedType[mockedType], reasonWorldIsBuiltWhole(ofWorld: index) == nil else { return nil }
+		let sharedWorld = shared.worlds[index]
+		var isFrontier = [Bool](repeating: false, count: sharedWorld.topGraph.graph.nodes.count)
+		for frontier in sharedWorld.frontierNodes {
+			isFrontier[Int(frontier.topNode)] = true
+		}
+		var fulfillers = Set<FulfillerImports.Fulfiller>()
+		for (node, declaration) in sharedWorld.topGraph.graph.nodes.enumerated() where !isFrontier[node] {
+			fulfillers.formUnion(MockWorldsOwnImports.fulfillers(of: declaration))
+		}
+		let graph = shared.graph
+		let calledThroughHomes = Set(calledHomeRows)
+		for row in calledHomeRows {
+			fulfillers.formUnion(MockWorldsOwnImports.callFulfillers(of: graph.graph.nodes[Int(graph.variants.node(of: Int(rows.rows[Int(row)].sharedVariant)))]))
+		}
+		let callsOwnHome = homes?.homeByType[mockedType].map { calledThroughHomes.contains($0.row) } == true
+		let rowOfVariant = rows.rowOfVariantByWorld[index]
+		var isVisited = [Bool](repeating: false, count: rows.rows.count)
+		var spelledRowCount = 0
+		var pending = callsOwnHome ? [] : sharedWorld.frontierCalls.compactMap { rowOfVariant[Int($0.sharedVariant)] }
+		while let row = pending.popLast() {
+			guard !isVisited[Int(row)], !calledThroughHomes.contains(row) else { continue }
+			isVisited[Int(row)] = true
+			spelledRowCount += 1
+			fulfillers.formUnion(shared.ownImports.fulfillers(ofNode: graph.variants.node(of: Int(rows.rows[Int(row)].sharedVariant))))
+			pending.append(contentsOf: rows.rows[Int(row)].callees)
+		}
+		rowsVisited += spelledRowCount
+		GenerationWork.record(sharedWorld.topGraph.graph.nodes.count + spelledRowCount, by: .collectingImportsOfLaidOutRoots)
+		return fulfillers
+	}
+
+	/// What the file that hosts homes needs imported for their texts, `rows`, each home's held rows
+	/// (`MockHomes.Declaration.heldRows`): the own imports of each row its text spells, and what each home it calls names
+	/// in its call. A home spells its held rows, the first its own, and every row they call that it calls through no home,
+	/// which is written in the body that places it, having no function of its own. Each row a home spells is visited once
+	/// per home (`GenerationWork.Step.collectingImportsOfHostedRows`), so a shared declaration is visited once per module
+	/// unless two homes spell the same row that is no home.
+	func importsOfHostedRows(_ rows: [[Int32]], homes: MockHomes) -> Set<FulfillerImports.Fulfiller> {
+		let graph = shared.graph
+		var fulfillers = Set<FulfillerImports.Fulfiller>()
+		var visited = 0
+		for held in rows {
+			let calledRows = held.first.flatMap { homes.declarationByRow[$0]?.calledRows } ?? []
+			for called in calledRows {
+				fulfillers.formUnion(MockWorldsOwnImports.callFulfillers(of: graph.graph.nodes[Int(graph.variants.node(of: Int(self.rows.rows[Int(called)].sharedVariant)))]))
+			}
+			let isHeld = Set(held)
+			let calledThroughHomes = Set(calledRows).subtracting(isHeld)
+			var isVisited = Set<Int32>()
+			var pending = held.reversed().map(\.self)
+			while let row = pending.popLast() {
+				guard !calledThroughHomes.contains(row), isVisited.insert(row).inserted else { continue }
+				visited += 1
+				fulfillers.formUnion(shared.ownImports.fulfillers(ofNode: graph.variants.node(of: Int(self.rows.rows[Int(row)].sharedVariant))))
+				pending.append(contentsOf: self.rows.rows[Int(row)].callees)
+			}
+		}
+		GenerationWork.record(visited, by: .collectingImportsOfHostedRows)
+		return fulfillers
+	}
+
+	/// What the root of `mockedType` needed imported before each file imported only what its own text uses: every
+	/// shared declaration beneath each of its frontiers, whichever file spells it. Read only by the tests' oracles
+	/// (`MockRootNamesFromFactsObservation`, `MockWorldImportsObservation`), which compare it with the world built whole
+	/// and with the files' own imports.
+	func importsBeneathFrontiers(ofCleanMockedType mockedType: TypeDescription) -> Set<FulfillerImports.Fulfiller>? {
 		guard let index = indexByMockedType[mockedType], reasonWorldIsBuiltWhole(ofWorld: index) == nil else { return nil }
 		let sharedWorld = shared.worlds[index]
 		var isFrontier = [Bool](repeating: false, count: sharedWorld.topGraph.graph.nodes.count)
@@ -165,7 +235,6 @@ struct MockWorldsSharing: Sendable {
 		while let node = pending.popLast() {
 			guard !isVisited[Int(node)] else { continue }
 			isVisited[Int(node)] = true
-			sharedDeclarationsVisited += 1
 			fulfillers.formUnion(shared.ownImports.fulfillers(ofNode: node))
 			pending.append(contentsOf: graph.edges(from: Int(node)))
 		}
