@@ -43,6 +43,7 @@ enum ApprovedDifferences {
 	/// `review-expectation-diffs`'s approved file holds it (`restoreHomes`).
 	static let all: [ApprovedDifference] = [
 		ApprovedDifference(entry: 43, name: "a mock row's function copied for a second call", rewrite: RowCopyRewrite.rewritten),
+		ApprovedDifference(entry: 51, name: "a @Sendable function hoisted out of its one @Sendable caller", rewrite: SendableCalleeNestingRewrite.rewritten),
 		ApprovedDifference(entry: 13, name: "optional channel, rule A", rewrite: OptionalChannelRewrite.rewritten),
 		ApprovedDifference(entry: 28, name: "one function for properties of one type", rewrite: SharedFunctionRewrite.rewritten),
 		ApprovedDifference(entry: 29, name: "a function named apart from another body's", rewrite: NameKeptApartRewrite.rewritten),
@@ -297,6 +298,162 @@ extension FunctionText {
 			return copy.range.count
 		}
 		return nil
+	}
+}
+
+/// Entry 51, a `@Sendable` function hoisted out of its one `@Sendable` caller. The type key declares every builder
+/// function in the root's body, since Swift 6.2's compile time doubles with each level of nested local functions past
+/// about twenty, and marks `@Sendable` a function that a `@Sendable` function calls; a mock root's clean world, laid out by
+/// the type key, so declares a row's function that only one `@Sendable` function calls beside it, while the world built
+/// whole declares it in its caller's body, as a plain `func`. Its values are the same: the caller calls the same body,
+/// and a local function captures what the functions it calls capture. The rewrite nests each `@Sendable nonisolated`
+/// function into the `@Sendable nonisolated` function declared after it in its scope that holds every reference to it,
+/// where only whole function declarations lie between the two, no name the function reads is declared in its caller or
+/// bound in its scope after its caller, and the world built whole declares it nested; it drops the marks, indents it one
+/// level and puts it right before its caller's first statement that names it. The rewritten text must then be the world
+/// built whole's byte for byte, and the clean world's text holds as many lines as the world built whole's.
+enum SendableCalleeNestingRewrite {
+	static func rewritten(_ cleanText: String, treeText: String) -> String? {
+		var code = FunctionText(cleanText)
+		var nested = false
+		while code.nestNextHoistedSendableCallee(treeText: treeText) {
+			nested = true
+		}
+		guard nested,
+		      cleanText.components(separatedBy: "\n").count == treeText.components(separatedBy: "\n").count
+		else { return nil }
+		return code.text
+	}
+}
+
+extension FunctionText {
+	/// The mark the type key puts on a function that a `@Sendable` function calls.
+	private static let sendableMark = "@Sendable nonisolated "
+	/// One level of the generated code's indentation.
+	private static let indentationLevel = "    "
+
+	/// Nests the next `@Sendable nonisolated` function that only the `@Sendable nonisolated` function after it in its scope
+	/// calls into that function, as the world built whole declares it, and returns whether it found one.
+	mutating func nestNextHoistedSendableCallee(treeText: String) -> Bool {
+		let functions = functions
+		for (position, callee) in functions.enumerated() {
+			let indentation = Self.indentation(of: lines[callee.range.lowerBound])
+			let signature = lines[callee.range.lowerBound].dropFirst(indentation.count)
+			guard signature.hasPrefix(Self.sendableMark) else { continue }
+			let nestedSignature = indentation + Self.indentationLevel + String(signature.dropFirst(Self.sendableMark.count))
+			guard Self.count(of: nestedSignature, in: treeText) > Self.count(of: nestedSignature, in: text),
+			      Self.count(of: String(lines[callee.range.lowerBound]), in: treeText) < Self.count(of: String(lines[callee.range.lowerBound]), in: text)
+			else { continue }
+			let scope = enclosingBlock(of: callee.range.lowerBound)
+			// The caller: the first function after the callee in its scope that names it, with only whole function
+			// declarations of the scope between the two.
+			var between = callee.range.upperBound
+			var caller: Function?
+			for candidate in functions[(position + 1)...] where candidate.range.lowerBound >= between {
+				guard candidate.range.lowerBound == between, Self.indentation(of: lines[candidate.range.lowerBound]) == indentation else { break }
+				if lines[candidate.range].contains(where: { Self.references(callee.name, in: $0) }) {
+					caller = candidate
+					break
+				}
+				between = candidate.range.upperBound
+			}
+			guard let caller,
+			      lines[caller.range.lowerBound].dropFirst(indentation.count).hasPrefix(Self.sendableMark),
+			      // Every reference to the callee in its scope lies inside its caller.
+			      !scope.contains(where: { index in
+			      	!callee.range.contains(index) && !caller.range.contains(index) && Self.references(callee.name, in: lines[index])
+			      })
+			else { continue }
+			// The callee reads the same declarations from inside its caller: the caller declares none of the names it reads,
+			// and its scope binds none of them after the caller, so the caller captures nothing it did not capture before.
+			let readNames = names(readBy: callee)
+			let callerBodyIndentation = indentation + Self.indentationLevel
+			let namesCallerDeclares = Set(caller.parameters.compactMap { $0.label.split(separator: " ").last.map(String.init) })
+				.union(lines[caller.range.dropFirst().dropLast()].compactMap { Self.declaredName(of: $0, indentation: callerBodyIndentation) })
+			let namesBoundAfterCaller = Set(lines[caller.range.upperBound..<scope.upperBound].compactMap { Self.declaredName(of: $0, indentation: indentation) })
+			guard readNames.isDisjoint(with: namesCallerDeclares), readNames.isDisjoint(with: namesBoundAfterCaller),
+			      let firstReference = caller.range.dropFirst().first(where: { Self.references(callee.name, in: lines[$0]) }),
+			      // The statement of the caller's body that holds the first reference.
+			      let firstUse = lines[..<(firstReference + 1)].lastIndex(where: { Self.indentation(of: $0) == callerBodyIndentation }),
+			      firstUse > caller.range.lowerBound
+			else { continue }
+			var calleeLines = lines[callee.range].map { $0.isEmpty ? $0 : Self.indentationLevel + $0 }
+			calleeLines[0] = nestedSignature
+			lines.insert(contentsOf: calleeLines, at: firstUse)
+			lines.removeSubrange(callee.range)
+			return true
+		}
+		return false
+	}
+
+	/// The lines of the block that holds the line at `index`: from the line after the nearest line above it that is
+	/// indented less, up to the first line below it that is indented less.
+	private func enclosingBlock(of index: Int) -> Range<Int> {
+		let indentation = Self.indentation(of: lines[index]).count
+		let start = lines[..<index].lastIndex { !$0.isEmpty && Self.indentation(of: $0).count < indentation }.map { $0 + 1 } ?? lines.startIndex
+		let end = lines[index...].firstIndex { !$0.isEmpty && Self.indentation(of: $0).count < indentation } ?? lines.endIndex
+		return start..<end
+	}
+
+	/// The identifiers the function's body names outside comments and after no `.`, less those its parameters and its
+	/// body bind: every name it can read from outside it, and some it cannot, which only makes the rewrite refuse more.
+	private func names(readBy function: Function) -> Set<String> {
+		var names = Set<String>()
+		var bound = Set(function.parameters.compactMap { $0.label.split(separator: " ").last.map(String.init) })
+		for line in lines[function.range.dropFirst().dropLast()] {
+			let code = line.range(of: "//").map { line[..<$0.lowerBound] } ?? line[...]
+			var identifier = ""
+			var previous: Character = " "
+			var afterDot = false
+			for character in code + " " {
+				if Self.isIdentifierCharacter(character) {
+					if identifier.isEmpty {
+						afterDot = previous == "."
+					}
+					identifier.append(character)
+				} else {
+					if !identifier.isEmpty, !afterDot, !(identifier.first?.isNumber ?? false) {
+						names.insert(identifier)
+					}
+					identifier = ""
+				}
+				previous = character
+			}
+			for marker in ["let ", "var "] {
+				var searchStart = code.startIndex
+				while let range = code.range(of: marker, range: searchStart..<code.endIndex) {
+					let name = code[range.upperBound...].prefix { Self.isIdentifierCharacter($0) }
+					if !name.isEmpty {
+						bound.insert(String(name))
+					}
+					searchStart = range.upperBound
+				}
+			}
+		}
+		return names.subtracting(bound)
+	}
+
+	/// The name a `let`, `var` or function declared at `indentation` binds, or `nil` for any other line.
+	private static func declaredName(of line: String, indentation: String) -> String? {
+		guard line.hasPrefix(indentation), self.indentation(of: line).count == indentation.count else { return nil }
+		var statement = line.dropFirst(indentation.count)
+		if statement.hasPrefix(sendableMark) {
+			statement = statement.dropFirst(sendableMark.count)
+		}
+		for keyword in ["let ", "var ", "func "] where statement.hasPrefix(keyword) {
+			let name = statement.dropFirst(keyword.count).prefix { isIdentifierCharacter($0) }
+			return name.isEmpty ? nil : String(name)
+		}
+		return nil
+	}
+
+	private static func indentation(of line: some StringProtocol) -> String {
+		String(line.prefix { $0 == " " })
+	}
+
+	/// The number of lines of `text` that are `line`.
+	private static func count(of line: String, in text: String) -> Int {
+		text.components(separatedBy: "\n").count { $0 == line }
 	}
 }
 
