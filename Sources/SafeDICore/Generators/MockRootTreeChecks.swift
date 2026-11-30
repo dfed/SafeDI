@@ -77,7 +77,13 @@ struct MockRootTreeChecks: Sendable {
 			}
 			// A public mock's holes and the wrappers it takes as parameters are its tree's alone.
 			if isPublicMock,
-			   scope.propertiesToGenerate.contains(where: { if case .hole = $0 { true } else { false } })
+			   scope.propertiesToGenerate.contains(where: {
+			   	if case .hole = $0 {
+			   		true
+			   	} else {
+			   		false
+			   	}
+			   })
 			   || scope.instantiable.dependencies.contains(where: { $0.source.isReceived && $0.property.propertyType.isLazilyInstantiated })
 			{
 				holdsCall = true
