@@ -165,7 +165,16 @@ extension NodeRecords {
 		var callCounts = [Int](repeating: 0, count: world.variantCount)
 		var callers = [VariantID](repeating: -1, count: world.variantCount)
 		for caller in 0..<VariantID(world.variantCount) {
-			for callee in world.calls(of: caller) + world.madeAgainCalls(of: caller) {
+			for callee in world.calls(of: caller) {
+				callCounts[Int(callee)] += 1
+				callers[Int(callee)] = caller
+			}
+		}
+		// A member of a loop of builders made again calls the one function its parent's body declares for it, so a variant a
+		// call already reaches is reached on no other route by being made again.
+		let isCalled = callCounts.map { $0 > 0 }
+		for caller in 0..<VariantID(world.variantCount) {
+			for callee in world.madeAgainCalls(of: caller) where !isCalled[Int(callee)] {
 				callCounts[Int(callee)] += 1
 				callers[Int(callee)] = caller
 			}
@@ -180,5 +189,116 @@ extension NodeRecords {
 			}
 			return node != root
 		}.compactMap { world.property(of: world.declaration(of: $0))?.label }.sorted()
+	}
+}
+
+/// How a seam's own tree binds the payloads of the members of its loops of builders (`ScopeGenerator`'s
+/// `valuesBindingPlacesByLoop`): every member's before the loop's first member, since any member's function can call
+/// another's, which reads that member's payload; and in one box where two or more are boxed and no member's function is
+/// `@Sendable` (`ScopeGenerator.loopBoxes`), each member's function then first unboxing its own.
+struct SeamLoopPayloads {
+	/// The places each body writes before an entry, by the body's variant and the entry's index: those of a loop whose
+	/// first member the entry is.
+	var placesBeforeEntry = [VariantID: [Int: [GeneratedCode]]]()
+	/// The places that open a boxed member's function, which unbox its payloads under their names.
+	var unboxingPlacesByMember = [VariantID: [GeneratedCode]]()
+	/// The members whose payloads a body binds before their loop's first member rather than before their own places.
+	var hoistedMembers = Set<VariantID>()
+	/// The members of boxed loops, none of whose functions may be `@Sendable`.
+	var boxedMembers = Set<VariantID>()
+	/// The class of each box, by its name, which the seam declares beside its initializers.
+	var loopLevelsTypes = [String: String]()
+}
+
+extension NodeRecords {
+	/// The payloads of the loops of builders of `world`, a seam's own, whose bodies are `bodies`' variants, as the seam's
+	/// tree binds them (`SeamLoopPayloads`). A box is named after its first member's builder function (`functionName`), as
+	/// `claimingName` names it, as the tree's allocator does (`LoopMemberNames`), or the world is refused where it returns
+	/// `nil`.
+	/// - Throws: `NodeRecordRefusal.builderLoopBoxed` where the tree binds them in a way these records do not: a box whose
+	///   name another name in scope takes, a boxed loop whose first member is a call that closes a cycle, a member
+	///   unboxed in two bodies, or a member built in its loop under one parent and outside it under another.
+	static func seamLoopPayloads(
+		in world: some NodeRecordSources,
+		bodies: [VariantID],
+		entries: [[BodyEntry]],
+		seamHoles: SeamHoles,
+		rootLazilyInstantiatedInstanceProperties: Set<Property>,
+		functionName: (VariantID) -> String,
+		claimingName: (String) -> String?,
+	) throws(NodeRecordRefusal) -> SeamLoopPayloads {
+		var payloads = SeamLoopPayloads()
+		for parent in bodies {
+			var loopByMember = [DeclarationID: Int32]()
+			for edge in world.edgeFacts(from: world.declaration(of: parent)) where edge.loop >= 0 && world.kind(of: edge.child) != .alias {
+				loopByMember[edge.child] = edge.loop
+			}
+			guard !loopByMember.isEmpty else { continue }
+			// Each loop's members in the order the body builds them, a call that closes a cycle included.
+			var loops = [Int32]()
+			var membersByLoop = [Int32: [(entryIndex: Int, declaration: DeclarationID, member: VariantID?)]]()
+			for (entryIndex, entry) in entries[Int(parent)].enumerated() {
+				let (declaration, member): (DeclarationID, VariantID?) = switch entry {
+				case let .place(callee): (world.declaration(of: callee), callee)
+				case let .closer(closingOn: _, building: builtDeclaration): (builtDeclaration, nil)
+				}
+				guard let loop = loopByMember[declaration] else { continue }
+				if membersByLoop[loop] == nil {
+					loops.append(loop)
+				}
+				membersByLoop[loop, default: []].append((entryIndex, declaration, member))
+			}
+			for loop in loops {
+				let members = membersByLoop[loop, default: []]
+				let bindings = members.compactMap(\.member).map { member in
+					let (path, instances) = pathFacts(of: world.declaration(of: member), in: world, rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties)
+					return (member: member, bindings: seamHoles.valuesBindings(at: path), instances: instances)
+				}
+				guard let first = members.first, bindings.contains(where: { !$0.bindings.isEmpty }) else { continue }
+				for member in members.compactMap(\.member) {
+					// A member's place is shared by every parent that builds it, so it leaves its payloads to its loop only where
+					// every parent builds it in a loop.
+					let declaration = world.declaration(of: member)
+					guard world.parents(of: declaration).allSatisfy({ parent in world.edgeFacts(from: parent.parent).contains { $0.child == declaration && $0.loop >= 0 } }) else {
+						throw .builderLoopBoxed
+					}
+					payloads.hoistedMembers.insert(member)
+				}
+				// The box's class holds the bindings in the order the parent declares its members, as the tree's does
+				// (`ScopeGenerator.loopBoxes`); its arguments follow the order the body builds them in.
+				let boxedBindings = world.edgeFacts(from: world.declaration(of: parent)).filter { $0.loop == loop && world.kind(of: $0.child) != .alias }.flatMap { edge in
+					seamHoles.valuesBindings(at: pathFacts(of: edge.child, in: world, rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties).path).filter { $0.formsRunAfter == nil }
+				}
+				let isBoxed = seamHoles.holdsLoopPayloadsInBoxes && boxedBindings.count > 1 && !members.contains { buildsInSendableFunction($0.declaration, in: world) }
+				guard isBoxed else {
+					payloads.placesBeforeEntry[parent, default: [:]][first.entryIndex] = bindings.flatMap { HoleSitePlaces.valuesBindingPlaces(of: $0.bindings, readingInstancesOf: $0.instances, bindsLoopPayloads: true) ?? [] }
+					continue
+				}
+				guard let firstMember = first.member else { throw .builderLoopBoxed }
+				guard let name = claimingName(ReservedName.loopLevelsName(of: functionName(firstMember))) else { throw .builderLoopBoxed }
+				let type = ScopeGenerator.LoopLevelsType(holding: boxedBindings)
+				if payloads.loopLevelsTypes[type.name] == nil {
+					payloads.loopLevelsTypes[type.name] = type.declaration
+				}
+				var places = [GeneratedCode]()
+				var arguments = [String]()
+				var reads = [PlaceRead]()
+				for (member, memberBindings, instances) in bindings {
+					places += HoleSitePlaces.valuesBindingPlaces(of: memberBindings.filter { $0.formsRunAfter != nil }, readingInstancesOf: instances, bindsLoopPayloads: true) ?? []
+					let boxed = memberBindings.filter { $0.formsRunAfter == nil }
+					for binding in boxed {
+						arguments.append("\(binding.bindingName): \(binding.expression(readingInstancesOf: instances))")
+						reads += binding.reads(readingInstancesOf: instances)
+					}
+					payloads.boxedMembers.insert(member)
+					guard !boxed.isEmpty else { continue }
+					guard payloads.unboxingPlacesByMember[member] == nil else { throw .builderLoopBoxed }
+					payloads.unboxingPlacesByMember[member] = boxed.map { ScopeGenerator.loopLevelsUnboxingPlace(of: $0.bindingName, boundType: $0.boundType, from: name) }
+				}
+				places.append(ScopeGenerator.loopLevelsPlace(named: name, ofType: type.name, arguments: arguments, reads: reads))
+				payloads.placesBeforeEntry[parent, default: [:]][first.entryIndex] = places
+			}
+		}
+		return payloads
 	}
 }
