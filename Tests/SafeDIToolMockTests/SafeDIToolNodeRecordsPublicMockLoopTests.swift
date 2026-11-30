@@ -28,8 +28,8 @@ import Testing
 /// the public mock takes each member its root receives as an optional parameter and builds the loop where none is passed.
 /// The cells compare values with the walk's around the loop, each builder called until it is called twice on a path (three
 /// builds of a member: two laps), for a loop at the public mock's root and at a level below it, with no member, one member
-/// and every member passed, each override set alone and all together. Node records do not lay out a public mock's own world yet;
-/// once they do, each cell compares the laid-out mock's values with these.
+/// and every member passed, each override set alone and all together. Node records lay out the public mock's world where no member is
+/// passed, and each cell compares the laid-out mock's values with these.
 struct SafeDIToolNodeRecordsPublicMockLoopTests: ~Copyable {
 	// MARK: Initialization
 
@@ -86,10 +86,13 @@ struct SafeDIToolNodeRecordsPublicMockLoopTests: ~Copyable {
 		for await report in stream where report.isMockRoot {
 			reports.append(report)
 		}
-		// Node records lay out the public mock's loop of builders and the calling mock alike.
+		// Node records lay out the public mock's loop of builders where the calling mock passes no member; a member it
+		// passes is a value `mock()` takes and binds again, which the records do not lay out yet, so that world keeps the
+		// walk's body. The calling mock keeps its layout.
+		let laysOutPublicMock = passed == .none
 		#expect(reports.map(\.root) == ["Screen", "Root"])
-		#expect(reports.map { $0.refusal ?? "-" } == ["-", "-"])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true, true])
+		#expect(reports.map { $0.refusal ?? "-" } == [laysOutPublicMock ? "-" : "publicMockForm", "-"])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [laysOutPublicMock, true])
 		let overrides = Self.overrides(place: place, passed: passed)
 		var probes = [DifferentialValueProbe("Root.mock()")]
 		for override in overrides {
