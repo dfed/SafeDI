@@ -915,6 +915,18 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.parameterOrder(of: declaration, among: labels, in: cycleFacts)
 	}
 
+	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, joining joined: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
+		graph.parameterOrder(of: declaration, among: labels, joining: joined, in: cycleFacts)
+	}
+
+	func labelID(spelled text: String) -> WorldLabelID? {
+		graph.labelID(spelled: text)
+	}
+
+	func placeCycleParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsVariantCycleParameters {
+		graph.placeCycleParameters(in: cycleFacts)
+	}
+
 	func parameterType(of variant: VariantID, _ read: ReadID, arrivals: TypeFactsReadArrivals) -> TypeFactsParameter? {
 		graph.parameterType(of: variant, read, arrivals: arrivals)
 	}
