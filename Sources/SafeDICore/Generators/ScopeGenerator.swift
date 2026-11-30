@@ -7860,15 +7860,12 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		record.declaredFunctionNames = declaredFunctionName.map { [$0] } ?? []
 		record.calledRootFunctionNames = rootFunctionNames
 		record.keptFunctionNames = keptFunctionNames
-		// A call that passes every place up and reaches no root function is spelled by the engine from its record where its
-		// text is written: the guard line, and a construction that hands each builder the member of the struct it passes up.
-		// A call that fills a place keeps its text, whose dispatchers the record does not hold, and so does a call whose text
-		// keeps functions in place (`keptFunctionNames`): the level functions a builder argument's closure declares, which no
-		// closure argument of the record spells. A call that makes a member of a loop of builders again is a built place, as
-		// node records make it (`NodeRecords.seamCallRecord`): its function's statements are the rebindings, which the engine
-		// reads, so the construction reads each one, then the guard line; it keeps its text where it builds anything after
-		// its guard line.
-		if let inPlaceStatements, !fillsAPlace, rootFunctionNames.isEmpty, keptFunctionNames.isEmpty, reboundProperties.isEmpty || inPlaceStatements.after.isEmpty, let declaredFunctionName {
+		// A call that passes every place up and reaches no root function, outside a loop of builders, is spelled by the
+		// engine from its record where its text is written: the guard line, and a construction that hands each builder the
+		// member of the struct it passes up. A call that fills a place keeps its text, whose dispatchers the record does not
+		// hold, and so does a call whose text keeps functions in place (`keptFunctionNames`): the level functions a builder
+		// argument's closure declares, which no closure argument of the record spells.
+		if let inPlaceStatements, !fillsAPlace, rootFunctionNames.isEmpty, keptFunctionNames.isEmpty, reboundProperties.isEmpty, let declaredFunctionName {
 			var arguments = argumentReads
 			var argumentValues = [Int: ValuePath]()
 			var closureArguments = [ClosureArgumentEntry]()
@@ -7916,10 +7913,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				leadingStatement: seamCall.callGuard(for: instantiable.concreteInstantiable),
 				closureArguments: closureArguments,
 			)
-			guard reboundProperties.isEmpty else {
-				callRecord.children = inPlaceStatements.before
-				return .built(callRecord)
-			}
 			record.call = InPlaceCall(
 				record: callRecord,
 				statementsBeforeLeadingStatement: inPlaceStatements.before,
@@ -10101,7 +10094,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				// and its function takes the values the wrapper is forwarded. Laid out by the type key, a root that holds a call
 				// forwarded values declares a lazily instantiated builder function that reads nothing in the root's body, where
 				// its text nests it in the function that uses it: a stated difference of the type key's form, the same values.
-				try seamCallRecord(of: property, instantiable: instantiable, seamCall: seamCall, erasedToConcreteExistential: erasedToConcreteExistential, code: code, seamCallBody: seamCallBody, declaredFunctionName: functionName, forwardedProperties: forwardedProperties, unavailableProperties: unavailableProperties, builderFunctionNames: builderFunctionNames, fillPlaceBindings: fillPlaceBindings, inlinePlaceBuilder: inlinePlaceBuilder, separatesValuesBindings: separatesValuesBindings, inPlaceStatements: valuesBindingLines.isEmpty && unboxingLines.isEmpty && forwardedInnerScopeLines.isEmpty ? (before: memberCallCode + rebindingLines, after: fillPlaceBindingLines + childCode) : nil, lineEnd: constructionLineEnd)
+				try seamCallRecord(of: property, instantiable: instantiable, seamCall: seamCall, erasedToConcreteExistential: erasedToConcreteExistential, code: code, seamCallBody: seamCallBody, declaredFunctionName: functionName, forwardedProperties: forwardedProperties, unavailableProperties: unavailableProperties, builderFunctionNames: builderFunctionNames, fillPlaceBindings: fillPlaceBindings, inlinePlaceBuilder: inlinePlaceBuilder, separatesValuesBindings: separatesValuesBindings, inPlaceStatements: valuesBindingLines.isEmpty && unboxingLines.isEmpty && forwardedInnerScopeLines.isEmpty && rebindingLines.isEmpty ? (before: memberCallCode, after: fillPlaceBindingLines + childCode) : nil, lineEnd: constructionLineEnd)
 			} else {
 				try builtRecord(functionName: functionName, hasFunction: true, rebindings: rebindingLines)
 			}
