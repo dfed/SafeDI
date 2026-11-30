@@ -325,7 +325,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 				for dependency in scope.instantiable.dependencies where dependency.property == world.property(of: renameDeclaration) {
 					guard case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) = dependency.source else { continue }
 					let binding: Binding?
-					if let createdBinding = scope.createdBinding(of: fulfillingProperty) {
+					// A rename the mock passes `nil` wherever its type is built, or beneath a required receive above that pins its
+					// fulfilling label to a form it cannot read, binds `nil`, as a receive only if available does (below).
+					let isPassedNilByMock = receivesPassedNil.indices.contains(Int(variant)) && receivesPassedNil[Int(variant)].contains(fulfillingProperty)
+					let isPinnedAtEveryCall = try Self.pins(of: dependency, among: pinsByVariant[Int(callee)][fulfillingProperty.label] ?? []).isPinnedAtEveryCall
+					if scope.createdBinding(of: fulfillingProperty) == nil, isPassedNilByMock || isPinnedAtEveryCall {
+						binding = nil
+					} else if let createdBinding = scope.createdBinding(of: fulfillingProperty) {
 						binding = Binding(property: createdBinding, state: .available)
 					} else {
 						// A rename that keeps its label is no declaration of it where its own value is read.
