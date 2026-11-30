@@ -336,6 +336,42 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_hashesNoValueForTypeRenameBuilds_whenRootRenamesItsValueAgain() async throws {
+		// Each rename is a leaf of the world, and the type it builds is its property's instantiated type, which the root's
+		// record holds by ID (`ScopeRecord.instantiatedTypeIDs`): the world hashes no value for it. The 18 values each rename
+		// still costs are values other facts read by value; reading the type by value made it 19.
+		var valuesHashedByRenames = [Int: Int]()
+		for renameCount in [4, 8] {
+			var declarations = ["@Instantiated let session: Session"]
+			for rename in 0..<renameCount {
+				declarations.append("@Received(fulfilledByDependencyNamed: \"session\", ofType: Session.self) let session\(rename): Session")
+			}
+			let types = [
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: declarations),
+				seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+			]
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+				var filesToDelete = [URL]()
+				defer {
+					for file in filesToDelete {
+						try? FileManager.default.removeItem(at: file)
+					}
+				}
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			}
+			continuation.finish()
+			var valuesHashed = 0
+			for await work in stream where work.step == .hashingWorldValues {
+				valuesHashed += work.elementCount
+			}
+			valuesHashedByRenames[renameCount] = valuesHashed
+		}
+		#expect(valuesHashedByRenames[8, default: 0] - valuesHashedByRenames[4, default: 0] == 4 * 18, "\(valuesHashedByRenames)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_ordersCycleParametersInWorkThatGrowsWithChain_whenChainInsideLazyCycleGrows() async throws {
 		// `Cycle` instantiates the first of a chain of features and holds an instantiator of `Reopener`, which declares
 		// `service` again and instantiates `Cycle` again, so every feature is built inside the function the lazy cycle closes
