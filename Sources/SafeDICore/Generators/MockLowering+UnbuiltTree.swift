@@ -454,9 +454,11 @@ extension ScopeGenerator {
 		world.moduleEnteredSlots = enteredSlots
 		// A root of a clean world whose type has a home it may call, and whose `mock()` takes and binds nothing beside its
 		// overrides, is one call of that home: the home's body is the type's row's, built from the same declarations as the
-		// root's body, so the call builds what that body would, in the same order, from the same overrides' members.
+		// root's body, so the call builds what that body would, in the same order, from the same overrides' members. A home whose
+		// row's function takes more than its configuration is no such call: its row was laid out where a type above passes it
+		// those values, which the root binds itself, so the call would hand the home nothing for them.
 		let builders = signature.placeOnlyBuilderDeclarations.sorted { $0.label < $1.label }
-		let ownHome: MockHomes.Home? = if cleanWorld != nil, let home = prelaidRows?.homes?.homeByType[instantiable.concreteInstantiable], home.capturedLabels.isEmpty, MockHomes.may(callFromAttributes: instantiable.mockAttributes, home), signature.parameters.isEmpty, signature.onlyIfAvailableOverrides.isEmpty, signature.lazilyInstantiatedBindings.isEmpty, builders.isEmpty, unavailableProperties.isEmpty, !context.sendableConfigurationTypeNames.contains(instantiable.concreteInstantiable.asSource) {
+		let ownHome: MockHomes.Home? = if cleanWorld != nil, let home = prelaidRows?.homes?.homeByType[instantiable.concreteInstantiable], home.capturedLabels.isEmpty, home.takesOnlyItsConfiguration, MockHomes.may(callFromAttributes: instantiable.mockAttributes, home), signature.parameters.isEmpty, signature.onlyIfAvailableOverrides.isEmpty, signature.lazilyInstantiatedBindings.isEmpty, builders.isEmpty, unavailableProperties.isEmpty, !context.sendableConfigurationTypeNames.contains(instantiable.concreteInstantiable.asSource) {
 			home
 		} else {
 			nil

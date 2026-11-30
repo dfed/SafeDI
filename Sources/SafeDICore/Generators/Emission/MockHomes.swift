@@ -36,6 +36,9 @@ struct MockHomes: Sendable {
 		/// The labels the row's function captures, which the home takes first and each call hands as `label: label`.
 		let capturedLabels: [String]
 		let capturedTypes: [TypeDescription]
+		/// Whether the row's function takes its configuration and nothing else of its own (`MockBuilderHome.ownParameters`), so
+		/// a `mock()` of the type can be one call of the home (`ownHomeCall(of:fields:indent:)`).
+		let takesOnlyItsConfiguration: Bool
 		/// The text of the row's function the home is spelled from, which a world's reference must name to call it.
 		let key: RowTextKey
 	}
@@ -83,6 +86,7 @@ struct MockHomes: Sendable {
 				mockAttributes: home.mockAttributes,
 				capturedLabels: home.capturedParameters.map(\.label),
 				capturedTypes: home.capturedParameters.map(\.typeDescription),
+				takesOnlyItsConfiguration: home.ownParameters.map(\.label) == [ReservedName.mockOverridesParameterName],
 				key: key,
 			)
 		}
