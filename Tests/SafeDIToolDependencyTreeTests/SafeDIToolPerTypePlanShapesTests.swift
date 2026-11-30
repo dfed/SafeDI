@@ -2636,8 +2636,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenLayersOfScreensReceiveServiceRootDeclares() async throws {
 		// Three layers of two screens, each opening the next layer's and the last opening the first's, every screen
-		// receiving the root's service.
-		let choices = try await choicesGeneratingTodaysCode(of: Self.layersOfScreens(layers: 3, width: 2))
+		// receiving the root's service. Node records lay this root out, so the run draws its trees to ask the plan.
+		let choices = try await choicesGeneratingTodaysCode(of: Self.layersOfScreens(layers: 3, width: 2), drawingTrees: true)
 
 		#expect(choices == ["Root": nil])
 	}
@@ -2902,8 +2902,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenItsTreePassesTheLimitTheToolShipsWith() async throws {
 		// Layers of screens whose tree per path holds more places than the limit, generated with no limit set by the test,
-		// then with every tree kept per path.
-		let choices = try await choicesGeneratingTodaysCode(of: Self.layersOfScreens(layers: 4, width: 3), abandoningTodaysTreePast: nil, comparingWithTreesWithin: .max)
+		// then with every tree kept per path. Node records lay this root out, so the run draws its trees to ask the plan.
+		let choices = try await choicesGeneratingTodaysCode(of: Self.layersOfScreens(layers: 4, width: 3), abandoningTodaysTreePast: nil, comparingWithTreesWithin: .max, drawingTrees: true)
 
 		#expect(choices == ["Root": nil])
 	}

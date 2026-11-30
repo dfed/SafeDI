@@ -141,6 +141,16 @@ extension NodeRecords {
 		return mockOverridesLocal(of: declaration, labeled: label, typed: mockConfigurationType(of: world.scope(of: declaration).instantiable), isConfigured: true, in: world)
 	}
 
+	/// The place that binds the local `mockEnteredConfigurationLocal(of:labeled:handedBy:in:slots:)` names to the field
+	/// `parent`'s body hands `declaration`'s function, built in place before the call that reads it: in a body that takes
+	/// no places, before a place of the node (`mockPlace(_:record:of:builtBy:in:slots:)`) and before a call of the per-type
+	/// plan's function of a member built two ways (`callPlaceRecord`) alike. `nil` where the call reads no local.
+	static func mockEnteredConfigurationBinding(of declaration: DeclarationID, labeled label: String, handedBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> BuiltPlaceRecord? {
+		mockEnteredConfigurationLocal(of: declaration, labeled: label, handedBy: parent, in: world, slots: slots).map { local in
+			mockOverridesBinding(of: local, to: .member(label, of: mockOverridesOfChildren(of: parent, in: world, slots: slots)))
+		}
+	}
+
 	/// Whether the overrides `declaration`'s function is handed stay outside `@Sendable` functions, as overrides do
 	/// unless they are known to be of the `Sendable` form: those of a function built beneath one that takes the places
 	/// are, where a `@Sendable` function is handed the places
@@ -182,10 +192,9 @@ extension NodeRecords {
 			let handed = mockArgumentsHanded(to: declaration, labeled: label, by: parent, in: world, slots: slots)
 			built.passedArguments = handed + built.passedArguments.dropFirst(handed.count)
 			// A body that takes no places binds the configuration it hands a `@Sendable` function to a local before it.
-			guard let local = mockEnteredConfigurationLocal(of: declaration, labeled: label, handedBy: parent, in: world, slots: slots) else {
+			guard let binding = mockEnteredConfigurationBinding(of: declaration, labeled: label, handedBy: parent, in: world, slots: slots) else {
 				return .place(PlacePlan(code: .empty, record: .built(built)))
 			}
-			let binding = mockOverridesBinding(of: local, to: .member(label, of: overrides))
 			return .sequence([.place(PlacePlan(code: .empty, record: .built(binding))), .place(PlacePlan(code: .empty, record: .built(built)))])
 		} else if built.target.isPublicMockCall, !built.hasFunction, !slots.hasConfigurationByDeclaration[Int(parent)] {
 			// A call of another module's public mock built in the body of a place that has no configuration, as beneath an

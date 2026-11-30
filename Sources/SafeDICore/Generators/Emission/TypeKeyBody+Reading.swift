@@ -77,8 +77,9 @@ extension TypeKeyLayout {
 					// A view whose closers call a function declared outside it keeps the declarations themselves, but for a member of
 					// a loop of builders whose closers call only its siblings (`KeyedDeclaration`).
 					// A view inside a variant's body is keyed by kind too: a variant reads only its cycle parameters, at which
-					// `lookUp` stops, so no look-up from a view inside it resolves past the variant's body to the first call
-					// that gives the body its parent; `variantsReadOnlyTheirCycleParameters` gives up on the layout otherwise.
+					// `lookUp` stops, and statements of the root's body, which a view keys as themselves, so no look-up from a
+					// view inside it resolves past the variant's body to a declaration of the first call that gives the body its
+					// parent; `variantsReadOnlyTheirCycleParameters` gives up on the layout otherwise.
 					let keysByKind = closed.keysByKind
 					var outerView = [String: KeyedDeclaration]()
 					var resolvedOuterView = [String: PathValue]()

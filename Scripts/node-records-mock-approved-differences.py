@@ -2527,6 +2527,180 @@ def check_mock_signatures(body,header,extension,structs):
                 if not signature_matches(spelled,value_type):
                     raise SystemExit('a call of %s hands %s a %s, and the function declares %s'%(name,label,value_type,spelled))
 
+MOCK_PARAMETER=re.compile(r'^        (\w+): (.+?),?$')
+ROOT_CONSTANT_BINDING=re.compile(r'^( *)let (\w+)(?:: ([^=]+))? = (\w+)$')
+def e63_fits(declared,constant_type):
+    """a parameter or binding declared of the type of mock()'s parameter, or of its optional form"""
+    declared=declared.strip()
+    return declared in (constant_type,constant_type+'?')
+FUNCTION_DECLARATION=re.compile(r'^( *)(?:@Sendable )?(?:nonisolated )?func (__safeDI_\w+)\((.*)\)( -> .+ \{)$')
+WRAPPED_CALL_OPEN=re.compile(r'^( *)(.*= (?:\w+\.)*\w+<[^{]*>) \{$')
+def e63_reads(name):
+    # a read of the name: not a member, not a label, not a longer identifier
+    return re.compile(r'(?<![\w.$])%s(?![\w:])' % re.escape(name))
+def e63_declares(line,name):
+    # a binding, a closure's parameter, or a parameter of a function declared there
+    if re.search(r'\b(?:let|var) %s\b|\b%s in\b' % ((re.escape(name),)*2),line): return True
+    match=FUNCTION_DECLARATION.match(line)
+    return bool(match) and any(parameter.split(':')[0].strip()==name for parameter in e63_arguments(match.group(3)))
+def e63_substitute(lines,start,end,name,constant):
+    """reads of name in lines[start:end] become constant; None where a line there declares name again"""
+    for line in lines[start:end]:
+        if e63_declares(line,name): return None
+    reads=e63_reads(name)
+    return [reads.sub(constant,line) for line in lines[start:end]]
+def e63_arguments(text):
+    # the top-level `label: value` arguments of a call's argument text
+    parts=[];depth=0;current=''
+    for character in text:
+        if character in '([{<': depth+=1
+        elif character in ')]}>': depth-=1
+        if character==',' and depth==0: parts.append(current.strip());current=''
+        else: current+=character
+    if current.strip(): parts.append(current.strip())
+    return parts
+def e63_calls(lines,name):
+    """each call of name: (line index, start of its arguments, end of its arguments), or None for a bare reference"""
+    calls=[];pattern=re.compile(r'(?<![\w.])%s\b(\(?)' % re.escape(name))
+    for index,line in enumerate(lines):
+        if FUNCTION_DECLARATION.match(line) and FUNCTION_DECLARATION.match(line).group(2)==name: continue
+        for match in pattern.finditer(line):
+            if not match.group(1): calls.append(None);continue
+            depth=0
+            for position in range(match.end()-1,len(line)):
+                if line[position]=='(': depth+=1
+                elif line[position]==')':
+                    depth-=1
+                    if depth==0: break
+            calls.append((index,match.end(),position))
+    return calls
+def e63_enclosing(lines,index):
+    """the indices of the lines that open the blocks enclosing lines[index], innermost first"""
+    enclosing=[];indent=len(lines[index])-len(lines[index].lstrip())
+    for above in range(index-1,-1,-1):
+        line=lines[above]
+        if not line.strip(): continue
+        own=len(line)-len(line.lstrip())
+        if own<indent and line.rstrip().endswith('{'): enclosing.append(above);indent=own
+    return enclosing
+def e63_bound_in_scope(lines,index,label):
+    """a binding or parameter of label that lines[index] can read: one in a block that encloses it, before it"""
+    enclosing=e63_enclosing(lines,index)
+    for opener in enclosing:
+        if e63_declares(lines[opener],label): return True
+    blocks=[index]+enclosing
+    for inner,opener in zip(blocks,blocks[1:]):
+        indent=len(lines[opener])-len(lines[opener].lstrip())
+        for line in lines[opener+1:inner]:
+            own=len(line)-len(line.lstrip())
+            if own==indent+4 and re.match(r'^ *(?:let|var) %s\b' % re.escape(label),line): return True
+    return False
+def e63_closes_on_copy_handed_nil(lines,index,name,label):
+    """a call inside a copy of the function it calls, which takes no parameter of label, where no name of label is
+    in scope: that copy was handed nil for label, so the call hands what the copy was handed"""
+    for opener in e63_enclosing(lines,index):
+        match=FUNCTION_DECLARATION.match(lines[opener])
+        if match and match.group(2)==name:
+            takes=any(parameter.split(':')[0].strip()==label for parameter in e63_arguments(match.group(3)))
+            return not takes and not e63_bound_in_scope(lines,index,label)
+    return False
+def e63_rebinds_parameter_of_its_type(lines,index,name,bound_type):
+    """a binding that hides a parameter of its name of the function it is in hides one of the type it is bound as"""
+    enclosing=e63_enclosing(lines,index)
+    match=FUNCTION_DECLARATION.match(lines[enclosing[0]]) if enclosing else None
+    if not match: return True
+    return all(parameter.split(':',1)[1].strip()==bound_type.strip() for parameter in e63_arguments(match.group(3))
+               if parameter.split(':')[0].strip()==name)
+def e63_one_mock(text):
+    """entry 63 (lead, 11-30 16:19Z), in a mock only: a cycle's function the walk nests takes a parameter every call
+    hands the same parameter of mock(), which the records' function, written in the mock root's body, reads directly.
+    In both texts, a binding `let p = c` of a parameter c of mock(), untyped or typed as c or its optional, is dropped and its reads below it read c; then a
+    function parameter of c's type or its optional that every call of the function hands c is dropped, with its
+    arguments, and its reads read c; and a call's `label: nil` is dropped where the call is inside a copy of its function
+    that takes no parameter of that label and has no name of it in scope, which that copy was handed nil for. A call that hands any other value keeps its argument, so the texts then still differ."""
+    lines=text.split('\n')
+    constants={};start=None
+    for index,line in enumerate(lines):
+        if MOCK.match(line): start=index;continue
+        if start is not None:
+            if line.startswith('    )'): break
+            match=MOCK_PARAMETER.match(line)
+            if match and match.group(1)!='safeDIOverrides': constants[match.group(1)]=match.group(2).split(' = ')[0].strip()
+    if not constants and start is None: return text
+    # bindings of a parameter of mock()
+    index=0
+    while index<len(lines):
+        match=ROOT_CONSTANT_BINDING.match(lines[index])
+        if (match and match.group(4) in constants and match.group(2)!=match.group(4)
+                and (match.group(3) is None or e63_fits(match.group(3),constants[match.group(4)]))
+                and e63_rebinds_parameter_of_its_type(lines,index,match.group(2),match.group(3) or constants[match.group(4)])):
+            indent=len(match.group(1));end=index+1
+            while end<len(lines) and (not lines[end].strip() or len(lines[end])-len(lines[end].lstrip())>=indent): end+=1
+            substituted=e63_substitute(lines,index+1,end,match.group(2),match.group(4))
+            if substituted is not None:
+                lines[index+1:end]=substituted;del lines[index];continue
+        index+=1
+    # parameters every call hands one parameter of mock()
+    names=sorted(set(FUNCTION_DECLARATION.match(line).group(2) for line in lines if FUNCTION_DECLARATION.match(line)))
+    for name in names:
+        declarations=[index for index,line in enumerate(lines) if FUNCTION_DECLARATION.match(line) and FUNCTION_DECLARATION.match(line).group(2)==name]
+        labels=[]
+        for index in declarations:
+            for parameter in e63_arguments(FUNCTION_DECLARATION.match(lines[index]).group(3)):
+                label=parameter.split(':')[0].strip()
+                if label not in labels: labels.append(label)
+        # a label SafeDI generates (`__safeDI_entered`) is no dependency a cycle threads: other entries read it
+        for label in [label for label in labels if not label.startswith('__safeDI_')]:
+            calls=e63_calls(lines,name)
+            if not calls or None in calls: continue
+            handed=set()
+            for index,begin,finish in calls:
+                arguments=dict((argument.split(': ',1)+[''])[:2] for argument in e63_arguments(lines[index][begin:finish]))
+                handed.add(arguments.get(label))
+            if len(handed)!=1: continue
+            constant=handed.pop()
+            if constant not in constants: continue
+            changed=list(lines);ok=True
+            for index in declarations:
+                match=FUNCTION_DECLARATION.match(changed[index])
+                parameters=e63_arguments(match.group(3))
+                kept=[parameter for parameter in parameters if parameter.split(':')[0].strip()!=label]
+                if len(kept)==len(parameters): continue
+                # the parameter keeps its type: one of another type than mock()'s parameter is no copy of it
+                if not all(e63_fits(parameter.split(':',1)[1],constants[constant]) for parameter in parameters if parameter.split(':')[0].strip()==label):
+                    ok=False;break
+                end=block_end(changed,index)
+                substituted=e63_substitute(changed,index+1,end,label,constant)
+                if substituted is None: ok=False;break
+                changed[index+1:end]=substituted
+                changed[index]='%sfunc %s(%s)%s' % (changed[index][:changed[index].index('func ')],name,', '.join(kept),match.group(4))
+            if not ok: continue
+            for index,begin,finish in reversed(e63_calls(changed,name)):
+                kept=[argument for argument in e63_arguments(changed[index][begin:finish]) if not argument.startswith(label+': ')]
+                changed[index]=changed[index][:begin]+', '.join(kept)+changed[index][finish:]
+            lines=changed
+    # a call's nil argument for a parameter its function does not take, where no name of that label is in scope
+    for name in names:
+        for index,begin,finish in reversed([call for call in e63_calls(lines,name) if call]):
+            kept=[argument for argument in e63_arguments(lines[index][begin:finish])
+                  if not (argument.endswith(': nil') and not argument.startswith('__safeDI_')
+                          and e63_closes_on_copy_handed_nil(lines,index,name,argument.split(':')[0]))]
+            lines[index]=lines[index][:begin]+', '.join(kept)+lines[index][finish:]
+    # a wrapper made of a closure that calls a function with no arguments is made of the function
+    index=0
+    while index+2<len(lines):
+        match=WRAPPED_CALL_OPEN.match(lines[index])
+        call=re.match(r'^ *(__safeDI_\w+)\(\)$',lines[index+1])
+        if match and call and lines[index+2]==match.group(1)+'}':
+            lines[index:index+3]=['%s%s(%s)' % (match.group(1),match.group(2),call.group(1))]
+        index+=1
+    return '\n'.join(lines)
+def e63(text,walk):
+    """both texts normalized by entry 63, mock by mock"""
+    ours=mock_bodies(text);theirs=mock_bodies(walk)
+    if len(ours)!=len(theirs): return text,walk
+    return '\n'.join(e63_one_mock(part) for part in ours),'\n'.join(e63_one_mock(part) for part in theirs)
+
 
 def rewritten(text, walk):
     used = []

@@ -940,11 +940,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.cycleFacts
 	}
 
-	/// The shared graph's fold of closing calls, which holds no cycle: the same for every world.
-	var dropsClosingOfVariantMetAgain: Bool {
-		graph.dropsClosingOfVariantMetAgain
-	}
-
 	/// The table shares no fill (`MockWorldsTable`), so the shared graph's fills are none, the same for every world.
 	var fillCount: Int {
 		graph.fillCount

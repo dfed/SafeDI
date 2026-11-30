@@ -100,7 +100,8 @@ enum TypeKeyRefusal: Error, Hashable, Sendable {
 	case placeNotRead
 	/// A view's reads from outside it do not resolve (`computeReads`).
 	case readsNotResolved
-	/// A variant's body reads a label it takes no cycle parameter of.
+	/// A variant's body reads a label it takes no cycle parameter of, of a declaration other than a statement of the
+	/// root's body its function captures.
 	case variantReadsLabelItTakesNoParameterOf
 	/// A class beneath a row read as a leaf could share a class with one the layout reads itself
 	/// (`readLeafDescendants()`), which only a walk into the row tells apart: `rowsToWalk` are the rows to walk instead.
