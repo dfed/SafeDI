@@ -235,9 +235,12 @@ extension NodeRecords {
 	/// names apart a parameter of `mock()` or an override beside another form of its label, so the override of such a child
 	/// is the root's field under the name, and each type that receives the label where no declaration between hides it binds
 	/// the name again under the label at the top of its function (`mockNamesReadApart(in:)`). Refused, and left to the
-	/// walk: two children of one label under any other node, or under a root that was handed no name for one; a child of the
-	/// root named apart whose property is optional, which the walk binds as the value it builds. A rename of the label reads
-	/// the name where its scope sees it (`mockNamesReadApart(in:)`). A receive of the label only if available reads the name, bound
+	/// walk: two children of one label under any other node, or under a root that was handed no name for one. A child of the
+	/// root named apart that another parent builds, as a cycle's function does, is bound under its label in that parent's
+	/// body, and its override read from that parent's configuration under the label (`mockPlacedRecord(_:of:builtBy:in:)`). A rename beneath the root reads the nearest declaration of its
+	/// fulfilling label, a required receive bound again above it included (`OnlyIfAvailableAnswers`), and a receive of that
+	/// label beside it is handed to the construction by name (`MockNamesReadApart.passReceivesByName(readByRenamesFoundBy:)`). A child of the root named apart whose property is optional is bound under the name with that property's
+	/// type, as the walk binds it. A receive of the label only if available reads the name, bound
 	/// again, where it is available, and `nil` otherwise (`mockNamesReadApart(in:)`); where a required receive of another
 	/// form pins the label from above (`MockRootNames.pinsFromAbove(label:)`), `OnlyIfAvailableAnswers` judge each call, and
 	/// a function called both beneath the pin and away from it takes the name as a parameter
@@ -246,34 +249,16 @@ extension NodeRecords {
 		let mockRootNames = world.mockRootNames
 		var labels = Set<String>()
 		for child in world.edges(from: declaration) {
-			guard let property = world.property(of: child) else { continue }
-			// The walk binds an optional form the root names apart without its type, so the binding is not optional; a
-			// record's binding declares the property's type.
-			guard declaration != world.rootDeclaration || mockRootNames.nameApart(of: property) == nil || !property.typeDescription.isOptional else { return .mockOverrideNotParentField }
-			// A record binds and overrides a child the root names apart under that name wherever the child is built. Another
-			// parent that builds the same declaration in line, as a cycle's function does, reads its override from that
-			// parent's configuration, which holds the bare label: the walk names the child apart only in the root's own body.
-			// A cycle that closes on the child calls the root's function, which reads the root's name.
-			guard declaration != world.rootDeclaration || mockRootNames.nameApart(of: property) == nil || world.parents(of: child).allSatisfy({ parent in
-				parent.parent == world.rootDeclaration || world.edgeFacts(from: parent.parent).contains { $0.child == child && $0.isCallEdge }
-			}) else { return .mockOverrideNotParentField }
-			guard !labels.insert(property.label).inserted else { continue }
+			guard let property = world.property(of: child), !labels.insert(property.label).inserted else { continue }
 			// Both children of the label are named apart, or neither is.
 			guard declaration == world.rootDeclaration, mockRootNames.namesApart(label: property.label) else { return .mockOverrideNotParentField }
 		}
-		guard declaration != world.rootDeclaration else { return refusalOfOrderingRootChildren(in: world) }
-		for dependency in world.scope(of: declaration).instantiable.dependencies {
-			switch dependency.source {
-			case .received:
-				// A receive only if available reads the name or `nil`, as `OnlyIfAvailableAnswers` find it for every call.
-				break
-			case .aliased, .instantiated, .forwarded:
-				// A declaration of the label hides the name from what the node builds, and a rename reads its fulfilling label by
-				// the name where its scope sees it (`mockNamesReadApart(in:)`).
-				break
-			}
-		}
-		return nil
+		// Beneath the root, a receive only if available reads the name or `nil`, as `OnlyIfAvailableAnswers` find it for every
+		// call; a rename reads its fulfilling label by name, so a receive of that label beside it is handed to the
+		// construction by name, not bound again, unless the rename is bound to `nil`
+		// (`MockNamesReadApart.passReceivesByName(readByRenamesFoundBy:)`); a declaration of the label hides the name from
+		// what the node builds (`mockNamesReadApart(in:)`).
+		return declaration == world.rootDeclaration ? refusalOfOrderingRootChildren(in: world) : nil
 	}
 
 	/// The refusal a mock root's world holds where its children's order, and with it the order of `mock()`'s overrides,
@@ -316,5 +301,100 @@ extension NodeRecords {
 			}
 		}
 		return received
+	}
+}
+
+extension NodeRecords {
+	/// The name the mock root binds and overrides `declaration`, a child of its level, under, where it names the child apart
+	/// (`MockRootNames.nameApart(of:)`); `nil` for any other declaration. The name is the root's: another body that builds
+	/// the same declaration, as a cycle's function does, binds it under its label and reads it from that body's
+	/// configuration, which holds the label (`mockRecord(_:boundUnderLabelOf:)`), as the walk does.
+	static func mockRootChildNameApart(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> String? {
+		guard world.edges(from: world.rootDeclaration).contains(declaration) else { return nil }
+		return world.property(of: declaration).flatMap(world.mockRootNames.nameApart(of:))
+	}
+
+	/// The name `declaration` is bound, and overridden, under in the body of `parent`'s place: the name apart the mock root
+	/// gives it in the root's own body, and its label in any other (`mockRootChildNameApart(of:in:)`).
+	static func mockBindingName(of declaration: DeclarationID, record: BuiltPlaceRecord, inBodyOf parent: DeclarationID, in world: some NodeRecordVariantFacts) -> String {
+		guard parent != world.rootDeclaration, mockRootChildNameApart(of: declaration, in: world) != nil, let property = world.property(of: declaration) else { return record.property.label }
+		return property.label
+	}
+
+	/// `built`, the record of `declaration` placed in the body of `parent`'s place, as that body holds it: a child the mock
+	/// root names apart is bound under its label beneath any other parent (`mockBindingName(of:record:inBodyOf:in:)`), and a
+	/// call of another module's public mock reads its overrides as `parent`'s configuration holds them
+	/// (`mockPublicMockCall(_:of:builtBy:in:)`).
+	static func mockPlacedRecord(_ built: BuiltPlaceRecord, of declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> BuiltPlaceRecord {
+		let placed = mockPublicMockCall(built, of: declaration, builtBy: parent, in: world)
+		let label = mockBindingName(of: declaration, record: placed, inBodyOf: parent, in: world)
+		return label == placed.property.label ? placed : mockRecord(placed, boundUnder: label)
+	}
+
+	/// Whether the bodies of `parent`'s and `otherParent`'s places hold `built`, the record of `declaration`, alike
+	/// (`mockPlacedRecord(_:of:builtBy:in:)`), where both hand its function the same overrides.
+	static func mockPlacesRecordAlike(_ built: BuiltPlaceRecord, of declaration: DeclarationID, builtBy parent: DeclarationID, as otherParent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
+		let placesNameApartAlike = mockRootChildNameApart(of: declaration, in: world) == nil || (parent == world.rootDeclaration) == (otherParent == world.rootDeclaration)
+		let readsOverridesAlike = !built.target.isPublicMockCall || parentHoldsOverridesOfSendableForm(parent, in: world) == parentHoldsOverridesOfSendableForm(otherParent, in: world)
+		return placesNameApartAlike && readsOverridesAlike
+	}
+
+	/// `record`, bound under `label` in place of the name apart it was made under, as the walk binds it in a body other than
+	/// the root's: built in a function named after the label, reading the field of its configuration the label names. It is
+	/// a node of its own, since the layout spells a node's binding and function once for every place that shares it.
+	private static func mockRecord(_ record: BuiltPlaceRecord, boundUnder label: String) -> BuiltPlaceRecord {
+		let nameApart = record.property.label
+		func renamed(_ value: ValuePath) -> ValuePath {
+			guard case let .memberRead(name, base) = value, name == nameApart else { return value }
+			return .member(label, of: base.value)
+		}
+		var renamedRecord = record
+		renamedRecord.property = Property(label: label, typeDescription: record.property.typeDescription)
+		renamedRecord.functionName = ScopeGenerator.functionName(toBuildPropertyNamed: label)
+		renamedRecord.node = PlanNode()
+		if let sharingFields = record.sharingFields {
+			renamedRecord.sharingFields = PlaceSharingFields(
+				passedArguments: sharingFields.passedArguments.map { argument in
+					var handed = PassedArgument(parameterName: argument.parameterName, type: argument.type, value: renamed(argument.value), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+					handed.bindsBeforeCall = argument.bindsBeforeCall
+					return handed
+				},
+				constructionValue: sharingFields.constructionValue.map { ConstructionValue(value: renamed($0.value), resultWrapper: $0.resultWrapper) },
+				alternatives: sharingFields.alternatives.map { alternative in
+					ConstructionAlternative(closure: renamed(alternative.closure), bindingName: alternative.bindingName, requiresAbsent: alternative.requiresAbsent.map(renamed), use: alternative.use, resultWrapper: alternative.resultWrapper)
+				},
+				argumentValues: sharingFields.argumentValues.mapValues(renamed),
+				functionReturnType: sharingFields.functionReturnType,
+			)
+		}
+		return renamedRecord
+	}
+}
+
+extension NodeRecords {
+	/// `receivesBoundAgain`, a node's receives the mock root names apart, less those its function takes as
+	/// `cycleParameters`, and `callCycleArguments`, what its place's own call hands those parameters, with each such receive
+	/// handed the name apart it would have been bound from: the walk's function takes the label where a place between it
+	/// and a call that closes a cycle on it declares the label again, so that call hands that place's value, and the place's
+	/// own call hands the value the root binds apart (`MockLowering.Walk`'s cycle parameters).
+	static func mockReceivesTakenByCycleParameters(
+		_ receivesBoundAgain: [MockReceiveBoundAgain],
+		cycleParameters: [Property],
+		callCycleArguments: [PlaceRead],
+	) -> (receivesBoundAgain: [MockReceiveBoundAgain], callCycleArguments: [PlaceRead]) {
+		guard !cycleParameters.isEmpty, !receivesBoundAgain.isEmpty else { return (receivesBoundAgain, callCycleArguments) }
+		var nameApartByLabel = [String: Property]()
+		for receive in receivesBoundAgain where cycleParameters.contains(where: { $0.label == receive.property.label }) {
+			guard let nameApart = receive.nameApart else { continue }
+			nameApartByLabel[receive.property.label] = nameApart
+		}
+		guard !nameApartByLabel.isEmpty else { return (receivesBoundAgain, callCycleArguments) }
+		return (
+			receivesBoundAgain.filter { nameApartByLabel[$0.property.label] == nil },
+			callCycleArguments.map { argument in
+				guard let nameApart = nameApartByLabel[argument.argumentLabel] else { return argument }
+				return PlaceRead(argumentLabel: argument.argumentLabel, label: nameApart.label, property: Property(label: nameApart.label, typeDescription: argument.property.typeDescription), source: .binding(label: nameApart.label))
+			},
+		)
 	}
 }

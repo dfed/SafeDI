@@ -97,10 +97,10 @@ extension TypeKeyLayout {
 					values.append(normalized(pathValue(of: argument, inBody: edge.parent, before: edge.position)))
 				}
 				for closer in closersByTarget[body] ?? [] {
-					values.append(normalized(closerValue(of: argument.label, closing: closer, onPlace: body)))
+					values.append(normalized(closerValue(of: argument.argumentLabel, closing: closer, onPlace: body)))
 				}
 				if values.allSatisfy({ $0 == first }) {
-					normalizedCycleParameters[body, default: [:]][argument.label] = first
+					normalizedCycleParameters[body, default: [:]][argument.argumentLabel] = first
 				}
 			}
 		}

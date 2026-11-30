@@ -228,7 +228,7 @@ extension NodeRecords {
 	) -> MockLowering.ConfigurationRecord? {
 		let instantiable = world.scope(of: declaration).instantiable
 		let usesMockInitializer = usesHandWrittenMock(declaration, in: world)
-		guard let childFieldSources = mockChildFieldSources(of: children, requiresSendable: requiresSendable, childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument, in: world) else { return nil }
+		guard let childFieldSources = mockChildFieldSources(of: children, inBodyOf: declaration, requiresSendable: requiresSendable, childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument, in: world) else { return nil }
 		let construction = ScopeGenerator.MockConstruction(instantiable: instantiable, useMockInitializer: usesMockInitializer, builderTypesDeclaredEscaping: [])
 		let handWrittenDefaults = handWrittenMockDefaultParameters[instantiable.concreteInstantiable, default: []]
 		// The configuration's default-valued fields are those its construction reads (`mockConfigurationFieldArguments(of:in:)`).

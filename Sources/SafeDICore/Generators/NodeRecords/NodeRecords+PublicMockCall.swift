@@ -86,10 +86,12 @@ extension NodeRecords {
 		if call.passedParameters.contains(where: { $0.builder != nil && passedUpLabels.contains($0.name) && world.mockRootNames.passedUpBuilderName(of: $0.dependency.property) == nil }) {
 			refusals.append(.publicMockCallPassesUp)
 		}
-		// One record makes the call under every parent, and reads its overrides one way: a call whose overrides one
-		// parent's configuration holds as they are and another's as a `@Sendable` closure
-		// (`callReadsOverridesOfSendableForm(_:in:)`) is left to the walk.
-		if call.takesOverrides, callReadsOverridesOfSendableForm(declaration, in: world) == nil {
+		// One record makes the call under every parent: a call whose overrides one parent's configuration holds as they are
+		// and another's as a `@Sendable` closure (`callReadsOverridesOfSendableForm(_:in:)`) reads them as they are, and
+		// each body of the second kind makes them of its closure where it places the record
+		// (`mockPublicMockCall(_:of:builtBy:in:)`). A call that fills a builder is written where its place is
+		// (`publicMockFilledCallRecord`), which no body makes again, so one whose parents hold both forms is left to the walk.
+		if fills, call.takesOverrides, callReadsOverridesOfSendableForm(declaration, in: world) == nil {
 			refusals.append(.mockOverrideNotParentField)
 		}
 		// The leaf receives only if available each parameter its tier omits, which the call never passes, and each `T? = nil`
@@ -331,21 +333,17 @@ extension NodeRecords {
 			// (`MockLowering.PublicMockCallNode.sendableConfigurationFieldForm`), which the call calls, as the walk's does
 			// (`MockLowering.Walk.publicMockCallNode`): where the call reads the field, and, for a function handed the
 			// overrides, where each call of the function hands them.
-			let callsField = callReadsOverridesOfSendableForm(declaration, in: world) == true
-			func made(by field: ValuePath) -> ValuePath {
-				.spliced([.value(field), .text("?() ?? .init()")])
-			}
-			values[arguments.count] = callsField && slot.passedArguments.isEmpty ? made(by: slot.value) : slot.value
+			// Where the call's parents hold them in both forms, the record reads them as they are, and each body that holds
+			// the closure makes them of it where it places the record (`mockPublicMockCall(_:of:builtBy:in:)`): its call of
+			// the function, or its construction made in place. A function that reads the field itself is one body for every
+			// parent, so it is left to the walk.
+			let form = callReadsOverridesOfSendableForm(declaration, in: world)
+			guard form != nil || !hasFunction || !slot.passedArguments.isEmpty else { throw NodeRecordRefusal.mockOverrideNotParentField }
+			values[arguments.count] = slot.value
 			argumentValues = values
 			arguments.append(PlaceRead(argumentLabel: overridesProperty.label, label: overridesProperty.label, property: overridesProperty, source: .binding(label: overridesProperty.label)))
 			alternatives = []
-			passedArguments = callsField
-				? slot.passedArguments.map { argument in
-					var handed = PassedArgument(parameterName: argument.parameterName, type: argument.type, value: made(by: argument.value), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
-					handed.bindsBeforeCall = argument.bindsBeforeCall
-					return handed
-				}
-				: slot.passedArguments
+			passedArguments = slot.passedArguments
 		} else if isSpelledInPlace, overrideFills.isEmpty {
 			// A call that fills a builder it cannot hand its override closure as a function a person could write has no such
 			// closure (`PublicMockFilledCallRecords.overrideFillsByLabel`), and the enclosing configuration no member for it
@@ -403,8 +401,57 @@ extension NodeRecords {
 			node: PlanNode(),
 		)
 		record.sharingFields = PlaceSharingFields(passedArguments: passedArguments, constructionValue: nil, alternatives: alternatives, argumentValues: argumentValues, functionReturnType: nil)
+		if call.takesOverrides, callReadsOverridesOfSendableForm(declaration, in: world) == true {
+			record = record.makingCalledOverridesOfSendableClosure
+		}
 		// An erased call's function returns the property's type, as an erased construction's does.
 		return isMockErased(declaration, in: world) ? mockErasedDecoration(of: record) : record
+	}
+
+	/// `built`, placed in `parent`'s body, which reads the overrides of a call of another module's public mock as its own
+	/// configuration holds them: where the call's parents hold them in both forms (`callReadsOverridesOfSendableForm(_:in:)`),
+	/// a parent whose configuration is `@Sendable`-typed makes them of the closure it holds, as the walk's call reads
+	/// them there (`MockLowering.Walk.publicMockCallNode`). Any other record is returned as it is.
+	static func mockPublicMockCall(_ built: BuiltPlaceRecord, of declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> BuiltPlaceRecord {
+		guard built.target.isPublicMockCall,
+		      world.scope(of: declaration).publicMockCall?.takesOverrides == true,
+		      callReadsOverridesOfSendableForm(declaration, in: world) == nil,
+		      parentHoldsOverridesOfSendableForm(parent, in: world)
+		else { return built }
+		return built.makingCalledOverridesOfSendableClosure
+	}
+
+	/// Whether `parent`'s configuration holds the overrides of a call it builds as a `@Sendable` closure: it is
+	/// `@Sendable`-typed (`MockRootNames.sendableConfigurationTypeNames`). `mock()`'s own overrides hold them as they are.
+	static func parentHoldsOverridesOfSendableForm(_ parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
+		parent != world.rootDeclaration
+			&& world.mockRootNames.sendableConfigurationTypeNames.contains(world.scope(of: parent).instantiable.concreteInstantiable.asSource)
+	}
+}
+
+extension BuiltPlaceRecord {
+	/// This record of a call of another module's public mock, reading the called mock's overrides as a configuration
+	/// `@Sendable`-typed holds them: a `@Sendable` closure that makes them, `nil` by default
+	/// (`MockLowering.PublicMockCallNode.sendableConfigurationFieldForm`), which the call calls, as the walk's does
+	/// (`MockLowering.Walk.publicMockCallNode`): where the call reads the field, and, for a function handed the overrides,
+	/// where each call of the function hands them.
+	fileprivate var makingCalledOverridesOfSendableClosure: BuiltPlaceRecord {
+		func made(by field: ValuePath) -> ValuePath {
+			.spliced([.value(field), .text("?() ?? .init()")])
+		}
+		var record = self
+		if passedArguments.isEmpty {
+			if let position = arguments.firstIndex(where: { $0.argumentLabel == ReservedName.mockOverridesParameterName }), let field = argumentValues[position] {
+				record.argumentValues[position] = made(by: field)
+			}
+		} else {
+			record.passedArguments = passedArguments.map { argument in
+				var handed = PassedArgument(parameterName: argument.parameterName, type: argument.type, value: made(by: argument.value), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+				handed.bindsBeforeCall = argument.bindsBeforeCall
+				return handed
+			}
+		}
+		return record
 	}
 }
 
@@ -418,10 +465,7 @@ extension NodeRecords {
 	/// configuration (`MockLowering.Walk.publicMockCallNode`'s `overridesAreSendable`), is never asked: the stage-1
 	/// refusal `sendable` keeps its world on the walk.
 	static func callReadsOverridesOfSendableForm(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool? {
-		let forms = Set(world.parents(of: declaration).map { parent in
-			parent.parent != world.rootDeclaration
-				&& world.mockRootNames.sendableConfigurationTypeNames.contains(world.scope(of: parent.parent).instantiable.concreteInstantiable.asSource)
-		})
+		let forms = Set(world.parents(of: declaration).map { parentHoldsOverridesOfSendableForm($0.parent, in: world) })
 		return forms.count > 1 ? nil : forms.contains(true)
 	}
 }

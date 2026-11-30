@@ -305,7 +305,7 @@ struct MockWorldsConfigurationRecords: Sendable {
 	/// configuration, and the canonical pair of each callee it enters.
 	private func reading(ofRow row: Int32, with pair: Pair, in world: MockWorldsRowWorld) -> (fields: [MockLowering.ConfigurationRecord.ChildFieldSource]?, calleePairs: [Pair]) {
 		let fields = isOverriddenByConfigurationByRow[Int(row)]
-			? NodeRecords.mockChildFieldSources(of: children(ofRow: row, leavingOutEdgesLeftOut: true, in: world), requiresSendable: pair.requiresSendable, childrenAreBuiltForActorArgument: pair.childrenAreBuiltForActorArgument, in: world)
+			? NodeRecords.mockChildFieldSources(of: children(ofRow: row, leavingOutEdgesLeftOut: true, in: world), inBodyOf: world.declaration(of: rows.rows[Int(row)].sharedVariant), requiresSendable: pair.requiresSendable, childrenAreBuiltForActorArgument: pair.childrenAreBuiltForActorArgument, in: world)
 			: nil
 		return (fields, calleeKeys(of: Key(row: row, pair: pair), in: world).map(\.pair))
 	}
@@ -367,7 +367,7 @@ struct MockWorldsConfigurationRecords: Sendable {
 		let world = Self.world(of: rows)
 		let rowRecord = rows.rows[Int(row)]
 		let rootPair = Pair(requiresSendable: false, childrenAreBuiltForActorArgument: NodeRecords.childrenAreBuiltForActorArgument(of: world.declaration(of: rowRecord.sharedVariant), isBuiltForActorArgument: false, in: world))
-		guard let fieldSources = NodeRecords.mockChildFieldSources(of: children(ofRow: row, leavingOutEdgesLeftOut: true, in: world), requiresSendable: rootPair.requiresSendable, childrenAreBuiltForActorArgument: rootPair.childrenAreBuiltForActorArgument, in: world) else { return nil }
+		guard let fieldSources = NodeRecords.mockChildFieldSources(of: children(ofRow: row, leavingOutEdgesLeftOut: true, in: world), inBodyOf: world.declaration(of: rowRecord.sharedVariant), requiresSendable: rootPair.requiresSendable, childrenAreBuiltForActorArgument: rootPair.childrenAreBuiltForActorArgument, in: world) else { return nil }
 		var items = [NodeRecords.MockConfigurationItem]()
 		var walkOrder = 0
 		for callee in enteredCalleesByRow[Int(row)] {
@@ -459,7 +459,7 @@ extension NodeRecords {
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
 	) -> MockConfigurationWalk? {
 		// As `mockRootSurface(in:handWrittenMockDefaultParameters:)` makes them, a frontier child's configuration its row's.
-		guard let fieldSources = Self.mockChildFieldSources(of: mockConfigurationChildren(of: bodyEntries[Int(world.rootVariant)], in: world, frontier: frontier), requiresSendable: false, childrenAreBuiltForActorArgument: Self.childrenAreBuiltForActorArgument(of: world.rootDeclaration, isBuiltForActorArgument: false, in: world), in: world),
+		guard let fieldSources = Self.mockChildFieldSources(of: mockConfigurationChildren(of: bodyEntries[Int(world.rootVariant)], in: world, frontier: frontier), inBodyOf: world.rootDeclaration, requiresSendable: false, childrenAreBuiltForActorArgument: Self.childrenAreBuiltForActorArgument(of: world.rootDeclaration, isBuiltForActorArgument: false, in: world), in: world),
 		      let walked = mockConfigurationItems(in: world, frontier: frontier, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 		else { return nil }
 		return MockConfigurationWalk(overridesFields: fieldSources.map(\.overridesField), items: walked.items, pairsByFrontierVariant: walked.pairsByFrontierVariant)

@@ -65,7 +65,7 @@ struct PlaceRead: Hashable, Sendable {
 
 /// A place that builds `property`.
 struct BuiltPlaceRecord: Sendable {
-	let property: Property
+	var property: Property
 	let isErased: Bool
 	let concreteType: TypeDescription
 	/// Whether the built type is declared through an extension, which decides how its bindings are annotated.
@@ -82,7 +82,7 @@ struct BuiltPlaceRecord: Sendable {
 	/// What the place's binding passes those parameters.
 	let callCycleArguments: [PlaceRead]
 	/// The path key's name of the place's function.
-	let functionName: String
+	var functionName: String
 	let isSendable: Bool
 	let typesDeclaredEscaping: Set<TypeDescription>
 	/// What ends the line that constructs the type.
@@ -93,7 +93,7 @@ struct BuiltPlaceRecord: Sendable {
 	var children: [GeneratedCode]
 	/// The place's code as one node of the plan: made once each time a generator writes its code for a context, and
 	/// shared by every place that reads that code from the generator's cache.
-	let node: PlanNode
+	var node: PlanNode
 	/// What a place records beyond a call of its target, held in one box that most places leave `nil`, so a record stays
 	/// as small to copy as one that holds none of it.
 	var sharingFields: PlaceSharingFields?
@@ -116,6 +116,11 @@ struct BuiltPlaceRecord: Sendable {
 	/// so is a loop member whose function takes cycle parameters, which the statement after it binds through a function of
 	/// its own that calls this one (`AliasPlaceRecord.function`).
 	var declaresOnlyItsFunction = false
+	/// Whether the place binds a local its parent's builder function reads a `@Sendable` `@autoclosure` field of its own
+	/// configuration into (`NodeRecords.mockSendableAutoclosureFieldLocal(of:inFunctionNamed:)`), so that the parent's
+	/// configuration, resolved where the parent is placed, resolves in its value too
+	/// (`resolvingHandedToChildrenByPlacingBody(to:)`).
+	var bindsLocalItsParentsFunctionReads = false
 	/// Whether the place binds no wrapper of its property but returns what the wrapper would wrap: the value a lazy
 	/// wrapper's function builds, or the builder an instantiator keeps, a closure that hands the function what it is
 	/// forwarded. A fill of a wrapper's place is such a place (`NodeRecordsObservation.recordsFilledCalls`).

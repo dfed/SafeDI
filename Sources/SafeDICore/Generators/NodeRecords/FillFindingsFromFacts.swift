@@ -716,12 +716,12 @@ enum FillFindingsFromFacts {
 		if tracksRouteBuiltScopes {
 			for component in stronglyConnectedComponents(of: scopes, sourcesByScope: sourcesByScope, built: built, work: &work) {
 				let members = Set(component)
-				guard members.count > 1 || sourcesByScope[component[0]]?.contains(component[0]) == true else { continue }
+				guard members.count > 1 || sourcesByScope[component[component.startIndex]]?.contains(component[component.startIndex]) == true else { continue }
 				let entries = component.filter { member in
 					member == fill || (sourcesByScope[member] ?? []).contains { !members.contains($0) }
 				}
 				guard entries.count == 1 else { return .declined(.fillOfRouteBuiltScopeHoldsCycleOrFill) }
-				closingSourcesByScope[entries[0]] = Set((sourcesByScope[entries[0]] ?? []).filter(members.contains))
+				closingSourcesByScope[entries[entries.startIndex]] = Set((sourcesByScope[entries[entries.startIndex]] ?? []).filter(members.contains))
 			}
 			var remainingSources = [DeclarationID: Int]()
 			for (scope, sources) in sourcesByScope {

@@ -602,8 +602,10 @@ struct NodeRecords: Sendable {
 			rootParameters: seamTree?.parameters ?? Self.mockRootBindings(outerDeclarations: outerDeclarations, in: world),
 			rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties,
 			receivesPassedNil: mockNamesReadApart.receivesPassedNil,
+			requiredReceivesBoundAgain: mockNamesReadApart.requiredReceivesBoundAgain(in: world),
 		)
 		mockNamesReadApart.removeReceivesBoundAgain(passedNilBy: onlyIfAvailableAnswers)
+		mockNamesReadApart.passReceivesByName(readByRenamesFoundBy: onlyIfAvailableAnswers)
 		try mockNamesReadApart.bindNamesToNil(beneathPinsFoundBy: onlyIfAvailableAnswers, in: world)
 		let answeringDeclarations = DeclarationsAnsweringReads(
 			world: world,
@@ -703,7 +705,7 @@ struct NodeRecords: Sendable {
 			// body resolves (`mockPlace(_:record:of:builtBy:in:slots:)`); its place stands for it in its first parent's body.
 			let firstParentsOverrides = world.isMockWorld ? Self.mockOverridesOfChildren(of: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: enteredSlots) : nil
 			let placedRecord: PlaceRecord = if let firstParentsOverrides, case let .built(built) = record {
-				.built(built.resolvingHandedToChildrenByPlacingBody(to: firstParentsOverrides))
+				.built(Self.mockPlacedRecord(built.resolvingHandedToChildrenByPlacingBody(to: firstParentsOverrides), of: declaration, builtBy: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world))
 			} else if let firstParentsOverrides, case let .alias(alias) = record {
 				// A call written where its place is reads its configuration as a built record does.
 				.alias(alias.resolvingHandedToChildrenByPlacingBody(to: firstParentsOverrides))
@@ -2083,6 +2085,10 @@ extension NodeRecords {
 			// A wrapper `mock()` binds around a value it takes is passed to each receiver by a name apart from its label, which
 			// a public mock's call does not read (`mockNamesReadApart(in:)`).
 			guard kind != .publicMockCall || mockNamesReadApart.wrapperArgumentNames[Int(variant)].isEmpty else { throw NodeRecordRefusal.mockRootBindsOtherThanNodes }
+			// A function a cycle closes on takes a receive the mock root names apart as a parameter where a place between
+			// declares its label: the function binds nothing again, and its place's own call hands it the name apart, as the
+			// walk passes it (`NodeRecords.mockReceivesTakenByCycleParameters(_:cycleParameters:callCycleArguments:)`).
+			let (receivesBoundAgain, callCycleArguments) = NodeRecords.mockReceivesTakenByCycleParameters(mockNamesReadApart.receivesBoundAgain[Int(variant)], cycleParameters: cycleParameters, callCycleArguments: callCycleArguments)
 			func makeRecord(children: [GeneratedCode]) throws -> PlaceRecord {
 				switch kind {
 				// A hole's place is made above, from no record.
@@ -2125,14 +2131,14 @@ extension NodeRecords {
 				case .cycle:
 					try .built(NodeRecords.cycleRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, children: children))
 				case .mockConstruction:
-					try .built(NodeRecords.mockDecoratedRecord(of: declaration, variant: variant, in: world, unavailableProperties: onlyIfAvailableAnswers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: instanceProperties, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration, wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)], typesDeclaredEscaping: escaping, children: children))
+					try .built(NodeRecords.mockDecoratedRecord(of: declaration, variant: variant, in: world, unavailableProperties: onlyIfAvailableAnswers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: instanceProperties, receivesBoundAgain: receivesBoundAgain, enteredSlots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration, wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)], typesDeclaredEscaping: escaping, children: children))
 				case .mockUnavailableDependency:
 					try .alias(NodeRecords.mockUnavailableDependencyRecord(of: declaration, in: world))
 				case .publicMockCall:
 					// A call that fills a builder declares its fills and level functions in its function (`publicMockFilledCallRecord`).
 					try NodeRecords.fillsAPlace(declaration, in: world)
-						? .alias(NodeRecords.publicMockFilledCallRecord(of: declaration, variant: variant, in: world, records: filledCalls.publicMockRecords(of: declaration, in: world), receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf))
-						: .built(NodeRecords.publicMockCallRecord(of: declaration, variant: variant, in: world, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, children: children))
+						? .alias(NodeRecords.publicMockFilledCallRecord(of: declaration, variant: variant, in: world, records: filledCalls.publicMockRecords(of: declaration, in: world), receivesBoundAgain: receivesBoundAgain, enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf))
+						: .built(NodeRecords.publicMockCallRecord(of: declaration, variant: variant, in: world, receivesBoundAgain: receivesBoundAgain, enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, children: children))
 				}
 			}
 			var madeRecord = try makeRecord(children: childrenRebindingItself(with: []))

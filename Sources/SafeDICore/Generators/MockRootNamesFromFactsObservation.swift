@@ -76,9 +76,12 @@ public struct MockRootNamesProjection: Equatable, Sendable {
 	/// meets it, each `<label>: <type> instantiates <type>`, then whether it is hidden where referenced, whether a type built
 	/// in a `@Sendable` builder function instantiates it, and the types that create it, in order.
 	public var uncoveredDependencies: [String]
-	/// The labels the tree's builder functions declare (`MockTreeNames.namesDeclaredInBuilderFunctions`), sorted.
+	/// The labels the tree's builder functions declare (`MockTreeNames.namesDeclaredInBuilderFunctions`) that the root can
+	/// ask about, sorted: every one for a type that generates its dependency tree, else those with an underscore
+	/// (`MockWorldsTreeNameLists.canBeAsked(_:)`).
 	public var namesDeclaredInBuilderFunctions: [String]
-	/// The names of the tree's builder functions (`MockTreeNames.builderFunctionNames`), sorted.
+	/// The names of the tree's builder functions (`MockTreeNames.builderFunctionNames`), sorted, for a type that generates
+	/// its dependency tree, the one kind of root that asks about them; empty for any other.
 	public var builderFunctionNames: [String]
 	/// What the tree instantiates only if available that nothing fulfills, outside every `@Sendable` builder function
 	/// (`MockTreeNames.unavailableDependencyProperties`), in the order the tree's walk first meets them.
@@ -162,6 +165,13 @@ public struct MockRootNamesFromFactsReport: Equatable, Sendable {
 		/// of (`MockWorldsTreeNameListReader`): each declaration beneath one of the root's frontiers, once, however many
 		/// paths or frontiers reach it. 0 where no fact names the root.
 		public let sharedDeclarationsVisited: Int
+		/// How many shared declarations the root's tree names from facts visited for the properties bound to `nil` beneath
+		/// its frontiers outside every `@Sendable` builder function (`MockWorldsTreeNameListReader.readUnavailable(from:meet:)`):
+		/// each declaration the frontiers' shared tails lead to, once. 0 where no fact names the root.
+		public var unavailableDeclarationsVisited = 0
+		/// How many runs of uncovered dependencies the root's tree names from facts visited beneath its frontiers
+		/// (`MockWorldsUncoveredRunsReader`), each run once per kind of read. 0 where no fact names the root.
+		public var uncoveredRunsVisited = 0
 		/// What the root's world needs imported for the types it builds as today's fold over its world reads it
 		/// (`TypeFactsImports.init(root:buildingMock:)`, as `MockRootTreeFacts.Folded` does), each `<module> for <type>`,
 		/// sorted; empty for a root that keeps its tree.
@@ -234,9 +244,9 @@ public struct MockRootNamesFromFactsReport: Equatable, Sendable {
 	/// How many own names the shared declarations hold for the roots' builder function names and declared labels
 	/// (`MockWorldsTreeNameLists.namesHeld`): each declaration's own, never a copy of its subtree's.
 	public let treeNameListsHeld: Int
-	/// How many entries the shared declarations' rows of uncovered dependencies, and of properties bound to `nil` outside
-	/// every `@Sendable` builder function, hold together (`MockWorldsSharedGraph.uncoveredDependencyEntriesHeld`,
-	/// `unavailablePropertyEntriesHeld`): each a copy of its subtree's.
+	/// How many entries and pointers the runs of uncovered dependencies hold (`MockWorldsSharedGraph.uncoveredDependencyEntriesHeld`),
+	/// and how many the shared tails of properties bound to `nil` outside every `@Sendable` builder function hold
+	/// (`unavailablePropertyEntriesHeld`), each entry and edge once, never a copy of a subtree's.
 	public let uncoveredDependencyEntriesHeld: Int
 	public let unavailablePropertyEntriesHeld: Int
 }
@@ -253,13 +263,17 @@ extension MockRootNamesProjection {
 			names: names,
 			loopMembersBoundNowhere: root.loopMembersBoundNowhere,
 			treeNames: root.treeNames.names,
+			asksEveryName: root.worldRoot.scope.instantiable.generatesDependencyTree,
 		)
 	}
 
 	/// The projection of a mock root's names: `signature`, what `mock()` takes, `inputs` and `childrenInBuildOrder`, what its
 	/// tree receives and its level builds, `receivesPassedNil`, what its promotion passes `nil`, `names`, its complete
-	/// names, `loopMembersBoundNowhere`, and `treeNames`, the names of its tree the signature is lowered from.
-	init(signature: MockLowering.RootSignature, inputs: MockRootParameterInputs, childrenInBuildOrder: [Property], receivesPassedNil: MockReceivesPassedNil, names: UnbuiltMockRootNames, loopMembersBoundNowhere: Set<Property>, treeNames: ScopeGenerator.MockTreeNames) {
+	/// names, `loopMembersBoundNowhere`, and `treeNames`, the names of its tree the signature is lowered from, of which only
+	/// those the root can ask about are projected: every name where it `asksEveryName`, as a type that generates its
+	/// dependency tree does, and otherwise the declared labels `MockWorldsTreeNameLists.canBeAsked(_:)` keeps and no builder
+	/// function name, which are all a name read from its top graph holds beneath its frontiers.
+	init(signature: MockLowering.RootSignature, inputs: MockRootParameterInputs, childrenInBuildOrder: [Property], receivesPassedNil: MockReceivesPassedNil, names: UnbuiltMockRootNames, loopMembersBoundNowhere: Set<Property>, treeNames: ScopeGenerator.MockTreeNames, asksEveryName: Bool) {
 		var flatParameters = [String]()
 		for (kind, parameters) in [
 			("forwarded", signature.forwardedParameters),
@@ -306,8 +320,8 @@ extension MockRootNamesProjection {
 			treeRootProperties: treeNames.rootProperties.map(\.asSource),
 			mockedTypeUncoveredDependencies: treeNames.mockedTypeUncoveredDependencies.map(dependency),
 			uncoveredDependencies: uncoveredDependencies,
-			namesDeclaredInBuilderFunctions: treeNames.namesDeclaredInBuilderFunctions.sorted(),
-			builderFunctionNames: treeNames.builderFunctionNames.sorted(),
+			namesDeclaredInBuilderFunctions: treeNames.namesDeclaredInBuilderFunctions.filter { asksEveryName || MockWorldsTreeNameLists.canBeAsked($0) }.sorted(),
+			builderFunctionNames: asksEveryName ? treeNames.builderFunctionNames.sorted() : [],
 			unavailableDependencyProperties: treeNames.unavailableDependencyProperties.map(\.asSource),
 			rootHoleSiteProperties: treeNames.rootHoleSiteProperties.map(\.asSource),
 		)
@@ -416,6 +430,8 @@ extension MockRootNamesFromFactsReport {
 				declarationsVisitedNamingFromFacts: topGraph.declarationCount,
 				treeNamesDeclarationVisits: treeNamesDeclarationVisits,
 				sharedDeclarationsVisited: nameListReader?.sharedDeclarationsVisited ?? 0,
+				unavailableDeclarationsVisited: nameListReader?.unavailableDeclarationsVisited ?? 0,
+				uncoveredRunsVisited: nameListReader?.uncoveredRunsVisited ?? 0,
 				importsToday: importsToday,
 				importsFromFacts: importsFromFacts,
 			)
@@ -487,6 +503,7 @@ extension MockRootNamesFromFactsReport {
 			names: names,
 			loopMembersBoundNowhere: loopMembersBoundNowhere,
 			treeNames: treeNames.names,
+			asksEveryName: instantiable.generatesDependencyTree,
 		)
 	}
 

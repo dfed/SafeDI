@@ -112,7 +112,7 @@ extension NodeRecords {
 		let instantiable = world.scope(of: declaration).instantiable
 		// A child of the root's level the mock root names apart is bound, and overridden, under that name, and a type that
 		// receives a value named apart binds it again under its label before its own children (`mockNamesReadApart(in:)`).
-		let nameApart = world.edges(from: world.rootDeclaration).contains(declaration) ? world.property(of: declaration).flatMap(world.mockRootNames.nameApart(of:)) : nil
+		let nameApart = mockRootChildNameApart(of: declaration, in: world)
 		let handWrittenMock: (function: Initializer, target: ConstructionTarget)? = if world.construction(of: declaration) == .handWrittenMock, let mockInitializer = instantiable.mockInitializer {
 			(mockInitializer, .mock(instantiable.concreteInstantiable, name: instantiable.customMockName ?? InstantiableVisitor.mockMethodName))
 		} else {
@@ -143,6 +143,7 @@ extension NodeRecords {
 			typeFunctionReturns: boundProperty?.typeDescription.asInstantiatedTypeSpelledAsDeclared,
 			boundProperty: boundProperty,
 			argumentsOfOtherValues: fieldArgumentsPassed,
+			argumentsPassedDependencyOfTheirLabel: mockArgumentsPassedDependencyOfTheirLabel(of: declaration, in: world),
 			// A dependency `mock()` takes is read by the name it takes it under, and a wrapper `mock()` binds around a value it
 			// takes by the name it binds it under (`mockNamesReadApart(in:)`).
 			argumentNamesApart: uncoveredArgumentNames(of: declaration, in: world).merging(wrapperArgumentNames) { uncovered, _ in uncovered },
@@ -184,16 +185,28 @@ extension NodeRecords {
 		// is no longer than the walk's, whose wrapper is handed the function itself.
 		record.wrapsCallOnOneLine = enteredSlots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false
 		let storesFieldsAsClosures = world.mockRootNames.sendableConfigurationTypeNames.contains(instantiable.concreteInstantiable.asSource)
-		guard hasConfiguration, let slot else {
-			let configuredAfresh = ValuePath.emptyInitialization(mockConfigurationType(of: instantiable))
-			for (position, argument) in fieldArgumentsPassed {
-				record.argumentValues[position] = mockConfigurationFieldValue(of: argument, readFrom: configuredAfresh, storesFieldsAsClosures: storesFieldsAsClosures)
+		let configuration = if hasConfiguration, let slot {
+			slot.value
+		} else {
+			ValuePath.emptyInitialization(mockConfigurationType(of: instantiable))
+		}
+		var fieldLocals = [GeneratedCode]()
+		for (position, argument) in hasConfiguration ? fieldArguments : fieldArgumentsPassed {
+			if MockLowering.isSendableAutoclosure(argument.typeDescription) {
+				// A `@Sendable` autoclosure the construction is passed would capture the configuration its field is read of,
+				// so the function reads the field, a `@Sendable` closure, into a local first, and the autoclosure calls the
+				// local. The walk reads it into a local before the function instead: the same value in other text.
+				let local = mockSendableAutoclosureFieldLocal(of: argument, inFunctionNamed: record.functionName)
+				var binding = mockOverridesBinding(of: local, to: .member(argument.label, of: configuration))
+				binding.bindsLocalItsParentsFunctionReads = true
+				fieldLocals.append(.place(PlacePlan(code: .empty, record: .built(binding))))
+				record.argumentValues[position] = .spliced([.value(.read(local)), .text("()")])
+			} else {
+				record.argumentValues[position] = mockConfigurationFieldValue(of: argument, readFrom: configuration, storesFieldsAsClosures: storesFieldsAsClosures)
 			}
-			return record
 		}
-		for (position, argument) in fieldArguments {
-			record.argumentValues[position] = mockConfigurationFieldValue(of: argument, readFrom: slot.value, storesFieldsAsClosures: storesFieldsAsClosures)
-		}
+		record.children = fieldLocals + record.children
+		guard hasConfiguration, let slot else { return record }
 		record.alternatives = [ConstructionAlternative(
 			closure: isConfigured ? .member(ReservedName.configurationBuilderPropertyName, of: slot.value) : slot.value,
 			bindingName: ReservedName.configurationBuilderPropertyName,

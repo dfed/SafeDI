@@ -70,6 +70,20 @@ extension NodeRecords {
 		/// root's bindings of their labels (`MockRootNames.passesNilWhereverBuilt(toReceiveOf:on:)`), unless a sibling
 		/// built before it declares what the receive reads (`OnlyIfAvailableAnswers`).
 		var receivesPassedNil: [Set<Property>]
+		/// By variant, each receive it binds again whose label a rename it declares reads by its bare label, with the
+		/// variants of those renames: the walk hands the construction the name in place of binding it again, which would
+		/// hide the binding the rename reads (`ScopeGenerator.receivedBindingNamesPassedByName`), unless every such rename
+		/// is bound to `nil` (`passReceivesByName(readByRenamesFoundBy:)`).
+		var receivesReadByRenames: [VariantID: [(receive: Property, renames: [VariantID])]] = [:]
+
+		/// By variant, the required receives it binds again from a name the mock root binds apart, which no answer of a
+		/// receive only if available removes (`removeReceivesBoundAgain(passedNilBy:)`).
+		func requiredReceivesBoundAgain(in world: some NodeRecordSources) -> [[Property]] {
+			receivesBoundAgain.enumerated().map { variant, receives in
+				let requiredReceives = Set(world.scope(of: world.declaration(of: VariantID(variant))).instantiable.dependencies.lazy.filter { $0.source == .received(onlyIfAvailable: false) }.map(\.property))
+				return receives.lazy.filter { $0.nameApart != nil && requiredReceives.contains($0.property) }.map(\.property)
+			}
+		}
 
 		/// Leaves each variant only the receives it binds again that it is not passed `nil` for: a receive only if
 		/// available whose name apart is not built where the variant is, as `answers` find it, binds nothing, as the walk
@@ -79,6 +93,22 @@ extension NodeRecords {
 				let unavailableProperties = answers.unavailableProperties(of: VariantID(variant))
 				guard !unavailableProperties.isEmpty else { continue }
 				receivesBoundAgain[variant].removeAll { unavailableProperties.contains($0.property) }
+			}
+		}
+
+		/// Hands each variant's construction the name of each receive it would bind again whose label a rename it declares
+		/// reads by its bare label, as `answers` bind the rename, in place of binding the name again under the label, which
+		/// would hide the binding the rename reads, as the walk passes it by name
+		/// (`ScopeGenerator.receivedBindingNamesPassedByName`). A rename bound to `nil` reads nothing.
+		mutating func passReceivesByName(readByRenamesFoundBy answers: OnlyIfAvailableAnswers) {
+			for (variant, receives) in receivesReadByRenames {
+				for (receive, renames) in receives where renames.contains(where: { answers.renameBinding(of: $0) != .boundToNil }) {
+					guard let index = receivesBoundAgain[Int(variant)].firstIndex(where: { $0.property == receive }),
+					      let nameApart = receivesBoundAgain[Int(variant)][index].nameApart
+					else { continue }
+					receivesBoundAgain[Int(variant)].remove(at: index)
+					wrapperArgumentNames[Int(variant)][receive] = nameApart.label
+				}
 			}
 		}
 
@@ -229,6 +259,24 @@ extension NodeRecords {
 						// A receive by value of a lazy wrapper's instance binds the wrapper named apart again under its label,
 						// whose instance its construction reads, as the walk binds it.
 						namesRead.receivesBoundAgain[Int(variant)].append(MockReceiveBoundAgain(property: Property(label: dependency.property.label, typeDescription: wrapper.typeDescription), nameApart: wrapper))
+					}
+				}
+				// A rename the node declares that reads its fulfilling label bare, from a binding outside the node's
+				// function, is handed that binding where it is not bound to `nil`: a receive of the label bound again would
+				// hide it (`passReceivesByName(readByRenamesFoundBy:)`).
+				var renamesByLabel = [String: [VariantID]]()
+				for callee in calls where world.kind(of: world.declaration(of: callee)) == .alias {
+					for dependency in instantiable.dependencies where dependency.property == world.property(of: world.declaration(of: callee)) {
+						guard case let .aliased(fulfillingProperty, _, _) = dependency.source, namesApart[fulfillingProperty.label]?[fulfillingProperty.typeDescription] == nil else { continue }
+						renamesByLabel[fulfillingProperty.label, default: []].append(callee)
+					}
+				}
+				if !renamesByLabel.isEmpty {
+					let receivesReadByRenames = namesRead.receivesBoundAgain[Int(variant)].compactMap { receive in
+						renamesByLabel[receive.property.label].map { (receive: receive.property, renames: $0) }
+					}
+					if !receivesReadByRenames.isEmpty {
+						namesRead.receivesReadByRenames[variant] = receivesReadByRenames
 					}
 				}
 			}

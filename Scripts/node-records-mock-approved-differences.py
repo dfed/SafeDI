@@ -34,6 +34,8 @@ holds no override; a function reading the nearest place of its type takes the co
 entered with. 21 gives a nested cycle function the type suffix the walk declares it with.
 30 (a function handed nothing, declared in mock()'s body and nested where the walk declares it): one that calls a
 public mock is moved only together with that mock's guard line, which stands just before it.
+60 (the default-valued @Sendable @autoclosure hoist: a @Sendable autoclosure field read into a local first in the node's function, which the walk
+reads into a local before the function or in place through a @Sendable function's overrides local) reads one too.
 41 (one function per family for a child of a @Sendable node with another parent, each handed the child's
 configuration) changes no text: 1+2, 24 and 11 write the copies out. It names the pair, and refuses it where the
 @Sendable function is called outside every @Sendable function or its plain twin inside one.
@@ -1047,6 +1049,77 @@ def e3(text,walk):
             ALSO_USED.append('3')
             break
     return '\n'.join(lines)
+FIELD_LOCAL=re.compile(r'^( *)let (__safeDI_(\w+?)__(\w+)) = ((?:\w+)(?:\.\w+)*)\.(\w+)$')
+WALK_LOCAL=re.compile(r'^( *)let (__safeDI_(\w+?)__\w+) = (safeDIOverrides(?:\.\w+)+)$')
+def e60(text,walk):
+    # entry 60 (approved by the lead 11-30, the default-valued @Sendable @autoclosure hoist): a @Sendable autoclosure field of a node's configuration. The records read it into a local
+    # first in the node's function, __safeDI_<label>__<field>, which every use calls; the walk reads it where it reads
+    # the node's other overrides: into a local before the function (named <function>__<path>_<field>, beside its
+    # builder's local), or in place through the overrides local of a @Sendable function. Where the walk does either
+    # is a fact read from the walk's text of the same mock; each local must find its function here.
+    lines=text.split('\n')
+    walk_lines=walk.split('\n')
+    changed=False
+    i=1
+    while i<len(lines):
+        local=FIELD_LOCAL.match(lines[i])
+        f=FUNC.match(lines[i-1])
+        if not (local and f and f.group(3)=='__safeDI_'+local.group(3) and local.group(4)==local.group(6)
+                and local.group(4) not in ('overrides','safeDIBuilder') and len(local.group(1))>len(f.group(1))):
+            i+=1;continue
+        e=block_end(lines,i-1)
+        name=re.compile(r'(?<![\w.])'+re.escape(local.group(2))+r'(?!\w)')
+        uses=[m for b in lines[i+1:e] for m in name.finditer(b)]
+        calls=[b for b in lines[i+1:e] if name.search(b)]
+        # an autoclosure's local is only ever called
+        if not uses or any(re.search(r'(?<![\w.])'+re.escape(local.group(2))+r'(?!\(\))(?!\w)',b) for b in calls):
+            i+=1;continue
+        path=local.group(5)+'.'+local.group(6)
+        lines[i+1:e]=[name.sub(path,b) for b in lines[i+1:e]]
+        del lines[i]
+        changed=True
+    if not changed: return text
+    # where the walk reads the field into a local before the function, with the builder's local beside it
+    walk_seen=collections.Counter()
+    records_seen=collections.Counter()
+    for j,line in enumerate(walk_lines):
+        f=FUNC.match(line)
+        if not f: continue
+        key=(f.group(1),f.group(3))
+        walk_seen[key]+=1
+        run=[];k=j-1
+        while k>=0:
+            m=WALK_LOCAL.match(walk_lines[k])
+            if not (m and m.group(1)==f.group(1) and '__safeDI_'+m.group(3)==f.group(3)): break
+            run.insert(0,m);k-=1
+        if not any(not m.group(2).endswith(('__overrides','safeDIBuilder')) for m in run): continue
+        # the records' function of the same name at the same indentation, counted in order
+        count=0
+        for r,candidate in enumerate(lines):
+            g=FUNC.match(candidate)
+            if not (g and (g.group(1),g.group(3))==key): continue
+            count+=1
+            if count!=walk_seen[key]: continue
+            e=block_end(lines,r)
+            body=lines[r+1:e]
+            reads=[re.compile(re.escape(m.group(4))+r'(?!\w)') for m in run]
+            if not all(any(x.search(b) for b in body) for x in reads): break
+            for m,x in zip(run,reads):
+                body=[x.sub(m.group(2),b) for b in body]
+            lines[r:e]=[candidate]+body
+            lines[r:r]=[m.group(0) for m in run]
+            break
+    # a function whose body is now one statement writes return as the walk's does there
+    walk_set=set(l.strip() for l in walk_lines)
+    for r,candidate in enumerate(lines):
+        g=FUNC.match(candidate)
+        if not g or r+2>=len(lines): continue
+        if lines[r+2]!=g.group(1)+'}': continue
+        body=lines[r+1].strip()
+        if body.startswith('return ') and body not in walk_set and body[7:] in walk_set:
+            lines[r+1]=lines[r+1].replace('return ','',1)
+    return '\n'.join(lines)
+e60=per_mock(e60)
 def e11(text,walk):
     # entry 11: a function the records name apart with a trailing underscore, where the walk's nested
     # function of the same name hides the outer one. Whether the walk names it apart too is a fact read
@@ -1946,7 +2019,7 @@ def e50(text,walk):
             k+=1
     return '\n'.join(lines)
 e50=per_mock(e50)
-REWRITES=[('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('36',e36),('11 per scope',e11_scopes)]
+REWRITES=[('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('60',e60),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('36',e36),('11 per scope',e11_scopes)]
 
 
 def rewritten(text, walk):
@@ -1991,6 +2064,14 @@ used_none = []
 # until the tests that compare those values are named. Each entry here lists those tests; an empty list holds
 # every pair the entry is used on, which then prints "held" and not the words a gate reads as equal.
 AWAITING_CELLS = {
+    # entry 60 (lead, 11-30): the default-valued @Sendable @autoclosure hoist, a @Sendable autoclosure field the records
+    # read into a local first in the node's function, which the walk reads before the function or in place. Approved on
+    # equal values and creation order in these cells, and on argument mutations of its reader (154 tried on its fixtures,
+    # none approved).
+    '60': [
+        'SafeDIToolNodeRecordsMockRootTests/mock_buildsTheWalksValues_whenConstructionTakesSendableAutoclosureDefault',
+        'SafeDIToolNodeRecordsMockRootTests/mock_readsAutoclosureFieldOfConfigurationItsFunctionReads_whenNodeTakingSendableAutoclosureDefaultIsBuiltInsideSendableBuilderFunction',
+    ],
     # entry 35 (lead, 11-29 00:08Z): the kinds integrator's cells at 466783634, the values and the creation order
     '35': [
         'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenFunctionReadsInstanceOfNearestLazyWrapperOfLabelItReceivesByValue',

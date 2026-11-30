@@ -113,6 +113,20 @@ extension BuiltPlaceRecord {
 			argumentValues: sharingFields.argumentValues.mapValues { $0.resolvingHandedToChildrenByPlacingBody(to: handed) },
 			functionReturnType: sharingFields.functionReturnType,
 		)
+		// The locals the function reads its construction's `@Sendable` `@autoclosure` fields into lead its children and read
+		// the configuration this record reads, so they resolve to what it resolves to. Every other child is placed, and
+		// resolved, by this record's own body.
+		var leadingFieldLocals = 0
+		for child in children {
+			guard case let .place(plan) = child.node, case let .built(binding)? = plan.record, binding.bindsLocalItsParentsFunctionReads else { break }
+			leadingFieldLocals += 1
+		}
+		if leadingFieldLocals > 0 {
+			record.children = children.enumerated().map { position, child in
+				guard position < leadingFieldLocals, case let .place(plan) = child.node, case let .built(binding)? = plan.record else { return child }
+				return .place(plan.with(record: .built(binding.resolvingHandedToChildrenByPlacingBody(to: handed))))
+			}
+		}
 		return record
 	}
 }

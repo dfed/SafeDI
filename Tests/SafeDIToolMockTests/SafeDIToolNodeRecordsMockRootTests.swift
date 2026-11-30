@@ -1857,72 +1857,271 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		}
 	}
 
-	@Test(arguments: [
-		// A `@Sendable` `@autoclosure` parameter is passed a local the node's function reads its configuration into.
-		(
-			"""
-			@Instantiable
-			public final class Leaf: Instantiable, Sendable {
-			    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
-			        self.tag = tag
-			    }
-
-			    let tag: @Sendable () -> String
-			}
-			""",
-			"mockDefaultValuedParameter",
-		),
-		// A parameter of a `mockOnly` declaration's mock that a dependency's label names is passed that dependency, also where
-		// the dependency's type is another.
-		(
-			"""
-			@Instantiable
-			public struct Leaf: Instantiable {
-			    public init(shared: Shared) {
-			        self.shared = shared
-			    }
-
-			    @Received let shared: Shared
-			}
-
-			@Instantiable(mockOnly: true)
-			extension Leaf {
-			    public static func mock(shared: Shared? = nil) -> Leaf {
-			        Leaf(shared: shared ?? Shared())
-			    }
-			}
-
-			@Instantiable
-			public struct Shared: Instantiable {
-			    public init() {}
-			}
-			""",
-			"mockDefaultValuedParameter",
-		),
-	])
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsTheWalksStatements_whenWorldHoldsWhatNoRecordMakesYet(leafDeclarations: String, refusal: String) async throws {
+	mutating func mock_passesDependencyOfItsLabelAsTheWalkDoes_whenMockOnlyMocksDefaultValuedParameterTakesAnotherType() async throws {
+		// `Leaf`'s `mockOnly` mock takes `shared: Shared? = nil`, which the received `shared: Shared` does not fulfill: the
+		// walk passes the dependency of its label, and so do the records.
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.mockParameterOfDependencysLabelFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.mockParameterOfDependencysLabelFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter { $0.isMockRoot && $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.generatedFiles == walkOutput.generatedFiles)
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: Self.mockParameterOfDependencysLabelFixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: Self.mockParameterOfDependencysLabelFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe(name: "overridden root", expression: "Root.mock(safeDIOverrides: .init(shared: { marked(Shared(), \"shared\") }))"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		#expect(comparison.featureDescription.contains("\"shared\""), "No value is marked shared:\n\(comparison.featureDescription)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenConstructionTakesSendableAutoclosureDefault() async throws {
+		// A `@Sendable` `@autoclosure` default is passed a local the node's function reads the field into, which the
+		// autoclosure captures in place of the configuration. The walk reads it, and the builder, into locals before the
+		// function: the same values in other text. A read loads a stored closure and runs none, so the default, the
+		// override and the builder run where the type is built on both paths, which the creation log shows.
 		let fixture = [
 			"""
 			@Instantiable(generateMock: true)
 			public struct Root: Instantiable {
-			    public init(leaf: Leaf) {
+			    public init(leaf: Leaf, gauge: Gauge) {
 			        self.leaf = leaf
+			        self.gauge = gauge
 			    }
 
 			    @Instantiated let leaf: Leaf
+			    @Instantiated let gauge: Gauge
 			}
 			""",
-			leafDeclarations,
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init(tag: @autoclosure @escaping @Sendable () -> String = logged("tag default", "tag")) {
+			        creationLog.append("Leaf.init")
+			        self.tag = tag()
+			    }
+
+			    let tag: String
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Gauge: Instantiable, Sendable {
+			    public init() {
+			        creationLog.append("Gauge.init")
+			    }
+			}
+			""",
+			"""
+			nonisolated(unsafe) public var creationLog = [String]()
+
+			public func logged<Value>(_ event: String, _ value: Value) -> Value {
+			    creationLog.append(event)
+			    return value
+			}
+			""",
 		]
 		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		let rootReports = reports.filter { $0.isMockRoot && $0.root == "Root" }
-		#expect(rootReports.map(\.refusal) == [refusal])
-		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(output.generatedFiles == walkOutput.generatedFiles)
+		#expect(reports.filter { $0.isMockRoot && $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            leaf: Leaf.SafeDIMockConfiguration = .init(),
+		            gauge: (() -> Gauge)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leaf: leaf,
+		                gauge: gauge
+		            )
+		        }
+
+		        var leaf: Leaf.SafeDIMockConfiguration { __safeDI_storage.leaf }
+		        var gauge: (() -> Gauge)? { __safeDI_storage.gauge }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                leaf: Leaf.SafeDIMockConfiguration,
+		                gauge: (() -> Gauge)?
+		            ) {
+		                self.leaf = leaf
+		                self.gauge = gauge
+		            }
+
+		            let leaf: Leaf.SafeDIMockConfiguration
+		            let gauge: (() -> Gauge)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_leaf() -> Leaf {
+		            let __safeDI_leaf__tag = safeDIOverrides.leaf.tag
+		            return if let safeDIBuilder = safeDIOverrides.leaf.safeDIBuilder { safeDIBuilder(__safeDI_leaf__tag()) } else { Leaf(tag: __safeDI_leaf__tag()) }
+		        }
+		        let leaf: Leaf = __safeDI_leaf()
+		        let gauge = if let safeDIBuilder = safeDIOverrides.gauge { safeDIBuilder() } else { Gauge() }
+		        return Root(leaf: leaf, gauge: gauge)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
+		let fixtureFiles = Dictionary(uniqueKeysWithValues: fixture.enumerated().map { ("Fixture\($0.offset).swift", $0.element) })
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "root and creation log", expression: "{ () -> Any in creationLog.removeAll(); let root = Root.mock(); return (root, creationLog) }()"),
+				DifferentialValueProbe(name: "overridden root and creation log", expression: "{ () -> Any in creationLog.removeAll(); let root = Root.mock(safeDIOverrides: .init(leaf: .init(tag: logged(\"tag override\", \"seven\"), { logged(\"leaf builder\", Leaf(tag: $0)) }))); return (root, creationLog) }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		#expect(comparison.featureDescription.contains("\"seven\""), "No value is marked seven:\n\(comparison.featureDescription)")
+		#expect(comparison.featureDescription.contains("\"tag default\""), "No creation is logged:\n\(comparison.featureDescription)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsAutoclosureFieldOfConfigurationItsFunctionReads_whenNodeTakingSendableAutoclosureDefaultIsBuiltInsideSendableBuilderFunction() async throws {
+		// `Gauge` is built lazily inside `rowBuilder`'s `@Sendable` builder function, which reads `Row`'s configuration from a
+		// local bound before it. The local `Gauge`'s function reads its `@Sendable` `@autoclosure` field into reads the field
+		// of that configuration too, as its construction's builder does, never one only its placing body names.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Panel: Instantiable, Sendable {
+			    public init(rowBuilder: SendableInstantiator<Row>) {
+			        self.rowBuilder = rowBuilder
+			    }
+
+			    @Instantiated let rowBuilder: SendableInstantiator<Row>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Row: Instantiable, @unchecked Sendable {
+			    public init(gauge: LazilyInstantiated<Gauge>) {
+			        creationLog.append("Row.init")
+			        self.gauge = gauge
+			    }
+
+			    @Instantiated let gauge: LazilyInstantiated<Gauge>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Gauge: Instantiable, Sendable {
+			    public init(tag: @autoclosure @escaping @Sendable () -> String = logged("tag default", "tag")) {
+			        creationLog.append("Gauge.init")
+			        self.tag = tag()
+			    }
+
+			    let tag: String
+			}
+			""",
+			"""
+			nonisolated(unsafe) public var creationLog = [String]()
+
+			public func logged<Value>(_ event: String, _ value: Value) -> Value {
+			    creationLog.append(event)
+			    return value
+			}
+			""",
+		]
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter { $0.isMockRoot && $0.root == "Panel" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Panel+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Panel {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            rowBuilder: Row.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                rowBuilder: rowBuilder
+		            )
+		        }
+
+		        var rowBuilder: Row.SafeDIMockConfiguration { __safeDI_storage.rowBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                rowBuilder: Row.SafeDIMockConfiguration
+		            ) {
+		                self.rowBuilder = rowBuilder
+		            }
+
+		            let rowBuilder: Row.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Panel {
+		        let __safeDI_rowBuilder__overrides = safeDIOverrides.rowBuilder
+		        @Sendable nonisolated func __safeDI_gauge() -> Gauge {
+		            let __safeDI_gauge__tag = __safeDI_rowBuilder__overrides.gauge.tag
+		            return if let safeDIBuilder = __safeDI_rowBuilder__overrides.gauge.safeDIBuilder { safeDIBuilder(__safeDI_gauge__tag()) } else { Gauge(tag: __safeDI_gauge__tag()) }
+		        }
+		        @Sendable nonisolated func __safeDI_rowBuilder() -> Row {
+		            let gauge = LazilyInstantiated<Gauge>(__safeDI_gauge)
+		            return if let safeDIBuilder = __safeDI_rowBuilder__overrides.safeDIBuilder { safeDIBuilder(gauge) } else { Row(gauge: gauge) }
+		        }
+		        let rowBuilder = SendableInstantiator<Row>(__safeDI_rowBuilder)
+		        return Panel(rowBuilder: rowBuilder)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Panel+SafeDIMock.swift"] ?? "")")
+		let fixtureFiles = Dictionary(uniqueKeysWithValues: fixture.enumerated().map { ("Fixture\($0.offset).swift", $0.element) })
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "panel and creation log", expression: "{ () -> Any in creationLog.removeAll(); let panel = Panel.mock(); let row = panel.rowBuilder.instantiate(); _ = row.gauge.instance; return (panel, row, creationLog) }()"),
+				DifferentialValueProbe(name: "overridden panel and creation log", expression: "{ () -> Any in creationLog.removeAll(); let panel = Panel.mock(safeDIOverrides: .init(rowBuilder: .init(gauge: .init(tag: logged(\"tag override\", \"seven\"))))); let row = panel.rowBuilder.instantiate(); _ = row.gauge.instance; return (panel, row, creationLog) }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		#expect(comparison.featureDescription.contains("\"seven\""), "No value is marked seven:\n\(comparison.featureDescription)")
 	}
 
 	@Test
@@ -2577,6 +2776,55 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// A root whose `Leaf` has a `mockOnly` mock taking `shared: Shared? = nil`, beside the `shared: Shared` it receives.
+	/// Each type carries a marker an override's closure sets.
+	private static let mockParameterOfDependencysLabelFixture: [String: String] = [
+		"Marked.swift": """
+		public protocol Marked: AnyObject {
+		    var marker: String { get set }
+		}
+
+		func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
+		    value.marker = marker
+		    return value
+		}
+		""",
+		"Root.swift": """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable, Marked {
+		    public init(leaf: Leaf) {
+		        self.leaf = leaf
+		    }
+
+		    @Instantiated let leaf: Leaf
+		    public var marker = ""
+		}
+
+		@Instantiable
+		public final class Leaf: Instantiable, Marked {
+		    public init(shared: Shared) {
+		        self.shared = shared
+		    }
+
+		    @Received let shared: Shared
+		    public var marker = ""
+		}
+
+		@Instantiable(mockOnly: true)
+		extension Leaf {
+		    public static func mock(shared: Shared? = nil) -> Leaf {
+		        Leaf(shared: shared ?? Shared())
+		    }
+		}
+
+		@Instantiable
+		public final class Shared: Instantiable, Marked {
+		    public init() {}
+		    public var marker = ""
+		}
+		""",
+	]
 
 	/// A root whose mock builds a node in place, a configured type under two parents, and an `Instantiator` of a leaf
 	/// that forwards a value and of a configured type. Each type carries a marker an override's closure sets.

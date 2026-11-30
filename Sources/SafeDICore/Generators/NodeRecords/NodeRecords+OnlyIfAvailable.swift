@@ -101,7 +101,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 	///     the declarations above it bind (`NodeRecords.MockNamesReadApart.receivesPassedNil`), unless a sibling built
 	///     before it declares the property or its unwrapped form, which it then reads, as the walk does
 	///     (`ScopeGenerator.unavailableProperties(isGeneratedBefore:propertiesGeneratedLater:)`); empty for any other root.
-	init(world: some NodeRecordSources, rootParameters: [Property] = [], rootLazilyInstantiatedInstanceProperties: Set<Property> = [], receivesPassedNil: [Set<Property>] = []) throws(NodeRecordRefusal) {
+	///   - requiredReceivesBoundAgain: By variant, the required receives a mock root's variant binds again under their
+	///     labels at the top of its builder function, from the names the mock root binds apart
+	///     (`NodeRecords.MockNamesReadApart.receivesBoundAgain`): each the nearest declaration of its label inside the
+	///     function, as the walk binds it there (`ScopeGenerator.mockBindsAgain(receiving:beneath:)`); empty for any other
+	///     root.
+	init(world: some NodeRecordSources, rootParameters: [Property] = [], rootLazilyInstantiatedInstanceProperties: Set<Property> = [], receivesPassedNil: [Set<Property>] = [], requiredReceivesBoundAgain: [[Property]] = []) throws(NodeRecordRefusal) {
 		var labels = Set<String>()
 		// The labels a rename only if available is fulfilled by.
 		var renamedLabels = Set<String>()
@@ -195,6 +200,14 @@ struct OnlyIfAvailableAnswers: Sendable {
 					contextInside[dependency.property.label] = (contextInside[dependency.property.label] ?? []).filter { $0 != binding } + [binding]
 				} else {
 					contextInside[dependency.property.label] = [binding]
+				}
+			}
+			// A required receive the node binds again under its label is the nearest declaration of the label inside its
+			// function, hiding every declaration above it from the renames beneath. A receive only if available beneath
+			// reads the pin that receive makes instead (`pinsByVariant`).
+			if requiredReceivesBoundAgain.indices.contains(Int(variant)) {
+				for property in requiredReceivesBoundAgain[Int(variant)] where renamedLabels.contains(property.label) {
+					contextInside[property.label] = [Binding(property: property, state: .available)]
 				}
 			}
 			// A variant is read again where a later call answers a label its first call did not.

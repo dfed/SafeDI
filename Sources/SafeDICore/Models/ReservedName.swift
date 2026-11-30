@@ -150,6 +150,13 @@ public enum ReservedName: Hashable, Sendable {
 		"\(builderFunctionNamePrefix)\(label)".spelledAsJoinedIdentifier
 	}
 
+	/// The name of the local a mock's builder function named `functionName` reads its configuration's field labeled
+	/// `label` into, where the field is a `@Sendable` closure its construction calls inside a `@Sendable` autoclosure, which
+	/// would otherwise capture the configuration (`NodeRecords.mockSendableAutoclosureFieldLocal(of:inFunctionNamed:)`).
+	static func sendableAutoclosureFieldLocalName(ofFunctionNamed functionName: String, label: String) -> String {
+		"\(functionName)__\(label)".spelledAsJoinedIdentifier
+	}
+
 	/// The name of the function a scope declares beside the builder function named `functionName` of a member of a loop of
 	/// builders whose function takes parameters a lazy cycle needs: the function of no such parameters that every wrapper of
 	/// the member hands, which passes them (see `ScopeGenerator.ReceivedBuilderLoops`).

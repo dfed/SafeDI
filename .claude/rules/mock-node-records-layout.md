@@ -25,7 +25,7 @@ While a root's generator tree exists, a test is handed the root's fill findings 
 
 ## Default-valued parameters
 
-Where `lowerMockRootWithTree` lays a root out from node records (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`, `SafeDIToolNodeRecordsMockRootTests`), a node whose construction takes a default-valued parameter is built in a function that reads the field from its configuration, but for a configuration of the `Sendable` form, whose root keeps the walk (`NodeRecords+MockDefaultValuedParameter.swift`).
+Where `lowerMockRootWithTree` lays a root out from node records (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`, `SafeDIToolNodeRecordsMockRootTests`), a node whose construction takes a default-valued parameter is built in a function that reads the field from its configuration (`NodeRecords+MockDefaultValuedParameter.swift`). An argument a dependency of its label is passed to without fulfilling it, such as a `mockOnly` mock's `T? = nil` beside a received `T`, reads that dependency, as the walk passes it (`mockArgumentsPassedDependencyOfTheirLabel(of:in:)`, `mock_passesDependencyOfItsLabelAsTheWalkDoes_whenMockOnlyMocksDefaultValuedParameterTakesAnotherType`). A `@Sendable` `@autoclosure` default is read into a local at the top of the node's function, which the autoclosure captures in place of the configuration (`mockSendableAutoclosureFieldLocal(of:inFunctionNamed:)`), where the walk reads it into a local before the function: the same values in other text (`mock_buildsTheWalksValues_whenConstructionTakesSendableAutoclosureDefault`). Beneath an actor's argument the walk reads a configuration of the `Sendable` form whole into a local before the node's function, where the records read the overrides the function is handed or captures: the same values in other text, an approved difference (`SafeDIToolNodeRecordsMockSendableTests`' `mock_buildsTheWalksValues_whenActorsArgumentTakesDefaultValuedParameter`).
 
 ## Functions on a cycle
 
@@ -42,6 +42,8 @@ The loop over a module's mock roots runs in three phases: every candidate is pro
 ## Rows and `@Sendable` shapes
 
 A deliberate gap: a mock world that takes rows of the shared graph (`NodeRecordSources.takesRows`: a row's world, or a clean world's top graph with a frontier) keeps refusing as `sendable` a child of a `@Sendable` node with another parent, and one that builds children of its own, which a world built whole lays out (`NodeRecords.mockSendableRefusals(of:in:)`), since rows answer parents from the shared graph, which no world logs; lifting them there takes the parents a row reads logged first.
+
+A deliberate gap of the same kind: a world that takes rows refuses (`mockDefaultValuedParameter`) a node whose construction takes a `@Sendable` `@autoclosure` default, since a row's function is laid out apart from the local its read needs; a world built whole lays it out (`mockOverrideDischargesAndRefusals(of:in:)`).
 
 ## A declaration a later child hides
 

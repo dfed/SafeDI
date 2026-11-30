@@ -67,9 +67,9 @@ enum MockWorldsCandidacy: Equatable, Sendable {
 
 	/// The candidacy of the root of `promoted`, a root left unbuilt whose world is `sharedWorld`, from what exists before any
 	/// root is named. `typesBuiltByShared` are the types a declaration of the shared graph builds, and
-	/// `scansForErasedInstantiators` whether some world of the module holds an erased instantiator that forwards other
+	/// `treeNameLists` the shared graph's runs beneath each declaration, and `scansForErasedInstantiators` whether some world of the module holds an erased instantiator that forwards other
 	/// properties.
-	static func beforeNames(of promoted: DependencyTreeGenerator.PromotedMockRoot, sharedWorld: MockWorldsSharedGraph.World, typesBuiltByShared: Set<TypeDescription>, scansForErasedInstantiators: Bool) -> Self {
+	static func beforeNames(of promoted: DependencyTreeGenerator.PromotedMockRoot, sharedWorld: MockWorldsSharedGraph.World, treeNameLists: MockWorldsTreeNameLists, typesBuiltByShared: Set<TypeDescription>, scansForErasedInstantiators: Bool) -> Self {
 		let instantiable = promoted.instantiable
 		let topGraph = sharedWorld.topGraph
 		let root = Int(topGraph.rootDeclaration)
@@ -80,7 +80,7 @@ enum MockWorldsCandidacy: Equatable, Sendable {
 		      ScopeGenerator.defaultValuedMockParameterArguments(of: instantiable).isEmpty
 		else { return .laidOut(.takesParameter) }
 		guard MockWorldsSharing.reasonOwnGraphIsBuiltWhole(of: sharedWorld) == nil else { return .laidOut(.ownGraphBuiltWhole) }
-		if let reason = ownGraphReason(of: topGraph) {
+		if let reason = ownGraphReason(of: topGraph, treeNameLists: treeNameLists) {
 			return .laidOut(reason)
 		}
 		guard sharedWorld.builtWholeReason == nil else { return .laidOut(.callsBuiltWhole) }
@@ -103,7 +103,7 @@ enum MockWorldsCandidacy: Equatable, Sendable {
 	/// `nil`: each declaration of its own once, each frontier's fold once. A root left unbuilt holds no call, place, twin
 	/// or `@Sendable` child on a cycle of its own graph, which its names refuse (`MockTreeNamesFromWorld`), so the
 	/// predicate reads none of them while the names decide which roots are left unbuilt.
-	private static func ownGraphReason(of topGraph: TypeFactsGraph) -> Reason? {
+	private static func ownGraphReason(of topGraph: TypeFactsGraph, treeNameLists: MockWorldsTreeNameLists) -> Reason? {
 		let declarationCount = topGraph.declarationCount
 		// Whether each declaration is reached from the root outside every `@Sendable` builder function.
 		let root = topGraph.rootDeclaration
@@ -119,10 +119,13 @@ enum MockWorldsCandidacy: Equatable, Sendable {
 		var reason: Reason?
 		for declaration in 0..<Int32(declarationCount) where reason != .uncoveredDependency {
 			if let beneath = topGraph.frontierTreeNames(of: declaration) {
-				if !beneath.uncoveredDependencies.isEmpty {
-					reason = .uncoveredDependency
-				} else if isReachedOutside[Int(declaration)], !beneath.unavailablePropertiesOutsideSendableFunctions.isEmpty {
-					reason = .unavailableDependency
+				// The shared graph's runs beneath the frontier, which leave out every pointer to an empty run.
+				if let shared = beneath.sharedDeclaration {
+					if treeNameLists.leavesUncoveredDependency(beneath: shared) {
+						reason = .uncoveredDependency
+					} else if isReachedOutside[Int(declaration)], treeNameLists.bindsPropertyToNil(beneath: shared) {
+						reason = .unavailableDependency
+					}
 				}
 			} else {
 				let scope = topGraph.scope(of: declaration)
@@ -160,7 +163,7 @@ struct MockWorldsCandidacies {
 	/// a root with no world among the graphs'.
 	func beforeNames(of promoted: DependencyTreeGenerator.PromotedMockRoot) -> MockWorldsCandidacy? {
 		indexByMockedType[promoted.instantiable.concreteInstantiable].map { index in
-			MockWorldsCandidacy.beforeNames(of: promoted, sharedWorld: graphs.standInWorld(ofWorld: index), typesBuiltByShared: typesBuiltByShared, scansForErasedInstantiators: scansForErasedInstantiators)
+			MockWorldsCandidacy.beforeNames(of: promoted, sharedWorld: graphs.standInWorld(ofWorld: index), treeNameLists: graphs.shared.treeNameLists, typesBuiltByShared: typesBuiltByShared, scansForErasedInstantiators: scansForErasedInstantiators)
 		}
 	}
 
@@ -168,4 +171,19 @@ struct MockWorldsCandidacies {
 	private let scansForErasedInstantiators: Bool
 	private let typesBuiltByShared: Set<TypeDescription>
 	private let indexByMockedType: [TypeDescription: Int]
+}
+
+extension MockWorldsTreeNameLists {
+	/// Whether `declaration`, a declaration of the shared graph, or one beneath it leaves a dependency uncovered: its run
+	/// holds an entry of its own or a pointer, since a pointer to an empty run is left out (`MockWorldsUncoveredRuns`).
+	func leavesUncoveredDependency(beneath declaration: DeclarationID) -> Bool {
+		!uncoveredRuns.own(of: declaration).isEmpty || !uncoveredRuns.uncoveredNext(from: declaration, inDeclarationOrder: false).isEmpty
+	}
+
+	/// Whether `declaration`, a declaration of the shared graph, or one beneath it binds a property to `nil` outside every
+	/// `@Sendable` builder function: a reader goes on only to a declaration that binds one or leads on to two or more
+	/// (`MockWorldsUnavailableRuns`).
+	func bindsPropertyToNil(beneath declaration: DeclarationID) -> Bool {
+		!unavailableRuns.own(of: declaration).isEmpty || !unavailableRuns.next(from: declaration).isEmpty
+	}
 }
