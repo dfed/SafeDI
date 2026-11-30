@@ -371,6 +371,91 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		#expect(output.generatedFiles == treeOutput.generatedFiles)
 	}
 
+	/// A required receive of an optional, fulfilled by a forwarded optional, whose nearest declaration cannot serve it
+	/// (another type, or an instantiator of its type) is the hidden-receive error, so no laid-out construction spells such a read: only a read only if
+	/// available is passed `nil` for a declaration that cannot serve it (`TypeKeyLayout.spelledArgumentValues`).
+	@Test(arguments: NearestDeclarationThatCannotServe.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsHiddenError_whenRequiredOptionalReceiveFindsDeclarationThatCannotServeIt(declaration: NearestDeclarationThatCannotServe) async {
+		let fixture = [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let holderBuilder: Instantiator<Holder>"]),
+			seamFixtureType(named: "Holder", isFinalClass: true, declarations: ["@Forwarded let x: X?", "@Instantiated let child: Child"]),
+			seamFixtureType(named: "Child", isFinalClass: true, declarations: ["@Instantiated let x: \(declaration.spelling)", "@Instantiated let reader: Reader"]),
+			seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Received let x: X?"]),
+			seamFixtureType(named: "X", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Y", isFinalClass: true, declarations: []),
+		]
+		await assertThrowsError(diagnostics: { fixtures in
+			"""
+			\(fixtures["Reader.swift"]):7:5: error: @Received property `x: X?` is hidden in chain: Root -> Instantiator<Holder> -> Child -> Reader. `Child` declares `x: \(declaration.spelling)` with the same label, so the types below `Child` receive `x: \(declaration.spelling)` instead. Give `x: \(declaration.spelling)` on `Child` a different label to fix.
+			\(fixtures["Child.swift"]):8:5: note: `x: \(declaration.spelling)` is declared here
+			"""
+		}) {
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+	}
+
+	enum NearestDeclarationThatCannotServe: CaseIterable {
+		case anotherType
+		case instantiatorOfTheReadsType
+
+		var spelling: String {
+			switch self {
+			case .anotherType: "Y"
+			case .instantiatorOfTheReadsType: "Instantiator<X>"
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootAsTheTreeWritesIt_whenBodyDeclaringLabelAfterItsCallAnswersReadOnlyIfAvailableWithNil() async throws {
+		// `P1` builds `x` before `cBuilder`, so `C` reads `P1`'s `x`; `P2` builds `x` after `cBuilder`, so `C`'s read there is
+		// answered by `P2`'s body, which declares `x` later and so hides nothing it could read: `nil`, as the tree writes it.
+		// `X`, built inline in both, finds `cBuilder` built before it in `P1` and after it in `P2`, each by its own look-up.
+		// The records' places of `C` in `P2` and of `X` in `P1` read the label where the tree's read `nil`, the one
+		// difference the text of a function with an optional parameter does not show.
+		let fixture = """
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		    @Instantiated let p1: P1
+		    @Instantiated let p2: P2
+		    public init(p1: P1, p2: P2) { self.p1 = p1; self.p2 = p2 }
+		}
+		@Instantiable public final class P1: Instantiable {
+		    @Instantiated let cBuilder: Instantiator<C>
+		    @Instantiated let x: X
+		    public init(cBuilder: Instantiator<C>, x: X) { self.cBuilder = cBuilder; self.x = x }
+		}
+		@Instantiable public final class P2: Instantiable {
+		    @Instantiated let x: X
+		    @Instantiated let cBuilder: Instantiator<C>
+		    public init(x: X, cBuilder: Instantiator<C>) { self.x = x; self.cBuilder = cBuilder }
+		}
+		@Instantiable public final class X: Instantiable {
+		    @Received(onlyIfAvailable: true) let cBuilder: Instantiator<C>?
+		    public init(cBuilder: Instantiator<C>?) { self.cBuilder = cBuilder }
+		}
+		@Instantiable public final class C: Instantiable {
+		    @Received(onlyIfAvailable: true) let x: X?
+		    @Instantiated let dBuilder: Instantiator<D>
+		    public init(x: X?, dBuilder: Instantiator<D>) { self.x = x; self.dBuilder = dBuilder }
+		}
+		@Instantiable public final class D: Instantiable {
+		    @Instantiated let cBuilder: Instantiator<C>
+		    public init(cBuilder: Instantiator<C>) { self.cBuilder = cBuilder }
+		}
+		"""
+		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences).filter { $0.contains(": \(NodeRecordsReport.argumentsOfOptionalParameterDifferenceName) is ") }.map { $0.prefix { $0 != ":" } } == ["root.p2.cBuilder", "root.p1.x"])
+		#expect(reports.flatMap(\.differences).count == 2)
+		#expect(output.generatedFiles == treeOutput.generatedFiles)
+	}
+
 	@Test(arguments: ShapeRefused.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_refusesWorldAsOnlyIfAvailableAnsweredApart_whenOneOptionalParameterCannotServeEveryCall(shape: ShapeRefused) async throws {
