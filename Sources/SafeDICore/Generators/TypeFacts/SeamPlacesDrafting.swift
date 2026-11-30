@@ -410,13 +410,13 @@ struct SeamPlacesDrafts: Sendable {
 		closesCycle[world.variants.callOffset(of: Int(level.variant)) + Int(level.edge)]
 	}
 
-	/// Whether the routes through `parent`, the call that builds `level`'s variant in line, build the level's edge in line,
-	/// and whether they close a cycle at it: what `buildsInLine(_:)` and `closesCycle(_:)` say over every route, said over
-	/// those through one parent, so that a level a cycle splits keeps the parents of each way it is entered.
-	func entries(of level: SeamPlacesLevelID, through parent: SeamPlacesLevelID) -> (buildsInLine: Bool, closesCycle: Bool) {
-		guard let arrival = arrivals[world.variants.callOffset(of: Int(parent.variant)) + Int(parent.edge)] else {
-			return (buildsInLine(level), closesCycle(level))
-		}
+	/// Whether the routes through `parent`, a call that builds `level`'s variant, build the level's edge in line, and
+	/// whether they close a cycle at it: what `buildsInLine(_:)` and `closesCycle(_:)` say over every route, said over
+	/// those through one parent, so that a level a cycle splits keeps the parents of each way it is entered. `nil` where
+	/// `parent` builds nothing in line: the route fold writes a call's arrival exactly where it marks the call as built in
+	/// line (`routeFold(of:)`).
+	func entries(of level: SeamPlacesLevelID, through parent: SeamPlacesLevelID) -> (buildsInLine: Bool, closesCycle: Bool)? {
+		guard let arrival = arrivals[world.variants.callOffset(of: Int(parent.variant)) + Int(parent.edge)] else { return nil }
 		let declaration = world.declaration(of: level.variant)
 		let edges = world.edgeFacts(from: declaration)
 		let calls = world.calls(of: level.variant)
