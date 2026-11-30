@@ -1345,7 +1345,7 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 	var spelledForConstruction: String {
 		// Spelled once: a builder's wrapper is spelled for each call a layout writes.
 		let source = asSource
-		if let name = simpleNameAndGenerics?.name, source.contains("nonisolated(") {
+		if let name = simpleNameAndGenerics?.name, Self.spellsNonisolatedAttribute(source) {
 			return name
 		} else {
 			return source
@@ -1354,7 +1354,14 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 
 	/// Whether a binding of this wrapper type must state the type in an annotation. See `spelledForConstruction`.
 	var isConstructedByAnnotation: Bool {
-		simpleNameAndGenerics != nil && asSource.contains("nonisolated(")
+		simpleNameAndGenerics != nil && Self.spellsNonisolatedAttribute(asSource)
+	}
+
+	/// Whether `source` spells `nonisolated(`, asked first of a byte: Foundation's search for a string, which `contains`
+	/// resolves to, costs thousands of instructions on a type that holds no parenthesis, and a builder's wrapper is spelled
+	/// for each call a layout writes.
+	private static func spellsNonisolatedAttribute(_ source: String) -> Bool {
+		source.utf8.contains(UInt8(ascii: "(")) && source.contains("nonisolated(")
 	}
 
 	/// Whether `Self` appears anywhere inside this type. Walks recursively

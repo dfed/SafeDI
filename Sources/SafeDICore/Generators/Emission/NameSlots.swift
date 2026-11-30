@@ -40,26 +40,33 @@ enum NameSlots {
 	/// `text` with each slot replaced by `replacement(index)`, its index among the slots of the names `text` was spelled
 	/// with.
 	static func replacingSlots(in text: String, by replacement: (Int) -> String) -> String {
-		let bytes = Array(text.utf8)
-		var output = [UInt8]()
-		output.reserveCapacity(bytes.count)
-		var position = 0
-		while position < bytes.count {
-			guard bytes[position] == opening[0], bytes[position...].starts(with: opening) else {
-				output.append(bytes[position])
-				position += 1
-				continue
+		// Most statements hold no slot and are kept as they are; the bytes between slots are copied a run at a time.
+		var text = text
+		let replaced = text.withUTF8 { bytes -> String? in
+			var output = [UInt8]()
+			var runStart = 0
+			var position = 0
+			while let found = bytes[position...].firstIndex(of: opening[0]) {
+				guard bytes[found...].starts(with: opening) else { position = found + 1; continue }
+				if output.isEmpty {
+					output.reserveCapacity(bytes.count)
+				}
+				output.append(contentsOf: bytes[runStart..<found])
+				position = found + opening.count
+				var index = 0
+				while bytes[position] != closing[0] {
+					index = index * 10 + Int(bytes[position] - UInt8(ascii: "0"))
+					position += 1
+				}
+				position += closing.count
+				output.append(contentsOf: replacement(index).utf8)
+				runStart = position
 			}
-			position += opening.count
-			var index = 0
-			while bytes[position] != closing[0] {
-				index = index * 10 + Int(bytes[position] - UInt8(ascii: "0"))
-				position += 1
-			}
-			position += closing.count
-			output.append(contentsOf: replacement(index).utf8)
+			guard runStart > 0 else { return nil }
+			output.append(contentsOf: bytes[runStart...])
+			return String(decoding: output, as: UTF8.self)
 		}
-		return String(decoding: output, as: UTF8.self)
+		return replaced ?? text
 	}
 
 	/// The marker of the function a layout does not spell, which `replacingRowReferences(in:references:texts:)` replaces
