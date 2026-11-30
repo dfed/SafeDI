@@ -198,8 +198,10 @@ extension NodeRecords {
 	/// is the root's field under the name, and each type that receives the label where no declaration between hides it binds
 	/// the name again under the label at the top of its function (`mockNamesReadApart(in:)`). Refused, and left to the
 	/// walk: two children of one label under any other node, or under a root that was handed no name for one; a child of the
-	/// root named apart whose property is optional, which the walk binds as the value it builds; a rename of such a label
-	/// or from one, whose binding the walk reads otherwise. A receive of the label only if available reads the name, bound
+	/// root named apart that another parent builds; a rename of such a label, or from one, beneath the root whose node
+	/// receives the label too, which the walk then binds no receive of again. A rename beneath the root reads the nearest
+	/// declaration of its fulfilling label, a required receive bound again above it included (`OnlyIfAvailableAnswers`). A child of the root named apart whose property is optional is bound under the name with that property's
+	/// type, as the walk binds it. A receive of the label only if available reads the name, bound
 	/// again, where it is available, and `nil` otherwise (`mockNamesReadApart(in:)`); where a required receive of another
 	/// form pins the label from above (`MockRootNames.pinsFromAbove(label:)`), `OnlyIfAvailableAnswers` judge each call, and
 	/// a function called both beneath the pin and away from it takes the name as a parameter
@@ -211,7 +213,6 @@ extension NodeRecords {
 			guard let property = world.property(of: child) else { continue }
 			// The walk binds an optional form the root names apart without its type, so the binding is not optional; a
 			// record's binding declares the property's type.
-			guard declaration != world.rootDeclaration || mockRootNames.nameApart(of: property) == nil || !property.typeDescription.isOptional else { return .mockOverrideNotParentField }
 			// A record binds and overrides a child the root names apart under that name wherever the child is built. Another
 			// parent that builds the same declaration in line, as a cycle's function does, reads its override from that
 			// parent's configuration, which holds the bare label: the walk names the child apart only in the root's own body.
@@ -230,8 +231,13 @@ extension NodeRecords {
 				// A receive only if available reads the name or `nil`, as `OnlyIfAvailableAnswers` find it for every call.
 				break
 			case let .aliased(fulfillingProperty, _, _):
-				// A rename reads its fulfilling label by name, which the walk resolves past a receive bound again.
-				guard !mockRootNames.namesApart(label: dependency.property.label), !mockRootNames.namesApart(label: fulfillingProperty.label) else { return .mockOverrideNotParentField }
+				// A rename reads its fulfilling label by name, so the walk binds no receive of that label, or of the rename's
+				// own, again in the rename's node, and hands the construction the name apart in its place.
+				let labels = [dependency.property.label, fulfillingProperty.label].filter { mockRootNames.namesApart(label: $0) }
+				guard !world.scope(of: declaration).instantiable.dependencies.contains(where: { other in
+					guard case .received = other.source else { return false }
+					return labels.contains(other.property.label)
+				}) else { return .mockOverrideNotParentField }
 			case .instantiated, .forwarded:
 				// A declaration of the label hides the name from what the node builds (`mockNamesReadApart(in:)`).
 				break
@@ -280,13 +286,5 @@ extension NodeRecords {
 			}
 		}
 		return received
-	}
-
-	/// Whether `declaration`, a call of another module's public mock, takes a parameter under a label the mock root names
-	/// apart. The walk hands such a call the name (`MockLowering.Walk.publicMockCallNode`), while a call's record reads each
-	/// argument under its label and binds no name again, so the call's world keeps the walk.
-	static func callTakesLabelNamedApart(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
-		let mockRootNames = world.mockRootNames
-		return world.scope(of: declaration).instantiable.dependencies.contains { mockRootNames.namesApart(label: $0.property.label) }
 	}
 }

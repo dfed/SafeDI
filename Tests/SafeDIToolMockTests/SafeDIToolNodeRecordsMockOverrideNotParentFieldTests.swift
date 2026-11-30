@@ -970,6 +970,156 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutWalksStatements_whenRootNamesOptionalChildApart() async throws {
+		// The root binds its only-if-available rename `leafProtocol: LeafProtocol?` apart from the parameter its promoted
+		// dependency requires, and declares the binding’s optional type, as the walk does.
+		let fixture = [
+			"""
+			protocol LeafProtocol {}
+
+			@Instantiable(generateMock: true)
+			final class Screen: Instantiable {
+			    init(leaf: Leaf, leafProtocol: LeafProtocol?, promoted: Promoted) {
+			        self.leaf = leaf
+			        self.leafProtocol = leafProtocol
+			        self.promoted = promoted
+			    }
+
+			    @Instantiated let leaf: Leaf
+			    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self, onlyIfAvailable: true) let leafProtocol: LeafProtocol?
+			    @Received let promoted: Promoted
+			}
+			""",
+			"""
+			@Instantiable
+			final class Promoted: Instantiable {
+			    init(leafProtocol: LeafProtocol) {
+			        self.leafProtocol = leafProtocol
+			    }
+
+			    @Received let leafProtocol: LeafProtocol
+			}
+			""",
+			"""
+			@Instantiable
+			final class Leaf: Instantiable, LeafProtocol {
+			    init() {}
+			}
+			""",
+		]
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles == walkOutput.mockFiles)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_bindsRenameToNil_whenTypeAboveRenameBindsLabelRootNamesApartAgainAsAnotherType() async throws {
+		// `Promoted` binds `leaf: Unbuildable` again from the name the root binds it apart under, which hides the root’s
+		// `leaf: Leaf` from `Child`’s rename only if available, so the rename is bound to `nil`, as the walk binds it.
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public final class Screen: Instantiable {
+					    public init(leaf: Leaf, promoted: Promoted) { self.leaf = leaf; self.promoted = promoted }
+					    @Instantiated let leaf: Leaf
+					    @Received let promoted: Promoted
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Promoted: Instantiable {
+					    public init(leaf: Unbuildable, child: Child) { self.leaf = leaf; self.child = child }
+					    @Received let leaf: Unbuildable
+					    @Instantiated let child: Child
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Child: Instantiable {
+					    public init(renamedLeaf: Leaf?) { self.renamedLeaf = renamedLeaf }
+					    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self, onlyIfAvailable: true) let renamedLeaf: Leaf?
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Leaf: Instantiable {
+					    public init() {}
+					}
+
+					public final class Unbuildable {}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Screen+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            leaf: (() -> Leaf)? = nil,
+		            promoted: Promoted.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leaf: leaf,
+		                promoted: promoted
+		            )
+		        }
+
+		        var leaf: (() -> Leaf)? { __safeDI_storage.leaf }
+		        var promoted: Promoted.SafeDIMockConfiguration { __safeDI_storage.promoted }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                leaf: (() -> Leaf)?,
+		                promoted: Promoted.SafeDIMockConfiguration
+		            ) {
+		                self.leaf = leaf
+		                self.promoted = promoted
+		            }
+
+		            let leaf: (() -> Leaf)?
+		            let promoted: Promoted.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        leaf_Unbuildable: Unbuildable,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		        func __safeDI_child(safeDIOverrides: ((Leaf?) -> Child)?) -> Child {
+		            let renamedLeaf: Leaf? = nil // Declared as Child.renamedLeaf
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(renamedLeaf) } else { Child(renamedLeaf: renamedLeaf) }
+		        }
+		        func __safeDI_promoted(safeDIOverrides: Promoted.SafeDIMockConfiguration) -> Promoted {
+		            let leaf: Unbuildable = leaf_Unbuildable
+		            let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf, child) } else { Promoted(leaf: leaf, child: child) }
+		        }
+		        let promoted: Promoted = __safeDI_promoted(safeDIOverrides: safeDIOverrides.promoted)
+		        return Screen(leaf: leaf, promoted: promoted)
+		    }
+		}
+		#endif
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

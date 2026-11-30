@@ -96,6 +96,11 @@ extension NodeRecords {
 		// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:bindsOnlyNodes:sendableConfigurationTypeNames:rootNames:outerDeclarations:)`).
 		if declaration != world.rootDeclaration, mockConstructionFunction(of: declaration, in: world).map({ passesValueNoRecordMakes($0, given: instantiable.dependencies) }) ?? false {
 			refusals.append(.mockDefaultValuedParameter)
+		} else if declaration != world.rootDeclaration, world.takesRows, mockConfigurationFieldArguments(of: declaration, in: world).contains(where: { MockLowering.isSendableAutoclosure($0.argument.typeDescription) }) {
+			// A deliberate gap: a world that takes rows of the shared graph lays out a row's function apart from the body that
+			// binds the local a `@Sendable` autoclosure field is read through (`mockSendableAutoclosureFieldLocal(of:inFunctionNamed:)`),
+			// so its read finds no declaration; a world built whole lays it out.
+			refusals.append(.mockDefaultValuedParameter)
 		}
 		// A child the mock root names apart reads the root's field under that name, where every read of its label is one
 		// the records make (`NodeRecords+MockOverrideNotParentField.swift`).

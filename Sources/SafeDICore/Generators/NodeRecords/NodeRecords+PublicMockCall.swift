@@ -56,10 +56,6 @@ extension NodeRecords {
 		if call.passedParameters.contains(where: { $0.builder != nil && (!call.takesOverrides || world.mockRootNames.passedUpBuilderName(of: $0.dependency.property) == nil) }) {
 			refusals.append(.publicMockCallPassesUp)
 		}
-		// A parameter under a label the root names apart is handed the name, which no record of a call binds again.
-		if callTakesLabelNamedApart(declaration, in: world) {
-			refusals.append(.mockOverrideNotParentField)
-		}
 		// One record makes the call under every parent, and reads its overrides one way: a call whose overrides one
 		// parent's configuration holds as they are and another's as a `@Sendable` closure
 		// (`callReadsOverridesOfSendableForm(_:in:)`) is left to the walk.
