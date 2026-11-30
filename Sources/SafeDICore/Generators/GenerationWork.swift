@@ -245,8 +245,9 @@ public struct GenerationWork: Sendable {
 		/// names because its expansion, or a callee's beneath it, reads them, where every other row is the module's
 		/// (`MockWorldsExpandedRows`). Each row expanded per world that reaches it would grow with the worlds times the rows.
 		case expandingCleanWorldRows
-		/// Each declaration the fold of what mock roots' worlds cannot answer yes to opens (`TypeFactsWorldAnswersFold`): each
-		/// is folded once for the module, however many roots reach it.
+		/// Each fold of a declaration's summary by the fold of what mock roots' worlds cannot answer yes to
+		/// (`TypeFactsWorldAnswersFold`): each declaration is folded once for the module, however many roots reach it, and a
+		/// member of a cycle again only once a member it builds grew.
 		case foldingMockRootWorldAnswers
 	}
 
