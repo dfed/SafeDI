@@ -38,16 +38,19 @@ struct ApprovedDifference: Sendable {
 enum ApprovedDifferences {
 	/// Every approved difference the check of node records knows, in the order it applies them.
 	static let all: [ApprovedDifference] = [
+		ApprovedDifference(entry: 28, name: "one function for properties of one type", rewrite: SharedFunctionRewrite.rewritten),
+		// Before the rest but after 28, whose one function for two properties it would also read as copies merged: it
+		// returns the tree’s text whole, and the rewrites after it would read the records’ copies merged by type as names
+		// apart (58) or as functions to nest (42).
+		ApprovedDifference(entry: 64, name: "one function per type where a lazy cycle opens its screens again", rewrite: MergedCopiesRewrite.rewritten),
 		ApprovedDifference(entry: 58, name: "a function the tree names apart, under its own name", rewrite: OwnNameRewrite.rewritten),
 		ApprovedDifference(entry: 13, name: "optional channel, rule A", rewrite: OptionalChannelRewrite.rewritten),
 		ApprovedDifference(entry: 24, name: "a filled call’s root laid out by the type key", rewrite: FilledCallFunctionsRewrite.rewritten),
-		ApprovedDifference(entry: 28, name: "one function for properties of one type", rewrite: SharedFunctionRewrite.rewritten),
 		ApprovedDifference(entry: 52, name: "a rename laid out by type", rewrite: RenameByTypeRewrite.rewritten),
 		ApprovedDifference(entry: 55, name: "an inner builder declared apart where the tree shadows it", rewrite: ShadowedBuilderRewrite.rewritten),
 		ApprovedDifference(entry: 56, name: "a function reused where the tree nests a fresh copy", rewrite: ReusedFunctionRewrite.rewritten),
 		ApprovedDifference(entry: 24, name: "one @Sendable function closes a cycle both families open", rewrite: SharedCycleFunctionRewrite.rewritten),
 		ApprovedDifference(entry: 42, name: "the functions of a cycle's members side by side", rewrite: NestedCycleFunctionRewrite.rewritten),
-		ApprovedDifference(entry: 64, name: "one function per type where a lazy cycle opens its screens again", rewrite: MergedCopiesRewrite.rewritten),
 	]
 
 	/// The records' text after each approved difference that it holds is rewritten as the tree writes it, and the entries
@@ -56,7 +59,7 @@ enum ApprovedDifferences {
 		guard nodeRecordsText != treeText else { return nil }
 		var text = nodeRecordsText
 		var entries = [Int]()
-		for difference in differences {
+		for difference in differences where text != treeText {
 			guard let rewritten = difference.rewrite(text, treeText) else { continue }
 			text = rewritten
 			entries.append(difference.entry)
