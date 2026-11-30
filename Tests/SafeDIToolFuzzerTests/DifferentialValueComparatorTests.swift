@@ -325,6 +325,42 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_leavesATypesInstancesOutOfTheCreationOrder_whenTheScopeNamesTheType() async throws {
+		// The feature builds `a` after `b`; the scope judges every instance but those of `TypeLeftOutA`.
+		let comparisons = try await DifferentialValueOracle.compare(
+			graphs: [Self.creationOrderScopeGraph(
+				name: "TypeLeftOut",
+				featureBody: "let b = TypeLeftOutB()\n        let a = TypeLeftOutA()\n        let c = TypeLeftOutC()",
+				knownRightBody: "let a = TypeLeftOutA()\n        let b = TypeLeftOutB()\n        let c = TypeLeftOutC()",
+				creationOrderScope: DifferentialValueCreationOrderScope(labelsNotBuiltByTypeName: nil, typeNamesLeftOut: ["TypeLeftOutA"]),
+			)],
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(try #require(comparisons).map { try $0.result.get().differences } == [[]])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func compare_reportsTheCreationOrderOfOtherTypes_whenTheScopeLeavesOneTypeOut() async throws {
+		// `b` and `c` are built in the other order, which the scope still judges; `a`, whose type it leaves out, moves too.
+		let comparisons = try await DifferentialValueOracle.compare(
+			graphs: [Self.creationOrderScopeGraph(
+				name: "TypeKept",
+				featureBody: "let c = TypeKeptC()\n        let b = TypeKeptB()\n        let a = TypeKeptA()",
+				knownRightBody: "let a = TypeKeptA()\n        let b = TypeKeptB()\n        let c = TypeKeptC()",
+				creationOrderScope: DifferentialValueCreationOrderScope(labelsNotBuiltByTypeName: nil, typeNamesLeftOut: ["TypeKeptA"]),
+			)],
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(try #require(comparisons).map { try $0.result.get().differences } == [[
+			DifferentialValueDifference(probe: "TypeKeptScreen.feature()", path: ["creation order"], feature: "creation order: <4> <3> <1>", knownRight: "creation order: <3> <4> <1>"),
+		]])
+	}
+
+	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func compare_reportsOneDifference_whenAnInstantiatorTheProbeCallsReadsTheInstanceAClosureCapturedBeforeItsWrapper() async throws {
 		// The probe's own call of `cBuilder` reads the instance, as the builder SafeDI generates for a type that
 		// receives it by value does, before the wrapper is met and before its instance is read last.
@@ -3364,7 +3400,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 
 	/// A screen that receives `a` and builds `b` and `c`, made two ways in one path, the feature's and the known right's,
 	/// each initializing the three in the order its body says, compared with a scope that leaves `a` out.
-	private static func creationOrderScopeGraph(name: String, featureBody: String, knownRightBody: String) -> DifferentialValueGraph {
+	private static func creationOrderScopeGraph(name: String, featureBody: String, knownRightBody: String, creationOrderScope: DifferentialValueCreationOrderScope? = nil) -> DifferentialValueGraph {
 		let fixture = """
 		\(DifferentialValueCreationStamp.counterDeclaration(named: "\(name)Stamp"))
 		public final class \(name)Screen {
@@ -3408,7 +3444,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 			name: name,
 			path: DifferentialValuePath(fixtureFiles: ["Graph.swift": fixture], generatedFiles: ["Generated.swift": generated]),
 			probePairs: [DifferentialValueProbePair(name: "\(name)Screen.feature()", featureExpression: "\(name)Screen.feature()", knownRightExpression: "\(name)Screen.knownRight()")],
-			creationOrderScope: DifferentialValueCreationOrderScope(labelsNotBuiltByTypeName: ["\(name)Screen": ["a"]]),
+			creationOrderScope: creationOrderScope ?? DifferentialValueCreationOrderScope(labelsNotBuiltByTypeName: ["\(name)Screen": ["a"]]),
 		)
 	}
 

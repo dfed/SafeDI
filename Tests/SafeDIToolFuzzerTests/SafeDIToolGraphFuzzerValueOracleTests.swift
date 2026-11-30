@@ -529,6 +529,29 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func plan_leavesOutOnlyTheLazyInstanceACycleOfBuildersReceives_whenAnotherLazyInstanceIsReceivedOutsideTheCycle() async throws {
+		// `S1_T3` and `S1_T2` build each other through instantiators, and `S1_T2` receives the root's lazy `S1_T5`; the
+		// leaf, in no cycle, receives the root's lazy `S1_Other`.
+		let fixture = Self.fixture([
+			Self.type("S1_Root", arguments: "isRoot: true", properties: [
+				"@Instantiated let lazyT5: LazilyInstantiated<S1_T5>",
+				"@Instantiated let t3Builder: Instantiator<S1_T3>",
+				"@Instantiated let lazyOther: LazilyInstantiated<S1_Other>",
+				"@Instantiated let leaf: S1_Leaf",
+			]),
+			Self.type("S1_T3", properties: ["@Instantiated let t2Builder: Instantiator<S1_T2>"]),
+			Self.type("S1_T2", properties: ["@Instantiated let t3Builder: Instantiator<S1_T3>", "@Received let lazyT5: S1_T5"]),
+			Self.type("S1_T5", properties: []),
+			Self.type("S1_Other", properties: []),
+			Self.type("S1_Leaf", properties: ["@Received let lazyOther: S1_Other"]),
+		])
+		let plan = GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: [:], storingFixture: fixture)
+
+		#expect(plan.lazyInstanceTypeNamesReadInBuilderCycles == ["S1_T5"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func plan_skipsMockTakingRequiredParameter_whenTheHarnessHasNoSampleOfIt() async throws {
 		// No type of the graph fulfills the forwarded existential.
 		let fixture = Self.fixture([
