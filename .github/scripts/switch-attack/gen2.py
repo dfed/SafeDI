@@ -125,6 +125,35 @@ def gen(seed, reverse=False, mocks=False):
         if fr.random() < 0.5: formsdeps.append(("@Instantiated", "otherBuilder", f"{builder}<Other>"))
         formsdeps += [("@Instantiated", "formsChild", first), ('@Instantiated(fulfilledByType: "FormsChild", erasedToConcreteExistential: true)', "formsAnyChild", second)]
         cls("FormsRoot", formsdeps, "(isRoot: true)")
+    # One graph in sixteen, from a stream of its own, so that every other draw stays as it was: difference 56's shape. A
+    # type on a cycle of builders (`ReuseB`) is built at a second place inside the cycle, under another label, where the
+    # tree declares a fresh copy of its function and node records call the function of its first place. The tree lays a
+    # root out by path where the root declares a loop of builders and a type on the cycle reads a member of it (seeds 742
+    # and 2590), so the root draws both most of the time, and otherwise lays out one function per type, as node records do.
+    ur = random.Random(seed ^ 0x5265757365)
+    if ur.random() < 1 / 16:
+        erased = ur.random() < 0.5
+        loop = ur.random() < 0.75
+        reads = loop and ur.random() < 0.75
+        first = ur.choice([("reuseB", "ReuseB"), ("reuseB", "LazilyInstantiated<ReuseB>")])
+        second = ur.choice([("reuseSecondBuilder", "Instantiator<ReuseB>"), ("reuseSecondBuilder", "Instantiator<ReuseB>"),
+                            ("reuseSecond", "LazilyInstantiated<ReuseB>")])
+        if erased:
+            L.append("public final class AnyReuseA: Sendable { public init(_ a: ReuseA) { self.a = a }; let a: ReuseA }")
+            entry = ('@Instantiated(fulfilledByType: "ReuseA", erasedToConcreteExistential: true)', "anyReuseABuilder", "ErasedInstantiator<(), AnyReuseA>")
+        else:
+            entry = ("@Instantiated", "reuseABuilder", "Instantiator<ReuseA>")
+        rootdeps2 = [entry]
+        if loop:
+            cls("ReuseLoop", [("@Received(onlyIfAvailable: true)", entry[1], entry[2] + "?")])
+            rootdeps2.insert(ur.randrange(2), ("@Instantiated", "reuseLoopBuilder", "Instantiator<ReuseLoop>"))
+        cls("ReuseA", [("@Instantiated", first[0], first[1])])
+        bdeps = [("@Instantiated", "reuseCBuilder", "Instantiator<ReuseC>")]
+        if reads: bdeps.insert(ur.randrange(2), ("@Received(onlyIfAvailable: true)", "reuseLoopBuilder", "Instantiator<ReuseLoop>?"))
+        cls("ReuseB", bdeps)
+        cdeps = [("@Instantiated", "reuseABuilder" if not erased else "reuseAAgainBuilder", "Instantiator<ReuseA>"), ("@Instantiated", second[0], second[1])]
+        cls("ReuseC", cdeps)
+        cls("ReuseRoot", rootdeps2, "(isRoot: true)")
     return "\n".join(L) + "\n"
 if __name__ == "__main__":
     flags = sys.argv[2:]
