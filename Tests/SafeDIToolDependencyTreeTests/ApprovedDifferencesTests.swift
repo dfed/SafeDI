@@ -128,6 +128,129 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(FilledCallFunctionsRewrite.rewritten(flat, treeText: nested) == nil)
 	}
 
+	@Test
+	func rewrite_writesTheTreesText_whenRecordsHoistAFillsFunctionHandingEachParameterItsOwnName() {
+		let records = Self.fillsReaderHoisted(handing: "token: token, session: session")
+		#expect(FilledCallFunctionsRewrite.rewritten(records, treeText: Self.fillsReaderNested) == Self.fillsReaderNested)
+	}
+
+	@Test(arguments: [
+		// Another value in scope of the parameter's type.
+		"token: backup, session: session",
+		// Two parameters swapped.
+		"token: session, session: token",
+		// A parameter dropped.
+		"token: token",
+		// A parameter handed `nil`, which the tree's nested copy never reads.
+		"token: nil, session: session",
+		// A parameter more than the function declares.
+		"token: token, session: session, backup: backup",
+	])
+	func rewrite_returnsNil_whenHoistedFillsFunctionIsHandedAnotherValue(arguments: String) {
+		let records = Self.fillsReaderHoisted(handing: arguments)
+		// Flattening empties every argument list, so it alone cannot tell the call apart from one that hands each parameter its own name.
+		#expect(FlattenedFunctionText(records) == FlattenedFunctionText(Self.fillsReaderNested))
+		#expect(FilledCallFunctionsRewrite.rewritten(records, treeText: Self.fillsReaderNested) == nil)
+	}
+
+	/// Fuzzer pair 1154, reduced: a root that fills a seam's hole, whose records hoist a rename's two functions to the top
+	/// of its body where the tree nests them, beside a call both texts make that hands `nil` for a read received only if
+	/// available. Entry 24 rewrites it whole, so no later entry is asked, and the shared `nil` call is the same on both sides.
+	@Test
+	func normalized_rewritesByTheFilledCallsEntryAlone_whenRecordsHoistARenamesFunctionsBesideASharedNilCall() {
+		let tree = """
+		    public init() {
+		        let aliasToken: AliasToken = AliasToken()
+		        func __safeDI_fillReader() -> Seam.__safeDI_ReaderCarrier<any Reader> {
+		            @inline(never) func __safeDI_aliasDetail() -> AliasDetail {
+		                let aliasAuth: AliasValue? = aliasToken.instance // Declared as AliasDetail.aliasAuth
+		                @inline(never) func __safeDI_aliasReader() -> AliasReader {
+		                    let aliasAuth: (any AliasProto)? = aliasAuth // Declared as AliasReader.aliasAuth
+		                    return AliasReader(aliasAuth: aliasAuth)
+		                }
+		                let aliasReader: AliasReader = __safeDI_aliasReader()
+		                return AliasDetail(aliasAuth: aliasAuth, aliasReader: aliasReader)
+		            }
+		            let aliasDetail: AliasDetail = __safeDI_aliasDetail()
+		            return .init(aliasDetail: aliasDetail)
+		        }
+		        func __safeDI_t0Builder(t1: T1?) -> T0 {
+		            T0(t1: t1)
+		        }
+		        let t0Builder = Instantiator<T0> {
+		            __safeDI_t0Builder(t1: nil)
+		        }
+		        self.init(seam: Seam(reader: __safeDI_fillReader()), t0Builder: t0Builder)
+		    }
+		"""
+		let records = """
+		    public init() {
+		        let aliasToken: AliasToken = AliasToken()
+		        @inline(never) func __safeDI_aliasDetail() -> AliasDetail {
+		            let aliasAuth: AliasValue? = aliasToken.instance // Declared as AliasDetail.aliasAuth
+		            let aliasReader: AliasReader = __safeDI_aliasReader(aliasAuth: aliasAuth)
+		            return AliasDetail(aliasAuth: aliasAuth, aliasReader: aliasReader)
+		        }
+		        @inline(never) func __safeDI_aliasReader(aliasAuth: AliasValue?) -> AliasReader {
+		            let aliasAuth: (any AliasProto)? = aliasAuth // Declared as AliasReader.aliasAuth
+		            return AliasReader(aliasAuth: aliasAuth)
+		        }
+		        func __safeDI_fillReader() -> Seam.__safeDI_ReaderCarrier<any Reader> {
+		            let aliasDetail: AliasDetail = __safeDI_aliasDetail()
+		            return .init(aliasDetail: aliasDetail)
+		        }
+		        func __safeDI_t0Builder(t1: T1?) -> T0 {
+		            T0(t1: t1)
+		        }
+		        let t0Builder = Instantiator<T0> {
+		            __safeDI_t0Builder(t1: nil)
+		        }
+		        self.init(seam: Seam(reader: __safeDI_fillReader()), t0Builder: t0Builder)
+		    }
+		"""
+		let normalized = ApprovedDifferences.normalized(nodeRecordsText: records, treeText: tree)
+		#expect(normalized?.text == tree)
+		#expect(normalized?.entries == [24])
+	}
+
+	/// A root that fills a seam's hole as the tree lays it out: the fill's function nests the reader's function, which
+	/// captures `token` and `session`.
+	private static let fillsReaderNested = """
+	    public init() {
+	        let token: Token = Token()
+	        let backup: Token = Token()
+	        let session: Token = Token()
+	        func __safeDI_fillReader() -> Seam.__safeDI_ReaderCarrier<Reader> {
+	            func __safeDI_reader() -> Reader {
+	                Reader(token: token, session: session)
+	            }
+	            let reader: Reader = __safeDI_reader()
+	            return .init(reader: reader)
+	        }
+	        self.init(seam: Seam(reader: __safeDI_fillReader()))
+	    }
+	"""
+
+	/// The root of `fillsReaderNested` as node records lay it out: the reader's function declared at the top of the root's
+	/// body, taking what the tree's copy captures, called with `arguments`.
+	private static func fillsReaderHoisted(handing arguments: String) -> String {
+		"""
+		    public init() {
+		        let token: Token = Token()
+		        let backup: Token = Token()
+		        let session: Token = Token()
+		        func __safeDI_reader(token: Token, session: Token) -> Reader {
+		            Reader(token: token, session: session)
+		        }
+		        func __safeDI_fillReader() -> Seam.__safeDI_ReaderCarrier<Reader> {
+		            let reader: Reader = __safeDI_reader(\(arguments))
+		            return .init(reader: reader)
+		        }
+		        self.init(seam: Seam(reader: __safeDI_fillReader()))
+		    }
+		"""
+	}
+
 	// MARK: Tests – entry 55, an inner builder declared apart
 
 	@Test

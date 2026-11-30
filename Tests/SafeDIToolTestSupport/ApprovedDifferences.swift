@@ -493,11 +493,17 @@ struct FunctionText {
 /// it again in each parent that builds it, at the top of the body that holds what it reads, a fill's functions at the top of the fill's body, each taking as parameters what the tree's
 /// function, nested where it is built, captures. The rewrite takes every function out of both texts, innermost first
 /// (`FlattenedFunctionText`): where the two leave the same text and take out the same distinct functions, the records' text is
-/// the tree's but for where it declares its functions and what they take, and the rewrite returns the tree's text. A
-/// text that declares no fill's dispatcher is never rewritten.
+/// the tree's but for where it declares its functions and what they take, and the rewrite returns the tree's text. Since
+/// flattening empties every argument list, each call in either text, its functions named apart, must also hand each
+/// parameter its own name (`RenameByTypeRewrite.handsEachParameterItsOwnName(_:orNil:besideText:)`): the value the tree's
+/// nested copy captures under that label. A text that declares no fill's dispatcher is never rewritten.
 enum FilledCallFunctionsRewrite {
 	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
-		guard holdsAFilledCall(nodeRecordsText), FlattenedFunctionText(nodeRecordsText) == FlattenedFunctionText(treeText) else { return nil }
+		guard holdsAFilledCall(nodeRecordsText),
+		      FlattenedFunctionText(nodeRecordsText) == FlattenedFunctionText(treeText),
+		      RenameByTypeRewrite.handsEachParameterItsOwnName(RenameByTypeRewrite.withEachDeclarationNamedApart(nodeRecordsText), besideText: treeText),
+		      RenameByTypeRewrite.handsEachParameterItsOwnName(RenameByTypeRewrite.withEachDeclarationNamedApart(treeText), orNil: true, besideText: nodeRecordsText)
+		else { return nil }
 		return treeText
 	}
 
