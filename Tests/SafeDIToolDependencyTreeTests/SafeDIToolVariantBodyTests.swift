@@ -560,5 +560,4 @@ struct SafeDIToolVariantBodyTests: ~Copyable {
 	}
 
 	private var filesToDelete: [URL]
-
 }
