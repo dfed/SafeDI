@@ -12,6 +12,9 @@ here=$(cd "$(dirname "$0")" && pwd)
 registry=$1/Tests/SafeDIToolTestSupport/ApprovedDifferences.swift
 command -v swiftc >/dev/null 2>&1 || { echo "build-approved-production-differences.sh: no swiftc" >&2; exit 3; }
 [ -f "$registry" ] || { echo "build-approved-production-differences.sh: no $registry" >&2; exit 3; }
+# A rewrite the registry names can live in a file of its own beside it (entry 42's `NestedCycleFunctionRewrite.swift`),
+# without which the registry does not compile and the gate judges nothing. One that imports more than Foundation is
+# left out: this is one swiftc call with no package to import from.
 mkdir -p "$(dirname "$2")"
 sources=("$registry")
 for rewrite in "$1"/Tests/SafeDIToolTestSupport/*Rewrite.swift; do
