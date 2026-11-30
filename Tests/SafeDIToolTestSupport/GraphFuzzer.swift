@@ -17167,9 +17167,16 @@ enum GraphFuzzerOracle {
 		func beginsBlock(at index: Int) -> Bool {
 			lines[index].hasPrefix("extension ")
 				|| beginsPublicConfigurationDeclaration(at: index)
+				|| declaresTypeOfItsModule(lines[index])
 				|| lines[index].hasPrefix("#if ") && lines[(index + 1)...].first { !$0.isEmpty }.map { firstLine in
-					firstLine.hasPrefix("extension ") || firstLine.hasPrefix("/// Configuration for how ")
+					firstLine.hasPrefix("extension ") || firstLine.hasPrefix("/// Configuration for how ") || declaresTypeOfItsModule(firstLine)
 				} == true
+		}
+		/// Whether `line` declares a type SafeDI declares once for the module at file scope, after the mock configurations,
+		/// such as the plain form of the places a mock's cycles enter (`__safeDI_Place`): it belongs to the configurations'
+		/// file, whether or not the module has a configuration of its own to declare before it.
+		func declaresTypeOfItsModule(_ line: Substring) -> Bool {
+			line.range(of: #"^(?:final class|class|struct|enum) __safeDI_"#, options: .regularExpression) != nil
 		}
 		/// Whether an unconditional public mock's module-level configuration, or a forwarder of a default, begins at `index`.
 		func beginsPublicConfigurationDeclaration(at index: Int) -> Bool {
@@ -17189,7 +17196,7 @@ enum GraphFuzzerOracle {
 			let end = isForwarder ? index : lines[(index + 1)...].firstIndex { isConditional ? $0.hasPrefix("#endif") : $0.hasPrefix("}") } ?? (lines.count - 1)
 			let block = lines[index...end]
 			let extendedType = block.first { $0.hasPrefix("extension ") }.map { String($0.dropFirst("extension ".count).prefix { $0 != " " && $0 != ":" }) } ?? "Combined"
-			let fileName = if beginsPublicConfigurationDeclaration(at: index) {
+			let fileName = if beginsPublicConfigurationDeclaration(at: index) || declaresTypeOfItsModule(lines[index]) {
 				"SafeDIMockConfiguration.swift"
 			} else if !isConditional {
 				"\(extendedType)+SafeDI.swift"
