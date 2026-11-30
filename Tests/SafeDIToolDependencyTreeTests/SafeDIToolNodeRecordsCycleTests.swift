@@ -1274,91 +1274,91 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(output.generatedFiles?["Root+SafeDI.swift"] == generatedFileHeader + """
-			extension Root {
-			    public convenience init() {
-			        func __safeDI_x() -> X {
-			            X()
-			        }
-			        let x = LazilyInstantiated<X>(__safeDI_x)
-			        func __safeDI_midBuilder() -> Mid {
-			            let x = X()
-			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(x: x)
-			            }
-			            return Mid(x: x, aBuilder: aBuilder)
-			        }
-			        func __safeDI_aBuilder(x: X) -> A {
-			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-			            let dBuilder = Instantiator<D> {
-			                __safeDI_dBuilder(x: x)
-			            }
-			            return A(midBuilder: midBuilder, dBuilder: dBuilder)
-			        }
-			        func __safeDI_dBuilder(x: X) -> D {
-			            D(x: x)
-			        }
-			        let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-			        func __safeDI_dBuilder_() -> D {
-			            D(x: x.instance)
-			        }
-			        func __safeDI_aBuilder_() -> A {
-			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-			            let dBuilder = Instantiator<D>(__safeDI_dBuilder_)
-			            return A(midBuilder: midBuilder, dBuilder: dBuilder)
-			        }
-			        let aBuilder = Instantiator<A>(__safeDI_aBuilder_)
-			        self.init(x: x, midBuilder: midBuilder, aBuilder: aBuilder)
-			    }
-			}
-			""")
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_x() -> X {
+		            X()
+		        }
+		        let x = LazilyInstantiated<X>(__safeDI_x)
+		        func __safeDI_midBuilder() -> Mid {
+		            let x = X()
+		            let aBuilder = Instantiator<A> {
+		                __safeDI_aBuilder(x: x)
+		            }
+		            return Mid(x: x, aBuilder: aBuilder)
+		        }
+		        func __safeDI_aBuilder(x: X) -> A {
+		            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
+		            let dBuilder = Instantiator<D> {
+		                __safeDI_dBuilder(x: x)
+		            }
+		            return A(midBuilder: midBuilder, dBuilder: dBuilder)
+		        }
+		        func __safeDI_dBuilder(x: X) -> D {
+		            D(x: x)
+		        }
+		        let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
+		        func __safeDI_dBuilder_() -> D {
+		            D(x: x.instance)
+		        }
+		        func __safeDI_aBuilder_() -> A {
+		            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
+		            let dBuilder = Instantiator<D>(__safeDI_dBuilder_)
+		            return A(midBuilder: midBuilder, dBuilder: dBuilder)
+		        }
+		        let aBuilder = Instantiator<A>(__safeDI_aBuilder_)
+		        self.init(x: x, midBuilder: midBuilder, aBuilder: aBuilder)
+		    }
+		}
+		""")
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(reports.map(\.closesSharedPlaceOnItsOwnVariant) == [true])
 		try await expectTreesValues(fixtureFiles: fixtureFiles, generatedFiles: output.generatedFiles ?? [:], treeFiles: ["Root+SafeDI.swift": generatedFileHeader + """
-			extension Root {
-			    public convenience init() {
-			        func __safeDI_x() -> X {
-			            X()
-			        }
-			        let x = LazilyInstantiated<X>(__safeDI_x)
-			        func __safeDI_midBuilder() -> Mid {
-			            let x = X()
-			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(x: x)
-			            }
-			            return Mid(x: x, aBuilder: aBuilder)
-			        }
-			        func __safeDI_aBuilder(x: X) -> A {
-			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-			            let dBuilder = Instantiator<D> {
-			                __safeDI_dBuilder(x: LazilyInstantiated<X> { x })
-			            }
-			            return A(midBuilder: midBuilder, dBuilder: dBuilder)
-			        }
-			        func __safeDI_dBuilder(x: LazilyInstantiated<X>) -> D {
-			            D(x: x.instance)
-			        }
-			        let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-			        func __safeDI_aBuilder_(x: LazilyInstantiated<X>) -> A {
-			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder_)
-			            let dBuilder = Instantiator<D> {
-			                __safeDI_dBuilder(x: x)
-			            }
-			            return A(midBuilder: midBuilder, dBuilder: dBuilder)
-			        }
-			        func __safeDI_midBuilder_() -> Mid {
-			            let x = X()
-			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder_(x: LazilyInstantiated<X> { x })
-			            }
-			            return Mid(x: x, aBuilder: aBuilder)
-			        }
-			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder_(x: x)
-			        }
-			        self.init(x: x, midBuilder: midBuilder, aBuilder: aBuilder)
-			    }
-			}
-			"""])
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_x() -> X {
+		            X()
+		        }
+		        let x = LazilyInstantiated<X>(__safeDI_x)
+		        func __safeDI_midBuilder() -> Mid {
+		            let x = X()
+		            let aBuilder = Instantiator<A> {
+		                __safeDI_aBuilder(x: x)
+		            }
+		            return Mid(x: x, aBuilder: aBuilder)
+		        }
+		        func __safeDI_aBuilder(x: X) -> A {
+		            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
+		            let dBuilder = Instantiator<D> {
+		                __safeDI_dBuilder(x: LazilyInstantiated<X> { x })
+		            }
+		            return A(midBuilder: midBuilder, dBuilder: dBuilder)
+		        }
+		        func __safeDI_dBuilder(x: LazilyInstantiated<X>) -> D {
+		            D(x: x.instance)
+		        }
+		        let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
+		        func __safeDI_aBuilder_(x: LazilyInstantiated<X>) -> A {
+		            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder_)
+		            let dBuilder = Instantiator<D> {
+		                __safeDI_dBuilder(x: x)
+		            }
+		            return A(midBuilder: midBuilder, dBuilder: dBuilder)
+		        }
+		        func __safeDI_midBuilder_() -> Mid {
+		            let x = X()
+		            let aBuilder = Instantiator<A> {
+		                __safeDI_aBuilder_(x: LazilyInstantiated<X> { x })
+		            }
+		            return Mid(x: x, aBuilder: aBuilder)
+		        }
+		        let aBuilder = Instantiator<A> {
+		            __safeDI_aBuilder_(x: x)
+		        }
+		        self.init(x: x, midBuilder: midBuilder, aBuilder: aBuilder)
+		    }
+		}
+		"""])
 	}
 
 	@Test
@@ -1372,44 +1372,44 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		}
 		#expect(reports.map(\.closesSharedPlaceOnItsOwnVariant) == [true])
 		try await expectTreesValues(fixtureFiles: fixtureFiles, generatedFiles: output.generatedFiles ?? [:], treeFiles: ["Root+SafeDI.swift": generatedFileHeader + """
-			extension Root {
-			    public convenience init() {
-			        func __safeDI_x() -> X {
-			            X()
-			        }
-			        let x = LazilyInstantiated<X>(__safeDI_x)
-			        func __safeDI_midBuilder() -> Mid {
-			            let x = X()
-			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(x: x)
-			            }
-			            return Mid(x: x, aBuilder: aBuilder)
-			        }
-			        func __safeDI_aBuilder(x: X) -> A {
-			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-			            let d = D(x: x)
-			            return A(midBuilder: midBuilder, d: d)
-			        }
-			        let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-			        func __safeDI_aBuilder_(x: LazilyInstantiated<X>) -> A {
-			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder_)
-			            let d = D(x: x.instance)
-			            return A(midBuilder: midBuilder, d: d)
-			        }
-			        func __safeDI_midBuilder_() -> Mid {
-			            let x = X()
-			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder_(x: LazilyInstantiated<X> { x })
-			            }
-			            return Mid(x: x, aBuilder: aBuilder)
-			        }
-			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder_(x: x)
-			        }
-			        self.init(x: x, midBuilder: midBuilder, aBuilder: aBuilder)
-			    }
-			}
-			"""])
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_x() -> X {
+		            X()
+		        }
+		        let x = LazilyInstantiated<X>(__safeDI_x)
+		        func __safeDI_midBuilder() -> Mid {
+		            let x = X()
+		            let aBuilder = Instantiator<A> {
+		                __safeDI_aBuilder(x: x)
+		            }
+		            return Mid(x: x, aBuilder: aBuilder)
+		        }
+		        func __safeDI_aBuilder(x: X) -> A {
+		            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
+		            let d = D(x: x)
+		            return A(midBuilder: midBuilder, d: d)
+		        }
+		        let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
+		        func __safeDI_aBuilder_(x: LazilyInstantiated<X>) -> A {
+		            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder_)
+		            let d = D(x: x.instance)
+		            return A(midBuilder: midBuilder, d: d)
+		        }
+		        func __safeDI_midBuilder_() -> Mid {
+		            let x = X()
+		            let aBuilder = Instantiator<A> {
+		                __safeDI_aBuilder_(x: LazilyInstantiated<X> { x })
+		            }
+		            return Mid(x: x, aBuilder: aBuilder)
+		        }
+		        let aBuilder = Instantiator<A> {
+		            __safeDI_aBuilder_(x: x)
+		        }
+		        self.init(x: x, midBuilder: midBuilder, aBuilder: aBuilder)
+		    }
+		}
+		"""])
 	}
 
 	/// `Root` holds a lazy `x` and builds `Mid`, then `A`; `Mid` builds `x` by value and `A`, which builds `Mid` and the
