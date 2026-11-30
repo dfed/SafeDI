@@ -222,6 +222,13 @@ struct MockWorldsRows: Sendable {
 		/// The rows of the worlds added, with dense IDs in first-meet order: worlds in the order of `shared.worlds`, each
 		/// world's frontier calls in order, callees depth first in the order each body builds them, so the IDs follow no
 		/// order the worlds were added in. A world not added takes no row.
+		/// Gives the world at `index`, not added yet, the names of its root, `names`, and what that root binds before its
+		/// nodes, `rootBindings`: a root named only as its world is added (`MockWorldsSharing`).
+		mutating func setNames(_ names: MockRootNames, rootBindings: [Property], ofWorld index: Int) {
+			namesByWorld[index] = names
+			rootBindingsByWorld[index] = rootBindings
+		}
+
 		func finished() -> MockWorldsRows {
 			var newID = [Int32?](repeating: nil, count: rows.count)
 			var nextID: Int32 = 0
@@ -252,8 +259,8 @@ struct MockWorldsRows: Sendable {
 		}
 
 		private let shared: MockWorldsSharedGraph
-		private let namesByWorld: [MockRootNames?]
-		private let rootBindingsByWorld: [[Property]]
+		private var namesByWorld: [MockRootNames?]
+		private var rootBindingsByWorld: [[Property]]
 		private let mockLoopLevels: NodeRecords.MockLoopLevels
 		private let noNamesReadApart: NodeRecords.MockNamesReadApart
 		private let arrivals: TypeFactsReadArrivals

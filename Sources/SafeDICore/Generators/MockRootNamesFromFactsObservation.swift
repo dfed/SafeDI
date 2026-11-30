@@ -366,7 +366,7 @@ extension MockRootNamesFromFactsReport {
 			// root keeps reports the mismatch as it is built (`ErasedInstantiatorForwardedPropertiesMismatchError`), which ends
 			// the module's mock generation (`generateMockCode`, at `buildMockRootTree`) before its mock worlds' pre-pass. So no
 			// fact names that reason here; a root named from facts before its tree's build is decided needs it.
-			guard let (instantiable, unbuilt) = unbuiltByType[world.mockedType], world.names != nil else {
+			guard let (instantiable, unbuilt) = unbuiltByType[world.mockedType], world.level != nil else {
 				return Root(mockedType: mockedType, keepsTreeReason: treeRootRefusals[world.mockedType]?.rawValue, keepsTree: true, builtWholeReason: nil, today: nil, fromFacts: nil, differences: [], rowsReceivedProperties: nil, rowReadsVisited: 0, declarationsVisitedNamingFromFacts: 0, treeNamesDeclarationVisits: 0, sharedDeclarationsVisited: 0, importsToday: [], importsFromFacts: nil)
 			}
 			// Today's names are those of the root's world built whole: where production named the root from its top graph, the

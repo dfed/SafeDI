@@ -223,6 +223,14 @@ public struct GenerationWork: Sendable {
 		/// pre-pass runs: each world walked. Where homes are written, a world whose root is one call of its own type's home is
 		/// walked only where it has no home without it (`MockWorldsSharing.worldsLaidOut(startingFrom:isCandidate:adding:)`).
 		case walkingMockWorldsForRows
+		/// Naming a mock root left unbuilt (`UnbuiltMockRoot.named(_:worldRoot:spelledAs:from:flatParameterMockDefaults:foreignPublicMockTypesBuiltInline:declarationVisits:nameListReader:)`):
+		/// each root named. Where homes are written, a root that may be one call of its own type's home is named only once
+		/// its world is laid out (`MockWorldsSharing.worldsLaidOut(startingFrom:isCandidate:state:adding:ownHomes:)`), so
+		/// the roots named are the worlds laid out.
+		case namingMockRoots
+		/// Naming a mock root whose world takes no rows (`DependencyTreeGenerator.lowering(of:of:names:nameRoot:cleanWorld:prelaidRows:context:oracle:)`):
+		/// each root named. Only the oracle names one, uncounted, so generation's count is 0.
+		case namingMockRootsLeftOutOfRows
 		/// Making the mock worlds' rows (`MockWorldsRows.init(shared:namesByWorld:rootBindingsByWorld:)`): each slot written
 		/// of a column by variant of the shared graph, the names read apart, made once per module (three columns), and each
 		/// world's row of each variant it reaches (`MockWorldsRows.WorldRows`), as its walk writes it and as the renumbering

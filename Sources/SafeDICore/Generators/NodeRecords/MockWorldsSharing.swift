@@ -56,54 +56,136 @@ struct MockWorldsSharing: Sendable {
 	///   a home of its own (`worldsLaidOut(startingFrom:isCandidate:state:adding:ownHomes:)`); `nil` lays out every world.
 	/// - Parameter candidacyOracle: Each world's candidacy from facts beside today's from its names, only where a test
 	///   observes the layout.
+	/// - Parameter namingLater: The roots made before their names (`UnbuiltMockRoot.isNamed`), each named in the round that
+	///   lays its world out, and never where its world takes no rows.
 	/// - Parameter isDeclaredInModule: Whether a type is declared in the module's own files, which the homes read.
-	init(graphs: MockWorldsGraph, worlds: [World], actorScan: MockWorldsActorScan, isCandidate: [Bool]? = nil, candidacyOracle: CandidacyOracle? = nil, isDeclaredInModule: (Instantiable) -> Bool = { _ in true }) {
+	init(graphs: MockWorldsGraph, worlds: [World], actorScan: MockWorldsActorScan, isCandidate: [Bool]? = nil, candidacyOracle: CandidacyOracle? = nil, namingLater: NamingLater? = nil, isDeclaredInModule: (Instantiable) -> Bool = { _ in true }) {
 		self.candidacyOracle = candidacyOracle
+		self.namingLater = namingLater
 		let table = graphs.table
 		let shared = graphs.shared
 		self.actorScan = actorScan
 		rootTableDeclarations = (0..<table.worldCount).map(table.rootDeclaration(ofWorld:))
-		self.worlds = worlds
 		self.shared = shared
-		var namesByMockedType = [TypeDescription: UnbuiltMockRootNames]()
 		var indexByMockedType = [TypeDescription: Int]()
+		var namesByMockedType = [TypeDescription: UnbuiltMockRootNames]()
 		var outerDeclarationsByWorld = [[Property]?]()
 		var rootBindingsByWorld = [[Property]]()
 		for (index, (world, sharedWorld)) in zip(worlds, shared.worlds).enumerated() {
-			namesByMockedType[world.mockedType] = world.names
 			indexByMockedType[world.mockedType] = index
-			// Read from the world's top graph, which holds the root's level, never from the world built whole.
-			let outerDeclarations = world.level.map { level in
-				MockLowering.rootLevelDeclarations(of: level.instantiable, signature: level.signature, rootLevelNodes: MockLowering.rootLevelNodes(ofWorld: sharedWorld.topGraph)).outerDeclarations
+			namesByMockedType[world.mockedType] = world.names
+			let level = Self.levelFacts(of: world, topGraph: sharedWorld.topGraph)
+			outerDeclarationsByWorld.append(level.outerDeclarations)
+			rootBindingsByWorld.append(level.rootBindings)
+		}
+		var state = LayoutState(
+			builder: MockWorldsRows.Builder(shared: shared, namesByWorld: worlds.map { $0.names?.names }, rootBindingsByWorld: rootBindingsByWorld),
+			worlds: worlds,
+			outerDeclarationsByWorld: outerDeclarationsByWorld,
+			rootBindingsByWorld: rootBindingsByWorld,
+			namesByMockedType: namesByMockedType,
+		)
+		// The one site that decides which worlds take rows: each round walks only the worlds it adds into one set of rows,
+		// naming each root made before its names as its world is added.
+		let isCandidate = isCandidate ?? [Bool](repeating: false, count: worlds.count)
+		isLaidOut = Self.worldsLaidOut(startingFrom: isCandidate.map { !$0 }, isCandidate: isCandidate, state: &state, adding: { state, added in
+			for index in added {
+				guard let named = namingLater?.named(ofWorld: index) else { continue }
+				let mockedType = state.worlds[index].mockedType
+				state.worlds[index] = World(mockedType: mockedType, root: state.worlds[index].root, names: named.names, level: World.Level(instantiable: named.instantiable, signature: named.root.signature))
+				let level = Self.levelFacts(of: state.worlds[index], topGraph: shared.worlds[index].topGraph)
+				state.outerDeclarationsByWorld[index] = level.outerDeclarations
+				state.rootBindingsByWorld[index] = level.rootBindings
+				state.namesByMockedType[mockedType] = named.names
+				state.rootsNamedInLayout[mockedType] = named.root
+				state.builder.setNames(named.names.names, rootBindings: level.rootBindings, ofWorld: index)
 			}
-			outerDeclarationsByWorld.append(outerDeclarations)
-			// What the root binds before its nodes, from the same level and the names it binds apart there.
-			var namedTopGraph = sharedWorld.topGraph
-			if let names = world.names?.names, let outerDeclarations {
-				namedTopGraph.mockRootNames = names
-				rootBindingsByWorld.append(NodeRecords.mockRootBindings(outerDeclarations: outerDeclarations, in: namedTopGraph))
-			} else {
-				rootBindingsByWorld.append([])
+			state.builder.addWorlds(added)
+			state.rounds.append(added)
+		}, ownHomes: { state, leftOut in
+			Self.ownHomes(of: leftOut, rows: state.builder.finished(), worlds: state.worlds, shared: shared, indexByMockedType: indexByMockedType, isDeclaredInModule: isDeclaredInModule)
+		})
+		self.worlds = state.worlds
+		layoutRounds = state.rounds
+		let rows = state.builder.finished()
+		self.rows = rows
+		self.rootBindingsByWorld = state.rootBindingsByWorld
+		expandedRows = MockWorldsExpandedRows(rows: rows, namesByWorld: state.worlds.map { $0.names?.names }, frontierCallsByWorld: shared.worlds.map(\.frontierCalls))
+		configurations = MockWorldsConfigurationRecords(rows: rows)
+		self.namesByMockedType = state.namesByMockedType
+		rootsNamedInLayout = state.rootsNamedInLayout
+		self.indexByMockedType = indexByMockedType
+		self.outerDeclarationsByWorld = state.outerDeclarationsByWorld
+	}
+
+	/// What the layout loop holds while it adds worlds (`init(graphs:worlds:actorScan:isCandidate:candidacyOracle:namingLater:isDeclaredInModule:)`).
+	private struct LayoutState {
+		var builder: MockWorldsRows.Builder
+		var worlds: [World]
+		var outerDeclarationsByWorld: [[Property]?]
+		var rootBindingsByWorld: [[Property]]
+		var namesByMockedType: [TypeDescription: UnbuiltMockRootNames]
+		var rootsNamedInLayout = [TypeDescription: UnbuiltMockRoot]()
+		var rounds = [[Int]]()
+	}
+
+	/// What `world`'s level gives, read from `topGraph`, its top graph, which holds the root's level, never from the world
+	/// built whole: what its records are declared inside, `nil` for a root that keeps its tree and its world does not name,
+	/// and what the root binds before its nodes, from the same level and the names it binds apart there, empty where the
+	/// root is not named.
+	private static func levelFacts(of world: World, topGraph: TypeFactsGraph) -> (outerDeclarations: [Property]?, rootBindings: [Property]) {
+		let outerDeclarations = world.level.map { level in
+			MockLowering.rootLevelDeclarations(of: level.instantiable, signature: level.signature, rootLevelNodes: MockLowering.rootLevelNodes(ofWorld: topGraph)).outerDeclarations
+		}
+		guard let names = world.names?.names, let outerDeclarations else { return (outerDeclarations, []) }
+		var namedTopGraph = topGraph
+		namedTopGraph.mockRootNames = names
+		return (outerDeclarations, NodeRecords.mockRootBindings(outerDeclarations: outerDeclarations, in: namedTopGraph))
+	}
+
+	/// The roots made before their names (`UnbuiltMockRoot.beforeNames(_:worldRoot:topGraph:flatParameterMockDefaults:foreignPublicMockTypesBuiltInline:)`),
+	/// by world, with what naming one reads, so that the layout names a root only once its world is laid out. Holds those
+	/// roots for as long as the pre-pass is kept.
+	struct NamingLater: Sendable {
+		let rootsByWorld: [Int: (instantiable: Instantiable, root: UnbuiltMockRoot)]
+		let shared: MockWorldsSharedGraph
+		let flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault]
+		let cycleEdges: Set<ScopeGenerator.CycleEdge>
+		let sendableConfigurationTypeNames: Set<String>
+
+		/// The root of the world at `index` named from its top graph with its complete names, or `nil` for a world whose root
+		/// was named before.
+		func named(ofWorld index: Int) -> (instantiable: Instantiable, root: UnbuiltMockRoot, names: UnbuiltMockRootNames)? {
+			rootsByWorld[index].flatMap { named($0.root, of: $0.instantiable) }
+		}
+
+		/// `root`, the root of `instantiable` made before its names, whose world takes no rows, named for the oracle of its
+		/// lowering with no names, counted in `GenerationWork.Step.namingMockRootsLeftOutOfRows`, which generation never
+		/// records: it names no such root.
+		func named(ofRootLeftOutOfRows instantiable: Instantiable, root: UnbuiltMockRoot) -> (instantiable: Instantiable, root: UnbuiltMockRoot, names: UnbuiltMockRootNames)? {
+			GenerationWork.record(1, by: .namingMockRootsLeftOutOfRows)
+			return named(root, of: instantiable)
+		}
+
+		/// `root`, made before its names, named from the graph it was made from, with its complete names. A root made before
+		/// its names receives nothing, so it is spelled by no promotion. `nil` where the graph refuses its names, which a root
+		/// whose reach refuses nothing and whose tree instantiates nothing it does not build cannot meet.
+		private func named(_ root: UnbuiltMockRoot, of instantiable: Instantiable) -> (instantiable: Instantiable, root: UnbuiltMockRoot, names: UnbuiltMockRootNames)? {
+			var declarationVisits = 0
+			var nameListReader: MockWorldsTreeNameListReader? = MockWorldsTreeNameListReader(lists: shared.treeNameLists)
+			return UnbuiltMockRoot.named(
+				instantiable,
+				worldRoot: root.worldRoot,
+				spelledAs: [],
+				from: root.namedFrom,
+				flatParameterMockDefaults: flatParameterMockDefaults,
+				foreignPublicMockTypesBuiltInline: root.foreignPublicMockTypesBuiltInline,
+				declarationVisits: &declarationVisits,
+				nameListReader: &nameListReader,
+			).map { named in
+				(instantiable, named, named.completeNames(of: instantiable, cycleEdges: cycleEdges, sendableConfigurationTypeNames: sendableConfigurationTypeNames))
 			}
 		}
-		// The one site that decides which worlds take rows: each round walks only the worlds it adds into one set of rows.
-		let isCandidate = isCandidate ?? [Bool](repeating: false, count: worlds.count)
-		var layout = (builder: MockWorldsRows.Builder(shared: shared, namesByWorld: worlds.map { $0.names?.names }, rootBindingsByWorld: rootBindingsByWorld), rounds: [[Int]]())
-		isLaidOut = Self.worldsLaidOut(startingFrom: isCandidate.map { !$0 }, isCandidate: isCandidate, state: &layout, adding: { layout, added in
-			layout.builder.addWorlds(added)
-			layout.rounds.append(added)
-		}, ownHomes: { layout, leftOut in
-			Self.ownHomes(of: leftOut, rows: layout.builder.finished(), worlds: worlds, shared: shared, indexByMockedType: indexByMockedType, isDeclaredInModule: isDeclaredInModule)
-		})
-		layoutRounds = layout.rounds
-		let rows = layout.builder.finished()
-		self.rows = rows
-		self.rootBindingsByWorld = rootBindingsByWorld
-		expandedRows = MockWorldsExpandedRows(rows: rows, namesByWorld: worlds.map { $0.names?.names }, frontierCallsByWorld: shared.worlds.map(\.frontierCalls))
-		configurations = MockWorldsConfigurationRecords(rows: rows)
-		self.namesByMockedType = namesByMockedType
-		self.indexByMockedType = indexByMockedType
-		self.outerDeclarationsByWorld = outerDeclarationsByWorld
 	}
 
 	/// What a clean world's lowering reads of the pre-pass (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`):
@@ -196,7 +278,7 @@ struct MockWorldsSharing: Sendable {
 		if let reason = Self.reasonOwnGraphIsBuiltWhole(of: sharedWorld) {
 			return reason
 		}
-		guard worlds[index].names != nil else { return .rootKeepsTree }
+		guard worlds[index].level != nil else { return .rootKeepsTree }
 		if let reason = sharedWorld.builtWholeReason {
 			return reason
 		}
@@ -293,6 +375,18 @@ struct MockWorldsSharing: Sendable {
 	let outerDeclarationsByWorld: [[Property]?]
 
 	private let namesByMockedType: [TypeDescription: UnbuiltMockRootNames]
+	/// The roots made before their names that the layout named as it laid their worlds out, by mocked type, which their
+	/// lowerings read in place of those made before (`rootNamedInLayout(ofMockedType:)`).
+	private let rootsNamedInLayout: [TypeDescription: UnbuiltMockRoot]
+	/// What names the roots made before their names, which a pre-pass that lays out every world reads too.
+	let namingLater: NamingLater?
+
+	/// The root of `mockedType` the layout named as it laid its world out, or `nil` where it was named before or its world
+	/// takes no rows.
+	func rootNamedInLayout(ofMockedType mockedType: TypeDescription) -> UnbuiltMockRoot? {
+		rootsNamedInLayout[mockedType]
+	}
+
 	let indexByMockedType: [TypeDescription: Int]
 }
 
@@ -332,7 +426,8 @@ extension DependencyTreeGenerator {
 				return MockWorldsSharing.World(
 					mockedType: mockedType,
 					root: root,
-					names: unbuilt.completeNames(of: instantiable, cycleEdges: cycleEdges, sendableConfigurationTypeNames: sendableConfigurationTypeNames),
+					// A root made before its names is named only where its world is laid out.
+					names: unbuilt.isNamed ? unbuilt.completeNames(of: instantiable, cycleEdges: cycleEdges, sendableConfigurationTypeNames: sendableConfigurationTypeNames) : nil,
 					level: MockWorldsSharing.World.Level(instantiable: instantiable, signature: unbuilt.signature),
 				)
 			}
@@ -355,21 +450,31 @@ extension DependencyTreeGenerator {
 			}
 		}
 		let isCandidate = candidacies?.map { $0?.isCandidate ?? false }
+		var unnamedRootsByWorld = [Int: (instantiable: Instantiable, root: UnbuiltMockRoot)]()
+		for (index, world) in graphs.worlds.enumerated() {
+			if let (instantiable, unbuilt) = unbuiltByType[world.mockedType], !unbuilt.isNamed {
+				unnamedRootsByWorld[index] = (instantiable, unbuilt)
+			}
+		}
+		let namingLater = MockWorldsSharing.NamingLater(rootsByWorld: unnamedRootsByWorld, shared: graphs.shared, flatParameterMockDefaults: flatParameterMockDefaults, cycleEdges: cycleEdges, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		// Where a test observes the layout, today's predicate from the roots' names, which its report compares with the facts'.
 		let isCandidateFromNames: [Bool]? = candidacies == nil || MockWorldsLayoutObservation.observer == nil ? nil : {
 			let sharedGraph = graphs.shared.graph
 			let typesBuiltByShared = Set((0..<Int32(sharedGraph.declarationCount)).map { sharedGraph.scope(of: $0).instantiable.concreteInstantiable })
-			return zip(worlds, graphs.shared.worlds).map { world, sharedWorld in
-				guard let (instantiable, unbuilt) = unbuiltByType[world.mockedType], let names = world.names, typesBuiltByShared.contains(world.mockedType), MockWorldsSharing.reasonOwnGraphIsBuiltWhole(of: sharedWorld) == nil, sharedWorld.builtWholeReason == nil, !actorScan.readsSendableFieldBeneathActor(ofWorld: sharedWorld) else { return false }
-				return MockLowering.mayBeOneCallOfOwnHome(unbuilt, of: instantiable, names: names, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
+			return zip(worlds, graphs.shared.worlds).enumerated().map { index, worldAndShared in
+				let (world, sharedWorld) = worldAndShared
+				// A root made before its names is named here for the oracle alone.
+				let named = GenerationWork.$observer.withValue(nil) { namingLater.named(ofWorld: index) }
+				guard let (instantiable, unbuilt) = unbuiltByType[world.mockedType], let names = named?.names ?? world.names, typesBuiltByShared.contains(world.mockedType), MockWorldsSharing.reasonOwnGraphIsBuiltWhole(of: sharedWorld) == nil, sharedWorld.builtWholeReason == nil, !actorScan.readsSendableFieldBeneathActor(ofWorld: sharedWorld) else { return false }
+				return MockLowering.mayBeOneCallOfOwnHome(named?.root ?? unbuilt, of: instantiable, names: names, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 			}
 		}()
-		let sharing = MockWorldsSharing(graphs: graphs, worlds: worlds, actorScan: actorScan, isCandidate: isCandidate, candidacyOracle: isCandidateFromNames.map { MockWorldsSharing.CandidacyOracle(fromFacts: candidacies ?? [], fromNames: $0) }, isDeclaredInModule: isDeclaredInModule)
+		let sharing = MockWorldsSharing(graphs: graphs, worlds: worlds, actorScan: actorScan, isCandidate: isCandidate, candidacyOracle: isCandidateFromNames.map { MockWorldsSharing.CandidacyOracle(fromFacts: candidacies ?? [], fromNames: $0) }, namingLater: namingLater, isDeclaredInModule: isDeclaredInModule)
 		// Where a test compares the roots' names with those read from per-type facts, every root left unbuilt is named here.
 		if let observer = MockRootNamesFromFactsObservation.observer {
 			observer(MockRootNamesFromFactsReport(
 				sharing: sharing,
-				unbuiltMockRoots: unbuiltMockRoots,
+				unbuiltMockRoots: unbuiltMockRoots.map { ($0.instantiable, sharing.rootNamedInLayout(ofMockedType: $0.instantiable.concreteInstantiable) ?? $0.unbuilt) },
 				treeRootRefusals: treeRootRefusals,
 				topGraphNaming: MockRootNamesFromFactsReport.TopGraphNaming(
 					promotedReceivedByType: promotedReceivedByType,

@@ -133,7 +133,7 @@ extension MockWorldsSharing {
 	static func everyWorldLaidOut(of sharing: MockWorldsSharing?, graphs: MockWorldsGraph?, actorScan: MockWorldsActorScan?) -> (sharing: MockWorldsSharing, prelaidRows: PrelaidRows?)? {
 		guard let sharing, sharing.isLaidOut.contains(false), let graphs, let actorScan else { return nil }
 		return GenerationWork.$observer.withValue(nil) {
-			let everyWorld = MockWorldsSharing(graphs: graphs, worlds: sharing.worlds, actorScan: actorScan)
+			let everyWorld = MockWorldsSharing(graphs: graphs, worlds: sharing.worlds, actorScan: actorScan, namingLater: sharing.namingLater)
 			return (sharing: everyWorld, prelaidRows: TypeKeyBody.modulePassOfRows(everyWorld.prelaidRowInputs()))
 		}
 	}
