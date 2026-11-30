@@ -1053,13 +1053,13 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		#expect(report.differences == [])
 	}
 
-	/// A node built in a `@Sendable` function is a record only where each of its children has one parent
-	/// (`NodeRecords.mockSendableRefusals(of:in:)`). A world whose root builds a child the shared node builds too keeps
-	/// that child in its own graph, beneath the root and the shared node both, so it answers apart from a world whose root
-	/// does not, and the two take two rows.
+	/// A node built in a `@Sendable` function whose child has another parent is a record: each parent hands the child its
+	/// configuration (`NodeRecords.isSharedChildOfSendableFunction(_:in:)`, approved difference 41), so the node's row asks
+	/// nothing of the child's parents. A world whose root builds a child the shared node builds too, and a world whose root
+	/// does not, take one row.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_makesARowPerAnswerOfWhetherChildHasOneParent_whenOneRootAlsoBuildsSharedNodesChild() async throws {
+	mutating func generate_sharesRowOfSendableNode_whenOneRootAlsoBuildsSharedNodesChild() async throws {
 		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -1118,20 +1118,17 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		}
 		#expect(report.printed == """
 		rows:
-		0: v0 tileBuilder: SendableInstantiator<Tile>, no row: refused sendable, calls [1]
+		0: v0 tileBuilder: SendableInstantiator<Tile>, record, calls [1]
 		  hasExactlyOneParent(d0): true
-		  hasExactlyOneParent(d1): false
-		1: v1 badge: Badge, record, calls []
-		  sendableConfigurationTypeNames(): [Tile]
-		2: v0 tileBuilder: SendableInstantiator<Tile>, record, calls [1]
-		  hasExactlyOneParent(d0): true
-		  hasExactlyOneParent(d1): true
 		  sendableConfigurationTypeNames(): [Tile]
 		  edgesConfigurationsLeaveOut(): []
-		rows per variant: [2, 1]
+		  firstParentCapturesOverridesLocal(d0): false
+		1: v1 badge: Badge, record, calls []
+		  sendableConfigurationTypeNames(): [Tile]
+		rows per variant: [1, 1]
 		worlds:
 		AlphaScreen: [0]
-		BetaScreen: [2]
+		BetaScreen: [0]
 		""")
 		#expect(report.differences == [])
 	}
@@ -1139,7 +1136,8 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 	/// A child of a node built in a `@Sendable` function captures the local that function reads its overrides into where
 	/// the root alone builds that node (`NodeRecords.readsOverridesCapturedBySendableFunction(_:in:slots:)`), which asks
 	/// the child’s first parent in the world: the shared graph gives the wrapper the worlds call first no parent, so each
-	/// world answers the question, and the row logs the answer.
+	/// world answers the question, and the row logs the answer, beside whether a parent is built in a `@Sendable` function
+	/// and, where one is, whether the wrapper has one parent.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_makesRowOfSharedWrapperAsWorldBuiltWhole_whenOneRootBuildsItInsideSendableFunctionOfRootsOwnChild() async throws {
@@ -1194,9 +1192,12 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: v0 leafBuilder: Instantiator<Leaf>, record, calls []
+		  hasParentBuiltInSendableFunction(d0): true
+		  hasExactlyOneParent(d0): true
 		  firstParentCapturesOverridesLocal(d0): true
 		  sendableConfigurationTypeNames(): [Tile]
 		1: v1 leafBuilder: Instantiator<Leaf>, record, calls []
+		  hasParentBuiltInSendableFunction(d0): false
 		  firstParentCapturesOverridesLocal(d0): false
 		  sendableConfigurationTypeNames(): [Tile]
 		rows per variant: [1, 1]
