@@ -494,7 +494,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		true
 	}
 
-
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
 		parents.map { logged(.isSentToActor(declaration), $0.isSentToActor(declaration)) } ?? graph.isSentToActor(declaration)
 	}
