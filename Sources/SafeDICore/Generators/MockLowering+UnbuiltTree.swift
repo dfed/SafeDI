@@ -501,6 +501,7 @@ extension ScopeGenerator {
 			cleanWorld: cleanWorld,
 			prelaidRows: cleanWorld == nil ? nil : prelaidRows,
 			ownHome: ownHome,
+			declaresEnteredPlacesInModule: true,
 		) else { return nil }
 		var bindingLines = overridesBoundBeforeNodes.map { override in
 			"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"
@@ -530,6 +531,7 @@ extension ScopeGenerator {
 				configurations: layout.surface.configurations,
 				calledHomeRows: layout.calledHomeRows,
 				homeClaims: homeClaims,
+				moduleEnteredPlacesUse: layout.moduleEnteredPlacesUse,
 			),
 			layout.surface.cleanConfigurationWalk,
 		)
@@ -696,6 +698,8 @@ extension DependencyTreeGenerator {
 	/// `nil` where they are equal (code and configuration records), starting with `mockedType`.
 	private static func difference(ofCleanLowering clean: MockLowering.Result, from whole: MockLowering.Result?, of mockedType: String) -> String? {
 		guard let whole else { return "\(mockedType): laid out from its clean world, but its world built whole is refused" }
-		return clean == whole ? nil : "\(mockedType): its clean world lays out otherwise than its world built whole, \(clean.configurations == whole.configurations ? "configurations alike" : "configurations apart"):\n\(clean.code)\nagainst\n\(whole.code)"
+		// Code and configuration records only: what the module declares once of the places entered is read from the root's
+		// lowering, never from the oracle's.
+		return clean.code == whole.code && clean.configurations == whole.configurations ? nil : "\(mockedType): its clean world lays out otherwise than its world built whole, \(clean.configurations == whole.configurations ? "configurations alike" : "configurations apart"):\n\(clean.code)\nagainst\n\(whole.code)"
 	}
 }

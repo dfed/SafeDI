@@ -703,7 +703,7 @@ extension DependencyTreeGenerator {
 					root: root.root,
 					lowered: MockLowering.LoweredRoot(
 						mockedType: root.lowered.mockedType,
-						lowered: MockLowering.Result(code: root.lowered.lowered.code, configurations: records),
+						lowered: MockLowering.Result(code: root.lowered.lowered.code, configurations: records, moduleEnteredPlacesUse: root.lowered.lowered.moduleEnteredPlacesUse),
 						emittedMergedCode: root.lowered.emittedMergedCode,
 						mockedTypeFulfiller: root.lowered.mockedTypeFulfiller,
 					),
@@ -758,6 +758,27 @@ extension DependencyTreeGenerator {
 				},
 			)
 		} ?? [:]
+		// The plain form of the types the roots laid out from node records enter the places of their cycles with is declared
+		// once for the module, at file scope in the file of the first such root in source order, so that no rename moves it,
+		// whether or not the root kept its tree: each member a root's calls use, with a bit word for every 64 slots the most
+		// of any root enters.
+		let enteredPlacesUses = loweredRoots
+			.compactMap { root in root.lowered.lowered.moduleEnteredPlacesUse.map { (type: root.root.typeDescription, use: $0) } }
+			.sorted { first, second in
+				Dependency.DeclarationLocation.precedesInSourceOrder(typeDescriptionToFulfillingInstantiableMap[first.type]?.declarationLocation, typeDescriptionToFulfillingInstantiableMap[second.type]?.declarationLocation)
+			}
+		let enteredPlacesHost = enteredPlacesUses.first.map { first in
+			(
+				type: first.type,
+				text: MockEnteredSlot.mockEnteredPlacesDeclaration(
+					isSendable: false,
+					entersNearest: enteredPlacesUses.contains { $0.use.entersNearest },
+					passes: enteredPlacesUses.contains { $0.use.passes },
+					leavesOut: enteredPlacesUses.contains { $0.use.leavesOut },
+					slotCount: enteredPlacesUses.map(\.use.slotCount).max() ?? 0,
+				).dropLast().joined(separator: "\n"),
+			)
+		}
 		if let claimsObserver = MockHomeClaimsObservation.observer {
 			var claimsByType = [TypeDescription: MockHomeClaims]()
 			for root in laidOutUnbuiltMockRoots {
@@ -777,6 +798,13 @@ extension DependencyTreeGenerator {
 					code += "\n\n#if \(mockConditionalCompilation)\n\(extensionText)\n#endif"
 				} else {
 					code += "\n\n\(extensionText)"
+				}
+			}
+			if let enteredPlacesHost, enteredPlacesHost.type == root.typeDescription {
+				if let mockConditionalCompilation {
+					code += "\n\n#if \(mockConditionalCompilation)\n\(enteredPlacesHost.text)\n#endif"
+				} else {
+					code += "\n\n\(enteredPlacesHost.text)"
 				}
 			}
 			return GeneratedRoot(typeDescription: root.typeDescription, sourceFilePath: root.sourceFilePath, code: code, fulfillers: root.fulfillers)
