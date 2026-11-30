@@ -171,41 +171,19 @@ extension TypeFactsGraph {
 		let buildsMockChildWithOverride: Bool
 		/// What a mock root's tree names (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:)`) read of the
 		/// declaration's subtree, the declaration itself included, which the shared graph computes once for every world
-		/// (`MockTreeNamesFromWorld.treeNamesBeneath(eachDeclarationOf:declarationVisits:)`): empty in the shared graph's own
+		/// (`MockTreeNamesFromWorld.treeNamesBeneath(eachDeclarationOf:labelsDeclaredAbove:declarationVisits:)`): empty in the shared graph's own
 		/// rows, which are made before it, and set on the rows each top graph takes (`MockWorldsSharedGraph`).
 		var treeNames = TreeNames()
 
-		/// What a mock root's tree names read beneath a frontier: the uncovered dependencies by value, as the frontier's
-		/// other rows are held, each of a subtree's facts that a declaration above the frontier can change a flag the top
-		/// graph's walk joins with what it finds above, so that no world walks the subtree again; and the builder function
-		/// names, the declared labels and the properties bound to `nil` by reference, through the frontier's shared
-		/// declaration (`MockWorldsTreeNameLists`, `MockWorldsUnavailableRuns`), since a union over the subtree is all a root
-		/// reads of the first two, and the last carries no flag. The by-value rows are still a copy of the subtree's per
-		/// shared declaration, which grows with the declarations times the uncovered dependencies beneath each.
+		/// What a mock root's tree names read beneath a frontier: its builder function names, declared labels, properties
+		/// bound to `nil` and uncovered dependencies, each by reference, through the frontier's shared declaration
+		/// (`MockWorldsTreeNameLists`, `MockWorldsUnavailableRuns`, `MockWorldsUncoveredRuns`), since what a root reads of each
+		/// is a union over the subtree, and each flag of an uncovered dependency is a run of its own, so that no world walks
+		/// the subtree again and no shared declaration holds a copy of what lies beneath it.
 		struct TreeNames: Sendable {
-			/// One dependency the subtree instantiates that no child builds, by property, at the first declaration of the
-			/// subtree that leaves it uncovered in the tree's walk (generation order, depth first).
-			struct UncoveredDependency: Sendable {
-				let dependency: Dependency
-				/// Whether a declaration of the subtree on a path from the frontier to a declaration that leaves the dependency
-				/// uncovered, the frontier included and that declaration left out, declares its label. A declaration above the
-				/// frontier that declares it hides it too, which the top graph's walk adds.
-				var isHiddenBeneath: Bool
-				/// Whether some declaration that leaves the dependency uncovered is reached from the frontier through a child
-				/// built in a `@Sendable` builder function. The top graph's walk adds the frontier's own state.
-				var isInstantiatedInSendableFunctionBeneath: Bool
-				/// The types of the declarations that leave the dependency uncovered, each once, in the order a walk from the
-				/// frontier in declaration order first meets them.
-				var creatingTypes: [TypeDescription]
-			}
-
-			/// Every dependency the subtree leaves uncovered, each property once, in the order the tree's walk from the
-			/// frontier first meets it.
-			var uncoveredDependencies = [UncoveredDependency]()
 			/// The declaration's position in the mock worlds' shared graph built for its rows, from which a root's tree names
-			/// read the names of the builder functions beneath the frontier and the labels those functions declare, as a union
-			/// over the shared graph's built edges (`MockWorldsTreeNameListReader`), never a copy of the subtree's names.
-			/// `nil` in the shared graph's own rows, which are made before it.
+			/// read what lies beneath the frontier (`MockWorldsTreeNameListReader`). `nil` in the shared graph's own rows,
+			/// which are made before it.
 			var sharedDeclaration: DeclarationID?
 		}
 
@@ -293,17 +271,22 @@ struct MockWorldsSharedGraph: Sendable {
 	init(table: MockWorldsTable) {
 		var roots = [TypeFactsDeclaration]()
 		var topByWorld = [Set<Int32>]()
+		// Every label a top declaration declares, which a top graph's walk can hand down to a frontier.
+		var labelsDeclaredAbove = Set<String>()
 		for world in 0..<table.worldCount {
 			roots.append(contentsOf: table.frontierDeclarations(ofWorld: world).map(table.declaration(ofID:)))
 			topByWorld.append(Set(table.topDeclarations(ofWorld: world)))
+			for id in table.topDeclarations(ofWorld: world) {
+				labelsDeclaredAbove.formUnion(table.declaration(ofID: id).scope.instantiable.dependencies.map(\.property.label))
+			}
 		}
 		let rowsGraph = TypeFactsGraph(roots: roots, forMockGeneration: true, mockRootNames: MockRootNames(), seeds: [])
 		// What a root's tree names read beneath each shared declaration, in one pass over the rows' graph, for every world.
 		var treeNamesDeclarationVisits = 0
-		let (treeNamesBeneath, treeNameLists) = MockTreeNamesFromWorld.treeNamesBeneath(eachDeclarationOf: rowsGraph, declarationVisits: &treeNamesDeclarationVisits)
+		let treeNameLists = MockTreeNamesFromWorld.treeNamesBeneath(eachDeclarationOf: rowsGraph, labelsDeclaredAbove: labelsDeclaredAbove, declarationVisits: &treeNamesDeclarationVisits)
 		self.treeNamesDeclarationVisits = treeNamesDeclarationVisits
 		self.treeNameLists = treeNameLists
-		uncoveredDependencyEntriesHeld = treeNamesBeneath.reduce(0) { $0 + $1.uncoveredDependencies.count }
+		uncoveredDependencyEntriesHeld = treeNameLists.uncoveredRuns.entriesHeld
 		unavailablePropertyEntriesHeld = treeNameLists.unavailableRuns.entriesHeld
 		// The pin columns are folded once, over the rows' build, and each frontier's rows carry its sets, which the top
 		// graph's pins read where they meet the frontier.
@@ -312,7 +295,6 @@ struct MockWorldsSharedGraph: Sendable {
 			TypeFactsGraph(topOf: table.declaration(ofID: table.rootDeclaration(ofWorld: world)).scope, forMockGeneration: true) { declaration in
 				guard let id = table.declarationID(of: declaration), !top.contains(id), let node = rowsGraph.graph.index(of: declaration) else { return nil }
 				var rows = rowsGraph.frontierRowsByNode[node]
-				rows.treeNames = treeNamesBeneath[node]
 				rows.treeNames.sharedDeclaration = DeclarationID(node)
 				rows.requiredSetsBeneath = pinColumns.requiredSetsBeneath(sharedNode: node)
 				return rows
@@ -570,9 +552,9 @@ struct MockWorldsSharedGraph: Sendable {
 	/// Each shared declaration's own builder function name and declared labels, and its built children, which a root's
 	/// tree names read beneath each of its frontiers.
 	let treeNameLists: MockWorldsTreeNameLists
-	/// How many entries the shared declarations' rows of uncovered dependencies hold together, and how many the shared tails
-	/// of properties bound to `nil` outside every `@Sendable` builder function hold (`MockWorldsUnavailableRuns.entriesHeld`),
-	/// which a test reads to show how they grow.
+	/// How many entries and pointers the runs of uncovered dependencies hold (`MockWorldsUncoveredRuns.entriesHeld`), and
+	/// how many the shared tails of properties bound to `nil` outside every `@Sendable` builder function hold
+	/// (`MockWorldsUnavailableRuns.entriesHeld`), which a test reads to show how they grow.
 	let uncoveredDependencyEntriesHeld: Int
 	let unavailablePropertyEntriesHeld: Int
 	/// What each shared declaration needs imported itself, by node of `graph`, held once per module: a clean root's imports
@@ -588,7 +570,7 @@ struct MockWorldsSharedGraph: Sendable {
 /// declarations or worlds reach it.
 ///
 /// Made once, in the pass that computes the shared declarations' tree names
-/// (`MockTreeNamesFromWorld.treeNamesBeneath(eachDeclarationOf:declarationVisits:)`), and held by the shared graph for as
+/// (`MockTreeNamesFromWorld.treeNamesBeneath(eachDeclarationOf:labelsDeclaredAbove:declarationVisits:)`), and held by the shared graph for as
 /// long as `generateMockCode` keeps it: one module's mock generation. Its names are the fields of a declared list; a list
 /// of the names a root claims would go beside them, by the same IDs.
 struct MockWorldsTreeNameLists: Sendable {
@@ -611,6 +593,8 @@ struct MockWorldsTreeNameLists: Sendable {
 	let askedNamesBeneath: [Int32]
 	/// The properties bound to `nil` outside every `@Sendable` builder function beneath each declaration, as shared tails.
 	let unavailableRuns: MockWorldsUnavailableRuns
+	/// The dependencies each declaration and those beneath it leave uncovered, as runs of pointers.
+	let uncoveredRuns: MockWorldsUncoveredRuns
 
 	/// How many own names the lists hold: one builder function name per declaration built in one, and each declaration's
 	/// declared labels.
@@ -692,6 +676,12 @@ struct MockWorldsTreeNameListReader {
 		declaredNameStamps = [Int](repeating: 0, count: lists.names.count)
 		askedNameStamps = [Int](repeating: 0, count: lists.names.count)
 		unavailableStamps = [Int](repeating: 0, count: lists.ownBuilderFunctionNames.count)
+		uncoveredReader = MockWorldsUncoveredRunsReader(runs: lists.uncoveredRuns)
+	}
+
+	/// How many runs of uncovered dependencies the current root's reads visited (`MockWorldsUncoveredRunsReader`).
+	var uncoveredRunsVisited: Int {
+		uncoveredReader.runsVisited
 	}
 
 	/// How many shared declarations the current root's reads of properties bound to `nil` visited: each declaration a
@@ -709,6 +699,31 @@ struct MockWorldsTreeNameListReader {
 		declarationsRead.removeAll(keepingCapacity: true)
 		askedNamesRead.removeAll(keepingCapacity: true)
 		unavailableDeclarationsVisited = 0
+		uncoveredReader.startRoot()
+	}
+
+	/// Hands `meet` each dependency the frontier whose shared declaration is `declaration` leaves uncovered beneath it that
+	/// the current root has not met, in the order the tree's walk from the frontier first meets them.
+	mutating func readUncovered(from declaration: DeclarationID, meet: (Dependency) -> Void) {
+		uncoveredReader.readUncovered(from: declaration, meet: meet)
+	}
+
+	/// Hands `meet` each uncovered dependency beneath the frontier with the type of a declaration that leaves it uncovered,
+	/// in the order of a walk in declaration order.
+	mutating func readCreatingTypes(from declaration: DeclarationID, meet: (Property, TypeDescription) -> Void) {
+		uncoveredReader.readCreatingTypes(from: declaration, meet: meet)
+	}
+
+	/// Hands `meet` each uncovered dependency beneath the frontier instantiated inside a `@Sendable` builder function:
+	/// every one where the walk enters the frontier inside one (`isInside`).
+	mutating func readInstantiatedInSendableFunction(from declaration: DeclarationID, isInside: Bool, meet: (Property) -> Void) {
+		uncoveredReader.readInstantiatedInSendableFunction(from: declaration, isInside: isInside, meet: meet)
+	}
+
+	/// Hands `meet` each uncovered dependency beneath the frontier that a declaration on its path from the frontier hides,
+	/// or one of `labelsHandedDown`, the labels the top graph declares around the frontier, names.
+	mutating func readHidden(from declaration: DeclarationID, labelsHandedDown: some Sequence<String>, meet: (Property) -> Void) {
+		uncoveredReader.readHidden(from: declaration, labelsHandedDown: labelsHandedDown, meet: meet)
 	}
 
 	/// Hands `meet` each property `declaration`, a frontier's shared declaration, and the declarations beneath it bind to
@@ -780,6 +795,7 @@ struct MockWorldsTreeNameListReader {
 	private var askedNamesRead = [Int32]()
 	private var askedNameStamps: [Int]
 	private var unavailableStamps: [Int]
+	private var uncoveredReader: MockWorldsUncoveredRunsReader
 }
 
 extension MockWorldsSharedGraph {
