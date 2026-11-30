@@ -1410,6 +1410,7 @@ enum DifferentialValueOracle {
 			probeName = name
 			numbersByIdentity.removeAll()
 			numbersGiven = 0
+			numbersByCreationStamp.removeAll()
 			isInstantiatedAtFirstMeetingByWrapper.removeAll()
 			traversalsLeft = traversalsPerProbe
 			emit("probe \(Self.oneLine(name))")
@@ -1419,6 +1420,7 @@ enum DifferentialValueOracle {
 			objectsTheProbesValueHolds = nil
 			describe(probeValue, label: "", owner: "probe", indent: 0)
 			describeDeferredInstances()
+			describeCreationOrder()
 			self.probeValue = nil
 			if judgingRetention {
 				describeRetention(of: value)
@@ -1606,6 +1608,8 @@ enum DifferentialValueOracle {
 		private var numbersGiven = 0
 		/// Whether each lazily instantiated wrapper met in the current probe was instantiated when it was first met.
 		private var isInstantiatedAtFirstMeetingByWrapper = [ObjectIdentifier: Bool]()
+		/// The creation stamp and number of each stamped object met in the current probe, in the order first met.
+		private var numbersByCreationStamp = [(stamp: Int, number: Int)]()
 		/// Every object numbered in any probe, kept alive so that no later object takes its identifier.
 		private var numberedObjects = [AnyObject]()
 		/// The probe of the current graph whose value each object was first met in.
@@ -1932,6 +1936,14 @@ enum DifferentialValueOracle {
 			deferredInstances.removeAll()
 		}
 
+		/// The order in which the stamped objects the probe met were initialized, each by its number: `creation order: <3>
+		/// <1> <2>`. Two paths that build equal values build them in one order, whatever their stamps are: the stamps of a
+		/// path also count what its other probes built. Nothing where the probe met no stamped object.
+		private func describeCreationOrder() {
+			guard !numbersByCreationStamp.isEmpty else { return }
+			emit("creation order: " + numbersByCreationStamp.sorted { $0.stamp < $1.stamp }.map { "<\($0.number)>" }.joined(separator: " "))
+		}
+
 		/// The next number of the current probe, which numbers each object at its first visit and each meeting of a lazily
 		/// instantiated wrapper.
 		private func meetingNumber() -> Int {
@@ -1949,6 +1961,9 @@ enum DifferentialValueOracle {
 				let number = meetingNumber()
 				numbersByIdentity[identifier] = number
 				numberedObjects.append(object)
+				if let stamp = Self.creationStamp(of: object) {
+					numbersByCreationStamp.append((stamp: stamp, number: number))
+				}
 				let earlierProbe = probeByIdentity[identifier]
 				probeByIdentity[identifier] = earlierProbe ?? probeName
 				return (number, true, earlierProbe.map { " (seen in probe \(Self.oneLine($0)))" } ?? "")
@@ -2143,7 +2158,11 @@ private struct DescribedProbe {
 		self.name = name
 		// A retention experiment's line is read apart from the description of the probe's value.
 		retentionLines = allRawLines.filter { $0.hasPrefix(DifferentialValueRetention.linePrefix) }
-		let rawLines = allRawLines.filter { !$0.hasPrefix(DifferentialValueRetention.linePrefix) }
+		// The order the probe's stamped objects were initialized in is read apart too, once their identities are paired.
+		creationOrder = allRawLines.last { $0.hasPrefix(Self.creationOrderPrefix) }.map { line in
+			line.dropFirst(Self.creationOrderPrefix.count).split(separator: " ").map { String($0.dropFirst().dropLast()) }
+		} ?? []
+		let rawLines = allRawLines.filter { !$0.hasPrefix(DifferentialValueRetention.linePrefix) && !$0.hasPrefix(Self.creationOrderPrefix) }
 		text = ([heading] + rawLines).map { "\($0)\n" }.joined()
 		var lines = [DescribedLine]()
 		var children = [[Int]]()
@@ -2189,6 +2208,11 @@ private struct DescribedProbe {
 	let text: String
 	/// The line of each retention experiment the describer ran for the probe (`DifferentialValueRetention.linePrefix`).
 	let retentionLines: [Substring]
+	/// The identity of each stamped object the probe met, in the order the objects were initialized
+	/// (`Describer.describeCreationOrder()`).
+	let creationOrder: [String]
+	/// What the line of the creation order starts with.
+	static let creationOrderPrefix = "creation order: "
 	let lines: [DescribedLine]
 	let children: [[Int]]
 	/// The labels from the probe's value to each line, the top-level line named by its text or its label.
@@ -2251,6 +2275,7 @@ private struct ProbeComparison {
 				compareTrees(from: .both(featureIndex, knownRightIndex))
 			}
 		}
+		compareCreationOrder()
 	}
 
 	// MARK: Private
@@ -2265,6 +2290,9 @@ private struct ProbeComparison {
 	private let knownRight: DescribedProbe
 	private var knownRightTokenByFeatureToken = [String: String]()
 	private var featureTokenByKnownRightToken = [String: String]()
+	/// The known-right identities of the instances whose lines differ only in when the instance was built, a difference
+	/// already recorded at that line, which the creation order therefore leaves out.
+	private var tokensBuiltAtAnotherTime = Set<String>()
 
 	/// Compares the trees beneath `root` in the order the describer printed them, so that each identity is paired at
 	/// its first visit before a reference to it is compared.
@@ -2288,6 +2316,9 @@ private struct ProbeComparison {
 						pairs += alignedChildren(of: featureIndex, and: knownRightIndex).reversed()
 					case .differOnlyInWhenBuilt:
 						differences.append(difference(at: pair))
+						if let identity = knownRight.lines[knownRightIndex].identity {
+							tokensBuiltAtAnotherTime.insert(identity)
+						}
 						pairs += alignedChildren(of: featureIndex, and: knownRightIndex).reversed()
 					case .differ:
 						differences.append(difference(at: pair))
@@ -2349,6 +2380,22 @@ private struct ProbeComparison {
 	}
 
 	/// The difference a node pair shows: each path's line, or `(absent)` where a path has no such node.
+	/// Two paths that build equal values initialize the objects the comparison paired in one order. An object paired
+	/// with nothing lies beneath a difference already recorded, and an object whose line differs only in when it was
+	/// built is that difference, so either is left out on both paths, so that one early build stays one difference.
+	/// Each object is named by its identity on the known-right path.
+	private mutating func compareCreationOrder() {
+		let featureOrder = feature.creationOrder.compactMap { knownRightTokenByFeatureToken[$0] }.filter { !tokensBuiltAtAnotherTime.contains($0) }
+		let paired = Set(featureOrder)
+		let knownRightOrder = knownRight.creationOrder.filter(paired.contains)
+		let featureOrderOfBoth = featureOrder.filter(Set(knownRightOrder).contains)
+		guard featureOrderOfBoth != knownRightOrder else { return }
+		func line(_ order: [String]) -> String {
+			DescribedProbe.creationOrderPrefix + order.map { "<\($0)>" }.joined(separator: " ")
+		}
+		differences.append(DifferentialValueDifference(probe: knownRight.name, path: ["creation order"], feature: line(featureOrderOfBoth), knownRight: line(knownRightOrder)))
+	}
+
 	private func difference(at pair: NodePair) -> DifferentialValueDifference {
 		let absent = "(absent)"
 		return switch pair {

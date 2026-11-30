@@ -161,7 +161,6 @@ extension TypeFactsGraph {
 		let onlyIfAvailable: [Property]
 		let onlyIfAvailableUnwrappedIncludingRequired: [Property]
 		let requiredAliasFulfilling: [Property]
-		let typesBeneath: [TypeDescription]
 		let typesDeclaredEscaping: [TypeDescription]
 		let reads: [Seed.Read]
 		let formsRead: [FormRead]
@@ -242,7 +241,6 @@ extension TypeFactsGraph {
 		receives: TypeFactsReceives,
 		onlyIfAvailable: BitRows,
 		onlyIfAvailableUnwrappedIncludingRequired: BitRows,
-		typesBeneath: BitRows,
 		typesDeclaredEscaping: BitRows,
 		kinds: [TypeFactsKind],
 	) -> [FrontierRows] {
@@ -252,7 +250,6 @@ extension TypeFactsGraph {
 				onlyIfAvailable: onlyIfAvailable.columns(inRow: node).map { properties[Int($0)] },
 				onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired.columns(inRow: node).map { properties[Int($0)] },
 				requiredAliasFulfilling: receives.requiredAliasFulfilling.columns(inRow: node).map { properties[Int($0)] },
-				typesBeneath: typesBeneath.columns(inRow: node).map { types[Int($0)] },
 				typesDeclaredEscaping: typesDeclaredEscaping.columns(inRow: node).map { types[Int($0)] },
 				reads: reads.rows.columns(inRow: node).map { readID in
 					let read = reads.table[Int(readID)]
@@ -704,13 +701,15 @@ extension MockWorldsSharedGraph {
 		// A world built whole takes nothing of the shared graph, so nothing of it is compared.
 		for (index, (world, whole)) in zip(worlds, worldsBuiltWhole).enumerated() where world.builtWholeReason == nil {
 			var isShared = [Bool](repeating: false, count: whole.graph.nodes.count)
+			let sharedUnionFacts = graph.unionFacts()
+			let wholeUnionFacts = whole.unionFacts()
 			for (declaration, _) in world.parentsByDeclaration {
 				let wholeNode = whole.graph.index(of: graph.graph.nodes[Int(declaration)])
 				differences += Self.difference(if: wholeNode == nil, "world \(index): shared d\(declaration) is no declaration of the world built whole")
 				guard let node = wholeNode else { continue }
 				isShared[node] = true
-				let shared = graph.declarationFacts(of: Int(declaration))
-				let built = whole.declarationFacts(of: node)
+				let shared = graph.declarationFacts(of: Int(declaration), unionFacts: sharedUnionFacts)
+				let built = whole.declarationFacts(of: node, unionFacts: wholeUnionFacts)
 				differences += Self.difference(if: shared != built, "world \(index): shared d\(declaration) \(shared) ≠ built whole \(built)")
 			}
 			// The world built whole's variants of each shared declaration, by what a call of each hands it.
@@ -780,9 +779,10 @@ extension TypeFactsGraph {
 		return zip(readTexts, outcomes.forms(of: Int32(variant))).map(OutcomeCell.init(read:form:)).sorted { $0.read < $1.read }
 	}
 
-	/// The parameters `variant`'s function takes, as text, in their order (`TypeFactsWorld.parameters(of:)`).
+	/// The parameters `variant`'s function takes, as text, in their order (`TypeFactsWorld.parameters(of:arrivals:in:)`):
+	/// none in a world that holds no cycle.
 	func parameterFacts(of variant: Int) -> String {
-		"\(parameters(of: VariantID(variant), arrivals: TypeFactsReadArrivals(world: self)).map { "\($0.property.asSource)\($0.readsInstanceOfWrapper ? " instance" : "")" })"
+		"\((cycleFacts.map { parameters(of: VariantID(variant), arrivals: TypeFactsReadArrivals(world: self), in: $0) } ?? []).map { "\($0.property.asSource)\($0.readsInstanceOfWrapper ? " instance" : "")" })"
 	}
 }
 
@@ -802,7 +802,7 @@ extension TypeFactsGraph.Seed {
 extension TypeFactsGraph {
 	/// A declaration's facts as text, by value, every row sorted, so that two graphs that number their values apart give
 	/// one text for one fact.
-	func declarationFacts(of node: Int) -> String {
+	func declarationFacts(of node: Int, unionFacts: UnionFacts) -> String {
 		func spelled(_ row: BitRows, _ spelling: (Int32) -> String) -> String {
 			"[\(row.columns(inRow: node).map(spelling).sorted().joined(separator: ", "))]"
 		}
@@ -817,8 +817,8 @@ extension TypeFactsGraph {
 		parts.append("reads \(spelled(reads.rows) { readTable[Int($0)].description(labels: labelTexts) })")
 		parts.append("received \(spelled(receives.received, property)) required \(spelled(receives.required, property))")
 		parts.append("unwrapped \(spelled(receives.onlyIfAvailableUnwrapped, property)) through aliases \(spelled(receives.requiredAliasFulfilling, property))")
-		parts.append("types \(spelled(typesBeneath) { typeTable[Int($0)].asSource }) escaping \(spelled(typesDeclaredEscaping) { typeTable[Int($0)].asSource })")
-		parts.append("parameters \(parameterOrder(of: DeclarationID(node)).map { labelTexts[Int($0)] })")
+		parts.append("types \(spelled(unionFacts.typesBeneath) { typeTable[Int($0)].asSource }) escaping \(spelled(unionFacts.typesDeclaredEscaping) { typeTable[Int($0)].asSource })")
+		parts.append("parameters \((cycleFacts.map { parameterOrder(of: DeclarationID(node), in: $0) } ?? []).map { labelTexts[Int($0)] })")
 		return parts.joined(separator: "; ")
 	}
 

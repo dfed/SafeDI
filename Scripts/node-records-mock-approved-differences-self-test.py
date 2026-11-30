@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 13, 16 with a
-loop at two levels, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
+"""Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 5 bound at another point of mock(), 13, 16 with a
+loop at two levels, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
 function and with one family, 49, 50, and 13 where a cycle closes on the copy that was handed nil), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
 must differ. Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
 
@@ -21,6 +21,16 @@ def once(old, new):
         if text.count(old) < 1:
             raise SystemExit('the fixture no longer holds: ' + old)
         return text.replace(old, new, 1)
+    return edit
+
+
+def moved(line, after):
+    """moves the one line `line` to just after the one line `after`"""
+    def edit(text):
+        if text.count(line) != 1 or text.count(after) != 1:
+            raise SystemExit('the fixture no longer holds one of each: ' + line)
+        text = text.replace(line, '', 1)
+        return text.replace(after, after + line, 1)
     return edit
 
 
@@ -141,6 +151,20 @@ def value_not_constructed(text):
 
 
 CASES = [
+    ('5-placed', 'the binding moves past a read of its name',
+     moved('        let tracker: (any Tracker)? = safeDIOverrides.tracker\n',
+           after='        return Root(session: session, tracker: tracker, screen: screen)\n')),
+    ('16-named-apart', 'a member hands another member its own configuration under the wrong label, where the level’s argument is named apart',
+     once('__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration_.bBuilder,',
+          '__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration_.aBuilder,')),
+    ('16-two-loops', 'a member of the plain loop hands another member the wrong field of its level’s configuration',
+     once('__safeDI_dBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration.dBuilder,',
+          '__safeDI_dBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration.cBuilder,')),
+    ('16-two-loops', 'the walk declares both loops’ members before the first loop’s first member',
+     moved('            let aBuilder = SendableInstantiator<A>(__safeDI_aBuilder)\n            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)\n',
+           after='                return if let safeDIBuilder = safeDIOverrides.holder.dBuilder { safeDIBuilder(cBuilder) } else { D(cBuilder: cBuilder) }\n            }\n'), 'walk'),
+    ('4-stated', 'a binding whose type the walk states leaves it out',
+     once('let otherBuilder: Instantiator<A> = Instantiator<A> {', 'let otherBuilder = Instantiator<A> {')),
     ('16', 'a member hands another member its own configuration under the wrong label',
      once('__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration.bBuilder,',
           '__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration.cBuilder,')),

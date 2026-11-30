@@ -1,0 +1,337 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+extension LevelFunctionRecordsObservation {
+	/// Hands the observer, where one is set, the level functions node records make of each call of another module's public
+	/// mock in `world`, a mock root's, that fills a place and that no fill encloses
+	/// (`levelFunctionRecords(of:variant:in:mockRootHoles:)`).
+	/// - Parameter mockRootHoles: The mock root's holes, where it is a public mock whose tree holds places
+	///   (`FillInnerScopes.ofPublicMockCall(_:in:mockRootHoles:)`).
+	static func observe(root: String, world: TypeFactsGraph, mockRootHoles: SeamHoles?) {
+		guard let observer else { return }
+		for declaration in 0..<Int32(world.declarationCount) where world.construction(of: declaration) == .publicMockCall {
+			let fills = world.scope(of: declaration).holeArguments.contains { argument in
+				switch argument {
+				case .fill: true
+				case .passUp: false
+				}
+			}
+			if fills, let variant = (0..<Int32(world.variantCount)).first(where: { world.declaration(of: $0) == declaration }) {
+				do {
+					try observer(LevelFunctionRecordsObservation(root: root, records: levelFunctionRecords(of: declaration, variant: variant, in: world, mockRootHoles: mockRootHoles)))
+				} catch {
+					// A call node records leave to the tree has no records to compare.
+				}
+			}
+		}
+	}
+
+	/// Whether a fill `call` passes builds, somewhere in its tree, a type nothing the module sees fulfills: a hole, or a
+	/// dependency a scope instantiates and does not build (`Scope.instantiatedDependenciesNotGenerated`), which the calling
+	/// mock binds from a builder of its own. A hole counts only where the mock root takes no builders (`mockRootHoles` is
+	/// `nil`): where it does, the hole records model the hole's place.
+	fileprivate static func fillsHoldPlace(_ call: DeclarationID, in world: TypeFactsGraph, mockRootHoles: SeamHoles?) -> Bool {
+		var pending = world.edges(from: call).filter { world.construction(of: $0) == .fill }
+		var visited = Set(pending)
+		while let declaration = pending.popLast() {
+			guard mockRootHoles != nil || world.kind(of: declaration) != .hole, world.scope(of: declaration).instantiatedDependenciesNotGenerated.isEmpty else { return true }
+			for target in world.edges(from: declaration) where visited.insert(target).inserted {
+				pending.append(target)
+			}
+		}
+		return false
+	}
+
+	/// Whether a fill `call` passes builds, somewhere in its tree, the type `call` calls again through a call of its public
+	/// mock, which re-enters `call`'s root level function. The tree's fill then takes no value it reads only through that
+	/// call, which it captures from the scope its function is declared in, while the world's reads of the fill hold it
+	/// (`Scope.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`).
+	fileprivate static func fillsCallCalledTypeAgain(_ call: DeclarationID, in world: TypeFactsGraph) -> Bool {
+		let calledType = world.scope(of: call).publicMockCall?.type
+		var pending = world.edges(from: call).filter { world.construction(of: $0) == .fill }
+		var visited = Set(pending)
+		while let declaration = pending.popLast() {
+			guard world.construction(of: declaration) != .publicMockCall || world.scope(of: declaration).publicMockCall?.type != calledType else { return true }
+			for target in world.edges(from: declaration) where visited.insert(target).inserted {
+				pending.append(target)
+			}
+		}
+		return false
+	}
+
+	/// Whether a fill among `allFacts`, those of `call`, may read a value of the caller's own: a field of a label the call
+	/// hands the called mock from the caller's scope, bound by the called mock's root, whose form the fill reads, where the
+	/// case's payload does not carry the label or the copy does not provide every form the fill reads, as `Scope`'s
+	/// `callersOwnLabels` judges it before it asks the caller's nearest declaration.
+	fileprivate static func readsCallersOwnValue(_ call: DeclarationID, facts allFacts: [FillFacts], in world: TypeFactsGraph) -> Bool {
+		let scope = world.scope(of: call)
+		guard let publicMockCall = scope.publicMockCall else { return false }
+		let labelsHandedFromCaller = Set(publicMockCall.passedParameters.compactMap { parameter in
+			parameter.builder == nil && parameter.dependency.source.isReceived ? parameter.dependency.property.label : nil
+		})
+		return allFacts.contains { facts in
+			let place = facts.hole
+			let reads = scope.fillReceivedProperties[place.site] ?? []
+			let carriedLabels = Set(place.enumPlace?.values.map(\.property.label) ?? [])
+			return place.fields.contains { field in
+				let formsRead = reads.filter { $0.label == field.property.label }
+				return labelsHandedFromCaller.contains(field.property.label)
+					&& !formsRead.isEmpty
+					&& field.isBoundByPublicMockRoot
+					&& (!carriedLabels.contains(field.property.label) || !formsRead.isSubset(of: CycleParameter.forms(providedBy: field.property)))
+			}
+		}
+	}
+
+	/// The level functions of `call`, a call of another module's public mock in `world` that fills a place, reached as
+	/// `variant`, as the tree records them (`PublicMockLevelFunctions.records`), made from the world alone.
+	/// - Throws: The refusal of a call whose fills' facts node records leave to the tree, or that a fill encloses.
+	static func levelFunctionRecords(of call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, mockRootHoles: SeamHoles?) throws(NodeRecordRefusal) -> LevelFunctionRecords {
+		try PublicMockFilledCallRecords.of(call: call, variant: variant, in: world, mockRootHoles: mockRootHoles).levelFunctions
+	}
+}
+
+/// The records of a call of another module's public mock that fills places of the mock it calls, made from the world
+/// alone: its level functions (`LevelFunctionRecords`), each fill that declares a function or that a member holds the body
+/// of, and the call of the root level function each builder it fills is passed (`PublicMockLevelFunctions.rootCallsByLabel`).
+struct PublicMockFilledCallRecords: Sendable {
+	let levelFunctions: LevelFunctionRecords
+	/// The call's fills that generate code, one per case, in the order of the call's fill arguments.
+	let fills: [FilledCallRecords.Fill]
+	/// The keys of the fills a member of a level function holds the body of, which declare no function.
+	let inlinedFillKeys: Set<String>
+	/// The call of its root level function each builder the call fills is passed, by the builder's label.
+	let rootCallsByLabel: [String: String]
+	/// The fill an override closure of the call is handed a function over for each builder the call fills, by the builder's
+	/// label; empty where the call has no such closure: the called mock takes overrides of its own, or the call cannot hand
+	/// each builder as a function a person could write (`overrideFillKeys`).
+	let overrideFillsByLabel: [String: OverrideFill]
+
+	/// A fill an override closure is handed a function over, as `ScopeGenerator.PublicMockOverrideBuilder.fill` holds it.
+	struct OverrideFill: Sendable {
+		let functionName: String
+		/// The labels of the values the fill takes, each of which the function hands it what the call passes the called
+		/// mock's parameter of that label.
+		let parameterLabels: [String]
+	}
+
+	/// The records of `call`, reached as `variant`.
+	/// - Throws: The refusal of a call whose fills' facts node records leave to the tree, or that a fill encloses.
+	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, mockRootHoles: SeamHoles?) throws(NodeRecordRefusal) -> PublicMockFilledCallRecords {
+		GenerationWork.record(1, by: .makingRecordsOfAFilledCall)
+		let innerScopes = try FillInnerScopes.ofPublicMockCall(call, in: world, mockRootHoles: mockRootHoles)
+		let allFacts: [FillFacts]
+		switch FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree) {
+		case let .facts(facts):
+			allFacts = facts
+		case let .refused(refusal):
+			throw refusal
+		}
+		guard !LevelFunctionRecordsObservation.readsCallersOwnValue(call, facts: allFacts, in: world) else { throw .fillReadsCallersOwnValue }
+		guard !LevelFunctionRecordsObservation.fillsHoldPlace(call, in: world, mockRootHoles: mockRootHoles) else { throw .fillHoldsPlace }
+		guard !LevelFunctionRecordsObservation.fillsCallCalledTypeAgain(call, in: world) else { throw .fillHoldsCall }
+		// What the root level functions read of the caller's scope, by label: the form no fill reads optionally first, then
+		// in `Property` order, as `ScopeGenerator.publicMockLevelFunctions` chooses it.
+		var callerReadFormsByLabel = [String: [Property: (field: SeamSignature.Hole.Field, argument: String)]]()
+		var callerArguments = [Property: ArgumentSource]()
+		let callerSources = FillCallerSources(world: world)
+		for facts in allFacts {
+			let sources = callerSources.of(facts: facts, call: call, variant: variant)
+			for (read, (parameter, source)) in zip(facts.callerReads, zip(facts.parametersTakenOfCallerReads, sources)) {
+				callerArguments[parameter] = callerArguments[parameter] ?? source
+				if let field = facts.parametersTaken.first(where: { $0.property == parameter }) {
+					callerReadFormsByLabel[read.label, default: [:]].merge([parameter: (field, source.spelled)]) { form, _ in form }
+				}
+			}
+		}
+		var callerReads = [String: (field: SeamSignature.Hole.Field, argument: String)]()
+		for (label, forms) in callerReadFormsByLabel {
+			let properties = forms.keys.sorted()
+			if let property = properties.first(where: { !$0.typeDescription.isOptional }) ?? properties.first {
+				callerReads[label] = forms[property]
+			}
+		}
+		let fillParameters = allFacts.map { (fillKey: $0.key, parameters: $0.memberParameters) }
+		let unnamedLevels = FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes)
+		let names = FillNames(
+			reserving: [String](),
+			fills: allFacts.map { FillNames.Fill(caseKey: ScopeGenerator.fillCaseKey(of: $0.hole), functionNameStem: $0.functionNameStem, labelsReadOrDeclared: $0.labelsReadOrDeclared) },
+			dispatchers: unnamedLevels.dispatchers.map { FillNames.Dispatcher(key: $0.key, functionNameStem: $0.dispatcher.functionNameStem) },
+		)
+		let levels = unnamedLevels.named(by: names) ?? FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, names: names)
+		// A call inside a fill refers to the call's fills and level functions by name, which makes them `@Sendable` or keeps
+		// them out of their cases.
+		let references = try FillReferences.of(
+			fills: allFacts.map { (key: $0.key, node: $0.declaration, payloadLabels: Set($0.hole.enumPlace?.values.map(\.property.label) ?? [])) },
+			dispatchers: levels.dispatchers.map(\.dispatcher),
+			in: world,
+			callingTreeHoldsHoles: mockRootHoles != nil,
+		)
+		let decisions = FillEmissionDecisions.of(
+			fills: allFacts.map { facts in
+				FillEmissionDecisions.Fill(
+					key: facts.key,
+					hole: facts.hole,
+					carrierUse: facts.carrierUse,
+					takesPayloadFields: facts.takesPayloadFields,
+					labelsReadOrDeclared: Set(facts.labelsReadOrDeclared),
+					boundLabels: Set(facts.boundLabels),
+					parameters: facts.memberParameters,
+					innerScopeParameters: facts.innerScopeParameters,
+					declaresFunction: facts.declaresFunction,
+					readLabels: Set(facts.readLabels),
+				)
+			},
+			dispatchers: levels.dispatchers,
+			callerArguments: callerArguments,
+			callerMemoArguments: [:],
+			references: references,
+		)
+		var fillParametersByKey = [String: [SeamSignature.Hole.Field]]()
+		for facts in allFacts {
+			fillParametersByKey[facts.key] = facts.memberParameters
+		}
+		let levelFunctions = PublicMockLevelFunctions(
+			dispatchers: levels.dispatchers.map(\.dispatcher),
+			fillParametersByKey: fillParametersByKey,
+			roots: levels.builtClosures.map { PublicMockLevelFunctions.Root(label: $0.label, dispatcherKey: $0.rootDispatcherKey, carriedStructs: $0.carriedStructNames) },
+			reservedNames: Set(names.fills.map(\.functionName)),
+			callerReads: callerReads,
+			enclosingLevelCalls: [:],
+		)
+		// The fills an override closure of the call is handed a function over take each field of their payload by themselves.
+		let overrideFillKeys = Self.overrideFillKeys(of: call, facts: allFacts, levels: levels, levelFunctions: levelFunctions, in: world, mockRootHoles: mockRootHoles)
+		var memberParameterFieldsByKey = fillParametersByKey
+		for facts in allFacts where overrideFillKeys.contains(facts.key) && !facts.takesPayloadFields {
+			memberParameterFieldsByKey[facts.key] = facts.payloadFields + facts.parametersTaken
+		}
+		// A level function holds the body of a fill it hands each value in the form the fill takes it, under its own label,
+		// that declares no function (`FillInlining`).
+		let calledWithOwnValues = levelFunctions.keysOfFillsCalledWithOwnValues
+		var carriesPayloadByTargetKey = [String: Bool]()
+		for dispatcher in levels.dispatchers {
+			for dispatcherCase in dispatcher.dispatcher.cases {
+				if let target = dispatcherCase.target {
+					carriesPayloadByTargetKey[target.key] = dispatcherCase.carriesPayload
+				}
+			}
+		}
+		var inlinedFillsBindingScope = [String: Bool]()
+		for facts in allFacts where decisions.inlinedFillKeys.contains(facts.key) && calledWithOwnValues.contains(facts.key) && !overrideFillKeys.contains(facts.key) && !facts.declaresFunction {
+			// The fill binds from its scope each field its tree reads that it is not handed as a parameter of its own.
+			inlinedFillsBindingScope[facts.key] = (carriesPayloadByTargetKey[facts.key] ?? false) && !Set(facts.bound).subtracting(facts.parametersTaken.map(\.property.label)).isEmpty
+		}
+		let records = levelFunctions.records(
+			sendableKeys: decisions.sendableKeys,
+			inlinedFillsBindingScope: inlinedFillsBindingScope,
+			fillsTakingPayloadFields: Set(allFacts.filter(\.takesPayloadFields).map(\.key)).union(overrideFillKeys),
+			fillMemberParameterFieldsByKey: memberParameterFieldsByKey,
+			typesDeclaredEscaping: Self.typesDeclaredEscaping(beneath: call, in: world),
+		)
+		// Each fill one case's place makes, named as the call names it.
+		var fills = [FilledCallRecords.Fill]()
+		var seenCaseKeys = Set<String>()
+		for facts in allFacts where seenCaseKeys.insert(ScopeGenerator.fillCaseKey(of: facts.hole)).inserted {
+			let caseKey = ScopeGenerator.fillCaseKey(of: facts.hole)
+			if let functionName = names.functionName(ofFill: caseKey), let scopeParameterName = names.scopeParameterName(ofFill: caseKey) {
+				fills.append(FilledCallRecords.Fill(
+					facts: facts,
+					signature: FilledCallRecords.signature(of: facts, isSendable: decisions.sendableKeys.contains(facts.key), isCalledByOverrideClosure: overrideFillKeys.contains(facts.key)),
+					functionName: functionName,
+					scopeParameterName: scopeParameterName,
+					callerDeclarations: callerSources.visibleDeclarations(facts: facts, call: call, variant: variant),
+				))
+			}
+		}
+		// The dispatchers name each root by the label the called mock's generated-only function takes the builder under; the call
+		// passes it by the builder's label.
+		let builders = world.scope(of: call).publicMockCall?.builders ?? []
+		func label(ofBuilderTakenAs generatedOnlyLabel: String) -> String {
+			builders.first { $0.generatedOnlyArgumentLabel == generatedOnlyLabel }?.label ?? generatedOnlyLabel
+		}
+		var rootCallsByLabel = [String: String]()
+		for (generatedOnlyLabel, rootCall) in levelFunctions.rootCallsByLabel(passingNilFor: []) {
+			rootCallsByLabel[label(ofBuilderTakenAs: generatedOnlyLabel)] = rootCall
+		}
+		var overrideFillsByLabel = [String: OverrideFill]()
+		for closure in levels.builtClosures where !overrideFillKeys.isEmpty {
+			if let target = levelFunctions.rootMembers(ofDispatcherKeyed: closure.rootDispatcherKey)?.first?.fillTakingOnlyItsPayload {
+				overrideFillsByLabel[label(ofBuilderTakenAs: closure.label)] = OverrideFill(
+					functionName: target.name,
+					parameterLabels: (memberParameterFieldsByKey[target.key] ?? []).map(\.property.label),
+				)
+			}
+		}
+		return PublicMockFilledCallRecords(
+			levelFunctions: records,
+			fills: fills,
+			inlinedFillKeys: Set(inlinedFillsBindingScope.keys),
+			rootCallsByLabel: rootCallsByLabel,
+			overrideFillsByLabel: overrideFillsByLabel,
+		)
+	}
+
+	/// The fills an override closure of `call` is handed a function over, as `ScopeGenerator.publicMockOverrideBuilders`
+	/// decides them: none where the called mock takes overrides, or where some builder the call fills is not filled by one
+	/// fill that takes only its payload, of a place that forwards nothing or returns its wrapper's builder, whose payload's
+	/// fields the called mock's hand-written mock takes by label and type. Nor where the call passes up a builder it does not
+	/// fill to a mock root built with its builders (`mockRootHoles`), a public mock, whose body holds only the struct its
+	/// caller built, from which no builder a person writes can be made: the call hands that builder's override nothing.
+	fileprivate static func overrideFillKeys(of call: DeclarationID, facts allFacts: [FillFacts], levels: FillDispatchers, levelFunctions: PublicMockLevelFunctions, in world: TypeFactsGraph, mockRootHoles: SeamHoles?) -> Set<String> {
+		let scope = world.scope(of: call)
+		guard let publicMockCall = scope.publicMockCall, !publicMockCall.takesOverrides,
+		      mockRootHoles == nil || levels.builtClosures.count == scope.calledBuilders?.builders.count
+		else { return [] }
+		let builderLabels = Set(levels.builtClosures.map(\.label))
+		var parameterTypesByLabel = [String: TypeDescription]()
+		for argument in scope.instantiable.mockInitializer?.arguments ?? [] where !builderLabels.contains(argument.innerLabel) && parameterTypesByLabel[argument.innerLabel] == nil {
+			parameterTypesByLabel[argument.innerLabel] = argument.typeDescription
+		}
+		var keys = Set<String>()
+		for closure in levels.builtClosures {
+			let members = levelFunctions.rootMembers(ofDispatcherKeyed: closure.rootDispatcherKey) ?? []
+			let fillTargets = members.compactMap(\.fillTakingOnlyItsPayload)
+			guard fillTargets.count == members.count, Set(fillTargets.map(\.key)).count == 1, let target = fillTargets.first,
+			      let facts = allFacts.first(where: { $0.key == target.key }),
+			      facts.hole.forwardedType == nil || facts.takesPayloadFields,
+			      (facts.payloadFields + facts.parametersTaken).allSatisfy({ parameterTypesByLabel[$0.property.label] == $0.property.typeDescription })
+			else { return [] }
+			keys.insert(target.key)
+		}
+		return keys
+	}
+
+	/// The types the tree beneath `declaration` declares `@escaping`, as the tree's generator of the node unions them.
+	fileprivate static func typesDeclaredEscaping(beneath declaration: DeclarationID, in world: TypeFactsGraph) -> Set<TypeDescription> {
+		var escaping = Set<TypeDescription>()
+		var pending = [declaration]
+		var visited: Set = [declaration]
+		while let next = pending.popLast() {
+			let scope = world.scope(of: next)
+			escaping.formUnion(scope.instantiable.typesDeclaredEscapingByItsDeclaration)
+			escaping.formUnion(scope.publicMockCall?.typesDeclaredEscaping ?? [])
+			escaping.formUnion(scope.seamCall?.typesDeclaredEscaping ?? [])
+			for child in world.edges(from: next) where visited.insert(child).inserted {
+				pending.append(child)
+			}
+		}
+		return escaping
+	}
+}
