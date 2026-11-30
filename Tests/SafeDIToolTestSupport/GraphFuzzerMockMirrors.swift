@@ -1737,18 +1737,54 @@ struct GraphFuzzerValueOraclePlan {
 		drawnMockFiles = generatedFiles.filter { $0.key.hasSuffix(mockFileSuffix) }
 		rootShapes = Self.rootShapes(of: model, rootTypeNames: rootTypeNames)
 		mirrorNamesSortingBeforeTypeNames = Self.typeNamesSortingAfterMirrors(in: fixture, mirrors: mirrors)
-		var rootOverrideCandidates = [String: [GraphFuzzerOverrideCandidate]]()
-		for rootTypeName in rootTypeNames {
-			rootOverrideCandidates[rootTypeName] = model.propertiesToGenerate(ofTypeNamed: rootTypeName).compactMap { propertyToGenerate in
+		var everyDepthOverrideCandidatesByTypeName = [String: [GraphFuzzerOverrideCandidate]]()
+		for typeName in model.typeOrder {
+			everyDepthOverrideCandidatesByTypeName[typeName] = model.propertiesToGenerate(ofTypeNamed: typeName).compactMap { propertyToGenerate in
 				guard case let .instantiated(property, scopeTypeName, isErased) = propertyToGenerate,
 				      !isErased,
-				      GraphFuzzerMirrorTypes.kindOrder(of: property.type) == 0,
 				      !property.isOptional
 				else { return nil }
-				return GraphFuzzerOverrideCandidate(label: property.label, builtTypeName: scopeTypeName, propertyTypeName: GraphFuzzerMockMirrorModel.unqualifiedName(of: property.type))
+				switch GraphFuzzerMirrorTypes.kindOrder(of: property.type) {
+				case 0:
+					return GraphFuzzerOverrideCandidate(label: property.label, builtTypeName: scopeTypeName, propertyTypeName: GraphFuzzerMockMirrorModel.unqualifiedName(of: property.type))
+				case 1, 3:
+					// Both expressions call the instantiator themselves: with no argument where the type forwards nothing, else
+					// each with a fresh sample of what it forwards, as the describer calls it.
+					guard let builtType = GraphFuzzerMirrorTypes.generic(property.type)?.arguments.first, let type = model.types[scopeTypeName] else { return nil }
+					var instantiateArgument = ""
+					if type.dependencies.contains(where: { $0.source == .forwarded }) {
+						guard let sample = samples.forwardedPropertiesSamples.first(where: { $0.type == "\(scopeTypeName).ForwardedProperties" }) else { return nil }
+						instantiateArgument = sample.expression
+					}
+					return GraphFuzzerOverrideCandidate(label: property.label, builtTypeName: scopeTypeName, propertyTypeName: GraphFuzzerMockMirrorModel.unqualifiedName(of: builtType), isBuiltByInstantiator: true, instantiateArgument: instantiateArgument)
+				default:
+					return nil
+				}
 			}
 		}
-		self.rootOverrideCandidates = rootOverrideCandidates
+		self.everyDepthOverrideCandidatesByTypeName = everyDepthOverrideCandidatesByTypeName
+		// The types a walk from the type's own dependencies, of every kind, reaches the type again from.
+		var builtTypeNamesByTypeName = [String: [String]]()
+		for typeName in model.typeOrder {
+			builtTypeNamesByTypeName[typeName] = model.propertiesToGenerate(ofTypeNamed: typeName).compactMap { propertyToGenerate in
+				switch propertyToGenerate {
+				case let .instantiated(_, scopeTypeName, _):
+					scopeTypeName
+				case .aliased:
+					nil
+				}
+			}
+		}
+		typeNamesBuiltAgainBeneathThemselves = Set(model.typeOrder.filter { typeName in
+			var reached = Set<String>()
+			var pending = builtTypeNamesByTypeName[typeName] ?? []
+			while let next = pending.popLast() {
+				guard reached.insert(next).inserted else { continue }
+				pending += builtTypeNamesByTypeName[next] ?? []
+			}
+			return reached.contains(typeName)
+		})
+		overrideCandidatesByTypeName = everyDepthOverrideCandidatesByTypeName.mapValues { $0.filter { !$0.isBuiltByInstantiator } }
 		var instantiateParametersByExtensionTypeName = [String: [String]]()
 		for typeName in model.typeOrder {
 			guard let type = model.types[typeName], type.isExtension else { continue }
@@ -1811,8 +1847,14 @@ struct GraphFuzzerValueOraclePlan {
 	/// The type names of the graph that sort after a mirror's name, which would let a mirror change the order of the
 	/// tool's alphabetical walks: always empty, by the mirrors' names.
 	let mirrorNamesSortingBeforeTypeNames: [String]
-	/// The dependencies of each root whose override the override oracle may pass the root's mock, in declaration order.
-	let rootOverrideCandidates: [String: [GraphFuzzerOverrideCandidate]]
+	/// The dependencies of each type of the graph whose override the override oracle may pass a mock that builds the type
+	/// at its root or configures it, in declaration order.
+	let overrideCandidatesByTypeName: [String: [GraphFuzzerOverrideCandidate]]
+	/// Those, and each type's instantiators of a type that forwards nothing, which the every-depth override oracle calls.
+	let everyDepthOverrideCandidatesByTypeName: [String: [GraphFuzzerOverrideCandidate]]
+	/// The types of the graph that are built again beneath themselves, through dependencies of any kind: a lazy cycle
+	/// closes on one builder function, so a mock reads one override of such a type, and of what it builds, on every lap.
+	let typeNamesBuiltAgainBeneathThemselves: Set<String>
 	/// The parameters of each of the graph's extensions' `instantiate(…)`, each as declared, by the type it builds.
 	let instantiateParametersByExtensionTypeName: [String: [String]]
 	/// The hand-written mock of each type of the graph that returns one of the type's additional types, by the type: a
@@ -2141,9 +2183,32 @@ enum GraphFuzzerMockOverrides {
 	/// The parameters of the `SafeDIOverrides` initializer in `contents`, as `(label, type)`.
 	static func overrideFields(_ contents: String) -> [(label: String, type: String)] {
 		let lines = contents.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
-		guard let structStart = lines.firstIndex(of: "struct SafeDIOverrides {"),
-		      let initializerStart = lines[structStart...].firstIndex(of: "init(")
-		else { return [] }
+		guard let structStart = lines.firstIndex(of: "struct SafeDIOverrides {") else { return [] }
+		return initializerFields(ofStructAt: structStart, in: lines)
+	}
+
+	/// The labeled parameters of the initializer of each type's `SafeDIMockConfiguration` that `generatedFiles` declare,
+	/// as `(label, type)` in the initializer's order, by the type's name as its extension spells it. The unlabeled
+	/// builder, which the initializer takes last, is left out.
+	static func configurationFieldsByTypeName(in generatedFiles: [String: String]) -> [String: [(label: String, type: String)]] {
+		var fieldsByTypeName = [String: [(label: String, type: String)]]()
+		for fileName in generatedFiles.keys.sorted() {
+			let lines = (generatedFiles[fileName] ?? "").split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+			var extendedTypeName: String?
+			for (index, line) in lines.enumerated() {
+				if line.hasPrefix("extension "), line.hasSuffix(" {") {
+					extendedTypeName = String(line.dropFirst("extension ".count).dropLast(" {".count))
+				} else if line == "struct SafeDIMockConfiguration {", let extendedTypeName {
+					fieldsByTypeName[extendedTypeName] = initializerFields(ofStructAt: index, in: lines).filter { !$0.label.hasPrefix("_ ") }
+				}
+			}
+		}
+		return fieldsByTypeName
+	}
+
+	/// The parameters of the first initializer after the line at `structStart` in `lines`, as `(label, type)`.
+	private static func initializerFields(ofStructAt structStart: Int, in lines: [String]) -> [(label: String, type: String)] {
+		guard let initializerStart = lines[structStart...].firstIndex(of: "init(") else { return [] }
 		return lines[(initializerStart + 1)...].prefix { !$0.hasPrefix(")") }.compactMap { line in
 			guard let colon = line.firstIndex(of: ":") else { return nil }
 			var type = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
@@ -2156,8 +2221,8 @@ enum GraphFuzzerMockOverrides {
 
 	/// The type each field of `fields` builds beside the mocked type, by its concrete type's name: the configured type
 	/// of a configuration field, or the return type of a builder closure field, with each erased type of the base corpus
-	/// named by the concrete type it erases: `AnyT<n>` and `AnyTupleChild` by `T<n>` and `TupleChild`, and
-	/// `AnyIfAvailableToken` by `IfAvailableToken`.
+	/// named by the concrete type it erases: `AnyT<n>` and `AnyTupleChild` by `T<n>` and `TupleChild`,
+	/// `AnyIfAvailableToken` by `IfAvailableToken`, and `AnyActorClassLeaf` by `ActorClassLeaf`.
 	static func builtTypeNames(of fields: [(label: String, type: String)], typeNamePrefix: String) -> [String] {
 		fields.compactMap { field -> String? in
 			let builtType: String
@@ -2171,6 +2236,7 @@ enum GraphFuzzerMockOverrides {
 			return builtType
 				.replacingOccurrences(of: "\(typeNamePrefix)AnyT", with: "\(typeNamePrefix)T")
 				.replacingOccurrences(of: "\(typeNamePrefix)AnyIfAvailableToken", with: "\(typeNamePrefix)IfAvailableToken")
+				.replacingOccurrences(of: "\(typeNamePrefix)AnyActorClassLeaf", with: "\(typeNamePrefix)ActorClassLeaf")
 		}.sorted()
 	}
 
@@ -2212,7 +2278,7 @@ struct GraphFuzzerValueOracleRun {
 		return DifferentialValueGraph(
 			name: "seed \(plan.fixture.seed), value oracle",
 			path: DifferentialValuePath(fixture: plan.valueOracleFixture(storingEveryParameter: true), generatedFiles: generatedFiles),
-			probePairs: plan.probePairs + overrideProbes.map(\.pair),
+			probePairs: plan.probePairs + overrideProbes.map(\.pair) + everyDepthOverrideProbes.map(\.pair) + leafOverrideProbes.map(\.pair),
 			samples: plan.forwardedPropertiesSamples,
 		)
 	}
@@ -2222,6 +2288,21 @@ struct GraphFuzzerValueOracleRun {
 	var overrideProbes: [GraphFuzzerOverrideProbe] {
 		guard case let .accepted(generatedFiles, _) = outcome else { return [] }
 		return plan.overrideProbes(generatedFiles: generatedFiles)
+	}
+
+	/// The every-depth override probes of the value-oracle run's mocks
+	/// (`GraphFuzzerValueOraclePlan.everyDepthOverrideProbes`), none when the tool did not accept the fixture.
+	var everyDepthOverrideProbes: [GraphFuzzerEveryDepthOverrideProbe] {
+		guard case let .accepted(generatedFiles, _) = outcome else { return [] }
+		return plan.everyDepthOverrideProbes(generatedFiles: generatedFiles)
+	}
+
+	/// The probes that set every leaf field and leave each configuration its own builder
+	/// (`GraphFuzzerValueOraclePlan.everyDepthOverrideProbes(generatedFiles:leavingConfigurationsTheirBuilders:)`), none
+	/// when the tool did not accept the fixture.
+	var leafOverrideProbes: [GraphFuzzerEveryDepthOverrideProbe] {
+		guard case let .accepted(generatedFiles, _) = outcome else { return [] }
+		return plan.everyDepthOverrideProbes(generatedFiles: generatedFiles, leavingConfigurationsTheirBuilders: true)
 	}
 
 	/// The drawn graph's mock files, by name, that the value-oracle run generates otherwise even once both are read as
@@ -2307,6 +2388,18 @@ struct GraphFuzzerValueOracleCounts: Equatable {
 	var overridePairCount = 0
 	var overridePairsSum = GraphFuzzerSeedSetSum()
 	var overrideFieldKindCounts = [GraphFuzzerOverrideFieldKind: Int]()
+	/// The every-depth override oracle's pairs (`GraphFuzzerValueOraclePlan.everyDepthOverrideProbes`), as a count and
+	/// as a set sum over `<seed>:<type>:<path>,…`, the fields they set, and those of them inside a nested configuration.
+	var everyDepthOverridePairCount = 0
+	var everyDepthOverridePairsSum = GraphFuzzerSeedSetSum()
+	var everyDepthOverrideFieldCount = 0
+	var everyDepthOverrideNestedFieldCount = 0
+	/// Those of the fields at or beneath an instantiator the pair calls.
+	var everyDepthOverrideInstantiatedFieldCount = 0
+	/// Those of the fields a lazy cycle may build once per lap, which are judged by the instance the mock holds.
+	var everyDepthOverrideEveryLapFieldCount = 0
+	/// The pairs that set every leaf field and leave each configuration its own builder.
+	var everyDepthOverrideLeafPairCount = 0
 	/// The compared pairs of a mock of a type built twice with differing pins against production's build of it
 	/// (`GraphFuzzerValueOraclePlan.pinnedPlacePair`).
 	var pinnedPlacePairCount = 0
@@ -2343,6 +2436,15 @@ struct GraphFuzzerValueOracleCounts: Equatable {
 			overridePairsSum.add(member: "\(plan.fixture.seed):\(probe.mockedTypeName):\(probe.label)")
 			overrideFieldKindCounts[probe.fieldKind, default: 0] += 1
 		}
+		for probe in valueOracle.everyDepthOverrideProbes {
+			everyDepthOverridePairCount += 1
+			everyDepthOverridePairsSum.add(member: "\(plan.fixture.seed):\(probe.mockedTypeName):\(probe.paths.joined(separator: ","))")
+			everyDepthOverrideFieldCount += probe.paths.count
+			everyDepthOverrideNestedFieldCount += probe.nestedPaths.count
+			everyDepthOverrideInstantiatedFieldCount += probe.instantiatedPaths.count
+			everyDepthOverrideEveryLapFieldCount += probe.everyLapPaths.count
+		}
+		everyDepthOverrideLeafPairCount += valueOracle.leafOverrideProbes.count
 		if plan.pinnedPlacePair != nil {
 			pinnedPlacePairCount += 1
 		}
@@ -2368,6 +2470,13 @@ struct GraphFuzzerValueOracleCounts: Equatable {
 		fields.append("overridePairs=\(overridePairCount)")
 		fields.append("overridePairsSum=0x\(String(overridePairsSum.value, radix: 16, uppercase: true))")
 		fields += GraphFuzzerOverrideFieldKind.allCases.map { "override.\($0.rawValue)=\(overrideFieldKindCounts[$0, default: 0])" }
+		fields.append("everyDepthOverridePairs=\(everyDepthOverridePairCount)")
+		fields.append("everyDepthOverridePairsSum=0x\(String(everyDepthOverridePairsSum.value, radix: 16, uppercase: true))")
+		fields.append("everyDepthOverrideFields=\(everyDepthOverrideFieldCount)")
+		fields.append("everyDepthOverrideNestedFields=\(everyDepthOverrideNestedFieldCount)")
+		fields.append("everyDepthOverrideInstantiatedFields=\(everyDepthOverrideInstantiatedFieldCount)")
+		fields.append("everyDepthOverrideEveryLapFields=\(everyDepthOverrideEveryLapFieldCount)")
+		fields.append("everyDepthOverrideLeafPairs=\(everyDepthOverrideLeafPairCount)")
 		fields.append("pinnedPlacePairs=\(pinnedPlacePairCount)")
 		fields.append("nestedCyclePairs=\(nestedCyclePairCount)")
 		return fields.joined(separator: ",")

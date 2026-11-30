@@ -1,0 +1,426 @@
+#!/usr/bin/env python3
+"""Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 13, 16 with a
+loop at two levels, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, and 36), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
+must differ. Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
+
+  node-records-mock-approved-differences-self-test.py
+"""
+import os
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCRIPT = os.path.join(HERE, 'node-records-mock-approved-differences.py')
+FIXTURES = os.path.join(HERE, 'node-records-mock-approved-differences-fixtures')
+
+
+def once(old, new):
+    def edit(text):
+        if text.count(old) < 1:
+            raise SystemExit('the fixture no longer holds: ' + old)
+        return text.replace(old, new, 1)
+    return edit
+
+
+def swapped(first, second):
+    def edit(text):
+        if text.count(first) != 1 or text.count(second) != 1:
+            raise SystemExit('the fixture no longer holds one of each: ' + first)
+        return text.replace(first, '\0').replace(second, first).replace('\0', second)
+    return edit
+
+
+def last_two_swapped(first, second):
+    """swaps the last occurrence of first with the last occurrence of second, which follows it"""
+    def edit(text):
+        a = text.rfind(first)
+        b = text.rfind(second)
+        if a < 0 or b != a + len(first):
+            raise SystemExit('the fixture no longer holds the two in a row: ' + first)
+        return text[:a] + second + first + text[b + len(second):]
+    return edit
+
+
+def last(old, new):
+    """the last occurrence of one text replaced"""
+    def edit(text):
+        if old not in text:
+            raise SystemExit('the fixture no longer holds: ' + old)
+        position = text.rindex(old)
+        return text[:position] + new + text[position + len(old):]
+    return edit
+
+
+def bound_again_in(function, line):
+    """a line written first in the body of each function of one name"""
+    import re
+    def edit(text):
+        pattern = re.compile(r'^( +)(func ' + re.escape(function) + r'\(.*\{)$', re.M)
+        if not pattern.search(text):
+            raise SystemExit('the fixture no longer holds: ' + function)
+        return pattern.sub(lambda found: found.group(1) + found.group(2) + '\n' + found.group(1) + '    ' + line, text)
+    return edit
+
+
+def closure_parameter_rebinds(text):
+    """fixture 35 with the type between binding its wrapper under another name and the closing call written in a
+    closure whose parameter has the label; the walk's function captures the label (no parameter), so the two
+    texts are the same once the records' argument is dropped as a capture, which is what must be refused"""
+    def all_of(text, *pairs):
+        for old, new in pairs:
+            text = once(old, new)(text)
+        return text
+    if 'final class __safeDI_Place' in text:  # the records' text
+        return all_of(text,
+            ('            let session = LazilyInstantiated<Session> {\n                __safeDI_session(safeDIOverrides: __safeDI_entered.configuration.session)',
+             '            let own = LazilyInstantiated<Session> {\n                __safeDI_session(safeDIOverrides: __safeDI_entered.configuration.session)'),
+            ('            let t3Builder = Instantiator<T3> {\n                __safeDI_t3Builder(session: session, __safeDI_entered: __safeDI_entered.entering(0, T3.SafeDIMockConfiguration()))',
+             '            let t3Builder = Instantiator<T3> { session in\n                __safeDI_t3Builder(session: session, __safeDI_entered: __safeDI_entered.entering(0, T3.SafeDIMockConfiguration()))'),
+            ('{ safeDIBuilder(session, t3Builder) } else { T0(session: session, t3Builder: t3Builder) }', '{ safeDIBuilder(own, t3Builder) } else { T0(session: own, t3Builder: t3Builder) }'))
+    return all_of(text,
+        ('        func __safeDI_t3Builder(session: Session) -> T3 {', '        func __safeDI_t3Builder() -> T3 {'),
+        ('                func __safeDI_session() -> Session {', '                func __safeDI_own() -> Session {'),
+        ('                let session = LazilyInstantiated<Session>(__safeDI_session)', '                let own = LazilyInstantiated<Session>(__safeDI_own)'),
+        ('                let t3Builder = Instantiator<T3> {\n                    __safeDI_t3Builder(session: session.instance)\n                }', '                let t3Builder = Instantiator<T3> { session in\n                    __safeDI_t3Builder()\n                }'),
+        ('{ safeDIBuilder(session, t3Builder) } else { T0(session: session, t3Builder: t3Builder) }', '{ safeDIBuilder(own, t3Builder) } else { T0(session: own, t3Builder: t3Builder) }'),
+        ('{ safeDIBuilder(session, t0Builder) } else { T3(session: session, t0Builder: t0Builder) }', '{ safeDIBuilder(session.instance, t0Builder) } else { T3(session: session.instance, t0Builder: t0Builder) }'),
+        ('        let t3Builder = Instantiator<T3> {\n            __safeDI_t3Builder(session: session.instance)\n        }', '        let t3Builder = Instantiator<T3>(__safeDI_t3Builder)'))
+
+
+def guard_line_of_first_mock(text):
+    """the first guard line a mock()'s own level holds, with its line break"""
+    import re
+    found = re.search(r'^        _ = Screen\.__safeDI_Screen_mock_\w+\.self //.*\n', text, re.M)
+    if not found:
+        raise SystemExit('the fixture no longer holds a guard line at the level of mock()')
+    return found.group(0)
+
+
+def guard_left_behind(text):
+    """fixture 30-guard with the function that calls the public mock declared at mock()'s level, as the records
+    declare it, and its guard line where the walk writes it: in the function the walk nests the caller in"""
+    guard = guard_line_of_first_mock(text)
+    text = once(guard, '')(text)
+    session = '            let session = if let safeDIBuilder = __safeDI_middleBuilder__overrides.session { safeDIBuilder() } else { Session() }\n'
+    return once(session, session + '    ' + guard)(text)
+
+
+def guard_moved_without_function(text):
+    """fixture 30-guard with the guard line at mock()'s level, as the records write it, and the function that
+    calls the public mock nested and plain, as the walk writes it"""
+    guard = guard_line_of_first_mock(text)
+    return once(
+        guard
+        + '        @Sendable nonisolated func __safeDI_screenBuilder(session: Session?) -> Screen {\n'
+        + '            Screen.__safeDI_mock(session: session, safeDIOverrides: __safeDI_middleBuilder__overrides.screenBuilder?() ?? .init())\n'
+        + '        }\n'
+        + '        @Sendable nonisolated func __safeDI_middleBuilder() -> Middle {\n'
+        + '            let session = if let safeDIBuilder = __safeDI_middleBuilder__overrides.session { safeDIBuilder() } else { Session() }\n'
+        + '            let screenBuilder = Instantiator<Screen> {\n'
+        + '                __safeDI_screenBuilder(session: session)\n'
+        + '            }\n',
+        guard
+        + '        @Sendable nonisolated func __safeDI_middleBuilder() -> Middle {\n'
+        + '            let session = if let safeDIBuilder = __safeDI_middleBuilder__overrides.session { safeDIBuilder() } else { Session() }\n'
+        + '            func __safeDI_screenBuilder() -> Screen {\n'
+        + '                Screen.__safeDI_mock(session: session, safeDIOverrides: __safeDI_middleBuilder__overrides.screenBuilder?() ?? .init())\n'
+        + '            }\n'
+        + '            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)\n')(text)
+
+
+def value_not_constructed(text):
+    """the value the mocked type's own re-entry builds its constant with, in either text, read through a static method"""
+    for old, new in (('let service = LiveApi()', 'let service = LiveApi.make()'),
+                     ('configuration.service { safeDIBuilder() } else { LiveApi() }', 'configuration.service { safeDIBuilder() } else { LiveApi.make() }')):
+        if old in text:
+            position = text.rindex(old)
+            return text[:position] + new + text[position + len(old):]
+    raise SystemExit('the fixture no longer holds the re-entry’s constant')
+
+
+CASES = [
+    ('16', 'a member hands another member its own configuration under the wrong label',
+     once('__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration.bBuilder,',
+          '__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration.cBuilder,')),
+    ('16', 'the level hands a member another level configuration',
+     once('__safeDI_cBuilder(safeDIOverrides: safeDIOverrides.cBuilder, __safeDI_Holder_loopConfiguration: safeDIOverrides)',
+          '__safeDI_cBuilder(safeDIOverrides: safeDIOverrides.cBuilder, __safeDI_Holder_loopConfiguration: safeDIOverrides.aBuilder)')),
+    ('16', 'an override read of a configuration that is not fresh is dropped',
+     once('return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(aBuilder) } else { C(aBuilder: aBuilder) }',
+          'return C(aBuilder: aBuilder)')),
+    ('16', 'two members’ bodies are swapped',
+     swapped('return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(aBuilder, cBuilder) } else { B(aBuilder: aBuilder, cBuilder: cBuilder) }',
+             'return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(aBuilder) } else { C(aBuilder: aBuilder) }')),
+    ('20', 'a call hands another place’s configuration',
+     once('__safeDI_roomBuilder(safeDIOverrides: safeDIOverrides.roomBuilder, __safeDI_entered: __safeDI_entered)',
+          '__safeDI_roomBuilder(safeDIOverrides: safeDIOverrides.otherRoomBuilder, __safeDI_entered: __safeDI_entered)')),
+    ('20', 'an override read of a configuration that is not fresh is dropped',
+     once('return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(otherHomeBuilder) } else { Room(otherHomeBuilder: otherHomeBuilder) }',
+          'return Room(otherHomeBuilder: otherHomeBuilder)')),
+    ('20', 'a function no longer reads the nearest place of its type',
+     once('.init(__safeDI_entered.__safeDI_nearest1?.configuration ?? safeDIOverrides, above: __safeDI_entered)',
+          '.init(safeDIOverrides, above: __safeDI_entered)')),
+    ('20', 'the nearest place is entered with another configuration',
+     once('entering(__safeDI_nearest1: .init(safeDIOverrides, above: __safeDI_entered))',
+          'entering(__safeDI_nearest1: .init(safeDIOverrides.roomBuilder, above: __safeDI_entered))')),
+    ('20-places', 'a call that hands the places on hands another configuration',
+     once('__safeDI_entered.passing(__safeDI_entered.configuration.porch)',
+          '__safeDI_entered.passing(__safeDI_entered.configuration.roomBuilder)')),
+    ('20-places', 'a call no longer asks for the nearest place of its type',
+     once('__safeDI_entered.entering("otherHomeBuilder", Home.SafeDIMockConfiguration(), nearestOfType: true)',
+          '__safeDI_entered.entering("otherHomeBuilder", Home.SafeDIMockConfiguration())')),
+    ('20-places', 'the root’s call enters no nearest place',
+     once('__safeDI_entered.enteringNearest(safeDIOverrides.homeBuilder)',
+          '__safeDI_entered.passing(safeDIOverrides.homeBuilder)')),
+    ('20-places', 'a call enters its place under another function’s slot',
+     once('__safeDI_entered.entering("otherHomeBuilder", Home.SafeDIMockConfiguration(), nearestOfType: true)',
+          '__safeDI_entered.entering("roomBuilder", Home.SafeDIMockConfiguration(), nearestOfType: true)')),
+    ('20-places', 'a line of the places’ declaration is changed',
+     once('if enteredSlot == slot { return .init(', 'if enteredSlot != slot { return .init(')),
+    ('20-places', 'an override read of a configuration that is not fresh is dropped',
+     once('return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(shedBuilder) } else { Porch(shedBuilder: shedBuilder) }',
+          'return Porch(shedBuilder: shedBuilder)')),
+    ('20-left-out', 'the call along the edge the configurations leave out no longer enters its place left out',
+     once('__safeDI_entered.leavingOut.entering("alphaBuilder", Alpha.SafeDIMockConfiguration())',
+          '__safeDI_entered.entering("alphaBuilder", Alpha.SafeDIMockConfiguration())')),
+    ('20-left-out', 'a function left out hands the configuration it would hand where it is not',
+     once('__safeDI_entered.passing(__safeDI_entered.isLeftOut ? Gamma.SafeDIMockConfiguration() : __safeDI_entered.configuration.gamma)',
+          '__safeDI_entered.passing(__safeDI_entered.configuration.gamma)')),
+    ('20-left-out', 'a line of the places’ declaration is changed',
+     once('entered.isLeftOut ? handed : entered.configuration', 'entered.isLeftOut ? entered.configuration : handed')),
+    ('20-parameter', 'the closing call hands another value',
+     once('__safeDI_screenBuilder(session: session, __safeDI_entered: __safeDI_entered.entering("screenBuilder", Screen.SafeDIMockConfiguration()))',
+          '__safeDI_screenBuilder(session: Session(), __safeDI_entered: __safeDI_entered.entering("screenBuilder", Screen.SafeDIMockConfiguration()))')),
+    ('20-parameter', 'the function on the cycle reads the outer value where the walk’s is handed one',
+     once('func __safeDI_screenBuilder(session: Session, __safeDI_entered:', 'func __safeDI_screenBuilder(__safeDI_entered:')),
+    ('21', 'a call hands another place’s configuration',
+     once('__safeDI_childBuilder_(safeDIOverrides: safeDIOverrides.childBuilder,',
+          '__safeDI_childBuilder_(safeDIOverrides: safeDIOverrides.otherBuilder,')),
+    ('21', 'an override read of a configuration that is not fresh is dropped',
+     once('return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(childBuilder) } else { Grandchild(childBuilder: childBuilder) }',
+          'return Grandchild(childBuilder: childBuilder)')),
+    ('21', 'a call names the other type’s function of the same label',
+     once('__safeDI_childBuilder_(safeDIOverrides: safeDIOverrides.childBuilder,',
+          '__safeDI_childBuilder(safeDIOverrides: safeDIOverrides.childBuilder,')),
+    ('21', 'the closing call names the other type’s function of the same label',
+     once('__safeDI_childBuilder(safeDIOverrides: Child.SafeDIMockConfiguration(),',
+          '__safeDI_childBuilder_(safeDIOverrides: Child.SafeDIMockConfiguration(),')),
+    ('18', 'a call of the walk hands the parameter a value',
+     once('__safeDI_t3Builder(session: session, logger: nil)',
+          '__safeDI_t3Builder(session: session, logger: Logger(t3Builder: t3Builder))'), 'walk'),
+    ('18', 'the walk’s function reads another name where the records write nil',
+     once('T3(session: session, logger: logger, t0Builder: t0Builder, t4Builder: t4Builder)',
+          'T3(session: session, logger: session, t0Builder: t0Builder, t4Builder: t4Builder)'), 'walk'),
+    ('18', 'the walk binds the label in an if let, so its reads are not the parameter’s',
+     once('return if let safeDIBuilder = safeDIOverrides.t3Builder.safeDIBuilder {',
+          'return if let logger = Optional(Logger?.none), let safeDIBuilder = safeDIOverrides.t3Builder.safeDIBuilder {'), 'walk'),
+    ('18', 'the records write a value where the parameter was read',
+     once('T3(session: session, logger: nil, t0Builder: t0Builder, t4Builder: t4Builder)',
+          'T3(session: session, logger: Logger(), t0Builder: t0Builder, t4Builder: t4Builder)')),
+    ('21-scopes', 'a call in the second parent names the first parent’s function',
+     once('__safeDI_aBuilder_(safeDIOverrides: safeDIOverrides.aBuilder)',
+          '__safeDI_aBuilder(safeDIOverrides: safeDIOverrides.aBuilder)')),
+    ('21-scopes', 'a parent hands the shared function another override',
+     once('__safeDI_aBuilder_(safeDIOverrides: __safeDI_entered.configuration.aBuilder)',
+          '__safeDI_aBuilder_(safeDIOverrides: __safeDI_entered.configuration.bBuilder)')),
+    ('23-ancestor', 'the function built again reads another configuration’s override',
+     once('return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(worker) } else { Store(worker: worker) }',
+          'return if let safeDIBuilder = __safeDI_entered.configuration.worker.safeDIBuilder { safeDIBuilder(worker) } else { Store(worker: worker) }')),
+    ('23-ancestor', 'the place built again no longer asks for the nearest of its type',
+     once('__safeDI_entered.entering("storeBuilder", Store.SafeDIMockConfiguration(), nearestOfType: true)',
+          '__safeDI_entered.entering("storeBuilder", Store.SafeDIMockConfiguration())')),
+    ('23', 'a call hands another place’s override',
+     once('let r0: R0 = __safeDI_r0(x0: x0, safeDIOverrides: safeDIOverrides.r0)',
+          'let r0: R0 = __safeDI_r0(x0: x0, safeDIOverrides: safeDIOverrides.r1)')),
+    ('23', 'the override read is dropped',
+     once('return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(r0x0) } else { R0(r0x0: r0x0) }',
+          'return R0(r0x0: r0x0)')),
+    ('13', 'the place that hands nothing hands a value of that name',
+     once('__safeDI_model(token: nil, safeDIOverrides: safeDIOverrides.model)',
+          '__safeDI_model(token: token, safeDIOverrides: safeDIOverrides.model)')),
+    ('13', 'the function declares the parameter’s name again and reads that',
+     once('            let api: any Api = if let safeDIBuilder = safeDIOverrides.api { safeDIBuilder(token) }',
+          '            let token: Token? = nil\n            let api: any Api = if let safeDIBuilder = safeDIOverrides.api { safeDIBuilder(token) }')),
+    ('13', 'the function writes nil where it read its parameter',
+     once('LiveApi(token: token)', 'LiveApi(token: nil)')),
+    ('16-two-levels', 'a level’s configuration of the loop leaves out a label a member reads',
+     once('.init(aBuilder: safeDIOverrides.aBuilder, bBuilder: safeDIOverrides.bBuilder)', '.init(aBuilder: safeDIOverrides.aBuilder)')),
+    ('16-two-levels', 'a level’s configuration of the loop hands one label another’s value',
+     once('.init(aBuilder: safeDIOverrides.aBuilder, bBuilder: safeDIOverrides.bBuilder)', '.init(aBuilder: safeDIOverrides.bBuilder, bBuilder: safeDIOverrides.aBuilder)')),
+    ('16-two-levels', 'the second level binds its members in the first level’s order',
+     last_two_swapped('            let bBuilder = Instantiator<B> {\n                __safeDI_bBuilder(safeDIOverrides: safeDIOverrides.bBuilder, __safeDI_First_loopConfiguration: .init(aBuilder: safeDIOverrides.aBuilder, bBuilder: safeDIOverrides.bBuilder))\n            }\n',
+                      '            let aBuilder = Instantiator<A> {\n                __safeDI_aBuilder(safeDIOverrides: safeDIOverrides.aBuilder, __safeDI_First_loopConfiguration: .init(aBuilder: safeDIOverrides.aBuilder, bBuilder: safeDIOverrides.bBuilder))\n            }\n')),
+    ('19', 'the loop’s struct is built with one label’s local under another label',
+     once('bBuilder: __safeDI_bBuilder__safeDIBuilder, cBuilder: __safeDI_cBuilder__safeDIBuilder)', 'bBuilder: __safeDI_cBuilder__safeDIBuilder, cBuilder: __safeDI_bBuilder__safeDIBuilder)')),
+    ('19', 'a member hands another member its configuration under the wrong label',
+     once('__safeDI_cBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration.cBuilder,', '__safeDI_cBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration.bBuilder,')),
+    ('19', 'the loop’s struct leaves out a field it is built with',
+     once('            let cBuilder: (@Sendable (SendableInstantiator<A>) -> C)?\n', '')),
+    ('19', 'the level binds a member’s local from another label',
+     once('let __safeDI_cBuilder__safeDIBuilder = safeDIOverrides.cBuilder', 'let __safeDI_cBuilder__safeDIBuilder = safeDIOverrides.bBuilder')),
+    ('20-self', 'the call that hands a function’s places on unchanged names another function',
+     once('{ __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered) }', '{ __safeDI_stepBuilder(__safeDI_entered: __safeDI_entered) }')),
+    ('20-self', 'the call enters another place instead of handing its own on',
+     once('{ __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered) }', '{ __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering("detail", __safeDI_entered.configuration)) }')),
+    ('26', 'a call of the walk hands the parameter another value',
+     once('__safeDI_screenBuilder(mark: mark_Mark)', '__safeDI_screenBuilder(mark: mark)'), 'walk'),
+    ('26', 'the records’ function binds another name',
+     once('let mark: Mark = mark_Mark', 'let mark: Mark = other_Mark')),
+    ('26', 'the root’s call enters the place with another configuration',
+     once('__safeDI_entered.entering("screenBuilder", safeDIOverrides.screenBuilder)',
+          '__safeDI_entered.entering("screenBuilder", safeDIOverrides.hubBuilder)')),
+    ('24', 'the function that calls the marked one is no longer marked',
+     once('@Sendable nonisolated func __safeDI_aBuilder(', 'func __safeDI_aBuilder(')),
+    ('24', 'the moved function is marked @Sendable only',
+     once('@Sendable nonisolated func __safeDI_bBuilder(', '@Sendable func __safeDI_bBuilder(')),
+    ('24', 'the moved function is isolated to the main actor',
+     once('@Sendable nonisolated func __safeDI_bBuilder(', '@MainActor func __safeDI_bBuilder(')),
+    ('28', 'the one function is named for a later property of the level',
+     lambda text: text.replace('__safeDI_t2()', '__safeDI_t0()')),
+    ('28', 'a copy of the walk differs from the function by more than its name',
+     once('            return Z1080_T0(lazyT2: lazyT2)\n        }\n        let t0', '            return Z1080_T0(lazyT2: lazyT2 )\n        }\n        let t0'), 'walk'),
+    ('28', 'a declaration between the function and a later property is a name the function reads',
+     once('        let t2: Z1080_T0 = __safeDI_t2()\n', '        let t2: Z1080_T0 = __safeDI_t2()\n        let lazyT2 = 0\n'), 'both'),
+    ('28', 'a later property calls another function',
+     once('        let t0: Z1080_T0 = __safeDI_t2()', '        let t0: Z1080_T0 = __safeDI_t7Builder()')),
+    ('20-classes', 'a place is entered, and closed on, under a slot beyond the words the declaration holds',
+     lambda text: text.replace('__safeDI_entered.entering(0, ', '__safeDI_entered.entering(64, ')),
+    ('20-classes', 'a call no longer asks for the nearest place of its type',
+     once('__safeDI_entered.entering(2, Home.SafeDIMockConfiguration(), nearestOfType: true)',
+          '__safeDI_entered.entering(2, Home.SafeDIMockConfiguration())')),
+    ('20-classes', 'a call enters its place under another function’s slot',
+     once('__safeDI_entered.entering(2, Home.SafeDIMockConfiguration(), nearestOfType: true)',
+          '__safeDI_entered.entering(1, Home.SafeDIMockConfiguration(), nearestOfType: true)')),
+    ('24-named-apart', 'the @Sendable function that reads the moved function is plain in both texts',
+     once('@Sendable nonisolated func __safeDI_t4Builder(', 'func __safeDI_t4Builder('), 'both'),
+    ('24-named-apart', 'the moved function, named apart, is marked @Sendable only',
+     once('@Sendable nonisolated func __safeDI_anyT5Builder_(', '@Sendable func __safeDI_anyT5Builder_(')),
+    ('27', 'the function is reached only by calls that have no configuration',
+     once('__safeDI_entered.entering(1, safeDIOverrides.childBuilder)', '__safeDI_entered.leavingOut.entering(1, safeDIOverrides.childBuilder)')),
+    ('27', 'the call with no configuration hands one that is not fresh',
+     once('__safeDI_entered.leavingOut.entering(1, Child.SafeDIMockConfiguration())', '__safeDI_entered.leavingOut.entering(1, Child.SafeDIMockConfiguration(state: nil))')),
+    ('27', 'the argument reads a field of another name',
+     once('Child(parentBuilder: parentBuilder, state: __safeDI_entered.configuration.state)', 'Child(parentBuilder: parentBuilder, state: __safeDI_entered.configuration.title)')),
+    ('30', 'the function captures a name mock()’s body binds, in both texts',
+     once('MyService.mock(database: database)', 'MyService.mock(database: second)'), 'both'),
+    ('30', 'the function reads a configuration, in both texts',
+     once('let database = Database()', 'let database = Database(safeDIOverrides.second)'), 'both'),
+    ('30', 'the function’s text differs from the walk’s nested one',
+     once('let database = Database()', 'let database = Database( )')),
+    ('18-wrapper', 'a call of the walk hands the parameter a value',
+     once('__safeDI_aBuilder(renamed: nil)', '__safeDI_aBuilder(renamed: x)'), 'walk'),
+    ('18-wrapper', 'the records’ function writes a name where the walk’s read its parameter',
+     once('return A(renamed: nil, midBuilder: midBuilder)', 'return A(renamed: renamed, midBuilder: midBuilder)')),
+    ('18-wrapper', 'the records’ wrapper is handed another function',
+     once('__safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))',
+          '__safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))')),
+    ('25', 'the pinned place binds the promoted name to a value',
+     once('let thing_Instantiator__Thing: Instantiator<Thing>? = nil', 'let thing_Instantiator__Thing: Instantiator<Thing>? = thing_Other')),
+    ('25', 'the reader beneath the pinned place reads another promoted name',
+     once('{ safeDIBuilder(thing_Instantiator__Thing) } else { Lower(thing: thing_Instantiator__Thing) }\n            return',
+          '{ safeDIBuilder(thing_Thing) } else { Lower(thing: thing_Instantiator__Thing) }\n            return')),
+    ('25', 'the walk’s reader of the place that is not pinned binds its label to another promoted name',
+     once('let thing: Instantiator<Thing>? = thing_Instantiator__Thing', 'let thing: Instantiator<Thing>? = thing_Thing'), 'walk'),
+    ('25', 'the walk’s reader of the pinned place hands a value',
+     once('{ safeDIBuilder(nil) } else { Lower(thing: nil) }', '{ safeDIBuilder(nil) } else { Lower(thing: thing) }'), 'walk'),
+    ('30-bound', 'a function between mock()’s binding and the walk’s nested place binds the name again, in both texts',
+     bound_again_in('__safeDI_bBuilder', 'let user_Draft: Draft? = nil'), 'both'),
+    ('30-bound', 'the moved function reads another name mock()’s body binds',
+     once('            let user: Draft? = user_Draft\n            return LiveApi(user: user)', '            let user: Draft? = user\n            return LiveApi(user: user)')),
+    ('35', 'a call hands the function another wrapper than the walk’s',
+     once('__safeDI_t3Builder(session: session, __safeDI_entered: __safeDI_entered.entering(0, T3.SafeDIMockConfiguration()))',
+          '__safeDI_t3Builder(session: session_, __safeDI_entered: __safeDI_entered.entering(0, T3.SafeDIMockConfiguration()))')),
+    ('35', 'the function reads the wrapper before the statement that builds the node',
+     once('            let t0Builder = Instantiator<T0> { __safeDI_t0Builder(',
+          '            _ = session.instance\n            let t0Builder = Instantiator<T0> { __safeDI_t0Builder(')),
+    ('35', 'the function hands the wrapper itself to its initializer',
+     once('T3(session: session.instance, t0Builder: t0Builder)', 'T3(session: session, t0Builder: t0Builder)')),
+    ('35', 'the walk’s function captures the label, which the type between binds again before it closes on the function',
+     lambda text: once('                let t3Builder = Instantiator<T3> {\n                    __safeDI_t3Builder(session: session.instance)\n                }', '                let t3Builder = Instantiator<T3>(__safeDI_t3Builder)')(
+         once('        let t3Builder = Instantiator<T3> {\n            __safeDI_t3Builder(session: session.instance)\n        }', '        let t3Builder = Instantiator<T3>(__safeDI_t3Builder)')(
+         once('{ safeDIBuilder(session, t0Builder) } else { T3(session: session, t0Builder: t0Builder) }', '{ safeDIBuilder(session.instance, t0Builder) } else { T3(session: session.instance, t0Builder: t0Builder) }')(
+         once('        func __safeDI_t3Builder(session: Session) -> T3 {', '        func __safeDI_t3Builder() -> T3 {')(text)))), 'walk'),
+    ('35', 'a closure’s parameter binds the label again before the call that closes on the function, in both texts',
+     closure_parameter_rebinds, 'both'),
+    # the pair is equal only because entry 35 leaves alone a function whose walk's form captures the wrapper
+    ('35-captured', 'a call hands the function another wrapper than the one the walk’s function captures',
+     once('__safeDI_r0Builder(x0: x0, safeDIOverrides: safeDIOverrides.r0Builder)',
+          '__safeDI_r0Builder(x0: x0_, safeDIOverrides: safeDIOverrides.r0Builder)')),
+    ('11-scopes', 'a body calls the function the records name for the other body',
+     last('                __safeDI_r0_(x0: x0, safeDIOverrides: safeDIOverrides.r0)\n', '                __safeDI_r0__(x0: x0, safeDIOverrides: safeDIOverrides.r0)\n')),
+    ('11-scopes', 'the walk’s second body uses a function of another name',
+     last('                let r0 = SendableLazilyInstantiated<R0>(__safeDI_r0)\n', '                let r0 = SendableLazilyInstantiated<R0>(__safeDI_x0)\n'), 'walk'),
+    ('30-captured', 'a call hands the moved function another value than the binding of its parameter’s name',
+     last('                __safeDI_r1(x0: x0)\n', '                __safeDI_r1(x0: nil)\n')),
+    ('30-bound-elsewhere', 'the function the moved one is nested in binds the name itself, in both texts',
+     once('        @Sendable nonisolated func __safeDI_m1Builder() -> M1 {\n',
+          '        @Sendable nonisolated func __safeDI_m1Builder() -> M1 {\n            let x0 = X0()\n'), 'both'),
+    # entry 30 as extended (lead, 11-29 06:23Z): a public mock call's guard line travels with the function that makes
+    # the call
+    ('30-guard', 'the guard line is left behind, in the function the walk nests the caller in', guard_left_behind),
+    ('30-guard', 'the guard line is moved to mock()’s level without the function that makes the call', guard_moved_without_function),
+    ('30-hidden', 'the function at mock()’s level that a nested function of its name hides builds another value',
+     last('{ safeDIBuilder() } else { X0() }\n        }\n        let x0 = SendableLazilyInstantiated<X0>(__safeDI_x0)',
+          '{ safeDIBuilder() } else { X0( ) }\n        }\n        let x0 = SendableLazilyInstantiated<X0>(__safeDI_x0)')),
+    ('20-self-nearest', 'the function’s call of itself enters a place with a new configuration',
+     once('{ __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered) }',
+          '{ __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.enteringNearest(Screen.SafeDIMockConfiguration())) }')),
+    ('20-self-nearest', 'the function hands its own places to another function',
+     once('{ __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered) }',
+          '{ __safeDI_other(__safeDI_entered: __safeDI_entered) }')),
+    ('36', 'the re-entry’s constant is annotated with another type than the walk states for its label',
+     last('let service: any Api = if let safeDIBuilder = __safeDI_entered.configuration.service',
+          'let service: any Store = if let safeDIBuilder = __safeDI_entered.configuration.service')),
+    ('36', 'the walk’s copy builds the constant with another value',
+     last('let service = LiveApi()', 'let service = OtherApi()'), 'walk'),
+    ('36', 'the value is read through a static method, not a plain construction, in both texts',
+     value_not_constructed, 'both'),
+    ('20-self-nearest', 'the root’s call enters the place with another configuration',
+     once('__safeDI_entered.enteringNearest(__safeDI_screenBuilder__overrides)',
+          '__safeDI_entered.enteringNearest(__safeDI_anyScreenBuilder__overrides)')),
+]
+
+
+def edited_walk(walk_path, edit):
+    """a temporary copy of a fixture's walk text after an edit, for a case whose fact is read from the walk"""
+    file = tempfile.NamedTemporaryFile('w', suffix='.walk', delete=False)
+    file.write(edit(open(walk_path).read()))
+    file.close()
+    return file.name
+
+
+def equal_after_rewrite(records, walk_path):
+    with tempfile.NamedTemporaryFile('w', suffix='.records', delete=False) as file:
+        file.write(records)
+    try:
+        return subprocess.run([sys.executable, SCRIPT, '--ignore-holds', file.name, walk_path], capture_output=True, timeout=60).returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
+    finally:
+        os.unlink(file.name)
+
+
+failures = 0
+for entry in sorted(set(case[0] for case in CASES)):
+    records = open(os.path.join(FIXTURES, entry + '.records')).read()
+    walk_path = os.path.join(FIXTURES, entry + '.walk')
+    if equal_after_rewrite(records, walk_path):
+        print('entry %s: the pair is equal after rewrite' % entry)
+    else:
+        print('entry %s: FAILED, the pair differs before any edit' % entry)
+        failures += 1
+    for case in [case for case in CASES if case[0] == entry]:
+        name, edit = case[1], case[2]
+        if len(case) == 4:  # the edit is of the walk's text, or ('both') of both texts
+            other_walk = edited_walk(walk_path, edit)
+            still_equal = equal_after_rewrite(edit(records) if case[3] == 'both' else records, other_walk)
+            os.unlink(other_walk)
+        else:
+            still_equal = equal_after_rewrite(edit(records), walk_path)
+        if still_equal:
+            print('entry %s: FAILED, still equal when %s' % (entry, name))
+            failures += 1
+        else:
+            print('entry %s: differs when %s' % (entry, name))
+sys.exit(1 if failures else 0)
