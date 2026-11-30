@@ -1079,7 +1079,7 @@ struct NodeRecords: Sendable {
 					}
 				case let .place(callee) where sharedAcrossFamilies?.callsSharedVariant(callee) == true:
 					// The variant's place calls its one function, which the layout declares.
-					let call = try Self.closingRecord(closingOn: world.declaration(of: callee), from: variant, cycleArguments: cycleArguments(of: callee, holding: instancePropertiesInBody(of: variant)), in: world)
+					let call = try Self.closingRecord(closingOn: world.declaration(of: callee), from: variant, cycleArguments: cycleArguments(of: callee, holding: instancePropertiesInBody(of: variant), at: .firstCall(of: callee), inBodyOf: variant), in: world)
 					children.append(.indented(.place(PlacePlan(code: .empty, record: sharedAcrossFamilies?.callingSharedVariant(call, closingOn: callee) ?? call)), by: indentation))
 				case let .place(callee):
 					if let binding = loopOverridesBindings[Int(callee)] {
