@@ -24,8 +24,8 @@ extension NodeRecords {
 	/// cycle-closing scope beneath that sibling can rename the hole's builder function apart
 	/// (`ScopeGenerator.builderFunctionNames(for:enclosingFunctionNames:)`), which the cycle stage decides. One the tree
 	/// reaches along more than one path has a place for each path (`NodeRecords+SeamHolePaths.swift`), each made from the
-	/// payloads bound along its own path, a wrapper's among them, which the walk refuses only where a route to the hole
-	/// meets a cycle (`holeOnSeveralPaths`). A hole is never a member of a loop of builders: it receives nothing.
+	/// payloads bound along its own path, a wrapper's among them, and a cycle's function on each path that enters it. A
+	/// hole is never a member of a loop of builders: it receives nothing.
 	static func seamHoleClaim(of declaration: DeclarationID, in world: some NodeRecordSources) -> NodeRecordClaim? {
 		guard world.kind(of: declaration) == .hole else { return nil }
 		var refusals = [NodeRecordRefusal]()
@@ -176,7 +176,7 @@ extension NodeRecords {
 extension NodeRecords {
 	/// The label of each hole of `world` that its root reaches along more than one route of calls, but those in
 	/// `placedPerPath`, sorted: empty wherever node records accept the world, which places a hole on several paths once for
-	/// each path (`placesOfHolesOnSeveralPaths`) or refuses it (`NodeRecordRefusal.holeOnSeveralPaths`). A hole's leaf
+	/// each path (`placesOfHolesOnSeveralPaths`). A hole's leaf
 	/// reads nothing (`TypeFactsDeclaration.Leaf.hole`), so one variant of it, or of a node above it, could stand for routes
 	/// whose places hand its fill different forms; a single route, or a place for each, is what lets the hole's records
 	/// stand for its places. A test checks it of every world node records accept (`NodeRecordsObservation`).

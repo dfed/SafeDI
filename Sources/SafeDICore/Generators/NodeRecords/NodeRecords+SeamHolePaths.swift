@@ -50,20 +50,15 @@ extension NodeRecords {
 
 	/// Which variants are placed once for each path the tree reaches them along (`placesOfHolesOnSeveralPaths`): a hole
 	/// in `holesOnSeveralPaths`, and every variant whose body holds the place of one such variant. `nil` where no hole is
-	/// reached along several paths. In a world with a cycle, a variant placed per path is on no cycle and closes no call on
-	/// a place above it, so that no cycle's function, whose place the walk shares, holds it: a world where a route to such
-	/// a hole meets a cycle keeps its tree.
-	/// - Parameters:
-	///   - postOrder: Every variant the walk from the root reaches but the root, each after the places its body holds.
-	///   - variantsClosedOn: The variants above each variant that a call in its tree closes a cycle on.
+	/// reached along several paths. A variant on a cycle is placed per path as any other: each of its places declares the
+	/// cycle's function, which the calls beneath it that close the cycle call, as the tree declares one on each path.
+	/// - Parameter postOrder: Every variant the walk from the root reaches but the root, each after the places its body holds.
 	static func variantsPlacedPerPath(
 		holesOnSeveralPaths: Set<DeclarationID>,
 		entries: [[BodyEntry]],
 		postOrder: [VariantID],
-		holdsCycle: Bool,
-		variantsClosedOn: [Set<VariantID>],
 		in world: some NodeRecordSources,
-	) throws(NodeRecordRefusal) -> [Bool]? {
+	) -> [Bool]? {
 		guard !holesOnSeveralPaths.isEmpty else { return nil }
 		var isPlacedPerPath = [Bool](repeating: false, count: world.variantCount)
 		for variant in postOrder + [world.rootVariant] {
@@ -75,10 +70,6 @@ extension NodeRecords {
 					false
 				}
 			}
-			// A call in its body that closes a cycle closes it on the variant itself, which is then on the cycle, or on one above.
-			guard holdsCycle, isPlacedPerPath[Int(variant)] else { continue }
-			let isOutsideEveryCycle = !world.isOnCycle(world.declaration(of: variant)) && variantsClosedOn[Int(variant)].isEmpty
-			guard isOutsideEveryCycle else { throw .holeOnSeveralPaths }
 		}
 		return isPlacedPerPath
 	}

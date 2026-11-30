@@ -88,11 +88,22 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesSeamsWorld_whenARouteToAHoleReachedAlongTwoPathsMeetsACycle() async throws {
+	mutating func generate_makesAPlaceOfTheHoleForEachPath_whenARouteToItMeetsACycle() async throws {
 		// `head` builds `Panel`, and so does the `CycleHead` that `CycleTail` builds again inside the cycle's function
-		// before its call closes the cycle on `tailBuilder`: two places of the hole `api`, one of them on the cycle.
+		// before its call closes the cycle on `tailBuilder`: two places of the hole `api`, one of them in that function.
 		let reports = try await reportsOfOffice(officeDeclarations: ["@Instantiated let head: CycleHead"])
-		#expect(reports.map(\.refusal) == ["holeOnSeveralPaths"])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesTheCyclesFunctionForEachPath_whenTwoPathsEnterTheCycleAboveAHole() async throws {
+		// `EntryA` and `EntryB` each build `LoopStep`, on the cycle through `LoopBack`, whose `Panel` holds the hole `api`:
+		// each declares the cycle's function, holding a place of the hole.
+		let reports = try await reportsOfOffice(officeDeclarations: ["@Instantiated let entryA: EntryA", "@Instantiated let entryB: EntryB"])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
 	}
 
 	@Test
@@ -289,6 +300,10 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 				seamFixtureType(named: "CycleHead", declarations: ["@Instantiated let panel: Panel", "@Instantiated let tailBuilder: Instantiator<CycleTail>"]),
 				seamFixtureType(named: "CycleTail", declarations: ["@Instantiated let headBuilder: Instantiator<CycleHead>"]),
 				seamFixtureType(named: "TailHead", declarations: ["@Instantiated let tailBuilder: Instantiator<PanelTail>"]),
+				seamFixtureType(named: "EntryA", declarations: ["@Instantiated let stepBuilder: Instantiator<LoopStep>"]),
+				seamFixtureType(named: "EntryB", declarations: ["@Instantiated let stepBuilder: Instantiator<LoopStep>"]),
+				seamFixtureType(named: "LoopStep", declarations: ["@Instantiated let panel: Panel", "@Instantiated let backBuilder: Instantiator<LoopBack>"]),
+				seamFixtureType(named: "LoopBack", declarations: ["@Instantiated let stepBuilder: Instantiator<LoopStep>"]),
 				seamFixtureType(named: "PanelTail", declarations: ["@Instantiated let panel: Panel", "@Instantiated let headBuilder: Instantiator<TailHead>"]),
 				seamFixtureType(named: "Grand", declarations: ["@Instantiated let childBuilder: Instantiator<Child>"]),
 				seamFixtureType(named: "SendableHolder", declarations: ["@Instantiated let panelBuilder: SendableInstantiator<Panel>"], conformances: ", Sendable"),
