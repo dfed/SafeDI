@@ -8671,7 +8671,7 @@ struct SafeDIToolGraphFuzzerTests {
 	]
 
 	/// `seamKnownIssuesBesideBuilderSurface` with each part of the builder surface added for its seeds.
-	static let seamKnownIssues = addingLaidOutMockShapes(seeds: seamCycleEdgeChosenByNameSeeds, to: addingBuilderSurfaceShapes(seeds: seamBuilderSurfaceSeeds, to: seamKnownIssuesBesideBuilderSurface))
+	static let seamKnownIssues = addingSeamCreationOrderShapes(to: addingLaidOutMockShapes(seeds: seamCycleEdgeChosenByNameSeeds, to: addingBuilderSurfaceShapes(seeds: seamBuilderSurfaceSeeds, to: seamKnownIssuesBesideBuilderSurface)))
 
 	/// `seamKnownIssues` and `seamSmokeKnownIssuesBeyondTheCorpus`, with the smoke seeds beyond the seam corpus that fail
 	/// the builder surface, which the corpus's list, bounded by its size, cannot hold.
@@ -10022,8 +10022,37 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// The seam corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, observed with every mock root laid
 	/// out: 311's `T6` enters one back-edge of its cycle with its configuration's field and the other with a configuration
-	/// built afresh, and the renaming swaps them.
-	static let seamCycleEdgeChosenByNameSeeds: [UInt64] = [311]
+	/// built afresh, and the renaming swaps them; 991's `T4` and `T6` likewise, in the cycle through `AnyT6`.
+	static let seamCycleEdgeChosenByNameSeeds: [UInt64] = [311, 991]
+
+	/// Why a seam corpus graph's hole build creates a hole's fill, or a value beside it, at another point than its visible
+	/// build and its inline build: a seam's body builds a hole's fill once every value the hole's builder is handed exists, after its later
+	/// siblings (gap A4), in shapes `DifferentialValueHoleFills` does not leave out of the comparison. 2.4.5 generates the
+	/// same code for these graphs' hole builds.
+	static let seamHoleFillCreationOrderReason = "A seam’s body builds a hole’s fill after its later siblings, once every value the hole’s builder is handed exists, as 2.4.5 does, so the hole build creates values in another order than its visible build and its inline build"
+
+	/// The seam corpus's seeds that show `seamHoleFillCreationOrderReason`, from the corpus of the seam line's freeze head.
+	static let seamHoleFillCreationOrderSeeds: [UInt64] = [627, 1_163, 1_320]
+
+	/// Why a seam corpus graph's seam build creates a value at another point than its inline build: the seam's call reads
+	/// the instance of a lazily built value the seam is handed, so the seam build creates it at the call, where the inline
+	/// build creates it where it is first read (gap A5). 2.4.5 generates the same code for these graphs' seam builds.
+	static let seamLazyInstanceAtCallCreationOrderReason = "A seam’s call reads the instance of a lazily built value it is handed, as 2.4.5 does, so the seam build creates that value at the call, where the inline build creates it where it is first read"
+
+	/// The seam corpus's seeds that show `seamLazyInstanceAtCallCreationOrderReason`, from the corpus of the seam line's
+	/// freeze head.
+	static let seamLazyInstanceAtCallCreationOrderSeeds: [UInt64] = [958, 1_453]
+
+	/// `issues` with the seam corpus's creation-order shapes added, each documenting only differences of creation order,
+	/// combined with its seeds' other shapes.
+	private static func addingSeamCreationOrderShapes(to issues: [GraphFuzzerKnownIssue]) -> [GraphFuzzerKnownIssue] {
+		GraphFuzzerKnownIssue.adding(
+			.seamBuildsOtherValuesThanInline(containing: "at creation order"),
+			reason: seamLazyInstanceAtCallCreationOrderReason,
+			seeds: seamLazyInstanceAtCallCreationOrderSeeds,
+			to: GraphFuzzerKnownIssue.adding([.holeBuildsOtherValuesThanVisibleBuild(containing: "at creation order"), .seamBuildsOtherValuesThanInline(containing: "at creation order")], reason: seamHoleFillCreationOrderReason, seeds: seamHoleFillCreationOrderSeeds, to: issues),
+		)
+	}
 
 	/// The public mock corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, each in the pass-through
 	/// ring's `RingScreen` (`drawPassThroughRingPublicMock`), observed with every mock root laid out. Each is listed under

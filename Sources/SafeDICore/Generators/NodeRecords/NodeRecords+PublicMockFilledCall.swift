@@ -196,7 +196,7 @@ struct PublicMockFilledCallRecords: Sendable {
 					parameters: facts.memberParameters,
 					innerScopeParameters: facts.innerScopeParameters,
 					declaresFunction: facts.declaresFunction,
-					readLabels: Set(facts.readLabels),
+					readLabels: facts.labelsReceived,
 				)
 			},
 			dispatchers: levels.dispatchers,

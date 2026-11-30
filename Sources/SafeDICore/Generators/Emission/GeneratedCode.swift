@@ -124,6 +124,25 @@ struct GeneratedCode: Sendable {
 		return laysOut
 	}
 
+	/// The record of the place this level is under the indentations around it, or `nil` for any other level or a place that
+	/// recorded nothing: read from the level's storage, with no `node` built, since a body's walk asks it of every statement.
+	var placeRecord: PlaceRecord? {
+		guard case let .children(children) = unindented.storage, case .place = children.kind else { return nil }
+		return children.record
+	}
+
+	/// Whether this level, under the indentations around it, is a sequence whose every piece is a place that recorded what
+	/// the type key reads (`placeRecord`), asked without copying a record.
+	var isSequenceOfRecordedPlaces: Bool {
+		guard case let .children(children) = unindented.storage, case .sequence = children.kind else { return false }
+		return children.codes.allSatisfy(\.isRecordedPlace)
+	}
+
+	private var isRecordedPlace: Bool {
+		guard case let .children(children) = unindented.storage, case .place = children.kind else { return false }
+		return children.holdsRecord
+	}
+
 	/// Whether the type key can lay out every statement this level stands for in a body, as `TypeKeyLayout.statementCodes(of:)`
 	/// reads it: the place it is, or each place of a sequence of places, from what each place recorded as it was built. It
 	/// reads the levels' storage, so asking it makes nothing: every place is built with it.
@@ -233,6 +252,11 @@ struct GeneratedCode: Sendable {
 		/// A place's record (`Kind.place`), or `nil` for every other level.
 		var record: PlaceRecord? {
 			recordSlot.value.first
+		}
+
+		/// Whether the level holds a record, asked without copying it.
+		var holdsRecord: Bool {
+			!recordSlot.value.isEmpty
 		}
 
 		private let slot: DeferredReleaseSlot<[GeneratedCode]>
