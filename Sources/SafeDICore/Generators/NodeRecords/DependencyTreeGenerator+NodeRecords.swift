@@ -277,7 +277,7 @@ extension DependencyTreeGenerator {
 			if FillFactsObservation.observer != nil {
 				// The work of making the facts is no run's, so the tests that count a run's work count none of it.
 				GenerationWork.$observer.withValue(nil) {
-					FillFactsObservation.observe(root: root, world: TypeFactsGraph(root: rootScope, forMockGeneration: false), treeProjections: scopeGenerator.fillFactsProjectionsOfCallsOutsideFills())
+					FillFactsObservation.observe(root: root, world: TypeFactsGraph(root: rootScope, forMockGeneration: false), treeProjections: scopeGenerator.fillFactsProjections())
 				}
 			}
 			if FilledCallRecordsObservation.observer != nil {
