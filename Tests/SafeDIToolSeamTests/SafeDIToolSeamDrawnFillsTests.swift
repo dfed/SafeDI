@@ -128,8 +128,9 @@ struct SafeDIToolSeamDrawnFillsTests: ~Copyable {
 			#expect(drawn.facts == (0..<length).map(Self.key).sorted())
 			#expect(drawn.differences == [])
 		}
-		// 69 per link of the chain, less 33, summed over every world the run builds that holds the chain.
-		#expect(work == [519, 1_623])
+		// 93 per link of the chain, less 43, summed over every world the run builds that holds the chain, the seam worlds the
+		// driver builds for the holes of a seam's own sites among them.
+		#expect(work == [701, 2_189])
 	}
 
 	// MARK: Private
