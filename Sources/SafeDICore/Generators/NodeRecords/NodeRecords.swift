@@ -102,11 +102,6 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// A dispatcher of the node's call carries a seam's deferred fields, so a fill may take a memo in a form only the forms
 	/// its tree reads decide, which the world's reads, by label, do not hold.
 	case fillHandedMemo
-	/// The node is a hole of a seam's tree that the tree reaches along more than one path, a route to which meets a cycle
-	/// or one of which passes a lazy, erased or `@Sendable` wrapper: the names a route binds follow its path, so it has a
-	/// place for each path (`placesOfHolesOnSeveralPaths`), which neither a cycle's functions, sharing each variant's place,
-	/// nor the places per path, which bind no wrapper's payloads apart, make.
-	case holeOnSeveralPaths
 	/// The node is on a cycle, and no kind that makes a node on a cycle claims it (`cycleClaim(of:in:)`).
 	case cycle
 	/// A variant of a node on a cycle holds an optional parameter's key (`TypeFactsGraph.optionalParameterKey`, a value
@@ -1343,11 +1338,11 @@ struct NodeRecords: Sendable {
 		}
 		// The variants on a route to a hole the tree reaches along several paths are placed once for each path, after the
 		// rest (`placesOfHolesOnSeveralPaths`).
-		let holesOnSeveralPaths = Set((0..<Int32(declarationCount)).filter { kinds[Int($0)] == .seamHole && Self.isReachedAlongSeveralPaths($0, in: world) })
-		let isPlacedPerPath = try Self.variantsPlacedPerPath(holesOnSeveralPaths: holesOnSeveralPaths, entries: entries, postOrder: postOrder, holdsCycle: holdsCycle, variantsClosedOn: variantsClosedOn, in: world)
-		for variant in postOrder where isPlacedPerPath?[Int(variant)] != true {
+		let holesOnSeveralPaths = Self.holesPlacedOnSeveralPaths(entries: entries, postOrder: postOrder, kinds: kinds, in: world)
+		let isPlacedPerPath = Self.variantsPlacedPerPath(holesOnSeveralPaths: holesOnSeveralPaths, entries: entries, postOrder: postOrder, in: world)
+		// The place of `variant` from its body, in its function where it has one, or on the path given, where it is placed per path.
+		func place(of variant: VariantID, body: (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>), path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: GeneratedCode?) {
 			let declaration = world.declaration(of: variant)
-			let body = try body(of: variant)
 			let entryParameters = try entryParameters(of: variant)
 			// A place's function is `@Sendable` where its wrapper is, or where a call beneath it that closes a cycle on it
 			// refers to it from a `@Sendable` function; such a function holds every reference its tree makes to the
@@ -1366,7 +1361,7 @@ struct NodeRecords: Sendable {
 					(name: name, arguments: callArguments)
 				}
 			}
-			let (place, record, escaping, loopOverridesBinding) = try makePlace(
+			return try makePlace(
 				of: variant,
 				declaration: declaration,
 				children: body.children,
@@ -1381,7 +1376,11 @@ struct NodeRecords: Sendable {
 					: receivedFunction == nil ? callArguments : [],
 				instanceProperties: instancePropertiesInFunction[Int(variant)],
 				receivedFunction: receivedFunction,
+				path: path,
 			)
+		}
+		for variant in postOrder where isPlacedPerPath?[Int(variant)] != true {
+			let (place, record, escaping, loopOverridesBinding) = try place(of: variant, body: body(of: variant))
 			records[Int(variant)] = record
 			places[Int(variant)] = place
 			loopOverridesBindings[Int(variant)] = loopOverridesBinding
@@ -1396,21 +1395,7 @@ struct NodeRecords: Sendable {
 				rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties,
 				in: world,
 				makePlace: { variant, placesOnPath, sitePath, instancePropertiesAbove in
-					let body = try body(of: variant, placesOnPath: placesOnPath)
-					let made = try makePlace(
-						of: variant,
-						declaration: world.declaration(of: variant),
-						children: body.children,
-						childrensEscaping: body.escaping,
-						childPlaces: body.childPlaces,
-						functionName: nil,
-						isMadeSendable: false,
-						cycleParameters: [],
-						callCycleArguments: [],
-						instanceProperties: instancePropertiesInFunction[Int(variant)],
-						receivedFunction: nil,
-						path: (sitePath, instancePropertiesAbove),
-					)
+					let made = try place(of: variant, body: body(of: variant, placesOnPath: placesOnPath), path: (sitePath, instancePropertiesAbove))
 					return (made.place, made.record, made.escaping)
 				},
 				placed: { variant, record, escaping in

@@ -138,20 +138,68 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesSeamsWorld_whenARouteToAHoleReachedAlongTwoPathsMeetsACycle() async throws {
-		// `CycleHead`, on the cycle through `CycleTail`, builds `Panel`, whose hole `api` `head`'s call and the call that
-		// closes the cycle on `CycleHead` each reach: `CycleHead`'s function is one place for both paths.
+	mutating func generate_makesAPlaceOfTheHoleForEachPath_whenARouteToItMeetsACycle() async throws {
+		// `head` builds `Panel`, and so does the `CycleHead` that `CycleTail` builds again inside the cycle's function
+		// before its call closes the cycle on `tailBuilder`: two places of the hole `api`, one of them in that function.
 		let (reports, _) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let head: CycleHead"])
-		#expect(reports.map(\.refusal) == ["holeOnSeveralPaths"])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesSeamsWorld_whenOnlyTheSecondPathToAHoleIsThroughALazyWrapper() async throws {
-		// `Panel`'s node is built plainly beneath `first`, and beneath `second`'s `LazilyInstantiated`: the places per path bind
-		// no wrapper's payloads apart.
+	mutating func generate_makesTheCyclesFunctionForEachPath_whenTwoPathsEnterTheCycleAboveAHole() async throws {
+		// `EntryA` and `EntryB` each build `LoopStep`, on the cycle through `LoopBack`, whose `Panel` holds the hole `api`:
+		// each declares the cycle's function, holding a place of the hole.
+		let (reports, _) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let entryA: EntryA", "@Instantiated let entryB: EntryB"])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesOnePlaceOfAHole_whenItsOtherPathIsACallThatClosesACycle() async throws {
+		// `PanelTail`, on the cycle through `TailHead`, builds `Panel`; the `TailHead` built again inside the cycle's
+		// function calls `PanelTail`'s function again, whose one place of the hole `api` every level shares.
+		let (reports, _) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let head: TailHead"])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesAPlaceOfTheHoleForEachPath_whenOnlyTheSecondPathToItIsThroughALazyWrapper() async throws {
+		// `Panel`'s node is built plainly beneath `first`, and beneath `second`'s `LazilyInstantiated`, whose place on that
+		// path binds the wrapper's payloads.
 		let (reports, _) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let first: First", "@Instantiated let second: LazySecond"])
-		#expect(reports.map(\.refusal) == ["holeOnSeveralPaths"])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesAPlaceOfAHoleNoSiteHoldsForEachPath_whenARootThatIsNoSeamReachesItAlongTwoPaths() async throws {
+		// `analytics`, which no type fulfills, is a hole of `Root`'s world in a module that generates a seam, and no seam's
+		// signature holds a site of it: `Home` and `Search` each build `Detail`, which instantiates it only if available.
+		let (reports, _) = try await reports(ofRoot: "Root", in: [ModuleFixture(name: "App", packageName: "Example", swiftFileContent: [
+			"public protocol Analytics {}",
+			seamFixtureType(named: "Detail", declarations: ["@Instantiated(onlyIfAvailable: true) let analytics: (any Analytics)?"]),
+			seamFixtureType(named: "Home", declarations: ["@Instantiated let detailBuilder: Instantiator<Detail>"]),
+			seamFixtureType(named: "Search", declarations: ["@Instantiated let detailBuilder: Instantiator<Detail>"]),
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home: Home", "@Instantiated let search: Search"]),
+			seamFixtureType(named: "Gauge", declarations: []),
+			seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let gauge: Gauge"]),
+		])])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesAPlaceOfTheHoleForEachPath_whenOnlyTheSecondPathToItIsThroughAnErasedInstantiator() async throws {
+		let (reports, _) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let plain: PlainPanelHolder", "@Instantiated let erased: ErasedPanelHolder"])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
 	}
 
 	@Test
@@ -550,6 +598,10 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 				seamFixtureType(named: "First", declarations: ["@Instantiated let panel: Panel"]),
 				seamFixtureType(named: "Second", declarations: ["@Instantiated let panel: Panel"]),
 				seamFixtureType(named: "LazySecond", declarations: ["@Instantiated let panel: LazilyInstantiated<Panel>"]),
+				"public protocol PanelScreen {}",
+				seamFixtureType(named: "ScreenPanel", declarations: ["@Instantiated let api: any Api"], conformances: ", PanelScreen"),
+				seamFixtureType(named: "PlainPanelHolder", declarations: ["@Instantiated let panel: ScreenPanel"]),
+				seamFixtureType(named: "ErasedPanelHolder", declarations: [#"@Instantiated(fulfilledByType: "ScreenPanel") let panelBuilder: ErasedInstantiator<(), any PanelScreen>"#]),
 				seamFixtureType(named: "Service", declarations: []),
 				seamFixtureType(named: "Window", declarations: ["@Instantiated let service: Service", "@Instantiated let api: any Api"]),
 				seamFixtureType(named: "Middle", declarations: ["@Instantiated let left: Left", "@Instantiated let right: Right"]),
@@ -562,6 +614,12 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 				seamFixtureType(named: "Child", declarations: ["@Instantiated let grandBuilder: Instantiator<Grand>"]),
 				seamFixtureType(named: "CycleHead", declarations: ["@Instantiated let panel: Panel", "@Instantiated let tailBuilder: Instantiator<CycleTail>"]),
 				seamFixtureType(named: "CycleTail", declarations: ["@Instantiated let headBuilder: Instantiator<CycleHead>"]),
+				seamFixtureType(named: "TailHead", declarations: ["@Instantiated let tailBuilder: Instantiator<PanelTail>"]),
+				seamFixtureType(named: "EntryA", declarations: ["@Instantiated let stepBuilder: Instantiator<LoopStep>"]),
+				seamFixtureType(named: "EntryB", declarations: ["@Instantiated let stepBuilder: Instantiator<LoopStep>"]),
+				seamFixtureType(named: "LoopStep", declarations: ["@Instantiated let panel: Panel", "@Instantiated let backBuilder: Instantiator<LoopBack>"]),
+				seamFixtureType(named: "LoopBack", declarations: ["@Instantiated let stepBuilder: Instantiator<LoopStep>"]),
+				seamFixtureType(named: "PanelTail", declarations: ["@Instantiated let panel: Panel", "@Instantiated let headBuilder: Instantiator<TailHead>"]),
 				seamFixtureType(named: "Grand", declarations: ["@Instantiated let childBuilder: Instantiator<Child>"]),
 				seamFixtureType(named: "SendableHolder", declarations: ["@Instantiated let panelBuilder: SendableInstantiator<Panel>"], conformances: ", Sendable"),
 				seamFixtureType(named: "LazyPanel", declarations: ["@Instantiated let api: LazilyInstantiated<any Api>"]),
@@ -574,6 +632,12 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let office: Office"]),
 			],
 		)
+		return try await reports(ofRoot: "Office", in: modules)
+	}
+
+	/// The node records reports of the root named `root` in `modules`, and the files `Feature` generates.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func reports(ofRoot root: String, in modules: [ModuleFixture]) async throws -> (reports: [NodeRecordsReport], generatedFiles: [String: String]) {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
@@ -581,7 +645,7 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		continuation.finish()
 		var reports = [NodeRecordsReport]()
 		// A seam's own root also reports how its place graph's drafts differ from its places, which compares no records.
-		for await report in stream where report.root == "Office" && report.placesDraftDifferences == nil {
+		for await report in stream where report.root == root && report.placesDraftDifferences == nil {
 			reports.append(report)
 		}
 		return (reports, output.modules["Feature"]?.generatedFiles ?? [:])
