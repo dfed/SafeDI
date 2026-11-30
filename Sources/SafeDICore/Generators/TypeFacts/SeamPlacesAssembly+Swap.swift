@@ -113,12 +113,13 @@ struct SeamAssembledPlaces {
 	/// one call share.
 	private func ownerLevel(ofRoute route: [SeamPlacesRouteStep]) -> SeamPlacesLevelID? {
 		var variant = drafts.world.rootVariant(0)
-		for (index, step) in route.enumerated() {
+		var owner: SeamPlacesLevelID?
+		for step in route {
 			guard let (level, callee) = level(of: step, from: variant) else { return nil }
-			guard index + 1 < route.count else { return level }
+			owner = level
 			variant = callee
 		}
-		return nil
+		return owner
 	}
 
 	/// The level of the edge `step` takes from the scope at `variant`, and the variant the edge's scope is at: one O(1) step
