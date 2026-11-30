@@ -19,8 +19,8 @@
 # ApprovedDifferences.swift): a graph whose ON text the registry's rewrites turn into the OFF text is APPROVED, with
 # its entries logged and counted the same way. The reader is GATE_APPROVED_READER, else the file
 # `approved-production-differences` beside ON_TOOL (a CI run builds it there from the commit under test), else one
-# built here from the checkout this script is in (GATE_REGISTRY_CHECKOUT names another). With no reader, which the
-# summary says, every differing graph is a DIFF as before.
+# built here from the checkout this script is in (GATE_REGISTRY_CHECKOUT names another). A reader that is
+# missing or does not build is an error (exit 4, below).
 set -u
 mode=${GATE_MODE:-production}
 case $mode in production) gflag="" ;; mocks) gflag=m ;; *) echo "GATE_MODE is production or mocks" >&2; exit 2 ;; esac
@@ -29,10 +29,23 @@ on=$1; off=$2; first=$3; last=$4; workers=$5
 here=$(cd "$(dirname "$0")" && pwd); out=${6:-$PWD/gate-$first-$last}
 [ -x "$on" ] && [ -x "$off" ] || { echo "a tool path is not executable" >&2; exit 2; }
 mkdir -p "$out"
+# A reader that is missing or does not build ends the run with exit 4 before any graph is judged: without it every
+# approved difference counts as a DIFF, and a run that went on printed inflated DIFF counts that read as findings (the
+# reader did not compile on any line whose scripts predated a registry kept in two files). GATE_APPROVED_READER=none
+# is the one way to run with no reader, and the summary says so.
 reader=${GATE_APPROVED_READER:-$(dirname "$on")/approved-production-differences}
-if [ ! -x "$reader" ]; then
+no_reader() { # no_reader MESSAGE: to both streams, since callers keep one or the other
+  printf 'gate.sh: ERROR: %s\nNo graph was judged. Fix the reader, or set GATE_APPROVED_READER=none to count every approved difference as a DIFF on purpose.\n' "$1" | tee /dev/stderr
+  exit 4
+}
+if [ "$reader" = none ]; then reader=""
+elif [ ! -x "$reader" ]; then
+  [ -z "${GATE_APPROVED_READER:-}" ] || no_reader "GATE_APPROVED_READER=$GATE_APPROVED_READER is not an executable file."
   reader=$out/approved-production-differences
-  "$here/build-approved-production-differences.sh" "${GATE_REGISTRY_CHECKOUT:-$(cd "$here/../../.." && pwd)}" "$reader" 2>"$out/reader-build.err" || reader=""
+  registry_checkout=${GATE_REGISTRY_CHECKOUT:-$(cd "$here/../../.." && pwd)}
+  build_status=0
+  "$here/build-approved-production-differences.sh" "$registry_checkout" "$reader" 2>"$out/reader-build.err" || build_status=$?
+  [ $build_status = 0 ] || no_reader "the reader of approved production differences did not build (exit $build_status) from the registry of $registry_checkout with $here/build-approved-production-differences.sh: $(grep -m 3 -E 'error|no ' "$out/reader-build.err" | tr '\n' ' ') (all of it: $out/reader-build.err)"
 fi
 # entries_of 'equal after rewrite (entries: 13, 52)' PREFIX prints PREFIX13,PREFIX52
 entries_of() { printf '%s' "${1#*entries: }" | tr -d ') ' | sed "s/^/$2/; s/,/,$2/g"; }
@@ -93,8 +106,8 @@ if [ $mode = mocks ]; then
   grep ' DIFF ' "$out/all.log" | sed 's/.*\] //' | cut -d' ' -f1-2 | sort | uniq -c | sort -rn
 fi
 if [ -n "$reader" ]; then echo "approved production differences read by: $reader"
-elif [ $mode = mocks ]; then echo "no reader of approved production differences (no swiftc, or no registry in the checkout): a graph whose production code differs is a DIFF"
-else echo "no reader of approved production differences (no swiftc, or no registry in the checkout): every differing graph is a DIFF"; fi
+elif [ $mode = mocks ]; then echo "NO READER of approved production differences (GATE_APPROVED_READER=none): a graph whose production code differs is a DIFF"
+else echo "NO READER of approved production differences (GATE_APPROVED_READER=none): every differing graph is a DIFF"; fi
 echo "graphs approved by the rewrite of approved differences, by entry:"
 grep -o ' entries=[^ ]*' "$out/all.log" | sed 's/ entries=//' | tr ',' '\n' | sort | uniq -c | sort -rn
 [ $mode = production ] && echo "unexplained: $(( diff + exitdiff + errdiff )) (DIFF $diff, EXITDIFF $exitdiff, ERRDIFF $errdiff)"

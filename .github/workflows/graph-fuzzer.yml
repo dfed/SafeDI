@@ -793,7 +793,7 @@ jobs:
           rm -rf dispatch
           case "$status" in
             0) echo "The reader is built with this commit's registry." ;;
-            3) echo "::warning::No reader of approved production differences was built: every differing graph will be a DIFF." ;;
+            3) echo "::error::No reader of approved production differences was built (no swiftc, or the commit under test has no Tests/SafeDIToolTestSupport/ApprovedDifferences.swift). Without it every approved difference would count as a DIFF, so the run stops here."; exit 1 ;;
             *) echo "::error::The reader of approved production differences did not compile."; exit 1 ;;
           esac
       - name: Upload the Tool
