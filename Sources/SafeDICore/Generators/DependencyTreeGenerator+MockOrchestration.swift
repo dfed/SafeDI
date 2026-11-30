@@ -636,7 +636,8 @@ extension DependencyTreeGenerator {
 			if let lowered = lowering.result {
 				laidOutUnbuiltMockRoots.append((instantiable: instantiable, unbuilt: unbuilt, lowered: lowered))
 				// A root that calls homes is left out: its tree's text restores only with the homes' claims, which the two texts do
-				// not carry.
+				// not carry. The oracle's observer counts it as exempt, never as an absent event.
+				NodeRecordsOracleObservation.report(.taken(root: instantiable.concreteInstantiable.asSource, path: .mockUnbuilt, exemption: lowered.calledHomeRows.isEmpty ? nil : .callsHomes))
 				if NodeRecordsObservation.observer != nil, lowered.calledHomeRows.isEmpty {
 					comparedLaidOutRoots.append((instantiable: instantiable, promoted: promoted, laidOut: lowered))
 				}
@@ -2187,8 +2188,10 @@ extension DependencyTreeGenerator {
 	/// Reports to the test that observes node records how the whole mock of `mockedType` laid out from its records,
 	/// `laidOut`, differs from the mock its walk writes, `walked`, as texts (`textDifferences(tree:nodeRecords:)`): nothing
 	/// where they are equal. The test approves a difference only where the approved differences rewrite the laid-out
-	/// text into the walk's.
+	/// text into the walk's. The comparison itself is reported to the oracle's observer whatever it finds
+	/// (`NodeRecordsOracleObservation`), so a test can tell a mock compared and equal from one never compared.
 	static func reportMockTextDifferences(of mockedType: String, walked: String, laidOut: String) {
+		NodeRecordsOracleObservation.report(.compared(root: mockedType, against: .walk))
 		let differences = textDifferences(tree: walked, nodeRecords: laidOut)
 		guard !differences.isEmpty else { return }
 		var report = NodeRecordsReport(root: mockedType, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: differences, recordCount: 0, treePlaceCount: 0, treeForcers: [])

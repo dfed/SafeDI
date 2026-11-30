@@ -317,6 +317,46 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_countsLayoutTakenAndItsComparison_whenPublicMockIsLaidOutFromRecords() async throws {
+		// The oracle's events count `Holder`'s layout from records and its comparison with the walk, which a report of
+		// differences alone cannot tell from no comparison at all.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: .public)
+			public struct Holder: Instantiable {
+			    public init(child: Child) {
+			        self.child = child
+			    }
+
+			    @Instantiated let child: Child
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Child: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsOracleTally.self)
+		_ = try await NodeRecordsChecks.$oracleTallyObserver.withValue(TaskLocalFunction { tally in
+			continuation.yield(tally)
+		}) {
+			try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			}
+		}
+		continuation.finish()
+		var tallies = [NodeRecordsOracleTally]()
+		for await tally in stream {
+			tallies.append(tally)
+		}
+		#expect(tallies.map(\.pinLine) == ["taken mockWalk=1 mockUnbuilt=0 mockCleanWorld=0 productionNodeRecords=0 perTypePlan=0; compared walk=1 tree=0 worldBuiltWhole=0; exempt callsHomes=0 pastTreeLimit=0 statedDifferenceFromTree=0"])
+		#expect(tallies.map(\.rootsTakenAndNeverCompared) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsPromotedChildFromItsHandWrittenMock_whenPublicMocksPromotedChildHasHandWrittenMock() async throws {
 		// `token`, which the root promotes, is built by its hand-written mock, handed `seed`, which the root promotes too,
 		// as the walk binds it; `Child`'s function reads both.
