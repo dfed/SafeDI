@@ -273,15 +273,17 @@ struct OnlyIfAvailableAnswers: Sendable {
 					let labelsOneCallAnswers = Set(existingContext.keys).symmetricDifference(calleeContext.keys)
 					// A rename only if available is bound where its scope is built, to the declaration or to `nil`, by one
 					// statement for every call, so in a production world a label one fulfills is not taken as a parameter. A
-					// mock's world takes it as one: the rename's statement is made from the variant's merged context, so it
-					// reads the parameter, which each call passes its own answer, `nil` where it sees no declaration.
+					// mock's world takes it as one only where the call is made in a cycle member's function or calls one: that
+					// function takes the label as a parameter, which each call passes its own answer, `nil` where it sees no
+					// declaration. Anywhere else the statement is made from the variant's merged context and would bind `nil`
+					// where a call sees the declaration, so the world is refused.
 					// A world with a hole or a fill writes the places beneath them from its sites' code, which passes `nil` where
 					// one call sees no declaration, so it takes no such parameter either.
 					// A member of a production cycle takes what its calls answer as its cycle parameters, whose rows are made per
 					// call: each call passes what it sees, so a label one call answers is merged where the member's function takes
 					// it as a parameter, and refused where the function captures it.
 					let cycleMemberTakesLabels = world.isMockWorld || !world.isOnCycle(world.declaration(of: callee)) || Self.takesAsParameters(labelsOneCallAnswers, callee, in: world)
-					guard labelsOneCallAnswers.isEmpty || (!holdsHoleOrFill && cycleMemberTakesLabels && (world.isMockWorld || renamedLabels.isDisjoint(with: labelsOneCallAnswers))) else {
+					guard labelsOneCallAnswers.isEmpty || (!holdsHoleOrFill && cycleMemberTakesLabels && ((world.isMockWorld && (world.isOnCycle(declaration) || world.isOnCycle(world.declaration(of: callee)))) || renamedLabels.isDisjoint(with: labelsOneCallAnswers))) else {
 						throw .onlyIfAvailableAnsweredApart
 					}
 					let mergedContext = try Self.context(merging: existingContext, with: calleeContext)

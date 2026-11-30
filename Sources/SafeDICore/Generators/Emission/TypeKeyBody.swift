@@ -359,9 +359,6 @@ struct TypeKeyLayout {
 	var postOrder = [Int]()
 	/// The domain of each plan node the walk reached.
 	var domainsByNode = [PlanNode: Domain]()
-	/// The statements of each plan node's function's body and their records (`childStatements(of:)`), read once per node
-	/// for its domain and its view, rather than once for each: emptied when the walk ends.
-	var childStatementsByNode = [PlanNode: ChildStatements]()
 	/// The functions the statements of each body the walk has reached declare, by name, the first of each name: where a
 	/// closer's function is resolved (`resolvedFunction(named:from:)`), in one look-up per enclosing body rather than a scan
 	/// of its statements, which a wide body of a cycle would repeat for each of its statements.
@@ -427,6 +424,8 @@ struct TypeKeyLayout {
 	/// Whether the layout is the module's pass of rows (`TypeKeyBody.prelaidRows`), which checks and spells no call
 	/// its root makes.
 	var isModulePass = false
+	/// Whether the layout spells each name it claims as a slot (`NameSlots`): only a layout that reads or writes rows.
+	var spellsNamesAsSlots = false
 	/// What the module's pass read of each row it laid out (`PrelaidRows`), which a world reads in place of the row's
 	/// records, or `nil` where the layout reads every record itself.
 	var prelaidRows: PrelaidRows?
