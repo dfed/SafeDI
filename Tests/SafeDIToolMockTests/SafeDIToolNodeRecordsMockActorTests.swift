@@ -1011,9 +1011,9 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsTheWalksStatements_whenSiblingTakesNameOfLocalActorsWrapperReads() async throws {
+	mutating func mock_namesLocalApartAsTheWalk_whenSiblingTakesNameOfLocalActorsWrapperReads() async throws {
 		// The override of the actor's instantiator is read into a local named as the function a sibling would be built in,
-		// which the walk names apart, so the world is refused, and the walk writes it.
+		// which the records name apart as the walk does, with a `_` appended.
 		let fixture = [
 			"""
 			@Instantiable(generateMock: true)
@@ -1049,8 +1049,112 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 
+		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(walkOutput.mockFiles["Root+SafeDIMock.swift"]?.contains("let __safeDI_leafBuilder__safeDIBuilder_ = safeDIOverrides.store.leafBuilder") == true)
+		// The records hand the actor's function its configuration, as they hand every function its overrides, and read the
+		// instantiator's override into the local the walk names, before the instantiator's closure captures it.
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            store: Store.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                store: store
+		            )
+		        }
+
+		        var store: Store.SafeDIMockConfiguration { __safeDI_storage.store }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                store: Store.SafeDIMockConfiguration
+		            ) {
+		                self.store = store
+		            }
+
+		            let store: Store.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_leafBuilder(safeDIOverrides: (() -> Leaf)?) -> Leaf {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Leaf() }
+		        }
+		        func __safeDI_store(safeDIOverrides: Store.SafeDIMockConfiguration) -> Store {
+		            let __safeDI_leafBuilder__safeDIBuilder_ = safeDIOverrides.leafBuilder
+		            let leafBuilder = Instantiator<Leaf> {
+		                __safeDI_leafBuilder(safeDIOverrides: __safeDI_leafBuilder__safeDIBuilder_)
+		            }
+		            let leafBuilder__safeDIBuilder = if let safeDIBuilder = safeDIOverrides.leafBuilder__safeDIBuilder { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder, leafBuilder__safeDIBuilder) } else { Store(leafBuilder: leafBuilder, leafBuilder__safeDIBuilder: leafBuilder__safeDIBuilder) }
+		        }
+		        let store: Store = __safeDI_store(safeDIOverrides: safeDIOverrides.store)
+		        return Root(store: store)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsTheWalksStatements_whenNodeOutsideActorTakesNameOfLocalActorsWrapperReads() async throws {
+		// The local's name is taken by a node the actor does not build, which the records cannot tell the walk's body
+		// reserves, so the world is refused, and the walk writes it.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(store: Store, shelf: Shelf) {
+			        self.store = store
+			        self.shelf = shelf
+			    }
+
+			    @Instantiated let store: Store
+			    @Instantiated let shelf: Shelf
+			}
+			""",
+			"""
+			@Instantiable
+			public actor Store: Instantiable {
+			    public init(leafBuilder: Instantiator<Leaf>) {
+			        self.leafBuilder = leafBuilder
+			    }
+
+			    @Instantiated let leafBuilder: Instantiator<Leaf>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Shelf: Instantiable {
+			    public init(leafBuilder__safeDIBuilder: Leaf) {
+			        self.leafBuilder__safeDIBuilder = leafBuilder__safeDIBuilder
+			    }
+
+			    @Instantiated let leafBuilder__safeDIBuilder: Leaf
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+
 		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [["mockActor"]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [false])
 		#expect(output.generatedFiles == walkOutput.generatedFiles)
 	}
 
