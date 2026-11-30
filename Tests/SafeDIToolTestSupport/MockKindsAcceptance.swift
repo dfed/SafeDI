@@ -70,6 +70,27 @@ enum MockKindsAcceptance {
 		appendToCellsList(reports: mockRootReports, laidOutValues: comparison.featureDescription, agrees: comparison.differences.isEmpty)
 	}
 
+	/// Generates the mock of `fixtureFiles` with its internal mock roots laid out from node records and expects what it
+	/// builds for `probes` to be `values`: the walk's values for the cell, recorded where the two agreed, so the cell
+	/// needs no walk.
+	static func expectLaidOutValues(
+		fixtureFiles: [String: String],
+		probes: [DifferentialValueProbe],
+		values: String,
+		filesToDelete: inout [URL],
+		sourceLocation: SourceLocation = #_sourceLocation,
+	) async throws {
+		let laidOut = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		guard let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(laidOut.generatedFiles, sourceLocation: sourceLocation)),
+			probes: probes,
+			filesToDelete: &filesToDelete,
+		) else { return }
+		#expect(description == values, "The mock laid out from node records builds other values than the cell records:\n\(description)", sourceLocation: sourceLocation)
+	}
+
 	/// Appends a cell's outcome to the file `SAFEDI_MOCK_KINDS_CELLS_LIST` names, where it names one.
 	private static func appendToCellsList(reports: [NodeRecordsReport], laidOutValues: String, agrees: Bool) {
 		guard let path = ProcessInfo.processInfo.environment["SAFEDI_MOCK_KINDS_CELLS_LIST"] else { return }
