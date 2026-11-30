@@ -274,8 +274,7 @@ extension NodeRecords {
 					payloads.placesBeforeEntry[parent, default: [:]][first.entryIndex] = bindings.flatMap { HoleSitePlaces.valuesBindingPlaces(of: $0.bindings, readingInstancesOf: $0.instances, bindsLoopPayloads: true) ?? [] }
 					continue
 				}
-				guard let firstMember = first.member else { throw .builderLoopBoxed }
-				guard let name = claimingName(ReservedName.loopLevelsName(of: functionName(firstMember))) else { throw .builderLoopBoxed }
+				guard let firstMember = first.member, let name = claimingName(ReservedName.loopLevelsName(of: functionName(firstMember))) else { throw .builderLoopBoxed }
 				let type = ScopeGenerator.LoopLevelsType(holding: boxedBindings)
 				if payloads.loopLevelsTypes[type.name] == nil {
 					payloads.loopLevelsTypes[type.name] = type.declaration
