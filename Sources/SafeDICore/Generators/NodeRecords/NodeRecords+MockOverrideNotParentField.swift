@@ -192,8 +192,9 @@ extension NodeRecords {
 	/// is the root's field under the name, and each type that receives the label where no declaration between hides it binds
 	/// the name again under the label at the top of its function (`mockNamesReadApart(in:)`). Refused, and left to the
 	/// walk: two children of one label under any other node, or under a root that was handed no name for one; a child of the
-	/// root named apart whose property is optional, which the walk binds as the value it builds; a rename of such a label
-	/// or from one, whose binding the walk reads otherwise. A receive of the label only if available reads the name, bound
+	/// root named apart that another parent builds; a rename of such a label or from one, whose binding the walk reads
+	/// otherwise. A child of the root named apart whose property is optional is bound under the name with that property's
+	/// type, as the walk binds it. A receive of the label only if available reads the name, bound
 	/// again, where it is available, and `nil` otherwise (`mockNamesReadApart(in:)`); where a required receive of another
 	/// form pins the label from above (`MockRootNames.pinsFromAbove(label:)`), `OnlyIfAvailableAnswers` judge each call, and
 	/// a function called both beneath the pin and away from it takes the name as a parameter
@@ -205,7 +206,6 @@ extension NodeRecords {
 			guard let property = world.property(of: child) else { continue }
 			// The walk binds an optional form the root names apart without its type, so the binding is not optional; a
 			// record's binding declares the property's type.
-			guard declaration != world.rootDeclaration || mockRootNames.nameApart(of: property) == nil || !property.typeDescription.isOptional else { return .mockOverrideNotParentField }
 			// A record binds and overrides a child the root names apart under that name wherever the child is built. Another
 			// parent that builds the same declaration in line, as a cycle's function does, reads its override from that
 			// parent's configuration, which holds the bare label: the walk names the child apart only in the root's own body.
