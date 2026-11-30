@@ -25,17 +25,15 @@ extension NodeRecords {
 	/// `dependencies`'s label is passed to is that dependency's read, whatever its type, as the mock's walk passes it
 	/// (`mockArgumentsPassedDependencyOfTheirLabel(of:in:)`), a default-valued one no dependency's label names is a field of
 	/// the node's configuration (`mockConfigurationFieldArguments(of:in:)`) or left to its default
-	/// (`Initializer.Argument.isLeftToItsDefault`), and every other one is refused: one without a default value that a
-	/// dependency of its label does not fulfill, and a `@Sendable` `@autoclosure`, which the walk passes a local it reads
-	/// the configuration into before the node's function.
+	/// (`Initializer.Argument.isLeftToItsDefault`), a `@Sendable` `@autoclosure` one read through a local the node's
+	/// function binds first (`mockSendableAutoclosureFieldLocal(of:inFunctionNamed:)`), and every other one is refused:
+	/// one without a default value that no dependency fulfills, which only a build that compiles no mock generates.
 	static func passesValueNoRecordMakes(_ construction: Initializer, given dependencies: [Dependency]) -> Bool {
 		construction.arguments.contains { argument in
 			guard !dependencies.contains(where: argument.isFulfilled(by:)) else { return false }
 			// A dependency of another type is passed only to a default-valued argument of its label, which the construction's
 			// arguments leave out (`Initializer.createDependencyAndArgumentBinding(given:)`).
-			guard argument.hasDefaultValue else { return true }
-			guard MockLowering.dependency(passedTo: argument, among: dependencies) == nil else { return false }
-			return !argument.isLeftToItsDefault && MockLowering.isSendableAutoclosure(argument.typeDescription)
+			return !argument.hasDefaultValue
 		}
 	}
 
@@ -86,6 +84,15 @@ extension NodeRecords {
 			}
 		}
 		return passedArguments
+	}
+
+	/// The local a mock's builder function named `functionName` reads `argument`'s field into, a `@Sendable` `@autoclosure`
+	/// default its construction is passed: the field is a `@Sendable` closure, which the autoclosure can capture where it
+	/// cannot capture the configuration.
+	static func mockSendableAutoclosureFieldLocal(of argument: Initializer.Argument, inFunctionNamed functionName: String) -> PlaceRead {
+		let name = ReservedName.sendableAutoclosureFieldLocalName(ofFunctionNamed: functionName, label: argument.label)
+		let type = MockLowering.closureTaken(forAutoclosureReturning: argument.typeDescription.strippingEscaping.autoclosureValueType ?? argument.typeDescription, isSendable: true)
+		return PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: type), source: .binding(label: name))
 	}
 
 	/// What a construction is passed for `argument`, a field of the configuration `configuration` reads
