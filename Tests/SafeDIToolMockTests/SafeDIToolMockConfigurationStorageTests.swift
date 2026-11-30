@@ -172,7 +172,7 @@ struct SafeDIToolMockConfigurationStorageTests: ~Copyable {
 		])
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_declaresStorageSendable_whenEveryFieldIsSendable() async throws {
 		let output = try await executeSafeDIToolTest(

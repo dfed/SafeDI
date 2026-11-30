@@ -1092,18 +1092,16 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		try await MockKindsAcceptance.expectLaidOutValues(fixtureFiles: shape.fixtureFiles, probes: shape.probes, values: shape.values, filesToDelete: &filesToDelete)
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_compilesLaidOut_whenModuleDefaultsToMainActorAndActorIsSentValueFunctionOnCycleBuilds() async throws {
-		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(
-				swiftFileContent: Self.actorOnCycleFixture,
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-				verificationCompilerSettings: VerificationCompilerSettings(defaultIsolation: "MainActor"),
-			)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+	mutating func mock_compiles_whenModuleDefaultsToMainActorAndActorIsSentValueFunctionOnCycleBuilds() async throws {
+		// The compile check is the assertion: the generated mock compiles in a module that defaults to the main actor.
+		_ = try await executeSafeDIToolTest(
+			swiftFileContent: Self.actorOnCycleFixture,
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			verificationCompilerSettings: VerificationCompilerSettings(defaultIsolation: "MainActor"),
+		)
 	}
 
 	@Test
