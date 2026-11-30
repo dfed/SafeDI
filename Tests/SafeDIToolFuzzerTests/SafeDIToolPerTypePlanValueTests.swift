@@ -553,19 +553,16 @@ struct SafeDIToolPerTypePlanValueTests: ~Copyable {
 
 	// MARK: Private
 
-	/// Every graph of seeds 0..<23,705 (15,000 laid out from their plans by the long run) whose plan writes other code than
-	/// today's tree and whose probes stay within the batch's limits: 31 graphs, which draw each of `PlanValueGraph.shapes`
-	/// but `renames`, `escapingName`, `erases` and `receivesBuilder` at least four times. Of seeds 0..<3,483, two graphs that draw a rename write other code than today's:
-	/// 1,981, pinned, and 246, which spends the batch's traversals alike on both paths. The other 214 whose code differs
-	/// spend them too, and are left to the long run. Of seeds 0..<1,200, the 12 accepted graphs that forward a closure
-	/// `@escaping` are all laid out from their plans with today's code, so none is pinned; 51 graphs that open a screen
-	/// erased are accepted and 50 laid out from their plans, and two write other code than today's, 190 and 211, both
-	/// pinned. Of seeds 0..<1,500, 65 graphs that receive a builder are accepted; the three whose code differs, 414, 692
-	/// and 1,423, spend the batch's traversals alike on both paths.
+	/// 34 of the 68 graphs of seeds 0..<8,347 (3,275 laid out from their plans) whose plan writes other code than today's
+	/// tree and whose probes stay within the batch's limits, chosen to draw each of `PlanValueGraph.shapes` that such a graph
+	/// draws at least eight times but `receivesBuilder`, which one graph of them draws. 66 of the 68 draw a `Sendable`
+	/// wrapper, and none draws `renames`, `escapingName` or `erases`: for those the plan writes today's code. Seven more
+	/// graphs whose code differs spend the batch's traversals alike on both paths, as do nine of the 68 in one batch of
+	/// them all (518, 3,500, 3,742, 3,997, 4,470, 4,878, 5,861, 6,416 and 8,198), and are left to the long run.
 	private static let pinnedSeeds: [UInt64] = [
-		190, 211, 335, 576, 1_100, 1_311, 1_321, 1_981, 2_394, 3_074, 3_930, 4_235, 4_574, 4_648, 6_607,
-		6_798, 8_112, 8_776, 9_172, 9_746, 10_419, 10_499, 11_225, 11_856, 13_584, 14_751, 15_247,
-		15_663, 17_599, 17_996, 18_272, 20_050, 20_842, 22_429,
+		48, 475, 481, 553, 801, 838, 1_064, 1_204, 1_281, 1_296, 1_311, 1_408, 1_540, 1_548, 1_921, 2_452, 2_508,
+		2_649, 2_682, 2_758, 2_830, 3_070, 3_417, 3_429, 3_523, 3_558, 3_880, 4_483, 4_593, 6_138, 6_463, 6_966,
+		7_192, 7_719,
 	]
 
 	private var filesToDelete: [URL]
