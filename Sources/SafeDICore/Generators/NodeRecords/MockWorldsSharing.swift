@@ -59,6 +59,8 @@ struct MockWorldsSharing: Sendable {
 		let worlds: [(mockedType: TypeDescription, root: ConstructionScope)]
 		let table: MockWorldsTable
 		let shared: MockWorldsSharedGraph
+		/// The entered slots of every world's cycles, numbered and named once for the module.
+		let enteredSlots: MockModuleEnteredSlots
 
 		/// - Parameter worlds: Every mock root's mocked type and the root of its world, in the order the module lowers its
 		///   mock roots.
@@ -66,6 +68,7 @@ struct MockWorldsSharing: Sendable {
 			self.worlds = worlds
 			table = MockWorldsTable(worlds: worlds)
 			shared = MockWorldsSharedGraph(table: table)
+			enteredSlots = MockModuleEnteredSlots(table: table)
 		}
 	}
 
