@@ -120,8 +120,14 @@ extension SeamPlacesLevelAssembly {
 			passedUpCaseByKey[SeamPlacesCaseAssembly.PassedUpKey(owner: draftCase.owner, isSendable: draftCase.isBuiltInSendableFunction, calledCase: calledCase)] = cases.count
 			var narrowestAccess: SeamSignature.Places.Case.Access?
 			if let access {
+				// The holes of a called case are its places' sites, which share one place type and one scope, and whose owners
+				// share a few modules: a hole whose builder's access is decided as the one's before it has that one's access.
+				var previous: SeamPlacesFieldAccess.PassedUpBuilder?
 				for (hole, caseIndex) in zip(calledBuilders.holes, calledBuilders.caseIndexByHole) where caseIndex == calledCase.caseIndex {
-					let placeAccess = access.builderAccess(passingUp: hole)
+					let builder = access.passedUpBuilder(of: hole)
+					defer { previous = builder }
+					guard previous != builder else { continue }
+					let placeAccess = access.builderAccess(passingUp: builder)
 					if narrowestAccess.map({ placeAccess.level < $0.level }) ?? true {
 						narrowestAccess = placeAccess
 					}

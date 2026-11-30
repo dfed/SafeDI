@@ -2425,23 +2425,18 @@ extension DependencyTreeGenerator {
 			}
 			return SeamSignature.Parameter(property: parameter.property, isPassThrough: parameter.isPassThrough, access: parameter.access, tierAccess: min(parameter.access, seamTypeAccess), isOnlyIfAvailable: parameter.isOnlyIfAvailable, requiredThroughAlias: parameter.requiredThroughAlias, deferral: parameter.deferral, internalName: internalName, receivers: parameter.receivers, accessCause: parameter.accessCause, otherInitializerArgumentsAccess: parameter.otherInitializerArgumentsAccess)
 		}
-		// The seam's facts, and the place graph its drafts assemble, built only where a test observes the place graph
-		// (`SeamPlaceLevels.observer`), and there only for a seam whose tree holds a place or passes a builder up, as
-		// `holes(of:)` builds holes only there. A plain run builds no world of the seam's root for it: the facts world is the
-		// root's own until the seam world reads the module's set. It is handed to `holes(of:)`, never stored: the readers of a
-		// signature's places read the walk's graph, whose cases carry the additions the facts do not give yet.
-		let factsView: SeamFactsView? = if SeamPlaceLevels.observer != nil, generator.containsBuildSite || generator.passesUpBuilder, let rootScope {
-			// The work of building it is no run's, so the tests that count a run's work count none of it.
-			GenerationWork.$observer.withValue(nil) {
-				SeamFactsView(ofSeamWorld: TypeFactsGraph(root: rootScope, forMockGeneration: false))
-			}
+		// The seam's facts, and the place graph its drafts assemble, for a seam whose tree holds a place or passes a builder
+		// up, as `holes(of:)` builds holes only there: the holes of its own sites take their contents from the facts' walk of
+		// its tree (`SeamSiteWalk`). The facts world is the root's own until the seam world reads the module's set. It is
+		// handed to `holes(of:)`, never stored: the readers of a signature's places read the walk's graph, whose cases carry
+		// the additions the facts do not give yet.
+		let factsView: SeamFactsView? = if generator.containsBuildSite || generator.passesUpBuilder, let rootScope {
+			SeamFactsView(ofSeamWorld: TypeFactsGraph(root: rootScope, forMockGeneration: false))
 		} else {
 			nil
 		}
 		let assembledPlaces = factsView.map { factsView in
-			GenerationWork.$observer.withValue(nil) {
-				SeamPlacesDrafts(world: factsView.world).assembledPlaces(parameters: parameters, access: SeamPlacesFieldAccess(proof: proof, seam: seam, instantiables: instantiables))
-			}
+			SeamPlacesDrafts(world: factsView.world).assembledPlaces(parameters: parameters, access: SeamPlacesFieldAccess(proof: proof, seam: seam, instantiables: instantiables))
 		}
 		var holesAndPlaces = Self.holes(of: seam, generator: generator, parameters: parameters, assembledPlaces: assembledPlaces, factsView: factsView, proof: proof, instantiables: instantiables)
 		// Where a test turns the switch on, the place graph is the one the facts drafts assemble, presented as outside the
@@ -2567,7 +2562,7 @@ extension DependencyTreeGenerator {
 			),
 			callRoutes: shapedBuilders.callRoutes,
 			routeMembersBySite: shapedBuilders.routeMembersBySite,
-			siteIDBySitePath: holesAndPlaces.siteIDBySitePath,
+			sitePathsInWalkOrder: holesAndPlaces.sitePathsInWalkOrder,
 		)
 	}
 
