@@ -1,0 +1,396 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+
+/// How a run of `generate` under a build tool plugin skips generation when nothing it reads changed.
+///
+/// Everything `generate` does before its module is assembled runs as always, every check and warning of it included.
+/// There a run that the gate admits (`isAdmitted(by:manifest:)`) computes a digest of everything the steps after it
+/// read (`Digest`), and, when the record a run before it wrote beside the manifest holds that digest and every output it
+/// lists still holds the bytes that run wrote, returns the warnings that run's generation reported and writes nothing.
+/// Otherwise it deletes the record, generates, and writes a new record last. Generation is deterministic in what the
+/// digest covers, so a record whose digest and output checksums match describes outputs a generation now would write,
+/// whichever run wrote each file: a cancelled run that writes after the next one recorded makes the checksums disagree,
+/// and a record written last for other inputs holds another digest. Every read or write of the record is best-effort:
+/// one that fails makes the run generate, and never fails it.
+enum GenerateSkip {
+	/// What a process that may skip generation tells `generate`, or `nil`, which turns the skip off. The `SafeDITool`
+	/// executable sets it (`SafeDITool.runningExecutable`); a test sets it where it tests the skip, so every other test
+	/// compares two real generations.
+	struct Settings: Sendable {
+		/// What tells this build of the tool from every other: a record another build wrote is never read.
+		let toolIdentity: String
+	}
+
+	@TaskLocal static var settings: Settings?
+
+	/// The settings of the executable at `path`, which tell it from any other build by its version, path, size and
+	/// modification time, or `nil`, which turns the skip off, where the file cannot be described.
+	static func settings(ofExecutableAt path: String?) -> Settings? {
+		guard let path,
+		      let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+		      let size = attributes[.size] as? NSNumber,
+		      let modificationDate = attributes[.modificationDate] as? Date
+		else {
+			return nil
+		}
+		return Settings(toolIdentity: "\(SafeDITool.currentVersion) \(path) \(size) \(modificationDate.timeIntervalSince1970)")
+	}
+
+	/// One entry a test leaves out of the digest, to show that a change to what it covers alone makes the skip wrong:
+	/// nothing else sets it.
+	@TaskLocal static var entryLeftOutOfDigest: Digest.Entry?
+
+	/// Whether a run with `command`'s options and `manifest` may skip: one that a build tool plugin runs, with a manifest
+	/// `scan` wrote, writing one file per output and reading no module info. Every other run generates.
+	static func isAdmitted(by command: Generate, manifest: SafeDIToolManifest?) -> Bool {
+		guard settings != nil, let manifest, !manifest.lacksFieldsScanAlwaysWrites else {
+			return false
+		}
+		return command.include.isEmpty
+			&& command.moduleInfoOutput == nil
+			&& command.dependentModuleInfoFilePath == nil
+			&& command.transitiveModuleInfoFilePath == nil
+			&& command.unusedInputsListOutput == nil
+			&& command.moduleTypesOutput == nil
+			&& command.combinedOutput == nil
+			&& command.dotFileOutput == nil
+			&& command.treeForcersOutput == nil
+	}
+
+	/// Where the record of the run whose manifest is at `manifestPath` goes: beside the manifest, as scan's cache is.
+	static func recordPath(forManifestPath manifestPath: String) -> String {
+		manifestPath + ".safediGenerateRecord"
+	}
+
+	// MARK: Digest
+
+	/// A checksum of everything the steps of `generate` after its module is assembled read, beside the module's own files
+	/// a generated file's imports read (`OwnFilesRead`), which the record keeps on its own.
+	struct Digest: Equatable {
+		/// What the digest covers, each written apart, tagged and prefixed by its length, in this order.
+		enum Entry: UInt8, CaseIterable, Sendable {
+			/// The build of the tool.
+			case toolIdentity
+			/// The value of every option of the command (`Generate.optionValuesDigested`).
+			case options
+			/// The directory the run works in, against which relative paths resolve.
+			case workingDirectory
+			/// The manifest, as decoded.
+			case manifest
+			/// The bytes of the target graph the plugin wrote beside the input CSV, or that there is none.
+			case targetGraph
+			/// The files the run was given.
+			case inputFiles
+			/// The module's own files.
+			case ownFiles
+			/// The project root as reported, as normalized, and as resolved.
+			case projectRoot
+			/// The module, positions included.
+			case module
+			/// The configuration the module's own files declare.
+			case configuration
+			/// The conditions the module's files were walked under.
+			case evaluator
+			/// The modules every generated file imports.
+			case additionalImportedModules
+		}
+
+		/// The digest of what `inputs` and `command` hand the rest of the run.
+		init(of inputs: Generate.GenerationInputs, command: Generate, toolIdentity: String) {
+			var stream = DigestStream()
+			for entry in Entry.allCases where entry != GenerateSkip.entryLeftOutOfDigest {
+				var bytes = [UInt8]()
+				switch entry {
+				case .toolIdentity:
+					bytes.append(contentsOf: toolIdentity.utf8)
+				case .options:
+					for (label, value) in command.optionValuesDigested {
+						bytes.append(contentsOf: "\(label)=\(value)\n".utf8)
+					}
+				case .workingDirectory:
+					bytes.append(contentsOf: FileManager.default.currentDirectoryPath.utf8)
+				case .manifest:
+					let encoder = JSONEncoder()
+					encoder.outputFormatting = .sortedKeys
+					bytes.append(contentsOf: (try? encoder.encode(inputs.manifest)) ?? Data())
+				case .targetGraph:
+					if let swiftSourcesFilePath = command.swiftSourcesFilePath,
+					   let targetGraph = FileManager.default.contents(atPath: swiftSourcesFilePath + PluginTargetGraph.fileNameSuffix)
+					{
+						bytes.append(1)
+						bytes.append(contentsOf: targetGraph)
+					} else {
+						bytes.append(0)
+					}
+				case .inputFiles:
+					for path in inputs.inputFilePaths.sorted() {
+						bytes.append(contentsOf: "\(path)\n".utf8)
+					}
+				case .ownFiles:
+					for path in inputs.ownProjectFilePaths.map(\.path).sorted() {
+						bytes.append(contentsOf: "\(path)\n".utf8)
+					}
+				case .projectRoot:
+					for projectFilePaths in [inputs.projectFilePaths, inputs.comparisonFilePaths] {
+						if let projectFilePaths {
+							bytes.append(contentsOf: "\(projectFilePaths.reportedProjectRoot)\n\(projectFilePaths.normalizedProjectRoot.path)\n".utf8)
+						} else {
+							bytes.append(contentsOf: "-\n".utf8)
+						}
+					}
+				case .module:
+					var writer = BinaryWriter.writingStringsInline()
+					writer.write(inputs.module)
+					bytes = writer.bytes
+				case .configuration:
+					var writer = BinaryWriter.writingStringsInline()
+					writer.write(inputs.sourceConfiguration)
+					bytes = writer.bytes
+				case .evaluator:
+					bytes.append(contentsOf: "\(inputs.evaluator.activeCompilationConditions.sorted())\n\(String(describing: inputs.evaluator.mockConditionalCompilation))".utf8)
+				case .additionalImportedModules:
+					bytes.append(contentsOf: inputs.resolvedAdditionalImportedModules.joined(separator: "\n").utf8)
+				}
+				stream.append(entry: entry, bytes: bytes)
+			}
+			checksum = stream.checksum
+		}
+
+		init(checksum: Checksum) {
+			self.checksum = checksum
+		}
+
+		let checksum: Checksum
+
+		/// The tagged entries of a digest, one after another.
+		private struct DigestStream {
+			/// Changes whenever how the stream is written changes, so a record of another layout never matches.
+			static let formatTag = "safedi-generate-digest-1"
+
+			mutating func append(entry: Entry, bytes: [UInt8]) {
+				self.bytes.append(entry.rawValue)
+				withUnsafeBytes(of: UInt64(bytes.count).littleEndian) { self.bytes.append(contentsOf: $0) }
+				self.bytes.append(contentsOf: bytes)
+			}
+
+			var checksum: Checksum {
+				Checksum(of: bytes)
+			}
+
+			private var bytes = Array(formatTag.utf8)
+		}
+	}
+
+	// MARK: Checksum
+
+	/// A 128-bit checksum of some bytes: two lanes of xxHash64's rounds from different seeds, each mixed at its end, and
+	/// the length. It is not cryptographic, and need not be: the bytes are the project's own sources and the code
+	/// generated from them, which whoever could forge a collision already controls.
+	struct Checksum: Codable, Hashable, Sendable {
+		init(of bytes: [UInt8]) {
+			let (first, second) = bytes.withUnsafeBytes { bytes in
+				(Self.lane(of: bytes, seed: 0x27D4_EB2F_1656_67C5), Self.lane(of: bytes, seed: 0x1656_67B1_9E37_79F9))
+			}
+			self.first = first
+			self.second = second
+			length = UInt64(bytes.count)
+		}
+
+		init(of data: Data) {
+			self.init(of: [UInt8](data))
+		}
+
+		let first: UInt64
+		let second: UInt64
+		let length: UInt64
+
+		private static func lane(of bytes: UnsafeRawBufferPointer, seed: UInt64) -> UInt64 {
+			let checksum = BinaryFile.checksum(of: bytes, seed: seed)
+			// xxHash64's avalanche, so that every bit of the last round reaches every bit of the lane.
+			var mixed = checksum ^ (checksum >> 33)
+			mixed = mixed &* 0xC2B2_AE3D_27D4_EB4F
+			mixed ^= mixed >> 29
+			mixed = mixed &* 0x1656_67B1_9E37_79F9
+			return mixed ^ (mixed >> 32)
+		}
+	}
+
+	// MARK: Own files
+
+	/// The module's own files as a generated file's imports read them (`FulfillerImports.OwnFiles`): their paths, and a
+	/// checksum of the bytes the read found in each, or of its being unreadable.
+	struct OwnFilesRead: Codable, Equatable, Sendable {
+		/// The checksum of the files at `paths` as they are now.
+		init(readingFilesAt paths: [String]) {
+			self.init(paths: paths, contents: paths.map { FileManager.default.contents(atPath: $0) })
+		}
+
+		/// The checksum of `contents`, each the bytes read from the path at its index, or `nil` where none could be read.
+		init(paths: [String], contents: [Data?]) {
+			var bytes = [UInt8]()
+			for (path, content) in zip(paths, contents).sorted(by: { $0.0 < $1.0 }) {
+				bytes.append(contentsOf: "\(path)\n".utf8)
+				if let content {
+					let checksum = Checksum(of: content)
+					bytes.append(contentsOf: "\(checksum.first) \(checksum.second) \(checksum.length)\n".utf8)
+				} else {
+					bytes.append(contentsOf: "unreadable\n".utf8)
+				}
+			}
+			self.paths = paths.sorted()
+			checksum = Checksum(of: bytes)
+		}
+
+		let paths: [String]
+		let checksum: Checksum
+
+		/// Whether the files hold now what the read found.
+		var isUnchanged: Bool {
+			OwnFilesRead(readingFilesAt: paths) == self
+		}
+	}
+
+	/// What a run read of its module's own files, which the generator reads at most once, when a generated file's header
+	/// needs to know them. It lives as long as the run.
+	actor OwnFilesReadLog {
+		private(set) var read: OwnFilesRead?
+
+		func record(_ read: OwnFilesRead) {
+			self.read = read
+		}
+	}
+
+	// MARK: Record
+
+	/// An output a run wrote: its path as the manifest names it, and a checksum of the bytes the run produced for it.
+	struct WrittenOutput: Codable, Equatable, Sendable {
+		let path: String
+		let checksum: Checksum
+
+		/// Whether the file holds the bytes the run produced.
+		var isUnchanged: Bool {
+			FileManager.default.contents(atPath: path).map { Checksum(of: $0) } == checksum
+		}
+	}
+
+	/// What a run that generated left beside the manifest for the next run to compare with.
+	struct Record: Codable, Sendable {
+		/// The digest of the run, which covers the build of the tool that ran it (`Digest.Entry.toolIdentity`).
+		let digest: Checksum
+		/// Every output the run wrote, whether or not its bytes changed.
+		let outputs: [WrittenOutput]
+		/// What the run's generation warned about, after the warnings made before the module is assembled, which every run
+		/// makes again.
+		let warnings: [SourceDiagnostic]
+		/// What the run read of its module's own files, or `nil` where it read none.
+		let ownFilesRead: OwnFilesRead?
+
+		/// The record at `path`, or `nil` where there is none or it cannot be read.
+		init?(atPath path: String) {
+			guard let data = FileManager.default.contents(atPath: path),
+			      let record = try? JSONDecoder().decode(Self.self, from: data)
+			else {
+				return nil
+			}
+			self = record
+		}
+
+		init(digest: Checksum, outputs: [WrittenOutput], warnings: [SourceDiagnostic], ownFilesRead: OwnFilesRead?) {
+			self.digest = digest
+			self.outputs = outputs
+			self.warnings = warnings
+			self.ownFilesRead = ownFilesRead
+		}
+
+		/// Whether a run whose digest is `digest` may return this record's warnings in place of generating: every output
+		/// and own file holds what this run wrote and read.
+		func describesOutputsOfRun(withDigest digest: Digest) -> Bool {
+			self.digest == digest.checksum
+				&& outputs.allSatisfy(\.isUnchanged)
+				&& ownFilesRead?.isUnchanged != false
+		}
+
+		/// Writes the record to `path` in one step, so that no run reads part of it. Best-effort.
+		func write(toPath path: String) {
+			let encoder = JSONEncoder()
+			encoder.outputFormatting = .sortedKeys
+			guard let data = try? encoder.encode(self) else { return }
+			try? data.write(toPath: path, atomically: true)
+		}
+
+		/// Removes the record at `path`, so that a run that fails or is stopped after it leaves no record. Best-effort.
+		static func remove(atPath path: String) {
+			try? FileManager.default.removeItem(atPath: path)
+		}
+	}
+}
+
+extension SourceDiagnostic: Codable {
+	enum CodingKeys: String, CodingKey {
+		case severity
+		case location
+		case message
+		case fixIts
+	}
+
+	public init(from decoder: any Decoder) throws {
+		let container = try decoder.container(keyedBy: CodingKeys.self)
+		try self.init(
+			severity: container.decode(Severity.self, forKey: .severity),
+			location: container.decodeIfPresent(Dependency.DeclarationLocation.self, forKey: .location),
+			message: container.decode(String.self, forKey: .message),
+			fixIts: container.decode([FixIt].self, forKey: .fixIts),
+		)
+	}
+
+	public func encode(to encoder: any Encoder) throws {
+		var container = encoder.container(keyedBy: CodingKeys.self)
+		try container.encode(severity, forKey: .severity)
+		try container.encodeIfPresent(location, forKey: .location)
+		try container.encode(message, forKey: .message)
+		try container.encode(fixIts, forKey: .fixIts)
+	}
+}
+
+extension SourceDiagnostic.Severity: Codable {}
+
+extension SourceDiagnostic.FixIt: Codable {
+	enum CodingKeys: String, CodingKey {
+		case range
+		case replacement
+	}
+
+	public init(from decoder: any Decoder) throws {
+		let container = try decoder.container(keyedBy: CodingKeys.self)
+		try self.init(
+			range: container.decode(Dependency.SourceRange.self, forKey: .range),
+			replacement: container.decode(String.self, forKey: .replacement),
+		)
+	}
+
+	public func encode(to encoder: any Encoder) throws {
+		var container = encoder.container(keyedBy: CodingKeys.self)
+		try container.encode(range, forKey: .range)
+		try container.encode(replacement, forKey: .replacement)
+	}
+}

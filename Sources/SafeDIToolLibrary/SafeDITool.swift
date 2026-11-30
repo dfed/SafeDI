@@ -52,6 +52,17 @@ public struct SafeDITool: AsyncParsableCommand {
 	/// keeps what it built rather than releasing it, which the process's end does at once. A test that runs a command in
 	/// its own process leaves this `false`.
 	@TaskLocal public static var processEndsWithCommand = false
+
+	/// Runs `body` as the `SafeDITool` executable runs its command: the process ends with it, and a run of `generate` that
+	/// a build tool plugin makes skips generation when nothing it reads changed since the run that wrote its record
+	/// (`GenerateSkip`), a record this build of the executable wrote.
+	public static func runningAsExecutable(_ body: @Sendable () async -> Void) async {
+		await $processEndsWithCommand.withValue(true) {
+			await GenerateSkip.$settings.withValue(GenerateSkip.settings(ofExecutableAt: Bundle.main.executablePath)) {
+				await body()
+			}
+		}
+	}
 }
 
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

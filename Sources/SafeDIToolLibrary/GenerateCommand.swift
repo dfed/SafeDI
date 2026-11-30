@@ -86,6 +86,39 @@ public struct Generate: AsyncParsableCommand {
 
 	// MARK: Internal
 
+	/// The value of every option, labeled, which the digest of a run the skip admits covers (`GenerateSkip.Digest`). A
+	/// test fails while a stored property of the command is missing here.
+	var optionValuesDigested: [(label: String, value: String)] {
+		[
+			("swiftSourcesFilePath", String(reflecting: swiftSourcesFilePath)),
+			("include", String(reflecting: include)),
+			("additionalImportedModules", String(reflecting: additionalImportedModules)),
+			("moduleInfoOutput", String(reflecting: moduleInfoOutput)),
+			("dependentModuleInfoFilePath", String(reflecting: dependentModuleInfoFilePath)),
+			("transitiveModuleInfoFilePath", String(reflecting: transitiveModuleInfoFilePath)),
+			("unusedInputsListOutput", String(reflecting: unusedInputsListOutput)),
+			("moduleTypesOutput", String(reflecting: moduleTypesOutput)),
+			("moduleTypesBesideModuleInfo", String(reflecting: moduleTypesBesideModuleInfo)),
+			("swiftManifest", String(reflecting: swiftManifest)),
+			("outputDirectory", String(reflecting: outputDirectory)),
+			("mockScopedFiles", String(reflecting: mockScopedFiles)),
+			("projectRoot", String(reflecting: projectRoot)),
+			("activeCompilationConditions", String(reflecting: activeCompilationConditions)),
+			("buildSettingActiveCompilationConditions", String(reflecting: buildSettingActiveCompilationConditions)),
+			("buildSettingOtherSwiftFlags", String(reflecting: buildSettingOtherSwiftFlags)),
+			("combinedOutput", String(reflecting: combinedOutput)),
+			("splitCombinedOutputMocks", String(reflecting: splitCombinedOutputMocks)),
+			("dotFileOutput", String(reflecting: dotFileOutput)),
+			("treeForcersOutput", String(reflecting: treeForcersOutput)),
+			("moduleName", String(reflecting: moduleName)),
+			("packageName", String(reflecting: packageName)),
+			("moduleInfoPositionsInOwnFile", String(reflecting: moduleInfoPositionsInOwnFile)),
+			("warningsMayBeReplayedFromCache", String(reflecting: warningsMayBeReplayedFromCache)),
+			("moduleInfoViewsReferToModules", String(reflecting: moduleInfoViewsReferToModules)),
+			("compilerReceivesInputPathsUnchanged", String(reflecting: compilerReceivesInputPathsUnchanged)),
+		]
+	}
+
 	public func run() async throws {
 		let buildLog = BuildLog()
 		do {
@@ -185,6 +218,12 @@ public struct Generate: AsyncParsableCommand {
 		/// everything after it did not: the stored blocks then made a run fail that computing them does not, which no
 		/// generated file and no error shows. The tests read it, never the tool.
 		public var errorOfDiscardedRunThatReadStoredBlocks: (any Error)?
+		/// Whether the run returned the warnings of the run that wrote its record in place of generating, because nothing it
+		/// reads changed since (`GenerateSkip`). The tests read it, never the tool: a skip writes nothing.
+		public internal(set) var skippedGeneration = false
+		/// Every file the run wrote, or would have written had its bytes changed, with a checksum of those bytes, for the
+		/// record a run the skip admits writes; `nil` for a run that wrote another kind of output.
+		var writtenOutputs: [GenerateSkip.WrittenOutput]?
 	}
 
 	/// An output `run()` keeps until the process ends.
@@ -441,8 +480,7 @@ public struct Generate: AsyncParsableCommand {
 			by: membership,
 			dependingOn: dependentModuleInfoFiles.map(\.file.moduleName),
 		)
-		return try await generate(
-			from: GenerationInputs(
+		let inputs = GenerationInputs(
 				module: module,
 				dependentModuleInfoFiles: dependentModuleInfoFiles,
 				dependentModuleInfo: dependentModuleInfo,
@@ -463,15 +501,45 @@ public struct Generate: AsyncParsableCommand {
 				resolvedAdditionalImportedModules: resolvedAdditionalImportedModules,
 				warnings: warnings,
 				readsScanCache: initialModuleIsFromCache,
-			),
-			readsStoredSeamSignatures: readsStoredSeamSignatures,
-			readStoredSeamSignatures: &readStoredSeamSignatures,
 		)
+		guard let resolvedSwiftManifest, GenerateSkip.isAdmitted(by: self, manifest: manifest), let settings = GenerateSkip.settings else {
+			return try await generate(from: inputs, ownFilesReadLog: nil, readsStoredSeamSignatures: readsStoredSeamSignatures, readStoredSeamSignatures: &readStoredSeamSignatures)
+		}
+		let recordPath = GenerateSkip.recordPath(forManifestPath: resolvedSwiftManifest)
+		let digest = GenerateSkip.Digest(of: inputs, command: self, toolIdentity: settings.toolIdentity)
+		if let record = GenerateSkip.Record(atPath: recordPath), record.describesOutputsOfRun(withDigest: digest) {
+			var output = Output(
+				warnings: inputs.warnings + record.warnings,
+				module: inputs.module,
+				seamSignaturesWrittenToModuleInfo: nil,
+				publicMockPlansWrittenToModuleInfo: nil,
+				readsScanCache: inputs.readsScanCache,
+				dependentModuleNames: [],
+				builtValues: [],
+			)
+			output.skippedGeneration = true
+			return output
+		}
+		// A run that fails, or is stopped, from here on leaves no record, so the run after it generates.
+		GenerateSkip.Record.remove(atPath: recordPath)
+		let ownFilesReadLog = GenerateSkip.OwnFilesReadLog()
+		let output = try await generate(from: inputs, ownFilesReadLog: ownFilesReadLog, readsStoredSeamSignatures: readsStoredSeamSignatures, readStoredSeamSignatures: &readStoredSeamSignatures)
+		if let writtenOutputs = output.writtenOutputs {
+			// Written last, once every output is.
+			await GenerateSkip.Record(
+				digest: digest.checksum,
+				outputs: writtenOutputs,
+				warnings: Array(output.warnings.dropFirst(inputs.warnings.count)),
+				ownFilesRead: ownFilesReadLog.read,
+			).write(toPath: recordPath)
+		}
+		return output
 	}
 
 	/// See `generate(buildLog:)`: every step after the module is assembled, which reads of the run before it only `inputs`,
 	/// beside the command’s options.
-	private func generate(from inputs: GenerationInputs, readsStoredSeamSignatures: Bool, readStoredSeamSignatures: inout Bool) async throws -> Output {
+	/// - Parameter ownFilesReadLog: Learns what the run reads of its module's own files, for a run the skip admits.
+	private func generate(from inputs: GenerationInputs, ownFilesReadLog: GenerateSkip.OwnFilesReadLog?, readsStoredSeamSignatures: Bool, readStoredSeamSignatures: inout Bool) async throws -> Output {
 		let module = inputs.module
 		let dependentModuleInfoFiles = inputs.dependentModuleInfoFiles
 		let dependentModuleInfo = inputs.dependentModuleInfo
@@ -622,7 +690,7 @@ public struct Generate: AsyncParsableCommand {
 				comparisonFilePaths: comparisonFilePaths,
 				conditionalCompilation: evaluator,
 			),
-			readOwnFiles: Self.ownFilesReader(ownProjectFilePaths: ownProjectFilePaths, conditionalCompilation: evaluator),
+			readOwnFiles: Self.ownFilesReader(ownProjectFilePaths: ownProjectFilePaths, conditionalCompilation: evaluator, log: ownFilesReadLog),
 			viewInstantiablesByModuleName: Dictionary(grouping: viewOnlyDeclarations, by: \.moduleName).mapValues { $0.flatMap(\.instantiables) },
 			viewPlainTypeDeclarations: viewOnlyDeclarations.flatMap(\.plainTypeDeclarations),
 			viewDeclaringModules: Self.viewDeclaringModules(of: viewOnlyDeclarations, in: moduleInfoView),
@@ -630,6 +698,8 @@ public struct Generate: AsyncParsableCommand {
 
 		// The DOT graph, drawn by the call of `generate(_:)` that generates the module's code when the run asks for one.
 		var dotGraph: String?
+		// Every file the run writes one per output, with a checksum of its bytes, where the skip admits the run.
+		var writtenOutputs: [GenerateSkip.WrittenOutput]?
 		var treeForcerLines = [String]()
 		// The signatures of the seams the module generates, from that same call, which its module info carries.
 		var storedSeamSignatures = [StoredSeamSignature]()
@@ -1047,9 +1117,16 @@ public struct Generate: AsyncParsableCommand {
 						)
 					})
 					// Each file in order, as soon as its bytes are written, so only one file's bytes are held at a time.
+					var checksummedOutputs = [GenerateSkip.WrittenOutput]()
 					for ((destination, write), header) in zip(filesToWrite, headers) {
-						try [UInt8](joining: write.pieces, separator: separator, after: header + compileTimeAssertions)
-							.writeIfChanged(toPath: destination.path, atomically: true)
+						let bytes = [UInt8](joining: write.pieces, separator: separator, after: header + compileTimeAssertions)
+						try bytes.writeIfChanged(toPath: destination.path, atomically: true)
+						if ownFilesReadLog != nil {
+							checksummedOutputs.append(GenerateSkip.WrittenOutput(path: destination.path, checksum: GenerateSkip.Checksum(of: bytes)))
+						}
+					}
+					if ownFilesReadLog != nil {
+						writtenOutputs = checksummedOutputs
 					}
 				}
 			}
@@ -1107,11 +1184,12 @@ public struct Generate: AsyncParsableCommand {
 			dependentModuleNames: dependentModuleNames,
 			// Only what the run reads until its end: holding a value it is done with sooner would raise its peak memory.
 			builtValues: [generator, moduleInfoViewToWrite],
+			writtenOutputs: writtenOutputs,
 		)
 	}
 
 	/// What the steps of `generate` after its module is assembled read of the steps before them.
-	private struct GenerationInputs {
+	struct GenerationInputs {
 		/// The module this run generates code for, with the module that declares each of its declarations.
 		let module: ModuleInfo
 		/// The module info files this run reads, the listed ones and those read from beneath, in the order it combines them.
@@ -1315,14 +1393,18 @@ public struct Generate: AsyncParsableCommand {
 	}
 
 	/// What the module's own files (see `ownProjectFilePaths`) say that decides an import added for a fulfiller. A build
-	/// system reruns `generate` when one of them changes, as it declares them inputs of the command that reads them.
+	/// system reruns `generate` when one of them changes, as it declares them inputs of the command that reads them. `log`
+	/// learns the bytes read, which a run the skip admits records.
 	private static func ownFilesReader(
 		ownProjectFilePaths: Set<ProjectFilePath>,
 		conditionalCompilation evaluator: ConditionalCompilationEvaluator,
+		log: GenerateSkip.OwnFilesReadLog?,
 	) -> @Sendable () async -> FulfillerImports.OwnFiles {
 		let filePaths = ownProjectFilePaths.map(\.path)
 		return {
-			await ownFiles(at: filePaths, conditionalCompilation: evaluator)
+			let ownFilesAndRead = await ownFiles(at: filePaths, conditionalCompilation: evaluator)
+			await log?.record(ownFilesAndRead.read)
+			return ownFilesAndRead.ownFiles
 		}
 	}
 

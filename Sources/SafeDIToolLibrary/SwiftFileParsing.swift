@@ -518,43 +518,72 @@ func importedModuleNames(ofFileAt filePath: String, conditionalCompilation evalu
 }
 
 /// What the files at `filePaths` that can be read say in the clauses `evaluator` selects that decides an import added for a
-/// fulfiller: the imports each spells and the top-level types each declares that code in another file can name. Each file
+/// fulfiller: the imports each spells and the top-level types each declares that code in another file can name, beside
+/// a checksum of the bytes read from each, which a run the skip admits records (`GenerateSkip.OwnFilesRead`). Each file
 /// is read once, in parallel, and what `FulfillerImports.OwnFiles` keeps of them depends on no order, so nothing generated
 /// from it depends on the order the reads finish in.
-func ownFiles(at filePaths: [String], conditionalCompilation evaluator: ConditionalCompilationEvaluator) async -> FulfillerImports.OwnFiles {
+func ownFiles(at filePaths: [String], conditionalCompilation evaluator: ConditionalCompilationEvaluator) async -> OwnFilesAndRead {
 	await withTaskGroup(
-		of: OwnFile?.self,
-		returning: FulfillerImports.OwnFiles.self,
+		of: OwnFile.self,
+		returning: OwnFilesAndRead.self,
 	) { taskGroup in
 		for filePath in filePaths {
 			taskGroup.addTask {
-				(try? String(contentsOfFile: filePath, encoding: .utf8)).map { source in
-					let fileVisitor = FileVisitor(conditionalCompilationEvaluator: evaluator)
-					fileVisitor.walk(Parser.parse(source: source))
-					return OwnFile(
-						typeNames: fileVisitor.plainTypeDeclarations
-							.filter { $0.enclosingTypeAccess.isEmpty && $0.extendedType == nil && $0.isVisibleOutsideItsFile }
-							.map(\.typeDescription.plainDeclarationKey),
-						importStatements: fileVisitor.imports + fileVisitor.mockImports,
-					)
-				}
+				let contents = FileManager.default.contents(atPath: filePath)
+				return OwnFile(
+					path: filePath,
+					contents: contents,
+					declarations: contents.flatMap { String(data: $0, encoding: .utf8) }.map { source in
+						let fileVisitor = FileVisitor(conditionalCompilationEvaluator: evaluator)
+						fileVisitor.walk(Parser.parse(source: source))
+						return OwnFile.Declarations(
+							typeNames: fileVisitor.plainTypeDeclarations
+								.filter { $0.enclosingTypeAccess.isEmpty && $0.extendedType == nil && $0.isVisibleOutsideItsFile }
+								.map(\.typeDescription.plainDeclarationKey),
+							importStatements: fileVisitor.imports + fileVisitor.mockImports,
+						)
+					},
+				)
 			}
 		}
 		var typeNames = Set<String>()
 		var importStatements = [ImportStatement]()
-		for await case let file? in taskGroup {
-			typeNames.formUnion(file.typeNames)
-			importStatements += file.importStatements
+		var paths = [String]()
+		var contents = [Data?]()
+		for await file in taskGroup {
+			paths.append(file.path)
+			contents.append(file.contents)
+			if let declarations = file.declarations {
+				typeNames.formUnion(declarations.typeNames)
+				importStatements += declarations.importStatements
+			}
 		}
-		return FulfillerImports.OwnFiles(typeNames: typeNames, importStatements: importStatements)
+		return OwnFilesAndRead(
+			ownFiles: FulfillerImports.OwnFiles(typeNames: typeNames, importStatements: importStatements),
+			read: GenerateSkip.OwnFilesRead(paths: paths, contents: contents),
+		)
 	}
+}
+
+/// What `ownFiles(at:conditionalCompilation:)` returns.
+struct OwnFilesAndRead: Sendable {
+	let ownFiles: FulfillerImports.OwnFiles
+	let read: GenerateSkip.OwnFilesRead
 }
 
 /// What `ownFiles(at:conditionalCompilation:)` reads of one file. A struct, never a tuple (`taskGroupTupleElement` in
 /// `.claude/rules/source-rules.md`).
 private struct OwnFile: Sendable {
-	let typeNames: [String]
-	let importStatements: [ImportStatement]
+	/// What the file declares, where it can be read as UTF-8 text.
+	struct Declarations: Sendable {
+		let typeNames: [String]
+		let importStatements: [ImportStatement]
+	}
+
+	let path: String
+	/// The bytes read, or `nil` where none could be.
+	let contents: Data?
+	let declarations: Declarations?
 }
 
 /// What one file contributed to the module.
