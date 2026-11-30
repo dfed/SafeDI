@@ -546,14 +546,17 @@ extension ScopeGenerator {
 				Property(label: publicMockRoot.names.promotedParameterNames[property] ?? property.label, typeDescription: .optional(property.typeDescription))
 			}
 		}
-		// A root of a clean world whose type has a home it may call, and whose `mock()` takes and binds nothing beside its
-		// overrides, is one call of that home: the home's body is the type's row's, built from the same declarations as the
-		// root's body, so the call builds what that body would, in the same order, from the same overrides' members. A home whose
-		// row's function takes more than its configuration is no such call: its row was laid out where a type above passes it
-		// those values, which the root binds itself, so the call would hand the home nothing for them.
+		// A root of a clean world whose type has a home it may call, and whose `mock()` binds from its signature exactly what
+		// the home captures, is one call of that home (`MockHomes.oneCall(of:signature:overridesBoundBeforeNodes:)`): the
+		// home's body is the type's row's, built from the same declarations as the root's body, so the call builds what that
+		// body would, in the same order, from the same overrides' members and the same values. A home whose row's function
+		// takes more than its configuration and what it captures is no such call: its row was laid out where a type above
+		// passes it those values, which the root binds itself, so the call would hand the home nothing for them.
 		let builders = (signature.filledCallBuilderDeclarations + signature.placeOnlyBuilderDeclarations).sorted { $0.label < $1.label }
-		let ownHome: MockHomes.Home? = if cleanWorld != nil, let home = prelaidRows?.homes?.homeByType[instantiable.concreteInstantiable], MockLowering.mayCallOwnHome(capturing: home.capturedLabels.count, takesOnlyItsConfiguration: home.takesOnlyItsConfiguration, homeAttributes: home.mockAttributes, of: instantiable), names.map({ MockLowering.mayBeOneCallOfOwnHome(root, of: instantiable, names: $0, sendableConfigurationTypeNames: context.sendableConfigurationTypeNames) }) ?? true {
-			home
+		// A clean world's rows share nothing a cycle reaches, so its root enters none; the signature settles what the home
+		// captures, which the row's facts leave to it.
+		let ownHome: MockHomes.OneCall? = if cleanWorld != nil, let homes = prelaidRows?.homes, let home = homes.homeByType[instantiable.concreteInstantiable], home.takesOnlyItsConfiguration, MockHomes.oneCallDeclarationFacts(of: instantiable, sendableConfigurationTypeNames: context.sendableConfigurationTypeNames, rootOnCycle: false) == nil, [.oneCall, .laidOut(.captureBoundByNode)].contains(homes.table.oneCallRowFacts(ofRow: home.row, mockAttributes: instantiable.mockAttributes)), unavailableProperties.isEmpty {
+			MockOneCallObservation.observed(MockHomes.oneCall(of: home, signature: signature, overridesBoundBeforeNodes: overridesBoundBeforeNodes), root: instantiable.concreteInstantiable)
 		} else {
 			nil
 		}
