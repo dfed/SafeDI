@@ -354,78 +354,80 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 
 	/// `A`’s body names `Leaf`’s `aBuilder` apart, `__safeDI_aBuilder_Leaf`, which is the name of the function `Other`’s body,
 	/// which keeps `Leaf`’s under its label, declares for its `aBuilder_Leaf`: one place cannot take the name apart in
-	/// both, so the walk writes the mock (`cycleBuilderNameShared`).
+	/// both, so it takes one no body gives any function (approved mock difference 54), and builds the walk’s values.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_isWrittenByTheWalk_whenANameApartMeetsAnotherFunctionOfTheBodyThatKeepsTheVariantsName() async throws {
-		var fixture = [
-			"Root.swift": """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable, Marked {
-			    public init(aBuilder: Instantiator<A>, other: Other) {
-			        self.aBuilder = aBuilder
-			        self.other = other
-			    }
-			    @Instantiated let aBuilder: Instantiator<A>
-			    @Instantiated let other: Other
-			    public var marker = ""
-			}
-			""",
-			"A.swift": """
-			@Instantiable
-			public final class A: Instantiable, Marked {
-			    public init(bBuilder: Instantiator<B>, aBuilder: Instantiator<Leaf>) {
-			        self.bBuilder = bBuilder
-			        self.aBuilder = aBuilder
-			    }
-			    @Instantiated let bBuilder: Instantiator<B>
-			    @Instantiated let aBuilder: Instantiator<Leaf>
-			    public var marker = ""
-			}
-			""",
-			"B.swift": """
-			@Instantiable
-			public final class B: Instantiable, Marked {
-			    public init(aBuilder: Instantiator<A>) { self.aBuilder = aBuilder }
-			    @Instantiated let aBuilder: Instantiator<A>
-			    public var marker = ""
-			}
-			""",
-			"Other.swift": """
-			@Instantiable
-			public final class Other: Instantiable, Marked {
-			    public init(aBuilder: Instantiator<Leaf>, aBuilder_Leaf: Instantiator<Twig>) {
-			        self.aBuilder = aBuilder
-			        self.aBuilder_Leaf = aBuilder_Leaf
-			    }
-			    @Instantiated let aBuilder: Instantiator<Leaf>
-			    @Instantiated let aBuilder_Leaf: Instantiator<Twig>
-			    public var marker = ""
-			}
-			""",
-			"Twig.swift": """
-			@Instantiable
-			public final class Twig: Instantiable, Marked {
-			    public init() {}
-			    public var marker = ""
-			}
-			""",
-			"Leaf.swift": """
-			@Instantiable
-			public final class Leaf: Instantiable, Marked {
-			    public init() {}
-			    public var marker = ""
-			}
-			""",
-		]
-		fixture["Marked.swift"] = Self.markedFile
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { [fixture] filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [["cycleBuilderNameShared"]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(output.generatedFiles == walkOutput.generatedFiles)
+	mutating func mock_buildsWalksValues_whenANameApartMeetsAnotherFunctionOfTheBodyThatKeepsTheVariantsName() async throws {
+		try await expectWalksValues(
+				fixture: [
+				"Root.swift": """
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable, Marked {
+				    public init(aBuilder: Instantiator<A>, other: Other) {
+				        self.aBuilder = aBuilder
+				        self.other = other
+				    }
+				    @Instantiated let aBuilder: Instantiator<A>
+				    @Instantiated let other: Other
+				    public var marker = ""
+				}
+				""",
+				"A.swift": """
+				@Instantiable
+				public final class A: Instantiable, Marked {
+				    public init(bBuilder: Instantiator<B>, aBuilder: Instantiator<Leaf>) {
+				        self.bBuilder = bBuilder
+				        self.aBuilder = aBuilder
+				    }
+				    @Instantiated let bBuilder: Instantiator<B>
+				    @Instantiated let aBuilder: Instantiator<Leaf>
+				    public var marker = ""
+				}
+				""",
+				"B.swift": """
+				@Instantiable
+				public final class B: Instantiable, Marked {
+				    public init(aBuilder: Instantiator<A>) { self.aBuilder = aBuilder }
+				    @Instantiated let aBuilder: Instantiator<A>
+				    public var marker = ""
+				}
+				""",
+				"Other.swift": """
+				@Instantiable
+				public final class Other: Instantiable, Marked {
+				    public init(aBuilder: Instantiator<Leaf>, aBuilder_Leaf: Instantiator<Twig>) {
+				        self.aBuilder = aBuilder
+				        self.aBuilder_Leaf = aBuilder_Leaf
+				    }
+				    @Instantiated let aBuilder: Instantiator<Leaf>
+				    @Instantiated let aBuilder_Leaf: Instantiator<Twig>
+				    public var marker = ""
+				}
+				""",
+				"Twig.swift": """
+				@Instantiable
+				public final class Twig: Instantiable, Marked {
+				    public init() {}
+				    public var marker = ""
+				}
+				""",
+				"Leaf.swift": """
+				@Instantiable
+				public final class Leaf: Instantiable, Marked {
+				    public init() {}
+				    public var marker = ""
+				}
+				""",
+			],
+			probes: [
+				DifferentialValueProbe(name: "defaults.aBuilder.instantiate().aBuilder.instantiate()", expression: "Root.mock().aBuilder.instantiate().aBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden.aBuilder.instantiate().aBuilder.instantiate()", expression: "Root.mock(safeDIOverrides: .init(aBuilder: .init(aBuilder: { marked(Leaf(), \"a.leaf\") }), other: .init(aBuilder: { marked(Leaf(), \"other.leaf\") }, aBuilder_Leaf: { marked(Twig(), \"other.twig\") }))).aBuilder.instantiate().aBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().aBuilder.instantiate()", expression: "Root.mock(safeDIOverrides: .init(aBuilder: .init(aBuilder: { marked(Leaf(), \"a.leaf\") }), other: .init(aBuilder: { marked(Leaf(), \"other.leaf\") }, aBuilder_Leaf: { marked(Twig(), \"other.twig\") }))).aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().aBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden.other.aBuilder.instantiate()", expression: "Root.mock(safeDIOverrides: .init(aBuilder: .init(aBuilder: { marked(Leaf(), \"a.leaf\") }), other: .init(aBuilder: { marked(Leaf(), \"other.leaf\") }, aBuilder_Leaf: { marked(Twig(), \"other.twig\") }))).other.aBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden.other.aBuilder_Leaf.instantiate()", expression: "Root.mock(safeDIOverrides: .init(aBuilder: .init(aBuilder: { marked(Leaf(), \"a.leaf\") }), other: .init(aBuilder: { marked(Leaf(), \"other.leaf\") }, aBuilder_Leaf: { marked(Twig(), \"other.twig\") }))).other.aBuilder_Leaf.instantiate()"),
+			],
+			markers: ["a.leaf", "other.leaf", "other.twig"],
+		)
 	}
 
 	/// `Screen`'s function takes `session`, which `Step` declares again before the call that closes the cycle: `Root` and
