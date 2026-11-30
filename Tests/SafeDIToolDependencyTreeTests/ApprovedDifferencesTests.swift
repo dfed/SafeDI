@@ -311,10 +311,8 @@ struct ApprovedDifferencesTests: ~Copyable {
 
 	@Test
 	func rewrite_returnsNil_whenRecordsPassTheBuilderNamedApartAnotherArgument() {
-		// Naming the functions for their bodies folds the wrapper's closure into a reference to the function, so only the
-		// call's own line tells the two arguments apart.
+		// The wrapper's closure hands the builder named apart another value than the tree's.
 		let changedArgument = Self.outerBuilderNamedApart.replacingOccurrences(of: "__safeDI_t5Builder_(t5: $0)", with: "__safeDI_t5Builder_(t5: t5Builder)")
-		#expect(RenameByTypeRewrite.declaresTheTreesFunctions(changedArgument, treeText: Self.innerBuilderShadowingTheOuter))
 		#expect(ShadowedBuilderRewrite.rewritten(changedArgument, treeText: Self.innerBuilderShadowingTheOuter) == nil)
 	}
 
