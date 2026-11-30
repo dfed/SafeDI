@@ -759,8 +759,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		// Every root calls `Screen`'s mock with the same fill, so the call and the fill's tree are records every root's world
 		// reaches. The module's mock graphs (the shared graph, each world's top graph, each world built whole to name a root)
 		// share one store of record facts, which the lowering reads frozen, so each root added makes the facts of its own
-		// record alone, and no lowering makes one the store lacks.
-		func work(rootCount: Int) async throws -> (made: Int, missing: Int, reports: [MockRootTreeSkipReport]) {
+		// record alone, and no lowering makes one the store lacks; the store makes the call's dispatchers, which decide its
+		// fills' sendability, once for the module.
+		func work(rootCount: Int) async throws -> (made: Int, missing: Int, dispatchersMade: Int, reports: [MockRootTreeSkipReport]) {
 			let roots = (0..<rootCount).map { index in
 				"""
 				@Instantiable(generateMock: true)
@@ -829,14 +830,17 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			workContinuation.finish()
 			var made = 0
 			var missing = 0
+			var dispatchersMade = 0
 			for await work in workStream {
 				if work.step == .makingRecordFacts {
 					made += work.elementCount
 				} else if work.step == .makingRecordFactsMissingFromModule {
 					missing += work.elementCount
+				} else if work.step == .makingFillSendabilityDispatchers {
+					dispatchersMade += work.elementCount
 				}
 			}
-			return (made, missing, reports.filter { $0.root.hasPrefix("Root") })
+			return (made, missing, dispatchersMade, reports.filter { $0.root.hasPrefix("Root") })
 		}
 		let fewer = try await work(rootCount: 20)
 		let more = try await work(rootCount: 21)
@@ -844,6 +848,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		// The record of the root added.
 		#expect(more.made - fewer.made == 1)
 		#expect(more.missing == 0)
+		// The call's dispatchers, made once whatever the roots.
+		#expect(more.dispatchersMade == fewer.dispatchersMade)
+		#expect(fewer.dispatchersMade > 0)
 	}
 
 	@Test

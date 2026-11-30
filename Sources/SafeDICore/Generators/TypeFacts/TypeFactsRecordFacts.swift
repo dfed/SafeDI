@@ -137,7 +137,8 @@ struct TypeFactsRecordFacts {
 	/// worlds reach the call, where each world made it again, which grew with the fills times their fields in every world.
 	let publicMockCallFillStructBindings: [ScopeGenerator.FillStructBindings]
 
-	/// Each record's facts, made the first time a world being built reaches the record, by the record's identity: a
+	/// Each record's facts, and the dispatchers of each call record (`fillSendabilityDispatchers(of:)`), made the first
+	/// time a world being built reaches the record, by the record's identity: a
 	/// record's facts read the record alone, which every table frozen from one map shares, so a world of any of them reads
 	/// the same facts, and the order records are reached in reaches no fact. It keeps each record alive, so no other record
 	/// takes its address while it lives, and it lives as long as the world being built, or its owner that hands it to every
@@ -170,11 +171,28 @@ struct TypeFactsRecordFacts {
 			return facts
 		}
 
+		/// The dispatchers of the call `scope`'s record makes (`TypeFactsFillSendability.recordDispatchers(of:)`), made the
+		/// first time a walk reaches the record, as its facts are.
+		mutating func fillSendabilityDispatchers(of scope: ConstructionScope) -> [TypeFactsFillSendability.RecordDispatcher] {
+			if let dispatchers = module?.fillSendabilityDispatchers(of: scope) {
+				return dispatchers
+			}
+			let key = ObjectIdentifier(scope.identity)
+			if let entry = dispatchersByRecord[key] {
+				return entry.dispatchers
+			}
+			let dispatchers = TypeFactsFillSendability.recordDispatchers(of: scope)
+			dispatchersByRecord[key] = (scope.identity, dispatchers)
+			return dispatchers
+		}
+
 		/// The facts this store made, and those of the store it reads, which take no more: read by tasks that run at once.
 		func frozen() -> Frozen {
 			var factsByRecord = module?.factsByRecord ?? [:]
 			factsByRecord.merge(self.factsByRecord) { module, _ in module }
-			return Frozen(factsByRecord: factsByRecord)
+			var dispatchersByRecord = module?.dispatchersByRecord ?? [:]
+			dispatchersByRecord.merge(self.dispatchersByRecord) { module, _ in module }
+			return Frozen(factsByRecord: factsByRecord, dispatchersByRecord: dispatchersByRecord)
 		}
 
 		/// Each record's facts, frozen: every record a store reached, kept alive with its facts for as long as a holder
@@ -185,11 +203,19 @@ struct TypeFactsRecordFacts {
 				factsByRecord[ObjectIdentifier(scope.identity)]?.facts
 			}
 
+			/// The dispatchers of `scope`'s record's call, or `nil` where no walk the store served reached it.
+			func fillSendabilityDispatchers(of scope: ConstructionScope) -> [TypeFactsFillSendability.RecordDispatcher]? {
+				dispatchersByRecord[ObjectIdentifier(scope.identity)]?.dispatchers
+			}
+
 			fileprivate let factsByRecord: [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]
+			fileprivate let dispatchersByRecord: [ObjectIdentifier: (record: ScopeRecord, dispatchers: [TypeFactsFillSendability.RecordDispatcher])]
 		}
 
 		private let module: Frozen?
 		private var factsByRecord = [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]()
+		/// The dispatchers of each call record a walk this store served reached, each kept with its record, as the facts are.
+		private var dispatchersByRecord = [ObjectIdentifier: (record: ScopeRecord, dispatchers: [TypeFactsFillSendability.RecordDispatcher])]()
 	}
 
 	/// The location of the first dependency of each `@Instantiated` dependency no scope builds, in
