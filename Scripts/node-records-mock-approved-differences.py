@@ -1105,8 +1105,12 @@ def e21(text,walk):
         """the declaration of x a use at line i names: the innermost block that holds both"""
         holding=[d for d in declarations.get(x,()) if d[1]<=i<=d[2]]
         return max(holding,key=lambda d:d[1]) if holding else None
-    renamed={};uses={}
+    renamed={};uses={};names_by_key={}
     returns={}
+    walk_declarations={}
+    for i,line in enumerate(walk_lines):
+        f=FUNC.match(line)
+        if f: walk_declarations.setdefault(f.group(3),[]).append(i)
     for line in lines:
         f=FUNC.match(line)
         if f: returns.setdefault(f.group(3),set()).add(f.group(5))
@@ -1122,8 +1126,20 @@ def e21(text,walk):
             if plain and not TWO_VARIANTS_APPROVED and returns.get(x,set())&returns.get(x.rstrip('_'),set()): return text
             if not (x==y or ((apart or plain) and y in declared)): return text
             key=(x,declaration(x,i))
-            if renamed.setdefault(key,y)!=y: return text
+            names_by_key.setdefault(key,[]).append((i,y))
             uses.setdefault(y,{}).setdefault(key,[]).append(i)
+    # every use of one declaration of the records is given one name of the walk, but for entry 61's
+    reused={};shared_lines=set()
+    for key,named in names_by_key.items():
+        names=set(y for _,y in named)
+        if len(names)==1:
+            renamed[key]=named[0][1]
+            continue
+        found=e61_reuses(key,named,lines,walk_lines,declarations,walk_declarations)
+        if found is None: return text
+        renamed[key],reused[key]=found
+        shared_lines.add(key[1][0])
+        if '61' not in ALSO_USED: ALSO_USED.append('61')
     for y,by_declaration in uses.items():
         keys=list(by_declaration)
         for inner in keys:
@@ -1146,8 +1162,82 @@ def e21(text,walk):
         ALSO_USED.append('21 two variants')
     out=[]
     for i,line in enumerate(lines):
-        out.append(name.sub(lambda found:renamed[(found.group(0),declaration(found.group(0),i))],line))
+        def walk_name(found,i=i):
+            key=(found.group(0),declaration(found.group(0),i))
+            return found.group(0) if i in reused.get(key,()) else renamed[key]
+        line=name.sub(walk_name,line)
+        # entry 61's one function serves both families, so the records declare `@Sendable nonisolated` the copy the
+        # walk declares plain beneath an `Instantiator`
+        if i in shared_lines and FUNC.match(walk_lines[i]) and FUNC.match(walk_lines[i]).group(2)=='func ':
+            line=line.replace('@Sendable nonisolated func ','func ',1)
+        out.append(line)
     return '\n'.join(out)
+
+
+def e61_reuses(key,named,lines,walk_lines,declarations,walk_declarations):
+    """entry 61 (lead, 11-30 14:25Z), in a mock only: a member met again on a path that lacks the cycle's place it
+    closed on, beneath a `SendableInstantiator`, where the walk builds the member again in a function it names apart
+    (`__safeDI_t1Builder_T1`) and closes the copy's own cycle on the enclosing function of the member's plain name,
+    while the records' copy calls itself, the one function of the member's variant. The records' declaration then
+    stands for two of the walk's names: its declaration line, and every use the walk names apart, take the walk's name
+    apart; every other use keeps the plain name, and must be one the walk resolves to the function of that name that
+    encloses the records' declaration, which the records declare at the same line, so a use that names any other
+    function still differs. The records' function is `@Sendable nonisolated`, so one function serves the calls of
+    both families. Returns (the name apart, the lines of the uses that keep the plain name), or None."""
+    x,declared=key
+    if declared is None: return None
+    first=declared[0]
+    names=set(y for _,y in named)
+    if len(names)!=2 or x not in names: return None
+    apart=next(y for y in names if y!=x)
+    if not (apart.startswith(x.rstrip('_')+'_') and len(apart)>len(x)): return None
+    # the records' declaration is the walk's declaration named apart, at the same line
+    if (first,apart) not in named: return None
+    ours=FUNC.match(lines[first]);theirs=FUNC.match(walk_lines[first])
+    if not ours or not theirs or theirs.group(3)!=apart: return None
+    # the records declare it `@Sendable nonisolated`, or did before entry 24 dropped the marker where the walk's copy is plain
+    if ours.group(2)!='@Sendable nonisolated func ' and (len(ours.group(1)),stem(x)) not in DROPPED_24: return None
+    # beneath a SendableInstantiator: the function the records' declaration is nested in is the builder function of a
+    # place the walk holds in one
+    if not beneath_sendable_instantiator(walk_lines,first): return None
+    # the records' declarations of the plain name that enclose this one, by the line each is declared at
+    enclosing=set(d[0] for d in declarations.get(x,()) if d!=declared and d[1]<=first<=d[2] and d[0]<first)
+    kept=[]
+    for i,y in named:
+        if y!=x: continue
+        # the walk's function of the plain name this use resolves to, the nearest declaration above it whose block
+        # holds it, is declared where the records declare one that encloses this one: the same function in both
+        holding=[j for j in walk_declarations.get(x,()) if j<=i and walk_block_holds(walk_lines,j,i)]
+        if not holding or max(holding) not in enclosing: return None
+        kept.append(i)
+    return apart,set(kept)
+
+
+def walk_block_holds(walk_lines,declaration_line,i):
+    """whether the block of the function declared at `declaration_line` of the walk, or the block it stands in, holds
+    line `i`, as Swift's lookup of a local function's name sees it"""
+    def indent(k): return len(walk_lines[k])-len(walk_lines[k].lstrip()) if walk_lines[k].strip() else 10**6
+    n=indent(declaration_line);first=declaration_line;last=declaration_line
+    while first>0 and indent(first-1)>=n: first-=1
+    while last+1<len(walk_lines) and indent(last+1)>=n: last+=1
+    return first<=i<=last
+
+
+def beneath_sendable_instantiator(walk_lines,line):
+    """whether some function enclosing `line` of the walk is handed to a `SendableInstantiator` in the block that
+    declares it"""
+    def indent(k): return len(walk_lines[k])-len(walk_lines[k].lstrip()) if walk_lines[k].strip() else 10**6
+    depth=indent(line)
+    for k in range(line-1,-1,-1):
+        if indent(k)>=depth: continue
+        depth=indent(k)
+        f=FUNC.match(walk_lines[k])
+        if not f: continue
+        handed=re.compile(r'= SendableInstantiator<.*>\('+re.escape(f.group(3))+r'\)$')
+        last=k
+        while last+1<len(walk_lines) and indent(last+1)>=depth: last+=1
+        if any(handed.search(walk_lines[j].strip()) for j in range(k,last+1) if indent(j)==depth): return True
+    return False
 def e18(text,walk):
     # entry 18 in a mock (lead, 2026-11-28 04:02Z): a parameter that is nil at every call is dropped. The walk's
     # function declares an optional parameter; the records' function declares none and writes nil where it
@@ -1822,6 +1912,12 @@ AWAITING_CELLS = {
     # two variants of one node; the test is on claude/mock-cycle-twin-parameters f4a868ce0, and the mock writer
     # reports its recorded text holds both functions of one name and one return type (04:39Z)
     '21 two variants': ['SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenOneNodeIsBuiltByBuildersBeneathItsLabelHeldLazilyAndByValue'],
+    # one function a cycle's member keeps beneath a SendableInstantiator (lead, 11-30 14:25Z): the two cells compare
+    # the walks' values and the order of every creation, compiled on Swift 6.2
+    '61': [
+        'SafeDIToolMockKindsCycleValueTests/mock_buildsWalksValues_whenEvenTypesOfFiveTypeCycleHoldSendableInstantiators',
+        'SafeDIToolMockKindsCycleValueTests/mock_buildsWalksValues_whenEvenTypesOfSixTypeCycleHoldSendableInstantiators',
+    ],
 }
 IGNORE_HOLDS = False
 
@@ -1849,7 +1945,7 @@ def main():
                 failures += 1
                 held += failure.startswith('held: ')
                 print('%s: %s' % (records_path, failure))
-        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30']:
+        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30', '61']:
             print('entry %s: used on %d pairs' % (name, counts[name]))
         print('held for a value cell: %d pairs' % held)
         print('%d of %d pairs equal after rewrite' % (total - failures, total))

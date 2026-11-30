@@ -403,6 +403,17 @@ CASES = [
     ('20-self-nearest', 'the root’s call enters the place with another configuration',
      once('__safeDI_entered.enteringNearest(__safeDI_screenBuilder__overrides)',
           '__safeDI_entered.enteringNearest(__safeDI_anyScreenBuilder__overrides)')),
+    # entry 61 (lead, 11-30 14:25Z): the one function a cycle's member keeps beneath a SendableInstantiator, which the
+    # walk builds again under a name apart; entry 21 still rejects the shape where no SendableInstantiator encloses it
+    ('61', 'no SendableInstantiator holds the functions that enclose the member’s copy, in both texts',
+     lambda text: text.replace('SendableInstantiator<T1>', 'Instantiator<T1>').replace('SendableInstantiator<T2>', 'Instantiator<T2>'), 'both'),
+    ('61', 'the member’s function hands its type two arguments swapped',
+     once('T2(t0Builder: t0Builder, t1Builder: t1Builder)', 'T2(t0Builder: t1Builder, t1Builder: t0Builder)')),
+    ('61', 'the copy’s call drops an argument of the place it enters',
+     last('__safeDI_t2Builder(__safeDI_entered: __safeDI_entered.entering(4, __safeDI_entered.configuration.t2Builder, nearestOfType: true))',
+          '__safeDI_t2Builder(__safeDI_entered: __safeDI_entered.entering(4, __safeDI_entered.configuration.t2Builder))')),
+    ('61', 'the member’s function hands its type nil for an argument',
+     once('T2(t0Builder: t0Builder, t1Builder: t1Builder)', 'T2(t0Builder: t0Builder, t1Builder: nil)')),
 ]
 
 

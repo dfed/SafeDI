@@ -1377,7 +1377,7 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenEvenTypesOfFiveTypeCycleHoldSendableInstantiators() async throws {
-		// Five types, each builds the next three, the even ones through `SendableInstantiator`s: types reached under two properties, across `@Sendable` functions.
+		// Five types, each builds the next three, the even ones through `SendableInstantiator`s: types reached under two properties, across `@Sendable` functions. The walks log every creation, so the order of creation is compared beside the digests.
 		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
 			"Types.swift": #"""
 			import SafeDI
@@ -1385,6 +1385,7 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			@Instantiable(generateMock: true)
 			public final class Hub: Instantiable {
 				public init(id: String, t0Builder: Instantiator<T0>) {
+					CreationLog.shared.record("Hub")
 					self.id = id
 					self.t0Builder = t0Builder
 				}
@@ -1396,6 +1397,7 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			@Instantiable
 			public final class T0: Instantiable {
 				public init(t1Builder: SendableInstantiator<T1>, t2Builder: SendableInstantiator<T2>, t3Builder: SendableInstantiator<T3>) {
+					CreationLog.shared.record("T0")
 					self.t1Builder = t1Builder
 					self.t2Builder = t2Builder
 					self.t3Builder = t3Builder
@@ -1409,6 +1411,7 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			@Instantiable
 			public final class T1: Instantiable {
 				public init(t2Builder: Instantiator<T2>, t3Builder: Instantiator<T3>, t4Builder: Instantiator<T4>) {
+					CreationLog.shared.record("T1")
 					self.t2Builder = t2Builder
 					self.t3Builder = t3Builder
 					self.t4Builder = t4Builder
@@ -1422,6 +1425,7 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			@Instantiable
 			public final class T2: Instantiable {
 				public init(t3Builder: SendableInstantiator<T3>, t4Builder: SendableInstantiator<T4>, t0Builder: SendableInstantiator<T0>) {
+					CreationLog.shared.record("T2")
 					self.t3Builder = t3Builder
 					self.t4Builder = t4Builder
 					self.t0Builder = t0Builder
@@ -1435,6 +1439,7 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			@Instantiable
 			public final class T3: Instantiable {
 				public init(t4Builder: Instantiator<T4>, t0Builder: Instantiator<T0>, t1Builder: Instantiator<T1>) {
+					CreationLog.shared.record("T3")
 					self.t4Builder = t4Builder
 					self.t0Builder = t0Builder
 					self.t1Builder = t1Builder
@@ -1448,6 +1453,7 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			@Instantiable
 			public final class T4: Instantiable {
 				public init(t0Builder: SendableInstantiator<T0>, t1Builder: SendableInstantiator<T1>, t2Builder: SendableInstantiator<T2>) {
+					CreationLog.shared.record("T4")
 					self.t0Builder = t0Builder
 					self.t1Builder = t1Builder
 					self.t2Builder = t2Builder
@@ -1463,7 +1469,22 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			public final class Recorder: @unchecked Sendable {
 			    public init() {}
 			    public private(set) var log = [String]()
-			    public func record(_ entry: String) { log.append(entry) }
+			    /// Records each creation since the last entry, in order, then the entry.
+			    public func record(_ entry: String) {
+			        log.append(contentsOf: CreationLog.shared.drain().map { "new \($0)" })
+			        log.append(entry)
+			    }
+			}
+
+			/// Every instance created, in order, which the recorder takes before each of its entries.
+			public final class CreationLog: @unchecked Sendable {
+			    public static let shared = CreationLog()
+			    private var entries = [String]()
+			    public func record(_ type: String) { entries.append(type) }
+			    public func drain() -> [String] {
+			        defer { entries = [] }
+			        return entries
+			    }
 			}
 
 			struct WalkGenerator {
@@ -1533,12 +1554,14 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 
 			/// The entered places of each walk of `seeds`, `depth` steps deep, each from a new mock.
 			func walks(seeds: Range<Int>, depth: Int) -> [String] {
+			    _ = CreationLog.shared.drain()
 			    let recorder = Recorder()
 			    for seed in seeds {
 			        recorder.record("walk \(seed)")
 			        var generator = WalkGenerator(state: UInt64(seed) &* 0x9E37_79B9_7F4A_7C15 &+ 1)
 			        walk(Hub.mock(id: "id", safeDIOverrides: overridesAtEveryPlace(recorder)), depth, &generator, recorder)
 			    }
+			    recorder.record("end")
 			    return recorder.log
 			}
 
@@ -1547,7 +1570,7 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			    var digest: UInt64 = 0xCBF2_9CE4_8422_2325
 			    var reads: UInt64 = 0
 			    for entry in walks(seeds: seeds, depth: depth) {
-			        if !entry.hasPrefix("-> "), !entry.hasPrefix("walk ") { reads += 1 }
+			        if !entry.hasPrefix("-> "), !entry.hasPrefix("walk "), !entry.hasPrefix("new "), entry != "end" { reads += 1 }
 			        for byte in entry.utf8 { digest = (digest ^ UInt64(byte)) &* 0x0000_0100_0000_01B3 }
 			        digest = (digest ^ 10) &* 0x0000_0100_0000_01B3
 			    }
@@ -1580,7 +1603,7 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenEvenTypesOfSixTypeCycleHoldSendableInstantiators() async throws {
-		// Six types, each builds the next three, the even ones through `SendableInstantiator`s.
+		// Six types, each builds the next three, the even ones through `SendableInstantiator`s. The walks log every creation, so the order of creation is compared beside the digests.
 		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
 			"Types.swift": #"""
 			import SafeDI
@@ -1588,6 +1611,7 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			@Instantiable(generateMock: true)
 			public final class Hub: Instantiable {
 				public init(id: String, t0Builder: Instantiator<T0>) {
+					CreationLog.shared.record("Hub")
 					self.id = id
 					self.t0Builder = t0Builder
 				}
@@ -1599,6 +1623,7 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			@Instantiable
 			public final class T0: Instantiable {
 				public init(t1Builder: SendableInstantiator<T1>, t2Builder: SendableInstantiator<T2>, t3Builder: SendableInstantiator<T3>) {
+					CreationLog.shared.record("T0")
 					self.t1Builder = t1Builder
 					self.t2Builder = t2Builder
 					self.t3Builder = t3Builder
@@ -1612,6 +1637,7 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			@Instantiable
 			public final class T1: Instantiable {
 				public init(t2Builder: Instantiator<T2>, t3Builder: Instantiator<T3>, t4Builder: Instantiator<T4>) {
+					CreationLog.shared.record("T1")
 					self.t2Builder = t2Builder
 					self.t3Builder = t3Builder
 					self.t4Builder = t4Builder
@@ -1625,6 +1651,7 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			@Instantiable
 			public final class T2: Instantiable {
 				public init(t3Builder: SendableInstantiator<T3>, t4Builder: SendableInstantiator<T4>, t5Builder: SendableInstantiator<T5>) {
+					CreationLog.shared.record("T2")
 					self.t3Builder = t3Builder
 					self.t4Builder = t4Builder
 					self.t5Builder = t5Builder
@@ -1638,6 +1665,7 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			@Instantiable
 			public final class T3: Instantiable {
 				public init(t4Builder: Instantiator<T4>, t5Builder: Instantiator<T5>, t0Builder: Instantiator<T0>) {
+					CreationLog.shared.record("T3")
 					self.t4Builder = t4Builder
 					self.t5Builder = t5Builder
 					self.t0Builder = t0Builder
@@ -1651,6 +1679,7 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			@Instantiable
 			public final class T4: Instantiable {
 				public init(t5Builder: SendableInstantiator<T5>, t0Builder: SendableInstantiator<T0>, t1Builder: SendableInstantiator<T1>) {
+					CreationLog.shared.record("T4")
 					self.t5Builder = t5Builder
 					self.t0Builder = t0Builder
 					self.t1Builder = t1Builder
@@ -1664,6 +1693,7 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			@Instantiable
 			public final class T5: Instantiable {
 				public init(t0Builder: Instantiator<T0>, t1Builder: Instantiator<T1>, t2Builder: Instantiator<T2>) {
+					CreationLog.shared.record("T5")
 					self.t0Builder = t0Builder
 					self.t1Builder = t1Builder
 					self.t2Builder = t2Builder
@@ -1679,7 +1709,22 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			public final class Recorder: @unchecked Sendable {
 			    public init() {}
 			    public private(set) var log = [String]()
-			    public func record(_ entry: String) { log.append(entry) }
+			    /// Records each creation since the last entry, in order, then the entry.
+			    public func record(_ entry: String) {
+			        log.append(contentsOf: CreationLog.shared.drain().map { "new \($0)" })
+			        log.append(entry)
+			    }
+			}
+
+			/// Every instance created, in order, which the recorder takes before each of its entries.
+			public final class CreationLog: @unchecked Sendable {
+			    public static let shared = CreationLog()
+			    private var entries = [String]()
+			    public func record(_ type: String) { entries.append(type) }
+			    public func drain() -> [String] {
+			        defer { entries = [] }
+			        return entries
+			    }
 			}
 
 			struct WalkGenerator {
@@ -1758,12 +1803,14 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 
 			/// The entered places of each walk of `seeds`, `depth` steps deep, each from a new mock.
 			func walks(seeds: Range<Int>, depth: Int) -> [String] {
+			    _ = CreationLog.shared.drain()
 			    let recorder = Recorder()
 			    for seed in seeds {
 			        recorder.record("walk \(seed)")
 			        var generator = WalkGenerator(state: UInt64(seed) &* 0x9E37_79B9_7F4A_7C15 &+ 1)
 			        walk(Hub.mock(id: "id", safeDIOverrides: overridesAtEveryPlace(recorder)), depth, &generator, recorder)
 			    }
+			    recorder.record("end")
 			    return recorder.log
 			}
 
@@ -1772,7 +1819,7 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 			    var digest: UInt64 = 0xCBF2_9CE4_8422_2325
 			    var reads: UInt64 = 0
 			    for entry in walks(seeds: seeds, depth: depth) {
-			        if !entry.hasPrefix("-> "), !entry.hasPrefix("walk ") { reads += 1 }
+			        if !entry.hasPrefix("-> "), !entry.hasPrefix("walk "), !entry.hasPrefix("new "), entry != "end" { reads += 1 }
 			        for byte in entry.utf8 { digest = (digest ^ UInt64(byte)) &* 0x0000_0100_0000_01B3 }
 			        digest = (digest ^ 10) &* 0x0000_0100_0000_01B3
 			    }
