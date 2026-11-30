@@ -32,6 +32,13 @@
 /// members' summaries are folded to a fixed point. Only the root's own level reads what the root is handed. So a root's
 /// answer never depends on the order the roots are asked in.
 ///
+/// Two steps are left for once the module's facts have IDs of their own (the facts core's split): the summaries' label
+/// sets become label IDs with a row of bits per declaration for each set, and this file joins the folds whose models
+/// `SourceRuleTests` holds to IDs (`typeFactsFoldModelName`); and the fold moves into the module's set of facts, which
+/// folds every mock root's declarations once before any root is lowered, so that the memo is never filled on a root's
+/// ask. Until then, the memo is filled in the driver's serial loop over the roots, as each root is promoted, which is
+/// where its world's root is made; the answers do not depend on the order.
+///
 /// The summary keeps each capture the world's check could find, never fewer, which a test observing the mock root tree
 /// checks compares with the world's on every root (`MockRootTreeChecksObservation`):
 /// - the labels the declaration's subtree reads from above it, each with whether some receive of it is a wrapper that is
@@ -224,7 +231,7 @@ struct TypeFactsWorldAnswersFold {
 
 	/// The summary of `start`. The declarations not yet folded are walked once, iteratively, as strongly connected
 	/// components (Tarjan's), each finished after every component it reaches; a component on a cycle folds its members'
-	/// summaries to a fixed point, and holds a declaration on a cycle.
+	/// summaries to a fixed point, along the edges inside it, and holds a declaration on a cycle.
 	private mutating func summary(of start: TypeFactsDeclaration) -> Summary {
 		if let known = summariesByKey[start.key] {
 			return known
@@ -243,9 +250,6 @@ struct TypeFactsWorldAnswersFold {
 			frames.append((visit: visit, targets: declaration.edges.map(\.target), nextTarget: 0))
 		}
 		open(start)
-		defer {
-			GenerationWork.record(declarations.count, by: .foldingMockRootWorldAnswers)
-		}
 		while let frame = frames.last {
 			if frame.nextTarget < frame.targets.count {
 				frames[frames.count - 1].nextTarget += 1
@@ -288,21 +292,35 @@ struct TypeFactsWorldAnswersFold {
 		for (index, member) in members.enumerated() {
 			summaryIndexByKey[member.key] = index
 		}
-		// A member's summary only grows as its targets' do, so the fold reaches its fixed point.
-		var changed = true
-		while changed {
-			changed = false
-			for index in members.indices {
-				var summary = Self.summary(of: owns[index], beside: edgesByMember[index].map { edge in
-					// A target outside the component was folded before it.
-					let target = summaryIndexByKey[edge.target.key].map { summaries[$0] } ?? summariesByKey[edge.target.key] ?? Summary(holdsWhatTheFoldDoesNotRead: true, mayCapture: true, mayHoldCycleOrTwin: true, readsFromAbove: [:], readsInsideSendableFunction: [:], readsAnsweredAtRootToo: [:])
-					return (opensSendableFunction: Self.opensSendableFunction(edge.target), summary: target)
-				})
-				summary.mayHoldCycleOrTwin = summary.mayHoldCycleOrTwin || isOnCycle
-				if summary != summaries[index] {
-					summaries[index] = summary
-					changed = true
-				}
+		// The members that build each member, inside the component.
+		var buildersByMember = [[Int]](repeating: [], count: members.count)
+		for (index, edges) in edgesByMember.enumerated() {
+			for target in Set(edges.compactMap { summaryIndexByKey[$0.target.key] }).sorted() {
+				buildersByMember[target].append(index)
+			}
+		}
+		// A member's summary only grows as its targets' do, so the fold reaches its fixed point. A member is folded again
+		// only once a member it builds grew, so each is folded at most once per growth of what it builds.
+		var membersToFold = Array(members.indices.reversed())
+		var isWaiting = [Bool](repeating: true, count: members.count)
+		var folds = 0
+		defer {
+			GenerationWork.record(folds, by: .foldingMockRootWorldAnswers)
+		}
+		while let index = membersToFold.popLast() {
+			isWaiting[index] = false
+			folds += 1
+			var summary = Self.summary(of: owns[index], beside: edgesByMember[index].map { edge in
+				// A target outside the component was folded before it.
+				let target = summaryIndexByKey[edge.target.key].map { summaries[$0] } ?? summariesByKey[edge.target.key] ?? Summary(holdsWhatTheFoldDoesNotRead: true, mayCapture: true, mayHoldCycleOrTwin: true, readsFromAbove: [:], readsInsideSendableFunction: [:], readsAnsweredAtRootToo: [:])
+				return (opensSendableFunction: Self.opensSendableFunction(edge.target), summary: target)
+			})
+			summary.mayHoldCycleOrTwin = summary.mayHoldCycleOrTwin || isOnCycle
+			guard summary != summaries[index] else { continue }
+			summaries[index] = summary
+			for builder in buildersByMember[index] where !isWaiting[builder] {
+				isWaiting[builder] = true
+				membersToFold.append(builder)
 			}
 		}
 		for (member, summary) in zip(members, summaries) {

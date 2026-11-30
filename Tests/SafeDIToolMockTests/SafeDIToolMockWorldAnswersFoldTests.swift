@@ -149,6 +149,59 @@ struct SafeDIToolMockWorldAnswersFoldTests: ~Copyable {
 		#expect(opened == [4, 8, 16])
 	}
 
+	@Test
+	mutating func mock_foldsEachRingMemberAtMostTwice_whenMockRootBuildsRingOfScreensReceivingDistinctLabels() async throws {
+		// `Root` builds `service<i>` for each of `length` screens and an `Instantiator` of `Screen0`; screen `i` receives
+		// `service<i>` and holds an `Instantiator` of the next screen, the last one's of the first. The ring is one
+		// component, whose members' reads travel around it: each member is folded once, and again once what it builds grew.
+		// The first lap leaves `Screen1` and `Screen0` reading every label; `Screen0`'s growth refolds the screen that builds
+		// it and so on back around the ring down to `Screen1`, which finds nothing new: each service's one fold, and two per
+		// screen but `Screen0`, growing with the ring.
+		var folds = [Int]()
+		for length in [8, 16, 32] {
+			let services = (0..<length).map { "@Instantiated let service\($0): Service\($0)" }
+			var fixture = ["""
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(\((0..<length).map { "service\($0): Service\($0)" }.joined(separator: ", ")), screen0Builder: Instantiator<Screen0>) {
+			        \((0..<length).map { "self.service\($0) = service\($0)" }.joined(separator: "\n        "))
+			        self.screen0Builder = screen0Builder
+			    }
+
+			    \(services.joined(separator: "\n    "))
+			    @Instantiated let screen0Builder: Instantiator<Screen0>
+			}
+			"""]
+			for index in 0..<length {
+				let next = (index + 1) % length
+				fixture.append("""
+				@Instantiable
+				public final class Screen\(index): Instantiable {
+				    public init(service\(index): Service\(index), screen\(next)Builder: Instantiator<Screen\(next)>) {
+				        self.service\(index) = service\(index)
+				        self.screen\(next)Builder = screen\(next)Builder
+				    }
+
+				    @Received let service\(index): Service\(index)
+				    @Instantiated let screen\(next)Builder: Instantiator<Screen\(next)>
+				}
+				""")
+				fixture.append(Self.leaf(named: "Service\(index)"))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			}
+			continuation.finish()
+			var count = 0
+			for await work in stream where work.step == .foldingMockRootWorldAnswers {
+				count += work.elementCount
+			}
+			folds.append(count)
+		}
+		#expect(folds == [23, 47, 95])
+	}
+
 	// MARK: Private
 
 	private struct Clearance: Equatable {
