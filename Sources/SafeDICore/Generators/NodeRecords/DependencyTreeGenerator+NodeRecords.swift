@@ -567,15 +567,13 @@ extension DependencyTreeGenerator {
 				TypeKeyBody.statements(ofRootBody: nodeRecords.rootBody, variants: nodeRecords.cycleVariants, outerDeclarations: declarations.outerDeclarations, namesInScope: declarations.namesInScope, hoisting: hoisting)
 			}
 			guard let statements = laidOutStatements else { return nil }
-			// Node records make no box of a loop's levels: a seam's own world that makes a loop member again is refused before
-			// (`NodeRecordRefusal.builderLoopBoxed`).
 			return try .text(ScopeGenerator.seamRootCode(
 				of: instantiable,
 				seamRoot: seamRoot,
 				narrowestTierStatements: statements,
 				unavailableProperties: [],
 				typesDeclaredEscaping: nodeRecords.rootTypesDeclaredEscaping,
-				loopLevelsTypesInTree: [:],
+				loopLevelsTypesInTree: nodeRecords.loopLevelsTypesInTree,
 			))
 		}
 	}

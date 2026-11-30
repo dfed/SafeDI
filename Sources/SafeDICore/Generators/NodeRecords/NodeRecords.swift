@@ -509,6 +509,8 @@ struct NodeRecords: Sendable {
 			autoclosureCallByLabel: autoclosureCallByLabel,
 			hasConfigurationByDeclaration: hasConfigurationByDeclaration,
 		)
+		// How a seam's own tree binds the payloads of its loops of builders' members, found once the walk has the bodies.
+		var seamLoops = SeamLoopPayloads()
 		// The place of `variant`, made of its children's places, its record (none for a hole's place, which is its site's
 		// code), and the types its function spells `@escaping`.
 		func makePlace(
@@ -543,7 +545,8 @@ struct NodeRecords: Sendable {
 				of: variant,
 				declaration: declaration,
 				kind: kinds[Int(declaration)],
-				memberCallPlaces: memberCallPlaces,
+				// A member of a boxed loop first unboxes its payloads, as the tree's does, before its member calls.
+				memberCallPlaces: seamLoops.unboxingPlacesByMember[variant, default: []] + memberCallPlaces,
 				children: children,
 				childrensEscaping: childrensEscaping,
 				functionName: functionName,
@@ -614,7 +617,7 @@ struct NodeRecords: Sendable {
 			}
 			if bindsHolesPayloads, let seamHoles, let path {
 				return (Self.placeOnRouteToHole(boundPlace, seamHoles: seamHoles, at: path.sitePath, readingInstancesOf: path.instancePropertiesAbove), record, escaping, loopOverridesBinding)
-			} else if bindsHolesPayloads, let seamHoles {
+			} else if bindsHolesPayloads, let seamHoles, !seamLoops.hoistedMembers.contains(variant) {
 				return (Self.placeOnRouteToHole(boundPlace, of: declaration, in: world, seamHoles: seamHoles, rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties), record, escaping, loopOverridesBinding)
 			} else {
 				return (boundPlace, record, escaping, loopOverridesBinding)
@@ -983,6 +986,17 @@ struct NodeRecords: Sendable {
 		// Every function a place of the world declares, and every `_received` name: the tree names a `_received` function
 		// apart from one of them, which these records do not.
 		var claimedFunctionNames = Set<String>()
+		// The names the seam's initializer binds for its builders and deferred parameters, which no name the tree gives a
+		// loop may hide (`ScopeGenerator.namesReceivedFunctionsAvoid`).
+		let namesBoundBySeam = seamHoles.map { GenerationWork.taking($0.namesBoundBySeam, by: nil) } ?? []
+		// `name`, with underscores appended while the seam binds it, as the tree's allocator names it apart (`LoopMemberNames`).
+		func nameApart(fromNamesBoundBySeam name: String) -> String {
+			var name = name
+			while namesBoundBySeam.contains(name) {
+				name = "\(name)_".spelledAsJoinedIdentifier
+			}
+			return name
+		}
 		for variant in postOrder where !world.isMockWorld {
 			if let property = world.property(of: world.declaration(of: variant)) {
 				claimedFunctionNames.insert(functionNames?.functionName(of: variant) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label))
@@ -1005,7 +1019,7 @@ struct NodeRecords: Sendable {
 				      !cycleParameters(of: placed).isEmpty,
 				      let property = world.property(of: declaration)
 				else { continue }
-				let name = ReservedName.receivedBuilderFunctionName(of: functionNames?.functionName(of: placed) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label))
+				let name = nameApart(fromNamesBoundBySeam: ReservedName.receivedBuilderFunctionName(of: functionNames?.functionName(of: placed) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)))
 				// A member reached twice in one body, or a world built two ways, whose functions take no parameters, keeps its tree,
 				// as does a member with mates: the tree's `_received` function makes its mates again, and the type key engine
 				// declares the functions of its cycle together where the tree nests each in the body that builds it.
@@ -1018,6 +1032,22 @@ struct NodeRecords: Sendable {
 				}
 				receivedFunctionNames[parent, default: [:]][declaration] = name
 			}
+		}
+		if bindsHolesPayloads, let seamHoles, !world.isMockWorld {
+			seamLoops = try Self.seamLoopPayloads(
+				in: world,
+				bodies: [world.rootVariant] + postOrder,
+				entries: entries,
+				seamHoles: seamHoles,
+				rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties,
+				functionName: { variant in
+					functionNames?.functionName(of: variant) ?? world.property(of: world.declaration(of: variant)).map { ScopeGenerator.functionName(toBuildPropertyNamed: $0.label) } ?? ""
+				},
+				claimingName: { name in
+					let name = nameApart(fromNamesBoundBySeam: name)
+					return claimedFunctionNames.insert(name).inserted ? name : nil
+				},
+			)
 		}
 		// A loop member a cycle closes on that is wrapped through no `_received` function these records name, such as one
 		// whose function takes only labels its loop makes again, to which the facts give no parameter, keeps its tree. So
@@ -1087,6 +1117,10 @@ struct NodeRecords: Sendable {
 			var loopBindingsIndex: Int?
 			var loopBindings = [GeneratedCode]()
 			for (entryIndex, entry) in entries[Int(variant)].enumerated() {
+				// A loop's first member follows the places that bind every member's payloads (`SeamLoopPayloads`).
+				for place in seamLoops.placesBeforeEntry[variant]?[entryIndex] ?? [] {
+					children.append(.indented(place, by: indentation))
+				}
 				if let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) {
 					children.append(.indented(.place(PlacePlan(code: .empty, record: try Self.callPlaceRecord(callingVariant: index, of: world.declaration(of: cycleVariants[index]), in: world))), by: indentation))
 					continue
@@ -1182,6 +1216,9 @@ struct NodeRecords: Sendable {
 			loopOverridesBindings[Int(variant)] = loopOverridesBinding
 			typesDeclaredEscaping[Int(variant)] = escaping
 		}
+		// A loop's payloads are bound before its first member once per parent (`seamLoopPayloads`), where a world placed per
+		// path would bind them once per path: such a world keeps its tree.
+		guard isPlacedPerPath == nil || seamLoops.hoistedMembers.isEmpty else { throw NodeRecordRefusal.builderLoopBoxed }
 		let root = if let isPlacedPerPath {
 			try Self.placesOfHolesOnSeveralPaths(
 				isPlacedPerPath: isPlacedPerPath,
@@ -1239,6 +1276,7 @@ struct NodeRecords: Sendable {
 		holdsSeamCall = kinds.contains(.seamCall)
 		holesPlacedPerPath = holesOnSeveralPaths
 		self.records = records
+		loopLevelsTypesInTree = seamLoops.loopLevelsTypes
 		mockLoopSendableStructDeclarations = mockLoopLevels.sendableStructByLevel.sorted(by: { $0.key < $1.key }).flatMap(\.value.declaration)
 		mockEnteredPlacesUse = enteredSlots.flatMap { $0.slots.isEmpty ? nil : $0.use }
 		mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable = enteredSlots.flatMap { Self.mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in: world, slots: $0) }
@@ -1259,6 +1297,10 @@ struct NodeRecords: Sendable {
 	/// The names the root's tree declares `@escaping`, as the tree's root collects them (`ScopeGenerator.typesDeclaredEscaping`),
 	/// which a seam's own root spells its parameters with.
 	let rootTypesDeclaredEscaping: Set<TypeDescription>
+
+	/// The class of each box a seam's own loop of builders holds its payloads in, by name, which the seam declares beside
+	/// its initializers (`LoopLevelsType`); empty in every other world.
+	let loopLevelsTypesInTree: [String: String]
 
 	/// Whether the world holds a call of a seam, whose checks only a tree answers today
 	/// (`validateNoSeamTierOmitsProvidedValue`), so a seam's own root that holds one keeps its tree
@@ -1430,10 +1472,12 @@ struct NodeRecords: Sendable {
 		return !world.owedFacts(of: declaration).subtracting(owedOnlyOutsideTests).isEmpty
 	}
 
-	/// Refuses `declaration`'s world as `builderLoopBoxed` where it is a seam's own and `declaration` makes a member of a
-	/// loop of builders again.
+	/// Refuses `declaration`'s world as `builderLoopBoxed` where it is a seam's own and `declaration` is a member of a loop
+	/// of builders whose place two parents share apart (`loopMembersSharedApart`): each parent's body binds the member's
+	/// payloads before its own loop, which one shared place cannot follow. Every other loop of a seam's own world binds
+	/// its payloads as the tree does (`seamLoopPayloads`).
 	private static func checkMakesNoLoopMemberAgain(inSeamTree seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, _ declaration: DeclarationID, in world: some NodeRecordSources) throws(NodeRecordRefusal) {
-		guard seamTree == nil || world.madeAgain(from: declaration).isEmpty && !world.loopMembersSharedApart.contains(declaration) else { throw .builderLoopBoxed }
+		guard seamTree == nil || !world.loopMembersSharedApart.contains(declaration) else { throw .builderLoopBoxed }
 	}
 
 	/// Refuses `declaration`'s world where it is an `ErasedInstantiator` or a `SendableErasedInstantiator` whose first
