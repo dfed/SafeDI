@@ -43,8 +43,11 @@ struct SafeDIToolBaseComparisonTests {
 		#expect(filePaths.contains { $0.hasPrefix("Output/") && $0.hasSuffix("+SafeDI.swift") })
 		#expect(filePaths.contains { $0.hasPrefix("ModuleInfo/") && $0.hasSuffix(".safedi") })
 		#expect(filePaths.contains { $0.hasPrefix("Output/Fuzz") && $0.hasSuffix(".swift") })
-		#expect(filePaths.contains("Output/graph.dot"))
-		#expect(filePaths.contains { $0.hasPrefix("Output/Fuzz") && $0.hasSuffix(".dot") })
+		// The plain build writes no DOT graph; the pass that writes one leaves its files under `WithDot/`.
+		#expect(!filePaths.contains { !$0.hasPrefix(GraphFuzzerBaseComparison.withDOTPrefix) && $0.hasSuffix(".dot") })
+		#expect(filePaths.contains("WithDot/Output/graph.dot"))
+		#expect(filePaths.contains { $0.hasPrefix("WithDot/Output/Fuzz") && $0.hasSuffix(".dot") })
+		#expect(filePaths.contains { $0.hasPrefix("WithDot/Output/") && $0.hasSuffix("+SafeDI.swift") })
 	}
 
 	// MARK: Comparing two tools
@@ -75,12 +78,13 @@ struct SafeDIToolBaseComparisonTests {
 		}
 		let tool = try GraphFuzzerBaseComparison.builtTool()
 		let head = try Self.script("\"\(tool.path)\" \"$@\"\nstatus=$?\necho \"warning: one more\" >&2\nexit $status", filesToDelete: &filesToDelete)
-		// Seed 0 of the base corpus is in one module and accepted, so both steps run on both sides.
+		// Seed 0 of the base corpus is in one module and accepted, so every step runs on both sides.
 		let result = try await GraphFuzzerBaseComparison.compare(GraphFuzzerGenerator.fixture(forSeed: 0), base: tool, head: head)
 		#expect(result.problem == nil)
 		#expect(result.differences == [
 			.diagnostics(step: "scan", base: "", head: "warning: one more\n"),
 			.diagnostics(step: "generate", base: "", head: "warning: one more\n"),
+			.diagnostics(step: "generate with DOT", base: "", head: "warning: one more\n"),
 		])
 	}
 
@@ -95,12 +99,13 @@ struct SafeDIToolBaseComparisonTests {
 		}
 		let tool = try GraphFuzzerBaseComparison.builtTool()
 		let head = try Self.script("\"\(tool.path)\" \"$@\"\nstatus=$?\necho \"one more\"\nexit $status", filesToDelete: &filesToDelete)
-		// Seed 0 of the base corpus is in one module and accepted, so both steps run on both sides.
+		// Seed 0 of the base corpus is in one module and accepted, so every step runs on both sides.
 		let result = try await GraphFuzzerBaseComparison.compare(GraphFuzzerGenerator.fixture(forSeed: 0), base: tool, head: head)
 		#expect(result.problem == nil)
 		#expect(result.differences == [
 			.standardOutput(step: "scan", base: "", head: "one more\n"),
 			.standardOutput(step: "generate", base: "", head: "one more\n"),
+			.standardOutput(step: "generate with DOT", base: "", head: "one more\n"),
 		])
 	}
 
@@ -118,6 +123,43 @@ struct SafeDIToolBaseComparisonTests {
 		let head = try Self.script(
 			"""
 			"\(tool.path)" "$@" || exit $?
+			while [ $# -gt 0 ]; do
+				if [ "$1" = "--combined-output" ]; then echo "// one more" >> "$2"; fi
+				shift
+			done
+			""",
+			filesToDelete: &filesToDelete,
+		)
+		let fixture = GraphFuzzerGenerator.fixture(forSeed: 0, features: [.generateMockPublic])
+		let result = try await GraphFuzzerBaseComparison.compare(fixture, base: tool, head: head)
+		#expect(result.flow == .moduleInfo)
+		#expect(result.problem == nil)
+		let changedPaths = result.differences.map { difference -> String? in
+			guard case let .fileBytes(path, _, _) = difference else { return nil }
+			return path
+		}
+		// Both passes write the combined outputs, so each changes under its own path and under `WithDot/`.
+		#expect(changedPaths.contains { $0?.hasPrefix("Output/") == true })
+		#expect(changedPaths.contains { $0?.hasPrefix("WithDot/Output/") == true })
+		#expect(changedPaths.allSatisfy { ($0?.hasPrefix("Output/") == true || $0?.hasPrefix("WithDot/Output/") == true) && $0?.hasSuffix(".swift") == true })
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func compare_reportsChangedFileAtItsPlainPath_whenHeadToolWritesOtherBytesOnlyWithoutTheDOTGraph() async throws {
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		let tool = try GraphFuzzerBaseComparison.builtTool()
+		// Appends a line to the combined output only when the run is not asked for the DOT graph, as a build that ships
+		// another path than the tree's would: a comparison that ran only with the DOT graph saw nothing.
+		let head = try Self.script(
+			"""
+			"\(tool.path)" "$@" || exit $?
+			case " $* " in *" --dot-file-output "*) exit 0;; esac
 			while [ $# -gt 0 ]; do
 				if [ "$1" = "--combined-output" ]; then echo "// one more" >> "$2"; fi
 				shift
@@ -165,7 +207,7 @@ struct SafeDIToolBaseComparisonTests {
 			guard case let .fileBytes(path, _, _) = difference else { return nil }
 			return path
 		}
-		#expect(changedPaths == ["Output/graph.dot"])
+		#expect(changedPaths == ["WithDot/Output/graph.dot"])
 	}
 
 	// MARK: Differences between records
