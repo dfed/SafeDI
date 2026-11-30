@@ -70,7 +70,7 @@ extension NodeRecords {
 	/// (`mockPlace(_:record:of:builtBy:in:slots:)`) and a call that closes a cycle on the node both take their argument
 	/// from here, so two calls of one function differ only by who calls.
 	static func mockArgumentsHanded(to declaration: DeclarationID, labeled label: String, by parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> [PassedArgument] {
-		let configurationType = mockConfigurationType(of: world.scope(of: declaration).instantiable)
+		let configurationType = mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)
 		// A parent that takes the places is in the declaration's group, and is handed the same form.
 		let form = mockEnteredPlacesDeclarationForm(handedTo: declaration, in: slots)
 		let held: ValuePath = takesMockEnteredPlaces(parent, in: slots)
@@ -78,7 +78,10 @@ extension NodeRecords {
 			: .rootDeclaration(form.noneEnteredName)
 		let leavesOut = mockConfigurationLeavesOut(declaration, builtBy: parent, in: world)
 		let mayBeEnteredLeftOut = slots.mayBeEnteredLeftOutByDeclaration[Int(declaration)]
-		let configuration: ValuePath = if leavesOut {
+		// A public mock's module-level configuration of a type holds members only for the places it configures, so a parent
+		// with no configuration has none to read: each call hands a new one, and the place entered above, where there is one.
+		let parentHoldsNoMembers = world.mockRootNames.publicMock != nil && parent != world.rootDeclaration && !slots.hasConfigurationByDeclaration[Int(parent)]
+		let configuration: ValuePath = if leavesOut || parentHoldsNoMembers {
 			.emptyInitialization(configurationType)
 		} else if let local = mockEnteredConfigurationLocal(of: declaration, labeled: label, handedBy: parent, in: world, slots: slots) {
 			.read(local)
@@ -102,7 +105,7 @@ extension NodeRecords {
 	/// with the places `entered`, looking the node's slot up among them where a path can close on the node, entering the
 	/// nearest place of its type where only that is entered beneath it, and otherwise only handing them on.
 	static func mockEnteredPlacesArgument(to declaration: DeclarationID, handing configuration: ValuePath, from entered: ValuePath, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> PassedArgument {
-		let configurationType = mockConfigurationType(of: world.scope(of: declaration).instantiable)
+		let configurationType = mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)
 		let value: ValuePath = if let slot = mockEnteredSlot(of: declaration, in: slots) {
 			.callHanding(
 				ReservedName.mockEnteringFunctionName,
@@ -138,7 +141,7 @@ extension NodeRecords {
 	/// empty one.
 	static func mockEnteredConfigurationLocal(of declaration: DeclarationID, labeled label: String, handedBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> PlaceRead? {
 		guard isBuiltInSendableFunction(declaration, in: world), !takesMockEnteredPlaces(parent, in: slots), !mockConfigurationLeavesOut(declaration, builtBy: parent, in: world) else { return nil }
-		return mockOverridesLocal(of: declaration, labeled: label, typed: mockConfigurationType(of: world.scope(of: declaration).instantiable), isConfigured: true, in: world)
+		return mockOverridesLocal(of: declaration, labeled: label, typed: mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world), isConfigured: true, in: world)
 	}
 
 	/// Whether the overrides `declaration`'s function is handed stay outside `@Sendable` functions, as overrides do
@@ -187,6 +190,11 @@ extension NodeRecords {
 			}
 			let binding = mockOverridesBinding(of: local, to: .member(label, of: overrides))
 			return .sequence([.place(PlacePlan(code: .empty, record: .built(binding))), .place(PlacePlan(code: .empty, record: .built(built)))])
+		} else if world.mockRootNames.publicMock != nil, parent != world.rootDeclaration, !slots.hasConfigurationByDeclaration[Int(parent)], !built.target.isPublicMockCall, !isOverriddenByConfiguration(declaration, in: world) {
+			// A public mock's module-level configuration of a type holds no override of a node a closure overrides beneath a
+			// place that has no configuration: the walk builds the node with no override there.
+			built.alternatives = []
+			return .place(PlacePlan(code: .empty, record: .built(built)))
 		} else if built.target.isPublicMockCall, !built.hasFunction, !slots.hasConfigurationByDeclaration[Int(parent)] {
 			// A call of another module's public mock built in the body of a place that has no configuration, as beneath an
 			// edge the configurations leave out alone, reads no field of the configuration that body was handed: the walk
