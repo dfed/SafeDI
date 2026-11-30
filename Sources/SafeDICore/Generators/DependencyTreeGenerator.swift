@@ -798,17 +798,13 @@ public actor DependencyTreeGenerator {
 			ownSeamRoot.map { SeamTree(seam: instantiable, seamRoot: $0, namesBoundForBuilders: observedTree?.namesBoundForBuilders ?? []) }
 		}
 
-		/// The root's place tree, where this run built one: for its code, or beside its node records for a test that
-		/// compares them.
+		/// The root's place tree, where this run built it for the root's code. Only `seamTree` reads it, and only for a seam's
+		/// own root built as a tree: a seam's own root laid out from its node records is built with no tree forcer
+		/// (`DependencyTreeGenerator+SeamDriver.swift`), so `nodeRecordRefusal(ofSeamWorldRoot:typeFacts:declaredTypeNames:)`,
+		/// the one reader of `seamTree` that does not plan a tree, reads none of it, and no root planned by type is a seam's own.
 		private var observedTree: ScopeGenerator? {
-			switch built {
-			case let .tree(scopeGenerator):
-				scopeGenerator
-			case let .nodeRecords(_, comparisonTree):
-				comparisonTree
-			case .perType:
-				nil
-			}
+			guard case let .tree(scopeGenerator) = built else { return nil }
+			return scopeGenerator
 		}
 
 		/// What made this run build the root's tree (`TreeForcer`); empty where it built none.
