@@ -2691,10 +2691,9 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        let __safeDI_poller__safeDIBuilder = safeDIOverrides.poller.safeDIBuilder
-		        let __safeDI_poller__poller_interval = safeDIOverrides.poller.interval
 		        func __safeDI_poller() -> Poller {
-		            return if let safeDIBuilder = __safeDI_poller__safeDIBuilder { safeDIBuilder(__safeDI_poller__poller_interval()) } else { Poller.instantiate(interval: __safeDI_poller__poller_interval()) }
+		            let __safeDI_poller__interval = safeDIOverrides.poller.interval
+		            return if let safeDIBuilder = safeDIOverrides.poller.safeDIBuilder { safeDIBuilder(__safeDI_poller__interval()) } else { Poller.instantiate(interval: __safeDI_poller__interval()) }
 		        }
 		        let poller: Poller = __safeDI_poller()
 		        return Screen(poller: poller)
