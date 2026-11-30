@@ -62,7 +62,7 @@ extension MockWorldsGraph {
 				}
 			}
 			if case .success = part, !readsCallersScope {
-				callParts.part(for: key) { part }
+				callParts.store(part, for: key)
 			}
 		}
 	}
