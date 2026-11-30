@@ -1213,6 +1213,11 @@ struct NodeRecords: Sendable {
 						in: world,
 						enteredSlots: enteredSlots,
 					)
+					// A body that takes no places binds the configuration the call hands a `@Sendable` function to a local before
+					// it, as before a place of the node (`mockPlace(_:record:of:builtBy:in:slots:)`).
+					if let enteredSlots, let label = world.property(of: world.declaration(of: callee))?.label, let binding = Self.mockEnteredConfigurationBinding(of: world.declaration(of: callee), labeled: label, handedBy: world.declaration(of: variant), in: world, slots: enteredSlots) {
+						children.append(.indented(.place(PlacePlan(code: .empty, record: .built(binding))), by: indentation))
+					}
 					children.append(.indented(.place(PlacePlan(code: .empty, record: record)), by: indentation))
 					continue
 				}
