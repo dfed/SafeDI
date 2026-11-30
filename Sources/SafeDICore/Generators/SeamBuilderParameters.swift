@@ -981,6 +981,9 @@ extension DependencyTreeGenerator {
 			return (factsPresented.passedUpHoles, factsPresented.ownSiteAdditions, [], factsPresented.presentedPlaces, factsPresented.placesByCall, nil)
 		}
 		let (calls, treeCalls) = callsPassingUpPlaces(inTreeRootedAt: generator, seamType: seamType, hiddenByCall: &hiddenByCall, draftsPlaceLevels: draftsPlaceLevels)
+		// Counted where the tree's walk presents what the seam passes up because the facts walk no route to a call, which the
+		// tests' comparison of the two presentations reports too.
+		GenerationWork.record(factsCalls == nil && !calls.isEmpty ? 1 : 0, by: .presentingPassedUpPlacesByTreeWalk)
 		let presented = presentations(of: calls, seamType: seamType, seamModule: seamModule, ownSitePaths: ownSitePaths, draftsPlaceLevels: draftsPlaceLevels)
 		var callPresentations = [CallPresentation]()
 		for (call, (treeCall, places)) in zip(calls, zip(treeCalls, presented.placesByCall)) {
