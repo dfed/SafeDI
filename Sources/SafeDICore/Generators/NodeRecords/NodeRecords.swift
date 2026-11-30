@@ -569,6 +569,12 @@ struct NodeRecords: Sendable {
 		var isBuiltTwoWays = false
 		var stack = [PlaceFrame(variant: world.rootVariant, edgeIndices: edgeIndices(of: world.rootDeclaration))]
 		isOnPath[Int(world.rootVariant)] = true
+		// How many places on the path call each variant: a body on the path declares the function of each variant it calls,
+		// which code anywhere beneath that body can call by name. Kept as the path changes, so asking costs one look-up.
+		var callsFromPath = [Int32](repeating: 0, count: world.variantCount)
+		for callee in world.calls(of: world.rootVariant) {
+			callsFromPath[Int(callee)] += 1
+		}
 		while let top = stack.last {
 			if top.next < top.edgeIndices.count {
 				stack[stack.count - 1].next += 1
@@ -615,6 +621,12 @@ struct NodeRecords: Sendable {
 						// mock world's writer has no such plan, so it keeps the walk.
 						guard !world.isMockWorld else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 						isBuiltTwoWays = true
+					} else if enteredSlots != nil, !variantsShareConcreteType, !variantsClosedOn[Int(callee)].allSatisfy({ isOnPath[Int($0)] || callsFromPath[Int($0)] > 0 }) {
+						// A mock's place that closes on a place no body on this path declares calls a function no code here can
+						// name: the cycle is entered at two places (`Root` at `T0`, its `Entry` at `T2`), and the one place of
+						// each member closes on what is above it on the first. A per-type plan of the mock's cycles would declare
+						// each member's function once in the root's body; until mocks have one, the world keeps the walk.
+						throw NodeRecordRefusal.cycleMemberBuiltTwoWays
 					}
 					// Today's tree closes the cycle on a place of the declaration, or of its twin, above, where the shared place
 					// builds it again.
@@ -627,12 +639,18 @@ struct NodeRecords: Sendable {
 				} else {
 					try twins.enter(world.declaration(of: callee))
 					isOnPath[Int(callee)] = true
+					for calleeOfCallee in world.calls(of: callee) {
+						callsFromPath[Int(calleeOfCallee)] += 1
+					}
 					stack.append(PlaceFrame(variant: callee, edgeIndices: edgeIndices(of: world.declaration(of: callee))))
 				}
 				continue
 			}
 			stack.removeLast()
 			isOnPath[Int(top.variant)] = false
+			for callee in world.calls(of: top.variant) {
+				callsFromPath[Int(callee)] -= 1
+			}
 			twins.leave(world.declaration(of: top.variant))
 			entries[Int(top.variant)] = top.entries
 			guard let parent = stack.indices.last else { continue }
