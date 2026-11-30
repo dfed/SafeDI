@@ -32,7 +32,6 @@ import SafeDICore
 /// whichever run wrote each file: a cancelled run that writes after the next one recorded makes the checksums disagree,
 /// and a record written last for other inputs holds another digest. Every read or write of the record is best-effort:
 /// one that fails makes the run generate, and never fails it.
-@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum GenerateSkip {
 	/// What a process that may skip generation tells `generate`, or `nil`, which turns the skip off. The `SafeDITool`
 	/// executable sets it (`SafeDITool.runningExecutable`); a test sets it where it tests the skip, so every other test
@@ -46,6 +45,7 @@ enum GenerateSkip {
 
 	/// The settings of the executable at `path`, which tell it from any other build by its version, path, size and
 	/// modification time, or `nil`, which turns the skip off, where the file cannot be described.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	static func settings(ofExecutableAt path: String?) -> Settings? {
 		guard let path,
 		      let attributes = try? FileManager.default.attributesOfItem(atPath: path),
@@ -63,6 +63,7 @@ enum GenerateSkip {
 
 	/// Whether a run with `command`'s options and `manifest` may skip: one that a build tool plugin runs, with a manifest
 	/// `scan` wrote, writing one file per output and reading no module info. Every other run generates.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	static func isAdmitted(by command: Generate, manifest: SafeDIToolManifest?) -> Bool {
 		guard settings != nil, let manifest, !manifest.lacksFieldsScanAlwaysWrites else {
 			return false
@@ -117,6 +118,7 @@ enum GenerateSkip {
 		}
 
 		/// The digest of what `inputs` and `command` hand the rest of the run.
+		@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 		init(of inputs: Generate.GenerationInputs, command: Generate, toolIdentity: String) {
 			var stream = DigestStream()
 			for entry in Entry.allCases where entry != GenerateSkip.entryLeftOutOfDigest {
@@ -324,6 +326,7 @@ enum GenerateSkip {
 		}
 
 		/// Writes the record to `path` in one step, so that no run reads part of it. Best-effort.
+		@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 		func write(toPath path: String) {
 			let encoder = JSONEncoder()
 			encoder.outputFormatting = .sortedKeys
