@@ -18,14 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// Lets a test see the calls each body of a production root's plan makes (`VariantBodies.calls(of:)`). Test only.
-public enum PlanCallsObservation {
-	/// Called for each root that reaches a cycle with the root's type and a line per call of the root's body, then of
-	/// each body the plan builds, in the order the plan first calls it: the calling body's generator and position, the
-	/// call place's path and property, the position of the body called, and what answers each label that body is keyed by.
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ root: String, _ calls: [String]) -> Void>?
-}
-
 /// Lets a test compare, for each root whose plan keys its bodies by the per-type facts' variants
 /// (`DependencyTreeGenerator.VariantBodies.keysBodiesByFacts`), what the facts decide with what the plan's own rules
 /// decide of the same call: which body a call takes.
@@ -190,25 +182,6 @@ extension DependencyTreeGenerator {
 		/// body `plan(ofRoot:shadow:cache:)` did not reach.
 		func isSendable(_ body: Int) -> Bool {
 			sendableBodies.contains(body)
-		}
-
-		/// A line per call of `body` (`PlanCallsObservation`).
-		func callDescriptions(of body: Int) -> [String] {
-			calls(of: body).map { call in
-				let arguments = zip(bodies[call.calledBody].labels, call.arguments).map { label, argument in
-					switch argument {
-					case .none:
-						"\(label): nil"
-					case let .declared(property, isBeingBuilt):
-						"\(label): \(property.asSource)\(isBeingBuilt ? ", being built" : "")"
-					case let .declaredMadeAgainAtCall(property):
-						"\(label): \(property.asSource), made again at the call"
-					case let .instance(of: property):
-						"\(label): instance of \(property.asSource)"
-					}
-				}
-				return "\(generator(of: body).scopeData.asDOTNode) [\(body)] at \(call.path) calls [\(call.calledBody)] as \(call.property.asSource) (\(call.argumentOrder.map { arguments[$0] }.joined(separator: "; ")))"
-			}
 		}
 
 		/// The calls of a body `plan(ofRoot:shadow:cache:)` walked, in the order of their paths; none for any other.

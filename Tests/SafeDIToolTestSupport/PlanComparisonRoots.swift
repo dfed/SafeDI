@@ -25,8 +25,7 @@ import SafeDICore
 enum PlanComparisonRoots {
 	/// Runs `operation` comparing only the roots whose shape the plan admits, unless a test observes a comparison.
 	static func comparingOnlyThoseThePlanAdmits<Result>(_ operation: () async throws -> Result) async throws -> Result {
-		let observesNoComparison = PlanCallsObservation.observer == nil
-			&& PlanSendableObservation.observer == nil
+		let observesNoComparison = PlanSendableObservation.observer == nil
 			&& MockVariantBodyObservation.observer == nil
 			&& MockVariantBodyObservation.planObserver == nil
 		return try await RootTreeChoiceObservation.$comparesOnlyRootsThePlanAdmits.withValue(observesNoComparison || RootTreeChoiceObservation.comparesOnlyRootsThePlanAdmits) {
