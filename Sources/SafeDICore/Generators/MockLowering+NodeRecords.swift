@@ -90,7 +90,10 @@ extension ScopeGenerator {
 		// The row enters no cycle, since the rows share nothing a cycle reaches, so the root declares no entered places and
 		// hands none.
 		if let ownHome, let cleanWorld, bindsOnlyNodes, !cleanWorld.readsSendableFieldBeneathActor, bindings.receiverBindingLines.isEmpty, let surface = cleanWorld.configurations.ownHomeSurface(ofRow: ownHome.row) {
-			return (statements: MockHomes.ownHomeCall(of: ownHome, fields: surface.overridesFields, indent: TypeKeyBody.rootStatementIndentation), surface: surface, bindings: bindings, calledHomeRows: [ownHome.row], homeClaims: nil, callsOwnHome: true)
+			// A test that observes the homes a `mock()` calls is told it calls its own, whose body a review writes out as the
+			// `mock()`'s.
+			let homeClaims = MockHomeClaimsObservation.observer == nil ? nil : MockHomeClaims(order: [], calls: [], homes: [:], callsOwnHome: true)
+			return (statements: MockHomes.ownHomeCall(of: ownHome, fields: surface.overridesFields, indent: TypeKeyBody.rootStatementIndentation), surface: surface, bindings: bindings, calledHomeRows: [ownHome.row], homeClaims: homeClaims, callsOwnHome: true)
 		}
 		let nodeRecords: NodeRecords
 		// The world whose records are laid out: the clean world's top graph, read with the root's names, or the world.

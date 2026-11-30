@@ -426,6 +426,7 @@ struct MockHomes: Sendable {
 				isInsideStatement = true
 			}
 		}
+		let keptNames = Set(order.compactMap { $0.first == "K" ? $0.last : nil })
 		var worldNameByKey = [RowTextKey: String]()
 		for reference in references {
 			guard let name = reference.ownName else { continue }
@@ -441,9 +442,12 @@ struct MockHomes: Sendable {
 		for index in leftOutIndices {
 			let reference = references[index]
 			guard homeRows.contains(reference.key.row), let home = homeByRow[reference.key.row], home.key == reference.key, let declaration = declarationByRow[home.row], let name = reference.ownName else { continue }
+			// A callee the world declares itself, at its own level, is no reference of the world's: the review keeps the name
+			// the home gives it where the world keeps a function of that name, and its comparison of the restored text with the
+			// tree's judges the guess.
 			var renamed = [String: String]()
 			for (key, homeName) in declaration.functionNames {
-				guard let worldName = worldNameByKey[key] else { return nil }
+				guard let worldName = worldNameByKey[key] ?? (keptNames.contains(homeName) ? homeName : nil) else { return nil }
 				renamed[homeName] = worldName
 			}
 			homes[name] = MockHomeClaims.Home(type: home.type.asSource, home: ReservedName.mockBuilderFunctionName, declaration: declaration.text, captures: home.capturedLabels, calls: declaration.callNames, renamed: renamed)
@@ -537,7 +541,7 @@ extension TypeKeyBody {
 			// that calls them reads none of: a test that observes them has them of the world read with its rows.
 			guard MockHomeClaimsObservation.observer != nil else { return (world.text, world.calledRows, nil) }
 			let claims = laidWorldReadingPrelaidRows(ofRootBody: rootBody, leadingStatements: leadingStatements, outerDeclarations: outerDeclarations, prelaid: prelaid)
-				.flatMap { laid in laid.readsRowsAsLeaves ? homes.world(laidText: laid.text, references: laid.references, mockAttributes: mockAttributes, texts: prelaid.texts)?.claims : nil }
+				.flatMap { laid in homes.world(laidText: laid.text, references: laid.references, mockAttributes: mockAttributes, texts: prelaid.texts)?.claims }
 			return (world.text, world.calledRows, claims)
 		}
 		guard let laid = laidWorldReadingPrelaidRows(ofRootBody: rootBody, leadingStatements: leadingStatements, outerDeclarations: outerDeclarations, prelaid: prelaid) else { return nil }
@@ -584,6 +588,9 @@ public struct MockHomeClaims: Codable, Equatable, Sendable {
 	public let homes: [String: Home]
 	/// How many items of the `mock()`'s body come before those `order` lists; every item after them is a statement.
 	public var prefix: Int?
+	/// Whether the `mock()` is one call of its own type's home (`MockHomes.ownHomeCall(of:fields:indent:)`), whose body the
+	/// review writes out as the `mock()`'s, with each home that body calls put back as a local function.
+	public var callsOwnHome: Bool?
 
 	/// How many items of a `mock()`'s body `lines` hold: each line at the body's level that does not close an item.
 	static func itemCount(of lines: [String]) -> Int {
