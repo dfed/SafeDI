@@ -211,8 +211,9 @@ extension DependencyTreeGenerator {
 		// first error is the same.
 		// Its call parts (`MockWorldsGraph.callParts`) are made here, in this serial phase, before any root is named, and the
 		// graph is read only from then on.
-		var mockWorldsGraphs = MockWorldsGraph(worlds: promotedMockRoots.map { (mockedType: $0.instantiable.concreteInstantiable, root: $0.promoted.worldRoot) }, declaredTypeNames: declaredTypeNames)
-		mockWorldsGraphs?.makeCallParts()
+		var graphsMakingCallParts = MockWorldsGraph(worlds: promotedMockRoots.map { (mockedType: $0.instantiable.concreteInstantiable, root: $0.promoted.worldRoot) }, declaredTypeNames: declaredTypeNames)
+		graphsMakingCallParts?.makeCallParts()
+		let mockWorldsGraphs = graphsMakingCallParts
 		let scansWorldsForErasedInstantiators = mockWorldsGraphs?.holdsErasedInstantiatorForwardingOtherProperties ?? true
 		// Where a test compares the worlds' joined answers with the worlds built whole, before any root is named, so that an
 		// error a root's tree reports does not end the run before the comparison.
