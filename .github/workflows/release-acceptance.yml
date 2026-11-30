@@ -96,11 +96,14 @@ jobs:
           compiler=$(swift --version 2>&1 | sha256sum | cut -c1-16)
           test "${#compiler}" -eq 16
           echo "key=safedi-release-$OLDER_RELEASE-${OLDER_RELEASE_COMMIT:0:9}-$RUNNER_OS-swift-6.2-$compiler" >> "$GITHUB_OUTPUT"
-      # Only a run on main saves the build ("Save Older Release Build"
-      # below): a pull request can restore main's cache, and a copy it
-      # saved (230 MB each, four of them on 2026-11-17) served only its own
-      # later runs while it pushed main's caches toward eviction. Until main
-      # has saved one, every run builds the release.
+      # Only a run on main or a dispatched run saves the build ("Save Older
+      # Release Build" below): a pull request can restore main's cache, and a
+      # copy it saved (230 MB each, four of them on 2026-11-17) served only
+      # its own later runs while it pushed main's caches toward eviction.
+      # Until main has saved one, every pull request's run builds the release.
+      # A dispatched run saves one for its branch, because main's cache holds
+      # only the release ci.yml compares with, and a branch is dispatched
+      # several times against another release (17 minutes of building each).
       - name: Restore Older Release Build
         id: older-release-cache
         uses: actions/cache/restore@v6
@@ -125,7 +128,7 @@ jobs:
         timeout-minutes: 18
         run: swift build -c release --traits sourceBuild --package-path older-release --product SafeDI
       - name: Save Older Release Build
-        if: ${{ github.ref == 'refs/heads/main' && steps.older-release-cache.outputs.cache-hit != 'true' }}
+        if: ${{ (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && steps.older-release-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6
         with:
           path: older-release/.build
