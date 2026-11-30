@@ -18,11 +18,12 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+#if os(macOS) || os(Linux) || os(Windows)
 import ArgumentParser
 import SafeDIToolLibrary
 
 @main
-@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+@available(macOS 13.0, *)
 enum SafeDIToolMain {
 	static func main() async {
 		await SafeDITool.$processEndsWithCommand.withValue(true) {
@@ -30,3 +31,11 @@ enum SafeDIToolMain {
 		}
 	}
 }
+#else
+// A device never runs the tool, but Xcode builds it for one with the rest of the package, without the commands
+// (see `whereSafeDIToolRuns` in Package.swift).
+@main
+enum SafeDIToolMain {
+	static func main() {}
+}
+#endif
