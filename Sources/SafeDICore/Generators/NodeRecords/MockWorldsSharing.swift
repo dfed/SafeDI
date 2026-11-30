@@ -232,18 +232,6 @@ struct MockWorldsSharing: Sendable {
 		/// Whether the world takes no rows (`MockWorldsSharing.isLaidOut`), so that its root is one call of its own type's home.
 		let isLeftOutOfRows: Bool
 
-		init(topGraph: TypeFactsGraph, frontierCalls: [MockWorldsSharedGraph.FrontierCall], rows: MockWorldsRows, rowOfVariant: MockWorldsRows.WorldRows, expandedRows: MockWorldsExpandedRows, configurations: MockWorldsConfigurationRecords, outerDeclarations: [Property], readsSendableFieldBeneathActor: Bool, isLeftOutOfRows: Bool) {
-			self.topGraph = topGraph
-			self.frontierCalls = frontierCalls
-			self.rows = rows
-			self.rowOfVariant = rowOfVariant
-			self.expandedRows = expandedRows
-			self.configurations = configurations
-			self.outerDeclarations = outerDeclarations
-			self.readsSendableFieldBeneathActor = readsSendableFieldBeneathActor
-			self.isLeftOutOfRows = isLeftOutOfRows
-		}
-
 		/// The row each variant of the top graph takes, `nil` for a variant of the world's own.
 		var rowByVariant: [Int32?] {
 			var rowByVariant = [Int32?](repeating: nil, count: topGraph.variantCount)
