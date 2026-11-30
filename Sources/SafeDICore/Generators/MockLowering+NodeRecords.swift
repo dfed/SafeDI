@@ -138,7 +138,8 @@ extension ScopeGenerator {
 			report(refusal: refusalOfPlaces, everyRefusal: { [refusalOfPlaces].compactMap(\.self) }, isLaidOut: false, recordCount: 0)
 			return nil
 		}
-		let enteredPlaces: [GeneratedCode] = ((nodeRecords.mockEnteredPlacesUse.map { MockEnteredSlot.mockEnteredPlacesDeclaration(isSendable: placesThatMustBeSendable != nil, entersNearest: $0.entersNearest, passes: $0.passes, leavesOut: $0.leavesOut, slotCount: $0.slotCount) } ?? []) + nodeRecords.mockLoopSendableStructDeclarations)
+		let placesForms = placesThatMustBeSendable?.placesDeclarationForms ?? [.plain]
+		let enteredPlaces: [GeneratedCode] = ((nodeRecords.mockEnteredPlacesUse.map { use in placesForms.flatMap { MockEnteredSlot.mockEnteredPlacesDeclaration(form: $0, entersNearest: use.entersNearest, passes: use.passes, leavesOut: use.leavesOut, slotCount: use.slotCount) } } ?? []) + nodeRecords.mockLoopSendableStructDeclarations)
 			.map { .text("\(TypeKeyBody.rootStatementIndentation)\($0)") }
 		// What the records say the mock declares of its nodes: its overrides' fields and its configurations.
 		let surface = if let cleanWorld {
