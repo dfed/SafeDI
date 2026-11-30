@@ -43,6 +43,7 @@ enum ApprovedDifferences {
 		ApprovedDifference(entry: 28, name: "one function for properties of one type", rewrite: SharedFunctionRewrite.rewritten),
 		ApprovedDifference(entry: 52, name: "a rename laid out by type", rewrite: RenameByTypeRewrite.rewritten),
 		ApprovedDifference(entry: 55, name: "an inner builder declared apart where the tree shadows it", rewrite: ShadowedBuilderRewrite.rewritten),
+		ApprovedDifference(entry: 56, name: "a function reused where the tree nests a fresh copy", rewrite: ReusedFunctionRewrite.rewritten),
 		ApprovedDifference(entry: 24, name: "one @Sendable function closes a cycle both families open", rewrite: SharedCycleFunctionRewrite.rewritten),
 		ApprovedDifference(entry: 42, name: "the functions of a cycle's members side by side", rewrite: NestedCycleFunctionRewrite.rewritten),
 	]
@@ -482,18 +483,45 @@ enum FilledCallFunctionsRewrite {
 /// records' text is the tree's but for where it declares its functions, what they take and what they are named. A root
 /// the type key lays out so may also share one function among properties of one type (entry 28) and pass `nil` to the
 /// function of a read received only if available (entry 13), which the tree's layout leaves no text to rewrite first.
-/// Entry 55, an inner builder declared apart (lead, 2026-11-30). Where the tree nests a builder's function inside another
-/// function, node records name it apart or call one they declare already: where the tree nests a builder's function inside the
+/// Entry 55, an inner builder declared apart (lead, 2026-11-30). Where the tree nests a builder's function inside the
 /// function of another builder of the same name, which it shadows, node records declare one of the two, at the root or
-/// in a nearer body, under the name a claim of a taken name tells apart with a trailing underscore; where the tree writes a
-/// fresh nested function for a property it enters again, node records call the enclosing function, or a nearer one of the
-/// same body, under whatever name it has. The rewrite applies only to a text that declares such a name, where the tree's
-/// text declares the name without the underscore more than once and the name itself never, or that is the tree's text
-/// with some of its functions left out, each function it keeps declared where the tree declares it, and returns the tree's text where the two texts declare the same functions once each
+/// in a nearer body, under the name a claim of a taken name tells apart with a trailing underscore. The rewrite applies
+/// only to a text that declares such a name, where the tree's text declares the name without the underscore more than
+/// once and the name itself never, and returns the tree's text where the two texts declare the same functions once each
 /// is named for its body (`RenameByTypeRewrite.declaresTheTreesFunctions(_:treeText:)`).
 enum ShadowedBuilderRewrite {
 	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
-		guard declaresANameApartThatTheTreeShadows(nodeRecordsText, treeText: treeText) || leavesOutFunctionsTheTreeDeclares(nodeRecordsText, treeText: treeText),
+		guard declaresANameApartThatTheTreeShadows(nodeRecordsText, treeText: treeText),
+		      RenameByTypeRewrite.declaresTheTreesFunctions(nodeRecordsText, treeText: treeText)
+		else { return nil }
+		return treeText
+	}
+
+	/// Whether the records' text declares a function `name_` where the tree's text declares no `name_` and declares `name`
+	/// in two bodies or more.
+	static func declaresANameApartThatTheTreeShadows(_ nodeRecordsText: String, treeText: String) -> Bool {
+		var treeDeclarations = [String: Int]()
+		for name in treeText.components(separatedBy: "\n").compactMap(FlattenedFunctionText.declaredName(in:)) {
+			treeDeclarations[name, default: 0] += 1
+		}
+		return nodeRecordsText.components(separatedBy: "\n").contains { line in
+			guard let name = FlattenedFunctionText.declaredName(in: line), name.hasSuffix("_"), treeDeclarations[name] == nil else { return false }
+			return treeDeclarations[String(name.dropLast()), default: 0] > 1
+		}
+	}
+}
+
+/// Entry 56, a function reused where the tree nests a fresh copy (lead, 2026-11-30). Where the tree writes a fresh
+/// nested function for a place it enters again, node records call a function they declare already, the enclosing one or
+/// another of the same body, under whatever name it has. The records' function builds the same value in the same order
+/// (2.4.5's values and creation order match on the seeds that ship one), and in a graph generate refuses only the
+/// observer sees the difference. The rewrite applies only to a text that is the tree's text with some of its functions
+/// left out, each function it keeps declared where the tree declares it, and returns the tree's text where the two
+/// texts declare the same functions once each is named for its body
+/// (`RenameByTypeRewrite.declaresTheTreesFunctions(_:treeText:)`).
+enum ReusedFunctionRewrite {
+	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
+		guard leavesOutFunctionsTheTreeDeclares(nodeRecordsText, treeText: treeText),
 		      RenameByTypeRewrite.declaresTheTreesFunctions(nodeRecordsText, treeText: treeText)
 		else { return nil }
 		return treeText
@@ -544,19 +572,6 @@ enum ShadowedBuilderRewrite {
 	}
 
 	private static let declarationMark = "func "
-
-	/// Whether the records' text declares a function `name_` where the tree's text declares no `name_` and declares `name`
-	/// in two bodies or more.
-	static func declaresANameApartThatTheTreeShadows(_ nodeRecordsText: String, treeText: String) -> Bool {
-		var treeDeclarations = [String: Int]()
-		for name in treeText.components(separatedBy: "\n").compactMap(FlattenedFunctionText.declaredName(in:)) {
-			treeDeclarations[name, default: 0] += 1
-		}
-		return nodeRecordsText.components(separatedBy: "\n").contains { line in
-			guard let name = FlattenedFunctionText.declaredName(in: line), name.hasSuffix("_"), treeDeclarations[name] == nil else { return false }
-			return treeDeclarations[String(name.dropLast()), default: 0] > 1
-		}
-	}
 }
 
 enum RenameByTypeRewrite {
