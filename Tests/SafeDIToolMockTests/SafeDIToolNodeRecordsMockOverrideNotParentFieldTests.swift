@@ -42,14 +42,11 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsLabelAgainInEachReceiversFunction_whenRootNamesTwoTypesOfOneLabelApart() async throws {
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		// Each value named apart is bound by `mock()` under its name, and read by that name in the first line of the
 		// function of each node that receives its label: in a function handed its configuration, and in the one an
 		// `Instantiator` of the root calls.
@@ -133,15 +130,10 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenEveryPlaceOfTreeNamedApartIsOverridden() async throws {
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let overridden = """
 		Root.mock(safeDIOverrides: .init(\
 		thing_Thing: { marked(Thing(), "thing_Thing") }, \
@@ -149,9 +141,8 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		leaf: .init(first: { marked(First(thing: $0), "leaf.first") }, second: { marked(Second(thing: $0), "leaf.second") }, { marked(Leaf(first: $0, second: $1), "leaf") }), \
 		secondBuilder: { marked(Second(thing: $0), "secondBuilder") }))
 		"""
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: Self.fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: Self.fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: Self.fixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [
 				DifferentialValueProbe("Root.mock()"),
 				DifferentialValueProbe("Root.mock().leaf.second.thing.instantiate()"),
@@ -163,26 +154,91 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		MockEndState.expectValues(description, """
+		probe Root.mock()
+		<1> Root
+		  leaf: <2> Leaf
+		    first: <3> First
+		      thing: <4> Thing
+		        marker: String "built"
+		      marker: String "built"
+		    second: <5> Second
+		      thing: <6> Instantiator<Thing>
+		        instantiate(): <7> Thing
+		          marker: String "built"
+		        instantiate() again: <8> Thing
+		          marker: String "built"
+		      marker: String "built"
+		    marker: String "built"
+		  secondBuilder: <9> Instantiator<Second>
+		    instantiate(): <10> Second
+		      thing: <6> Instantiator<Thing> (seen)
+		      marker: String "built"
+		    instantiate() again: <11> Second
+		      thing: <6> Instantiator<Thing> (seen)
+		      marker: String "built"
+		  marker: String "built"
+		probe Root.mock().leaf.second.thing.instantiate()
+		<1> Thing
+		  marker: String "built"
+		probe Root.mock().secondBuilder.instantiate().thing.instantiate()
+		<1> Thing
+		  marker: String "built"
+		probe overridden root
+		<1> Root
+		  leaf: <2> Leaf
+		    first: <3> First
+		      thing: <4> Thing
+		        marker: String "thing_Thing"
+		      marker: String "leaf.first"
+		    second: <5> Second
+		      thing: <6> Instantiator<Thing>
+		        instantiate(): <7> Thing
+		          marker: String "thing_Instantiator__Thing"
+		        instantiate() again: <8> Thing
+		          marker: String "thing_Instantiator__Thing"
+		      marker: String "leaf.second"
+		    marker: String "leaf"
+		  secondBuilder: <9> Instantiator<Second>
+		    instantiate(): <10> Second
+		      thing: <6> Instantiator<Thing> (seen)
+		      marker: String "secondBuilder"
+		    instantiate() again: <11> Second
+		      thing: <6> Instantiator<Thing> (seen)
+		      marker: String "secondBuilder"
+		  marker: String "built"
+		probe overridden value of the constant’s instantiator
+		<1> Thing
+		  marker: String "thing_Instantiator__Thing"
+		probe overridden instantiator
+		<1> Second
+		  thing: <2> Instantiator<Thing>
+		    instantiate(): <3> Thing
+		      marker: String "thing_Instantiator__Thing"
+		    instantiate() again: <4> Thing
+		      marker: String "thing_Instantiator__Thing"
+		  marker: String "secondBuilder"
+		probe overridden value of the instantiator’s instantiator
+		<1> Thing
+		  marker: String "thing_Instantiator__Thing"
+
+		""")
 		// Every override was read: each marks a value its closure built.
 		for marker in ["thing_Thing", "thing_Instantiator__Thing", "leaf.first", "leaf.second", "leaf", "secondBuilder"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutNodesBesideDeclarationOfTheLabel_whenNodeBelowRootBuildsLabelNamedApart() async throws {
 		// `Inner` builds a third `thing` of its own, which its child receives: that declaration hides the names the root
 		// binds apart from `User`, which reads `Inner`'s `thing`, as the walk hands it.
 		let fixture = Self.fixture.merging(Self.fixtureOfLabelBuiltBelowRoot) { $1 }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Root {
@@ -264,7 +320,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsNamesInTheWalksOrderOnEveryRun_whenRootNamesTwentyValuesApart() async throws {
 		// Ten labels, each received as a value and as an `Instantiator`: twenty children the root names apart, whose
@@ -313,13 +369,9 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			\(labels.indices.map { "@Instantiable\npublic final class Thing\($0): Instantiable {\n    public init() {}\n}" }.joined(separator: "\n\n"))
 			""",
 		]
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		var runs = [String]()
 		for _ in 0..<2 {
-			let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-			}
-			#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+			let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 			try runs.append(#require(output.mockFiles["Root+SafeDIMock.swift"]))
 		}
 		#expect(runs[0] == runs[1])
@@ -331,20 +383,15 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		}
 		let expectedNames = labels.indices.map { "\(labels[$0])_Thing\($0)" } + labels.indices.map { "\(labels[$0])_Instantiator__Thing\($0)" } + ["leaf"]
 		#expect(namesBound(in: runs[0]) == expectedNames)
-		#expect(try namesBound(in: #require(walkOutput.mockFiles["Root+SafeDIMock.swift"])) == expectedNames)
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsNameAgainInReceiversFunction_whenTypeReceivesLabelNamedApartOnlyIfAvailable() async throws {
 		// `Third` receives `thing` only if available as the type `mock()` names `thing_Thing`, and nothing above any place
 		// of it pins the label, so every place reads that name: its function binds the label again from it.
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixtureOfReceiveOnlyIfAvailable, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixtureOfReceiveOnlyIfAvailable, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Root {
@@ -426,18 +473,14 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesNilInReceiversFunction_whenRequiredReceiveBeneathTypePinsLabelItReceivesOnlyIfAvailable() async throws {
 		// `Third` receives `thing` only if available as an `Instantiator`, and `First`, which it builds, requires the
 		// value: wherever `Third` is built, the label is pinned to the value. `Holder` builds it beside no declaration of
 		// the label, so its function is passed `nil` and binds no name again.
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixtureOfReceivePinnedWhereverBuilt, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixtureOfReceivePinnedWhereverBuilt, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Root {
@@ -533,7 +576,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		case pinnedBesidePromotedChild
 	}
 
-	@Test(arguments: ReceivePlace.allCases)
+	@Test(.mockEndState, arguments: ReceivePlace.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenTypeReceivesLabelNamedApartOnlyIfAvailable(place: ReceivePlace) async throws {
 		let fixture = switch place {
@@ -541,20 +584,14 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		case .pinnedBesideNoDeclaration: Self.fixtureOfReceivePinnedWhereverBuilt
 		case .pinnedBesidePromotedChild: Self.fixtureOfReceiveOnlyIfAvailable.merging(Self.fixtureOfReceivePinnedWhereverBuilt.filter { $0.key == "Third.swift" }) { $1 }
 		}
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let overridden = """
 		Root.mock(safeDIOverrides: .init(\
 		thing_Thing: { marked(Thing(), "thing_Thing") }, \
 		thing_Instantiator__Thing: { marked(Thing(), "thing_Instantiator__Thing") }))
 		"""
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [
 				DifferentialValueProbe("Root.mock()"),
 				DifferentialValueProbe(name: "overridden root", expression: overridden),
@@ -562,12 +599,169 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		let pinnedValues: [String: String] = [
+			"readsName": """
+			probe Root.mock()
+			<1> Root
+			  leaf: <2> Leaf
+			    first: <3> First
+			      thing: <4> Thing
+			        marker: String "built"
+			      marker: String "built"
+			    second: <5> Second
+			      thing: <6> Instantiator<Thing>
+			        instantiate(): <7> Thing
+			          marker: String "built"
+			        instantiate() again: <8> Thing
+			          marker: String "built"
+			      marker: String "built"
+			    marker: String "built"
+			  third: <9> Third
+			    thing: <4> Thing (seen)
+			    first: <10> First
+			      thing: <4> Thing (seen)
+			      marker: String "built"
+			    marker: String "built"
+			  marker: String "built"
+			probe overridden root
+			<1> Root
+			  leaf: <2> Leaf
+			    first: <3> First
+			      thing: <4> Thing
+			        marker: String "thing_Thing"
+			      marker: String "built"
+			    second: <5> Second
+			      thing: <6> Instantiator<Thing>
+			        instantiate(): <7> Thing
+			          marker: String "thing_Instantiator__Thing"
+			        instantiate() again: <8> Thing
+			          marker: String "thing_Instantiator__Thing"
+			      marker: String "built"
+			    marker: String "built"
+			  third: <9> Third
+			    thing: <4> Thing (seen)
+			    first: <10> First
+			      thing: <4> Thing (seen)
+			      marker: String "built"
+			    marker: String "built"
+			  marker: String "built"
+			probe overridden value of the constant’s instantiator
+			<1> Thing
+			  marker: String "thing_Instantiator__Thing"
+
+			""",
+			"pinnedBesideNoDeclaration": """
+			probe Root.mock()
+			<1> Root
+			  leaf: <2> Leaf
+			    first: <3> First
+			      thing: <4> Thing
+			        marker: String "built"
+			      marker: String "built"
+			    second: <5> Second
+			      thing: <6> Instantiator<Thing>
+			        instantiate(): <7> Thing
+			          marker: String "built"
+			        instantiate() again: <8> Thing
+			          marker: String "built"
+			      marker: String "built"
+			    marker: String "built"
+			  holder: <9> Holder
+			    third: <10> Third
+			      thing: nil
+			      first: <11> First
+			        thing: <4> Thing (seen)
+			        marker: String "built"
+			      marker: String "built"
+			    marker: String "built"
+			  marker: String "built"
+			probe overridden root
+			<1> Root
+			  leaf: <2> Leaf
+			    first: <3> First
+			      thing: <4> Thing
+			        marker: String "thing_Thing"
+			      marker: String "built"
+			    second: <5> Second
+			      thing: <6> Instantiator<Thing>
+			        instantiate(): <7> Thing
+			          marker: String "thing_Instantiator__Thing"
+			        instantiate() again: <8> Thing
+			          marker: String "thing_Instantiator__Thing"
+			      marker: String "built"
+			    marker: String "built"
+			  holder: <9> Holder
+			    third: <10> Third
+			      thing: nil
+			      first: <11> First
+			        thing: <4> Thing (seen)
+			        marker: String "built"
+			      marker: String "built"
+			    marker: String "built"
+			  marker: String "built"
+			probe overridden value of the constant’s instantiator
+			<1> Thing
+			  marker: String "thing_Instantiator__Thing"
+
+			""",
+			"pinnedBesidePromotedChild": """
+			probe Root.mock()
+			<1> Root
+			  leaf: <2> Leaf
+			    first: <3> First
+			      thing: <4> Thing
+			        marker: String "built"
+			      marker: String "built"
+			    second: <5> Second
+			      thing: <6> Instantiator<Thing>
+			        instantiate(): <7> Thing
+			          marker: String "built"
+			        instantiate() again: <8> Thing
+			          marker: String "built"
+			      marker: String "built"
+			    marker: String "built"
+			  third: <9> Third
+			    thing: <6> Instantiator<Thing> (seen)
+			    first: <10> First
+			      thing: <4> Thing (seen)
+			      marker: String "built"
+			    marker: String "built"
+			  marker: String "built"
+			probe overridden root
+			<1> Root
+			  leaf: <2> Leaf
+			    first: <3> First
+			      thing: <4> Thing
+			        marker: String "thing_Thing"
+			      marker: String "built"
+			    second: <5> Second
+			      thing: <6> Instantiator<Thing>
+			        instantiate(): <7> Thing
+			          marker: String "thing_Instantiator__Thing"
+			        instantiate() again: <8> Thing
+			          marker: String "thing_Instantiator__Thing"
+			      marker: String "built"
+			    marker: String "built"
+			  third: <9> Third
+			    thing: <6> Instantiator<Thing> (seen)
+			    first: <10> First
+			      thing: <4> Thing (seen)
+			      marker: String "built"
+			    marker: String "built"
+			  marker: String "built"
+			probe overridden value of the constant’s instantiator
+			<1> Thing
+			  marker: String "thing_Instantiator__Thing"
+
+			""",
+		]
+		let values = try #require(pinnedValues[String(describing: place)])
+		MockEndState.expectValues(description, values)
 		// Every override was read: each marks a value its closure built.
 		for marker in ["thing_Thing", "thing_Instantiator__Thing"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
@@ -715,17 +909,13 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		#expect(output.mockFiles["Feature+SafeDIMock.swift"] == walkOutput.mockFiles["Feature+SafeDIMock.swift"])
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesNilInPlace_whenRequiredReceiveAboveEveryPlacePinsLabelNamedApart() async throws {
 		// `Lower` receives `thing` only if available as an `Instantiator`, and `Upper`, which builds it, requires the
 		// value: the label is pinned at that place, not for the type, and it is `Lower`’s only place, so it is passed `nil`.
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixtureOfReceivePinnedFromAbove, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixtureOfReceivePinnedFromAbove, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Root {
@@ -807,18 +997,14 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_takesNameApartAsParameter_whenRequiredReceiveAbovePinsOnePlaceOfTwo() async throws {
 		// The root builds `Lower` too, where nothing pins the label. One function builds both places, so it takes the
 		// name apart as an optional parameter: `Upper`’s function binds the name to `nil` for what it builds, and the
 		// root’s call passes the value `mock()` binds under it.
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixtureOfReceivePinnedFromAboveInOnePlace, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixtureOfReceivePinnedFromAboveInOnePlace, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		// The expected text is one function: a difference a parameter can carry is never a variant, so the pin context keys no variant.
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
@@ -923,7 +1109,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		case onePlaceOfTwoBuiltInPlace
 	}
 
-	@Test(arguments: PinnedPlace.allCases)
+	@Test(.mockEndState, arguments: PinnedPlace.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenRequiredReceiveAbovePlacePinsLabelNamedApart(place: PinnedPlace) async throws {
 		let fixture = switch place {
@@ -931,13 +1117,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		case .onePlaceOfTwo: Self.fixtureOfReceivePinnedFromAboveInOnePlace
 		case .onePlaceOfTwoBuiltInPlace: Self.fixtureOfReceivePinnedFromAboveInOnePlace.merging(Self.fixtureOfReceivePinnedFromAbove.filter { $0.key == "Lower.swift" }) { $1 }
 		}
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let overridden = """
 		Root.mock(safeDIOverrides: .init(\
 		thing_Thing: { marked(Thing(), "thing_Thing") }, \
@@ -955,18 +1135,202 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		case .onePlaceOfTwo, .onePlaceOfTwoBuiltInPlace:
 			probes.append(DifferentialValueProbe(name: "what the other place’s instantiator builds", expression: "\(overridden).lower.thing?.instantiate() as Any"))
 		}
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
 			probes: probes,
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		let pinnedValues: [String: String] = [
+			"everyPlace": """
+			probe Root.mock()
+			<1> Root
+			  leaf: <2> Leaf
+			    first: <3> First
+			      thing: <4> Thing
+			        marker: String "built"
+			      marker: String "built"
+			    second: <5> Second
+			      thing: <6> Instantiator<Thing>
+			        instantiate(): <7> Thing
+			          marker: String "built"
+			        instantiate() again: <8> Thing
+			          marker: String "built"
+			      marker: String "built"
+			    marker: String "built"
+			  upper: <9> Upper
+			    thing: <4> Thing (seen)
+			    lower: <10> Lower
+			      thing: nil
+			      marker: String "built"
+			    marker: String "built"
+			  marker: String "built"
+			probe overridden root
+			<1> Root
+			  leaf: <2> Leaf
+			    first: <3> First
+			      thing: <4> Thing
+			        marker: String "thing_Thing"
+			      marker: String "built"
+			    second: <5> Second
+			      thing: <6> Instantiator<Thing>
+			        instantiate(): <7> Thing
+			          marker: String "thing_Instantiator__Thing"
+			        instantiate() again: <8> Thing
+			          marker: String "thing_Instantiator__Thing"
+			      marker: String "built"
+			    marker: String "built"
+			  upper: <9> Upper
+			    thing: <4> Thing (seen)
+			    lower: <10> Lower
+			      thing: nil
+			      marker: String "built"
+			    marker: String "built"
+			  marker: String "built"
+			probe overridden value of the constant’s instantiator
+			<1> Thing
+			  marker: String "thing_Instantiator__Thing"
+			probe what the pinned place holds
+			nil
+
+			""",
+			"onePlaceOfTwo": """
+			probe Root.mock()
+			<1> Root
+			  leaf: <2> Leaf
+			    first: <3> First
+			      thing: <4> Thing
+			        marker: String "built"
+			      marker: String "built"
+			    second: <5> Second
+			      thing: <6> Instantiator<Thing>
+			        instantiate(): <7> Thing
+			          marker: String "built"
+			        instantiate() again: <8> Thing
+			          marker: String "built"
+			      marker: String "built"
+			    marker: String "built"
+			  upper: <9> Upper
+			    thing: <4> Thing (seen)
+			    lower: <10> Lower
+			      thing: nil
+			      tail: <11> Tail
+			        marker: String "built"
+			      marker: String "built"
+			    marker: String "built"
+			  lower: <12> Lower
+			    thing: <6> Instantiator<Thing> (seen)
+			    tail: <13> Tail
+			      marker: String "built"
+			    marker: String "built"
+			  marker: String "built"
+			probe overridden root
+			<1> Root
+			  leaf: <2> Leaf
+			    first: <3> First
+			      thing: <4> Thing
+			        marker: String "thing_Thing"
+			      marker: String "built"
+			    second: <5> Second
+			      thing: <6> Instantiator<Thing>
+			        instantiate(): <7> Thing
+			          marker: String "thing_Instantiator__Thing"
+			        instantiate() again: <8> Thing
+			          marker: String "thing_Instantiator__Thing"
+			      marker: String "built"
+			    marker: String "built"
+			  upper: <9> Upper
+			    thing: <4> Thing (seen)
+			    lower: <10> Lower
+			      thing: nil
+			      tail: <11> Tail
+			        marker: String "built"
+			      marker: String "built"
+			    marker: String "built"
+			  lower: <12> Lower
+			    thing: <6> Instantiator<Thing> (seen)
+			    tail: <13> Tail
+			      marker: String "built"
+			    marker: String "built"
+			  marker: String "built"
+			probe overridden value of the constant’s instantiator
+			<1> Thing
+			  marker: String "thing_Instantiator__Thing"
+			probe what the pinned place holds
+			nil
+			probe what the other place’s instantiator builds
+			<1> Thing
+			  marker: String "thing_Instantiator__Thing"
+
+			""",
+			"onePlaceOfTwoBuiltInPlace": """
+			probe Root.mock()
+			<1> Root
+			  leaf: <2> Leaf
+			    first: <3> First
+			      thing: <4> Thing
+			        marker: String "built"
+			      marker: String "built"
+			    second: <5> Second
+			      thing: <6> Instantiator<Thing>
+			        instantiate(): <7> Thing
+			          marker: String "built"
+			        instantiate() again: <8> Thing
+			          marker: String "built"
+			      marker: String "built"
+			    marker: String "built"
+			  upper: <9> Upper
+			    thing: <4> Thing (seen)
+			    lower: <10> Lower
+			      thing: nil
+			      marker: String "built"
+			    marker: String "built"
+			  lower: <11> Lower
+			    thing: <6> Instantiator<Thing> (seen)
+			    marker: String "built"
+			  marker: String "built"
+			probe overridden root
+			<1> Root
+			  leaf: <2> Leaf
+			    first: <3> First
+			      thing: <4> Thing
+			        marker: String "thing_Thing"
+			      marker: String "built"
+			    second: <5> Second
+			      thing: <6> Instantiator<Thing>
+			        instantiate(): <7> Thing
+			          marker: String "thing_Instantiator__Thing"
+			        instantiate() again: <8> Thing
+			          marker: String "thing_Instantiator__Thing"
+			      marker: String "built"
+			    marker: String "built"
+			  upper: <9> Upper
+			    thing: <4> Thing (seen)
+			    lower: <10> Lower
+			      thing: nil
+			      marker: String "built"
+			    marker: String "built"
+			  lower: <11> Lower
+			    thing: <6> Instantiator<Thing> (seen)
+			    marker: String "built"
+			  marker: String "built"
+			probe overridden value of the constant’s instantiator
+			<1> Thing
+			  marker: String "thing_Instantiator__Thing"
+			probe what the pinned place holds
+			nil
+			probe what the other place’s instantiator builds
+			<1> Thing
+			  marker: String "thing_Instantiator__Thing"
+
+			""",
+		]
+		let values = try #require(pinnedValues[String(describing: place)])
+		MockEndState.expectValues(description, values)
 		// Every override was read: each marks a value its closure built.
 		for marker in ["thing_Thing", "thing_Instantiator__Thing"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
@@ -1253,7 +1617,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 
 	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
 	/// mock root of the run, in the order of the roots' names.
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsNameAgainInReceiversFunction_whenRootInstantiatesLabelAsTypeNothingBuilds() async throws {
 		// The root instantiates `thing` as a type nothing builds, so `mock()` takes it as a parameter, and `Lower`, which the
@@ -1294,11 +1658,8 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			}
 			""",
 		]
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.

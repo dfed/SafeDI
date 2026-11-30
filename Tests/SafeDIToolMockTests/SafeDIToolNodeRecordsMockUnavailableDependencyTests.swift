@@ -42,14 +42,11 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsPropertyFromItsOverride_whenMockedTypeInstantiatesTypeOnlyIfAvailableThatNoDeclarationFulfills() async throws {
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		// The property is bound in `mock()`'s body, from `mock()`'s own parameter, and the child that receives it only if
 		// available reads the binding in its function, which is declared once for the constant and the `Instantiator`.
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
@@ -108,22 +105,16 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenOverrideOfUnavailableDependencyAndEveryPlaceIsOverridden() async throws {
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		func child(_ place: String) -> String {
 			".init(leaf: { marked(Leaf(), \"\(place).leaf\") }, { marked(Child(missing: $0, leaf: $1), \"\(place)\") })"
 		}
 		let overridden = "Root.mock(safeDIOverrides: .init(child: \(child("child")), childBuilder: \(child("childBuilder")), missing: marked(Stub(), \"missing\")))"
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: ["Root.swift": Self.fixture], generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: ["Root.swift": Self.fixture], generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: ["Root.swift": Self.fixture], generatedFiles: #require(output.generatedFiles)),
 			probes: [
 				DifferentialValueProbe("Root.mock()"),
 				DifferentialValueProbe("Root.mock().childBuilder.instantiate()"),
@@ -132,23 +123,74 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		MockEndState.expectValues(description, """
+		probe Root.mock()
+		<1> Root
+		  missing: nil
+		  child: <2> Child
+		    missing: nil
+		    leaf: <3> Leaf
+		      marker: String "built"
+		    marker: String "built"
+		  childBuilder: <4> Instantiator<Child>
+		    instantiate(): <5> Child
+		      missing: nil
+		      leaf: <6> Leaf
+		        marker: String "built"
+		      marker: String "built"
+		    instantiate() again: <7> Child
+		      missing: nil
+		      leaf: <8> Leaf
+		        marker: String "built"
+		      marker: String "built"
+		probe Root.mock().childBuilder.instantiate()
+		<1> Child
+		  missing: nil
+		  leaf: <2> Leaf
+		    marker: String "built"
+		  marker: String "built"
+		probe overridden root
+		<1> Root
+		  missing: <2> Stub
+		    marker: String "missing"
+		  child: <3> Child
+		    missing: <2> Stub (seen)
+		    leaf: <4> Leaf
+		      marker: String "child.leaf"
+		    marker: String "child"
+		  childBuilder: <5> Instantiator<Child>
+		    instantiate(): <6> Child
+		      missing: <2> Stub (seen)
+		      leaf: <7> Leaf
+		        marker: String "childBuilder.leaf"
+		      marker: String "childBuilder"
+		    instantiate() again: <8> Child
+		      missing: <2> Stub (seen)
+		      leaf: <9> Leaf
+		        marker: String "childBuilder.leaf"
+		      marker: String "childBuilder"
+		probe overridden instantiator
+		<1> Child
+		  missing: <2> Stub
+		    marker: String "missing"
+		  leaf: <3> Leaf
+		    marker: String "childBuilder.leaf"
+		  marker: String "childBuilder"
+
+		""")
 		// Every override was read: each marks a value its closure built, and the property's is the value handed in.
 		for marker in ["missing", "child", "child.leaf", "childBuilder", "childBuilder.leaf"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsOverrideBoundBeforeNodes_whenTypeBeneathRootDeclaresUnavailableDependency() async throws {
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixtureOfPropertyDeclaredBeneathRoot], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixtureOfPropertyDeclaredBeneathRoot], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		// `Child` declares `missing` two types beneath the root. `mock()` binds the override before its nodes, and
 		// `Child`'s function reads that binding, as it reads `absent`, the root's own: neither is handed down.
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
@@ -216,16 +258,11 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenTypeBeneathRootDeclaresUnavailableDependencyAndEveryPlaceIsOverridden() async throws {
 		let fixture = ["Root.swift": Self.fixtureOfPropertyDeclaredBeneathRoot]
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		func mid(_ place: String) -> String {
 			"""
 			.init(\
@@ -235,9 +272,8 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 			"""
 		}
 		let overridden = "Root.mock(safeDIOverrides: .init(mid: \(mid("mid")), midBuilder: \(mid("midBuilder")), absent: marked(Stub(), \"absent\"), missing: marked(Stub(), \"missing\")))"
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [
 				DifferentialValueProbe("Root.mock()"),
 				DifferentialValueProbe("Root.mock().midBuilder.instantiate()"),
@@ -247,23 +283,151 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		MockEndState.expectValues(description, """
+		probe Root.mock()
+		<1> Root
+		  mid: <2> Mid
+		    child: <3> Child
+		      missing: nil
+		      absent: nil
+		      leaf: <4> Leaf
+		        marker: String "built"
+		      marker: String "built"
+		    leaf: <5> Leaf
+		      marker: String "built"
+		    marker: String "built"
+		  midBuilder: <6> Instantiator<Mid>
+		    instantiate(): <7> Mid
+		      child: <8> Child
+		        missing: nil
+		        absent: nil
+		        leaf: <9> Leaf
+		          marker: String "built"
+		        marker: String "built"
+		      leaf: <10> Leaf
+		        marker: String "built"
+		      marker: String "built"
+		    instantiate() again: <11> Mid
+		      child: <12> Child
+		        missing: nil
+		        absent: nil
+		        leaf: <13> Leaf
+		          marker: String "built"
+		        marker: String "built"
+		      leaf: <14> Leaf
+		        marker: String "built"
+		      marker: String "built"
+		  absent: nil
+		probe Root.mock().midBuilder.instantiate()
+		<1> Mid
+		  child: <2> Child
+		    missing: nil
+		    absent: nil
+		    leaf: <3> Leaf
+		      marker: String "built"
+		    marker: String "built"
+		  leaf: <4> Leaf
+		    marker: String "built"
+		  marker: String "built"
+		probe overridden root
+		<1> Root
+		  mid: <2> Mid
+		    child: <3> Child
+		      missing: <4> Stub
+		        marker: String "missing"
+		      absent: <5> Stub
+		        marker: String "absent"
+		      leaf: <6> Leaf
+		        marker: String "mid.child.leaf"
+		      marker: String "mid.child"
+		    leaf: <7> Leaf
+		      marker: String "mid.leaf"
+		    marker: String "mid"
+		  midBuilder: <8> Instantiator<Mid>
+		    instantiate(): <9> Mid
+		      child: <10> Child
+		        missing: <4> Stub (seen)
+		        absent: <5> Stub (seen)
+		        leaf: <11> Leaf
+		          marker: String "midBuilder.child.leaf"
+		        marker: String "midBuilder.child"
+		      leaf: <12> Leaf
+		        marker: String "midBuilder.leaf"
+		      marker: String "midBuilder"
+		    instantiate() again: <13> Mid
+		      child: <14> Child
+		        missing: <4> Stub (seen)
+		        absent: <5> Stub (seen)
+		        leaf: <15> Leaf
+		          marker: String "midBuilder.child.leaf"
+		        marker: String "midBuilder.child"
+		      leaf: <16> Leaf
+		        marker: String "midBuilder.leaf"
+		      marker: String "midBuilder"
+		  absent: <5> Stub (seen)
+		probe overridden instantiator
+		<1> Mid
+		  child: <2> Child
+		    missing: <3> Stub
+		      marker: String "missing"
+		    absent: <4> Stub
+		      marker: String "absent"
+		    leaf: <5> Leaf
+		      marker: String "midBuilder.child.leaf"
+		    marker: String "midBuilder.child"
+		  leaf: <6> Leaf
+		    marker: String "midBuilder.leaf"
+		  marker: String "midBuilder"
+		probe only the override of the property beneath the root
+		<1> Root
+		  mid: <2> Mid
+		    child: <3> Child
+		      missing: <4> Stub
+		        marker: String "missing alone"
+		      absent: nil
+		      leaf: <5> Leaf
+		        marker: String "built"
+		      marker: String "built"
+		    leaf: <6> Leaf
+		      marker: String "built"
+		    marker: String "built"
+		  midBuilder: <7> Instantiator<Mid>
+		    instantiate(): <8> Mid
+		      child: <9> Child
+		        missing: <4> Stub (seen)
+		        absent: nil
+		        leaf: <10> Leaf
+		          marker: String "built"
+		        marker: String "built"
+		      leaf: <11> Leaf
+		        marker: String "built"
+		      marker: String "built"
+		    instantiate() again: <12> Mid
+		      child: <13> Child
+		        missing: <4> Stub (seen)
+		        absent: nil
+		        leaf: <14> Leaf
+		          marker: String "built"
+		        marker: String "built"
+		      leaf: <15> Leaf
+		        marker: String "built"
+		      marker: String "built"
+		  absent: nil
+
+		""")
 		// Every override was read: each marks a value its closure built, and each property's is the value handed in.
 		for marker in ["absent", "missing", "missing alone", "mid", "mid.leaf", "mid.child", "mid.child.leaf", "midBuilder", "midBuilder.leaf", "midBuilder.child", "midBuilder.child.leaf"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsOneBinding_whenRootAndAnotherTypeBothBuildTypeThatDeclaresUnavailableDependency() async throws {
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixtureOfTypeBuiltByRootAndBeneathIt], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixtureOfTypeBuiltByRootAndBeneathIt], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		// `Child` is built by the root and by `Mid`. Its one function reads the binding `mock()` makes before its nodes,
 		// whichever body calls it.
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
@@ -338,16 +502,11 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenRootAndAnotherTypeBothBuildTypeThatDeclaresUnavailableDependency() async throws {
 		let fixture = ["Root.swift": Self.fixtureOfTypeBuiltByRootAndBeneathIt]
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		func child(_ place: String) -> String {
 			".init(leaf: { marked(Leaf(), \"\(place).leaf\") }, { marked(Child(missing: $0, absent: $1, leaf: $2), \"\(place)\") })"
 		}
@@ -355,9 +514,8 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 			".init(child: \(child("\(place).child")), leaf: { marked(Leaf(), \"\(place).leaf\") }, { marked(Mid(child: $0, leaf: $1), \"\(place)\") })"
 		}
 		let overridden = "Root.mock(safeDIOverrides: .init(child: \(child("child")), mid: \(mid("mid")), midBuilder: \(mid("midBuilder")), absent: marked(Stub(), \"absent\"), missing: marked(Stub(), \"missing\")))"
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [
 				DifferentialValueProbe("Root.mock()"),
 				DifferentialValueProbe("Root.mock().midBuilder.instantiate()"),
@@ -367,23 +525,169 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		MockEndState.expectValues(description, """
+		probe Root.mock()
+		<1> Root
+		  child: <2> Child
+		    missing: nil
+		    absent: nil
+		    leaf: <3> Leaf
+		      marker: String "built"
+		    marker: String "built"
+		  mid: <4> Mid
+		    child: <5> Child
+		      missing: nil
+		      absent: nil
+		      leaf: <6> Leaf
+		        marker: String "built"
+		      marker: String "built"
+		    leaf: <7> Leaf
+		      marker: String "built"
+		    marker: String "built"
+		  midBuilder: <8> Instantiator<Mid>
+		    instantiate(): <9> Mid
+		      child: <10> Child
+		        missing: nil
+		        absent: nil
+		        leaf: <11> Leaf
+		          marker: String "built"
+		        marker: String "built"
+		      leaf: <12> Leaf
+		        marker: String "built"
+		      marker: String "built"
+		    instantiate() again: <13> Mid
+		      child: <14> Child
+		        missing: nil
+		        absent: nil
+		        leaf: <15> Leaf
+		          marker: String "built"
+		        marker: String "built"
+		      leaf: <16> Leaf
+		        marker: String "built"
+		      marker: String "built"
+		  absent: nil
+		probe Root.mock().midBuilder.instantiate()
+		<1> Mid
+		  child: <2> Child
+		    missing: nil
+		    absent: nil
+		    leaf: <3> Leaf
+		      marker: String "built"
+		    marker: String "built"
+		  leaf: <4> Leaf
+		    marker: String "built"
+		  marker: String "built"
+		probe overridden root
+		<1> Root
+		  child: <2> Child
+		    missing: <3> Stub
+		      marker: String "missing"
+		    absent: <4> Stub
+		      marker: String "absent"
+		    leaf: <5> Leaf
+		      marker: String "child.leaf"
+		    marker: String "child"
+		  mid: <6> Mid
+		    child: <7> Child
+		      missing: <3> Stub (seen)
+		      absent: <4> Stub (seen)
+		      leaf: <8> Leaf
+		        marker: String "mid.child.leaf"
+		      marker: String "mid.child"
+		    leaf: <9> Leaf
+		      marker: String "mid.leaf"
+		    marker: String "mid"
+		  midBuilder: <10> Instantiator<Mid>
+		    instantiate(): <11> Mid
+		      child: <12> Child
+		        missing: <3> Stub (seen)
+		        absent: <4> Stub (seen)
+		        leaf: <13> Leaf
+		          marker: String "midBuilder.child.leaf"
+		        marker: String "midBuilder.child"
+		      leaf: <14> Leaf
+		        marker: String "midBuilder.leaf"
+		      marker: String "midBuilder"
+		    instantiate() again: <15> Mid
+		      child: <16> Child
+		        missing: <3> Stub (seen)
+		        absent: <4> Stub (seen)
+		        leaf: <17> Leaf
+		          marker: String "midBuilder.child.leaf"
+		        marker: String "midBuilder.child"
+		      leaf: <18> Leaf
+		        marker: String "midBuilder.leaf"
+		      marker: String "midBuilder"
+		  absent: <4> Stub (seen)
+		probe overridden instantiator
+		<1> Mid
+		  child: <2> Child
+		    missing: <3> Stub
+		      marker: String "missing"
+		    absent: <4> Stub
+		      marker: String "absent"
+		    leaf: <5> Leaf
+		      marker: String "midBuilder.child.leaf"
+		    marker: String "midBuilder.child"
+		  leaf: <6> Leaf
+		    marker: String "midBuilder.leaf"
+		  marker: String "midBuilder"
+		probe only the override of the property
+		<1> Root
+		  child: <2> Child
+		    missing: <3> Stub
+		      marker: String "missing alone"
+		    absent: nil
+		    leaf: <4> Leaf
+		      marker: String "built"
+		    marker: String "built"
+		  mid: <5> Mid
+		    child: <6> Child
+		      missing: <3> Stub (seen)
+		      absent: nil
+		      leaf: <7> Leaf
+		        marker: String "built"
+		      marker: String "built"
+		    leaf: <8> Leaf
+		      marker: String "built"
+		    marker: String "built"
+		  midBuilder: <9> Instantiator<Mid>
+		    instantiate(): <10> Mid
+		      child: <11> Child
+		        missing: <3> Stub (seen)
+		        absent: nil
+		        leaf: <12> Leaf
+		          marker: String "built"
+		        marker: String "built"
+		      leaf: <13> Leaf
+		        marker: String "built"
+		      marker: String "built"
+		    instantiate() again: <14> Mid
+		      child: <15> Child
+		        missing: <3> Stub (seen)
+		        absent: nil
+		        leaf: <16> Leaf
+		          marker: String "built"
+		        marker: String "built"
+		      leaf: <17> Leaf
+		        marker: String "built"
+		      marker: String "built"
+		  absent: nil
+
+		""")
 		// Every override was read: each marks a value its closure built, and each property's is the value handed in.
 		for marker in ["absent", "missing", "missing alone", "child", "child.leaf", "mid", "mid.leaf", "mid.child", "mid.child.leaf", "midBuilder", "midBuilder.leaf", "midBuilder.child", "midBuilder.child.leaf"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsEachLabelToItsOverride_whenOverridesOfTwoUnavailableDependenciesAreNamedApart() async throws {
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixtureOfOverridesNamedApart], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixtureOfOverridesNamedApart], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		// Two types declare `missing`, of two types, so `mock()` names the overrides apart, and each type's function binds
 		// its label to the name of its own.
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
@@ -450,19 +754,13 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenOverridesOfTwoUnavailableDependenciesAreNamedApart() async throws {
 		let fixture = ["Root.swift": Self.fixtureOfOverridesNamedApart]
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [
 				DifferentialValueProbe("Root.mock()"),
 				DifferentialValueProbe(
@@ -472,23 +770,48 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		MockEndState.expectValues(description, """
+		probe Root.mock()
+		<1> Root
+		  first: <2> First
+		    missing: nil
+		    leaf: <3> Leaf
+		      marker: String "built"
+		    marker: String "built"
+		  second: <4> Second
+		    missing: nil
+		    leaf: <5> Leaf
+		      marker: String "built"
+		    marker: String "built"
+		probe overridden root
+		<1> Root
+		  first: <2> First
+		    missing: <3> Stub
+		      marker: String "missing of first"
+		    leaf: <4> Leaf
+		      marker: String "built"
+		    marker: String "built"
+		  second: <5> Second
+		    missing: <6> Stub
+		      marker: String "missing of second"
+		    leaf: <7> Leaf
+		      marker: String "built"
+		    marker: String "built"
+
+		""")
 		// Every override was read: each marks a value its closure built, and each property's is the value handed in.
 		for marker in ["missing of first", "missing of second"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_writesNoLineForProperty_whenRootAndTypeBeneathItDeclareSameUnavailableDependency() async throws {
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixtureOfPropertyRootAndChildDeclare], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixtureOfPropertyRootAndChildDeclare], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		// The root and `Child` declare `missing`, one declaration of the world. `mock()` binds its override before the nodes,
 		// which is the root's own property, and `Child`'s function reads it.
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
@@ -538,50 +861,106 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenRootAndTypeBeneathItDeclareSameUnavailableDependency() async throws {
 		let fixture = ["Root.swift": Self.fixtureOfPropertyRootAndChildDeclare]
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
 			probes: [
 				DifferentialValueProbe("Root.mock()"),
 				DifferentialValueProbe(name: "overridden root", expression: "Root.mock(safeDIOverrides: .init(missing: marked(Stub(), \"missing\")))"),
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		MockEndState.expectValues(description, """
+		probe Root.mock()
+		<1> Root
+		  missing: nil
+		  child: <2> Child
+		    missing: nil
+		    leaf: <3> Leaf
+		      marker: String "built"
+		    marker: String "built"
+		probe overridden root
+		<1> Root
+		  missing: <2> Stub
+		    marker: String "missing"
+		  child: <3> Child
+		    missing: <2> Stub (seen)
+		    leaf: <4> Leaf
+		      marker: String "built"
+		    marker: String "built"
+
+		""")
 		// Every override was read: each marks a value its closure built, and each property's is the value handed in.
 		for marker in ["missing"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsNilAsTheWalkWritesIt_whenOnlySendableFunctionBuildsTypeThatDeclaresUnavailableDependency() async throws {
 		// `mock()` takes no override of a property declared only inside a `@Sendable` function, so the record is
 		// production's, and the text the walk's.
 		let fixture = ["Root.swift": Self.fixtureOfPropertyDeclaredInSendableFunction]
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(output.generatedFiles == walkOutput.generatedFiles)
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            childBuilder: Child.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                childBuilder: childBuilder
+		            )
+		        }
+
+		        var childBuilder: Child.SafeDIMockConfiguration { __safeDI_storage.childBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                childBuilder: Child.SafeDIMockConfiguration
+		            ) {
+		                self.childBuilder = childBuilder
+		            }
+
+		            let childBuilder: Child.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_childBuilder__overrides = safeDIOverrides.childBuilder
+		        @Sendable nonisolated func __safeDI_childBuilder() -> Child {
+		            let missing: Missing? = nil
+		            let leaf = if let safeDIBuilder = __safeDI_childBuilder__overrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = __safeDI_childBuilder__overrides.safeDIBuilder { safeDIBuilder(missing, leaf) } else { Child(missing: missing, leaf: leaf) }
+		        }
+		        let childBuilder = SendableInstantiator<Child>(__safeDI_childBuilder)
+		        return Root(childBuilder: childBuilder)
+		    }
+		}
+		#endif
+		""")
+		#expect(output.mockFiles.count == 1)
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutFromNodeRecords_whenTypeThatDeclaresUnavailableDependencyIsNamedApartOnLazyCycle() async throws {
 		// The acceptance case of the kind that lays out a cycle's closer: `Node` declares `token`, which nothing fulfills,
@@ -639,12 +1018,154 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 			public final class Token {}
 			""",
 		]
-		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.mockFiles["Host+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
 
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#if DEBUG
+		extension Host {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            node_Node: Node.SafeDIMockConfiguration = .init(),
+		            node_Other: (() -> Other)? = nil,
+		            peer: ((Other) -> Peer)? = nil,
+		            token: Token? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                node_Node: node_Node,
+		                node_Other: node_Other,
+		                peer: peer
+		            )
+		            self.token = token
+		        }
+
+		        var node_Node: Node.SafeDIMockConfiguration { __safeDI_storage.node_Node }
+		        var node_Other: (() -> Other)? { __safeDI_storage.node_Other }
+		        var peer: ((Other) -> Peer)? { __safeDI_storage.peer }
+		        let token: Token?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                node_Node: Node.SafeDIMockConfiguration,
+		                node_Other: (() -> Other)?,
+		                peer: ((Other) -> Peer)?
+		            ) {
+		                self.node_Node = node_Node
+		                self.node_Other = node_Other
+		                self.peer = peer
+		            }
+
+		            let node_Node: Node.SafeDIMockConfiguration
+		            let node_Other: (() -> Other)?
+		            let peer: ((Other) -> Peer)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Host {
+		        let token: Token? = safeDIOverrides.token
+		        struct __safeDI_Configured<Configuration> {
+		            let configuration: Configuration
+		        }
+		        final class __safeDI_Place {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: Any
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        struct __safeDI_Entered<Configuration> {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            func nearest<Handed>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: found.configuration, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_node_Node(__safeDI_entered: __safeDI_Entered<Node.SafeDIMockConfiguration>) -> Node {
+		            let loopBuilder = Instantiator<Loop> { __safeDI_loopBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.loopBuilder)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(loopBuilder, token) } else { Node(loopBuilder: loopBuilder, token: token) }
+		        }
+		        func __safeDI_loopBuilder(__safeDI_entered: __safeDI_Entered<Loop.SafeDIMockConfiguration>) -> Loop {
+		            let node: Node = __safeDI_node_Node(__safeDI_entered: __safeDI_entered.entering(0, Node.SafeDIMockConfiguration()))
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(node) } else { Loop(node: node) }
+		        }
+		        let node_Node: Node = __safeDI_node_Node(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.node_Node))
+		        let node_Other = if let safeDIBuilder = safeDIOverrides.node_Other { safeDIBuilder() } else { Other() }
+		        func __safeDI_peer() -> Peer {
+		            let node: Other = node_Other
+		            return if let safeDIBuilder = safeDIOverrides.peer { safeDIBuilder(node) } else { Peer(node: node) }
+		        }
+		        let peer: Peer = __safeDI_peer()
+		        return Host(node: node_Node, peer: peer)
+		    }
+		}
+		#endif
+		""")
+		#expect(output.mockFiles.count == 1)
 	}
 
 	// MARK: Private
@@ -984,26 +1505,4 @@ struct SafeDIToolNodeRecordsMockUnavailableDependencyTests: ~Copyable {
 	    public var marker = "built"
 	}
 	"""
-
-	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
-	/// mock root of the run, in the order of the roots' names.
-	private static func layingOutMockRoots<Output>(
-		filesToDelete: inout [URL],
-		_ body: (inout [URL]) async throws -> Output,
-	) async throws -> (Output, [NodeRecordsReport]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await body(&filesMade)
-			}
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream {
-			reports.append(report)
-		}
-		return (output, reports.sorted { $0.root < $1.root })
-	}
 }

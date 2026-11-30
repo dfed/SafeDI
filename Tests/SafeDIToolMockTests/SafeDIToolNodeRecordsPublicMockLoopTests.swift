@@ -68,45 +68,45 @@ struct SafeDIToolNodeRecordsPublicMockLoopTests: ~Copyable {
 		}
 	}
 
-	@Test(arguments: LoopPlace.allCases, PassedMembers.allCases)
+	@Test(.mockEndState, arguments: LoopPlace.allCases, PassedMembers.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenPublicMocksLoopIsOverriddenOnEveryLap(place: LoopPlace, passed: PassedMembers) async throws {
 		let modules = Self.modules(place: place, passed: passed)
-		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-			}
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 		filesToDelete += filesMade
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream where report.isMockRoot {
-			reports.append(report)
-		}
-		// Node records do not lay out a public mock's own world yet, and the calling mock keeps its layout.
-		#expect(reports.map(\.root) == ["Root"])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 		let overrides = Self.overrides(place: place, passed: passed)
 		var probes = [DifferentialValueProbe("Root.mock()")]
 		for override in overrides {
 			probes.append(DifferentialValueProbe(name: "only \(override.marker)", expression: Self.mockCall(overriding: [override])))
 		}
 		probes.append(DifferentialValueProbe(name: "every override", expression: Self.mockCall(overriding: overrides)))
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(output: output, modules: modules),
-			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(output: output, modules: modules),
 			probes: probes,
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		let pinnedValues: [String: String] = [
+			// The values run to 841 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+			"root none": "sha256 af566fd232e045cce6620dbea40d4d0d02b751df4c3d0dbecfe0f913d3d5d77a, 841 lines",
+			// The values run to 1233 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+			"root some": "sha256 705d2e81fdd1e8d231d0edbbed3d4947834f039d491241731cc19ad5fd8bf05e, 1233 lines",
+			// The values run to 1191 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+			"root every": "sha256 86f66c0700775a3f40e4eeb38fe7560b5ab9d31084a5494ce3b094ef2dce680c, 1191 lines",
+			// The values run to 851 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+			"level none": "sha256 e03449c9663406b7bd838245cc813d1858397060a19bd23df581635718a417b8, 851 lines",
+			// The values run to 1425 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+			"level some": "sha256 13699103d961e33937645946f434e7d6c9261de732559620f37f4088b1c804b9, 1425 lines",
+			// The values run to 1205 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+			"level every": "sha256 50e4c37179983c58fb22737f0388be2c442302ef78e458c77723edffae5beb70, 1205 lines",
+		]
+		let values = try #require(pinnedValues["\(place.rawValue) \(passed.rawValue)"])
+		MockEndState.expectValues(description, values)
 		// Every override the walk reads marks the value its closure built.
 		for marker in Self.markersRead(place: place, passed: passed) {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
@@ -192,41 +192,670 @@ struct SafeDIToolNodeRecordsPublicMockLoopTests: ~Copyable {
 		return "Root.mock(safeDIOverrides: .init(\(root.joined(separator: ", "))))"
 	}
 
-	@Test(arguments: [true, false])
+	@Test(.mockEndState, arguments: [true, false])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenLoopOfBuildersInsidePublicMocksFillIsOverriddenOnEveryLap(consumerFillsPlace: Bool) async throws {
 		let modules = Self.fillModules(consumerFillsPlace: consumerFillsPlace)
-		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-			}
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 		filesToDelete += filesMade
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream where report.isMockRoot {
-			reports.append(report)
-		}
-		// A consumer's fill of a public mock's place is not laid out from node records yet (fills 2b); with nothing to fill,
-		// `Root`'s mock takes the place's builder and is laid out.
-		#expect(reports.map(\.root) == ["Root"])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [!consumerFillsPlace])
 		let passed = "Root.mock(gadgetBuilder: { marked(Stub(), \"passed\") })"
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(output: output, modules: modules),
-			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(output: output, modules: modules),
 			probes: consumerFillsPlace ? [DifferentialValueProbe("Root.mock()"), DifferentialValueProbe(name: "passed gadget", expression: passed)] : [DifferentialValueProbe(name: "passed gadget", expression: passed)],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		let pinnedValues: [String: String] = [
+			"true": """
+			probe Root.mock()
+			<1> Root
+			  outer: <2> Outer
+			    inner: <3> Inner
+			      service: <4> Default
+			        gadget: <5> Live
+			          marker: String "built"
+			        loopABuilder: <6> Instantiator<LoopA>
+			          instantiate(): <7> LoopA
+			            gadget: <8> Live
+			              marker: String "built"
+			            loopBBuilder: <9> Instantiator<LoopB>
+			              instantiate(): <10> LoopB
+			                gadget: <11> Live
+			                  marker: String "built"
+			                loopABuilder: <12> Instantiator<LoopA>
+			                  instantiate(): <13> LoopA
+			                    gadget: <14> Live
+			                      marker: String "built"
+			                    loopBBuilder: <15> Instantiator<LoopB>
+			                      instantiate(): <16> LoopB
+			                        gadget: <17> Live
+			                          marker: String "built"
+			                        loopABuilder: <18> Instantiator<LoopA>
+			                          instantiate(): <19> LoopA
+			                            gadget: <20> Live
+			                              marker: String "built"
+			                            loopBBuilder: <21> Instantiator<LoopB> (not called: LoopA.loopBBuilder is being called twice on this path)
+			                            marker: String "built"
+			                          instantiate() again: <22> LoopA
+			                            gadget: <23> Live
+			                              marker: String "built"
+			                            loopBBuilder: <24> Instantiator<LoopB> (not called: LoopA.loopBBuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                      instantiate() again: <25> LoopB
+			                        gadget: <26> Live
+			                          marker: String "built"
+			                        loopABuilder: <27> Instantiator<LoopA>
+			                          instantiate(): <28> LoopA
+			                            gadget: <29> Live
+			                              marker: String "built"
+			                            loopBBuilder: <30> Instantiator<LoopB> (not called: LoopA.loopBBuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                    marker: String "built"
+			                  instantiate() again: <31> LoopA
+			                    gadget: <32> Live
+			                      marker: String "built"
+			                    loopBBuilder: <33> Instantiator<LoopB>
+			                      instantiate(): <34> LoopB
+			                        gadget: <35> Live
+			                          marker: String "built"
+			                        loopABuilder: <36> Instantiator<LoopA>
+			                          instantiate(): <37> LoopA
+			                            gadget: <38> Live
+			                              marker: String "built"
+			                            loopBBuilder: <39> Instantiator<LoopB> (not called: LoopA.loopBBuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                    marker: String "built"
+			                marker: String "built"
+			              instantiate() again: <40> LoopB
+			                gadget: <41> Live
+			                  marker: String "built"
+			                loopABuilder: <42> Instantiator<LoopA>
+			                  instantiate(): <43> LoopA
+			                    gadget: <44> Live
+			                      marker: String "built"
+			                    loopBBuilder: <45> Instantiator<LoopB>
+			                      instantiate(): <46> LoopB
+			                        gadget: <47> Live
+			                          marker: String "built"
+			                        loopABuilder: <48> Instantiator<LoopA>
+			                          instantiate(): <49> LoopA
+			                            gadget: <50> Live
+			                              marker: String "built"
+			                            loopBBuilder: <51> Instantiator<LoopB> (not called: LoopA.loopBBuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                    marker: String "built"
+			                marker: String "built"
+			            marker: String "built"
+			          instantiate() again: <52> LoopA
+			            gadget: <53> Live
+			              marker: String "built"
+			            loopBBuilder: <54> Instantiator<LoopB>
+			              instantiate(): <55> LoopB
+			                gadget: <56> Live
+			                  marker: String "built"
+			                loopABuilder: <57> Instantiator<LoopA>
+			                  instantiate(): <58> LoopA
+			                    gadget: <59> Live
+			                      marker: String "built"
+			                    loopBBuilder: <60> Instantiator<LoopB>
+			                      instantiate(): <61> LoopB
+			                        gadget: <62> Live
+			                          marker: String "built"
+			                        loopABuilder: <63> Instantiator<LoopA>
+			                          instantiate(): <64> LoopA
+			                            gadget: <65> Live
+			                              marker: String "built"
+			                            loopBBuilder: <66> Instantiator<LoopB> (not called: LoopA.loopBBuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                    marker: String "built"
+			                marker: String "built"
+			            marker: String "built"
+			        loopBBuilder: <67> Instantiator<LoopB>
+			          instantiate(): <68> LoopB
+			            gadget: <69> Live
+			              marker: String "built"
+			            loopABuilder: <70> Instantiator<LoopA>
+			              instantiate(): <71> LoopA
+			                gadget: <72> Live
+			                  marker: String "built"
+			                loopBBuilder: <73> Instantiator<LoopB>
+			                  instantiate(): <74> LoopB
+			                    gadget: <75> Live
+			                      marker: String "built"
+			                    loopABuilder: <76> Instantiator<LoopA>
+			                      instantiate(): <77> LoopA
+			                        gadget: <78> Live
+			                          marker: String "built"
+			                        loopBBuilder: <79> Instantiator<LoopB>
+			                          instantiate(): <80> LoopB
+			                            gadget: <81> Live
+			                              marker: String "built"
+			                            loopABuilder: <82> Instantiator<LoopA> (not called: LoopB.loopABuilder is being called twice on this path)
+			                            marker: String "built"
+			                          instantiate() again: <83> LoopB
+			                            gadget: <84> Live
+			                              marker: String "built"
+			                            loopABuilder: <85> Instantiator<LoopA> (not called: LoopB.loopABuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                      instantiate() again: <86> LoopA
+			                        gadget: <87> Live
+			                          marker: String "built"
+			                        loopBBuilder: <88> Instantiator<LoopB>
+			                          instantiate(): <89> LoopB
+			                            gadget: <90> Live
+			                              marker: String "built"
+			                            loopABuilder: <91> Instantiator<LoopA> (not called: LoopB.loopABuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                    marker: String "built"
+			                  instantiate() again: <92> LoopB
+			                    gadget: <93> Live
+			                      marker: String "built"
+			                    loopABuilder: <94> Instantiator<LoopA>
+			                      instantiate(): <95> LoopA
+			                        gadget: <96> Live
+			                          marker: String "built"
+			                        loopBBuilder: <97> Instantiator<LoopB>
+			                          instantiate(): <98> LoopB
+			                            gadget: <99> Live
+			                              marker: String "built"
+			                            loopABuilder: <100> Instantiator<LoopA> (not called: LoopB.loopABuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                    marker: String "built"
+			                marker: String "built"
+			              instantiate() again: <101> LoopA
+			                gadget: <102> Live
+			                  marker: String "built"
+			                loopBBuilder: <103> Instantiator<LoopB>
+			                  instantiate(): <104> LoopB
+			                    gadget: <105> Live
+			                      marker: String "built"
+			                    loopABuilder: <106> Instantiator<LoopA>
+			                      instantiate(): <107> LoopA
+			                        gadget: <108> Live
+			                          marker: String "built"
+			                        loopBBuilder: <109> Instantiator<LoopB>
+			                          instantiate(): <110> LoopB
+			                            gadget: <111> Live
+			                              marker: String "built"
+			                            loopABuilder: <112> Instantiator<LoopA> (not called: LoopB.loopABuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                    marker: String "built"
+			                marker: String "built"
+			            marker: String "built"
+			          instantiate() again: <113> LoopB
+			            gadget: <114> Live
+			              marker: String "built"
+			            loopABuilder: <115> Instantiator<LoopA>
+			              instantiate(): <116> LoopA
+			                gadget: <117> Live
+			                  marker: String "built"
+			                loopBBuilder: <118> Instantiator<LoopB>
+			                  instantiate(): <119> LoopB
+			                    gadget: <120> Live
+			                      marker: String "built"
+			                    loopABuilder: <121> Instantiator<LoopA>
+			                      instantiate(): <122> LoopA
+			                        gadget: <123> Live
+			                          marker: String "built"
+			                        loopBBuilder: <124> Instantiator<LoopB>
+			                          instantiate(): <125> LoopB
+			                            gadget: <126> Live
+			                              marker: String "built"
+			                            loopABuilder: <127> Instantiator<LoopA> (not called: LoopB.loopABuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                    marker: String "built"
+			                marker: String "built"
+			            marker: String "built"
+			        marker: String "built"
+			      marker: String "built"
+			    marker: String "built"
+			probe passed gadget
+			<1> Root
+			  outer: <2> Outer
+			    inner: <3> Inner
+			      service: <4> Default
+			        gadget: <5> Stub
+			          marker: String "passed"
+			        loopABuilder: <6> Instantiator<LoopA>
+			          instantiate(): <7> LoopA
+			            gadget: <8> Stub
+			              marker: String "passed"
+			            loopBBuilder: <9> Instantiator<LoopB>
+			              instantiate(): <10> LoopB
+			                gadget: <11> Stub
+			                  marker: String "passed"
+			                loopABuilder: <12> Instantiator<LoopA>
+			                  instantiate(): <13> LoopA
+			                    gadget: <14> Stub
+			                      marker: String "passed"
+			                    loopBBuilder: <15> Instantiator<LoopB>
+			                      instantiate(): <16> LoopB
+			                        gadget: <17> Stub
+			                          marker: String "passed"
+			                        loopABuilder: <18> Instantiator<LoopA>
+			                          instantiate(): <19> LoopA
+			                            gadget: <20> Stub
+			                              marker: String "passed"
+			                            loopBBuilder: <21> Instantiator<LoopB> (not called: LoopA.loopBBuilder is being called twice on this path)
+			                            marker: String "built"
+			                          instantiate() again: <22> LoopA
+			                            gadget: <23> Stub
+			                              marker: String "passed"
+			                            loopBBuilder: <24> Instantiator<LoopB> (not called: LoopA.loopBBuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                      instantiate() again: <25> LoopB
+			                        gadget: <26> Stub
+			                          marker: String "passed"
+			                        loopABuilder: <27> Instantiator<LoopA>
+			                          instantiate(): <28> LoopA
+			                            gadget: <29> Stub
+			                              marker: String "passed"
+			                            loopBBuilder: <30> Instantiator<LoopB> (not called: LoopA.loopBBuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                    marker: String "built"
+			                  instantiate() again: <31> LoopA
+			                    gadget: <32> Stub
+			                      marker: String "passed"
+			                    loopBBuilder: <33> Instantiator<LoopB>
+			                      instantiate(): <34> LoopB
+			                        gadget: <35> Stub
+			                          marker: String "passed"
+			                        loopABuilder: <36> Instantiator<LoopA>
+			                          instantiate(): <37> LoopA
+			                            gadget: <38> Stub
+			                              marker: String "passed"
+			                            loopBBuilder: <39> Instantiator<LoopB> (not called: LoopA.loopBBuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                    marker: String "built"
+			                marker: String "built"
+			              instantiate() again: <40> LoopB
+			                gadget: <41> Stub
+			                  marker: String "passed"
+			                loopABuilder: <42> Instantiator<LoopA>
+			                  instantiate(): <43> LoopA
+			                    gadget: <44> Stub
+			                      marker: String "passed"
+			                    loopBBuilder: <45> Instantiator<LoopB>
+			                      instantiate(): <46> LoopB
+			                        gadget: <47> Stub
+			                          marker: String "passed"
+			                        loopABuilder: <48> Instantiator<LoopA>
+			                          instantiate(): <49> LoopA
+			                            gadget: <50> Stub
+			                              marker: String "passed"
+			                            loopBBuilder: <51> Instantiator<LoopB> (not called: LoopA.loopBBuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                    marker: String "built"
+			                marker: String "built"
+			            marker: String "built"
+			          instantiate() again: <52> LoopA
+			            gadget: <53> Stub
+			              marker: String "passed"
+			            loopBBuilder: <54> Instantiator<LoopB>
+			              instantiate(): <55> LoopB
+			                gadget: <56> Stub
+			                  marker: String "passed"
+			                loopABuilder: <57> Instantiator<LoopA>
+			                  instantiate(): <58> LoopA
+			                    gadget: <59> Stub
+			                      marker: String "passed"
+			                    loopBBuilder: <60> Instantiator<LoopB>
+			                      instantiate(): <61> LoopB
+			                        gadget: <62> Stub
+			                          marker: String "passed"
+			                        loopABuilder: <63> Instantiator<LoopA>
+			                          instantiate(): <64> LoopA
+			                            gadget: <65> Stub
+			                              marker: String "passed"
+			                            loopBBuilder: <66> Instantiator<LoopB> (not called: LoopA.loopBBuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                    marker: String "built"
+			                marker: String "built"
+			            marker: String "built"
+			        loopBBuilder: <67> Instantiator<LoopB>
+			          instantiate(): <68> LoopB
+			            gadget: <69> Stub
+			              marker: String "passed"
+			            loopABuilder: <70> Instantiator<LoopA>
+			              instantiate(): <71> LoopA
+			                gadget: <72> Stub
+			                  marker: String "passed"
+			                loopBBuilder: <73> Instantiator<LoopB>
+			                  instantiate(): <74> LoopB
+			                    gadget: <75> Stub
+			                      marker: String "passed"
+			                    loopABuilder: <76> Instantiator<LoopA>
+			                      instantiate(): <77> LoopA
+			                        gadget: <78> Stub
+			                          marker: String "passed"
+			                        loopBBuilder: <79> Instantiator<LoopB>
+			                          instantiate(): <80> LoopB
+			                            gadget: <81> Stub
+			                              marker: String "passed"
+			                            loopABuilder: <82> Instantiator<LoopA> (not called: LoopB.loopABuilder is being called twice on this path)
+			                            marker: String "built"
+			                          instantiate() again: <83> LoopB
+			                            gadget: <84> Stub
+			                              marker: String "passed"
+			                            loopABuilder: <85> Instantiator<LoopA> (not called: LoopB.loopABuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                      instantiate() again: <86> LoopA
+			                        gadget: <87> Stub
+			                          marker: String "passed"
+			                        loopBBuilder: <88> Instantiator<LoopB>
+			                          instantiate(): <89> LoopB
+			                            gadget: <90> Stub
+			                              marker: String "passed"
+			                            loopABuilder: <91> Instantiator<LoopA> (not called: LoopB.loopABuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                    marker: String "built"
+			                  instantiate() again: <92> LoopB
+			                    gadget: <93> Stub
+			                      marker: String "passed"
+			                    loopABuilder: <94> Instantiator<LoopA>
+			                      instantiate(): <95> LoopA
+			                        gadget: <96> Stub
+			                          marker: String "passed"
+			                        loopBBuilder: <97> Instantiator<LoopB>
+			                          instantiate(): <98> LoopB
+			                            gadget: <99> Stub
+			                              marker: String "passed"
+			                            loopABuilder: <100> Instantiator<LoopA> (not called: LoopB.loopABuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                    marker: String "built"
+			                marker: String "built"
+			              instantiate() again: <101> LoopA
+			                gadget: <102> Stub
+			                  marker: String "passed"
+			                loopBBuilder: <103> Instantiator<LoopB>
+			                  instantiate(): <104> LoopB
+			                    gadget: <105> Stub
+			                      marker: String "passed"
+			                    loopABuilder: <106> Instantiator<LoopA>
+			                      instantiate(): <107> LoopA
+			                        gadget: <108> Stub
+			                          marker: String "passed"
+			                        loopBBuilder: <109> Instantiator<LoopB>
+			                          instantiate(): <110> LoopB
+			                            gadget: <111> Stub
+			                              marker: String "passed"
+			                            loopABuilder: <112> Instantiator<LoopA> (not called: LoopB.loopABuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                    marker: String "built"
+			                marker: String "built"
+			            marker: String "built"
+			          instantiate() again: <113> LoopB
+			            gadget: <114> Stub
+			              marker: String "passed"
+			            loopABuilder: <115> Instantiator<LoopA>
+			              instantiate(): <116> LoopA
+			                gadget: <117> Stub
+			                  marker: String "passed"
+			                loopBBuilder: <118> Instantiator<LoopB>
+			                  instantiate(): <119> LoopB
+			                    gadget: <120> Stub
+			                      marker: String "passed"
+			                    loopABuilder: <121> Instantiator<LoopA>
+			                      instantiate(): <122> LoopA
+			                        gadget: <123> Stub
+			                          marker: String "passed"
+			                        loopBBuilder: <124> Instantiator<LoopB>
+			                          instantiate(): <125> LoopB
+			                            gadget: <126> Stub
+			                              marker: String "passed"
+			                            loopABuilder: <127> Instantiator<LoopA> (not called: LoopB.loopABuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                    marker: String "built"
+			                marker: String "built"
+			            marker: String "built"
+			        marker: String "built"
+			      marker: String "built"
+			    marker: String "built"
+
+			""",
+			"false": """
+			probe passed gadget
+			<1> Root
+			  outer: <2> Outer
+			    inner: <3> Inner
+			      service: <4> Default
+			        gadget: <5> Stub
+			          marker: String "passed"
+			        loopABuilder: <6> Instantiator<LoopA>
+			          instantiate(): <7> LoopA
+			            gadget: <8> Stub
+			              marker: String "passed"
+			            loopBBuilder: <9> Instantiator<LoopB>
+			              instantiate(): <10> LoopB
+			                gadget: <11> Stub
+			                  marker: String "passed"
+			                loopABuilder: <12> Instantiator<LoopA>
+			                  instantiate(): <13> LoopA
+			                    gadget: <14> Stub
+			                      marker: String "passed"
+			                    loopBBuilder: <15> Instantiator<LoopB>
+			                      instantiate(): <16> LoopB
+			                        gadget: <17> Stub
+			                          marker: String "passed"
+			                        loopABuilder: <18> Instantiator<LoopA>
+			                          instantiate(): <19> LoopA
+			                            gadget: <20> Stub
+			                              marker: String "passed"
+			                            loopBBuilder: <21> Instantiator<LoopB> (not called: LoopA.loopBBuilder is being called twice on this path)
+			                            marker: String "built"
+			                          instantiate() again: <22> LoopA
+			                            gadget: <23> Stub
+			                              marker: String "passed"
+			                            loopBBuilder: <24> Instantiator<LoopB> (not called: LoopA.loopBBuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                      instantiate() again: <25> LoopB
+			                        gadget: <26> Stub
+			                          marker: String "passed"
+			                        loopABuilder: <27> Instantiator<LoopA>
+			                          instantiate(): <28> LoopA
+			                            gadget: <29> Stub
+			                              marker: String "passed"
+			                            loopBBuilder: <30> Instantiator<LoopB> (not called: LoopA.loopBBuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                    marker: String "built"
+			                  instantiate() again: <31> LoopA
+			                    gadget: <32> Stub
+			                      marker: String "passed"
+			                    loopBBuilder: <33> Instantiator<LoopB>
+			                      instantiate(): <34> LoopB
+			                        gadget: <35> Stub
+			                          marker: String "passed"
+			                        loopABuilder: <36> Instantiator<LoopA>
+			                          instantiate(): <37> LoopA
+			                            gadget: <38> Stub
+			                              marker: String "passed"
+			                            loopBBuilder: <39> Instantiator<LoopB> (not called: LoopA.loopBBuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                    marker: String "built"
+			                marker: String "built"
+			              instantiate() again: <40> LoopB
+			                gadget: <41> Stub
+			                  marker: String "passed"
+			                loopABuilder: <42> Instantiator<LoopA>
+			                  instantiate(): <43> LoopA
+			                    gadget: <44> Stub
+			                      marker: String "passed"
+			                    loopBBuilder: <45> Instantiator<LoopB>
+			                      instantiate(): <46> LoopB
+			                        gadget: <47> Stub
+			                          marker: String "passed"
+			                        loopABuilder: <48> Instantiator<LoopA>
+			                          instantiate(): <49> LoopA
+			                            gadget: <50> Stub
+			                              marker: String "passed"
+			                            loopBBuilder: <51> Instantiator<LoopB> (not called: LoopA.loopBBuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                    marker: String "built"
+			                marker: String "built"
+			            marker: String "built"
+			          instantiate() again: <52> LoopA
+			            gadget: <53> Stub
+			              marker: String "passed"
+			            loopBBuilder: <54> Instantiator<LoopB>
+			              instantiate(): <55> LoopB
+			                gadget: <56> Stub
+			                  marker: String "passed"
+			                loopABuilder: <57> Instantiator<LoopA>
+			                  instantiate(): <58> LoopA
+			                    gadget: <59> Stub
+			                      marker: String "passed"
+			                    loopBBuilder: <60> Instantiator<LoopB>
+			                      instantiate(): <61> LoopB
+			                        gadget: <62> Stub
+			                          marker: String "passed"
+			                        loopABuilder: <63> Instantiator<LoopA>
+			                          instantiate(): <64> LoopA
+			                            gadget: <65> Stub
+			                              marker: String "passed"
+			                            loopBBuilder: <66> Instantiator<LoopB> (not called: LoopA.loopBBuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                    marker: String "built"
+			                marker: String "built"
+			            marker: String "built"
+			        loopBBuilder: <67> Instantiator<LoopB>
+			          instantiate(): <68> LoopB
+			            gadget: <69> Stub
+			              marker: String "passed"
+			            loopABuilder: <70> Instantiator<LoopA>
+			              instantiate(): <71> LoopA
+			                gadget: <72> Stub
+			                  marker: String "passed"
+			                loopBBuilder: <73> Instantiator<LoopB>
+			                  instantiate(): <74> LoopB
+			                    gadget: <75> Stub
+			                      marker: String "passed"
+			                    loopABuilder: <76> Instantiator<LoopA>
+			                      instantiate(): <77> LoopA
+			                        gadget: <78> Stub
+			                          marker: String "passed"
+			                        loopBBuilder: <79> Instantiator<LoopB>
+			                          instantiate(): <80> LoopB
+			                            gadget: <81> Stub
+			                              marker: String "passed"
+			                            loopABuilder: <82> Instantiator<LoopA> (not called: LoopB.loopABuilder is being called twice on this path)
+			                            marker: String "built"
+			                          instantiate() again: <83> LoopB
+			                            gadget: <84> Stub
+			                              marker: String "passed"
+			                            loopABuilder: <85> Instantiator<LoopA> (not called: LoopB.loopABuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                      instantiate() again: <86> LoopA
+			                        gadget: <87> Stub
+			                          marker: String "passed"
+			                        loopBBuilder: <88> Instantiator<LoopB>
+			                          instantiate(): <89> LoopB
+			                            gadget: <90> Stub
+			                              marker: String "passed"
+			                            loopABuilder: <91> Instantiator<LoopA> (not called: LoopB.loopABuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                    marker: String "built"
+			                  instantiate() again: <92> LoopB
+			                    gadget: <93> Stub
+			                      marker: String "passed"
+			                    loopABuilder: <94> Instantiator<LoopA>
+			                      instantiate(): <95> LoopA
+			                        gadget: <96> Stub
+			                          marker: String "passed"
+			                        loopBBuilder: <97> Instantiator<LoopB>
+			                          instantiate(): <98> LoopB
+			                            gadget: <99> Stub
+			                              marker: String "passed"
+			                            loopABuilder: <100> Instantiator<LoopA> (not called: LoopB.loopABuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                    marker: String "built"
+			                marker: String "built"
+			              instantiate() again: <101> LoopA
+			                gadget: <102> Stub
+			                  marker: String "passed"
+			                loopBBuilder: <103> Instantiator<LoopB>
+			                  instantiate(): <104> LoopB
+			                    gadget: <105> Stub
+			                      marker: String "passed"
+			                    loopABuilder: <106> Instantiator<LoopA>
+			                      instantiate(): <107> LoopA
+			                        gadget: <108> Stub
+			                          marker: String "passed"
+			                        loopBBuilder: <109> Instantiator<LoopB>
+			                          instantiate(): <110> LoopB
+			                            gadget: <111> Stub
+			                              marker: String "passed"
+			                            loopABuilder: <112> Instantiator<LoopA> (not called: LoopB.loopABuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                    marker: String "built"
+			                marker: String "built"
+			            marker: String "built"
+			          instantiate() again: <113> LoopB
+			            gadget: <114> Stub
+			              marker: String "passed"
+			            loopABuilder: <115> Instantiator<LoopA>
+			              instantiate(): <116> LoopA
+			                gadget: <117> Stub
+			                  marker: String "passed"
+			                loopBBuilder: <118> Instantiator<LoopB>
+			                  instantiate(): <119> LoopB
+			                    gadget: <120> Stub
+			                      marker: String "passed"
+			                    loopABuilder: <121> Instantiator<LoopA>
+			                      instantiate(): <122> LoopA
+			                        gadget: <123> Stub
+			                          marker: String "passed"
+			                        loopBBuilder: <124> Instantiator<LoopB>
+			                          instantiate(): <125> LoopB
+			                            gadget: <126> Stub
+			                              marker: String "passed"
+			                            loopABuilder: <127> Instantiator<LoopA> (not called: LoopB.loopABuilder is being called twice on this path)
+			                            marker: String "built"
+			                        marker: String "built"
+			                    marker: String "built"
+			                marker: String "built"
+			            marker: String "built"
+			        marker: String "built"
+			      marker: String "built"
+			    marker: String "built"
+
+			""",
+		]
+		let values = try #require(pinnedValues[String(consumerFillsPlace)])
+		MockEndState.expectValues(description, values)
 		// The passed builder builds every gadget around the loop.
-		#expect(comparison.featureDescription.contains("\"passed\""), "No value is marked passed:\n\(comparison.featureDescription)")
-		#expect(comparison.featureDescription.contains("LoopB"), "The loop is not walked:\n\(comparison.featureDescription)")
+		#expect(description.contains("\"passed\""), "No value is marked passed:\n\(description)")
+		#expect(description.contains("LoopB"), "The loop is not walked:\n\(description)")
 	}
 
 	// MARK: Fixtures

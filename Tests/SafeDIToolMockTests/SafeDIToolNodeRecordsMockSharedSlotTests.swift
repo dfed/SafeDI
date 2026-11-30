@@ -43,31 +43,35 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValuesFromEveryRoot_whenBothTypesOfCycleAreMocked() async throws {
 		let names = ["Alpha", "Bravo"]
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
+		try await MockKindsAcceptance.expectLaidOutValues(
 			fixtureFiles: Self.ring(names),
 			probes: Self.probes(aroundRing: names, laps: 5),
+			// The values run to 921 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+			values: "sha256 53d147b3b1cb14a5ffa430b2b11b04e75ddb1b583800bfcfb84e3482969f40c4, 921 lines",
 			filesToDelete: &filesToDelete,
 		)
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValuesFromEveryRoot_whenEveryTypeOfCycleOfThreeIsMocked() async throws {
 		let names = ["Alpha", "Bravo", "Charlie"]
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
+		try await MockKindsAcceptance.expectLaidOutValues(
 			fixtureFiles: Self.ring(names),
 			probes: Self.probes(aroundRing: names, laps: 7),
+			// The values run to 3571 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+			values: "sha256 71daf01517286b26b3276411b1ce16059db7e075a4d8786442aad2addf396ccc, 3571 lines",
 			filesToDelete: &filesToDelete,
 		)
 	}
 
 	/// Which edge of a cycle the configurations leave out follows the types' names, so each order of three names around
 	/// the cycle leaves out another edge, and every mock must hold in each.
-	@Test(arguments: [
+	@Test(.mockEndState, arguments: [
 		["Alpha", "Bravo", "Charlie"],
 		["Alpha", "Charlie", "Bravo"],
 		["Bravo", "Alpha", "Charlie"],
@@ -80,15 +84,31 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 		// A type off the cycle enters it too, so a mock whose root is on no cycle holds the same places.
 		var fixtureFiles = Self.ring(names)
 		fixtureFiles["Entry.swift"] = Self.type("Entry", building: [names[1]])
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
+		let pinnedValues: [String: String] = [
+			// The values run to 2891 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+			"Alpha Bravo Charlie": "sha256 8facbf33de3e7a9bba807132d4587fd580775286ea4f447b2b0047dc308db84a, 2891 lines",
+			// The values run to 2891 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+			"Alpha Charlie Bravo": "sha256 89ae530e70e6c46b6fb85ae9f250e07a6ada9dacc1b1356ee0d25b1afd360586, 2891 lines",
+			// The values run to 2891 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+			"Bravo Alpha Charlie": "sha256 12bef0da5e04eeb5b7dc36a44e17f9a000013e6b9f16a099702d45bdbb7e71cd, 2891 lines",
+			// The values run to 2891 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+			"Bravo Charlie Alpha": "sha256 cd0e225d34b257d6adfcae710e832959c19d12ae9b16d4922e1833619b648a04, 2891 lines",
+			// The values run to 2891 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+			"Charlie Alpha Bravo": "sha256 63f94c7c7661f882ef5236f97f0c74af873db1511707af8059ed542b8ae2afa3, 2891 lines",
+			// The values run to 2891 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+			"Charlie Bravo Alpha": "sha256 5639e9ff7734828b7107a2be329bb1faa8df413dc6dab3c2fa181f6bd063ab46, 2891 lines",
+		]
+		let values = try #require(pinnedValues[names.joined(separator: " ")])
+		try await MockKindsAcceptance.expectLaidOutValues(
 			fixtureFiles: fixtureFiles,
 			probes: Self.probes(aroundRing: names, laps: 4)
 				+ Self.probes(from: "Entry", path: [names[1]] + Self.path(aroundRing: names, from: 2, steps: 4), graph: Self.graph(ofRing: names)),
+			values: values,
 			filesToDelete: &filesToDelete,
 		)
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValuesFromEveryRoot_whenTwoMockedCyclesShareAType() async throws {
 		// `Hub` builds `Left`, which builds `Hub`, and `Right`, which builds `Hub`: two cycles through one type.
@@ -103,44 +123,50 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 			["Right", "Hub", "Left", "Hub", "Right", "Hub"],
 		]
 		let graph = ["Hub": ["Left", "Right"], "Left": ["Hub"], "Right": ["Hub"]]
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
+		try await MockKindsAcceptance.expectLaidOutValues(
 			fixtureFiles: fixtureFiles,
 			probes: paths.flatMap { Self.probes(from: "Hub", path: $0, graph: graph) }
 				+ Self.probes(from: "Left", path: ["Hub", "Right", "Hub", "Left", "Hub"], graph: graph)
 				+ Self.probes(from: "Right", path: ["Hub", "Left", "Hub", "Right", "Hub"], graph: graph),
+			// The values run to 28841 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+			values: "sha256 22f355259d084b24435b0243cafd785601f9f160aea688870d0b8192c9ec3be5, 28841 lines",
 			filesToDelete: &filesToDelete,
 		)
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValuesFromEveryRoot_whenRootOffCycleEntersItAtTwoMockedTypes() async throws {
 		let names = ["Alpha", "Bravo", "Charlie"]
 		var fixtureFiles = Self.ring(names)
 		fixtureFiles["Entry.swift"] = Self.type("Entry", building: ["Alpha", "Charlie"])
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
+		try await MockKindsAcceptance.expectLaidOutValues(
 			fixtureFiles: fixtureFiles,
 			probes: Self.probes(aroundRing: names, laps: 4)
 				+ Self.probes(from: "Entry", path: ["Alpha"] + Self.path(aroundRing: names, from: 1, steps: 5), graph: Self.graph(ofRing: names))
 				+ Self.probes(from: "Entry", path: ["Charlie"] + Self.path(aroundRing: names, from: 0, steps: 5), graph: Self.graph(ofRing: names)),
+			// The values run to 4081 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+			values: "sha256 8ec7abaef985d140c6003201cb5eabc709f18ebdd5ee279c1278f1f73f1ea997, 4081 lines",
 			filesToDelete: &filesToDelete,
 		)
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValuesFromEveryRoot_whenEveryTypeOfSendableCycleIsMocked() async throws {
 		let names = ["Alpha", "Bravo", "Charlie"]
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
+		try await MockKindsAcceptance.expectLaidOutValues(
 			fixtureFiles: Self.ring(names, wrapper: "SendableInstantiator"),
 			probes: names.indices.flatMap { index in
 				Self.probes(from: names[index], path: Self.path(aroundRing: names, from: index + 1, steps: 7))
 			},
+			// The values run to 1198 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+			values: "sha256 4d520163b14c58cedbaf715dd36a16fb44f3a55ad5a7197dd640fc5836248685, 1198 lines",
 			filesToDelete: &filesToDelete,
 		)
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValuesFromEveryRoot_whenMockedCycleMemberReceivesValueInstantiatedAboveCycle() async throws {
 		// `Top` builds `token` and enters the cycle; `Bravo`, on the cycle, receives `token`. From `Top`'s mock every lap's
@@ -180,16 +206,18 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 			""",
 		]
 		let graph = ["Alpha": ["Bravo"]]
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
+		try await MockKindsAcceptance.expectLaidOutValues(
 			fixtureFiles: fixtureFiles,
 			probes: Self.probes(from: "Top", path: ["Alpha", "Bravo", "Alpha", "Bravo", "Alpha"], graph: graph)
 				+ Self.probes(from: "Alpha", path: ["Bravo", "Alpha", "Bravo", "Alpha", "Bravo"])
 				+ Self.probes(from: "Bravo", path: ["Alpha", "Bravo", "Alpha", "Bravo", "Alpha"], graph: graph),
+			// The values run to 1151 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+			values: "sha256 231fd0bf59df2abe542949fd3b296b4eb357e5f487c55401efb352cee02a0558, 1151 lines",
 			filesToDelete: &filesToDelete,
 		)
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValuesFromEveryRoot_whenMockedCycleMemberReceivesValueTheMockTakesAsParameter() async throws {
 		// Nothing builds a `String`, so every mock takes `name` as a parameter, which each lap's `Bravo` reads from
@@ -213,16 +241,18 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 		]
 		let names = ["Alpha", "Bravo", "Charlie"]
 		let graph = ["Alpha": ["Bravo"], "Charlie": ["Alpha"]]
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
+		try await MockKindsAcceptance.expectLaidOutValues(
 			fixtureFiles: fixtureFiles,
 			probes: Self.probes(from: "Alpha", path: Self.path(aroundRing: names, from: 1, steps: 7), arguments: "name: \"given\"")
 				+ Self.probes(from: "Bravo", path: Self.path(aroundRing: names, from: 2, steps: 7), graph: graph, arguments: "name: \"given\"")
 				+ Self.probes(from: "Charlie", path: Self.path(aroundRing: names, from: 0, steps: 7), graph: graph, arguments: "name: \"given\""),
+			// The values run to 2976 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+			values: "sha256 f73d0262cb8bcb70b6dc22eec809ca6805c0a376457c8d4f40d595ff89fd157a, 2976 lines",
 			filesToDelete: &filesToDelete,
 		)
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValuesFromEveryRoot_whenMockedCycleHoldsMainActorTypeAndNonisolatedType() async throws {
 		// A function that builds `Alpha` is the main actor's, and one that builds `Bravo` is not: a function shared by
@@ -234,35 +264,498 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 			"Bravo.swift": Self.type("Bravo", building: ["Alpha"], mockAttributes: "@MainActor"),
 		]
 		let onMainActor: (String) -> String = { "MainActor.assumeIsolated { Unchecked(\($0)) }.value" }
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
+		try await MockKindsAcceptance.expectLaidOutValues(
 			fixtureFiles: fixtureFiles,
 			probes: Self.probes(from: "Entry", path: ["Alpha", "Bravo", "Alpha", "Bravo", "Alpha"], wrapping: onMainActor)
 				+ Self.probes(from: "Alpha", path: ["Bravo", "Alpha", "Bravo", "Alpha", "Bravo"], wrapping: onMainActor)
 				+ Self.probes(from: "Bravo", path: ["Alpha", "Bravo", "Alpha", "Bravo", "Alpha"], wrapping: onMainActor),
+			values: """
+			probe Entry step 0 to Alpha
+			<1> Alpha
+			  bravoBuilder: <2> Instantiator<Bravo>
+			    instantiate(): <3> Bravo
+			      alphaBuilder: <4> Instantiator<Alpha>
+			        instantiate(): <5> Alpha
+			          bravoBuilder: <6> Instantiator<Bravo>
+			            instantiate(): <7> Bravo
+			              alphaBuilder: <8> Instantiator<Alpha>
+			                instantiate(): <9> Alpha
+			                  bravoBuilder: <10> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			                instantiate() again: <11> Alpha
+			                  bravoBuilder: <12> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			            instantiate() again: <13> Bravo
+			              alphaBuilder: <14> Instantiator<Alpha>
+			                instantiate(): <15> Alpha
+			                  bravoBuilder: <16> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			        instantiate() again: <17> Alpha
+			          bravoBuilder: <18> Instantiator<Bravo>
+			            instantiate(): <19> Bravo
+			              alphaBuilder: <20> Instantiator<Alpha>
+			                instantiate(): <21> Alpha
+			                  bravoBuilder: <22> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			    instantiate() again: <23> Bravo
+			      alphaBuilder: <24> Instantiator<Alpha>
+			        instantiate(): <25> Alpha
+			          bravoBuilder: <26> Instantiator<Bravo>
+			            instantiate(): <27> Bravo
+			              alphaBuilder: <28> Instantiator<Alpha>
+			                instantiate(): <29> Alpha
+			                  bravoBuilder: <30> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			probe Entry step 1 to Bravo
+			<1> Bravo
+			  alphaBuilder: <2> Instantiator<Alpha>
+			    instantiate(): <3> Alpha
+			      bravoBuilder: <4> Instantiator<Bravo>
+			        instantiate(): <5> Bravo
+			          alphaBuilder: <6> Instantiator<Alpha>
+			            instantiate(): <7> Alpha
+			              bravoBuilder: <8> Instantiator<Bravo>
+			                instantiate(): <9> Bravo
+			                  alphaBuilder: <10> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                instantiate() again: <11> Bravo
+			                  alphaBuilder: <12> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			            instantiate() again: <13> Alpha
+			              bravoBuilder: <14> Instantiator<Bravo>
+			                instantiate(): <15> Bravo
+			                  alphaBuilder: <16> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			        instantiate() again: <17> Bravo
+			          alphaBuilder: <18> Instantiator<Alpha>
+			            instantiate(): <19> Alpha
+			              bravoBuilder: <20> Instantiator<Bravo>
+			                instantiate(): <21> Bravo
+			                  alphaBuilder: <22> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			    instantiate() again: <23> Alpha
+			      bravoBuilder: <24> Instantiator<Bravo>
+			        instantiate(): <25> Bravo
+			          alphaBuilder: <26> Instantiator<Alpha>
+			            instantiate(): <27> Alpha
+			              bravoBuilder: <28> Instantiator<Bravo>
+			                instantiate(): <29> Bravo
+			                  alphaBuilder: <30> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			probe Entry step 2 to Alpha
+			<1> Alpha
+			  bravoBuilder: <2> Instantiator<Bravo>
+			    instantiate(): <3> Bravo
+			      alphaBuilder: <4> Instantiator<Alpha>
+			        instantiate(): <5> Alpha
+			          bravoBuilder: <6> Instantiator<Bravo>
+			            instantiate(): <7> Bravo
+			              alphaBuilder: <8> Instantiator<Alpha>
+			                instantiate(): <9> Alpha
+			                  bravoBuilder: <10> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			                instantiate() again: <11> Alpha
+			                  bravoBuilder: <12> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			            instantiate() again: <13> Bravo
+			              alphaBuilder: <14> Instantiator<Alpha>
+			                instantiate(): <15> Alpha
+			                  bravoBuilder: <16> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			        instantiate() again: <17> Alpha
+			          bravoBuilder: <18> Instantiator<Bravo>
+			            instantiate(): <19> Bravo
+			              alphaBuilder: <20> Instantiator<Alpha>
+			                instantiate(): <21> Alpha
+			                  bravoBuilder: <22> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			    instantiate() again: <23> Bravo
+			      alphaBuilder: <24> Instantiator<Alpha>
+			        instantiate(): <25> Alpha
+			          bravoBuilder: <26> Instantiator<Bravo>
+			            instantiate(): <27> Bravo
+			              alphaBuilder: <28> Instantiator<Alpha>
+			                instantiate(): <29> Alpha
+			                  bravoBuilder: <30> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			probe Entry step 3 to Bravo
+			<1> Bravo
+			  alphaBuilder: <2> Instantiator<Alpha>
+			    instantiate(): <3> Alpha
+			      bravoBuilder: <4> Instantiator<Bravo>
+			        instantiate(): <5> Bravo
+			          alphaBuilder: <6> Instantiator<Alpha>
+			            instantiate(): <7> Alpha
+			              bravoBuilder: <8> Instantiator<Bravo>
+			                instantiate(): <9> Bravo
+			                  alphaBuilder: <10> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                instantiate() again: <11> Bravo
+			                  alphaBuilder: <12> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			            instantiate() again: <13> Alpha
+			              bravoBuilder: <14> Instantiator<Bravo>
+			                instantiate(): <15> Bravo
+			                  alphaBuilder: <16> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			        instantiate() again: <17> Bravo
+			          alphaBuilder: <18> Instantiator<Alpha>
+			            instantiate(): <19> Alpha
+			              bravoBuilder: <20> Instantiator<Bravo>
+			                instantiate(): <21> Bravo
+			                  alphaBuilder: <22> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			    instantiate() again: <23> Alpha
+			      bravoBuilder: <24> Instantiator<Bravo>
+			        instantiate(): <25> Bravo
+			          alphaBuilder: <26> Instantiator<Alpha>
+			            instantiate(): <27> Alpha
+			              bravoBuilder: <28> Instantiator<Bravo>
+			                instantiate(): <29> Bravo
+			                  alphaBuilder: <30> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			probe Entry step 4 to Alpha
+			<1> Alpha
+			  bravoBuilder: <2> Instantiator<Bravo>
+			    instantiate(): <3> Bravo
+			      alphaBuilder: <4> Instantiator<Alpha>
+			        instantiate(): <5> Alpha
+			          bravoBuilder: <6> Instantiator<Bravo>
+			            instantiate(): <7> Bravo
+			              alphaBuilder: <8> Instantiator<Alpha>
+			                instantiate(): <9> Alpha
+			                  bravoBuilder: <10> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			                instantiate() again: <11> Alpha
+			                  bravoBuilder: <12> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			            instantiate() again: <13> Bravo
+			              alphaBuilder: <14> Instantiator<Alpha>
+			                instantiate(): <15> Alpha
+			                  bravoBuilder: <16> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			        instantiate() again: <17> Alpha
+			          bravoBuilder: <18> Instantiator<Bravo>
+			            instantiate(): <19> Bravo
+			              alphaBuilder: <20> Instantiator<Alpha>
+			                instantiate(): <21> Alpha
+			                  bravoBuilder: <22> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			    instantiate() again: <23> Bravo
+			      alphaBuilder: <24> Instantiator<Alpha>
+			        instantiate(): <25> Alpha
+			          bravoBuilder: <26> Instantiator<Bravo>
+			            instantiate(): <27> Bravo
+			              alphaBuilder: <28> Instantiator<Alpha>
+			                instantiate(): <29> Alpha
+			                  bravoBuilder: <30> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			probe Alpha step 0 to Bravo
+			<1> Bravo
+			  alphaBuilder: <2> Instantiator<Alpha>
+			    instantiate(): <3> Alpha
+			      bravoBuilder: <4> Instantiator<Bravo>
+			        instantiate(): <5> Bravo
+			          alphaBuilder: <6> Instantiator<Alpha>
+			            instantiate(): <7> Alpha
+			              bravoBuilder: <8> Instantiator<Bravo>
+			                instantiate(): <9> Bravo
+			                  alphaBuilder: <10> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                instantiate() again: <11> Bravo
+			                  alphaBuilder: <12> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			            instantiate() again: <13> Alpha
+			              bravoBuilder: <14> Instantiator<Bravo>
+			                instantiate(): <15> Bravo
+			                  alphaBuilder: <16> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			        instantiate() again: <17> Bravo
+			          alphaBuilder: <18> Instantiator<Alpha>
+			            instantiate(): <19> Alpha
+			              bravoBuilder: <20> Instantiator<Bravo>
+			                instantiate(): <21> Bravo
+			                  alphaBuilder: <22> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			    instantiate() again: <23> Alpha
+			      bravoBuilder: <24> Instantiator<Bravo>
+			        instantiate(): <25> Bravo
+			          alphaBuilder: <26> Instantiator<Alpha>
+			            instantiate(): <27> Alpha
+			              bravoBuilder: <28> Instantiator<Bravo>
+			                instantiate(): <29> Bravo
+			                  alphaBuilder: <30> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			probe Alpha step 1 to Alpha
+			<1> Alpha
+			  bravoBuilder: <2> Instantiator<Bravo>
+			    instantiate(): <3> Bravo
+			      alphaBuilder: <4> Instantiator<Alpha>
+			        instantiate(): <5> Alpha
+			          bravoBuilder: <6> Instantiator<Bravo>
+			            instantiate(): <7> Bravo
+			              alphaBuilder: <8> Instantiator<Alpha>
+			                instantiate(): <9> Alpha
+			                  bravoBuilder: <10> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			                instantiate() again: <11> Alpha
+			                  bravoBuilder: <12> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			            instantiate() again: <13> Bravo
+			              alphaBuilder: <14> Instantiator<Alpha>
+			                instantiate(): <15> Alpha
+			                  bravoBuilder: <16> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			        instantiate() again: <17> Alpha
+			          bravoBuilder: <18> Instantiator<Bravo>
+			            instantiate(): <19> Bravo
+			              alphaBuilder: <20> Instantiator<Alpha>
+			                instantiate(): <21> Alpha
+			                  bravoBuilder: <22> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			    instantiate() again: <23> Bravo
+			      alphaBuilder: <24> Instantiator<Alpha>
+			        instantiate(): <25> Alpha
+			          bravoBuilder: <26> Instantiator<Bravo>
+			            instantiate(): <27> Bravo
+			              alphaBuilder: <28> Instantiator<Alpha>
+			                instantiate(): <29> Alpha
+			                  bravoBuilder: <30> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			probe Alpha step 2 to Bravo
+			<1> Bravo
+			  alphaBuilder: <2> Instantiator<Alpha>
+			    instantiate(): <3> Alpha
+			      bravoBuilder: <4> Instantiator<Bravo>
+			        instantiate(): <5> Bravo
+			          alphaBuilder: <6> Instantiator<Alpha>
+			            instantiate(): <7> Alpha
+			              bravoBuilder: <8> Instantiator<Bravo>
+			                instantiate(): <9> Bravo
+			                  alphaBuilder: <10> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                instantiate() again: <11> Bravo
+			                  alphaBuilder: <12> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			            instantiate() again: <13> Alpha
+			              bravoBuilder: <14> Instantiator<Bravo>
+			                instantiate(): <15> Bravo
+			                  alphaBuilder: <16> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			        instantiate() again: <17> Bravo
+			          alphaBuilder: <18> Instantiator<Alpha>
+			            instantiate(): <19> Alpha
+			              bravoBuilder: <20> Instantiator<Bravo>
+			                instantiate(): <21> Bravo
+			                  alphaBuilder: <22> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			    instantiate() again: <23> Alpha
+			      bravoBuilder: <24> Instantiator<Bravo>
+			        instantiate(): <25> Bravo
+			          alphaBuilder: <26> Instantiator<Alpha>
+			            instantiate(): <27> Alpha
+			              bravoBuilder: <28> Instantiator<Bravo>
+			                instantiate(): <29> Bravo
+			                  alphaBuilder: <30> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			probe Alpha step 3 to Alpha
+			<1> Alpha
+			  bravoBuilder: <2> Instantiator<Bravo>
+			    instantiate(): <3> Bravo
+			      alphaBuilder: <4> Instantiator<Alpha>
+			        instantiate(): <5> Alpha
+			          bravoBuilder: <6> Instantiator<Bravo>
+			            instantiate(): <7> Bravo
+			              alphaBuilder: <8> Instantiator<Alpha>
+			                instantiate(): <9> Alpha
+			                  bravoBuilder: <10> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			                instantiate() again: <11> Alpha
+			                  bravoBuilder: <12> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			            instantiate() again: <13> Bravo
+			              alphaBuilder: <14> Instantiator<Alpha>
+			                instantiate(): <15> Alpha
+			                  bravoBuilder: <16> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			        instantiate() again: <17> Alpha
+			          bravoBuilder: <18> Instantiator<Bravo>
+			            instantiate(): <19> Bravo
+			              alphaBuilder: <20> Instantiator<Alpha>
+			                instantiate(): <21> Alpha
+			                  bravoBuilder: <22> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			    instantiate() again: <23> Bravo
+			      alphaBuilder: <24> Instantiator<Alpha>
+			        instantiate(): <25> Alpha
+			          bravoBuilder: <26> Instantiator<Bravo>
+			            instantiate(): <27> Bravo
+			              alphaBuilder: <28> Instantiator<Alpha>
+			                instantiate(): <29> Alpha
+			                  bravoBuilder: <30> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			probe Alpha step 4 to Bravo
+			<1> Bravo
+			  alphaBuilder: <2> Instantiator<Alpha>
+			    instantiate(): <3> Alpha
+			      bravoBuilder: <4> Instantiator<Bravo>
+			        instantiate(): <5> Bravo
+			          alphaBuilder: <6> Instantiator<Alpha>
+			            instantiate(): <7> Alpha
+			              bravoBuilder: <8> Instantiator<Bravo>
+			                instantiate(): <9> Bravo
+			                  alphaBuilder: <10> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                instantiate() again: <11> Bravo
+			                  alphaBuilder: <12> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			            instantiate() again: <13> Alpha
+			              bravoBuilder: <14> Instantiator<Bravo>
+			                instantiate(): <15> Bravo
+			                  alphaBuilder: <16> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			        instantiate() again: <17> Bravo
+			          alphaBuilder: <18> Instantiator<Alpha>
+			            instantiate(): <19> Alpha
+			              bravoBuilder: <20> Instantiator<Bravo>
+			                instantiate(): <21> Bravo
+			                  alphaBuilder: <22> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			    instantiate() again: <23> Alpha
+			      bravoBuilder: <24> Instantiator<Bravo>
+			        instantiate(): <25> Bravo
+			          alphaBuilder: <26> Instantiator<Alpha>
+			            instantiate(): <27> Alpha
+			              bravoBuilder: <28> Instantiator<Bravo>
+			                instantiate(): <29> Bravo
+			                  alphaBuilder: <30> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			probe Bravo step 0 to Alpha
+			<1> Alpha
+			  bravoBuilder: <2> Instantiator<Bravo>
+			    instantiate(): <3> Bravo
+			      alphaBuilder: <4> Instantiator<Alpha>
+			        instantiate(): <5> Alpha
+			          bravoBuilder: <6> Instantiator<Bravo>
+			            instantiate(): <7> Bravo
+			              alphaBuilder: <8> Instantiator<Alpha>
+			                instantiate(): <9> Alpha
+			                  bravoBuilder: <10> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			                instantiate() again: <11> Alpha
+			                  bravoBuilder: <12> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			            instantiate() again: <13> Bravo
+			              alphaBuilder: <14> Instantiator<Alpha>
+			                instantiate(): <15> Alpha
+			                  bravoBuilder: <16> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			        instantiate() again: <17> Alpha
+			          bravoBuilder: <18> Instantiator<Bravo>
+			            instantiate(): <19> Bravo
+			              alphaBuilder: <20> Instantiator<Alpha>
+			                instantiate(): <21> Alpha
+			                  bravoBuilder: <22> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			    instantiate() again: <23> Bravo
+			      alphaBuilder: <24> Instantiator<Alpha>
+			        instantiate(): <25> Alpha
+			          bravoBuilder: <26> Instantiator<Bravo>
+			            instantiate(): <27> Bravo
+			              alphaBuilder: <28> Instantiator<Alpha>
+			                instantiate(): <29> Alpha
+			                  bravoBuilder: <30> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			probe Bravo step 1 to Bravo
+			<1> Bravo
+			  alphaBuilder: <2> Instantiator<Alpha>
+			    instantiate(): <3> Alpha
+			      bravoBuilder: <4> Instantiator<Bravo>
+			        instantiate(): <5> Bravo
+			          alphaBuilder: <6> Instantiator<Alpha>
+			            instantiate(): <7> Alpha
+			              bravoBuilder: <8> Instantiator<Bravo>
+			                instantiate(): <9> Bravo
+			                  alphaBuilder: <10> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                instantiate() again: <11> Bravo
+			                  alphaBuilder: <12> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			            instantiate() again: <13> Alpha
+			              bravoBuilder: <14> Instantiator<Bravo>
+			                instantiate(): <15> Bravo
+			                  alphaBuilder: <16> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			        instantiate() again: <17> Bravo
+			          alphaBuilder: <18> Instantiator<Alpha>
+			            instantiate(): <19> Alpha
+			              bravoBuilder: <20> Instantiator<Bravo>
+			                instantiate(): <21> Bravo
+			                  alphaBuilder: <22> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			    instantiate() again: <23> Alpha
+			      bravoBuilder: <24> Instantiator<Bravo>
+			        instantiate(): <25> Bravo
+			          alphaBuilder: <26> Instantiator<Alpha>
+			            instantiate(): <27> Alpha
+			              bravoBuilder: <28> Instantiator<Bravo>
+			                instantiate(): <29> Bravo
+			                  alphaBuilder: <30> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			probe Bravo step 2 to Alpha
+			<1> Alpha
+			  bravoBuilder: <2> Instantiator<Bravo>
+			    instantiate(): <3> Bravo
+			      alphaBuilder: <4> Instantiator<Alpha>
+			        instantiate(): <5> Alpha
+			          bravoBuilder: <6> Instantiator<Bravo>
+			            instantiate(): <7> Bravo
+			              alphaBuilder: <8> Instantiator<Alpha>
+			                instantiate(): <9> Alpha
+			                  bravoBuilder: <10> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			                instantiate() again: <11> Alpha
+			                  bravoBuilder: <12> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			            instantiate() again: <13> Bravo
+			              alphaBuilder: <14> Instantiator<Alpha>
+			                instantiate(): <15> Alpha
+			                  bravoBuilder: <16> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			        instantiate() again: <17> Alpha
+			          bravoBuilder: <18> Instantiator<Bravo>
+			            instantiate(): <19> Bravo
+			              alphaBuilder: <20> Instantiator<Alpha>
+			                instantiate(): <21> Alpha
+			                  bravoBuilder: <22> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			    instantiate() again: <23> Bravo
+			      alphaBuilder: <24> Instantiator<Alpha>
+			        instantiate(): <25> Alpha
+			          bravoBuilder: <26> Instantiator<Bravo>
+			            instantiate(): <27> Bravo
+			              alphaBuilder: <28> Instantiator<Alpha>
+			                instantiate(): <29> Alpha
+			                  bravoBuilder: <30> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			probe Bravo step 3 to Bravo
+			<1> Bravo
+			  alphaBuilder: <2> Instantiator<Alpha>
+			    instantiate(): <3> Alpha
+			      bravoBuilder: <4> Instantiator<Bravo>
+			        instantiate(): <5> Bravo
+			          alphaBuilder: <6> Instantiator<Alpha>
+			            instantiate(): <7> Alpha
+			              bravoBuilder: <8> Instantiator<Bravo>
+			                instantiate(): <9> Bravo
+			                  alphaBuilder: <10> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                instantiate() again: <11> Bravo
+			                  alphaBuilder: <12> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			            instantiate() again: <13> Alpha
+			              bravoBuilder: <14> Instantiator<Bravo>
+			                instantiate(): <15> Bravo
+			                  alphaBuilder: <16> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			        instantiate() again: <17> Bravo
+			          alphaBuilder: <18> Instantiator<Alpha>
+			            instantiate(): <19> Alpha
+			              bravoBuilder: <20> Instantiator<Bravo>
+			                instantiate(): <21> Bravo
+			                  alphaBuilder: <22> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			    instantiate() again: <23> Alpha
+			      bravoBuilder: <24> Instantiator<Bravo>
+			        instantiate(): <25> Bravo
+			          alphaBuilder: <26> Instantiator<Alpha>
+			            instantiate(): <27> Alpha
+			              bravoBuilder: <28> Instantiator<Bravo>
+			                instantiate(): <29> Bravo
+			                  alphaBuilder: <30> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			probe Bravo step 4 to Alpha
+			<1> Alpha
+			  bravoBuilder: <2> Instantiator<Bravo>
+			    instantiate(): <3> Bravo
+			      alphaBuilder: <4> Instantiator<Alpha>
+			        instantiate(): <5> Alpha
+			          bravoBuilder: <6> Instantiator<Bravo>
+			            instantiate(): <7> Bravo
+			              alphaBuilder: <8> Instantiator<Alpha>
+			                instantiate(): <9> Alpha
+			                  bravoBuilder: <10> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			                instantiate() again: <11> Alpha
+			                  bravoBuilder: <12> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			            instantiate() again: <13> Bravo
+			              alphaBuilder: <14> Instantiator<Alpha>
+			                instantiate(): <15> Alpha
+			                  bravoBuilder: <16> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			        instantiate() again: <17> Alpha
+			          bravoBuilder: <18> Instantiator<Bravo>
+			            instantiate(): <19> Bravo
+			              alphaBuilder: <20> Instantiator<Alpha>
+			                instantiate(): <21> Alpha
+			                  bravoBuilder: <22> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			    instantiate() again: <23> Bravo
+			      alphaBuilder: <24> Instantiator<Alpha>
+			        instantiate(): <25> Alpha
+			          bravoBuilder: <26> Instantiator<Bravo>
+			            instantiate(): <27> Bravo
+			              alphaBuilder: <28> Instantiator<Alpha>
+			                instantiate(): <29> Alpha
+			                  bravoBuilder: <30> Instantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+
+			""",
 			filesToDelete: &filesToDelete,
 		)
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_compiles_whenEveryTypeOfCycleIsMockedInModuleDefaultingToMainActor() async throws {
 		let names = ["Alpha", "Bravo", "Charlie"]
 		let fixtureFiles = Self.ring(names)
-		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(
-				swiftFileContent: [],
-				swiftFileContentByFilePath: fixtureFiles,
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-				verificationCompilerSettings: VerificationCompilerSettings(defaultIsolation: "MainActor"),
-			)
-		}
-
-		#expect(reports.filter(\.isMockRoot).map(\.root) == names)
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true, true])
+		_ = try await executeSafeDIToolTest(
+			swiftFileContent: [],
+			swiftFileContentByFilePath: fixtureFiles,
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			verificationCompilerSettings: VerificationCompilerSettings(defaultIsolation: "MainActor"),
+		)
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenMockedCycleHoldsActor() async throws {
 		// An actor is sent a value a cycle's function builds, so the places entered are declared `Sendable`: with every
@@ -281,20 +774,109 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 			""",
 			"Bravo.swift": Self.type("Bravo", building: ["Alpha"]),
 		]
-		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		_ = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.root) == ["Alpha", "Bravo"])
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[], []])
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+		try await MockKindsAcceptance.expectLaidOutValues(fixtureFiles: fixtureFiles, probes: [
 			DifferentialValueProbe("Alpha.mock()"),
 			DifferentialValueProbe("Bravo.mock()"),
 			DifferentialValueProbe("Bravo.mock().alphaBuilder.instantiate()"),
-		], filesToDelete: &filesToDelete)
+		], values: """
+		probe Alpha.mock()
+		<1> Alpha
+		  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		  bravo: <2> Bravo
+		    alphaBuilder: <3> Instantiator<Alpha>
+		      instantiate(): <4> Alpha
+		        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		        bravo: <5> Bravo
+		          alphaBuilder: <6> Instantiator<Alpha>
+		            instantiate(): <7> Alpha
+		              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		              bravo: <8> Bravo
+		                alphaBuilder: <9> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+		                marker: String ""
+		            instantiate() again: <10> Alpha
+		              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		              bravo: <11> Bravo
+		                alphaBuilder: <12> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+		                marker: String ""
+		          marker: String ""
+		      instantiate() again: <13> Alpha
+		        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		        bravo: <14> Bravo
+		          alphaBuilder: <15> Instantiator<Alpha>
+		            instantiate(): <16> Alpha
+		              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		              bravo: <17> Bravo
+		                alphaBuilder: <18> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+		                marker: String ""
+		          marker: String ""
+		    marker: String ""
+		probe Bravo.mock()
+		<1> Bravo
+		  alphaBuilder: <2> Instantiator<Alpha>
+		    instantiate(): <3> Alpha
+		      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		      bravo: <4> Bravo
+		        alphaBuilder: <5> Instantiator<Alpha>
+		          instantiate(): <6> Alpha
+		            $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		            bravo: <7> Bravo
+		              alphaBuilder: <8> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+		              marker: String ""
+		          instantiate() again: <9> Alpha
+		            $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		            bravo: <10> Bravo
+		              alphaBuilder: <11> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+		              marker: String ""
+		        marker: String ""
+		    instantiate() again: <12> Alpha
+		      $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		      bravo: <13> Bravo
+		        alphaBuilder: <14> Instantiator<Alpha>
+		          instantiate(): <15> Alpha
+		            $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		            bravo: <16> Bravo
+		              alphaBuilder: <17> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+		              marker: String ""
+		        marker: String ""
+		  marker: String ""
+		probe Bravo.mock().alphaBuilder.instantiate()
+		<1> Alpha
+		  $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		  bravo: <2> Bravo
+		    alphaBuilder: <3> Instantiator<Alpha>
+		      instantiate(): <4> Alpha
+		        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		        bravo: <5> Bravo
+		          alphaBuilder: <6> Instantiator<Alpha>
+		            instantiate(): <7> Alpha
+		              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		              bravo: <8> Bravo
+		                alphaBuilder: <9> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+		                marker: String ""
+		            instantiate() again: <10> Alpha
+		              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		              bravo: <11> Bravo
+		                alphaBuilder: <12> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+		                marker: String ""
+		          marker: String ""
+		      instantiate() again: <13> Alpha
+		        $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		        bravo: <14> Bravo
+		          alphaBuilder: <15> Instantiator<Alpha>
+		            instantiate(): <16> Alpha
+		              $defaultActor: Builtin.DefaultActorStorage (Opaque Value)
+		              bravo: <17> Bravo
+		                alphaBuilder: <18> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+		                marker: String ""
+		          marker: String ""
+		    marker: String ""
+
+		""", filesToDelete: &filesToDelete)
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_releasesWhatOverrideCaptures_whenValuesBuiltAroundMockedCycleAreReleased() async throws {
 		// The places a mock's functions enter hold the configurations, whose overrides capture what the caller's closures
@@ -303,10 +885,7 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 		// lines then read `retained`).
 		let names = ["Alpha", "Bravo", "Charlie"]
 		let fixtureFiles = Self.ring(names)
-		let (laidOut, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true, true])
+		let laidOut = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let printed = try await DifferentialValueOracle.output(
 			of: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(laidOut.generatedFiles)),
 			running: """
@@ -342,7 +921,7 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 		#expect(printed ?? "Alpha released\nBravo released\nCharlie released\n" == "Alpha released\nBravo released\nCharlie released\n")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValuesFromEveryRoot_whenMockedCycleMemberCallsAnotherModulesPublicMock() async throws {
 		// `Bravo`, on the cycle, holds `Feed`'s `Screen`, which `App` cannot build, so each lap's function of `Bravo` calls
@@ -389,30 +968,27 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 				"Charlie.swift": "import SafeDI\n\n" + Self.type("Charlie", building: ["Alpha"]),
 			], dependencies: ["Feed"]),
 		]
-		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		// In `Bravo`'s mock, the `Bravo` that `Alpha` builds again is reached only beneath `Charlie` -> `Alpha`, the edge the
 		// configurations leave out, so no node that builds its `Screen` has a configuration: its call of `Screen`'s public
-		// mock hands no overrides, as the walk's does.
-		#expect(Self.publicMockCallsHandingNoOverrides(of: "Screen", in: output) == Self.publicMockCallsHandingNoOverrides(of: "Screen", in: walkOutput))
+		// mock hands no overrides.
+		#expect(Self.publicMockCallsHandingNoOverrides(of: "Screen", in: output) == [false, false, false, true, false])
 		let names = ["Alpha", "Bravo", "Charlie"]
 		let graph = ["Alpha": ["Bravo"], "Charlie": ["Alpha"]]
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(output: output, modules: modules),
-			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(output: output, modules: modules),
 			probes: Self.probes(from: "Alpha", path: Self.path(aroundRing: names, from: 1, steps: 7))
 				+ Self.probes(from: "Bravo", path: Self.path(aroundRing: names, from: 2, steps: 7), graph: graph)
 				+ Self.probes(from: "Charlie", path: Self.path(aroundRing: names, from: 0, steps: 7), graph: graph),
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		// The values run to 3624 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+		MockEndState.expectValues(description, "sha256 2045ecf15ed4f21526cfda9880a725d1c3fa0fef754015d4f2dd14ed751b2a5d, 3624 lines")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenTypeBuiltBeneathEdgeConfigurationsLeaveOutCallsAnotherModulesPublicMock() async throws {
 		// In `Alpha`'s mock, the `Alpha` that `Bravo` builds again is built only beneath `Bravo` -> `Alpha`, the edge the
@@ -460,66 +1036,49 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 				"Bravo.swift": "import SafeDI\n\n" + Self.type("Bravo", building: ["Alpha"]),
 			], dependencies: ["Feed"]),
 		]
-		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		}
-		#expect(Self.publicMockCallsHandingNoOverrides(of: "Screen", in: output) == Self.publicMockCallsHandingNoOverrides(of: "Screen", in: walkOutput))
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		#expect(Self.publicMockCallsHandingNoOverrides(of: "Screen", in: output) == [false, false, true, false])
 		let names = ["Alpha", "Bravo"]
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(output: output, modules: modules),
-			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(output: output, modules: modules),
 			probes: Self.probes(from: "Alpha", path: Self.path(aroundRing: names, from: 1, steps: 5))
 				+ Self.probes(from: "Bravo", path: Self.path(aroundRing: names, from: 0, steps: 5), graph: ["Bravo": ["Alpha"]]),
 			filesToDelete: &filesToDelete,
 		)
 
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true])
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		// The values run to 611 lines, so their SHA-256 and line count stand in for them; a failure prints them whole.
+		MockEndState.expectValues(description, "sha256 2cc6b18a3a9f9bdc76999a17c4934df766c01734751f76724031d87e6a289e3c, 611 lines")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_writesNoMoreLinesPerTypePerMockThanWalk_whenEveryTypeOfCycleIsMocked() async throws {
+	mutating func mock_writesAtMostFourLinesPerTypePerMock_whenEveryTypeOfCycleIsMocked() async throws {
 		// Every mock of a cycle of n types declares a function per type, so the mocks' lines grow as a·n² + b·n + c, and
-		// three sizes ten apart give a: lines(30) − 2·lines(20) + lines(10) = 200·a. Laid out from node records, a
-		// function may cost a mock no more lines than the walk's does.
-		var walkLineCounts = [Int]()
-		var laidOutLineCounts = [Int]()
+		// three sizes ten apart give a: lines(30) − 2·lines(20) + lines(10) = 200·a. A function may cost a mock no more
+		// than the four lines the mock's walk wrote for it.
+		var lineCounts = [Int]()
 		for size in [10, 20, 30] {
 			let names = (0..<size).map { "Ring\($0)" }
 			let fixtureFiles = Self.ring(names)
-			let walk = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) {
-				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-			}
-			let (laidOut, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-			}
-			#expect(reports.count(where: { $0.isMockRoot && $0.isLaidOutFromNodeRecords }) == size)
-			walkLineCounts.append(Self.lineCount(of: try #require(walk.generatedFiles)))
-			laidOutLineCounts.append(Self.lineCount(of: try #require(laidOut.generatedFiles)))
+			let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			lineCounts.append(Self.lineCount(of: try #require(output.generatedFiles)))
 		}
-		let walkLinesPerTypePerMock = (walkLineCounts[2] - 2 * walkLineCounts[1] + walkLineCounts[0]) / 200
-		let laidOutLinesPerTypePerMock = (laidOutLineCounts[2] - 2 * laidOutLineCounts[1] + laidOutLineCounts[0]) / 200
+		let linesPerTypePerMock = (lineCounts[2] - 2 * lineCounts[1] + lineCounts[0]) / 200
 
-		#expect(walkLinesPerTypePerMock == 4)
-		#expect(laidOutLinesPerTypePerMock <= walkLinesPerTypePerMock, "lines of the walk’s mocks: \(walkLineCounts), laid out: \(laidOutLineCounts)")
+		#expect(linesPerTypePerMock <= 4, "lines of the mocks: \(lineCounts)")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsEachFunctionOfCycleThePlacesEntered_whenBothTypesOfCycleAreMocked() async throws {
 		// `Alpha`'s mock declares a function for each type of the cycle, its own included, since `Bravo` builds `Alpha`
 		// again. Each is the walk's four lines: it takes the places entered with its own configuration, and hands the
 		// next the places with that function's slot entered, so a second lap returns to the first lap's configuration.
 		let fixtureFiles = Self.ring(["Alpha", "Bravo"])
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true])
 		#expect(output.mockFiles["Alpha+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Alpha {
@@ -678,7 +1237,7 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValuesFromEveryRoot_whenCycleIsEnteredFromInsideSendableBuilder() async throws {
 		// `Alpha` holds a `SendableInstantiator` of `Bravo`, so `Bravo`'s function is `@Sendable` and is handed the places
@@ -688,17 +1247,721 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 			"Alpha.swift": Self.type("Alpha", building: ["Bravo"], wrapper: "SendableInstantiator"),
 			"Bravo.swift": Self.type("Bravo", building: ["Alpha"]),
 		]
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
+		try await MockKindsAcceptance.expectLaidOutValues(
 			fixtureFiles: fixtureFiles,
 			probes: Self.probes(from: "Alpha", path: ["Bravo", "Alpha", "Bravo", "Alpha", "Bravo"])
 				+ Self.probes(from: "Bravo", path: ["Alpha", "Bravo", "Alpha", "Bravo", "Alpha"]),
+			values: """
+			probe Alpha step 0 to Bravo
+			<1> Bravo
+			  alphaBuilder: <2> Instantiator<Alpha>
+			    instantiate(): <3> Alpha
+			      bravoBuilder: <4> SendableInstantiator<Bravo>
+			        instantiate(): <5> Bravo
+			          alphaBuilder: <6> Instantiator<Alpha>
+			            instantiate(): <7> Alpha
+			              bravoBuilder: <8> SendableInstantiator<Bravo>
+			                instantiate(): <9> Bravo
+			                  alphaBuilder: <10> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                  marker: String ""
+			                instantiate() again: <11> Bravo
+			                  alphaBuilder: <12> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                  marker: String ""
+			            instantiate() again: <13> Alpha
+			              bravoBuilder: <14> SendableInstantiator<Bravo>
+			                instantiate(): <15> Bravo
+			                  alphaBuilder: <16> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                  marker: String ""
+			          marker: String ""
+			        instantiate() again: <17> Bravo
+			          alphaBuilder: <18> Instantiator<Alpha>
+			            instantiate(): <19> Alpha
+			              bravoBuilder: <20> SendableInstantiator<Bravo>
+			                instantiate(): <21> Bravo
+			                  alphaBuilder: <22> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                  marker: String ""
+			          marker: String ""
+			    instantiate() again: <23> Alpha
+			      bravoBuilder: <24> SendableInstantiator<Bravo>
+			        instantiate(): <25> Bravo
+			          alphaBuilder: <26> Instantiator<Alpha>
+			            instantiate(): <27> Alpha
+			              bravoBuilder: <28> SendableInstantiator<Bravo>
+			                instantiate(): <29> Bravo
+			                  alphaBuilder: <30> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                  marker: String ""
+			          marker: String ""
+			  marker: String ""
+			probe Alpha step 1 to Alpha
+			<1> Alpha
+			  bravoBuilder: <2> SendableInstantiator<Bravo>
+			    instantiate(): <3> Bravo
+			      alphaBuilder: <4> Instantiator<Alpha>
+			        instantiate(): <5> Alpha
+			          bravoBuilder: <6> SendableInstantiator<Bravo>
+			            instantiate(): <7> Bravo
+			              alphaBuilder: <8> Instantiator<Alpha>
+			                instantiate(): <9> Alpha
+			                  bravoBuilder: <10> SendableInstantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			                instantiate() again: <11> Alpha
+			                  bravoBuilder: <12> SendableInstantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			              marker: String ""
+			            instantiate() again: <13> Bravo
+			              alphaBuilder: <14> Instantiator<Alpha>
+			                instantiate(): <15> Alpha
+			                  bravoBuilder: <16> SendableInstantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			              marker: String ""
+			        instantiate() again: <17> Alpha
+			          bravoBuilder: <18> SendableInstantiator<Bravo>
+			            instantiate(): <19> Bravo
+			              alphaBuilder: <20> Instantiator<Alpha>
+			                instantiate(): <21> Alpha
+			                  bravoBuilder: <22> SendableInstantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			              marker: String ""
+			      marker: String ""
+			    instantiate() again: <23> Bravo
+			      alphaBuilder: <24> Instantiator<Alpha>
+			        instantiate(): <25> Alpha
+			          bravoBuilder: <26> SendableInstantiator<Bravo>
+			            instantiate(): <27> Bravo
+			              alphaBuilder: <28> Instantiator<Alpha>
+			                instantiate(): <29> Alpha
+			                  bravoBuilder: <30> SendableInstantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			              marker: String ""
+			      marker: String ""
+			probe Alpha step 2 to Bravo
+			<1> Bravo
+			  alphaBuilder: <2> Instantiator<Alpha>
+			    instantiate(): <3> Alpha
+			      bravoBuilder: <4> SendableInstantiator<Bravo>
+			        instantiate(): <5> Bravo
+			          alphaBuilder: <6> Instantiator<Alpha>
+			            instantiate(): <7> Alpha
+			              bravoBuilder: <8> SendableInstantiator<Bravo>
+			                instantiate(): <9> Bravo
+			                  alphaBuilder: <10> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                  marker: String ""
+			                instantiate() again: <11> Bravo
+			                  alphaBuilder: <12> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                  marker: String ""
+			            instantiate() again: <13> Alpha
+			              bravoBuilder: <14> SendableInstantiator<Bravo>
+			                instantiate(): <15> Bravo
+			                  alphaBuilder: <16> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                  marker: String ""
+			          marker: String ""
+			        instantiate() again: <17> Bravo
+			          alphaBuilder: <18> Instantiator<Alpha>
+			            instantiate(): <19> Alpha
+			              bravoBuilder: <20> SendableInstantiator<Bravo>
+			                instantiate(): <21> Bravo
+			                  alphaBuilder: <22> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                  marker: String ""
+			          marker: String ""
+			    instantiate() again: <23> Alpha
+			      bravoBuilder: <24> SendableInstantiator<Bravo>
+			        instantiate(): <25> Bravo
+			          alphaBuilder: <26> Instantiator<Alpha>
+			            instantiate(): <27> Alpha
+			              bravoBuilder: <28> SendableInstantiator<Bravo>
+			                instantiate(): <29> Bravo
+			                  alphaBuilder: <30> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                  marker: String ""
+			          marker: String ""
+			  marker: String ""
+			probe Alpha step 3 to Alpha
+			<1> Alpha
+			  bravoBuilder: <2> SendableInstantiator<Bravo>
+			    instantiate(): <3> Bravo
+			      alphaBuilder: <4> Instantiator<Alpha>
+			        instantiate(): <5> Alpha
+			          bravoBuilder: <6> SendableInstantiator<Bravo>
+			            instantiate(): <7> Bravo
+			              alphaBuilder: <8> Instantiator<Alpha>
+			                instantiate(): <9> Alpha
+			                  bravoBuilder: <10> SendableInstantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			                instantiate() again: <11> Alpha
+			                  bravoBuilder: <12> SendableInstantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			              marker: String ""
+			            instantiate() again: <13> Bravo
+			              alphaBuilder: <14> Instantiator<Alpha>
+			                instantiate(): <15> Alpha
+			                  bravoBuilder: <16> SendableInstantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			              marker: String ""
+			        instantiate() again: <17> Alpha
+			          bravoBuilder: <18> SendableInstantiator<Bravo>
+			            instantiate(): <19> Bravo
+			              alphaBuilder: <20> Instantiator<Alpha>
+			                instantiate(): <21> Alpha
+			                  bravoBuilder: <22> SendableInstantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			              marker: String ""
+			      marker: String ""
+			    instantiate() again: <23> Bravo
+			      alphaBuilder: <24> Instantiator<Alpha>
+			        instantiate(): <25> Alpha
+			          bravoBuilder: <26> SendableInstantiator<Bravo>
+			            instantiate(): <27> Bravo
+			              alphaBuilder: <28> Instantiator<Alpha>
+			                instantiate(): <29> Alpha
+			                  bravoBuilder: <30> SendableInstantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			              marker: String ""
+			      marker: String ""
+			probe Alpha step 4 to Bravo
+			<1> Bravo
+			  alphaBuilder: <2> Instantiator<Alpha>
+			    instantiate(): <3> Alpha
+			      bravoBuilder: <4> SendableInstantiator<Bravo>
+			        instantiate(): <5> Bravo
+			          alphaBuilder: <6> Instantiator<Alpha>
+			            instantiate(): <7> Alpha
+			              bravoBuilder: <8> SendableInstantiator<Bravo>
+			                instantiate(): <9> Bravo
+			                  alphaBuilder: <10> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                  marker: String ""
+			                instantiate() again: <11> Bravo
+			                  alphaBuilder: <12> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                  marker: String ""
+			            instantiate() again: <13> Alpha
+			              bravoBuilder: <14> SendableInstantiator<Bravo>
+			                instantiate(): <15> Bravo
+			                  alphaBuilder: <16> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                  marker: String ""
+			          marker: String ""
+			        instantiate() again: <17> Bravo
+			          alphaBuilder: <18> Instantiator<Alpha>
+			            instantiate(): <19> Alpha
+			              bravoBuilder: <20> SendableInstantiator<Bravo>
+			                instantiate(): <21> Bravo
+			                  alphaBuilder: <22> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                  marker: String ""
+			          marker: String ""
+			    instantiate() again: <23> Alpha
+			      bravoBuilder: <24> SendableInstantiator<Bravo>
+			        instantiate(): <25> Bravo
+			          alphaBuilder: <26> Instantiator<Alpha>
+			            instantiate(): <27> Alpha
+			              bravoBuilder: <28> SendableInstantiator<Bravo>
+			                instantiate(): <29> Bravo
+			                  alphaBuilder: <30> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                  marker: String ""
+			          marker: String ""
+			  marker: String ""
+			probe Bravo step 0 to Alpha
+			<1> Alpha
+			  bravoBuilder: <2> SendableInstantiator<Bravo>
+			    instantiate(): <3> Bravo
+			      alphaBuilder: <4> Instantiator<Alpha>
+			        instantiate(): <5> Alpha
+			          bravoBuilder: <6> SendableInstantiator<Bravo>
+			            instantiate(): <7> Bravo
+			              alphaBuilder: <8> Instantiator<Alpha>
+			                instantiate(): <9> Alpha
+			                  bravoBuilder: <10> SendableInstantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			                instantiate() again: <11> Alpha
+			                  bravoBuilder: <12> SendableInstantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			              marker: String ""
+			            instantiate() again: <13> Bravo
+			              alphaBuilder: <14> Instantiator<Alpha>
+			                instantiate(): <15> Alpha
+			                  bravoBuilder: <16> SendableInstantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			              marker: String ""
+			        instantiate() again: <17> Alpha
+			          bravoBuilder: <18> SendableInstantiator<Bravo>
+			            instantiate(): <19> Bravo
+			              alphaBuilder: <20> Instantiator<Alpha>
+			                instantiate(): <21> Alpha
+			                  bravoBuilder: <22> SendableInstantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			              marker: String ""
+			      marker: String ""
+			    instantiate() again: <23> Bravo
+			      alphaBuilder: <24> Instantiator<Alpha>
+			        instantiate(): <25> Alpha
+			          bravoBuilder: <26> SendableInstantiator<Bravo>
+			            instantiate(): <27> Bravo
+			              alphaBuilder: <28> Instantiator<Alpha>
+			                instantiate(): <29> Alpha
+			                  bravoBuilder: <30> SendableInstantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			              marker: String ""
+			      marker: String ""
+			probe Bravo step 1 to Bravo
+			<1> Bravo
+			  alphaBuilder: <2> Instantiator<Alpha>
+			    instantiate(): <3> Alpha
+			      bravoBuilder: <4> SendableInstantiator<Bravo>
+			        instantiate(): <5> Bravo
+			          alphaBuilder: <6> Instantiator<Alpha>
+			            instantiate(): <7> Alpha
+			              bravoBuilder: <8> SendableInstantiator<Bravo>
+			                instantiate(): <9> Bravo
+			                  alphaBuilder: <10> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                  marker: String ""
+			                instantiate() again: <11> Bravo
+			                  alphaBuilder: <12> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                  marker: String ""
+			            instantiate() again: <13> Alpha
+			              bravoBuilder: <14> SendableInstantiator<Bravo>
+			                instantiate(): <15> Bravo
+			                  alphaBuilder: <16> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                  marker: String ""
+			          marker: String ""
+			        instantiate() again: <17> Bravo
+			          alphaBuilder: <18> Instantiator<Alpha>
+			            instantiate(): <19> Alpha
+			              bravoBuilder: <20> SendableInstantiator<Bravo>
+			                instantiate(): <21> Bravo
+			                  alphaBuilder: <22> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                  marker: String ""
+			          marker: String ""
+			    instantiate() again: <23> Alpha
+			      bravoBuilder: <24> SendableInstantiator<Bravo>
+			        instantiate(): <25> Bravo
+			          alphaBuilder: <26> Instantiator<Alpha>
+			            instantiate(): <27> Alpha
+			              bravoBuilder: <28> SendableInstantiator<Bravo>
+			                instantiate(): <29> Bravo
+			                  alphaBuilder: <30> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                  marker: String ""
+			          marker: String ""
+			  marker: String ""
+			probe Bravo step 2 to Alpha
+			<1> Alpha
+			  bravoBuilder: <2> SendableInstantiator<Bravo>
+			    instantiate(): <3> Bravo
+			      alphaBuilder: <4> Instantiator<Alpha>
+			        instantiate(): <5> Alpha
+			          bravoBuilder: <6> SendableInstantiator<Bravo>
+			            instantiate(): <7> Bravo
+			              alphaBuilder: <8> Instantiator<Alpha>
+			                instantiate(): <9> Alpha
+			                  bravoBuilder: <10> SendableInstantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			                instantiate() again: <11> Alpha
+			                  bravoBuilder: <12> SendableInstantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			              marker: String ""
+			            instantiate() again: <13> Bravo
+			              alphaBuilder: <14> Instantiator<Alpha>
+			                instantiate(): <15> Alpha
+			                  bravoBuilder: <16> SendableInstantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			              marker: String ""
+			        instantiate() again: <17> Alpha
+			          bravoBuilder: <18> SendableInstantiator<Bravo>
+			            instantiate(): <19> Bravo
+			              alphaBuilder: <20> Instantiator<Alpha>
+			                instantiate(): <21> Alpha
+			                  bravoBuilder: <22> SendableInstantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			              marker: String ""
+			      marker: String ""
+			    instantiate() again: <23> Bravo
+			      alphaBuilder: <24> Instantiator<Alpha>
+			        instantiate(): <25> Alpha
+			          bravoBuilder: <26> SendableInstantiator<Bravo>
+			            instantiate(): <27> Bravo
+			              alphaBuilder: <28> Instantiator<Alpha>
+			                instantiate(): <29> Alpha
+			                  bravoBuilder: <30> SendableInstantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			              marker: String ""
+			      marker: String ""
+			probe Bravo step 3 to Bravo
+			<1> Bravo
+			  alphaBuilder: <2> Instantiator<Alpha>
+			    instantiate(): <3> Alpha
+			      bravoBuilder: <4> SendableInstantiator<Bravo>
+			        instantiate(): <5> Bravo
+			          alphaBuilder: <6> Instantiator<Alpha>
+			            instantiate(): <7> Alpha
+			              bravoBuilder: <8> SendableInstantiator<Bravo>
+			                instantiate(): <9> Bravo
+			                  alphaBuilder: <10> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                  marker: String ""
+			                instantiate() again: <11> Bravo
+			                  alphaBuilder: <12> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                  marker: String ""
+			            instantiate() again: <13> Alpha
+			              bravoBuilder: <14> SendableInstantiator<Bravo>
+			                instantiate(): <15> Bravo
+			                  alphaBuilder: <16> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                  marker: String ""
+			          marker: String ""
+			        instantiate() again: <17> Bravo
+			          alphaBuilder: <18> Instantiator<Alpha>
+			            instantiate(): <19> Alpha
+			              bravoBuilder: <20> SendableInstantiator<Bravo>
+			                instantiate(): <21> Bravo
+			                  alphaBuilder: <22> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                  marker: String ""
+			          marker: String ""
+			    instantiate() again: <23> Alpha
+			      bravoBuilder: <24> SendableInstantiator<Bravo>
+			        instantiate(): <25> Bravo
+			          alphaBuilder: <26> Instantiator<Alpha>
+			            instantiate(): <27> Alpha
+			              bravoBuilder: <28> SendableInstantiator<Bravo>
+			                instantiate(): <29> Bravo
+			                  alphaBuilder: <30> Instantiator<Alpha> (not called: Bravo.alphaBuilder is being called twice on this path)
+			                  marker: String ""
+			          marker: String ""
+			  marker: String ""
+			probe Bravo step 4 to Alpha
+			<1> Alpha
+			  bravoBuilder: <2> SendableInstantiator<Bravo>
+			    instantiate(): <3> Bravo
+			      alphaBuilder: <4> Instantiator<Alpha>
+			        instantiate(): <5> Alpha
+			          bravoBuilder: <6> SendableInstantiator<Bravo>
+			            instantiate(): <7> Bravo
+			              alphaBuilder: <8> Instantiator<Alpha>
+			                instantiate(): <9> Alpha
+			                  bravoBuilder: <10> SendableInstantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			                instantiate() again: <11> Alpha
+			                  bravoBuilder: <12> SendableInstantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			              marker: String ""
+			            instantiate() again: <13> Bravo
+			              alphaBuilder: <14> Instantiator<Alpha>
+			                instantiate(): <15> Alpha
+			                  bravoBuilder: <16> SendableInstantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			              marker: String ""
+			        instantiate() again: <17> Alpha
+			          bravoBuilder: <18> SendableInstantiator<Bravo>
+			            instantiate(): <19> Bravo
+			              alphaBuilder: <20> Instantiator<Alpha>
+			                instantiate(): <21> Alpha
+			                  bravoBuilder: <22> SendableInstantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			              marker: String ""
+			      marker: String ""
+			    instantiate() again: <23> Bravo
+			      alphaBuilder: <24> Instantiator<Alpha>
+			        instantiate(): <25> Alpha
+			          bravoBuilder: <26> SendableInstantiator<Bravo>
+			            instantiate(): <27> Bravo
+			              alphaBuilder: <28> Instantiator<Alpha>
+			                instantiate(): <29> Alpha
+			                  bravoBuilder: <30> SendableInstantiator<Bravo> (not called: Alpha.bravoBuilder is being called twice on this path)
+			              marker: String ""
+			      marker: String ""
+
+			""",
 			filesToDelete: &filesToDelete,
 		)
-		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		#expect(output.mockFiles["Alpha+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Alpha {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            bravoBuilder: Bravo.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                bravoBuilder: bravoBuilder
+		            )
+		        }
+
+		        var bravoBuilder: Bravo.SafeDIMockConfiguration { __safeDI_storage.bravoBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                bravoBuilder: Bravo.SafeDIMockConfiguration
+		            ) {
+		                self.bravoBuilder = bravoBuilder
+		            }
+
+		            let bravoBuilder: Bravo.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Alpha {
+		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		        }
+		        nonisolated final class __safeDI_Place: Sendable {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: any Sendable
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: found.configuration, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        let __safeDI_bravoBuilder__overrides = safeDIOverrides.bravoBuilder
+		        @Sendable nonisolated func __safeDI_bravoBuilder(__safeDI_entered: __safeDI_Entered<Bravo.SafeDIMockConfiguration>) -> Bravo {
+		            let alphaBuilder = Instantiator<Alpha> { __safeDI_alphaBuilder(__safeDI_entered: __safeDI_entered.entering(1, Alpha.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(alphaBuilder) } else { Bravo(alphaBuilder: alphaBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_alphaBuilder(__safeDI_entered: __safeDI_Entered<Alpha.SafeDIMockConfiguration>) -> Alpha {
+		            let bravoBuilder = SendableInstantiator<Bravo> { __safeDI_bravoBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.bravoBuilder)) }
+		            return Alpha(bravoBuilder: bravoBuilder)
+		        }
+		        let bravoBuilder = SendableInstantiator<Bravo> { __safeDI_bravoBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_bravoBuilder__overrides)) }
+		        return Alpha(bravoBuilder: bravoBuilder)
+		    }
 		}
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[], []])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true])
+		#endif
+
+		#if DEBUG
+		extension Alpha {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            bravoBuilder: Bravo.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: (@Sendable (SendableInstantiator<Bravo>) -> Alpha)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                bravoBuilder: bravoBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var bravoBuilder: Bravo.SafeDIMockConfiguration { __safeDI_storage.bravoBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (SendableInstantiator<Bravo>) -> Alpha)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                bravoBuilder: Bravo.SafeDIMockConfiguration,
+		                safeDIBuilder: (@Sendable (SendableInstantiator<Bravo>) -> Alpha)?
+		            ) {
+		                self.bravoBuilder = bravoBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let bravoBuilder: Bravo.SafeDIMockConfiguration
+		            let safeDIBuilder: (@Sendable (SendableInstantiator<Bravo>) -> Alpha)?
+		        }
+		    }
+		}
+		#endif
+		""")
+		#expect(output.mockFiles["Bravo+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Bravo {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            alphaBuilder: Alpha.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                alphaBuilder: alphaBuilder
+		            )
+		        }
+
+		        var alphaBuilder: Alpha.SafeDIMockConfiguration { __safeDI_storage.alphaBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                alphaBuilder: Alpha.SafeDIMockConfiguration
+		            ) {
+		                self.alphaBuilder = alphaBuilder
+		            }
+
+		            let alphaBuilder: Alpha.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Bravo {
+		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		        }
+		        nonisolated final class __safeDI_Place: Sendable {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: any Sendable
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: found.configuration, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        @Sendable nonisolated func __safeDI_alphaBuilder(__safeDI_entered: __safeDI_Entered<Alpha.SafeDIMockConfiguration>) -> Alpha {
+		            let bravoBuilder = SendableInstantiator<Bravo> { __safeDI_bravoBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.bravoBuilder)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bravoBuilder) } else { Alpha(bravoBuilder: bravoBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_bravoBuilder(__safeDI_entered: __safeDI_Entered<Bravo.SafeDIMockConfiguration>) -> Bravo {
+		            let alphaBuilder = Instantiator<Alpha> {
+		                __safeDI_alphaBuilder(__safeDI_entered: __safeDI_entered.entering(0, Alpha.SafeDIMockConfiguration()))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(alphaBuilder) } else { Bravo(alphaBuilder: alphaBuilder) }
+		        }
+		        let alphaBuilder = Instantiator<Alpha> {
+		            __safeDI_alphaBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.alphaBuilder))
+		        }
+		        return Bravo(alphaBuilder: alphaBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Bravo {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            _ safeDIBuilder: (@Sendable (Instantiator<Alpha>) -> Bravo)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (Instantiator<Alpha>) -> Bravo)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                safeDIBuilder: (@Sendable (Instantiator<Alpha>) -> Bravo)?
+		            ) {
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let safeDIBuilder: (@Sendable (Instantiator<Alpha>) -> Bravo)?
+		        }
+		    }
+		}
+		#endif
+		""")
+		#expect(output.mockFiles.count == 2)
 	}
 
 	// MARK: Private

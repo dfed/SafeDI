@@ -42,15 +42,11 @@ struct SafeDIToolNodeRecordsMockOptionalParameterTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTypeInOneFunction_whenItIsBuiltBeforePromotedPropertyAndBeneathTypeThatReceivesIt() async throws {
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		// `mock()` builds `badge` before `session`, which it promotes for `Settings`, and `Settings` builds `badge` after
 		// it: both calls are of the one `__safeDI_badge`, as are the calls of what `Badge` builds.
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
@@ -133,23 +129,17 @@ struct SafeDIToolNodeRecordsMockOptionalParameterTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenTypeIsBuiltBeforePromotedPropertyAndBeneathTypeThatReceivesIt() async throws {
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		// The two write other text, so the comparison is of two programs.
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Root.swift": Self.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		func badge(_ place: String) -> String {
 			".init(icon: { marked(Icon(), \"\(place).icon\") }, formatter: { marked(Formatter(), \"\(place).formatter\") }, panelBuilder: { marked(Panel(title: $0), \"\(place).panel\") }, { marked(Badge(icon: $0, formatter: $1, panelBuilder: $2), \"\(place)\") })"
 		}
 		let detail = ".init(viewModel: { marked(ViewModel(session: $0), \"viewModel\") }, settings: .init(badge: \(badge("settings.badge")), { marked(Settings(session: $0, badge: $1), \"settings\") }), { marked(Detail(viewModel: $0, settings: $1), \"detail\") })"
 		let overridden = "Root.mock(safeDIOverrides: .init(badge: \(badge("badge")), session: { marked(Session(), \"session\") }, detailBuilder: \(detail)))"
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: ["Root.swift": Self.fixture], generatedFiles: #require(output.generatedFiles)),
-			knownRight: DifferentialValuePath(fixtureFiles: ["Root.swift": Self.fixture], generatedFiles: #require(walkOutput.generatedFiles)),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: ["Root.swift": Self.fixture], generatedFiles: #require(output.generatedFiles)),
 			probes: [
 				DifferentialValueProbe("Root.mock()"),
 				DifferentialValueProbe("Root.mock().badge.formatter.instance"),
@@ -166,12 +156,166 @@ struct SafeDIToolNodeRecordsMockOptionalParameterTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		MockEndState.expectValues(description, """
+		probe Root.mock()
+		<1> Root
+		  badge: <2> Badge
+		    icon: <3> Icon
+		      marker: String "built"
+		    formatter: <4> LazilyInstantiated<Formatter> (instance read last)
+		    panelBuilder: <5> Instantiator<Panel> (not traversed: forwarded arguments)
+		    marker: String "built"
+		  detailBuilder: <6> Instantiator<Detail>
+		    instantiate(): <7> Detail
+		      viewModel: <8> ViewModel
+		        session: <9> Session
+		          marker: String "built"
+		        marker: String "built"
+		      settings: <10> Settings
+		        session: <9> Session (seen)
+		        badge: <11> Badge
+		          icon: <12> Icon
+		            marker: String "built"
+		          formatter: <13> LazilyInstantiated<Formatter> (instance read last)
+		          panelBuilder: <14> Instantiator<Panel> (not traversed: forwarded arguments)
+		          marker: String "built"
+		        marker: String "built"
+		      marker: String "built"
+		    instantiate() again: <15> Detail
+		      viewModel: <16> ViewModel
+		        session: <9> Session (seen)
+		        marker: String "built"
+		      settings: <17> Settings
+		        session: <9> Session (seen)
+		        badge: <18> Badge
+		          icon: <19> Icon
+		            marker: String "built"
+		          formatter: <20> LazilyInstantiated<Formatter> (instance read last)
+		          panelBuilder: <21> Instantiator<Panel> (not traversed: forwarded arguments)
+		          marker: String "built"
+		        marker: String "built"
+		      marker: String "built"
+		<4>.instance: <22> Formatter
+		  marker: String "built"
+		<13>.instance: <23> Formatter
+		  marker: String "built"
+		<20>.instance: <24> Formatter
+		  marker: String "built"
+		probe Root.mock().badge.formatter.instance
+		<1> Formatter
+		  marker: String "built"
+		probe Root.mock().badge.panelBuilder.instantiate("title")
+		<1> Panel
+		  title: String "title"
+		  marker: String "built"
+		probe Root.mock().detailBuilder.instantiate()
+		<1> Detail
+		  viewModel: <2> ViewModel
+		    session: <3> Session
+		      marker: String "built"
+		    marker: String "built"
+		  settings: <4> Settings
+		    session: <3> Session (seen)
+		    badge: <5> Badge
+		      icon: <6> Icon
+		        marker: String "built"
+		      formatter: <7> LazilyInstantiated<Formatter> (instance read last)
+		      panelBuilder: <8> Instantiator<Panel> (not traversed: forwarded arguments)
+		      marker: String "built"
+		    marker: String "built"
+		  marker: String "built"
+		<7>.instance: <9> Formatter
+		  marker: String "built"
+		probe Root.mock().detailBuilder.instantiate().settings.badge.formatter.instance
+		<1> Formatter
+		  marker: String "built"
+		probe Root.mock().detailBuilder.instantiate().settings.badge.panelBuilder.instantiate("title")
+		<1> Panel
+		  title: String "title"
+		  marker: String "built"
+		probe overridden root
+		<1> Root
+		  badge: <2> Badge
+		    icon: <3> Icon
+		      marker: String "badge.icon"
+		    formatter: <4> LazilyInstantiated<Formatter> (instance read last)
+		    panelBuilder: <5> Instantiator<Panel> (not traversed: forwarded arguments)
+		    marker: String "badge"
+		  detailBuilder: <6> Instantiator<Detail>
+		    instantiate(): <7> Detail
+		      viewModel: <8> ViewModel
+		        session: <9> Session
+		          marker: String "session"
+		        marker: String "viewModel"
+		      settings: <10> Settings
+		        session: <9> Session (seen)
+		        badge: <11> Badge
+		          icon: <12> Icon
+		            marker: String "settings.badge.icon"
+		          formatter: <13> LazilyInstantiated<Formatter> (instance read last)
+		          panelBuilder: <14> Instantiator<Panel> (not traversed: forwarded arguments)
+		          marker: String "settings.badge"
+		        marker: String "settings"
+		      marker: String "detail"
+		    instantiate() again: <15> Detail
+		      viewModel: <16> ViewModel
+		        session: <9> Session (seen)
+		        marker: String "viewModel"
+		      settings: <17> Settings
+		        session: <9> Session (seen)
+		        badge: <18> Badge
+		          icon: <19> Icon
+		            marker: String "settings.badge.icon"
+		          formatter: <20> LazilyInstantiated<Formatter> (instance read last)
+		          panelBuilder: <21> Instantiator<Panel> (not traversed: forwarded arguments)
+		          marker: String "settings.badge"
+		        marker: String "settings"
+		      marker: String "detail"
+		<4>.instance: <22> Formatter
+		  marker: String "badge.formatter"
+		<13>.instance: <23> Formatter
+		  marker: String "settings.badge.formatter"
+		<20>.instance: <24> Formatter
+		  marker: String "settings.badge.formatter"
+		probe overridden lazy
+		<1> Formatter
+		  marker: String "badge.formatter"
+		probe overridden instantiator
+		<1> Panel
+		  title: String "title"
+		  marker: String "badge.panel"
+		probe overridden detail
+		<1> Detail
+		  viewModel: <2> ViewModel
+		    session: <3> Session
+		      marker: String "session"
+		    marker: String "viewModel"
+		  settings: <4> Settings
+		    session: <3> Session (seen)
+		    badge: <5> Badge
+		      icon: <6> Icon
+		        marker: String "settings.badge.icon"
+		      formatter: <7> LazilyInstantiated<Formatter> (instance read last)
+		      panelBuilder: <8> Instantiator<Panel> (not traversed: forwarded arguments)
+		      marker: String "settings.badge"
+		    marker: String "settings"
+		  marker: String "detail"
+		<7>.instance: <9> Formatter
+		  marker: String "settings.badge.formatter"
+		probe overridden detail lazy
+		<1> Formatter
+		  marker: String "settings.badge.formatter"
+		probe overridden detail instantiator
+		<1> Panel
+		  title: String "title"
+		  marker: String "settings.badge.panel"
+
+		""")
 		// Every override was read at each place: each marks a value its closure built.
 		for marker in ["badge", "badge.icon", "badge.formatter", "badge.panel", "session", "detail", "viewModel", "settings", "settings.badge", "settings.badge.icon", "settings.badge.formatter", "settings.badge.panel"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
@@ -283,26 +427,4 @@ struct SafeDIToolNodeRecordsMockOptionalParameterTests: ~Copyable {
 	    public var marker = "built"
 	}
 	"""
-
-	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
-	/// mock root of the run, in the order of the roots' names.
-	private static func layingOutMockRoots<Output>(
-		filesToDelete: inout [URL],
-		_ body: (inout [URL]) async throws -> Output,
-	) async throws -> (Output, [NodeRecordsReport]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		var filesMade = [URL]()
-		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await body(&filesMade)
-			}
-		}
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream {
-			reports.append(report)
-		}
-		return (output, reports.sorted { $0.root < $1.root })
-	}
 }

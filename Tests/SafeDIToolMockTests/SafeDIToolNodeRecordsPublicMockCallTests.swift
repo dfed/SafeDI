@@ -41,10 +41,10 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	// MARK: Laid out
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenConstantCallPassesReceivedValue() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await endStateMockOfRoot(
 			feed: Self.screen(),
 			app: """
 			@Instantiable(generateMock: true)
@@ -111,16 +111,14 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsPromotedCallUnwrapped_whenCalledMocksTakeItAsOptionalParameter() async throws {
 		// `Service`’s and `Vault`’s public mocks take `analytics` as an optional parameter, which `Root` promotes and builds
 		// once by `Analytics`’s public mock: bound as the type the call returns, as the walk binds it.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await endStateMockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -221,15 +219,13 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenConstantCallIsErasedToPropertysType() async throws {
 		// Two terms claim `service`: the call, and production's erasure, which wraps the call in `AnyServicing`.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await endStateMockOfRoot(
 			feed: Self.erasedService,
 			app: """
 			@Instantiable(generateMock: true)
@@ -296,14 +292,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenErasedInstantiatorCallsMock() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await endStateMockOfRoot(
 			feed: Self.erasedService,
 			app: """
 			@Instantiable(generateMock: true)
@@ -373,14 +367,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenInstantiatorCallForwardsValue() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await endStateMockOfRoot(
 			feed: Self.screen(forwardsID: true),
 			app: """
 			@Instantiable(generateMock: true)
@@ -452,18 +444,16 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	/// The bytes pinned here are the engine's, which lifts every function into the root's body, and differ from the walk's;
 	/// the values equal the walk's (`mock_buildsTheWalksValues_whenEveryPlaceOfCallsBeneathRootAndAnotherNodeIsOverridden`).
 	/// Only a test lays a mock root out from records (`NodeRecordsObservation.laysOutMockRoots`, observed or not), so no
 	/// run of `generate` writes these bytes.
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenInstantiatorCallIsBuiltBeneathAnotherNode() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await endStateMockOfRoot(
 			feed: Self.screen(forwardsID: true),
 			app: """
 			@Instantiable(generateMock: true)
@@ -589,14 +579,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutEachCallFromNodeRecords_whenTwoLabelsCallOneMock() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await endStateMockOfRoot(
 			feed: Self.screen(),
 			app: """
 			@Instantiable(generateMock: true)
@@ -673,14 +661,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenMockPromotesIt() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await endStateMockOfRoot(
 			feed: Self.screen(),
 			app: """
 			@Instantiable(generateMock: true)
@@ -747,14 +733,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenCalledMockTakesNoOverrides() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await endStateMockOfRoot(
 			feed: Self.screen(holdsAnalytics: false, receivesSession: false),
 			app: """
 			@Instantiable(generateMock: true)
@@ -821,14 +805,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenInstantiatorCallsMockThatTakesNoOverrides() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await endStateMockOfRoot(
 			feed: Self.screen(forwardsID: true, holdsAnalytics: false, receivesSession: false),
 			app: """
 			@Instantiable(generateMock: true)
@@ -900,14 +882,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenCallPassesBuilderUp() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await endStateMockOfRoot(
 			feed: Self.screen(holdsService: true),
 			app: """
 			@Instantiable(generateMock: true)
@@ -980,16 +960,14 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	// MARK: Refused
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenCalledMockTakesEscapingClosure() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await endStateMockOfRoot(
 			feed: """
 			import SafeDI
 
@@ -1066,8 +1044,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -1273,13 +1249,13 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenTypeThatCallsMockBuildsItselfAndPassesAnswerOnlyIfAvailableThrough() async throws {
 		// `Screen`’s public mock receives `session` only if available. `Holder` calls it, and `Holder` is built by `Root`, which
 		// declares `session`, and by itself through `holderBuilder`, which passes the answer it is handed through. The answer
 		// is read once around that loop: read again on every lap, the walk never ended.
-		let (output, reports) = try await mockOfRoot(
+		let output = try await endStateMockOfRoot(
 			feed: Self.screen(receivesSessionOnlyIfAvailable: true),
 			app: """
 			@Instantiable(generateMock: true)
@@ -1477,14 +1453,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_callsOverridesClosure_whenConstantCallIsBuiltBeneathSendableInstantiator() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await endStateMockOfRoot(
 			feed: Self.sendableScreen,
 			app: """
 			@Instantiable(generateMock: true)
@@ -1602,14 +1576,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesPlainOverrides_whenRootPromotesCallTypeBuiltBeneathSendableInstantiatorReceives() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await endStateMockOfRoot(
 			feed: Self.sendableScreen,
 			app: """
 			@Instantiable(generateMock: true)
@@ -1734,14 +1706,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_callsOverridesClosure_whenInstantiatorCallIsBuiltBeneathSendableInstantiator() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await endStateMockOfRoot(
 			feed: Self.sendableScreen,
 			app: """
 			@Instantiable(generateMock: true)
@@ -1864,14 +1834,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsFunctionOverridesClosureMakes_whenInstantiatorCallIsBuiltBeneathConstantOfSendableConfiguration() async throws {
-		let (output, reports) = try await mockOfRoot(
+		let output = try await endStateMockOfRoot(
 			feed: Self.sendableScreen,
 			app: """
 			@Instantiable(generateMock: true)
@@ -2050,8 +2018,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -2194,30 +2160,16 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	// MARK: Values
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenEveryPlaceOfCallsBeneathRootAndAnotherNodeIsOverridden() async throws {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: Self.valueFeed),
 			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: Self.valueApp, dependencies: ["Feed"]),
 		]
-		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
-			}
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
 		filesToDelete += filesMade
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream where report.isMockRoot && report.root == "Root" {
-			reports.append(report)
-		}
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		// The call beneath `Middle` is written apart from the walk's, so the comparison is of two programs.
-		#expect(output.modules["App"]?.generatedFiles != walkOutput.modules["App"]?.generatedFiles)
 		let overridden = """
 		Root.mock(safeDIOverrides: .init(\
 		session: { marked(Session(), "session") }, \
@@ -2231,9 +2183,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		middleBuilder: .init({ marked(Middle(session: $0, screenBuilder: $1), "middleBuilder") })\
 		))
 		"""
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(output: output, modules: modules),
-			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(output: output, modules: modules),
 			probes: [
 				DifferentialValueProbe("Root.mock()"),
 				DifferentialValueProbe("Root.mock().screenBuilder.instantiate(1)"),
@@ -2247,47 +2198,124 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		MockEndState.expectValues(description, """
+		probe Root.mock()
+		<1> Root
+		  session: <2> Session
+		    marker: String "built"
+		  panel: <3> Panel
+		    session: <2> Session (seen)
+		    analytics: <4> Analytics
+		      marker: String "built"
+		    marker: String "built"
+		  screenBuilder: <5> Instantiator<Screen> (not traversed: forwarded arguments)
+		  middleBuilder: <6> Instantiator<Middle>
+		    instantiate(): <7> Middle
+		      session: <2> Session (seen)
+		      screenBuilder: <8> Instantiator<Screen> (not traversed: forwarded arguments)
+		      marker: String "built"
+		    instantiate() again: <9> Middle
+		      session: <2> Session (seen)
+		      screenBuilder: <10> Instantiator<Screen> (not traversed: forwarded arguments)
+		      marker: String "built"
+		probe Root.mock().screenBuilder.instantiate(1)
+		<1> Screen
+		  id: Int 1
+		  session: <2> Session
+		    marker: String "built"
+		  analytics: <3> Analytics
+		    marker: String "built"
+		  marker: String "built"
+		probe Root.mock().middleBuilder.instantiate().screenBuilder.instantiate(2)
+		<1> Screen
+		  id: Int 2
+		  session: <2> Session
+		    marker: String "built"
+		  analytics: <3> Analytics
+		    marker: String "built"
+		  marker: String "built"
+		probe overridden root
+		<1> Root
+		  session: <2> Session
+		    marker: String "session"
+		  panel: <3> Panel
+		    session: <2> Session (seen)
+		    analytics: <4> Analytics
+		      marker: String "panel.analytics"
+		    marker: String "built"
+		  screenBuilder: <5> Instantiator<Screen> (not traversed: forwarded arguments)
+		  middleBuilder: <6> Instantiator<Middle>
+		    instantiate(): <7> Middle
+		      session: <2> Session (seen)
+		      screenBuilder: <8> Instantiator<Screen> (not traversed: forwarded arguments)
+		      marker: String "built"
+		    instantiate() again: <9> Middle
+		      session: <2> Session (seen)
+		      screenBuilder: <10> Instantiator<Screen> (not traversed: forwarded arguments)
+		      marker: String "built"
+		probe overridden screenBuilder
+		<1> Screen
+		  id: Int 1
+		  session: <2> Session
+		    marker: String "session"
+		  analytics: <3> Analytics
+		    marker: String "screenBuilder.analytics"
+		  marker: String "built"
+		probe overridden middleBuilder
+		<1> Middle
+		  session: <2> Session
+		    marker: String "session"
+		  screenBuilder: <3> Instantiator<Screen> (not traversed: forwarded arguments)
+		  marker: String "built"
+		probe overridden middleBuilder's screenBuilder
+		<1> Screen
+		  id: Int 2
+		  session: <2> Session
+		    marker: String "session"
+		  analytics: <3> Analytics
+		    marker: String "middleBuilder.screenBuilder.analytics"
+		  marker: String "built"
+		probe overridden middle
+		<1> Middle
+		  session: <2> Session
+		    marker: String "built"
+		  screenBuilder: <3> Instantiator<Screen> (not traversed: forwarded arguments)
+		  marker: String "middleBuilder"
+		probe overridden middle's screenBuilder
+		<1> Screen
+		  id: Int 3
+		  session: <2> Session
+		    marker: String "built"
+		  analytics: <3> Analytics
+		    marker: String "built"
+		  marker: String "built"
+
+		""")
 		// Every override was read: each marks the value its closure built.
 		for marker in ["session", "panel.analytics", "screenBuilder.analytics", "middleBuilder.screenBuilder.analytics", "middleBuilder"] {
-			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+			#expect(description.contains("\"\(marker)\""), "No value is marked \(marker):\n\(description)")
 		}
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenOverridesOfInstantiatorCallBeneathSendableConfigurationAreSet() async throws {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: Self.sendableValueFeed),
 			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: Self.sendableValueApp, dependencies: ["Feed"]),
 		]
-		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
-			}
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
 		filesToDelete += filesMade
-		continuation.finish()
-		var reports = [NodeRecordsReport]()
-		for await report in stream where report.isMockRoot && report.root == "Root" {
-			reports.append(report)
-		}
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		// The call beneath `Middle` is written apart from the walk's, so the comparison is of two programs.
-		#expect(output.modules["App"]?.generatedFiles != walkOutput.modules["App"]?.generatedFiles)
 		let overridden = """
 		Root.mock(safeDIOverrides: .init(\
 		middle: .init(screenBuilder: { .init(analytics: { marked(Analytics(), "middle.screenBuilder.analytics") }) })\
 		))
 		"""
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(output: output, modules: modules),
-			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(output: output, modules: modules),
 			probes: [
 				DifferentialValueProbe("Root.mock()"),
 				DifferentialValueProbe("Root.mock().middle.screenBuilder.instantiate()"),
@@ -2295,11 +2323,44 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			],
 			filesToDelete: &filesToDelete,
 		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Nothing is described where compile verification is off.
+		guard let description else { return }
+		MockEndState.expectValues(description, """
+		probe Root.mock()
+		<1> Root
+		  middle: <2> Middle
+		    session: <3> Session
+		      marker: String "built"
+		    screenBuilder: <4> Instantiator<Screen>
+		      instantiate(): <5> Screen
+		        session: <3> Session (seen)
+		        analytics: <6> Analytics
+		          marker: String "built"
+		        marker: String "built"
+		      instantiate() again: <7> Screen
+		        session: <3> Session (seen)
+		        analytics: <8> Analytics
+		          marker: String "built"
+		        marker: String "built"
+		    marker: String "built"
+		probe Root.mock().middle.screenBuilder.instantiate()
+		<1> Screen
+		  session: <2> Session
+		    marker: String "built"
+		  analytics: <3> Analytics
+		    marker: String "built"
+		  marker: String "built"
+		probe overridden screenBuilder
+		<1> Screen
+		  session: <2> Session
+		    marker: String "built"
+		  analytics: <3> Analytics
+		    marker: String "middle.screenBuilder.analytics"
+		  marker: String "built"
+
+		""")
 		// The override was read: it marks the value its closure built.
-		#expect(comparison.featureDescription.contains("\"middle.screenBuilder.analytics\""), "No value is marked middle.screenBuilder.analytics:\n\(comparison.featureDescription)")
+		#expect(description.contains("\"middle.screenBuilder.analytics\""), "No value is marked middle.screenBuilder.analytics:\n\(description)")
 	}
 
 	// MARK: Fixtures
@@ -2415,6 +2476,18 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	    public init(_ servicing: any Servicing) {}
 	}
 	"""
+
+	/// `App`'s generated mock file.
+	private mutating func endStateMockOfRoot(feed: String, app: String) async throws -> String? {
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": feed]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + app], dependencies: ["Feed"]),
+		]
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+		return output.modules["App"]?.generatedFiles.values.first
+	}
 
 	/// `App`'s generated mock file, and the report of each mock root of `App`.
 	private mutating func mockOfRoot(feed: String, app: String) async throws -> (String?, [NodeRecordsReport]) {
