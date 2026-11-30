@@ -292,9 +292,24 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenTwoSpellingsOfOnePropertyCloseRingOnEachOther() async throws {
+		try await expectTwoSpellingsRingBuildsTheWalksValues(sharingMockWorlds: false)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenTwoSpellingsOfOnePropertyCloseRingOnEachOtherInTheModulesSlots() async throws {
+		// The module numbers the slots once over its shared mock worlds (`MockModuleEnteredSlots`), keyed as the world's
+		// own cycle identities are, so `Ring1`'s `ringBuilder` enters the screen's slot there too.
+		try await expectTwoSpellingsRingBuildsTheWalksValues(sharingMockWorlds: true)
+	}
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectTwoSpellingsRingBuildsTheWalksValues(sharingMockWorlds: Bool) async throws {
 		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.twoSpellingsRingFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.twoSpellingsRingFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharingMockWorlds) {
+			try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.twoSpellingsRingFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			}
 		}
 		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil, nil])
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true])
