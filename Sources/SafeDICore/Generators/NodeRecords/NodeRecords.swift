@@ -534,7 +534,6 @@ struct NodeRecords: Sendable {
 			functionName: String?,
 			isMadeSendable: Bool,
 			cycleParameters: [Property],
-			enclosingFunctionParameters: [Property],
 			callCycleArguments: [PlaceRead],
 			instanceProperties: Set<Property>,
 			receivedFunction: (name: String, arguments: [PlaceRead])?,
@@ -565,7 +564,6 @@ struct NodeRecords: Sendable {
 				functionName: functionName,
 				isMadeSendable: isMadeSendable,
 				cycleParameters: cycleParameters,
-				enclosingFunctionParameters: enclosingFunctionParameters,
 				callCycleArguments: callCycleArguments,
 				instanceProperties: instanceProperties,
 				childPlaces: childPlaces,
@@ -1266,8 +1264,6 @@ struct NodeRecords: Sendable {
 				isMadeSendable: isMadeSendable,
 				// Only a function a cycle closes on takes parameters; every other captures what it reads.
 				cycleParameters: !isBuiltTwoWays && body.closedOn.contains(variant) ? cycleParameters(of: variant).map(\.property) : [],
-				// A rename reads the parameters of the function that builds its scope, where a cycle closes on it.
-				enclosingFunctionParameters: !isBuiltTwoWays && kinds[Int(declaration)] == .rename && !walkParent.isEmpty && walkParent[Int(variant)] >= 0 ? cycleParameters(of: walkParent[Int(variant)]).map(\.property) : [],
 				callCycleArguments: receivedFunction == nil ? callArguments : [],
 				instanceProperties: instancePropertiesInFunction[Int(variant)],
 				receivedFunction: receivedFunction,
@@ -1745,7 +1741,6 @@ extension NodeRecords {
 			functionName: String?,
 			isMadeSendable: Bool,
 			cycleParameters: [Property],
-			enclosingFunctionParameters: [Property],
 			callCycleArguments: [PlaceRead],
 			instanceProperties: Set<Property>,
 			childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
@@ -1810,7 +1805,6 @@ extension NodeRecords {
 						// The root declares no rename through a variant of its own, so it is the scope of each rename among its edges.
 						autoclosureCall: world.edges(from: world.rootDeclaration).contains(declaration) ? world.property(of: declaration).flatMap { autoclosureCallByLabel[$0.label] } : nil,
 						nameReadApart: mockNamesReadApart.namesReadByRenames[variant],
-						enclosingFunctionParameters: enclosingFunctionParameters,
 					))
 				case .cycle:
 					try .built(NodeRecords.cycleRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, children: children))

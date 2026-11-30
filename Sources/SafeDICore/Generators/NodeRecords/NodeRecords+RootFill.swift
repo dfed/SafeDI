@@ -287,7 +287,7 @@ struct FillFacts: Sendable {
 				requiredLabels.insert(world.text(ofLabel: read.label))
 			case .optional, .optionalValue, .fill:
 				readLabels.insert(world.text(ofLabel: read.label))
-			case .alias, .optionalRename, .madeAgain, .mock, .carrier, .family, .override:
+			case .alias, .madeAgain, .mock, .carrier, .family, .override:
 				break
 			}
 		}

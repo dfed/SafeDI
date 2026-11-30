@@ -55,7 +55,8 @@ enum ApprovedDifferences {
 		guard nodeRecordsText != treeText else { return nil }
 		var text = nodeRecordsText
 		var entries = [Int]()
-		for difference in differences {
+		// Once the text is the tree's, every difference it held is accounted for, and a later entry has nothing to rewrite.
+		for difference in differences where text != treeText {
 			guard let rewritten = difference.rewrite(text, treeText) else { continue }
 			text = rewritten
 			entries.append(difference.entry)
