@@ -301,6 +301,55 @@ struct TypeFactsWorldIDs: Sendable {
 		return labels.existingID(ofClass: interner.classID(of: label).raw, hashed: &valuesHashed) { interner.label(label) }
 	}
 
+	/// The world's ID of the property a frontier's rows hold: by class where they hold the generator's ID.
+	mutating func id(ofHeldProperty held: TypeFactsHeldProperty) -> Int32 {
+		switch held {
+		case let .id(property):
+			id(of: property)
+		case let .value(property):
+			id(of: property)
+		}
+	}
+
+	/// The world's ID of the type a frontier's rows hold: by class where they hold the generator's ID.
+	mutating func id(ofHeldType held: TypeFactsHeldType) -> Int32 {
+		switch held {
+		case let .id(type):
+			id(of: type)
+		case let .value(type):
+			id(ofType: type)
+		}
+	}
+
+	/// The world's ID of the label a frontier's rows hold: by class where they hold the generator's ID.
+	mutating func id(ofHeldLabel held: TypeFactsHeldLabel) -> Int32 {
+		switch held {
+		case let .id(label):
+			id(of: label)
+		case let .value(label):
+			id(ofLabel: label)
+		}
+	}
+
+	/// The property of the world's ID `id`, as a frontier's rows hold it: the generator's ID where the world gave it its
+	/// ID by class, else the value.
+	func heldProperty(of id: Int32) -> TypeFactsHeldProperty {
+		let global = properties.globalIDs[Int(id)]
+		return global >= 0 ? .id(interner.propertyID(raw: global)) : .value(properties.values[Int(id)])
+	}
+
+	/// The type of the world's ID `id`, as a frontier's rows hold it.
+	func heldType(of id: Int32) -> TypeFactsHeldType {
+		let global = types.globalIDs[Int(id)]
+		return global >= 0 ? .id(interner.typeID(raw: global)) : .value(types.values[Int(id)])
+	}
+
+	/// The label of the world's ID `id`, as a frontier's rows hold it.
+	func heldLabel(of id: Int32) -> TypeFactsHeldLabel {
+		let global = labels.globalIDs[Int(id)]
+		return global >= 0 ? .id(interner.labelID(raw: global)) : .value(labels.values[Int(id)])
+	}
+
 	private(set) var properties = TypeFactsClassInterner<Property>()
 	private(set) var types = TypeFactsClassInterner<TypeDescription>()
 	private(set) var labels = TypeFactsClassInterner<String>()
@@ -309,6 +358,19 @@ struct TypeFactsWorldIDs: Sendable {
 	/// How many values the world has hashed: each value a lookup by value asks about or holds.
 	private(set) var valuesHashed = 0
 }
+
+/// A value one world hands another of the same module (a mock world's frontier rows, `TypeFactsGraph.FrontierRows`):
+/// the generator's ID of it where the world that holds it gave it its ID by class, which the world it is handed to reads
+/// by class too, hashing no value, and otherwise the value. Both worlds read the module's one ID space
+/// (`ConstructionInterner`), which never renumbers, so an ID names one value in either.
+enum TypeFactsHeldValue<ID: Sendable, Value: Sendable>: Sendable {
+	case id(ID)
+	case value(Value)
+}
+
+typealias TypeFactsHeldProperty = TypeFactsHeldValue<PropertyID, Property>
+typealias TypeFactsHeldType = TypeFactsHeldValue<TypeID, TypeDescription>
+typealias TypeFactsHeldLabel = TypeFactsHeldValue<LabelID, String>
 
 /// A world's dense IDs of one kind of value, keyed by the class ID the generator gives each value, in the order the
 /// graph's build first gives each, with the generator's ID of the first value of each, or -1 for one given by value.

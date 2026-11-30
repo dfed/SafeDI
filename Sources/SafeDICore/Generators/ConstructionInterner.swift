@@ -227,6 +227,16 @@ final class ConstructionInterner: Sendable {
 		PropertyID(Int(raw))
 	}
 
+	/// The type whose ID's raw value is `raw`, which an ID this interner gave holds.
+	func typeID(raw: Int32) -> TypeID {
+		TypeID(Int(raw))
+	}
+
+	/// The label whose ID's raw value is `raw`, which an ID this interner gave holds.
+	func labelID(raw: Int32) -> LabelID {
+		LabelID(Int(raw))
+	}
+
 	/// The values each ID names, which a world of per-type facts reads instead of interning the values again.
 	struct Values: Sendable {
 		var type = ChunkedTable<TypeDescription>()

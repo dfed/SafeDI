@@ -210,13 +210,13 @@ struct TypeFactsGraph: Sendable {
 		ownRequired.reserveCapacity(nodes.count)
 		for (index, node) in nodes.enumerated() {
 			if let frontier = frontiers[index] {
-				ownRequired.append(frontier.required.map { ids.id(of: $0) })
-				ownOnlyIfAvailable.append(frontier.onlyIfAvailable.map { ids.id(of: $0) })
-				ownOnlyIfAvailableUnwrapped.append(frontier.onlyIfAvailableUnwrappedIncludingRequired.map { ids.id(of: $0) })
+				ownRequired.append(frontier.required.map { ids.id(ofHeldProperty: $0) })
+				ownOnlyIfAvailable.append(frontier.onlyIfAvailable.map { ids.id(ofHeldProperty: $0) })
+				ownOnlyIfAvailableUnwrapped.append(frontier.onlyIfAvailableUnwrappedIncludingRequired.map { ids.id(ofHeldProperty: $0) })
 				declared.append([])
 				ownEscapingTypeOffsets.append(Int32(ownEscapingTypeColumn.count))
-				ownEscapingTypeColumn += frontier.typesDeclaredEscaping.map { ids.id(ofType: $0) }
-				frontierTypesBeneath[index] = frontier.typesBeneath.map { ids.id(ofType: $0) }
+				ownEscapingTypeColumn += frontier.typesDeclaredEscaping.map { ids.id(ofHeldType: $0) }
+				frontierTypesBeneath[index] = frontier.typesBeneath.map { ids.id(ofHeldType: $0) }
 				continue
 			}
 			var required = [Int32]()
@@ -287,7 +287,7 @@ struct TypeFactsGraph: Sendable {
 		// A seam call whose tree requires a pass-through through an alias received only if available requires it too.
 		var ownRequiredThroughAlias = nodes.enumerated().map { index, node -> [Int32] in
 			if let frontier = frontiers[index] {
-				return frontier.requiredAliasFulfilling.map { ids.id(of: $0) }
+				return frontier.requiredAliasFulfilling.map { ids.id(ofHeldProperty: $0) }
 			}
 			guard node.key.leaf == .none, let seamCall = node.scope.seamCall else { return [] }
 			return seamCall.requiredThroughAliasProperties.sorted().map { ids.id(of: $0) }
@@ -859,8 +859,8 @@ struct TypeFactsGraph: Sendable {
 		var ownFormsByNode = [[Int32]]()
 		let ownReadsByNode = zip(nodes, frontiers).map { node, frontier in
 			if let frontier {
-				ownFormsByNode.append(frontier.formsRead.map { formInterner.id(of: OnlyIfAvailableForm(label: ids.id(ofLabel: $0.label), kindPosition: $0.kindPosition)) })
-				return frontier.reads.map { read in readInterner.id(of: read.label.map { Read(read.channel, label: ids.id(ofLabel: $0)) } ?? Read(read.channel)) }
+				ownFormsByNode.append(frontier.formsRead.map { formInterner.id(of: OnlyIfAvailableForm(label: ids.id(ofHeldLabel: $0.label), kindPosition: $0.kindPosition)) })
+				return frontier.reads.map { read in readInterner.id(of: read.label.map { Read(read.channel, label: ids.id(ofHeldLabel: $0)) } ?? Read(read.channel)) }
 			}
 			var ownForms = [OnlyIfAvailableForm]()
 			let reads = Self.ownReads(of: node, forMockGeneration: forMockGeneration, ids: &ids, recordFacts: recordFacts(of:), formsReadOnlyIfAvailable: &ownForms).map { readInterner.id(of: $0) }
@@ -1122,9 +1122,7 @@ struct TypeFactsGraph: Sendable {
 			)
 			frontierRowsByNode = Self.frontierRows(
 				of: graph,
-				properties: ids.properties.values,
-				types: ids.types.values,
-				labels: ids.labels.values,
+				ids: ids,
 				reads: (table: readInterner.values, rows: reads.rows),
 				forms: (table: formInterner.values, rows: formsReadFromAbove.rows),
 				receives: receives,

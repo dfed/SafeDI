@@ -146,24 +146,31 @@ extension TypeFactsGraph {
 }
 
 extension TypeFactsGraph {
-	/// A frontier's rows: what a declaration of the shared graph's subtree reads from above it and holds beneath it, by
-	/// value, which a mock world's top graph, holding the declaration as a leaf, takes as its own (`init(topOf:…)`). Each
-	/// row is the one the shared graph computed, after the declarations of the subtree hid what they hide.
+	/// A frontier's rows: what a declaration of the shared graph's subtree reads from above it and holds beneath it, each
+	/// value by the generator's ID where the shared graph has one (`TypeFactsHeldValue`), which a mock world's top graph,
+	/// holding the declaration as a leaf, takes as its own (`init(topOf:…)`), reading each by class. Each row is the one
+	/// the shared graph computed, after the declarations of the subtree hid what they hide.
 	struct FrontierRows: Sendable {
+		/// A read of the subtree from above: its channel, and the label it asks about where it asks about one.
+		struct Read: Sendable {
+			let channel: ReadChannel
+			let label: TypeFactsHeldLabel?
+		}
+
 		/// A form of a label the subtree reads only if available from above.
-		struct FormRead: Hashable, Sendable {
-			let label: String
+		struct FormRead: Sendable {
+			let label: TypeFactsHeldLabel
 			/// The kind's position among `Property.PropertyType.allCases`, which is not `Sendable`.
 			let kindPosition: Int
 		}
 
-		let required: [Property]
-		let onlyIfAvailable: [Property]
-		let onlyIfAvailableUnwrappedIncludingRequired: [Property]
-		let requiredAliasFulfilling: [Property]
-		let typesBeneath: [TypeDescription]
-		let typesDeclaredEscaping: [TypeDescription]
-		let reads: [Seed.Read]
+		let required: [TypeFactsHeldProperty]
+		let onlyIfAvailable: [TypeFactsHeldProperty]
+		let onlyIfAvailableUnwrappedIncludingRequired: [TypeFactsHeldProperty]
+		let requiredAliasFulfilling: [TypeFactsHeldProperty]
+		let typesBeneath: [TypeFactsHeldType]
+		let typesDeclaredEscaping: [TypeFactsHeldType]
+		let reads: [Read]
 		let formsRead: [FormRead]
 		/// Whether the declaration builds a child with an override of its own, which makes its override a configuration
 		/// (`NodeRecords.buildsMockChildWithOverride(_:in:)`): a fact of the shared graph, which every world's top graph,
@@ -231,12 +238,10 @@ extension TypeFactsGraph {
 		)
 	}
 
-	/// Each node's rows by value, from the shared graph's own rows.
+	/// Each node's rows, from the shared graph's own rows, each value by the generator's ID where the graph has one.
 	static func frontierRows(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
-		properties: [Property],
-		types: [TypeDescription],
-		labels: [String],
+		ids: TypeFactsWorldIDs,
 		reads: (table: [Read], rows: BitRows),
 		forms: (table: [OnlyIfAvailableForm], rows: BitRows),
 		receives: TypeFactsReceives,
@@ -248,19 +253,19 @@ extension TypeFactsGraph {
 	) -> [FrontierRows] {
 		graph.nodes.indices.map { node in
 			FrontierRows(
-				required: receives.required.columns(inRow: node).map { properties[Int($0)] },
-				onlyIfAvailable: onlyIfAvailable.columns(inRow: node).map { properties[Int($0)] },
-				onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired.columns(inRow: node).map { properties[Int($0)] },
-				requiredAliasFulfilling: receives.requiredAliasFulfilling.columns(inRow: node).map { properties[Int($0)] },
-				typesBeneath: typesBeneath.columns(inRow: node).map { types[Int($0)] },
-				typesDeclaredEscaping: typesDeclaredEscaping.columns(inRow: node).map { types[Int($0)] },
+				required: receives.required.columns(inRow: node).map(ids.heldProperty(of:)),
+				onlyIfAvailable: onlyIfAvailable.columns(inRow: node).map(ids.heldProperty(of:)),
+				onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired.columns(inRow: node).map(ids.heldProperty(of:)),
+				requiredAliasFulfilling: receives.requiredAliasFulfilling.columns(inRow: node).map(ids.heldProperty(of:)),
+				typesBeneath: typesBeneath.columns(inRow: node).map(ids.heldType(of:)),
+				typesDeclaredEscaping: typesDeclaredEscaping.columns(inRow: node).map(ids.heldType(of:)),
 				reads: reads.rows.columns(inRow: node).map { readID in
 					let read = reads.table[Int(readID)]
-					return Seed.Read(channel: read.channel, label: read.label >= 0 ? labels[Int(read.label)] : nil)
+					return FrontierRows.Read(channel: read.channel, label: read.label >= 0 ? ids.heldLabel(of: read.label) : nil)
 				},
 				formsRead: forms.rows.columns(inRow: node).map { formID in
 					let form = forms.table[Int(formID)]
-					return FrontierRows.FormRead(label: labels[Int(form.label)], kindPosition: form.kind)
+					return FrontierRows.FormRead(label: ids.heldLabel(of: form.label), kindPosition: form.kind)
 				},
 				buildsMockChildWithOverride: graph.edges(from: node).contains { child in
 					NodeRecords.isChildWithOverride(kind: kinds[Int(child)], scope: graph.nodes[Int(child)].scope)
