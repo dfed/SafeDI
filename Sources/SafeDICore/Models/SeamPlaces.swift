@@ -190,7 +190,7 @@ extension SeamSignature {
 			/// For a fill's field bound from a parameter of the filled seam: what names the declaration it hides.
 			public let fillFieldHiding: FillFieldHiding?
 			/// Where a type above the seam can build the tree it instantiates.
-			public let buildability: Buildability?
+			public internal(set) var buildability: Buildability?
 			/// For a child of the level's scope: what decides, with the level's next property, whether it is bound before that
 			/// property, after what it is built, and why (`Places.declaration(level:declaration:)`). `nil` for any other
 			/// declaration, whose facts are the same before every next property.

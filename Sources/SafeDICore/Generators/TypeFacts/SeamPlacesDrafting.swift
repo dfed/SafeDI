@@ -522,10 +522,24 @@ struct SeamPlacesDrafts: Sendable {
 			guard !target.key.isFill, let property = target.property else { return nil }
 			return world.graph.nodes[Int(declaration)].scope.instantiable.dependencies.first { $0.property == property }?.declarationLocation
 		}
+		let root = world.rootVariant(0)
+		// An owner at the seam's root is reached first, by the empty route the walk starts from, so where each case has one
+		// in a family the root's route is in, the walk would find no route ahead of it.
+		func ownerAtRoot(of entry: (owners: [SeamPlacesLevelID], family: SeamPlacesRouteFamily)) -> SeamPlacesLevelID? {
+			switch entry.family {
+			case .plain, .either:
+				entry.owners.first { $0.variant == root }
+			case .opensSendableFunction:
+				nil
+			}
+		}
+		let ownersAtRoot = owners.compactMap(ownerAtRoot)
+		guard ownersAtRoot.count < owners.count else {
+			return (ownersAtRoot.map { [$0] }, 0)
+		}
 		// The calls cut: those a depth-first walk from the root over the calls that build in line meets back to a variant
 		// above it.
 		let variantCount = world.variantCount
-		let root = world.rootVariant(0)
 		enum WalkState {
 			case unseen
 			case onWalk
@@ -709,7 +723,7 @@ struct SeamPlacesDrafts: Sendable {
 	/// line. Routes are folded down the calls that build in line, keeping for each variant the identities some route has
 	/// above it and those every route has, so the fold grows with the variants and identities, never with the routes.
 	static func routeFold(of world: TypeFactsGraph) -> (buildsInLine: [Bool], closesCycle: [Bool], arrivals: [SeamPlacesRouteArrival?]) {
-		struct Above: Equatable {
+		struct Above {
 			/// The identities on some route above, and on every route above (`nil` before any route arrives).
 			var some = Set<CycleID>()
 			var every: Set<CycleID>?
@@ -720,14 +734,16 @@ struct SeamPlacesDrafts: Sendable {
 			/// takes the fill the call above built, which it enters again, never builds (`nil` before any route arrives).
 			var fillsTakenAbove: Set<DeclarationID>?
 
+			/// Whether anything changed: a union only grows and an intersection only shrinks, so a count tells, with no copy of
+			/// the sets to compare.
 			mutating func meet(some: Set<CycleID>, every: Set<CycleID>, someFills: Set<CycleID>, everyFill: Set<CycleID>, fillsTakenAbove: Set<DeclarationID>) -> Bool {
-				let before = self
+				let counts = (self.some.count, self.every?.count ?? -1, self.someFills.count, self.everyFill?.count ?? -1, self.fillsTakenAbove?.count ?? -1)
 				self.some.formUnion(some)
 				self.every = self.every.map { $0.intersection(every) } ?? every
 				self.someFills.formUnion(someFills)
 				self.everyFill = self.everyFill.map { $0.intersection(everyFill) } ?? everyFill
 				self.fillsTakenAbove = self.fillsTakenAbove.map { $0.intersection(fillsTakenAbove) } ?? fillsTakenAbove
-				return self != before
+				return counts != (self.some.count, self.every?.count ?? -1, self.someFills.count, self.everyFill?.count ?? -1, self.fillsTakenAbove?.count ?? -1)
 			}
 		}
 		// Indexed by a call's position among every variant's calls, made-again calls included (`callOffset(of:)`).
