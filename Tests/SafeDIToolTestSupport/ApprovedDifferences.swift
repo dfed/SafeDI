@@ -524,23 +524,22 @@ enum FilledCallFunctionsRewrite {
 /// in a nearer body, under the name a claim of a taken name tells apart with a trailing underscore. The rewrite applies
 /// only to a text that declares such a name, where the tree's text declares the name without the underscore more than
 /// once and the name itself never, and returns the tree's text where the two texts declare the same functions once each
-/// is named for its body (`RenameByTypeRewrite.declaresTheTreesFunctions(_:treeText:)`), each with the parameters the
-/// tree's takes (`declarationSignatures(in:)`): naming functions for their bodies folds a forwarded parameter into its
-/// wrapper's call, which leaves its type unread.
+/// is named for its body (`RenameByTypeRewrite.declaresTheTreesFunctions(_:treeText:)`), and write the same lines but for
+/// where each function is declared and what it is named (`linesWrittenAlike(in:)`): naming functions for their bodies
+/// folds a forwarded parameter into its wrapper's call, which leaves the parameter's type and the argument passed unread.
 enum ShadowedBuilderRewrite {
 	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
 		guard declaresANameApartThatTheTreeShadows(nodeRecordsText, treeText: treeText),
-		      declarationSignatures(in: nodeRecordsText) == declarationSignatures(in: treeText),
+		      linesWrittenAlike(in: nodeRecordsText) == linesWrittenAlike(in: treeText),
 		      RenameByTypeRewrite.declaresTheTreesFunctions(nodeRecordsText, treeText: treeText)
 		else { return nil }
 		return treeText
 	}
 
-	/// The declaration line of each function `text` declares, without its indentation and with each generated name
-	/// written alike, in sorted order: what each function takes and returns, wherever it is declared and whatever its name.
-	static func declarationSignatures(in text: String) -> [String] {
+	/// `text`'s lines without their indentation and with each generated name written alike, in sorted order: what each
+	/// function takes, returns and passes, wherever it is declared and whatever its name.
+	static func linesWrittenAlike(in text: String) -> [String] {
 		text.components(separatedBy: "\n")
-			.filter { FlattenedFunctionText.declaredName(in: $0) != nil }
 			.map { String($0.drop { $0 == " " }).replacingOccurrences(of: "__safeDI_[A-Za-z0-9_]*", with: "__safeDI_", options: .regularExpression) }
 			.sorted()
 	}

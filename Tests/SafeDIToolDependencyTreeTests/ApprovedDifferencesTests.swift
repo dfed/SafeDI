@@ -143,6 +143,15 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(ShadowedBuilderRewrite.rewritten(changedParameterType, treeText: Self.innerBuilderShadowingTheOuter) == nil)
 	}
 
+	@Test
+	func rewrite_returnsNil_whenRecordsPassTheBuilderNamedApartAnotherArgument() {
+		// Naming the functions for their bodies folds the wrapper's closure into a reference to the function, so only the
+		// call's own line tells the two arguments apart.
+		let changedArgument = Self.outerBuilderNamedApart.replacingOccurrences(of: "__safeDI_t5Builder_(t5: $0)", with: "__safeDI_t5Builder_(t5: t5Builder)")
+		#expect(RenameByTypeRewrite.declaresTheTreesFunctions(changedArgument, treeText: Self.innerBuilderShadowingTheOuter))
+		#expect(ShadowedBuilderRewrite.rewritten(changedArgument, treeText: Self.innerBuilderShadowingTheOuter) == nil)
+	}
+
 	// MARK: Tests – entry 56, a function reused where the tree nests a fresh copy
 
 	@Test
