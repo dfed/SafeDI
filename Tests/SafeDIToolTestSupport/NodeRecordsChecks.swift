@@ -102,11 +102,23 @@ enum NodeRecordsChecks {
 			}
 			enclosingFillObserver?(fill)
 		}
+		// Where `SAFEDI_MOCK_WORLDS_TABLE_ORACLE` is `1` and no test observes the table itself, every module's mock worlds'
+		// table is the oracle (`MockWorldsTableObservation`): each world's facts taken from the shared graph must equal those
+		// of the world built whole, and the shared graph those its worlds make added one per round. A sweep's switch, beside
+		// `SAFEDI_NODE_RECORDS_SHARE_MOCK_WORLDS` and `SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS`, which record the worlds it reads. A
+		// test that counts generation's work (`GenerationWork.observer`) gets no oracle, whose work it would count.
+		let mockWorldsTableObserver = MockWorldsTableObservation.observer ?? (ProcessInfo.processInfo.environment["SAFEDI_MOCK_WORLDS_TABLE_ORACLE"] == "1" && GenerationWork.observer == nil ? TaskLocalFunction { report in
+			for difference in report.differences {
+				Issue.record(Comment(rawValue: "The mock worlds' shared graph differs from its worlds: \(difference)"))
+			}
+		} : nil)
 		return try await SeamCallRecordObservation.$observer.withValue(seamCallObserver) {
 			try await DispatcherRecordObservation.$observer.withValue(dispatcherObserver) {
 				try await FillSignatureObservation.$observer.withValue(fillObserver) {
 					try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
-						try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body)
+						try await MockWorldsTableObservation.$observer.withValue(mockWorldsTableObserver) {
+							try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body)
+						}
 					}
 				}
 			}

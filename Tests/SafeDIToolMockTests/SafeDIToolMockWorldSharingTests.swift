@@ -202,6 +202,42 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.differences == [])
 	}
 
+	@Test(arguments: [1, 16, 150])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsSharedGraphOncePerModule_whenMockRootsShareSubtree(rootCount: Int) async throws {
+		var fixture = (0..<rootCount).map { root in
+			seamFixtureType(named: "Screen\(root)", declarations: ["@Instantiated let shared: Shared"])
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n")
+		}
+		fixture.append(seamFixtureType(named: "Shared", declarations: ["@Instantiated let leaf: Leaf"]))
+		fixture.append(seamFixtureType(named: "Leaf", declarations: []))
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+				}
+			}
+		}
+		continuation.finish()
+		var sharedGraphsBuilt = 0
+		var roundsAdded = 0
+		for await counted in stream {
+			if counted.step == .buildingMockWorldsSharedGraph {
+				sharedGraphsBuilt += counted.elementCount
+			} else if counted.step == .addingRoundToSharedGraph {
+				roundsAdded += 1
+			}
+		}
+		// A module shares its mock worlds only where it has two mock roots or more. Where it does, generation builds one
+		// shared graph for the module, which naming, rows and lowering all read, and adds every world to it in one round,
+		// however many roots there are.
+		#expect(sharedGraphsBuilt == (rootCount >= 2 ? 1 : 0))
+		#expect(roundsAdded == (rootCount >= 2 ? 1 : 0))
+	}
+
 	@Test(arguments: [4, 16])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_findsPinsInWorkThatDoesNotGrowWithSharedChain_whenMockRootIsAdded(chainLength: Int) async throws {
@@ -213,6 +249,130 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// declarations, the root, `Shared` and the frontier `Chain0`, and beneath `Shared`, the receiver, to `Chain0`, whose
 		// column stands for the chain: the same visits at every chain length. Without the columns it grows with the chain.
 		#expect(workOfThreeRoots.findingPins - workOfTwoRoots.findingPins == 6)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsFactsGraphsGrowingWithTheRoots_whenEachOfKRootsSharesChainOfKLinks() async throws {
+		var work = [Int: ChainNamingWork]()
+		for k in [4, 8, 16] {
+			work[k] = try await chainNamingWork(k: k)
+		}
+		for k in [4, 8, 16] {
+			let work = try #require(work[k])
+			// Every world is decided clean before it is named, so its root is named from its top graph: no world is built
+			// whole, and the facts graphs built are each world's top graph (its root, `shared`, which is the root's own child,
+			// and the frontier `link1`) and the shared graph over the links, built once (the worlds' calls seed a copy of it,
+			// which builds no graph again): linear in the roots.
+			#expect(work.worldsBuiltWholeForNames == 0)
+			#expect(work.graphDeclarationsBuilt == 3 * k + k)
+			// Each root's tree names visit its own top graph's declarations, a constant per root.
+			#expect(work.topGraphDeclarationsVisitedForNames == 7 * k)
+			// Known debt, quadratic: each root's names read every shared declaration strictly beneath its frontier again
+			// (`MockWorldsTreeNameListReader`), and each root's imports visit every shared declaration beneath it again
+			// (`MockWorldsSharing.imports(ofCleanMockedType:sharedDeclarationsVisited:)`), so both grow with the roots times the
+			// shared subtree.
+			#expect(work.sharedDeclarationsReadForNames == k * (k - 1))
+			#expect(work.sharedDeclarationsVisitedForImports == k * k)
+			// Generation adds every world in one round, so the shared graph's outcomes are folded once for each of its
+			// variants, one per link.
+			#expect(work.roundsAdded == 1)
+			#expect(work.sharedOutcomeVariants == k)
+			// Added one world per round, as the rounds' oracle adds them, in the table's order and again in reverse, each round
+			// folds only the variants no round before reached: the first world reaches every link, so each order's k rounds
+			// fold k variants in all, as one round does, never the rounds times the variants (k * k before the fold kept its
+			// cells between rounds).
+			#expect(work.roundsAddedOnePerWorld == 2 * k)
+			#expect(work.sharedOutcomeVariantsOnePerWorld == 2 * k)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_answersSharedParentsInWorkGrowingWithTheFrontierCalls_whenEachOfKRootsSharesChainOfKLinks() async throws {
+		var workByK = [Int: [GenerationWork.Step: Int]]()
+		for k in [4, 8, 16] {
+			workByK[k] = try await work(of: [.foldingSharedDeclarationParents, .answeringWorldParents], swiftFileContent: Self.chainOfSharedLinks(k: k))
+		}
+		for k in [4, 8, 16] {
+			let work = try #require(workByK[k])
+			// The parents of the shared declarations are folded once per module over the rows graph's edges and every world's
+			// frontier: the chain's k - 1 edges between links and each world's edge from `shared`, its top declaration, to its
+			// frontier `link1`.
+			#expect(work[.foldingSharedDeclarationParents] == (k - 1) + k)
+			// Each link beneath `link1` has one parent, the link above, which is top of no world, and no world enters it at its
+			// frontier, so its answers are constant and asked of no world. Only `link1`, a frontier of every world, is
+			// answered per world, from that world's top declaration `shared`: as the shared graph answers the world's top
+			// graph, `link1` and its one parent (2) and each of the top graph's other two declarations (1 each), and as the
+			// rows ask of it, `link1` and its parent again (2), six visits per world at every chain length, where the walk this
+			// replaced visited the whole chain for each world, k * k.
+			#expect(work[.answeringWorldParents] == 6 * k)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_walksRowsOnlyToFrontierCallsAndRowsMade_whenEachOfKRootsSharesChainOfKLinks() async throws {
+		var workByK = [Int: [GenerationWork.Step: Int]]()
+		for k in [4, 8, 16] {
+			workByK[k] = try await work(of: [.walkingMockWorldsRows, .matchingMockWorldsRows, .askingMockWorldsRowQuestions], swiftFileContent: Self.chainOfSharedLinks(k: k))
+		}
+		for k in [4, 8, 16] {
+			let work = try #require(workByK[k])
+			// The first world calls its frontier `link1` and makes a row of each of the k links; every later world calls
+			// `link1`, whose one row matches it, and walks nothing beneath: k + 1 for the first, 1 for each other, 2k in all,
+			// level-sized.
+			#expect(work[.walkingMockWorldsRows] == 2 * k)
+			// Each later world checks the row it takes and every row that row calls once, the k links beneath its frontier:
+			// k * (k - 1), reach-sized. A row carrying a digest of its whole subtree’s answers, which a world could look up,
+			// would make it level-sized.
+			#expect(work[.matchingMockWorldsRows] == k * (k - 1))
+			// Each link’s row logs two questions of the world’s names, each asked once per world that checks the row.
+			#expect(work[.askingMockWorldsRowQuestions] == 2 * k * (k - 1))
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_checksEachRowOncePerWorld_whenTwoRootsTakeTwoRowsOfEachVariantAboveUnavailableDependency() async throws {
+		let work = try await work(of: [.walkingMockWorldsRows, .matchingMockWorldsRows, .askingMockWorldsRowQuestions], swiftFileContent: Self.twoRootsNamingUnavailableDependencyOtherwise)
+		// Each world walks its one frontier call and makes the three rows beneath it its own: the worlds name the override
+		// otherwise, so no row of the first matches the second.
+		#expect(work[.walkingMockWorldsRows] == 8)
+		// The second world checks each of the first world’s three rows once, down to the row that logs the override’s name,
+		// whose failure fails the rows above it: making its own rows beneath, it asks no candidate again, so the checks never
+		// grow with the candidates of a variant times the depth beneath it.
+		#expect(work[.matchingMockWorldsRows] == 3)
+		#expect(work[.askingMockWorldsRowQuestions] == 5)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesRowColumnsGrowingWithTheWorldsNotTheRows_whenEachOfKRootsSharesChainOfKLinks() async throws {
+		var slotsByK = [Int: Int]()
+		for k in [4, 8, 16] {
+			slotsByK[k] = try await rowColumnSlotsWritten(swiftFileContent: Self.chainOfSharedLinks(k: k))
+		}
+		// The shared graph holds the chain's `k` links, a variant each, and each of the `k` worlds reaches every one. The names
+		// read apart are made once for every row, three columns of the shared graph's variants: 3k. Each world writes its
+		// row of each variant it reaches as its walk makes it and again as the rows are renumbered, 2k per world, so 2k * k:
+		// what the worlds reach, which on this chain is every variant (`…WhatEachWorldReaches_whenEachPairOfKRootsSharesChainOfItsOwn`
+		// tells the two apart). Making the names read apart per row, as before, would write the rows times the variants, 3k * k.
+		#expect(slotsByK == [4: 3 * 4 + 2 * 4 * 4, 8: 3 * 8 + 2 * 8 * 8, 16: 3 * 16 + 2 * 16 * 16])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesRowColumnsGrowingWithWhatEachWorldReaches_whenEachPairOfKRootsSharesChainOfItsOwn() async throws {
+		var slotsByK = [Int: Int]()
+		for k in [4, 8, 16] {
+			slotsByK[k] = try await rowColumnSlotsWritten(swiftFileContent: Self.pairsSharingChains(k: k))
+		}
+		// The shared graph holds each pair's `Link` and `Tail`, k variants in all, and each world reaches its pair's two. The
+		// names read apart are made once for every row: 3k. Each world writes its row of the two variants it reaches, as its
+		// walk makes it and again as the rows are renumbered, 4 per world, so 4k: linear in the roots. A column of every
+		// variant per world would write 2k per world instead, 2k * k, the worlds times the variants.
+		#expect(slotsByK == [4: 3 * 4 + 4 * 4, 8: 3 * 8 + 4 * 8, 16: 3 * 16 + 4 * 16])
 	}
 
 	@Test(arguments: [2, 4, 8])
@@ -283,7 +443,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// records made without sharing grow with the roots and the rows made with it do not.
 		#expect(report.rows.map(\.printed) == [
 			"0: first: First, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []",
-			"1: second: Second, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []",
+			"1: second: Second, reading sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []",
 			"2: third: Third, reading sendableConfigurationTypeNames(): []",
 		])
 		// The configuration entries are made per row and pair reached, so they do not grow with the roots either.
@@ -300,6 +460,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.worlds.map(\.ownRecordCount).reduce(0, +) == rootCount)
 		#expect(report.worlds.map(\.recordCountBuiltWhole).reduce(0, +) == 4 * rootCount)
 		#expect(report.differences == [])
+		// Each root's world is decided clean before it is named, so it is named from its top graph, and no world is built
+		// whole for any root's names.
+		#expect(report.worldsBuiltWholeForNames == 0)
 	}
 
 	@Test
@@ -332,7 +495,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// `panel` is each root's own child, which the table keeps in the world's graph; `session` is the row.
 		#expect(report.printed == """
 		rows:
-		0: session: LazilyInstantiated<Session>, reading isSentToActor(d0): false, firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): []
+		0: session: LazilyInstantiated<Session>, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): []
 		worlds:
 		AlphaScreen: clean, own 1, shared 1, built whole 2
 		BetaScreen: clean, own 1, shared 1, built whole 2
@@ -724,7 +887,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// is never shared.
 		#expect(report.printed == """
 		rows:
-		0: session: LazilyInstantiated<Session>, reading isSentToActor(d0): false, firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): []
+		0: session: LazilyInstantiated<Session>, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): []
 		worlds:
 		AlphaScreen: clean, own 2, shared 1, built whole 3
 		BetaScreen: clean, own 2, shared 1, built whole 3
@@ -1081,10 +1244,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: gauge: Gauge, reading firstParentCapturesOverridesLocal(d0): true, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
-		1: dial: Dial, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
+		1: dial: Dial, reading sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
 		2: label: Label, reading firstParentCapturesOverridesLocal(d2): true, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
 		0: gauge: Gauge, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
-		1: dial: Dial, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
+		1: dial: Dial, reading sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
 		2: label: Label, reading firstParentCapturesOverridesLocal(d2): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
 		worlds:
 		AlphaScreen: built whole (recordsRefused), own 4, shared 0, built whole 4
@@ -1172,7 +1335,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// beneath it building its children for that argument and beneath `BetaScreen` not; `dial` and `label` read neither.
 		#expect(report.rows.map(\.printed) == [
 			"0: gauge: Gauge, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []",
-			"1: dial: Dial, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []",
+			"1: dial: Dial, reading sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []",
 			"2: label: Label, reading firstParentCapturesOverridesLocal(d2): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []",
 		])
 		#expect(report.rows.map(\.configurationEntryCount) == [2, 1, 1])
@@ -1713,6 +1876,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.worlds.map(\.mockedType) == ["Dashboard", "Sidebar"])
 		let dashboard = try #require(report.worlds.first)
 		#expect(dashboard.builtWholeReason == .rootOnCycle)
+		// `Dashboard`'s root is left with no tree and its world built whole, so it folds its imports over its world: the one
+		// world folded for imports.
+		#expect(report.worldsWalkedForImports == 1)
 		#expect(dashboard.sharedRecordCount == 0)
 		#expect(dashboard.ownRecordCount == dashboard.recordCountBuiltWhole)
 		#expect(report.worlds.last?.printed == "Sidebar: clean, own 2, shared 0, built whole 2")
@@ -1778,6 +1944,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.worlds.map(\.mockedType) == ["Screen", "Sidebar"])
 		let screen = try #require(report.worlds.first)
 		#expect(screen.builtWholeReason == .rootReachesHole)
+		// The public mock keeps its tree, which its imports are read from, and `Sidebar` is clean: no world is folded for
+		// imports.
+		#expect(report.worldsWalkedForImports == 0)
 		#expect(screen.sharedRecordCount == 0)
 		#expect(screen.ownRecordCount == screen.recordCountBuiltWhole)
 		#expect(report.worlds.last?.printed == "Sidebar: clean, own 1, shared 0, built whole 1")
@@ -1941,6 +2110,42 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		""")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWorldsWholeAsTheirRootsKeepTrees_whenTwinsAreBeneathWhatWouldBeTheirFrontier() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: Self.screensWhoseSectionHoldsClockTwins, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		// `section`'s `x` and `holder`'s lazy `x` are twins, which the table shares nothing of nor of what reaches them
+		// (`MockWorldsTable`), so each world's top graph holds both, as its world built whole does, which cannot name its
+		// root (`MockTreeNamesFromWorld.Refusal.twin`): each root keeps its tree and its world takes no row.
+		#expect(report.printed == """
+		rows:
+		worlds:
+		AlphaScreen: built whole (rootKeepsTree), own 5, shared 0, built whole 5
+		BetaScreen: built whole (rootKeepsTree), own 5, shared 0, built whole 5
+		differences:
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWorldsWholeAsTheirRootsKeepTrees_whenTwinsSitOnEitherSideOfWhatWouldBeTheFrontier() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: Self.screensBuildingClockBesidePanelWhoseHolderBuildsItLazily, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		// Each screen's own `x` and the lazy `x` its `panel`'s `holder` builds are twins, so the table shares nothing that
+		// reaches the lazy one (`MockWorldsTable`): each world's top graph holds both, as its world built whole does, which
+		// cannot name its root (`MockTreeNamesFromWorld.Refusal.twin`). Each root keeps its tree and its world takes no row.
+		#expect(report.printed == """
+		rows:
+		worlds:
+		AlphaScreen: built whole (rootKeepsTree), own 5, shared 0, built whole 5
+		BetaScreen: built whole (rootKeepsTree), own 5, shared 0, built whole 5
+		differences:
+		""")
+	}
+
 	/// `Root` and `Store` are mock roots, and `Root`'s world builds the actor `Store` beneath its root, so the shared graph
 	/// holds `Store`'s subtree and `workerBuilder`, a wrapper the actor is sent, is a frontier of `Root`'s clean world: a
 	/// leaf of its top graph. Its override is read into a local before the actor's function, named and typed as a
@@ -1959,7 +2164,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		1: leaf: Leaf, reading sendableConfigurationTypeNames(): [Worker]
 		2: lazyLeaf: LazilyInstantiated<Leaf>, reading isSentToActor(d2): true, sendableConfigurationTypeNames(): [Worker]
 		3: serviceBuilder: ErasedInstantiator<(), AnyService>, reading isSentToActor(d3): true, sendableConfigurationTypeNames(): [Worker]
-		4: leafBuilder: Instantiator<Leaf>, reading isSentToActor(d4): false, firstParentCapturesOverridesLocal(d4): false, sendableConfigurationTypeNames(): [Worker]
+		4: leafBuilder: Instantiator<Leaf>, reading firstParentCapturesOverridesLocal(d4): false, sendableConfigurationTypeNames(): [Worker]
 		worlds:
 		Root: clean, own 2, shared 4, built whole 7
 		Store: clean, own 3, shared 1, built whole 4
@@ -2041,7 +2246,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		}
 		#expect(report.printed == """
 		rows:
-		0: sharedBuilder: SendableInstantiator<Shared>, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], hasExactlyOneParent(d0): true, hasExactlyOneParent(d1): true, sendableConfigurationTypeNames(): [Shared], edgesConfigurationsLeaveOut(): []
+		0: sharedBuilder: SendableInstantiator<Shared>, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], hasExactlyOneParent(d0): true, sendableConfigurationTypeNames(): [Shared], edgesConfigurationsLeaveOut(): []
 		1: first: First, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], sendableConfigurationTypeNames(): [Shared]
 		worlds:
 		Screen0: clean, own 2, shared 1, built whole 4
@@ -2136,7 +2341,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: section: Section, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
-		1: badge: Badge, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: badge: Badge, reading sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
 		2: dot: Dot, reading sendableConfigurationTypeNames(): []
 		3: mark: Mark, reading sendableConfigurationTypeNames(): []
 		worlds:
@@ -2220,7 +2425,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: section: Section, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
-		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], namesApartOfLabel(source): false, namesApartOfLabel(service): false, firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
+		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], namesApartOfLabel(source): false, namesApartOfLabel(service): false, sendableConfigurationTypeNames(): []
 		2: source: Service, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], nameApart(source: Service): nil
 		worlds:
 		Screen0: clean, own 2, shared 1, built whole 5
@@ -2311,7 +2516,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		}
 		#expect(report.printed == """
 		rows:
-		0: leafBuilder: Instantiator<Leaf>, reading isSentToActor(d0): false, firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		0: leafBuilder: Instantiator<Leaf>, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
 		1: mark: Mark, reading sendableConfigurationTypeNames(): []
 		2: panel: Panel, reading firstParentCapturesOverridesLocal(d2): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
 		worlds:
@@ -2404,6 +2609,245 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.worldsReadingRowsAsLeavesCount == 0)
 		#expect(report.worldsLaidOutAgainWholeCount == 0)
 		#expect(report.differences == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_importsModuleOfTypeTwoDeclarationsBeneathFrontier_whenCleanRootReadsItsImportsFromSharedGraph() async throws {
+		var output: MultiModuleTestOutput?
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			let made = try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolMockRootNamesFromFactsTests.screensWhoseHolderBuildsWorkerOfAnotherModule, integration: .moduleInfo, filesToDelete: &filesToDelete)
+			output = made
+			return made
+		}
+		// Each screen's world is clean, `section` its frontier: only `worker`, two declarations beneath it, needs `Core`
+		// imported, and each root reads it from the shared graph's own imports beneath its frontier, folding no world.
+		#expect(report.worlds.map(\.printed) == ["AlphaScreen: clean, own 1, shared 1, built whole 4", "BetaScreen: clean, own 1, shared 1, built whole 4"])
+		#expect(report.worldsWalkedForImports == 0)
+		#expect(output?.modules["Feature"]?.generatedFiles == [
+			"Feature.swift": generatedFileHeader + """
+			#if canImport(Core)
+			import Core
+			#endif
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+			#if DEBUG
+			extension AlphaScreen {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            panel: Panel.SafeDIMockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                panel: panel
+			            )
+			        }
+
+			        var panel: Panel.SafeDIMockConfiguration { __safeDI_storage.panel }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                panel: Panel.SafeDIMockConfiguration
+			            ) {
+			                self.panel = panel
+			            }
+
+			            let panel: Panel.SafeDIMockConfiguration
+			        }
+			    }
+
+			    static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> AlphaScreen {
+			        func __safeDI_section(safeDIOverrides: Section.SafeDIMockConfiguration) -> Section {
+			            let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holder) } else { Section(holder: holder) }
+			        }
+			        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+			            let worker: any Working = if let safeDIBuilder = safeDIOverrides.worker { safeDIBuilder() } else { CoreWorker() }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(worker) } else { Holder(worker: worker) }
+			        }
+			        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+			            let section: Section = __safeDI_section(safeDIOverrides: safeDIOverrides.section)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(section) } else { Panel(section: section) }
+			        }
+			        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
+			        return AlphaScreen(panel: panel)
+			    }
+			}
+			#endif
+
+			#if DEBUG
+			extension BetaScreen {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            panel: Panel.SafeDIMockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                panel: panel
+			            )
+			        }
+
+			        var panel: Panel.SafeDIMockConfiguration { __safeDI_storage.panel }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                panel: Panel.SafeDIMockConfiguration
+			            ) {
+			                self.panel = panel
+			            }
+
+			            let panel: Panel.SafeDIMockConfiguration
+			        }
+			    }
+
+			    static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> BetaScreen {
+			        func __safeDI_section(safeDIOverrides: Section.SafeDIMockConfiguration) -> Section {
+			            let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holder) } else { Section(holder: holder) }
+			        }
+			        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+			            let worker: any Working = if let safeDIBuilder = safeDIOverrides.worker { safeDIBuilder() } else { CoreWorker() }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(worker) } else { Holder(worker: worker) }
+			        }
+			        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+			            let section: Section = __safeDI_section(safeDIOverrides: safeDIOverrides.section)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(section) } else { Panel(section: section) }
+			        }
+			        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
+			        return BetaScreen(panel: panel)
+			    }
+			}
+			#endif
+
+			#if DEBUG
+			extension Holder {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    struct SafeDIMockConfiguration {
+			        init(
+			            worker: (() -> any Working)? = nil,
+			            _ safeDIBuilder: ((any Working) -> Holder)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                worker: worker,
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var worker: (() -> any Working)? { __safeDI_storage.worker }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: ((any Working) -> Holder)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                worker: (() -> any Working)?,
+			                safeDIBuilder: ((any Working) -> Holder)?
+			            ) {
+			                self.worker = worker
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let worker: (() -> any Working)?
+			            let safeDIBuilder: ((any Working) -> Holder)?
+			        }
+			    }
+			}
+
+			extension Section {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    struct SafeDIMockConfiguration {
+			        init(
+			            holder: Holder.SafeDIMockConfiguration = .init(),
+			            _ safeDIBuilder: ((Holder) -> Section)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                holder: holder,
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var holder: Holder.SafeDIMockConfiguration { __safeDI_storage.holder }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: ((Holder) -> Section)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                holder: Holder.SafeDIMockConfiguration,
+			                safeDIBuilder: ((Holder) -> Section)?
+			            ) {
+			                self.holder = holder
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let holder: Holder.SafeDIMockConfiguration
+			            let safeDIBuilder: ((Holder) -> Section)?
+			        }
+			    }
+			}
+
+			extension Panel {
+			    /// Configuration for how this type is constructed within a mock tree.
+			    struct SafeDIMockConfiguration {
+			        init(
+			            section: Section.SafeDIMockConfiguration = .init(),
+			            _ safeDIBuilder: ((Section) -> Panel)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                section: section,
+			                safeDIBuilder: safeDIBuilder
+			            )
+			        }
+
+			        var section: Section.SafeDIMockConfiguration { __safeDI_storage.section }
+			        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+			        var safeDIBuilder: ((Section) -> Panel)? { __safeDI_storage.safeDIBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                section: Section.SafeDIMockConfiguration,
+			                safeDIBuilder: ((Section) -> Panel)?
+			            ) {
+			                self.section = section
+			                self.safeDIBuilder = safeDIBuilder
+			            }
+
+			            let section: Section.SafeDIMockConfiguration
+			            let safeDIBuilder: ((Section) -> Panel)?
+			        }
+			    }
+			}
+			#endif
+
+			""",
+		])
+	}
+
+	@Test(arguments: [2, 4, 8])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsNoCleanWorldForImports_whenMockRootsShareChainWhoseLevelsNeedImports(rootCount: Int) async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolMockRootNamesFromFactsTests.screensWhoseChainBuildsWorkersOfAnotherModule(depth: 3, rootCount: rootCount), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		// Every world is clean, and each root's imports visit only the shared declarations beneath its frontiers, `worker1`,
+		// `level2` and the three beneath `level2`, so the visits grow with the roots, five each, and no world is folded.
+		#expect(report.cleanWorldsLoweredCount == rootCount)
+		#expect(report.worldsWalkedForImports == 0)
+		#expect(report.sharedDeclarationsVisitedForImports == 5 * rootCount)
 	}
 
 	// MARK: Private
@@ -3227,7 +3671,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		""")
 		#expect(report.printed == """
 		rows:
-		0: leafBuilder: Instantiator<Leaf>, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], isSentToActor(d0): false, firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): []
+		0: leafBuilder: Instantiator<Leaf>, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): []
 		1: cardBuilder: Instantiator<Card>, reading isSentToActor(d1): false, firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
 		worlds:
 		Frame: clean, own 2, shared 1, built whole 3
@@ -3443,9 +3887,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		""")
 		#expect(report.printed == """
 		rows:
-		0: frameBuilder: Instantiator<Frame>, reading isSentToActor(d0): false, firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		0: frameBuilder: Instantiator<Frame>, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
 		1: panelLeafBuilder: Instantiator<Leaf>, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], isSentToActor(d1): false, firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
-		2: cardLeafBuilder: Instantiator<Leaf>, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], isSentToActor(d2): false, firstParentCapturesOverridesLocal(d2): false, sendableConfigurationTypeNames(): []
+		2: cardLeafBuilder: Instantiator<Leaf>, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], firstParentCapturesOverridesLocal(d2): false, sendableConfigurationTypeNames(): []
 		worlds:
 		Frame: clean, own 2, shared 0, built whole 2
 		Root: clean, own 2, shared 2, built whole 5
@@ -3603,6 +4047,215 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		return (report, approvedEntries)
 	}
 
+	/// What naming the mock roots of `chainOfSharedLinks(k:)` costs, with mock roots laid out from their records and sharing
+	/// on: the declarations of every facts graph built (a run with no observer but the work's, so no oracle builds a graph),
+	/// and, from the sharing report of a second run, the worlds built whole for the roots' names, the declarations the top
+	/// graphs' tree names visit, and the shared declarations the names and the imports read beneath the frontiers.
+	struct ChainNamingWork: CustomStringConvertible {
+		var graphDeclarationsBuilt = 0
+		var worldsBuiltWholeForNames = 0
+		var topGraphDeclarationsVisitedForNames = 0
+		var sharedDeclarationsReadForNames = 0
+		var sharedDeclarationsVisitedForImports = 0
+		var roundsAdded = 0
+		var sharedOutcomeVariants = 0
+		var roundsAddedOnePerWorld = 0
+		var sharedOutcomeVariantsOnePerWorld = 0
+
+		var description: String {
+			"graphs \(graphDeclarationsBuilt), whole \(worldsBuiltWholeForNames), top visits \(topGraphDeclarationsVisitedForNames), shared reads \(sharedDeclarationsReadForNames), imports \(sharedDeclarationsVisitedForImports), rounds \(roundsAdded), outcomes \(sharedOutcomeVariants), rounds one per world \(roundsAddedOnePerWorld), outcomes one per world \(sharedOutcomeVariantsOnePerWorld)"
+		}
+	}
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func chainNamingWork(k: Int) async throws -> ChainNamingWork {
+		var work = ChainNamingWork()
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					_ = try await executeSafeDIToolTest(swiftFileContent: Self.chainOfSharedLinks(k: k), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+				}
+			}
+		}
+		continuation.finish()
+		for await counted in stream {
+			if counted.step == .buildingTypeFactsGraphs {
+				work.graphDeclarationsBuilt += counted.elementCount
+			} else if counted.step == .addingRoundToSharedGraph {
+				work.roundsAdded += 1
+			} else if counted.step == .findingSharedGraphOutcomes {
+				work.sharedOutcomeVariants += counted.elementCount
+			}
+		}
+		// The table's observer adds the rounds' oracle, whose graph adds one world per round, beside generation's.
+		let (oracleStream, oracleContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await MockWorldsTableObservation.$observer.withValue(TaskLocalFunction { _ in }) {
+					try await GenerationWork.$observer.withValue(TaskLocalFunction { oracleContinuation.yield($0) }) {
+						_ = try await executeSafeDIToolTest(swiftFileContent: Self.chainOfSharedLinks(k: k), buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+					}
+				}
+			}
+		}
+		oracleContinuation.finish()
+		for await counted in oracleStream {
+			if counted.step == .addingRoundToSharedGraph {
+				work.roundsAddedOnePerWorld += 1
+			} else if counted.step == .findingSharedGraphOutcomes {
+				work.sharedOutcomeVariantsOnePerWorld += counted.elementCount
+			}
+		}
+		// That run also builds generation's graph and the table's own, each of one round as the first run's is.
+		work.roundsAddedOnePerWorld -= 2 * work.roundsAdded
+		work.sharedOutcomeVariantsOnePerWorld -= 2 * work.sharedOutcomeVariants
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: Self.chainOfSharedLinks(k: k), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		work.worldsBuiltWholeForNames = report.worldsBuiltWholeForNames
+		work.topGraphDeclarationsVisitedForNames = report.topGraphDeclarationsVisitedForNames
+		work.sharedDeclarationsReadForNames = report.sharedDeclarationsReadForNames
+		work.sharedDeclarationsVisitedForImports = report.sharedDeclarationsVisitedForImports
+		return work
+	}
+
+	/// The work each of `steps` counts generating the mocks of `swiftFileContent` with mock roots laid out from their
+	/// records and sharing on.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func work(of steps: Set<GenerationWork.Step>, swiftFileContent: [String]) async throws -> [GenerationWork.Step: Int] {
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+				}
+			}
+		}
+		continuation.finish()
+		var work = [GenerationWork.Step: Int]()
+		for await counted in stream where steps.contains(counted.step) {
+			work[counted.step, default: 0] += counted.elementCount
+		}
+		return work
+	}
+
+	/// The slots of columns by variant the mock worlds' rows' making writes (`GenerationWork.Step.writingMockWorldsRowColumns`),
+	/// generating the mocks of `swiftFileContent` with mock roots laid out from their records and sharing on.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func rowColumnSlotsWritten(swiftFileContent: [String]) async throws -> Int {
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+				}
+			}
+		}
+		continuation.finish()
+		var slots = 0
+		for await counted in stream where counted.step == .writingMockWorldsRowColumns {
+			slots += counted.elementCount
+		}
+		return slots
+	}
+
+	/// `k` mock roots, `Screen0` to `Screen<k-1>`, in pairs: the two roots of pair `j` each build `hub: Hub<j>`, whose
+	/// chain, `Link<j>` then `Tail<j>`, the pair's two worlds share and no other world reaches.
+	private static func pairsSharingChains(k: Int) -> [String] {
+		var fixture = (0..<k).map { root in
+			seamFixtureType(named: "Screen\(root)", declarations: ["@Instantiated let hub: Hub\(root / 2)"])
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n")
+		}
+		for pair in 0..<(k / 2) {
+			fixture.append(seamFixtureType(named: "Hub\(pair)", declarations: ["@Instantiated let link: Link\(pair)"]))
+			fixture.append(seamFixtureType(named: "Link\(pair)", declarations: ["@Instantiated let tail: Tail\(pair)"]))
+			fixture.append(seamFixtureType(named: "Tail\(pair)", declarations: []))
+		}
+		return fixture
+	}
+
+	/// `k` mock roots, `Screen0` to `Screen<k-1>`, each building `shared: Shared`, whose chain of `k` links, `Link1` to
+	/// `Link<k>`, every world shares.
+	/// `AlphaScreen` and `BetaScreen` each build `shell`, which builds `panel`, which builds `card`, which instantiates
+	/// `ticket: Ticket?` only if available, which nothing fulfills; `BetaScreen` forwards a `ticket` of its own, so its
+	/// mock names the override apart and the two worlds take two rows of `ticket`, `card` and `panel` each.
+	private static let twoRootsNamingUnavailableDependencyOtherwise = [
+		"""
+		@Instantiable(generateMock: true)
+		public struct AlphaScreen: Instantiable {
+		    public init(shell: Shell) {
+		        self.shell = shell
+		    }
+
+		    @Instantiated let shell: Shell
+		}
+		""",
+		"""
+		@Instantiable(generateMock: true)
+		public struct BetaScreen: Instantiable {
+		    public init(ticket: String, shell: Shell) {
+		        self.ticket = ticket
+		        self.shell = shell
+		    }
+
+		    @Forwarded let ticket: String
+		    @Instantiated let shell: Shell
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Shell: Instantiable {
+		    public init(panel: Panel) {
+		        self.panel = panel
+		    }
+
+		    @Instantiated let panel: Panel
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Panel: Instantiable {
+		    public init(card: Card) {
+		        self.card = card
+		    }
+
+		    @Instantiated let card: Card
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Card: Instantiable {
+		    public init(ticket: Ticket?) {
+		        self.ticket = ticket
+		    }
+
+		    @Instantiated(onlyIfAvailable: true) let ticket: Ticket?
+		}
+		""",
+		"""
+		public struct Ticket {}
+		""",
+	]
+
+	private static func chainOfSharedLinks(k: Int) -> [String] {
+		var fixture = (0..<k).map { root in
+			seamFixtureType(named: "Screen\(root)", declarations: ["@Instantiated let shared: Shared"])
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n")
+		}
+		fixture.append(seamFixtureType(named: "Shared", declarations: ["@Instantiated let link1: Link1"]))
+		for link in 1...k {
+			fixture.append(seamFixtureType(named: "Link\(link)", declarations: link < k ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []))
+		}
+		return fixture
+	}
+
 	/// The work the mock worlds' pre-pass counts folding the pin columns and finding each world's pins, generating the
 	/// mocks of `pinFixture(rootCount:chainLength:)` with mock roots laid out from their records and sharing on.
 	private mutating func pinWork(rootCount: Int, chainLength: Int) async throws -> (foldingColumns: Int, findingPins: Int) {
@@ -3638,6 +4291,134 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			}
 		}
 	}
+
+	/// `AlphaScreen` and `BetaScreen`, each building `x: Clock` and `panel`, whose `section` builds `holder`, which builds `x`
+	/// again as a `LazilyInstantiated<Clock>`: twins on either side of what would be each world's frontier, `panel`.
+	private static let screensBuildingClockBesidePanelWhoseHolderBuildsItLazily = [
+		"""
+		@Instantiable(generateMock: true)
+		public struct AlphaScreen: Instantiable {
+		    public init(x: Clock, panel: Panel) {
+		        self.x = x
+		        self.panel = panel
+		    }
+
+		    @Instantiated let x: Clock
+		    @Instantiated let panel: Panel
+		}
+		""",
+		"""
+		@Instantiable(generateMock: true)
+		public struct BetaScreen: Instantiable {
+		    public init(x: Clock, panel: Panel) {
+		        self.x = x
+		        self.panel = panel
+		    }
+
+		    @Instantiated let x: Clock
+		    @Instantiated let panel: Panel
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Panel: Instantiable {
+		    public init(section: Section) {
+		        self.section = section
+		    }
+
+		    @Instantiated let section: Section
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Section: Instantiable {
+		    public init(holder: Holder) {
+		        self.holder = holder
+		    }
+
+		    @Instantiated let holder: Holder
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Holder: Instantiable {
+		    public init(x: LazilyInstantiated<Clock>) {
+		        self.x = x
+		    }
+
+		    @Instantiated let x: LazilyInstantiated<Clock>
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Clock: Instantiable {
+		    public init() {}
+		}
+		""",
+	]
+
+	/// `AlphaScreen` and `BetaScreen`, each building `panel`, whose `section` builds `x: Clock` and `holder`, which builds
+	/// `x` again as a `LazilyInstantiated<Clock>`: twins beneath what would be each world's frontier, `section`.
+	private static let screensWhoseSectionHoldsClockTwins = [
+		"""
+		@Instantiable(generateMock: true)
+		public struct AlphaScreen: Instantiable {
+		    public init(panel: Panel) {
+		        self.panel = panel
+		    }
+
+		    @Instantiated let panel: Panel
+		}
+		""",
+		"""
+		@Instantiable(generateMock: true)
+		public struct BetaScreen: Instantiable {
+		    public init(panel: Panel) {
+		        self.panel = panel
+		    }
+
+		    @Instantiated let panel: Panel
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Panel: Instantiable {
+		    public init(section: Section) {
+		        self.section = section
+		    }
+
+		    @Instantiated let section: Section
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Section: Instantiable {
+		    public init(x: Clock, holder: Holder) {
+		        self.x = x
+		        self.holder = holder
+		    }
+
+		    @Instantiated let x: Clock
+		    @Instantiated let holder: Holder
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Holder: Instantiable {
+		    public init(x: LazilyInstantiated<Clock>) {
+		        self.x = x
+		    }
+
+		    @Instantiated let x: LazilyInstantiated<Clock>
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Clock: Instantiable {
+		    public init() {}
+		}
+		""",
+	]
 
 	/// The one sharing report the module's mock generation hands the observer while `body` runs, with mock roots laid out
 	/// from their records and sharing on. `body` runs again with sharing off, and every file it generates must be the

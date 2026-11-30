@@ -42,7 +42,7 @@
 /// for the module (`configurationRecordsInRootOrder(of:)`). It holds an entry per (row, canonical pair) reached, what each
 /// row's subtree reads of the pair, once asked, and the rows it was made from, for as long as `generateMockCode` keeps the
 /// pre-pass: one module's mock generation. The mock worlds' report fills a copy of its own
-/// (`MockWorldsSharing.report(worldsBuiltWhole:lowerings:typesBuiltWholeByLowering:handWrittenMockDefaultParameters:moduleConfigurationEntryCount:configurationEntriesExpandedCount:)`).
+/// (`MockWorldsSharing.report(worldsBuiltWhole:lowerings:typesBuiltWholeByLowering:handWrittenMockDefaultParameters:moduleConfigurationEntryCount:configurationEntriesExpandedCount:worldsWalkedForImports:sharedDeclarationsVisitedForImports:)`).
 struct MockWorldsConfigurationRecords: Sendable {
 	/// What a configuration walk carries into a node: whether its children's override closures are `@Sendable`, and
 	/// whether its children are built for an actor's argument.

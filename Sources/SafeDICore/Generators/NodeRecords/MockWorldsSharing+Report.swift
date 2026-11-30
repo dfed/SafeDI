@@ -44,11 +44,15 @@ extension MockWorldsSharing {
 	///     default-valued fields default to (`ScopeGenerator.MockContext.handWrittenMockDefaultParameters`).
 	///   - moduleConfigurationEntryCount: How many entries the module's own configuration records made for the clean roots.
 	///   - configurationEntriesExpandedCount: How many of them the module expanded into its roots' records.
-	func report(worldsBuiltWhole: [MockWorldBuiltWhole?], lowerings: [(mockedType: TypeDescription, lowering: UnbuiltMockRootLowering)], typesBuiltWholeByLowering: Set<TypeDescription>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], moduleConfigurationEntryCount: Int, configurationEntriesExpandedCount: Int) -> MockWorldSharingReport {
+	///   - worldsWalkedForImports: How many roots left with no tree folded their imports over their world.
+	///   - sharedDeclarationsVisitedForImports: How many shared declarations the clean roots' imports visited.
+	func report(worldsBuiltWhole: [MockWorldBuiltWhole?], lowerings: [(mockedType: TypeDescription, lowering: UnbuiltMockRootLowering)], typesBuiltWholeByLowering: Set<TypeDescription>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], moduleConfigurationEntryCount: Int, configurationEntriesExpandedCount: Int, worldsWalkedForImports: Int, sharedDeclarationsVisitedForImports: Int, worldsBuiltWholeForNames: Int, topGraphNaming: MockWorldsTopGraphNaming?) -> MockWorldSharingReport {
 		// Each shared declaration's number, in the order the worlds first meet it.
 		var declarationNumbers = [Int32: Int]()
-		for world in shared.worlds {
-			for (declaration, _) in world.parentsByDeclaration where declarationNumbers[declaration] == nil {
+		// The worlds' walks, which the report alone reads of their whole reach.
+		let parentsInWalkOrder = shared.worlds.map { $0.parentsInWalkOrder(in: shared).shared }
+		for parents in parentsInWalkOrder {
+			for (declaration, _) in parents where declarationNumbers[declaration] == nil {
 				declarationNumbers[declaration] = declarationNumbers.count
 			}
 		}
@@ -114,7 +118,7 @@ extension MockWorldsSharing {
 			let property = graph.property(of: declaration)
 			// Every world that takes the row reaches its declaration only through the world's root.
 			let isEveryParentTheRoot = rows.rowOfVariantByWorld.indices.allSatisfy { world in
-				rows.rowOfVariantByWorld[world][Int(row.sharedVariant)] != Int32(id) || shared.worlds[world].parentsByDeclaration.first { $0.declaration == declaration }?.parents.allSatisfy { $0 == .top(rootTableDeclarations[world]) } == true
+				rows.rowOfVariantByWorld[world].row(of: row.sharedVariant) != Int32(id) || parentsInWalkOrder[world].first { $0.declaration == declaration }?.parents.allSatisfy { $0 == .top(rootTableDeclarations[world]) } == true
 			}
 			return MockWorldSharingReport.Row(
 				declaration: declarationNumbers[declaration] ?? Int(declaration),
@@ -141,6 +145,11 @@ extension MockWorldsSharing {
 			cleanWorldsLoweredCount: cleanTypes.count,
 			cleanWorldFallbackCount: lowerings.count { $0.lowering.path == .worldBuiltWholeAfterCleanWorldRefused },
 			worldsBuiltWholeForCleanRootsCount: cleanTypes.count(where: typesBuiltWholeByLowering.contains),
+			worldsWalkedForImports: worldsWalkedForImports,
+			sharedDeclarationsVisitedForImports: sharedDeclarationsVisitedForImports,
+			worldsBuiltWholeForNames: worldsBuiltWholeForNames,
+			topGraphDeclarationsVisitedForNames: topGraphNaming?.treeNamesDeclarationVisits ?? 0,
+			sharedDeclarationsReadForNames: topGraphNaming?.sharedDeclarationsRead ?? 0,
 		)
 	}
 
@@ -172,7 +181,7 @@ extension MockWorldsSharing {
 			let name = builtWhole.mockedType
 			var rowByVariant = [Int32?](repeating: nil, count: cleanWorld.topGraph.variantCount)
 			for call in shared.worlds[index].frontierCalls {
-				rowByVariant[Int(call.frontierVariant)] = rows.rowOfVariantByWorld[index][Int(call.sharedVariant)]
+				rowByVariant[Int(call.frontierVariant)] = rows.rowOfVariantByWorld[index].row(of: call.sharedVariant)
 			}
 			guard let surface = cleanWorld.records.mockConfigurationSurface(in: cleanWorld.topGraph, rowByVariant: rowByVariant, configurations: &configurations, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters) else { differences.append("\(name): the clean world’s configuration records are refused"); itemsByWorld.append([]); continue }
 			itemsByWorld.append(surface.items)

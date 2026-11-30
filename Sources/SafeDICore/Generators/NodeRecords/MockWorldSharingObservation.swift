@@ -23,7 +23,7 @@
 /// made once, and every world that reaches the row takes that one record, building only its own top graph's records.
 /// A world that cannot take rows is built whole, as it is with no sharing.
 ///
-/// The mock worlds' pre-pass fills the report (`MockWorldsSharing.report(worldsBuiltWhole:lowerings:typesBuiltWholeByLowering:handWrittenMockDefaultParameters:moduleConfigurationEntryCount:configurationEntriesExpandedCount:)`), once per module's mock
+/// The mock worlds' pre-pass fills the report (`MockWorldsSharing.report(worldsBuiltWhole:lowerings:typesBuiltWholeByLowering:handWrittenMockDefaultParameters:moduleConfigurationEntryCount:configurationEntriesExpandedCount:worldsWalkedForImports:sharedDeclarationsVisitedForImports:)`), once per module's mock
 /// generation, after every mock root is lowered: a root whose world the pre-pass decides clean is laid out from its top
 /// graph and its rows, and where `observer` is set its world is built whole too, by the oracle of its lowering
 /// (`CleanLoweringOracle`), so that each clean world's records, and its lowering, are compared with those of the same
@@ -66,7 +66,7 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 		case rootOnCycle
 		/// The root of a public mock or of a seam reaches a hole, a place its builder fills.
 		case rootReachesHole
-		/// The root keeps its generator tree and its world does not name it (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:foreignPublicMockTypes:)`):
+		/// The root keeps its generator tree and its world does not name it (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:worldsBuiltWhole:)`):
 		/// the tree names the root inside its walk, after the mock worlds' pre-pass has made the rows
 		/// (`MockWorldsSharing`), so the pre-pass holds no names of the world to take rows with.
 		case rootKeepsTree
@@ -123,7 +123,7 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 	/// expands grow with its entries, not with its roots.
 	public let configurationEntriesExpandedCount: Int
 	/// Each way the clean worlds' configuration records, made from the rows' entries, differ from those of the worlds built
-	/// whole (`MockWorldsSharing.report(worldsBuiltWhole:lowerings:typesBuiltWholeByLowering:handWrittenMockDefaultParameters:moduleConfigurationEntryCount:configurationEntriesExpandedCount:)`), each line starting with the
+	/// whole (`MockWorldsSharing.report(worldsBuiltWhole:lowerings:typesBuiltWholeByLowering:handWrittenMockDefaultParameters:moduleConfigurationEntryCount:configurationEntriesExpandedCount:worldsWalkedForImports:sharedDeclarationsVisitedForImports:)`), each line starting with the
 	/// mocked type but the last, of the first record of each construction in root order: empty where they agree. A test
 	/// fails on any.
 	public let configurationDifferences: [String]
@@ -143,4 +143,19 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 	/// How many worlds the lowering of a root laid out from its clean world built whole, the oracle a test's observer runs
 	/// beside it aside (`CleanLoweringOracle`): zero, since a clean root builds none.
 	public let worldsBuiltWholeForCleanRootsCount: Int
+	/// How many mock roots left with no tree folded their imports over their world, each its world's declarations: none
+	/// whose world the pre-pass decides clean, which reads them from the shared graph beneath its frontiers.
+	public let worldsWalkedForImports: Int
+	/// How many shared declarations the clean roots' imports visited beneath their frontiers, each once per root that
+	/// reaches it (`MockWorldsSharing.imports(ofCleanMockedType:sharedDeclarationsVisited:)`).
+	public let sharedDeclarationsVisitedForImports: Int
+	/// How many worlds the roots' naming built whole (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:worldsBuiltWhole:)`),
+	/// each a graph of a root's whole world.
+	public let worldsBuiltWholeForNames: Int
+	/// How many declarations the tree names of the roots named from their top graphs visited, each top graph's own
+	/// (`MockWorldsTopGraphNaming`).
+	public let topGraphDeclarationsVisitedForNames: Int
+	/// How many shared declarations those names read beneath the top graphs' frontiers, each once per root that reaches it
+	/// (`MockWorldsTreeNameListReader`).
+	public let sharedDeclarationsReadForNames: Int
 }

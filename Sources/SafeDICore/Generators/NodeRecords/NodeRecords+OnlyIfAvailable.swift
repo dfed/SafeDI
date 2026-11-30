@@ -125,6 +125,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var unavailablePropertiesByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		var renameBindingByVariant = [RenameBinding?](repeating: nil, count: world.variantCount)
 		guard !labels.isEmpty else {
+			oneVariantsAnswers = nil
 			self.unavailablePropertiesByVariant = unavailablePropertiesByVariant
 			self.renameBindingByVariant = renameBindingByVariant
 			variantsPinningReceiveByVariant = []
@@ -322,6 +323,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 				}
 			}
 		}
+		oneVariantsAnswers = nil
 		self.unavailablePropertiesByVariant = unavailablePropertiesByVariant
 		self.renameBindingByVariant = renameBindingByVariant
 		variantsPinningReceiveByVariant = pinsOfReceiveByVariant.map { $0.mapValues { Set($0.map(\.variant)) } }
@@ -360,7 +362,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 
 	/// How `variant`, a rename, is bound: `nil` for a required rename, bound from its fulfilling property.
 	func renameBinding(of variant: VariantID) -> RenameBinding? {
-		renameBindingByVariant[Int(variant)]
+		if let oneVariantsAnswers {
+			oneVariantsAnswers.variant == variant ? oneVariantsAnswers.renameBinding : nil
+		} else {
+			renameBindingByVariant[Int(variant)]
+		}
 	}
 
 	/// What a call sees of a label its caller's children declare as `children`, each built before, during or after the
@@ -454,7 +460,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 
 	/// The properties `variant`'s construction is passed `nil` for.
 	func unavailableProperties(of variant: VariantID) -> Set<Property> {
-		unavailablePropertiesByVariant[Int(variant)]
+		if let oneVariantsAnswers {
+			oneVariantsAnswers.variant == variant ? oneVariantsAnswers.unavailableProperties : []
+		} else {
+			unavailablePropertiesByVariant[Int(variant)]
+		}
 	}
 
 	/// The receives only if available of `variant` that only some of its calls are beneath a required receive that pins
@@ -465,16 +475,14 @@ struct OnlyIfAvailableAnswers: Sendable {
 		variantsPinningReceiveByVariant.indices.contains(Int(variant)) ? variantsPinningReceiveByVariant[Int(variant)] : [:]
 	}
 
-	/// Answers of one variant among `variantCount`, the rest finding every receive only if available available and binding
-	/// no rename: those a row of the mock worlds' shared graph makes for the one variant it is of, answered for the world it
-	/// is made for (`MockWorldsRows`).
-	init(answering variant: VariantID, amongVariantCount variantCount: Int, unavailableProperties: Set<Property>, renameBinding: RenameBinding?) {
-		var unavailablePropertiesByVariant = [Set<Property>](repeating: [], count: variantCount)
-		unavailablePropertiesByVariant[Int(variant)] = unavailableProperties
-		var renameBindingByVariant = [RenameBinding?](repeating: nil, count: variantCount)
-		renameBindingByVariant[Int(variant)] = renameBinding
-		self.unavailablePropertiesByVariant = unavailablePropertiesByVariant
-		self.renameBindingByVariant = renameBindingByVariant
+	/// Answers of one variant, every other variant finding every receive only if available available and binding no
+	/// rename: those a row of the mock worlds' shared graph makes for the one variant it is of, answered for the world it
+	/// is made for (`MockWorldsRows`). They hold the one variant's answers alone, with no column by variant, since a row is
+	/// made per variant and a column per row would grow with the rows times the variants.
+	init(answering variant: VariantID, unavailableProperties: Set<Property>, renameBinding: RenameBinding?) {
+		oneVariantsAnswers = (variant, unavailableProperties, renameBinding)
+		unavailablePropertiesByVariant = []
+		renameBindingByVariant = []
 		variantsPinningReceiveByVariant = []
 	}
 
@@ -502,6 +510,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 		}
 	}
 
+	/// The answers of the one variant a row is of, where these answer for a row (`init(answering:unavailableProperties:renameBinding:)`);
+	/// `nil` for a world's, whose columns below are by variant.
+	private let oneVariantsAnswers: (variant: VariantID, unavailableProperties: Set<Property>, renameBinding: RenameBinding?)?
 	/// By variant.
 	private let unavailablePropertiesByVariant: [Set<Property>]
 	/// By variant: set for a rename only if available.

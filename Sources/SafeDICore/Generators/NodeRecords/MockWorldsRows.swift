@@ -26,7 +26,10 @@
 /// making asks of its declaration's parents (whether an actor is sent it, whether one body builds it, whether its first
 /// parent is a `@Sendable` function's node whose overrides local it captures) differs by world, since a shared
 /// declaration's parents do and the shared graph gives the declaration a world calls first none: the world answers each
-/// from the parents it reaches the declaration through (`MockWorldParents`), and the answer is an entry of the same log. No path, parent, count or world identity enters a row's identity otherwise: only the variant,
+/// from the parents it reaches the declaration through (`MockWorldParents`), and the answer is an entry of the same log.
+/// A world's walk stops at its frontier calls: each takes the first row of its variant whose own log the world answers
+/// alike and whose callee rows it takes in turn, each row checked at most once per world, and the walk goes beneath a
+/// frontier call only where no row matches, to make the rows that are missing. No path, parent, count or world identity enters a row's identity otherwise: only the variant,
 /// the log, and the rows it calls.
 ///
 /// A row holds its record with the overrides its placing body hands its children unresolved
@@ -125,52 +128,126 @@ struct MockWorldsRows: Sendable {
 				.map { calls[$0.offset] }
 		}
 		let mockLoopLevels = NodeRecords.mockLoopLevels(in: graph)
+		// No variant that reads a name apart is a row, so the names read apart are none: made once for every row, since
+		// each of its columns is as long as the shared graph has variants.
+		let noNamesReadApart = NodeRecords.MockNamesReadApart(
+			receivesBoundAgain: [[NodeRecords.MockReceiveBoundAgain]](repeating: [], count: graph.variantCount),
+			wrapperArgumentNames: [[Property: String]](repeating: [:], count: graph.variantCount),
+			wrapperNamesReadByRenames: [:],
+			receivesPassedNil: [Set<Property>](repeating: [], count: graph.variantCount),
+		)
+		GenerationWork.record(3 * graph.variantCount, by: .writingMockWorldsRowColumns)
 		let arrivals = TypeFactsReadArrivals(world: graph)
-		var rowOfVariantByWorld = [[Int32?]]()
+		var rowOfVariantByWorld = [WorldRows]()
 		var walkStepCountByWorld = [Int](repeating: 0, count: shared.worlds.count)
 		var answersALabelApartByWorld = [Bool](repeating: false, count: shared.worlds.count)
 		for (worldIndex, (world, names)) in zip(shared.worlds, namesByWorld).enumerated() {
-			var rowOfVariant = [Int32?](repeating: nil, count: graph.variantCount)
-			defer { rowOfVariantByWorld.append(rowOfVariant) }
+			var rowOfVariant = WorldRows()
+			defer {
+				GenerationWork.record(rowOfVariant.count, by: .writingMockWorldsRowColumns)
+				rowOfVariantByWorld.append(rowOfVariant)
+			}
 			guard let names, world.builtWholeReason == nil else { continue }
-			let parents = MockWorldParents(world: world, shared: graph, rootBindings: rootBindingsByWorld[worldIndex])
-			walkStepCountByWorld[worldIndex] = parents.walkStepCount
-			answersALabelApartByWorld[worldIndex] = parents.answersALabelApart
-			// Each variant the world reaches, after the variants it calls, with a stack, since a subtree can be as deep as the
-			// module has types.
-			for call in world.frontierCalls where rowOfVariant[Int(call.sharedVariant)] == nil {
+			let parents = MockWorldParents(world: world, shared: shared, rootBindings: rootBindingsByWorld[worldIndex])
+			// The world's answers are found as its rows ask them, so what they read is counted once its rows are made.
+			defer {
+				answersALabelApartByWorld[worldIndex] = parents.answersALabelApart()
+				walkStepCountByWorld[worldIndex] = parents.walkStepCount
+				GenerationWork.record(parents.parentVisits, by: .answeringWorldParents)
+			}
+			// Each frontier call the world makes takes the first row of its variant whose whole subtree the world answers
+			// alike (`rowMatches`), and only where none does is the variant's row made, after its callees' rows, each found
+			// the same way, with a stack, since a subtree can be as deep as the module has types. Two rows of one variant
+			// never both match a world: a row's making reads only the answers its log holds and its callees' rows, so a world
+			// that answers one row's log alike and takes its callees would make that very row, and the row a world takes is the
+			// one the walk from beneath took before.
+			var rowsFailed = Set<Int32>()
+			var rowsMatchChecked = 0
+			var questionsAsked = 0
+			var walkVisits = 0
+			defer {
+				GenerationWork.record(walkVisits, by: .walkingMockWorldsRows)
+				GenerationWork.record(rowsMatchChecked, by: .matchingMockWorldsRows)
+				GenerationWork.record(questionsAsked, by: .askingMockWorldsRowQuestions)
+			}
+			// Whether the world answers `candidate`'s log alike and takes each of its callees, each callee row checked once per
+			// world: a row that matches is the world's row of its variant, and one that does not is remembered as such.
+			func rowMatches(_ candidate: Int32) -> Bool {
+				func settled(_ row: Int32) -> Bool? {
+					if let taken = rowOfVariant.row(of: rows[Int(row)].sharedVariant) {
+						taken == row
+					} else if rowsFailed.contains(row) {
+						false
+					} else {
+						nil
+					}
+				}
+				if let settled = settled(candidate) {
+					return settled
+				}
+				// The rows being checked, each a callee of the one before: one that fails fails every row above it.
+				var stack = [(row: candidate, next: 0)]
+				while let top = stack.last {
+					let row = rows[Int(top.row)]
+					if top.next == 0 {
+						rowsMatchChecked += 1
+						let answersAlike = row.namesLog.allSatisfy { entry in
+							questionsAsked += 1
+							return entry.question.answer(in: names, parents: parents) == entry.answer
+						}
+						guard answersAlike else {
+							rowsFailed.formUnion(stack.map(\.row))
+							return false
+						}
+					}
+					if top.next < row.callees.count {
+						stack[stack.count - 1].next += 1
+						let callee = row.callees[top.next]
+						if let settled = settled(callee) {
+							guard settled else {
+								rowsFailed.formUnion(stack.map(\.row))
+								return false
+							}
+						} else {
+							stack.append((callee, 0))
+						}
+					} else {
+						rowOfVariant.setRow(top.row, of: row.sharedVariant)
+						stack.removeLast()
+					}
+				}
+				return true
+			}
+			for call in world.frontierCalls where rowOfVariant.row(of: call.sharedVariant) == nil {
+				walkVisits += 1
+				guard !rowsByVariant[Int(call.sharedVariant)].contains(where: rowMatches) else { continue }
 				var stack = [(variant: call.sharedVariant, callees: calleesInBuildOrder(of: call.sharedVariant), next: 0)]
 				while let top = stack.last {
 					if top.next < top.callees.count {
 						stack[stack.count - 1].next += 1
 						let callee = top.callees[top.next]
-						if rowOfVariant[Int(callee)] == nil {
+						if rowOfVariant.row(of: callee) == nil, !rowsByVariant[Int(callee)].contains(where: rowMatches) {
 							stack.append((callee, calleesInBuildOrder(of: callee), 0))
 						}
 						continue
 					}
 					stack.removeLast()
-					let calleeRows = top.callees.compactMap { rowOfVariant[Int($0)] }
-					let existing = rowsByVariant[Int(top.variant)].first { row in
-						rows[Int(row)].callees == calleeRows && rows[Int(row)].namesLog.allSatisfy { $0.question.answer(in: names, parents: parents) == $0.answer }
-					}
-					if let existing {
-						rowOfVariant[Int(top.variant)] = existing
+					walkVisits += 1
+					let calleeRows = top.callees.compactMap { rowOfVariant.row(of: $0) }
+					let log = MockRootNamesLog()
+					let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log), parents: parents)
+					let childrensEscaping = Set(calleeRows.flatMap { rows[Int($0)].escaping })
+					let escaping = NodeRecords.typesDeclaredEscaping(by: graph.declaration(of: top.variant), in: graph, besideChildrens: childrensEscaping)
+					let (content, reads) = Self.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, childrensEscaping: childrensEscaping, mockLoopLevels: mockLoopLevels, noNamesReadApart: noNamesReadApart, arrivals: arrivals)
+					let calleesLeftOut: [Bool]? = if case .success = content {
+						Self.calleesLeftOut(of: top.variant, callees: top.callees, in: rowWorld)
 					} else {
-						let log = MockRootNamesLog()
-						let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log), parents: parents)
-						let escaping = NodeRecords.typesDeclaredEscaping(by: graph.declaration(of: top.variant), in: graph, besideChildrens: Set(calleeRows.flatMap { rows[Int($0)].escaping }))
-						let (content, reads) = Self.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, childrensEscaping: Set(calleeRows.flatMap { rows[Int($0)].escaping }), mockLoopLevels: mockLoopLevels, arrivals: arrivals)
-						let calleesLeftOut: [Bool]? = if case .success = content {
-							Self.calleesLeftOut(of: top.variant, callees: top.callees, in: rowWorld)
-						} else {
-							nil
-						}
-						let id = Int32(rows.count)
-						rows.append(Row(sharedVariant: top.variant, content: content, escaping: escaping, callees: calleeRows, namesLog: log.entries, calleesLeftOut: calleesLeftOut, isInSendableFamily: graph.family(of: top.variant) == .sendable, reads: reads))
-						rowsByVariant[Int(top.variant)].append(id)
-						rowOfVariant[Int(top.variant)] = id
+						nil
 					}
+					let id = Int32(rows.count)
+					rows.append(Row(sharedVariant: top.variant, content: content, escaping: escaping, callees: calleeRows, namesLog: log.entries, calleesLeftOut: calleesLeftOut, isInSendableFamily: graph.family(of: top.variant) == .sendable, reads: reads))
+					rowsByVariant[Int(top.variant)].append(id)
+					rowOfVariant.setRow(id, of: top.variant)
 				}
 			}
 		}
@@ -180,7 +257,7 @@ struct MockWorldsRows: Sendable {
 		var nextID: Int32 = 0
 		for (world, rowOfVariant) in zip(shared.worlds, rowOfVariantByWorld) {
 			for call in world.frontierCalls {
-				guard let first = rowOfVariant[Int(call.sharedVariant)] else { continue }
+				guard let first = rowOfVariant.row(of: call.sharedVariant) else { continue }
 				var pending = [first]
 				while let row = pending.popLast() {
 					guard newID[Int(row)] == nil else { continue }
@@ -197,7 +274,7 @@ struct MockWorldsRows: Sendable {
 			ordered[Int(renumbered[index])] = Row(sharedVariant: row.sharedVariant, content: row.content, escaping: row.escaping, callees: row.callees.map { renumbered[Int($0)] }, namesLog: row.namesLog, calleesLeftOut: row.calleesLeftOut, isInSendableFamily: row.isInSendableFamily, reads: row.reads)
 		}
 		self.rows = ordered
-		rowOfVariantByWorld = rowOfVariantByWorld.map { $0.map { $0.map { renumbered[Int($0)] } } }
+		rowOfVariantByWorld = rowOfVariantByWorld.map { $0.renumbered(by: renumbered) }
 		self.rowOfVariantByWorld = rowOfVariantByWorld
 		self.walkStepCountByWorld = walkStepCountByWorld
 		self.answersALabelApartByWorld = answersALabelApartByWorld
@@ -206,8 +283,8 @@ struct MockWorldsRows: Sendable {
 
 	/// Every row, by row ID.
 	let rows: [Row]
-	/// The row each world takes of each shared variant, by world and then variant; `nil` for a variant it does not reach.
-	let rowOfVariantByWorld: [[Int32?]]
+	/// The rows each world takes, in the order of `shared.worlds`: of each shared variant it reaches, the row it takes.
+	let rowOfVariantByWorld: [WorldRows]
 	/// The shared graph the rows are of.
 	let shared: MockWorldsSharedGraph
 	/// How many steps each world's walk above its reads only if available took (`MockWorldParents.walkStepCount`), in the
@@ -217,9 +294,45 @@ struct MockWorldsRows: Sendable {
 	/// (`MockWorldParents.answersALabelApart`), in the order of `shared.worlds`; `false` for a world that takes no row.
 	let answersALabelApartByWorld: [Bool]
 
+	/// The rows one world takes, by the shared variant each is of: only the variants the world reaches, each with its row,
+	/// in the order the world's walk gives each its row, and a dictionary from a variant to its position there, built as
+	/// the walk meets each, so that asking a variant's row costs the same however many variants the shared graph has, and
+	/// nothing is as long as the shared graph has variants (a column of every variant per world grew with the worlds times
+	/// the variants). A dictionary rather than a sorted list searched: the walk asks a variant's row before it gives it
+	/// one, so a sorted list would be searched and moved at each insertion. Nothing iterates the dictionary.
+	struct WorldRows: Sendable {
+		/// The row of `variant`, `nil` where the world does not reach it.
+		func row(of variant: VariantID) -> Int32? {
+			positionByVariant[variant].map { entries[$0].row }
+		}
+
+		/// How many variants the world reaches.
+		var count: Int {
+			entries.count
+		}
+
+		/// Gives `variant`, which has no row yet, `row`: the walk gives each variant its row once, where it has none.
+		fileprivate mutating func setRow(_ row: Int32, of variant: VariantID) {
+			positionByVariant[variant] = entries.count
+			entries.append((variant, row))
+		}
+
+		/// These rows with each row's ID renumbered by `renumbered`, in the same order.
+		fileprivate func renumbered(by renumbered: [Int32]) -> WorldRows {
+			var rows = self
+			rows.entries = GenerationWork.taking(entries, by: .writingMockWorldsRowColumns).map { ($0.variant, renumbered[Int($0.row)]) }
+			return rows
+		}
+
+		/// Each variant the world reaches with its row, in the order the walk gave each its row.
+		private var entries = [(variant: VariantID, row: Int32)]()
+		/// Each reached variant's position in `entries`.
+		private var positionByVariant = [VariantID: Int]()
+	}
+
 	/// The record of `variant` in `world`, the shared graph read with one world's names, or why it has none, and what the
 	/// variant's function reads from above where it has one (`reads(of:in:arrivals:answers:rootBindings:)`).
-	private static func content(of variant: VariantID, in world: MockWorldsRowWorld, calleeCount: Int, childrensEscaping: Set<TypeDescription>, mockLoopLevels: NodeRecords.MockLoopLevels, arrivals: TypeFactsReadArrivals) -> (Result<PlaceRecord, NoRowError>, [RowRead]) {
+	private static func content(of variant: VariantID, in world: MockWorldsRowWorld, calleeCount: Int, childrensEscaping: Set<TypeDescription>, mockLoopLevels: NodeRecords.MockLoopLevels, noNamesReadApart: NodeRecords.MockNamesReadApart, arrivals: TypeFactsReadArrivals) -> (Result<PlaceRecord, NoRowError>, [RowRead]) {
 		let declaration = world.declaration(of: variant)
 		let instantiable = world.scope(of: declaration).instantiable
 		guard labelsReadApart(by: instantiable, in: world).isEmpty else { return (.failure(NoRowError(reason: .readsNameMockRootBindsApart)), []) }
@@ -238,13 +351,7 @@ struct MockWorldsRows: Sendable {
 		let maker = NodeRecords.VariantRecordMaker(
 			world: world,
 			seamCallRoutes: SeamCallRoutes(),
-			// No variant that reads a name apart is a row, so the names read apart are none.
-			mockNamesReadApart: NodeRecords.MockNamesReadApart(
-				receivesBoundAgain: [[NodeRecords.MockReceiveBoundAgain]](repeating: [], count: world.variantCount),
-				wrapperArgumentNames: [[Property: String]](repeating: [:], count: world.variantCount),
-				wrapperNamesReadByRenames: [:],
-				receivesPassedNil: [Set<Property>](repeating: [], count: world.variantCount),
-			),
+			mockNamesReadApart: noNamesReadApart,
 			onlyIfAvailableAnswers: onlyIfAvailableAnswers,
 			mockLoopLevels: mockLoopLevels,
 			enteredSlots: nil,
@@ -381,7 +488,7 @@ struct MockWorldsRows: Sendable {
 				}
 			}
 		}
-		return OnlyIfAvailableAnswers(answering: variant, amongVariantCount: world.variantCount, unavailableProperties: unavailableProperties, renameBinding: renameBinding)
+		return OnlyIfAvailableAnswers(answering: variant, unavailableProperties: unavailableProperties, renameBinding: renameBinding)
 	}
 
 	/// Whether the module's configurations leave out the edge from `variant`'s node to each of `callees`, asked of the
@@ -432,18 +539,25 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	var parents: MockWorldParents?
 
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
-		parents.map { logged(.isSentToActor(declaration), $0.isSentToActor(declaration)) } ?? graph.isSentToActor(declaration)
+		parents.map { logged(.isSentToActor(declaration), in: $0) { $0.isSentToActor(declaration) } } ?? graph.isSentToActor(declaration)
 	}
 
 	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool {
-		parents.map { logged(.hasExactlyOneParent(declaration), $0.hasExactlyOneParent(declaration)) } ?? graph.hasExactlyOneParent(declaration)
+		parents.map { logged(.hasExactlyOneParent(declaration), in: $0) { $0.hasExactlyOneParent(declaration) } } ?? graph.hasExactlyOneParent(declaration)
 	}
 
 	func firstParentCapturesOverridesLocal(_ declaration: DeclarationID) -> Bool {
-		parents.map { logged(.firstParentCapturesOverridesLocal(declaration), $0.firstParentCapturesOverridesLocal(declaration)) } ?? graph.firstParentCapturesOverridesLocal(declaration)
+		parents.map { logged(.firstParentCapturesOverridesLocal(declaration), in: $0) { $0.firstParentCapturesOverridesLocal(declaration) } } ?? graph.firstParentCapturesOverridesLocal(declaration)
 	}
 
-	private func logged(_ question: MockWorldParentsQuestion, _ answer: Bool) -> Bool {
+	/// The answer `parents` give `question`: a constant of the shared graph's fold, which every world that reaches the
+	/// declaration gives, so it is asked of no world and logged in no row (`MockWorldParents.constantAnswer(of:)`), or the
+	/// world's own, logged.
+	private func logged(_ question: MockWorldParentsQuestion, in parents: MockWorldParents, answer: (MockWorldParents) -> Bool) -> Bool {
+		if let constant = parents.constantAnswer(of: question) {
+			return constant
+		}
+		let answer = answer(parents)
 		names.log.record(.parents(question), answer: "\(answer)")
 		return answer
 	}
@@ -760,7 +874,7 @@ extension MockWorldsRows {
 			let whole = builtWhole.world
 			let name = builtWhole.mockedType
 			var isShared = [Bool](repeating: false, count: whole.graph.nodes.count)
-			for (declaration, _) in world.parentsByDeclaration {
+			for (declaration, _) in world.parentsInWalkOrder(in: shared).shared {
 				if let node = whole.graph.index(of: shared.graph.graph.nodes[Int(declaration)]) {
 					isShared[node] = true
 				}
@@ -790,7 +904,7 @@ extension MockWorldsRows {
 			let wholeArrivals = TypeFactsReadArrivals(world: whole)
 			let wholeRootBindings = NodeRecords.mockRootBindings(outerDeclarations: builtWhole.outerDeclarations, in: whole)
 			for (sharedVariant, wholeVariant) in pending {
-				guard let rowID = rowOfVariant[Int(sharedVariant)], case .success = rows[Int(rowID)].content else { continue }
+				guard let rowID = rowOfVariant.row(of: sharedVariant), case .success = rows[Int(rowID)].content else { continue }
 				let rowReads = rows[Int(rowID)].reads.map(Self.spelling(of:)).sorted()
 				let wholeReads = Self.reads(of: wholeVariant, in: whole, arrivals: wholeArrivals, answers: records.onlyIfAvailableAnswers, rootBindings: { label in wholeRootBindings.filter { $0.label == label } }).map(Self.spelling(of:)).sorted()
 				if rowReads != wholeReads {
@@ -803,7 +917,7 @@ extension MockWorldsRows {
 				for (sharedCallee, wholeCallee) in zip(shared.graph.calls(of: sharedVariant), whole.calls(of: wholeVariant)) {
 					pending.append((sharedCallee, wholeCallee))
 				}
-				guard let rowID = rowOfVariant[Int(sharedVariant)], case let .success(rowRecord) = rows[Int(rowID)].content else { continue }
+				guard let rowID = rowOfVariant.row(of: sharedVariant), case let .success(rowRecord) = rows[Int(rowID)].content else { continue }
 				let row = rows[Int(rowID)]
 				let wholeDeclaration = whole.declaration(of: wholeVariant)
 				let label = "\(name): row \(rowID) (v\(sharedVariant))"
@@ -830,7 +944,7 @@ extension MockWorldsRows {
 
 	/// The fields of `row` that differ from `whole`'s, each resolved to `overrides`, children aside: every value a record
 	/// holds, as text where its type compares by no `==`. A clean world's records are compared by it too
-	/// (`MockWorldsSharing.report(worldsBuiltWhole:lowerings:typesBuiltWholeByLowering:handWrittenMockDefaultParameters:moduleConfigurationEntryCount:configurationEntriesExpandedCount:)`).
+	/// (`MockWorldsSharing.report(worldsBuiltWhole:lowerings:typesBuiltWholeByLowering:handWrittenMockDefaultParameters:moduleConfigurationEntryCount:configurationEntriesExpandedCount:worldsWalkedForImports:sharedDeclarationsVisitedForImports:)`).
 	static func differences(between row: PlaceRecord, and whole: PlaceRecord, resolvedTo overrides: ValuePath) -> [String] {
 		switch (row, whole) {
 		case let (.built(rowBuilt), .built(wholeBuilt)):
@@ -907,7 +1021,7 @@ extension MockWorldsRows {
 		let worlds = zip(mockedTypes, rowOfVariantByWorld).enumerated().map { index, world in
 			MockWorldsRowsReport.World(
 				mockedType: world.0,
-				rowsCalled: shared.worlds[index].frontierCalls.compactMap { world.1[Int($0.sharedVariant)].map(Int.init) },
+				rowsCalled: shared.worlds[index].frontierCalls.compactMap { world.1.row(of: $0.sharedVariant).map(Int.init) },
 				onlyIfAvailableWalkSteps: walkStepCountByWorld[index],
 			)
 		}
