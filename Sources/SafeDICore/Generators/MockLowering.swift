@@ -58,6 +58,9 @@ public enum MockLowering {
 		/// For a root laid out from its clean world, the walk of its configured nodes, whose frontier positions take the
 		/// entries of the module's configuration records (`MockWorldsConfigurationRecords.surface(of:handWrittenMockDefaultParameters:)`).
 		var cleanConfigurationWalk: MockConfigurationWalk?
+		/// A public mock's `SafeDIOverrides` members, one per child of its root that builds a property, in inline order; none
+		/// for an internal mock.
+		var publicOverridesMembers = [PublicConstructionRecord.ChildMember]()
 	}
 
 	/// A configuration a node of a mock's tree is configured by: what the `SafeDIMockConfiguration` of its concrete type,
@@ -255,6 +258,7 @@ extension ScopeGenerator {
 				flatParameterMockDefaults: context.flatParameterMockDefaults,
 				worldRoot: worldRoot.scope,
 				promotion: promotion,
+				publicMockContext: instantiable.generateMock == .public ? context.publicMockContext : nil,
 			))
 		}
 		if instantiable.generateMock == .public, let publicMockContext = context.publicMockContext {

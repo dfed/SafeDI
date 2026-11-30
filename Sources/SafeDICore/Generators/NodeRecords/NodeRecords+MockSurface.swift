@@ -27,7 +27,17 @@ extension NodeRecords {
 		guard let fieldSources = mockChildFieldSources(of: bodyEntries[Int(world.rootVariant)], requiresSendable: false, childrenAreBuiltForActorArgument: Self.childrenAreBuiltForActorArgument(of: world.rootDeclaration, isBuiltForActorArgument: false, in: world), in: world),
 		      let configurations = mockConfigurationRecords(in: world, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 		else { return nil }
-		return mockRootSurface(in: world, overridesFields: fieldSources.map(\.overridesField), configurations: configurations)
+		var surface = mockRootSurface(in: world, overridesFields: fieldSources.map(\.overridesField), configurations: configurations)
+		// A public mock's overrides hold a public member for each, as a public configuration does.
+		if world.mockRootNames.publicMock != nil {
+			surface.publicOverridesMembers = Self.publicMockChildMembers(
+				of: mockConfigurationChildren(of: bodyEntries[Int(world.rootVariant)], in: world, frontier: nil),
+				requiresSendable: false,
+				childrenAreBuiltForActorArgument: Self.childrenAreBuiltForActorArgument(of: world.rootDeclaration, isBuiltForActorArgument: false, in: world),
+				in: world,
+			)
+		}
+		return surface
 	}
 
 	/// What a mock root whose world the pre-pass decided clean declares of its nodes beside their statements, from the
