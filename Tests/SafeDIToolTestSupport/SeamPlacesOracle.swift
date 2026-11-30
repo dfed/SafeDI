@@ -326,7 +326,8 @@ public enum SeamPlacesOracle {
 			print("[SeamPlacesOracle] `\(report.seamType)`: \(report.passedUpDeclarationsBehindNearerSeams) declarations behind a nearer seam's, \(report.passedUpDeclarationsBehindHoldingSeams) behind the holding seam's own")
 		}
 		// The graph one walk of the tree builds must equal the one the per-site walk builds (`SeamPlacesWalkedOnceChecks`).
-		let walkedOnceMismatches = SeamPlacesWalkedOnceChecks.mismatches(of: observation)
+		// And what the calls that pass places up present, walked from facts, must equal the tree's (`SeamPassedUpWalkChecks`).
+		let walkedOnceMismatches = SeamPlacesWalkedOnceChecks.mismatches(of: observation) + SeamPassedUpWalkChecks.mismatches(of: observation)
 		guard report.mismatchCount > 0 else { return walkedOnceMismatches }
 		return walkedOnceMismatches + ["The place graph of `\(report.seamType)` answers \(report.mismatchCount) questions otherwise than the per-site walk (\(report.sites) sites, \(report.cases) cases): " + report.mismatches.joined(separator: "; ")]
 	}
