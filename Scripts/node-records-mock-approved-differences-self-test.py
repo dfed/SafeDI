@@ -4,7 +4,7 @@ loop at two levels, with a member that takes the places a mock’s cycles entere
 function, with one family, and read per mock where two mocks each declare a function of one name, 48 with a hand-written mock's construction function, 49, 50, 57, 13 where a cycle closes on the copy
 that was handed nil, 63 with its nil argument and a parameter its binding hides, and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
 and hand edits of the records' text after each of which the pair
-must differ. Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
+must differ, and pairs that must differ as they are (an override read in place, in a function handed to a wrapper, of a configuration that is not Sendable). Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
 
   node-records-mock-approved-differences-self-test.py
 """
@@ -277,6 +277,8 @@ CASES = [
     ('23-ancestor', 'the place built again no longer asks for the nearest of its type',
      once('__safeDI_entered.entering("storeBuilder", Store.SafeDIMockConfiguration(), nearestOfType: true)',
           '__safeDI_entered.entering("storeBuilder", Store.SafeDIMockConfiguration())')),
+    ('23-ancestor', 'the configuration a function handed to a wrapper reads in place is not Sendable',
+     once('        private final class __safeDI_Storage: Sendable {', '        private final class __safeDI_Storage {')),
     ('23', 'a call hands another place’s override',
      once('let r0: R0 = __safeDI_r0(x0: x0, safeDIOverrides: safeDIOverrides.r0)',
           'let r0: R0 = __safeDI_r0(x0: x0, safeDIOverrides: safeDIOverrides.r1)')),
@@ -544,6 +546,15 @@ CASES = [
 ]
 
 
+# pairs that must differ as they are: the records' text of a public mock, whose configuration is not Sendable, reads
+# an override in place in a function handed to an Instantiator, where the walk reads it into a local first; built so,
+# the actor the mock builds is sent a value that captures the configuration, which does not compile (entries 48, 23)
+MUST_DIFFER = [
+    ('23-deferred', 'an actor mock’s argument hands a nested function to an Instantiator'),
+    ('23-deferred-nested', 'an actor in a public mock’s tree hands a nested function to an Instantiator'),
+]
+
+
 def edited_walk(walk_path, edit):
     """a temporary copy of a fixture's walk text after an edit, for a case whose fact is read from the walk"""
     file = tempfile.NamedTemporaryFile('w', suffix='.walk', delete=False)
@@ -585,4 +596,11 @@ for entry in sorted(set(case[0] for case in CASES)):
             failures += 1
         else:
             print('entry %s: differs when %s' % (entry, name))
+for name, description in MUST_DIFFER:
+    records = open(os.path.join(FIXTURES, name + '.records')).read()
+    if equal_after_rewrite(records, os.path.join(FIXTURES, name + '.walk')):
+        print('entry %s: FAILED, equal where %s' % (name, description))
+        failures += 1
+    else:
+        print('entry %s: differs where %s' % (name, description))
 sys.exit(1 if failures else 0)

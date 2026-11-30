@@ -1007,6 +1007,54 @@ def per_mock(rewrite):
     return whole
 MOCK=re.compile(r'^    (?:public )?(?:@\w+ )*static func mock\(')
 LOCAL=re.compile(r'^( *)let (__safeDI_(\w+?)__(?:overrides|(?:\w+_)?safeDIBuilder)) = (safeDIOverrides(?:\.\w+)+)$')
+NESTED_FUNCTION=re.compile(r'^( *)(?:@Sendable )?(?:nonisolated )?func (\w+|`[^`]+`)\(.*\{$')
+CLOSURE_OPEN=re.compile(r'(?:[>(=,:]|\bin|^)\s*\{')
+def e23_closure_spans(line):
+    # the spans of a line inside a closure literal it opens: a brace after a generic argument list, an opening
+    # parenthesis, an assignment, a comma, a colon or nothing, never a statement's brace (if, else, func)
+    spans=[]
+    for opening in CLOSURE_OPEN.finditer(line):
+        start=opening.end()-1
+        depth=0
+        for k in range(start,len(line)):
+            if line[k]=='{': depth+=1
+            elif line[k]=='}':
+                depth-=1
+                if not depth: break
+        spans.append((start,k+1 if depth==0 else len(line)))
+    return spans
+E23_BEFORE=[]
+def e23_overrides_sendable(lines,before):
+    # whether the configuration of the mock whose body holds lines[before] is Sendable: its struct, the nearest
+    # SafeDIOverrides declared before, states Sendable, or is not public and stores its fields in a Sendable class
+    lines=E23_BEFORE+lines[:before+1]
+    for k in range(len(lines)-1,-1,-1):
+        declaration=re.match(r'^ *((?:\w+ )*)struct SafeDIOverrides\b(.*)\{$',lines[k])
+        if not declaration: continue
+        if 'Sendable' in declaration.group(2): return True
+        if 'public' in declaration.group(1).split(): return False
+        storage=next((l for l in lines[k+1:] if re.match(r'^ *(?:private )?final class __safeDI_Storage\b',l)),'')
+        return bool(re.search(r':\s*Sendable\s*\{$',storage))
+    return False
+def e23_defers_read(lines,start,end,reads):
+    # whether a read of the override in lines[start:end] runs later than the function's own body: inside a
+    # nested function that the body names as a value (handed to a wrapper) rather than calls, or inside a
+    # closure literal, on one line or opened at the end of one
+    deferred=set()
+    for k in range(start,end):
+        nested=NESTED_FUNCTION.match(lines[k])
+        opened=WRAPPED_CALL_OPEN.match(lines[k]) or (lines[k].rstrip().endswith('{') and any(b==len(lines[k].rstrip()) for _,b in e23_closure_spans(lines[k].rstrip())))
+        if nested:
+            name=re.compile(r'(?<![\w.])'+re.escape(nested.group(2))+r'(?![\w(])')
+            closing=block_end(lines,k)
+            if any(name.search(b) for b in lines[start:k]+lines[closing+1:end]): deferred.update(range(k+1,closing))
+        elif opened:
+            deferred.update(range(k+1,block_end(lines,k)))
+    for k in range(start,end):
+        for read in reads.finditer(lines[k]):
+            if k in deferred: return True
+            if any(a<read.start()<b for a,b in e23_closure_spans(lines[k])): return True
+    return False
 def e3(text,walk):
     # entry 3: the walk reads an actor's overrides into a local before the actor's function, and the records
     # read a local wherever a function is handed its overrides in a closure. Which places the walk gives a
@@ -1053,6 +1101,10 @@ def e3(text,walk):
                 e=block_end(lines,i)
                 reads=re.compile(re.escape(path)+r'(?![\w.])')
                 if not any(reads.search(b) for b in lines[i+1:e]): continue
+                # a read the records make later, in a function handed on as a value or in a closure, captures the
+                # mock's configuration, which the walk's read into a local first does not: where that configuration
+                # is not Sendable, what is built with the capture cannot be sent to an actor, and the texts differ
+                if not e23_overrides_sendable(lines,i) and e23_defers_read(lines,i+1,e,reads): continue
                 lines[i+1:e]=[reads.sub(local.group(2),b) for b in lines[i+1:e]]
                 lines.insert(i,line)
                 ALSO_USED.append('23')
@@ -1527,7 +1579,19 @@ def bind_handed_parameter(lines,name,parameter,label,taken):
 e26=per_mock(e26)
 
 e21=per_mock(e21)
-e3=per_mock(e3)
+def e3_per_mock(rewrite):
+    # per_mock, with the text before each mock kept, since the mock's SafeDIOverrides is declared there (entry 23)
+    def whole(text,walk):
+        ours=mock_bodies(text);theirs=mock_bodies(walk)
+        if len(ours)!=len(theirs): return text
+        out=[]
+        for number,(a,b) in enumerate(zip(ours,theirs)):
+            E23_BEFORE[:]=('\n'.join(ours[:number])).split('\n') if number else []
+            out.append(rewrite(a,b))
+        E23_BEFORE[:]=[]
+        return '\n'.join(out)
+    return whole
+e3=e3_per_mock(e3)
 e5=per_mock(e5)
 e11=per_mock(e11)
 LOOP_INIT=re.compile(r'(__safeDI_\w+_loopConfiguration_*): \.init\(')
