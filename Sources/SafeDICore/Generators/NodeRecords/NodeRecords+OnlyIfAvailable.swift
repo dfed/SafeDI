@@ -177,7 +177,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			guard let callContext = contextByVariant[Int(variant)], world.kind(of: declaration) != .alias, world.kind(of: declaration) != .hole else { continue }
 			let scope = world.scope(of: declaration)
 			// A member of a loop of builders begins its builder function by binding each member it makes again
-			// (`NodeRecords.loopRebindings(of:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`), so its construction and everything inside it read those bindings.
+			// (`NodeRecords.loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`), so its construction and everything inside it read those bindings.
 			var context = callContext
 			for property in world.madeAgainProperties(of: variant) where labels.contains(property.label) {
 				context[property.label] = [Binding(property: property, state: .available)]

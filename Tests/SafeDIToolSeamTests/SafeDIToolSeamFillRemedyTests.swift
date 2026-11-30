@@ -188,6 +188,42 @@ struct SafeDIToolSeamFillRemedyTests: ~Copyable {
 		}
 	}
 
+	@Test(arguments: ["@Received public let user: User", "@Received(onlyIfAvailable: true) public let user: User?"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorOfferingOnlyToFulfillTheHole_whenFillReceivesInstantiatorWhoseTreeCallsASeamWhoseFillReceivesValueTheSeamForwards(receiveOfFill: String) async {
+		// `Screen` receives nothing, but it instantiates `ApiHolder`, a seam of `Inner`, whose hole `Home`'s tree fills with
+		// `LiveClient`, which receives the `user` `Home` forwards, required or only if available: a type above `Home` that
+		// built `screenBuilder` would hand that fill its `user`, which it does not hold, so it cannot build it.
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `screenBuilder: Instantiator<Screen>`, which `Home`’s tree is building where it calls the builder for `LiveClient`’s `api: any Api` (`api` of `apiBuilder`). Inline, `LiveApi` can get an instantiator of its own, made from the function `Home`’s initializer declares for `screenBuilder`, which code generated outside module `Feature` cannot refer to. Declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Feature"]!["Home.swift"]):9:5: note: `Home` instantiates `screenBuilder: Instantiator<Screen>` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Inner", packageName: "Shop", swiftFileContent: [
+						"public protocol Client {}",
+						seamFixtureType(named: "ApiHolder", isSeam: true, declarations: ["@Instantiated public let client: any Client"]),
+					]),
+					ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+						"public protocol Api {}",
+						seamFixtureType(named: "User", isFinalClass: true, declarations: []),
+						"import Inner\n\n" + SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveClient", fulfilling: "Client", declarations: [receiveOfFill, "@Instantiated public let api: any Api"]),
+						"import Inner\n\n" + seamFixtureType(named: "Screen", declarations: ["@Instantiated public let apiHolder: ApiHolder"]),
+						seamFixtureType(named: "Home", isSeam: true, declarations: ["@Forwarded public let user: User", "@Instantiated public let screenBuilder: Instantiator<Screen>"]),
+					], dependencies: ["Inner"]),
+					ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+						"import Feature\n\n" + SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: ["@Received public let screenBuilder: Instantiator<Screen>"]),
+						"import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let homeBuilder: Instantiator<Home>"]),
+					], dependencies: ["Inner", "Feature"]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	// MARK: An instantiator a place's fill reads, whose own place's fill reads what the seam binds
 
 	@Test
