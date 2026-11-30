@@ -578,6 +578,54 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsTheWalk_whenTypeBuiltInsidePromotedDependencyRenamesLabelThatPromotedDependencyReceivesOnlyIfAvailableAsAnotherType() async throws {
+		// `Child`, built inside the promoted `Promoted`, renames `leaf` as `Leaf` only if available beneath `Promoted`'s
+		// receive of `leaf` only if available as `Unbuildable?`. The walk binds the rename to the mock's own `leaf`; the
+		// records would hand `Child` `Promoted`'s `leaf`, of another type, so they keep the walk.
+		let fixture: [String] = [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(leaf: Leaf, promoted: Promoted) { self.leaf = leaf; self.promoted = promoted }
+			    @Instantiated let leaf: Leaf
+			    @Received let promoted: Promoted
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Promoted: Instantiable {
+			    public init(leaf: Unbuildable?, child: Child) { self.leaf = leaf; self.child = child }
+			    @Received(onlyIfAvailable: true) let leaf: Unbuildable?
+			    @Instantiated let child: Child
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Child: Instantiable {
+			    public init(renamedLeaf: Leaf?) { self.renamedLeaf = renamedLeaf }
+			    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self, onlyIfAvailable: true) let renamedLeaf: Leaf?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init() {}
+			}
+			""",
+			"""
+			public final class Unbuildable {}
+			""",
+		]
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
+		#expect(output.mockFiles == walkOutput.mockFiles)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenTypeBuiltInsidePromotedDependencyRenamesLabelOnlyIfAvailableThatPromotedDependencyReceivesAsAnotherType() async throws {
 		// `Child`, built inside the promoted `Promoted`, renames `leaf` as `Leaf` only if available beneath `Promoted`'s required
 		// receive of `leaf` as `Unbuildable`, which pins the label at every call of `Child`. The records bind the rename to
