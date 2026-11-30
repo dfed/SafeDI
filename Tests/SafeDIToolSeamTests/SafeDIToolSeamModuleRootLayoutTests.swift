@@ -49,42 +49,42 @@ struct SafeDIToolSeamModuleRootLayoutTests: ~Copyable {
 		// lays out a root with no loop.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
-			"""
-			@Instantiable(isRoot: true)
-			public final class Root: Instantiable {
-				public init(screenBuilder: Instantiator<Screen>, token: Token) { self.screenBuilder = screenBuilder; self.token = token }
-				@Instantiated let screenBuilder: Instantiator<Screen>
-				@Instantiated let token: Token
-			}
-			""",
-			"""
-			@Instantiable(generateDependencyTree: true)
-			public final class Screen: Instantiable {
-				public init(detailBuilder: Instantiator<Detail>) { self.detailBuilder = detailBuilder }
-				@Instantiated let detailBuilder: Instantiator<Detail>
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Detail: Instantiable {
-				public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
-				@Received let screenBuilder: Instantiator<Screen>
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Token: Instantiable {
-				public init(badgeBuilder: Instantiator<Badge>) { self.badgeBuilder = badgeBuilder }
-				@Instantiated let badgeBuilder: Instantiator<Badge>
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Badge: Instantiable {
-				public init(auth: Token?) { self.auth = auth }
-				@Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let auth: Token?
-			}
-			""",
+				"""
+				@Instantiable(isRoot: true)
+				public final class Root: Instantiable {
+					public init(screenBuilder: Instantiator<Screen>, token: Token) { self.screenBuilder = screenBuilder; self.token = token }
+					@Instantiated let screenBuilder: Instantiator<Screen>
+					@Instantiated let token: Token
+				}
+				""",
+				"""
+				@Instantiable(generateDependencyTree: true)
+				public final class Screen: Instantiable {
+					public init(detailBuilder: Instantiator<Detail>) { self.detailBuilder = detailBuilder }
+					@Instantiated let detailBuilder: Instantiator<Detail>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Detail: Instantiable {
+					public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+					@Received let screenBuilder: Instantiator<Screen>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Token: Instantiable {
+					public init(badgeBuilder: Instantiator<Badge>) { self.badgeBuilder = badgeBuilder }
+					@Instantiated let badgeBuilder: Instantiator<Badge>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Badge: Instantiable {
+					public init(auth: Token?) { self.auth = auth }
+					@Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let auth: Token?
+				}
+				""",
 			],
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
@@ -120,66 +120,66 @@ struct SafeDIToolSeamModuleRootLayoutTests: ~Copyable {
 		// `panelBuilder`. The two calls are two statements, so each `Card` place keeps its own function.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
-			"""
-			@Instantiable(isRoot: true)
-			public final class Root: Instantiable {
-				public init(panel: Panel, sheetBuilder: Instantiator<Sheet>, panelBuilder: Instantiator<Panel>, shared: Shared) { self.panel = panel; self.sheetBuilder = sheetBuilder; self.panelBuilder = panelBuilder; self.shared = shared }
-				@Instantiated let panel: Panel
-				@Instantiated let sheetBuilder: Instantiator<Sheet>
-				@Instantiated let panelBuilder: Instantiator<Panel>
-				@Instantiated let shared: Shared
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Panel: Instantiable {
-				public init(leaf: Leaf, anyCardBuilder: ErasedInstantiator<(), AnyCard>, sheetBuilder: Instantiator<Sheet>?) { self.leaf = leaf; self.anyCardBuilder = anyCardBuilder; self.sheetBuilder = sheetBuilder }
-				@Instantiated let leaf: Leaf
-				@Instantiated(fulfilledByType: "Card", erasedToConcreteExistential: true) let anyCardBuilder: ErasedInstantiator<(), AnyCard>
-				@Received(onlyIfAvailable: true) let sheetBuilder: Instantiator<Sheet>?
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Card: Instantiable {
-				public init(rowBuilder: Instantiator<Row>, leaf: Leaf, sheetBuilder: Instantiator<Sheet>) { self.rowBuilder = rowBuilder; self.leaf = leaf; self.sheetBuilder = sheetBuilder }
-				@Instantiated let rowBuilder: Instantiator<Row>
-				@Instantiated let leaf: Leaf
-				@Instantiated let sheetBuilder: Instantiator<Sheet>
-			}
+				"""
+				@Instantiable(isRoot: true)
+				public final class Root: Instantiable {
+					public init(panel: Panel, sheetBuilder: Instantiator<Sheet>, panelBuilder: Instantiator<Panel>, shared: Shared) { self.panel = panel; self.sheetBuilder = sheetBuilder; self.panelBuilder = panelBuilder; self.shared = shared }
+					@Instantiated let panel: Panel
+					@Instantiated let sheetBuilder: Instantiator<Sheet>
+					@Instantiated let panelBuilder: Instantiator<Panel>
+					@Instantiated let shared: Shared
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Panel: Instantiable {
+					public init(leaf: Leaf, anyCardBuilder: ErasedInstantiator<(), AnyCard>, sheetBuilder: Instantiator<Sheet>?) { self.leaf = leaf; self.anyCardBuilder = anyCardBuilder; self.sheetBuilder = sheetBuilder }
+					@Instantiated let leaf: Leaf
+					@Instantiated(fulfilledByType: "Card", erasedToConcreteExistential: true) let anyCardBuilder: ErasedInstantiator<(), AnyCard>
+					@Received(onlyIfAvailable: true) let sheetBuilder: Instantiator<Sheet>?
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Card: Instantiable {
+					public init(rowBuilder: Instantiator<Row>, leaf: Leaf, sheetBuilder: Instantiator<Sheet>) { self.rowBuilder = rowBuilder; self.leaf = leaf; self.sheetBuilder = sheetBuilder }
+					@Instantiated let rowBuilder: Instantiator<Row>
+					@Instantiated let leaf: Leaf
+					@Instantiated let sheetBuilder: Instantiator<Sheet>
+				}
 
-			public final class AnyCard {
-				public init(_ value: Card) { self.value = value }
-				public let value: Card
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Leaf: Instantiable {
-				public init() {}
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Row: Instantiable {
-				public init(shared: Shared?) { self.shared = shared }
-				@Received(onlyIfAvailable: true) let shared: Shared?
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Shared: Instantiable {
-				public init() {}
-			}
-			""",
-			"""
-			@Instantiable(generateDependencyTree: true)
-			public final class Sheet: Instantiable {
-				public init(rowBuilder: Instantiator<Row>, panel: Panel?) { self.rowBuilder = rowBuilder; self.panel = panel }
-				@Instantiated let rowBuilder: Instantiator<Row>
-				@Received(onlyIfAvailable: true) let panel: Panel?
-			}
-			""",
+				public final class AnyCard {
+					public init(_ value: Card) { self.value = value }
+					public let value: Card
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Leaf: Instantiable {
+					public init() {}
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Row: Instantiable {
+					public init(shared: Shared?) { self.shared = shared }
+					@Received(onlyIfAvailable: true) let shared: Shared?
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Shared: Instantiable {
+					public init() {}
+				}
+				""",
+				"""
+				@Instantiable(generateDependencyTree: true)
+				public final class Sheet: Instantiable {
+					public init(rowBuilder: Instantiator<Row>, panel: Panel?) { self.rowBuilder = rowBuilder; self.panel = panel }
+					@Instantiated let rowBuilder: Instantiator<Row>
+					@Received(onlyIfAvailable: true) let panel: Panel?
+				}
+				""",
 			],
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
