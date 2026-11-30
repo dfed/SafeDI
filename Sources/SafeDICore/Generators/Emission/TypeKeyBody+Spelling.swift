@@ -338,7 +338,7 @@ extension TypeKeyLayout {
 			let arguments = Self.labeled(argumentValues, of: record.arguments)
 			let declaration = BindingDeclaration(
 				property: record.property,
-				rule: .constant(
+				rule: record.bindsAsConstructed ? .asConstructed : .constant(
 					isErased: record.isErased,
 					constructedTypeIsPropertyType: record.concreteType.asSource == record.property.typeDescription.asSource,
 					hasBuilderFunction: false,
