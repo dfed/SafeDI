@@ -912,10 +912,14 @@ struct NodeRecords: Sendable {
 				// So, too, does a call of another declaration of the declaration's cycle identity (`cycle(of:)`): two spellings
 				// of one property, such as `ErasedInstantiator<Void, any Ring>` and `ErasedInstantiator<Void, Ring>`, built for
 				// one concrete type, which today's tree closes on each other as it closes a twin.
-				let mayCloseOnPlaceAbove = calleeDeclaration == world.rootDeclaration || twins.holdsPlaceOfItsCycleIdentity(calleeDeclaration)
+				// A production call closes only on its twin's place, as today's tree does (`enteredSlots` is `nil`).
+				let mayCloseOnPlaceAbove = calleeDeclaration == world.rootDeclaration || (enteredSlots == nil ? twins.holdsPlaceOfItOrItsTwin(calleeDeclaration) : twins.holdsPlaceOfItsCycleIdentity(calleeDeclaration))
 				let closedOnTwin = isOnPath[Int(callee)] || !mayCloseOnPlaceAbove ? nil : stack.last(where: { frame in
 					let declaration = world.declaration(of: frame.variant)
-					return declaration == calleeDeclaration ? enteredSlots == nil || world.keys(of: frame.variant) == world.keys(of: callee) : world.cycle(of: declaration) == world.cycle(of: calleeDeclaration)
+					guard enteredSlots != nil else {
+						return twins.isTwin(declaration, of: calleeDeclaration) || declaration == calleeDeclaration
+					}
+					return declaration == calleeDeclaration ? world.keys(of: frame.variant) == world.keys(of: callee) : world.cycle(of: declaration) == world.cycle(of: calleeDeclaration)
 				})?.variant
 				if let closedOnVariant = isOnPath[Int(callee)] ? callee : closedOnTwin {
 					if closedOnVariant != callee, !twinsClosedOn[Int(closedOnVariant)].contains(callee) {

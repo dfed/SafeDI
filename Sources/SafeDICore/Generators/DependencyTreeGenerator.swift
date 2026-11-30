@@ -433,7 +433,7 @@ public actor DependencyTreeGenerator {
 		// root reads no world of the module's set (`plannedRootCode(of:typeFacts:declaredTypeNames:)`).
 		if let observer = FillFindingsObservation.observer {
 			for root in roots {
-				guard let tree = root.scopeGenerator, root.ownSeamRoot == nil, let world = root.rootScope.flatMap({ typeFacts.facts(of: $0, forMockGeneration: false)?.world }) else { continue }
+				guard let tree = root.scopeGenerator, root.ownSeamRoot == nil, let rootScope = root.rootScope, let world = await typeFacts.observedFacts(of: rootScope, forMockGeneration: false)?.world else { continue }
 				FillFindingsObservation.observe(root: root.instantiable.concreteInstantiable.asSource, tree: tree, world: world, callerModule: seams.currentModule, compilesGeneratedMocks: true, handingTo: observer.function)
 			}
 		}

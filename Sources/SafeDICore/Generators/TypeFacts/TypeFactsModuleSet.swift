@@ -73,6 +73,12 @@ actor TypeFactsModuleSet {
 		return entry.view
 	}
 
+	/// The facts of the world `scope` roots, as `facts(of:forMockGeneration:readBy:)` gives them, read by no counted reader:
+	/// a test's observer of fill findings (`FillFindingsObservation`) reads the world before the steps that give it up.
+	func observedFacts(of scope: ConstructionScope, forMockGeneration: Bool) -> View? {
+		viewsByRoot[Key(scope: scope, forMockGeneration: forMockGeneration)]?.view
+	}
+
 	/// A root in a mode, by its record's identity, which the entry keeps alive so that no other record takes its address
 	/// while the set holds it. The identity orders nothing and reaches no output.
 	fileprivate struct Key: Hashable, Sendable {
