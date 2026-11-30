@@ -51,9 +51,9 @@ extension NodeRecords {
 			// places from the root that visits each variant once per family.
 			var isHeldInFamily = [[Bool]](repeating: [false, false], count: entries.count)
 			var holders = [[VariantID]](repeating: [], count: entries.count)
-			var pending: [(variant: VariantID, isInSendableFunction: Bool)] = [(0, false)]
+			var pending: [(variant: VariantID, isInSendableFunction: Bool)] = [(world.rootVariant, false)]
 			while let (variant, isInSendableFunction) = pending.popLast() {
-				let bodyIsInSendableFunction = isInSendableFunction || variant != 0 && buildsInSendableFunction(world.declaration(of: variant), in: world)
+				let bodyIsInSendableFunction = isInSendableFunction || variant != world.rootVariant && buildsInSendableFunction(world.declaration(of: variant), in: world)
 				for case let .place(callee) in entries[Int(variant)] {
 					holders[Int(callee)].append(variant)
 					if !isHeldInFamily[Int(callee)][bodyIsInSendableFunction ? 1 : 0] {
@@ -63,7 +63,7 @@ extension NodeRecords {
 				}
 			}
 			var placesOfRoot = Set<VariantID>()
-			for case let .place(callee) in entries[0] {
+			for case let .place(callee) in entries[Int(world.rootVariant)] {
 				placesOfRoot.insert(callee)
 			}
 			let sharedVariants = (0..<VariantID(entries.count)).filter { closedOn.contains($0) && isHeldInFamily[Int($0)] == [true, true] }
@@ -89,7 +89,7 @@ extension NodeRecords {
 			self.sharedVariant = sharedVariant
 			sendablePlace = sendableHolders[0]
 			var firstHolder: VariantID?
-			for case let .place(callee) in entries[0] where firstHolder == nil && holders[Int(sharedVariant)].contains(callee) {
+			for case let .place(callee) in entries[Int(world.rootVariant)] where firstHolder == nil && holders[Int(sharedVariant)].contains(callee) {
 				firstHolder = callee
 			}
 			variantNamingFunction = firstHolder == sendablePlace ? sendablePlace : sharedVariant
