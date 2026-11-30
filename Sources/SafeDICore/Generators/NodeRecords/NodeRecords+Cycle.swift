@@ -268,7 +268,14 @@ extension NodeRecords {
 		///   - entries: What each variant's body holds (`BodyEntry`), by variant.
 		///   - variantsClosedOn: The variants above each variant's place that a call in its tree closes a cycle on, by
 		///     variant.
-		init(entries: [[BodyEntry]], variantsClosedOn: [Set<VariantID>], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) throws(NodeRecordRefusal) {
+		///   - wrapperFunctionNameOfHole: The name the site of a hole held in a wrapper gives the function it builds the
+		///     wrapper around before any body renames it, where it is not the label's (`holeWrapperFunctionName(of:in:seamHoles:)`).
+		init(
+			entries: [[BodyEntry]],
+			variantsClosedOn: [Set<VariantID>],
+			wrapperFunctionNameOfHole: (DeclarationID) -> String?,
+			in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts,
+		) throws(NodeRecordRefusal) {
 			functionNames = Array(repeating: nil, count: world.variantCount)
 			enclosingFunctionNames = Array(repeating: [:], count: world.variantCount)
 			var isNamed = [Bool](repeating: false, count: world.variantCount)
@@ -309,18 +316,24 @@ extension NodeRecords {
 				}
 				return variantsByReferencedName
 			}
-			// Every entry of the body of `variant` built as a property declares or calls a function by its label: an alias or
-			// a hole has none.
-			func functionCandidates(inBodyOf variant: VariantID) -> [(index: Int, property: Property, name: String)] {
-				var candidates = [(index: Int, property: Property, name: String)]()
+			// Every entry of the body of `variant` built as a property declares or calls a function by its label, and so does
+			// a hole held in a wrapper, whose site builds the wrapper around a function of its own; an alias has none. A hole
+			// built by value declares none, but its name is still taken, as the tree's body takes every child's
+			// (`ScopeGenerator.builderFunctionNames(for:enclosingFunctionNames:)`), so it is a candidate no body renames.
+			func functionCandidates(inBodyOf variant: VariantID) -> [(index: Int, property: Property, name: String, declaresFunction: Bool)] {
+				var candidates = [(index: Int, property: Property, name: String, declaresFunction: Bool)]()
 				for (index, entry) in entries[Int(variant)].enumerated() {
 					let declaration = world.declaration(of: callee(of: entry))
 					switch world.kind(of: declaration) {
 					case .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .lazy, .sendableLazy:
 						if let property = world.property(of: declaration) {
-							candidates.append((index, property, unrenamedFunctionName(of: declaration, property: property)))
+							candidates.append((index, property, unrenamedFunctionName(of: declaration, property: property), true))
 						}
-					case .alias, .hole:
+					case .hole:
+						if let property = world.property(of: declaration) {
+							candidates.append((index, property, wrapperFunctionNameOfHole(declaration) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label), !property.propertyType.isConstant))
+						}
+					case .alias:
 						break
 					}
 				}
@@ -339,7 +352,7 @@ extension NodeRecords {
 				let renamed = candidates.filter { candidate in
 					switch body[candidate.index] {
 					case let .place(callee):
-						variantsByReferencedName[candidate.name].map { $0 != [callee] } ?? false
+						candidate.declaresFunction && variantsByReferencedName[candidate.name].map { $0 != [callee] } ?? false
 					case .closer:
 						false
 					}

@@ -20,22 +20,15 @@
 
 extension NodeRecords {
 	/// The claim of `declaration` as a hole its scope declares, `nil` for any other node. A hole's place is its own
-	/// node's, so it discharges the refusal of a hole (`renameOrHole`). A hole beside a sibling on a cycle is refused: a
-	/// cycle-closing scope beneath that sibling can rename the hole's builder function apart
-	/// (`ScopeGenerator.builderFunctionNames(for:enclosingFunctionNames:)`), which the cycle stage decides. One the tree
-	/// reaches along more than one path has a place for each path (`NodeRecords+SeamHolePaths.swift`), each made from the
+	/// node's, so it discharges the refusal of a hole (`renameOrHole`). A hole held in a wrapper beside a sibling on a cycle
+	/// declares the function it builds the wrapper around under the name its body gives it, which a cycle-closing scope
+	/// beneath that sibling can rename apart (`CycleFunctionNames`, as `ScopeGenerator.builderFunctionNames(for:enclosingFunctionNames:)`
+	/// does). One the tree reaches along more than one path has a place for each path (`NodeRecords+SeamHolePaths.swift`), each made from the
 	/// payloads bound along its own path, a wrapper's among them, and a cycle's function on each path that enters it. A
 	/// hole is never a member of a loop of builders: it receives nothing.
 	static func seamHoleClaim(of declaration: DeclarationID, in world: some NodeRecordSources) -> NodeRecordClaim? {
 		guard world.kind(of: declaration) == .hole else { return nil }
-		var refusals = [NodeRecordRefusal]()
-		let besideACycle = world.parents(of: declaration).contains { parent in
-			world.edgeFacts(from: parent.parent).contains { world.isOnCycle($0.child) || $0.isCallEdge }
-		}
-		if besideACycle {
-			refusals.append(.cycle)
-		}
-		return NodeRecordClaim(kind: .seamHole, discharges: [.renameOrHole], refusals: refusals)
+		return NodeRecordClaim(kind: .seamHole, discharges: [.renameOrHole])
 	}
 
 	/// The place of `declaration`, a hole: its site's code, as a seam's tree writes it (`HoleSitePlaces`), from the site and
@@ -47,9 +40,10 @@ extension NodeRecords {
 		in world: some NodeRecordSources,
 		seamHoles: SeamHoles,
 		heldInstanceProperties: HeldInstanceProperties,
+		functionName: String?,
 	) -> GeneratedCode {
 		let (sitePath, lazilyInstantiatedInstanceProperties) = pathFacts(of: declaration, in: world, heldInstanceProperties: heldInstanceProperties)
-		return seamHolePlace(of: declaration, in: world, seamHoles: seamHoles, at: sitePath, readingInstancesOf: lazilyInstantiatedInstanceProperties)
+		return seamHolePlace(of: declaration, in: world, seamHoles: seamHoles, at: sitePath, readingInstancesOf: lazilyInstantiatedInstanceProperties, functionName: functionName)
 	}
 
 	/// The place of `declaration`, a hole, at the site `sitePath`, reading `lazilyInstantiatedInstanceProperties` as the
@@ -60,6 +54,7 @@ extension NodeRecords {
 		seamHoles: SeamHoles,
 		at sitePath: [Property],
 		readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>,
+		functionName: String?,
 	) -> GeneratedCode {
 		let carrierSite = seamHoles.carrierSite(at: sitePath)
 		// A hole is a leaf its scope declares, built as its property (`TypeFactsDeclaration.init(leafOf:...)`). Only a seam's
@@ -71,7 +66,7 @@ extension NodeRecords {
 					of: property,
 					at: seamHoles.site(at: sitePath),
 					routeMembers: seamHoles.routeMembers(at: sitePath),
-					functionName: nil,
+					functionName: functionName,
 					valuesBindings: carrierSite?.formations ?? [],
 					carrierUse: carrierSite?.use,
 					readingInstancesOf: lazilyInstantiatedInstanceProperties,
@@ -136,6 +131,30 @@ extension NodeRecords {
 			)
 			return .indented(.place(PlacePlan(code: .text("\(line)\n"), record: .alias(record))), by: ScopeGenerator.standardIndent)
 		}
+	}
+
+	/// Whether a hole of the world is declared beside a sibling on a cycle, or beside a call: only there does the cycle
+	/// stage decide the hole's places, so only there do the refusals of a hole's route through a cycle apply.
+	static func holdsHoleBesideACycle(kinds: [NodeRecordKind], in world: some NodeRecordSources) -> Bool {
+		kinds.indices.contains { index in
+			kinds[index] == .seamHole && world.parents(of: DeclarationID(index)).contains { parent in
+				world.edgeFacts(from: parent.parent).contains { world.isOnCycle($0.child) || $0.isCallEdge }
+			}
+		}
+	}
+
+	/// The name of the function the site of `declaration`, a hole held in a wrapper, builds its wrapper around before any
+	/// body renames it (`SeamSignature.Hole.wrapperFunctionName`), read at its site by each node's first parent: the name
+	/// follows the hole's label and the seam's builders alone, so every site of the hole has it. `nil` where the hole is
+	/// built by value, or the seam's holes hold no such site.
+	static func holeWrapperFunctionName(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts, seamHoles: SeamHoles) -> String? {
+		var path = [Property]()
+		var node = declaration
+		while node != world.rootDeclaration, let property = world.property(of: node), let parent = world.parents(of: node).first {
+			path.append(property)
+			node = parent.parent
+		}
+		return seamHoles.site(at: path.reversed())?.wrapperFunctionName
 	}
 
 	/// The properties from the world's root to `declaration`'s, by each node's first parent, and what the scope that builds

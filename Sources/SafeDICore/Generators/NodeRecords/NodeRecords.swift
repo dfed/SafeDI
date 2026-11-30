@@ -104,6 +104,12 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	case fillHandedMemo
 	/// The node is on a cycle, and no kind that makes a node on a cycle claims it (`cycleClaim(of:in:)`).
 	case cycle
+	/// A seam's hole is reached along several paths through a member of a cycle, which the tree declares once on each
+	/// path with the route's struct as a parameter of its function, and the records with none.
+	case cycleMemberOnRouteToHoleOnSeveralPaths
+	/// A seam's world holds a hole and a member of a cycle built two ways, whose one function the per-type plan calls
+	/// from places on two routes, where the tree writes a function per route.
+	case holeInWorldOfCycleMemberBuiltTwoWays
 	/// A variant of a node on a cycle holds an optional parameter's key (`TypeFactsGraph.optionalParameterKey`, a value
 	/// or `nil`), or a cycle's identity is twinned (a value and a lazily instantiated wrapper of it), where the facts'
 	/// variants and today's bodies may partition the cycle's places apart.
@@ -423,7 +429,7 @@ struct NodeRecords: Sendable {
 	///     instances of `LazilyInstantiated` properties among them, a deferred parameter's memo included, which its tree
 	///     reads through their wrappers, and the labels of those held in a wrapper a `@Sendable` function cannot capture.
 	///     `nil` for any other root.
-	///   - seamHoles: A seam's holes, by path, which its holes' places read (`seamHolePlace(of:in:seamHoles:heldInstanceProperties:)`);
+	///   - seamHoles: A seam's holes, by path, which its holes' places read (`seamHolePlace(of:in:seamHoles:heldInstanceProperties:functionName:)`);
 	///     `nil` for any other root, whose holes are passed `nil`.
 	///   - outerDeclarations: What a mock root's body is declared inside, the nearest declarations of their labels: the
 	///     parameters of `mock()` and the overrides it binds before its nodes, which a node's receive only if available
@@ -542,9 +548,9 @@ struct NodeRecords: Sendable {
 			// A hole's place is its site's code, written as text, and the payloads bound before it: places, not one record.
 			guard kinds[Int(declaration)] != .seamHole else {
 				let holePlace = if let path, let seamHoles {
-					Self.seamHolePlace(of: declaration, in: world, seamHoles: seamHoles, at: path.sitePath, readingInstancesOf: path.instancePropertiesAbove)
+					Self.seamHolePlace(of: declaration, in: world, seamHoles: seamHoles, at: path.sitePath, readingInstancesOf: path.instancePropertiesAbove, functionName: functionName)
 				} else {
-					Self.seamHolePlace(of: declaration, in: world, seamHoles: seamHoles ?? SeamHoles(), heldInstanceProperties: heldInstanceProperties)
+					Self.seamHolePlace(of: declaration, in: world, seamHoles: seamHoles ?? SeamHoles(), heldInstanceProperties: heldInstanceProperties, functionName: functionName)
 				}
 				return (holePlace, nil, [], nil)
 			}
@@ -865,9 +871,21 @@ struct NodeRecords: Sendable {
 			stack[parent].variantsClosedOn.formUnion(closedOn)
 			stack[parent].cycleVariantsBuilt.formUnion(built)
 		}
+		// A seam's tree binds the route to a hole along the path that reaches it, and a function on that route takes what
+		// its callers bound, so a member built two ways, whose one function the per-type plan calls from places on two
+		// routes, holds the route of neither where its tree leads to a hole.
+		// Only a world whose hole is declared beside a cycle (`holdsHoleBesideACycle(kinds:in:)`) meets either refusal: a
+		// route to any other hole meets the cycle's function only as the tree writes it.
+		let holdsHoleBesideACycle = Self.holdsHoleBesideACycle(kinds: kinds, in: world)
+		guard !holdsHoleBesideACycle || !isBuiltTwoWays else { throw NodeRecordRefusal.holeInWorldOfCycleMemberBuiltTwoWays }
 		// The names each body gives the functions it declares and refers to, as today's tree names them.
 		// The per-type plan names its variants' functions itself, and calls them by index rather than by name.
-		let functionNames = try holdsCycle && !isBuiltTwoWays ? CycleFunctionNames(entries: entries, variantsClosedOn: variantsClosedOn, in: world) : nil
+		let functionNames = try holdsCycle && !isBuiltTwoWays ? CycleFunctionNames(
+			entries: entries,
+			variantsClosedOn: variantsClosedOn,
+			wrapperFunctionNameOfHole: { hole in seamHoles.flatMap { Self.holeWrapperFunctionName(of: hole, in: world, seamHoles: $0) } },
+			in: world,
+		) : nil
 		// Where a type on a cycle is opened in both families, the variant built in a `@Sendable` function is laid out as one
 		// function, which every call of the type's places makes (`VariantSharedAcrossFamilies`). A mock's world keeps its
 		// tree for such a type (it writes today's two functions); a world whose cycle members are built two ways calls its
@@ -1234,6 +1252,12 @@ struct NodeRecords: Sendable {
 		// rest (`placesOfHolesOnSeveralPaths`).
 		let holesOnSeveralPaths = Self.holesPlacedOnSeveralPaths(entries: entries, postOrder: postOrder, kinds: kinds, in: world)
 		let isPlacedPerPath = Self.variantsPlacedPerPath(holesOnSeveralPaths: holesOnSeveralPaths, entries: entries, postOrder: postOrder, in: world)
+		// A member of a cycle on the route to a hole reached along several paths declares the cycle's function on each
+		// path, which today's tree hands the route's struct as a parameter where the cycle's calls reach it from another
+		// path; the records place it per path with no such parameter.
+		guard !holdsHoleBesideACycle || !(isPlacedPerPath ?? []).enumerated().contains(where: { $0.element && world.isOnCycle(world.declaration(of: VariantID($0.offset))) }) else {
+			throw NodeRecordRefusal.cycleMemberOnRouteToHoleOnSeveralPaths
+		}
 		// The place of `variant` from its body, in its function where it has one, or on the path given, where it is placed per path.
 		func place(of variant: VariantID, body: (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>), path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: GeneratedCode?) {
 			let declaration = world.declaration(of: variant)

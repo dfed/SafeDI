@@ -204,10 +204,12 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesSeamsWorld_whenAHoleIsDeclaredBesideASiblingOnACycle() async throws {
-		// `api` is declared before `childBuilder`, whose node is on the cycle through `Grand`, so the hole is classified first.
+	mutating func generate_laysOutSeamsWorld_whenAHoleIsDeclaredBesideASiblingOnACycle() async throws {
+		// `api` is declared before `childBuilder`, whose node is on the cycle through `Grand`: the hole's place is laid out
+		// as the tree writes it, its wrapper's function named apart from the cycle's as the tree names it.
 		let (reports, _) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let looping: Looping"])
-		#expect(reports.map(\.refusal) == ["cycle"])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
 	}
 
 	@Test
