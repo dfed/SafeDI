@@ -63,8 +63,6 @@ enum TypeKeyBody {
 		layout.namesInScope = namesInScope.union(rootPassedArgumentNames)
 		layout.rootPassedArgumentNames = rootPassedArgumentNames
 		let result = layOut(rootBody, in: &layout, laysOutEveryLoop: laysOutEveryLoop, declaresLoopMembersAsThePathKeyDoes: declaresLoopMembersAsThePathKeyDoes, hoisting: hoisting, indentation: indentation)
-		// The layout is read by nothing once its statements are spelled.
-		ProcessLifetime.holdUntilProcessEnds(layout)
 		guard case let .success(statements) = result else { return nil }
 		return statements
 	}
@@ -120,7 +118,8 @@ enum TypeKeyBody {
 		guard layout.computeReads() else { return .failure(.readsNotResolved) }
 		guard layout.variantsReadOnlyTheirCycleParameters() else { return .failure(.variantReadsLabelItTakesNoParameterOf) }
 		layout.computeClasses()
-		guard layout.readLeafDescendants() else { return .failure(.leafDescendantMeetsReadClass) }
+		let rowsToWalk = layout.readLeafDescendants()
+		guard rowsToWalk.isEmpty else { return .failure(.leafDescendantMeetsReadClass(rowsToWalk: rowsToWalk)) }
 		// A root whose loops of builders the path key writes once each keeps the path key's body, the members' functions
 		// nested as before the type key laid loops out.
 		let laysOutLoops = layout.laysOutLoops()
@@ -146,7 +145,7 @@ enum TypeKeyBody {
 	/// statements leave them out; every other one stays where the tree declares it: a statement that holds one keeps the path
 	/// key's code.
 	static func statements(ofFunctionBody functionBody: [GeneratedCode], outerDeclarations: [Property], omittingRootFunctionsNamed declaredNames: Set<String>, indentation: String) -> [GeneratedCode]? {
-		let heldNames = Set(RootFunctionHoisting.records(in: functionBody).map(\.name))
+		let heldNames = Set(RootFunctionHoisting.names(in: functionBody))
 		return statements(
 			ofRootBody: functionBody,
 			outerDeclarations: outerDeclarations,
@@ -345,6 +344,9 @@ struct TypeKeyLayout {
 	var postOrder = [Int]()
 	/// The domain of each plan node the walk reached.
 	var domainsByNode = [PlanNode: Domain]()
+	/// The statements of each plan node's function's body and their records (`childStatements(of:)`), read once per node
+	/// for its domain and its view, rather than once for each: emptied when the walk ends.
+	var childStatementsByNode = [PlanNode: ChildStatements]()
 	/// The functions the statements of each body the walk has reached declare, by name, the first of each name: where a
 	/// closer's function is resolved (`resolvedFunction(named:from:)`), in one look-up per enclosing body rather than a scan
 	/// of its statements, which a wide body of a cycle would repeat for each of its statements.
@@ -412,6 +414,9 @@ struct TypeKeyLayout {
 	/// The rows the layout reads as leaves where the module's pass laid them out: it reads none of their statements, and
 	/// names the classes beneath them from the pass's classes (`LeafDescendantClass`).
 	var rowsReadAsLeaves = Set<Int32>()
+	/// Whether the world calls a row from elsewhere in place of its function: such a row is read as a leaf beneath which
+	/// nothing is named, and is never walked.
+	var readsRowAsCall: @Sendable (Int32) -> Bool = { _ in false }
 	/// The bodies read as leaves.
 	var leafBodies = Set<Int>()
 	/// Each class's place among the classes and the leaf descendants, in the order a walk into the rows would first reach a

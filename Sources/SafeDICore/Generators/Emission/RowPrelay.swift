@@ -22,6 +22,8 @@
 /// its record, its children placed, whether it is built in the `@Sendable` family, and what it reads from above, each
 /// label either captured from the root's statement of its name or taken as a parameter.
 struct RowPrelayInput: Sendable {
+	/// The row of the module's rows this input is, `MockWorldsRows.rows`' index.
+	let row: Int32
 	let record: BuiltPlaceRecord
 	let isInSendableFamily: Bool
 	let reads: [RowRead]
@@ -97,6 +99,9 @@ struct PrelaidRows: Sendable {
 	var domains: [PlanNode: TypeKeyLayout.Domain]
 	/// The pass's classes, by class, which a world reading a row as a leaf names beneath it.
 	var classes: [PrelaidClass]
+	/// The homes the module's mocked types declare, which a world calls in place of their rows' functions (`MockHomes`);
+	/// `nil` where no test turns them on (`MockBuilderHomesObservation.writesHomes`).
+	var homes: MockHomes?
 }
 
 extension TypeKeyBody {
@@ -147,6 +152,7 @@ extension TypeKeyBody {
 		rootPassedArgumentNames: Set<String>,
 		prelaid: PrelaidRows,
 		rowsReadAsLeaves: Set<Int32>,
+		readsRowAsCall: (@Sendable (Int32) -> Bool)? = nil,
 	) -> Result<(statements: [GeneratedCode], references: [RowReference]), TypeKeyRefusal> {
 		var layout = TypeKeyLayout()
 		layout.declareOuter(outerDeclarations)
@@ -156,6 +162,9 @@ extension TypeKeyBody {
 		layout.domainsByNode = prelaid.domains
 		layout.rowsSpelledElsewhere = Set(prelaid.skeletons.keys)
 		layout.rowsReadAsLeaves = rowsReadAsLeaves
+		if let readsRowAsCall {
+			layout.readsRowAsCall = readsRowAsCall
+		}
 		return layOut(rootBody, in: &layout, laysOutEveryLoop: true).map { ($0, layout.rowReferences) }
 	}
 }
@@ -215,20 +224,39 @@ extension TypeKeyBody {
 
 	/// The text `spelledStatementsReadingPrelaidRows(ofRootBody:leadingStatements:outerDeclarations:prelaid:)` returns,
 	/// and whether the world read its rows as leaves: it reads each row as a leaf, which claims the names of the rows the
-	/// row reaches without reading them, unless a row it reaches meets a class the world read itself, where it walks each
-	/// row's skeleton instead.
+	/// row reaches without reading them, unless a row it reaches meets a class the world read itself, where it walks that
+	/// row's skeleton instead, and the skeletons of the rows between.
 	static func spelledWorldReadingPrelaidRows(ofRootBody rootBody: [GeneratedCode], leadingStatements: [GeneratedCode], outerDeclarations: [Property], prelaid: PrelaidRows) -> (text: String, readsRowsAsLeaves: Bool)? {
+		laidWorldReadingPrelaidRows(ofRootBody: rootBody, leadingStatements: leadingStatements, outerDeclarations: outerDeclarations, prelaid: prelaid).flatMap { laid in
+			NameSlots.replacingRowReferences(in: laid.text, references: laid.references, texts: prelaid.texts).map { ($0, laid.readsRowsAsLeaves) }
+		}
+	}
+
+	/// The world `spelledWorldReadingPrelaidRows(ofRootBody:leadingStatements:outerDeclarations:prelaid:)` spells, before
+	/// its row references are replaced: the text with a marker for each row's function (`NameSlots.rowReference(_:)`),
+	/// the references, and whether the world read its rows as leaves.
+	/// Where `readsRowAsCall` is given, the world reads each row it holds as a call (`TypeKeyLayout.readsRowAsCall`) until a
+	/// read that walks no other row still refuses, and then reads them as rows again.
+	static func laidWorldReadingPrelaidRows(ofRootBody rootBody: [GeneratedCode], leadingStatements: [GeneratedCode], outerDeclarations: [Property], prelaid: PrelaidRows, readsRowAsCall: (@Sendable (Int32) -> Bool)? = nil) -> (text: String, references: [RowReference], readsRowsAsLeaves: Bool)? {
+		var readsRowAsCall = readsRowAsCall
 		func read(rowsReadAsLeaves: Set<Int32>) -> Result<(statements: [GeneratedCode], references: [RowReference]), TypeKeyRefusal> {
-			statementsReadingPrelaidRows(ofRootBody: rootBody, outerDeclarations: outerDeclarations, namesInScope: Set(outerDeclarations.map(\.label)), rootPassedArgumentNames: [ReservedName.mockOverridesParameterName], prelaid: prelaid, rowsReadAsLeaves: rowsReadAsLeaves)
+			statementsReadingPrelaidRows(ofRootBody: rootBody, outerDeclarations: outerDeclarations, namesInScope: Set(outerDeclarations.map(\.label)), rootPassedArgumentNames: [ReservedName.mockOverridesParameterName], prelaid: prelaid, rowsReadAsLeaves: rowsReadAsLeaves, readsRowAsCall: readsRowAsCall)
 		}
-		let readAsLeaves = read(rowsReadAsLeaves: Set(prelaid.skeletons.keys))
-		let readsRowsAsLeaves = if case .failure(.leafDescendantMeetsReadClass) = readAsLeaves {
-			false
-		} else {
-			true
+		// A row whose leaf meets a class the world reads is walked by its skeleton, with the rows between, and every other row
+		// is still read as a leaf: each read that refuses walks more rows, so the reads end.
+		var rowsReadAsLeaves = Set(prelaid.skeletons.keys)
+		var readRows = read(rowsReadAsLeaves: rowsReadAsLeaves)
+		while case let .failure(.leafDescendantMeetsReadClass(rowsToWalk)) = readRows {
+			if rowsReadAsLeaves.isDisjoint(with: rowsToWalk), readsRowAsCall != nil {
+				readsRowAsCall = nil
+				rowsReadAsLeaves = Set(prelaid.skeletons.keys)
+			} else {
+				rowsReadAsLeaves = rowsReadAsLeaves.isDisjoint(with: rowsToWalk) ? [] : rowsReadAsLeaves.subtracting(rowsToWalk)
+			}
+			readRows = read(rowsReadAsLeaves: rowsReadAsLeaves)
 		}
-		guard case let .success(laid) = readsRowsAsLeaves ? readAsLeaves : read(rowsReadAsLeaves: []) else { return nil }
-		return NameSlots.replacingRowReferences(in: GeneratedCode.lines(leadingStatements + laid.statements).spelled(), references: laid.references, texts: prelaid.texts).map { ($0, readsRowsAsLeaves && !laid.references.isEmpty) }
+		guard case let .success(laid) = readRows else { return nil }
+		return (GeneratedCode.lines(leadingStatements + laid.statements).spelled(), laid.references, !rowsReadAsLeaves.isEmpty && !laid.references.isEmpty)
 	}
 
 	/// Each world read from `prelaid`, the module's pass of rows, compared with the world built whole: how many worlds

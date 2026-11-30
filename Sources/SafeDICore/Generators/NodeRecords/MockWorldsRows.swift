@@ -300,6 +300,11 @@ struct MockWorldsRows: Sendable {
 			positionByVariant[variant].map { entries[$0].row }
 		}
 
+		/// The row of each variant the world reaches, in the order the walk gave each its row.
+		var rows: [Int32] {
+			entries.map(\.row)
+		}
+
 		/// How many variants the world reaches.
 		var count: Int {
 			entries.count
@@ -531,6 +536,10 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	let names: LoggedMockRootNames
 	/// The parents of the world the row is made for, `nil` where the shared graph's own parents answer.
 	var parents: MockWorldParents?
+
+	var takesRows: Bool {
+		true
+	}
 
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
 		parents.map { logged(.isSentToActor(declaration), in: $0) { $0.isSentToActor(declaration) } } ?? graph.isSentToActor(declaration)

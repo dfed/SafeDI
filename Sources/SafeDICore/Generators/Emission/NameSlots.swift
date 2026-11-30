@@ -108,7 +108,9 @@ enum NameSlots {
 				guard let name else { return nil }
 				names.append(name)
 			}
-			let indentation = output[lineStart...].prefix { $0 == UInt8(ascii: " ") || $0 == UInt8(ascii: "\t") }
+			// A copy, not a slice of `output`: a slice keeps `output`'s buffer shared, so each append below would copy the whole
+			// output written so far.
+			let indentation = Array(output[lineStart...].prefix { $0 == UInt8(ascii: " ") || $0 == UInt8(ascii: "\t") })
 			let replaced = Array(replacingSlots(in: prelaid.text, with: names).utf8)
 			for byte in replaced {
 				output.append(byte)
@@ -191,6 +193,8 @@ struct RowReference: Sendable {
 	let calleeNames: [String?]
 	/// The local each statement binds a passed argument to, by statement and the parameter's name.
 	let boundLocals: [Int: [String: String]]
+	/// Whether the function is of a row beneath a row the world reads as a leaf, which only the rows' functions call.
+	var isLeafDescendant = false
 }
 
 /// A label a row's function reads from above: whether the function takes it as a parameter, and the type of the

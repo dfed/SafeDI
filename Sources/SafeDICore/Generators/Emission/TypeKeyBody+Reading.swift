@@ -34,6 +34,7 @@ extension TypeKeyLayout {
 
 	/// Reads the root's body, after `declareOuter(_:)` declared it.
 	mutating func read(_ rootBody: [GeneratedCode]) -> Bool {
+		defer { childStatementsByNode = [:] }
 		var viewsByKey = [ViewKey: Int]()
 		let rootChildren = Self.statementCodes(of: rootBody)
 		declareChildren(rootChildren, ofBody: 0)
@@ -118,15 +119,16 @@ extension TypeKeyLayout {
 							skeletonsByBody[newBody] = skeleton
 							// A row read as a leaf is not read into: the classes beneath it are named from the pass's
 							// (`readLeafDescendants()`).
-							if rowsReadAsLeaves.contains(row) {
+							if rowsReadAsLeaves.contains(row) || readsRowAsCall(row) {
 								leafBodies.insert(newBody)
 							} else {
 								frames.append((body: newBody, children: [], records: skeleton.children, next: 0))
 							}
 						} else {
-							let children = Self.statementCodes(of: built.children)
-							declareChildren(children, ofBody: newBody)
-							frames.append((body: newBody, children: children, records: nil, next: 0))
+							// `domain(of:)` read them above.
+							guard let children = childStatements(of: built) else { return false }
+							declareChildren(children.records.lazy.map(Optional.some), ofBody: newBody)
+							frames.append((body: newBody, children: children.codes, records: children.records, next: 0))
 						}
 					}
 				} else {
@@ -160,9 +162,9 @@ extension TypeKeyLayout {
 						))
 						variantBodiesByIndex[index] = target
 						variantBodies.insert(target)
-						let children = Self.statementCodes(of: variant.record.children)
-						declareChildren(children, ofBody: target)
-						frames.append((body: target, children: children, records: nil, next: 0))
+						guard let children = childStatements(of: variant.record) else { return false }
+						declareChildren(children.records.lazy.map(Optional.some), ofBody: target)
+						frames.append((body: target, children: children.codes, records: children.records, next: 0))
 					}
 					statement = .closer(closer, target: target)
 					recordCloser(closer, at: (body: body, index: position), closing: target)
@@ -244,10 +246,14 @@ extension TypeKeyLayout {
 	}
 
 	mutating func declareChildren(_ children: [GeneratedCode], ofBody body: Int) {
+		declareChildren(children.lazy.map(Self.record(of:)), ofBody: body)
+	}
+
+	/// Declares the statements of `body` from their records, `nil` for one that records nothing.
+	mutating func declareChildren(_ records: some Sequence<PlaceRecord?>, ofBody body: Int) {
 		let first = bodies[body].statements.count
 		var functions = [String: DeclaredFunction]()
-		for (offset, code) in children.enumerated() {
-			let record = Self.record(of: code)
+		for (offset, record) in records.enumerated() {
 			switch record {
 			case let .built(built):
 				if built.hasFunction, functions[built.functionName] == nil {
@@ -404,11 +410,7 @@ extension TypeKeyLayout {
 				stack.removeLast()
 				continue
 			}
-			var children = [PlaceRecord]()
-			for code in Self.statementCodes(of: current.children) {
-				guard let record = Self.record(of: code) else { return nil }
-				children.append(record)
-			}
+			guard let children = childStatements(of: current)?.records else { return nil }
 			let pending = children.compactMap { child -> BuiltPlaceRecord? in
 				guard case let .built(childBuilt) = child, childBuilt.hasFunction, domainsByNode[childBuilt.node] == nil else { return nil }
 				return childBuilt
@@ -478,6 +480,31 @@ extension TypeKeyLayout {
 		return domainsByNode[built.node]
 	}
 
+	/// The statements of the body of `built`'s function (`statementCodes(of:)`) and the record of each, or `nil` where one
+	/// records nothing, read once per plan node: a node is one code, which every place that holds it shares.
+	mutating func childStatements(of built: BuiltPlaceRecord) -> ChildStatements? {
+		if let known = childStatementsByNode[built.node] {
+			return known
+		} else {
+			let codes = Self.statementCodes(of: built.children)
+			var records = [PlaceRecord]()
+			records.reserveCapacity(codes.count)
+			for code in codes {
+				guard let record = Self.record(of: code) else { return nil }
+				records.append(record)
+			}
+			let statements = ChildStatements(codes: codes, records: records)
+			childStatementsByNode[built.node] = statements
+			return statements
+		}
+	}
+
+	/// The statements of a plan node's function's body, and the record of each.
+	struct ChildStatements {
+		let codes: [GeneratedCode]
+		let records: [PlaceRecord]
+	}
+
 	/// Whether the type key can lay out every place of `code`'s tree: each records what it builds, and each written as text
 	/// lists its reads, binds no other label and names no function. Each place records it as it is built
 	/// (`laysOut(placeRecordedAs:)`), so asking it reads no level beneath: a scope's code is shared by every place that
@@ -504,7 +531,7 @@ extension TypeKeyLayout {
 	/// Whether `code`, a statement of the root's body, holds a root function the path key keeps in place
 	/// (`keptRootFunctionNames`).
 	func holdsKeptRootFunction(_ code: GeneratedCode) -> Bool {
-		!keptRootFunctionNames.isEmpty && RootFunctionHoisting.records(in: [code]).contains { keptRootFunctionNames.contains($0.name) }
+		!keptRootFunctionNames.isEmpty && RootFunctionHoisting.names(in: [code]).contains { keptRootFunctionNames.contains($0) }
 	}
 
 	/// The text of a statement of the root's body without the indentation the root gives it, which the type key's spelling

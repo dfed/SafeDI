@@ -1752,8 +1752,8 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 	}
 
 	/// One root takes the label as a flat parameter and the other forwards it: the forwarded property is a declaration of
-	/// `BetaScreen`'s top graph, so its call of `section` is another variant, whose world takes no row here, and the flat
-	/// parameter's variant is typed by `AlphaScreen`'s binding.
+	/// `BetaScreen`'s top graph, so its call of `section` is another variant, whose rows read `name` from that declaration
+	/// rather than from a root binding, and the flat parameter's variant is typed by `AlphaScreen`'s binding.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_typesReadByRootsBinding_whenOneRootTakesLabelAsFlatParameterAndOtherForwardsIt() async throws {
@@ -1801,12 +1801,21 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  labelsOfUncoveredParametersNamedApart(): []
 		  sendableConfigurationTypeNames(): []
 		  rootBindings(name): [name: Name]
-		rows per variant: [1, 1]
+		2: v1 section: Section, record, calls [3]
+		  firstParentCapturesOverridesLocal(d0): false
+		  sendableConfigurationTypeNames(): []
+		  edgesConfigurationsLeaveOut(): []
+		3: v3 consumer: Consumer, record, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  sendableConfigurationTypeNames(): []
+		rows per variant: [1, 1, 1, 1]
 		worlds:
 		AlphaScreen: [0]
-		BetaScreen: []
+		BetaScreen: [2]
 		""")
-		#expect(report.rows.map(\.reads) == [["name captured Name"], ["name captured Name"]])
+		#expect(report.rows.map(\.reads) == [["name captured Name"], ["name captured Name"], ["name captured Name"], ["name captured Name"]])
 		#expect(report.differences == [])
 	}
 

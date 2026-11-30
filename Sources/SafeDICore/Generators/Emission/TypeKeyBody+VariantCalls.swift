@@ -28,6 +28,9 @@ struct VariantCall: Sendable {
 	/// The values the call hands the called body's function besides its labels' answers, one per passed argument its
 	/// record declares (`BuiltPlaceRecord.passedArguments`), in that order.
 	var passedArguments = [PassedArgument]()
+	/// The labels the called function takes as parameters a lazy cycle passes it, which the call evaluates at its place
+	/// (`VariantBodies.Call.parameterLabels`).
+	var parameterLabels = Set<String>()
 
 	/// The paths of the places beneath which one of `calls` is made: each proper prefix of a call's path, `[]` included.
 	static func pathsLeadingTo(_ calls: [VariantCall]) -> Set<[Int]> {
@@ -100,8 +103,8 @@ enum TypeKeyRefusal: Error, Hashable, Sendable {
 	/// A variant's body reads a label it takes no cycle parameter of.
 	case variantReadsLabelItTakesNoParameterOf
 	/// A class beneath a row read as a leaf could share a class with one the layout reads itself
-	/// (`readLeafDescendants()`), which only a walk into the row tells apart.
-	case leafDescendantMeetsReadClass
+	/// (`readLeafDescendants()`), which only a walk into the row tells apart: `rowsToWalk` are the rows to walk instead.
+	case leafDescendantMeetsReadClass(rowsToWalk: Set<Int32>)
 	/// A loop of builders the path key writes once (`laysOutLoops`).
 	case loopWrittenOnce
 	/// A function has no place every call of it sees (`computePlacement`).

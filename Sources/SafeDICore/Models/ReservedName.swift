@@ -73,9 +73,16 @@ public enum ReservedName: Hashable, Sendable {
 	/// The name of the parameter through which a generated `mock()` takes its overrides. Callers of a generated
 	/// `mock()` spell it, so it never changes.
 	public static let mockOverridesParameterName = "safeDIOverrides"
+	/// The name of the `static func` a mocked type's extension declares that builds the type as every `mock()` of its
+	/// module builds it, which each of those mocks calls (`MockHomes`): its home.
+	static let mockBuilderFunctionName = "__safeDI_mockBuilder"
 	/// The name of the argument through which a function on a cycle of a generated mock's tree takes its configuration
 	/// with the places the functions above it entered, and of the value `mock()` binds with none entered.
 	public static let mockEnteredPlacesParameterName = "__safeDI_entered"
+	/// The name of the root declaration that stands for the overrides the body that places a node record hands its
+	/// children (`ValuePath.handedToChildrenByPlacingBody`), which that body resolves before anything is spelled: no
+	/// generated code declares or spells it.
+	static let handedToChildrenByPlacingBody = "__safeDI_handedToChildrenByPlacingBody"
 	/// The name of the property, and initializer parameter, of each generated `SafeDIMockConfiguration` that
 	/// overrides how its type is built, and of the binding of that override in a construction expression.
 	public static let configurationBuilderPropertyName = "safeDIBuilder"

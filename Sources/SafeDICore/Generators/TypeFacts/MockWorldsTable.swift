@@ -36,7 +36,8 @@
 ///   them (`TypeFactsGraph.cycleIdentitiesAndTwins(count:declaration:)`): a root's tree closes a cycle on the other twin,
 ///   so its world's names refuse it (`MockTreeNamesFromWorld.Refusal.twin`), which a top graph sees only where both twins
 ///   are its own. This is wider than needed, two twins in two worlds are kept out too, but it is one pass the table
-///   already makes, with no pass per world;
+///   already makes, with no pass per world. Two records of one declaration in a public mock's map and an internal
+///   mock's build one property, so they are no twins, and the worlds share them;
 /// - may take part in a loop of builders, or read what a member's rebinding answers
 ///   (`loopDeclarations(of:nodesByComponent:)`), whose made-again calls and levels are decided over the loop's parents; a
 ///   declaration merely beneath a member, which reads nothing a member rebinds, stays shareable;

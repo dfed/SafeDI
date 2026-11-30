@@ -674,13 +674,12 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		#expect(report.worldValue(of: "flatReceivedParameters") == "shared: any Service = none for shared: any Service")
 	}
 
-	// MARK: Refused
-
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func treeNames_refuses_whenTreeReceivesValueTheMockedTypeForwards() async throws {
+	mutating func treeNames_equalTreesNames_whenTreeReceivesValueTheMockedTypeForwards() async throws {
 		// `Child` receives the `name` `Root` forwards, which the mock root binds as `mock()`'s forwarded parameter and so
-		// never among what it binds of its tree's receives: the world has no spelling of it to hand the signature.
+		// never among what it binds of its tree's receives: the world takes the receive's own spelling, which the
+		// classification reads as forwarded, as it reads the tree's.
 		let report = try await report(of: "Root", in: [
 			"""
 			@Instantiable(generateMock: true)
@@ -704,9 +703,13 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(report.refusal == "spelling")
-		#expect(report.fields == [])
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+		#expect(report.worldValue(of: "forwardedParameters") == "name: String = none for name: String")
+		#expect(report.worldValue(of: "flatReceivedParameters") == "")
 	}
+
+	// MARK: Refused
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -882,6 +885,57 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		#expect(report.refusal == nil)
 		#expect(report.differences == [])
 		#expect(report.worldValue(of: "childrenInBuildOrder") == "leaf: Leaf, token: Instantiator<Token>, token: Token, source: Source")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_equalTreesInputs_whenMockedTypeAliasesOnlyIfAvailableLabelThatChildsRequiredReceivePins() async throws {
+		// `Panel`'s required `log: Instantiator<Log>` pins `Meter`'s `log: Log?` beneath it, so the root's level is read with
+		// the pins applied (`TypeFactsGraph.rootLevelReceives`), and `Screen`'s own alias of `log` only if available is the
+		// root's own receive, which nothing is above: the promoted `log` it reads stays among the root's receives.
+		let report = try await report(of: "Screen", in: [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(maybeLog: Instantiator<Log>?, panel: Panel) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "log", ofType: Instantiator<Log>.self, onlyIfAvailable: true) let maybeLog: Instantiator<Log>?
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(log: Instantiator<Log>, meter: Meter) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Received let log: Instantiator<Log>
+			    @Instantiated let meter: Meter
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Meter: Instantiable {
+			    public init(log: Log?) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Received(onlyIfAvailable: true) let log: Log?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Log: Instantiable {
+			    public init() {}
+			}
+			""",
+		])
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+		#expect(report.worldValue(of: "childrenInBuildOrder") == "log: Instantiator<Log>, maybeLog: Instantiator<Log>?, panel: Panel")
 	}
 
 	@Test

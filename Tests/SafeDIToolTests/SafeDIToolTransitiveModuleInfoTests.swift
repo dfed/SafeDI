@@ -1768,6 +1768,139 @@ struct SafeDIToolTransitiveModuleInfoTests: ~Copyable {
 		#expect(output.modules["App"]?.unusedInputs == [output.fixtureRoot.appendingPathComponent("ModuleInfo").appendingPathComponent("Zed.safedi").path])
 	}
 
+	// MARK: Tests – Indices of declared types beside the modules beneath
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_listsEveryModuleBeneathTheSelectionDoesNotRead_whenRootsTreeReachesAHoleAndModulesBeneathHaveIndices() async throws {
+		// `Feature`'s hole sends `App` beneath what it lists, where it reads `Deep`, which the fill's tree needs, and
+		// never `Zed`: it chooses from the indices, so `Zed`'s `.safedi` is unused, as is the index of every module it lists.
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [ModuleFixture(name: "Zed", packageName: "Base", swiftFileContent: [seamFixtureType(named: "ZedType", declarations: [])])]
+				+ Self.seamFilledOverDeep(appDependencies: ["Core", "Impl", "SeamModule"]),
+			integration: .moduleInfo,
+			modulesBeneath: { moduleNames in moduleNames.contains("Impl") ? moduleNames + ["Zed"] : moduleNames },
+			writesModuleTypes: true,
+			filesToDelete: &filesToDelete,
+		)
+		let moduleInfoDirectory = output.fixtureRoot.appendingPathComponent("ModuleInfo")
+		#expect(output.modules["App"]?.unusedInputs == [
+			moduleInfoDirectory.appendingPathComponent("Core.safedi_types").path,
+			moduleInfoDirectory.appendingPathComponent("Impl.safedi_types").path,
+			moduleInfoDirectory.appendingPathComponent("SeamModule.safedi_types").path,
+			moduleInfoDirectory.appendingPathComponent("Zed.safedi").path,
+		])
+		#expect(output.modules["App"]?.moduleInfoFile?.dependencyModuleNames == ["Core", "Deep", "Impl", "SeamModule"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_listsEveryIndexUnused_whenRootsTreeReachesNothingBeneath() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.rootOverMiddleOverDeep(appDependencies: ["Deep", "Middle"]),
+			integration: .moduleInfo,
+			modulesBeneath: { $0 },
+			writesModuleTypes: true,
+			filesToDelete: &filesToDelete,
+		)
+		let moduleInfoDirectory = output.fixtureRoot.appendingPathComponent("ModuleInfo")
+		#expect(output.modules["App"]?.unusedInputs == [
+			moduleInfoDirectory.appendingPathComponent("Deep.safedi_types").path,
+			moduleInfoDirectory.appendingPathComponent("Middle.safedi_types").path,
+		])
+	}
+
+	@Test(arguments: GraphReadingModulesBeneath.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_generatesTheSameCodeAndModuleInfo_whetherTheModulesBeneathAreChosenFromTheirIndicesOrTheirFiles(graph: GraphReadingModulesBeneath) async throws {
+		let fromFiles = try await executeSafeDIToolMultiModuleTest(
+			modules: graph.modules,
+			integration: .moduleInfo,
+			compileVerification: .skipped,
+			modulesBeneath: { $0 },
+			viewsReferToModules: true,
+			filesToDelete: &filesToDelete,
+		)
+		let fromIndices = try await executeSafeDIToolMultiModuleTest(
+			modules: graph.modules,
+			integration: .moduleInfo,
+			compileVerification: .skipped,
+			modulesBeneath: { $0 },
+			viewsReferToModules: true,
+			writesModuleTypes: true,
+			filesToDelete: &filesToDelete,
+		)
+		for module in graph.modules {
+			#expect(fromIndices.modules[module.name]?.generatedFiles == fromFiles.modules[module.name]?.generatedFiles, "\(module.name)")
+			#expect(Self.withoutFixtureRootOrChecksums(fromIndices, module: module.name) == Self.withoutFixtureRootOrChecksums(fromFiles, module: module.name), "\(module.name)")
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesTheSameIndex_whenAModuleGainsADependencyOnATypeItAlreadyReads() async throws {
+		func modules(featureDeclarations: [String]) -> [ModuleFixture] {
+			[
+				ModuleFixture(name: "Deep", packageName: "Base", swiftFileContent: [Self.clock]),
+				ModuleFixture(name: "Feature", packageName: "Base", swiftFileContent: ["import Deep\n\n" + seamFixtureType(named: "FeedScreen", declarations: featureDeclarations)], dependencies: ["Deep"]),
+			]
+		}
+		let before = try await executeSafeDIToolMultiModuleTest(
+			modules: modules(featureDeclarations: []),
+			integration: .moduleInfo,
+			compileVerification: .skipped,
+			writesModuleTypes: true,
+			filesToDelete: &filesToDelete,
+		)
+		let after = try await executeSafeDIToolMultiModuleTest(
+			modules: modules(featureDeclarations: ["@Instantiated let clock: Clock"]),
+			integration: .moduleInfo,
+			compileVerification: .skipped,
+			writesModuleTypes: true,
+			filesToDelete: &filesToDelete,
+		)
+		let beforePath = try #require(before.modules["Feature"]?.moduleInfoOutputPath)
+		let afterPath = try #require(after.modules["Feature"]?.moduleInfoOutputPath)
+		#expect(try Data(contentsOf: URL(fileURLWithPath: beforePath)) != Data(contentsOf: URL(fileURLWithPath: afterPath)))
+		#expect(try Data(contentsOf: URL(fileURLWithPath: beforePath + "_types")) == Data(contentsOf: URL(fileURLWithPath: afterPath + "_types")))
+		#expect(try ModuleDeclaredTypes(moduleTypesData: Data(contentsOf: URL(fileURLWithPath: afterPath + "_types"))) == ModuleDeclaredTypes(moduleName: "Feature", declaredTypes: [.simple(name: "FeedScreen", generics: [])]))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorNamingTheIndex_whenModuleDeclaresRootAndTheIndexOfAModuleBeneathCannotBeRead() async throws {
+		let moduleInfo = URL.temporaryFile.appendingPathExtension("safedi")
+		let unreadableIndex = URL(fileURLWithPath: moduleInfo.path + "_types")
+		try Data("not a module types file".utf8).write(to: unreadableIndex)
+		filesToDelete.append(unreadableIndex)
+		let modulesBeneathCSV = URL.temporaryFile
+		try moduleInfo.path.write(to: modulesBeneathCSV, atomically: true, encoding: .utf8)
+		filesToDelete.append(modulesBeneathCSV)
+		await assertThrowsError(containing: "Could not read the SafeDI module info file at \(unreadableIndex.path): The file is 23 bytes long, shorter than a module types file’s header.") {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let clock: Clock"])],
+				buildCombinedOutput: true,
+				filesToDelete: &filesToDelete,
+				skipCompileVerification: true,
+				moduleMembershipArguments: ["--transitive-module-info-file-path", modulesBeneathCSV.path, "--module-types-beside-module-info"],
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsValidationError_whenModuleTypesOutputIsGivenWithoutModuleInfoOutput() async {
+		await assertThrowsError(containing: "'--module-types-output' requires '--module-info-output'") {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [seamFixtureType(named: "Screen", declarations: [])],
+				buildCombinedOutput: true,
+				filesToDelete: &filesToDelete,
+				skipCompileVerification: true,
+				moduleMembershipArguments: ["--module-types-output", "/nonexistent/App.safedi_types"],
+			)
+		}
+	}
+
 	// MARK: Tests – What the modules beneath cost
 
 	@Test
@@ -3117,6 +3250,61 @@ enum ListingOrder: Sendable {
 			moduleNames.reversed()
 		case .everyModuleTwice:
 			moduleNames + moduleNames.reversed()
+		}
+	}
+}
+
+/// Graphs whose roots read modules beneath what they list, through holes and the trees of other modules' seams.
+enum GraphReadingModulesBeneath: CaseIterable, CustomTestStringConvertible {
+	/// A root whose tree builds a type two modules down.
+	case typeTwoModulesDown
+	/// A root whose tree calls a seam whose hole a module beneath fills, whose tree needs a module beneath it.
+	case holeFilledBeneath
+	/// A root whose tree calls a seam that calls a seam in another module, through a module between, whose hole a module
+	/// beneath fills.
+	case holePassedUpThroughTwoSeams
+	/// A seam that calls a seam another module generates, whose hole a module beneath fills.
+	case seamCallingSeamWithHole
+
+	var testDescription: String {
+		"\(self)"
+	}
+
+	var modules: [ModuleFixture] {
+		switch self {
+		case .typeTwoModulesDown:
+			[
+				ModuleFixture(name: "Deep", packageName: "Base", swiftFileContent: [seamFixtureType(named: "Clock", declarations: [])]),
+				ModuleFixture(name: "Middle", packageName: "Base", swiftFileContent: ["import Deep\n\n" + seamFixtureType(named: "FeedScreen", declarations: ["@Instantiated let clock: Clock"])], dependencies: ["Deep"]),
+				ModuleFixture(name: "App", packageName: "App", swiftFileContent: ["import Middle\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let feedScreen: FeedScreen"])], dependencies: ["Middle"]),
+			]
+		case .holeFilledBeneath:
+			[
+				ModuleFixture(name: "Core", packageName: "Base", swiftFileContent: ["public protocol Tracker {}\n"]),
+				ModuleFixture(name: "SeamModule", packageName: "Base", swiftFileContent: ["import Core\n\n" + seamFixtureType(named: "Feature", isSeam: true, declarations: ["@Instantiated let tracker: any Tracker"])], dependencies: ["Core"]),
+				ModuleFixture(name: "Deep", packageName: "Base", swiftFileContent: [seamFixtureType(named: "Clock", declarations: [])]),
+				ModuleFixture(name: "Impl", packageName: "Base", swiftFileContent: ["import Core\nimport Deep\n\n@Instantiable(fulfillingAdditionalTypes: [Tracker.self])\npublic struct TrackerImpl: Instantiable, Tracker {\n    public init(clock: Clock) {\n        self.clock = clock\n    }\n\n    @Instantiated let clock: Clock\n}\n"], dependencies: ["Core", "Deep"]),
+				ModuleFixture(name: "Sub", packageName: "Base", swiftFileContent: ["import Impl\n\n" + seamFixtureType(named: "SubThing", declarations: [])], dependencies: ["Impl"]),
+				ModuleFixture(name: "App", packageName: "App", swiftFileContent: ["import Core\nimport SeamModule\nimport Sub\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let feature: Feature"])], dependencies: ["Core", "SeamModule", "Sub"]),
+			]
+		case .holePassedUpThroughTwoSeams:
+			[
+				ModuleFixture(name: "Core", packageName: "Base", swiftFileContent: ["public protocol Tracker {}\n"]),
+				ModuleFixture(name: "InnerSeamModule", packageName: "Base", swiftFileContent: ["import Core\n\n" + seamFixtureType(named: "InnerSeam", isSeam: true, declarations: ["@Instantiated let tracker: any Tracker"])], dependencies: ["Core"]),
+				ModuleFixture(name: "PlainModule", packageName: "Base", swiftFileContent: ["import InnerSeamModule\n\n" + seamFixtureType(named: "Plain", declarations: ["@Instantiated let innerSeam: InnerSeam"])], dependencies: ["InnerSeamModule"]),
+				ModuleFixture(name: "OuterSeamModule", packageName: "Base", swiftFileContent: ["import PlainModule\n\n" + seamFixtureType(named: "OuterSeam", isSeam: true, declarations: ["@Instantiated let plain: Plain"])], dependencies: ["PlainModule"]),
+				ModuleFixture(name: "Impl", packageName: "Base", swiftFileContent: ["import Core\n\n@Instantiable(fulfillingAdditionalTypes: [Tracker.self])\npublic struct TrackerImpl: Instantiable, Tracker {\n    public init() {}\n}\n"], dependencies: ["Core"]),
+				ModuleFixture(name: "Sub", packageName: "Base", swiftFileContent: ["import Impl\n\n" + seamFixtureType(named: "SubThing", declarations: [])], dependencies: ["Impl"]),
+				ModuleFixture(name: "App", packageName: "App", swiftFileContent: ["import Core\nimport OuterSeamModule\nimport Sub\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let outerSeam: OuterSeam"])], dependencies: ["Core", "OuterSeamModule", "Sub"]),
+			]
+		case .seamCallingSeamWithHole:
+			[
+				ModuleFixture(name: "Core", packageName: "Base", swiftFileContent: ["public protocol Tracker {}\n"]),
+				ModuleFixture(name: "SeamModule", packageName: "Base", swiftFileContent: ["import Core\n\n" + seamFixtureType(named: "Feature", isSeam: true, declarations: ["@Instantiated let tracker: any Tracker"])], dependencies: ["Core"]),
+				ModuleFixture(name: "Impl", packageName: "Base", swiftFileContent: ["import Core\n\n@Instantiable(fulfillingAdditionalTypes: [Tracker.self])\npublic struct TrackerImpl: Instantiable, Tracker {\n    public init() {}\n}\n"], dependencies: ["Core"]),
+				ModuleFixture(name: "Sub", packageName: "Base", swiftFileContent: ["import Impl\n\n" + seamFixtureType(named: "SubThing", declarations: [])], dependencies: ["Impl"]),
+				ModuleFixture(name: "App", packageName: "App", swiftFileContent: ["import Core\nimport SeamModule\nimport Sub\n\n" + seamFixtureType(named: "TopSeam", isSeam: true, declarations: ["@Instantiated let feature: Feature"])], dependencies: ["Core", "SeamModule", "Sub"]),
+			]
 		}
 	}
 }
