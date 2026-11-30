@@ -42,7 +42,9 @@ protocol SeamShapingNode: AnyObject, Sendable {
 	var passesUpBuilder: Bool { get }
 	var holdsCallReenteringEnclosingFill: Bool { get }
 	var closesPropertyCycle: Bool { get }
-	var cycleParameters: [CycleParameter] { get }
+	/// The parameters of the builder function a lazy cycle closes on that this scope declares or, for a cycle-closing
+	/// scope, passes (`ScopeGenerator.cycleParameters`), as a level nested by type carries them.
+	var levelCycleParameters: [DependencyTreeGenerator.LevelCycleParameter] { get }
 	var reboundProperties: [Property] { get }
 	var declaresCycleParameters: Bool { get }
 	func areMembersOfOneLoop(childAt childIndex: Int, _ otherIndex: Int) -> Bool
@@ -58,6 +60,10 @@ struct SeamShapingChild<Node: SeamShapingNode> {
 }
 
 extension ScopeGenerator: SeamShapingNode {
+	nonisolated var levelCycleParameters: [DependencyTreeGenerator.LevelCycleParameter] {
+		cycleParameters.map { DependencyTreeGenerator.LevelCycleParameter(property: $0.property, receivingType: $0.receiver.chain.last, declarationLocation: $0.receiver.declarationLocation) }
+	}
+
 	nonisolated func shapingChildren(propertiesGeneratedLater: Set<Property>) -> [SeamShapingChild<ScopeGenerator>] {
 		orderedChildrenComputedAfresh(propertiesGeneratedLater: propertiesGeneratedLater).map { SeamShapingChild(node: $0.generator, propertiesGeneratedLater: $0.propertiesGeneratedLater) }
 	}

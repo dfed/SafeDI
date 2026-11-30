@@ -801,7 +801,10 @@ extension DependencyTreeGenerator {
 	/// form the builds that take it bind, and the receive a fill's reader is told declares it.
 	struct LevelCycleParameter {
 		let property: Property
-		let receiver: CycleParameter.Receiver
+		/// The type whose receive of the label the function's body meets first (`CycleParameter.Receiver.chain`'s last).
+		let receivingType: TypeDescription?
+		/// Where that receive is declared.
+		let declarationLocation: Dependency.DeclarationLocation?
 	}
 
 	/// The parameters of the builder function a lazy cycle closes on (`CycleParameter`) that any build of each type in the
@@ -832,8 +835,8 @@ extension DependencyTreeGenerator {
 				generatorsToVisit.append(child)
 				guard child.declaresCycleParameters else { continue }
 				var parameters = parametersByType[type, default: []]
-				for parameter in child.cycleParameters where !parameters.contains(where: { $0.property.label == parameter.property.label }) {
-					parameters.append(LevelCycleParameter(property: parameter.property, receiver: parameter.receiver))
+				for parameter in child.levelCycleParameters where !parameters.contains(where: { $0.property.label == parameter.property.label }) {
+					parameters.append(parameter)
 				}
 				parametersByType[type] = parameters
 			}
@@ -910,7 +913,7 @@ extension DependencyTreeGenerator {
 			var nearestDeclarations = inheritedDeclarations
 			declaring(instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property), in: &nearestDeclarations)
 			// A scope that closes no cycle declares every parameter of its builder function a lazy cycle closes on.
-			declaring(generator.cycleParameters.map(\.property), in: &nearestDeclarations)
+			declaring(generator.levelCycleParameters.map(\.property), in: &nearestDeclarations)
 			// Every build of a type has its dependencies, so the type's are kept in their declaration order, whichever build
 			// binds each again.
 			var boundAgain = Set(propertiesByType[instantiable.concreteInstantiable, default: []])
@@ -1216,7 +1219,7 @@ extension DependencyTreeGenerator {
 			// A parameter is declared, as far as a fill's reader is told, by the first type in the function's body that
 			// receives it, as `fields(of:)` declares it.
 			for parameter in cycleParameters {
-				guard let receivingType = parameter.receiver.chain.last else { continue }
+				guard let receivingType = parameter.receivingType else { continue }
 				let access = proof.access(ofParameterTyped: parameter.property.typeDescription, mentionedFrom: .declaration(seam), admittedModules: Set([seam.moduleName, instantiables[receivingType]?.moduleName]))
 				fields.removeAll { $0.property.label == parameter.property.label }
 				fields.append(SeamSignature.Hole.Field(
@@ -1224,7 +1227,7 @@ extension DependencyTreeGenerator {
 					access: min(access.level, seamTypeAccess),
 					accessCause: access.cause,
 					declaringType: receivingType,
-					declarationLocation: parameter.receiver.declarationLocation,
+					declarationLocation: parameter.declarationLocation,
 				))
 			}
 			for property in reboundProperties {

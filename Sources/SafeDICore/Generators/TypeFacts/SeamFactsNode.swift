@@ -29,7 +29,12 @@
 final class SeamFactsNode: SeamShapingNode {
 	/// The node of the seam's root, its children found once per route key.
 	static func root(of view: SeamFactsView) -> SeamFactsNode {
-		var nodes = KeyedNodes(walk: SeamSiteWalk(view: view), world: view.world)
+		// One cycle fold per seam world gives each place's function its parameters. The nodes are built only where a test
+		// compares them with the tree's, so the tests that count a run's work count none of it.
+		let cycleParameters = GenerationWork.$observer.withValue(nil) {
+			SeamPlacesCycleParameters(world: view.world, solvesCycleFunctionParameters: true)
+		}
+		var nodes = KeyedNodes(walk: SeamSiteWalk(view: view), world: view.world, rootVariant: view.rootVariant, cycleParameters: cycleParameters)
 		return nodes.node(of: nodes.walk.rootKey, step: nil)
 	}
 
@@ -46,20 +51,11 @@ final class SeamFactsNode: SeamShapingNode {
 	let passesUpBuilder: Bool
 	let holdsCallReenteringEnclosingFill: Bool
 	let enclosingFillsPassed: [(key: String, calledHole: SeamSignature.Hole)]
-	// OWED (C2, by 2026-11-30): cycle closing, cycle parameters, rebinding and the only-if-available receives, from C3's
-	// route keys and C1's per-route levels. At their defaults until then, which the composed gate counts apart.
-	var closesPropertyCycle: Bool {
-		false
-	}
-
-	var cycleParameters: [CycleParameter] {
-		[]
-	}
-
-	var reboundProperties: [Property] {
-		[]
-	}
-
+	let closesPropertyCycle: Bool
+	let levelCycleParameters: [DependencyTreeGenerator.LevelCycleParameter]
+	let reboundProperties: [Property]
+	// OWED (C3): the only-if-available receives, from the facts' receives. At their default until then, which the composed
+	// gate counts apart.
 	let onlyIfAvailableUnwrappedReceivedProperties = Set<Property>()
 
 	var fillKey: String? {
@@ -67,7 +63,7 @@ final class SeamFactsNode: SeamShapingNode {
 	}
 
 	var declaresCycleParameters: Bool {
-		!cycleParameters.isEmpty && !closesPropertyCycle
+		!levelCycleParameters.isEmpty && !closesPropertyCycle
 	}
 
 	func shapingChildren(propertiesGeneratedLater _: Set<Property>) -> [SeamShapingChild<SeamFactsNode>] {
@@ -98,6 +94,7 @@ final class SeamFactsNode: SeamShapingNode {
 		passedUpHoles: [SeamSignature.Hole] = [],
 		calledBuilders: CalledBuilders? = nil,
 		enclosingFillsPassed: [(key: String, calledHole: SeamSignature.Hole)] = [],
+		builderFunction: BuilderFunction = BuilderFunction(),
 	) {
 		self.children = children
 		self.childIndicesInBuildOrder = childIndicesInBuildOrder
@@ -113,6 +110,9 @@ final class SeamFactsNode: SeamShapingNode {
 		self.passedUpHoles = passedUpHoles
 		self.calledBuilders = calledBuilders
 		self.enclosingFillsPassed = enclosingFillsPassed
+		closesPropertyCycle = builderFunction.closesCycle
+		levelCycleParameters = builderFunction.cycleParameters
+		reboundProperties = builderFunction.reboundProperties
 		containsBuildSite = holeSite != nil || children.contains(where: \.containsBuildSite)
 		passesUpBuilder = !passedUpHoles.isEmpty || children.contains(where: \.passesUpBuilder)
 		holdsCallReenteringEnclosingFill = !enclosingFillsPassed.isEmpty || children.contains(where: \.holdsCallReenteringEnclosingFill)
@@ -125,10 +125,24 @@ final class SeamFactsNode: SeamShapingNode {
 	/// Whether the step to this scope opens a `@Sendable` function of its own.
 	private let opensSendableFunction: Bool
 
+	/// What the builder function of a property's scope binds at its top, or that the scope closes a cycle on an enclosing
+	/// one and builds nothing: none of it for a root, a fill's own scope, a hole or an alias.
+	private struct BuilderFunction {
+		var closesCycle = false
+		var cycleParameters = [DependencyTreeGenerator.LevelCycleParameter]()
+		var reboundProperties = [Property]()
+	}
+
 	/// The nodes of a seam's tree by route key, each key's children found once.
 	private struct KeyedNodes {
 		var walk: SeamSiteWalk
 		let world: TypeFactsGraph
+		let rootVariant: VariantID
+		let cycleParameters: SeamPlacesCycleParameters
+		/// The declarations of the route to the scope whose children are being found, root first: what decides the place of
+		/// a function a cycle closes on (`TypeFactsVariantCycleParameters.placeMembers(of:in:in:)`). A fill's own scope adds
+		/// none, as what it builds is a callee of the call's declaration.
+		var declarationsAbove = [DeclarationID]()
 		/// Each key's children, by edge index for a scope of its own, or the one child a fill builds.
 		var childrenByKey = [SeamRouteKey: [SeamFactsNode]]()
 
@@ -172,6 +186,24 @@ final class SeamFactsNode: SeamShapingNode {
 				enclosingFillsPassed: walk.reenteredFills(of: key).compactMap { reentered in
 					reentered.hole.map { (key: ScopeGenerator.fillKey(of: $0), calledHole: $0) }
 				},
+				builderFunction: step == nil ? BuilderFunction() : builderFunction(of: key.variant, closesCycle: false),
+			)
+		}
+
+		/// What the builder function of a property's scope that builds `variant` beneath `declarationsAbove` binds at its top:
+		/// the parameters its place's function takes where a lazy cycle closes on it, and the members of loops it makes
+		/// again. A scope that closes a cycle declares no function.
+		func builderFunction(of variant: VariantID, closesCycle: Bool) -> BuilderFunction {
+			guard !closesCycle else { return BuilderFunction(closesCycle: true) }
+			let declaration = world.declaration(of: variant)
+			let parameters = cycleParameters.solved.map { solved in
+				solved.parameters(atPlace: TypeFactsCycleFunctionParameters.Place(declaration: declaration, componentMembersAbove: solved.placeMembers(of: declaration, in: declarationsAbove, in: world)))
+			} ?? []
+			return BuilderFunction(
+				cycleParameters: parameters.map { parameter in
+					DependencyTreeGenerator.LevelCycleParameter(property: parameter.parameter.property, receivingType: parameter.receiver.type, declarationLocation: parameter.receiver.declarationLocation)
+				},
+				reboundProperties: cycleParameters.reboundProperties(atVariant: variant, rootVariant: rootVariant, takingCycleParameters: parameters, in: world).map(\.property),
 			)
 		}
 
@@ -182,6 +214,14 @@ final class SeamFactsNode: SeamShapingNode {
 				return known
 			}
 			let routeChildren = walk.children(of: key)
+			if key.fillEdge < 0 {
+				declarationsAbove.append(world.declaration(of: key.variant))
+			}
+			defer {
+				if key.fillEdge < 0 {
+					declarationsAbove.removeLast()
+				}
+			}
 			// A fill's own scope holds what the fill builds only where the walk enters it; any other scope one child per edge,
 			// by edge index, though `children(of:)` hands them in build order.
 			var childByEdge = [Int32: SeamFactsNode]()
@@ -189,7 +229,7 @@ final class SeamFactsNode: SeamShapingNode {
 				if !child.isHole, child.leadsOn, let childKey = child.childKey {
 					childByEdge[child.edgeIndex] = node(of: childKey, step: child.step)
 				} else if key.fillEdge < 0 {
-					childByEdge[child.edgeIndex] = SeamFactsNode.leaf(atEdge: SeamPlacesLevelID(variant: key.variant, edge: child.edgeIndex), in: world, walk: walk)
+					childByEdge[child.edgeIndex] = SeamFactsNode.leaf(atEdge: SeamPlacesLevelID(variant: key.variant, edge: child.edgeIndex), builderFunction: builderFunction(of: child.step.callee, closesCycle: child.closesCycle), in: world, walk: walk)
 				}
 			}
 			let children = childByEdge.keys.sorted().compactMap { childByEdge[$0] }
@@ -212,14 +252,14 @@ final class SeamFactsNode: SeamShapingNode {
 
 	/// The child at `level` the walk builds nothing beneath: a hole's site, an alias, a fill that leads to no place, or a
 	/// build whose tree holds none.
-	private static func leaf(atEdge level: SeamPlacesLevelID, in world: TypeFactsGraph, walk: SeamSiteWalk) -> SeamFactsNode {
+	private static func leaf(atEdge level: SeamPlacesLevelID, builderFunction: BuilderFunction, in world: TypeFactsGraph, walk: SeamSiteWalk) -> SeamFactsNode {
 		let scope = world.graph.nodes[Int(world.declaration(of: level.variant))].scope
 		guard scope.propertiesToGenerate.indices.contains(Int(level.edge)) else {
 			return SeamFactsNode(children: [], childIndicesInBuildOrder: [], loopByChild: [], property: nil, builtInstantiable: nil, fillHole: walk.filledHole(ofEdge: level), fillEmitsCode: false, opensSendableFunction: false)
 		}
 		switch scope.propertiesToGenerate[Int(level.edge)] {
 		case let .instantiated(property, builtScope, _, _):
-			return SeamFactsNode(children: [], childIndicesInBuildOrder: [], loopByChild: [], property: property, builtInstantiable: builtScope.instantiable, opensSendableFunction: false)
+			return SeamFactsNode(children: [], childIndicesInBuildOrder: [], loopByChild: [], property: property, builtInstantiable: builtScope.instantiable, opensSendableFunction: false, builderFunction: builderFunction)
 		case let .hole(property, erasedToConcreteExistential):
 			return SeamFactsNode(children: [], childIndicesInBuildOrder: [], loopByChild: [], property: property, builtInstantiable: nil, holeSite: (property, erasedToConcreteExistential), opensSendableFunction: false)
 		case let .aliased(property, _, _, _, _):
