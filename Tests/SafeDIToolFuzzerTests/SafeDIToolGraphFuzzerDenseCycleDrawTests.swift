@@ -59,7 +59,9 @@ struct SafeDIToolGraphFuzzerDenseCycleDrawTests {
 			files[String(format: "F%03d.swift", index)] = content
 		}
 		var filesToDelete = [URL]()
-		defer { for file in filesToDelete { try? FileManager.default.removeItem(at: file) } }
+		defer { for file in filesToDelete {
+			try? FileManager.default.removeItem(at: file)
+		} }
 		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
 			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
