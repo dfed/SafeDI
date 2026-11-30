@@ -1069,7 +1069,7 @@ struct NodeRecords: Sendable {
 		}
 		// The variants on a route to a hole the tree reaches along several paths are placed once for each path, after the
 		// rest (`placesOfHolesOnSeveralPaths`).
-		let holesOnSeveralPaths = Set((0..<Int32(declarationCount)).filter { kinds[Int($0)] == .seamHole && Self.isReachedAlongSeveralPaths($0, in: world) })
+		let holesOnSeveralPaths = Self.holesPlacedOnSeveralPaths(entries: entries, postOrder: postOrder, kinds: kinds, in: world)
 		let isPlacedPerPath = try Self.variantsPlacedPerPath(holesOnSeveralPaths: holesOnSeveralPaths, entries: entries, postOrder: postOrder, holdsCycle: holdsCycle, variantsClosedOn: variantsClosedOn, in: world)
 		for variant in postOrder where isPlacedPerPath?[Int(variant)] != true {
 			let declaration = world.declaration(of: variant)

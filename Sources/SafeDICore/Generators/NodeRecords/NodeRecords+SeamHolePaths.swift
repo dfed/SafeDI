@@ -27,6 +27,27 @@ struct SeamHolePathPlace: Hashable {
 }
 
 extension NodeRecords {
+	/// The holes the walk from the root places along more than one path: the sum of the paths to each of a hole's variants
+	/// along the bodies' places. A call that closes a cycle places nothing: it calls the function of a place above it, whose
+	/// text every level of the cycle shares, so a hole beneath that place is one place however often the cycle re-enters it.
+	/// Each count stops at two, so the walk is linear in the bodies' entries.
+	/// - Parameter postOrder: Every variant the walk from the root reaches but the root, each after the places its body holds.
+	static func holesPlacedOnSeveralPaths(entries: [[BodyEntry]], postOrder: [VariantID], kinds: [NodeRecordKind], in world: some NodeRecordSources) -> Set<DeclarationID> {
+		var pathCounts = [UInt8](repeating: 0, count: world.variantCount)
+		pathCounts[Int(world.rootVariant)] = 1
+		var pathCountsByHole = [DeclarationID: UInt8]()
+		for variant in [world.rootVariant] + postOrder.reversed() {
+			let pathCount = pathCounts[Int(variant)]
+			for case let .place(callee) in entries[Int(variant)] {
+				pathCounts[Int(callee)] = min(2, pathCounts[Int(callee)] + pathCount)
+			}
+			let declaration = world.declaration(of: variant)
+			guard kinds[Int(declaration)] == .seamHole else { continue }
+			pathCountsByHole[declaration] = min(2, pathCountsByHole[declaration, default: 0] + pathCount)
+		}
+		return Set(pathCountsByHole.compactMap { $0.value > 1 ? $0.key : nil })
+	}
+
 	/// Which variants are placed once for each path the tree reaches them along (`placesOfHolesOnSeveralPaths`): a hole
 	/// in `holesOnSeveralPaths`, and every variant whose body holds the place of one such variant. `nil` where no hole is
 	/// reached along several paths. In a world with a cycle, a variant placed per path is on no cycle and closes no call on

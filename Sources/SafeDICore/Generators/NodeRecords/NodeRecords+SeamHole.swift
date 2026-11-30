@@ -44,14 +44,6 @@ extension NodeRecords {
 		return NodeRecordClaim(kind: .seamHole, discharges: [.renameOrHole], refusals: refusals)
 	}
 
-	/// Whether `declaration`, a hole, is reached along more than one path from the world's root: some node from it up to
-	/// the root has more than one parent. A hole held in, or reached through, a lazy, erased or `@Sendable` wrapper is
-	/// written as any other: its site's text declares the wrapper's function (`HoleSitePlaces.buildSiteCode`), and the
-	/// payloads its route binds are places of the nodes on the route.
-	static func isReachedAlongSeveralPaths(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
-		!routeFacts(of: declaration, in: world).isOnePath
-	}
-
 	/// Whether every node from `declaration`, a hole, up to the world's root has one parent, and whether the hole is held
 	/// in, or a path to it passes, a wrapper but an `Instantiator`: an erased, lazy or `@Sendable` one, whose builder
 	/// function binds the route's payloads apart. Along one path, such a hole is written as any other: its site's text
@@ -240,16 +232,47 @@ extension NodeRecords {
 	/// stand for its places. A test checks it of every world node records accept (`NodeRecordsObservation`).
 	static func holesReachedOnSeveralRoutes(in world: some NodeRecordSources, placedPerPath: Set<DeclarationID>) -> [String] {
 		// Each variant's count of calls into it, and one caller: a variant is reached on one route where it and every
-		// variant above it is called once.
+		// variant above it is called once. A call into a variant the walk from the root is inside closes a cycle on it: it
+		// calls the function of that variant's place, whose text every level of the cycle shares, so it is no other route.
+		let root = world.rootVariant(0)
 		var callCounts = [Int](repeating: 0, count: world.variantCount)
 		var callers = [VariantID](repeating: -1, count: world.variantCount)
-		for caller in 0..<VariantID(world.variantCount) {
-			for callee in world.calls(of: caller) + world.madeAgainCalls(of: caller) {
+		var isInside = [Bool](repeating: false, count: world.variantCount)
+		var isVisited = [Bool](repeating: false, count: world.variantCount)
+		func count(callsOf caller: VariantID) {
+			for callee in world.calls(of: caller) where !isInside[Int(callee)] {
+				callCounts[Int(callee)] += 1
+				callers[Int(callee)] = caller
+			}
+			for callee in world.madeAgainCalls(of: caller) {
 				callCounts[Int(callee)] += 1
 				callers[Int(callee)] = caller
 			}
 		}
-		let root = world.rootVariant(0)
+		// The walk from the root, each variant entered once, with the next of its calls to follow.
+		var stack = [(variant: root, next: 0)]
+		isInside[Int(root)] = true
+		isVisited[Int(root)] = true
+		count(callsOf: root)
+		while let top = stack.last {
+			let calls = world.calls(of: top.variant)
+			guard top.next < calls.count else {
+				isInside[Int(top.variant)] = false
+				stack.removeLast()
+				continue
+			}
+			stack[stack.count - 1].next += 1
+			let callee = calls[calls.startIndex + top.next]
+			guard !isVisited[Int(callee)] else { continue }
+			isVisited[Int(callee)] = true
+			isInside[Int(callee)] = true
+			count(callsOf: callee)
+			stack.append((callee, 0))
+		}
+		// The calls of a variant the walk does not reach count too.
+		for caller in 0..<VariantID(world.variantCount) where !isVisited[Int(caller)] {
+			count(callsOf: caller)
+		}
 		return (0..<VariantID(world.variantCount)).filter { variant in
 			guard world.kind(of: world.declaration(of: variant)) == .hole, !placedPerPath.contains(world.declaration(of: variant)) else { return false }
 			// At most one step a variant: a cycle of variants each called once is reached from no root.
