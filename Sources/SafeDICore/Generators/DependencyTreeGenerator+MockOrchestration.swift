@@ -563,15 +563,15 @@ extension DependencyTreeGenerator {
 			}
 		}
 		let rootsToLower = unbuiltMockRoots.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) }
-		let (spelledFills, spelledFillsContinuation) = AsyncStream.makeStream(of: (key: SpelledFillKey, code: GeneratedCode).self)
+		let (spelledFills, spelledFillsContinuation) = AsyncStream.makeStream(of: SpelledFillRecording.Spelling.self)
 		let spellingLowerings = try await SpelledFillRecording.$continuation.withValue(spelledFillsContinuation) {
 			try await lowerings(rootsToLower.filter { spellingMockedTypes.contains($0.instantiable.concreteInstantiable) }, mockContext)
 		}
 		spelledFillsContinuation.finish()
 		// The context every root lowered from here on reads, holding the functions the first roots spelled.
 		var lowerContext = mockContext
-		for await (key, code) in spelledFills {
-			lowerContext.publicMockCallParts.store(fillFunctionCode: code, for: key)
+		for await (call, fill, code) in spelledFills {
+			lowerContext.publicMockCallParts.store(fillFunctionCode: code, for: fill, of: call)
 		}
 		let otherLowerings = try await lowerings(rootsToLower.filter { !spellingMockedTypes.contains($0.instantiable.concreteInstantiable) }, lowerContext)
 		var spellingLoweringsLeft = spellingLowerings[...]
@@ -678,13 +678,13 @@ extension DependencyTreeGenerator {
 		}
 		// A tree root of a shared call's first world spells its fills' functions for the others, as a root left unbuilt does.
 		let loweredTreeRoots = try await MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(recordsWorldBuiltWhole) {
-			let (treeSpelledFills, treeSpelledFillsContinuation) = AsyncStream.makeStream(of: (key: SpelledFillKey, code: GeneratedCode).self)
+			let (treeSpelledFills, treeSpelledFillsContinuation) = AsyncStream.makeStream(of: SpelledFillRecording.Spelling.self)
 			let spellingTreeLowerings = try await SpelledFillRecording.$continuation.withValue(treeSpelledFillsContinuation) {
 				try await lowerTreeRoots(mockRoots.filter { spellingMockedTypes.contains($0.instantiable.concreteInstantiable) }, lowerContext)
 			}
 			treeSpelledFillsContinuation.finish()
-			for await (key, code) in treeSpelledFills {
-				lowerContext.publicMockCallParts.store(fillFunctionCode: code, for: key)
+			for await (call, fill, code) in treeSpelledFills {
+				lowerContext.publicMockCallParts.store(fillFunctionCode: code, for: fill, of: call)
 			}
 			let otherTreeLowerings = try await lowerTreeRoots(mockRoots.filter { !spellingMockedTypes.contains($0.instantiable.concreteInstantiable) }, lowerContext)
 			var spellingTreeLoweringsLeft = spellingTreeLowerings[...]

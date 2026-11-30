@@ -68,8 +68,10 @@ extension NodeRecords {
 		// the call's function, its level functions and its fills.
 		let namesInScope = Set([record.functionName] + records.levelFunctions.functionNames + records.fills.map(\.functionName))
 		let fillsByDeclaration = Dictionary(grouping: records.fills, by: \.facts.declaration)
-		// The key of a call whose part the module's roots share, whose fills' functions one root spells for every root.
-		let callKey = PublicMockCallKey(callOf: scope).flatMap { world.publicMockCallParts.isShared($0) ? $0 : nil }
+		// The key of a call whose part the module's roots share, whose fills' functions one root spells for every root, and
+		// the functions the store holds for it, read once for the call.
+		let spelledCall = PublicMockCallKey(callOf: scope).flatMap { world.publicMockCallParts.isShared($0) ? SpelledCallKey(call: $0, namesInScope: namesInScope) : nil }
+		let storedFills = spelledCall.map { world.publicMockCallParts.spelledFills(of: $0) } ?? [:]
 		var statements = [GeneratedCode]()
 		var inlinedFillBodies = [String: [String]]()
 		for child in childPlaces {
@@ -80,7 +82,7 @@ extension NodeRecords {
 				{
 					inlinedFillBodies[fill.facts.key] = inlinedFill.body
 				} else {
-					try statements.append(.indented(sharedFunctionCode(of: fill, place: child.place, callKey: callKey, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, in: world), by: indent))
+					try statements.append(.indented(sharedFunctionCode(of: fill, place: child.place, spelledCall: spelledCall, storedFills: storedFills, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, in: world), by: indent))
 				}
 			}
 		}
@@ -98,23 +100,23 @@ extension NodeRecords {
 		return alias
 	}
 
-	/// `fill`'s function, spelled with `place` and the other inputs, read from the module's store where the first root of
-	/// the call's key spelled it with equal inputs (`SpelledFillKey`, `MockWorldsCallParts.fillFunctionCode(for:)`), so that a call many
-	/// roots make spells each fill once for the module. Where `callKey` is `nil` the call's part is the root's own, and the
-	/// root spells it. A root that spells it records it while the driver collects the first roots' functions
+	/// `fill`'s function, spelled with `place` and the other inputs, read from `storedFills`, the module's store for the call,
+	/// where the first root of the call's key spelled it with equal inputs (`SpelledCallKey`, `SpelledFillKey`), so that a
+	/// call many roots make spells each fill once for the module. Where `spelledCall` is `nil` the call's part is the root's
+	/// own, and the root spells it. A root that spells it records it while the driver collects the first roots' functions
 	/// (`SpelledFillRecording`).
-	private static func sharedFunctionCode(of fill: FilledCallRecords.Fill, place: GeneratedCode, callKey: PublicMockCallKey?, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, in world: some NodeRecordSources) throws(NodeRecordRefusal) -> GeneratedCode {
-		guard let callKey else {
+	private static func sharedFunctionCode(of fill: FilledCallRecords.Fill, place: GeneratedCode, spelledCall: SpelledCallKey?, storedFills: [SpelledFillKey: GeneratedCode], typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, in world: some NodeRecordSources) throws(NodeRecordRefusal) -> GeneratedCode {
+		guard let spelledCall else {
 			GenerationWork.record(1, by: .spellingFillFunction)
 			return try fill.functionCode(place: place, typesDeclaredEscaping: typesDeclaredEscaping, namesInScope: namesInScope)
 		}
-		let key = SpelledFillKey(call: callKey, fill: fill.facts.key, fillRecord: world.scope(of: fill.facts.declaration).identity, typesDeclaredEscaping: typesDeclaredEscaping, namesInScope: namesInScope)
-		if let code = world.publicMockCallParts.fillFunctionCode(for: key) {
+		let key = SpelledFillKey(fill: fill.facts.key, fillRecord: world.scope(of: fill.facts.declaration).identity, typesDeclaredEscaping: typesDeclaredEscaping)
+		if let code = storedFills[key] {
 			return code
 		} else {
 			GenerationWork.record(1, by: .spellingFillFunction)
 			let code = try fill.functionCode(place: place, typesDeclaredEscaping: typesDeclaredEscaping, namesInScope: namesInScope)
-			SpelledFillRecording.continuation?.yield((key: key, code: code))
+			SpelledFillRecording.continuation?.yield((call: spelledCall, fill: key, code: code))
 			return code
 		}
 	}

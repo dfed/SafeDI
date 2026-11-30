@@ -47,17 +47,20 @@ struct MockWorldsCallParts: Sendable {
 		partsByKey[key] = part
 	}
 
-	/// The function a fill of a call spells (`FilledCallRecords.Fill.functionCode(place:typesDeclaredEscaping:namesInScope:)`)
-	/// where the call's root spelled it with `key`'s inputs, or `nil` where no root did yet.
-	func fillFunctionCode(for key: SpelledFillKey) -> GeneratedCode? {
-		fillFunctionCodeByKey[key]
+	/// The functions the fills of a call spell (`FilledCallRecords.Fill.functionCode(place:typesDeclaredEscaping:namesInScope:)`)
+	/// where the call's root spelled them with `call`'s inputs, by each fill's own inputs; empty where no root did yet. A
+	/// root reads them once per call, so the call's key and its names in scope, which are large to hash, are hashed once
+	/// per root and not once per fill.
+	func spelledFills(of call: SpelledCallKey) -> [SpelledFillKey: GeneratedCode] {
+		spelledFillsByCall[call, default: [:]]
 	}
 
-	/// Stores the function a fill spelled with `key`'s inputs, which every other root that spells the fill with those
-	/// inputs reads: the driver lowers the first root of each key shared by two or more roots in its serial phase, before
-	/// the others, and stores what that root's fills spelled (`SpelledFillRecording`). Called only in that phase.
-	mutating func store(fillFunctionCode code: GeneratedCode, for key: SpelledFillKey) {
-		fillFunctionCodeByKey[key] = code
+	/// Stores the function a fill spelled with `call`'s and `fill`'s inputs, which every other root that spells the fill
+	/// with those inputs reads: the driver lowers the first root of each key shared by two or more roots in its serial
+	/// phase, before the others, and stores what that root's fills spelled (`SpelledFillRecording`). Called only in that
+	/// phase.
+	mutating func store(fillFunctionCode code: GeneratedCode, for fill: SpelledFillKey, of call: SpelledCallKey) {
+		spelledFillsByCall[call, default: [:]][fill] = code
 	}
 
 	/// Whether the store holds a part for `key` that two or more roots' calls share, whose root spelled first records the
@@ -67,49 +70,51 @@ struct MockWorldsCallParts: Sendable {
 	}
 
 	private var partsByKey = [PublicMockCallKey: Part]()
-	private var fillFunctionCodeByKey = [SpelledFillKey: GeneratedCode]()
+	private var spelledFillsByCall = [SpelledCallKey: [SpelledFillKey: GeneratedCode]]()
 }
 
-/// Everything a fill's function reads when a root spells it (`FilledCallRecords.Fill.functionCode(place:typesDeclaredEscaping:namesInScope:)`):
-/// the call's key, which decides the fill's records, the fill's own key, the scope record its place is built from, the
-/// types its tree declares `@escaping`, and the names in scope where the call declares it. A fill's place is its node's
-/// records, made from that scope record and those beneath it, which every world of the module shares, and from nothing
-/// of the root's: a fill of another module's public mock reads nothing of its caller here (`MockWorldsCallParts` holds no
-/// such call), and declares no override of its root. So two roots whose inputs are equal spell equal functions, and one
-/// spelling serves every root of the module that makes the call with them. The record is held, so no other record takes
-/// its address while the store lives, and compared by identity, never by a synthesized `==`.
+/// What a call's fills' functions read of the call when a root spells them
+/// (`FilledCallRecords.Fill.functionCode(place:typesDeclaredEscaping:namesInScope:)`): the call's key, which decides the
+/// fills' records, and the names in scope where the call declares them. With `SpelledFillKey`, everything a fill's function
+/// reads. A fill's place is its node's records, made from the fill's scope record and those beneath it, which every world
+/// of the module shares, and from nothing of the root's: a fill of another module's public mock reads nothing of its
+/// caller here (`MockWorldsCallParts` holds no such call), and declares no override of its root. So two roots whose inputs
+/// are equal spell equal functions, and one spelling serves every root of the module that makes the call with them.
+struct SpelledCallKey: Hashable, Sendable {
+	let call: PublicMockCallKey
+	let namesInScope: Set<String>
+}
+
+/// What one fill's function reads of the fill when a root spells it, beside its call's `SpelledCallKey`: the fill's own
+/// key, the scope record its place is built from, and the types its tree declares `@escaping`. The record is held, so no
+/// other record takes its address while the store lives, and compared by identity, never by a synthesized `==`.
 struct SpelledFillKey: Hashable, Sendable {
-	init(call: PublicMockCallKey, fill: String, fillRecord: ScopeRecord, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>) {
-		self.call = call
+	init(fill: String, fillRecord: ScopeRecord, typesDeclaredEscaping: Set<TypeDescription>) {
 		self.fill = fill
 		self.fillRecord = fillRecord
 		self.typesDeclaredEscaping = typesDeclaredEscaping
-		self.namesInScope = namesInScope
 	}
 
 	static func == (lhs: SpelledFillKey, rhs: SpelledFillKey) -> Bool {
-		lhs.call == rhs.call && lhs.fill == rhs.fill && lhs.fillRecord === rhs.fillRecord && lhs.typesDeclaredEscaping == rhs.typesDeclaredEscaping && lhs.namesInScope == rhs.namesInScope
+		lhs.fill == rhs.fill && lhs.fillRecord === rhs.fillRecord && lhs.typesDeclaredEscaping == rhs.typesDeclaredEscaping
 	}
 
 	func hash(into hasher: inout Hasher) {
-		hasher.combine(call)
 		hasher.combine(fill)
 		hasher.combine(ObjectIdentifier(fillRecord))
 		hasher.combine(typesDeclaredEscaping)
-		hasher.combine(namesInScope)
 	}
 
-	private let call: PublicMockCallKey
 	private let fill: String
 	private let fillRecord: ScopeRecord
 	private let typesDeclaredEscaping: Set<TypeDescription>
-	private let namesInScope: Set<String>
 }
 
 /// The functions the fills of the first root of each shared call spell, which the driver collects in its serial phase
-/// and stores (`MockWorldsCallParts.store(fillFunctionCode:for:)`): set only while those roots are lowered.
+/// and stores (`MockWorldsCallParts.store(fillFunctionCode:for:of:)`): set only while those roots are lowered.
 enum SpelledFillRecording {
-	@TaskLocal static var continuation: AsyncStream<(key: SpelledFillKey, code: GeneratedCode)>.Continuation?
+	typealias Spelling = (call: SpelledCallKey, fill: SpelledFillKey, code: GeneratedCode)
+	@TaskLocal static var continuation: AsyncStream<Spelling>.Continuation?
 }
 
 /// What a call part reads of a call of another module's public mock, spelled so that two calls with equal keys make equal
