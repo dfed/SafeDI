@@ -268,7 +268,8 @@ enum NodeRecordsChecks {
 							}
 							let outcome = Self.outcomeJudgingMockText(of: report)
 							for difference in outcome.differences {
-								Issue.record(Comment(rawValue: "Node records differ from the tree’s records of root \(report.root): \(difference)"))
+								let kind = difference.contains(": holdsCall is ") ? "holdsCall" : "other"
+								CheckKnownIssues.judge(report.root, of: .nodeRecords, kind: kind, fails: true, Comment(rawValue: "Node records differ from the tree’s records of root \(report.root): \(difference)"))
 							}
 							if let reportPath {
 								let state = report.comparesWholeMockText ? "whole text" : report.isLaidOutFromNodeRecords ? "laid out" : report.refusal ?? "accepted"
