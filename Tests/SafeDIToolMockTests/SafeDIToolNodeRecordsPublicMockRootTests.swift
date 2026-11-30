@@ -263,6 +263,60 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_comparesWholePublicMockTextWithWalks_whenPublicMockIsLaidOutFromRecords() async throws {
+		// `Holder`'s records hand `__safeDI_child` its configuration where the walk reads `safeDIOverrides.child` in place
+		// (numbered difference 48), so the texts differ; the check of node records must be handed both whole texts and
+		// judge them, as it judges an internal mock's, or no public mock's layout reaches the approved differences.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: .public)
+			public struct Holder: Instantiable {
+			    public init(child: Child) {
+			        self.child = child
+			    }
+
+			    @Instantiated let child: Child
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Child: Instantiable {
+			    public init(grand: Grand) {
+			        self.grand = grand
+			    }
+
+			    @Instantiated let grand: Grand
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Grand: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: (root: String, texts: NodeRecordsComparedTexts?, approvedEntries: [String], differences: [String]).self)
+		_ = try await NodeRecordsChecks.$wholeMockTextObserver.withValue(TaskLocalFunction { report, approvedEntries, differences in
+			continuation.yield((root: report.root, texts: report.comparedTexts, approvedEntries: approvedEntries, differences: differences))
+		}) {
+			try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			}
+		}
+		continuation.finish()
+		var comparisons = [(root: String, texts: NodeRecordsComparedTexts?, approvedEntries: [String], differences: [String])]()
+		for await comparison in stream {
+			comparisons.append(comparison)
+		}
+		#expect(comparisons.map(\.root) == ["Holder"])
+		#expect(comparisons.map(\.approvedEntries) == [["48"]])
+		#expect(comparisons.map(\.differences) == [[]])
+		let texts = try #require(comparisons.first?.texts)
+		#expect(texts.tree != texts.nodeRecords)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsPromotedChildFromItsHandWrittenMock_whenPublicMocksPromotedChildHasHandWrittenMock() async throws {
 		// `token`, which the root promotes, is built by its hand-written mock, handed `seed`, which the root promotes too,
 		// as the walk binds it; `Child`'s function reads both.
