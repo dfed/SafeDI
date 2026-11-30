@@ -30,6 +30,24 @@ extension SeamSiteWalk {
 	///
 	/// The walk visits each route once; the work grows with the routes to calls times their length, as the tree's walk
 	/// does, and the sort of the calls with their number times that length.
+	/// The level of the place graph each call of the seam's tree is a case of, by the call's site path: the last level the
+	/// facts walk's route to the call reaches, which for a call inside a fill is the fill's level the route ends on. A call
+	/// whose route the graph holds no level of has none.
+	static func callLevelsBySitePath(of places: SeamAssembledPlaces, view: SeamFactsView) -> [[Property]: Int] {
+		var walk = SeamSiteWalk(view: view)
+		var levelsBySitePath = [[Property]: Int]()
+		while let event = walk.next() {
+			switch event {
+			case .call, .reenteringCall:
+				guard let level = places.levels(of: walk.route)?.last else { break }
+				levelsBySitePath[walk.route.flatMap { walk.sitePathSegment(of: $0) }] = level
+			case .place, .enter, .leave:
+				break
+			}
+		}
+		return levelsBySitePath
+	}
+
 	static func callsPassingUpPlaces(of places: SeamAssembledPlaces, view: SeamFactsView, seamType: TypeDescription) -> [DependencyTreeGenerator.CallPassingUpPlaces]? {
 		let world = view.world
 		var walk = SeamSiteWalk(view: view)
