@@ -452,7 +452,7 @@ extension DependencyTreeGenerator {
 		let instantiable = mockRootInstantiable(for: declaredInstantiable, scope: scope)
 		var childrenRequiringEachOtherValidation = ChildrenRequiringEachOtherValidation()
 		var promotedRecordsValidatedForHiddenReceives = Set<ObjectIdentifier>()
-		var scopesWithValidatedDeclarations = Set<ObjectIdentifier>()
+		var recordsWithValidatedDeclarations = Set<ObjectIdentifier>()
 		var constructionMemo = ConstructionMemo()
 		let mockRoot = try await createMockRoot(
 			for: instantiable,
@@ -468,7 +468,7 @@ extension DependencyTreeGenerator {
 			receivedPropertiesCache: &receivedPropertiesCache,
 			childrenRequiringEachOtherValidation: &childrenRequiringEachOtherValidation,
 			promotedRecordsValidatedForHiddenReceives: &promotedRecordsValidatedForHiddenReceives,
-			scopesWithValidatedDeclarations: &scopesWithValidatedDeclarations,
+			recordsWithValidatedDeclarations: &recordsWithValidatedDeclarations,
 			constructionMemo: &constructionMemo,
 		).generator
 		return await Self.ownPublicMockPlan(of: instantiable, mockRoot: mockRoot, mockDefaults: mockScopes.flatParameterMockDefaults, publicMockContext: publicMockContext)

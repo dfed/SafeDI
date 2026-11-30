@@ -133,14 +133,21 @@ extension DependencyTreeGenerator {
 		inMockTreeOf plan: MockRootPromotionPlan,
 		rows: any PromotionRows,
 		compilesGeneratedMocks: Bool,
+		recordsWithValidatedDeclarations: inout Set<ObjectIdentifier>,
 	) throws {
 		let mockRoot = PromotionTreeNode.mockRoot(of: plan, rows: rows)
 		var instantiablesInMockTree = [Instantiable]()
 		var visitedNodes = Set<PromotionTreeNode.Identity>()
+		var visitedRecords = [ObjectIdentifier]()
 		var nodesToVisit = [mockRoot]
 		var forwardedPropertyErrors = [DependencyTreeGeneratorError]()
 		while let node = nodesToVisit.popLast() {
+			// A tree an earlier mock root's walk validated is not walked again.
 			guard visitedNodes.insert(node.identity).inserted else { continue }
+			if case let .record(recordIdentifier) = node.identity {
+				guard !recordsWithValidatedDeclarations.contains(recordIdentifier) else { continue }
+				visitedRecords.append(recordIdentifier)
+			}
 			instantiablesInMockTree.append(node.instantiable)
 			for (property, child) in node.instantiatedChildren {
 				nodesToVisit.append(child)
@@ -152,14 +159,21 @@ extension DependencyTreeGenerator {
 				}
 			}
 		}
+		GenerationWork.record(instantiablesInMockTree.count, by: .promotingMockRoot)
 		if let error = DependencyTreeGeneratorError.reportingAll(of: forwardedPropertyErrors) {
 			throw error
 		}
 		try validateDependencyLabelsAreDistinct(in: instantiablesInMockTree)
 		try validateRenamesAreSpelledAsTheMacroAccepts(in: instantiablesInMockTree)
+		// The generated mocks are under the module's mock condition, so a build that leaves it inactive never compiles the
+		// call of a hand-written mock that the check rejects, and the shape builds there, inside a fill too
+		// (`Initializer.createHandWrittenMockArgumentList`).
 		if compilesGeneratedMocks {
 			try validateHandWrittenMocksTakeOnlyFulfilledParameters(inMockTreeRootedAt: mockRoot)
 		}
+		// Only a walk that completed is kept, as every memo shared across roots keeps them. The mock root is made for this
+		// root alone, so it is never kept; the records of the map outlive every root.
+		recordsWithValidatedDeclarations.formUnion(visitedRecords)
 	}
 
 	/// `validateHandWrittenMocksTakeOnlyFulfilledParameters(inMockTreeRootedAt:)` over the nodes of a mock root's tree.
@@ -531,6 +545,7 @@ extension DependencyTreeGenerator {
 			extendedTypes: extendedTypes,
 			walksFillsOfPublicMockCalls: compilesGeneratedMocks,
 		)
+		GenerationWork.record(constructions.count, by: .promotingMockRoot)
 		let inaccessibleConstructions = inaccessibleConstructions(
 			constructions,
 			from: emittingModule,

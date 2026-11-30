@@ -32,9 +32,9 @@ extension DependencyTreeGenerator {
 	///   root promotes it.
 	/// - Parameter rootRecord: The record of `scope` in `frozenScopeMap`.
 	/// - Parameter promotionFacts: What promotion reads of `frozenScopeMap`'s records, folded once for the map.
-	/// - Parameter scopesWithValidatedDeclarations: The scopes of `typeDescriptionToScopeMap` whose trees' declarations are
-	///   already known to repeat no dependency label and to declare no rename the macro rejects, shared across mock roots:
-	///   a scope's tree is the same whichever mock root builds it, so a tree validated once is not walked again.
+	/// - Parameter recordsWithValidatedDeclarations: The records of `frozenScopeMap` whose trees' declarations are already
+	///   known to pass section D's checks, shared across mock roots: a record's tree is the same whichever mock root builds
+	///   it, so a tree validated once is not walked again.
 	/// - Parameter publicMockContext: The context the module's public mocks share (`makePublicMockContext()`), which a public
 	///   mock's root reads, or `nil` when the module declares no public mock.
 	/// - Parameter emittingModule: The module the mock's code compiles in, whose access to each type the mock constructs
@@ -61,7 +61,7 @@ extension DependencyTreeGenerator {
 		receivedPropertiesCache cache: inout ReceivedPropertiesCache,
 		childrenRequiringEachOtherValidation: inout ChildrenRequiringEachOtherValidation,
 		promotedRecordsValidatedForHiddenReceives: inout Set<ObjectIdentifier>,
-		scopesWithValidatedDeclarations: inout Set<ObjectIdentifier>,
+		recordsWithValidatedDeclarations: inout Set<ObjectIdentifier>,
 		constructionMemo: inout ConstructionMemo,
 	) async throws -> MockRootTree {
 		let promoted = try await promoteMockRootScope(
@@ -80,7 +80,7 @@ extension DependencyTreeGenerator {
 			receivedPropertiesCache: &cache,
 			childrenRequiringEachOtherValidation: &childrenRequiringEachOtherValidation,
 			promotedRecordsValidatedForHiddenReceives: &promotedRecordsValidatedForHiddenReceives,
-			scopesWithValidatedDeclarations: &scopesWithValidatedDeclarations,
+			recordsWithValidatedDeclarations: &recordsWithValidatedDeclarations,
 		)
 		// One root's world is asked here, so the fold is its alone.
 		var worldAnswersFold = TypeFactsWorldAnswersFold()
@@ -106,7 +106,7 @@ extension DependencyTreeGenerator {
 		receivedPropertiesCache cache: inout ReceivedPropertiesCache,
 		childrenRequiringEachOtherValidation: inout ChildrenRequiringEachOtherValidation,
 		promotedRecordsValidatedForHiddenReceives: inout Set<ObjectIdentifier>,
-		scopesWithValidatedDeclarations: inout Set<ObjectIdentifier>,
+		recordsWithValidatedDeclarations: inout Set<ObjectIdentifier>,
 	) async throws -> PromotedMockRoot {
 		// What the mock promotes, in what spelling and order, and what its tree receives: the plan of its records
 		// (`promoteMockRoot(_:rootRecord:rows:)`), from what the map's records and the facts folded once for the map say.
@@ -128,11 +128,11 @@ extension DependencyTreeGenerator {
 		}
 		let mockRootScope = Scope(plan: plan, mockedTypeScope: scope, promotedScopes: promotedScopes)
 		// No check has run: a test compares the plan with the promotion the Scope path decides, which runs only there, for
-		// every mock root, whether or not a check later rejects it, and runs the plan's checks of sections D, F and H, which
-		// the checks below are compared with as each runs.
-		var recordsCheckOutcomes: MockRootPromotionCheckOutcomes?
-		func compareCheck(_ checks: KeyPath<MockRootPromotionCheckOutcomes, String?>, named name: String, scopes: String) {
-			if let comparesChecks = MockRootPromotionObservation.comparesChecks, let records = recordsCheckOutcomes?[keyPath: checks] {
+		// every mock root, whether or not a check later rejects it, and runs the Scope path's checks of sections D, F and H,
+		// which the plan's checks below are compared with as each runs.
+		var scopeCheckOutcomes: MockRootPromotionCheckOutcomes?
+		func compareCheck(_ checks: KeyPath<MockRootPromotionCheckOutcomes, String?>, named name: String, records: String) {
+			if let comparesChecks = MockRootPromotionObservation.comparesChecks, let scopes = scopeCheckOutcomes?[keyPath: checks] {
 				comparesChecks(MockRootPromotionCheckComparison(mockedType: instantiable.concreteInstantiable.asSource, checks: name, scopes: scopes, records: records))
 			}
 		}
@@ -140,19 +140,36 @@ extension DependencyTreeGenerator {
 			// No step finds anything yet, so none throws.
 			try PromotionCheckSteps.stubbed.run(on: plan)
 			if MockRootPromotionObservation.comparesChecks != nil {
-				recordsCheckOutcomes = MockRootPromotionCheckOutcomes(
-					declarations: MockRootPromotionCheckOutcomes.outcome {
-						try Self.validateDeclarations(inMockTreeOf: plan, rows: rows, compilesGeneratedMocks: compilesGeneratedMocks)
-					},
-					promotedTrees: MockRootPromotionCheckOutcomes.outcome(returning: {
-						try MockRootPromotionCheckOutcomes.text(of: Self.receivesPassedNil(inMockTreeOf: plan, rows: rows))
-					}),
-					constructions: checksConstructions ? emittingModule.map { emittingModule in
-						MockRootPromotionCheckOutcomes.outcome {
-							try Self.validateConstructions(inMockTreeOf: plan, rows: rows, emittingModule: emittingModule, extendedTypes: extendedTypeDeclarations, compilesGeneratedMocks: compilesGeneratedMocks)
-						}
-					} : nil,
-				)
+				// Each outcome is read in place: a closure that captures the root's `Scope` cannot be handed on.
+				let declarations: String
+				do {
+					try scopePathValidateDeclarations(inMockTreeRootedAt: mockRootScope)
+					declarations = MockRootPromotionCheckOutcomes.passes
+				} catch {
+					declarations = "\(error)"
+				}
+				let promotedTrees: String
+				do {
+					promotedTrees = try MockRootPromotionCheckOutcomes.text(of: Self.scopePathReceivesPassedNil(
+						of: instantiable,
+						scope: scope,
+						mockRootScope: mockRootScope,
+						allReceived: allReceived,
+						promotedProperties: promotedProperties,
+					))
+				} catch {
+					promotedTrees = "\(error)"
+				}
+				var constructions: String?
+				if checksConstructions, let emittingModule {
+					do {
+						try scopePathValidateConstructions(of: instantiable, inMockTreeRootedAt: mockRootScope, emittingModule: emittingModule)
+						constructions = MockRootPromotionCheckOutcomes.passes
+					} catch {
+						constructions = "\(error)"
+					}
+				}
+				scopeCheckOutcomes = MockRootPromotionCheckOutcomes(declarations: declarations, promotedTrees: promotedTrees, constructions: constructions)
 			}
 			comparesRecords(MockRootPromotionComparison(
 				mockedType: instantiable.concreteInstantiable.asSource,
@@ -177,54 +194,18 @@ extension DependencyTreeGenerator {
 				&& (NodeRecordsObservation.laysOutMockRoots || MockRootTreeChecksObservation.comparesTree != nil),
 		)
 
-		// The mock's tree builds the type of each scope the mock root's scope reaches. Each constant or lazily instantiated
+		// The mock's tree builds the type of each record the plan reaches. Each constant or lazily instantiated
 		// `@Instantiated` dependency it builds, at any depth – beneath the mocked type's own children, beneath a promoted
 		// dependency, inside an instantiator – must build a type without `@Forwarded` properties, as production requires of
-		// the trees its roots reach (`createTypeDescriptionToScopeMapping`). A type no root reaches is checked only here,
-		// where a mock builds it. The scope each dependency is built with is the mock's (`mockScope(instantiating:as:in:)`),
-		// and every such dependency is reported, in source order, as production reports them.
-		var instantiablesInMockTree = [Instantiable]()
-		var visitedScopesInMockTree = Set<ObjectIdentifier>()
+		// the trees its roots reach (`createTypeDescriptionToScopeMapping`), and its labels, renames and hand-written mocks
+		// are checked as production checks them (`validateDeclarations(inMockTreeOf:rows:compilesGeneratedMocks:recordsWithValidatedDeclarations:)`).
 		do {
-			var scopesInMockTreeToVisit = [mockRootScope]
-			var forwardedPropertyErrors = [DependencyTreeGeneratorError]()
-			while let scopeToVisit = scopesInMockTreeToVisit.popLast() {
-				// A tree an earlier mock root's walk validated is not walked again.
-				guard !scopesWithValidatedDeclarations.contains(ObjectIdentifier(scopeToVisit)),
-				      visitedScopesInMockTree.insert(ObjectIdentifier(scopeToVisit)).inserted
-				else { continue }
-				instantiablesInMockTree.append(scopeToVisit.instantiable)
-				for case let .instantiated(property, childScope, _) in scopeToVisit.propertiesToGenerate {
-					scopesInMockTreeToVisit.append(childScope)
-					// A promoted dependency is one the mocked type receives, which production builds above it.
-					if let dependency = scopeToVisit.instantiable.dependencies.first(where: { $0.property == property && $0.source.isInstantiated }),
-					   let error = Self.forwardedPropertyError(for: dependency, instantiable: childScope.instantiable, parent: scopeToVisit.instantiable)
-					{
-						forwardedPropertyErrors.append(error)
-					}
-				}
-			}
-			GenerationWork.record(visitedScopesInMockTree.count, by: .promotingMockRoot)
-			if let error = DependencyTreeGeneratorError.reportingAll(of: forwardedPropertyErrors) {
-				throw error
-			}
-			try Self.validateDependencyLabelsAreDistinct(in: instantiablesInMockTree)
-			try Self.validateRenamesAreSpelledAsTheMacroAccepts(in: instantiablesInMockTree)
-			// The generated mocks are under the module's mock condition, so a build that leaves it inactive never compiles the
-			// call of a hand-written mock that the check rejects, and the shape builds there, inside a fill too
-			// (`Initializer.createHandWrittenMockArgumentList`).
-			if compilesGeneratedMocks {
-				try Self.validateHandWrittenMocksTakeOnlyFulfilledParameters(inMockTreeRootedAt: mockRootScope)
-			}
+			try Self.validateDeclarations(inMockTreeOf: plan, rows: rows, compilesGeneratedMocks: compilesGeneratedMocks, recordsWithValidatedDeclarations: &recordsWithValidatedDeclarations)
 		} catch {
-			compareCheck(\.declarations, named: "declarations", scopes: "\(error)")
+			compareCheck(\.declarations, named: "declarations", records: "\(error)")
 			throw error
 		}
-		compareCheck(\.declarations, named: "declarations", scopes: MockRootPromotionCheckOutcomes.passes)
-		// Only a walk that completed is kept, as every memo shared across roots keeps them. The mock root's own scope is
-		// made for this root alone, and once released its identifier can name another scope, so it is never kept.
-		visitedScopesInMockTree.remove(ObjectIdentifier(mockRootScope))
-		scopesWithValidatedDeclarations.formUnion(visitedScopesInMockTree)
+		compareCheck(\.declarations, named: "declarations", records: MockRootPromotionCheckOutcomes.passes)
 
 		// Validate the promoted mock scope for cycles before generating code.
 		// This catches cycles that only become visible after @Received dependencies
@@ -266,65 +247,18 @@ extension DependencyTreeGenerator {
 			)
 		}
 
-		// A forwarded parameter keeps its label, so the mock binds every other property of that label under a name of its
-		// own, and a type that receives one is passed it under the label inside the function that builds it. A type built
-		// in that function that receives the forwarded property would read that binding instead. Only a promoted
-		// dependency's tree can hold such a pair, and only when some type in it receives a forwarded label in another
-		// form, which is rare, so the trees are walked only then. A `LazilyInstantiated` the mock does not build is passed
-		// by name, never under its label.
+		// A forwarded parameter keeps its label, so a promoted dependency's tree must not read it under a receive of its label
+		// in another form, and every receive of a label the mock binds in several forms must be fulfillable by one
+		// declaration (`receivesPassedNil(inMockTreeOf:rows:)`), which also says which receives only if available the mock
+		// passes `nil`.
 		let receivesPassedNil: MockReceivesPassedNil
 		do {
-			receivesPassedNil = try { () throws -> MockReceivesPassedNil in
-				func isReceivedUnderItsLabel(_ property: Property) -> Bool {
-					property.typeDescription.lazilyInstantiatedInstanceType == nil || promotedProperties.contains(property.asUnwrappedProperty)
-				}
-				let forwardedDependencies = instantiable.dependencies.filter { dependency in
-					dependency.isForwarded && allReceived.contains { receivedProperty in
-						receivedProperty.label == dependency.property.label && !isForwarded(receivedProperty) && isReceivedUnderItsLabel(receivedProperty)
-					}
-				}
-				if let forwardedPropertyHiddenInPromotedTree = Self.forwardedPropertyHiddenInPromotedTree(
-					forwardedDependencies: forwardedDependencies,
-					of: instantiable,
-					promotedChildren: mockRootScope.propertiesToGenerate[scope.propertiesToGenerate.count...],
-					isReceivedUnderItsLabel: isReceivedUnderItsLabel,
-				) {
-					throw DependencyTreeGeneratorError.forwardedPropertyHiddenInPromotedTree(forwardedPropertyHiddenInPromotedTree)
-				}
-				// Every receive of a label in a mock's tree, back to a type in it that declares the label, resolves in production to
-				// the one declaration of the label above that tree – above the mocked type for its own tree, and above the tree of a
-				// promoted dependency, which is built above the mocked type. A required receive there pins that declaration to its
-				// type. So two required receives of it, one beneath or beside the other, must be fulfillable by one declaration,
-				// through an alias or by name alike, or production cannot build the tree, while the mock binds the forms of the
-				// label apart and passes one form under the label where the other would read it. A receive only if available that
-				// a required receive pins to a form it cannot read is always passed `nil` in production, so the mock passes it `nil`
-				// too and offers it nothing, though it binds that form for other receivers. Two `onlyIfAvailable` receives pin
-				// nothing: production fulfills each where it is built beneath a declaration of its type, and the mock offers each
-				// its own override, as it does for siblings. One rule covers every tree the mock builds inline, at every depth, so
-				// whether a mock is accepted never depends on how it binds names. Only a label the mock binds in several forms can
-				// hold such a pair, so the trees are walked only for those.
-				var formsByLabel = [String: Set<Property>]()
-				for receivedProperty in allReceived {
-					formsByLabel[receivedProperty.label, default: []].insert(receivedProperty.asUnwrappedProperty)
-				}
-				for dependency in instantiable.dependencies where !dependency.source.isReceived {
-					formsByLabel[dependency.property.label, default: []].insert(dependency.property.asUnwrappedProperty)
-				}
-				let labelsBoundInSeveralForms = Set(formsByLabel.lazy.filter { $0.value.count > 1 }.map(\.key))
-				return labelsBoundInSeveralForms.isEmpty
-					? MockReceivesPassedNil()
-					: try Self.receivesPassedNilInMockTree(
-						labels: labelsBoundInSeveralForms,
-						of: instantiable,
-						scope: scope,
-						promotedChildren: mockRootScope.propertiesToGenerate[scope.propertiesToGenerate.count...],
-					)
-			}()
+			receivesPassedNil = try Self.receivesPassedNil(inMockTreeOf: plan, rows: rows)
 		} catch {
-			compareCheck(\.promotedTrees, named: "promoted trees", scopes: "\(error)")
+			compareCheck(\.promotedTrees, named: "promoted trees", records: "\(error)")
 			throw error
 		}
-		compareCheck(\.promotedTrees, named: "promoted trees", scopes: MockRootPromotionCheckOutcomes.text(of: receivesPassedNil))
+		compareCheck(\.promotedTrees, named: "promoted trees", records: MockRootPromotionCheckOutcomes.text(of: receivesPassedNil))
 
 		// A promoted dependency stands for one the mocked type receives from above it, so in production its tree is built
 		// above the mocked type, wherever the dependency is built. A receive in that tree that a closer declaration in it
@@ -361,49 +295,26 @@ extension DependencyTreeGenerator {
 		// `mock()` defaults a flat parameter only to a hand-written mock this module can call
 		// (`flatParameterMockDefaults(in:emittingModule:)`), so the defaults construct nothing that is checked here.
 		if checksConstructions, let emittingModule {
-			// The mock of a type declared in this module refers to its tree from the type's declaration; the mock of a
-			// type this module lists in `additionalMocksToGenerate`, from the `#SafeDIConfiguration` that lists it.
-			let rootReferenceLocation = instantiable.sourceFilePath.map(emittingModule.isOwnFile) ?? false
-				? instantiable.declarationLocation
-				: emittingModule.additionalMocksToGenerateLocation
-			// A mock constructs its root with the root's hand-written mock whenever it has one. The fills of the calls its tree
-			// makes are constructions of its code too, which `holesFilled(byCallsOf:in:)` left to this check in a build that
-			// compiles the generated mocks; elsewhere it made only fills whose every construction this module can reach.
-			let constructions = Self.constructions(
-				inTreeRootedAt: mockRootScope,
-				rootIsConstructedWithMockMethod: instantiable.mockInitializer != nil,
-				rootReferenceLocation: rootReferenceLocation,
-				isMock: true,
-				emittingModule: emittingModule,
-				extendedTypes: extendedTypeDeclarations,
-				walksFillsOfPublicMockCalls: compilesGeneratedMocks,
-			)
-			GenerationWork.record(constructions.count, by: .promotingMockRoot)
-			let inaccessibleConstructions = Self.inaccessibleConstructions(
-				constructions,
-				from: emittingModule,
-				extendedTypes: extendedTypeDeclarations,
-				mockRoot: DependencyTreeGeneratorError.InaccessibleConstruction.MockRoot(type: instantiable.concreteInstantiable, declarationLocation: instantiable.declarationLocation),
-			)
-			guard inaccessibleConstructions.isEmpty else {
-				let error = DependencyTreeGeneratorError.inaccessibleConstructions(inaccessibleConstructions)
-				compareCheck(\.constructions, named: "constructions", scopes: "\(error)")
+			do {
+				try Self.validateConstructions(inMockTreeOf: plan, rows: rows, emittingModule: emittingModule, extendedTypes: extendedTypeDeclarations, compilesGeneratedMocks: compilesGeneratedMocks)
+			} catch {
+				compareCheck(\.constructions, named: "constructions", records: "\(error)")
 				throw error
 			}
-			compareCheck(\.constructions, named: "constructions", scopes: MockRootPromotionCheckOutcomes.passes)
+			compareCheck(\.constructions, named: "constructions", records: MockRootPromotionCheckOutcomes.passes)
 		}
 
 		// Build the final ScopeGenerator once. The mock root binds every received
 		// property it does not promote — as a `mock()` parameter or a `SafeDIOverrides`
 		// entry — so each is receivable throughout the tree.
-		let (mockRootTable, mockRootRecord) = MockRootPlan(mockRootScope: mockRootScope, frozenScopeMap: frozenScopeMap).freezingRoot()
+		let (mockRootTable, mockRootRecord) = Self.freezingMockRoot(of: plan, rows: rows, in: frozenScopeMap)
 		if let comparesChecks = MockRootPromotionObservation.comparesChecks {
-			let (recordsTable, recordsRecord) = Self.freezingMockRoot(of: plan, rows: rows, in: frozenScopeMap)
+			let (scopeTable, scopeRecord) = MockRootPlan(mockRootScope: mockRootScope, frozenScopeMap: frozenScopeMap).freezingRoot()
 			comparesChecks(MockRootPromotionCheckComparison(
 				mockedType: instantiable.concreteInstantiable.asSource,
 				checks: "freeze",
-				scopes: MockRootPromotionCheckOutcomes.text(ofMockRoot: mockRootRecord, in: mockRootTable),
-				records: MockRootPromotionCheckOutcomes.text(ofMockRoot: recordsRecord, in: recordsTable),
+				scopes: MockRootPromotionCheckOutcomes.text(ofMockRoot: scopeRecord, in: scopeTable),
+				records: MockRootPromotionCheckOutcomes.text(ofMockRoot: mockRootRecord, in: mockRootTable),
 			))
 		}
 		// The root of the mock root's world, which node records are made of
@@ -2036,5 +1947,136 @@ extension Scope {
 			propertiesToGenerate.append(.instantiated(promotedChild.property, promotedScope, erasedToConcreteExistential: promotedChild.erasedToConcreteExistential))
 		}
 		self.propertiesToGenerate = propertiesToGenerate
+	}
+}
+
+extension DependencyTreeGenerator {
+	// MARK: The Scope path's checks of sections D, F and H, which a test compares the records path's with
+
+	/// The checks of the declarations the tree of `mockRootScope` builds, as the records path's
+	/// `validateDeclarations(inMockTreeOf:rows:compilesGeneratedMocks:recordsWithValidatedDeclarations:)` runs them on its
+	/// plan, walked whole, uncounted, only where a test compares the two (`MockRootPromotionObservation.comparesChecks`).
+	private func scopePathValidateDeclarations(inMockTreeRootedAt mockRootScope: Scope) throws {
+		var instantiablesInMockTree = [Instantiable]()
+		var visitedScopesInMockTree = Set<ObjectIdentifier>()
+		var scopesInMockTreeToVisit = [mockRootScope]
+		var forwardedPropertyErrors = [DependencyTreeGeneratorError]()
+		while let scopeToVisit = scopesInMockTreeToVisit.popLast() {
+			guard visitedScopesInMockTree.insert(ObjectIdentifier(scopeToVisit)).inserted else { continue }
+			instantiablesInMockTree.append(scopeToVisit.instantiable)
+			for case let .instantiated(property, childScope, _) in scopeToVisit.propertiesToGenerate {
+				scopesInMockTreeToVisit.append(childScope)
+				// A promoted dependency is one the mocked type receives, which production builds above it.
+				if let dependency = scopeToVisit.instantiable.dependencies.first(where: { $0.property == property && $0.source.isInstantiated }),
+				   let error = Self.forwardedPropertyError(for: dependency, instantiable: childScope.instantiable, parent: scopeToVisit.instantiable)
+				{
+					forwardedPropertyErrors.append(error)
+				}
+			}
+		}
+		if let error = DependencyTreeGeneratorError.reportingAll(of: forwardedPropertyErrors) {
+			throw error
+		}
+		try Self.validateDependencyLabelsAreDistinct(in: instantiablesInMockTree)
+		try Self.validateRenamesAreSpelledAsTheMacroAccepts(in: instantiablesInMockTree)
+		if compilesGeneratedMocks {
+			try Self.validateHandWrittenMocksTakeOnlyFulfilledParameters(inMockTreeRootedAt: mockRootScope)
+		}
+	}
+
+	/// The checks of the promoted trees of `mockRootScope` and of the receives of the labels it binds in several forms, as
+	/// the records path's `receivesPassedNil(inMockTreeOf:rows:)` runs them on its plan, only where a test compares the two.
+	/// A forwarded parameter keeps its label, so the mock binds every other property of that label under a name of its
+	/// own, and a type that receives one is passed it under the label inside the function that builds it. A type built in
+	/// that function that receives the forwarded property would read that binding instead. Only a promoted dependency's
+	/// tree can hold such a pair. A `LazilyInstantiated` the mock does not build is passed by name, never under its label.
+	fileprivate static func scopePathReceivesPassedNil(
+		of instantiable: Instantiable,
+		scope: Scope,
+		mockRootScope: Scope,
+		allReceived: Set<Property>,
+		promotedProperties: Set<Property>,
+	) throws -> MockReceivesPassedNil {
+		let forwardedProperties = instantiable.forwardedReceivableProperties
+		func isForwarded(_ property: Property) -> Bool {
+			// A forwarded `x: X` fulfills an `x: X?` too.
+			forwardedProperties.contains(property) || forwardedProperties.contains(property.asUnwrappedProperty)
+		}
+		func isReceivedUnderItsLabel(_ property: Property) -> Bool {
+			property.typeDescription.lazilyInstantiatedInstanceType == nil || promotedProperties.contains(property.asUnwrappedProperty)
+		}
+		let forwardedDependencies = instantiable.dependencies.filter { dependency in
+			dependency.isForwarded && allReceived.contains { receivedProperty in
+				receivedProperty.label == dependency.property.label && !isForwarded(receivedProperty) && isReceivedUnderItsLabel(receivedProperty)
+			}
+		}
+		if let forwardedPropertyHiddenInPromotedTree = Self.forwardedPropertyHiddenInPromotedTree(
+			forwardedDependencies: forwardedDependencies,
+			of: instantiable,
+			promotedChildren: mockRootScope.propertiesToGenerate[scope.propertiesToGenerate.count...],
+			isReceivedUnderItsLabel: isReceivedUnderItsLabel,
+		) {
+			throw DependencyTreeGeneratorError.forwardedPropertyHiddenInPromotedTree(forwardedPropertyHiddenInPromotedTree)
+		}
+		// Every receive of a label in a mock's tree, back to a type in it that declares the label, resolves in production to
+		// the one declaration of the label above that tree – above the mocked type for its own tree, and above the tree of a
+		// promoted dependency, which is built above the mocked type. A required receive there pins that declaration to its
+		// type. So two required receives of it, one beneath or beside the other, must be fulfillable by one declaration,
+		// through an alias or by name alike, or production cannot build the tree, while the mock binds the forms of the
+		// label apart and passes one form under the label where the other would read it. A receive only if available that
+		// a required receive pins to a form it cannot read is always passed `nil` in production, so the mock passes it `nil`
+		// too and offers it nothing, though it binds that form for other receivers. Two `onlyIfAvailable` receives pin
+		// nothing: production fulfills each where it is built beneath a declaration of its type, and the mock offers each
+		// its own override, as it does for siblings. One rule covers every tree the mock builds inline, at every depth, so
+		// whether a mock is accepted never depends on how it binds names. Only a label the mock binds in several forms can
+		// hold such a pair, so the trees are walked only for those.
+		var formsByLabel = [String: Set<Property>]()
+		for receivedProperty in allReceived {
+			formsByLabel[receivedProperty.label, default: []].insert(receivedProperty.asUnwrappedProperty)
+		}
+		for dependency in instantiable.dependencies where !dependency.source.isReceived {
+			formsByLabel[dependency.property.label, default: []].insert(dependency.property.asUnwrappedProperty)
+		}
+		let labelsBoundInSeveralForms = Set(formsByLabel.lazy.filter { $0.value.count > 1 }.map(\.key))
+		return labelsBoundInSeveralForms.isEmpty
+			? MockReceivesPassedNil()
+			: try Self.receivesPassedNilInMockTree(
+				labels: labelsBoundInSeveralForms,
+				of: instantiable,
+				scope: scope,
+				promotedChildren: mockRootScope.propertiesToGenerate[scope.propertiesToGenerate.count...],
+			)
+	}
+
+	/// The access of every construction the mock of `instantiable`, whose tree is `mockRootScope`'s, makes, as the records
+	/// path's `validateConstructions(inMockTreeOf:rows:emittingModule:extendedTypes:compilesGeneratedMocks:)` checks it on
+	/// its plan, uncounted, only where a test compares the two.
+	private func scopePathValidateConstructions(of instantiable: Instantiable, inMockTreeRootedAt mockRootScope: Scope, emittingModule: EmittingModule) throws {
+		// The mock of a type declared in this module refers to its tree from the type's declaration; the mock of a
+		// type this module lists in `additionalMocksToGenerate`, from the `#SafeDIConfiguration` that lists it.
+		let rootReferenceLocation = instantiable.sourceFilePath.map(emittingModule.isOwnFile) ?? false
+			? instantiable.declarationLocation
+			: emittingModule.additionalMocksToGenerateLocation
+		// A mock constructs its root with the root's hand-written mock whenever it has one. The fills of the calls its tree
+		// makes are constructions of its code too, which `holesFilled(byCallsOf:in:)` left to this check in a build that
+		// compiles the generated mocks; elsewhere it made only fills whose every construction this module can reach.
+		let constructions = Self.constructions(
+			inTreeRootedAt: mockRootScope,
+			rootIsConstructedWithMockMethod: instantiable.mockInitializer != nil,
+			rootReferenceLocation: rootReferenceLocation,
+			isMock: true,
+			emittingModule: emittingModule,
+			extendedTypes: extendedTypeDeclarations,
+			walksFillsOfPublicMockCalls: compilesGeneratedMocks,
+		)
+		let inaccessibleConstructions = Self.inaccessibleConstructions(
+			constructions,
+			from: emittingModule,
+			extendedTypes: extendedTypeDeclarations,
+			mockRoot: DependencyTreeGeneratorError.InaccessibleConstruction.MockRoot(type: instantiable.concreteInstantiable, declarationLocation: instantiable.declarationLocation),
+		)
+		guard inaccessibleConstructions.isEmpty else {
+			throw DependencyTreeGeneratorError.inaccessibleConstructions(inaccessibleConstructions)
+		}
 	}
 }
