@@ -376,8 +376,9 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		}
 		// Linear: a walk orders only the labels its caller takes and crosses the chain of features, which receive nothing,
 		// in one step to the one that receives, and a function no cycle closes on is asked nothing, nor is any world without
-		// a cycle, which has no cycle facts to ask with.
-		#expect(workByLength == [20, 44])
+		// a cycle, which has no cycle facts to ask with, and the closers of a cycle both families open are asked
+		// once, by the line's closer entries.
+		#expect(workByLength == [18, 42])
 	}
 
 	@Test
