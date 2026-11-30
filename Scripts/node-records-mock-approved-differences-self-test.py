@@ -2,7 +2,7 @@
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 13, 16 with a
 loop at two levels, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
 function, with one family, and read per mock where two mocks each declare a function of one name, 49, 50, and 13 where
-a cycle closes on the copy that was handed nil), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
+a cycle closes on the copy that was handed nil, and 63 with its nil argument), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
 must differ. Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
 
   node-records-mock-approved-differences-self-test.py
@@ -431,6 +431,17 @@ CASES = [
     ('13-closing', 'the walk’s copy handed nil reads the value built before it',
      once('S77_T0.customMock(t1: t1, t0Builder: t0Builder, t0: nil, t1Builder: t1Builder, service: service) }\n            }',
           'S77_T0.customMock(t1: t1, t0Builder: t0Builder, t0: t0, t1Builder: t1Builder, service: service) }\n            }'), 'walk'),
+    # entry 63 (lead, 11-30 16:19Z): a cycle's function the records write in the mock root's body, where the walk nests
+    # it and threads a parameter every call hands the same parameter of mock()
+    ('63', 'the function the records write in the root’s body hands its type nil for the parameter of mock()',
+     once('S2316_T7(t8Builder: t8Builder, t3: t3)', 'S2316_T7(t8Builder: t8Builder, t3: nil)')),
+    ('63', 'one of the walk’s calls hands the nested function nil for the parameter of mock()',
+     once('__safeDI_t9Builder(t3: t3_S2316_Unbuildable0)', '__safeDI_t9Builder(t3: nil)'), 'walk'),
+    ('63', 'the records’ call drops the argument its function takes',
+     once('__safeDI_t8Builder(t3: t3, ', '__safeDI_t8Builder(')),
+    ('63-nil', 'the call that closes on the function hands nil where a copy of it is handed a value',
+     once('__safeDI_t2Builder(t3: $0, anyT0Builder: anyT0Builder, __safeDI_entered: __safeDI_entered.entering(1, S3502_T2.SafeDIMockConfiguration()))',
+          '__safeDI_t2Builder(t3: $0, anyT0Builder: nil, __safeDI_entered: __safeDI_entered.entering(1, S3502_T2.SafeDIMockConfiguration()))')),
 ]
 
 
