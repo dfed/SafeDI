@@ -21,25 +21,21 @@
 import Foundation
 import SafeDICore
 import Testing
-@testable import SafeDIToolLibrary
+import SafeDIToolLibrary
 
 extension SeamComposedBuildersComparison {
 	/// The parts the builders shaped from the seam's facts hold otherwise than the tree's, each by name: those a signature
 	/// stores compared byte for byte as a `.safedi` file writes them, the rest by their description.
 	var differingParts: [String] {
-		func bytes(of value: some BinaryCodable) -> [UInt8] {
-			var writer = BinaryWriter.writingStringsInline()
-			value.write(to: &writer)
-			return writer.encoded
-		}
+		let (treeBytes, factsBytes) = (tree.storedBytes, facts.storedBytes)
 		var parts = [String]()
-		if bytes(of: tree.holes) != bytes(of: facts.holes) {
+		if treeBytes.holes != factsBytes.holes {
 			parts.append("holes")
 		}
-		if bytes(of: tree.builders) != bytes(of: facts.builders) {
+		if treeBytes.builders != factsBytes.builders {
 			parts.append("builders")
 		}
-		if bytes(of: tree.scopeEnums) != bytes(of: facts.scopeEnums) {
+		if treeBytes.scopeEnums != factsBytes.scopeEnums {
 			parts.append("scopeEnums")
 		}
 		if tree.builderLabelByHole != facts.builderLabelByHole {
