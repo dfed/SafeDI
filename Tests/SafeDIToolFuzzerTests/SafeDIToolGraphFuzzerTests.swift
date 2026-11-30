@@ -405,6 +405,28 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func seamSmokeSeeds_reportGeneratedLineCounts_forEverySeedTheToolAccepts() async throws {
+		// One `seam-smoke-lines` line per smoke seed, in seed order: the lines of every file the tool generated for the
+		// graph, and of its mock files alone. Train heads compare these with their base's
+		// (`train-smoke-check.sh`), which catches a head that writes more code for a graph while every pinned count holds.
+		var report = [String]()
+		for result in try await seamSmokeResults.value.sorted(by: { $0.fixture.seed < $1.fixture.seed }) {
+			switch result.outcome {
+			case let .accepted(generatedFiles, _):
+				let lineCount = generatedFiles.values.reduce(0) { $0 + $1.split(separator: "\n", omittingEmptySubsequences: false).count }
+				let mockLineCount = generatedFiles.filter { $0.key.contains("SafeDIMock") }.values.reduce(0) { $0 + $1.split(separator: "\n", omittingEmptySubsequences: false).count }
+				#expect(lineCount > 0, "seed \(result.fixture.seed)")
+				report.append("seam-smoke-lines seed=\(result.fixture.seed) files=\(generatedFiles.count) lines=\(lineCount) mock-lines=\(mockLineCount)")
+			case .rejected:
+				report.append("seam-smoke-lines seed=\(result.fixture.seed) rejected")
+			}
+		}
+		#expect(report.count == Self.seamSmokeSeeds.count)
+		print(report.joined(separator: "\n"))
+	}
+
+	@Test
 	func seamSmokeKnownIssuesBeyondTheCorpus_listOnlySmokeSeedsBeyondTheCorpusOnce() {
 		let seeds = Self.seamSmokeKnownIssuesBeyondTheCorpus.flatMap(\.seeds)
 		#expect(seeds == seeds.sorted() && Set(seeds).count == seeds.count)
@@ -10032,8 +10054,8 @@ struct SafeDIToolGraphFuzzerTests {
 	/// mock root laid out. Most are listed under another shape too, which the run without layout shows alone. The change that
 	/// stops choosing a cycle edge by name deletes this list.
 	static let cycleEdgeChosenByNameSeeds: [UInt64] = [
-		24, 168, 508, 991, 1_366, 1_677, 1_857, 1_970, 2_013, 2_553, 2_669, 3_049, 3_180, 3_577, 4_117, 4_428, 4_549, 4_603, 4_640,
-		4_781, 4_786, 4_795,
+		24, 168, 508, 991, 1_366, 1_447, 1_677, 1_857, 1_970, 2_013, 2_518, 2_553, 2_669, 3_049, 3_180, 3_577, 3_579, 3_584,
+		3_894, 4_117, 4_206, 4_428, 4_549, 4_567, 4_603, 4_640, 4_781, 4_783, 4_786, 4_795,
 	]
 
 	/// The seam corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, observed with every mock root laid

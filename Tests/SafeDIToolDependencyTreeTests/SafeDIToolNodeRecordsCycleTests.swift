@@ -1965,6 +1965,83 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootAsTheTreeDoes_whenPlaceReachedOnSecondPathClosesCycleBehindLazyHopThatDeclaresLabel() async throws {
+		// The place of `T0`'s `Instantiator<T2>` closes a cycle on `T0`. `T3`, behind `T0`'s lazy hop, declares `t4` and
+		// reaches that place again, which the walk does not enter twice, so `__safeDI_t0Builder` takes `t4` from that path too.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated(fulfilledByType: "T2") let t2Builder: ErasedInstantiator<(), T2>
+					    @Instantiated let t4: T4
+					    public init(t2Builder: ErasedInstantiator<(), T2>, t4: T4) { self.t2Builder = t2Builder; self.t4 = t4 }
+					}
+
+					@Instantiable public final class T0: Instantiable {
+					    @Instantiated let t2Builder: Instantiator<T2>
+					    @Instantiated let lazyT3: LazilyInstantiated<T3>
+					    @Received(onlyIfAvailable: true) let t4: T4?
+					    public init(t2Builder: Instantiator<T2>, lazyT3: LazilyInstantiated<T3>, t4: T4?) { self.t2Builder = t2Builder; self.lazyT3 = lazyT3; self.t4 = t4 }
+					}
+
+					@Instantiable public final class T2: Instantiable {
+					    @Instantiated let t0Builder: Instantiator<T0>
+					    @Received let t4: T4
+					    public init(t0Builder: Instantiator<T0>, t4: T4) { self.t0Builder = t0Builder; self.t4 = t4 }
+					}
+
+					@Instantiable public final class T3: Instantiable {
+					    @Instantiated let t4: T4
+					    @Instantiated let t2Builder: Instantiator<T2>
+					    public init(t4: T4, t2Builder: Instantiator<T2>) { self.t4 = t4; self.t2Builder = t2Builder }
+					}
+
+					@Instantiable public final class T4: Instantiable { public init() {} }
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        let t4 = T4()
+			        func __safeDI_t2Builder(t4: T4) -> T2 {
+			            let t0Builder = Instantiator<T0> {
+			                __safeDI_t0Builder(t4: t4)
+			            }
+			            return T2(t0Builder: t0Builder, t4: t4)
+			        }
+			        func __safeDI_t0Builder(t4: T4) -> T0 {
+			            let t2Builder = Instantiator<T2> {
+			                __safeDI_t2Builder(t4: t4)
+			            }
+			            let lazyT3 = LazilyInstantiated<T3>(__safeDI_lazyT3)
+			            return T0(t2Builder: t2Builder, lazyT3: lazyT3, t4: t4)
+			        }
+			        func __safeDI_lazyT3() -> T3 {
+			            let t4 = T4()
+			            let t2Builder = Instantiator<T2> {
+			                __safeDI_t2Builder(t4: t4)
+			            }
+			            return T3(t4: t4, t2Builder: t2Builder)
+			        }
+			        let t2Builder = ErasedInstantiator<(), T2> {
+			            __safeDI_t2Builder(t4: t4)
+			        }
+			        self.init(t2Builder: t2Builder, t4: t4)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
 	/// A root opening `L0`, each `Li` opening `Li+1` through an `Instantiator`, and the last opening a `Flow` that holds
 	/// `Screen`'s loop of one, whose function takes `session`.
 	private static func chainAboveLoopMembersReceivedFunction(chainLength: Int) -> [String] {

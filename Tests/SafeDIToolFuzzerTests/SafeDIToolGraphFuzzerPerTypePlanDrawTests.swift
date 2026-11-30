@@ -42,30 +42,43 @@ struct SafeDIToolGraphFuzzerPerTypePlanDrawTests {
 	}
 
 	@Test
-	func toolRuns_layOutPlanRootFromItsPlan_inEveryAcceptedGraphOfTheFirstDrawnSeeds() async throws {
-		// The draw stands in for the corpus's roots laid out from their plan only while the tool lays `PlanRoot` out from its
-		// plan, which no shape the draw holds keeps on today's tree: a root kept there is judged as before by the corpus's
-		// other oracles, so a draw that drifts onto it would gate nothing new.
+	func toolRuns_layOutPlanRootFromItsNodeRecordsOrItsPlan_inEveryAcceptedGraphOfTheFirstDrawnSeeds() async throws {
+		// The draw stands in for the corpus's roots laid out by type only while the tool lays `PlanRoot` out from its node
+		// records, where they accept its world, or else from its plan, and no shape the draw holds keeps it on today's tree:
+		// a root kept there is judged as before by the corpus's other oracles, so a draw that drifts onto it would gate
+		// nothing new. How many graphs take each is pinned, since the draw is deterministic.
 		let drawnSeeds = (0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount)).lazy
 			.filter { Self.shapes(of: GraphFuzzerGenerator.fixture(forSeed: $0)).contains(.drawn) }
 			.prefix(Self.admissionSeedCount)
 		var acceptedSeeds = [UInt64]()
+		var seedsLaidOutFromNodeRecords = 0
+		var seedsLaidOutFromPlan = 0
 		for seed in drawnSeeds {
 			let fixture = GraphFuzzerGenerator.fixture(forSeed: seed)
 			let (stream, continuation) = AsyncStream.makeStream(of: (String, RootTreeChoiceObservation.PerPathReason?).self)
+			let (reportStream, reportContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 			// The draw's trees are within the limit the tool ships with, so the limit is set to none: the tool then lays out
 			// from its plan every root it would past the limit.
 			let outcome = try await RootTreeChoiceObservation.$scopeGeneratorLimitOverride.withValue(0) {
 				try await RootTreeChoiceObservation.$observer.withValue(TaskLocalFunction { root, perPathReason in
 					continuation.yield((root, perPathReason))
 				}) {
-					try await GraphFuzzerOracle.toolOutcome(of: fixture)
+					try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
+						reportContinuation.yield(report)
+					}) {
+						try await GraphFuzzerOracle.toolOutcome(of: fixture)
+					}
 				}
 			}
 			continuation.finish()
+			reportContinuation.finish()
 			var planRootReasons = [RootTreeChoiceObservation.PerPathReason?]()
 			for await (root, perPathReason) in stream where root.hasSuffix("PlanRoot") {
 				planRootReasons.append(perPathReason)
+			}
+			var planRootRecordsLayouts = 0
+			for await report in reportStream where report.root.hasSuffix("PlanRoot") && report.isLaidOutFromNodeRecords {
+				planRootRecordsLayouts += 1
 			}
 			switch outcome {
 			case let .rejected(diagnostics):
@@ -76,12 +89,20 @@ struct SafeDIToolGraphFuzzerPerTypePlanDrawTests {
 				break
 			}
 			acceptedSeeds.append(seed)
-			#expect(planRootReasons.count == 1, "seed \(seed) chose \(planRootReasons.count) trees for PlanRoot")
+			// A root its records lay out reaches no choice of a tree.
+			#expect(planRootRecordsLayouts + planRootReasons.count == 1, "seed \(seed) laid PlanRoot out from its records \(planRootRecordsLayouts) times and chose \(planRootReasons.count) trees for it")
 			for reason in planRootReasons {
 				#expect(reason == nil, "seed \(seed) keeps PlanRoot on today's tree: \(reason.map(\.rawValue) ?? "")")
 			}
+			if planRootRecordsLayouts > 0 {
+				seedsLaidOutFromNodeRecords += 1
+			} else if planRootReasons == [nil] {
+				seedsLaidOutFromPlan += 1
+			}
 		}
 		#expect(acceptedSeeds.count >= SafeDIToolGraphFuzzerTests.gatingDrawJudgedGraphFloor, "accepted seeds: \(acceptedSeeds)")
+		#expect(seedsLaidOutFromNodeRecords == 11)
+		#expect(seedsLaidOutFromPlan == 2)
 	}
 
 	// MARK: Private
