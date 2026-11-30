@@ -1584,6 +1584,16 @@ struct TypeFactsGraph: Sendable {
 		storage.readOffsets
 	}
 
+	/// What `node`'s subtree reads from above, in increasing read ID: every reader of a node's reads takes them here.
+	func readRow(ofNode node: Int) -> ArraySlice<Int32> {
+		readColumn[Int(readOffsets[node])..<Int(readOffsets[node + 1])]
+	}
+
+	/// The labels `node`'s subtree reads from above, each once, in read order.
+	func labelRow(ofNode node: Int) -> ArraySlice<Int32> {
+		labelColumn[Int(labelOffsets[node])..<Int(labelOffsets[node + 1])]
+	}
+
 	/// Each node's labels read from above, each once, in read order, one run per node at `labelOffsets`.
 	var labelColumn: [Int32] {
 		storage.labelColumn
@@ -1666,7 +1676,7 @@ struct TypeFactsGraph: Sendable {
 		set { changeFields { $0.variants = newValue } }
 	}
 
-	/// The variants one function serves, twins' bodies of one key (`twinGroups(of:cycleIDs:twins:isOnCycle:readColumn:readOffsets:)`).
+	/// The variants one function serves, twins' bodies of one key (`twinGroups(of:cycleIDs:twins:isOnCycle:readRow:)`).
 	private(set) var oneFunctionGroups: [[Int]] {
 		get { storage.oneFunctionGroups }
 		set { changeFields { $0.oneFunctionGroups = newValue } }
@@ -1943,6 +1953,7 @@ struct TypeFactsGraph: Sendable {
 			// Dropped first, so the columns the fold appends to are held once.
 			copy.outcomes = TypeFactsOutcomes.Rounds().outcomes
 			let variants = copy.variants
+			let world = copy
 			let seedOutcomes = TypeFactsGraph.seedOutcomes(
 				of: seeds,
 				seedVariants: worklist.seedVariants.suffix(seeds.count),
@@ -1950,8 +1961,7 @@ struct TypeFactsGraph: Sendable {
 				variants: variants,
 				readTable: copy.readTable,
 				labels: ids.labels.values,
-				readColumn: copy.readColumn,
-				readOffsets: copy.readOffsets,
+				readRow: { world.readRow(ofNode: $0) },
 			)
 			let readTable = copy.readTable
 			let readColumn = copy.readColumn
@@ -1961,7 +1971,8 @@ struct TypeFactsGraph: Sendable {
 				variants,
 				cellRule: { variant, position in
 					let node = Int(variants.node(of: variant))
-					return .init(channel: readTable[Int(readColumn[Int(readOffsets[node]) + position])].channel)
+					let reads = readColumn[Int(readOffsets[node])..<Int(readOffsets[node + 1])]
+					return .init(channel: readTable[Int(reads[reads.startIndex + position])].channel)
 				},
 				edgeOffset: { graph.edgeOffset(of: $0) },
 				seedOutcomes: seedOutcomes,
@@ -2125,7 +2136,7 @@ struct TypeFactsGraph: Sendable {
 	/// the marks of the closing calls, and the set each node makes again.
 	private static func joinedFacts(of variants: TypeFactsVariants, seeds: [Seed], graph: OrderedGraph<TypeFactsDeclaration>, edgeFacts: [TypeFactsEdge], madeAgain: MadeAgainEdges?, cycleIDs: [CycleID], twins: [Int32], readColumn: [Int32], readOffsets: [Int32]) -> JoinedFacts {
 		let edgeOpens = edgeFacts.map(\.opens)
-		let oneFunctionGroups = twinGroups(of: variants, cycleIDs: cycleIDs, twins: twins, isOnCycle: graph.isOnCycle, readColumn: readColumn, readOffsets: readOffsets)
+		let oneFunctionGroups = twinGroups(of: variants, cycleIDs: cycleIDs, twins: twins, isOnCycle: graph.isOnCycle, readRow: { readColumn[Int(readOffsets[$0])..<Int(readOffsets[$0 + 1])] })
 		var initiallyMarked = [Int]()
 		for (seed, variant) in zip(seeds, variants.seedVariants) where seed.buildsInSendableFunction {
 			initiallyMarked.append(Int(variant))
@@ -2173,7 +2184,7 @@ struct TypeFactsGraph: Sendable {
 			buildsInCallersBody: { _, _ in false },
 			edgeOffset: { graph.edgeOffset(of: $0) },
 			hasRoot: seeds == nil,
-			seedOutcomes: seedOutcomes(of: seeds ?? [], seedVariants: variants.seedVariants, statements: &statements, variants: variants, readTable: readTable, labels: labels, readColumn: readColumn, readOffsets: readOffsets),
+			seedOutcomes: seedOutcomes(of: seeds ?? [], seedVariants: variants.seedVariants, statements: &statements, variants: variants, readTable: readTable, labels: labels, readRow: { readColumn[Int(readOffsets[$0])..<Int(readOffsets[$0 + 1])] }),
 		))
 	}
 
@@ -4024,7 +4035,7 @@ struct TypeFactsGraph: Sendable {
 	/// the other is: one function serves each group, in a mock's world as in production's (mocks behave like
 	/// production), so the group ignores family. Twins of an identity no cycle runs through are siblings built apart, a
 	/// function each.
-	static func twinGroups(of variants: TypeFactsVariants, cycleIDs: [CycleID], twins: [Int32], isOnCycle: (Int) -> Bool, readColumn: [Int32], readOffsets: [Int32]) -> [[Int]] {
+	static func twinGroups(of variants: TypeFactsVariants, cycleIDs: [CycleID], twins: [Int32], isOnCycle: (Int) -> Bool, readRow: (_ node: Int) -> ArraySlice<Int32>) -> [[Int]] {
 		var identitiesOnCycles = Set<CycleID>()
 		for (node, identity) in cycleIDs.enumerated() where twins[node] >= 0 && isOnCycle(node) {
 			identitiesOnCycles.insert(identity)
@@ -4033,7 +4044,7 @@ struct TypeFactsGraph: Sendable {
 		var groups = [[Int]]()
 		for variant in 0..<variants.count where identitiesOnCycles.contains(cycleIDs[Int(variants.node(of: variant))]) {
 			let node = Int(variants.node(of: variant))
-			let body = TwinBody(identity: cycleIDs[node], reads: Array(readColumn[Int(readOffsets[node])..<Int(readOffsets[node + 1])]), keys: Array(variants.keys(of: variant)))
+			let body = TwinBody(identity: cycleIDs[node], reads: Array(readRow(node)), keys: Array(variants.keys(of: variant)))
 			if let group = groupByBody[body] {
 				groups[group].append(variant)
 			} else {
