@@ -145,7 +145,7 @@ extension NodeRecords {
 	/// member of the configuration its parent's body binds it to before the function, as the walk names and binds them:
 	/// each field its construction takes, `<function>__<label>_<field>`, then the configuration's builder,
 	/// `<function>__safeDIBuilder`.
-	static func publicMockSendableLocals(of declaration: DeclarationID, labeled label: String, in world: some NodeRecordSources) -> [(local: PlaceRead, member: String)] {
+	static func publicMockSendableLocals(of declaration: DeclarationID, labeled label: String, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [(local: PlaceRead, member: String)] {
 		let functionName = ScopeGenerator.functionName(toBuildPropertyNamed: label)
 		var locals = mockConfigurationFieldArguments(of: declaration, in: world).map { _, argument in
 			let name = "\(functionName)__\(label)_\(argument.label)".spelledAsJoinedIdentifier
@@ -183,7 +183,7 @@ extension NodeRecords {
 		requiresSendable: Bool,
 		childrenAreBuiltForActorArgument: Bool,
 		defaultFields: [MockLowering.DefaultField],
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts,
 	) -> MockLowering.PublicConstructionRecord {
 		MockLowering.PublicConstructionRecord(
 			building: world.scope(of: declaration).instantiable,
@@ -203,7 +203,7 @@ extension NodeRecords {
 		of children: [MockConfigurationChild],
 		requiresSendable: Bool,
 		childrenAreBuiltForActorArgument: Bool,
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts,
 	) -> [MockLowering.PublicConstructionRecord.ChildMember] {
 		var members = [MockLowering.PublicConstructionRecord.ChildMember]()
 		for case let .place(childDeclaration, record?, isOverriddenByConfiguration) in children {
