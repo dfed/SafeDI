@@ -119,7 +119,7 @@ struct MockWorldsExpandedRows: Sendable {
 			}
 			built.row = callsRename ? nil : rowID
 			var namesRead = [(question: MockRootNamesQuestion, answer: String)]()
-			for case (.names(let question), let answer) in log.entries {
+			for case let (.names(question), answer) in log.entries {
 				namesRead.append((question, answer))
 			}
 			expanded[rowID] = Row(record: .built(built), namesRead: namesRead, readsWorldsNamesBeneath: !log.entries.isEmpty || callsRename || calleeReadsWorldsNames)
