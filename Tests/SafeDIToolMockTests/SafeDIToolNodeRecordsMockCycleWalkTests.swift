@@ -431,7 +431,8 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 	/// `Screen`'s function, a member of the loop of `screenBuilder` and `Detail`'s received `screenBuilder`, takes `session`,
 	/// which `Step` declares again before the call that closes the cycle: where the mock enters the cycle's places, `Root`
 	/// calls the function in a closure that hands them, where the walk binds a `_received` function, and `Step`'s call hands
-	/// its own `session` with the place `Root` entered, whose configuration every lap reads.
+	/// its own `session` with the place `Root` entered, whose configuration every lap reads. The initializers run in the
+	/// walk's order.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenLoopMemberOnCycleTakesParameterStepDeclaresAgain() async throws {
@@ -443,6 +444,7 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 				    public init(session: Session, screenBuilder: Instantiator<Screen>) {
 				        self.session = session
 				        self.screenBuilder = screenBuilder
+				        creationOrder.append("Root")
 				    }
 				    @Instantiated let session: Session
 				    @Instantiated let screenBuilder: Instantiator<Screen>
@@ -450,9 +452,11 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 				}
 				""",
 				"Session.swift": """
+				nonisolated(unsafe) public var creationOrder = [String]()
+
 				@Instantiable
 				public final class Session: Instantiable, Marked {
-				    public init() {}
+				    public init() { creationOrder.append("Session") }
 				    public var marker = ""
 				}
 				""",
@@ -463,6 +467,7 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 				        self.session = session
 				        self.stepBuilder = stepBuilder
 				        self.detail = detail
+				        creationOrder.append("Screen")
 				    }
 				    @Received let session: Session
 				    @Instantiated let stepBuilder: Instantiator<Step>
@@ -475,6 +480,7 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 				public final class Detail: Instantiable, Marked {
 				    public init(screenBuilder: Instantiator<Screen>) {
 				        self.screenBuilder = screenBuilder
+				        creationOrder.append("Detail")
 				    }
 				    @Received let screenBuilder: Instantiator<Screen>
 				    public var marker = ""
@@ -486,6 +492,7 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 				    public init(session: Session, screenBuilder: Instantiator<Screen>) {
 				        self.session = session
 				        self.screenBuilder = screenBuilder
+				        creationOrder.append("Step")
 				    }
 				    @Instantiated let session: Session
 				    @Instantiated let screenBuilder: Instantiator<Screen>
@@ -504,6 +511,8 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 				DifferentialValueProbe(name: "overridden.screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate()", expression: "Root.mock(safeDIOverrides: \(Self.loopMemberParameterOverrides)).screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate()"),
 				DifferentialValueProbe(name: "overridden.screenBuilder.instantiate().detail.screenBuilder.instantiate()", expression: "Root.mock(safeDIOverrides: \(Self.loopMemberParameterOverrides)).screenBuilder.instantiate().detail.screenBuilder.instantiate()"),
 				DifferentialValueProbe(name: "overridden.screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().detail.screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate()", expression: "Root.mock(safeDIOverrides: \(Self.loopMemberParameterOverrides)).screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().detail.screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate()"),
+				DifferentialValueProbe(name: "mock creation order", expression: Self.creationOrder(of: "Root.mock()", along: "root.screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().detail.screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate()")),
+				DifferentialValueProbe(name: "overridden creation order", expression: Self.creationOrder(of: "Root.mock(safeDIOverrides: \(Self.loopMemberParameterOverrides))", along: "root.screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate().detail.screenBuilder.instantiate().stepBuilder.instantiate().screenBuilder.instantiate()")),
 			],
 			markers: ["session", "screen", "detail", "step", "step.session"],
 		)
@@ -2651,6 +2660,19 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 
 	/// Overrides of the `session` `Root`, `Hub` and the first lap's `Step` each declare.
 	private static let parameterOverrides = #".init(session: { marked(Session(), "session") }, screenBuilder: .init(midBuilder: .init(stepBuilder: .init(session: { marked(Session(), "step.session") }))), hubBuilder: .init(session: { marked(Session(), "hub.session") }))"#
+
+	/// A probe of the order in which building `root`, then the values along `path` from it, runs the fixture's
+	/// initializers, each of which appends its type's name to the fixture's `creationOrder`.
+	private static func creationOrder(of root: String, along path: String) -> String {
+		"""
+		{ () -> [String] in
+		    creationOrder = []
+		    let root = \(root)
+		    _ = \(path)
+		    return creationOrder
+		}()
+		"""
+	}
 
 	/// Overrides of `Root`'s `session` and `Screen`, the `Detail` and `Step` it builds, and the `session` `Step` builds.
 	private static let loopMemberParameterOverrides = #".init(session: { marked(Session(), "session") }, screenBuilder: .init(stepBuilder: .init(session: { marked(Session(), "step.session") }, { marked(Step(session: $0, screenBuilder: $1), "step") }), detail: { marked(Detail(screenBuilder: $0), "detail") }, { marked(Screen(session: $0, stepBuilder: $1, detail: $2), "screen") }))"#
