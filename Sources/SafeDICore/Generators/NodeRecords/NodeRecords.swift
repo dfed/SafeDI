@@ -490,13 +490,19 @@ struct NodeRecords: Sendable {
 			}
 			// A mock's `@Sendable` function captures its override from a local its parent's body binds just before it, which
 			// a node with one parent has, or with the root alone as its parents (`mockSendableRefusals(of:in:)`).
-			let binding = Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration).map { binding in
-				GeneratedCode.place(PlacePlan(code: .empty, record: .built(firstParentsOverrides.map(binding.resolvingHandedToChildrenByPlacingBody(to:)) ?? binding)))
+			func bindingPlace(_ binding: BuiltPlaceRecord) -> GeneratedCode {
+				.place(PlacePlan(code: .empty, record: .built(firstParentsOverrides.map(binding.resolvingHandedToChildrenByPlacingBody(to:)) ?? binding)))
 			}
+			// A public mock's binds a local of each member its function reads (`publicMockSendableBindingPlaces(of:record:in:)`),
+			// and is on no loop of builders (`publicMockRootRefusal(in:)`).
+			let publicMockBindings = Self.publicMockSendableBindingPlaces(of: declaration, record: record, in: world)
+			let binding = publicMockBindings == nil ? Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration).map(bindingPlace) : nil
 			// A member of a loop of builders calls the functions of the others, which capture their locals, so its level
 			// binds every member's local before the first member (`mockLoopOverridesBindings`).
 			let loopOverridesBinding = Self.isMockLoopMember(declaration, in: world) ? binding : nil
-			let boundPlace: GeneratedCode = if let binding, loopOverridesBinding == nil {
+			let boundPlace: GeneratedCode = if let publicMockBindings {
+				.sequence(publicMockBindings.map(bindingPlace) + [place])
+			} else if let binding, loopOverridesBinding == nil {
 				.sequence([binding, place])
 			} else {
 				place

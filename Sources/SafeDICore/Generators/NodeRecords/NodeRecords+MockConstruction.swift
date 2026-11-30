@@ -198,7 +198,14 @@ extension NodeRecords {
 		)]
 		guard let publicMock else { return record }
 		if isConfigured {
-			record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderRead: slot.value)
+			// A public mock's configurations are not `Sendable`, so a `@Sendable` function reads a local of each member it
+			// reads, which its parent's body binds before it (`publicMockSendableBindingPlaces(of:record:in:)`).
+			let sendableLocals = record.isSendable ? publicMockSendableLocals(of: declaration, labeled: record.property.label, in: world) : []
+			for ((position, argument), (local, _)) in zip(fieldArguments, sendableLocals) {
+				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: local, storesFieldsAsClosures: storesFieldsAsClosures)
+			}
+			let builderValue = sendableLocals.last.map { ValuePath.read($0.local) } ?? .member(ReservedName.configurationBuilderPropertyName, of: slot.value)
+			record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: builderValue)
 		}
 		if let property = world.property(of: declaration), publicMock.promotedProperties.contains(property), world.edges(from: world.rootDeclaration).contains(declaration) {
 			record.alternatives.insert(publicMockPromotedAlternative(named: publicMock.promotedParameterNames[property] ?? record.property.label, of: record.property.typeDescription), at: 0)

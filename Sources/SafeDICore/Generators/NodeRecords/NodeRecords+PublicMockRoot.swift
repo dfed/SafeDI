@@ -45,13 +45,13 @@ struct PublicMockRootNames: Sendable {
 
 extension NodeRecords {
 	/// Why the records of `world`, a public mock root's, leave its body to the walk, or `nil` where they lay out every
-	/// node: a node is built by its type's initializer or by a hand-written mock that returns its type, as a constant or
-	/// an `Instantiator`, or is a rename, and is neither erased, on a cycle or a loop of builders, an actor or sent to
-	/// one, a place, a call nor a property nothing fulfills (a default-valued parameter is read from the node's
-	/// configuration, as its construction function takes it); a child the root promotes is a constant built by its
-	/// initializer and overridden by a closure, in place and by no other parent, since its record reads the value
-	/// `mock()` takes wherever it is built; and `mock()` makes no lazy wrapper of a value it takes. Each form the records
-	/// do not yet lay out keeps the walk's body.
+	/// node: a node is built by its type's initializer or by a hand-written mock that returns its type, as a constant,
+	/// an `Instantiator` or a `LazilyInstantiated`, erased or not, or is a rename, and is neither built in a `@Sendable`
+	/// function, unless it builds no child and no name its locals take is taken (`isPublicMockSendableLeaf(_:in:)`), on a cycle or a loop of builders, an actor or sent to one, a place, a call nor a property nothing fulfills
+	/// (a default-valued parameter is read from the node's configuration, as its construction function takes it); a child
+	/// the root promotes is a constant built by its initializer and overridden by a closure, in place and by no other
+	/// parent, since its record reads the value `mock()` takes wherever it is built; and `mock()` makes no lazy wrapper of
+	/// a value it takes. Each form the records do not yet lay out keeps the walk's body.
 	static func publicMockRootRefusal(in world: some NodeRecordSources) -> NodeRecordRefusal? {
 		guard let publicMock = world.mockRootNames.publicMock, world.mockRootNames.wrapperBindingNames.isEmpty else {
 			return world.mockRootNames.publicMock == nil ? nil : .publicMockForm
@@ -64,16 +64,16 @@ extension NodeRecords {
 			let isLaidOut = switch kind {
 			case .alias:
 				true
-			case .constant, .instantiator:
+			case .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .lazy, .sendableLazy:
 				isBuiltAsItsTypeOrByInitializer(declaration, in: world)
-					&& !world.isErased(declaration)
+					&& (!isBuiltInSendableFunction(declaration, in: world) || isPublicMockSendableLeaf(declaration, in: world))
 					&& !world.isOnCycle(declaration)
 					&& !isMockLoopMember(declaration, in: world)
 					&& !scope.isUnavailableDependency
 					&& scope.instantiable.declarationType != .actorType
 					&& !world.isSentToActor(declaration)
 					&& (!isPromoted || (kind == .constant && world.construction(of: declaration) == .initializer && !isOverriddenByConfiguration(declaration, in: world) && world.parents(of: declaration).allSatisfy { $0.parent == world.rootDeclaration }))
-			case .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .lazy, .sendableLazy, .hole:
+			case .hole:
 				false
 			}
 			guard isLaidOut else { return .publicMockForm }
@@ -98,16 +98,17 @@ extension NodeRecords {
 	/// `record`, the record of a configured node of a public mock's world, built by its type's construction function
 	/// (`MockLowering.PublicConstructionRecord`), `__safeDI_mock` where `usesMockInitializer` says the node is built with
 	/// its hand-written mock, else `__safeDI_init`: the function takes the construction's arguments by their inner labels,
-	/// then the builder `builderRead` reads, and itself calls the builder where it is set, so the node tries no closure first.
-	static func publicMockConstruction(of record: BuiltPlaceRecord, instantiable: Instantiable, usesMockInitializer: Bool, builderRead: ValuePath) -> BuiltPlaceRecord {
+	/// then `builderValue`, the builder of its configuration, and itself calls the builder where it is set, so the node
+	/// tries no closure first.
+	static func publicMockConstruction(of record: BuiltPlaceRecord, instantiable: Instantiable, usesMockInitializer: Bool, builderValue: ValuePath) -> BuiltPlaceRecord {
 		var record = record
 		let construction = ScopeGenerator.MockConstruction(instantiable: instantiable, useMockInitializer: usesMockInitializer, builderTypesDeclaredEscaping: [])
-		record.target = .mock(record.concreteType, name: usesMockInitializer ? ReservedName.publicMockFunctionName : MockLowering.PublicConstructionRecord.initializerFunctionName)
+		record.target = .mock(instantiable.concreteInstantiable, name: usesMockInitializer ? ReservedName.publicMockFunctionName : MockLowering.PublicConstructionRecord.initializerFunctionName)
 		record.arguments = zip(record.arguments, construction.callSiteArguments).map { read, argument in
 			PlaceRead(argumentLabel: argument.innerLabel, label: read.label, property: read.property, source: read.source, staysOutsideSendableFunctions: read.staysOutsideSendableFunctions)
 		}
 		let builderName = ReservedName.configurationBuilderPropertyName
-		record.argumentValues[record.arguments.count] = .member(builderName, of: builderRead)
+		record.argumentValues[record.arguments.count] = builderValue
 		record.arguments.append(PlaceRead(argumentLabel: builderName, label: builderName, property: Property(label: builderName, typeDescription: .simple(name: builderName)), source: .binding(label: builderName)))
 		record.alternatives = []
 		return record
@@ -123,5 +124,53 @@ extension NodeRecords {
 			use: .boundValue,
 			resultWrapper: nil,
 		)
+	}
+
+	/// Whether `declaration`, a node of a public mock's world built in a `@Sendable` function of its own, builds no child,
+	/// is built by the root alone, whose body declares the function beside the locals it captures, and no node's label or function takes the name of a local its function reads (`publicMockSendableLocals(of:labeled:in:)`).
+	/// Its function then reads only those locals, which its parent's body binds before it; a function beneath it would be
+	/// handed a configuration, which a `@Sendable` function cannot capture, since a public mock's configurations are never
+	/// `Sendable`.
+	static func isPublicMockSendableLeaf(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+		guard world.edges(from: declaration).isEmpty, capturesOverridesLocal(declaration, in: world), let label = world.property(of: declaration)?.label else { return false }
+		let localNames = Set(publicMockSendableLocals(of: declaration, labeled: label, in: world).map(\.local.label))
+		// Every node but the root is built as a property.
+		let labels = (1..<Int32(world.declarationCount)).compactMap { world.property(of: $0)?.label }
+		return !labels.contains { localNames.contains($0) || localNames.contains(ScopeGenerator.functionName(toBuildPropertyNamed: $0)) }
+	}
+
+	/// The locals the `@Sendable` function of `declaration`, a configured node of a public mock's world built as the
+	/// property labeled `label` (`isPublicMockSendableLeaf(_:in:)`), reads in place of its configuration, each with the
+	/// member of the configuration its parent's body binds it to before the function, as the walk names and binds them:
+	/// each field its construction takes, `<function>__<label>_<field>`, then the configuration's builder,
+	/// `<function>__safeDIBuilder`.
+	static func publicMockSendableLocals(of declaration: DeclarationID, labeled label: String, in world: some NodeRecordSources) -> [(local: PlaceRead, member: String)] {
+		let functionName = ScopeGenerator.functionName(toBuildPropertyNamed: label)
+		var locals = mockConfigurationFieldArguments(of: declaration, in: world).map { _, argument in
+			let name = "\(functionName)__\(label)_\(argument.label)".spelledAsJoinedIdentifier
+			return (PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: argument.typeDescription.strippingEscaping), source: .binding(label: name)), argument.label)
+		}
+		let builderName = ReservedName.configurationBuilderPropertyName
+		let builderLocalName = "\(functionName)__\(builderName)".spelledAsJoinedIdentifier
+		locals.append((PlaceRead(argumentLabel: builderLocalName, label: builderLocalName, property: Property(label: builderLocalName, typeDescription: .simple(name: builderName)), source: .binding(label: builderLocalName)), builderName))
+		return locals
+	}
+
+	/// The places that bind the locals of `declaration`'s `@Sendable` function (`publicMockSendableLocals(of:labeled:in:)`)
+	/// before it, where `declaration` is a configured node of a public mock's world built in one, and `nil` for any other
+	/// node: each bound to its member of the field of its parent's overrides under its label, built in place.
+	static func publicMockSendableBindingPlaces(of declaration: DeclarationID, record: PlaceRecord, in world: some NodeRecordSources) -> [BuiltPlaceRecord]? {
+		guard world.mockRootNames.publicMock != nil, case let .built(built) = record, built.isSendable, isOverriddenByConfiguration(declaration, in: world) else { return nil }
+		let field = mockConfigurationField(named: built.property.label)
+		return publicMockSendableLocals(of: declaration, labeled: built.property.label, in: world).map { local, member in
+			mockOverridesBinding(of: local, to: .member(member, of: field))
+		}
+	}
+
+	/// The value of the field `argument` of a public mock's configuration that `local` holds (`publicMockSendableLocals(of:labeled:in:)`),
+	/// read as `mockConfigurationFieldValue(of:readFrom:storesFieldsAsClosures:)` reads the field: called where the
+	/// configuration stores it as a closure (`mockConfigurationStoresAsClosure(_:storesFieldsAsClosures:)`).
+	static func publicMockSendableFieldValue(of argument: Initializer.Argument, readFrom local: PlaceRead, storesFieldsAsClosures: Bool) -> ValuePath {
+		mockConfigurationStoresAsClosure(argument, storesFieldsAsClosures: storesFieldsAsClosures) ? .spliced([.value(.read(local)), .text("()")]) : .read(local)
 	}
 }
