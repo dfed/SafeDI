@@ -119,9 +119,17 @@ struct FillFacts: Sendable {
 		}
 	}
 
-	/// Whether a fill `call` passes builds, somewhere in its tree, a call of a seam or a public mock.
+	/// Whether a fill `call` passes builds a call of a seam or a public mock that records do not spell yet: a call beneath a
+	/// fill's node, which may re-enter the levels of an enclosing call, or a fill's node that is a call of a public mock or
+	/// a call that passes its seam a builder, which reads the levels the fill is handed. A fill's node that calls a seam
+	/// passing it no builder is built as that call (`NodeRecords.callsSeamPassingEveryBuilderUp(_:in:)`).
 	static func fillsHoldCall(_ call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRouteFacts & NodeRecordFillFacts) -> Bool {
-		treesHoldCall(Array(world.edges(from: call).filter { world.construction(of: $0) == .fill }), in: world)
+		let fillNodes = world.edges(from: call).filter { world.construction(of: $0) == .fill }
+		let fillNodeHoldsCall = fillNodes.contains { fillNode in
+			let scope = world.scope(of: fillNode)
+			return scope.publicMockCall != nil || scope.seamCall != nil && !scope.holeArguments.isEmpty
+		}
+		return fillNodeHoldsCall || treesHoldCall(fillNodes.flatMap { world.edges(from: $0) }, in: world)
 	}
 
 	/// Whether the tree of a fill whose node is one of `fillNodes` builds a call of a seam or a public mock.
