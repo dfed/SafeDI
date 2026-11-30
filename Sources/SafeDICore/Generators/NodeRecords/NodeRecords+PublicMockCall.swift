@@ -131,13 +131,13 @@ extension NodeRecords {
 	/// Whether the records make the tree of `fill`, a fill of a call of another module's public mock: every node beneath it
 	/// is a constant that is not erased, built with the initializer of a type that declares no public mock, and built by no
 	/// body outside the fill's tree, so the records make each as production builds it, reading no override
-	/// (`insideFillClaim(of:in:filledCalls:)`); and where it builds anything, no other fill of the world builds its type,
-	/// whose body the walk would declare once for both (`MockLowering.Walk.declareFillBodies`). A place of a public mock
-	/// built inline in the tree is bound from a builder `mock()` takes, which no record reads yet. Every other fill is
-	/// left to the walk.
+	/// (`insideFillClaim(of:in:filledCalls:)`); and no other fill of the world builds its type, whose body the walk would
+	/// declare once for both (`MockLowering.Walk.declareFillBodies`), even where it builds nothing else, as where a mock root
+	/// reaches one call at two places. A place of a public mock built inline in the tree is bound from a builder `mock()`
+	/// takes, which no record reads yet. Every other fill is left to the walk.
 	private static func buildsTreeRecordsMake(_ fill: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts, filledCalls: inout FilledCallRecordsMemo) -> Bool {
-		guard !world.edges(from: fill).isEmpty else { return true }
 		guard filledCalls.isOnlyFillOfItsType(fill, in: world) else { return false }
+		guard !world.edges(from: fill).isEmpty else { return true }
 		var tree: Set<DeclarationID> = [fill]
 		var pending = Array(world.edges(from: fill))
 		while let node = pending.popLast() {
