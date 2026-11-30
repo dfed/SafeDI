@@ -281,6 +281,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 	@Test(arguments: [
 		(Self.rootFixture, "root"),
 		(Self.nestedFixture, "nested"),
+		(Self.autoclosureFixture, "autoclosure"),
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenEveryPlaceOfSendableBuildersIsOverridden(fixture: [String: String], name: String) async throws {
@@ -961,6 +962,62 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		""",
 	]
 
+	/// `Root`, `Car` in its `@Sendable` builder function and `Wheel` in a plain one inside it each instantiate an `Engine`
+	/// nothing fulfills, so `mock()` takes it as a `@Sendable` autoclosure, which each binds first in its function.
+	private static let autoclosureFixture = [
+		"Root.swift": """
+		@Instantiable(generateMock: true)
+		public struct Root: Instantiable {
+		    public init(engine: Engine, carBuilder: SendableInstantiator<Car>) {
+		        self.engine = engine
+		        self.carBuilder = carBuilder
+		    }
+
+		    @Instantiated let engine: Engine
+		    @Instantiated let carBuilder: SendableInstantiator<Car>
+		}
+		""",
+		"Types.swift": """
+		public protocol Marked {
+		    var marker: String { get set }
+		}
+
+		func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
+		    var value = value
+		    value.marker = marker
+		    return value
+		}
+
+		public struct Engine: Sendable, Marked {
+		    public init() {}
+
+		    public var marker = "built"
+		}
+
+		@Instantiable
+		public struct Car: Instantiable, Marked {
+		    public init(engine: Engine, wheelBuilder: Instantiator<Wheel>) {
+		        self.engine = engine
+		        self.wheelBuilder = wheelBuilder
+		    }
+
+		    @Instantiated let engine: Engine
+		    @Instantiated let wheelBuilder: Instantiator<Wheel>
+		    public var marker = "built"
+		}
+
+		@Instantiable
+		public struct Wheel: Instantiable, Sendable, Marked {
+		    public init(engine: Engine) {
+		        self.engine = engine
+		    }
+
+		    @Instantiated let engine: Engine
+		    public var marker = "built"
+		}
+		""",
+	]
+
 	/// What each fixture's value test evaluates, and the markers its overrides set.
 	private static let valueProbes: [String: (probes: [DifferentialValueProbe], markers: [String])] = {
 		let overriddenRoot = """
@@ -979,6 +1036,13 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		{ marked(Child(leafBuilder: $0), "childBuilder") })\
 		))
 		"""
+		let overriddenAutoclosure = """
+		Root.mock(engine: marked(Engine(), "engine"), safeDIOverrides: .init(\
+		carBuilder: .init(\
+		wheelBuilder: { marked(Wheel(engine: $0), "carBuilder.wheelBuilder") }, \
+		{ marked(Car(engine: $0, wheelBuilder: $1), "carBuilder") })\
+		))
+		"""
 		return [
 			"root": (
 				[
@@ -994,6 +1058,16 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 					DifferentialValueProbe(name: "overridden wrapped", expression: "\(overriddenRoot).wrappedBuilder.instantiate()"),
 				],
 				["shared", "childBuilder.leaf", "childBuilder", "namedBuilder", "anyBuilder", "wrappedBuilder"],
+			),
+			"autoclosure": (
+				[
+					DifferentialValueProbe("Root.mock(engine: marked(Engine(), \"engine\"))"),
+					DifferentialValueProbe("Root.mock(engine: marked(Engine(), \"engine\")).carBuilder.instantiate()"),
+					DifferentialValueProbe("Root.mock(engine: marked(Engine(), \"engine\")).carBuilder.instantiate().wheelBuilder.instantiate()"),
+					DifferentialValueProbe(name: "overridden car", expression: "\(overriddenAutoclosure).carBuilder.instantiate()"),
+					DifferentialValueProbe(name: "overridden wheel", expression: "\(overriddenAutoclosure).carBuilder.instantiate().wheelBuilder.instantiate()"),
+				],
+				["engine", "carBuilder.wheelBuilder", "carBuilder"],
 			),
 			"nested": (
 				[
