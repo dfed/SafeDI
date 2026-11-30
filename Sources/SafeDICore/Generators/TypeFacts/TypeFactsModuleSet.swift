@@ -91,7 +91,6 @@ struct TypeFactsModuleSet: Sendable {
 				forMockGeneration: forMockGeneration,
 				mockRootNames: MockRootNames(),
 				seeds: nil,
-				frontierRows: { _ in nil },
 				recordFacts: &recordFacts,
 			))
 			if keeps {

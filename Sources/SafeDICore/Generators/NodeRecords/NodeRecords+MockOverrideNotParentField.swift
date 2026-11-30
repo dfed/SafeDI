@@ -198,6 +198,11 @@ struct MockRootNames: Sendable {
 		uncoveredParameterNames.contains { $0.key.label != $0.value }
 	}
 
+	/// The labels of the dependencies `mock()` takes as plain values under names apart from their labels.
+	var labelsOfUncoveredParametersNamedApart: Set<String> {
+		Set(uncoveredParameterNames.filter { $0.key.label != $0.value }.map(\.key.label))
+	}
+
 	private let uncoveredParameterNames: [Property: String]
 
 	/// The name `mock()` binds each lazy wrapper under that it makes of an instance it takes, by label and then type, which

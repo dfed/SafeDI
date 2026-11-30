@@ -125,6 +125,13 @@ extension TypeKeyLayout {
 				hoistedFunctions[CallSite(owner: owner, index: index), default: []].append(contentsOf: members)
 			}
 		}
+		firstClassOfComponent = Array(0..<classCount)
+		for members in classesByComponent.values {
+			let first = members.min() ?? 0
+			for member in members {
+				firstClassOfComponent[member] = first
+			}
+		}
 		// Functions declared before one statement are ordered by the first reach of their cycle, then by their own.
 		for (site, functions) in hoistedFunctions {
 			hoistedFunctions[site] = functions.sorted { lhs, rhs in

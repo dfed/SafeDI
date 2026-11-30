@@ -58,18 +58,25 @@ struct TypeFactsImports: Sendable {
 
 	private init(declarations: [TypeFactsDeclaration], buildingMock: Bool) {
 		var fulfillers = Set<FulfillerImports.Fulfiller>()
-		// The root is built as no property, so it has no fact of its own: it alone reaches the `continue`.
 		for declaration in declarations {
-			guard let property = declaration.property else { continue }
-			let instantiatedType = property.typeDescription.asInstantiatedType
-			fulfillers.formUnion(FulfillerImports.Fulfiller.fulfillers(
-				building: declaration.scope.instantiable,
-				forPropertyOfType: instantiatedType,
-				callingHandWrittenMock: buildingMock && declaration.scope.instantiable.mockReturnTypeIsCompatible(withPropertyType: instantiatedType),
-			))
+			fulfillers.formUnion(Self.fulfillers(of: declaration, buildingMock: buildingMock))
 		}
 		self.fulfillers = fulfillers
 		GenerationWork.record(declarations.count, by: .collectingTypesOfATree)
+	}
+
+	/// The fact of one declaration that builds its type, which the root's union is of: the modules
+	/// `FulfillerImports.Fulfiller.fulfillers(building:forPropertyOfType:callingHandWrittenMock:)` names for building its type
+	/// as its property, calling its hand-written mock where `buildingMock` and the mock's return type fits the property.
+	/// The root is built as no property, so it has no fact of its own: it alone has none.
+	static func fulfillers(of declaration: TypeFactsDeclaration, buildingMock: Bool) -> Set<FulfillerImports.Fulfiller> {
+		guard let property = declaration.property else { return [] }
+		let instantiatedType = property.typeDescription.asInstantiatedType
+		return FulfillerImports.Fulfiller.fulfillers(
+			building: declaration.scope.instantiable,
+			forPropertyOfType: instantiatedType,
+			callingHandWrittenMock: buildingMock && declaration.scope.instantiable.mockReturnTypeIsCompatible(withPropertyType: instantiatedType),
+		)
 	}
 
 	/// The modules the root's file needs imported for the types its tree builds, each with the type it is needed for.

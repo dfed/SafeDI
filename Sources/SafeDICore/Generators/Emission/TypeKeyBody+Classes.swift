@@ -43,8 +43,19 @@ extension TypeKeyLayout {
 		var structuralKeys = [[Int]: Int]()
 		var classes = [Int](repeating: 0, count: count)
 		var parts = StructuralKeyParts()
+		// A row read from the module's pass is keyed by the pass's key, unless a body this layout read itself builds
+		// alike, whose key it then takes so the two can share a class: places alike start with one header.
+		var readHeaders = Set<Int>()
+		if !skeletonsByBody.isEmpty {
+			for body in bodies.indices.dropFirst() where skeletonsByBody[body] == nil {
+				if let header = structuralHeader(of: body, isInSendableFamily: families[body], parts: &parts) {
+					readHeaders.insert(header)
+				}
+			}
+		}
 		for body in bodies.indices.dropFirst() {
-			let key = structuralKey(of: body, isInSendableFamily: families[body], parts: &parts)
+			let keysOwnBody = skeletonsByBody[body] != nil && structuralHeader(of: body, isInSendableFamily: families[body], parts: &parts).map(readHeaders.contains) == true
+			let key = structuralKey(of: body, isInSendableFamily: families[body], parts: &parts, readsSkeleton: !keysOwnBody)
 			classes[body] = structuralKeys[key] ?? {
 				let id = structuralKeys.count + 1
 				structuralKeys[key] = id
@@ -57,7 +68,12 @@ extension TypeKeyLayout {
 		var groupedClasses = [[Int]: Int]()
 		var classesWithForms = [Int](repeating: 0, count: count)
 		for body in bodies.indices.dropFirst() {
-			let forms: [String?] = reads[body].map { label in type(of: resolution(of: label, atPlace: body), label: label)?.unwrapped.asSource }
+			// A loop, not a closure: a closure in a mutating function copies the whole layout each time it is made.
+			var forms = [String?]()
+			forms.reserveCapacity(reads[body].count)
+			for label in reads[body] {
+				forms.append(type(of: resolution(of: label, atPlace: body), label: label)?.unwrapped.asSource)
+			}
 			var groups = groupsByClass[refined[body], default: []]
 			var groupIndex = groups.firstIndex { group in
 				zip(group, forms).allSatisfy { $0 == nil || $1 == nil || $0 == $1 }
@@ -97,9 +113,15 @@ extension TypeKeyLayout {
 		}
 	}
 
-	func structuralKey(of body: Int, isInSendableFamily: Bool, parts: inout StructuralKeyParts) -> [Int] {
-		guard let record = bodies[body].record else { return [] }
-		var key = [parts.id(of: .header(
+	/// The id of the first part of `body`'s structural key, what it builds and how, or `nil` for a body with no record.
+	func structuralHeader(of body: Int, isInSendableFamily: Bool, parts: inout StructuralKeyParts) -> Int? {
+		structuralHeaderPart(of: body, isInSendableFamily: isInSendableFamily).map { parts.id(of: $0) }
+	}
+
+	/// The first part of `body`'s structural key, what it builds and how, or `nil` for a body with no record.
+	func structuralHeaderPart(of body: Int, isInSendableFamily: Bool) -> StructuralKeyParts.Part? {
+		guard let record = bodies[body].record else { return nil }
+		return .header(
 			concreteType: record.concreteType.asSource,
 			callee: record.target.callee,
 			isExtension: record.isExtension,
@@ -107,7 +129,15 @@ extension TypeKeyLayout {
 			isInSendableFamily: isInSendableFamily,
 			forwardedProperties: record.forwardedProperties.map(\.asSource),
 			reads: reads[body],
-		))]
+		)
+	}
+
+	func structuralKey(of body: Int, isInSendableFamily: Bool, parts: inout StructuralKeyParts, keysVariantParameters: Bool = true, readsSkeleton: Bool = true) -> [Int] {
+		if readsSkeleton, let skeleton = skeletonsByBody[body] {
+			return [parts.id(of: .text("row|\(isInSendableFamily)|\(skeleton.structuralKey)"))]
+		}
+		guard let record = bodies[body].record, let header = structuralHeader(of: body, isInSendableFamily: isInSendableFamily, parts: &parts) else { return [] }
+		var key = [header]
 		// A function that begins with a statement of its kind's writes other text than one that does not.
 		if let leadingStatement = record.leadingStatement {
 			key.append(parts.id(of: .leadingStatement(leadingStatement)))
@@ -134,7 +164,7 @@ extension TypeKeyLayout {
 		// A variant of the per-type plan takes a parameter per label its body's answers declare (`CycleVariantRecord.parameters`):
 		// two variants of one declaration answered apart take other parameters, so they are no class of one, whose outcomes
 		// one member decides (`computeOutcomes`).
-		if variantBodies.contains(body) {
+		if keysVariantParameters, variantBodies.contains(body) {
 			for parameter in bodies[body].cycleParameters {
 				key.append(parts.id(of: .variantParameter(parameter.asSource)))
 			}
