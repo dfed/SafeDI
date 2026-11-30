@@ -1430,8 +1430,9 @@ struct NodeRecords: Sendable {
 		// Today's tree writes a body of a member for each property its calls are built as, and folds `@Sendable` over each
 		// body's calls (`WrittenVariantPlan.sendableFamily(of:callsByBody:)`): a `@Sendable` member a plain function calls,
 		// built as a property no `@Sendable` caller's is, is two bodies there, one of each family, where the plan holds one
-		// function, so the world keeps its tree.
-		if sharedAcrossFamilies == nil, !cycleVariants.isEmpty {
+		// function, so the world keeps its tree. A mock's walk serves every family from one place of a member, so a mock
+		// world lays the member out as one function.
+		if sharedAcrossFamilies == nil, !cycleVariants.isEmpty, !world.isMockWorld {
 			var callerLabelsByVariant = [[Bool: Set<String>]](repeating: [:], count: world.variantCount)
 			for caller in 0..<Int32(world.variantCount) {
 				let label = world.property(of: world.declaration(of: VariantID(caller)))?.label ?? ""
