@@ -438,6 +438,7 @@ struct NodeRecords: Sendable {
 			requiredReceivesBoundAgain: mockNamesReadApart.requiredReceivesBoundAgain(in: world),
 		)
 		mockNamesReadApart.removeReceivesBoundAgain(passedNilBy: onlyIfAvailableAnswers)
+		mockNamesReadApart.passReceivesByName(readByRenamesFoundBy: onlyIfAvailableAnswers)
 		try mockNamesReadApart.bindNamesToNil(beneathPinsFoundBy: onlyIfAvailableAnswers, in: world)
 		let answeringDeclarations = DeclarationsAnsweringReads(
 			world: world,

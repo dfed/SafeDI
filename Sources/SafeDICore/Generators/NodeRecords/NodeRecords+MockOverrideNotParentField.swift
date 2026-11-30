@@ -198,9 +198,9 @@ extension NodeRecords {
 	/// is the root's field under the name, and each type that receives the label where no declaration between hides it binds
 	/// the name again under the label at the top of its function (`mockNamesReadApart(in:)`). Refused, and left to the
 	/// walk: two children of one label under any other node, or under a root that was handed no name for one; a child of the
-	/// root named apart that another parent builds; a rename of such a label, or from one, beneath the root whose node
-	/// receives the label too, which the walk then binds no receive of again. A rename beneath the root reads the nearest
-	/// declaration of its fulfilling label, a required receive bound again above it included (`OnlyIfAvailableAnswers`). A child of the root named apart whose property is optional is bound under the name with that property's
+	/// root named apart that another parent builds. A rename beneath the root reads the nearest declaration of its
+	/// fulfilling label, a required receive bound again above it included (`OnlyIfAvailableAnswers`), and a receive of that
+	/// label beside it is handed to the construction by name (`MockNamesReadApart.passReceivesByName(readByRenamesFoundBy:)`). A child of the root named apart whose property is optional is bound under the name with that property's
 	/// type, as the walk binds it. A receive of the label only if available reads the name, bound
 	/// again, where it is available, and `nil` otherwise (`mockNamesReadApart(in:)`); where a required receive of another
 	/// form pins the label from above (`MockRootNames.pinsFromAbove(label:)`), `OnlyIfAvailableAnswers` judge each call, and
@@ -224,26 +224,12 @@ extension NodeRecords {
 			// Both children of the label are named apart, or neither is.
 			guard declaration == world.rootDeclaration, mockRootNames.namesApart(label: property.label) else { return .mockOverrideNotParentField }
 		}
-		guard declaration != world.rootDeclaration else { return refusalOfOrderingRootChildren(in: world) }
-		for dependency in world.scope(of: declaration).instantiable.dependencies {
-			switch dependency.source {
-			case .received:
-				// A receive only if available reads the name or `nil`, as `OnlyIfAvailableAnswers` find it for every call.
-				break
-			case let .aliased(fulfillingProperty, _, _):
-				// A rename reads its fulfilling label by name, so the walk binds no receive of that label, or of the rename's
-				// own, again in the rename's node, and hands the construction the name apart in its place.
-				let labels = [dependency.property.label, fulfillingProperty.label].filter { mockRootNames.namesApart(label: $0) }
-				guard !world.scope(of: declaration).instantiable.dependencies.contains(where: { other in
-					guard case .received = other.source else { return false }
-					return labels.contains(other.property.label)
-				}) else { return .mockOverrideNotParentField }
-			case .instantiated, .forwarded:
-				// A declaration of the label hides the name from what the node builds (`mockNamesReadApart(in:)`).
-				break
-			}
-		}
-		return nil
+		// Beneath the root, a receive only if available reads the name or `nil`, as `OnlyIfAvailableAnswers` find it for every
+		// call; a rename reads its fulfilling label by name, so a receive of that label beside it is handed to the
+		// construction by name, not bound again, unless the rename is bound to `nil`
+		// (`MockNamesReadApart.passReceivesByName(readByRenamesFoundBy:)`); a declaration of the label hides the name from
+		// what the node builds (`mockNamesReadApart(in:)`).
+		return declaration == world.rootDeclaration ? refusalOfOrderingRootChildren(in: world) : nil
 	}
 
 	/// The refusal a mock root's world holds where its children's order, and with it the order of `mock()`'s overrides,
