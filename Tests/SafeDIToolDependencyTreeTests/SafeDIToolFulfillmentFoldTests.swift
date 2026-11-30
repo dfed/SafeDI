@@ -42,12 +42,14 @@ struct SafeDIToolFulfillmentFoldTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test(arguments: [35, 78] as [UInt64])
+	@Test(arguments: [14, 35, 78] as [UInt64])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_validatesNoScope_whenLayersReachRootsOfAcceptedFuzzerDrawAlongEveryPath(seed: UInt64) async throws {
-		// The two draws of the graph fuzzer's base corpus on which the walk's keys of a subtree grew with the paths: each
-		// draw beneath layers of two types, every type of a layer instantiating both types of the next and the last layer
-		// every root of the draw, so the draw is reached along 2^layers paths. The tool accepts both, so no route is walked.
+		// Draws of the graph fuzzer's base corpus on which the walk grew with the paths: 35 and 78, where its keys of a subtree
+		// did, and 14, which the fold sent to the walk because a label its laps built again read was declared in another
+		// form by a type no read of it is beneath. Each draw is beneath layers of two types, every type of a layer
+		// instantiating both types of the next and the last layer every root of the draw, so the draw is reached along
+		// 2^layers paths. The tool accepts each, so no route is walked.
 		for layerCount in [3, 6] {
 			let fixture = try Self.fuzzerDraw(forSeed: seed, beneathLayers: layerCount)
 			let (stream, continuation) = AsyncStream.makeStream(of: ValidationWalkObservation.self)

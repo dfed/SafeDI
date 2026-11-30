@@ -185,6 +185,78 @@ struct SafeDIToolDiagnosticLocatorTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func queryGraph_exportsNoLineOfModuleInfoFilesDeclarations_whenTwoDeclarationsOfOneShapeTradePlacesSinceItsRun() async throws {
+		let project = try makeProject(featureFiles: ["Shop.swift": Self.publicStore + "\n\n" + Self.publicCart])
+		try await project.runFeature()
+		// The file holds as many locations as `Feature`'s `.safedi` records, but each rank now belongs to the other type.
+		try (Self.publicCart + "\n\n" + Self.publicStore).write(toFile: project.featurePath("Shop.swift"), atomically: true, encoding: .utf8)
+
+		let report = try await QueryGraph.parse(["--module-info", project.moduleInfo(ofModule: "Feature").path]).graph()
+
+		#expect(report.declarations.map(\.id) == ["Feature.Cart", "Feature.Store"])
+		#expect(report.declarations.map(\.line) == [nil, nil])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func queryGraph_exportsMovedLinesOfModuleInfoFilesDeclarations_whenLinesAreAddedAboveThemSinceItsRun() async throws {
+		// The file's configuration and `package` plain type declaration are ranked beside its instantiables.
+		let declarations = "#SafeDIConfiguration()\n\npackage struct Token {}\n\n" + Self.publicStore + "\n\n" + Self.publicCart
+		let project = try makeProject(featureFiles: ["Shop.swift": declarations])
+		try await project.runFeature()
+		try ("// Added since the run.\n\n" + declarations).write(toFile: project.featurePath("Shop.swift"), atomically: true, encoding: .utf8)
+
+		let report = try await QueryGraph.parse(["--module-info", project.moduleInfo(ofModule: "Feature").path]).graph()
+
+		#expect(report.declarations.map(\.id) == ["Feature.Cart", "Feature.Store"])
+		#expect(report.declarations.map(\.line) == [12, 7])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_printsFileAndMessageWithoutLineOrFixIt_whenTwoOfAnotherModulesDeclarationsOfOneShapeTradePlacesSinceItsRun() async throws {
+		let project = try makeProject(featureFiles: ["Service.swift": Self.packageServiceWithInternalInitializer + "\n\n" + Self.packageOtherWithInternalInitializer])
+		try await project.runFeature()
+		try (Self.packageOtherWithInternalInitializer + "\n\n" + Self.packageServiceWithInternalInitializer)
+			.write(toFile: project.featurePath("Service.swift"), atomically: true, encoding: .utf8)
+
+		let description = try await project.appErrorDescription()
+
+		#expect(description == """
+		\(project.featurePath("Service.swift")): error: `Service`’s initializer is `internal`, so module `App`, another module of the same package, cannot call it in the code SafeDI generates. Make the initializer `package` to fix.
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func queryNeeds_printsModuleInfoFilesFileWithoutLine_whenTwoOfItsDeclarationsOfOneShapeTradePlacesSinceItsRun() async throws {
+		let project = try makeProject(
+			featureFiles: ["Shop.swift": Self.publicStore + "\n\n" + Self.publicCart],
+			appFiles: ["Store.swift": Self.publicStore],
+		)
+		try await project.runFeature()
+		try (Self.publicCart + "\n\n" + Self.publicStore).write(toFile: project.featurePath("Shop.swift"), atomically: true, encoding: .utf8)
+
+		let description: String
+		do {
+			_ = try await QueryNeeds.parse([
+				"Store",
+				"--include", project.root.appendingPathComponent("Sources/App").path,
+				"--module-info", project.moduleInfo(ofModule: "Feature").path,
+			]).query()
+			description = "The query threw no error"
+		} catch {
+			description = "\(error)"
+		}
+
+		#expect(description == """
+		\(project.root.appendingPathComponent("Sources/App").path)/Store.swift:1:1: error: `Store` is declared in modules `App` and `Feature`. SafeDI tells apart by name the @Instantiable types a module can name. Rename one.
+		\(project.featurePath("Shop.swift")): error: `Store` is declared in modules `App` and `Feature`. SafeDI tells apart by name the @Instantiable types a module can name. Rename one.
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func dump_printsConditionsModuleInfoFilesRunWalkedItsFilesUnder_whenModuleInfoFileIsDumped() async throws {
 		let project = try makeProject(featureFiles: ["Service.swift": Self.packageServiceInEachClauseOfFeatureCondition])
 		try await project.runFeature(arguments: ["--active-compilation-conditions", "FEATURE_X"])
@@ -394,6 +466,14 @@ struct SafeDIToolDiagnosticLocatorTests: ~Copyable {
 	private static let packageServiceWithInternalInitializer = """
 	@Instantiable
 	package final class Service: Instantiable {
+	    init() {}
+	}
+	"""
+
+	/// A `package` type of `Service`'s shape, which nothing instantiates.
+	private static let packageOtherWithInternalInitializer = """
+	@Instantiable
+	package final class Other: Instantiable {
 	    init() {}
 	}
 	"""
