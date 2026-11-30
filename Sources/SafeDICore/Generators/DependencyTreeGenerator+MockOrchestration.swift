@@ -97,7 +97,7 @@ extension DependencyTreeGenerator {
 		// Create mock-root ScopeGenerators using the production Scope tree.
 		var seen = Set<TypeDescription>()
 		var childrenRequiringEachOtherValidation = ChildrenRequiringEachOtherValidation()
-		var promotedRecordsValidatedForHiddenReceives = Set<ObjectIdentifier>()
+		var promotedTreesValidation = PromotedTreesValidation()
 		var recordsWithValidatedDeclarations = Set<ObjectIdentifier>()
 		var mockRoots = [(instantiable: Instantiable, scopeGenerator: ScopeGenerator)]()
 		// Where node records lay mock roots out, the internal mock roots that need no generator tree, each with its
@@ -196,7 +196,7 @@ extension DependencyTreeGenerator {
 					emittingModule: emittingModuleToCheck,
 					receivedPropertiesCache: &receivedPropertiesCache,
 					childrenRequiringEachOtherValidation: &childrenRequiringEachOtherValidation,
-					promotedRecordsValidatedForHiddenReceives: &promotedRecordsValidatedForHiddenReceives,
+					promotedTreesValidation: &promotedTreesValidation,
 					recordsWithValidatedDeclarations: &recordsWithValidatedDeclarations,
 				)
 				promotedMockRoots.append((instantiable: instantiable, promoted: promoted, isDeclaredInCurrentModule: isDeclaredInCurrentModule))
@@ -1280,7 +1280,7 @@ extension DependencyTreeGenerator {
 	///     parameters default is asked of `mockScopes` instead, by both.
 	///   - rootRecord: The record of `scope` in `mockScopes.frozenScopeMap`.
 	///   - checksConstructions: See `createMockRootScopeGenerator`.
-	///   - promotedRecordsValidatedForHiddenReceives: See `createMockRootScopeGenerator`.
+	///   - promotedTreesValidation: See `createMockRootScopeGenerator`.
 	///   - recordsWithValidatedDeclarations: See `createMockRootScopeGenerator`.
 	func createMockRoot(
 		for instantiable: Instantiable,
@@ -1293,7 +1293,7 @@ extension DependencyTreeGenerator {
 		checksConstructions: Bool = true,
 		receivedPropertiesCache: inout ReceivedPropertiesCache,
 		childrenRequiringEachOtherValidation: inout ChildrenRequiringEachOtherValidation,
-		promotedRecordsValidatedForHiddenReceives: inout Set<ObjectIdentifier>,
+		promotedTreesValidation: inout PromotedTreesValidation,
 		recordsWithValidatedDeclarations: inout Set<ObjectIdentifier>,
 		constructionMemo: inout ConstructionMemo,
 	) async throws -> MockRootTree {
@@ -1313,7 +1313,7 @@ extension DependencyTreeGenerator {
 			checksConstructions: checksConstructions,
 			receivedPropertiesCache: &receivedPropertiesCache,
 			childrenRequiringEachOtherValidation: &childrenRequiringEachOtherValidation,
-			promotedRecordsValidatedForHiddenReceives: &promotedRecordsValidatedForHiddenReceives,
+			promotedTreesValidation: &promotedTreesValidation,
 			recordsWithValidatedDeclarations: &recordsWithValidatedDeclarations,
 			constructionMemo: &constructionMemo,
 		)
@@ -1332,7 +1332,7 @@ extension DependencyTreeGenerator {
 		checksConstructions: Bool = true,
 		receivedPropertiesCache: inout ReceivedPropertiesCache,
 		childrenRequiringEachOtherValidation: inout ChildrenRequiringEachOtherValidation,
-		promotedRecordsValidatedForHiddenReceives: inout Set<ObjectIdentifier>,
+		promotedTreesValidation: inout PromotedTreesValidation,
 		recordsWithValidatedDeclarations: inout Set<ObjectIdentifier>,
 	) async throws -> PromotedMockRoot {
 		try validateNoHandWrittenMockSharesGeneratedMockName(of: instantiable, generatedMockReason: generatedMockReason, mockScopes: mockScopes)
@@ -1351,7 +1351,7 @@ extension DependencyTreeGenerator {
 			checksConstructions: checksConstructions,
 			receivedPropertiesCache: &receivedPropertiesCache,
 			childrenRequiringEachOtherValidation: &childrenRequiringEachOtherValidation,
-			promotedRecordsValidatedForHiddenReceives: &promotedRecordsValidatedForHiddenReceives,
+			promotedTreesValidation: &promotedTreesValidation,
 			recordsWithValidatedDeclarations: &recordsWithValidatedDeclarations,
 		)
 	}

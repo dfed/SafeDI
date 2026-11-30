@@ -415,7 +415,7 @@ extension DependencyTreeGenerator {
 
 	/// `validateChildrenDoNotRequireEachOther(inTreesRootedAt:cache:validation:)` of the trees of `rootRecords`, as the
 	/// map's records and the facts folded for the map have them, skipping and adding to `validation`'s `validatedRecords`.
-	/// Each record walked counts as a step of a mock root's promotion.
+	/// Each record walked counts as a step of validating mock roots' children requiring each other.
 	static func validateChildrenDoNotRequireEachOther(
 		inTreesRootedAt rootRecords: [ScopeRecord],
 		rows: some PromotionRows,
@@ -429,7 +429,7 @@ extension DependencyTreeGenerator {
 			do {
 				while let (record, parentIndex) = recordsToValidate.popLast() {
 					guard validation.validatedRecords.insert(ObjectIdentifier(record)).inserted else { continue }
-					GenerationWork.record(1, by: .promotingMockRoot)
+					GenerationWork.record(1, by: .validatingMockRootChildrenRequiringEachOther)
 					walkedRecords.append((record: record, parentIndex: parentIndex))
 					let walkedRecordIndex = walkedRecords.count - 1
 					let children = rows.instantiatedChildren(of: record)

@@ -124,7 +124,7 @@ extension DependencyTreeGenerator {
 		// The context a public mock's root reads, made only for one.
 		let publicMockContext = instantiable.generateMock == .public ? makePublicMockContext(proof: ownAccessProof().proof) : nil
 		var childrenRequiringEachOtherValidation = ChildrenRequiringEachOtherValidation()
-		var promotedRecordsValidatedForHiddenReceives = Set<ObjectIdentifier>()
+		var promotedTreesValidation = PromotedTreesValidation()
 		var recordsWithValidatedDeclarations = Set<ObjectIdentifier>()
 		var constructionMemo = ConstructionMemo()
 		let mockRoot = try await createMockRoot(
@@ -141,7 +141,7 @@ extension DependencyTreeGenerator {
 			emittingModule: nil,
 			receivedPropertiesCache: &receivedPropertiesCache,
 			childrenRequiringEachOtherValidation: &childrenRequiringEachOtherValidation,
-			promotedRecordsValidatedForHiddenReceives: &promotedRecordsValidatedForHiddenReceives,
+			promotedTreesValidation: &promotedTreesValidation,
 			recordsWithValidatedDeclarations: &recordsWithValidatedDeclarations,
 			constructionMemo: &constructionMemo,
 		).generator
