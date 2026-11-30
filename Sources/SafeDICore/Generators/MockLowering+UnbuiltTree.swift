@@ -451,6 +451,7 @@ extension ScopeGenerator {
 		// its world's built whole, the one it was named from where it was.
 		var world = cleanWorld?.topGraph ?? root.worldBuiltWhole()
 		world.mockRootNames = names.names
+		world.publicMockCallParts = context.publicMockCallParts
 		// A root of a clean world whose type has a home it may call, and whose `mock()` takes and binds nothing beside its
 		// overrides, is one call of that home: the home's body is the type's row's, built from the same declarations as the
 		// root's body, so the call builds what that body would, in the same order, from the same overrides' members.

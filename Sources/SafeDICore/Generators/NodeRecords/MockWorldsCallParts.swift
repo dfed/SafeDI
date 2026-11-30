@@ -32,9 +32,9 @@
 struct MockWorldsCallParts: Sendable {
 	init() {}
 
-	/// The call part of one call: its records, or the refusal of the call. Retargeted to the call part alone when node
-	/// records split the records into the call part and the caller's part.
-	typealias Part = Result<PublicMockFilledCallRecords, NodeRecordRefusal>
+	/// The call part of one call (`PublicMockCallFillRecords`), what its records hold that no caller decides, or the
+	/// refusal of the call.
+	typealias Part = Result<PublicMockCallFillRecords, NodeRecordRefusal>
 
 	/// The part made for `key`, or `nil` where the driver made none.
 	func part(for key: PublicMockCallKey) -> Part? {

@@ -137,6 +137,17 @@ struct PublicMockFilledCallRecords: Sendable {
 		return joining(callPart, PublicMockCallerFillRecords.of(callPart, call: call, variant: variant, sources: callerSources))
 	}
 
+	/// The records of `call`, reached as `variant`, made of the call part another world made for the module
+	/// (`MockWorldsCallParts`), or `nil` where the store holds none for the call's key: its fills re-found in `world` by the
+	/// key of the place each fills, and what they see of this world's caller made here. A call inside a fill is not one the
+	/// store's part was made for, since the part's world met the call outside any fill.
+	static func ofStoredCallPart(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph) -> PublicMockFilledCallRecords? {
+		let scope = world.scope(of: call)
+		guard let key = PublicMockCallKey(callOf: scope), case let .success(storedPart)? = world.publicMockCallParts.part(for: key), !FillInnerScopes.isInsideFill(call, in: world), let callPart = storedPart.at(call: call, holeArguments: scope.holeArguments, in: world) else { return nil }
+		let callerSources = FillCallerSources(world: world)
+		return joining(callPart, PublicMockCallerFillRecords.of(callPart, call: call, variant: variant, sources: callerSources))
+	}
+
 	/// The records of a call made of `callPart` and what its fills see of the caller's scope, `callerPart`.
 	static func joining(_ callPart: PublicMockCallFillRecords, _ callerPart: PublicMockCallerFillRecords) -> PublicMockFilledCallRecords {
 		PublicMockFilledCallRecords(
@@ -196,6 +207,19 @@ struct PublicMockCallFillRecords: Sendable {
 	/// label; empty where the call has no such closure: the called mock takes overrides of its own, or the call cannot hand
 	/// each builder as a function a person could write (`overrideFillKeys`).
 	let overrideFillsByLabel: [String: OverrideFill]
+
+	/// This part where its call is `call` of `world`, a call of the same key (`PublicMockCallKey`) as the one it was made
+	/// for in another world: each fill's facts at the node `call` passes for the same place, the part's only declarations
+	/// of a world. `nil` where `call` passes no node for a fill's place.
+	func at(call: DeclarationID, holeArguments: [ConstructionScope.HoleArgument], in world: TypeFactsGraph) -> PublicMockCallFillRecords? {
+		guard let fillNodeByKey = FillFacts.fillNodesByKey(of: call, holeArguments: holeArguments, in: world) else { return nil }
+		var fillsAtCall = [Fill]()
+		for fill in fills {
+			guard let node = fillNodeByKey[fill.facts.key] else { return nil }
+			fillsAtCall.append(Fill(facts: fill.facts.at(node), signature: fill.signature, functionName: fill.functionName, scopeParameterName: fill.scopeParameterName))
+		}
+		return PublicMockCallFillRecords(levelFunctions: levelFunctions, fills: fillsAtCall, inlinedFillKeys: inlinedFillKeys, rootCallsByLabel: rootCallsByLabel, overrideFillsByLabel: overrideFillsByLabel)
+	}
 
 	/// The records `call` makes of the called mock and its fills, whose fills' reads of the caller's scope the caller answers
 	/// with `callerSourcesOf`, in the order of each fill's `FillFacts.callerReads`: nothing where no fill reads the caller's
