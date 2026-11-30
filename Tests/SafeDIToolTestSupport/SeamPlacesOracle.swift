@@ -692,82 +692,38 @@ public enum SeamPlacesOracle {
 
 	/// What a plain walk of one route's levels finds for its place: each label's nearest declaration, judged as today's
 	/// per-site walk judges it, with no memo and no other route.
+	/// The route's answers of the place graph (`SeamSignature.Places.RouteAnswers`), which the hole contents from facts read
+	/// too, and the cycle re-entries along it, which the fold gives later.
 	private struct RouteAnswers {
-		struct Located {
-			let level: Int
-			let declaration: Int
+		let route: SeamSignature.Places.Route
+		var labels: Set<String> {
+			graph.labels
 		}
 
-		let route: SeamSignature.Places.Route
-		/// The labels the route's levels declare.
-		var labels = Set<String>()
-		var fields = [SeamSignature.Hole.Field]()
-		/// The answers of the labels whose nearest declaration is no field of the place, in binding order.
-		var uncarried = [SeamSignature.Places.Answer]()
+		var fields: [SeamSignature.Hole.Field] {
+			graph.fields
+		}
+
+		var uncarried: [SeamSignature.Places.Answer] {
+			graph.uncarried
+		}
+
+		var hiddenByFields: [SeamSignature.Hole.DeclarationHiddenByField] {
+			graph.hiddenByFields
+		}
+
+		var labelsOfFillFieldsHiding: Set<String> {
+			graph.labelsOfFillFieldsHiding
+		}
+
 		var cycleReentries = [SeamSignature.Hole.CycleReentryDeclaration]()
-		var hiddenByFields = [SeamSignature.Hole.DeclarationHiddenByField]()
-		/// The labels whose nearest declaration is a fill's field bound from a parameter of the filled seam.
-		var labelsOfFillFieldsHiding = Set<String>()
+		private let graph: SeamSignature.Places.RouteAnswers
 
 		init(route: SeamSignature.Places.Route, siteProperty: Property, siteOpensSendableFunction: Bool, places: SeamSignature.Places, reentriesAlongRoutes: CycleReentriesAlongRoutes) {
 			self.route = route
-			// The nearest declaration of each label, by its position on the route, and the order the labels are bound in: a
-			// label bound again moves to its later place.
-			var nearest = [String: (position: Int, declaration: Int)]()
-			var labelsInBindingOrder = [String]()
-			for (position, level) in route.levels.enumerated() {
-				for (index, declaration) in places.declarationsBeforeAnyNextProperty(ofLevel: level).enumerated() {
-					let label = declaration.field.property.label
-					if nearest.updateValue((position, index), forKey: label) != nil {
-						labelsInBindingOrder.removeAll { $0 == label }
-					}
-					labelsInBindingOrder.append(label)
-				}
-			}
-			labels = Set(labelsInBindingOrder)
-			// The innermost `@Sendable` function the route opens below each position: a level's own declarations are inside the
-			// function it opens.
-			let openingPositions = route.levels.indices.filter { places.levels[route.levels[$0]].opensSendableFunction != nil }
-			for label in labelsInBindingOrder {
-				guard let (position, index) = nearest[label] else { continue }
-				let level = route.levels[position]
-				let declaration = places.declaration(level: level, declaration: index)
-				guard declaration.isBoundBeforeNextProperty else {
-					uncarried.append(.uncarried(level: level, declaration: index))
-					continue
-				}
-				let innermostFunction: Int? = if siteOpensSendableFunction {
-					SeamSignature.Places.Answer.siteFunction
-				} else {
-					openingPositions.last { $0 > position }.map { route.levels[$0] }
-				}
-				guard let innermostFunction else {
-					fields.append(declaration.field)
-					if let hiding = declaration.fillFieldHiding {
-						labelsOfFillFieldsHiding.insert(label)
-						if let hidden = Self.declaration(before: index, at: position, ofLabel: label, along: route, places: places),
-						   hidden.field.property != declaration.field.property
-						{
-							let calledSeam = if case let .boundByPassingUpSeam(_, _, place) = hidden.reason {
-								place.seamType
-							} else {
-								hiding.calledSeam
-							}
-							hiddenByFields.append(SeamSignature.Hole.DeclarationHiddenByField(
-								property: hidden.field.property,
-								declaringType: hidden.field.declaringType,
-								declarationLocation: hidden.field.declarationLocation,
-								calledSeam: calledSeam,
-								receivingSeam: hiding.receivingSeam,
-							))
-						}
-					}
-					continue
-				}
-				// A parameter of the seam is the caller's own, which a fill reads from its own scope.
-				guard !declaration.isSeamParameter else { continue }
-				uncarried.append(.boundOutsideSendableFunction(level: level, declaration: index, functionLevel: innermostFunction))
-			}
+			graph = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: siteOpensSendableFunction, places: places)
+			let nearest = graph.nearest
+			let openingPositions = graph.openingPositions
 			// A cycle that closes on a level below the root hands its type, built again, what a scope between declares, the
 			// outermost such level first per label, where the place's nearest declaration of the label is outside the level.
 			var reenteredLabels = Set<String>()
@@ -792,18 +748,6 @@ public enum SeamPlacesOracle {
 					))
 				}
 			}
-		}
-
-		/// The declaration of `label` the route binds last before the declaration at `index` of the level at `position`.
-		private static func declaration(before index: Int, at position: Int, ofLabel label: String, along route: SeamSignature.Places.Route, places: SeamSignature.Places) -> SeamSignature.Places.Declaration? {
-			for (candidatePosition, level) in route.levels.enumerated().prefix(position + 1).reversed() {
-				let declarations = places.declarationsBeforeAnyNextProperty(ofLevel: level)
-				let end = candidatePosition == position ? index : declarations.count
-				if let earlier = declarations[..<end].lastIndex(where: { $0.field.property.label == label }) {
-					return places.declaration(level: level, declaration: earlier)
-				}
-			}
-			return nil
 		}
 	}
 

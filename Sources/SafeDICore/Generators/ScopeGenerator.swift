@@ -5341,6 +5341,10 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// this run generates, from its module's configuration (`SeamResolution.generatesPlainDependencyTreeInitializers`).
 		/// No signature, call or guard reads it, so no caller depends on another module's setting.
 		var generatesPlainInitializers = false
+		/// The path of each of the seam's own sites, in the order the seam's tree reaches them, a site's key (`SeamSiteID`)
+		/// being its position (`SeamBuilderParameters.HolesAndPlaces.sitePathsInWalkOrder`). As `callRoutes`, only the
+		/// generation of the seam's own tree reads it, so no signature holds it and no module info file stores it.
+		var sitePathsInWalkOrder = [[Property]]()
 
 		/// The call of each deferred parameter's autoclosure that an alias the seam declares, keeping the parameter's
 		/// label, is bound from, by label. Such an alias is the parameter's only reader – every declaration beneath it
@@ -8857,9 +8861,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		FillDispatcher.InlinedFill(hole: fill.fillHole, carrierUse: fill.fillCarrierUse, builtProperty: fill.propertiesToGenerate.first?.property, code: code, leadingMemberWhitespace: leadingMemberWhitespace)
 	}
 
-	/// The facts the tree builds each fill of a seam call no fill encloses with, by the fill's key, as projections
-	/// (`FillFacts.projection`).
-	nonisolated func fillFactsProjectionsOfCallsOutsideFills() -> [String: String] {
+	/// The facts the tree builds each fill of a seam call with, a call inside a fill's tree too, by the fill's key, as
+	/// projections (`FillFacts.projection`).
+	nonisolated func fillFactsProjections() -> [String: String] {
 		var projections = [String: String]()
 		var pending = [self]
 		while let generator = pending.popLast() {
@@ -8896,6 +8900,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 					readsInnerScopes: treeReads.readsInnerScopes,
 					innerScopeParameters: child.fillCallerReads.innerScopeParameters,
 				).projection + "; sources: " + child.fillCallerReads.parameterByLabel.keys.sorted().map { "\($0) \((child.fillCallerReads.argumentByLabel[$0] ?? .nil).spelled)" }.joined(separator: ", ")
+				// A call inside the fill's tree fills places of its own.
+				pending.append(filled)
 			}
 		}
 		return projections
