@@ -278,12 +278,9 @@ extension SeamPlacesLevelAssembly {
 				} else {
 					read.insert(spelled(graphDeclaration.field.declaringType, graphDeclaration.field.property))
 				}
-			case .callersOwn:
-				read.insert("caller’s own")
-			case .uncarried, .boundOutsideSendableFunction:
-				if let uncarried = query.uncarriedDeclaration(of: answer, at: caseIndex) {
-					read.insert(spelled(uncarried.declaringType, uncarried.property))
-				}
+			case .callersOwn, .uncarried, .boundOutsideSendableFunction:
+				// An answer the seam's root leaves to its caller is the one of these that names no declaration.
+				read.insert(query.uncarriedDeclaration(of: answer, at: caseIndex).map { spelled($0.declaringType, $0.property) } ?? "caller’s own")
 			}
 		}
 		return read.sorted()

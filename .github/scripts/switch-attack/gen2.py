@@ -96,6 +96,23 @@ def gen(seed, reverse=False, mocks=False):
         if c != "absent": rootdeps.insert(r.randrange(len(rootdeps) + 1), inst(i, c))
     root_mock = mocked(None)
     cls("Root", rootdeps, "(isRoot: true, generateMock: true)" if root_mock else "(isRoot: true)")
+    # One graph in sixteen, from a stream of its own so that every other draw stays as it was: a second root that builds
+    # one type in two forms, the second erased (`fulfilledByType:` and `erasedToConcreteExistential: true`), and
+    # instantiates a builder of the type, which the type receives, half the time through a rename. Records that keyed
+    # both forms as one place wrote one function for both, where the tree writes a function per form.
+    fr = random.Random(seed ^ 0x54776F466F726D73)
+    if fr.random() < 1 / 16:
+        builder = fr.choice(["Instantiator", "SendableInstantiator"])
+        first, second = fr.choice([("FormsChild", "LazilyInstantiated<AnyFormsChild>"), ("FormsChild", "AnyFormsChild"),
+                                   ("LazilyInstantiated<FormsChild>", "LazilyInstantiated<AnyFormsChild>"),
+                                   ("SendableLazilyInstantiated<FormsChild>", "SendableLazilyInstantiated<AnyFormsChild>")])
+        if fr.random() < 0.5: cls("FormsChild", [(f'@Received(fulfilledByDependencyNamed: "formsChildBuilder", ofType: {builder}<FormsChild>.self)', "formsChildBuilderAlias", f"{builder}<FormsChild>")])
+        else: cls("FormsChild", [("@Received", "formsChildBuilder", f"{builder}<FormsChild>")])
+        L.append("public final class AnyFormsChild: Sendable { public init(_ child: FormsChild) { self.child = child }; let child: FormsChild }")
+        formsdeps = [("@Instantiated", "formsChildBuilder", f"{builder}<FormsChild>")]
+        if fr.random() < 0.5: formsdeps.append(("@Instantiated", "otherBuilder", f"{builder}<Other>"))
+        formsdeps += [("@Instantiated", "formsChild", first), ('@Instantiated(fulfilledByType: "FormsChild", erasedToConcreteExistential: true)', "formsAnyChild", second)]
+        cls("FormsRoot", formsdeps, "(isRoot: true)")
     return "\n".join(L) + "\n"
 if __name__ == "__main__":
     flags = sys.argv[2:]

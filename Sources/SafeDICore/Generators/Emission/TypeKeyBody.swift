@@ -67,8 +67,6 @@ enum TypeKeyBody {
 		layout.namesInScope = namesInScope.union(rootPassedArgumentNames)
 		layout.rootPassedArgumentNames = rootPassedArgumentNames
 		let result = layOut(rootBody, in: &layout, laysOutEveryLoop: laysOutEveryLoop, declaresLoopMembersAsThePathKeyDoes: declaresLoopMembersAsThePathKeyDoes, nestsFunctionsWhereNoLoopIs: nestsFunctionsWhereNoLoopIs, hoisting: hoisting, indentation: indentation)
-		// The layout is read by nothing once its statements are spelled.
-		ProcessLifetime.holdUntilProcessEnds(layout)
 		guard case let .success(statements) = result else { return nil }
 		return statements
 	}
@@ -111,6 +109,7 @@ enum TypeKeyBody {
 		layout.rootFunctionNames = hoisting.declaredNames
 		layout.keptRootFunctionNames = hoisting.rootFunctionNames.subtracting(hoisting.declaredNames)
 		layout.namesInScope.formUnion(hoisting.rootFunctionNames)
+		layout.keysPlacesByForm = declaresLoopMembersAsThePathKeyDoes
 		guard layout.read(rootBody) else { return .failure(.placeNotRead) }
 		GenerationWork.record(layout.bodies.count - 1, by: .layingOutTypeKeyViews)
 		guard layout.computeReads() else { return .failure(.readsNotResolved) }
@@ -123,6 +122,10 @@ enum TypeKeyBody {
 		// fill's.
 		layout.declaresLoopMembersAsThePathKeyDoes = declaresLoopMembersAsThePathKeyDoes && (!laysOutLoops || nestsFunctionsWhereNoLoopIs && layout.loopRebindingBodies.isEmpty)
 		guard laysOutEveryLoop || laysOutLoops else { return .failure(.loopWrittenOnce) }
+		// A seam's loop that binds its members' payloads before it keeps the path key's body where its members' class has
+		// more than one place, which the type key would declare once with the payloads as parameters: production text stays
+		// the path key's there.
+		guard !laysOutLoops || layout.loopRebindingBodies.isEmpty || !layout.holdsLoopPayloadBindings else { return .failure(.loopPayloadsBoundBeforeLoopBuiltTwice) }
 		guard layout.computePlacement() else { return .failure(.functionNotPlaced) }
 		layout.computeOutcomes()
 		guard layout.keepsCapturesOfLoopMembersDeclaredAsThePathKeyDoes() else { return .failure(.loopMemberCapturesLaterBinding) }
@@ -143,7 +146,7 @@ enum TypeKeyBody {
 	/// statements leave them out; every other one stays where the tree declares it: a statement that holds one keeps the path
 	/// key's code.
 	static func statements(ofFunctionBody functionBody: [GeneratedCode], outerDeclarations: [Property], omittingRootFunctionsNamed declaredNames: Set<String>, indentation: String) -> [GeneratedCode]? {
-		let heldNames = Set(RootFunctionHoisting.records(in: functionBody).map(\.name))
+		let heldNames = Set(RootFunctionHoisting.names(in: functionBody))
 		return statements(
 			ofRootBody: functionBody,
 			outerDeclarations: outerDeclarations,
@@ -344,6 +347,9 @@ struct TypeKeyLayout {
 	var rootPassedArgumentNames = Set<String>()
 	/// The views whose bodies wrap a member of a loop of builders again (`ClosingPlaceRecord.rebindsLoopMember`).
 	var loopRebindingBodies = Set<Int>()
+	/// Whether a body binds payloads of a seam's loop of builders before the loop's first member
+	/// (`AliasPlaceRecord.bindsLoopPayloads`).
+	var holdsLoopPayloadBindings = false
 	/// The views other than the root's in post-order of the view DAG.
 	var postOrder = [Int]()
 	/// The domain of each plan node the walk reached.
@@ -385,6 +391,10 @@ struct TypeKeyLayout {
 	/// Whether each member of a loop of builders whose function one statement of the root's body alone reaches is declared
 	/// right before that statement (`TypeKeyBody.statements(ofRootBody:…)`), and the members so declared.
 	var declaresLoopMembersAsThePathKeyDoes = false
+	/// Whether places of one type are one class only where each erases it or none does, as the path key writes an erased
+	/// place's function apart, where `TypeKeyBody.statements(ofRootBody:…)` declares loop members as it does; a mock's
+	/// layout keeps one function for both.
+	var keysPlacesByForm = false
 	var loopMembersDeclaredAsThePathKeyDoes = [Int]()
 	var outcomes = [[String: ReadOutcome]]()
 	/// For each variant body of the per-type plan, the labels of its cycle parameters that every call passes one
