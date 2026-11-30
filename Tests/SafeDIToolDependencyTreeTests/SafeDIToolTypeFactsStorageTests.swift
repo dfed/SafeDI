@@ -320,6 +320,34 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsSharedDeclarationsRowsAlikeInEveryWorld_whenTwoRootsReachThemThroughDifferentParents() async throws {
+		// Both roots reach `Shared` and its child, which receives what each root declares, through a parent of their own:
+		// the second world folds each clean declaration's six rows again, and finds the rows the first world handed the module.
+		let types = [
+			seamFixtureType(named: "First", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let firstParent: FirstParent"]),
+			seamFixtureType(named: "Second", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let secondParent: SecondParent"]),
+			seamFixtureType(named: "FirstParent", isFinalClass: true, declarations: ["@Instantiated let shared: Shared"]),
+			seamFixtureType(named: "SecondParent", isFinalClass: true, declarations: ["@Instantiated let shared: Shared"]),
+			seamFixtureType(named: "Shared", isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf"]),
+			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received let session: Session"]),
+			seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsModuleReadsObservation.self)
+		_ = try await TypeFactsModuleReadsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		continuation.finish()
+		var comparedRows = [String: [String]]()
+		for await observation in stream {
+			#expect(observation.held == observation.folded, "\(observation.declaration) \(observation.row)")
+			comparedRows[observation.row, default: []].append(observation.declaration)
+		}
+		#expect(comparedRows.keys.sorted() == ["onlyIfAvailableUnwrapped", "reads", "received", "required", "requiredAliasFulfilling", "requiredIncludingFills"])
+		#expect(comparedRows["received"]?.count == 3)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_holdsReadColumnsOncePerDeclaration_whenRootsSharingChainOfDeclarationsGrow() async throws {
 		// Every root instantiates the first link of one chain of 256, so each root's world reaches every link. What the
 		// links read and receive from above is the same in every world, so the module holds it once per link: four times

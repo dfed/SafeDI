@@ -131,6 +131,16 @@ actor TypeFactsModuleSet {
 				recordFacts: &recordFacts,
 			)
 			let view = View(world: world, moduleIDs: moduleIDs.moduleIDs(of: world))
+			// The clean declarations' rows, by the module's IDs, which the module holds once (`TypeFactsModuleReads`).
+			if forMockGeneration {
+				let held = mockReads.elementCount
+				mockReads.take(rowsOf: world, moduleIDs: view.moduleIDs)
+				GenerationWork.record(mockReads.elementCount - held, by: .holdingModuleReadColumns)
+			} else {
+				let held = productionReads.elementCount
+				productionReads.take(rowsOf: world, moduleIDs: view.moduleIDs)
+				GenerationWork.record(productionReads.elementCount - held, by: .holdingModuleReadColumns)
+			}
 			if let observer = TypeFactsModuleIDsObservation.observer {
 				observer(TypeFactsModuleIDsObservation(world: world, moduleIDs: view.moduleIDs))
 			}
@@ -166,6 +176,9 @@ actor TypeFactsModuleSet {
 		private var viewsByRoot = [Key: Entry]()
 		/// The module IDs of every world built here, given as each is built.
 		private var moduleIDs: TypeFactsModuleIDs.Builder
+		/// What the clean declarations of the worlds built here read from above, in each mode.
+		private var productionReads = TypeFactsModuleReads()
+		private var mockReads = TypeFactsModuleReads()
 		/// What each record gives the facts of every world built here, made once per record for the module.
 		private var recordFacts = TypeFactsRecordFacts.ByRecord()
 	}

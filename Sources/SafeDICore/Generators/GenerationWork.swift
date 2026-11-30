@@ -326,6 +326,10 @@ public struct GenerationWork: Sendable {
 		/// the property facts they read, once per world (`TypeFactsGraph.readColumnsElementCount`). Each world held them
 		/// for every declaration it reaches, so roots that share declarations held them once per root.
 		case holdingReadColumns
+		/// Holding the rows of what the clean declarations of a module's worlds read from above, once per declaration for the
+		/// module (`TypeFactsModuleReads`): the elements each world's build adds, which a declaration an earlier world handed a
+		/// row adds nothing to.
+		case holdingModuleReadColumns
 		/// Building a world's graph of per-type facts: each property, type, label, module name or declaration location it
 		/// hashes to give it the world's ID, once per world (`TypeFactsWorldIDs`). A world reads by class the IDs its
 		/// records hold of the properties they build, and the rest by value, which no table interns when it is frozen
