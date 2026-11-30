@@ -96,6 +96,47 @@ enum MockTreeNamesFromWorld {
 		var labels = Set<String>()
 	}
 
+	/// Adds to `namesDeclaredInFills` the labels the types of the trees of the fills `call` passes declare, each fill's own
+	/// property's among them, as the tree reads them (`ScopeGenerator.fillPlaces(insideSendableFunction:)`), or returns
+	/// `false` where a fill's tree holds what the world's names do not answer: a call, a fill, a hole's site, or a
+	/// dependency its type instantiates that no child builds, a place of a builder `mock()` takes. Each declaration of the
+	/// fills' trees not yet in `isVisitedInFill` is visited once. `world` is a world built whole: a top graph ends a fill's
+	/// tree at each frontier.
+	static func readsLabelsDeclaredInFills(of call: DeclarationID, in world: TypeFactsGraph, isVisitedInFill: inout [Bool], namesDeclaredInFills: inout Set<String>, declarationVisits: inout Int) -> Bool {
+		func isCall(_ construction: TypeFactsConstruction) -> Bool {
+			switch construction {
+			case .publicMockCall, .seamCall, .fill:
+				true
+			case .initializer, .handWrittenMock, .constructionFunction:
+				false
+			}
+		}
+		// A fill's own declaration is built as a fill; every declaration beneath it is built as its type is.
+		var pendingInFills = world.edgeFacts(from: call).filter(\.isFill).map { (declaration: $0.child, isFill: true) }
+		while let (declaration, isFill) = pendingInFills.popLast() {
+			guard !isVisitedInFill[Int(declaration)] else { continue }
+			isVisitedInFill[Int(declaration)] = true
+			declarationVisits += 1
+			guard world.kind(of: declaration) != .hole, isFill ? world.construction(of: declaration) == .fill : !isCall(world.construction(of: declaration)) else { return false }
+			if let property = world.property(of: declaration) {
+				namesDeclaredInFills.insert(property.label)
+			}
+			var builtLabels = Set<String>()
+			for edge in world.edgeFacts(from: declaration) {
+				guard !edge.isFill else { return false }
+				if let property = world.property(of: edge.child) {
+					builtLabels.insert(property.label)
+				}
+				pendingInFills.append((edge.child, false))
+			}
+			for dependency in world.scope(of: declaration).instantiable.dependencies {
+				namesDeclaredInFills.insert(dependency.property.label)
+				guard !dependency.source.isInstantiated || builtLabels.contains(dependency.property.label) else { return false }
+			}
+		}
+		return true
+	}
+
 	/// The children `declaration`, whose type declares `dependencies`, builds in `world`, as the tree generates them.
 	private static func children(of declaration: DeclarationID, declaredBy dependencies: [Dependency], in world: TypeFactsGraph) -> Children {
 		var candidates = [(declaration: DeclarationID, property: Property, generationIndex: Int32, isUnavailable: Bool)]()
@@ -198,37 +239,19 @@ enum MockTreeNamesFromWorld {
 					}
 				}
 		}
-		/// The labels the types of the trees of the fills `call` passes declare, each fill's own property's among them, as
-		/// the tree reads them (`ScopeGenerator.fillPlaces(insideSendableFunction:)`), or `nil` where a fill's tree holds what
-		/// the world's names do not answer: a call, a fill, a hole's site, or a dependency its type instantiates that no
-		/// child builds, a place of a builder `mock()` takes. Each declaration of the fills' trees is visited once.
+		/// The labels declared in the trees of the fills `call` passes (`readsLabelsDeclaredInFills(of:in:isVisitedInFill:namesDeclaredInFills:declarationVisits:)`).
 		var isVisitedInFill = [Bool](repeating: false, count: declarationCount)
 		var namesDeclaredInFills = Set<String>()
 		func readsLabelsDeclaredInFills(of call: DeclarationID) -> Bool {
-			// A fill's own declaration is built as a fill; every declaration beneath it is built as its type is.
-			var pendingInFills = world.edgeFacts(from: call).filter(\.isFill).map { (declaration: $0.child, isFill: true) }
-			while let (declaration, isFill) = pendingInFills.popLast() {
-				guard !isVisitedInFill[Int(declaration)] else { continue }
-				isVisitedInFill[Int(declaration)] = true
+			// A top graph ends a fill's tree at each frontier, so the labels of a call the module answered once are read from
+			// that answer (`MockWorldsTreeNameListReader.labelsDeclaredInFillsByCall`), which a world built whole gave.
+			if let answered = nameListReader?.labelsDeclaredInFillsByCall, !answered.isEmpty, let key = PublicMockCallKey(callOf: world.scope(of: call)), let labels = answered[key] {
 				declarationVisits += 1
-				guard world.kind(of: declaration) != .hole, isFill ? world.construction(of: declaration) == .fill : !isCall(world.construction(of: declaration)) else { return false }
-				if let property = world.property(of: declaration) {
-					namesDeclaredInFills.insert(property.label)
-				}
-				var builtLabels = Set<String>()
-				for edge in world.edgeFacts(from: declaration) {
-					guard !edge.isFill else { return false }
-					if let property = world.property(of: edge.child) {
-						builtLabels.insert(property.label)
-					}
-					pendingInFills.append((edge.child, false))
-				}
-				for dependency in world.scope(of: declaration).instantiable.dependencies {
-					namesDeclaredInFills.insert(dependency.property.label)
-					guard !dependency.source.isInstantiated || builtLabels.contains(dependency.property.label) else { return false }
-				}
+				namesDeclaredInFills.formUnion(labels)
+				return true
+			} else {
+				return Self.readsLabelsDeclaredInFills(of: call, in: world, isVisitedInFill: &isVisitedInFill, namesDeclaredInFills: &namesDeclaredInFills, declarationVisits: &declarationVisits)
 			}
-			return true
 		}
 		var reached = [DeclarationID]()
 		var isReached = [Bool](repeating: false, count: declarationCount)

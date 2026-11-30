@@ -222,7 +222,7 @@ extension DependencyTreeGenerator {
 			for (instantiable, promoted, _) in promotedMockRoots {
 				comparedRoots[instantiable.concreteInstantiable] = MockWorldColumnsObservation.ComparedRoot(instantiable: instantiable, received: promoted.allReceived)
 			}
-			observer(MockWorldColumnsObservation.report(of: mockWorldsGraphs, comparedRoots: comparedRoots))
+			observer(MockWorldColumnsObservation.report(of: mockWorldsGraphs, comparedRoots: comparedRoots, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks))
 		}
 		// How many worlds the roots' naming built whole, which the sharing report counts.
 		var worldsBuiltWholeForNames = 0

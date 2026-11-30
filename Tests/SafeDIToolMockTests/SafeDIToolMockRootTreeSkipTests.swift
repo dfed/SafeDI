@@ -670,7 +670,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		// Every root calls `Screen`'s mock with the same fill, whose tree holds a chain of constants. The module judges the
 		// call's fills once, beside its call part, so each root added answers for its filled call with the declarations of
 		// its own world alone, never with the judgement of the fill's tree again.
-		func work(rootCount: Int, sharesMockWorlds: Bool) async throws -> (work: Int, reports: [MockRootTreeSkipReport]) {
+		func work(rootCount: Int, sharesMockWorlds: Bool) async throws -> (work: Int, worldDeclarationsBuilt: Int, reports: [MockRootTreeSkipReport]) {
 			let roots = (0..<rootCount).map { index in
 				"""
 				@Instantiable(generateMock: true)
@@ -738,20 +738,29 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			}
 			workContinuation.finish()
 			var answeringWork = 0
-			for await work in workStream where work.step == .answeringFilledCalls {
-				answeringWork += work.elementCount
+			var worldDeclarationsBuilt = 0
+			for await work in workStream {
+				if work.step == .answeringFilledCalls {
+					answeringWork += work.elementCount
+				} else if work.step == .buildingMockRootWorld {
+					worldDeclarationsBuilt += work.elementCount
+				}
 			}
-			return (answeringWork, reports.filter { $0.root.hasPrefix("Root") })
+			return (answeringWork, worldDeclarationsBuilt, reports.filter { $0.root.hasPrefix("Root") })
 		}
 		let fewer = try await work(rootCount: 6, sharesMockWorlds: true)
 		let more = try await work(rootCount: 7, sharesMockWorlds: true)
-		#expect(more.reports == (0..<7).map { MockRootTreeSkipReport(root: "Root\($0)", outcome: MockRootTreeSkipReport.leftUnbuilt) })
-		// The world of the root added: the root, its call, the fill and the two constants beneath it.
-		#expect(more.work - fewer.work == 5)
+		// The top graph of the root added, which answers for its call with no world built: the root, its call, the fill and
+		// the frontier beneath it.
+		#expect(more.work - fewer.work == 4)
+		// No world is built whole for the root added, to name it or to lower it: the module builds the one that answers for
+		// the call.
+		#expect(more.worldDeclarationsBuilt == fewer.worldDeclarationsBuilt)
 		// A module that shares no worlds makes no call part, and each root judges the fill's tree.
 		let fewerApart = try await work(rootCount: 6, sharesMockWorlds: false)
 		let moreApart = try await work(rootCount: 7, sharesMockWorlds: false)
 		#expect(moreApart.work - fewerApart.work > 5)
+		#expect(moreApart.worldDeclarationsBuilt > fewerApart.worldDeclarationsBuilt)
 	}
 
 	@Test
@@ -1007,6 +1016,8 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	mutating func mock_keepsTrees_whenModulesAnswerDeclinesFillBuildingRouteLabelAboveCallsFill() async throws {
 		// The fill of `Screen`'s place beneath `panel` builds a `panel` of its own, a label a route to the place builds, and
 		// that scope holds a call's fill: the world declines to judge it, so the module's one answer keeps every root's tree.
+		// `Aux0` and `Aux1` make the call inside that fill themselves, so the module answers for it too, and only the answer
+		// for `Screen`'s call keeps the trees.
 		try await expectFilledCallReports(
 			["Root0": "treeCheck", "Root1": "treeCheck"],
 			sharesMockWorlds: true,
@@ -1059,6 +1070,109 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			    }
 
 			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Aux0: Instantiable {
+			    public init(panel: Widget) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Widget
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Aux1: Instantiable {
+			    public init(panel: Widget) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Widget
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(panel: Widget) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Widget
+			}
+
+			@Instantiable
+			public final class Widget: Instantiable {
+			    public init(card: Card) {
+			        self.card = card
+			    }
+
+			    @Instantiated let card: Card
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Helper.self])
+			public final class DefaultHelper: Helper, Instantiable {
+			    public init() {}
+			}
+			""",
+		)
+	}
+
+	@Test
+	mutating func mock_keepsTree_whenNoOtherRootMakesCallWhoseFillBuildsRouteLabelAboveCallsFill() async throws {
+		// `Other` makes no call, so no other root makes `Root0`'s, the module answers nothing for it and the root's top
+		// graph cannot: its world built whole declines to judge the fill, which builds a `panel` of its own above a call's fill, and keeps the
+		// tree.
+		try await expectFilledCallReports(
+			["Root0": "treeCheck"],
+			sharesMockWorlds: true,
+			whenFeedDeclares: """
+			public protocol Service {}
+
+			public protocol Helper {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(panel: Panel) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Panel
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Card: Instantiable {
+			    init(helper: Helper) {
+			        self.helper = helper
+			    }
+
+			    @Instantiated let helper: Helper
+			}
+			""",
+			appDeclares: """
+			@Instantiable(generateMock: true)
+			public final class Root0: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Other: Instantiable {
+			    public init(helper: DefaultHelper) {
+			        self.helper = helper
+			    }
+
+			    @Instantiated let helper: DefaultHelper
 			}
 
 			@Instantiable(fulfillingAdditionalTypes: [Service.self])
@@ -1191,10 +1305,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(mockFiles == mockFilesWithTrees)
 	}
 
-	@Test
-	mutating func mock_keepsTree_whenRootWithFilledCallHoldsSendableWrapper() async throws {
+	@Test(arguments: [false, true])
+	mutating func mock_keepsTree_whenRootWithFilledCallHoldsSendableWrapper(isCallShared: Bool) async throws {
 		// A `@Sendable` function of the tree may capture what a fill declares, which only the tree's capture check reads.
-		try await expectFilledCallReport(ofRoot: "treeCheck", whenAppDeclares: """
+		try await expectFilledCallReport(ofRoot: "treeCheck", isCallShared: isCallShared, whenAppDeclares: """
 		@Instantiable(generateMock: true)
 		public final class Root: Instantiable {
 		    public init(screen: Screen, workerBuilder: SendableInstantiator<Worker>) {
@@ -1218,10 +1332,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		""")
 	}
 
-	@Test
-	mutating func mock_keepsTree_whenRootWithFilledCallHoldsCycle() async throws {
+	@Test(arguments: [false, true])
+	mutating func mock_keepsTree_whenRootWithFilledCallHoldsCycle(isCallShared: Bool) async throws {
 		// A cycle's function may take a label a fill receives, which only the tree's cycle label check reads.
-		try await expectFilledCallReport(ofRoot: "treeCheck", whenAppDeclares: """
+		try await expectFilledCallReport(ofRoot: "treeCheck", isCallShared: isCallShared, whenAppDeclares: """
 		@Instantiable(generateMock: true)
 		public final class Root: Instantiable {
 		    public init(screen: Screen, hostBuilder: Instantiator<Host>) {
@@ -1249,11 +1363,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		""")
 	}
 
-	@Test
-	mutating func mock_keepsTree_whenBuilderForFilledPlaceIsBoundApartFromItsLabel() async throws {
+	@Test(arguments: [false, true])
+	mutating func mock_keepsTree_whenBuilderForFilledPlaceIsBoundApartFromItsLabel(isCallShared: Bool) async throws {
 		// `mock()` binds the builder it takes for `Service` apart from `serviceBuilder`, which `Root` builds, before its
 		// nodes, a line the walk writes.
-		try await expectFilledCallReport(ofRoot: "treeNames", whenAppDeclares: """
+		try await expectFilledCallReport(ofRoot: "treeNames", isCallShared: isCallShared, whenAppDeclares: """
 		@Instantiable(generateMock: true)
 		public final class Root: Instantiable {
 		    public init(screen: Screen, serviceBuilder: Helper) {
@@ -1273,6 +1387,36 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		@Instantiable(fulfillingAdditionalTypes: [Service.self])
 		public final class DefaultService: Service, Instantiable {
 		    public init() {}
+		}
+		""")
+	}
+
+	@Test(arguments: [false, true])
+	mutating func mock_keepsTree_whenFillOfItsCallDeclaresLabelOfBuilderForItsPlace(isCallShared: Bool) async throws {
+		// The fill's `DefaultService` builds `serviceBuilder`, the label of the builder `mock()` takes for `Service`, which
+		// is then bound apart from its label, a line the walk writes.
+		try await expectFilledCallReport(ofRoot: "treeNames", isCallShared: isCallShared, whenAppDeclares: """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(screen: Screen) {
+		        self.screen = screen
+		    }
+
+		    @Instantiated let screen: Screen
+		}
+
+		@Instantiable
+		public final class Helper: Instantiable {
+		    public init() {}
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [Service.self])
+		public final class DefaultService: Service, Instantiable {
+		    public init(serviceBuilder: Helper) {
+		        self.serviceBuilder = serviceBuilder
+		    }
+
+		    @Instantiated let serviceBuilder: Helper
 		}
 		""")
 	}
@@ -1309,7 +1453,22 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	/// Expects `Root`'s outcome where the module `App` declares `appDeclarations` and calls the public mock of `Feed`'s
 	/// `Screen`, whose builder of `Service` its `DefaultService` fills, and that the module's mocks are the ones it
 	/// generates with every tree built.
-	private mutating func expectFilledCallReport(ofRoot outcome: String, whenAppDeclares appDeclarations: String) async throws {
+	///
+	/// Where `isCallShared`, the module also declares the mock root `Twin`, which makes the same call, and shares its mock
+	/// worlds: the module then answers for the call's fills once, and `Root` is decided from its world's top graph.
+	private mutating func expectFilledCallReport(ofRoot outcome: String, isCallShared: Bool = false, whenAppDeclares appDeclarations: String) async throws {
+		let twin = isCallShared ? """
+
+
+		@Instantiable(generateMock: true)
+		public final class Twin: Instantiable {
+		    public init(screen: Screen) {
+		        self.screen = screen
+		    }
+
+		    @Instantiated let screen: Screen
+		}
+		""" : ""
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
 			import SafeDI
@@ -1325,11 +1484,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			    @Instantiated let service: Service
 			}
 			"""]),
-			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + appDeclarations], dependencies: ["Feed"]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + appDeclarations + twin], dependencies: ["Feed"]),
 		]
 		func generate(leavesTreesUnbuilt: Bool) async throws -> ([String: String], [MockRootTreeSkipReport]) {
 			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-				try await observingSkipReports(leavesTreesUnbuilt: leavesTreesUnbuilt) { filesToDelete in
+				try await observingSkipReports(leavesTreesUnbuilt: leavesTreesUnbuilt, sharesMockWorlds: isCallShared) { filesToDelete in
 					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
 				}
 			}
@@ -2070,7 +2229,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { _ in }) {
 					try await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(leavesTreesUnbuilt) {
 						try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-							try await body(&filesToDelete)
+							// Where the module shares its mock worlds, each world's joined answers are its world built whole's, its
+							// answer for its calls that fill builders among them.
+							try await MockWorldColumnsObservation.$comparesWorldBuiltWhole.withValue(TaskLocalFunction { #expect($0.differences == []) }) {
+								try await body(&filesToDelete)
+							}
 						}
 					}
 				}

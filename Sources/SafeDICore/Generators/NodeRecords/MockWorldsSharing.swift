@@ -458,4 +458,10 @@ struct MockWorldsGraph: Sendable {
 	/// judges its fills no more (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callerModule:compilesGeneratedMocks:)`).
 	/// A key whose answer is each caller's own has none. Filled and read as `callParts` is.
 	var filledCallsFindingNothing = [PublicMockCallKey: Bool]()
+	/// The labels the trees of the fills of each call a part was made for declare
+	/// (`MockTreeNamesFromWorld.readsLabelsDeclaredInFills(of:in:isVisitedInFill:namesDeclaredInFills:declarationVisits:)`),
+	/// by the call's key, read once for the module beside the part, in the world built whole that answers
+	/// `filledCallsFindingNothing`, so a root named from its top graph, which ends a fill's tree at each frontier, reads
+	/// them here. A call whose fills' trees the world's names do not answer has none. Filled and read as `callParts` is.
+	var labelsDeclaredInFillsByCall = [PublicMockCallKey: Set<String>]()
 }

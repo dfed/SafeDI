@@ -583,12 +583,12 @@ enum FillFindingsFromFacts {
 		if tracksRouteBuiltScopes {
 			for component in stronglyConnectedComponents(of: scopes, sourcesByScope: sourcesByScope, in: world, work: &work) {
 				let members = Set(component)
-				guard members.count > 1 || sourcesByScope[component[0]]?.contains(component[0]) == true else { continue }
+				guard let first = component.first, members.count > 1 || sourcesByScope[first]?.contains(first) == true else { continue }
 				let entries = component.filter { member in
 					member == fill || (sourcesByScope[member] ?? []).contains { !members.contains($0) }
 				}
-				guard entries.count == 1 else { return .declined(.fillOfRouteBuiltScopeHoldsCycleOrFill) }
-				closingSourcesByScope[entries[0]] = Set((sourcesByScope[entries[0]] ?? []).filter(members.contains))
+				guard entries.count == 1, let entry = entries.first else { return .declined(.fillOfRouteBuiltScopeHoldsCycleOrFill) }
+				closingSourcesByScope[entry] = Set((sourcesByScope[entry] ?? []).filter(members.contains))
 			}
 			var remainingSources = [DeclarationID: Int]()
 			for (scope, sources) in sourcesByScope {
@@ -863,11 +863,7 @@ extension TypeFactsGraph {
 	func filledCallsNeedNoTree(answeredByCall: [PublicMockCallKey: Bool], callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Bool {
 		var callsPassingFills = [DeclarationID]()
 		for declaration in 0..<Int32(declarationCount) {
-			guard !graph.isOnCycle(Int(declaration)), property(of: declaration)?.propertyType.isSendable != true else { return false }
-			let scope = scope(of: declaration)
-			guard !scope.instantiable.dependencies.contains(where: \.property.propertyType.isSendable),
-			      scope.publicMockCall?.builders.contains(where: \.enumKey.isSendable) != true
-			else { return false }
+			guard !graph.isOnCycle(Int(declaration)), !MockWorldsSharedColumns.holdsSendableWrapper(declaration, in: self) else { return false }
 			if edges(from: declaration).contains(where: { construction(of: $0) == .fill }) {
 				callsPassingFills.append(declaration)
 			}
