@@ -520,10 +520,10 @@ enum MockTreeNamesFromWorld {
 extension MockTreeNamesFromWorld {
 	/// The IDs of the names `isAsked` marks that a declaration strictly beneath each declaration of `built`'s graph declares
 	/// (`ownNamesDeclared`), each declaration's once, in runs by declaration (`MockWorldsTreeNameLists.askedNamesBeneath`).
-	/// `membersByComponent` lists `built`'s components, each after every component it reaches, so one pass, each component
-	/// after what it builds, takes each child's own asked names and its run: a component of more than one declaration, which
-	/// the table never shares, gives each of its members the run of the whole component, since each reaches the others. Its
-	/// work is the declarations and their edges times the asked names beneath them, which only labels with an underscore are.
+	/// `membersByComponent` lists `built`'s components, each after every component it reaches, so one pass takes each
+	/// child's own asked names and its run. The table shares nothing on or beneath a cycle (`MockWorldsTable`), so each
+	/// component is one declaration that does not build itself, and every edge leads to a component already taken. Its work
+	/// is the declarations and their edges times the asked names beneath them, which only labels with an underscore are.
 	static func askedNamesBeneath(
 		eachDeclarationOf declarationCount: Int,
 		membersByComponent: [[Int]],
@@ -543,20 +543,11 @@ extension MockTreeNamesFromWorld {
 				stamps[Int(name)] = component
 				run.append(name)
 			}
-			let isCycle = members.count > 1
 			for node in members {
-				if isCycle {
-					ownNamesDeclared(built.nodes[node]).forEach(add)
-				}
 				for target in built.edges(from: node) {
 					let child = built.nodes[Int(target)]
-					if built.componentByNode[Int(target)] != Int32(component) {
-						ownNamesDeclared(child).forEach(add)
-						runs[Int(child)].forEach(add)
-					} else if !isCycle {
-						// A declaration that builds itself declares its own names beneath itself.
-						ownNamesDeclared(child).forEach(add)
-					}
+					ownNamesDeclared(child).forEach(add)
+					runs[Int(child)].forEach(add)
 				}
 			}
 			for node in members {
