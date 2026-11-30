@@ -70,8 +70,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [store: SessionStore]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [clock]
-		  builderFunctionNames: [__safeDI_clock, __safeDI_store]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: []
 		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [], rows read 1
@@ -93,8 +93,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [store: SessionStore]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [clock]
-		  builderFunctionNames: [__safeDI_clock, __safeDI_store]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: []
 		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [], rows read 1
@@ -132,8 +132,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [logger: Logger, panel: Panel]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [logger, ticker]
-		  builderFunctionNames: [__safeDI_logger, __safeDI_panel, __safeDI_ticker]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: []
 		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [], rows read 1
@@ -155,8 +155,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [panel: Panel]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [logger, ticker]
-		  builderFunctionNames: [__safeDI_panel, __safeDI_ticker]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: []
 		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [logger: Logger?], rows read 1
@@ -195,8 +195,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [logger: Instantiator<Logger>, panel: Panel]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [gauge, logger, ticker]
-		  builderFunctionNames: [__safeDI_gauge, __safeDI_logger, __safeDI_panel, __safeDI_ticker]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: []
 		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [], rows read 1
@@ -218,8 +218,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [logger: Instantiator<Logger>, panel: Panel, tracer: Instantiator<Tracer>, meter: Meter, tracer: Tracer, dial: Dial]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [gauge, logger, probe, ticker, tracer]
-		  builderFunctionNames: [__safeDI_dial, __safeDI_gauge, __safeDI_logger, __safeDI_meter, __safeDI_panel, __safeDI_probe, __safeDI_ticker, __safeDI_tracer]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: []
 		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [clock: Clock], rows read 1
@@ -614,8 +614,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [detailBuilder: Instantiator<Detail>]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [dashboardBuilder, detailBuilder]
-		  builderFunctionNames: [__safeDI_dashboardBuilder, __safeDI_detailBuilder]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: []
 		  rootHoleSiteProperties: []
 		  from facts: none
@@ -638,7 +638,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
 		  namesDeclaredInBuilderFunctions: []
-		  builderFunctionNames: [__safeDI_icon]
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: []
 		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [], rows read 0
@@ -784,8 +784,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [logger: Logger, panel: Panel]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [consumer, logger, section]
-		  builderFunctionNames: [__safeDI_consumer, __safeDI_logger, __safeDI_panel, __safeDI_section]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: []
 		  rootHoleSiteProperties: []
 		  from facts: none
@@ -807,8 +807,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [logger: Logger, panel: Panel]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [consumer, logger, section]
-		  builderFunctionNames: [__safeDI_consumer, __safeDI_logger, __safeDI_panel, __safeDI_section]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: []
 		  rootHoleSiteProperties: []
 		  from facts: none
@@ -924,11 +924,11 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		}
 		// `panel` declares `gadget`, so `mock()` names the `gadget` `meter` and `dial` instantiate apart, away from every name
 		// the tree's builder functions declare: `holder`, beneath the frontier `section`, declares `gadget_Gadget`, which
-		// reaches the root's allocator only through the frontier's rows.
-		let namesDeclared = ["dial", "gadget", "gadget_Gadget", "holder", "meter", "section", "tracker"]
-		let functionNames = ["__safeDI_dial", "__safeDI_gadget", "__safeDI_gadget_Gadget", "__safeDI_holder", "__safeDI_meter", "__safeDI_panel", "__safeDI_section"]
-		#expect(report.roots.map { $0.fromFacts?.namesDeclaredInBuilderFunctions } == [namesDeclared, namesDeclared])
-		#expect(report.roots.map { $0.fromFacts?.builderFunctionNames } == [functionNames, functionNames])
+		// reaches the root's allocator only through the frontier's run of the labels a root can ask about, the only label of
+		// the tree with an underscore. Neither root asks about a builder function's name.
+		#expect(report.roots.map { $0.fromFacts?.namesDeclaredInBuilderFunctions } == [["gadget_Gadget"], ["gadget_Gadget"]])
+		#expect(report.roots.map { $0.fromFacts?.builderFunctionNames } == [[], []])
+		#expect(report.roots.map(\.sharedDeclarationsVisited) == [0, 0])
 		#expect(report.roots.map { $0.fromFacts?.flatParameters } == [SharedSubtreeHoldingUncoveredDependency.declaredAboveFrontierBesideNameApart.expectedFlatParameters, SharedSubtreeHoldingUncoveredDependency.declaredAboveFrontierBesideNameApart.expectedFlatParameters])
 		#expect(report.namesFromTopGraph == ["AlphaScreen: differences []", "BetaScreen: differences []"])
 	}
@@ -1027,9 +1027,31 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		// is built in, and the label of the next link it declares, which the last link has none of. So the names held grow
 		// with the shared chain, never with the chain times its depth, nor with the roots.
 		#expect(report.treeNameListsHeld == 2 * depth - 1)
-		// Each root reads every shared declaration strictly beneath its frontier `link1` once: `link2` through the last.
-		#expect(report.roots.map(\.sharedDeclarationsVisited) == [Int](repeating: depth - 1, count: depth))
-		#expect(report.roots.map { $0.fromFacts?.builderFunctionNames } == [[String]](repeating: ((1...depth).map { "__safeDI_link\($0)" } + ["__safeDI_shared"]).sorted(), count: depth))
+		// No root reads a shared declaration beneath its frontier `link1`: no link's label can be asked about, so the run
+		// beneath each link is empty.
+		#expect(report.roots.map(\.sharedDeclarationsVisited) == [Int](repeating: 0, count: depth))
+		#expect(report.roots.map { $0.fromFacts?.namesDeclaredInBuilderFunctions } == [[String]](repeating: [], count: depth))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsEverySharedDeclarationBeneathFrontier_whenRootGeneratesItsDependencyTree() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.chainFixture(rootCount: 2, depth: 4, uncoveredDependencies: nil).replacingOccurrences(of: "@Instantiable(generateMock: true)", with: "@Instantiable(generateDependencyTree: true, generateMock: true)")],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.namesFromTopGraph == ["Screen0: differences []", "Screen1: differences []"])
+		// A seam's internal mock asks whether the labels of its builders, which hold no underscore, are declared in its builder
+		// functions, and about their names, so each root reads every shared declaration beneath `link1` once (`link2` through
+		// `link4`), and `link1`, declared in the root’s own builder function, is among the names.
+		#expect(report.roots.map(\.sharedDeclarationsVisited) == [3, 3])
+		let functionNames = ["__safeDI_link1", "__safeDI_link2", "__safeDI_link3", "__safeDI_link4", "__safeDI_shared"]
+		#expect(report.roots.map { $0.fromFacts?.builderFunctionNames } == [functionNames, functionNames])
+		#expect(report.roots.map { $0.fromFacts?.namesDeclaredInBuilderFunctions } == [["link1", "link2", "link3", "link4"], ["link1", "link2", "link3", "link4"]])
 	}
 
 	@Test
@@ -1038,7 +1060,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [],
-				swiftFileContentByFilePath: ["Screens.swift": Self.chainFixture(rootCount: 2, depth: 4, uncoveredDependencies: nil)],
+				swiftFileContentByFilePath: ["Screens.swift": Self.chainFixture(rootCount: 2, depth: 4, uncoveredDependencies: nil).replacingOccurrences(of: "@Instantiable(generateMock: true)", with: "@Instantiable(generateDependencyTree: true, generateMock: true)")],
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
 			)
@@ -1047,11 +1069,33 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		let today = try #require(screen.today)
 		var fromFacts = try #require(screen.fromFacts)
 		#expect(today.differences(from: fromFacts, ofMockedType: "Screen0") == [])
-		// `link4` is three declarations beneath the frontier `link1`: its builder function's name reaches the root only
-		// through the union read beneath the frontier.
+		// `link4` is three declarations beneath the frontier `link1`: its builder function's name reaches the root, a seam's
+		// internal mock, which asks about such names, only through the union read beneath the frontier.
 		fromFacts.builderFunctionNames.removeAll { $0 == "__safeDI_link4" }
 		#expect(today.differences(from: fromFacts, ofMockedType: "Screen0") == [
 			"Screen0 builderFunctionNames: today [__safeDI_link1, __safeDI_link2, __safeDI_link3, __safeDI_link4, __safeDI_shared], from facts [__safeDI_link1, __safeDI_link2, __safeDI_link3, __safeDI_shared]",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func differences_namesDeclaredLabelsField_whenLabelDeclaredOnlyBeneathFrontierIsDropped() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: SharedSubtreeHoldingUncoveredDependency.declaredAboveFrontierBesideNameApart.declarations,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		let screen = try #require(report.roots.first)
+		let today = try #require(screen.today)
+		var fromFacts = try #require(screen.fromFacts)
+		#expect(today.differences(from: fromFacts, ofMockedType: "AlphaScreen") == [])
+		// `gadget_Gadget`, which `holder` declares beneath the frontier `section`, reaches the root only through the
+		// frontier's run of the labels a root can ask about.
+		fromFacts.namesDeclaredInBuilderFunctions.removeAll { $0 == "gadget_Gadget" }
+		#expect(today.differences(from: fromFacts, ofMockedType: "AlphaScreen") == [
+			"AlphaScreen namesDeclaredInBuilderFunctions: today [gadget_Gadget], from facts []",
 		])
 	}
 
@@ -1197,8 +1241,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [child: Child]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [missing]
-		  builderFunctionNames: [__safeDI_child]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: [missing: Missing?]
 		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [], rows read 1
@@ -1220,8 +1264,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [root: Root]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [child, missing]
-		  builderFunctionNames: [__safeDI_child, __safeDI_root]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: [missing: Missing?]
 		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [], rows read 1
@@ -1260,8 +1304,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [child: Child, other: OtherChild]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [missing]
-		  builderFunctionNames: [__safeDI_child, __safeDI_other]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: [missing: Missing?, missing: Absent?]
 		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [], rows read 2
@@ -1283,8 +1327,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		  treeRootProperties: [root: Root]
 		  mockedTypeUncoveredDependencies: []
 		  uncoveredDependencies: []
-		  namesDeclaredInBuilderFunctions: [child, missing, other]
-		  builderFunctionNames: [__safeDI_child, __safeDI_other, __safeDI_root]
+		  namesDeclaredInBuilderFunctions: []
+		  builderFunctionNames: []
 		  unavailableDependencyProperties: [missing: Missing?, missing: Absent?]
 		  rootHoleSiteProperties: []
 		  from facts: receivedProperties [], rows read 2

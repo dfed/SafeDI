@@ -31,7 +31,10 @@
 /// is refused: the tree closes on it where the world holds no edge back. Field by field:
 /// - Which declarations the tree builds: those the root reaches, since the shortest path to one repeats nothing.
 ///   `builderFunctionNames` and `namesDeclaredInBuilderFunctions` are what the built declarations and the closers
-///   declare, and a closer repeats a built declaration, so each is one visit per reached declaration.
+///   declare, and a closer repeats a built declaration, so each is one visit per reached declaration. Beneath a frontier of
+///   a top graph, a root that does not generate its dependency tree takes only the names it can ask about
+///   (`MockWorldsTreeNameLists.canBeAsked(_:)`), so its sets answer every question its lowering asks of them as the tree's
+///   do, but hold fewer names.
 /// - "First met in a walk of the tree in generation order" (the uncovered dependencies, and the `nil`-bound ones outside
 ///   every `@Sendable` function) is the order a depth-first walk in generation order with a visited set first visits each
 ///   declaration: the tree's walk meets a declaration again either as a closer, which the walk skips as visited, or
@@ -263,10 +266,15 @@ enum MockTreeNamesFromWorld {
 			}
 			// A frontier answers for its whole subtree, whose walk from the frontier the shared graph made once.
 			if let beneath = world.frontierTreeNames(of: visit.declaration) {
-				// Its builder function names and declared labels are read once the walk ends, each declaration beneath the root's
-				// frontiers once.
+				// Its builder function names and declared labels are read once the walk ends: for a type that generates its
+				// dependency tree, each declaration beneath the root's frontiers once; for any other, only the labels it can ask
+				// about beneath each frontier, which the lists hold by declaration (`MockWorldsTreeNameLists.canBeAsked(_:)`).
 				if let sharedDeclaration = beneath.sharedDeclaration {
-					nameListReader?.read(beneath: sharedDeclaration)
+					if instantiable.generatesDependencyTree {
+						nameListReader?.read(beneath: sharedDeclaration)
+					} else {
+						nameListReader?.readAskedNames(beneath: sharedDeclaration)
+					}
 				}
 				for uncovered in beneath.uncoveredDependencies where dependencyByProperty[uncovered.dependency.property] == nil {
 					properties.append(uncovered.dependency.property)
@@ -472,6 +480,63 @@ enum MockTreeNamesFromWorld {
 }
 
 extension MockTreeNamesFromWorld {
+	/// The IDs of the names `isAsked` marks that a declaration strictly beneath each declaration of `built`'s graph declares
+	/// (`ownNamesDeclared`), each declaration's once, in runs by declaration (`MockWorldsTreeNameLists.askedNamesBeneath`).
+	/// `membersByComponent` lists `built`'s components, each after every component it reaches, so one pass, each component
+	/// after what it builds, takes each child's own asked names and its run: a component of more than one declaration, which
+	/// the table never shares, gives each of its members the run of the whole component, since each reaches the others. Its
+	/// work is the declarations and their edges times the asked names beneath them, which only labels with an underscore are.
+	static func askedNamesBeneath(
+		eachDeclarationOf declarationCount: Int,
+		membersByComponent: [[Int]],
+		in built: OrderedGraph<DeclarationID>,
+		isAsked: [Bool],
+		ownNamesDeclared: (DeclarationID) -> ArraySlice<Int32>,
+	) -> (offsets: [Int32], names: [Int32]) {
+		var runs = [[Int32]](repeating: [], count: declarationCount)
+		guard isAsked.contains(true) else {
+			return ([Int32](repeating: 0, count: declarationCount + 1), [])
+		}
+		var stamps = [Int](repeating: -1, count: isAsked.count)
+		for (component, members) in membersByComponent.enumerated() {
+			var run = [Int32]()
+			func add(_ name: Int32) {
+				guard isAsked[Int(name)], stamps[Int(name)] != component else { return }
+				stamps[Int(name)] = component
+				run.append(name)
+			}
+			let isCycle = members.count > 1
+			for node in members {
+				if isCycle {
+					ownNamesDeclared(built.nodes[node]).forEach(add)
+				}
+				for target in built.edges(from: node) {
+					let child = built.nodes[Int(target)]
+					if built.componentByNode[Int(target)] != Int32(component) {
+						ownNamesDeclared(child).forEach(add)
+						runs[Int(child)].forEach(add)
+					} else if !isCycle {
+						// A declaration that builds itself declares its own names beneath itself.
+						ownNamesDeclared(child).forEach(add)
+					}
+				}
+			}
+			for node in members {
+				runs[Int(built.nodes[node])] = run
+			}
+		}
+		var offsets = [Int32]()
+		var names = [Int32]()
+		for run in runs {
+			offsets.append(Int32(names.count))
+			names.append(contentsOf: run)
+		}
+		offsets.append(Int32(names.count))
+		return (offsets, names)
+	}
+}
+
+extension MockTreeNamesFromWorld {
 	/// What a mock root's tree names read beneath each declaration of `graph`, the mock worlds' shared graph built for its
 	/// rows, by its position there (`TypeFactsGraph.FrontierRows.TreeNames`), so that a world's top graph, which holds a
 	/// shared declaration as a leaf, names its root's tree as the world built whole does
@@ -526,6 +591,17 @@ extension MockTreeNamesFromWorld {
 		}
 		ownNamesDeclaredOffsets.append(Int32(ownNamesDeclared.count))
 		builtChildOffsets.append(Int32(builtChildren.count))
+		var membersByComponent = [[Int]](repeating: [], count: built.componentCount)
+		for node in built.nodes.indices {
+			membersByComponent[Int(built.componentByNode[node])].append(node)
+		}
+		let askedNamesBeneath = askedNamesBeneath(
+			eachDeclarationOf: declarationCount,
+			membersByComponent: membersByComponent,
+			in: built,
+			isAsked: names.map(MockWorldsTreeNameLists.canBeAsked),
+			ownNamesDeclared: { ownNamesDeclared[Int(ownNamesDeclaredOffsets[Int($0)])..<Int(ownNamesDeclaredOffsets[Int($0) + 1])] },
+		)
 		let lists = MockWorldsTreeNameLists(
 			names: names,
 			ownBuilderFunctionNames: ownBuilderFunctionNames,
@@ -533,11 +609,9 @@ extension MockTreeNamesFromWorld {
 			ownNamesDeclared: ownNamesDeclared,
 			builtChildOffsets: builtChildOffsets,
 			builtChildren: builtChildren,
+			askedNamesBeneathOffsets: askedNamesBeneath.offsets,
+			askedNamesBeneath: askedNamesBeneath.names,
 		)
-		var membersByComponent = [[Int]](repeating: [], count: built.componentCount)
-		for node in built.nodes.indices {
-			membersByComponent[Int(built.componentByNode[node])].append(node)
-		}
 		var treeNamesByDeclaration = [TreeNames](repeating: TreeNames(), count: declarationCount)
 		// A component's number is lower than that of every other component that reaches it, so each declaration is computed
 		// after every declaration it builds.

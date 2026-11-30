@@ -76,9 +76,12 @@ public struct MockRootNamesProjection: Equatable, Sendable {
 	/// meets it, each `<label>: <type> instantiates <type>`, then whether it is hidden where referenced, whether a type built
 	/// in a `@Sendable` builder function instantiates it, and the types that create it, in order.
 	public var uncoveredDependencies: [String]
-	/// The labels the tree's builder functions declare (`MockTreeNames.namesDeclaredInBuilderFunctions`), sorted.
+	/// The labels the tree's builder functions declare (`MockTreeNames.namesDeclaredInBuilderFunctions`) that the root can
+	/// ask about, sorted: every one for a type that generates its dependency tree, else those with an underscore
+	/// (`MockWorldsTreeNameLists.canBeAsked(_:)`).
 	public var namesDeclaredInBuilderFunctions: [String]
-	/// The names of the tree's builder functions (`MockTreeNames.builderFunctionNames`), sorted.
+	/// The names of the tree's builder functions (`MockTreeNames.builderFunctionNames`), sorted, for a type that generates
+	/// its dependency tree, the one kind of root that asks about them; empty for any other.
 	public var builderFunctionNames: [String]
 	/// What the tree instantiates only if available that nothing fulfills, outside every `@Sendable` builder function
 	/// (`MockTreeNames.unavailableDependencyProperties`), in the order the tree's walk first meets them.
@@ -247,13 +250,17 @@ extension MockRootNamesProjection {
 			names: names,
 			loopMembersBoundNowhere: root.loopMembersBoundNowhere,
 			treeNames: root.treeNames.names,
+			asksEveryName: root.worldRoot.scope.instantiable.generatesDependencyTree,
 		)
 	}
 
 	/// The projection of a mock root's names: `signature`, what `mock()` takes, `inputs` and `childrenInBuildOrder`, what its
 	/// tree receives and its level builds, `receivesPassedNil`, what its promotion passes `nil`, `names`, its complete
-	/// names, `loopMembersBoundNowhere`, and `treeNames`, the names of its tree the signature is lowered from.
-	init(signature: MockLowering.RootSignature, inputs: MockRootParameterInputs, childrenInBuildOrder: [Property], receivesPassedNil: MockReceivesPassedNil, names: UnbuiltMockRootNames, loopMembersBoundNowhere: Set<Property>, treeNames: ScopeGenerator.MockTreeNames) {
+	/// names, `loopMembersBoundNowhere`, and `treeNames`, the names of its tree the signature is lowered from, of which only
+	/// those the root can ask about are projected: every name where it `asksEveryName`, as a type that generates its
+	/// dependency tree does, and otherwise the declared labels `MockWorldsTreeNameLists.canBeAsked(_:)` keeps and no builder
+	/// function name, which are all a name read from its top graph holds beneath its frontiers.
+	init(signature: MockLowering.RootSignature, inputs: MockRootParameterInputs, childrenInBuildOrder: [Property], receivesPassedNil: MockReceivesPassedNil, names: UnbuiltMockRootNames, loopMembersBoundNowhere: Set<Property>, treeNames: ScopeGenerator.MockTreeNames, asksEveryName: Bool) {
 		var flatParameters = [String]()
 		for (kind, parameters) in [
 			("forwarded", signature.forwardedParameters),
@@ -300,8 +307,8 @@ extension MockRootNamesProjection {
 			treeRootProperties: treeNames.rootProperties.map(\.asSource),
 			mockedTypeUncoveredDependencies: treeNames.mockedTypeUncoveredDependencies.map(dependency),
 			uncoveredDependencies: uncoveredDependencies,
-			namesDeclaredInBuilderFunctions: treeNames.namesDeclaredInBuilderFunctions.sorted(),
-			builderFunctionNames: treeNames.builderFunctionNames.sorted(),
+			namesDeclaredInBuilderFunctions: treeNames.namesDeclaredInBuilderFunctions.filter { asksEveryName || MockWorldsTreeNameLists.canBeAsked($0) }.sorted(),
+			builderFunctionNames: asksEveryName ? treeNames.builderFunctionNames.sorted() : [],
 			unavailableDependencyProperties: treeNames.unavailableDependencyProperties.map(\.asSource),
 			rootHoleSiteProperties: treeNames.rootHoleSiteProperties.map(\.asSource),
 		)
@@ -480,6 +487,7 @@ extension MockRootNamesFromFactsReport {
 			names: names,
 			loopMembersBoundNowhere: loopMembersBoundNowhere,
 			treeNames: treeNames.names,
+			asksEveryName: instantiable.generatesDependencyTree,
 		)
 	}
 

@@ -605,6 +605,12 @@ struct MockWorldsTreeNameLists: Sendable {
 	/// Each declaration's built children, in a run starting at its offset; the last offset is the count.
 	let builtChildOffsets: [Int32]
 	let builtChildren: [Int32]
+	/// The IDs of the declared labels a mock root can ask about (`canBeAsked(_:)`) that some declaration strictly beneath
+	/// each declaration declares, each once, a declaration's in a run starting at its offset; the last offset is the count.
+	/// A root's walk reads a frontier's run in place of every declaration beneath it, so it reads no declaration twice
+	/// across roots: each run holds at most the labels with an underscore, which few declarations have.
+	let askedNamesBeneathOffsets: [Int32]
+	let askedNamesBeneath: [Int32]
 
 	/// How many own names the lists hold: one builder function name per declaration built in one, and each declaration's
 	/// declared labels.
@@ -619,21 +625,40 @@ struct MockWorldsTreeNameLists: Sendable {
 	func ownNamesDeclared(of declaration: DeclarationID) -> ArraySlice<Int32> {
 		ownNamesDeclared[Int(ownNamesDeclaredOffsets[Int(declaration)])..<Int(ownNamesDeclaredOffsets[Int(declaration) + 1])]
 	}
+
+	func askedNamesBeneath(_ declaration: DeclarationID) -> ArraySlice<Int32> {
+		askedNamesBeneath[Int(askedNamesBeneathOffsets[Int(declaration)])..<Int(askedNamesBeneathOffsets[Int(declaration) + 1])]
+	}
+
+	/// Whether a mock root that does not generate its dependency tree can ask whether `name`, a label a builder function of
+	/// its tree declares, is declared there. Every such ask is whether a name it would bind is taken, and every such name
+	/// joins a label to more with an underscore: `<label>_<type>` from `ScopeGenerator.identifierSafeNames`, which
+	/// `namesApart`, `onlyIfAvailableOverrides` and `disambiguatePropertyLabels` name with, `<label>_<simplified type>` for
+	/// an alias named apart (`MockLowering.rootLevelBindingNames(of:besideNamesTaken:)`), and `<label>_lazilyInstantiated`,
+	/// each with underscores appended. So a label without one is never asked about. Such a root asks nothing of the names of
+	/// its builder functions, which only a type that generates its dependency tree reads (`ScopeGenerator.seamMockBuilders`,
+	/// whose builders it alone takes in a world, which holds no fill, call or passed-up builder), and which also asks there
+	/// whether its builders' labels, with no underscore, are declared: it reads every name beneath its frontiers.
+	static func canBeAsked(_ name: String) -> Bool {
+		name.utf8.contains(UInt8(ascii: "_"))
+	}
 }
 
-/// What a root's tree names read of the shared declarations beneath its frontiers (`MockWorldsTreeNameLists`): one walk
-/// beneath each frontier over the built edges, by ID alone, each declaration read once per root however many paths or
-/// frontiers reach it, and then the names of those it read, each once, sorted. One reader serves every root of a module
+/// What a root's tree names read of the shared declarations beneath its frontiers (`MockWorldsTreeNameLists`): for a type
+/// that generates its dependency tree, one walk beneath each frontier over the built edges, by ID alone, each declaration
+/// read once per root however many paths or frontiers reach it; for any other, the run of labels it can ask about beneath
+/// each frontier, read no declaration; and then the names it read, each once, sorted. One reader serves every root of a module
 /// in turn: each root's reads are stamped apart, so no set is allocated or cleared per root.
 ///
-/// It holds the lists and a stamp per declaration and per name for as long as its caller keeps it: the naming of one
-/// module's mock roots.
+/// It holds the lists and three stamps per name and one per declaration for as long as its caller keeps it: the naming of
+/// one module's mock roots.
 struct MockWorldsTreeNameListReader {
 	init(lists: MockWorldsTreeNameLists) {
 		self.lists = lists
 		declarationStamps = [Int](repeating: 0, count: lists.ownBuilderFunctionNames.count)
 		builderFunctionNameStamps = [Int](repeating: 0, count: lists.names.count)
 		declaredNameStamps = [Int](repeating: 0, count: lists.names.count)
+		askedNameStamps = [Int](repeating: 0, count: lists.names.count)
 	}
 
 	/// How many shared declarations the current root's reads visited: each declaration beneath one of its frontiers, once.
@@ -645,6 +670,17 @@ struct MockWorldsTreeNameListReader {
 	mutating func startRoot() {
 		stamp += 1
 		declarationsRead.removeAll(keepingCapacity: true)
+		askedNamesRead.removeAll(keepingCapacity: true)
+	}
+
+	/// Reads the labels a mock root can ask about that a declaration strictly beneath `declaration`, a frontier's shared
+	/// declaration, declares (`MockWorldsTreeNameLists.askedNamesBeneath(_:)`), reading no declaration: what the names of a
+	/// root that does not generate its dependency tree need beneath its frontiers.
+	mutating func readAskedNames(beneath declaration: DeclarationID) {
+		for name in lists.askedNamesBeneath(declaration) where askedNameStamps[Int(name)] != stamp {
+			askedNameStamps[Int(name)] = stamp
+			askedNamesRead.append(name)
+		}
 	}
 
 	/// Reads every declaration strictly beneath `declaration`, a frontier's shared declaration, that the current root has
@@ -659,10 +695,15 @@ struct MockWorldsTreeNameListReader {
 		}
 	}
 
-	/// The builder function names and the declared labels of every declaration the current root read, each once, sorted.
+	/// The builder function names and the declared labels of every declaration the current root read, with the labels it
+	/// read beneath a frontier alone, each once, sorted.
 	mutating func namesRead() -> (builderFunctionNames: [String], namesDeclaredInBuilderFunctions: [String]) {
 		var builderFunctionNames = [String]()
 		var namesDeclared = [String]()
+		for name in askedNamesRead where declaredNameStamps[Int(name)] != stamp {
+			declaredNameStamps[Int(name)] = stamp
+			namesDeclared.append(lists.names[Int(name)])
+		}
 		for declaration in declarationsRead {
 			let builderFunctionName = lists.ownBuilderFunctionNames[Int(declaration)]
 			if builderFunctionName >= 0, builderFunctionNameStamps[Int(builderFunctionName)] != stamp {
@@ -683,6 +724,8 @@ struct MockWorldsTreeNameListReader {
 	private var declarationStamps: [Int]
 	private var builderFunctionNameStamps: [Int]
 	private var declaredNameStamps: [Int]
+	private var askedNamesRead = [Int32]()
+	private var askedNameStamps: [Int]
 }
 
 extension MockWorldsSharedGraph {
