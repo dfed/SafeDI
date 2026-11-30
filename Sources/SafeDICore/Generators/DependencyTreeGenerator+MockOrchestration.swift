@@ -217,7 +217,7 @@ extension DependencyTreeGenerator {
 		// once for the module. It holds every record it reached, with its facts, until it is frozen after the roots are
 		// named, for the lowering to read (`ScopeGenerator.MockContext.moduleRecordFacts`).
 		var moduleRecordFacts = TypeFactsRecordFacts.ByRecord()
-		var graphsMakingCallParts = MockWorldsGraph(worlds: promotedMockRoots.map { (mockedType: $0.instantiable.concreteInstantiable, root: $0.promoted.worldRoot) }, declaredTypeNames: declaredTypeNames, recordFacts: &moduleRecordFacts)
+		var graphsMakingCallParts = await MockWorldsGraph(worlds: promotedMockRoots.map { (mockedType: $0.instantiable.concreteInstantiable, root: $0.promoted.worldRoot) }, declaredTypeNames: declaredTypeNames, recordFacts: &moduleRecordFacts)
 		graphsMakingCallParts?.makeCallParts(callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, recordFacts: &moduleRecordFacts)
 		let mockWorldsGraphs = graphsMakingCallParts
 		let scansWorldsForErasedInstantiators = mockWorldsGraphs?.holdsErasedInstantiatorForwardingOtherProperties ?? true
@@ -626,7 +626,7 @@ extension DependencyTreeGenerator {
 			}
 			let table = MockWorldsTable(worlds: worlds)
 			var recordFacts = TypeFactsRecordFacts.ByRecord(reading: frozenModuleRecordFacts)
-			let shared = MockWorldsSharedGraph(table: table, recordFacts: &recordFacts)
+			let shared = await MockWorldsSharedGraph(table: table, recordFacts: &recordFacts)
 			// The oracle: each world's facts taken from the shared graph against the world built whole.
 			let worldsBuiltWhole = worlds.map { UnbuiltMockRoot.worldBuiltWhole(of: $0.root, recordFacts: &recordFacts) }
 			observer(table.report(shared: shared, differences: shared.differences(fromWorldsBuiltWhole: worldsBuiltWhole)))
@@ -702,7 +702,7 @@ extension DependencyTreeGenerator {
 				mockedTypes = worlds.map(\.mockedType)
 				var rowsRecordFacts = TypeFactsRecordFacts.ByRecord(reading: frozenModuleRecordFacts)
 				rows = MockWorldsRows(
-					shared: MockWorldsSharedGraph(table: MockWorldsTable(worlds: worlds), recordFacts: &rowsRecordFacts),
+					shared: await MockWorldsSharedGraph(table: MockWorldsTable(worlds: worlds), recordFacts: &rowsRecordFacts),
 					namesByWorld: mockedTypes.map { builtWholeByType[$0]?.records == nil ? nil : builtWholeByType[$0]?.world.mockRootNames },
 					rootBindingsByWorld: mockedTypes.map { mockedType in
 						builtWholeByType[mockedType].map { NodeRecords.mockRootBindings(outerDeclarations: $0.outerDeclarations, in: $0.world) } ?? []

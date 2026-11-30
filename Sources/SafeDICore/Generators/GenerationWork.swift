@@ -320,6 +320,9 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsFillSendability.recordDispatchers(of:)`): once per call record for each store of record facts, so once
 		/// per call for the module's mock graphs however many worlds reach it, and once per walk that keeps no store.
 		case makingFillSendabilityDispatchers
+		/// Building a mock world's top graph in a task of its own (`MockWorldsSharedGraph`): one per world, the worlds' top
+		/// graphs built at once rather than one after another in the mock driver's serial phase.
+		case buildingMockWorldTopGraphInTask
 	}
 
 	/// The step that did the work.

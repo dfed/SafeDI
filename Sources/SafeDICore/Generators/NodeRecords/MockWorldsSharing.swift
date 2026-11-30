@@ -404,11 +404,11 @@ struct MockWorldsGraph: Sendable {
 	///     through (`MockWorldsSharedColumns`).
 	///   - recordFacts: The driver's store of record facts for the module's mock graphs, which the shared graph reads and
 	///     makes into.
-	init?(worlds: [(mockedType: TypeDescription, root: ConstructionScope)], declaredTypeNames: DeclaredTypeNames, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
+	init?(worlds: [(mockedType: TypeDescription, root: ConstructionScope)], declaredTypeNames: DeclaredTypeNames, recordFacts: inout TypeFactsRecordFacts.ByRecord) async {
 		guard NodeRecordsObservation.sharesMockWorlds, worlds.count >= 2 else { return nil }
 		let worlds = worlds.sorted { $0.mockedType < $1.mockedType }
 		let table = MockWorldsTable(worlds: worlds)
-		let shared = MockWorldsSharedGraph(table: table, recordFacts: &recordFacts)
+		let shared = await MockWorldsSharedGraph(table: table, recordFacts: &recordFacts)
 		self.worlds = worlds
 		self.table = table
 		self.shared = shared

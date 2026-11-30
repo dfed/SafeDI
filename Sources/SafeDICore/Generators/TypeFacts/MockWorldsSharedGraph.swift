@@ -272,6 +272,14 @@ extension TypeFactsGraph {
 	}
 }
 
+/// One world's top graph (`MockWorldsSharedGraph`), built in a task of its own: the world's position in the table, by
+/// which the graphs are kept, and the graph. A struct, never a tuple (`taskGroupTupleElement` in
+/// `.claude/rules/source-rules.md`).
+private struct MockWorldTopGraph: Sendable {
+	let world: Int
+	let graph: TypeFactsGraph
+}
+
 /// The mock worlds' shared graph: one `TypeFactsGraph` over the shareable declarations (`MockWorldsTable`) the module's
 /// mock worlds call into, rooted at each world's frontier in turn, whose variants start from the worlds' calls into it
 /// (`TypeFactsGraph.Seed`), so a body two worlds call with one key is one variant. It pins nothing and holds no place,
@@ -298,7 +306,7 @@ struct MockWorldsSharedGraph: Sendable {
 	///   - table: The module's mock worlds' table.
 	///   - recordFacts: The mock driver's store of record facts, which the rows' graph, every top graph and the seeded
 	///     graph read and make into, so a record every world reaches has its facts made once for the module.
-	init(table: MockWorldsTable, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
+	init(table: MockWorldsTable, recordFacts: inout TypeFactsRecordFacts.ByRecord) async {
 		var roots = [TypeFactsDeclaration]()
 		var topByWorld = [Set<Int32>]()
 		for world in 0..<table.worldCount {
@@ -316,15 +324,38 @@ struct MockWorldsSharedGraph: Sendable {
 		// The pin columns are folded once, over the rows' build, and each frontier's rows carry its sets, which the top
 		// graph's pins read where they meet the frontier.
 		let pinColumns = MockWorldsPinColumns(shared: rowsGraph)
-		let topGraphs = topByWorld.enumerated().map { world, top in
-			TypeFactsGraph(topOf: table.declaration(ofID: table.rootDeclaration(ofWorld: world)).scope, forMockGeneration: true, recordFacts: &recordFacts) { declaration in
-				guard let id = table.declarationID(of: declaration), !top.contains(id), let node = rowsGraph.graph.index(of: declaration) else { return nil }
-				var rows = rowsGraph.frontierRowsByNode[node]
-				rows.treeNames = treeNamesBeneath[node]
-				rows.treeNames.sharedDeclaration = DeclarationID(node)
-				rows.requiredSetsBeneath = pinColumns.requiredSetsBeneath(sharedNode: node)
-				return rows
+		// The top graphs are built at once, one task per world, each reading the store frozen. Every declaration of the
+		// table, which is every declaration a top graph reaches, has its facts made first, here, in the table's order, so a
+		// record many worlds keep top, such as a call each root makes of another module's public mock and its fills, still
+		// has its facts made once for the module, and no task makes any (`makingRecordFactsMissingFromModule`).
+		for id in 0..<Int32(table.declarationCount) {
+			let scope = table.declaration(ofID: id).scope
+			_ = recordFacts.facts(of: scope)
+			_ = recordFacts.fillSendabilityDispatchers(of: scope)
+		}
+		let frozenRecordFacts = recordFacts.frozenWithFillSendabilityDispatchers()
+		let topGraphs = await withTaskGroup(of: MockWorldTopGraph.self, returning: [TypeFactsGraph].self) { taskGroup in
+			for (world, top) in topByWorld.enumerated() {
+				taskGroup.addTask {
+					GenerationWork.record(1, by: .buildingMockWorldTopGraphInTask)
+					var worldRecordFacts = TypeFactsRecordFacts.ByRecord(reading: frozenRecordFacts)
+					let topGraph = TypeFactsGraph(topOf: table.declaration(ofID: table.rootDeclaration(ofWorld: world)).scope, forMockGeneration: true, recordFacts: &worldRecordFacts) { declaration in
+						guard let id = table.declarationID(of: declaration), !top.contains(id), let node = rowsGraph.graph.index(of: declaration) else { return nil }
+						var rows = rowsGraph.frontierRowsByNode[node]
+						rows.treeNames = treeNamesBeneath[node]
+						rows.treeNames.sharedDeclaration = DeclarationID(node)
+						rows.requiredSetsBeneath = pinColumns.requiredSetsBeneath(sharedNode: node)
+						return rows
+					}
+					return MockWorldTopGraph(world: world, graph: topGraph)
+				}
 			}
+			// Kept by world, never in the order the tasks finish.
+			var graphsByWorld = [TypeFactsGraph?](repeating: nil, count: topByWorld.count)
+			for await finished in taskGroup {
+				graphsByWorld[finished.world] = finished.graph
+			}
+			return graphsByWorld.compactMap(\.self)
 		}
 		// Each top graph's node is a frontier where the table does not keep it in the world's own graph.
 		let isFrontierByWorld = zip(topGraphs, topByWorld).map { world, top in
