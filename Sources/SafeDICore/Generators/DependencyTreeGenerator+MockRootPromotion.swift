@@ -763,7 +763,7 @@ extension DependencyTreeGenerator {
 		let checks = promoted.scopeTreeChecks
 		let comparesTree = MockRootTreeChecksObservation.comparesTree != nil
 		let asksSendableCapture = checks.asksWorldForSendableCaptures || comparesTree
-		let asksCycleLabel = !checks.holdsCall && (checks.asksWorldForCycleLabels || comparesTree)
+		let asksCycleLabel = checks.asksWorldForCycleLabels || comparesTree
 		guard asksSendableCapture || asksCycleLabel else { return nil }
 		let mockRoot = DeclarationsAnsweringReads.MockRoot(
 			boundLabels: Set(boundProperties.map(\.label)),
@@ -777,7 +777,7 @@ extension DependencyTreeGenerator {
 		)
 		let clearance = fold.clearance(ofMockRootRootedAt: promoted.worldRoot, handed: mockRoot)
 		// A world built only for a test's comparison is no work of generation's (`GenerationWork.Step.buildingTypeFactsGraphs`).
-		let generationAsksWorld = (checks.asksWorldForSendableCaptures && !clearance.clearsSendableCapture) || (!checks.holdsCall && checks.asksWorldForCycleLabels && !clearance.clearsCycleLabel)
+		let generationAsksWorld = (checks.asksWorldForSendableCaptures && !clearance.clearsSendableCapture) || (checks.asksWorldForCycleLabels && !clearance.clearsCycleLabel)
 		var world: TypeFactsGraph?
 		func builtWorld() -> TypeFactsGraph {
 			if let world {
