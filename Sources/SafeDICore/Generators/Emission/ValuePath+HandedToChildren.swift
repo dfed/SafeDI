@@ -128,6 +128,7 @@ extension AliasPlaceRecord {
 			record: call.record.resolvingHandedToChildrenByPlacingBody(to: handed),
 			statementsBeforeLeadingStatement: call.statementsBeforeLeadingStatement,
 			statementsAfterLeadingStatement: call.statementsAfterLeadingStatement,
+			rebindsItself: call.rebindsItself,
 		)
 		return record
 	}

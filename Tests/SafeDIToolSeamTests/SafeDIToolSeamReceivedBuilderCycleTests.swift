@@ -90,6 +90,44 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesSeamItsOwnRebinding_whenSeamsTreeReceivesInstantiatorOfSeamOnlyIfAvailable() async throws {
+		// `Detail`, in the tree of `Screen`, a seam, receives `screenBuilder` only if available: `screenBuilder` is a loop of
+		// itself, so the call of `Screen` inside `screenBuilder`'s function makes `screenBuilder` again before the guard line
+		// and passes that wrapper, as the visible build hands `Detail` the wrapper its function makes again.
+		let feature = [
+			seamFixtureType(named: "Detail", declarations: ["@Received(onlyIfAvailable: true) let screenBuilder: Instantiator<Screen>?"]),
+			seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let detail: Detail"]),
+		]
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screenBuilder: Instantiator<Screen>"])
+		let modules = Self.modules(feature: feature, app: [root])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		expectGeneratedFiles(output.modules["App"]?.generatedFiles, [
+			"App.swift": generatedFileHeader + """
+			#if canImport(Feature)
+			import Feature
+			#endif
+
+			extension Root {
+			    public init() {
+			        func __safeDI_screenBuilder() -> Screen {
+			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			            _ = Screen.__safeDI_Screen_6872BAEC027DC4FC.self\(Self.callComment(module: "Feature"))
+			            return Screen(__safeDI_screenBuilder: screenBuilder)
+			        }
+			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        self.init(screenBuilder: screenBuilder)
+			    }
+			}
+			""",
+		])
+		try await expectValuesEqualVisibleBuild(output, modules: modules, visibleModules: Self.modules(feature: inlineFixture(feature), app: [root]), probes: [
+			DifferentialValueProbe("Root()"),
+			DifferentialValueProbe("Root().screenBuilder.instantiate().detail.screenBuilder?.instantiate()"),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesSeamTheRebinding_whenSeamReceivesErasedInstantiatorOnlyIfAvailableInsideCallersLoop() async throws {
 		// As above, with `screenBBuilder` an erased instantiator and `ScreenB` a seam whose call makes `screenABuilder`
 		// again: `Root` declares `screenBBuilder` after `screenABuilder`, and `Detail` receives it only if available, so a
