@@ -56,7 +56,8 @@ enum MockWorldsCandidacy: Equatable, Sendable {
 		case ownGraphBuiltWhole
 		/// The table cannot share the world's calls into the shared graph (`MockWorldsSharedGraph.World.builtWholeReason`).
 		/// Only the top graph's candidacy, the oracle's, gives it: it is a fact of the world's calls into the seeded shared
-		/// graph, which a world left out never makes. The rows graph's candidacy asks `seedKeyUntold` in its place, and a
+		/// graph, which a world left out never makes. The rows graph's candidacy needs no seed in its place: a candidate's
+		/// declaration reads nothing from above but its own label (`beforeNames(of:rows:scansForErasedInstantiators:)`), and a
 		/// candidate whose world's calls are built whole is laid out where its world is added, if it is.
 		case callsBuiltWhole
 		/// No declaration of the rows graph builds the root's type, so no row is a home of it.
@@ -64,10 +65,6 @@ enum MockWorldsCandidacy: Equatable, Sendable {
 		/// The rows graph builds the root's type, but with other children than the root's, so it holds no declaration whose
 		/// facts are the root's: a fact the rows graph lacks, counted (`GenerationWork.Step.refusingMockWorldCandidatesForWantOfFact`).
 		case rootsDeclarationNotShared
-		/// The root's declaration in the rows graph reads from above, so which of its variants the root's own reads would seed
-		/// cannot be told from the declaration and its promotion alone: a fact the rows graph lacks, counted
-		/// (`GenerationWork.Step.refusingMockWorldCandidatesForWantOfFact`).
-		case seedKeyUntold
 		/// The root's type takes the `Sendable` form of configuration.
 		case sendableConfiguration
 		/// The world's actor fold reads a field of a configuration of the `Sendable` form beneath an actor.
@@ -77,7 +74,7 @@ enum MockWorldsCandidacy: Equatable, Sendable {
 		/// top graph's candidacy says candidate.
 		var isWantOfFact: Bool {
 			switch self {
-			case .typeNotBuiltByShared, .rootsDeclarationNotShared, .seedKeyUntold:
+			case .typeNotBuiltByShared, .rootsDeclarationNotShared:
 				true
 			case .promotedCapture, .takesParameter, .uncoveredDependency, .unavailableDependency, .erasedInstantiatorInModule, .ownGraphBuiltWhole, .callsBuiltWhole, .sendableConfiguration, .readsSendableFieldBeneathActor:
 				false
@@ -103,36 +100,29 @@ enum MockWorldsCandidacy: Equatable, Sendable {
 	/// type's declaration in the rows graph (`MockWorldsCandidacies.rowsDeclaration(of:)`). `scansForErasedInstantiators`
 	/// says whether some world of the module holds an erased instantiator that forwards other properties.
 	static func beforeNames(of promoted: DependencyTreeGenerator.PromotedMockRoot, rows: MockWorldsCandidacies.RowsDeclaration, scansForErasedInstantiators: Bool) -> Self {
+		// What the root's tree receives from above is in `allReceived` (`collectReceivedProperties` of the mocked type's scope,
+		// then of each promoted scope's), so this also answers whether the rows declaration found below receives anything:
+		// that declaration builds the root's type with the root's children, and its rows of receives are the
+		// `receivedProperties` of a scope with those children (`TypeFactsReceives`), which the root's own walk holds.
 		guard promoted.allReceived.isEmpty else { return .laidOut(.promotedCapture) }
 		guard !MockLowering.mockTakesParameterOfDeclaration(promoted.instantiable) else { return .laidOut(.takesParameter) }
-		let declaration: DeclarationID
-		let graph: TypeFactsGraph
 		switch rows {
 		case .typeNotBuilt:
 			return .laidOut(.typeNotBuiltByShared)
 		case .otherChildren:
 			return .laidOut(.rootsDeclarationNotShared)
-		case let .declaration(found, in: rowsGraph, treeNames: treeNames):
+		case let .declaration(_, in: _, treeNames: treeNames):
 			// What a root's tree names read beneath the declaration, its own uncovered dependencies included.
 			guard treeNames.uncoveredDependencies.isEmpty else { return .laidOut(.uncoveredDependency) }
 			guard treeNames.unavailablePropertiesOutsideSendableFunctions.isEmpty else { return .laidOut(.unavailableDependency) }
-			declaration = found
-			graph = rowsGraph
 		}
-		let row = Int(declaration)
-		// The declaration's subtree receives nothing from above, as the root's binds or takes nothing.
-		guard graph.receives.received.columns(inRow: row).isEmpty, graph.receives.onlyIfAvailableUnwrapped.columns(inRow: row).isEmpty else { return .laidOut(.promotedCapture) }
-		// The seed key's reads (`TypeFactsGraph.seed(of:)`) are the declaration's reads from above. Its read of the nearest
-		// declaration of its own label, which a declaration built as a property makes, keys its variants by what a caller
-		// holds under that label, but no receive beneath reads it (above), so the variants it tells apart build alike: where
-		// they are two rows, the type has no home and the loop lays the root out. Any other read is answered by what is
-		// above, which only seeding tells.
-		let ownLabel = graph.property(of: declaration)?.label
-		let readsOnlyOwnLabel = (Int(graph.readOffsets[row])..<Int(graph.readOffsets[row + 1])).allSatisfy { position in
-			let read = graph.readTable[Int(graph.readColumn[position])]
-			return read.channel == .value && graph.labelTexts[Int(read.label)] == ownLabel
-		}
-		guard readsOnlyOwnLabel else { return .laidOut(.seedKeyUntold) }
+		// The seed key's reads (`TypeFactsGraph.seed(of:)`) are the declaration's reads from above, which need no seeding to
+		// tell here: a declaration of the rows graph reads from above its own label, each label its tree receives, the
+		// fulfilling label of each alias whose scope does not create it, and what a call's fills receive from the caller
+		// (`TypeFactsGraph.ownReads`, less each label a scope between binds), and each of those but its own label is a receive
+		// of the tree, which the promotion holds (`allReceived`, first). Its read of the nearest declaration of its own label
+		// keys its variants by what a caller holds under that label, but no receive beneath reads it, so the variants it
+		// tells apart build alike: where they are two rows, the type has no home and the loop lays the root out.
 		guard !scansForErasedInstantiators else { return .laidOut(.erasedInstantiatorInModule) }
 		return .candidate
 	}

@@ -486,6 +486,41 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		#expect(output.mockFiles == everyWorld.mockFiles)
 	}
 
+	/// `Feature` is laid out for want of a fact: every other world builds it as a `FeatureProtocol`, with its hand-written
+	/// `fake()`, which returns that type and is passed none of `Feature`'s dependencies, so the rows graph builds the type
+	/// only with other children than its root's (`MockWorldsCandidacy.Reason.rootsDeclarationNotShared`).
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutWorldForWantOfFact_whenOtherWorldsBuildRootsTypeWithHandWrittenMockPassedNoDependency() async throws {
+		let fixture = Self.homedFeatureFixture(screenProperty: "feature: any FeatureProtocol", feature: """
+		@Instantiable(fulfillingAdditionalTypes: [FeatureProtocol.self], generateMock: true)
+		public struct Feature: Instantiable, FeatureProtocol {
+		    public init(mark: Mark) {
+		        self.mark = mark
+		    }
+
+		    @Instantiated let mark: Mark
+		}
+		""", extra: [
+			"""
+			public protocol FeatureProtocol {}
+			""",
+			"""
+			@Instantiable(fulfillingAdditionalTypes: [FeatureProtocol.self], mockOnly: true, customMockName: "fake")
+			extension Feature {
+			    public static func fake() -> any FeatureProtocol {
+			        Feature(mark: Mark())
+			    }
+			}
+			""",
+		])
+		let (output, report) = try await layout(of: fixture)
+		#expect(report == MockWorldsLayoutReport(worldsLeftOut: [], rounds: [["Feature", "Root"]], differences: []))
+		let everyWorld = try await layout(of: fixture, laysOutEveryWorld: true).output
+		#expect(output.mockFiles == everyWorld.mockFiles)
+		#expect(try await work(of: .refusingMockWorldCandidatesForWantOfFact, in: fixture) == 2)
+	}
+
 	// MARK: Roots lowered with no names
 
 	/// `Feature`'s world is left out of the rows, so its root is never named: its `mock()` is one call of its own type's
