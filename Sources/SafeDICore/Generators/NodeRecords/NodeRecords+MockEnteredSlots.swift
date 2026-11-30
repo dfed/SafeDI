@@ -95,12 +95,14 @@ struct MockEnteredSlots: Sendable {
 		let slots: [MockEnteredSlot]
 		let slotIndexByDeclaration: [Int32]
 		let nearestName: (MockEnteredConfiguration) -> String?
-		if let module = world.moduleEnteredSlots {
+		// Only a world's own graph carries its module's slots (`TypeFactsGraph.moduleEnteredSlots`); any other world, such as
+		// a row of the mock worlds' shared graph (`MockWorldsRowWorld`), numbers its own.
+		if let graph = world as? TypeFactsGraph, let module = graph.moduleEnteredSlots {
 			// The module's slots, made once over every world (`MockModuleEnteredSlots`): each declaration built as a property
 			// takes the slot of its identity there.
 			var slotIndexByDeclarationBeingMade = [Int32](repeating: -1, count: world.declarationCount)
 			for (declaration, _) in declarationsBuiltAsProperties {
-				slotIndexByDeclarationBeingMade[Int(declaration)] = world.moduleEnteredSlotIndex(of: declaration) ?? -1
+				slotIndexByDeclarationBeingMade[Int(declaration)] = graph.moduleEnteredSlotIndex(of: declaration) ?? -1
 			}
 			slots = module.slots
 			slotIndexByDeclaration = slotIndexByDeclarationBeingMade

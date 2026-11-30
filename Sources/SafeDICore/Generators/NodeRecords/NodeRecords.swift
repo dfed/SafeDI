@@ -203,23 +203,9 @@ protocol NodeRecordSources: TypeFactsWorld, NodeRecordVariantFacts {
 	/// A frontier of a mock world's top graph is a leaf there, so it answers as the mock worlds' shared graph does
 	/// (`TypeFactsGraph.FrontierRows.buildsMockChildWithOverride`); every other world answers from `edges(from:)`.
 	func buildsMockChildWithOverride(_ declaration: DeclarationID) -> Bool
-	/// The entered slots of every mock root of the world's module, which a mock world's slots read where the module made
-	/// them (`MockModuleEnteredSlots`); `nil` where it made none, and the world numbers its own.
-	var moduleEnteredSlots: MockModuleEnteredSlots? { get }
-	/// The position among `moduleEnteredSlots`' slots of the slot of `declaration`'s cycle identity, `nil` where no path of
-	/// any world of the module closes on one of it, or the module made no slots.
-	func moduleEnteredSlotIndex(of declaration: DeclarationID) -> Int32?
 }
 
 extension NodeRecordSources {
-	var moduleEnteredSlots: MockModuleEnteredSlots? {
-		nil
-	}
-
-	func moduleEnteredSlotIndex(of _: DeclarationID) -> Int32? {
-		nil
-	}
-
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
 		parents(of: declaration).contains { NodeRecords.isActorBuiltWithInitializer($0.parent, in: self) }
 	}
@@ -238,6 +224,8 @@ extension NodeRecordSources {
 }
 
 extension TypeFactsGraph: NodeRecordSources {
+	/// The position among `moduleEnteredSlots`' slots of the slot of `declaration`'s cycle identity, `nil` where no path of
+	/// any world of the module closes on one of it, or the module made no slots.
 	func moduleEnteredSlotIndex(of declaration: DeclarationID) -> Int32? {
 		moduleEnteredSlots?.slotIndex(of: graph.nodes[Int(declaration)])
 	}
