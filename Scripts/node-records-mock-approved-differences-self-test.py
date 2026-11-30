@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 5 bound at another point of mock(), 13, 16 with a
-loop at two levels, with a member that takes the places a mock’s cycles entered, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
+loop at two levels, with a member that takes the places a mock’s cycles entered, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms and with a loop member’s `_received` function, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
 function, with one family, and read per mock where two mocks each declare a function of one name, 48 with a hand-written mock's construction function, 49, 50, 57, 13 where a cycle closes on the copy
-that was handed nil, 63 with its nil argument and a parameter its binding hides, and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
+that was handed nil, 63 with its nil argument and a parameter its binding hides, 65 with a fill body each of two places writes in place, and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
 and hand edits of the records' text after each of which the pair
-must differ. Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
+must differ, and pairs that must differ as they are (an override read in place, in a function handed to a wrapper, of a configuration that is not Sendable). Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
 
   node-records-mock-approved-differences-self-test.py
 """
@@ -152,7 +152,44 @@ def value_not_constructed(text):
     raise SystemExit('the fixture no longer holds the re-entry’s constant')
 
 
+def last_of(old, new):
+    """replaces the last occurrence of `old`"""
+    def edit(text):
+        if text.count(old) < 1:
+            raise SystemExit('the fixture no longer holds: ' + old)
+        head, _, tail = text.rpartition(old)
+        return head + new + tail
+    return edit
+
+
+def everywhere(old, new):
+    def edit(text):
+        if text.count(old) < 1:
+            raise SystemExit('the fixture no longer holds: ' + old)
+        return text.replace(old, new)
+    return edit
+
+
 CASES = [
+    ('20-received', 'the walk’s `_received` function calls the loop member with another value',
+     once('        func __safeDI_screenBuilder_received() -> Screen {\n            __safeDI_screenBuilder(session: session)',
+          '        func __safeDI_screenBuilder_received() -> Screen {\n            __safeDI_screenBuilder(session: Session())'), 'walk'),
+    ('20-received', 'the walk’s `_received` function holds a statement beside its call',
+     once('        func __safeDI_screenBuilder_received() -> Screen {\n',
+          '        func __safeDI_screenBuilder_received() -> Screen {\n            _ = session\n'), 'walk'),
+    ('20-received', 'both read the walk’s `_received` function again',
+     once('        return Root(session: session, screenBuilder: screenBuilder)',
+          '        return Root(session: session, screenBuilder: Instantiator<Screen>(__safeDI_screenBuilder_received))'), 'both'),
+    ('20-received', 'the walk’s `_received` function returns another type than the builder builds',
+     once('        func __safeDI_screenBuilder_received() -> Screen {', '        func __safeDI_screenBuilder_received() -> any Screen {'), 'walk'),
+    ('65', 'one place’s body in place builds another value than the walk’s fill body',
+     last_of('                    let api: any Api = Live()', '                    let api: any Api = Other.mock()')),
+    ('65', 'the records write the fill body at one of the two places only',
+     last_of('                    let api: any Api = Live()\n                    return api', '                    return Live()')),
+    ('65', 'the fill body reads a name from around it, which in place reads another declaration',
+     everywhere('let api: any Api = Live()', 'let api: any Api = Live(f: safeDIOverrides)'), 'both'),
+    ('65', 'the walk calls the fill body from a function that writes more than the call',
+     once('                    return __safeDI_fillBody_D559B1DD4A7F3625()\n', '                    _ = 0\n                    return __safeDI_fillBody_D559B1DD4A7F3625()\n'), 'walk'),
     ('5-placed', 'the binding moves past a read of its name',
      moved('        let tracker: (any Tracker)? = safeDIOverrides.tracker\n',
            after='        return Root(session: session, tracker: tracker, screen: screen)\n')),
@@ -266,6 +303,8 @@ CASES = [
     ('23-ancestor', 'the place built again no longer asks for the nearest of its type',
      once('__safeDI_entered.entering("storeBuilder", Store.SafeDIMockConfiguration(), nearestOfType: true)',
           '__safeDI_entered.entering("storeBuilder", Store.SafeDIMockConfiguration())')),
+    ('23-ancestor', 'the configuration a function handed to a wrapper reads in place is not Sendable',
+     once('        private final class __safeDI_Storage: Sendable {', '        private final class __safeDI_Storage {')),
     ('23', 'a call hands another place’s override',
      once('let r0: R0 = __safeDI_r0(x0: x0, safeDIOverrides: safeDIOverrides.r0)',
           'let r0: R0 = __safeDI_r0(x0: x0, safeDIOverrides: safeDIOverrides.r1)')),
@@ -533,6 +572,15 @@ CASES = [
 ]
 
 
+# pairs that must differ as they are: the records' text of a public mock, whose configuration is not Sendable, reads
+# an override in place in a function handed to an Instantiator, where the walk reads it into a local first; built so,
+# the actor the mock builds is sent a value that captures the configuration, which does not compile (entries 48, 23)
+MUST_DIFFER = [
+    ('23-deferred', 'an actor mock’s argument hands a nested function to an Instantiator'),
+    ('23-deferred-nested', 'an actor in a public mock’s tree hands a nested function to an Instantiator'),
+]
+
+
 def edited_walk(walk_path, edit):
     """a temporary copy of a fixture's walk text after an edit, for a case whose fact is read from the walk"""
     file = tempfile.NamedTemporaryFile('w', suffix='.walk', delete=False)
@@ -574,4 +622,11 @@ for entry in sorted(set(case[0] for case in CASES)):
             failures += 1
         else:
             print('entry %s: differs when %s' % (entry, name))
+for name, description in MUST_DIFFER:
+    records = open(os.path.join(FIXTURES, name + '.records')).read()
+    if equal_after_rewrite(records, os.path.join(FIXTURES, name + '.walk')):
+        print('entry %s: FAILED, equal where %s' % (name, description))
+        failures += 1
+    else:
+        print('entry %s: differs where %s' % (name, description))
 sys.exit(1 if failures else 0)

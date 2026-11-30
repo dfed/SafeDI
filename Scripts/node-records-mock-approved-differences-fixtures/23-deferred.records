@@ -1,0 +1,55 @@
+#if DEBUG
+extension Store {
+    /// Overrides for the mock dependency tree.
+    nonisolated public struct SafeDIOverrides {
+        public init(
+            worker: __safeDI_Worker_MockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                worker: worker
+            )
+        }
+
+        public var worker: __safeDI_Worker_MockConfiguration { __safeDI_storage.worker }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                worker: __safeDI_Worker_MockConfiguration
+            ) {
+                self.worker = worker
+            }
+
+            let worker: __safeDI_Worker_MockConfiguration
+        }
+    }
+
+    public static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> Store {
+        Store.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+    }
+
+    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+    public static func __safeDI_mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> Store {
+        func __safeDI_childBuilder(safeDIOverrides: (() -> Child)?) -> Child {
+            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Child() }
+        }
+        func __safeDI_worker(safeDIOverrides: __safeDI_Worker_MockConfiguration) -> Worker {
+            let childBuilder = Instantiator<Child> {
+                __safeDI_childBuilder(safeDIOverrides: safeDIOverrides.childBuilder)
+            }
+            return Worker.__safeDI_init(childBuilder: childBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+        }
+        let worker: Worker = __safeDI_worker(safeDIOverrides: safeDIOverrides.worker)
+        return Store(worker: worker)
+    }
+}
+
+extension Store {
+    public enum __safeDI_Store_mock_51799E6AA5E7B634 {}
+}
+#endif
