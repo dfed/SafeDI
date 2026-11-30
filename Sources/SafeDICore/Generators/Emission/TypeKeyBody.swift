@@ -399,10 +399,11 @@ struct TypeKeyLayout {
 	/// Whether each member of a loop of builders whose function one statement of the root's body alone reaches is declared
 	/// right before that statement (`TypeKeyBody.statements(ofRootBody:…)`), and the members so declared.
 	var declaresLoopMembersAsThePathKeyDoes = false
-	/// Whether places of one type are one class only where each erases it or none does, as the path key writes an erased
-	/// place's function apart: set where `TypeKeyBody.statements(ofRootBody:…)` declares loop members as the path key does
-	/// and the tree keeps the path key's body (a loop of builders it writes once). A tree laid out by type, and a mock's
-	/// layout, keep one function for both.
+	/// Whether places of one type that hold a statement are one class only where each erases it or none does, as the path
+	/// key writes such an erased place's function apart (one whose body is its call alone calls its twin's function): set
+	/// where `TypeKeyBody.statements(ofRootBody:…)` declares loop members as the path key does and the tree keeps the path
+	/// key's body (a loop of builders it writes once). A tree laid out by type, and a mock's layout, keep one function for
+	/// both.
 	var keysPlacesByForm = false
 	var loopMembersDeclaredAsThePathKeyDoes = [Int]()
 	var outcomes = [[String: ReadOutcome]]()
@@ -426,6 +427,8 @@ struct TypeKeyLayout {
 	/// Whether the layout is the module's pass of rows (`TypeKeyBody.prelaidRows`), which checks and spells no call
 	/// its root makes.
 	var isModulePass = false
+	/// Whether the layout spells each name it claims as a slot (`NameSlots`): only a layout that reads or writes rows.
+	var spellsNamesAsSlots = false
 	/// What the module's pass read of each row it laid out (`PrelaidRows`), which a world reads in place of the row's
 	/// records, or `nil` where the layout reads every record itself.
 	var prelaidRows: PrelaidRows?
