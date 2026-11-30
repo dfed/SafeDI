@@ -507,7 +507,7 @@ extension DependencyTreeGenerator {
 		// Two fills that write one body keep the tree, which declares the body once, named by its text in the path key's
 		// layout.
 		guard body.allSatisfy(\.statementsAreLaidOutByTypeKey),
-		      !RootFunctionHoisting.holdsFillsWritingOneBody(body),
+		      !RootFunctionHoisting.holdsFillsWritingOneBody(hoisting.reachedRecords),
 		      let statements = TypeKeyBody.statements(ofRootBody: body, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, hoisting: hoisting)
 		else { return nil }
 		return rootInitializer.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim)))

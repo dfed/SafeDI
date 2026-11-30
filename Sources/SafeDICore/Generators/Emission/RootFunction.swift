@@ -209,6 +209,9 @@ public enum RootFunctionHoisting {
 
 	/// The root functions a root's body reaches, read once, and the body with those the root declares at its top.
 	struct Hoisting {
+		/// Every root function the body reaches, once per name, in the order the walk reaches them, as `records(in:)` lists
+		/// them, so a reader of the body's records reads them here rather than walking the body again.
+		let reachedRecords: [RootFunctionRecord]
 		/// Every root function the body reaches, by name.
 		let rootFunctionNames: Set<String>
 		/// The root functions the root declares at its top, by name.
@@ -276,11 +279,12 @@ public enum RootFunctionHoisting {
 		// A body written in its fill declares no function, so its name is in scope nowhere.
 		let rootFunctionNames = Set(records.map(\.name))
 		guard !declared.isEmpty else {
-			return Hoisting(rootFunctionNames: rootFunctionNames, declaredNames: [], declarations: [], body: statements)
+			return Hoisting(reachedRecords: found.records, rootFunctionNames: rootFunctionNames, declaredNames: [], declarations: [], body: statements)
 		}
 		let declaredNames = Set(declared.map(\.name))
 		// A fill the root declares holds the root functions its tree declares, which the root declares beside it.
 		return Hoisting(
+			reachedRecords: found.records,
 			rootFunctionNames: rootFunctionNames,
 			declaredNames: declaredNames,
 			declarations: declared.map { record in
@@ -290,13 +294,14 @@ public enum RootFunctionHoisting {
 		)
 	}
 
-	/// Whether two fills `codes` hold that the root declares once each (`RootFunctionRecord.sharedFill`) write one body
-	/// after their declarations' first lines, apart from binding what they are handed (`let x = scope_x`): the tree then
-	/// declares that body once more, as a function named by its text in the path key's layout
-	/// (`ScopeGenerator.sharedFillBodyFunction`), which no record names.
-	static func holdsFillsWritingOneBody(_ codes: [GeneratedCode]) -> Bool {
+	/// Whether two fills among `records`, the root functions a root's body reaches (`Hoisting.reachedRecords`, read by the
+	/// walk the hoisting made, so the body is not walked twice), that the root declares once each
+	/// (`RootFunctionRecord.sharedFill`) write one body after their declarations' first lines, apart from binding what they
+	/// are handed (`let x = scope_x`): the tree then declares that body once more, as a function named by its text in the
+	/// path key's layout (`ScopeGenerator.sharedFillBodyFunction`), which no record names.
+	static func holdsFillsWritingOneBody(_ records: [RootFunctionRecord]) -> Bool {
 		var bodies = Set<String>()
-		for record in records(in: codes) where record.key.calledSeam != nil {
+		for record in records where record.key.calledSeam != nil {
 			guard let text = record.key.text else { continue }
 			// safedi-source-rule: allow stringScan — reads the text of each fill the root declares once, once per laid-out root.
 			let body = text.split(separator: "\n", omittingEmptySubsequences: false).dropFirst().filter { line in
