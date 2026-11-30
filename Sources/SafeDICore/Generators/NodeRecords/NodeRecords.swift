@@ -455,8 +455,9 @@ struct NodeRecords: Sendable {
 		// Which members of a mock's loops of builders take their level's overrides, and under which names.
 		let mockLoopLevels = Self.mockLoopLevels(in: world)
 		let rootLazilyInstantiatedInstanceProperties = seamTree?.rootLazilyInstantiatedInstanceProperties ?? []
-		// A seam's tree binds the payloads of its holes before the scopes on their routes (`placeOnRouteToHole`).
-		let bindsHolesPayloads = seamHoles != nil && kinds.contains(.seamHole)
+		// A seam's tree binds the payloads of its holes, and of the cases its calls' cases are nested in, before the scopes on
+		// their routes (`placeOnRouteToHole`).
+		let bindsHolesPayloads = seamHoles.map { kinds.contains(.seamHole) || $0.bindsPayloads } ?? false
 		let holdsCycle = (0..<Int32(declarationCount)).contains(where: world.isOnCycle)
 		// A world with a cycle makes a record per variant, each read of its own calls; any other world, one per variant, each
 		// read of its key.
