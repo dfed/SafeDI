@@ -549,7 +549,8 @@ struct SafeDIToolVariantBodyTests: ~Copyable {
 	mutating func generate_buildsPlan_whenBodyCalledBeneathOptionalParameterDeclaresLabelInAnotherForm() async throws {
 		// `Flow` forwards `mark: Mark?` on the cycle, above `Detail`'s receive of `mark: Stamp?` only if available. Hiding is
 		// by label, so `Detail` reads `Flow`'s declaration, which provides no `Stamp?`, and nothing above `Flow` answers a
-		// read: neither `Screen` nor `Flow` is keyed by `mark`, and only `Detail` takes it, optionally.
+		// read: neither `Screen` nor `Flow` is keyed by `mark`, and only `Detail` takes it, optionally. Node records lay this
+		// root out, so the run draws its trees to compare the plan with today's tree.
 		let (stream, continuation) = AsyncStream.makeStream(of: Plan.self)
 		try await PlanBodiesObservation.$observer.withValue(TaskLocalFunction { root, bodiesOfPlan, todaysBodiesPlanLacks, twinValues in
 			continuation.yield(Plan(root: root, bodiesOfPlan: bodiesOfPlan, todaysBodiesPlanLacks: todaysBodiesPlanLacks, twinValues: twinValues))
@@ -585,6 +586,7 @@ struct SafeDIToolVariantBodyTests: ~Copyable {
 					""",
 				],
 				buildSwiftOutputDirectory: true,
+				buildDOTFileOutput: true,
 				filesToDelete: &filesToDelete,
 			)
 		}
