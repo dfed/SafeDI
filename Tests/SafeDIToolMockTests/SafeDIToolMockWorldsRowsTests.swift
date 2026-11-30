@@ -1267,7 +1267,7 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 	/// takes a row of its own. `Logger` is a class, since the `Ticker` it holds holds it.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_makesNoRowOfOnlyIfAvailableReceive_whenOneWorldsPathsAnswerItApartAsWorldBuiltWholeRefuses() async throws {
+	mutating func generate_makesRowOfOnlyIfAvailableReceive_whenOnePathSeesItsLabelOnlyHiddenAndAnotherAValue() async throws {
 		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -1356,11 +1356,12 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  firstParentCapturesOverridesLocal(d0): false
 		  sendableConfigurationTypeNames(): []
 		  edgesConfigurationsLeaveOut(): []
-		1: v3 ticker: Ticker, no row: refused onlyIfAvailableAnsweredApart, calls []
+		1: v3 ticker: Ticker, record, calls []
 		  namesBoundAgain(): []
 		  wrapperBindingNames(): []
 		  labelsOfUncoveredParametersNamedApart(): []
-		  answersAbove(d1 logger: Logger?): [nothing, value logger: Logger, answered apart]
+		  answersAbove(d1 logger: Logger?): [nothing, value logger: Logger]
+		  sendableConfigurationTypeNames(): []
 		2: v1 panel: Panel, record, calls [0, 1]
 		  firstParentCapturesOverridesLocal(d2): false
 		  sendableConfigurationTypeNames(): []
