@@ -29,24 +29,35 @@ struct SeamHolePathPlace: Hashable {
 extension NodeRecords {
 	/// Which variants are placed once for each path the tree reaches them along (`placesOfHolesOnSeveralPaths`): a hole
 	/// in `holesOnSeveralPaths`, and every variant whose body holds the place of one such variant. `nil` where no hole is
-	/// reached along several paths. A world with a cycle closes calls on places its walk shares, so it keeps its tree.
-	/// - Parameter postOrder: Every variant the walk from the root reaches but the root, each after the places its body holds.
+	/// reached along several paths. In a world with a cycle, a variant placed per path is on no cycle and closes no call on
+	/// a place above it, so that no cycle's function, whose place the walk shares, holds it: a world where a route to such
+	/// a hole meets a cycle keeps its tree.
+	/// - Parameters:
+	///   - postOrder: Every variant the walk from the root reaches but the root, each after the places its body holds.
+	///   - variantsClosedOn: The variants above each variant that a call in its tree closes a cycle on.
 	static func variantsPlacedPerPath(
 		holesOnSeveralPaths: Set<DeclarationID>,
 		entries: [[BodyEntry]],
 		postOrder: [VariantID],
 		holdsCycle: Bool,
+		variantsClosedOn: [Set<VariantID>],
 		in world: some NodeRecordSources,
 	) throws(NodeRecordRefusal) -> [Bool]? {
 		guard !holesOnSeveralPaths.isEmpty else { return nil }
-		guard !holdsCycle else { throw .holeOnSeveralPaths }
 		var isPlacedPerPath = [Bool](repeating: false, count: world.variantCount)
 		for variant in postOrder + [world.rootVariant] {
-			// A world without a cycle closes no call on a place above, so each entry places a variant.
 			isPlacedPerPath[Int(variant)] = holesOnSeveralPaths.contains(world.declaration(of: variant)) || entries[Int(variant)].contains { entry in
-				guard case let .place(callee) = entry else { return false }
-				return isPlacedPerPath[Int(callee)]
+				switch entry {
+				case let .place(callee):
+					isPlacedPerPath[Int(callee)]
+				case .closer:
+					false
+				}
 			}
+			// A call in its body that closes a cycle closes it on the variant itself, which is then on the cycle, or on one above.
+			guard holdsCycle, isPlacedPerPath[Int(variant)] else { continue }
+			let isOutsideEveryCycle = !world.isOnCycle(world.declaration(of: variant)) && variantsClosedOn[Int(variant)].isEmpty
+			guard isOutsideEveryCycle else { throw .holeOnSeveralPaths }
 		}
 		return isPlacedPerPath
 	}
@@ -74,6 +85,11 @@ extension NodeRecords {
 		placed: (_ variant: VariantID, _ record: PlaceRecord?, _ escaping: Set<TypeDescription>) -> Void,
 		rootBody: (_ childPlaces: [VariantID: GeneratedCode]) throws -> RootBody,
 	) throws -> RootBody {
+		// Each own site's key by its path, its position in the order the tree reaches the sites, keyed once for the walk.
+		var siteIDBySitePath = [[Property]: SeamSiteID]()
+		for (ordinal, sitePath) in seamHoles.sitePathsInWalkOrder.enumerated() where siteIDBySitePath[sitePath] == nil {
+			siteIDBySitePath[sitePath] = SeamSiteID(ordinal: Int32(ordinal))
+		}
 		var placesBySite = [SeamHolePathPlace: GeneratedCode]()
 		var holePlaceCount = 0
 		var isPlacedOnce = [Bool](repeating: false, count: world.variantCount)
@@ -111,7 +127,7 @@ extension NodeRecords {
 				stack.removeLast()
 				let isHole = kinds[Int(world.declaration(of: top.variant))] == .seamHole
 				let site: SeamSiteID? = if isHole {
-					seamHoles.siteID(at: sitePath)
+					siteIDBySitePath[sitePath]
 				} else {
 					top.firstSite
 				}
