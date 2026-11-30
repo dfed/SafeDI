@@ -294,6 +294,7 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 			slots[slot] = index
 		}
 	}
+
 	/// Where each node's targets start in `edgeTargets`; the last entry is the number of edges.
 	private let edgeOffsets: [Int32]
 	/// The target of every edge, each node's in a run starting at its offset.
