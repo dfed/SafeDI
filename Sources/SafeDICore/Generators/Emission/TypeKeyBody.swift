@@ -82,19 +82,19 @@ enum TypeKeyBody {
 	/// `nil` where none provides it, by the rules the path key's plan is laid out by; its name is the layout's, claimed as
 	/// every other function's is. A root with a variant whose body reads a label it does not take as a cycle parameter, or a
 	/// call of a variant `variants` does not hold, keeps the path key's body.
-	static func statements(ofRootBody rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property] = [], namesInScope: Set<String> = []) -> [GeneratedCode]? {
-		guard case let .success(statements) = layOut(rootBody, variants: variants, outerDeclarations: outerDeclarations, namesInScope: namesInScope) else { return nil }
+	static func statements(ofRootBody rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property] = [], namesInScope: Set<String> = [], hoisting: RootFunctionHoisting.Hoisting? = nil) -> [GeneratedCode]? {
+		guard case let .success(statements) = layOut(rootBody, variants: variants, outerDeclarations: outerDeclarations, namesInScope: namesInScope, hoisting: hoisting) else { return nil }
 		return statements
 	}
 
 	/// `statements(ofRootBody:variants:outerDeclarations:namesInScope:)`, or the stage of the layout that kept the path
 	/// key's body.
-	static func layOut(_ rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property], namesInScope: Set<String>) -> Result<[GeneratedCode], TypeKeyRefusal> {
+	static func layOut(_ rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property], namesInScope: Set<String>, hoisting: RootFunctionHoisting.Hoisting? = nil) -> Result<[GeneratedCode], TypeKeyRefusal> {
 		var layout = TypeKeyLayout()
 		layout.declareOuter(outerDeclarations)
 		layout.namesInScope = namesInScope
 		layout.variants = variants
-		return layOut(rootBody, in: &layout)
+		return layOut(rootBody, in: &layout, hoisting: hoisting)
 	}
 
 	/// `rootBody` laid out by `layout`, which holds the declarations before it and the variants its call places call, or

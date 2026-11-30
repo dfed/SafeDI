@@ -286,6 +286,11 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                types every feature opens. Each entry instantiates 5 values, and at the larger size
                                25, under labels every feature declares with types of its own, which its screens
                                receive.
+  MB-calling-mocks-of-many-hole-types
+                               `shape_m`: eighty mocks in module `App` that each call the public mock of `F` in
+                               `Feat`, which takes a builder for each of the row's number of hole types, 40 and 80,
+                               and fill them all. Its larger graph is twice its smaller one, so its limits are that
+                               doubling's.
   LP-lifelike-chain-under-the-plugin
                                `shape_lifelike_chain`: module `Core`, a chain of feature modules, the row's number its
                                length, and module `App`. Each feature is a seam with a public mock that opens thirty
@@ -1423,6 +1428,9 @@ GROWTH_ROWS = {
     # 66.1 MB and 101.1 MB, and 3,542,265 and 6,777,708 bytes of code (1.91), in three runs (run 45938379663). The
     # time limit is that reading plus 15% for noise: this row is the acceptance test of a mock that calls the public
     # mock of the feature beneath, since no feature's plan may be worked out again in the module above it.
+    # MB's mocks each call one public mock that takes a builder for each of its hole types, 40 and 80 of them: the
+    # dispatchers of such a call asked, for each enum and place case, for its family's root enum by scanning every builder.
+    "MB-calling-mocks-of-many-hole-types": (lambda builders: shape_m(builders, 80), (40, 80), {"time": 2.2, "code": 2.2}),
     "LP-lifelike-chain-under-the-plugin": (lambda features: shape_lifelike_chain(features), (5, 10), {"time": 2.35, "code": 2.2}, lambda features: f"F{features - 1}"),
 }
 GROWTH_STEP = 2

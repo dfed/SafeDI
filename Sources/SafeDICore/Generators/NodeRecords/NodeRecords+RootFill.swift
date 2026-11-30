@@ -550,14 +550,29 @@ extension NodeRecords {
 			case let .success(records):
 				// A fill of an instantiator whose inner seams it calls with the forwarded value binds them first, which no record
 				// spells yet.
-				// Nor does a record spell a fill the root declares once for every call, whose bindings call the body it shares
-				// (`ScopeGenerator.sharesFillBody(handedParameterFields:)`).
-				records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) || !records.decisions.rootFunctionFillKeys.isEmpty ? [.fill] : []
+				// Nor does one hand a builder no fill reaches the levels built from a builder that returns `nil` (`LevelsWithoutScope`).
+				records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) || passesNilLevels(declaration, in: world) ? [.fill] : []
 			case let .failure(refusal):
 				[refusal]
 			}
 		} else {
 			[.fill]
+		}
+	}
+
+	/// Whether `call`, a seam call that fills a place, passes a builder that reaches no place it fills and builds a value only
+	/// if available, which the tree hands the levels built from a builder that returns `nil`
+	/// (`ScopeGenerator.LevelsWithoutScope`, `Scope`'s `builderCallArguments(fillNames:)`).
+	static func passesNilLevels(_ call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRouteFacts & NodeRecordFillFacts) -> Bool {
+		let scope = world.scope(of: call)
+		guard let calledBuilders = scope.calledBuilders else { return false }
+		var filledSites = Set<SeamSignature.Hole.Site>()
+		for case let .fill(hole, _, _) in scope.holeArguments {
+			filledSites.insert(hole.site)
+		}
+		let filledSiteNumbers = calledBuilders.siteNumbers(of: filledSites)
+		return calledBuilders.builders.contains { builder in
+			builder.enumKey.holeType.builtType.isOptional && !calledBuilders.reaches(anyOf: filledSiteNumbers, from: builder.enumKey, onRoutesOf: nil)
 		}
 	}
 

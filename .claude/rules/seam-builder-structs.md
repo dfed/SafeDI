@@ -3,7 +3,9 @@ paths:
   - "Sources/SafeDICore/Generators/**/*"
   - "Sources/SafeDICore/Models/{Scope,AccessDeclaration,AccessLevel,InstantiableStruct,SeamAccess,SeamSignature,TypeAccessProof,GuardedPlainTypeNames,PlainTypeDeclaration}.swift"
   - "Sources/SafeDIToolLibrary/GenerateCommand.swift"
-  - "Tests/**/*{Seam,Hole,UnreadType}*.swift"
+  - "Tests/**/*{Hole,UnreadType}*.swift"
+  - "Tests/**/SafeDITool*Seam*.swift"
+  - "Tests/**/{Seam,ReusedSeam}*.swift"
 ---
 
 # Seams: carriers and builder structs
