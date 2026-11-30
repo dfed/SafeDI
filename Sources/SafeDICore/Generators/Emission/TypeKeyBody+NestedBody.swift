@@ -20,8 +20,8 @@
 
 extension TypeKeyBody {
 	/// The statements, unindented, of a function's body whose one statement is `place`, laid out as a root's body is with
-	/// `outerDeclarations` declared before it and its functions placed as a production root's are, in the body itself
-	/// where no loop is; `nil` where the layout keeps the path key's body.
+	/// `outerDeclarations` declared before it and its functions placed as the path key places a fill's, each in the body
+	/// that calls it; `nil` where the layout keeps the path key's body.
 	static func statements(ofBodyHolding place: GeneratedCode, outerDeclarations: [Property], namesInScope: Set<String>) -> [GeneratedCode]? {
 		guard let statements = statements(
 			ofRootBody: [.indented(place, by: rootStatementIndentation)],
@@ -30,6 +30,7 @@ extension TypeKeyBody {
 			// As a production root laid out from node records is (`DependencyTreeGenerator+NodeRecords.swift`).
 			laysOutEveryLoop: true,
 			declaresLoopMembersAsThePathKeyDoes: true,
+			nestsFunctionsWhereNoLoopIs: true,
 		) else { return nil }
 		var unindented = [GeneratedCode]()
 		for statement in statements {
