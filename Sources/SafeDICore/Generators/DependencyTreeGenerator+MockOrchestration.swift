@@ -701,8 +701,8 @@ extension DependencyTreeGenerator {
 				}
 				mockedTypes = worlds.map(\.mockedType)
 				var rowsRecordFacts = TypeFactsRecordFacts.ByRecord(reading: frozenModuleRecordFacts)
-				rows = MockWorldsRows(
-					shared: await MockWorldsSharedGraph(table: MockWorldsTable(worlds: worlds), recordFacts: &rowsRecordFacts),
+				rows = await MockWorldsRows(
+					shared: MockWorldsSharedGraph(table: MockWorldsTable(worlds: worlds), recordFacts: &rowsRecordFacts),
 					namesByWorld: mockedTypes.map { builtWholeByType[$0]?.records == nil ? nil : builtWholeByType[$0]?.world.mockRootNames },
 					rootBindingsByWorld: mockedTypes.map { mockedType in
 						builtWholeByType[mockedType].map { NodeRecords.mockRootBindings(outerDeclarations: $0.outerDeclarations, in: $0.world) } ?? []
