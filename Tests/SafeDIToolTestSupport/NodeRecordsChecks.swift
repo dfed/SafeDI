@@ -324,12 +324,41 @@ enum NodeRecordsChecks {
 								wholeMockTextObserver?(report, outcome.approvedEntries, outcome.differences)
 							}
 						}) {
-							try await body()
+							try await checkingOracleCoversEveryTakenRoot(body)
 						}
 					}
 				}
 			}
 		}
+	}
+
+	/// Handed the totals of the oracle's events of each run that observes node records (`NodeRecordsOracleTally`), so a
+	/// corpus can pin them: a new path that takes a root's code from records and skips the comparison moves a pin.
+	@TaskLocal static var oracleTallyObserver: TaskLocalFunction<@Sendable (NodeRecordsOracleTally) -> Void>?
+
+	/// Runs `body` counting the oracle's events (`NodeRecordsOracleObservation`), and fails the test for each root taken from
+	/// node records with no exemption that no comparison with the walk or the tree met: a comparison that reports only
+	/// differences cannot tell that root from one compared and equal.
+	private static func checkingOracleCoversEveryTakenRoot<Result>(_ body: () async throws -> Result) async rethrows -> Result {
+		let events = NodeRecordsOracleEvents()
+		let enclosingOracleObserver = NodeRecordsOracleObservation.observer
+		let result = try await NodeRecordsOracleObservation.$observer.withValue(TaskLocalFunction { event in
+			events.add(event)
+			enclosingOracleObserver?(event)
+		}) {
+			try await body()
+		}
+		let tally = events.tally()
+		for root in tally.rootsTakenAndNeverCompared {
+			Issue.record(Comment(rawValue: "Root \(root)’s code was taken from node records with no exemption, and no comparison with the walk or the tree met it"))
+		}
+		oracleTallyObserver?(tally)
+		// A read of many tests' layouts, such as a lift's, takes each test's totals from this file: one line per test, its
+		// name, then the totals, then the roots taken and never compared.
+		if let tallyReportPath = ProcessInfo.processInfo.environment["SAFEDI_ORACLE_TALLY_REPORT"] {
+			append("\(Test.current?.name ?? "unknown test")\t\(tally.pinLine)\t\(tally.rootsTakenAndNeverCompared.joined(separator: ","))\n", toFileAt: tallyReportPath)
+		}
+		return result
 	}
 
 	/// Whether `env` finds python3, asked once a process. Without it `env` exits with its own message for every mock’s
@@ -514,5 +543,65 @@ private final class LevelFunctionTexts: Sendable {
 		lock.withLock {
 			"\(state.records.filter { state.tree.contains($0.projection) }.count)/\(state.records.count)"
 		}
+	}
+}
+
+/// The totals of one run's oracle events (`NodeRecordsOracleObservation`): how often a root's code was taken from node
+/// records, by path, how often it was compared, by what it was compared with, and how often it was exempt, by exemption,
+/// with the roots taken with no exemption that no comparison with the walk or the tree met.
+public struct NodeRecordsOracleTally: Sendable, Equatable {
+	public var takenByPath = [NodeRecordsOracleObservation.TakenPath: Int]()
+	public var comparedByKind = [NodeRecordsOracleObservation.ComparedAgainst: Int]()
+	public var exemptByCase = [NodeRecordsOracleObservation.Exemption: Int]()
+	public var rootsTakenAndNeverCompared = [String]()
+
+	/// The totals of `events`. A root taken with no exemption owes a comparison with the walk or the tree; one with the
+	/// world built whole compares records with records, so it pays nothing.
+	public init(events: [NodeRecordsOracleObservation.Event]) {
+		var rootsOwingComparison = Set<String>()
+		var comparedRoots = Set<String>()
+		for event in events {
+			switch event {
+			case let .taken(root, path, exemption):
+				takenByPath[path, default: 0] += 1
+				if let exemption {
+					exemptByCase[exemption, default: 0] += 1
+				} else {
+					rootsOwingComparison.insert(root)
+				}
+			case let .compared(root, against):
+				comparedByKind[against, default: 0] += 1
+				switch against {
+				case .walk, .tree:
+					comparedRoots.insert(root)
+				case .worldBuiltWhole:
+					break
+				}
+			}
+		}
+		rootsTakenAndNeverCompared = rootsOwingComparison.subtracting(comparedRoots).sorted()
+	}
+
+	/// One line a corpus pins: every path, comparison and exemption with its count, in declaration order.
+	public var pinLine: String {
+		let taken = NodeRecordsOracleObservation.TakenPath.allCases.map { "\($0.rawValue)=\(takenByPath[$0, default: 0])" }
+		let compared = NodeRecordsOracleObservation.ComparedAgainst.allCases.map { "\($0.rawValue)=\(comparedByKind[$0, default: 0])" }
+		let exempt = NodeRecordsOracleObservation.Exemption.allCases.map { "\($0.rawValue)=\(exemptByCase[$0, default: 0])" }
+		return "taken \(taken.joined(separator: " ")); compared \(compared.joined(separator: " ")); exempt \(exempt.joined(separator: " "))"
+	}
+}
+
+/// The oracle's events of one run, in the order they arrived, which only their totals are read in.
+private final class NodeRecordsOracleEvents: Sendable {
+	// An `NSLock` rather than a `Mutex`, which needs macOS 15: this target compiles for the package’s `platforms`.
+	private let lock = NSLock()
+	nonisolated(unsafe) private var events = [NodeRecordsOracleObservation.Event]()
+
+	func add(_ event: NodeRecordsOracleObservation.Event) {
+		lock.withLock { events.append(event) }
+	}
+
+	func tally() -> NodeRecordsOracleTally {
+		lock.withLock { NodeRecordsOracleTally(events: events) }
 	}
 }

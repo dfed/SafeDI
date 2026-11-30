@@ -222,7 +222,12 @@ extension DependencyTreeGenerator {
 			// Before the comparison, as for a root laid out from its tree, so that a reader that keeps a root's last report
 			// keeps the comparison.
 			reportPlacesDraft(of: rootInfo)
+			// A root taken from its records with no tree to compare with is reported taken and never compared, which fails
+			// the test that observes the oracle, where silence would read as no difference.
+			let root = rootInfo.instantiable.concreteInstantiable.asSource
+			NodeRecordsOracleObservation.report(.taken(root: root, path: .productionNodeRecords, exemption: nil))
 			if let comparisonTree, let observer = NodeRecordsObservation.observer {
+				NodeRecordsOracleObservation.report(.compared(root: root, against: .tree))
 				try await observer(comparison(of: layout, with: comparisonTree, of: rootInfo.instantiable))
 			}
 			return layout.code
@@ -364,6 +369,10 @@ extension DependencyTreeGenerator {
 		// A hole's one record stands for its place only where one route reaches it (`holesReachedOnSeveralRoutes(in:)`).
 		let holeDifferences = NodeRecords.holesReachedOnSeveralRoutes(in: world).map { "root: node records accept the hole \($0), which more than one route reaches" }
 		let codeDifferences = (laidOutCode.map { Self.textDifferences(tree: treeCode.spelled(), nodeRecords: $0.spelled()) } ?? []) + fillLevelDifferences + holeDifferences
+		if laidOutCode != nil {
+			NodeRecordsOracleObservation.report(.taken(root: root, path: .productionNodeRecords, exemption: nil))
+			NodeRecordsOracleObservation.report(.compared(root: root, against: .tree))
+		}
 		// A root that keeps its tree's code is still laid out from its records where they differ from the tree's by an
 		// optional parameter's argument, for the comparison alone: a test approves that difference only where the two
 		// texts are equal. A seam's own tree is never laid out here, so the difference fails there.
