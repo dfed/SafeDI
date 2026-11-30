@@ -24,8 +24,9 @@ import Testing
 
 /// Entry 24 across families (`SharedCycleFunctionsAcrossFamiliesRewrite`): node records write one `@Sendable` set of a
 /// cycle's functions that the plain family calls too, where the tree writes a set per family. The records' texts here
-/// are what the tool lays out for the fixtures of `SafeDIToolSharedCycleAcrossFamiliesTests`, the trees' what release
-/// 2.4.5 writes for them; each mutation is one the reader-mutation check makes of a records text.
+/// are what the tool lays out for the fixtures of `SafeDIToolPerTypePlanShapesTests` and
+/// `SafeDIToolSharedCycleAcrossFamiliesValueTests`, the trees' what release 2.4.5 writes for them; each mutation is one
+/// the reader-mutation check makes of a records text.
 struct SharedCycleFunctionsAcrossFamiliesRewriteTests {
 	// MARK: Tests – shapes approved
 
