@@ -412,6 +412,11 @@ public struct NodeRecordsReport: Sendable {
 	/// both twins, so a test compares the two through their texts, and the place differences fail nothing where those are
 	/// equal. No approved difference is counted for it.
 	public var writesSharedPlaceOnce = false
+	/// Whether one of those shared places is reached beneath a place of another variant of the declaration it builds
+	/// (approved difference 62, `NodeRecords.closesSharedPlaceOnItsOwnVariant`): the records close its cycle on its own
+	/// variant, where the tree builds it again closing on the variant above, so the texts differ and a test approves
+	/// the difference by the values the two build.
+	public var closesSharedPlaceOnItsOwnVariant = false
 }
 
 /// One root's code, spelled from its tree and laid out from its node records (`NodeRecordsReport.comparedTexts`).

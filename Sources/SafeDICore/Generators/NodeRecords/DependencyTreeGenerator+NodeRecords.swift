@@ -404,6 +404,7 @@ extension DependencyTreeGenerator {
 			)
 			report.comparedTexts = comparedCode.map { NodeRecordsComparedTexts(tree: treeCode.spelled(), nodeRecords: $0.spelled()) }
 			report.writesSharedPlaceOnce = nodeRecords.writesSharedPlaceOnce
+			report.closesSharedPlaceOnItsOwnVariant = nodeRecords.closesSharedPlaceOnItsOwnVariant
 			observer(report)
 		}
 		return laidOutCode ?? treeCode
@@ -500,6 +501,7 @@ extension DependencyTreeGenerator {
 		report.comparedTexts = texts
 		report.differencesNoTextShows = differencesNoTextShows
 		report.writesSharedPlaceOnce = layout.writesSharedPlaceOnce
+		report.closesSharedPlaceOnItsOwnVariant = layout.closesSharedPlaceOnItsOwnVariant
 		return report
 	}
 
