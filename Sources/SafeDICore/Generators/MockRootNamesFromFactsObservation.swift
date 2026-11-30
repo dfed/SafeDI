@@ -450,10 +450,10 @@ extension MockRootNamesFromFactsReport {
 	/// tree names are the top graph's too (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:)`), in which a
 	/// frontier answers for its subtree from the shared graph's one pass (`TypeFactsGraph.FrontierRows.TreeNames`), so no
 	/// input is read from the world built whole. `treeNamesDeclarationVisits` counts the declarations those names' walks
-	/// visit, and `nameListReader`, the module's one, reads the names beneath the frontiers. `nil` where the top graph refuses the root's tree names, or its root receives a property `promotedReceived`
-	/// holds no spelling of.
+	/// visit, and `nameListReader`, the module's one, reads the names beneath the frontiers. `nil` where the top graph refuses the root's tree names.
 	private static func namesFromTopGraph(_ topGraph: TypeFactsGraph, of instantiable: Instantiable, root: UnbuiltMockRoot, promotedReceived: Set<Property>, naming: TopGraphNaming, treeNamesDeclarationVisits: inout Int, nameListReader: inout MockWorldsTreeNameListReader?) -> MockRootNamesProjection? {
-		guard case let .names(treeNames) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: topGraph, declarationVisits: &treeNamesDeclarationVisits, nameListReader: &nameListReader), let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: topGraph, spelledAs: promotedReceived) else { return nil }
+		guard case let .names(treeNames) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: topGraph, declarationVisits: &treeNamesDeclarationVisits, nameListReader: &nameListReader) else { return nil }
+		let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: topGraph, spelledAs: promotedReceived)
 		return projection(ofRoot: root, of: instantiable, fromTopGraph: topGraph, treeNames: treeNames, rootInputs: rootInputs, naming: naming)
 	}
 
