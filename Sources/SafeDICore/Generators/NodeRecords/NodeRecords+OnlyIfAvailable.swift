@@ -146,8 +146,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 			rootContext[parameter.label, default: []].append(Binding(property: parameter, state: .available, rootWrappersInstance: rootWrappersInstance))
 		}
 		contextByVariant[Int(world.rootVariant)] = rootContext
-		// By variant, whether a sibling built before each call of it declares each receive it is otherwise passed `nil` for.
+		// By variant, whether a sibling built before some call of it declares each receive it is otherwise passed `nil` for.
 		var siblingDeclaresReceivePassedNilByVariant = [[Property: Bool]](repeating: [:], count: receivesPassedNil.count)
+		// By variant, for each such receive, the variants whose calls of it see no such sibling: where another call sees one,
+		// the receive reads the name apart, and each of these binds that name to `nil` for the calls it makes, as a variant
+		// whose required receive pins it does (`MockNamesReadApart.bindNamesToNil(beneathPinsFoundBy:in:)`).
+		var callersSeeingNoSiblingByVariant = [[Property: Set<VariantID>]](repeating: [:], count: receivesPassedNil.count)
 		// By variant, for each label a required receive pins from above in some place of the mock
 		// (`MockRootNames.pinsFromAbove(label:)`), what the required receives above each call of the variant read while the
 		// mock root's binding is the label's nearest declaration, one entry per set of calls that read alike: each pins that
@@ -229,18 +233,23 @@ struct OnlyIfAvailableAnswers: Sendable {
 				for (label, bindings) in childBindingsByLabel {
 					calleeContext[label] = Self.bindingsSeenByCall(amongChildren: bindings, inside: contextInside[label], besideParameters: bindsLevelBesideParameters, isMockWorld: world.isMockWorld)
 				}
+				var calleeIsReadAgain = false
 				if receivesPassedNil.indices.contains(Int(callee)) {
 					for property in receivesPassedNil[Int(callee)] {
 						let siblingDeclaresIt = childBindingsByLabel[property.label, default: []].contains {
 							$0.state == .available && ($0.property == property || $0.property == property.asUnwrappedProperty)
 						}
-						// One function serves every call of the variant, so its calls read the receive alike or the world is refused.
-						guard siblingDeclaresReceivePassedNilByVariant[Int(callee)].updateValue(siblingDeclaresIt, forKey: property) ?? siblingDeclaresIt == siblingDeclaresIt else {
-							throw .onlyIfAvailableAnsweredApart
+						if siblingDeclaresIt {
+							// The variant, read before as passed `nil` for the receive, reads it again.
+							if siblingDeclaresReceivePassedNilByVariant[Int(callee)].updateValue(true, forKey: property) != true {
+								calleeIsReadAgain = true
+							}
+						} else {
+							siblingDeclaresReceivePassedNilByVariant[Int(callee)][property] = siblingDeclaresReceivePassedNilByVariant[Int(callee)][property] ?? false
+							callersSeeingNoSiblingByVariant[Int(callee)][property, default: []].insert(variant)
 						}
 					}
 				}
-				var calleeIsReadAgain = false
 				if !pinnedLabels.isEmpty, !Self.reusesFunctionOfCycleEntry(callee, from: declaration, in: world) {
 					// The node's own declarations of a label hide the mock root's binding from everything it builds, and its
 					// required receives pin that binding for them; a mock root's own pin nothing in the children it promotes.
@@ -371,7 +380,16 @@ struct OnlyIfAvailableAnswers: Sendable {
 		self.unavailablePropertiesByVariant = unavailablePropertiesByVariant
 		self.renameBindingByVariant = renameBindingByVariant
 		self.receivesReadingRootWrappersInstanceByVariant = receivesReadingRootWrappersInstanceByVariant
-		variantsPinningReceiveByVariant = pinsOfReceiveByVariant.map { $0.mapValues { Set($0.map(\.variant)) } }
+		var variantsPinningReceiveByVariant = pinsOfReceiveByVariant.map { $0.mapValues { Set($0.map(\.variant)) } }
+		for (variant, callersByProperty) in callersSeeingNoSiblingByVariant.enumerated() {
+			for (property, callers) in callersByProperty where siblingDeclaresReceivePassedNilByVariant[variant][property] == true {
+				// One function serves every call of the variant, and the mock root binds nothing to `nil`: a call it makes beside
+				// no such sibling, where another call sees one, is refused.
+				guard !callers.contains(world.rootVariant) else { throw .onlyIfAvailableAnsweredApart }
+				variantsPinningReceiveByVariant[variant][property, default: []].formUnion(callers)
+			}
+		}
+		self.variantsPinningReceiveByVariant = variantsPinningReceiveByVariant
 	}
 
 	/// What a required receive above a call reads of the mock root's binding of a label, which pins that binding to its
