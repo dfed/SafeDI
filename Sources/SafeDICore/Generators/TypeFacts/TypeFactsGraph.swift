@@ -1236,6 +1236,7 @@ struct TypeFactsGraph: Sendable {
 		self.cycleIDs = cycleIDs
 		valueGlobalIDs = TypeFactsWorldGlobalIDs(properties: ids.properties.globalIDs, types: ids.types.globalIDs, labels: ids.labels.globalIDs)
 		GenerationWork.record(columnElementCount, by: .holdingWorldFacts)
+		GenerationWork.record(readColumnsElementCount, by: .holdingReadColumns)
 		GenerationWork.record(valuesHashed, by: .hashingWorldValues)
 	}
 
@@ -2289,6 +2290,13 @@ struct TypeFactsGraph: Sendable {
 		count += readColumn.count + readOffsets.count + labelColumn.count + labelOffsets.count + answerKeys.count + variants.columnElementCount
 		count += 2 * (reads.rows.wordCount + receives.wordCount + (rootLevelReceives?.wordCount ?? 0)) + ownEscapingTypeColumn.count + ownEscapingTypeOffsets.count
 		count += madeAgain?.columnElementCount ?? 0
+		return count
+	}
+
+	/// The elements of `columnElementCount` that hold what the declarations read and receive from above.
+	var readColumnsElementCount: Int {
+		var count = propertyFacts.columnElementCount + readTable.count + readColumn.count + readOffsets.count + labelColumn.count + labelOffsets.count
+		count += 2 * (reads.rows.wordCount + receives.wordCount)
 		return count
 	}
 
