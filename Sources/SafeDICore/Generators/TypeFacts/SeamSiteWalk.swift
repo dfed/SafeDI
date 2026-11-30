@@ -1,0 +1,867 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+// The walk of a seam's own tree read off its facts world alone: every route from the seam's root to a hole, to a call
+// that passes builders up, or to a call that re-enters an enclosing fill, in the order the generated code reaches them
+// (`ScopeGenerator.orderedChildrenComputedAfresh(propertiesGeneratedLater:)`), as `SeamBuilderParameters.buildSites(in:)`
+// and `SeamBuilderFamilies.placesAndCalls(in:reenteredFillsByKey:)` walk the tree. One pass per seam, iterative, its
+// stack as deep as the deepest route: what a reader keeps of a route it copies at the event that hands it.
+
+/// The facts a seam's walks read: the world, and the seam's declaration in it, where the seam's tree starts. Every walk
+/// of a seam's own tree (`SeamSiteWalk`, the builders shaped from facts) takes its facts through this view, built once
+/// where the seam's pass builds its world, so that a world shared by the module's seams replaces the seam's own at that
+/// one site.
+struct SeamFactsView: Sendable {
+	let world: TypeFactsGraph
+	let seam: DeclarationID
+
+	/// The view of the world built from the seam's own tree, whose first root is the seam.
+	init(ofSeamWorld world: TypeFactsGraph) {
+		self.world = world
+		seam = world.declaration(of: world.rootVariant(0))
+	}
+
+	/// The variant the seam's tree starts at.
+	var rootVariant: VariantID {
+		world.rootVariant(0)
+	}
+}
+
+/// One step of a route: the edge from the scope the route has reached to the next, as the tree takes it.
+///
+/// A fill takes two steps, as the tree's fill and what it builds are two generators of one facts edge: `.fill`, the
+/// fill the call passes, whose site path segment is the filled hole's path before its property, then `.filled`, what
+/// the fill builds, whose segment is the hole's property.
+struct SeamSiteWalkStep: Equatable, Sendable {
+	enum Kind: Equatable, Sendable {
+		/// A property the scope's type instantiates, built in line.
+		case property
+		/// A fill of the call the scope is: `fill` is the world's fill (`TypeFactsGraph.fills`), by its index.
+		/// `emitsCode` is `false` where another fill of the same call generates the case's code
+		/// (`ScopeGenerator.fillEmitsCode`): the walk then steps no further.
+		case fill(fill: Int32, emitsCode: Bool)
+		/// What the fill of the step before builds: the fulfilling type, built as the hole's property.
+		case filled
+	}
+
+	let kind: Kind
+	/// The level before the edge: the variant the step leaves and the edge's index among its declaration's edges.
+	let level: SeamPlacesLevelID
+	/// The variant the edge calls, which the next step leaves.
+	let callee: VariantID
+	/// The declaration whose type declares the step's property, as `ReachedStep.type` takes it: the seam's root, the
+	/// callee of a `.property` or `.filled` step before; -1 after a `.fill` step, whose children no case stands for.
+	let declaringDeclaration: DeclarationID
+	/// The world's ID of the property the step builds (`TypeFactsDeclaration.propertyID`); for `.fill`, the hole's.
+	let property: Int32
+	/// How many properties of the site path lead to and include this step's segment (`ReachedStep.pathLength`).
+	let sitePathLength: Int32
+	/// Whether the step opens a `@Sendable` function of its own (`ReachedStep.buildsInSendableFunction`): a `@Sendable`
+	/// wrapper's or builder function, a builder function a cycle makes `@Sendable`, or a fill whose function is `@Sendable`.
+	let opensSendableFunction: Bool
+	/// Whether a `@Sendable` function, a fill's included, encloses the step's child: this step or one above opens one.
+	let isInSendableFunction: Bool
+}
+
+extension SeamSiteWalkStep {
+	/// What a step is of itself, without the route above it: what `SeamSiteWalk.children(of:)` hands for an edge, which
+	/// `step(after:)` joins to the route's last step.
+	struct OwnPart: Equatable, Sendable {
+		let kind: Kind
+		let level: SeamPlacesLevelID
+		let callee: VariantID
+		let declaringDeclaration: DeclarationID
+		let property: Int32
+		/// How many properties the step adds to the site path (`SeamSiteWalk.sitePathSegment(of:)`).
+		let sitePathSegmentLength: Int32
+		let opensSendableFunction: Bool
+
+		/// The step this part takes beneath `parent`, the route's last step, or at the seam's root where `parent` is `nil`.
+		func step(after parent: SeamSiteWalkStep?) -> SeamSiteWalkStep {
+			SeamSiteWalkStep(
+				kind: kind,
+				level: level,
+				callee: callee,
+				declaringDeclaration: declaringDeclaration,
+				property: property,
+				sitePathLength: (parent?.sitePathLength ?? 0) + sitePathSegmentLength,
+				opensSendableFunction: opensSendableFunction,
+				isInSendableFunction: (parent?.isInSendableFunction ?? false) || opensSendableFunction,
+			)
+		}
+	}
+}
+
+/// A scope of a seam's tree up to what its subtree tells apart: the variant, whether it is the scope of one of the
+/// variant's fills, and what of the route above it the subtree reads (`SeamSiteWalk.children(of:)`). Every route to one
+/// key builds the same subtree, so a walk that reads per type or per declaration visits each key once; off cycles, a key
+/// is its variant alone.
+struct SeamRouteKey: Hashable, Sendable {
+	let variant: VariantID
+	/// For a fill's own scope, the fill's edge index among the call's edges, whose one child is what the fill builds; -1
+	/// for the variant's own scope.
+	let fillEdge: Int32
+	/// The cycle identities on the route above that recur beneath the scope, sorted: the closings the subtree can meet.
+	let cyclesAbove: [CycleID]
+	/// The cycle identities of the fills above that recur beneath the scope, sorted: a fill's route starts again from them.
+	let fillCyclesAbove: [CycleID]
+	/// The fills calls above took beneath one of their fills, of the declarations a fill edge beneath the scope reaches,
+	/// in declaration order: what a call beneath enters again, never builds.
+	let fillsTakenAbove: [FillTaken]
+
+	/// A fill a call above took: its declaration, the world's fill (`TypeFactsGraph.fills`), or -1, and the variant built.
+	struct FillTaken: Hashable, Sendable {
+		let declaration: DeclarationID
+		let fill: Int32
+		let variant: VariantID
+	}
+}
+
+/// One edge of a key's scope as the seam's tree takes it, in build order (`SeamSiteWalk.children(of:)`).
+struct SeamRouteChild: Sendable {
+	/// The edge's index among the scope's declaration's edges.
+	let edgeIndex: Int32
+	/// The step down the edge, without the route above.
+	let step: SeamSiteWalkStep.OwnPart
+	/// Whether the edge's target is a hole of the seam: a place, which builds nothing beneath.
+	let isHole: Bool
+	/// Whether some route builds the edge in line (`SeamPlacesDrafts.routeFold(of:)`).
+	let isBuiltInLine: Bool
+	/// Whether the edge calls a type whose cycle identity is on the route above, which closes the cycle there.
+	let closesCycle: Bool
+	/// The scope the step builds, or `nil` where the tree builds nothing beneath the edge: a hole, an alias, an edge no
+	/// route builds in line, a closing, a fill another fill of the call emits the code of, or a fill a call above took.
+	let childKey: SeamRouteKey?
+	/// Whether the child's tree leads to a place, a call that passes builders up, or a call that re-enters a fill whose
+	/// tree does: the walk of places goes down only such a child.
+	let leadsOn: Bool
+}
+
+/// One site of a seam's own tree, the key every per-site reader shares (the per-site hole contents, the shaped
+/// builders, the per-path places): the site's position among the `.place` events of the seam's walk, so the walk's order.
+struct SeamSiteID: Hashable, Comparable, Sendable {
+	let ordinal: Int32
+
+	static func < (lhs: Self, rhs: Self) -> Bool {
+		lhs.ordinal < rhs.ordinal
+	}
+}
+
+/// What the walk reaches, in the order the generated code reaches it.
+enum SeamSiteWalkEvent: Equatable, Sendable {
+	/// The route went down one step: `SeamSiteWalk.route.last`.
+	case enter
+	/// A hole beneath the route's last step, whose own edge is `hole`, not pushed: `hole.level` is the site's owner level.
+	case place(site: SeamSiteID, hole: SeamSiteWalkStep)
+	/// A call that passes builders up, the route's last step's callee, after its fills (post-order, as `placesAndCalls`).
+	case call(DeclarationID)
+	/// A seam's call inside a fill, the route's last step's callee, that re-enters the enclosing call's fill `reusedFill`
+	/// (`TypeFactsGraph.fills`) by name, after the `.call` of the same call if any.
+	case reenteringCall(call: DeclarationID, reusedFill: Int32)
+	/// The route's last step is popped right after this event.
+	case leave
+}
+
+/// The walk of one seam's tree from its facts: a cursor over `SeamSiteWalkEvent`s. `route` is the route to the scope
+/// the last event is at, root first.
+struct SeamSiteWalk {
+	init(view: SeamFactsView) {
+		let world = view.world
+		self.world = world
+		let (buildsInLine, _, _) = SeamPlacesDrafts.routeFold(of: world)
+		self.buildsInLine = buildsInLine
+		var fillByEdge = [Int32: Int32]()
+		for (index, fill) in world.fills.enumerated() where fillByEdge[fill.edge] == nil {
+			fillByEdge[fill.edge] = Int32(index)
+		}
+		self.fillByEdge = fillByEdge
+		leadsOn = Self.variantsLeadingOn(world: world, buildsInLine: buildsInLine)
+		reach = Self.reachSets(of: world)
+		rootKey = SeamRouteKey(variant: view.rootVariant, fillEdge: -1, cyclesAbove: [], fillCyclesAbove: [], fillsTakenAbove: [])
+		frames = []
+		frames = [Frame(key: rootKey, children: children(of: rootKey), next: 0)]
+	}
+
+	/// The key of the seam's root scope.
+	let rootKey: SeamRouteKey
+
+	/// The route to the scope the last event is at, root first.
+	private(set) var route = [SeamSiteWalkStep]()
+	/// For a `.reenteringCall`, the hole of the called seam its call passes the reused fill for: what the copy of the place
+	/// inside the call leaves uncarried hides it from the fill; `nil` at every other event.
+	private(set) var reenteredHole: SeamSignature.Hole?
+
+	/// The next event, or `nil` once the walk is done.
+	mutating func next() -> SeamSiteWalkEvent? {
+		if popsBeforeNext {
+			popsBeforeNext = false
+			route.removeLast()
+		}
+		if let pending = pendingEvents.popLast() {
+			popsBeforeNext = pending == .leave
+			reenteredHole = pendingReenteredHoles.popLast() ?? nil
+			return pending
+		}
+		reenteredHole = nil
+		// Each child the walk passes by is skipped in this loop, never by calling `next()` again. The root's frame stays: the
+		// walk is done once its children are.
+		while let frame = frames.last, frame.next < frame.children.count || frames.count > 1 {
+			guard frame.next < frame.children.count else {
+				return leave()
+			}
+			frames[frames.count - 1].next += 1
+			let child = frame.children[frame.next]
+			if child.isHole {
+				placeCount += 1
+				return .place(site: SeamSiteID(ordinal: placeCount - 1), hole: child.step.step(after: route.last))
+			}
+			guard let childKey = child.childKey, child.leadsOn else { continue }
+			route.append(child.step.step(after: route.last))
+			frames.append(Frame(key: childKey, children: children(of: childKey), next: 0))
+			return .enter
+		}
+		return nil
+	}
+
+	/// Each edge of `key`'s scope in build order, as the seam's tree takes it: the step down it, and the key of the scope
+	/// it builds where it builds one. A fill's own scope has one child, what the fill builds. A walk that reads only per type
+	/// or per declaration can visit each key once, as every route to a key builds the same subtree.
+	mutating func children(of key: SeamRouteKey) -> [SeamRouteChild] {
+		let declaration = world.declaration(of: key.variant)
+		let targets = world.edges(from: declaration)
+		let facts = world.edgeFacts(from: declaration)
+		let callees = world.calls(of: key.variant)
+		let callOffset = world.variants.callOffset(of: Int(key.variant))
+		let above = RouteAbove(key)
+		guard key.fillEdge < 0 else {
+			// What the fill builds: the fill's one child, the same edge's callee, built as the hole's property.
+			let edgeIndex = key.fillEdge
+			let edge = facts[facts.startIndex + Int(edgeIndex)]
+			let callee = callees[callees.startIndex + Int(edgeIndex)]
+			let node = world.graph.nodes[Int(targets[targets.startIndex + Int(edgeIndex)])]
+			let opens = edge.opens.opensSendableFunction || world.isMadeSendableByClosingCall(callee)
+			return [SeamRouteChild(
+				edgeIndex: edgeIndex,
+				step: SeamSiteWalkStep.OwnPart(kind: .filled, level: SeamPlacesLevelID(variant: key.variant, edge: edgeIndex), callee: callee, declaringDeclaration: -1, property: node.propertyID?.raw ?? -1, sitePathSegmentLength: 1, opensSendableFunction: opens),
+				isHole: false,
+				isBuiltInLine: true,
+				closesCycle: false,
+				childKey: self.key(of: callee, fillEdge: -1, above: above),
+				leadsOn: leadsOn[Int(callee)],
+			)]
+		}
+		var children = [SeamRouteChild]()
+		for edgeIndex in Self.edgesInBuildOrder(of: key.variant, in: world) {
+			let callee = callees[callees.startIndex + Int(edgeIndex)]
+			let node = world.graph.nodes[Int(targets[targets.startIndex + Int(edgeIndex)])]
+			let level = SeamPlacesLevelID(variant: key.variant, edge: edgeIndex)
+			let isBuiltInLine = buildsInLine[callOffset + Int(edgeIndex)]
+			switch node.key.leaf {
+			case .hole:
+				let isSendableWrapper = node.property?.propertyType.isSendable ?? false
+				children.append(SeamRouteChild(edgeIndex: edgeIndex, step: SeamSiteWalkStep.OwnPart(kind: .property, level: level, callee: callee, declaringDeclaration: declaration, property: node.propertyID?.raw ?? -1, sitePathSegmentLength: 1, opensSendableFunction: isSendableWrapper), isHole: true, isBuiltInLine: isBuiltInLine, closesCycle: false, childKey: nil, leadsOn: false))
+			case .alias:
+				children.append(SeamRouteChild(edgeIndex: edgeIndex, step: SeamSiteWalkStep.OwnPart(kind: .property, level: level, callee: callee, declaringDeclaration: declaration, property: node.propertyID?.raw ?? -1, sitePathSegmentLength: 1, opensSendableFunction: false), isHole: false, isBuiltInLine: isBuiltInLine, closesCycle: false, childKey: nil, leadsOn: false))
+			case .none:
+				children.append(child(along: edgeIndex, of: key, above: above, isBuiltInLine: isBuiltInLine))
+			}
+		}
+		return children
+	}
+
+	/// The fills the call at `key`'s scope passes by name that a call above built, in edge order, each with the hole of the
+	/// called seam the call passes it for: the call enters them again where their trees lead on. None for a fill's scope.
+	mutating func reenteredFills(of key: SeamRouteKey) -> [(reusedFill: Int32, hole: SeamSignature.Hole?)] {
+		guard key.fillEdge < 0 else { return [] }
+		let declaration = world.declaration(of: key.variant)
+		let above = RouteAbove(key)
+		var reentered = [(reusedFill: Int32, hole: SeamSignature.Hole?)]()
+		for (index, (edge, callee)) in zip(world.edgeFacts(from: declaration), world.calls(of: key.variant)).enumerated() where edge.isFill {
+			guard let reused = above.fillsTakenAbove[world.declaration(of: callee)], reused.fill >= 0, leadsOn[Int(reused.variant)] else { continue }
+			reentered.append((reused.fill, filledHole(ofEdge: SeamPlacesLevelID(variant: key.variant, edge: Int32(index)))))
+		}
+		return reentered
+	}
+
+	/// The site path to `hole`, a `.place` event's step, with the route the walk holds at that event: the properties from
+	/// the seam's root to the hole's property, as `SeamSignature.Hole.Site.path` holds them.
+	func sitePath(to hole: SeamSiteWalkStep) -> [Property] {
+		route.flatMap(sitePathSegment(of:)) + sitePathSegment(of: hole)
+	}
+
+	/// The properties a step adds to the site path: its property, or for `.fill` the filled hole's path before its
+	/// property in its fill (`SeamSignature.Hole.pathBeforePropertyInItsFill`).
+	func sitePathSegment(of step: SeamSiteWalkStep) -> [Property] {
+		let declaration = world.declaration(of: step.level.variant)
+		let target = world.edges(from: declaration)[world.edges(from: declaration).startIndex + Int(step.level.edge)]
+		switch step.kind {
+		case .property, .filled:
+			return world.graph.nodes[Int(target)].property.map { [$0] } ?? []
+		case .fill:
+			return filledHole(ofEdge: step.level).map(\.pathBeforePropertyInItsFill) ?? []
+		}
+	}
+
+	/// One of the seam's own sites as the walk reaches it, placed in the graph its facts assemble.
+	struct PlacedSite {
+		let site: SeamSiteID
+		let path: [Property]
+		/// Its route in the graph, `nil` where a level was not assembled.
+		let route: SeamSignature.Places.Route?
+		/// Whether the hole is held in a `Sendable` wrapper, which opens its function.
+		let opensSendableFunction: Bool
+		/// Its own case in the graph, `nil` where none was assembled.
+		let caseIndex: Int?
+		/// The labels each level of its route takes as cycle parameters at its place
+		/// (`SeamAssembledPlaces.cycleParameterLabelsAtPosition(of:to:)`).
+		let cycleParameterLabelsAtPosition: [[String]]?
+		/// What its hole holds, read off the graph along its route; `nil` where the route or the case was not assembled.
+		let contents: HoleContents?
+	}
+
+	/// What a hole of the seam's own tree holds, read off the graph its facts assemble along the site's route: what of
+	/// `SeamSignature.Hole` a site decides, but the presentation additions of the calls that present it (the called
+	/// copies, the declarations replaced on paths to calls).
+	struct HoleContents {
+		let declaredPathToOwner: [SeamSignature.Hole.DeclaredProperty]
+		let typesToOwner: [SeamSignature.Hole.PathType]
+		let stack: [SeamSignature.Places.StackEntry]
+		let fields: [SeamSignature.Hole.Field]
+		/// The site's own uncarried declarations, in binding order.
+		let uncarriedDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
+		let declarationsHiddenByFields: [SeamSignature.Hole.DeclarationHiddenByField]
+		/// What the copies of the site's place inside the fills on its route leave uncarried, which the hole holds after its
+		/// own (`SeamBuilderParameters.unreadableInsideFills`): of a label no scope from the fill's root down reads, nor the
+		/// filled hole carries.
+		let calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
+		/// What the cycles of the seam's tree hand the site's owner when they build it again
+		/// (`SeamAssembledPlaces.cycleReentries(of:to:answers:memo:)`).
+		let cycleReentryDeclarations: [SeamSignature.Hole.CycleReentryDeclaration]
+	}
+
+	/// The seam's own sites, in the order the walk reaches them, placed in `places`, each with its hole's contents: one
+	/// query over the graph per seam, one pass up each site's route.
+	/// - Parameters:
+	///   - view: The seam's facts, which `places` is assembled from.
+	///   - seamType: The seam whose tree the world is, which a call that presents one of its own places back names in what
+	///     the path to the call binds (`Hole.UncarriedDeclaration.Reason.boundByPassingUpSeam`).
+	///   - seamModule: The seam's module.
+	static func ownSites(of places: SeamAssembledPlaces, view: SeamFactsView, seamType: TypeDescription, seamModule: ModuleIdentity) -> [PlacedSite] {
+		let world = view.world
+		let query = SeamSignature.Places.Query(of: places.places)
+		var walk = SeamSiteWalk(view: view)
+		/// A fill of a call on a site's route: the hole it fills, and the labels the scopes from its root down to the site's
+		/// owner declare.
+		struct FillContext {
+			let fill: Int32
+			let hole: SeamSignature.Hole?
+			let declaredLabels: Set<String>
+		}
+		var sites = [(placed: PlacedSite, contents: HoleContents?, fillContexts: [FillContext])]()
+		// What the calls inside each fill that pass an enclosing call's fill again leave uncarried in their copies of its
+		// place, by the reused fill and label, in the order the walk reaches the calls.
+		var hiddenCopiesByFill = [Int32: [String: [SeamSignature.Hole.UncarriedDeclaration]]]()
+		/// A call that presents one of the seam's own places back: the place's copy it presents, what the path to it binds and
+		/// the fills around it, with its position in the order the tree's walk of calls reaches it (`holesPassedUp`), which
+		/// visits each scope's children in the order the scope lists them, a call before what its fills build.
+		struct PresentingCall {
+			let order: [Int32]
+			let hole: SeamSignature.Hole
+			let boundOnPath: [SeamSignature.Hole.UncarriedDeclaration]
+			let fillContexts: [FillContext]
+		}
+		var presentingCalls = [PresentingCall]()
+		var reentryMemo = SeamCycleReentryMemo()
+		func fillContexts(along route: [SeamSiteWalkStep]) -> [FillContext] {
+			var contexts = [FillContext]()
+			var declaredBeneath = Set<String>()
+			for step in route.reversed() {
+				switch step.kind {
+				case let .fill(fill, _):
+					contexts.append(FillContext(fill: fill, hole: walk.filledHole(ofEdge: step.level), declaredLabels: declaredBeneath))
+					// A fill declares for the scopes beneath it the property it builds and the fields of its hole it binds
+					// (`ScopeGenerator.fieldForms(of:boundLabels:)`): a field passed by value. A deferred field it binds from the
+					// site's struct only where a pass before found it read so, which the facts do not hold yet.
+					if let filledHole = walk.filledHole(ofEdge: step.level) {
+						for property in ScopeGenerator.propertiesBeingBuilt(byFillOf: filledHole) {
+							declaredBeneath.insert(property.label)
+						}
+						for field in filledHole.fields where !field.isDeferredParameter {
+							declaredBeneath.insert(field.property.label)
+						}
+					}
+				case .property, .filled:
+					for binding in world.worldBindings(of: Int(world.declaration(of: step.callee))) {
+						declaredBeneath.insert(world.labelTexts[Int(binding.label)])
+					}
+				}
+			}
+			return contexts.reversed()
+		}
+		while let event = walk.next() {
+			switch event {
+			case let .call(call):
+				let ownCopies = world.graph.nodes[Int(call)].scope.holeArguments.compactMap { argument -> SeamSignature.Hole? in
+					switch argument {
+					case let .passUp(hole):
+						hole.site.seamType == seamType ? hole : nil
+					case .fill:
+						nil
+					}
+				}
+				guard !ownCopies.isEmpty, let levels = places.levels(of: walk.route) else { break }
+				for hole in ownCopies {
+					let reason = SeamSignature.Hole.UncarriedDeclaration.Reason.boundByPassingUpSeam(seam: seamType, module: seamModule, place: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(hole))
+					var boundOnPath = [SeamSignature.Hole.UncarriedDeclaration]()
+					for (position, level) in levels.enumerated() {
+						// The seam's own forwarded properties come from its caller, which fills the builder.
+						for declaration in places.places.declarationsBeforeAnyNextProperty(ofLevel: level) where !(position == 0 && declaration.isSeamParameter) {
+							boundOnPath.append(SeamSignature.Hole.UncarriedDeclaration(
+								property: declaration.field.property,
+								declaringType: declaration.field.declaringType,
+								declarationLocation: declaration.field.declarationLocation,
+								parameterTakingType: declaration.field.parameterTakingType,
+								builtAfter: nil,
+								reason: reason,
+							))
+						}
+					}
+					presentingCalls.append(PresentingCall(order: walk.route.map(\.level.edge), hole: hole, boundOnPath: boundOnPath, fillContexts: fillContexts(along: walk.route)))
+				}
+			case let .reenteringCall(_, reusedFill):
+				for declaration in walk.reenteredHole?.uncarriedDeclarations ?? [] {
+					hiddenCopiesByFill[reusedFill, default: [:]][declaration.property.label, default: []].append(declaration)
+				}
+			case let .place(site, hole):
+				let key = SeamPlacesCaseAssembly.OwnKey(declaration: world.declaration(of: hole.level.variant), edge: hole.level.edge, isSendable: hole.isInSendableFunction)
+				let route = places.route(of: walk, to: hole)
+				let caseIndex = places.ownCaseByKey[key]
+				let cycleParameterLabelsAtPosition = places.cycleParameterLabelsAtPosition(of: walk, to: hole)
+				let contents = route.flatMap { route in
+					caseIndex.map { caseIndex in
+						let answers = SeamSignature.Places.RouteAnswers(route: route, siteOpensSendableFunction: hole.opensSendableFunction, places: places.places, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition)
+						return HoleContents(
+							declaredPathToOwner: query.declaredPathToOwner(along: route),
+							typesToOwner: query.typesToOwner(along: route),
+							stack: query.stack(along: route),
+							fields: answers.fields,
+							uncarriedDeclarations: answers.uncarried.compactMap { query.uncarriedDeclaration(of: $0, at: caseIndex) },
+							declarationsHiddenByFields: answers.hiddenByFields,
+							calledCopyDeclarations: [],
+							cycleReentryDeclarations: places.cycleReentries(of: walk, to: hole, answers: answers, memo: &reentryMemo),
+						)
+					}
+				}
+				let placed = PlacedSite(site: site, path: walk.sitePath(to: hole), route: route, opensSendableFunction: hole.opensSendableFunction, caseIndex: caseIndex, cycleParameterLabelsAtPosition: cycleParameterLabelsAtPosition, contents: contents)
+				sites.append((placed, contents, fillContexts(along: walk.route)))
+			case .enter, .leave:
+				break
+			}
+		}
+		// `SeamBuilderParameters.unreadableInsideFills`: of each fill around a place, outermost first, the declarations the
+		// copies inside it leave uncarried of a label nothing on the way reads, nor `placeFields`, by label in order.
+		func copiesInsideFills(_ contexts: [FillContext], placeFields: [SeamSignature.Hole.Field]) -> [SeamSignature.Hole.UncarriedDeclaration] {
+			var copies = [SeamSignature.Hole.UncarriedDeclaration]()
+			for context in contexts {
+				guard let hidden = hiddenCopiesByFill[context.fill] else { continue }
+				var labelsReadElsewhere = context.declaredLabels.union(placeFields.map(\.property.label))
+				if let hole = context.hole {
+					labelsReadElsewhere.formUnion(hole.fields.map(\.property.label))
+					labelsReadElsewhere.formUnion(hole.cycleReentryDeclarations.map(\.property.label))
+					labelsReadElsewhere.formUnion(hole.uncarriedDeclarations.map(\.property.label))
+				}
+				for label in hidden.keys.sorted() where !labelsReadElsewhere.contains(label) {
+					copies += hidden[label] ?? []
+				}
+			}
+			return copies
+		}
+		// What the calls that present each own place back add (`SiteAdditions`): the first declaration of each label, in the
+		// order the tree's walk of calls reaches them.
+		var presentedBySitePath = [[Property]: [SeamSignature.Hole.UncarriedDeclaration]]()
+		for call in presentingCalls.sorted(by: { $0.order.lexicographicallyPrecedes($1.order) }) {
+			let insideFills = copiesInsideFills(call.fillContexts, placeFields: call.hole.fields)
+			var added = presentedBySitePath[call.hole.site.path, default: []]
+			for declaration in call.boundOnPath + call.hole.uncarriedDeclarations + insideFills where !added.contains(where: { $0.property.label == declaration.property.label }) {
+				added.append(declaration)
+			}
+			presentedBySitePath[call.hole.site.path] = added
+		}
+		return sites.map { placed, contents, fillContexts in
+			guard let contents else { return placed }
+			let ownLabels = Set(contents.uncarriedDeclarations.map(\.property.label))
+			var calledCopies = (presentedBySitePath[placed.path] ?? []).filter { !ownLabels.contains($0.property.label) }
+			let presentedLabels = ownLabels.union(calledCopies.map(\.property.label))
+			calledCopies += copiesInsideFills(fillContexts, placeFields: []).filter { !presentedLabels.contains($0.property.label) }
+			return PlacedSite(
+				site: placed.site,
+				path: placed.path,
+				route: placed.route,
+				opensSendableFunction: placed.opensSendableFunction,
+				caseIndex: placed.caseIndex,
+				cycleParameterLabelsAtPosition: placed.cycleParameterLabelsAtPosition,
+				contents: HoleContents(
+					declaredPathToOwner: contents.declaredPathToOwner,
+					typesToOwner: contents.typesToOwner,
+					stack: contents.stack,
+					fields: contents.fields,
+					uncarriedDeclarations: contents.uncarriedDeclarations,
+					declarationsHiddenByFields: contents.declarationsHiddenByFields,
+					calledCopyDeclarations: calledCopies,
+					cycleReentryDeclarations: contents.cycleReentryDeclarations,
+				),
+			)
+		}
+	}
+
+	// MARK: Private
+
+	private struct Frame {
+		let key: SeamRouteKey
+		/// The key's children in build order (`children(of:)`).
+		let children: [SeamRouteChild]
+		var next: Int
+	}
+
+	/// The cycle identities on the route above a scope, which decide whether a call on it closes a cycle or builds in
+	/// line: the route's own, the fills' alone (the route beneath a fill starts again from them), and the fills that a
+	/// call above takes beneath one of its fills, which a call beneath that takes one of enters again, never builds.
+	private struct RouteAbove {
+		var some = Set<CycleID>()
+		var someFills = Set<CycleID>()
+		/// By the fill's declaration, the fill the call above built (`TypeFactsGraph.fills`) and the variant it built.
+		var fillsTakenAbove = [DeclarationID: (fill: Int32, variant: VariantID)]()
+
+		init(_ key: SeamRouteKey) {
+			some = Set(key.cyclesAbove)
+			someFills = Set(key.fillCyclesAbove)
+			for taken in key.fillsTakenAbove {
+				fillsTakenAbove[taken.declaration] = (taken.fill, taken.variant)
+			}
+		}
+	}
+
+	/// Of each variant, by bit, the cycle identities that recur in the world (held by two nodes, or by a node on a cycle)
+	/// and the declarations a fill edge reaches, of every declaration its subtree reaches: what a key keeps of the route
+	/// above (`key(of:fillEdge:above:)`). One fold per world over the edges some route builds in line and the fill edges.
+	private struct ReachSets {
+		/// Each recurring cycle identity's bit.
+		let bitByCycle: [CycleID: Int]
+		/// Each fill edge's target declaration's bit, after the cycles'.
+		let bitByFillTarget: [DeclarationID: Int]
+		let wordCount: Int
+		/// `wordCount` words per variant.
+		let words: [UInt64]
+
+		func contains(_ bit: Int, beneath variant: VariantID) -> Bool {
+			words[Int(variant) * wordCount + bit / 64] & (1 << UInt64(bit % 64)) != 0
+		}
+	}
+
+	private let world: TypeFactsGraph
+	private let buildsInLine: [Bool]
+	private let fillByEdge: [Int32: Int32]
+	/// Whether the walk enters each variant: its tree leads to a place or to a call that passes builders up.
+	private let leadsOn: [Bool]
+	private let reach: ReachSets
+	private var frames: [Frame]
+	private var placeCount: Int32 = 0
+	/// Beside each of `pendingEvents`, the hole of a `.reenteringCall`'s.
+	private var pendingReenteredHoles = [SeamSignature.Hole?]()
+	/// Whether the last event handed was `.leave`, whose step the next call pops.
+	private var popsBeforeNext = false
+	/// By call declaration, each of its fills' hole, in edge order, read once per call.
+	private var fillHolesByCall = [DeclarationID: [SeamSignature.Hole]]()
+	/// Events still to hand, last first.
+	private var pendingEvents = [SeamSiteWalkEvent]()
+
+	private mutating func leave() -> SeamSiteWalkEvent? {
+		let frame = frames.removeLast()
+		var events = [SeamSiteWalkEvent]()
+		var reenteredHoles = [(event: Int, hole: SeamSignature.Hole?)]()
+		let declaration = world.declaration(of: frame.key.variant)
+		if frame.key.fillEdge < 0, passesUpBuilders(declaration) {
+			events.append(.call(declaration))
+		}
+		// A call inside a fill that passes a fill an enclosing call built enters that fill again by name, after the call's own
+		// entry, in the order the call takes its builders; only a fill whose tree leads on counts
+		// (`SeamBuilderFamilies.emittingFillsByKey(inTreeRootedAt:)`).
+		for (reusedFill, hole) in reenteredFills(of: frame.key) {
+			events.append(.reenteringCall(call: declaration, reusedFill: reusedFill))
+			reenteredHoles.append((events.count - 1, hole))
+		}
+		events.append(.leave)
+		var holes = [SeamSignature.Hole?](repeating: nil, count: events.count)
+		for (event, hole) in reenteredHoles {
+			holes[event] = hole
+		}
+		pendingEvents = events.reversed()
+		pendingReenteredHoles = holes.reversed()
+		let event = pendingEvents.popLast()
+		reenteredHole = pendingReenteredHoles.popLast() ?? nil
+		popsBeforeNext = event == .leave
+		return event
+	}
+
+	/// The child of `key`'s variant's scope along the edge `edgeIndex`, whose target builds a scope, on a route whose
+	/// above is `above`.
+	private mutating func child(along edgeIndex: Int32, of key: SeamRouteKey, above: RouteAbove, isBuiltInLine: Bool) -> SeamRouteChild {
+		let declaration = world.declaration(of: key.variant)
+		let facts = world.edgeFacts(from: declaration)
+		let callees = world.calls(of: key.variant)
+		let targets = world.edges(from: declaration)
+		let edge = facts[facts.startIndex + Int(edgeIndex)]
+		let callee = callees[callees.startIndex + Int(edgeIndex)]
+		let node = world.graph.nodes[Int(targets[targets.startIndex + Int(edgeIndex)])]
+		let level = SeamPlacesLevelID(variant: key.variant, edge: edgeIndex)
+		let calleeDeclaration = world.declaration(of: callee)
+		let fill = edge.isFill ? fillByEdge[Int32(world.graph.edgeOffset(of: Int(declaration))) + edgeIndex] ?? -1 : -1
+		// On this route: a fill a call above took beneath one of its fills is entered again, never built; a fill of a place
+		// nested by type whose case an earlier fill of the same call generates emits no code of its own, as the tree's does
+		// (`ScopeGenerator.fillEmitsCode`); a call whose callee's cycle identity is on the route above closes the cycle.
+		let isTakenAbove = edge.isFill && above.fillsTakenAbove[calleeDeclaration] != nil
+		let emitsCode = !edge.isFill || isTakenAbove || fillEmitsCode(atEdge: edgeIndex, of: declaration, above: above)
+		var childAbove = above
+		if edge.isFill {
+			childAbove.some = above.someFills
+			childAbove.someFills.insert(world.cycle(of: calleeDeclaration))
+			let edgeOffset = Int32(world.graph.edgeOffset(of: Int(declaration)))
+			for (index, (fillEdge, fillCallee)) in zip(facts, callees).enumerated() where fillEdge.isFill {
+				let takenDeclaration = world.declaration(of: fillCallee)
+				guard above.fillsTakenAbove[takenDeclaration] == nil else { continue }
+				childAbove.fillsTakenAbove[takenDeclaration] = (fillByEdge[edgeOffset + Int32(index)] ?? -1, fillCallee)
+			}
+		} else {
+			childAbove.some.insert(world.cycle(of: declaration))
+		}
+		let closesCycle = edge.isCallEdge && childAbove.some.contains(world.cycle(of: calleeDeclaration))
+		let buildsBeneath = isBuiltInLine && !isTakenAbove && emitsCode && !closesCycle
+		let step: SeamSiteWalkStep.OwnPart
+		let childKey: SeamRouteKey?
+		if edge.isFill {
+			let fillIsSendable = fill >= 0 && world.fills[Int(fill)].buildsInSendableFunction
+			let segment = Int32(filledHole(ofEdge: level)?.pathBeforePropertyInItsFill.count ?? 0)
+			step = SeamSiteWalkStep.OwnPart(kind: .fill(fill: fill, emitsCode: emitsCode), level: level, callee: callee, declaringDeclaration: -1, property: node.propertyID?.raw ?? -1, sitePathSegmentLength: segment, opensSendableFunction: fillIsSendable)
+			childKey = buildsBeneath ? self.key(of: callee, fillEdge: edgeIndex, onVariant: key.variant, above: childAbove) : nil
+		} else {
+			let opens = edge.opens.opensSendableFunction || world.isMadeSendableByClosingCall(callee)
+			step = SeamSiteWalkStep.OwnPart(kind: .property, level: level, callee: callee, declaringDeclaration: declaration, property: node.propertyID?.raw ?? -1, sitePathSegmentLength: 1, opensSendableFunction: opens)
+			childKey = buildsBeneath ? self.key(of: callee, fillEdge: -1, above: childAbove) : nil
+		}
+		return SeamRouteChild(edgeIndex: edgeIndex, step: step, isHole: false, isBuiltInLine: isBuiltInLine, closesCycle: closesCycle, childKey: childKey, leadsOn: leadsOn[Int(callee)])
+	}
+
+	/// The key of the scope of `variant`, or with `fillEdge` of the fill of the call `onVariant` along that edge, whose one
+	/// child builds `variant`, on a route whose above is `above`: of it, what recurs beneath `variant`.
+	private func key(of variant: VariantID, fillEdge: Int32, onVariant call: VariantID? = nil, above: RouteAbove) -> SeamRouteKey {
+		func recursBeneath(_ cycle: CycleID) -> Bool {
+			reach.bitByCycle[cycle].map { reach.contains($0, beneath: variant) } ?? false
+		}
+		let fillsTaken = above.fillsTakenAbove.compactMap { declaration, taken -> SeamRouteKey.FillTaken? in
+			guard let bit = reach.bitByFillTarget[declaration], reach.contains(bit, beneath: variant) else { return nil }
+			return SeamRouteKey.FillTaken(declaration: declaration, fill: taken.fill, variant: taken.variant)
+		}
+		return SeamRouteKey(
+			variant: call ?? variant,
+			fillEdge: fillEdge,
+			cyclesAbove: above.some.filter(recursBeneath).sorted(),
+			fillCyclesAbove: above.someFills.filter(recursBeneath).sorted(),
+			fillsTakenAbove: fillsTaken.sorted { $0.declaration < $1.declaration },
+		)
+	}
+
+	/// Whether the fill at `edgeIndex` of the call `declaration` emits its code on a route whose fills taken above are
+	/// `above`'s: no earlier fill of the call that route builds holds a place nested by type of the same case
+	/// (`ScopeGenerator.fillCaseKey(of:)`), as `Scope` names a call's fills.
+	private mutating func fillEmitsCode(atEdge edgeIndex: Int32, of declaration: DeclarationID, above: RouteAbove) -> Bool {
+		let holes = fillHoles(ofCall: declaration)
+		let scope = world.graph.nodes[Int(declaration)].scope
+		let fillOrdinal = Int(edgeIndex) - scope.propertiesToGenerate.count
+		guard holes.indices.contains(fillOrdinal) else { return true }
+		let caseKey = ScopeGenerator.fillCaseKey(of: holes[fillOrdinal])
+		let targets = world.edges(from: declaration)
+		for earlier in 0..<fillOrdinal where holes[earlier].enumPlace != nil {
+			let earlierTarget = targets[targets.startIndex + scope.propertiesToGenerate.count + earlier]
+			guard above.fillsTakenAbove[earlierTarget] == nil, ScopeGenerator.fillCaseKey(of: holes[earlier]) == caseKey else { continue }
+			return false
+		}
+		return true
+	}
+
+	private mutating func fillHoles(ofCall declaration: DeclarationID) -> [SeamSignature.Hole] {
+		if let known = fillHolesByCall[declaration] {
+			return known
+		}
+		let holes = world.graph.nodes[Int(declaration)].scope.holeArguments.compactMap { argument -> SeamSignature.Hole? in
+			switch argument {
+			case let .fill(hole, _, _):
+				hole
+			case .passUp:
+				nil
+			}
+		}
+		fillHolesByCall[declaration] = holes
+		return holes
+	}
+
+	/// Whether the call `declaration` is passes builders up for some hole of the seam it calls.
+	private func passesUpBuilders(_ declaration: DeclarationID) -> Bool {
+		world.graph.nodes[Int(declaration)].scope.holeArguments.contains { argument in
+			switch argument {
+			case .passUp:
+				true
+			case .fill:
+				false
+			}
+		}
+	}
+
+	/// The hole the fill edge at `level` fills, read from the call's scope: only text reads it.
+	func filledHole(ofEdge level: SeamPlacesLevelID) -> SeamSignature.Hole? {
+		let declaration = world.declaration(of: level.variant)
+		let scope = world.graph.nodes[Int(declaration)].scope
+		let propertyCount = scope.propertiesToGenerate.count
+		let fills = scope.holeArguments.compactMap { argument -> SeamSignature.Hole? in
+			switch argument {
+			case let .fill(hole, _, _):
+				hole
+			case .passUp:
+				nil
+			}
+		}
+		let fillIndex = Int(level.edge) - propertyCount
+		return fills.indices.contains(fillIndex) ? fills[fillIndex] : nil
+	}
+
+	private static func edgesInBuildOrder(of variant: VariantID, in world: TypeFactsGraph) -> [Int32] {
+		let facts = world.edgeFacts(from: world.declaration(of: variant))
+		return facts.indices.sorted { facts[$0].buildPosition < facts[$1].buildPosition }.map { Int32($0 - facts.startIndex) }
+	}
+
+	/// Whether each variant's tree holds a hole or a call that passes builders up on a route built in line: a fold up the
+	/// calls that build in line.
+	/// `ReachSets` of `world`: each variant's own bits, joined into every variant that reaches it along any edge, until
+	/// nothing changes. Each variant changes at most once per bit, so the fold is linear in the edges for a bounded count
+	/// of recurring identities and fill targets.
+	private static func reachSets(of world: TypeFactsGraph) -> ReachSets {
+		let declarationCount = world.graph.nodes.count
+		var nodeCountByCycle = [CycleID: Int]()
+		var cycleIsOnCycle = Set<CycleID>()
+		for declaration in 0..<DeclarationID(declarationCount) {
+			let cycle = world.cycle(of: declaration)
+			nodeCountByCycle[cycle, default: 0] += 1
+			if world.isOnCycle(declaration) {
+				cycleIsOnCycle.insert(cycle)
+			}
+		}
+		var bitByCycle = [CycleID: Int]()
+		for declaration in 0..<DeclarationID(declarationCount) {
+			let cycle = world.cycle(of: declaration)
+			guard bitByCycle[cycle] == nil, (nodeCountByCycle[cycle] ?? 0) > 1 || cycleIsOnCycle.contains(cycle) else { continue }
+			bitByCycle[cycle] = bitByCycle.count
+		}
+		var bitByFillTarget = [DeclarationID: Int]()
+		for declaration in 0..<DeclarationID(declarationCount) {
+			for (target, edge) in zip(world.edges(from: declaration), world.edgeFacts(from: declaration)) where edge.isFill && bitByFillTarget[target] == nil {
+				bitByFillTarget[target] = bitByCycle.count + bitByFillTarget.count
+			}
+		}
+		let wordCount = max(1, (bitByCycle.count + bitByFillTarget.count + 63) / 64)
+		var words = [UInt64](repeating: 0, count: world.variantCount * wordCount)
+		var callers = [[VariantID]](repeating: [], count: world.variantCount)
+		func set(_ bit: Int, of variant: Int) {
+			words[variant * wordCount + bit / 64] |= 1 << UInt64(bit % 64)
+		}
+		for variant in 0..<VariantID(world.variantCount) {
+			let declaration = world.declaration(of: variant)
+			if let bit = bitByCycle[world.cycle(of: declaration)] {
+				set(bit, of: Int(variant))
+			}
+			for (target, edge) in zip(world.edges(from: declaration), world.edgeFacts(from: declaration)) where edge.isFill {
+				if let bit = bitByFillTarget[target] {
+					set(bit, of: Int(variant))
+				}
+			}
+			for callee in world.calls(of: variant) where callee >= 0 {
+				callers[Int(callee)].append(variant)
+			}
+		}
+		var pending = Array(0..<VariantID(world.variantCount))
+		while let variant = pending.popLast() {
+			for caller in callers[Int(variant)] {
+				var changed = false
+				for word in 0..<wordCount {
+					let joined = words[Int(caller) * wordCount + word] | words[Int(variant) * wordCount + word]
+					if joined != words[Int(caller) * wordCount + word] {
+						words[Int(caller) * wordCount + word] = joined
+						changed = true
+					}
+				}
+				if changed {
+					pending.append(caller)
+				}
+			}
+		}
+		return ReachSets(bitByCycle: bitByCycle, bitByFillTarget: bitByFillTarget, wordCount: wordCount, words: words)
+	}
+
+	private static func variantsLeadingOn(world: TypeFactsGraph, buildsInLine: [Bool]) -> [Bool] {
+		var leadsOn = [Bool](repeating: false, count: world.variantCount)
+		var callers = [[VariantID]](repeating: [], count: world.variantCount)
+		// A fill edge reaches a variant of the fill's declaration that no route may build, where the call passes a fill an
+		// enclosing call built by name: the call re-enters the variant the enclosing call built, so it leads on where any
+		// variant of the declaration does (`ScopeGenerator.holdsCallReenteringEnclosingFill`).
+		var fillCallersByDeclaration = [DeclarationID: [VariantID]]()
+		for variant in 0..<VariantID(world.variantCount) {
+			let declaration = world.declaration(of: variant)
+			let callOffset = world.variants.callOffset(of: Int(variant))
+			if world.graph.nodes[Int(declaration)].scope.holeArguments.contains(where: {
+				if case .passUp = $0 {
+					true
+				} else {
+					false
+				}
+			}) {
+				leadsOn[Int(variant)] = true
+			}
+			// A fill edge links even where no route builds it in line: a call that passes a fill an enclosing call built enters
+			// that fill again, and leads on where it does.
+			let facts = world.edgeFacts(from: declaration)
+			for (index, (target, callee)) in zip(world.edges(from: declaration), world.calls(of: variant)).enumerated() where buildsInLine[callOffset + index] || facts[facts.startIndex + index].isFill {
+				if world.graph.nodes[Int(target)].key.leaf == .hole {
+					leadsOn[Int(variant)] = true
+				}
+				callers[Int(callee)].append(variant)
+				if facts[facts.startIndex + index].isFill {
+					fillCallersByDeclaration[target, default: []].append(variant)
+				}
+			}
+		}
+		var pending = (0..<VariantID(world.variantCount)).filter { leadsOn[Int($0)] }
+		while let variant = pending.popLast() {
+			// Each declaration's fill callers are marked once, by the first of its variants found to lead on.
+			for caller in callers[Int(variant)] + (fillCallersByDeclaration.removeValue(forKey: world.declaration(of: variant)) ?? []) where !leadsOn[Int(caller)] {
+				leadsOn[Int(caller)] = true
+				pending.append(caller)
+			}
+		}
+		return leadsOn
+	}
+}

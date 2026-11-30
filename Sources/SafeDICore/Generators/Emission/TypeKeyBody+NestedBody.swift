@@ -41,6 +41,29 @@ extension TypeKeyBody {
 		return unindented
 	}
 
+	/// `statements(ofBodyHolding:outerDeclarations:namesInScope:)`, where the root declares at its top every root function
+	/// `place` holds, as the path key declares a nested call's: the body leaves each out, and each is returned, as the code
+	/// that holds it, for the caller to hand the root (`RootFunctionHoisting.outermostRootFunctions(in:)`).
+	static func statementsAndRootFunctions(ofBodyHolding place: GeneratedCode, outerDeclarations: [Property], namesInScope: Set<String>) -> (statements: [GeneratedCode], rootFunctions: [GeneratedCode])? {
+		let body: [GeneratedCode] = [.indented(place, by: rootStatementIndentation)]
+		let rootFunctionNames = Set(RootFunctionHoisting.names(in: body))
+		guard let statements = statements(
+			ofRootBody: body,
+			outerDeclarations: outerDeclarations,
+			namesInScope: namesInScope,
+			laysOutEveryLoop: true,
+			declaresLoopMembersAsThePathKeyDoes: true,
+			nestsFunctionsWhereNoLoopIs: true,
+			hoisting: RootFunctionHoisting.Hoisting(rootFunctionNames: rootFunctionNames, declaredNames: rootFunctionNames, declarations: [], body: body),
+		) else { return nil }
+		var unindented = [GeneratedCode]()
+		for statement in statements {
+			guard case let .indented(inner, indentation) = statement.node, indentation == rootStatementIndentation else { return nil }
+			unindented.append(inner)
+		}
+		return (unindented, RootFunctionHoisting.outermostRootFunctions(in: body))
+	}
+
 	/// The lines of `statements(ofBodyHolding:outerDeclarations:namesInScope:)`. A bridge, until a dispatcher's case holds
 	/// an inlined body as code (`ScopeGenerator.FillDispatcher.InlinedFill`), which takes the body's lines.
 	static func lines(ofBodyHolding place: GeneratedCode, outerDeclarations: [Property], namesInScope: Set<String>) -> [String]? {
