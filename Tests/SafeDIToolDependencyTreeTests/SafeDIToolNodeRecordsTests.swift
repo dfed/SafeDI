@@ -3013,14 +3013,17 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutAFilledSeamCallFromNodeRecords_whenAnotherDeclarationOfTheWorldIsReachedOnTwoRoutes() async throws {
-		// `Root` builds two `Box`es, so `Box`'s `logger` is reached on two routes, while the call of `Screen` that fills its
-		// hole is reached on one: the call's records are made, as in a world whose every declaration is reached once.
+		// `Root` builds a `Box` and a `Holder` that builds another, so `Box`'s `logger` is reached on two routes, whose `Logger`
+		// reads `Root`'s `token` on one and `Holder`'s on the other, while the call of `Screen` that fills its hole is reached
+		// on one: the call's records are made, as in a world whose every declaration is reached once.
 		let modules = [
 			Self.modulesCallingAFilledSeamTwoPlacesBelowTheRoot[0],
 			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
-				"import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let outer: Outer", "@Instantiated let first: Box", "@Instantiated let second: Box"]),
+				"import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let outer: Outer", "@Instantiated let token: Token", "@Instantiated let box: Box", "@Instantiated let holder: Holder"]),
+				"import Feature\n\n" + seamFixtureType(named: "Holder", isFinalClass: true, declarations: ["@Instantiated let token: Token", "@Instantiated let box: Box"]),
 				"import Feature\n\n" + seamFixtureType(named: "Box", isFinalClass: true, declarations: ["@Instantiated let logger: Logger"]),
-				"import Feature\n\n" + seamFixtureType(named: "Logger", isFinalClass: true, declarations: []),
+				"import Feature\n\n" + seamFixtureType(named: "Logger", isFinalClass: true, declarations: ["@Received let token: Token"]),
+				"import Feature\n\n" + seamFixtureType(named: "Token", isFinalClass: true, declarations: []),
 				"import Feature\n\n" + seamFixtureType(named: "Outer", isFinalClass: true, declarations: ["@Instantiated let inner: Inner"]),
 				"import Feature\n\n" + seamFixtureType(named: "Inner", isFinalClass: true, declarations: ["@Instantiated let screen: Screen"]),
 				"""
@@ -3068,13 +3071,19 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            return Outer(inner: inner)
 		        }
 		        let outer: Outer = __safeDI_outer()
-		        func __safeDI_first() -> Box {
-		            let logger = Logger()
+		        let token = Token()
+		        func __safeDI_box(token: Token) -> Box {
+		            let logger = Logger(token: token)
 		            return Box(logger: logger)
 		        }
-		        let first: Box = __safeDI_first()
-		        let second: Box = __safeDI_first()
-		        self.init(outer: outer, first: first, second: second)
+		        let box: Box = __safeDI_box(token: token)
+		        func __safeDI_holder() -> Holder {
+		            let token = Token()
+		            let box: Box = __safeDI_box(token: token)
+		            return Holder(token: token, box: box)
+		        }
+		        let holder: Holder = __safeDI_holder()
+		        self.init(outer: outer, token: token, box: box, holder: holder)
 		    }
 		}
 		"""])
