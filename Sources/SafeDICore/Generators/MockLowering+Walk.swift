@@ -191,7 +191,7 @@ extension ScopeGenerator {
 			configurations: walk.configurationRecords,
 		)
 		// Where a test observes node records, an internal mock that binds nothing but its nodes has the statements that build
-		// them laid out from the records of its world (`nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:)`).
+		// them laid out from the records of its world (`nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:)`).
 		if let worldRoot {
 			// `mock()`'s parameters and the overrides it binds before the nodes are the declarations the nodes' reads resolve
 			// to, as a seam's parameters are for its root's body, each by its label: one named apart, or an uncovered
@@ -274,11 +274,14 @@ extension ScopeGenerator {
 			// A public mock's root is observed, never laid out from its records: only its calls' level functions are made from
 			// them, and it is kept out of node records' reports, whose count of mock bodies laid out it is no part of yet.
 			if publicMockRoot != nil {
-				LevelFunctionRecordsObservation.observe(
-					root: instantiable.concreteInstantiable.asSource,
-					world: TypeFactsGraph(root: worldRoot.scope, forMockGeneration: true, mockRootNames: rootNames),
-					mockRootHoles: mockRootHoles,
-				)
+				// Only a test observes, and only for it is the world built.
+				if LevelFunctionRecordsObservation.observer != nil {
+					LevelFunctionRecordsObservation.observe(
+						root: instantiable.concreteInstantiable.asSource,
+						world: TypeFactsGraph(root: worldRoot.scope, forMockGeneration: true, mockRootNames: rootNames),
+						mockRootHoles: mockRootHoles,
+					)
+				}
 			} else if let layout = Self.nodeRecordsMockStatements(
 				of: instantiable,
 				worldRoot: worldRoot.scope,
@@ -291,6 +294,7 @@ extension ScopeGenerator {
 				levelNamesTaken: walk.rootLevelNamesTaken,
 				renamesAbove: walk.renames,
 				handWrittenMockDefaultParameters: context.handWrittenMockDefaultParameters,
+				publicMockCallParts: context.publicMockCallParts,
 			) {
 				if NodeRecordsObservation.observer != nil {
 					walked = (surface: surface, bindingLines: bindingLines, rootRenames: rootRenames)

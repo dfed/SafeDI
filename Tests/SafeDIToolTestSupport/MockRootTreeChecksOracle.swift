@@ -91,7 +91,6 @@ enum MockRootTreeChecksOracle {
 			case (world: true, tree: false), (world: true, tree: true), (world: false, tree: false):
 				break
 			}
-			// A root whose tree holds a call is not asked: its world's rows leave out what a fill receives.
 			if comparison.cycleLabelFinding == (world: false, tree: true) {
 				Issue.record(Comment(rawValue: "The tree of the mock of \(comparison.root) reports a label no one parameter can pass that its world says it cannot hold"))
 			}

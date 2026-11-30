@@ -445,4 +445,8 @@ struct MockWorldsGraph: Sendable {
 	/// What each shared declaration's subtree answers of a root's decision, folded once (`MockWorldsSharedColumns`).
 	let columns: MockWorldsSharedColumns
 	private let indexByMockedType: [TypeDescription: Int]
+	/// The call parts of the module's calls of other modules' public mocks that fill places, one per call's key
+	/// (`MockWorldsCallParts`): empty when the graph is built, filled by the driver in its serial phase, before any root is
+	/// named, and read only after.
+	var callParts = MockWorldsCallParts()
 }
