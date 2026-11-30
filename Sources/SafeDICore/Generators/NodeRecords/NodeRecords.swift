@@ -208,23 +208,9 @@ protocol NodeRecordSources: TypeFactsWorld, NodeRecordVariantFacts {
 	/// from the shared graph, which no world logs, so such a world keeps refusing the `@Sendable` shapes whose records read
 	/// a node's parents (`NodeRecords.mockSendableRefusals(of:in:)`).
 	var takesRows: Bool { get }
-	/// The entered slots of every mock root of the world's module, which a mock world's slots read where the module made
-	/// them (`MockModuleEnteredSlots`); `nil` where it made none, and the world numbers its own.
-	var moduleEnteredSlots: MockModuleEnteredSlots? { get }
-	/// The position among `moduleEnteredSlots`' slots of the slot of `declaration`'s cycle identity, `nil` where no path of
-	/// any world of the module closes on one of it, or the module made no slots.
-	func moduleEnteredSlotIndex(of declaration: DeclarationID) -> Int32?
 }
 
 extension NodeRecordSources {
-	var moduleEnteredSlots: MockModuleEnteredSlots? {
-		nil
-	}
-
-	func moduleEnteredSlotIndex(of _: DeclarationID) -> Int32? {
-		nil
-	}
-
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
 		parents(of: declaration).contains { NodeRecords.isActorBuiltWithInitializer($0.parent, in: self) }
 	}
@@ -248,6 +234,8 @@ extension TypeFactsGraph: NodeRecordSources {
 		!frontierBuildsMockChildWithOverride.isEmpty
 	}
 
+	/// The position among `moduleEnteredSlots`' slots of the slot of `declaration`'s cycle identity, `nil` where no path of
+	/// any world of the module closes on one of it, or the module made no slots.
 	func moduleEnteredSlotIndex(of declaration: DeclarationID) -> Int32? {
 		moduleEnteredSlots?.slotIndex(of: graph.nodes[Int(declaration)])
 	}
