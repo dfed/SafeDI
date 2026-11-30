@@ -52,7 +52,9 @@ struct SafeDIToolFillFindingsComparisonTests: ~Copyable {
 		// per run.
 		#expect(comparisons.filter { !$0.tree.isEmpty }.map(\.root) == ["mock of Root", "mock of Root"])
 		#expect(comparisons.flatMap(\.tree).map(\.kindName) == ["declarationBoundOnCycleReentry", "declarationBoundOnCycleReentry"])
-		#expect(comparisons.flatMap(\.facts) == [])
+		// The world answers the finding as the tree reports it.
+		#expect(comparisons.flatMap(\.facts) == comparisons.flatMap(\.tree))
+		#expect(comparisons.compactMap(\.declined) == [])
 	}
 
 	@Test
@@ -64,7 +66,152 @@ struct SafeDIToolFillFindingsComparisonTests: ~Copyable {
 		// once per run.
 		#expect(comparisons.filter { !$0.tree.isEmpty }.map(\.root) == ["Root", "Root"])
 		#expect(comparisons.flatMap(\.tree).map(\.kindName) == ["declarationBoundOnCycleReentry", "declarationBoundOnCycleReentry"])
-		#expect(comparisons.flatMap(\.facts) == [])
+		// The world answers the finding as the tree reports it.
+		#expect(comparisons.flatMap(\.facts) == comparisons.flatMap(\.tree))
+		#expect(comparisons.compactMap(\.declined) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsReceiversBeneathFillOncePerDeclaration_whenEachLayerOfReadersSharesTheNext() async {
+		// Each layer adds two types and doubles the paths from `Live` to a type that receives `cache`. The world's work
+		// grows by the same count with each layer, which a count per path, doubling, would not.
+		var workByLayers = [Int: Int]()
+		for layers in [3, 4, 5] {
+			let comparisons = await fillFindingsComparisons(homeAttribute: "@Instantiable(generateDependencyTree: true)", rootAttribute: "@Instantiable(isRoot: true)", live: Self.liveOverSharedReaders(layers: layers))
+			#expect(comparisons.compactMap(\.declined) == [])
+			// Each of the last layer's two types receives `cache`, in each of the two runs.
+			#expect(comparisons.flatMap(\.tree).map(\.kindName) == Array(repeating: "declarationBoundOnCycleReentry", count: 4))
+			#expect(comparisons.flatMap(\.facts) == comparisons.flatMap(\.tree))
+			workByLayers[layers] = comparisons.first { $0.root == "Root" }?.factsWork
+		}
+		let work = [3, 4, 5].compactMap { workByLayers[$0] }
+		#expect(work.count == 3)
+		if work.count == 3 {
+			#expect(work[1] > work[0])
+			#expect(work[2] - work[1] == work[1] - work[0])
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_answersFindingOfRename_whenFillsTypeRenamesValueCycleDeclaresAgain() async {
+		// `Live` reads `cache` only through a rename, whose fulfilling property is the receive the tree reports.
+		let comparisons = await fillFindingsComparisons(
+			homeAttribute: "@Instantiable(generateDependencyTree: true)",
+			rootAttribute: "@Instantiable(isRoot: true)",
+			live: """
+			@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+			public final class Live: Instantiable, Api {
+			    public init(store: Cache) {
+			        self.store = store
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "cache", ofType: Cache.self) let store: Cache
+			}
+			""",
+		)
+		#expect(comparisons.compactMap(\.declined) == [])
+		#expect(comparisons.flatMap(\.tree).map(\.kindName) == ["declarationBoundOnCycleReentry", "declarationBoundOnCycleReentry"])
+		#expect(comparisons.flatMap(\.facts) == comparisons.flatMap(\.tree))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_answersFindingOnceForPathThatLeavesFill_whenTypeIsReachedUnderTwoParentsOnlyOneOfWhichProvidesLabel() async {
+		// `Reader` receives `cache` beneath `Provider`, which declares it, and beneath `Bare`, which does not: only the
+		// second path's receive leaves the fill.
+		let comparisons = await fillFindingsComparisons(
+			homeAttribute: "@Instantiable(generateDependencyTree: true)",
+			rootAttribute: "@Instantiable(isRoot: true)",
+			live: """
+			@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+			public final class Live: Instantiable, Api {
+			    public init(provider: Provider, bare: Bare) {
+			        self.provider = provider
+			        self.bare = bare
+			    }
+
+			    @Instantiated let provider: Provider
+			    @Instantiated let bare: Bare
+			}
+
+			@Instantiable
+			public final class Provider: Instantiable {
+			    public init(cache: Cache, reader: Reader) {
+			        self.cache = cache
+			        self.reader = reader
+			    }
+
+			    @Instantiated let cache: Cache
+			    @Instantiated let reader: Reader
+			}
+
+			@Instantiable
+			public final class Bare: Instantiable {
+			    public init(reader: Reader) {
+			        self.reader = reader
+			    }
+
+			    @Instantiated let reader: Reader
+			}
+
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(cache: Cache) {
+			        self.cache = cache
+			    }
+
+			    @Received let cache: Cache
+			}
+			""",
+		)
+		#expect(comparisons.compactMap(\.declined) == [])
+		#expect(comparisons.flatMap(\.tree).map(\.kindName) == ["declarationBoundOnCycleReentry", "declarationBoundOnCycleReentry"])
+		#expect(comparisons.flatMap(\.facts) == comparisons.flatMap(\.tree))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declinesRootNamingReason_whenFillHoldsCallOfSeam() async {
+		// `Live` builds `Panel`, another seam of `Feat`, so the fill of `api` holds a call, whose values the world does not
+		// make yet: it answers nothing of `Root`, and the tree's finding is the tree's alone.
+		let comparisons = await fillFindingsComparisons(
+			homeAttribute: "@Instantiable(generateDependencyTree: true)",
+			rootAttribute: "@Instantiable(isRoot: true)",
+			live: """
+			@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+			public final class Live: Instantiable, Api {
+			    public init(cache: Cache, panel: Panel) {
+			        self.cache = cache
+			        self.panel = panel
+			    }
+
+			    @Received let cache: Cache
+			    @Instantiated let panel: Panel
+			}
+			""",
+			otherSeam: """
+			@Instantiable(generateDependencyTree: true)
+			public final class Panel: Instantiable {
+			    init(store: Cache) {
+			        self.store = store
+			    }
+
+			    @Instantiated let store: Cache
+			}
+			""",
+		)
+		let ofRoot = comparisons.filter { $0.root == "Root" }
+		#expect(ofRoot.map(\.declined) == ["a fill holds a call", "a fill holds a call"])
+		#expect(ofRoot.flatMap(\.tree).map(\.kindName) == ["declarationBoundOnCycleReentry", "declarationBoundOnCycleReentry"])
+		#expect(ofRoot.flatMap(\.facts) == [])
+	}
+
+	@Test
+	func issues_isEmpty_whenWorldDeclinesRoot() {
+		let finding = FillFindingsComparison.Finding(kindName: "fieldNotReadable", diagnostics: ["File.swift:1:1: error: unreadable"])
+		#expect(FillFindingsOracle.issues(of: FillFindingsComparison(root: "Root", answeredKindNames: ["fieldNotReadable"], tree: [finding], facts: [], declined: "a fill holds a call")) == [])
 	}
 
 	@Test
@@ -97,9 +244,68 @@ struct SafeDIToolFillFindingsComparisonTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// The comparisons of the run of module `App`, which throws, over a graph whose fill of `Home`'s hole reads a value a
-	/// cycle of `Home`'s tree declares again.
-	private mutating func fillFindingsComparisons(homeAttribute: String, rootAttribute: String) async -> [FillFindingsComparison] {
+	/// `Live`, which fills `api` of `Home`'s tree, receiving `cache` itself.
+	private static let liveReceivingCache = """
+	@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+	public final class Live: Instantiable, Api {
+	    public init(cache: Cache) {
+	        self.cache = cache
+	    }
+
+	    @Received let cache: Cache
+	}
+	"""
+
+	/// `Live` over `layers` layers of two types, each of which builds both types of the next layer, the last layer's
+	/// receiving `cache`: the types grow by two a layer, and the paths from `Live` to a receive double.
+	private static func liveOverSharedReaders(layers: Int) -> String {
+		var declarations = ["""
+		@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+		public final class Live: Instantiable, Api {
+		    public init(first: Layer1First, second: Layer1Second) {
+		        self.first = first
+		        self.second = second
+		    }
+
+		    @Instantiated let first: Layer1First
+		    @Instantiated let second: Layer1Second
+		}
+		"""]
+		for layer in 1...layers {
+			for name in ["First", "Second"] {
+				if layer == layers {
+					declarations.append("""
+					@Instantiable
+					public final class Layer\(layer)\(name): Instantiable {
+					    public init(cache: Cache) {
+					        self.cache = cache
+					    }
+
+					    @Received let cache: Cache
+					}
+					""")
+				} else {
+					declarations.append("""
+					@Instantiable
+					public final class Layer\(layer)\(name): Instantiable {
+					    public init(first: Layer\(layer + 1)First, second: Layer\(layer + 1)Second) {
+					        self.first = first
+					        self.second = second
+					    }
+
+					    @Instantiated let first: Layer\(layer + 1)First
+					    @Instantiated let second: Layer\(layer + 1)Second
+					}
+					""")
+				}
+			}
+		}
+		return declarations.joined(separator: "\n\n")
+	}
+
+	/// The comparisons of the run of module `App`, which throws, over a graph whose fill of `Home`'s hole, built of
+	/// `live`, reads a value a cycle of `Home`'s tree declares again.
+	private mutating func fillFindingsComparisons(homeAttribute: String, rootAttribute: String, live: String = Self.liveReceivingCache, otherSeam: String = "") async -> [FillFindingsComparison] {
 		let modules = [
 			ModuleFixture(name: "Core", packageName: "Shop", swiftFileContentByFilePath: ["Core.swift": """
 			public protocol Api {}
@@ -142,19 +348,14 @@ struct SafeDIToolFillFindingsComparisonTests: ~Copyable {
 			    @Instantiated let api: any Api
 			    @Instantiated let screenBuilder: Instantiator<Screen>
 			}
+
+			\(otherSeam)
 			"""], dependencies: ["Core"]),
 			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["Live.swift": """
 			import Core
 			import Feat
 
-			@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
-			public final class Live: Instantiable, Api {
-			    public init(cache: Cache) {
-			        self.cache = cache
-			    }
-
-			    @Received let cache: Cache
-			}
+			\(live)
 
 			\(rootAttribute)
 			public final class Root: Instantiable {

@@ -76,18 +76,17 @@ extension LevelFunctionRecordsObservation {
 		return false
 	}
 
-	/// Whether a fill among `allFacts`, those of `call`, may read a value of the caller's own: a field of a label the call
+	/// Whether a fill of one of `places`, those `call` fills, may read a value of the caller’s own: a field of a label the call
 	/// hands the called mock from the caller's scope, bound by the called mock's root, whose form the fill reads, where the
 	/// case's payload does not carry the label or the copy does not provide every form the fill reads, as `Scope`'s
 	/// `callersOwnLabels` judges it before it asks the caller's nearest declaration.
-	fileprivate static func readsCallersOwnValue(_ call: DeclarationID, facts allFacts: [FillFacts], in world: TypeFactsGraph) -> Bool {
+	static func readsCallersOwnValue(_ call: DeclarationID, places: [SeamSignature.Hole], in world: TypeFactsGraph) -> Bool {
 		let scope = world.scope(of: call)
 		guard let publicMockCall = scope.publicMockCall else { return false }
 		let labelsHandedFromCaller = Set(publicMockCall.passedParameters.compactMap { parameter in
 			parameter.builder == nil && parameter.dependency.source.isReceived ? parameter.dependency.property.label : nil
 		})
-		return allFacts.contains { facts in
-			let place = facts.hole
+		return places.contains { place in
 			let reads = scope.fillReceivedProperties[place.site] ?? []
 			let carriedLabels = Set(place.enumPlace?.values.map(\.property.label) ?? [])
 			return place.fields.contains { field in
@@ -143,7 +142,7 @@ struct PublicMockFilledCallRecords: Sendable {
 		case let .refused(refusal):
 			throw refusal
 		}
-		guard !LevelFunctionRecordsObservation.readsCallersOwnValue(call, facts: allFacts, in: world) else { throw .fillReadsCallersOwnValue }
+		guard !LevelFunctionRecordsObservation.readsCallersOwnValue(call, places: allFacts.map(\.hole), in: world) else { throw .fillReadsCallersOwnValue }
 		guard !LevelFunctionRecordsObservation.fillsHoldPlace(call, in: world, mockRootHoles: mockRootHoles) else { throw .fillHoldsPlace }
 		guard !LevelFunctionRecordsObservation.fillsCallCalledTypeAgain(call, in: world) else { throw .fillHoldsCall }
 		// What the root level functions read of the caller's scope, by label: the form no fill reads optionally first, then

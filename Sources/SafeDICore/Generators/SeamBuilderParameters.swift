@@ -2582,33 +2582,9 @@ extension DependencyTreeGenerator {
 		callerModule: ModuleIdentity,
 		compilesGeneratedMocks: Bool,
 	) -> [DependencyTreeGeneratorError.FillFinding] {
-		// The findings of each key, in the order the keys are first met, those that differ only in the places they name merged.
-		var keys = [String]()
-		var findingsByKey = [String: [DependencyTreeGeneratorError.FillFinding]]()
-		// Of the findings of a cycle a fill closes on the seam's path, one per case, closer, declaration closed on and depth beneath
-		// it (`FillFinding.closer`): the one whose route to the place comes first in source order, by where the declarations
-		// along it are, never by a name. The places of a case that reach the declaration at one depth differ only in the route
-		// the message names, and one fix clears them all; a place that reaches it at another depth keeps a finding of its own,
-		// whose remedy can differ. Kept apart until every fill is judged, so the route kept never follows the order they come in.
-		var leastFindingByCloser = [DependencyTreeGeneratorError.FillFinding.Closer: DependencyTreeGeneratorError.FillFinding]()
+		var merge = FillFindingsMerge()
 		func record(_ finding: DependencyTreeGeneratorError.FillFinding) {
-			if let closer = finding.closer {
-				if let least = leastFindingByCloser[closer], least.precedesInSourceOrder(finding) {
-					return
-				} else {
-					leastFindingByCloser[closer] = finding
-				}
-			} else {
-				recordMerging(finding)
-			}
-		}
-		func recordMerging(_ finding: DependencyTreeGeneratorError.FillFinding) {
-			if let findings = findingsByKey[finding.key] {
-				findingsByKey[finding.key] = DependencyTreeGeneratorError.FillFinding.adding(finding, to: findings)
-			} else {
-				keys.append(finding.key)
-				findingsByKey[finding.key] = [finding]
-			}
+			merge.record(finding)
 		}
 		// A seam's two forms of a label are one finding however many of its fills read the label (`SeamTreeReceives`): each fill
 		// records it with no receivers, which `record` merges into one, completed once every fill is walked.
@@ -2708,12 +2684,52 @@ extension DependencyTreeGenerator {
 				})
 			}
 		}
-		for finding in leastFindingByCloser.values.sorted(by: { $0.precedesInSourceOrder($1) }) {
-			recordMerging(finding)
+		return merge.findings(completedBy: seamTreeReceives)
+	}
+
+	/// The findings of every fill judged, each once, by kind and location, as `validateFills` reports them: what the tree's
+	/// check and a root's world (`FillFindingsFromFacts`) both hand their judgements to.
+	struct FillFindingsMerge {
+		// The findings of each key, in the order the keys are first met, those that differ only in the places they name merged.
+		private var keys = [String]()
+		private var findingsByKey = [String: [DependencyTreeGeneratorError.FillFinding]]()
+		// Of the findings of a cycle a fill closes on the seam's path, one per case, closer, declaration closed on and depth beneath
+		// it (`FillFinding.closer`): the one whose route to the place comes first in source order, by where the declarations
+		// along it are, never by a name. The places of a case that reach the declaration at one depth differ only in the route
+		// the message names, and one fix clears them all; a place that reaches it at another depth keeps a finding of its own,
+		// whose remedy can differ. Kept apart until every fill is judged, so the route kept never follows the order they come in.
+		private var leastFindingByCloser = [DependencyTreeGeneratorError.FillFinding.Closer: DependencyTreeGeneratorError.FillFinding]()
+
+		mutating func record(_ finding: DependencyTreeGeneratorError.FillFinding) {
+			if let closer = finding.closer {
+				if let least = leastFindingByCloser[closer], least.precedesInSourceOrder(finding) {
+					return
+				} else {
+					leastFindingByCloser[closer] = finding
+				}
+			} else {
+				recordMerging(finding)
+			}
 		}
-		// Every finding of a key that differs from the others in more than the places it names: each is a fact of its own, with
-		// a remedy of its own, so none is picked.
-		return keys.flatMap { findingsByKey[$0] ?? [] }.map(seamTreeReceives.completing)
+
+		private mutating func recordMerging(_ finding: DependencyTreeGeneratorError.FillFinding) {
+			if let findings = findingsByKey[finding.key] {
+				findingsByKey[finding.key] = DependencyTreeGeneratorError.FillFinding.adding(finding, to: findings)
+			} else {
+				keys.append(finding.key)
+				findingsByKey[finding.key] = [finding]
+			}
+		}
+
+		/// Every finding recorded, a seam's two forms of a label completed by `seamTreeReceives`.
+		consuming func findings(completedBy seamTreeReceives: SeamTreeReceives) -> [DependencyTreeGeneratorError.FillFinding] {
+			for finding in leastFindingByCloser.values.sorted(by: { $0.precedesInSourceOrder($1) }) {
+				recordMerging(finding)
+			}
+			// Every finding of a key that differs from the others in more than the places it names: each is a fact of its own, with
+			// a remedy of its own, so none is picked.
+			return keys.flatMap { findingsByKey[$0] ?? [] }.map(seamTreeReceives.completing)
+		}
 	}
 
 	struct CaseJudgementEntry {
@@ -2745,6 +2761,26 @@ extension DependencyTreeGenerator {
 		/// its open scopes where asked, or `nil` where it builds nothing.
 		let judgementReads: (_ recordsOpenScopes: Bool) -> FillTreeReads?
 
+		init(
+			emitsCode: Bool,
+			fields: [SeamSignature.Hole.Field],
+			boundFields: [SeamSignature.Hole.Field],
+			memoOriginsByLabel: [String: [SeamSignature.Hole.Field.SeamParameterOrigin]],
+			plainMemoRoutesOfSendableWrapperReads: [String: [ScopeGenerator.FillDispatcher.PlainMemoRoute]],
+			bindsMemoServingWrapperRead: @escaping (Property) -> Bool,
+			reads: @escaping () -> FillTreeReads?,
+			judgementReads: @escaping (_ recordsOpenScopes: Bool) -> FillTreeReads?,
+		) {
+			self.emitsCode = emitsCode
+			self.fields = fields
+			self.boundFields = boundFields
+			self.memoOriginsByLabel = memoOriginsByLabel
+			self.plainMemoRoutesOfSendableWrapperReads = plainMemoRoutesOfSendableWrapperReads
+			self.bindsMemoServingWrapperRead = bindsMemoServingWrapperRead
+			self.reads = reads
+			self.judgementReads = judgementReads
+		}
+
 		init(_ fill: ScopeGenerator) {
 			emitsCode = fill.fillEmitsCode
 			fields = fill.fillFields
@@ -2766,6 +2802,11 @@ extension DependencyTreeGenerator {
 		/// or `nil` where no fill of the call judges the place.
 		let labelsReceivedByFillJudgingPlace: (SeamSignature.Hole.Site) -> Set<String>?
 
+		init(calledBuilders: CalledBuilders?, labelsReceivedByFillJudgingPlace: @escaping (SeamSignature.Hole.Site) -> Set<String>?) {
+			self.calledBuilders = calledBuilders
+			self.labelsReceivedByFillJudgingPlace = labelsReceivedByFillJudgingPlace
+		}
+
 		init(_ call: ScopeGenerator) {
 			calledBuilders = call.calledBuilders
 			labelsReceivedByFillJudgingPlace = { site in
@@ -2782,7 +2823,7 @@ extension DependencyTreeGenerator {
 	/// graph's depths for a case of the called seam's own places, and at each place for a place the call passes up, whose
 	/// path runs through the seams that pass it up. Every case of a call with no graph, or with a case whose places no one
 	/// graph holds (`heldCases(of:by:)`), is judged per label by place.
-	private static func caseJudgement(of entries: [CaseJudgementEntry], call: JudgedCall, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, seamTreeReceives: inout SeamTreeReceives) -> [DependencyTreeGeneratorError.FillFinding] {
+	static func caseJudgement(of entries: [CaseJudgementEntry], call: JudgedCall, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, seamTreeReceives: inout SeamTreeReceives) -> [DependencyTreeGeneratorError.FillFinding] {
 		guard let calledBuilders = call.calledBuilders,
 		      !calledBuilders.places.cases.isEmpty,
 		      let held = heldCases(of: entries, by: calledBuilders)
@@ -3366,27 +3407,29 @@ extension DependencyTreeGenerator {
 		/// The open scopes, in walk order, where the walk records them (`init(walking:recordsOpenScopes:)`): no judge of a
 		/// fill's reads asks for them, so they are no read.
 		let openScopes: [OpenScope]
-		/// The root of the tree, which `firstReader(of:)` walks again only where a finding names a reader.
-		private let root: ScopeGenerator
+		/// Finds `firstReader(of:)`, asked only where a finding names a reader: a tree walks its generators again, and a
+		/// world its declarations beneath the fill.
+		private let findsFirstReader: (Property) -> DependencyTreeGeneratorError.FillFinding.InstanceReader?
 
 		/// EXPERIMENT: the reads of this tree that `isKept` keeps, in walk order.
 		func keeping(_ isKept: (Read) -> Bool) -> FillTreeReads {
-			FillTreeReads(reads: reads.filter(isKept), openScopes: openScopes, root: root)
+			FillTreeReads(reads: reads.filter(isKept), openScopes: openScopes, findsFirstReader: findsFirstReader)
 		}
 
 		/// EXPERIMENT: this tree with `reads`, some of its reads in walk order, as its reads.
 		func with(_ reads: [Read]) -> FillTreeReads {
-			FillTreeReads(reads: reads, openScopes: openScopes, root: root)
+			FillTreeReads(reads: reads, openScopes: openScopes, findsFirstReader: findsFirstReader)
 		}
 
-		private init(reads: [Read], openScopes: [OpenScope], root: ScopeGenerator) {
+		/// Reads found without a generator tree (`FillFindingsFromFacts`), or some of another value's.
+		init(reads: [Read], openScopes: [OpenScope], findsFirstReader: @escaping (Property) -> DependencyTreeGeneratorError.FillFinding.InstanceReader?) {
 			self.reads = reads
 			self.openScopes = openScopes
-			self.root = root
+			self.findsFirstReader = findsFirstReader
 		}
 
 		init(walking root: ScopeGenerator, recordsOpenScopes: Bool = false) {
-			self.root = root
+			findsFirstReader = { Self.firstReader(of: $0, inTreeRootedAt: root) }
 			var reads = [Read]()
 			var openScopes = [OpenScope]()
 			typealias Frame = (generator: ScopeGenerator, parent: Instantiable, providedProperties: Set<Property>, fillAncestors: [DependencyTreeGeneratorError.FillFinding.FillAncestor], judgesClosers: Bool)
@@ -3463,6 +3506,10 @@ extension DependencyTreeGenerator {
 		/// that receives it: a receive of the label, or an alias whose fulfilling property is the instance, which the finding
 		/// names by that property, as it names a reader through an alias.
 		func firstReader(of instance: Property) -> DependencyTreeGeneratorError.FillFinding.InstanceReader? {
+			findsFirstReader(instance)
+		}
+
+		private static func firstReader(of instance: Property, inTreeRootedAt root: ScopeGenerator) -> DependencyTreeGeneratorError.FillFinding.InstanceReader? {
 			var readers = [DependencyTreeGeneratorError.FillFinding.InstanceReader]()
 			var generatorsToVisit = [root]
 			while let generator = generatorsToVisit.popLast() {

@@ -27,7 +27,9 @@ import Testing
 /// the same findings, printing the same diagnostics, in the same order. The comparison is made before the tree's check
 /// throws, so every test that expects a fill finding is a case. A finding of a kind the world does not answer yet is the
 /// tree's alone. A run that sets `SAFEDI_FILL_FINDINGS_LOG` to a file appends a line to it for each finding of each
-/// root, with its kind and which side reports it, from which a sweep counts the kinds a corpus reaches.
+/// root, with its kind and which side reports it, and a line for each root saying whether its world answered or
+/// declined it, why, and in which test, from which a sweep counts the kinds and the declines a corpus reaches. A world that
+/// declines a root (`FillFindingsComparison.declined`) is not compared.
 enum FillFindingsOracle {
 	/// Runs `operation` while comparing the fill findings of every root it makes, handing each comparison to
 	/// `enclosingObserver` too, and records an issue for each root whose world and tree disagree.
@@ -54,6 +56,8 @@ enum FillFindingsOracle {
 				for finding in comparison.facts {
 					TypeFactsChecks.append("fill finding facts \(finding.kindName) \(comparison.root)\n", toFileAt: path)
 				}
+				// Each root's outcome, with the test that made it, so a sweep names the tests that reach each decline.
+				TypeFactsChecks.append("fill finding \(comparison.declined.map { "declined (\($0))" } ?? "answered") \(comparison.root) in \(Test.current?.name ?? "no test")\n", toFileAt: path)
 			}
 			for issue in issues(of: comparison) {
 				Issue.record(Comment(rawValue: issue))
@@ -65,6 +69,8 @@ enum FillFindingsOracle {
 	/// What is wrong with `comparison`: the world reports a finding of a kind it does not answer, or its findings of the
 	/// kinds it answers are not the tree's.
 	static func issues(of comparison: FillFindingsComparison) -> [String] {
+		// A world that declines a root answers nothing to compare: its reason is logged, and no root declines at the cut.
+		guard comparison.declined == nil else { return [] }
 		var issues = [String]()
 		let answered = Set(comparison.answeredKindNames)
 		let unanswered = comparison.facts.filter { !answered.contains($0.kindName) }
