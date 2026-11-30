@@ -3068,10 +3068,12 @@ struct TypeFactsGraph: Sendable {
 				if !recordFacts.aliasFulfillingLabelIsCreated[index] {
 					let label = ids.labelID(of: fulfillingProperty)
 					appendReceiveReads(of: label, onlyIfAvailable: onlyIfAvailable, forMockGeneration: forMockGeneration, to: &reads)
-					// A required alias that keeps its label reads it on the alias channel from its leaf, which this scope's own
-					// binding of the label hides from above; the scope reads it for the leaf, so its answer reaches it.
-					if !onlyIfAvailable, fulfillingProperty.label == dependency.property.label {
-						reads.append(Read(.alias, label: label))
+					// An alias that keeps its label reads it from its leaf, on the alias channel where it is required and on the
+					// optional rename channel where it is only if available, which this scope's own binding of the label hides
+					// from above; the scope reads it for the leaf, so its answer reaches it, and a rename bound to a declaration
+					// at one call and to `nil` at another is two variants.
+					if fulfillingProperty.label == dependency.property.label {
+						reads.append(Read(onlyIfAvailable ? .optionalRename : .alias, label: label))
 					}
 					if onlyIfAvailable {
 						formsReadOnlyIfAvailable.append(OnlyIfAvailableForm(label: label, kind: fulfillingProperty.asUnwrappedProperty.propertyType))

@@ -141,7 +141,7 @@ extension TypeKeyLayout {
 						      isNil || readsDeclarationOfSameType(record.listedReads[position], inBody: body, before: index, owner: owner)
 						else { return false }
 					}
-					guard let fulfillingProperty = record.fulfillingProperty else { continue }
+					guard let fulfillingProperty = record.fulfillingPropertyAsRead else { continue }
 					let expected = normalized(lookUp(fulfillingProperty.label, inBody: body, before: index))
 					let declaration = typeLookUp(fulfillingProperty.label, inClass: owner, before: index)
 					guard normalized(evaluate(declaration, inBody: body)) == expected,

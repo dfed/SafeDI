@@ -112,7 +112,12 @@ extension NodeRecords {
 			// read as it keys `nil`, so the answers say which declaration binds it.
 			// Any other wrapper's instance is read from a non-optional wrapper, which the tree binds the rename from as itself.
 			guard readsRootWrappersInstance || !(readsWrappersInstance && fulfillingBindingIsOptional) else { throw .lazy }
-			return renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance || readsRootWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: fulfillingBindingIsOptional || world.isMockWorld, declarationReference: declarationReference)
+			// A rename `ofType: X?.self` of a plain `x: X` reads the value the declaration binds, which is not optional there,
+			// so it requires it, as the tree's record says (`AliasPlaceRecord.readsFulfillingPropertyUnwrapped`).
+			let bindsOptionalValue = fulfillingBindingIsOptional || world.isMockWorld
+			var record = renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance || readsRootWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: bindsOptionalValue, declarationReference: declarationReference)
+			record.readsFulfillingPropertyUnwrapped = record.fulfillingProperty?.typeDescription.isOptional == true && !bindsOptionalValue
+			return record
 		case nil:
 			// A required rename is bound from its fulfilling property, which its scope requires.
 			return renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: false, declarationReference: declarationReference)
