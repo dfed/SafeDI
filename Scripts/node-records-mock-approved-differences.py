@@ -19,7 +19,9 @@ trailing underscore) read one fact from the walk's text, as does 36 (a constant 
 function that builds the mocked type again in its own mock, states its type where the walk's copy there does not),
 and 49 (a lazy instance a cycle of builders is handed: the walk's function takes the instance and the records'
 the wrapper) read one fact from the walk's text, as does 50 (proposed: a parameter the walk's function on a cycle
-declares and binds again in its first line, which the records' function does not declare). Entry 13's channel (one function
+declares and binds again in its first line, which the records' function does not declare), and 53 (a function on a
+cycle the walk declares with an optional parameter at a place whose call hands nil keeps it, so a later call hands
+the name its caller binds again). Entry 13's channel (one function
 with an optional parameter serving a place that hands nil) also covers a call that closes a cycle on the copy handed
 nil, where that call hands nil too. 5 as ruled 17:35Z (a dependency nothing fulfills, bound once by mock() in the records and first in each
 function that declares it in the walk; both binding it in mock()'s body at points with no read of it between, as
@@ -32,6 +34,14 @@ holds no override; a function reading the nearest place of its type takes the co
 entered with. 21 gives a nested cycle function the type suffix the walk declares it with.
 30 (a function handed nothing, declared in mock()'s body and nested where the walk declares it): one that calls a
 public mock is moved only together with that mock's guard line, which stands just before it.
+41 (one function per family for a child of a @Sendable node with another parent, each handed the child's
+configuration) changes no text: 1+2, 24 and 11 write the copies out. It names the pair, and refuses it where the
+@Sendable function is called outside every @Sendable function or its plain twin inside one.
+54 (a mock's place on a cycle whose function one body names apart, `__safeDI_<label>_<Type>`, where another body
+that holds the place already declares a function of that name: the records declare the one function in the root's
+body under one name no body of the world gives a function or refers to, `_` appended until it is free, where the
+walk names it apart in one body and under its label in the other) has no rewrite: the values are the walk's
+(SafeDIToolNodeRecordsMockCycleWalkTests), and a pair that holds it fails until one is written.
 """
 import collections
 import re
@@ -290,6 +300,12 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
                     keep_p.append(pp);kept_labels.append(lab)
                 elif ident in alist: alist.remove(ident)
                 elif bare in alist: alist.remove(bare)
+                elif how and absent in alist and pp in WALK_PARAMETERS.get((base_indent,name),()):
+                    # entry 53: a function on a cycle that the walk declares at this place with the parameter, as
+                    # the records do, though this call hands it nil, keeps it: the walk's copy serves this call and
+                    # a later one that hands the name the records' caller binds again, each its own argument
+                    keep_p.append(pp);kept_labels.append(lab)
+                    ALSO_USED.append('53')
                 elif absent in alist and OPTIONAL_PARAMETER.search(pp) and not declares_again(body,lab):
                     # entry 13's channel in a mock: one function with an optional parameter serves a place that
                     # hands a value and a place that hands nothing; the walk's copy for the place that hands
@@ -1803,6 +1819,55 @@ def e36(text,walk):
             lines[k]=theirs[k]
     return '\n'.join(lines)
 e36=per_mock(e36)
+HANDED_LOCAL_FIELD=re.compile(r'^__safeDI_\w+__overrides(?:\.\w+)+$')
+def enclosing_marks(lines,i):
+    """the declaration lines of the functions line i is nested in, innermost first"""
+    marks=[];indent=len(lines[i])-len(lines[i].lstrip())
+    for j in range(i-1,-1,-1):
+        line=lines[j]
+        if not line.strip(): continue
+        own=len(line)-len(line.lstrip())
+        if own<indent:
+            indent=own
+            if FUNC.match(line) or MOCK.match(line): marks.append(line)
+    return marks
+def e41(text,walk=None):
+    """entry 41 (lead, 11-29 15:44Z): a child of a @Sendable node with another parent is built by one function per
+    family, each handed the child's configuration: the @Sendable nonisolated one, called inside a @Sendable function,
+    and the plain one, named without the trailing underscore, called elsewhere. The walk nests a copy of the function
+    in each parent's, reading that parent's overrides. Entries 1+2, 24 and 11 write the copies out; this entry changes
+    no text. It names the pair where a @Sendable family function at mock()'s level is handed a field of a @Sendable
+    function's local, and refuses the pair when such a function is called outside a @Sendable function, or its plain
+    twin inside one."""
+    lines=text.split('\n')
+    families={}
+    for i,line in enumerate(lines):
+        m=FUNC.match(line)
+        if m and len(m.group(1))==8 and re.search(r'(^|, )safeDIOverrides: ',m.group(4)): families[m.group(3)]=m.group(2)
+    calls=collections.defaultdict(list)
+    for i,line in enumerate(lines):
+        declared=FUNC.match(line)
+        for name in families:
+            if declared and declared.group(3)==name: continue
+            r=find_call_arg(line,name)
+            if r and r[2] is not None: calls[name].append((i,r[2]))
+    def inside_sendable_function(i):
+        return any(FUNC.match(x).group(2) in NONISOLATED_MARKS for x in enclosing_marks(lines,i) if FUNC.match(x))
+    for name,mark in families.items():
+        if mark=='func ':
+            # a function handed its configuration that is not @Sendable is the plain family's, called elsewhere
+            if any(inside_sendable_function(i) for i,_ in calls[name]):
+                raise SystemExit('entry 41: a function handed its configuration that is not @Sendable is called inside a @Sendable function')
+            continue
+        if mark!='@Sendable nonisolated func ' or not any(HANDED_LOCAL_FIELD.match(expr) for _,expr in calls[name]): continue
+        if not all(inside_sendable_function(i) for i,_ in calls[name]):
+            raise SystemExit('entry 41: the @Sendable function of a family is called outside every @Sendable function')
+        ALSO_USED.append('41')
+    return text
+# one mock's family is read from that mock alone: two mocks in one file may each declare a function of one name in
+# another family, and pooling their declarations and calls refused pairs whose every mock keeps its families apart
+e41=per_mock(e41)
+
 def e50(text,walk):
     # entry 50 (proposed 2026-11-30, the lead numbers it): the walk's function on a cycle declares a parameter whose
     # name its body's first line binds again, of the same type (`func f(x: T?) -> R {` then `let x: T? = v`), so the
@@ -1854,7 +1919,7 @@ def e50(text,walk):
             k+=1
     return '\n'.join(lines)
 e50=per_mock(e50)
-REWRITES=[('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('36',e36),('11 per scope',e11_scopes)]
+REWRITES=[('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('36',e36),('11 per scope',e11_scopes)]
 
 
 def rewritten(text, walk):
@@ -1941,6 +2006,9 @@ AWAITING_CELLS = {
     # two variants of one node; the test is on claude/mock-cycle-twin-parameters f4a868ce0, and the mock writer
     # reports its recorded text holds both functions of one name and one return type (04:39Z)
     '21 two variants': ['SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenOneNodeIsBuiltByBuildersBeneathItsLabelHeldLazilyAndByValue'],
+    # one function per family for a child of a @Sendable node with another parent (lead, 11-29 15:44Z): the cell
+    # compares the values of both families' children, with an override at each depth beneath each parent
+    '41': ['SafeDIToolNodeRecordsMockSendableTests/mock_handsEachFamilysFunctionItsParentsConfiguration_whenChildOfSendableNodeHasAnotherParent'],
 }
 IGNORE_HOLDS = False
 
@@ -1968,7 +2036,7 @@ def main():
                 failures += 1
                 held += failure.startswith('held: ')
                 print('%s: %s' % (records_path, failure))
-        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30']:
+        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30', '53']:
             print('entry %s: used on %d pairs' % (name, counts[name]))
         print('held for a value cell: %d pairs' % held)
         print('%d of %d pairs equal after rewrite' % (total - failures, total))

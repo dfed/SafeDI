@@ -166,6 +166,7 @@ extension DependencyTreeGenerator {
 			additionalMockRootScopes: [ValidatedRootScope],
 			typeDescriptionToScopeMap: [TypeDescription: Scope],
 			cyclesOnly: Bool,
+			receivedCycleFacts: ReceivedCycleFacts? = nil,
 		) {
 			self.cyclesOnly = cyclesOnly
 			var scopes = [Scope]()
@@ -295,6 +296,7 @@ extension DependencyTreeGenerator {
 				isValidatedForCycles: isValidatedForCycles,
 				typeDescriptionToScopeMap: typeDescriptionToScopeMap,
 				cyclesOnly: cyclesOnly,
+				receivedCycleFacts: receivedCycleFacts,
 			)
 			nodeCount = scopes.count
 			self.edges = edges
@@ -530,6 +532,7 @@ extension DependencyTreeGenerator {
 			isValidatedForCycles: [Bool],
 			typeDescriptionToScopeMap: [TypeDescription: Scope],
 			cyclesOnly: Bool,
+			receivedCycleFacts: ReceivedCycleFacts?,
 		) -> ReceivedCycleFold.Input? {
 			var propertyIDs = [Property: Int32]()
 			var scopeOfProperty = [Int32]()
@@ -538,20 +541,18 @@ extension DependencyTreeGenerator {
 			for (index, scope) in scopes.enumerated() {
 				scopeIndices[scope] = index
 			}
-			var propertiesBuiltByAScope = Set<Property>()
-			var declaredRequiredProperties = Set<Property>()
-			for scope in Set(typeDescriptionToScopeMap.values).union(scopes) {
-				for requiredReceivedProperty in scope.requiredReceivedProperties {
-					declaredRequiredProperties.insert(requiredReceivedProperty.property)
-				}
-				for dependency in scope.instantiable.dependencies {
-					switch dependency.source {
-					case .instantiated, .aliased:
-						propertiesBuiltByAScope.insert(dependency.property.asValidatedForDependencyCycles)
-					case .received, .forwarded:
-						continue
-					}
-				}
+			// The facts of the map's scopes, folded once for every validation that shares them, and of the scopes of these
+			// trees the map does not hold, such as a mock root's own scope.
+			let moduleFacts = receivedCycleFacts ?? ReceivedCycleFacts(folding: typeDescriptionToScopeMap.values)
+			let ownFacts = ReceivedCycleFacts(folding: scopes.filter { !moduleFacts.foldedScopes.contains($0) })
+			if receivedCycleFacts != nil {
+				GenerationWork.record(ownFacts.foldedScopes.count, by: .foldingReceivedCycleFacts)
+			}
+			func isBuiltByAScope(_ property: Property) -> Bool {
+				moduleFacts.propertiesBuiltByAScope.contains(property) || ownFacts.propertiesBuiltByAScope.contains(property)
+			}
+			func isDeclaredRequired(_ property: Property) -> Bool {
+				moduleFacts.declaredRequiredProperties.contains(property) || ownFacts.declaredRequiredProperties.contains(property)
 			}
 			func id(of property: Property) -> Int32 {
 				if let id = propertyIDs[property] {
@@ -561,7 +562,7 @@ extension DependencyTreeGenerator {
 					propertyIDs[property] = id
 					// A property every tree is handed is followed to no scope (`isHanded`).
 					if let scope = typeDescriptionToScopeMap[property.typeDescription],
-					   propertiesBuiltByAScope.contains(property) || cyclesOnly && DependencyTreeGenerator.mockCanBuild(property, from: scope)
+					   isBuiltByAScope(property) || cyclesOnly && DependencyTreeGenerator.mockCanBuild(property, from: scope)
 					{
 						if let index = scopeIndices[scope] {
 							scopeOfProperty.append(Int32(index))
@@ -596,7 +597,7 @@ extension DependencyTreeGenerator {
 					if onlyIfAvailable {
 						propertiesOfRenamesOnlyIfAvailable.formUnion(dependency.receivableProperties)
 					}
-					guard dependency.receivableProperties.contains(where: declaredRequiredProperties.contains) else { continue }
+					guard dependency.receivableProperties.contains(where: isDeclaredRequired) else { continue }
 					propertiesRenamesAreReceivedAs.formUnion(dependency.receivableProperties)
 					// A receive of the rename built inside the sibling the rename is fulfilled by.
 					for edgeIndex in outgoingEdges[scopeIndex] where edges[edgeIndex].declaredProperty.label == fulfillingProperty.label {
@@ -636,6 +637,42 @@ extension DependencyTreeGenerator {
 				walkStarts: walkStarts,
 				renames: renames,
 			)
+		}
+
+		/// What the fold of received properties reads of every scope it may meet (`receivedCycleFoldInput`): the properties
+		/// some scope builds and the properties some scope requires. A mock scope map's facts are folded once, when the map
+		/// is made (`MockScopes`), and every mock root's promotion reads them, folding only the scopes of its own
+		/// validation the map does not hold; any other validation folds its map's itself. It holds the scopes folded and
+		/// two sets of properties, for as long as the mock scopes live: one module's mock generation.
+		struct ReceivedCycleFacts {
+			/// The scopes folded.
+			let foldedScopes: Set<Scope>
+			/// The properties some scope folded instantiates or renames to, as cycle validation sees them.
+			let propertiesBuiltByAScope: Set<Property>
+			/// The properties some scope folded requires from above.
+			let declaredRequiredProperties: Set<Property>
+
+			init(folding scopes: some Sequence<Scope>) {
+				let foldedScopes = Set(scopes)
+				var propertiesBuiltByAScope = Set<Property>()
+				var declaredRequiredProperties = Set<Property>()
+				for scope in foldedScopes {
+					for requiredReceivedProperty in scope.requiredReceivedProperties {
+						declaredRequiredProperties.insert(requiredReceivedProperty.property)
+					}
+					for dependency in scope.instantiable.dependencies {
+						switch dependency.source {
+						case .instantiated, .aliased:
+							propertiesBuiltByAScope.insert(dependency.property.asValidatedForDependencyCycles)
+						case .received, .forwarded:
+							continue
+						}
+					}
+				}
+				self.foldedScopes = foldedScopes
+				self.propertiesBuiltByAScope = propertiesBuiltByAScope
+				self.declaredRequiredProperties = declaredRequiredProperties
+			}
 		}
 
 		// MARK: Laps built again

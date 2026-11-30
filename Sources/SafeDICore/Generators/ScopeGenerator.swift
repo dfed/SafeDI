@@ -7859,6 +7859,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		var record = AliasPlaceRecord(property: property, fulfillingProperty: nil, text: text, reads: reads)
 		record.declaredFunctionNames = declaredFunctionName.map { [$0] } ?? []
 		record.calledRootFunctionNames = rootFunctionNames
+		record.listsEveryRootFunctionOfPlan = true
 		record.keptFunctionNames = keptFunctionNames
 		// A call that passes every place up and reaches no root function is spelled by the engine from its record where its
 		// text is written: the guard line, and a construction that hands each builder the member of the struct it passes up.

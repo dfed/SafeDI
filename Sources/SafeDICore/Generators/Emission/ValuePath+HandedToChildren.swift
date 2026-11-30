@@ -51,11 +51,16 @@ extension ValuePath {
 					segment
 				}
 			})
-		// No record holds the term beneath a call or any other splice: a record reads its configuration's field
+		// A call of a field of the configuration, an `@autoclosure` default the type is built with, reads the field
+		// through the term: a node built in a `@Sendable` builder function reads its configuration from the local that
+		// function's extractor binds, so the field the call reads resolves too.
+		case let .call(name, of: base, arguments: arguments, argumentsWrapper: argumentsWrapper) where members.isEmpty:
+			return .call(name, of: base.resolvingHandedToChildrenByPlacingBody(to: handed), arguments: arguments, argumentsWrapper: argumentsWrapper)
+		// No record holds the term beneath any other splice: a record reads its configuration's field
 		// (`NodeRecords.mockConfigurationField(named:)`) as a value of its own only where it is built in place, and a node
 		// whose construction reads a field of its configuration, an `@autoclosure` one by a call, always declares a
 		// function (`NodeRecords.mockConstructionRecord`'s `alwaysDeclaresFunction`), which reads the field of its passed
-		// argument instead.
+		// argument instead, but for the call above, inside a `@Sendable` builder function.
 		// The loop above leaves no member read.
 		case .memberRead,
 		     .rootDeclaration,

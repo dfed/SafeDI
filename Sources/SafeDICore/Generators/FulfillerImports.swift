@@ -135,6 +135,12 @@ public enum FulfillerImports {
 		/// that declares the type, and not for one that writes a mock of it, whose method such an import does not bring in.
 		fileprivate let isMadeVisibleByImportOfItsType: Bool
 
+		/// The fulfiller as one line, `<module> for <type>`, then ` (its mock)` where the module writes the type's mock: what
+		/// a test's report of a mock root's imports prints, and the order a fold over fulfillers interns them in.
+		var line: String {
+			"\(moduleName) for \(outermostTypeName)\(isMadeVisibleByImportOfItsType ? "" : " (its mock)")"
+		}
+
 		/// Whether `importStatement` makes the type visible: it imports the whole module, or, through any module, since one
 		/// can re-export the type, that outermost type. A read file's import can spell the module in backticks.
 		fileprivate func isMadeVisible(by importStatement: ImportStatement) -> Bool {

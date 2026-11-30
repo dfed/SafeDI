@@ -38,6 +38,8 @@ extension DependencyTreeGenerator {
 	/// - Parameter emittingModule: The module the mock's code compiles in, whose access to each type the mock constructs
 	///   is checked, or `nil` to check none. It also decides which dependencies the mock promotes: one the calls in its
 	///   tree build when passed `nil` is promoted only where the module can construct it.
+	/// - Parameter receivedCycleFacts: The facts of `typeDescriptionToScopeMap`'s scopes the fold of received properties
+	///   reads, folded once for every mock root (`MockScopes.receivedCycleFacts`).
 	/// - Parameter checksConstructions: Whether an inaccessible construction is an error. A module that computes the plan
 	///   of another module's public mock passes `false` with that module: the declaring module's own run checked its
 	///   constructions, and the plan must promote what that run promoted.
@@ -45,6 +47,7 @@ extension DependencyTreeGenerator {
 		for instantiable: Instantiable,
 		scope: Scope,
 		typeDescriptionToScopeMap: [TypeDescription: Scope],
+		receivedCycleFacts: FulfillmentFold.ReceivedCycleFacts,
 		frozenScopeMap: FrozenScopeMap,
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		erasedToConcreteTypeMap: [TypeDescription: TypeDescription],
@@ -61,6 +64,7 @@ extension DependencyTreeGenerator {
 			for: instantiable,
 			scope: scope,
 			typeDescriptionToScopeMap: typeDescriptionToScopeMap,
+			receivedCycleFacts: receivedCycleFacts,
 			frozenScopeMap: frozenScopeMap,
 			flatParameterMockDefaults: flatParameterMockDefaults,
 			erasedToConcreteTypeMap: erasedToConcreteTypeMap,
@@ -72,16 +76,19 @@ extension DependencyTreeGenerator {
 			promotedScopesValidatedForHiddenReceives: &promotedScopesValidatedForHiddenReceives,
 			scopesWithValidatedDeclarations: &scopesWithValidatedDeclarations,
 		)
-		return try await buildMockRootTree(of: promoted, receivedPropertiesCache: &cache, constructionMemo: &constructionMemo)
+		// One root's world is asked here, so the fold is its alone.
+		var worldAnswersFold = TypeFactsWorldAnswersFold()
+		return try await buildMockRootTree(of: promoted, receivedPropertiesCache: &cache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold)
 	}
 
 	/// The first half of `createMockRootScopeGenerator`: everything it decides and validates of the mock root before its
-	/// generator tree is built, which `buildMockRootTree(of:receivedPropertiesCache:constructionMemo:)` builds from it. The
+	/// generator tree is built, which `buildMockRootTree(of:receivedPropertiesCache:constructionMemo:worldAnswersFold:)` builds from it. The
 	/// parameters are `createMockRootScopeGenerator`'s.
 	func promoteMockRootScope(
 		for instantiable: Instantiable,
 		scope: Scope,
 		typeDescriptionToScopeMap: [TypeDescription: Scope],
+		receivedCycleFacts: FulfillmentFold.ReceivedCycleFacts,
 		frozenScopeMap: FrozenScopeMap,
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		erasedToConcreteTypeMap: [TypeDescription: TypeDescription],
@@ -351,6 +358,7 @@ extension DependencyTreeGenerator {
 				}
 			}
 		}
+		GenerationWork.record(visitedScopesInMockTree.count, by: .promotingMockRoot)
 		if let error = DependencyTreeGeneratorError.reportingAll(of: forwardedPropertyErrors) {
 			throw error
 		}
@@ -385,6 +393,7 @@ extension DependencyTreeGenerator {
 				: [],
 			typeDescriptionToScopeMap: typeDescriptionToScopeMap,
 			cyclesOnly: true,
+			receivedCycleFacts: receivedCycleFacts,
 		)
 		// That walk does not follow a received `Instantiator` to the scope it builds, and
 		// promoted scopes' trees are walked by no cycle validation (below, each is walked for
@@ -484,6 +493,7 @@ extension DependencyTreeGenerator {
 				additionalMockRootScopes: promotedScopesToValidate,
 				typeDescriptionToScopeMap: typeDescriptionToScopeMap,
 				cyclesOnly: true,
+				receivedCycleFacts: receivedCycleFacts,
 			)
 			promotedScopesValidatedForHiddenReceives.formUnion(promotedScopeIdentifiersToValidate)
 		}
@@ -508,6 +518,7 @@ extension DependencyTreeGenerator {
 				extendedTypes: extendedTypeDeclarations,
 				walksFillsOfPublicMockCalls: compilesGeneratedMocks,
 			)
+			GenerationWork.record(constructions.count, by: .promotingMockRoot)
 			let inaccessibleConstructions = Self.inaccessibleConstructions(
 				constructions,
 				from: emittingModule,
@@ -548,6 +559,7 @@ extension DependencyTreeGenerator {
 		of promoted: PromotedMockRoot,
 		receivedPropertiesCache cache: inout ReceivedPropertiesCache,
 		constructionMemo: inout ConstructionMemo,
+		worldAnswersFold: inout TypeFactsWorldAnswersFold,
 	) async throws -> MockRootTree {
 		let instantiable = promoted.instantiable
 		let mockRootScope = promoted.mockRootScope
@@ -615,13 +627,15 @@ extension DependencyTreeGenerator {
 		// with the tree's on every root where a test asks. It reads what the mock root binds once the tree is final: what it
 		// binds once the values only calls of public mocks receive inside `@Sendable` functions are left out, and the
 		// wrappers a public mock takes whose instances its tree reads, which the tree declares above its root.
-		let worldAnswers = Self.worldAnswers(of: promoted, boundProperties: allReceived, instancesReadThroughWrapperParameters: instancesReadThroughWrapperParameters)
+		let worldAnswers = Self.worldAnswersCountingQuestions(of: promoted, boundProperties: allReceived, instancesReadThroughWrapperParameters: instancesReadThroughWrapperParameters, fold: &worldAnswersFold)
 		let treeChecks = worldAnswers.map { scopeTreeChecks.answering(fromWorld: $0) } ?? scopeTreeChecks
 		// The labels the facts of the mock root's world find no one parameter can pass, beside those its tree reports,
 		// where a test compares the two (`UnpassableCycleLabelObservation.factsObserver`).
+		// The world built for the comparison alone is no work of generation's (`GenerationWork.Step.buildingTypeFactsGraphs`).
 		if let observer = UnpassableCycleLabelObservation.factsObserver {
-			TypeFactsGraph(root: ConstructionScope(table: mockRootTable, record: mockRootRecord), forMockGeneration: true)
-				.compareCycleFunctionParameters(of: "mock of \(instantiable.concreteInstantiable.asSource)", with: generator, observer: observer.function)
+			GenerationWork.$observer.withValue(nil) {
+				TypeFactsGraph(root: ConstructionScope(table: mockRootTable, record: mockRootRecord), forMockGeneration: true)
+			}.compareCycleFunctionParameters(of: "mock of \(instantiable.concreteInstantiable.asSource)", with: generator, observer: observer.function)
 		}
 		// A tree whose scopes declare no label they receive in two forms, or whose world holds none a cycle closes around,
 		// holds no unpassable label (`MockRootTreeChecks`).
@@ -739,32 +753,57 @@ extension DependencyTreeGenerator {
 
 	/// Where the root's scopes ask its world (`MockRootTreeChecks.asksWorldForSendableCaptures`,
 	/// `MockRootTreeChecks.asksWorldForCycleLabels`), or a test compares the tree's checks, what the world of the mock root
-	/// `promoted` holds answers of them, built once for both: whether its per-type facts find a `Sendable` capture
-	/// (`DeclarationsAnsweringReads`), with the root binding `boundProperties` and taking the wrappers of
-	/// `instancesReadThroughWrapperParameters`, and whether it may hold a label no one parameter of a cycle's function can
-	/// pass; `nil` otherwise.
-	static func worldAnswers(of promoted: PromotedMockRoot, boundProperties: Set<Property>, instancesReadThroughWrapperParameters: Set<Property>) -> MockRootWorldAnswers? {
+	/// `promoted` holds answers of them: whether its per-type facts find a `Sendable` capture (`DeclarationsAnsweringReads`),
+	/// with the root binding `boundProperties` and taking the wrappers of `instancesReadThroughWrapperParameters`, and
+	/// whether it may hold a label no one parameter of a cycle's function can pass; `nil` otherwise. `fold`, the module's,
+	/// answers no to each question it clears (`TypeFactsWorldAnswersFold`), and the world, built once for both, answers the
+	/// rest; where a test compares the tree's checks, the world answers both, and is compared with the fold
+	/// (`MockRootTreeChecksObservation.comparesFold`).
+	static func worldAnswers(of promoted: PromotedMockRoot, boundProperties: Set<Property>, instancesReadThroughWrapperParameters: Set<Property>, fold: inout TypeFactsWorldAnswersFold) -> MockRootWorldAnswers? {
 		let checks = promoted.scopeTreeChecks
 		let comparesTree = MockRootTreeChecksObservation.comparesTree != nil
-		guard checks.asksWorldForSendableCaptures || checks.asksWorldForCycleLabels || comparesTree else { return nil }
-		let world = TypeFactsGraph(root: ConstructionScope(table: promoted.mockRootTable, record: promoted.mockRootRecord), forMockGeneration: true)
-		let findsSendableCapture = !checks.asksWorldForSendableCaptures && !comparesTree ? nil : DeclarationsAnsweringReads(
-			world: world,
-			mockRoot: DeclarationsAnsweringReads.MockRoot(
-				boundLabels: Set(boundProperties.map(\.label)),
-				wrapperParameters: instancesReadThroughWrapperParameters.sorted().flatMap { instanceProperty in
-					boundProperties.filter { property in
-						property.label == instanceProperty.label
-							&& property.propertyType.isLazilyInstantiated
-							&& property.asValidatedForDependencyCycles.asUnwrappedProperty == instanceProperty.asUnwrappedProperty
-					}.map { DeclarationsAnsweringReads.Declaration(property: $0.asUnwrappedProperty, instanceProperty: instanceProperty) }.sorted { $0.property < $1.property }
-				},
-			),
-		).sendableFunctionCapturesWrapper
+		let asksSendableCapture = checks.asksWorldForSendableCaptures || comparesTree
+		let asksCycleLabel = !checks.holdsCall && (checks.asksWorldForCycleLabels || comparesTree)
+		guard asksSendableCapture || asksCycleLabel else { return nil }
+		let mockRoot = DeclarationsAnsweringReads.MockRoot(
+			boundLabels: Set(boundProperties.map(\.label)),
+			wrapperParameters: instancesReadThroughWrapperParameters.sorted().flatMap { instanceProperty in
+				boundProperties.filter { property in
+					property.label == instanceProperty.label
+						&& property.propertyType.isLazilyInstantiated
+						&& property.asValidatedForDependencyCycles.asUnwrappedProperty == instanceProperty.asUnwrappedProperty
+				}.map { DeclarationsAnsweringReads.Declaration(property: $0.asUnwrappedProperty, instanceProperty: instanceProperty) }.sorted { $0.property < $1.property }
+			},
+		)
+		let clearance = fold.clearance(ofMockRootRootedAt: promoted.worldRoot, handed: mockRoot)
+		// A world built only for a test's comparison is no work of generation's (`GenerationWork.Step.buildingTypeFactsGraphs`).
+		let generationAsksWorld = (checks.asksWorldForSendableCaptures && !clearance.clearsSendableCapture) || (!checks.holdsCall && checks.asksWorldForCycleLabels && !clearance.clearsCycleLabel)
+		var world: TypeFactsGraph?
+		func builtWorld() -> TypeFactsGraph {
+			if let world {
+				return world
+			}
+			let built = GenerationWork.$observer.withValue(generationAsksWorld ? GenerationWork.observer : nil) {
+				TypeFactsGraph(root: promoted.worldRoot, forMockGeneration: true)
+			}
+			GenerationWork.record(built.declarationCount, by: .buildingMockRootWorld)
+			world = built
+			return built
+		}
+		let worldFindsSendableCapture = asksSendableCapture && (comparesTree || !clearance.clearsSendableCapture) ? DeclarationsAnsweringReads(world: builtWorld(), mockRoot: mockRoot, countingWorkAs: .findingMockSendableCapture).sendableFunctionCapturesWrapper : nil
+		let worldMayHoldUnpassableCycleLabel = asksCycleLabel && (comparesTree || !clearance.clearsCycleLabel) ? builtWorld().mayHoldUnpassableCycleLabel : nil
+		if comparesTree, let observer = MockRootTreeChecksObservation.comparesFold {
+			observer(MockRootWorldAnswersFoldComparison(
+				root: promoted.instantiable.concreteInstantiable.asSource,
+				scopesAsk: (sendableCapture: checks.asksWorldForSendableCaptures, cycleLabel: checks.asksWorldForCycleLabels),
+				sendableCapture: (foldClears: clearance.clearsSendableCapture, worldFinds: worldFindsSendableCapture),
+				cycleLabel: (foldClears: clearance.clearsCycleLabel, worldFinds: worldMayHoldUnpassableCycleLabel),
+			))
+		}
 		return MockRootWorldAnswers(
-			findsSendableCapture: findsSendableCapture,
-			mayHoldUnpassableCycleLabel: checks.holdsCall ? nil : world.mayHoldUnpassableCycleLabel,
-			worldComparedForFillFindings: FillFindingsObservation.observer == nil ? nil : world,
+			findsSendableCapture: asksSendableCapture ? !clearance.clearsSendableCapture && worldFindsSendableCapture == true : nil,
+			mayHoldUnpassableCycleLabel: asksCycleLabel ? !clearance.clearsCycleLabel && worldMayHoldUnpassableCycleLabel == true : nil,
+			worldComparedForFillFindings: FillFindingsObservation.observer == nil ? nil : builtWorld(),
 		)
 	}
 
@@ -807,7 +846,7 @@ extension DependencyTreeGenerator {
 		/// Which checks of the mock root's tree can find anything in it (`MockRootTreeChecks`).
 		let treeChecks: MockRootTreeChecks
 		/// Where the root's scopes ask its world, or a test compares the tree's checks (`MockRootTreeChecksObservation`):
-		/// what the root's world answers of them (`DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`).
+		/// what the root's world answers of them (`DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:fold:)`).
 		/// `nil` otherwise.
 		var worldAnswers: MockRootWorldAnswers?
 	}
@@ -1591,6 +1630,7 @@ extension DependencyTreeGenerator {
 				fillScopeIndex += 1
 			}
 		}
+		GenerationWork.record(walkedScopes.count, by: .promotingMockRoot)
 		return orderedIndices.map { promotedChildren[$0] }
 	}
 
@@ -1601,7 +1641,10 @@ extension DependencyTreeGenerator {
 	/// the scopes left to walk, since a tree can be as deep as the module has types.
 	private func validateMockRootScopeForCycles(_ mockRootScope: Scope) throws {
 		var scopesToWalk = [ScopeToWalkForCycles(scope: mockRootScope, propertyStack: [], scopeStack: [], lazilyInstantiatedDeclarations: [:])]
+		var scopesWalked = 0
+		defer { GenerationWork.record(scopesWalked, by: .promotingMockRoot) }
 		while let scopeToWalk = scopesToWalk.popLast() {
+			scopesWalked += 1
 			let scope = scopeToWalk.scope
 			let propertyStack = scopeToWalk.propertyStack
 			// Check dependencies for cycles (catches @Received references back to ancestors).

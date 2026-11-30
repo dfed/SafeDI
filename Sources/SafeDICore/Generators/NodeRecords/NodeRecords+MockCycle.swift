@@ -155,14 +155,20 @@ extension NodeRecords {
 	/// resolves the record to its own, in the value it hands the node's function, or, for a node built in place, in the
 	/// closure the construction tries first. Every other place is the same in each body.
 	static func mockPlace(_ place: GeneratedCode, record: PlaceRecord?, of declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> GeneratedCode {
-		guard let slots else { return place }
 		let overrides = mockOverridesOfChildren(of: parent, in: world, slots: slots)
 		guard case let .built(unresolved) = record else {
 			// A call written where its place is reads its member of the configuration `parent`'s body hands its children.
-			guard case let .alias(alias) = record, alias.call != nil, overrides != mockOverridesOfChildren(of: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: slots) else { return place }
+			guard let slots, case let .alias(alias) = record, alias.call != nil, overrides != mockOverridesOfChildren(of: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: slots) else { return place }
 			return aliasPlace(of: alias.resolvingHandedToChildrenByPlacingBody(to: overrides))
 		}
 		var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
+		let firstParent = world.parents(of: declaration).first?.parent ?? world.rootDeclaration
+		// In a world with no cycle, only a child of a `@Sendable` function with another parent
+		// (`isSharedChildOfSendableFunction(_:in:)`) reads other overrides in another body than its first parent's: the
+		// local the `@Sendable` function captures.
+		guard let slots else {
+			return overrides == mockOverridesOfChildren(of: firstParent, in: world, slots: nil) ? place : .place(PlacePlan(code: .empty, record: .built(built)))
+		}
 		if takesMockEnteredPlaces(declaration, in: slots) {
 			let label = built.property.label
 			let handed = mockArgumentsHanded(to: declaration, labeled: label, by: parent, in: world, slots: slots)
@@ -179,7 +185,6 @@ extension NodeRecords {
 			// calls the mock with no override there (`MockLowering.Walk.publicMockCallNode`).
 			return .place(PlacePlan(code: .empty, record: .built(built.callingPublicMockWithNoOverride)))
 		} else {
-			let firstParent = world.parents(of: declaration).first?.parent ?? world.rootDeclaration
 			guard overrides != mockOverridesOfChildren(of: firstParent, in: world, slots: slots) else { return place }
 		}
 		return .place(PlacePlan(code: .empty, record: .built(built)))
@@ -249,8 +254,13 @@ extension NodeRecords {
 	///   places and a node built in a `@Sendable` function, or beneath one, is a property nothing fulfills that `mock()`
 	///   takes an override of: its function is `@Sendable`, as every function a `@Sendable` one calls is, and would
 	///   capture the override, which is not `Sendable`. The walk binds the property to `nil` there and to the override
-	///   outside every `@Sendable` function, which one function called from both does not do yet.
+	///   outside every `@Sendable` function, which one function called from both does not do yet. And `sendable` where
+	///   a child of a `@Sendable` function has another parent.
 	static func checkMockCycles(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) throws(NodeRecordRefusal) {
+		// A child of a `@Sendable` function with another parent (`isSharedChildOfSendableFunction(_:in:)`) is laid out only
+		// in a world with no cycle: beside the cycle's places, the mock written from records is not yet made as short as
+		// the walk's.
+		guard !(1..<Int32(world.declarationCount)).contains(where: { isSharedChildOfSendableFunction($0, in: world) }) else { throw .sendable }
 		guard slots.handsPlacesToSendableFunction else { return }
 		var isBuiltInsideSendableFunction = [Bool](repeating: false, count: world.declarationCount)
 		var pendingInside = (1..<Int32(world.declarationCount)).filter { isBuiltInSendableFunction($0, in: world) }
