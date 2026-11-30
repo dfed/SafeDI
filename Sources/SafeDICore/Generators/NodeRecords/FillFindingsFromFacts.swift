@@ -56,8 +56,6 @@ enum FillFindingsFromFacts {
 		case callReachedSeveralWays = "a call that fills a place is reached on several routes"
 		case fillHoldsCall = "a fill holds a call"
 		case fillHandedMemo = "a route hands a fill a memo"
-		case fillReadsCallersOwnValue = "a fill may read a value of its caller"
-		case declarationBoundFromCallersArgument = "a place leaves uncarried a declaration bound from an argument of its caller"
 		case fillBuildsDeclarationOfSeamsPath = "a fill builds a declaration of the path to its place"
 		case fillWithoutNode = "the world holds no one node for a fill"
 	}
@@ -67,16 +65,16 @@ enum FillFindingsFromFacts {
 		var merge = DependencyTreeGenerator.FillFindingsMerge()
 		var seamTreeReceives = DependencyTreeGenerator.SeamTreeReceives()
 		var work = 0
-		var routeCounts: [Int]?
+		// What every filled call reads of the world's routes, made the first time a call fills a place.
+		var routes: Routes?
 		for call in 0..<DeclarationID(world.declarationCount) {
 			let edges = world.edges(from: call)
 			work += 1
 			guard edges.contains(where: { world.construction(of: $0) == .fill }) else { continue }
-			if routeCounts == nil {
-				routeCounts = FillFacts.routeCounts(in: world)
-			}
+			let madeRoutes = routes ?? Routes(world: world)
+			routes = madeRoutes
 			let entries: [DependencyTreeGenerator.CaseJudgementEntry]
-			switch judgedFills(of: call, routeCount: routeCounts?[Int(call)] ?? 0, in: world, work: &work) {
+			switch judgedFills(of: call, routes: madeRoutes, in: world, work: &work) {
 			case let .entries(made):
 				entries = made
 			case let .declined(decline):
@@ -100,6 +98,26 @@ enum FillFindingsFromFacts {
 		return .findings(merge.findings(completedBy: seamTreeReceives), work: work)
 	}
 
+	/// What the judgement of a world's filled calls reads of its routes, made once per world.
+	private struct Routes {
+		init(world: TypeFactsGraph) {
+			countByDeclaration = FillFacts.routeCounts(in: world)
+			callerSources = FillCallerSources(world: world)
+			var variantByDeclaration = [DeclarationID: VariantID]()
+			for variant in 0..<VariantID(world.variantCount) where variantByDeclaration[world.declaration(of: variant)] == nil {
+				variantByDeclaration[world.declaration(of: variant)] = variant
+			}
+			self.variantByDeclaration = variantByDeclaration
+		}
+
+		/// The number of routes that reach each declaration (`FillFacts.routeCounts(in:)`).
+		let countByDeclaration: [Int]
+		/// The declarations each call's caller binds (`FillCallerSources`).
+		let callerSources: FillCallerSources
+		/// The first variant of each declaration a variant is of.
+		let variantByDeclaration: [DeclarationID: VariantID]
+	}
+
 	/// The fills of one call as the judge reads them, or why the world cannot make them yet.
 	private enum JudgedFills {
 		case entries([DependencyTreeGenerator.CaseJudgementEntry])
@@ -108,9 +126,9 @@ enum FillFindingsFromFacts {
 
 	/// What the judge reads of each fill `call` passes, in the order of the call's fill arguments, or why the world does
 	/// not make it.
-	private static func judgedFills(of call: DeclarationID, routeCount: Int, in world: TypeFactsGraph, work: inout Int) -> JudgedFills {
+	private static func judgedFills(of call: DeclarationID, routes: Routes, in world: TypeFactsGraph, work: inout Int) -> JudgedFills {
 		// A call inside a fill needs no reason of its own: the call whose fill holds it declines the root (`fillHoldsCall`).
-		guard routeCount <= 1, !world.isOnCycle(call) else { return .declined(.callReachedSeveralWays) }
+		guard routes.countByDeclaration[Int(call)] <= 1, !world.isOnCycle(call), let variant = routes.variantByDeclaration[call] else { return .declined(.callReachedSeveralWays) }
 		guard !FillFacts.fillsHoldCall(call, in: world) else { return .declined(.fillHoldsCall) }
 		let scope = world.scope(of: call)
 		let holeArguments = scope.holeArguments
@@ -132,9 +150,6 @@ enum FillFindingsFromFacts {
 			dispatcher.cases.contains { $0.carriesDeferredFields && $0.values?.contains(where: \.isDeferredParameter) == true }
 		}
 		guard !handsMemo else { return .declined(.fillHandedMemo) }
-		let places = callFills.fills.map(\.fill.hole)
-		guard !LevelFunctionRecordsObservation.readsCallersOwnValue(call, places: places, in: world) else { return .declined(.fillReadsCallersOwnValue) }
-		guard !places.contains(where: { $0.uncarriedDeclarations.contains(where: \.isBoundFromCallersArgument) }) else { return .declined(.declarationBoundFromCallersArgument) }
 		// The node of each fill, by the key of the place it fills, as `FillFacts.of(call:in:levelsOfCallingTree:)` finds it.
 		let edges = world.edges(from: call)
 		var fillNodeByKey = [String: DeclarationID]()
@@ -146,8 +161,16 @@ enum FillFindingsFromFacts {
 			guard case let .fill(hole, _, _) = holeArguments[Int(worldFill.holeIndex)], fillNodeByKey.updateValue(edges[Int(worldFill.edge)], forKey: ScopeGenerator.fillKey(of: hole)) == nil else { return .declined(.fillWithoutNode) }
 		}
 		var entries = [DependencyTreeGenerator.CaseJudgementEntry]()
-		for (fill, _, _) in callFills.fills {
-			guard let node = fillNodeByKey[fill.key] else { return .declined(.fillWithoutNode) }
+		for (callFill, _, _) in callFills.fills {
+			guard let node = fillNodeByKey[callFill.key] else { return .declined(.fillWithoutNode) }
+			// A declaration the place leaves uncarried, bound from an argument of the call's caller, is the caller's to bind
+			// where its nearest declaration where the call declares its fills binds it, as the tree drops it
+			// (`ScopeGeneratorUnderConstruction.fillUnderConstruction`). A fill's caller-own values need nothing here: they
+			// change only its case's fields (`callersOwnLabels`), which the judge does not read.
+			var fill = callFill
+			fill.hole.uncarriedDeclarations.removeAll { declaration in
+				declaration.isBoundFromCallersArgument && routes.callerSources.binds(declaration.property, whereCallDeclaresFills: call, variant: variant)
+			}
 			let (boundFill, boundFields) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: [])
 			guard !buildsDeclarationOfSeamsPath(beneath: node, fillingPlaceOf: fill.hole, in: world, work: &work) else { return .declined(.fillBuildsDeclarationOfSeamsPath) }
 			let reads = readers(beneath: node, in: world, work: &work)

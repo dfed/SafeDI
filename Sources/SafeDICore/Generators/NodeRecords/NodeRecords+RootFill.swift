@@ -393,6 +393,29 @@ struct FillCallerSources {
 		}
 	}
 
+	/// Whether the nearest declaration of `property`'s label, where `call`, reached as `variant`, declares its fills, binds
+	/// `property` and is not being built, as `NearestDeclarations.binds(_:)` answers it in the tree: one of the call's own
+	/// children, else the nearest declaration of the scopes that enclose it (a property one of them builds, else one its type
+	/// receives or forwards), where the declaration on the route to the call is being built. What the call's type receives
+	/// is what its caller hands it, not a declaration where it declares its fills.
+	func binds(_ property: Property, whereCallDeclaresFills call: DeclarationID, variant: VariantID) -> Bool {
+		var binder = call
+		var variant = variant
+		var builtDeclaration: DeclarationID?
+		while true {
+			if let (declaration, declared) = world.edges(from: binder).lazy.filter({ world.construction(of: $0) != .fill }).compactMap({ declaration in world.property(of: declaration).map { (declaration, $0) } }).first(where: { $0.1.label == property.label }) {
+				return declaration != builtDeclaration && CycleParameter.forms(providedBy: declared).contains(property)
+			} else if binder != call, let declared = world.scope(of: binder).instantiable.dependencies.lazy.map(\.property).first(where: { $0.label == property.label }) {
+				return CycleParameter.forms(providedBy: declared).contains(property)
+			} else {
+				guard let (caller, _) = callerByVariant[Int(variant)] else { return false }
+				builtDeclaration = binder
+				variant = caller
+				binder = world.declaration(of: caller)
+			}
+		}
+	}
+
 	// MARK: Private
 
 	private let world: TypeFactsGraph
