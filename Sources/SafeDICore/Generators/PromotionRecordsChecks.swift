@@ -657,6 +657,7 @@ extension DependencyTreeGenerator {
 		frozenScopeMap.freezing(
 			mockRootOf: plan.instantiable,
 			ownRecord: plan.rootRecord,
+			ownChildProperties: plan.ownChildProperties,
 			promoted: plan.promoted.compactMap { child in
 				rows.id(of: child.record).map { (property: child.property, id: $0, erasedToConcreteExistential: child.erasedToConcreteExistential) }
 			},

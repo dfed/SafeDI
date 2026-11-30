@@ -551,10 +551,20 @@ struct FrozenScopeMap {
 	/// built from a record this map holds, and the table its children are found in: this map's, which holds every record
 	/// the root refers to, so none is appended. What the root's promotion respells is interned with its record, as
 	/// `freezing(rootScope:)` interns it.
-	func freezing(mockRootOf instantiable: Instantiable, ownRecord: ScopeRecord, promoted: [(property: Property, id: ScopeID, erasedToConcreteExistential: Bool)]) -> (table: ScopeTable, record: ScopeRecord) {
+	func freezing(mockRootOf instantiable: Instantiable, ownRecord: ScopeRecord, ownChildProperties: [Property], promoted: [(property: Property, id: ScopeID, erasedToConcreteExistential: Bool)]) -> (table: ScopeTable, record: ScopeRecord) {
 		var frozenScopeMap = self
 		let record = internerSpace.interning(countingMissesIn: .internedAtFreeze) {
-			var propertiesToGenerate = ownRecord.propertiesToGenerate
+			// The mocked type's own children, each as the mock root builds it: an own `x: X` its tree receives as a
+			// `LazilyInstantiated` is built as that wrapper (`MockRootPromotionPlan.ownChildProperties`).
+			var propertiesToGenerate = [ScopeRecord.PropertyToGenerate]()
+			for (propertyToGenerate, builtProperty) in zip(ownRecord.propertiesToGenerate, ownChildProperties) {
+				switch propertyToGenerate {
+				case let .instantiated(_, id, erasedToConcreteExistential, _):
+					propertiesToGenerate.append(.instantiated(builtProperty, id, erasedToConcreteExistential: erasedToConcreteExistential, id: internerSpace.intern(builtProperty)))
+				case .hole, .aliased:
+					propertiesToGenerate.append(propertyToGenerate)
+				}
+			}
 			for (property, id, erasedToConcreteExistential) in promoted {
 				propertiesToGenerate.append(.instantiated(property, id, erasedToConcreteExistential: erasedToConcreteExistential, id: internerSpace.intern(property)))
 			}
