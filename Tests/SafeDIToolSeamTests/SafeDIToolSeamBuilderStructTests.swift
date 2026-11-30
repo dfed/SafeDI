@@ -586,6 +586,34 @@ struct SafeDIToolSeamBuilderStructTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_generatesWhatTheWalkGenerates_whenPlacesComeFromFactsAndFourLayersOfThreeLeadToOnePlace() async throws {
+		// `Host`, a seam, builds three `Row`s, each three `Card`s, each three `Tile`s, each three `Panel`s, each of which builds
+		// a `gadget` nothing in the module fulfills: eighty-one routes to one place, whose levels beneath `Host`'s are each
+		// reached along several routes. With the places from facts (`NodeRecordsObservation.assemblesPlacesFromFacts`) the
+		// code is the walk's.
+		func layer(named name: String, building built: String, labeled label: String) -> String {
+			seamFixtureType(named: name, isSeam: name == "Host", declarations: (1...3).map { "@Instantiated let \(label)\($0): \(built)" })
+		}
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Gadget {}",
+				layer(named: "Host", building: "Row", labeled: "row"),
+				layer(named: "Row", building: "Card", labeled: "card"),
+				layer(named: "Card", building: "Tile", labeled: "tile"),
+				layer(named: "Tile", building: "Panel", labeled: "panel"),
+				seamFixtureType(named: "Panel", declarations: ["@Instantiated let gadget: any Gadget"]),
+			]),
+		]
+		let walked = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let assembled = try await NodeRecordsObservation.$assemblesPlacesFromFacts.withValue(true) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+
+		#expect(assembled.modules.mapValues(\.generatedFiles) == walked.modules.mapValues(\.generatedFiles))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsEachLevelsStructInOneFunction_whenOuterSeamPassesUpSwitchedSeamWhoseLevelsLoop() async throws {
 		// `Hub`'s `T` and `C` each build the other. `Shell` passes `Hub`'s place up and takes a struct whose member returns
 		// `Hub`'s: `Root` builds each level's struct in one function, and a member that opens a level again calls that level's
