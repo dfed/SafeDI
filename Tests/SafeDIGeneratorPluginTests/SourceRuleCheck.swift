@@ -116,6 +116,11 @@ enum SourceRule: String, CaseIterable {
 	/// holding such sites are listed in `SourceRuleCheck.pendingRootedSites`, each with its count, what its sites grow
 	/// with, and the lane that moves them onto the set; a listed file is held to its count, which only falls.
 	case typeFactsRootedInitializer
+	/// A read of the process's environment in shipped code: `ProcessInfo.processInfo.environment`, or `getenv`. What
+	/// `generate` writes depends on its inputs alone, and a path only an environment variable reaches is code no
+	/// adopter's build runs, which a timing prototype once nearly shipped as. A switch a test or a comparison needs is a
+	/// `@TaskLocal` the test binds.
+	case environmentRead
 
 	/// Whether the rule applies to the file at `path`, relative to the repository root. SafeDI ships its sources and
 	/// plugins, so neither traps; the Tuist plugin's build script prints SafeDI's errors too, so it spells their
@@ -157,6 +162,8 @@ enum SourceRule: String, CaseIterable {
 			path.hasPrefix("Sources/SafeDICore/Generators/NodeRecords/")
 		case .typeFactsRootedInitializer:
 			path.hasPrefix("Sources/") && path != SourceRuleCheck.typeFactsModuleSetPath && SourceRuleCheck.pendingRootedSites[path] == nil
+		case .environmentRead:
+			path.hasPrefix("Sources/") || path.hasPrefix("Plugins/")
 		}
 	}
 }
@@ -396,6 +403,11 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 		if node.declName.baseName.text == "unsafelyUnwrapped" {
 			record(.forceUnwrap, at: node.declName.baseName, "`unsafelyUnwrapped` traps on `nil` in a debug build and reads an undefined value in a release build")
 		}
+		if node.declName.baseName.text == "environment",
+		   node.base?.as(MemberAccessExprSyntax.self)?.declName.baseName.text == "processInfo"
+		{
+			record(.environmentRead, at: node.declName.baseName, "shipped code reads no environment variable: what it does depends on its inputs alone, so a switch is a `@TaskLocal` a test binds")
+		}
 		return .visitChildren
 	}
 
@@ -407,6 +419,9 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 		{
 			let memberName = memberAccess.declName.baseName
 			record(.stringScan, at: memberName, "`\(memberName.text)` reads every character of its text, and a generator’s code runs per place or per node: go over UTF-8 bytes (`GeneratedCodeText`), or waive a site that runs a bounded number of times with why")
+		}
+		if node.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text == "getenv" {
+			record(.environmentRead, at: node.calledExpression, "shipped code reads no environment variable: what it does depends on its inputs alone, so a switch is a `@TaskLocal` a test binds")
 		}
 		if let calledName = node.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text,
 		   Self.taskGroupFunctionNames.contains(calledName),
