@@ -163,6 +163,9 @@ extension DependencyTreeGenerator {
 				return instantiable.concreteInstantiable
 			})
 		}
+		// The mock roots their declarations keep on their trees (`UnbuiltMockRoot.refusalBeforeWorld(of:)`), which build no
+		// world.
+		var treeOnlyMockedTypes = Set<TypeDescription>()
 		// Every mock root promoted, in the order of the candidates, which the roots are named and built in after the module's
 		// mock worlds' graphs are made from them.
 		var promotedMockRoots = [(instantiable: Instantiable, promoted: PromotedMockRoot, isDeclaredInCurrentModule: Bool)]()
@@ -223,7 +226,15 @@ extension DependencyTreeGenerator {
 						))
 					}
 				}
-				if leavesTreesUnbuilt {
+				// A root its declaration keeps on its tree builds no world: it is named, checked and lowered from its tree alone.
+				let refusalBeforeWorld = leavesTreesUnbuilt ? UnbuiltMockRoot.refusalBeforeWorld(of: promoted) : nil
+				if let refusalBeforeWorld {
+					treeOnlyMockedTypes.insert(instantiable.concreteInstantiable)
+					MockRootTreeSkipObservation.observer?(MockRootTreeSkipReport(root: instantiable.concreteInstantiable.asSource, outcome: refusalBeforeWorld.rawValue))
+					if recordsTreeRootRefusals {
+						treeRootRefusals[instantiable.concreteInstantiable] = refusalBeforeWorld
+					}
+				} else if leavesTreesUnbuilt {
 					switch UnbuiltMockRoot.leavingTreeUnbuilt(
 						promoted,
 						worldAnswers: Self.worldAnswers(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: []),
@@ -248,7 +259,7 @@ extension DependencyTreeGenerator {
 						}
 					}
 				}
-				let mockRootTree = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo)
+				let mockRootTree = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, asksWorld: refusalBeforeWorld == nil || MockRootTreeChecksObservation.comparesTree != nil)
 				let mockRoot = mockRootTree.generator
 				if instantiable.generateMock == .public, let publicMockContext {
 					var findings = await mockRoot.publicMockFindings(of: instantiable, context: publicMockContext, mockDefaults: flatParameterMockDefaults)
@@ -268,9 +279,9 @@ extension DependencyTreeGenerator {
 						ownPublicMockTypes.insert(instantiable.concreteInstantiable)
 					}
 				}
-				treeFactsByMockedType[instantiable.concreteInstantiable] = MockRootTreeFacts(worldRoot: mockRootTree.worldRoot, of: instantiable, foldsWorld: foldsMockRootWorlds)
+				treeFactsByMockedType[instantiable.concreteInstantiable] = MockRootTreeFacts(worldRoot: mockRootTree.worldRoot, of: instantiable, foldsWorld: foldsMockRootWorlds && refusalBeforeWorld == nil)
 				mockRoots.append((instantiable: instantiable, scopeGenerator: mockRoot))
-				if NodeRecordsObservation.sharesMockWorlds, case let .leftUnbuilt(named) = UnbuiltMockRoot.namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, scansForErasedInstantiators: scansWorldsForErasedInstantiators, foreignPublicMockTypes: foreignPublicMockTypes, worldsBuiltWhole: &worldsBuiltWholeForNames) {
+				if NodeRecordsObservation.sharesMockWorlds, refusalBeforeWorld == nil, case let .leftUnbuilt(named) = UnbuiltMockRoot.namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, scansForErasedInstantiators: scansWorldsForErasedInstantiators, foreignPublicMockTypes: foreignPublicMockTypes, worldsBuiltWhole: &worldsBuiltWholeForNames) {
 					treeMockRootsNamedFromWorld[instantiable.concreteInstantiable] = (instantiable: instantiable, named: named)
 				}
 				treeChecksByMockedType[instantiable.concreteInstantiable] = mockRootTree.treeChecks
@@ -587,13 +598,16 @@ extension DependencyTreeGenerator {
 		}
 		let promotions = recordedPromotions
 		let treeFacts = treeFactsByMockedType
+		// A root its declaration keeps on its tree is lowered by its walk alone, whatever a test observes, so that it writes
+		// the same code whether or not one does.
+		let treeOnly = treeOnlyMockedTypes
 		let foldedFactsOfUnbuilt = foldedFactsOfUnbuiltRoots
 		let loweredTreeRoots = try await MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(recordsWorldBuiltWhole) {
 			try await BoundedConcurrency.map(mockRoots, width: BoundedConcurrency.mockRootWidth) { instantiableAndMockRoot, _ in
 				let (instantiable, mockRoot) = instantiableAndMockRoot
 				let treeFulfillers = await treeFacts[instantiable.concreteInstantiable]?.fulfillersOfTree(of: instantiable, tree: mockRoot) ?? []
 				async let fulfillersOutsideTree = mockRoot.fulfillersOfMockOutsideTree(mockDefaults: flatParameterMockDefaults)
-				let lowered = try await mockRoot.lowerMockRoot(context: mockContext, worldRoot: worldRoots[instantiable.concreteInstantiable], promotion: promotions[instantiable.concreteInstantiable])
+				let lowered = try await mockRoot.lowerMockRoot(context: mockContext, worldRoot: treeOnly.contains(instantiable.concreteInstantiable) ? nil : worldRoots[instantiable.concreteInstantiable], promotion: promotions[instantiable.concreteInstantiable])
 				return await (
 					root: GeneratedRoot(
 						typeDescription: instantiable.concreteInstantiable,

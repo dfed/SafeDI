@@ -97,6 +97,26 @@ struct UnbuiltMockRoot: Sendable {
 		case erasedInstantiator
 	}
 
+	/// Why the mock root `promoted` holds keeps its tree, read from the mocked type's declaration and its promotion's
+	/// scopes alone, before any world of it is built, or `nil` where only its world can say: a root this refuses builds
+	/// no facts, records or layout, and costs what its tree costs.
+	/// - a public mock, whose tree is built with the builders for its holes;
+	/// - a check of its tree its world cannot answer (`MockRootTreeChecks.needingTree`, less the checks it asks the world).
+	static func refusalBeforeWorld(of promoted: DependencyTreeGenerator.PromotedMockRoot) -> Refusal? {
+		let instantiable = promoted.instantiable
+		guard instantiable.generateMock != .public else { return .publicMock }
+		let checks = promoted.scopeTreeChecks
+		var checksTheWorldAnswers = Set<MockRootTreeCheck>()
+		if checks.asksWorldForSendableCaptures {
+			checksTheWorldAnswers.insert(.sendableCaptures)
+		}
+		if checks.asksWorldForCycleLabels {
+			checksTheWorldAnswers.insert(.cycleLabels)
+		}
+		guard checks.needingTree.subtracting(checksTheWorldAnswers).isEmpty else { return .treeCheck }
+		return nil
+	}
+
 	/// Whether a mock root is left unbuilt (`leavingTreeUnbuilt(_:worldAnswers:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:topGraphNaming:worldsBuiltWhole:)`).
 	enum Outcome {
 		case leftUnbuilt(UnbuiltMockRoot)

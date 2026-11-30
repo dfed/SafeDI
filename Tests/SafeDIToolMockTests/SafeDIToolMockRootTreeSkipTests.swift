@@ -315,6 +315,30 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_keepsTreeBuildingNoWorld_whenMockIsPublic() async throws {
+		let (_, reports, graphDeclarationsBuilt) = try await countingWorldsBuilt(of: [
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Panel: Instantiable {
+			    public init(child: Child) {
+			        self.child = child
+			    }
+
+			    @Instantiated let child: Child
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Child: Instantiable {
+			    public init() {}
+			}
+			""",
+		])
+		#expect(reports == [MockRootTreeSkipReport(root: "Panel", outcome: "publicMock")])
+		#expect(graphDeclarationsBuilt == 0)
+	}
+
+	@Test
 	mutating func mock_keepsTree_whenMockIsPublic() async throws {
 		try await expectTreeKept(of: "Panel", outcome: "publicMock", in: [
 			"""
@@ -1091,6 +1115,32 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		try await observingSkipReports(leavesTreesUnbuilt: leavesTreesUnbuilt) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
+	}
+
+	/// The output of a run over `fixture` with mock roots laid out from their records and no test observing the records,
+	/// each mock root's report, and the declarations of every facts graph the run built.
+	private mutating func countingWorldsBuilt(of fixture: [String]) async throws -> (TestOutput, [MockRootTreeSkipReport], Int) {
+		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
+		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+					// No oracle builds a graph where compile checks are skipped.
+					try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+				}
+			}
+		}
+		reportContinuation.finish()
+		workContinuation.finish()
+		var reports = [MockRootTreeSkipReport]()
+		for await report in reportStream {
+			reports.append(report)
+		}
+		var graphDeclarationsBuilt = 0
+		for await work in workStream where work.step == .buildingTypeFactsGraphs {
+			graphDeclarationsBuilt += work.elementCount
+		}
+		return (output, reports, graphDeclarationsBuilt)
 	}
 
 	private mutating func observingSkipReports<Output>(leavesTreesUnbuilt: Bool, _ body: (inout [URL]) async throws -> Output) async throws -> (Output, [MockRootTreeSkipReport]) {

@@ -190,7 +190,19 @@ extension ScopeGenerator {
 		)
 		// Where a test observes node records, an internal mock that binds nothing but its nodes has the statements that build
 		// them laid out from the records of its world (`nodeRecordsMockStatements(of:worldRoot:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:)`).
-		if let worldRoot {
+		// Whether `mock()` binds nothing before its nodes but what node records bind there too, by the one rule a root left
+		// unbuilt reads from its world's signature (`MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`):
+		// a place of another module's public mock the tree builds inline reads a builder `mock()` takes, which no record
+		// reads, and a builder of a call's fills is bound apart. A root that binds more is refused by its records whatever
+		// they hold (`NodeRecordRefusal.mockRootBindsOtherThanNodes`), so its world is built and its records made only where
+		// a test observes the refusal or the records of each world built whole.
+		let bindsOnlyNodesBesideNames = MockLowering.bindsOnlyNodesBesideNames(
+			of: instantiable,
+			signature: signature,
+			callsBindNothing: walk.filledCallBuilders.builderBindingLines.isEmpty && walk.filledCallBuilders.holeBuildersByInlinePlace.isEmpty,
+		)
+		let namesRefusal = NodeRecordsObservation.observer != nil || MockWorldsRowsObservation.recordsWorldBuiltWhole != nil
+		if let worldRoot, bindsOnlyNodesBesideNames || namesRefusal {
 			// `mock()`'s parameters and the overrides it binds before the nodes are the declarations the nodes' reads resolve
 			// to, as a seam's parameters are for its root's body, each by its label: one named apart, or an uncovered
 			// parameter handed to the type that instantiates it, is no declaration the records read.
@@ -198,15 +210,6 @@ extension ScopeGenerator {
 			// The mocked type's own places of a seam's own mock, each bound from its builder before the nodes.
 			let rootPlaces = mockedTypeUncoveredProperties.filter { property in signature.passedUpBuilders.contains { $0.places.contains { $0.property == property } } }
 			let bindingsBeforeNodes = builderBindingCount + rootPlaces.count + overridesBoundBeforeNodes.count
-			// Whether `mock()` binds nothing before its nodes but what node records bind there too, by the one rule a root left
-			// unbuilt reads from its world's signature (`MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`):
-			// a place of another module's public mock the tree builds inline reads a builder `mock()` takes, which no record
-			// reads, and a builder of a call's fills is bound apart.
-			let bindsOnlyNodesBesideNames = MockLowering.bindsOnlyNodesBesideNames(
-				of: instantiable,
-				signature: signature,
-				callsBindNothing: walk.filledCallBuilders.builderBindingLines.isEmpty && walk.filledCallBuilders.holeBuildersByInlinePlace.isEmpty,
-			)
 			var outerDeclarations = signature.parameters.map { Property(label: $0.name, typeDescription: $0.property.typeDescription) }
 			for builder in signature.passedUpBuilders {
 				for property in builder.properties.prefix(1) {
