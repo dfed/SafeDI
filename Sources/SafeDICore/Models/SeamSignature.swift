@@ -1495,7 +1495,7 @@ public struct SeamSignature: Sendable {
 	/// it is no field of a signature, which a module info file stores: the root of the seam's tree holds the seam's routes
 	/// (`ScopeGenerator.SeamRoot.callRoutes`), and neither the call shape nor the guard covers them.
 	public struct CallRoute: Sendable {
-		public init(sitePath: [Property], innerKey: ScopeEnum.Key, rootKey: ScopeEnum.Key, route: [Hole.RouteStep], routeMembers: [Hole.RouteStep.Member?], caseName: String, memberValuesType: TypeDescription? = nil, handsFillLevelStruct: Bool = false, reentersEnclosingFill: Bool = false) {
+		public init(sitePath: [Property], innerKey: ScopeEnum.Key, rootKey: ScopeEnum.Key, route: [Hole.RouteStep], routeMembers: [Hole.RouteStep.Member?], caseName: String, memberValuesType: TypeDescription? = nil, handsFillLevelStruct: Bool = false, reentersEnclosingFill: Bool = false, callLevel: Int? = nil) {
 			self.sitePath = sitePath
 			self.innerKey = innerKey
 			self.rootKey = rootKey
@@ -1505,6 +1505,7 @@ public struct SeamSignature: Sendable {
 			self.memberValuesType = memberValuesType
 			self.handsFillLevelStruct = handsFillLevelStruct
 			self.reentersEnclosingFill = reentersEnclosingFill
+			self.callLevel = callLevel
 		}
 
 		/// The properties from the seam's root to the call's property.
@@ -1529,6 +1530,10 @@ public struct SeamSignature: Sendable {
 		/// call's level function, under the name of the fill's parameter it stands for (`SeamHoles.carriedStruct`). It has no
 		/// case of its own (`caseName` is empty) and hands up nothing.
 		public let reentersEnclosingFill: Bool
+		/// The level of the seam's place graph the call's case is in, from the seam's facts
+		/// (`SeamSiteWalk.callLevelsBySitePath(of:view:)`): a fulfilling or re-entering call's is the fill's level it ends on.
+		/// `nil` where the facts are not built. Each call case has one call route (`SeamHoles.CallCase`).
+		public let callLevel: Int?
 	}
 
 	/// The seam's concrete type.
