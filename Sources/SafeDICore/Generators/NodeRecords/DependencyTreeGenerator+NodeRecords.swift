@@ -112,7 +112,7 @@ extension DependencyTreeGenerator {
 			guard !walk.readsValueOnlyIfAvailable, !mayHaveUnpassableCycleLabel() else { return nil }
 			holdsCycle = true
 		}
-		let world = TypeFactsGraph(walk: walk, forMockGeneration: false, rootDeclarations: seamTree.rootDeclarations)
+		let world = TypeFactsGraph(walk: walk, forMockGeneration: false, rootDeclarations: [seamTree.rootDeclarations])
 		guard case let .success(nodeRecords) = NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world, seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames) }),
 		      !holdsCycle || !nodeRecords.cycleVariants.isEmpty,
 		      !nodeRecords.holdsSeamCall,
