@@ -118,7 +118,13 @@ extension TypeKeyLayout {
 	/// functions first, settles them.
 	mutating func computeOutcomes() {
 		rootStatementsCapturedByVariant = rootStatementsCapturedByVariants()
-		outcomes = [[String: ReadOutcome]](repeating: [:], count: membersByClass.count)
+		outcomes = outcomesOfClasses()
+	}
+
+	/// What `computeOutcomes()` sets `outcomes` to, computed without mutating the layout: a mutating function copies the
+	/// whole layout for each closure it makes over `self` and each look-up it calls between its writes.
+	func outcomesOfClasses() -> [[String: ReadOutcome]] {
+		var outcomes = [[String: ReadOutcome]](repeating: [:], count: membersByClass.count)
 		for owner in membersByClass.indices.dropFirst() {
 			guard let variant = membersByClass[owner].first(where: { variantBodies.contains($0) }) else { continue }
 			for label in reads[membersByClass[owner][0]] {
@@ -165,6 +171,7 @@ extension TypeKeyLayout {
 				outcomes[owner][label] = outcome
 			}
 		}
+		return outcomes
 	}
 
 	/// For each variant body, the cycle parameters every call passes one statement of the root's body, by its position:
@@ -262,6 +269,10 @@ extension TypeKeyLayout {
 		// The labels a rename in each class reads, which the class takes as their declarations type them, so that the
 		// rename reads the type the path key binds it from. A cycle parameter is typed as the path key types it, optional
 		// where nothing requires it, whatever reads it.
+		// The closures below read these copies, not `self`: a closure in a mutating function copies the whole layout each
+		// time it is made.
+		let bodies = bodies
+		let requiredReads = requiredReads
 		let labelsReadByRenames = membersByClass.map { members in
 			Set(members.flatMap { member in
 				bodies[member].statements.compactMap { statement -> String? in
@@ -321,10 +332,15 @@ extension TypeKeyLayout {
 
 	/// The parameter labeled `label` of the variant of the per-type plan among the members of class `owner`, if any.
 	func variantParameter(labeled label: String, inClass owner: Int) -> Property? {
-		membersByClass[owner].lazy
-			.filter { variantBodies.contains($0) }
-			.compactMap { self.bodies[$0].cycleParameters.first(where: { $0.label == label }) }
-			.first
+		// A loop, not a lazy chain, whose closures would copy the whole layout.
+		for member in membersByClass[owner] where variantBodies.contains(member) {
+			if let parameter = bodies[member].cycleParameters.first(where: { $0.label == label }) {
+				return parameter
+			} else {
+				continue
+			}
+		}
+		return nil
 	}
 
 	/// The parameter type that takes each of `types`, `nil` for a call that passes `nil`; `nil` where none does.
