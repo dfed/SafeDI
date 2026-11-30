@@ -90,6 +90,28 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesKindNodeRecordsRefuseSeamsWorldWith_whenSeamReachesHoleAlongTwoPaths() async throws {
+		// No declaration of the module fulfills `Api`, so `Panel`'s `api` is a hole of `Office`'s, and `Panel` is built beneath
+		// `first` and `second`: its hole's site reads the level each route binds, which node records refuse to make.
+		let (forcers, _) = try await treeForcers(
+			of: [
+				"public protocol Api {}",
+				seamFixtureType(named: "Panel", declarations: ["@Instantiated let api: any Api"]),
+				seamFixtureType(named: "First", declarations: ["@Instantiated let panel: Panel"]),
+				seamFixtureType(named: "Second", declarations: ["@Instantiated let panel: Panel"]),
+				seamFixtureType(named: "Office", isSeam: true, declarations: ["@Instantiated let first: First", "@Instantiated let second: Second"]),
+			],
+			moduleMembershipArguments: ["--module-name", "Feature"],
+		)
+		#expect(forcers == """
+		Office\tseam world, kind holeOnSeveralPaths
+		roots that built a tree: 1 of 1
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRoot_whenRootHasNoDependencies() async throws {
 		// A root with no dependencies has no generated initializer, which the engine lays out from its records as the tree
 		// writes it. `generate_buildsTree_whenRenameKeepingItsLabelReadsRenameKeepingItsLabelAbove` is a root the engine
