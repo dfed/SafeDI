@@ -311,6 +311,24 @@ struct TypeFactsWorldIDs: Sendable {
 		}
 	}
 
+	/// The world's ID of the property a seed's answer holds: by class where it holds the generator's ID.
+	mutating func id(ofSeedProperty held: TypeFactsGraph.Seed.HeldProperty) -> Int32 {
+		if held.classID >= 0 {
+			properties.id(ofClass: held.classID, global: held.globalID, hashed: &valuesHashed) { held.property }
+		} else {
+			id(of: held.property)
+		}
+	}
+
+	/// `id(ofSeedProperty:)`, when the world has given it one.
+	mutating func existingID(ofSeedProperty held: TypeFactsGraph.Seed.HeldProperty) -> Int32? {
+		if held.classID >= 0 {
+			properties.existingID(ofClass: held.classID, hashed: &valuesHashed) { held.property }
+		} else {
+			existingID(of: held.property)
+		}
+	}
+
 	/// The world's ID of the type a frontier's rows hold: by class where they hold the generator's ID.
 	mutating func id(ofHeldType held: TypeFactsHeldType) -> Int32 {
 		switch held {

@@ -850,7 +850,7 @@ struct TypeFactsGraph: Sendable {
 		for seed in seeds ?? [] {
 			for entry in seed.keys {
 				if case let .answer(answer) = entry.key, let property = answer.property {
-					_ = ids.id(of: property)
+					_ = ids.id(ofSeedProperty: property)
 				}
 			}
 		}
@@ -973,6 +973,8 @@ struct TypeFactsGraph: Sendable {
 		self.propertyFacts = propertyFacts
 		owedFactsByNode = Self.owedFacts(of: graph, forMockGeneration: forMockGeneration, refusedFillDeclarations: refusedFillDeclarations)
 		propertyTable = ids.properties.values
+		propertyGlobalIDs = ids.properties.globalIDs
+		propertyClassIDs = ids.properties.globalIDs.map { $0 >= 0 ? ids.interner.classID(of: ids.interner.propertyID(raw: $0)).raw : -1 }
 		typeTable = ids.types.values
 		moduleNames = ids.modules.values
 		declarationLocations = ids.locations.values
@@ -1877,9 +1879,9 @@ struct TypeFactsGraph: Sendable {
 			}
 		}
 		if let seeds {
-			// A seed's keys, by value, interned as the graph's own: each read of the seed's declaration from above takes the
-			// key its call hands it, a read it hands none takes none. A seed's answer's property is the world's already
-			// (`init(walk:…)` interns each), so the lookup by value finds it.
+			// A seed's keys, interned as the graph's own: each read of the seed's declaration from above takes the key its
+			// call hands it, a read it hands none takes none. A seed's answer's property is the world's already
+			// (`init(walk:…)` interns each), so the lookup finds it, by class where the seed holds the generator's ID.
 			var seedIDs = ids
 			let variants = TypeFactsVariants(
 				graph: graph,
@@ -1902,7 +1904,7 @@ struct TypeFactsGraph: Sendable {
 						case let .parameter(key):
 							keys.append(key)
 						case let .answer(seedAnswer):
-							keys.append(answer(text: seedAnswer.text, beingBuilt: seedAnswer.isBeingBuilt, madeAgain: seedAnswer.isMadeAgain, keyText: seedAnswer.text, kind: seedAnswer.kind, property: seedAnswer.property.flatMap { seedIDs.existingID(of: $0) } ?? -1, inReadForm: seedAnswer.isInReadForm))
+							keys.append(answer(text: seedAnswer.text, beingBuilt: seedAnswer.isBeingBuilt, madeAgain: seedAnswer.isMadeAgain, keyText: seedAnswer.text, kind: seedAnswer.kind, property: seedAnswer.property.flatMap { seedIDs.existingID(ofSeedProperty: $0) } ?? -1, inReadForm: seedAnswer.isInReadForm))
 						}
 					}
 					return TypeFactsVariants.Seed(node: Int32(node), family: seed.family, keys: keys, offered: offered)
@@ -2157,6 +2159,11 @@ struct TypeFactsGraph: Sendable {
 	let fillKeyTexts: [String]
 	/// Each property ID's property, which only text and a spelling lookup read.
 	let propertyTable: [Property]
+	/// Each property ID's generator ID, or -1 for a property the graph gave its ID by value, which a seed hands another
+	/// graph of the module (`Seed.HeldProperty`).
+	let propertyGlobalIDs: [Int32]
+	/// Each property ID's class of the generator's ID, or -1, which a seed's properties compare by.
+	let propertyClassIDs: [Int32]
 	/// Each type ID's type, which only text and a spelling lookup read.
 	let typeTable: [TypeDescription]
 	/// Each module ID's name.

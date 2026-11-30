@@ -38,12 +38,36 @@ extension TypeFactsGraph {
 			/// The declared kind's position among `Property.PropertyType.allCases`, which is not `Sendable`.
 			let kindPosition: Int
 			/// The declaration that answers, `nil` for an answer of none.
-			let property: Property?
+			let property: HeldProperty?
 			let isInReadForm: Bool
 
 			var kind: Property.PropertyType {
 				Property.PropertyType.allCases.first { OnlyIfAvailableForm.position(of: $0) == kindPosition } ?? .constant
 			}
+		}
+
+		/// The declaration that answers a read, as the graph that seeds it holds it: the generator's ID where it has one,
+		/// which two graphs compare by class, hashing no value, and otherwise by value. A seed and the
+		/// graph it is compared with read the module's one ID space (`ConstructionInterner`), which never renumbers.
+		struct HeldProperty: Hashable, Sendable {
+			/// The generator's ID, or -1 for a property held by value.
+			let globalID: Int32
+			/// The class of the generator's ID, or -1 for a property held by value.
+			let classID: Int32
+			/// The property, which two seeds compare only where one holds it by value.
+			let property: Property
+
+			static func == (lhs: Self, rhs: Self) -> Bool {
+				if lhs.classID >= 0, rhs.classID >= 0 {
+					lhs.classID == rhs.classID
+				} else {
+					lhs.property == rhs.property
+				}
+			}
+
+			/// Hashes nothing of the property, since a class and a value of it hash apart: the answer it is a part of hashes
+			/// its text, which tells answers apart.
+			func hash(into _: inout Hasher) {}
 		}
 
 		/// A read's key: one of the keys that name no answer (none, and the optional parameters' keys), or an answer's.
@@ -106,11 +130,17 @@ extension TypeFactsGraph {
 				isBeingBuilt: answerIsBeingBuilt[answer],
 				isMadeAgain: answerIsMadeAgain[answer],
 				kindPosition: answerKindPositions[answer],
-				property: answerProperties[answer] >= 0 ? propertyTable[Int(answerProperties[answer])] : nil,
+				property: answerProperties[answer] >= 0 ? heldProperty(of: answerProperties[answer]) : nil,
 				isInReadForm: answerIsInReadForm[answer],
 			))))
 		}
 		return Seed(declaration: graph.nodes[node], family: variants.family(of: variant), buildsInSendableFunction: variantBuildsInSendableFunction[variant], keys: entries, outcomes: seedOutcomes)
+	}
+
+	/// The property of ID `id` as a seed holds it: the generator's ID where the graph gave it its ID by class.
+	private func heldProperty(of id: Int32) -> Seed.HeldProperty {
+		let global = propertyGlobalIDs[Int(id)]
+		return Seed.HeldProperty(globalID: global, classID: propertyClassIDs[Int(id)], property: propertyTable[Int(id)])
 	}
 
 	/// The outcomes each seed offers the variant it is, in that variant's read order, matched to the seed's entries by
