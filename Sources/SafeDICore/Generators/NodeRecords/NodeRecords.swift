@@ -317,7 +317,11 @@ protocol NodeRecordFillFacts {
 /// A kind's files take the world as only the protocols above whose asks they make, so a kind that would read more of it
 /// fails to compile rather than reaching past its facts; what takes the whole world (making the records, the cycle
 /// parameters the facts compute) takes this.
-protocol NodeRecordSources: TypeFactsWorld, NodeRecordVariantFacts, NodeRecordWorldCounts, NodeRecordCallSources, NodeRecordParentFacts, NodeRecordLoopFacts, NodeRecordCycleFacts, NodeRecordRouteFacts, NodeRecordFillFacts {}
+protocol NodeRecordSources: TypeFactsWorld, NodeRecordVariantFacts, NodeRecordWorldCounts, NodeRecordCallSources, NodeRecordParentFacts, NodeRecordLoopFacts, NodeRecordCycleFacts, NodeRecordRouteFacts, NodeRecordFillFacts {
+	/// The module's call parts of the calls of other modules' public mocks (`MockWorldsCallParts`), which a world's call
+	/// reads where many roots make it.
+	var publicMockCallParts: MockWorldsCallParts { get }
+}
 
 extension NodeRecordSources {
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {

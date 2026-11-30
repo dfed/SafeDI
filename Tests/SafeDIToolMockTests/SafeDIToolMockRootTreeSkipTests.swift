@@ -637,6 +637,72 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_spellsFillOnceForTwentyRootsLeftUnbuilt_whenEachRootsCallFillsBuilderWithConstant() async throws {
+		// Twenty roots, each left unbuilt, call `Screen`'s public mock and fill its builder of `Service` with `DefaultService`:
+		// the first root's lowering spells the fill's function, and every other root reads it from the module's call part.
+		let roots = (0..<20).map { index in
+			"""
+
+			@Instantiable(generateMock: true)
+			public final class Root\(index): Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+			"""
+		}.joined()
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
+			import SafeDI
+
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Feed
+			import SafeDI
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init() {}
+			}
+			""" + roots], dependencies: ["Feed"]),
+		]
+		var filesBySharing = [Bool: [String: String]]()
+		var functionsSpelled = 0
+		for sharesMockWorlds in [true, false] {
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let (files, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(sharesMockWorlds) {
+					try await observingSkipReports(leavesTreesUnbuilt: true, sharesMockWorlds: sharesMockWorlds) { filesToDelete in
+						try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+							try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: sharesMockWorlds ? .recordingIssues : .skipped, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
+						}
+					}
+				}
+			}
+			continuation.finish()
+			for await counted in stream where sharesMockWorlds && counted.step == .spellingFillFunction {
+				functionsSpelled += counted.elementCount
+			}
+			#expect(reports.filter { $0.outcome == MockRootTreeSkipReport.leftUnbuilt }.count == 20)
+			filesBySharing[sharesMockWorlds] = files
+		}
+		#expect(functionsSpelled == 1)
+		#expect(filesBySharing[true] == filesBySharing[false])
+	}
+
+	@Test
 	mutating func mock_leavesRootUnbuilt_whenFillOfItsCallBuildsConstantOfItsOwn() async throws {
 		// The fill's tree holds a second type, which the world's names read where they read the fill's.
 		try await expectFilledCallReport(ofRoot: MockRootTreeSkipReport.leftUnbuilt, whenAppDeclares: """

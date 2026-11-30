@@ -464,4 +464,9 @@ struct MockWorldsGraph: Sendable {
 	/// `filledCallsFindingNothing`, so a root named from its top graph, which ends a fill's tree at each frontier, reads
 	/// them here. A call whose fills' trees the world's names do not answer has none. Filled and read as `callParts` is.
 	var labelsDeclaredInFillsByCall = [PublicMockCallKey: Set<String>]()
+
+	/// The mocked type of each world a call part was made in, the first world of its key: the driver lowers those roots
+	/// first, and stores the functions their calls' fills spell (`MockWorldsCallParts.store(fillFunctionCode:for:of:)`), which
+	/// every other root that makes the call reads. Filled with `callParts`.
+	var mockedTypesSpellingCallParts = Set<TypeDescription>()
 }
