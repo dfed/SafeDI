@@ -650,8 +650,8 @@ extension DependencyTreeGenerator {
 			},
 		)
 		// Where the levels are observed, the facts' walk of the sites beside the tree's walk of each site's path, which the
-		// tests compare.
-		if let assembledPlaces, let factsView {
+		// tests compare. Production reads neither walk's presentation from here, so it runs only under the observer.
+		if observedPlaceLevels != nil, let assembledPlaces, let factsView {
 			observedPlaceLevels?.placesObservation?.siteWalk = SeamSignature.Places.Observation.SiteWalk(
 				treeSitePaths: sites.map(\.sitePath),
 				treeOwnHoles: treeOwnHoles,
