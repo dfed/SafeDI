@@ -594,7 +594,7 @@ extension TypeKeyLayout {
 		case let .inline(record):
 			record.property
 		case let .closer(record, _):
-			record.property
+			record.boundProperty
 		case let .alias(record):
 			record.property.label == label ? record.property : record.otherBindings.first { $0.label == label }
 		}

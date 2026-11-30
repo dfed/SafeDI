@@ -906,13 +906,15 @@ enum UnobservedRun {
 				unobservedArguments.append(argument.replacingOccurrences(of: observedOutputDirectory + "/", with: unobservedOutputDirectory.path + "/"))
 			}
 		}
-		// Whether node records lay a root out, and whether mocks write homes, is no observer but the mode the observed run
-		// generated in, a test's or the sweep's switch's (`NodeRecordsChecks.laysOutMockRoots`,
+		// Whether node records lay a root out, whether they record filled calls, and whether mocks write homes, is no
+		// observer but the mode the observed run generated in, a test's or the sweep's switch's
+		// (`NodeRecordsChecks.laysOutMockRoots`, `NodeRecordsChecks.recordsFilledCalls`,
 		// `MockBuilderHomesObservation.writesHomes`), so the unobserved run takes it again.
 		let laysOutRoots = NodeRecordsChecks.laysOutRoots
 		let laysOutMockRoots = NodeRecordsChecks.laysOutMockRoots
 		let sharesMockWorlds = NodeRecordsChecks.sharesMockWorlds
 		let writesHomes = MockBuilderHomesObservation.writesHomes
+		let recordsFilledCalls = NodeRecordsChecks.recordsFilledCalls
 		let unobservedRun: Result<Generate.Output, any Error> = await Task.detached {
 			do {
 				// One observer at a time, so Swift 6.2.4 cannot inline the stack (`generateUnderTestObservers`).
@@ -934,6 +936,11 @@ enum UnobservedRun {
 				}
 				observers.append { generate in
 					try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
+						try await generate()
+					}
+				}
+				observers.append { generate in
+					try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
 						try await generate()
 					}
 				}
