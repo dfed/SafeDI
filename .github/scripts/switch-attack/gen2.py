@@ -4,6 +4,10 @@ def gen(seed, reverse=False, mocks=False):
     # The mocks mode decides which types generate a mock from a stream of its own, so every other draw is the
     # production mode's: most types are mocked, the parents and the root too, which the production mode never mocks.
     mr = random.Random(seed ^ 0x6D6F636B)
+    # Difference 52's shapes come from a stream of their own too, so every graph drawn before them is unchanged: a rename
+    # of a concrete type that keeps its label and retypes it to the protocol the type conforms to, and a child beneath a
+    # reader that renames the reader's rename.
+    ar = random.Random(seed ^ 0x52)
     def mocked(production_chance):
         drawn = r.random() < production_chance if production_chance is not None else False
         if mocks: return "(generateMock: true)" if mr.random() < 0.7 else ""
@@ -51,12 +55,20 @@ def gen(seed, reverse=False, mocks=False):
             elif c == "optslazy": deps.append((O, lab, f"SendableLazilyInstantiated<{B}>?"))
             elif c == "optbuilder": deps.append((O, lab, f"Instantiator<{B}>?"))
             elif c == "optsbuilder": deps.append((O, lab, f"SendableInstantiator<{B}>?"))
-            elif c == "rename": deps.append((f'@Received(fulfilledByDependencyNamed: "{lab}", ofType: {B}.self)', f"r{k}{lab}", B))
-            elif c == "optrename": deps.append((f'@Received(fulfilledByDependencyNamed: "{lab}", ofType: {B}.self, onlyIfAvailable: true)', f"r{k}{lab}", B + "?"))
+            elif c == "rename":
+                if ar.random() < 0.3 and B.startswith("X"): deps.append((f'@Received(fulfilledByDependencyNamed: "{lab}", ofType: {B}.self)', lab, f"any Q{i}"))
+                else: deps.append((f'@Received(fulfilledByDependencyNamed: "{lab}", ofType: {B}.self)', f"r{k}{lab}", B))
+            elif c == "optrename":
+                if ar.random() < 0.3 and B.startswith("X"): deps.append((f'@Received(fulfilledByDependencyNamed: "{lab}", ofType: {B}?.self, onlyIfAvailable: true)', lab, f"(any Q{i})?"))
+                else: deps.append((f'@Received(fulfilledByDependencyNamed: "{lab}", ofType: {B}.self, onlyIfAvailable: true)', f"r{k}{lab}", B + "?"))
         if deps and r.random() < 0.25:
             # a child beneath the reader that reads the rename or the label again
             m, l, t = r.choice(deps)
-            if "onlyIfAvailable" in m: cls(f"S{k}", [("@Received(onlyIfAvailable: true)", l, t)])
+            if m.startswith("@Received(fulfilledByDependencyNamed:") and ar.random() < 0.4:
+                t_self = f"({t})" if t.startswith("any ") else t
+                if "onlyIfAvailable" in m: cls(f"S{k}", [(f'@Received(fulfilledByDependencyNamed: "{l}", ofType: {t_self}.self, onlyIfAvailable: true)', f"s{k}{l}", t)])
+                else: cls(f"S{k}", [(f'@Received(fulfilledByDependencyNamed: "{l}", ofType: {t_self}.self)', f"s{k}{l}", t)])
+            elif "onlyIfAvailable" in m: cls(f"S{k}", [("@Received(onlyIfAvailable: true)", l, t)])
             else: cls(f"S{k}", [("@Received", l, t)])
             deps.append(("@Instantiated", f"s{k}", f"S{k}"))
         cls(f"R{k}", deps, attrs=mocked(0.1))
@@ -96,6 +108,23 @@ def gen(seed, reverse=False, mocks=False):
         if c != "absent": rootdeps.insert(r.randrange(len(rootdeps) + 1), inst(i, c))
     root_mock = mocked(None)
     cls("Root", rootdeps, "(isRoot: true, generateMock: true)" if root_mock else "(isRoot: true)")
+    # One graph in sixteen, from a stream of its own so that every other draw stays as it was: a second root that builds
+    # one type in two forms, the second erased (`fulfilledByType:` and `erasedToConcreteExistential: true`), and
+    # instantiates a builder of the type, which the type receives, half the time through a rename. Records that keyed
+    # both forms as one place wrote one function for both, where the tree writes a function per form.
+    fr = random.Random(seed ^ 0x54776F466F726D73)
+    if fr.random() < 1 / 16:
+        builder = fr.choice(["Instantiator", "SendableInstantiator"])
+        first, second = fr.choice([("FormsChild", "LazilyInstantiated<AnyFormsChild>"), ("FormsChild", "AnyFormsChild"),
+                                   ("LazilyInstantiated<FormsChild>", "LazilyInstantiated<AnyFormsChild>"),
+                                   ("SendableLazilyInstantiated<FormsChild>", "SendableLazilyInstantiated<AnyFormsChild>")])
+        if fr.random() < 0.5: cls("FormsChild", [(f'@Received(fulfilledByDependencyNamed: "formsChildBuilder", ofType: {builder}<FormsChild>.self)', "formsChildBuilderAlias", f"{builder}<FormsChild>")])
+        else: cls("FormsChild", [("@Received", "formsChildBuilder", f"{builder}<FormsChild>")])
+        L.append("public final class AnyFormsChild: Sendable { public init(_ child: FormsChild) { self.child = child }; let child: FormsChild }")
+        formsdeps = [("@Instantiated", "formsChildBuilder", f"{builder}<FormsChild>")]
+        if fr.random() < 0.5: formsdeps.append(("@Instantiated", "otherBuilder", f"{builder}<Other>"))
+        formsdeps += [("@Instantiated", "formsChild", first), ('@Instantiated(fulfilledByType: "FormsChild", erasedToConcreteExistential: true)', "formsAnyChild", second)]
+        cls("FormsRoot", formsdeps, "(isRoot: true)")
     return "\n".join(L) + "\n"
 if __name__ == "__main__":
     flags = sys.argv[2:]

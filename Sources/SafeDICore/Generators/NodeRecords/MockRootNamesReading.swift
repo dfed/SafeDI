@@ -32,6 +32,7 @@ protocol MockRootNamesReading {
 	func passedUpBuilderName(of property: Property) -> String?
 	func uncoveredParameterName(of property: Property) -> String?
 	func placeBuilderBinding(of property: Property) -> MockPlaceBuilderBinding?
+	func filledCallBuilder(of family: MockFilledCallBuilder.Family) -> MockFilledCallBuilder?
 	var namesBoundAgain: [String: [TypeDescription: String]] { get }
 	var namesApart: [String: [TypeDescription: String]] { get }
 	var namesUncoveredParameterApart: Bool { get }
@@ -55,6 +56,7 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 	case passedUpBuilderName(Property)
 	case uncoveredParameterName(Property)
 	case placeBuilderBinding(Property)
+	case filledCallBuilder(MockFilledCallBuilder.Family)
 	case namesBoundAgain
 	case namesApart
 	case namesUncoveredParameterApart
@@ -76,6 +78,7 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 		case .passedUpBuilderName: "passedUpBuilderName"
 		case .uncoveredParameterName: "uncoveredParameterName"
 		case .placeBuilderBinding: "placeBuilderBinding"
+		case .filledCallBuilder: "filledCallBuilder"
 		case .namesBoundAgain: "namesBoundAgain"
 		case .namesApart: "namesApart"
 		case .namesUncoveredParameterApart: "namesUncoveredParameterApart"
@@ -96,6 +99,8 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 			"\(property.asSource) on \(type.asSource)"
 		case let .pinsFromAbove(label), let .namesApartOfLabel(label):
 			label
+		case let .filledCallBuilder(family):
+			"\(family.holeType.instantiatedType.asSource) → \(family.holeType.builtType.asSource)\(family.isSendable ? " @Sendable" : "")"
 		case .namesBoundAgain, .namesApart, .namesUncoveredParameterApart, .labelsOfUncoveredParametersNamedApart, .wrapperBindingNames, .edgesConfigurationsLeaveOut, .loopMembersBoundNowhere, .sendableConfigurationTypeNames:
 			""
 		}
@@ -123,6 +128,8 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 			Self.spelled(names.uncoveredParameterName(of: property))
 		case let .placeBuilderBinding(property):
 			Self.spelled(names.placeBuilderBinding(of: property)?.text)
+		case let .filledCallBuilder(family):
+			Self.spelled(names.filledCallBuilder(of: family).map { "\($0.name)\($0.isOptional ? "?" : "")" })
 		case .namesBoundAgain:
 			Self.spelled(names.namesBoundAgain)
 		case .namesApart:
@@ -210,6 +217,10 @@ struct LoggedMockRootNames: MockRootNamesReading {
 
 	func placeBuilderBinding(of property: Property) -> MockPlaceBuilderBinding? {
 		logged(.placeBuilderBinding(property), names.placeBuilderBinding(of: property))
+	}
+
+	func filledCallBuilder(of family: MockFilledCallBuilder.Family) -> MockFilledCallBuilder? {
+		logged(.filledCallBuilder(family), names.filledCallBuilder(of: family))
 	}
 
 	var namesBoundAgain: [String: [TypeDescription: String]] {
