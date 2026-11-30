@@ -93,6 +93,14 @@ extension NodeRecords {
 			.member(label, of: mockOverridesOfChildren(of: parent, in: world, slots: slots))
 		}
 		let entered: ValuePath = leavesOut && mayBeEnteredLeftOut ? .member(ReservedName.mockEnteredLeavingOutMemberName, of: held) : held
+		return [mockEnteredPlacesArgument(to: declaration, handing: configuration, from: entered, in: world, slots: slots)]
+	}
+
+	/// The argument a call of the function of `declaration`, which takes the places entered, hands it: `configuration`
+	/// with the places `entered`, looking the node's slot up among them where a path can close on the node, entering the
+	/// nearest place of its type where only that is entered beneath it, and otherwise only handing them on.
+	static func mockEnteredPlacesArgument(to declaration: DeclarationID, handing configuration: ValuePath, from entered: ValuePath, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> PassedArgument {
+		let configurationType = mockConfigurationType(of: world.scope(of: declaration).instantiable)
 		let value: ValuePath = if let slot = mockEnteredSlot(of: declaration, in: slots) {
 			.callHanding(
 				ReservedName.mockEnteringFunctionName,
@@ -106,17 +114,15 @@ extension NodeRecords {
 		} else {
 			.callHanding(ReservedName.mockPassingFunctionName, of: entered, slot: nil, value: configuration, flags: [])
 		}
-		return [
-			// No call inside a `@Sendable` function hands the configuration or the places on, but where a function that takes
-			// the places is `@Sendable`: the places and every configuration handed with them are then `Sendable`
-			// (`mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in:slots:)`).
-			PassedArgument(
-				parameterName: ReservedName.mockEnteredPlacesParameterName,
-				type: .simple(name: ReservedName.mockEnteredTypeName, generics: [configurationType]),
-				value: value,
-				staysOutsideSendableFunctions: !slots.handsPlacesToSendableFunction,
-			),
-		]
+		// No call inside a `@Sendable` function hands the configuration or the places on, but where a function that takes
+		// the places is `@Sendable`: the places and every configuration handed with them are then `Sendable`
+		// (`mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in:slots:)`).
+		return PassedArgument(
+			parameterName: ReservedName.mockEnteredPlacesParameterName,
+			type: .simple(name: ReservedName.mockEnteredTypeName, generics: [configurationType]),
+			value: value,
+			staysOutsideSendableFunctions: !slots.handsPlacesToSendableFunction,
+		)
 	}
 
 	/// The local the body of `parent`'s place binds the configuration it hands `declaration`'s function to, where

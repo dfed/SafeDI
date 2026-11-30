@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 5 bound at another point of mock(), 13, 16 with a
-loop at two levels, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
+loop at two levels, with a member that takes the places a mock’s cycles entered, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
 function, with one family, and read per mock where two mocks each declare a function of one name, 49, 50, and 13 where
 a cycle closes on the copy that was handed nil), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
 must differ. Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
@@ -155,6 +155,15 @@ CASES = [
     ('5-placed', 'the binding moves past a read of its name',
      moved('        let tracker: (any Tracker)? = safeDIOverrides.tracker\n',
            after='        return Root(session: session, tracker: tracker, screen: screen)\n')),
+    ('16-places', 'a member hands another member, which takes the places entered, another field of its level’s configuration',
+     once('__safeDI_entered.entering(0, __safeDI_Root_loopConfiguration.aBuilder)',
+          '__safeDI_entered.entering(0, __safeDI_Root_loopConfiguration.bBuilder)')),
+    ('16-places', 'a member enters the other member’s place under another slot than the level does',
+     once('__safeDI_entered.entering(0, __safeDI_Root_loopConfiguration.aBuilder)',
+          '__safeDI_entered.entering(1, __safeDI_Root_loopConfiguration.aBuilder)')),
+    ('16-places', 'the level hands a member that takes the places entered another level configuration',
+     once('__safeDI_entered.entering(0, safeDIOverrides.aBuilder), __safeDI_Root_loopConfiguration: safeDIOverrides)',
+          '__safeDI_entered.entering(0, safeDIOverrides.aBuilder), __safeDI_Root_loopConfiguration: SafeDIOverrides())')),
     ('16-named-apart', 'a member hands another member its own configuration under the wrong label, where the level’s argument is named apart',
      once('__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration_.bBuilder,',
           '__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration_.aBuilder,')),

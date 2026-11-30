@@ -100,6 +100,9 @@ extension NodeRecords {
 		let component = componentByMember[member] ?? Set(mockLoopComponent(of: member, in: world))
 		let sendableMembers = component.count { world.property(of: $0)?.propertyType.isSendable == true }
 		guard sendableMembers == 0 || sendableMembers == component.count else { return false }
+		// A `@Sendable` member on a cycle of the mock reads its overrides from a local its level binds just before the
+		// member's place (`mockEnteredConfigurationLocal`), ahead of the struct the level binds of every member's.
+		guard sendableMembers == 0 || !component.contains(where: { world.isOnCycle($0) }) else { return false }
 		return members.allSatisfy { member in
 			world.scope(of: member).publicMockCall == nil
 				&& !buildsUnavailableDependency(beneath: member, in: world)
@@ -362,11 +365,18 @@ extension NodeRecords {
 	/// What a rebinding of `member` inside another member's function hands `member`'s function, where the members take
 	/// their level's overrides (`mockLoopLevelArgument(of:in:levels:slots:)`): `member`'s own overrides, its field of the level's,
 	/// where its function takes them, then the level's, where its function takes that.
-	private static func mockLoopRebindingArguments(of member: DeclarationID, level: PassedArgument, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> [PassedArgument] {
+	/// A member whose function takes the places a mock's cycles entered is handed its overrides with those places, held by
+	/// the function `declaration` that rebinds it, as every other call of that function hands them.
+	private static func mockLoopRebindingArguments(of member: DeclarationID, level: PassedArgument, reboundIn declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels, slots: MockEnteredSlots?) -> [PassedArgument] {
 		var arguments = [PassedArgument]()
 		// A level's configuration is not `Sendable`; the struct a loop of `@Sendable` members is handed is.
 		let staysOutsideSendableFunctions = level.staysOutsideSendableFunctions
-		if let property = world.property(of: member), let type = mockLoopOverridesType(of: member, in: world) {
+		if let slots, takesMockEnteredPlaces(member, in: slots), let property = world.property(of: member) {
+			let held: ValuePath = takesMockEnteredPlaces(declaration, in: slots)
+				? .passedArgument(ReservedName.mockEnteredPlacesParameterName)
+				: .rootDeclaration(ReservedName.mockEnteredPlacesParameterName)
+			arguments.append(mockEnteredPlacesArgument(to: member, handing: .member(property.label, of: .passedArgument(level.parameterName)), from: held, in: world, slots: slots))
+		} else if let property = world.property(of: member), let type = mockLoopOverridesType(of: member, in: world) {
 			arguments.append(PassedArgument(
 				parameterName: ReservedName.mockOverridesParameterName,
 				type: type,
@@ -431,7 +441,7 @@ extension NodeRecords {
 				rebindsRenameAs: rebound.label == property.label ? nil : rebound,
 			)
 			if let level {
-				closer.passedArguments = mockLoopRebindingArguments(of: member, level: level, in: world, levels: mockLoopLevels)
+				closer.passedArguments = mockLoopRebindingArguments(of: member, level: level, reboundIn: declaration, in: world, levels: mockLoopLevels, slots: enteredSlots)
 			} else if member == declaration {
 				// A member that makes only itself again hands the rebinding what its own function was handed, under the names
 				// the function takes it by, which the walk's copy of the function reads at whichever level built it. A
