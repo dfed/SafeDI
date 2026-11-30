@@ -44,7 +44,7 @@ extension NodeRecords {
 		///   concrete type, one of them built in a `@Sendable` function whose body is the variant's own.
 		init?(entries: [[BodyEntry]], isInSeamTree: Bool, arrivals: @autoclosure () -> TypeFactsReadArrivals, in world: some NodeRecordSources) throws(NodeRecordRefusal) {
 			var closedOn = Set<VariantID>()
-			for case let .closer(closingOn: callee) in entries.joined() {
+			for case let .closer(closingOn: callee, _) in entries.joined() {
 				closedOn.insert(callee)
 			}
 			// Whether each variant's place is held inside a `@Sendable` function, outside every one, or both, by a walk of the
@@ -73,7 +73,11 @@ extension NodeRecords {
 			// The `@Sendable` place's body is the shared variant's, its place of the shared variant where the shared
 			// variant's own closes the cycle on it.
 			let bodiesAgree = sendableHolders.count == 1 && entries[Int(sendableHolders[0])] == entries[Int(sharedVariant)].map { entry in
-				entry == .closer(closingOn: sharedVariant) ? .place(sharedVariant) : entry
+				if case let .closer(closingOn: callee, _) = entry, callee == sharedVariant {
+					.place(sharedVariant)
+				} else {
+					entry
+				}
 			}
 			guard !isInSeamTree,
 			      sharedVariants.count == 1,

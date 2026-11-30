@@ -87,8 +87,8 @@ extension DependencyTreeGenerator {
 	/// otherwise. Where a test observes node records (`NodeRecordsObservation`), each root's records are compared with its
 	/// tree's at every place, and a root laid out from them is compared with the tree built beside them: its code, its
 	/// imports, and the checks its records stand in for (`TreeForcer`). A forced root whose world node records accept is
-	/// laid out from them where the test turns `NodeRecordsObservation.laysOutRoots` on. A run no test observes builds
-	/// no tree beside the records.
+	/// laid out from them where `NodeRecordsObservation.laysOutRoots` is on, whether or not a test observes them. A run no
+	/// test observes builds no tree beside the records.
 	static func plannedRootCode(of rootInfo: RootScopeInfo, declaredTypeNames: DeclaredTypeNames) async throws -> GeneratedCode {
 		switch rootInfo.built {
 		case let .perType(code, _):
@@ -100,11 +100,45 @@ extension DependencyTreeGenerator {
 			}
 			return layout.code
 		case let .tree(scopeGenerator):
-			guard let observer = NodeRecordsObservation.observer, let rootScope = rootInfo.rootScope else {
-				return try await scopeGenerator.generatePlan()
-			}
-			return try await observedTreeCode(of: rootInfo, scopeGenerator: scopeGenerator, rootScope: rootScope, observer: observer, declaredTypeNames: declaredTypeNames)
+			return try await plannedTreeCode(of: rootInfo, scopeGenerator: scopeGenerator, declaredTypeNames: declaredTypeNames)
 		}
+	}
+
+	/// The plan of `rootInfo`'s tree, `scopeGenerator`: its places, or its node records' layout where a test observes them
+	/// or roots are laid out from them (`NodeRecordsObservation.laysOutRoots`). Never inlined, and one call of
+	/// `plannedRootCode`, for the reason `observedTreeCode(of:scopeGenerator:rootScope:observer:declaredTypeNames:)` gives:
+	/// each `await` inlined there grows the async frame every root's task holds.
+	@inline(never)
+	private static func plannedTreeCode(of rootInfo: RootScopeInfo, scopeGenerator: ScopeGenerator, declaredTypeNames: DeclaredTypeNames) async throws -> GeneratedCode {
+		guard let rootScope = rootInfo.rootScope, NodeRecordsObservation.observer != nil || NodeRecordsObservation.laysOutRoots else {
+			return try await scopeGenerator.generatePlan()
+		}
+		guard let observer = NodeRecordsObservation.observer else {
+			return try await unobservedTreeCode(of: rootInfo, scopeGenerator: scopeGenerator, rootScope: rootScope, declaredTypeNames: declaredTypeNames)
+		}
+		return try await observedTreeCode(of: rootInfo, scopeGenerator: scopeGenerator, rootScope: rootScope, observer: observer, declaredTypeNames: declaredTypeNames)
+	}
+
+	/// The plan of `rootInfo`'s tree, `scopeGenerator`, where roots are laid out from node records
+	/// (`NodeRecordsObservation.laysOutRoots`) and no test observes them. Never inlined, for the reason
+	/// `observedTreeCode(of:scopeGenerator:rootScope:observer:declaredTypeNames:)` gives.
+	@inline(never)
+	private static func unobservedTreeCode(
+		of rootInfo: RootScopeInfo,
+		scopeGenerator: ScopeGenerator,
+		rootScope: ConstructionScope,
+		declaredTypeNames: DeclaredTypeNames,
+	) async throws -> GeneratedCode {
+		let seamTree = rootInfo.seamTree
+		// A run with `laysOutRoots` on and no observer lays the root out as an observed run does, and plans its tree only
+		// where the records refuse its world or the engine cannot lay it out: the observer records, and chooses nothing.
+		// A seam's own root is never laid out here, so its records are not made.
+		guard rootInfo.ownSeamRoot == nil else { return try await scopeGenerator.generatePlan() }
+		let records = NodeRecords.refusingWhatRecordsThrow { try NodeRecords(world: TypeFactsGraph(root: rootScope, forMockGeneration: false), seamTree: seamTree, seamHoles: seamTree.map { $0.makeSeamHoles() }, declaredTypeNames: declaredTypeNames) }
+		guard case let .success(nodeRecords) = records, let code = laidOutCode(of: rootInfo, nodeRecords: nodeRecords) else {
+			return try await scopeGenerator.generatePlan()
+		}
+		return code
 	}
 
 	/// The plan of `rootInfo`'s tree, `scopeGenerator`, where a test observes node records: its records are compared with the
@@ -138,10 +172,8 @@ extension DependencyTreeGenerator {
 		}
 		// A seam's own tree is compared and never laid out here: its initializers are written around its body. A root its
 		// records cannot lay out keeps its tree's code.
-		let laidOutCode: GeneratedCode? = if NodeRecordsObservation.laysOutRoots, rootInfo.ownSeamRoot == nil,
-		                                     case let .success(code) = NodeRecords.refusingWhatRecordsThrow({ try laidOutRootCode(of: rootInfo.instantiable, body: nodeRecords.rootBody, cycleVariants: nodeRecords.cycleVariants) })
-		{
-			code
+		let laidOutCode: GeneratedCode? = if NodeRecordsObservation.laysOutRoots {
+			Self.laidOutCode(of: rootInfo, nodeRecords: nodeRecords)
 		} else {
 			nil
 		}
@@ -175,21 +207,22 @@ extension DependencyTreeGenerator {
 		}
 		// One variant serving a call that answers a read only if available and a call that does not differs from the
 		// tree's place at the second call, which only the laid-out text shows passing `nil`. Where the engine cannot lay
-		// the root out, nothing shows it, so the records are refused as before that merge (`nodeHasSeveralVariants`).
+		// the root out, nothing shows it, so its world is reported as one function cannot serve
+		// (`onlyIfAvailableAnsweredApart`), and it keeps its tree's code.
 		let differsOnlyByOptionalParameter = comparisons.allSatisfy { comparison in
 			// safedi-source-rule: allow stringScan — only where a test observes node records, once for each difference of a root that keeps its tree.
 			comparison.differences.allSatisfy { $0.contains(": \(NodeRecordsReport.argumentsOfOptionalParameterDifferenceName) is ") }
 		}
-		guard comparedCode != nil || !holdsDifferenceOfOptionalParameter || !differsOnlyByOptionalParameter else {
+		guard comparedCode != nil || !holdsDifferenceOfOptionalParameter || rootInfo.ownSeamRoot != nil || !differsOnlyByOptionalParameter else {
 			let everyRefusal = GenerationWork.$observer.withValue(nil) { NodeRecords.refusals(in: world, seamTree: seamTree, declaredTypeNames: declaredTypeNames) }
-			observer(NodeRecordsReport(root: root, refusal: NodeRecordRefusal.nodeHasSeveralVariants.rawValue, everyRefusal: NodeRecordRefusal.allCases.filter { Set(everyRefusal + [.nodeHasSeveralVariants]).contains($0) }.map(\.rawValue), isLaidOutFromNodeRecords: false, differences: [], recordCount: 0, treePlaceCount: 0, treeForcers: rootInfo.treeForcers))
+			observer(NodeRecordsReport(root: root, refusal: NodeRecordRefusal.onlyIfAvailableAnsweredApart.rawValue, everyRefusal: NodeRecordRefusal.allCases.filter { Set(everyRefusal + [.onlyIfAvailableAnsweredApart]).contains($0) }.map(\.rawValue), isLaidOutFromNodeRecords: false, differences: [], recordCount: 0, treePlaceCount: 0, treeForcers: rootInfo.treeForcers))
 			return treeCode
 		}
 		// A root whose tree's body holds nothing is compared nowhere.
 		for comparison in comparisons {
 			var report = NodeRecordsReport(
 				root: root,
-				refusal: laidOutCode == nil && NodeRecordsObservation.laysOutRoots ? NodeRecordRefusal.notLaidOut.rawValue : nil,
+				refusal: laidOutCode == nil && NodeRecordsObservation.laysOutRoots ? (rootInfo.ownSeamRoot == nil ? NodeRecordRefusal.notLaidOut : .ownSeamRoot).rawValue : nil,
 				everyRefusal: [],
 				isLaidOutFromNodeRecords: laidOutCode != nil,
 				differences: comparison.differences,
@@ -263,6 +296,16 @@ extension DependencyTreeGenerator {
 			comparisons.append(comparison)
 		}
 		return (code, comparisons)
+	}
+
+	/// The code of `rootInfo` laid out from `nodeRecords`, its world's records, where `NodeRecordsObservation.laysOutRoots`
+	/// is on, or `nil` for a seam's own root, whose initializers are written around its tree's body, and where the engine
+	/// cannot lay every statement out. Read alike whether or not a test observes node records.
+	private static func laidOutCode(of rootInfo: RootScopeInfo, nodeRecords: NodeRecords) -> GeneratedCode? {
+		guard rootInfo.ownSeamRoot == nil,
+		      case let .success(code) = NodeRecords.refusingWhatRecordsThrow({ try laidOutRootCode(of: rootInfo.instantiable, body: nodeRecords.rootBody, cycleVariants: nodeRecords.cycleVariants) })
+		else { return nil }
+		return code
 	}
 
 	/// The extension that declares `instantiable`'s generated initializer, its body laid out from `body`, node records'
