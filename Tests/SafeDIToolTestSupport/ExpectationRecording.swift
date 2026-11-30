@@ -287,6 +287,7 @@ enum ExpectationRecording {
 		var calls: [String]?
 		var homes: [String: MockHomeClaims.Home]?
 		var prefix: Int?
+		var callsOwnHome: Bool?
 	}
 
 	/// The claims of each `mock()` that `content` declares, in order, from `claimsByType`, the claims of each mocked type's
@@ -305,7 +306,7 @@ enum ExpectationRecording {
 			}
 			guard line.hasPrefix("    "), line.contains("static func mock(") else { continue }
 			if let extendedType, let claims = claimsByType[extendedType] {
-				worlds.append(RecordedHomeClaims(order: claims.order, calls: claims.calls, homes: claims.homes, prefix: claims.prefix))
+				worlds.append(RecordedHomeClaims(order: claims.order, calls: claims.calls, homes: claims.homes, prefix: claims.prefix, callsOwnHome: claims.callsOwnHome))
 			} else {
 				worlds.append(RecordedHomeClaims(skip: true))
 			}
