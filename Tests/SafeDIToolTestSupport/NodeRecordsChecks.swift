@@ -173,7 +173,7 @@ enum NodeRecordsChecks {
 		// (`NodeRecordsReport.argumentsOfOptionalParameterDifferenceName`), no text shows it, and no rewrite of the
 		// approved differences runs for it, so it is counted under no entry. Any other difference of a root whose texts
 		// are equal fails (`ApprovedDifferencesTests`).
-		if texts.nodeRecords == texts.tree, report.differences.allSatisfy({ $0.contains(": \(NodeRecordsReport.argumentsOfOptionalParameterDifferenceName) is ") }) {
+		if texts.nodeRecords == texts.tree, report.differences.allSatisfy(NodeRecordsReport.isApprovedWhereTextsAreEqual) {
 			return (report.differencesNoTextShows, [])
 		} else if let normalized = ApprovedDifferences.normalized(nodeRecordsText: texts.nodeRecords, treeText: texts.tree, by: approvedDifferences) {
 			return (report.differencesNoTextShows, normalized.entries)
