@@ -7721,8 +7721,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// call by where it lives: a root function the root declares (`calledRootFunctionNames`), or a function the call's
 	/// builder function declares in place (`keptFunctionNames`). A builder's forwarded values are bound inside its
 	/// text, so a read of one of `forwardedProperties`' labels is no read outside it. Where a test observes it
-	/// (`SeamCallRecordObservation`) and the call forwards nothing, the place's record as the engine is to spell it is handed
-	/// to the test beside its text.
+	/// (`SeamCallRecordObservation`), a filled call's record as the engine is to spell it is handed to the test beside its
+	/// text (`observeFilledCall`), and so is a call's that forwards nothing and fills no place.
 	nonisolated private func seamCallRecord(
 		of property: Property,
 		instantiable: Instantiable,
@@ -7740,7 +7740,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		inPlaceStatements: (before: [GeneratedCode], after: [GeneratedCode])?,
 		lineEnd: String,
 	) throws(Initializer.GenerationError) -> PlaceRecord? {
-		if SeamCallRecordObservation.observer != nil, forwardedProperties.isEmpty {
+		if SeamCallRecordObservation.observer != nil {
 			try observeFilledCall(of: property, instantiable: instantiable, seamCall: seamCall, erasedToConcreteExistential: erasedToConcreteExistential, code: code, unavailableProperties: unavailableProperties, builderFunctionNames: builderFunctionNames, inlinePlaceBuilder: inlinePlaceBuilder)
 		}
 		guard isPlannedByTypeKey(builderFunctionNames: builderFunctionNames, fillPlaceBindings: fillPlaceBindings, separatesValuesBindings: separatesValuesBindings),
