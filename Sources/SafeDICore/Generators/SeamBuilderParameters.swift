@@ -71,7 +71,7 @@ extension DependencyTreeGenerator {
 		} else {
 			nil
 		}
-		let (passedUpHoles, ownSiteAdditions, callPresentations, presentedPlaces, placesByCall, treePresented) = holesPassedUp(in: generator, seamType: seam.concreteInstantiable, seamModule: seamModule, ownSitePaths: sites.map(\.sitePath), hiddenByCall: &hiddenByCall, draftsPlaceLevels: draftsPlaceLevels, factsCalls: factsCalls)
+		let (passedUpHoles, ownSiteAdditions, callPresentations, presentedPlaces, placesByCall, treePresented) = holesPassedUp(in: generator, seamType: seam.concreteInstantiable, seamModule: seamModule, ownSitePaths: sites.map(\.sitePath), hiddenByCall: &hiddenByCall, draftsPlaceLevels: draftsPlaceLevels, factsWalked: assembledPlaces != nil && factsView != nil, factsCalls: factsCalls)
 
 		// Every site's fields and what it does not carry.
 		struct SiteContent {
@@ -102,9 +102,10 @@ extension DependencyTreeGenerator {
 			let cycleReentryDeclarations: [SeamSignature.Hole.CycleReentryDeclaration]
 			let declarationsHiddenByFields: [SeamSignature.Hole.DeclarationHiddenByField]
 		}
-		// Each own site's hole contents from the seam's facts, by site path, read along the facts' walk of the seam's tree
-		// (`SeamSiteWalk.ownSites`), which replaces the tree's walk of each site's path (`fields(of:...)`). Where the facts
-		// assembled no contents for a site, the tree's walk gives them, until the tree is deleted.
+		// Each own site's hole contents from the seam's facts, where they are built, by site path, read along the facts' walk
+		// of the seam's tree (`SeamSiteWalk.ownSites`), which replaces the tree's walk of each site's path (`fields(of:...)`).
+		// Where the facts are not built or assembled no contents for a site, the tree's walk gives them, until the tree is
+		// deleted.
 		var factsContentsBySitePath = [[Property]: SeamSiteWalk.HoleContents]()
 		let factsSites = if let assembledPlaces, let factsView {
 			SeamSiteWalk.ownSites(of: assembledPlaces, view: factsView, seamType: seam.concreteInstantiable, seamModule: seamModule)
@@ -971,19 +972,21 @@ extension DependencyTreeGenerator {
 		ownSitePaths: [[Property]],
 		hiddenByCall: inout [ObjectIdentifier: [String: FillReentryHidings]],
 		draftsPlaceLevels: Bool = false,
+		factsWalked: Bool = false,
 		factsCalls: [CallPassingUpPlaces]? = nil,
 	) -> (passedUpHoles: [PassedUpHole], ownSiteAdditions: [[Property]: SiteAdditions], callPresentations: [CallPresentation], presentedPlaces: [PresentedPlace], placesByCall: [[CallPresentation.Place]], treePresented: Presentations?) {
-		// The calls the seam's facts walk present what the seam passes up. The tree's walk is made only where the facts walked
-		// no route to the calls, and where a test observes the place graph, whose calls' frames only the tree holds and which
-		// compares the tree's presentation with the facts'.
+		// Where the seam's facts are walked (`factsWalked`, only while a test observes the place graph), the calls they walk
+		// present what the seam passes up, and the tree's walk is made only where the facts walked no route to the calls, and
+		// for the calls' frames, which only the tree holds, and the comparison of the tree's presentation with the facts'.
+		// A plain run presents the tree's walk.
 		let factsPresented = factsCalls.map { presentations(of: $0, seamType: seamType, seamModule: seamModule, ownSitePaths: ownSitePaths, draftsPlaceLevels: draftsPlaceLevels) }
 		if let factsPresented, !draftsPlaceLevels {
 			return (factsPresented.passedUpHoles, factsPresented.ownSiteAdditions, [], factsPresented.presentedPlaces, factsPresented.placesByCall, nil)
 		}
 		let (calls, treeCalls) = callsPassingUpPlaces(inTreeRootedAt: generator, seamType: seamType, hiddenByCall: &hiddenByCall, draftsPlaceLevels: draftsPlaceLevels)
-		// Counted where the tree's walk presents what the seam passes up because the facts walk no route to a call, which the
-		// tests' comparison of the two presentations reports too.
-		GenerationWork.record(factsCalls == nil && !calls.isEmpty ? 1 : 0, by: .presentingPassedUpPlacesByTreeWalk)
+		// Counted where the tree's walk presents what the seam passes up because the facts, walked, walk no route to a call,
+		// which the tests' comparison of the two presentations reports too.
+		GenerationWork.record(factsWalked && factsCalls == nil && !calls.isEmpty ? 1 : 0, by: .presentingPassedUpPlacesByTreeWalk)
 		let presented = presentations(of: calls, seamType: seamType, seamModule: seamModule, ownSitePaths: ownSitePaths, draftsPlaceLevels: draftsPlaceLevels)
 		var callPresentations = [CallPresentation]()
 		for (call, (treeCall, places)) in zip(calls, zip(treeCalls, presented.placesByCall)) {
