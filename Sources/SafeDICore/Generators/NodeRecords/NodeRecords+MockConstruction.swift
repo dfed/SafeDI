@@ -143,6 +143,7 @@ extension NodeRecords {
 			typeFunctionReturns: boundProperty?.typeDescription.asInstantiatedTypeSpelledAsDeclared,
 			boundProperty: boundProperty,
 			argumentsOfOtherValues: fieldArgumentsPassed,
+			argumentsPassedDependencyOfTheirLabel: mockArgumentsPassedDependencyOfTheirLabel(of: declaration, in: world),
 			// A dependency `mock()` takes is read by the name it takes it under, and a wrapper `mock()` binds around a value it
 			// takes by the name it binds it under (`mockNamesReadApart(in:)`).
 			argumentNamesApart: uncoveredArgumentNames(of: declaration, in: world).merging(wrapperArgumentNames) { uncovered, _ in uncovered },

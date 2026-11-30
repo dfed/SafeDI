@@ -22,15 +22,19 @@
 // mock holds as a field of the type's configuration and the node's construction reads.
 extension NodeRecords {
 	/// Whether a call of `construction` a mock writes passes a value no record makes yet. An argument a dependency of
-	/// `dependencies` fulfills is that dependency's read, a default-valued one no dependency's label names is a field of the
-	/// node's configuration (`mockConfigurationFieldArguments(of:in:)`) or left to its default
-	/// (`Initializer.Argument.isLeftToItsDefault`), and every other one is refused: an argument a dependency's label names
-	/// without fulfilling it, which the mock's walk passes that dependency, and a `@Sendable` `@autoclosure`, which it
-	/// passes a local the node's function reads the configuration into.
+	/// `dependencies`'s label is passed to is that dependency's read, whatever its type, as the mock's walk passes it
+	/// (`mockArgumentsPassedDependencyOfTheirLabel(of:in:)`), a default-valued one no dependency's label names is a field of
+	/// the node's configuration (`mockConfigurationFieldArguments(of:in:)`) or left to its default
+	/// (`Initializer.Argument.isLeftToItsDefault`), and every other one is refused: one without a default value that a
+	/// dependency of its label does not fulfill, and a `@Sendable` `@autoclosure`, which the walk passes a local it reads
+	/// the configuration into before the node's function.
 	static func passesValueNoRecordMakes(_ construction: Initializer, given dependencies: [Dependency]) -> Bool {
 		construction.arguments.contains { argument in
 			guard !dependencies.contains(where: argument.isFulfilled(by:)) else { return false }
-			guard !dependencies.contains(where: { $0.property.label == argument.innerLabel }), argument.hasDefaultValue else { return true }
+			// A dependency of another type is passed only to a default-valued argument of its label, which the construction's
+			// arguments leave out (`Initializer.createDependencyAndArgumentBinding(given:)`).
+			guard argument.hasDefaultValue else { return true }
+			guard MockLowering.dependency(passedTo: argument, among: dependencies) == nil else { return false }
 			return !argument.isLeftToItsDefault && MockLowering.isSendableAutoclosure(argument.typeDescription)
 		}
 	}
@@ -51,7 +55,8 @@ extension NodeRecords {
 		var fieldArguments = [(position: Int, argument: Initializer.Argument)]()
 		var position = 0
 		for argument in mockConstructionFunction(of: instantiable, builtBy: construction)?.arguments ?? [] {
-			if dependencies.contains(where: argument.isFulfilled(by:)) {
+			if MockLowering.dependency(passedTo: argument, among: dependencies) != nil {
+				// A dependency of its label is passed to it, whatever its type (`mockArgumentsPassedDependencyOfTheirLabel(of:in:)`).
 				position += 1
 			} else if argument.hasDefaultValue, !argument.isLeftToItsDefault {
 				fieldArguments.append((position: position, argument: argument))
@@ -59,6 +64,28 @@ extension NodeRecords {
 			}
 		}
 		return fieldArguments
+	}
+
+	/// The arguments of the function that builds `declaration`'s node in a mock that no dependency fulfills and that a
+	/// dependency of their label is passed to, whatever its type, as the mock's walk passes it
+	/// (`MockLowering.dependency(passedTo:among:)`): a parameter of a `mockOnly` declaration's mock that names a dependency
+	/// of another type. Each comes with its position among the arguments the call passes, in the function's order.
+	static func mockArgumentsPassedDependencyOfTheirLabel(of declaration: DeclarationID, in world: some NodeRecordSources) -> [(position: Int, argument: Initializer.Argument, dependency: Dependency)] {
+		let instantiable = world.scope(of: declaration).instantiable
+		let dependencies = instantiable.dependencies
+		var passedArguments = [(position: Int, argument: Initializer.Argument, dependency: Dependency)]()
+		var position = 0
+		for argument in mockConstructionFunction(of: instantiable, builtBy: world.construction(of: declaration))?.arguments ?? [] {
+			if let dependency = MockLowering.dependency(passedTo: argument, among: dependencies) {
+				if !argument.isFulfilled(by: dependency) {
+					passedArguments.append((position: position, argument: argument, dependency: dependency))
+				}
+				position += 1
+			} else if argument.hasDefaultValue, !argument.isLeftToItsDefault {
+				position += 1
+			}
+		}
+		return passedArguments
 	}
 
 	/// What a construction is passed for `argument`, a field of the configuration `configuration` reads

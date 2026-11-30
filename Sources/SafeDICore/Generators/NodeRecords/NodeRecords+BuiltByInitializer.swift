@@ -95,6 +95,9 @@ extension NodeRecords {
 	///   property; `nil` for the world's.
 	/// - Parameter argumentsOfOtherValues: The construction's arguments no dependency fulfills whose values a kind sets
 	///   (`BuiltPlaceRecord.argumentValues`), each with its position among the arguments the call passes.
+	/// - Parameter argumentsPassedDependencyOfTheirLabel: The construction's arguments no dependency fulfills that a dependency
+	///   of their label is passed to, whatever its type, as the mock's walk passes it
+	///   (`MockLowering.dependency(passedTo:among:)`), each with its position among the arguments the call passes.
 	/// - Parameter argumentNamesApart: The name each dependency of the node's type is read by, by its property, where a mock
 	///   binds the value under another name than its label and passes it by that name: a dependency the type instantiates
 	///   that its scope does not build, whose parameter of `mock()` is named apart, or a receive of a lazy wrapper `mock()`
@@ -112,6 +115,7 @@ extension NodeRecords {
 		typeFunctionReturns: TypeDescription? = nil,
 		boundProperty: Property? = nil,
 		argumentsOfOtherValues: [(position: Int, argument: Initializer.Argument)] = [],
+		argumentsPassedDependencyOfTheirLabel: [(position: Int, argument: Initializer.Argument, dependency: Dependency)] = [],
 		argumentNamesApart: [Property: String] = [:],
 		alwaysDeclaresFunction: Bool = false,
 		typesDeclaredEscaping: Set<TypeDescription>,
@@ -145,8 +149,20 @@ extension NodeRecords {
 			}
 		}
 		// A kind sets the value of each of these, so the read only holds the argument's place and label in the call.
-		for (position, argument) in argumentsOfOtherValues {
-			reads.insert(PlaceRead(argumentLabel: argument.label, label: argument.innerLabel, property: argument.asProperty, source: .binding(label: argument.innerLabel)), at: min(position, reads.count))
+		var readsOfOtherArguments = argumentsOfOtherValues.map { position, argument in
+			(position: position, read: PlaceRead(argumentLabel: argument.label, label: argument.innerLabel, property: argument.asProperty, source: .binding(label: argument.innerLabel)))
+		}
+		// An argument a dependency of its label is passed to reads that dependency as a dependency it fulfills is read.
+		for (position, argument, dependency) in argumentsPassedDependencyOfTheirLabel {
+			let read = if let name = argumentNamesApart[dependency.property] {
+				PlaceRead(argumentLabel: argument.label, label: name, property: Property(label: name, typeDescription: dependency.property.typeDescription), source: .binding(label: name))
+			} else {
+				PlaceRead(argumentLabel: argument.label, label: dependency.property.label, property: dependency.property, source: Initializer.argument(argument, passing: dependency, unavailableProperties: unavailableProperties, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties).source)
+			}
+			readsOfOtherArguments.append((position: position, read: read))
+		}
+		for (position, read) in readsOfOtherArguments.sorted(by: { $0.position < $1.position }) {
+			reads.insert(read, at: min(position, reads.count))
 		}
 		// A wrapper always declares its builder function; a constant only where its body has a statement, where a kind says
 		// so, or where the caller's kind begins it with one (`declaresFunction`).
