@@ -8721,7 +8721,7 @@ enum GraphFuzzerGenerator {
 		/// Adds, to one base corpus graph in twenty whose wrappers need not all be `Sendable`, `FamilyRoot`'s tree: a cycle
 		/// that a plain builder and a `Sendable` one both reach, which node records lay out as one `@Sendable` set of the
 		/// cycle's functions that the plain family calls too (approved difference 24 across families), where the tree
-		/// writes a set per family. One of four shapes (`GraphFuzzerSharedFamiliesShape`): `FamilyHolder`, which the root
+		/// writes a set per family. One of five shapes (`GraphFuzzerSharedFamiliesShape`): `FamilyHolder`, which the root
 		/// builds, or the root itself, holds an `Instantiator` and a `SendableInstantiator` of `FamilyLoop`, which opens
 		/// itself again (`holderOpensSelfCycle`, `rootOpensSelfCycle`) or opens `FamilyPeer`, which opens it again
 		/// (`holderOpensTwoTypeCycle`, `rootOpensTwoTypeCycle`); or the root holds a `SendableInstantiator` of
