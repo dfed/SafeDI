@@ -66,7 +66,7 @@ extension TypeKeyLayout {
 		// claimed right after the leaf, where a walk into the leaf would number them. Each name is spelled as its slot,
 		// which the root's text replaces once it is spelled (`NameSlots`).
 		var claimedFunctionNames = [String?](repeating: nil, count: membersByClass.count)
-		var classesByDeclaringBody = [0: [Int]]()
+		var classesByDeclaringBody: [Int: [Int]] = [0: []]
 		for owner in membersByClass.indices.dropFirst() {
 			classesByDeclaringBody[placementOwner[owner], default: []].append(owner)
 		}

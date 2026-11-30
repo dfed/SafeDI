@@ -154,7 +154,7 @@ extension NodeRecords {
 	/// captures a parent's local: the `@Sendable` one is called inside the `@Sendable` function and the plain one
 	/// elsewhere, where the walk nests a copy of the function in each parent's that reads its parent's overrides
 	/// (approved mock difference 41).
-	static func isSharedChildOfSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+	static func isSharedChildOfSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		!world.takesRows && !world.isOnCycle(declaration) && !world.hasExactlyOneParent(declaration) && world.parents(of: declaration).contains { !world.isOnCycle($0.parent) && isBuiltInSendableFunction($0.parent, in: world) }
 	}
 

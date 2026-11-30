@@ -67,7 +67,7 @@ extension NodeRecords {
 	/// frontier variant is reached with, in walk order. A frontier variant is never beneath a repeated ancestor nor a
 	/// nested child of one, since the table shares nothing a cycle reaches, so no record's index names one.
 	func mockConfigurationItems(
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts,
 		frontier: MockConfigurationFrontier?,
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
 	) -> (items: [MockConfigurationItem], pairsByFrontierVariant: [VariantID: [MockWorldsConfigurationRecords.Pair]])? {

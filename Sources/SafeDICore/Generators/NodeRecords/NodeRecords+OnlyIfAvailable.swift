@@ -493,7 +493,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// tree passes the wrapper's instance (`lazilyInstantiatedInstanceSource(of:boundAs:)`). The variant's key does not say
 	/// so, since rule 1 keys that read alike whether the root's parameter answers it or nothing does.
 	func rootWrappersInstancesRead(by variant: VariantID) -> Set<Property> {
-		Set(receivesReadingRootWrappersInstanceByVariant[Int(variant)].map(\.asUnwrappedProperty))
+		receivesReadingRootWrappersInstanceByVariant.indices.contains(Int(variant)) ? Set(receivesReadingRootWrappersInstanceByVariant[Int(variant)].map(\.asUnwrappedProperty)) : []
 	}
 
 	/// The receives only if available of `variant` that only some of its calls are beneath a required receive that pins
@@ -512,6 +512,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 		oneVariantsAnswers = (variant, unavailableProperties, renameBinding)
 		unavailablePropertiesByVariant = []
 		renameBindingByVariant = []
+		// A row holds no column by variant, which `rootWrappersInstancesRead(by:)` reads as no wrapper's instance read.
+		receivesReadingRootWrappersInstanceByVariant = []
+		followedLabels = []
 		variantsPinningReceiveByVariant = []
 	}
 

@@ -46,7 +46,7 @@ extension NodeRecords {
 	/// The surface of a mock root whose world is `world`, its `SafeDIOverrides` members `overridesFields` and its
 	/// configuration records `configurations`: whether its root's body builds anything, and whether a place of it builds a
 	/// property.
-	private func mockRootSurface(in world: some NodeRecordSources, overridesFields: [MockLowering.OverridesField], configurations: [MockLowering.ConfigurationRecord]) -> MockLowering.RootSurface {
+	private func mockRootSurface(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, overridesFields: [MockLowering.OverridesField], configurations: [MockLowering.ConfigurationRecord]) -> MockLowering.RootSurface {
 		MockLowering.RootSurface(
 			hasNodes: !bodyEntries[Int(world.rootVariant)].isEmpty,
 			buildsPropertyNode: bodyEntries[Int(world.rootVariant)].contains { entry in
