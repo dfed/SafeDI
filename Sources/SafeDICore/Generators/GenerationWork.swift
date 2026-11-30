@@ -281,6 +281,10 @@ public struct GenerationWork: Sendable {
 		/// (`MockRootCycleSubtrees.CycleLabelReach`): each label and each received form inserted into a subtree's sets, each
 		/// subtree keeping its largest child's.
 		case foldingMockRootCycleLabelReach
+		/// Walking, once per frozen mock scope map, the subtree of each record on no cycle from that record, for the first
+		/// cycle error a mock root's cycle validation finds in it (`MockRootCycleSubtrees.setFirstErrorInside(_:of:)`): each
+		/// record walked. The walk reads the subtrees beneath it it walked before, so a chain walks each record once.
+		case walkingMockRootCycleSubtrees
 		/// Walking the declarations and the bodies of the functions lazy cycles close on (`TypeFactsGraph.cycleFunctionParameters(in:)`):
 		/// each place the walk from the root meets, and each state each pass's walk of a function's body visits. A place
 		/// keeps only the members above it that a call beneath can close on, and a body visits each state once, so layers

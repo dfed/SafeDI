@@ -792,15 +792,36 @@ extension DependencyTreeGenerator {
 		closingReceive: CycleClosingReceive?,
 		lazilyInstantiatedProperties: @autoclosure () -> [Property],
 	) throws {
+		if let error = invalidCycle(
+			propertiesInCycle: propertiesInCycle,
+			declaredProperty: declaredProperty,
+			declarationLocation: declarationLocation,
+			directParent: directParent,
+			closingReceive: closingReceive,
+			lazilyInstantiatedProperties: lazilyInstantiatedProperties(),
+		) {
+			throw error
+		}
+	}
+
+	/// The error `throwIfInvalidCycle` throws for the cycle, or `nil` where it accepts the cycle.
+	func invalidCycle(
+		propertiesInCycle: [Property],
+		declaredProperty: Property,
+		declarationLocation: Dependency.DeclarationLocation?,
+		directParent: TypeDescription,
+		closingReceive: CycleClosingReceive?,
+		lazilyInstantiatedProperties: @autoclosure () -> [Property],
+	) -> DependencyTreeGeneratorError? {
 		// A receive of an instantiator that is still being built reads a wrapper the instantiator's builder function makes
 		// again of that function (see `ScopeGenerator.ReceivedBuilderLoops`): a loop through that instantiator alone, which
 		// `childrenRequiringEachOther` rejects where a property that is not an instantiator is on it. The property received
 		// is a form of the entry it repeats, so a receive of anything else receives a constant (a lazily instantiated
 		// property is validated as the constant it stands for).
 		if closingReceive != nil, let closedOnEntry = propertiesInCycle.last, ScopeGenerator.isBuilder(closedOnEntry) {
-			return
+			return nil
 		} else if closingReceive != nil || propertiesInCycle.allSatisfy(\.propertyType.isConstant) {
-			throw invalidCycleError(
+			return invalidCycleError(
 				propertiesInCycle: propertiesInCycle,
 				declaredProperty: declaredProperty,
 				declarationLocation: declarationLocation,
@@ -808,6 +829,8 @@ extension DependencyTreeGenerator {
 				closingReceive: closingReceive,
 				lazilyInstantiatedProperties: lazilyInstantiatedProperties(),
 			)
+		} else {
+			return nil
 		}
 	}
 

@@ -116,6 +116,29 @@ extension DependencyTreeGenerator {
 		}
 		Self.foldTreeOrders(of: records, table: frozenScopeMap.table, into: &facts)
 		facts.cycleSubtrees = MockRootCycleSubtrees(folding: records, table: frozenScopeMap.table)
+		// What the walk of each subtree on no cycle finds from its own record, each after the subtrees beneath it, whose
+		// walks it reads.
+		var recordsWalked = 0
+		let table = frozenScopeMap.table
+		func children(of record: ScopeRecord) -> [(property: Property, record: ScopeRecord)] {
+			var children = [(property: Property, record: ScopeRecord)]()
+			for case let .instantiated(property, childID, _, _) in record.propertiesToGenerate {
+				children.append((property, table[childID]))
+			}
+			return children
+		}
+		for record in facts.cycleSubtrees.recordsOnNoCycleInFoldOrder {
+			let error = firstCycleError(
+				beneath: record.instantiable,
+				children: children(of: record),
+				declarations: { Self.declarations(of: $0, by: record.instantiable, generating: record.propertiesToGenerate.map(\.property)) },
+				childrenOfRecord: children(of:),
+				cycleSubtrees: facts.cycleSubtrees,
+				recordsWalked: &recordsWalked,
+			)
+			facts.cycleSubtrees.setFirstErrorInside(error, of: record)
+		}
+		GenerationWork.record(recordsWalked, by: .walkingMockRootCycleSubtrees)
 		facts.idByRecord = frozenScopeMap.table.idsByRecord()
 
 		// The records the calls of other modules' public mocks build when passed `nil`, as promotion finds the record of each

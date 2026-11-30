@@ -25,62 +25,141 @@
 ///
 /// A dependency closes a cycle only on an entry of the stack of properties it is built beneath, an entry of its label: so
 /// the fold keeps the labels of the subtree's dependencies that might close one (`DependencyTreeGenerator.closingReceive`,
-/// or a constant instantiation), and whether an entry inside the subtree carries one of the labels of the dependencies
-/// beneath it. A subtree of neither kind, none of whose labels is on the stack above it, closes no cycle, and the walk skips
-/// it, reporting what it reported before, in the order it did. A label an entry inside the subtree carries stays in the
-/// subtree's set: that entry already keeps the subtree walked, so the set need not drop it, and so a subtree's set holds
-/// each of its children's. Beside it, the fold keeps what the reach reads of the subtree (`CycleLabelReach`).
+/// or a constant instantiation) and of every entry inside it. Where none of them is on the stack above a subtree, every
+/// cycle the walk finds in the subtree closes on an entry inside it, and the walk takes the same steps in it beneath every
+/// stack, so what it finds there is decided once per map (`firstErrorInside`, which `DependencyTreeGenerator`'s
+/// `promotionRecordFacts` sets): the walk skips a subtree in which nothing closes, and reports the first error of one in
+/// which something does at the place the whole walk would walk the subtree, so it reports what it reported before, in the
+/// order it did. Beside it, the fold keeps what the reach reads of the subtree (`CycleLabelReach`).
 ///
-/// A record whose subtree reaches a record it is built inside, which only a lazy cycle does, is folded as reaching a
-/// cycle, and always walked: its subtree is not a tree. Whether a record reaches one does not depend on where the fold
-/// enters the cycle, so the records are folded in `ScopeID` order and every order gives the same subtrees.
+/// A lazy cycle makes a strongly connected component of records, each of which reaches the others: its records share one
+/// subtree, the union of theirs, and are walked wherever they are reached, since the walk of a record on a cycle depends on
+/// the entry it enters the cycle by; a record outside every cycle that reaches one keeps a subtree of its own. The records
+/// are visited in `ScopeID` order and every order gives the same components.
 ///
 /// Cost: a record's set is its largest child's, shared, not copied (`LabelSet`), with the labels of its other children
-/// and of its own dependencies inserted, each in O(log C) for a set of C labels. On a chain each record inserts only its
-/// own labels, and where subtrees branch each label moves into a larger set, so a tree of S records inserts O(S log S)
-/// labels. A record shared by two subtrees is folded once, and its labels are inserted into each larger set that holds it,
-/// so a graph that shares many subtrees, as a ladder of diamonds does, can insert more: a documented limit, since no
-/// algorithm answers which labels each record of a graph that shares subtrees reaches in linear time in general.
-/// Memory: the sets' nodes, shared between versions, one path of O(log C) nodes for each insert, held for as long as the
-/// map's `PromotionRecordFacts`.
+/// and of its own dependencies and entries inserted, each in O(log C) for a set of C labels; a component inserts every
+/// label of its records. On a chain each record inserts only its own labels, and where subtrees branch each label moves
+/// into a larger set, so a tree of S records inserts O(S log S) labels. A record shared by two subtrees is folded once,
+/// and its labels are inserted into each larger set that holds it, so a graph that shares many subtrees, as a ladder of
+/// diamonds does, can insert more: a documented limit, since no algorithm answers which labels each record of a graph
+/// that shares subtrees reaches in linear time in general. The walk that decides `firstErrorInside` for a record skips
+/// each child whose subtree is decided and closes nothing on the record's entries, so on a chain it walks each record
+/// once, and it walks a cycle once for each record outside it that builds a record of it.
+/// Memory: the sets' nodes, shared between versions, one path of O(log C) nodes for each insert, and the first error of
+/// each subtree that holds one, held for as long as the map's `PromotionRecordFacts`.
 struct MockRootCycleSubtrees: Sendable {
 	/// No record's subtree, which a map's facts hold until its records are folded.
 	init() {}
 
-	/// Folds the subtree of each of `records`, the records of `table` in `ScopeID` order.
+	/// Folds the subtree of each of `records`, the records of `table` in `ScopeID` order, each strongly connected component
+	/// of them after the components it reaches, as Tarjan's algorithm finds them, on a stack of its own so that a deep
+	/// chain cannot overflow the thread's.
 	init(folding records: [ScopeRecord], table: ScopeTable) {
 		var labelsInserted = 0
 		var reachInserted = 0
-		for record in records {
-			fold(record, table: table, labelsInserted: &labelsInserted, reachInserted: &reachInserted)
+		var childrenByRecord = [ObjectIdentifier: [(property: Property, record: ScopeRecord)]]()
+		func children(of record: ScopeRecord) -> [(property: Property, record: ScopeRecord)] {
+			if let children = childrenByRecord[ObjectIdentifier(record)] {
+				return children
+			} else {
+				var children = [(property: Property, record: ScopeRecord)]()
+				for case let .instantiated(declaredChildProperty, childID, _, _) in record.propertiesToGenerate {
+					children.append((declaredChildProperty.asValidatedForDependencyCycles, table[childID]))
+				}
+				childrenByRecord[ObjectIdentifier(record)] = children
+				return children
+			}
+		}
+		var indexByRecord = [ObjectIdentifier: Int]()
+		var lowLinkByRecord = [ObjectIdentifier: Int]()
+		var recordsOnStack = Set<ObjectIdentifier>()
+		var stack = [ScopeRecord]()
+		func visit(_ record: ScopeRecord, path: inout [(record: ScopeRecord, nextChild: Int)]) {
+			indexByRecord[ObjectIdentifier(record)] = indexByRecord.count
+			lowLinkByRecord[ObjectIdentifier(record)] = indexByRecord.count - 1
+			recordsOnStack.insert(ObjectIdentifier(record))
+			stack.append(record)
+			path.append((record, 0))
+		}
+		for record in records where indexByRecord[ObjectIdentifier(record)] == nil {
+			var path = [(record: ScopeRecord, nextChild: Int)]()
+			visit(record, path: &path)
+			while let top = path.last {
+				let current = top.record
+				let nextChild = top.nextChild
+				let identifier = ObjectIdentifier(current)
+				let currentChildren = children(of: current)
+				if nextChild < currentChildren.count {
+					path[path.count - 1].nextChild += 1
+					let child = ObjectIdentifier(currentChildren[nextChild].record)
+					if let childIndex = indexByRecord[child] {
+						if recordsOnStack.contains(child) {
+							lowLinkByRecord[identifier] = min(lowLinkByRecord[identifier, default: 0], childIndex)
+						}
+					} else {
+						visit(currentChildren[nextChild].record, path: &path)
+					}
+				} else {
+					path.removeLast()
+					let lowLink = lowLinkByRecord[identifier, default: 0]
+					if let parent = path.last?.record {
+						lowLinkByRecord[ObjectIdentifier(parent)] = min(lowLinkByRecord[ObjectIdentifier(parent), default: 0], lowLink)
+					}
+					if lowLink == indexByRecord[identifier] {
+						var component = [ScopeRecord]()
+						while let member = stack.popLast() {
+							recordsOnStack.remove(ObjectIdentifier(member))
+							component.append(member)
+							guard member !== current else { break }
+						}
+						fold(component.reversed(), children: children, labelsInserted: &labelsInserted, reachInserted: &reachInserted)
+					}
+				}
+			}
 		}
 		GenerationWork.record(labelsInserted, by: .foldingMockRootCycleSubtrees)
 		GenerationWork.record(reachInserted, by: .foldingMockRootCycleLabelReach)
 	}
 
-	/// The folded subtree of `record`, or `nil` where it reaches a record it is built inside, or is no record of the map.
+	/// The folded subtree of `record`, or `nil` where it is no record of the map.
 	func subtree(of record: ScopeRecord) -> Subtree? {
-		subtrees[ObjectIdentifier(record)]?.subtree
+		subtrees[ObjectIdentifier(record)]
 	}
 
-	/// Whether the cycle validation can skip `record`, built beneath the entries of `propertyStack`, its own first: its
-	/// subtree is a tree, no entry inside it carries a label of a dependency beneath that entry, and no label of its
-	/// dependencies is on the stack.
-	func canSkip(_ record: ScopeRecord, beneath propertyStack: [Property]) -> Bool {
-		guard let subtree = subtree(of: record), !subtree.closesInside else { return false }
-		return !propertyStack.contains { subtree.labels.contains($0.label) }
+	/// The records on no cycle, each after the records it builds: the order in which `firstErrorInside` is decided.
+	private(set) var recordsOnNoCycleInFoldOrder = [ScopeRecord]()
+
+	/// Sets what the walk of the subtree of `record`, a record on no cycle, from `record` beneath no entry finds.
+	mutating func setFirstErrorInside(_ error: DependencyTreeGenerator.DependencyTreeGeneratorError?, of record: ScopeRecord) {
+		firstErrorsInside[ObjectIdentifier(record)] = FirstErrorInside(error: error)
+	}
+
+	/// What the cycle validation does with `record`, built beneath the entries of `propertyStack`, its own first: skips it
+	/// where nothing closes inside its subtree, reports the first error inside it where something does, and walks it
+	/// where its subtree is a cycle's, is not decided yet, or holds a label of the stack.
+	func replay(_ record: ScopeRecord, beneath propertyStack: [Property]) -> Replay {
+		guard let subtree = subtree(of: record),
+		      let firstErrorInside = firstErrorsInside[ObjectIdentifier(record)],
+		      !propertyStack.contains(where: { subtree.labels.contains($0.label) })
+		else { return .walk }
+		return firstErrorInside.error.map { .report($0) } ?? .skip
+	}
+
+	/// What the cycle validation does with a record (`replay(_:beneath:)`).
+	enum Replay {
+		case walk
+		case skip
+		case report(DependencyTreeGenerator.DependencyTreeGeneratorError)
 	}
 
 	/// A record's subtree as the walks read it.
 	struct Subtree: Sendable {
-		/// The labels of the subtree's dependencies that might close a cycle.
+		/// The labels of the subtree's dependencies that might close a cycle and of its entries.
 		let labels: LabelSet
-		/// Whether an entry inside the subtree carries a label of a dependency beneath it.
-		let closesInside: Bool
 		/// What the reach of unpassable cycle labels reads of the subtree.
 		let reach: CycleLabelReach
 	}
-
 	/// What `DependencyTreeGenerator.canHoldUnpassableCycleLabel(inTreeRootedAt:)` reads of a tree: the
 	/// labels its scopes declare and the forms in which they receive each label, the property an alias is fulfilled by
 	/// standing for the alias, and whether a label it declares is received in two forms or more.
@@ -160,80 +239,75 @@ struct MockRootCycleSubtrees: Sendable {
 		private let receivedForms: LabelMap<[Property]>
 	}
 
-	/// Folds `record` and every record its subtree reaches that is not folded yet, each after its children, without
-	/// recursion, so that a deep chain cannot overflow the stack.
-	private mutating func fold(_ record: ScopeRecord, table: ScopeTable, labelsInserted: inout Int, reachInserted: inout Int) {
-		var recordsToFold: [(record: ScopeRecord, childrenFolded: Bool)] = [(record, false)]
-		var recordsBeingFolded = Set<ObjectIdentifier>()
-		while let (recordToFold, childrenFolded) = recordsToFold.popLast() {
-			let identifier = ObjectIdentifier(recordToFold)
-			var children = [(property: Property, record: ScopeRecord)]()
-			for case let .instantiated(declaredChildProperty, childID, _, _) in recordToFold.propertiesToGenerate {
-				children.append((declaredChildProperty.asValidatedForDependencyCycles, table[childID]))
-			}
-			guard childrenFolded else {
-				guard subtrees[identifier] == nil else { continue }
-				guard recordsBeingFolded.insert(identifier).inserted else {
-					// The record is built inside itself: every record it is built inside reaches a cycle.
-					subtrees[identifier] = Folded(subtree: nil)
-					continue
-				}
-				recordsToFold.append((recordToFold, true))
-				for child in children.reversed() where subtrees[ObjectIdentifier(child.record)] == nil {
-					recordsToFold.append((child.record, false))
-				}
-				continue
-			}
-			recordsBeingFolded.remove(identifier)
-			guard subtrees[identifier] == nil else { continue }
-			var childSubtrees = [Subtree]()
-			var closesInside = false
-			var reachesCycle = false
-			for child in children {
-				guard let childSubtree = subtrees[ObjectIdentifier(child.record)]?.subtree else {
-					reachesCycle = true
-					continue
-				}
-				// A label of a dependency beneath the child that its own entry carries closes inside this subtree.
-				closesInside = closesInside || childSubtree.closesInside || childSubtree.labels.contains(child.property.label)
-				childSubtrees.append(childSubtree)
-			}
-			guard !reachesCycle else {
-				subtrees[identifier] = Folded(subtree: nil)
-				continue
-			}
-			// The largest child's set, the first of the largest, is kept, and the others' labels are inserted into it.
-			let largestChildIndex = childSubtrees.indices.max { childSubtrees[$0].labels.count < childSubtrees[$1].labels.count || (childSubtrees[$0].labels.count == childSubtrees[$1].labels.count && $0 > $1) }
-			var labels = largestChildIndex.map { childSubtrees[$0].labels } ?? LabelSet()
-			for (index, childSubtree) in childSubtrees.enumerated() where index != largestChildIndex {
-				for label in childSubtree.labels.elements {
-					labelsInserted += 1
-					labels.insert(label)
+	/// Folds `component`, a strongly connected component of records, after the components it reaches: a record on no
+	/// cycle keeps its largest child's sets, with its other children's and its own labels inserted, and the records of a
+	/// cycle share one subtree, made the same way of the children outside the cycle and the labels of every record of it.
+	private mutating func fold(
+		_ component: some Collection<ScopeRecord>,
+		children: (ScopeRecord) -> [(property: Property, record: ScopeRecord)],
+		labelsInserted: inout Int,
+		reachInserted: inout Int,
+	) {
+		let members = Set(component.map(ObjectIdentifier.init))
+		var childSubtrees = [Subtree]()
+		var ownLabels = [String]()
+		var ownDeclaredLabels = [String]()
+		var ownReceivedForms = [Property]()
+		var isOnCycle = component.count > 1
+		var childrenSeen = Set<ObjectIdentifier>()
+		for record in component {
+			for child in children(record) {
+				ownLabels.append(child.property.label)
+				if members.contains(ObjectIdentifier(child.record)) {
+					isOnCycle = true
+				} else if childrenSeen.insert(ObjectIdentifier(child.record)).inserted, let childSubtree = subtrees[ObjectIdentifier(child.record)] {
+					childSubtrees.append(childSubtree)
 				}
 			}
-			let instantiable = recordToFold.instantiable
+			let instantiable = record.instantiable
 			for dependency in instantiable.dependencies where !dependency.isForwarded && dependency.canCloseDependencyCycle {
 				let property = (dependency.source.fulfillingProperty ?? dependency.property).asValidatedForDependencyCycles
 				guard DependencyTreeGenerator.closingReceive(of: dependency, declaredBy: instantiable) != nil || property.propertyType.isConstant else { continue }
-				labelsInserted += 1
-				labels.insert(property.label)
+				ownLabels.append(property.label)
 			}
-			let reach = CycleLabelReach(
-				ownDeclaredLabels: recordToFold.declaredLabels.sorted(),
-				ownReceivedForms: CycleLabelReach.receivedForms(of: instantiable),
-				children: childSubtrees.map(\.reach),
-				inserted: &reachInserted,
-			)
-			subtrees[identifier] = Folded(subtree: Subtree(labels: labels, closesInside: closesInside, reach: reach))
+			ownDeclaredLabels.append(contentsOf: record.declaredLabels.sorted())
+			ownReceivedForms.append(contentsOf: CycleLabelReach.receivedForms(of: instantiable))
+		}
+		// The largest child's set, the first of the largest, is kept, and the others' labels are inserted into it.
+		let largestChildIndex = childSubtrees.indices.max { childSubtrees[$0].labels.count < childSubtrees[$1].labels.count || (childSubtrees[$0].labels.count == childSubtrees[$1].labels.count && $0 > $1) }
+		var labels = largestChildIndex.map { childSubtrees[$0].labels } ?? LabelSet()
+		for (index, childSubtree) in childSubtrees.enumerated() where index != largestChildIndex {
+			for label in childSubtree.labels.elements {
+				labelsInserted += 1
+				labels.insert(label)
+			}
+		}
+		for label in ownLabels {
+			labelsInserted += 1
+			labels.insert(label)
+		}
+		let reach = CycleLabelReach(
+			ownDeclaredLabels: ownDeclaredLabels,
+			ownReceivedForms: ownReceivedForms,
+			children: childSubtrees.map(\.reach),
+			inserted: &reachInserted,
+		)
+		let subtree = Subtree(labels: labels, reach: reach)
+		for record in component {
+			subtrees[ObjectIdentifier(record)] = subtree
+		}
+		if !isOnCycle {
+			recordsOnNoCycleInFoldOrder.append(contentsOf: component)
 		}
 	}
 
-	/// A folded record: its subtree, or `nil` where it reaches a record it is built inside.
-	private struct Folded: Sendable {
-		let subtree: Subtree?
+	/// What the walk of a record's subtree from the record finds: the first error, or none.
+	private struct FirstErrorInside: Sendable {
+		let error: DependencyTreeGenerator.DependencyTreeGeneratorError?
 	}
 
-	private var subtrees = [ObjectIdentifier: Folded]()
+	private var subtrees = [ObjectIdentifier: Subtree]()
+	private var firstErrorsInside = [ObjectIdentifier: FirstErrorInside]()
 }
 
 /// A persistent set of labels (`LabelMap`): an insert shares the nodes of the set it was made from rather than copying

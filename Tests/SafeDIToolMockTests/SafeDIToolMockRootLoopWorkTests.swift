@@ -251,17 +251,57 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		// As without the ring: the ring's reads from above are folded once, for the ring as a whole, beneath `Shared`.
 		#expect(work[.foldingPromotedTreesHiddenReceives] == 2)
 		#expect(work[.validatingMockRootChildrenRequiringEachOther] == Self.ownLeafCount + 1)
+		// The ring's cycle walk is read from the subtree the module walked once (`MockRootCycleSubtrees.firstErrorInside`), so
+		// the added root's promotion is the same at every chain length: 27. Walking the ring for the root, it grew with S.
+		#expect(work[.promotingMockRoot] == 27)
+	}
+
+	@Test(arguments: [2, 4], [16, 64])
+	mutating func generate_skipsSharedRingsCycleWalkPerAddedMockRoot_whenSharedChainClosesRing(rootCount: Int, chainLength: Int) async throws {
+		let (work, _, sharingDifferences, _) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, closesRing: true)
+		let t = Self.ownLeafCount + 3
+		#expect(sharingDifferences == [])
+		// The chain beneath `Shared` closes a lazy cycle, so the walks cannot skip `Shared`'s subtree for closing no cycle
+		// inside it. What a walk finds inside it is the same beneath every root whose stack carries none of its labels,
+		// so the module walks it once (`MockRootCycleSubtrees.firstErrorInside`), and the added root's walks read that,
+		// as on the chain that closes no ring: 3(t − 1) + 4. Walking the ring for every root, they grew with it: 2S + 30.
+		#expect(work[.promotingMockRoot] == 3 * (t - 1) + 4)
 	}
 
 	@Test(arguments: [16, 64, 256])
 	mutating func generate_foldsCycleSubtreesInWorkLinearInChain_whenEveryLinkReceivesLabelItsRootBuilds(chainLength: Int) async throws {
 		let (work, _, _, _) = try await work(rootCount: 2, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true)
 		let s = chainLength
-		// Each link inserts its own two labels, the receive of `theme` and, but for the last, the instantiation of the next
-		// link (2S − 1); `Shared` inserts `chain0` (1); and each root inserts `shared`, `theme` and its two own leaves (4),
-		// each record keeping its largest child's set rather than copying it (`MockRootCycleSubtrees`): 2S + 8. Copying every
-		// child's set into its parent's, each record would insert every label beneath it as well: S(S − 1)/2 + 5S + 10.
-		#expect(work[.foldingMockRootCycleSubtrees] == 2 * s + 8)
+		// Each link inserts the labels of its dependencies that might close a cycle, the receive of `theme` and, but for the
+		// last, the instantiation of the next link (2S − 1), and of its entries, the next link but for the last (S − 1);
+		// `Shared` inserts `chain0` as both (2); and each root inserts `shared`, `theme` and its two own leaves as both (8),
+		// each record keeping its largest child's set rather than copying it (`MockRootCycleSubtrees`): 3S + 16. Copying
+		// every child's set into its parent's, each record would insert every label beneath it as well.
+		#expect(work[.foldingMockRootCycleSubtrees] == 3 * s + 16)
+	}
+
+	@Test(arguments: [16, 64, 256])
+	mutating func generate_walksCycleSubtreesOncePerMapInWorkLinearInChain_whenEveryLinkReceivesLabelItsRootBuilds(chainLength: Int) async throws {
+		let (work, _, _, _) = try await work(rootCount: 2, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true)
+		let s = chainLength
+		// The module decides what the walk finds in each record's subtree once (`MockRootCycleSubtrees.firstErrorInside`),
+		// each record after the records it builds, whose subtrees it reads: each of the S links, `Shared`, `Theme`, the two
+		// roots and their four own leaves walks itself alone: S + 8.
+		#expect(work[.walkingMockRootCycleSubtrees] == s + 8)
+	}
+
+	@Test(arguments: [16, 64, 256])
+	mutating func generate_walksCycleSubtreesOncePerMapInWorkLinearInChain_whenSharedChainClosesRing(chainLength: Int) async throws {
+		let (work, _, _, _) = try await work(rootCount: 2, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, closesRing: true)
+		let s = chainLength
+		// The links make one strongly connected component, which shares one subtree and is walked wherever it is reached:
+		// once per map, by the walk of `Shared`'s subtree, which walks `Shared`, every link, and `Chain0` again beneath
+		// `chain0Builder`, whose `chain1` repeats an entry (S + 2); `Theme`, the two roots and their four own leaves each
+		// walk themselves (7): S + 9.
+		#expect(work[.walkingMockRootCycleSubtrees] == s + 9)
+		// The chain's inserts, with the entry and the declared label of `chain0Builder` (one each): 3S + 17 and 2S + 9.
+		#expect(work[.foldingMockRootCycleSubtrees] == 3 * s + 17)
+		#expect(work[.foldingMockRootCycleLabelReach] == 2 * s + 9)
 	}
 
 	@Test(arguments: [16, 64, 256])
@@ -574,6 +614,9 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	/// beneath it, requires an `Instantiator<Log>`, which no one declaration provides with it, so every mock passes
 	/// `Shared` `nil` for it wherever `Shared` is built (`TypeFactsMockRootPins`); `Chain0`'s subtree is shared, so a
 	/// world finds that pin only through the pin columns.
+	///
+	/// Where `closesRing` is set, the last link instantiates an `Instantiator` of `Chain0`, so the chain closes a lazy cycle
+	/// beneath `Shared`.
 	///
 	/// Where `fulfillsAcrossModules` is set, `Chain1` builds its `AnyThing` as a `DefaultThing` that `Impl` declares and no
 	/// file imports, as `SafeDIToolFulfillerImportTests` draws it, so every mock's file imports `Impl` for a type its shared
