@@ -319,6 +319,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 					let binding: Property?
 					if let createdBinding = scope.createdBinding(of: fulfillingProperty) {
 						binding = createdBinding
+					} else if world.isMockWorld, world.mockRootNames.passesNilWhereverBuilt(toReceiveOf: fulfillingProperty, on: scope.instantiable.concreteInstantiable) {
+						// A required receive on the rename's type, or beneath it, pins the label to a form the rename cannot read,
+						// so production binds it to `nil` wherever its type is built, as the walk does
+						// (`MockReceivesPassedNil.pinnedWhereverBuilt`), though the mock root binds a form it reads.
+						binding = nil
 					} else {
 						// A rename that keeps its label is no declaration of it where its own value is read.
 						let childBindings = edges.indices.compactMap { siblingEdgeIndex -> Binding? in

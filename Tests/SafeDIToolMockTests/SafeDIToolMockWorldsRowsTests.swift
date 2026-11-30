@@ -556,8 +556,6 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  namesBoundAgain(): []
 		  wrapperBindingNames(): []
 		  labelsOfUncoveredParametersNamedApart(): []
-		  namesApartOfLabel(tickerLogger): false
-		  namesApartOfLabel(logger): false
 		  renameAnswers(d1 logger: Logger): [value logger: Logger]
 		  firstParentCapturesOverridesLocal(d0): false
 		  sendableConfigurationTypeNames(): []
@@ -571,8 +569,6 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  namesBoundAgain(): []
 		  wrapperBindingNames(): []
 		  labelsOfUncoveredParametersNamedApart(): []
-		  namesApartOfLabel(tickerLogger): false
-		  namesApartOfLabel(logger): false
 		  renameAnswers(d1 logger: Logger): [mock root]
 		  rootBindings(logger): [logger: Logger?]
 		  firstParentCapturesOverridesLocal(d0): false
@@ -1581,8 +1577,6 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  namesBoundAgain(): []
 		  wrapperBindingNames(): []
 		  labelsOfUncoveredParametersNamedApart(): []
-		  namesApartOfLabel(tickerLogger): false
-		  namesApartOfLabel(logger): false
 		  renameAnswers(d3 logger: Logger): [value logger: Logger, value logger: Logger?]
 		  firstParentCapturesOverridesLocal(d2): false
 		  sendableConfigurationTypeNames(): []
@@ -2001,8 +1995,6 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  namesBoundAgain(): []
 		  wrapperBindingNames(): []
 		  labelsOfUncoveredParametersNamedApart(): []
-		  namesApartOfLabel(label): false
-		  namesApartOfLabel(name): false
 		  renameAnswers(d2 name: Name): [nothing]
 		  firstParentCapturesOverridesLocal(d1): false
 		  sendableConfigurationTypeNames(): []
@@ -2159,8 +2151,6 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  namesBoundAgain(): []
 		  wrapperBindingNames(): []
 		  labelsOfUncoveredParametersNamedApart(): []
-		  namesApartOfLabel(tickerLogger): false
-		  namesApartOfLabel(logger): false
 		  renameAnswers(d2 logger: Logger): [value logger: Logger]
 		  firstParentCapturesOverridesLocal(d0): false
 		  sendableConfigurationTypeNames(): []

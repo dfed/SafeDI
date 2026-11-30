@@ -45,13 +45,25 @@ extension TypeKeyLayout {
 	/// type. Hiding is by label, so the nearest declaration hides every one above it whatever its form, and a forward of
 	/// `mark: Mark?` above a parameter `mark: Stamp?` passes `nil`, as today's tree does.
 	func passedDeclaration(_ label: String, toParameterOf callee: Int, inClass owner: Int, before index: Int) -> TypeDeclaration {
-		let declaration = typeLookUp(label, inClass: owner, before: index)
+		let readLabel = labelRead(passing: label, inClass: owner, at: index)
+		let declaration = typeLookUp(readLabel, inClass: owner, before: index)
 		guard let parameterType = parameterTypes[callee][label],
 		      parameterType.isOptional,
-		      let declaredType = type(of: declaration, label: label),
+		      let declaredType = type(of: declaration, label: readLabel),
 		      !Self.provides(declaredType, parameterType)
 		else { return declaration }
 		return .none
+	}
+
+	/// The label the call made by the statement at `index` of `owner`'s body reads for its callee's parameter `label`: what
+	/// the call's argument of that parameter reads, which differs from the parameter where a mock root binds the child it
+	/// hands apart from its label (`NodeRecords.mockReceivesTakenByCycleParameters`), else the parameter's own label, the
+	/// nearest declaration of which every other call passes.
+	func labelRead(passing label: String, inClass owner: Int, at index: Int) -> String {
+		guard case let .built(child) = statements(ofClass: owner)[index],
+		      let argument = bodies[child].record?.callCycleArguments.first(where: { $0.argumentLabel == label })
+		else { return label }
+		return argument.label
 	}
 
 	/// Whether a declaration typed `declaredType` provides a parameter typed `parameterType`: the type itself, its
@@ -284,13 +296,14 @@ extension TypeKeyLayout {
 						var types = [TypeDescription?]()
 						var isComplete = true
 						for site in callSitesByClass[owner].sorted(by: { ($0.owner, $0.index) < ($1.owner, $1.index) }) {
-							let declaration = typeLookUp(label, inClass: site.owner, before: site.index)
-							if case .read = declaration, type(of: declaration, label: label) == nil {
+							let readLabel = labelRead(passing: label, inClass: site.owner, at: site.index)
+							let declaration = typeLookUp(readLabel, inClass: site.owner, before: site.index)
+							if case .read = declaration, type(of: declaration, label: readLabel) == nil {
 								// A parameter whose type is not known yet passes a value of some type, never `nil`: it is
 								// left out until it is known, so it never makes this parameter optional.
 								isComplete = false
 							} else {
-								types.append(type(of: declaration, label: label))
+								types.append(type(of: declaration, label: readLabel))
 							}
 						}
 						guard isComplete || parameterTypes[owner][label] == nil else { continue }
