@@ -496,18 +496,25 @@ struct TypeFactsGraph: Sendable {
 		// Each node's declarations by label, as its scope spells them, with the forms each provides: the world's property IDs
 		// compare two spellings of one type alike, and a body is typed as its parent spells it.
 		// Each declaration keeps the world's ID of its property, or -1 where the world gave it none, which no binding names.
-		var declarationsByLabelByNode = [[Int32: [(property: Property, worldProperty: Int32, forms: String)]]]()
+		// Made for a node when a read first asks for one of its declarations, so a world whose nodes answer no read from
+		// their own declarations spells none of them.
+		var declarationsByLabelByNode = [[Int32: [(property: Property, worldProperty: Int32, forms: String)]]?](repeating: nil, count: graph.nodes.count)
+		func declarations(of node: Int, labeled label: Int32) -> [(property: Property, worldProperty: Int32, forms: String)]? {
+			if let declarations = declarationsByLabelByNode[node] {
+				return declarations[label]
+			}
+			var declarations = [Int32: [(property: Property, worldProperty: Int32, forms: String)]]()
+			for (property, forms) in graph.nodes[node].scope.sortedDeclaredPropertyForms {
+				guard let label = ids.existingID(ofLabel: property.label) else { continue }
+				declarations[label, default: []].append((property, ids.existingID(of: property) ?? -1, forms.sorted().map(\.asSource).joined(separator: ", ")))
+			}
+			declarationsByLabelByNode[node] = declarations
+			return declarations[label]
+		}
 		for index in graph.nodes.indices {
 			for _ in graph.edges(from: index) {
 				sourceByEdge.append(Int32(index))
 			}
-			var declarations = [Int32: [(property: Property, worldProperty: Int32, forms: String)]]()
-			let scope = graph.nodes[index].scope
-			for (property, forms) in scope.sortedDeclaredPropertyForms {
-				guard let label = ids.existingID(ofLabel: property.label) else { continue }
-				declarations[label, default: []].append((property, ids.existingID(of: property) ?? -1, forms.sorted().map(\.asSource).joined(separator: ", ")))
-			}
-			declarationsByLabelByNode.append(declarations)
 		}
 		var edgeTargets = [Int32]()
 		for index in graph.nodes.indices {
@@ -607,7 +614,7 @@ struct TypeFactsGraph: Sendable {
 				bound = bindings[start..<start + Int(bindingsBefore[edge])].last { $0.label == read.label }.map(\.property)
 				beingBuilt = false
 			}
-			guard let property = bound, let declaration = declarationsByLabelByNode[node][read.label]?.first(where: { $0.worldProperty == property }) else {
+			guard let property = bound, let declaration = declarations(of: node, labeled: read.label)?.first(where: { $0.worldProperty == property }) else {
 				if graph.nodes[node].key.isFill, let place = graph.nodes[node].property, let placePropertyID = graph.nodes[node].propertyID, ids.existingLabelID(of: placePropertyID) == read.label, let placeID = ids.existingID(of: placePropertyID) {
 					// A fill builds its place's property, which it does not declare: its tree reads that label as being built.
 					let text = "\(read.channel.name) \(formsText(of: place)) being built"
@@ -1802,6 +1809,9 @@ struct TypeFactsGraph: Sendable {
 	static func closingCallSendableMarks(of variants: TypeFactsVariants, graph: OrderedGraph<TypeFactsDeclaration>, edgeOpens: [TypeFactsFunctionOpened], cycleIDs: [CycleID], oneFunctionGroups: [[Int]]) -> (marks: [Bool], dropsClosingOfVariantMetAgain: Bool) {
 		var marks = [Bool](repeating: false, count: variants.count)
 		guard variants.count >= 1 else { return (marks, false) }
+		// A closing is marked only beneath a call that opens a `@Sendable` function, and a dropped closing counts only where
+		// one does, so a world whose every edge opens none marks nothing, with none of the walks below.
+		guard edgeOpens.contains(where: { familyOfCall(opening: $0, callerFamily: .plain) == .sendable }) else { return (marks, false) }
 		var dropsClosingOfVariantMetAgain = false
 		// Without a `@Sendable` function no closing marks anything, in the tree or here, so a dropped closing changes nothing.
 		var someCallOpensSendableFunction = false
