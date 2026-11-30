@@ -106,10 +106,11 @@ extension NodeRecords {
 	/// call is forwarded, not erased, written where its place is in each body that builds it, whose fills each build their
 	/// type as the walk does, erased to the place's type and returning the value they bind or the wrapper's builder
 	/// (`FilledCallRecords.Fill.functionCode`), with its hand-written mock where the walk builds it so, with a tree the
-	/// records make (`buildsTreeRecordsMake(_:in:filledCalls:)`), are handed nothing of the caller's scope, and read from
-	/// above them only what they bind, take, or find declared by a type around the call (a value only `mock()` takes, which
-	/// no type declares, is left to the walk). Every other call is left to the walk, as is a call that binds a receive again
-	/// (`publicMockFilledCallRecord`).
+	/// records make (`buildsTreeRecordsMake(_:in:filledCalls:)`), and read from above them only what they bind, take, or
+	/// find declared by a type around the call, a value of the caller's scope included, which the call's place declares and
+	/// hands each fill that reads it (`PublicMockFilledCallRecords.callerReadDeclarations`; a value only `mock()` takes, or
+	/// one the facts build after the call's route, is left to the walk: `FillCallerSources.readsAboveRoot`). Every other
+	/// call is left to the walk, as is a call that binds a receive again (`publicMockFilledCallRecord`).
 	private static func filledCallRefusal(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordRefusal? {
 		guard NodeRecordsObservation.recordsFilledCalls,
 		      world.kind(of: declaration) == .constant || world.kind(of: declaration) == .instantiator,
