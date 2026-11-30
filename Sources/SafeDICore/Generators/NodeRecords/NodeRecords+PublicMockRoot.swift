@@ -127,12 +127,14 @@ extension NodeRecords {
 	}
 
 	/// Whether `declaration`, a node of a public mock's world built in a `@Sendable` function of its own, builds no child,
-	/// is built by the root alone, whose body declares the function beside the locals it captures, and no node's label or function takes the name of a local its function reads (`publicMockSendableLocals(of:labeled:in:)`).
-	/// Its function then reads only those locals, which its parent's body binds before it; a function beneath it would be
-	/// handed a configuration, which a `@Sendable` function cannot capture, since a public mock's configurations are never
-	/// `Sendable`.
+	/// and no node's label or function takes the name of a local its function reads (`publicMockSendableLocals(of:labeled:in:)`):
+	/// its function then reads only those locals, which its parent's body binds before it, where a function beneath it
+	/// would be handed a configuration, which a `@Sendable` function cannot capture, since a public mock's configurations
+	/// are never `Sendable`. A configured node is built by the root alone, whose body declares the function beside the
+	/// locals it captures; a node overridden by a closure is handed the one local, its override, by any parent, as an
+	/// internal mock's node is handed its configuration's (`mockSendableOverrideSlot(of:labeled:typed:in:)`).
 	static func isPublicMockSendableLeaf(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
-		guard world.edges(from: declaration).isEmpty, capturesOverridesLocal(declaration, in: world), let label = world.property(of: declaration)?.label else { return false }
+		guard world.edges(from: declaration).isEmpty, capturesOverridesLocal(declaration, in: world) || !isOverriddenByConfiguration(declaration, in: world), let label = world.property(of: declaration)?.label else { return false }
 		let localNames = Set(publicMockSendableLocals(of: declaration, labeled: label, in: world).map(\.local.label))
 		// Every node but the root is built as a property.
 		let labels = (1..<Int32(world.declarationCount)).compactMap { world.property(of: $0)?.label }
