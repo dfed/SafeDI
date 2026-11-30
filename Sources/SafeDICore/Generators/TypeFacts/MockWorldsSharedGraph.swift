@@ -619,6 +619,9 @@ struct MockWorldsSharedGraph: Sendable {
 		let isBuiltByRootAlone: Bool
 		let isSentToActor: Bool
 		var firstParentCapturesOverridesLocal = false
+		/// Whether some parent is a child of a node built in a `@Sendable` function of its own, or beneath one
+		/// (`NodeRecordParentFacts.isBeneathChildOfSendableNodeOutsideOwnGraph(_:)`).
+		var isBeneathChildOfSendableNode = false
 	}
 
 	/// Sets the answers of `topGraph`'s declarations that the world reaches through a parent of the shared graph too: each
@@ -658,6 +661,7 @@ struct MockWorldsSharedGraph: Sendable {
 		let answeredGraph = topGraph
 		for (topNode, nodeParents) in parentsByTopNode {
 			answers[Int(topNode)]?.firstParentCapturesOverridesLocal = parents.firstParentCapturesOverridesLocal(ofTopNode: topNode, parents: nodeParents, in: answeredGraph)
+			answers[Int(topNode)]?.isBeneathChildOfSendableNode = parents.isBeneathChildOfSendableNode(amongParents: nodeParents, in: answeredGraph)
 		}
 		topGraph.parentsAcrossSharedGraph = answers
 	}

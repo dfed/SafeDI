@@ -68,33 +68,41 @@ extension NodeRecords {
 		guard !world.isOnCycle(declaration) else { return [] }
 		guard world.hasExactlyOneParent(declaration) else { return [.sendable] }
 		for child in world.edges(from: declaration) where !world.isOnCycle(child) {
-			if world.takesRows {
-				// A deliberate gap: rows answer parents from the shared graph, which no world logs, so a world that takes
-				// rows (a row's, or a clean world's top graph) keeps refusing a child with another parent or with children
-				// of its own, which a world built whole lays out (`MockWorldParents.firstParentCapturesOverridesLocal(_:)`).
-				// A frontier of a top graph is a leaf there, so its children are asked of the shared graph.
-				guard world.hasExactlyOneParent(child),
-				      world.edges(from: child).isEmpty,
-				      !world.buildsMockChildWithOverride(child),
-				      !isBuiltInSendableFunction(child, in: world),
-				      !isWrapperSentToActor(child, in: world)
+			guard !isBuiltInSendableFunction(child, in: world), !isWrapperSentToActor(child, in: world) else { return [.sendable] }
+			// A child that builds children reads its own field of the local, and hands each node it builds that node's field
+			// of its own, at every depth (`mockOverridesOfChildren(of:in:slots:)`): each node beneath the child has one
+			// parent, so each is visited once, and none reads a local of its own. A row of the mock worlds' shared graph
+			// walks nothing beneath its child: its edges are every world's, and each row beneath judges itself for the world
+			// it is made for (`mockSendableRefusalsBeneathChildOfSendableNode(of:in:)`). A clean world's top graph walks its
+			// own nodes, and a frontier there is a leaf whose rows judge themselves the same way.
+			var beneathChild = world.isRowOfSharedGraph ? [] : Array(world.edges(from: child))
+			while let descendant = beneathChild.popLast() {
+				guard !world.isOnCycle(descendant),
+				      world.hasExactlyOneParent(descendant),
+				      !isBuiltInSendableFunction(descendant, in: world),
+				      !isWrapperSentToActor(descendant, in: world)
 				else { return [.sendable] }
-			} else {
-				guard !isBuiltInSendableFunction(child, in: world), !isWrapperSentToActor(child, in: world) else { return [.sendable] }
-				// A child that builds children reads its own field of the local, and hands each node it builds that node's field
-				// of its own, at every depth (`mockOverridesOfChildren(of:in:slots:)`): each node beneath the child has one
-				// parent, so each is visited once, and none reads a local of its own.
-				var beneathChild = Array(world.edges(from: child))
-				while let descendant = beneathChild.popLast() {
-					guard !world.isOnCycle(descendant),
-					      world.hasExactlyOneParent(descendant),
-					      !isBuiltInSendableFunction(descendant, in: world),
-					      !isWrapperSentToActor(descendant, in: world)
-					else { return [.sendable] }
-					beneathChild.append(contentsOf: world.edges(from: descendant))
-				}
+				beneathChild.append(contentsOf: world.edges(from: descendant))
 			}
 		}
+		return []
+	}
+
+	/// The refusals of a node beneath a child of a node built in a `@Sendable` function that the walk from that node
+	/// (`mockSendableRefusals(of:in:)`) does not reach in the world's own graph, refused as `sendable` on the same terms: a
+	/// node on a cycle, with another parent, built in a `@Sendable` function of its own, or a wrapper sent to an actor. A
+	/// row of the mock worlds' shared graph judges itself for the world it is made for, whose parents it asks
+	/// (`NodeRecordParentFacts.isBeneathChildOfSendableNodeOutsideOwnGraph(_:)`), and so does a declaration of a clean
+	/// world's top graph that the world also reaches through the shared graph; every other world's walk reaches each such
+	/// node.
+	static func mockSendableRefusalsBeneathChildOfSendableNode(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [NodeRecordRefusal] {
+		guard world.takesRows, world.isBeneathChildOfSendableNodeOutsideOwnGraph(declaration) else { return [] }
+		guard !world.isRowOfSharedGraph || (
+			!world.isOnCycle(declaration)
+				&& world.hasExactlyOneParent(declaration)
+				&& !isBuiltInSendableFunction(declaration, in: world)
+				&& !isWrapperSentToActor(declaration, in: world)
+		) else { return [.sendable] }
 		return []
 	}
 
@@ -181,18 +189,32 @@ extension NodeRecords {
 	static func readsOverridesCapturedBySendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> Bool {
 		// Only a world with a cycle has slots, and the mock worlds share nothing a cycle reaches.
 		guard !(slots.map { slots in world.parents(of: declaration).first.map { takesMockEnteredPlaces($0.parent, in: slots) } ?? false } ?? false), !isSharedChildOfSendableFunction(declaration, in: world) else { return false }
-		return world.firstParentCapturesOverridesLocal(declaration) || readsOverridesOfChildCapturingLocal(declaration, in: world)
+		return world.firstParentCapturesOverridesLocal(declaration) || world.readsOverridesOfChildCapturingLocal(declaration)
 	}
 
 	/// Whether a node of a mock root's world is the one child of a node that has one parent and is a child of a
 	/// `@Sendable` function that captures the local (`NodeRecordSources.firstParentCapturesOverridesLocal(_:)`), or of a
 	/// node beneath one so, at any depth: its function, declared in the root's body and called inside the child's, captures
-	/// the local too, and reads its field of its parent's field (`mockOverridesOfChildren(of:in:slots:)`). A world that
-	/// takes rows refuses such a node (`mockSendableRefusals(of:in:)`).
-	private static func readsOverridesOfChildCapturingLocal(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
-		guard !world.takesRows,
-		      world.hasExactlyOneParent(declaration), let parent = world.parents(of: declaration).first?.parent, parent != world.rootDeclaration else { return false }
-		return world.hasExactlyOneParent(parent) && (world.firstParentCapturesOverridesLocal(parent) || readsOverridesOfChildCapturingLocal(parent, in: world))
+	/// the local too, and reads its field of its parent's field (`mockOverridesOfChildren(of:in:slots:)`), asked of the
+	/// world's own `parents(of:)`. A row of the mock worlds' shared graph asks the world it is made for
+	/// (`NodeRecordParentFacts.readsOverridesOfChildCapturingLocal(_:)`).
+	static func readsOverridesOfChildCapturingLocal(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
+		guard world.hasExactlyOneParent(declaration), let parent = world.parents(of: declaration).first?.parent, parent != world.rootDeclaration else { return false }
+		return world.hasExactlyOneParent(parent) && (world.firstParentCapturesOverridesLocal(parent) || world.readsOverridesOfChildCapturingLocal(parent))
+	}
+
+	/// Whether some parent of `declaration` in the world's own `parents(of:)`, on no cycle, is built in a `@Sendable`
+	/// function of its own (`isSharedChildOfSendableFunction(_:in:)`).
+	static func hasParentBuiltInSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		world.parents(of: declaration).contains { !world.isOnCycle($0.parent) && isBuiltInSendableFunction($0.parent, in: world) }
+	}
+
+	/// What `declaration`, a node with one parent that reads its override of a local a `@Sendable` function captures, or
+	/// beneath one so (`mockOverridesOfChildren(of:in:slots:)`), hands its children: its field of what its parent hands its
+	/// own, asked of the world's own `parents(of:)`; `nil` where the world holds no parent of it.
+	static func overridesHandedToChildren(ofCapturingChild declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> ValuePath? {
+		guard let property = world.property(of: declaration), let parent = world.parents(of: declaration).first?.parent else { return nil }
+		return .member(property.label, of: mockOverridesOfChildren(of: parent, in: world, slots: slots))
 	}
 
 	/// Whether a mock root's node on no cycle is a child of a node on no cycle built in a `@Sendable` function, and has
@@ -203,7 +225,7 @@ extension NodeRecords {
 	/// elsewhere, where the walk nests a copy of the function in each parent's that reads its parent's overrides
 	/// (approved mock difference 41).
 	static func isSharedChildOfSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		!world.takesRows && !world.isOnCycle(declaration) && !world.hasExactlyOneParent(declaration) && world.parents(of: declaration).contains { !world.isOnCycle($0.parent) && isBuiltInSendableFunction($0.parent, in: world) }
+		!world.isOnCycle(declaration) && world.hasParentBuiltInSendableFunction(declaration) && !world.hasExactlyOneParent(declaration)
 	}
 
 	/// Where the children of `parent`, a node of a mock root's world, read their overrides: the configuration a function
@@ -221,10 +243,10 @@ extension NodeRecords {
 				isConfigured: true,
 				in: world,
 			))
-		} else if !world.takesRows, parent != world.rootDeclaration, world.hasExactlyOneParent(parent), world.firstParentCapturesOverridesLocal(parent) || readsOverridesOfChildCapturingLocal(parent, in: world), let property = world.property(of: parent), let parentsParent = world.parents(of: parent).first?.parent {
+		} else if parent != world.rootDeclaration, world.firstParentCapturesOverridesLocal(parent) || world.readsOverridesOfChildCapturingLocal(parent), world.hasExactlyOneParent(parent), let handed = world.overridesHandedToChildren(ofCapturingChild: parent, slots: slots) {
 			// A child of a `@Sendable` function that captures its local, or a node beneath one, hands its children its own
 			// field of its parent's, as the walk's copy nested in the `@Sendable` function reads it.
-			.member(property.label, of: mockOverridesOfChildren(of: parentsParent, in: world, slots: slots))
+			handed
 		} else {
 			.passedArgument(ReservedName.mockOverridesParameterName)
 		}

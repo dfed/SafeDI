@@ -94,6 +94,12 @@ struct MockWorldsRows: Sendable {
 		/// Whether the variant is built in the `@Sendable` family (`TypeFactsWorld.family(of:)`), a fact of the shared
 		/// variant.
 		let isInSendableFamily: Bool
+		/// The overrides the variant's body hands the rows it calls (`NodeRecords.mockOverridesOfChildren(of:in:slots:)`),
+		/// asked of the world as the record is made, so a world that answers it otherwise takes another row: the overrides
+		/// `mock()` hands, or, beneath a child of a `@Sendable` function that captures its local, the path from that local,
+		/// which reads the world's parents above the row (`NodeRecordParentFacts.overridesHandedToChildren(ofCapturingChild:slots:)`).
+		/// The expansion places each callee's record with it (`MockWorldsExpandedRows`).
+		let overridesHandedToChildren: ValuePath
 		/// What the variant's function reads from above (`reads(of:in:arrivals:answers:rootBindings:)`), one entry per label, in the order
 		/// of the declaration's reads: none where the row has no record. That order is the shared variant's, its reads' IDs
 		/// in the shared graph, which `TypeFactsGraph.init` interns where the shared graph's walk first meets each read
@@ -295,8 +301,10 @@ struct MockWorldsRows: Sendable {
 						} else {
 							nil
 						}
+						// Asked only of a row that calls rows, so a leaf's log holds no question its expansion does not ask.
+						let overridesHandedToChildren = calleeRows.isEmpty ? .passedArgument(ReservedName.mockOverridesParameterName) : NodeRecords.mockOverridesOfChildren(of: graph.declaration(of: top.variant), in: rowWorld, slots: nil)
 						let id = Int32(rows.count)
-						rows.append(Row(sharedVariant: top.variant, content: content, escaping: escaping, callees: calleeRows, namesLog: log.entries, calleesLeftOut: calleesLeftOut, isInSendableFamily: graph.family(of: top.variant) == .sendable, reads: reads))
+						rows.append(Row(sharedVariant: top.variant, content: content, escaping: escaping, callees: calleeRows, namesLog: log.entries, calleesLeftOut: calleesLeftOut, isInSendableFamily: graph.family(of: top.variant) == .sendable, overridesHandedToChildren: overridesHandedToChildren, reads: reads))
 						rowsByVariant[Int(top.variant)].append(id)
 						rowOfVariant.setRow(id, of: top.variant)
 					}
@@ -339,7 +347,7 @@ struct MockWorldsRows: Sendable {
 			let renumbered = rows.indices.map { Int32(newID[$0] ?? Int32($0)) }
 			var ordered = rows
 			for (index, row) in rows.enumerated() {
-				ordered[Int(renumbered[index])] = Row(sharedVariant: row.sharedVariant, content: row.content, escaping: row.escaping, callees: row.callees.map { renumbered[Int($0)] }, namesLog: row.namesLog, calleesLeftOut: row.calleesLeftOut, isInSendableFamily: row.isInSendableFamily, reads: row.reads)
+				ordered[Int(renumbered[index])] = Row(sharedVariant: row.sharedVariant, content: row.content, escaping: row.escaping, callees: row.callees.map { renumbered[Int($0)] }, namesLog: row.namesLog, calleesLeftOut: row.calleesLeftOut, isInSendableFamily: row.isInSendableFamily, overridesHandedToChildren: row.overridesHandedToChildren, reads: row.reads)
 			}
 			return MockWorldsRows(
 				rows: ordered,
@@ -650,6 +658,32 @@ struct MockWorldsRowWorld: NodeRecordSources {
 
 	func firstParentCapturesOverridesLocal(_ declaration: DeclarationID) -> Bool {
 		parents.map { logged(.firstParentCapturesOverridesLocal(declaration), in: $0) { $0.firstParentCapturesOverridesLocal(declaration) } } ?? graph.firstParentCapturesOverridesLocal(declaration)
+	}
+
+	func readsOverridesOfChildCapturingLocal(_ declaration: DeclarationID) -> Bool {
+		parents.map { logged(.readsOverridesOfChildCapturingLocal(declaration), in: $0) { $0.readsOverridesOfChildCapturingLocal(declaration) } } ?? graph.readsOverridesOfChildCapturingLocal(declaration)
+	}
+
+	func hasParentBuiltInSendableFunction(_ declaration: DeclarationID) -> Bool {
+		parents.map { logged(.hasParentBuiltInSendableFunction(declaration), in: $0) { $0.hasParentBuiltInSendableFunction(declaration) } } ?? graph.hasParentBuiltInSendableFunction(declaration)
+	}
+
+	/// A whole path from the local the world's `@Sendable` function captures: the body that places the row's record
+	/// resolves only the overrides it hands its own children (`resolvingBuiltRecordsHandedToChildren(to:)`). The rows share
+	/// nothing a cycle reaches, so no slot enters it.
+	func overridesHandedToChildren(ofCapturingChild declaration: DeclarationID, slots: MockEnteredSlots?) -> ValuePath? {
+		guard let parents else { return graph.overridesHandedToChildren(ofCapturingChild: declaration, slots: slots) }
+		let answer = parents.overridesHandedToChildren(ofCapturingChild: declaration)
+		names.log.record(.parents(.overridesHandedToChildren(declaration)), answer: MockWorldParentsQuestion.spelled(answer))
+		return answer
+	}
+
+	func isBeneathChildOfSendableNodeOutsideOwnGraph(_ declaration: DeclarationID) -> Bool {
+		parents.map { logged(.isBeneathChildOfSendableNode(declaration), in: $0) { $0.isBeneathChildOfSendableNode(declaration) } } ?? false
+	}
+
+	var isRowOfSharedGraph: Bool {
+		true
 	}
 
 	/// The answer `parents` give `question`: a constant of the shared graph's fold, which every world that reaches the
