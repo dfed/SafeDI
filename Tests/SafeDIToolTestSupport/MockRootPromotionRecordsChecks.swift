@@ -23,7 +23,7 @@ import SafeDICore
 import Testing
 
 /// The oracle of promotion's records path: every mock root's promotion as the records path decides it
-/// (`DependencyTreeGenerator.promoteMockRoot(_:rows:)`) must be the promotion the Scope path decides
+/// (`DependencyTreeGenerator.promoteMockRoot(_:rootRecord:rows:)`) must be the promotion the Scope path decides
 /// (`MockRootPromotionObservation.comparesRecords`), field by field, on every test graph, until the records path
 /// replaces the Scope path. A run that sets `SAFEDI_PROMOTION_RECORDS_LOG` to a file appends a line to it for each
 /// comparison, from which a sweep counts the comparisons made.
@@ -49,7 +49,7 @@ enum MockRootPromotionRecordsChecks {
 				scopes:
 				\(comparison.scopes)
 				records:
-				\(comparison.records ?? "no record of the mocked type")
+				\(comparison.records)
 				"""))
 			}
 			enclosingObserver?(comparison)

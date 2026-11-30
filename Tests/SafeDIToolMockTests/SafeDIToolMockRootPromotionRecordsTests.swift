@@ -24,7 +24,7 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// Promotion's records path (`DependencyTreeGenerator.promoteMockRoot(_:rows:)`) decides each mock root's promotion from
+/// Promotion's records path (`DependencyTreeGenerator.promoteMockRoot(_:rootRecord:rows:)`) decides each mock root's promotion from
 /// the records of its frozen map, beside the Scope path, which generation reads. The executors' oracle
 /// (`MockRootPromotionRecordsChecks`) holds every test to the two agreeing; these cells run each shape promotion treats
 /// apart through the pipeline, assert one comparison per mock root, and pin the promotion both paths decide.
@@ -1186,8 +1186,10 @@ struct SafeDIToolMockRootPromotionRecordsTests: ~Copyable {
 		}
 		#expect(orderingWorkByLength == [16: [1, 1], 64: [1, 1], 256: [1, 1]])
 		// Three reads for each screen and each link but the last (its dependency, its child, and its child's list of one
-		// property), and one for the last link's dependency: 3 × (length + 1) + 1.
-		#expect(foldingWorkByLength == [16: [3 * 17 + 1], 64: [3 * 65 + 1], 256: [3 * 257 + 1]])
+		// property), and one for the last link's dependency: 3 × (length + 1) + 1. Then the tree holdings: one for each of
+		// the length + 3 records (two screens, the links, the service) and one for each of the length + 1 edges between
+		// them: 2 × (length + 2). Together 5 × (length + 1) + 3.
+		#expect(foldingWorkByLength == [16: [5 * 17 + 3], 64: [5 * 65 + 3], 256: [5 * 257 + 3]])
 	}
 
 	// MARK: Private

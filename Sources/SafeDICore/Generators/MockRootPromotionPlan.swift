@@ -20,10 +20,11 @@
 
 /// What promotion decides of one mock root before any check of it runs (sections A and B of `promoteMockRootScope`): the
 /// dependencies it promotes, in order, with their spellings, and what its tree receives. Computed from the rows of one
-/// frozen map (`PromotionRows`) by `DependencyTreeGenerator.promoteMockRoot(_:rows:)`, which reads the root's own row,
+/// frozen map (`PromotionRows`) by `DependencyTreeGenerator.promoteMockRoot(_:rootRecord:rows:)`, which reads the root's own row,
 /// the rows of what it promotes and their facts, folded once for the map (`PromotionRecordFacts`).
 ///
-/// Generation reads none of it yet: it is computed only where a test compares it with the Scope path's
+/// Generation reads it: the mock root's children, their spellings and their order are the plan's, and the checks of the
+/// root take their inputs from it. A test compares it with the Scope path's promotion, which runs only there
 /// (`MockRootPromotionObservation.comparesRecords`).
 struct MockRootPromotionPlan: Sendable {
 	/// A dependency the mock root promotes: built at the mock root, beside its own children.
@@ -58,10 +59,9 @@ struct MockRootPromotionPlan: Sendable {
 }
 
 extension DependencyTreeGenerator {
-	/// The promotion plan of the mock root of `instantiable`, from `rows`: what `promoteMockRootScope` decides before its
-	/// first check, computed from records. `nil` when the rows hold no record of the mocked type.
-	static func promoteMockRoot(_ instantiable: Instantiable, rows: some PromotionRows) -> MockRootPromotionPlan? {
-		guard let rootRecord = rows.record(forType: instantiable.concreteInstantiable) else { return nil }
+	/// The promotion plan of the mock root of `instantiable`, whose scope's record is `rootRecord`, from `rows`: what
+	/// promotion decides before the root's first check, computed from records.
+	static func promoteMockRoot(_ instantiable: Instantiable, rootRecord: ScopeRecord, rows: some PromotionRows) -> MockRootPromotionPlan {
 		// Section A: what the mock root's tree, and the trees of the dependencies it promotes, receive.
 		let initialReceivedProperties = rows.receivedProperties(of: rootRecord)
 		var passedByPublicMockCalls = initialReceivedProperties.passedByPublicMockCalls

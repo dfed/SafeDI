@@ -20,9 +20,9 @@
 
 /// What the tests read of each mock root's promotion: set by the tests, never by the tool.
 public enum MockRootPromotionObservation {
-	/// When set, called once for every mock root, failing ones included, with its promotion as the Scope path decided it
-	/// and as the records path (`DependencyTreeGenerator.promoteMockRoot(_:rows:)`) decides it, as text, before any check
-	/// of the root runs.
+	/// When set, called once for every mock root, failing ones included, before any check of the root runs, with its
+	/// promotion as generation decides it, from the plan of its records (`DependencyTreeGenerator.promoteMockRoot(_:rootRecord:rows:)`),
+	/// and as the Scope path, which only this comparison runs, decides it, as text.
 	@TaskLocal public static var comparesRecords: TaskLocalFunction<@Sendable (MockRootPromotionComparison) -> Void>?
 
 	/// When set, with `comparesRecords`, called for every check of a mock root's declarations, promoted trees and
@@ -49,8 +49,8 @@ public struct MockRootPromotionComparison: Sendable {
 	public let mockedType: String
 	/// The Scope path's promotion, as `MockRootPromotionComparison.text` spells it.
 	public let scopes: String
-	/// The records path's promotion, spelled alike, or `nil` where the rows hold no record of the mocked type.
-	public let records: String?
+	/// The records path's promotion, spelled alike.
+	public let records: String
 
 	/// A promotion as text: the mocked type; the mock root's own children and its promoted children in order, each by its
 	/// property and the concrete type it builds, and whether that is erased; and what the tree receives, only if

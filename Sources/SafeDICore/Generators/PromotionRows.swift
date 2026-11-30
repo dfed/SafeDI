@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 /// What promotion reads of a mock scope map's records, one set of rows per frozen map: the records path of promotion
-/// (`DependencyTreeGenerator.promoteMockRoot(_:rows:)`) reads a mock root's own row, the rows of what it promotes, and
+/// (`DependencyTreeGenerator.promoteMockRoot(_:rootRecord:rows:)`) reads a mock root's own row, the rows of what it promotes, and
 /// their facts, which are folded once for the map (`PromotionRecordFacts`).
 protocol PromotionRows: Sendable {
 	/// The record the map holds under `type`, or `nil` when it holds none.
@@ -46,6 +46,8 @@ protocol PromotionRows: Sendable {
 	/// Each place of `record`'s call, a seam's or another module's public mock's, that a fill fulfills, with the fill's
 	/// record, in order.
 	func holeFills(of record: ScopeRecord) -> [(hole: SeamSignature.Hole, record: ScopeRecord)]
+	/// What the tree of `record`, the record included, holds of what the checks of a mock root's tree ask.
+	func treeHoldings(of record: ScopeRecord) -> PromotionRecordFacts.TreeHoldings
 	/// Whether this module can construct everything the tree of `record`, built as `property`, constructs, which a mock
 	/// promotes a dependency the calls of other modules' public mocks build when passed `nil` only where it can.
 	func constructsAccessibly(_ record: ScopeRecord, builtAs property: Property) -> Bool
@@ -110,6 +112,10 @@ struct ScopeRecordPromotionRows: PromotionRows {
 			fills.append((hole, table[fillID]))
 		}
 		return fills
+	}
+
+	func treeHoldings(of record: ScopeRecord) -> PromotionRecordFacts.TreeHoldings {
+		facts.treeHoldings(of: record)
 	}
 
 	func constructsAccessibly(_ record: ScopeRecord, builtAs property: Property) -> Bool {

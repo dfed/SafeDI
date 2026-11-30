@@ -31,9 +31,9 @@ public enum MockRootTreeCheck: String, CaseIterable, Hashable, Sendable {
 	case sendableCaptures = "Sendable captures"
 }
 
-/// Which of a mock root's tree checks (`MockRootTreeCheck`) need its generator tree, read from the scopes of its mock
-/// tree alone, once per scope, whatever the number of paths through them: each check left out can find nothing in the
-/// tree, so it walks only the trees of the roots that need it. A root none of whose checks needs its tree is one step
+/// Which of a mock root's tree checks (`MockRootTreeCheck`) need its generator tree, read from its promotion plan and the
+/// facts folded once for its map's records, whatever the number of paths through them: each check left out can find
+/// nothing in the tree, so it walks only the trees of the roots that need it. A root none of whose checks needs its tree is one step
 /// nearer building no tree at all.
 ///
 /// - A label is unpassable only where a scope of the tree declares a label its scopes receive in two forms
@@ -43,7 +43,8 @@ public enum MockRootTreeCheck: String, CaseIterable, Hashable, Sendable {
 ///   closes around its declaration and both receives (`TypeFactsGraph.mayHoldUnpassableCycleLabel`), so a world that
 ///   finds no such label leaves the walk nothing to find, and one that may hold one keeps the walk, which reports it.
 /// - `validateFills` judges only a tree that holds a call of another module's seam or public mock, or a fill
-///   (`ScopeGenerator.treeHoldsCallOrFill`), and each is a scope of the mock tree: mocks build seams inline.
+///   (`ScopeGenerator.treeHoldsCallOrFill`), and each is a record of the mock tree (`ScopeRecord.holdsCall`, joined over
+///   each record's tree in `PromotionRecordFacts.TreeHoldings`): mocks build seams inline.
 /// - A builder function is `@Sendable` only where its property is a `Sendable` wrapper, a fill makes it so, or a cycle
 ///   closes on it from inside a `@Sendable` function that already is one (`ScopeGenerator.buildsInSendableFunction`),
 ///   so a tree no scope of which declares, receives or builds a `Sendable` wrapper, and that holds no call, has none.
@@ -59,32 +60,33 @@ public enum MockRootTreeCheck: String, CaseIterable, Hashable, Sendable {
 /// its scopes, and asking its world, would only add to the walks. The oracle that compares them shows that a check the
 /// scopes leave out finds nothing, so a root whose scopes are read reports what one whose scopes are not reports.
 ///
-/// Memory: the set of scopes visited, while the walk runs; afterwards four flags.
+/// Memory: four flags.
 struct MockRootTreeChecks: Sendable {
-	init(mockRootScope: Scope, readsScopes: Bool) {
+	/// - Parameters:
+	///   - plan: The mock root's promotion plan, whose root builds the mocked type's own children and the promoted ones.
+	///   - rows: The rows `plan` was made from, whose facts say what each child's tree holds.
+	///   - mockRootScope: The mock root's scope made of `plan`, which the reach of unpassable cycle labels still walks.
+	init(plan: MockRootPromotionPlan, rows: some PromotionRows, mockRootScope: Scope, readsScopes: Bool) {
 		guard readsScopes else {
 			needingTree = Set(MockRootTreeCheck.allCases)
 			holdsCall = true
 			return
 		}
-		var holdsCall = false
-		var holdsSendableWrapper = false
-		var visitedScopes: Set<Scope> = [mockRootScope]
-		var scopesToVisit = [mockRootScope]
-		while let scope = scopesToVisit.popLast() {
-			if scope.seamCall != nil || scope.publicMockCall != nil || !scope.holeArguments.isEmpty {
-				holdsCall = true
-			}
-			if scope.instantiable.dependencies.contains(where: \.property.propertyType.isSendable)
-				|| scope.propertiesToGenerate.contains(where: \.property.propertyType.isSendable)
-			{
-				holdsSendableWrapper = true
-			}
-			for builtScope in scope.propertiesToGenerate.compactMap(\.builtScope) where visitedScopes.insert(builtScope).inserted {
-				scopesToVisit.append(builtScope)
-			}
+		// The mock root itself calls no tree; what it holds is its type's dependencies and its children's properties,
+		// and each child's tree.
+		var holdings = PromotionRecordFacts.TreeHoldings(
+			sendableWrapper: plan.instantiable.dependencies.contains(where: \.property.propertyType.isSendable)
+				|| plan.ownChildProperties.contains(where: \.propertyType.isSendable)
+				|| plan.promoted.contains(where: \.property.propertyType.isSendable),
+		)
+		var childRecords = rows.instantiatedChildren(of: plan.rootRecord).map(\.record)
+		childRecords.append(contentsOf: plan.promoted.map(\.record))
+		for childRecord in childRecords {
+			holdings.formUnion(rows.treeHoldings(of: childRecord))
 		}
-		GenerationWork.record(visitedScopes.count, by: .promotingMockRoot)
+		GenerationWork.record(childRecords.count, by: .promotingMockRoot)
+		let holdsCall = holdings.call
+		let holdsSendableWrapper = holdings.sendableWrapper
 		var needingTree = Set<MockRootTreeCheck>()
 		if holdsCall || DependencyTreeGenerator.canHoldUnpassableCycleLabel(inTreeRootedAt: mockRootScope, countingWorkAs: .promotingMockRoot) {
 			needingTree.insert(.cycleLabels)

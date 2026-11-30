@@ -254,7 +254,7 @@ public struct GenerationWork: Sendable {
 		/// worlds times the variants.
 		case writingMockWorldsRowColumns
 		/// Ordering the dependencies a mock root promotes on promotion's records path
-		/// (`DependencyTreeGenerator.promoteMockRoot(_:rows:)`), where a test compares it with the Scope path: each property
+		/// (`DependencyTreeGenerator.promoteMockRoot(_:rootRecord:rows:)`), where a test compares it with the Scope path: each property
 		/// and fill the order reads of the rows of the mock root and of the records it builds for required properties, each
 		/// list once (`PromotionRecordFacts`). A walk of the records instead read every record the root's tree reaches, so a
 		/// chain beneath a mock root was walked again for each root.

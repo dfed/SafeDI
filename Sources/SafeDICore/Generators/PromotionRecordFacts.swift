@@ -26,8 +26,8 @@
 /// (`collectReceivedProperties`), over a copy of the cache the map's validation filled, one scope after another in
 /// `ScopeID` order; the facts core takes them over when the records path stands on it.
 ///
-/// Held beside the frozen map in `MockScopes`, for as long as the mock scopes live, and made only where a test compares the
-/// records path with the Scope path (`MockRootPromotionObservation.comparesRecords`), since generation reads none of it yet.
+/// Held beside the frozen map in `MockScopes`, for as long as the mock scopes live, and made once per frozen map, in the
+/// serial phase, before any mock root is promoted: every mock root's promotion reads it.
 struct PromotionRecordFacts: Sendable {
 	/// What the tree of each record receives from above it, by record.
 	fileprivate(set) var receivedPropertiesByRecord = [ObjectIdentifier: DependencyTreeGenerator.ReceivedProperties]()
@@ -43,6 +43,22 @@ struct PromotionRecordFacts: Sendable {
 	/// `nil` constructs, by record and by whether the record's root is built with its hand-written mock. Only those
 	/// records are asked; empty where no module's access is checked.
 	fileprivate(set) var constructsAccessiblyByRecord = [ObjectIdentifier: [Bool: Bool]]()
+	/// What the tree of each record, the record included, holds of what the checks of a mock root's tree ask
+	/// (`MockRootTreeChecks`): `ScopeRecord.holdsCall` and `holdsSendableWrapper`, each joined over every record the tree
+	/// builds, by record.
+	fileprivate(set) var treeHoldingsByRecord = [ObjectIdentifier: TreeHoldings]()
+
+	/// What a record's tree holds: whether a record of it calls another tree (`ScopeRecord.holdsCall`), and whether one
+	/// has a `Sendable` wrapper (`ScopeRecord.holdsSendableWrapper`).
+	struct TreeHoldings: Sendable {
+		var call = false
+		var sendableWrapper = false
+
+		mutating func formUnion(_ other: TreeHoldings) {
+			call = call || other.call
+			sendableWrapper = sendableWrapper || other.sendableWrapper
+		}
+	}
 
 	func receivedProperties(of record: ScopeRecord) -> DependencyTreeGenerator.ReceivedProperties? {
 		receivedPropertiesByRecord[ObjectIdentifier(record)]
@@ -54,6 +70,10 @@ struct PromotionRecordFacts: Sendable {
 
 	func fillsInTreeOrder(of record: ScopeRecord) -> [ScopeRecord] {
 		fillsInTreeOrderByRecord[ObjectIdentifier(record), default: []]
+	}
+
+	func treeHoldings(of record: ScopeRecord) -> TreeHoldings {
+		treeHoldingsByRecord[ObjectIdentifier(record), default: TreeHoldings()]
 	}
 
 	func constructsAccessibly(_ record: ScopeRecord, rootIsConstructedWithMockMethod: Bool) -> Bool? {
@@ -87,7 +107,7 @@ extension DependencyTreeGenerator {
 		Self.foldTreeOrders(of: records, table: frozenScopeMap.table, into: &facts)
 
 		// The records the calls of other modules' public mocks build when passed `nil`, as promotion finds the record of each
-		// (`promoteMockRoot(_:rows:)`), each asked once for each way its root is built.
+		// (`promoteMockRoot(_:rootRecord:rows:)`), each asked once for each way its root is built.
 		if let emittingModule {
 			var builtWhenNilByPublicMockCalls = Set<Property>()
 			for receivedProperties in facts.receivedPropertiesByRecord.values {
@@ -132,7 +152,9 @@ extension DependencyTreeGenerator {
 		var childIndices = [[Int]]()
 		var ownReceives = [[Property]]()
 		var ownFills = [[ScopeRecord]]()
+		var ownHoldings = [PromotionRecordFacts.TreeHoldings]()
 		for record in records {
+			ownHoldings.append(PromotionRecordFacts.TreeHoldings(call: record.holdsCall, sendableWrapper: record.holdsSendableWrapper))
 			var children = [Int]()
 			for case let .instantiated(_, childID, _, _) in record.propertiesToGenerate {
 				if let childIndex = indexByRecord[ObjectIdentifier(table[childID])] {
@@ -164,6 +186,7 @@ extension DependencyTreeGenerator {
 
 		var receivesByIndex = [[Property]](repeating: [], count: records.count)
 		var fillsByIndex = [[ScopeRecord]](repeating: [], count: records.count)
+		var holdingsByIndex = [PromotionRecordFacts.TreeHoldings](repeating: PromotionRecordFacts.TreeHoldings(), count: records.count)
 		/// One record's lists as they are made: each property and fill once, in the order first added.
 		struct Lists {
 			var receives = [Property]()
@@ -181,6 +204,20 @@ extension DependencyTreeGenerator {
 			}
 		}
 		func finish(_ component: [Int]) {
+			// What a tree holds is what its component's records hold, joined with what the trees of their children outside
+			// the component hold, which are finished first.
+			let componentIndices = Set(component)
+			var componentHoldings = PromotionRecordFacts.TreeHoldings()
+			for index in component {
+				work += 1 + childIndices[index].count
+				componentHoldings.formUnion(ownHoldings[index])
+				for childIndex in childIndices[index] where !componentIndices.contains(childIndex) {
+					componentHoldings.formUnion(holdingsByIndex[childIndex])
+				}
+			}
+			for index in component {
+				holdingsByIndex[index] = componentHoldings
+			}
 			if component.count == 1 {
 				let index = component[0]
 				var lists = Lists()
@@ -193,7 +230,6 @@ extension DependencyTreeGenerator {
 				receivesByIndex[index] = lists.receives
 				fillsByIndex[index] = lists.fills
 			} else {
-				let componentIndices = Set(component)
 				for start in component {
 					var lists = Lists()
 					var visited = Set<Int>()
@@ -270,6 +306,7 @@ extension DependencyTreeGenerator {
 		for (index, record) in records.enumerated() {
 			facts.receivesInTreeOrderByRecord[ObjectIdentifier(record)] = receivesByIndex[index]
 			facts.fillsInTreeOrderByRecord[ObjectIdentifier(record)] = fillsByIndex[index]
+			facts.treeHoldingsByRecord[ObjectIdentifier(record)] = holdingsByIndex[index]
 		}
 		GenerationWork.record(work, by: .foldingPromotionRecordFacts)
 	}

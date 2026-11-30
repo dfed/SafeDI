@@ -117,18 +117,20 @@ extension DependencyTreeGenerator {
 		// matched as `additionalMocksToGenerate` matches it, and the entry is chosen by type, never by map order.
 		guard let (concreteType, scope) = mockScopes.typeDescriptionToScopeMap
 			.filter({ $0.key == $0.value.instantiable.concreteInstantiable && $0.key.asSource == typeName })
-			.min(by: { $0.key < $1.key })
+			.min(by: { $0.key < $1.key }),
+			let rootRecord = mockScopes.frozenScopeMap.record(of: scope)
 		else { return nil }
 		let instantiable = mockRootInstantiable(for: scope.instantiable, scope: scope)
 		// The context a public mock's root reads, made only for one.
 		let publicMockContext = instantiable.generateMock == .public ? makePublicMockContext(proof: ownAccessProof().proof) : nil
 		var childrenRequiringEachOtherValidation = ChildrenRequiringEachOtherValidation()
-		var promotedScopesValidatedForHiddenReceives = Set<ObjectIdentifier>()
+		var promotedRecordsValidatedForHiddenReceives = Set<ObjectIdentifier>()
 		var scopesWithValidatedDeclarations = Set<ObjectIdentifier>()
 		var constructionMemo = ConstructionMemo()
 		let mockRoot = try await createMockRoot(
 			for: instantiable,
 			scope: scope,
+			rootRecord: rootRecord,
 			// A type that sets `generateMock: true` fails to generate in its own module; any other generated mock
 			// exists only because the type is listed, so removing it from the list is also a fix.
 			generatedMockReason: generatesMock ? (instantiable.generatesMock ? .generateMock : .additionalMocksToGenerate) : nil,
@@ -139,7 +141,7 @@ extension DependencyTreeGenerator {
 			emittingModule: nil,
 			receivedPropertiesCache: &receivedPropertiesCache,
 			childrenRequiringEachOtherValidation: &childrenRequiringEachOtherValidation,
-			promotedScopesValidatedForHiddenReceives: &promotedScopesValidatedForHiddenReceives,
+			promotedRecordsValidatedForHiddenReceives: &promotedRecordsValidatedForHiddenReceives,
 			scopesWithValidatedDeclarations: &scopesWithValidatedDeclarations,
 			constructionMemo: &constructionMemo,
 		).generator
