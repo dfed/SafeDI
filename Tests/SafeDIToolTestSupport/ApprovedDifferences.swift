@@ -594,8 +594,8 @@ enum RenameByTypeRewrite {
 			lines[call.index] = lines[call.index].replacingOccurrences(of: call.call.text, with: copyName + "(" + call.call.keptArguments.joined(separator: ", ") + ")")
 			lines.insert(contentsOf: copy, at: end + 1)
 		}
-		// A function every call of which passes `nil` is left with no call once each call goes to a copy, as are the functions
-		// only it called: the tree declares none of them.
+		// A copied function every call of which passed `nil` is left with no call once each call goes to a copy: the tree
+		// declares none of them. Only a copied function is dropped, so a function the records leave with no call stays.
 		while let declaration = lines.indices.first(where: { index in
 			guard let name = FlattenedFunctionText.declaredName(in: lines[index]), copiedNames.contains(name) else { return false }
 			let indentation = String(lines[index].prefix { $0 == " " })
