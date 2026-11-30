@@ -238,6 +238,14 @@ extension DependencyTreeGenerator {
 		if ConstructionMemoOracle.buildsMockRootsInReverseOrder {
 			mockRoots.reverse()
 		}
+		// The memo and the cache are read again only to build the trees of roots left unbuilt whose records refuse them.
+		// Without such a root they are released here, before the checks and the lowering: held to the end of this
+		// function, the memo kept every mock root's construction log alive through the lowering, which raised the peak
+		// memory of a module with many mock roots by a fifth.
+		if unbuiltMockRoots.isEmpty {
+			constructionMemo = ConstructionMemo()
+			receivedPropertiesCache = ReceivedPropertiesCache()
+		}
 		// A call of another module's public mock that would pass `nil` for a value the tree holds is rejected before any
 		// code is generated, root by root in type order, and reported in source order, as is a hand-written method named
 		// `mock` this module sees for such a type that its mocks reach, which would make every call ambiguous. A root left
