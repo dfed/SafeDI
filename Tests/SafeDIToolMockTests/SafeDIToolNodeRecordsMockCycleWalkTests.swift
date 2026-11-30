@@ -359,7 +359,7 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenANameApartMeetsAnotherFunctionOfTheBodyThatKeepsTheVariantsName() async throws {
 		try await expectWalksValues(
-				fixture: [
+			fixture: [
 				"Root.swift": """
 				@Instantiable(generateMock: true)
 				public final class Root: Instantiable, Marked {
