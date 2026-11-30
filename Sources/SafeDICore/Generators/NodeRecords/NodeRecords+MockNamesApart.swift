@@ -63,8 +63,9 @@ extension NodeRecords {
 		/// (`MockRootNames.wrapperBindingName(of:)`), by the receive's property, as the walk passes it by name, never bound
 		/// again under its label, which would hide the instance from the receives by value beside it.
 		var wrapperArgumentNames: [[Property: String]]
-		/// The name of the wrapper each variant that is a rename of such a wrapper reads, as the walk reads it by name.
-		var wrapperNamesReadByRenames: [VariantID: String]
+		/// The name each variant that is a rename of such a wrapper, or of a value the root names apart, reads, as the walk
+		/// reads it by name.
+		var namesReadByRenames: [VariantID: String]
 		/// The receives only if available each variant is passed `nil` for wherever its type is built beneath the mock
 		/// root's bindings of their labels (`MockRootNames.passesNilWhereverBuilt(toReceiveOf:on:)`), unless a sibling
 		/// built before it declares what the receive reads (`OnlyIfAvailableAnswers`).
@@ -89,7 +90,7 @@ extension NodeRecords {
 		/// rebinding, for mocks only, since production rejects the receive that makes the pin.
 		/// - Throws: `onlyIfAvailableAnsweredApart` where the receive reads no name of its own unwrapped form, such as a
 		///   lazy wrapper's, or its variant is a call of another module's public mock, whose record passes no name.
-		mutating func bindNamesToNil(beneathPinsFoundBy answers: OnlyIfAvailableAnswers, in world: some NodeRecordSources) throws(NodeRecordRefusal) {
+		mutating func bindNamesToNil(beneathPinsFoundBy answers: OnlyIfAvailableAnswers, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) throws(NodeRecordRefusal) {
 			var namesBoundToNil = [Int: Set<Property>]()
 			for variant in receivesBoundAgain.indices {
 				for (property, pinningVariants) in answers.variantsPinningReceives(of: VariantID(variant)) {
@@ -124,11 +125,11 @@ extension NodeRecords {
 	/// (`ScopeGenerator.receivedBindingNamesPassedByName`): a receive of another form of the label beneath a required one is
 	/// hidden, which validation rejects, unless it is received only if available, which keeps the walk
 	/// (`refusalOfNamingApart(_:in:)`).
-	static func mockNamesReadApart(in world: some NodeRecordSources) -> MockNamesReadApart {
+	static func mockNamesReadApart(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> MockNamesReadApart {
 		var namesRead = MockNamesReadApart(
 			receivesBoundAgain: [[MockReceiveBoundAgain]](repeating: [], count: world.variantCount),
 			wrapperArgumentNames: [[Property: String]](repeating: [:], count: world.variantCount),
-			wrapperNamesReadByRenames: [:],
+			namesReadByRenames: [:],
 			receivesPassedNil: [Set<Property>](repeating: [], count: world.variantCount),
 		)
 		let namesBoundAgain = world.mockRootNames.namesBoundAgain
@@ -158,9 +159,10 @@ extension NodeRecords {
 			} else if world.kind(of: declaration) == .alias {
 				// A rename is a leaf, which reads its fulfilling property where its scope binds it.
 				functionNames = ([:], [:])
-				let visible = visibleNames[Int(variant)]?.wrapperNames ?? [:]
-				if let fulfillingProperty = renamedProperty(of: declaration, in: world), let name = Self.name(of: fulfillingProperty, among: visible) {
-					namesRead.wrapperNamesReadByRenames[variant] = name
+				let visible = visibleNames[Int(variant)] ?? ([:], [:])
+				// It reads a wrapper `mock()` makes by the wrapper's name, and a value the root names apart by its name apart.
+				if let fulfillingProperty = renamedProperty(of: declaration, in: world), let name = Self.name(of: fulfillingProperty, among: visible.wrapperNames) ?? Self.name(of: fulfillingProperty, among: visible.namesApart) {
+					namesRead.namesReadByRenames[variant] = name
 				}
 			} else {
 				let instantiable = world.scope(of: declaration).instantiable
@@ -236,7 +238,7 @@ extension NodeRecords {
 	/// The wrappers a mock root binds around the instances it takes, each under the label of the receives that read it, in
 	/// label and then type order: a receive only if available of that label finds the wrapper available from the root, as
 	/// the walk finds it, beside any value the root binds under the label.
-	static func mockWrapperDeclarations(in world: some NodeRecordSources) -> [Property] {
+	static func mockWrapperDeclarations(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> [Property] {
 		world.mockRootNames.wrapperBindingNames.flatMap { label, names in names.keys.map { Property(label: label, typeDescription: $0) } }.sorted()
 	}
 
@@ -244,7 +246,7 @@ extension NodeRecords {
 	/// and then type order: a receive only if available of that label finds the form it reads available from the root, as
 	/// the walk finds it, and binds its name again (`mockNamesReadApart(in:)`). A child of the root named apart is none: a
 	/// read finds it where it is built, as it finds any child.
-	static func mockNamesApartDeclarations(in world: some NodeRecordSources) -> [Property] {
+	static func mockNamesApartDeclarations(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> [Property] {
 		let rootChildren = Set(world.edges(from: world.rootDeclaration).compactMap { world.property(of: $0) })
 		return world.mockRootNames.namesApart
 			.flatMap { label, names in names.keys.map { Property(label: label, typeDescription: $0) } }
@@ -259,7 +261,7 @@ extension NodeRecords {
 	}
 
 	/// The property the rename `declaration` reads, as its scope declares it.
-	static func renamedProperty(of declaration: DeclarationID, in world: some NodeRecordSources) -> Property? {
+	static func renamedProperty(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> Property? {
 		world.scope(of: declaration).propertiesToGenerate.lazy.compactMap { propertyToGenerate in
 			if case let .aliased(property, fulfillingProperty, _, _, _) = propertyToGenerate, property == world.property(of: declaration) {
 				fulfillingProperty

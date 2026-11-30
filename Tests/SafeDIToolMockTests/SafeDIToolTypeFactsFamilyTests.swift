@@ -287,6 +287,186 @@ struct SafeDIToolTypeFactsFamilyTests: ~Copyable {
 		#expect(familiesByOrder[0]["Leaf as leaf: Leaf"] == ["plain", "sendable"], "\(familiesByOrder[0])")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_marksTwinGroupSendableByClosingCall_whenSendableLazyTwinClosesCycleOnConstantTwin() async throws {
+		// `Root` builds `b` as a constant and `X` builds it as a `SendableLazilyInstantiated`, twins of one cycle identity that
+		// one function serves; `C`'s `SendableLazilyInstantiated<B>` closes the cycle on each through a `Sendable` wrapper of
+		// its own, so the closing call makes the group's function `@Sendable`
+		// (`TypeFactsGraph.closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:)`).
+		let fixture = [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(b: B, x: X) {
+			        self.b = b
+			        self.x = x
+			    }
+
+			    @Instantiated let b: B
+			    @Instantiated let x: X
+			}
+			""",
+			"""
+			@Instantiable
+			public final class X: Instantiable {
+			    public init(b: SendableLazilyInstantiated<B>) {
+			        self.b = b
+			    }
+
+			    @Instantiated let b: SendableLazilyInstantiated<B>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class B: Instantiable, Sendable {
+			    public init(cBuilder: SendableInstantiator<C>) {
+			        self.cBuilder = cBuilder
+			    }
+
+			    @Instantiated let cBuilder: SendableInstantiator<C>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class C: Instantiable, Sendable {
+			    public init(b: SendableLazilyInstantiated<B>) {
+			        self.b = b
+			    }
+
+			    @Instantiated let b: SendableLazilyInstantiated<B>
+			}
+			""",
+		]
+		let report = try await typeFactsReport(ofRoot: "Root", forMockGeneration: false) { filesToDelete in
+			_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+
+		let twins = report.variantOneFunctionGroups.indices.filter { report.variantOneFunctionGroups[$0] != nil }
+		#expect(twins.map { report.nodes[report.variantNodes[$0]].label } == ["b", "b"], "\(report.world)")
+		#expect(Set(twins.map { report.variantOneFunctionGroups[$0] }).count == 1, "\(report.world)")
+		#expect(twins.map { report.variantIsMadeSendableByClosingCall[$0] } == [true, true], "\(report.world)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_exemptsTwinsFromClosingCallCheck_whenSendableLazyTwinIsMadeSendableByItsOwnWrapper() async throws {
+		// `Second` builds `model` as a constant and `First` as a `SendableLazilyInstantiated`, twins one function serves.
+		// Each place of the constant twin says no closing call makes it `@Sendable`, and the lazy twin's place cannot say,
+		// since its own wrapper makes it `@Sendable`; so is the one function, and check 38 compares no twin of the group.
+		let fixture = [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable, Sendable {
+			    public init(secondBuilder: SendableInstantiator<Second>, firstBuilder: SendableInstantiator<First>) {
+			        self.secondBuilder = secondBuilder
+			        self.firstBuilder = firstBuilder
+			    }
+
+			    @Instantiated let secondBuilder: SendableInstantiator<Second>
+			    @Instantiated let firstBuilder: SendableInstantiator<First>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class First: Instantiable, Sendable {
+			    public init(theme: Theme, screen: Screen, model: SendableLazilyInstantiated<Model>) {
+			        self.theme = theme
+			        self.screen = screen
+			        self.model = model
+			    }
+
+			    @Instantiated let theme: Theme
+			    @Instantiated let screen: Screen
+			    @Instantiated let model: SendableLazilyInstantiated<Model>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Second: Instantiable, Sendable {
+			    public init(theme: Theme, model: Model, screen: Screen) {
+			        self.theme = theme
+			        self.model = model
+			        self.screen = screen
+			    }
+
+			    @Instantiated let theme: Theme
+			    @Instantiated let model: Model
+			    @Instantiated let screen: Screen
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Model: Instantiable, Sendable {
+			    public init(theme: Theme, secondBuilder: SendableInstantiator<Second>) {
+			        self.theme = theme
+			        self.secondBuilder = secondBuilder
+			    }
+
+			    @Received let theme: Theme
+			    @Instantiated let secondBuilder: SendableInstantiator<Second>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Theme: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Screen: Instantiable, Sendable {
+			    public init(model: Model) {
+			        self.model = model
+			    }
+
+			    @Received let model: Model
+			}
+			""",
+		]
+		var output: TestOutput?
+		let report = try await typeFactsReport(ofRoot: "Root", forMockGeneration: false) { filesToDelete in
+			output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+
+		let twins = report.variantOneFunctionGroups.indices.filter { report.variantOneFunctionGroups[$0] != nil }
+		#expect(twins.map { report.nodes[report.variantNodes[$0]].description } == ["Model as model: Model", "Model as model: SendableLazilyInstantiated<Model>"], "\(report.world)")
+		let checks = TypeFactsChecks.findings(of: report)
+		#expect(checks.findingsByCheck[38] == nil, "\(checks.findingsByCheck)")
+		#expect(checks.check38ExemptedTwins == 1)
+		#expect(try #require(output).dependencyTreeFiles["Root+SafeDI.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		extension Root {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_secondBuilder() -> Second {
+		            let theme = Theme()
+		            let model: Model = __safeDI_model(theme: theme)
+		            let screen = Screen(model: model)
+		            return Second(theme: theme, model: model, screen: screen)
+		        }
+		        @Sendable nonisolated func __safeDI_model(theme: Theme) -> Model {
+		            let secondBuilder = SendableInstantiator<Second>(__safeDI_secondBuilder)
+		            return Model(theme: theme, secondBuilder: secondBuilder)
+		        }
+		        let secondBuilder = SendableInstantiator<Second>(__safeDI_secondBuilder)
+		        @Sendable nonisolated func __safeDI_firstBuilder() -> First {
+		            let theme = Theme()
+		            let model = SendableLazilyInstantiated<Model> {
+		                __safeDI_model(theme: theme)
+		            }
+		            let screen = Screen(model: model.instance)
+		            return First(theme: theme, screen: screen, model: model)
+		        }
+		        let firstBuilder = SendableInstantiator<First>(__safeDI_firstBuilder)
+		        self.init(secondBuilder: secondBuilder, firstBuilder: firstBuilder)
+		    }
+		}
+		""", "Unexpected output \(output?.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

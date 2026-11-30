@@ -60,6 +60,15 @@ struct TypeFactsFill: Hashable, Sendable {
 	/// The run of `TypeFactsGraph.fillPathEntries` the fill is built beneath, root first.
 	let stackStart: Int32
 	let stackCount: Int32
+	/// The run of `TypeFactsGraph.fillFields` the fill binds: the fields of the place it fills, in their declared order.
+	let fieldStart: Int32
+	let fieldCount: Int32
+	/// Why the fill channel does not model the fill yet, or `nil` where it does.
+	let refusal: TypeFactsFillRefusal?
+	/// The run of `TypeFactsGraph.fillSitePathLabels` that a site's path inside the fill holds before the hole's
+	/// property (`SeamSignature.Hole.pathBeforePropertyInItsFill`), root first.
+	let sitePathStart: Int32
+	let sitePathCount: Int32
 	/// Whether the seam the fill is passed to takes it `@Sendable`: one input of `buildsInSendableFunction`.
 	let holeIsSendable: Bool
 	/// Whether the fill builds its tree in a `@Sendable` function of its own, the tree's mark
@@ -77,6 +86,13 @@ struct TypeFactsFill: Hashable, Sendable {
 	let handedMemoCount: Int32
 }
 
+/// A field of the place a fill fills, which the fill binds for its tree (`TypeFactsFill.fieldStart`): by the world's IDs.
+struct TypeFactsFillField: Hashable, Sendable {
+	let label: Int32
+	let property: Int32
+	let declaringType: Int32
+}
+
 /// The memo a fill takes of one label some route hands it a memo of (`ScopeGenerator.FillDispatcher.HandedMemo`): the
 /// label's and the memo's property's IDs, and the memo's deferral, which says whether it serves a
 /// `SendableLazilyInstantiated`.
@@ -84,6 +100,15 @@ struct TypeFactsHandedMemo: Hashable, Sendable {
 	let label: Int32
 	let property: Int32
 	let deferral: SeamSignature.Parameter.Deferral
+}
+
+/// A hole a call passes up: the caller's declarations hold no type that fulfills it, so the seam whose tree makes the call
+/// takes the builder for it from its own caller. Trivially copyable.
+struct TypeFactsPassUp: Hashable, Sendable {
+	/// The hole's position among the called signature's holes.
+	let holeIndex: Int32
+	/// The case of the called signature's places that holds the hole, or -1 where the called graph names none.
+	let calledCaseIndex: Int32
 }
 
 /// One entry of a fill's path: the property built and the concrete type built for it, by the world's IDs.
