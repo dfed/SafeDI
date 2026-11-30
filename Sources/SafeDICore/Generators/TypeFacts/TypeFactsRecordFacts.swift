@@ -25,26 +25,41 @@
 struct TypeFactsRecordFacts {
 	init(of scope: ConstructionScope) {
 		let instantiable = scope.instantiable
-		var dependencyByLabel = [String: Dependency]()
-		for dependency in instantiable.dependencies where dependencyByLabel[dependency.property.label] == nil {
-			dependencyByLabel[dependency.property.label] = dependency
+		let dependencies = instantiable.dependencies
+		// The index of the first dependency of each label, which a world's binding of the label names by its location; a
+		// map of indices, so no dependency is copied.
+		var firstIndexByLabel = [String: Int]()
+		firstIndexByLabel.reserveCapacity(dependencies.count)
+		for (index, dependency) in dependencies.enumerated() where firstIndexByLabel[dependency.property.label] == nil {
+			firstIndexByLabel[dependency.property.label] = index
 		}
-		// The location of the first dependency of `label`, which a world's binding of the label names.
+		// The location of the first dependency of `label`.
 		func location(ofLabel label: String) -> Dependency.DeclarationLocation? {
-			dependencyByLabel[label]?.declarationLocation
+			firstIndexByLabel[label].flatMap { dependencies[$0].declarationLocation }
 		}
+		// Only an alias asks which labels the scope creates, so a scope without one builds no set of them.
 		var createdLabels = Set<String>()
-		for dependency in instantiable.dependencies {
-			switch dependency.source {
-			case .instantiated, .forwarded:
-				createdLabels.insert(dependency.property.label)
-			case .received, .aliased:
-				break
+		if dependencies.contains(where: {
+			if case .aliased = $0.source {
+				true
+			} else {
+				false
+			}
+		}) {
+			for dependency in dependencies {
+				switch dependency.source {
+				case .instantiated, .forwarded:
+					createdLabels.insert(dependency.property.label)
+				case .received, .aliased:
+					break
+				}
 			}
 		}
 		var aliasFulfillingLabelIsCreated = [Bool]()
 		var dependencyLocations = [Dependency.DeclarationLocation?]()
-		for dependency in instantiable.dependencies {
+		aliasFulfillingLabelIsCreated.reserveCapacity(dependencies.count)
+		dependencyLocations.reserveCapacity(dependencies.count)
+		for dependency in dependencies {
 			dependencyLocations.append(location(ofLabel: dependency.property.label))
 			if case let .aliased(fulfillingProperty, _, _) = dependency.source {
 				aliasFulfillingLabelIsCreated.append(createdLabels.contains(fulfillingProperty.label))
@@ -88,6 +103,14 @@ struct TypeFactsRecordFacts {
 		}
 		self.entryLocations = entryLocations
 		notGeneratedLocations = scope.instantiatedDependenciesNotGenerated.map { location(ofLabel: $0.property.label) }
+		var publicMockCallFillStructBindings = [ScopeGenerator.FillStructBindings]()
+		if scope.publicMockCall != nil {
+			let labelsSomeInnerRouteLacksBySite = scope.labelsSomeInnerRouteLacksBySite
+			for case let .fill(hole, _, _) in scope.holeArguments {
+				publicMockCallFillStructBindings.append(ScopeGenerator.structBindings(ofFillOf: hole, passedByPublicMockCall: true, labelsSomeInnerRouteLacks: labelsSomeInnerRouteLacksBySite[hole.site, default: []]))
+			}
+		}
+		self.publicMockCallFillStructBindings = publicMockCallFillStructBindings
 	}
 
 	/// Whether each dependency is an alias whose fulfilling label the scope instantiates or forwards, which the alias then
@@ -107,6 +130,12 @@ struct TypeFactsRecordFacts {
 	let ownTypesDeclaredEscaping: [TypeDescription]
 	/// The location of the first dependency of each property to generate's label, in their order.
 	let entryLocations: [Dependency.DeclarationLocation?]
+	/// For a call of another module's public mock, what each of its fills binds from its site's scope struct, in the order
+	/// of the call's fill arguments (`FillsOfCall.structBindings(receivedByFillTarget:publicMockCallFillStructBindings:)`),
+	/// and empty for any other scope. A public mock's caller hands its fills no memo and reads no case's caller reads, so
+	/// what a fill binds reads the call's record alone: made once per record, it is made once per module however many
+	/// worlds reach the call, where each world made it again, which grew with the fills times their fields in every world.
+	let publicMockCallFillStructBindings: [ScopeGenerator.FillStructBindings]
 
 	/// Each record's facts, made the first time a world being built reaches the record, by the record's identity: a
 	/// record's facts read the record alone, which every table frozen from one map shares, so a world of any of them reads
