@@ -18,8 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// Lets a test compare a mock root's tree with the bodies its plan builds, as `PlanBodiesObservation` does for a
-/// production root's. Test only.
+/// Lets a test compare a mock root's tree with the bodies its plan builds. Test only.
 public enum MockVariantBodyObservation {
 	/// Called, for each place of a mock root's tree that reaches a cycle, with the mocked type, what the place is, and
 	/// the receives today's place and its body pass `nil`, each sorted.

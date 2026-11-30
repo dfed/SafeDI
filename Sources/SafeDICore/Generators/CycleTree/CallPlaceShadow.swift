@@ -218,7 +218,7 @@ extension DependencyTreeGenerator {
 			// The members of each child's loop of builders, which a `_received` function passes the child's function. Where
 			// the walk is of a body with call places, the loops are that body's own generator's: no check compares them
 			// with the loops today's tree finds at the place, only the bodies and answers that follow from them
-			// (`PlanBodiesChecks`).
+			// (`MockVariantBodyChecks`).
 			let loopMembersByChildIndex = generator.loopMembersPassedByReceivedFunctions(of: orderedChildren, includingChildrenWithoutCycleParameters: true)
 			for child in orderedChildren where scope.propertiesToGenerate.indices.contains(child.index) {
 				let loopMembers = loopMembersByChildIndex[child.index, default: []]

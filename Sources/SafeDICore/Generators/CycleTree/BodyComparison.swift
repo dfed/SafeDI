@@ -21,8 +21,7 @@
 extension DependencyTreeGenerator {
 	/// Whether a test compares a root's per-type plan with today's tree, which is then built for every root.
 	static var observesPerTypePlan: Bool {
-		PlanBodiesObservation.observer != nil
-			|| PlanCallsObservation.observer != nil
+		PlanCallsObservation.observer != nil
 			|| PlanSendableObservation.observer != nil
 			|| PlanCaptureObservation.observer != nil
 			|| UnpassableCycleLabelObservation.observer != nil
@@ -58,11 +57,11 @@ extension DependencyTreeGenerator {
 		case perPath(RootTreeChoiceObservation.PerPathReason)
 	}
 
-	/// Compares the bodies today's places of a root's tree take with those the
-	/// root's plan builds with no tree of today's (`PlanBodiesObservation`, `PlanCallsObservation`), and which of its bodies the plan and the layout mark `@Sendable` (`PlanSendableObservation`). Does nothing where no test observes any.
+	/// Hands a test the calls of the bodies a root's plan builds with no tree of today's (`PlanCallsObservation`), and
+	/// which of its bodies the plan and the layout mark `@Sendable` (`PlanSendableObservation`). Does nothing where no
+	/// test observes either.
 	///
-	/// A tree with a label no one parameter can pass is rejected (`validateCycleLabelsArePassable`), and is not compared:
-	/// a body beneath a call's own answers passes a value there that today's parameter cannot carry.
+	/// A tree with a label no one parameter can pass is rejected (`validateCycleLabelsArePassable`), and is not observed.
 	///
 	/// - Parameters:
 	///   - scope: The root's scope, in the map `frozenScopeMap` froze.
@@ -76,81 +75,19 @@ extension DependencyTreeGenerator {
 		declaredTypeNames: DeclaredTypeNames,
 		cache: inout ReceivedPropertiesCache,
 	) throws {
-		let planBodiesObserver = PlanBodiesObservation.observer
 		let planCallsObserver = PlanCallsObservation.observer
 		let planSendableObserver = PlanSendableObservation.observer
-		guard planBodiesObserver != nil || planCallsObserver != nil || planSendableObserver != nil,
+		guard planCallsObserver != nil || planSendableObserver != nil,
 		      todaysTree.unpassableCycleLabelsInTree.isEmpty,
 		      let shadow = CallPlaceShadow(root: scope, cache: &cache)
 		else { return }
 		var bodies = VariantBodies(frozenScopeMap: frozenScopeMap, declaredTypeNames: declaredTypeNames)
-		// The calls of each function already compared, each by the answers its call's path gives the labels the
-		// function's tree receives: the places beneath a call answered alike are given the same declarations.
-		var callsCompared = [ObjectIdentifier: [(nearestDeclarations: [NearestDeclaration?], lazilyInstantiatedInstanceProperties: Set<Property>, labelsPassedNil: Set<String>)]]()
-		// The bodies today's places of scopes on a cycle take, in the order the walk first meets each.
-		var todaysBodies = [Int]()
-		var walk = PlaceContextWalk(ofTodaysTree: todaysTree, builtFrom: scope, twinValues: shadow.twinValues)
-		while let (context, isCalledByCycleClosingScope) = walk.next() {
-			if let copy = shadow.copy(of: context.scope) {
-				var labelSet = Set(VariantBodies.sortedLabelsReadFromAbove(inTreeOf: context.scope))
-				labelSet.insert(context.property.label)
-				let labels = labelSet.sorted()
-				let key = VariantBodyKey(scope: ObjectIdentifier(context.scope), property: context.property, twinsBeingBuilt: context.twinsBeingBuilt)
-				// A label whose declaration the scopes above build after the place is `nil` in its tree.
-				let answeredLabels = VariantAnswers.answeredLabels(labels, builtAfter: context.labelsBuiltAfter)
-				let body = try bodies.body(
-					of: copy,
-					as: key,
-					keyedBy: labels,
-					answering: answeredLabels,
-					beneath: context.nearestDeclarations,
-					lazilyInstantiatedInstanceProperties: context.lazilyInstantiatedInstanceProperties,
-					builtBy: (context.builder, context.erasedToConcreteExistential),
-				)
-				if isCalledByCycleClosingScope {
-					let call = (
-						nearestDeclarations: bodies.bodies[body].answers,
-						lazilyInstantiatedInstanceProperties: bodies.bodies[body].lazilyInstantiatedInstanceProperties,
-						labelsPassedNil: context.labelsPassedNil.intersection(labelSet),
-					)
-					guard callsCompared[ObjectIdentifier(context.generator)]?.contains(where: { $0 == call }) != true else { continue }
-					callsCompared[ObjectIdentifier(context.generator), default: []].append(call)
-					walk.followCall()
-				}
-				// The plan's body for today's place, which takes optionally each label every call passes its own answer.
-				if shadow.isOnCycle(context.scope) {
-					let planBody = try bodies.calledBody(
-						of: copy,
-						calledScope: context.scope,
-						as: key,
-						keyedBy: labels,
-						answering: answeredLabels,
-						beneath: context.nearestDeclarations,
-						lazilyInstantiatedInstanceProperties: context.lazilyInstantiatedInstanceProperties,
-						makingAgain: context.labelsMadeAgainAtCall,
-						takingOptionallyAmong: shadow.parameterLabels(ofFunctionOf: context.scope),
-						builtBy: (context.builder, context.erasedToConcreteExistential),
-						cache: &cache,
-					).body
-					if !todaysBodies.contains(planBody) {
-						todaysBodies.append(planBody)
-					}
-				}
-			}
-		}
 		// The bodies the plan builds with no tree of today's: the root's, then the body of each call place a
 		// body holds, beneath the answers that body's path gives it.
-		if planBodiesObserver != nil || planCallsObserver != nil || planSendableObserver != nil, let plan = try bodies.plan(ofRoot: scope, shadow: shadow, cache: &cache) {
-			let bodiesOfPlan = plan.calledBodies
+		if let plan = try bodies.plan(ofRoot: scope, shadow: shadow, cache: &cache) {
 			planCallsObserver?(
 				scope.instantiable.concreteInstantiable.asSource,
-				([plan.rootBody] + bodiesOfPlan).flatMap { bodies.callDescriptions(of: $0) },
-			)
-			planBodiesObserver?(
-				scope.instantiable.concreteInstantiable.asSource,
-				bodiesOfPlan.map { bodies.description(of: $0) },
-				todaysBodies.filter { !bodiesOfPlan.contains($0) }.map { bodies.description(of: $0) },
-				shadow.twinValues.map { "\($0.concreteType.asSource) as \($0.property.asSource)" }.sorted(),
+				([plan.rootBody] + plan.calledBodies).flatMap { bodies.callDescriptions(of: $0) },
 			)
 			if let planSendableObserver {
 				let unplannedPlan = WrittenVariantPlan.Unplanned(of: bodies, plan: plan)

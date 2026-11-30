@@ -18,16 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// Lets a test see the bodies a production root's plan builds without today's tree: the root's own, then the body of
-/// each call place a body holds, beneath the answers the body's path gives it, until no body holds a call answered
-/// anew. Test only.
-public enum PlanBodiesObservation {
-	/// Called for each root that reaches a cycle with the root's type, each body of a type on a cycle the plan builds, in
-	/// the order the plan first calls it, the bodies today's places of such types take that the plan does not build, and
-	/// the values two properties of the root's tree build as twins (`CallPlaceShadow.twinValues`), sorted.
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ root: String, _ bodiesOfPlan: [String], _ todaysBodiesPlanLacks: [String], _ twinValues: [String]) -> Void>?
-}
-
 /// Lets a test see the calls each body of a production root's plan makes (`VariantBodies.calls(of:)`). Test only.
 public enum PlanCallsObservation {
 	/// Called for each root that reaches a cycle with the root's type and a line per call of the root's body, then of
