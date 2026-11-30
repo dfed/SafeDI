@@ -67,13 +67,14 @@ struct TypeFactsVariantCycleParameters {
 	/// For each declaration of `route`, a route of declarations down the seam's tree from its root, the labels its function
 	/// takes as parameters at the place the route builds it (beneath the declarations of its group,
 	/// `TypeFactsCycleFunctionParameters.cycleGroups`, the route builds above it), in the order it takes them; empty for a
-	/// `nil` entry and at a place whose function takes none. One pass along the route of `world`, this fold's world.
+	/// `nil` entry and at a place whose function takes none. One pass along the route. `world` is the world whose cycle fold
+	/// this is.
 	func parameterLabelsAtEachPlace(along route: [DeclarationID?], in world: TypeFactsGraph) -> [[String]] {
 		var membersAboveByGroup = [Int32: [DeclarationID]]()
 		return route.map { declaration in
 			guard let declaration else { return [] }
 			let group = cycleGroups[Int(declaration)]
-			let membersAbove = group < 0 ? [] : placeMembers(of: declaration, in: membersAboveByGroup[group, default: []], world: world)
+			let membersAbove = group < 0 ? [] : placeMembers(of: declaration, in: membersAboveByGroup[group, default: []], in: world)
 			if group >= 0 {
 				membersAboveByGroup[group, default: []].append(declaration)
 			}
@@ -83,8 +84,8 @@ struct TypeFactsVariantCycleParameters {
 
 	/// The members of `declaration`'s group on `path`, outermost first, that the place of its function keeps
 	/// (`TypeFactsCycleFunctionParameters.Place.componentMembersAbove`); none for a declaration in no group. `path` may
-	/// hold the members of the group alone. `world` is this fold's world.
-	func placeMembers(of declaration: DeclarationID, in path: [DeclarationID], world: TypeFactsGraph) -> [DeclarationID] {
+	/// hold the members of the group alone. `world` is the world whose cycle fold this is.
+	func placeMembers(of declaration: DeclarationID, in path: [DeclarationID], in world: TypeFactsGraph) -> [DeclarationID] {
 		world.componentMembers(of: declaration, in: path, cycleGroups: cycleGroups, closableCycles: closableCycles)
 	}
 
