@@ -184,10 +184,11 @@ struct SeamAssembledPlaces {
 }
 
 extension SeamPlacesDrafts {
-	/// The graph assembled from the drafts.
-	func assembledPlaces(parameters: [SeamSignature.Parameter], access: SeamPlacesFieldAccess) -> SeamAssembledPlaces {
+	/// The graph assembled from the drafts, its cases with the narrowest access of their places' builders where
+	/// `provesCaseAccess`: only a presented graph reads it, never the holes of a seam's own sites.
+	func assembledPlaces(parameters: [SeamSignature.Parameter], access: SeamPlacesFieldAccess, provesCaseAccess: Bool) -> SeamAssembledPlaces {
 		let assembly = assembledLevels(parameters: parameters, access: access, solvesCycleFunctionParameters: true)
-		let caseAssembly = assembly.cases(of: self, access: access)
+		let caseAssembly = assembly.cases(of: self, access: provesCaseAccess ? access : nil)
 		var fold = SeamPlacesCaseAssembly.PlacesInTreeFold(drafts: self, cases: caseAssembly)
 		// Each child's places in its tree, the union over the levels that share its list.
 		struct ListedDeclaration: Hashable {

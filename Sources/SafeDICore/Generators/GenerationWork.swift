@@ -229,6 +229,11 @@ public struct GenerationWork: Sendable {
 		/// declares under the label, it grew with the bindings times the types that share the label, and hiding each column
 		/// of the label, with the bindings times the types whose receives share it.
 		case hidingOnlyIfAvailableReceives
+		/// Work done only for a test's observer, which a plain run, with no observer and the facts switch off, never does: each
+		/// element such work reads, recorded where it runs, so that a test of a plain run that counts any fails. Proving the
+		/// narrowest access of the builders of each case of a seam's assembled place graph (`SeamSignature.Places.Case.narrowestAccess`),
+		/// which only the presented graph and its comparison read: each builder whose access is proven.
+		case servingAnObserver
 	}
 
 	/// The step that did the work.

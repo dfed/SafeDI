@@ -2436,7 +2436,8 @@ extension DependencyTreeGenerator {
 			nil
 		}
 		let assembledPlaces = factsView.map { factsView in
-			SeamPlacesDrafts(world: factsView.world).assembledPlaces(parameters: parameters, access: SeamPlacesFieldAccess(proof: proof, seam: seam, instantiables: instantiables))
+			// The access of each case's builders is read only where a test observes the place graph, which presents this one.
+			SeamPlacesDrafts(world: factsView.world).assembledPlaces(parameters: parameters, access: SeamPlacesFieldAccess(proof: proof, seam: seam, instantiables: instantiables), provesCaseAccess: SeamPlaceLevels.observer != nil)
 		}
 		var holesAndPlaces = Self.holes(of: seam, generator: generator, parameters: parameters, assembledPlaces: assembledPlaces, factsView: factsView, proof: proof, instantiables: instantiables)
 		// Where a test turns the switch on, the place graph is the one the facts drafts assemble, presented as outside the

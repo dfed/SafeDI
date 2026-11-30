@@ -83,6 +83,7 @@ extension SeamPlacesLevelAssembly {
 				let ownerNode = drafts.world.graph.nodes[Int(declaration)]
 				if let access, let property = drafts.world.graph.nodes[Int(targets[targets.startIndex + Int(site.owner.edge)])].property {
 					let placeAccess = access.builderAccess(ofPlace: property, ownedBy: ownerNode.scope.instantiable.concreteInstantiable)
+					GenerationWork.record(1, by: .servingAnObserver)
 					if narrowestAccess.map({ placeAccess.level < $0.level }) ?? true {
 						narrowestAccess = placeAccess
 					}
@@ -128,6 +129,7 @@ extension SeamPlacesLevelAssembly {
 					defer { previous = builder }
 					guard previous != builder else { continue }
 					let placeAccess = access.builderAccess(passingUp: builder)
+					GenerationWork.record(1, by: .servingAnObserver)
 					if narrowestAccess.map({ placeAccess.level < $0.level }) ?? true {
 						narrowestAccess = placeAccess
 					}

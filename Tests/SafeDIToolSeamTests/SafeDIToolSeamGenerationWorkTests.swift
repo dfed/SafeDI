@@ -91,7 +91,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Placing the nodes on routes to a hole reached along several paths runs where a seam's own root is laid out from
 		// node records, which no run of `generate` here does: only a test that compares the records with the tree makes them,
 		// and it counts none of their work.
-		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .collectingCycleReentriesFromFacts, .placingHolesOnSeveralPaths, .placingRoutesToHolesOnSeveralPaths, .findingCarrierASiblingRequires, .findingSeamTierOmissions, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts, .orderingCycleParameters, .walkingCycleFunctionBodies, .holdingWorldFacts, .hashingWorldValues, .foldingPlanCaptures, .hidingOnlyIfAvailableReceives, .findingRootEnumOfAFamily, .judgingSeamTierOmissionsFromPlaces, .judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes, .judgingSeamTierOmissionsByWalkForProviderIsCycleParameter, .judgingSeamTierOmissionsByWalkForProviderInUnreadableFile, .findingDispatchersOfAFilledCall, .makingRecordsOfAFilledCall, .joiningCapturesOfCalledFunctions])
+		// Work only an observer reads runs in no plain run: the test below counts none of it.
+		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .collectingCycleReentriesFromFacts, .placingHolesOnSeveralPaths, .placingRoutesToHolesOnSeveralPaths, .findingCarrierASiblingRequires, .findingSeamTierOmissions, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts, .orderingCycleParameters, .walkingCycleFunctionBodies, .holdingWorldFacts, .hashingWorldValues, .foldingPlanCaptures, .hidingOnlyIfAvailableReceives, .findingRootEnumOfAFamily, .judgingSeamTierOmissionsFromPlaces, .judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes, .judgingSeamTierOmissionsByWalkForProviderIsCycleParameter, .judgingSeamTierOmissionsByWalkForProviderInUnreadableFile, .findingDispatchersOfAFilledCall, .makingRecordsOfAFilledCall, .joiningCapturesOfCalledFunctions, .servingAnObserver])
 		var countedSteps = Set<GenerationWork.Step>()
 		for shape in Shape.allCases {
 			var measures = [Measure]()
@@ -120,6 +121,34 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			}
 		}
 		#expect(seamSteps.subtracting(countedSteps).isEmpty, "No shape counts work for \(seamSteps.subtracting(countedSteps).map(\.rawValue).sorted())")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_doesNoWorkOnlyAnObserverReads_whenNoTestObservesThePlaceGraph() async throws {
+		// A seam whose places are in the fills of an inner seam assembles its place graph from its facts for the holes of its
+		// own sites in every run; only a run that observes the graph proves the access of each case's builders, which only the
+		// presented graph reads. The observed run shows the step is counted where it runs.
+		var workByObservation = [Bool: Int]()
+		for observesPlaceGraph in [true, false] {
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolMultiModuleTest(
+					modules: Shape.placesInFillsOfInnerSeam.modules(screenCount: Self.screenCounts[0]),
+					integration: .moduleInfo,
+					compileVerification: .skipped,
+					filesToDelete: &filesToDelete,
+					placeGraphComparison: .none,
+					observesPlaceGraph: observesPlaceGraph,
+				)
+			}
+			continuation.finish()
+			for await work in stream where work.step == .servingAnObserver {
+				workByObservation[observesPlaceGraph, default: 0] += work.elementCount
+			}
+		}
+		#expect(workByObservation[true, default: 0] > 0)
+		#expect(workByObservation[false, default: 0] == 0)
 	}
 
 	@Test

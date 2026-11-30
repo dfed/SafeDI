@@ -372,6 +372,7 @@ func executeSafeDIToolMultiModuleTest(
 	filesToDelete: inout [URL],
 	recordDirectory: URL? = ExpectationRecording.directoryFromEnvironment,
 	placeGraphComparison: PlaceGraphComparison = .lastSettlingPass,
+	observesPlaceGraph: Bool = true,
 	sourceLocation: SourceLocation = #_sourceLocation,
 ) async throws -> MultiModuleTestOutput {
 	await ProcessSlots.shared.takePlaceInLine(for: Test.current?.id)
@@ -649,7 +650,10 @@ func executeSafeDIToolMultiModuleTest(
 																											try await TypeFactsSendableConfigurationsChecks.comparing(handingOn: TypeFactsSendableConfigurationsObservation.comparesWalk) {
 																												// Every call of a plan the per-type facts key must take the body, and its function the parameter order, the plan’s own rules give (`PlanFactsKeyChecks`).
 																												try await PlanFactsKeyChecks.comparing(handingOn: PlanFactsKeyObservation.observer) {
-																													try await tool.generate()
+																													// Without the place graph observed, the run is a plain run's as far as the place graph goes.
+																													try await SeamPlaceLevels.$observer.withValue(observesPlaceGraph ? SeamPlaceLevels.observer : nil) {
+																														try await tool.generate()
+																													}
 																												}
 																											}
 																										}
