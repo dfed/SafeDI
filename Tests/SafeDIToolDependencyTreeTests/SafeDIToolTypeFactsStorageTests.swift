@@ -185,12 +185,14 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		// on, which takes `service`, received by the last feature, as a parameter. Each walk that orders a function's
 		// parameters counts the declarations it visits, down the chain to that receive, and takes the graph's map from
 		// labels to IDs as shared; a map of every label built again for each function counts every label at each, which
-		// grew with the square of the chain.
+		// grew with the square of the chain. `Folder`, built by value and holding an instantiator of its own type, keeps the
+		// root from node records (`cycleReentersTypeAsAnotherProperty`), so the plan orders the parameters.
 		var workByLength = [Int]()
 		for length in [8, 32] {
 			var types = [
-				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let service: Service", "@Instantiated let cycle: Cycle"]),
+				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let service: Service", "@Instantiated let cycle: Cycle", "@Instantiated let folder: Folder"]),
 				seamFixtureType(named: "Service", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Folder", isFinalClass: true, declarations: ["@Instantiated let subfolderBuilder: Instantiator<Folder>"]),
 				seamFixtureType(named: "Cycle", isFinalClass: true, declarations: ["@Instantiated let feature0: Feature0", "@Instantiated let reopenerBuilder: Instantiator<Reopener>"]),
 				seamFixtureType(named: "Reopener", isFinalClass: true, declarations: ["@Instantiated let service: Service", "@Instantiated let cycle: Cycle"]),
 			]
@@ -217,7 +219,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		}
 		// Linear: a walk orders only the labels its caller takes and crosses the chain of features, which receive nothing,
 		// in one step to the one that receives, and a function no cycle closes on is asked nothing.
-		#expect(workByLength == [24, 48])
+		#expect(workByLength == [22, 46])
 	}
 
 	private var filesToDelete: [URL]
@@ -269,9 +271,14 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	}
 
 	/// Every column the graph holds is an array whose elements hold no array, set, dictionary or class: only the node
-	/// records, their lookup and the spellings, which text alone reads, hold more.
+	/// records, their lookup, the spellings, which text alone reads, and the names a mock root's lowering hands the node
+	/// records of its world, which no fact reads, hold more.
 	private static func expectFlatColumns(of graph: TypeFactsGraph) throws {
-		let spellings: Set = ["graph.nodes", "graph.indexByNode", "readTable", "labelTexts", "labelIDsByText", "fillKeyTexts", "propertyTable", "typeTable", "moduleNames", "declarationLocations"]
+		let spellings: Set = [
+			"graph.nodes", "graph.indexByNode", "readTable", "labelTexts", "labelIDsByText", "fillKeyTexts", "propertyTable", "typeTable", "moduleNames", "declarationLocations",
+			// A per-root map that no fold reads.
+			"mockRootNames",
+		]
 		var columnCount = 0
 		var stack: [(path: String, value: Any)] = Mirror(reflecting: graph).children.map { ($0.label ?? "", $0.value) }
 		while let (path, value) = stack.popLast() {

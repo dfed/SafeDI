@@ -525,8 +525,9 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_readsTheInstanceOfWhatTheSeamsRootIsHanded_whenTypesBeneathTheSeamReceiveItsDeferredParameter() async throws {
 		// `Vault`'s initializer holds `database` in a `LazilyInstantiated`, which no node of its tree declares: what the
-		// root is handed answers the reads of `Store` and `Index`, at two depths, as that wrapper's instance. A seam's own
-		// root is compared with its tree and never laid out, which its report calls `notLaidOut`.
+		// root is handed answers the reads of `Store` and `Index`, at two depths, as that wrapper's instance. A record reads
+		// its variant's key alone, and a seam's root's keys are not yet seeded from its parameters, so the receives refuse
+		// the world as `lazy` until they are; the tree writes it meanwhile.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let database: Database", "@Instantiated let vault: Vault"]),
@@ -571,8 +572,8 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 			""",
 		])
 		let seamReports = reports.filter { $0.root == "Vault" }
-		#expect(seamReports.map(\.refusal) == ["notLaidOut"])
-		#expect(seamReports.map(\.everyRefusal) == [[]])
+		#expect(seamReports.map(\.refusal) == ["lazy"])
+		#expect(seamReports.map(\.everyRefusal) == [["lazy"]])
 		#expect(seamReports.flatMap(\.differences) == [])
 	}
 
@@ -624,6 +625,77 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 					buildSwiftOutputDirectory: true,
 					filesToDelete: &filesToDelete,
 				)
+			}
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsTheTreesCaptureError_whenRootsAreLaidOutFromNodeRecordsAndOneVariantIsCalledBeforeAndAfterTheLazyWrapperItCaptures() async {
+		// `Root` builds `Screen` twice: through `screenBuilder`, which `Store` receives, so it is built before `store` and
+		// `Detail`'s read only if available is passed `nil` there; and through `otherScreenBuilder`, built after `store`,
+		// whose `Detail` reads the wrapper from inside `detailBuilder`'s `@Sendable` function. Rule 1 keys the read alike
+		// either way, so one variant of `Detail` serves both calls, and the call that answers the read finds the capture
+		// whichever call the walk meets first (`DeclarationsAnsweringReads`): the world is refused, and its root keeps the
+		// tree whose check reports the capture.
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		await assertThrowsError(containing: "cannot be received inside a `@Sendable` function in chain: Root -> Screen -> Detail") {
+			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { _ in }) {
+					try await executeSafeDIToolTest(
+						swiftFileContent: [
+							"""
+							@Instantiable(isRoot: true)
+							public final class Root: Instantiable {
+							    public init(store: LazilyInstantiated<Store>, otherScreenBuilder: Instantiator<Screen>, screenBuilder: SendableErasedInstantiator<(), AnyScreen>) {
+							        fatalError("SafeDI doesn't inspect the initializer body")
+							    }
+
+							    @Instantiated let store: LazilyInstantiated<Store>
+							    @Instantiated let otherScreenBuilder: Instantiator<Screen>
+							    @Instantiated(fulfilledByType: "Screen", erasedToConcreteExistential: true) let screenBuilder: SendableErasedInstantiator<(), AnyScreen>
+							}
+							""",
+							"""
+							@Instantiable
+							public final class Screen: Instantiable, @unchecked Sendable {
+							    public init(detailBuilder: SendableInstantiator<Detail>) {
+							        fatalError("SafeDI doesn't inspect the initializer body")
+							    }
+
+							    @Instantiated let detailBuilder: SendableInstantiator<Detail>
+							}
+
+							public final class AnyScreen: Sendable {
+							    public init(_ screen: Screen) {}
+							}
+							""",
+							"""
+							@Instantiable
+							public final class Detail: Instantiable, @unchecked Sendable {
+							    public init(store: LazilyInstantiated<Store>?) {
+							        fatalError("SafeDI doesn't inspect the initializer body")
+							    }
+
+							    @Received(onlyIfAvailable: true) let store: LazilyInstantiated<Store>?
+							}
+							""",
+							"""
+							@Instantiable
+							public final class Store: Instantiable, @unchecked Sendable {
+							    public init(screenBuilder: SendableErasedInstantiator<(), AnyScreen>) {
+							        fatalError("SafeDI doesn't inspect the initializer body")
+							    }
+
+							    @Received let screenBuilder: SendableErasedInstantiator<(), AnyScreen>
+							}
+							""",
+						],
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &filesMade,
+					)
+				}
 			}
 		}
 	}

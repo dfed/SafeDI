@@ -31,10 +31,10 @@ struct ValuePathEqualityTests {
 			.member("first", of: .rootDeclaration("safeDIOverrides")),
 			.member("first", of: .rootDeclaration("other")),
 			.member("second", of: .rootDeclaration("safeDIOverrides")),
-			.optionalMember("first", of: .member("first", of: .rootDeclaration("safeDIOverrides"))),
-			.optionalMember("first", of: .member("first", of: .rootDeclaration("safeDIOverrides"))),
+			.member("first", of: .member("first", of: .rootDeclaration("safeDIOverrides"))),
+			.member("first", of: .member("first", of: .rootDeclaration("safeDIOverrides"))),
 		]
 		#expect(paths.count == 4)
-		#expect(paths.contains(.optionalMember("first", of: .member("first", of: .rootDeclaration("safeDIOverrides")))))
+		#expect(paths.contains(.member("first", of: .member("first", of: .rootDeclaration("safeDIOverrides")))))
 	}
 }
