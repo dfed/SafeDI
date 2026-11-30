@@ -60,11 +60,12 @@ extension SeamPlacesLevelAssembly {
 	}
 
 	/// The cases of `drafts`, whose levels these are: its own cases in the order the walk reaches their sites, then the
-	/// cases its calls pass up, in the order of the calls. A passed-up case is owned by the level of the called seam its call encloses. Cases
-	/// that present the same places, those whose references lead to one own case of one seam (`origin(of:through:)`),
-	/// name the first of them, and only that first one has a naming route: the least route to its owner. The cases whose
-	/// levels were not assembled are left out, and named in `unassembled`. With `access`, each case holds the narrowest
-	/// access of its places' builders, with the cause of the first place in site order that has it.
+	/// cases its calls pass up, in the order of the calls. A passed-up case is owned by the level of the called seam
+	/// its call encloses. Cases that present the same places, those whose references lead to one own case of one seam
+	/// (`origin(of:through:)`), name the first of them, and only that first one has a naming route: the least route to
+	/// its owner. The cases whose levels were not assembled are left out, and named in `unassembled`. With `access`,
+	/// each case holds the narrowest access of its places' builders, with the cause of the first place in site order
+	/// that has it.
 	func cases(of drafts: SeamPlacesDrafts, access: SeamPlacesFieldAccess? = nil) -> SeamPlacesCaseAssembly {
 		var cases = [SeamSignature.Places.Case]()
 		var unassembled = [String]()
