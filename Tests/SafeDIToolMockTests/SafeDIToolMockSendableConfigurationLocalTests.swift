@@ -40,7 +40,7 @@ struct SafeDIToolMockSendableConfigurationLocalTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsWholeConfigurationIntoOneLocal_whenSendableBuilderBuildsConfiguredNode() async throws {
 		let output = try await executeSafeDIToolTest(
@@ -117,10 +117,10 @@ struct SafeDIToolMockSendableConfigurationLocalTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let __safeDI_screenBuilder__overrides = safeDIOverrides.screenBuilder
+			        @Sendable nonisolated func __safeDI_header() -> Header {
+			            return if let safeDIBuilder = __safeDI_screenBuilder__overrides.header.safeDIBuilder { safeDIBuilder(__safeDI_screenBuilder__overrides.header.title()) } else { Header(title: __safeDI_screenBuilder__overrides.header.title()) }
+			        }
 			        @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
-			            func __safeDI_header() -> Header {
-			                return if let safeDIBuilder = __safeDI_screenBuilder__overrides.header.safeDIBuilder { safeDIBuilder(__safeDI_screenBuilder__overrides.header.title()) } else { Header(title: __safeDI_screenBuilder__overrides.header.title()) }
-			            }
 			            let header: Header = __safeDI_header()
 			            let footer = if let safeDIBuilder = __safeDI_screenBuilder__overrides.footer { safeDIBuilder() } else { Footer() }
 			            return if let safeDIBuilder = __safeDI_screenBuilder__overrides.safeDIBuilder { safeDIBuilder(header, footer, __safeDI_screenBuilder__overrides.retries()) } else { Screen(header: header, footer: footer, retries: __safeDI_screenBuilder__overrides.retries()) }
