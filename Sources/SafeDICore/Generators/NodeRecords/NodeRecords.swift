@@ -383,7 +383,12 @@ extension TypeFactsGraph: NodeRecordSources {
 		// A call the records make is a child of the root alone, reached on one route.
 		let variant = (0..<Int32(variantCount)).first { declaration(of: $0) == call } ?? 0
 		// Only an internal mock's root is laid out from records, which takes no builders of its own places.
-		return Result { () throws(NodeRecordRefusal) -> PublicMockFilledCallRecords in try PublicMockFilledCallRecords.of(call: call, variant: variant, in: self, mockRootHoles: nil) }
+		// A call of a key the module's store holds is made of its part (`MockWorldsCallParts`), once for the module.
+		if let records = PublicMockFilledCallRecords.ofStoredCallPart(call: call, variant: variant, in: self) {
+			return .success(records)
+		} else {
+			return Result { () throws(NodeRecordRefusal) -> PublicMockFilledCallRecords in try PublicMockFilledCallRecords.of(call: call, variant: variant, in: self, mockRootHoles: nil) }
+		}
 	}
 
 	/// The declaration `key` names, `nil` for no key and for the key of a twin being built, which stands for every twin of

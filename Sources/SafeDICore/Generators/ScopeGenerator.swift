@@ -5399,6 +5399,10 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// The public mocks other modules generate, by type, whose declarations decide which places of one the mock builds
 		/// inline are holes of its module (`ScopeGenerator.holeBuildersByInlinePlace(in:buildersByFamily:foreignPublicMocks:)`).
 		let foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock]
+		/// The call parts of the module's filled calls of other modules' public mocks, made once for the module, which each
+		/// mock root's world reads rather than makes (`MockWorldsGraph.callParts`); empty where the module builds no mock
+		/// worlds' graph.
+		let publicMockCallParts: MockWorldsCallParts
 	}
 
 	let scopeData: ScopeData

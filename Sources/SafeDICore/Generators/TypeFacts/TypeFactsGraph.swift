@@ -2336,6 +2336,9 @@ struct TypeFactsGraph: Sendable {
 	/// What a mock root’s lowering names that the node records of its world read (`NodeRecordSources`). Its names apart
 	/// are set once the world is made, from the world’s edges from the root (`NodeRecords.mockRootLevelNames(in:besideNamesTaken:renamesAbove:)`).
 	var mockRootNames: MockRootNames
+	/// The call parts of the module's filled calls of other modules' public mocks that a mock root's world reads rather
+	/// than makes (`MockWorldsGraph.callParts`): set by the root's lowering, empty in every other world.
+	var publicMockCallParts = MockWorldsCallParts()
 
 	/// The entered slots of every mock root of the module, which a mock root's lowering sets where the module made them
 	/// (`MockModuleEnteredSlots`), so that the world's slots are numbered and named as every other world's; `nil` where it
