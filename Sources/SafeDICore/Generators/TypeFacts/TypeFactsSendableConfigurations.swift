@@ -40,12 +40,7 @@
 /// A fill is no child: the tree's walk leaves them out. It holds the names, for as long as its owner keeps it.
 struct TypeFactsSendableConfigurations: Sendable {
 	init(root: ConstructionScope, mockedTypeIsActor: Bool) {
-		typeNames = Self.fold(
-			root: TypeFactsDeclaration(scope: root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false),
-			mockedTypeIsActor: mockedTypeIsActor,
-			children: Self.instantiatedChildren(of:),
-			isShared: { _ in false },
-		).typeNames
+		typeNames = Self.fold(root: TypeFactsDeclaration(scope: root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false), mockedTypeIsActor: mockedTypeIsActor)
 	}
 
 	/// The declarations `declaration` builds as instantiated children, the edges the fold follows: no fill, alias or
@@ -61,79 +56,24 @@ struct TypeFactsSendableConfigurations: Sendable {
 	/// The concrete types, as spelled, whose configuration takes the `Sendable` form.
 	let typeNames: Set<String>
 
-	/// A declaration of the mock worlds' shared graph a world's fold reaches, and the context it is built in there.
-	struct Frontier {
-		let declaration: TypeFactsDeclaration
-		fileprivate let parentContext: Context
-	}
-
-	/// Folds the declarations `children` reaches from `root` as `init(root:mockedTypeIsActor:)` does, but for each
-	/// declaration `isShared` holds, which it neither folds nor descends beneath: it returns each such declaration once per
-	/// context it is built in, in the order the fold reaches them, for the module's fold of the shared declarations
-	/// (`typeNames(ofSharedDeclarationsAt:sharedDeclarationFolds:)`).
-	private static func fold(root: TypeFactsDeclaration, mockedTypeIsActor: Bool, children: (TypeFactsDeclaration) -> [TypeFactsDeclaration], isShared: (TypeFactsDeclaration) -> Bool) -> (typeNames: Set<String>, frontiers: [Frontier]) {
-		let graph = OrderedGraph(root: root) { declaration in
-			// A shared declaration is a leaf: the module folds its subtree once for every world.
-			guard !isShared(declaration) else { return [] }
-			return children(declaration)
-		}
-		// Each declaration's cycle key, numbered in first-reach order; the root, built as no property, has none (-1).
-		var cycleKeyIndices = [CycleKey: Int32]()
-		var cycleKeyByNode = [Int32](repeating: -1, count: graph.nodes.count)
-		for (index, declaration) in graph.nodes.enumerated() {
-			guard let propertyID = declaration.propertyID else { continue }
-			let interner = declaration.scope.interner
-			let cycleKey = CycleKey(
-				property: interner.classID(of: interner.asValidatedForDependencyCycles(propertyID)),
-				concreteType: interner.classID(of: declaration.scope.concreteTypeID),
-			)
-			if let existing = cycleKeyIndices[cycleKey] {
-				cycleKeyByNode[index] = existing
-			} else {
-				let new = Int32(cycleKeyIndices.count)
-				cycleKeyIndices[cycleKey] = new
-				cycleKeyByNode[index] = new
-			}
-		}
-		// The keys' graph: an edge from a key to each key a declaration of it builds as a child.
-		var keyTargets = [[Int32]](repeating: [], count: cycleKeyIndices.count + 1)
-		var keyEdges = Set<Int64>()
-		for index in graph.nodes.indices {
-			let source = cycleKeyByNode[index]
-			for target in graph.edges(from: index) {
-				let targetKey = cycleKeyByNode[Int(target)]
-				guard keyEdges.insert(Int64(source) << 32 | Int64(UInt32(bitPattern: targetKey))).inserted else { continue }
-				keyTargets[Int(source) + 1].append(targetKey)
-			}
-		}
-		let keyGraph = OrderedGraph(root: Int32(-1)) { keyTargets[Int($0) + 1] }
-		var componentByKey = [Int32](repeating: -1, count: cycleKeyIndices.count)
-		var keyIsOnCycle = [Bool](repeating: false, count: cycleKeyIndices.count)
-		for (index, key) in keyGraph.nodes.enumerated() where key >= 0 {
-			componentByKey[Int(key)] = keyGraph.componentByNode[index]
-			keyIsOnCycle[Int(key)] = keyGraph.isOnCycle(index)
-		}
-
-		// The root is built as no property and is never folded, so each other declaration's property is at its index less one.
-		var folding = Folding(graph: graph, builtProperties: graph.nodes.compactMap(\.property), firstBuiltNode: 1, cycleKeyByNode: cycleKeyByNode)
+	/// Folds the declarations `root` reaches as `init(root:mockedTypeIsActor:)` does: each declaration whose key is on no
+	/// cycle of keys once per context it is built in, and the others per path.
+	private static func fold(root: TypeFactsDeclaration, mockedTypeIsActor: Bool) -> Set<String> {
+		let graph = OrderedGraph(root: root, edges: instantiatedChildren(of:))
+		let keys = CycleKeys(graph: graph)
+		var folding = Folding(graph: graph, cycleKeyByNode: keys.cycleKeyByNode)
 		let rootContext = Context(isInsideSendableScope: false, isInsideActorArgument: mockedTypeIsActor)
 		var declarationsToFold = graph.edges(from: 0).map { (node: Int($0), parentContext: rootContext) }
 		// The contexts each declaration was folded in, a bit each.
 		var foldedContexts = [UInt8](repeating: 0, count: graph.nodes.count)
-		var frontiers = [Frontier]()
 		// The (declaration, context) states folded, which `GenerationWork` counts with the declarations.
 		var statesFolded = 0
 		while let (node, parentContext) = declarationsToFold.popLast() {
 			guard foldedContexts[node] & parentContext.bit == 0 else { continue }
 			foldedContexts[node] |= parentContext.bit
 			statesFolded += 1
-			if isShared(graph.nodes[node]) {
-				// A shared declaration's key is on no cycle of keys: two declarations of one key build one scope, so a cycle of
-				// keys through it is a cycle of declarations, which the table shares nothing on or beneath (`MockWorldsTable`).
-				// So the world's fold would fold it once per context, as the module's fold does.
-				frontiers.append(Frontier(declaration: graph.nodes[node], parentContext: parentContext))
-			} else if keyIsOnCycle[Int(cycleKeyByNode[node])] {
-				declarationsToFold += folding.foldPaths(from: node, parentContext: parentContext, componentByKey: componentByKey)
+			if keys.keyIsOnCycle[Int(keys.cycleKeyByNode[node])] {
+				declarationsToFold += folding.foldPaths(from: node, parentContext: parentContext, componentByKey: keys.componentByKey)
 			} else {
 				// No closer beneath closes on it, so its builder function is `@Sendable` only for its own wrapper.
 				let buildsInSendableFunction = folding.isSendableWrapper(node)
@@ -142,13 +82,66 @@ struct TypeFactsSendableConfigurations: Sendable {
 			}
 		}
 		GenerationWork.record(graph.nodes.count + statesFolded, by: .foldingMockSendableConfigurations)
-		return (folding.typeNames, frontiers)
+		return folding.typeNames
 	}
 
 	/// A declaration's key in the tree's cycle lookup.
 	private struct CycleKey: Hashable {
 		let property: PropertyClassID
 		let concreteType: TypeClassID
+	}
+
+	/// The cycle keys of a graph's declarations and the graph of the keys: an edge from a key to each key a declaration of
+	/// it builds as a child.
+	private struct CycleKeys {
+		init(graph: OrderedGraph<TypeFactsDeclaration>) {
+			// Each declaration's cycle key, numbered in first-reach order; a world's root, built as no property, has none (-1).
+			var cycleKeyIndices = [CycleKey: Int32]()
+			var cycleKeyByNode = [Int32](repeating: -1, count: graph.nodes.count)
+			for (index, declaration) in graph.nodes.enumerated() {
+				guard let propertyID = declaration.propertyID else { continue }
+				let interner = declaration.scope.interner
+				let cycleKey = CycleKey(
+					property: interner.classID(of: interner.asValidatedForDependencyCycles(propertyID)),
+					concreteType: interner.classID(of: declaration.scope.concreteTypeID),
+				)
+				if let existing = cycleKeyIndices[cycleKey] {
+					cycleKeyByNode[index] = existing
+				} else {
+					let new = Int32(cycleKeyIndices.count)
+					cycleKeyIndices[cycleKey] = new
+					cycleKeyByNode[index] = new
+				}
+			}
+			var keyTargets = [[Int32]](repeating: [], count: cycleKeyIndices.count + 1)
+			var keyEdges = Set<Int64>()
+			for index in graph.nodes.indices {
+				let source = cycleKeyByNode[index]
+				for target in graph.edges(from: index) {
+					let targetKey = cycleKeyByNode[Int(target)]
+					guard keyEdges.insert(Int64(source) << 32 | Int64(UInt32(bitPattern: targetKey))).inserted else { continue }
+					keyTargets[Int(source) + 1].append(targetKey)
+				}
+			}
+			// Every root is built as no property, so the keys' graph has one root, -1, for all of them.
+			let keyGraph = OrderedGraph(root: Int32(-1)) { keyTargets[Int($0) + 1] }
+			var componentByKey = [Int32](repeating: -1, count: cycleKeyIndices.count)
+			var keyIsOnCycle = [Bool](repeating: false, count: cycleKeyIndices.count)
+			for (index, key) in keyGraph.nodes.enumerated() where key >= 0 {
+				componentByKey[Int(key)] = keyGraph.componentByNode[index]
+				keyIsOnCycle[Int(key)] = keyGraph.isOnCycle(index)
+			}
+			self.cycleKeyByNode = cycleKeyByNode
+			self.componentByKey = componentByKey
+			self.keyIsOnCycle = keyIsOnCycle
+			componentCount = keyGraph.componentCount
+		}
+
+		let cycleKeyByNode: [Int32]
+		let componentByKey: [Int32]
+		let keyIsOnCycle: [Bool]
+		/// How many components the keys' graph has, the root's -1 among them.
+		let componentCount: Int
 	}
 
 	/// What a scope hands the scopes it builds.
@@ -163,25 +156,49 @@ struct TypeFactsSendableConfigurations: Sendable {
 
 	/// The fold's state: the declarations, the constructions asked of so far, and the names found.
 	private struct Folding {
+		init(graph: OrderedGraph<TypeFactsDeclaration>, cycleKeyByNode: [Int32]) {
+			self.graph = graph
+			self.cycleKeyByNode = cycleKeyByNode
+			var builtProperties = [Property]()
+			var propertyIndexByNode = [Int32](repeating: -1, count: graph.nodes.count)
+			for (node, declaration) in graph.nodes.enumerated() {
+				guard let property = declaration.property else { continue }
+				propertyIndexByNode[node] = Int32(builtProperties.count)
+				builtProperties.append(property)
+			}
+			self.builtProperties = builtProperties
+			self.propertyIndexByNode = propertyIndexByNode
+		}
+
 		let graph: OrderedGraph<TypeFactsDeclaration>
-		/// The property each declaration but a world's root is built for, at the declaration's index less `firstBuiltNode`.
+		/// The property each declaration but a world's root is built for, at the declaration's `propertyIndexByNode`: a
+		/// world's root is never folded, and no edge reaches it.
 		let builtProperties: [Property]
-		/// The first node built for a property, whose property is `builtProperties`' first: 1 below a world's root, 0 in the
-		/// module's graph of shared declarations, which has no root of a world.
-		let firstBuiltNode: Int
+		let propertyIndexByNode: [Int32]
 		let cycleKeyByNode: [Int32]
 		var constructions = ScopeGenerator.MockConstructions()
 		var typeNames = Set<String>()
 
 		func isSendableWrapper(_ node: Int) -> Bool {
-			builtProperties[node - firstBuiltNode].propertyType.isSendable
+			builtProperty(of: node).propertyType.isSendable
+		}
+
+		func builtProperty(of node: Int) -> Property {
+			builtProperties[Int(propertyIndexByNode[node])]
+		}
+
+		/// Whether `node` is an actor the mock builds with its initializer, whose children are built inside what its
+		/// initializer is handed.
+		func isActorHandedItsChildren(_ node: Int) -> Bool {
+			let instantiable = graph.nodes[node].scope.instantiable
+			return instantiable.declarationType == .actorType && !instantiable.mockReturnTypeIsCompatible(withPropertyType: builtProperty(of: node).typeDescription.asInstantiatedType)
 		}
 
 		/// Folds one place of `node`, built in `parentContext`, and returns the context it hands its children, as
 		/// `ScopeGenerator.sendableConfigurationTypeNames(ofMockRootOf:)` treats a child.
 		mutating func fold(_ node: Int, parentContext: Context, buildsInSendableFunction: Bool, closesCycle: Bool) -> Context {
 			let declaration = graph.nodes[node]
-			let property = builtProperties[node - firstBuiltNode]
+			let property = builtProperty(of: node)
 			let instantiable = declaration.scope.instantiable
 			let usesMockInitializer = instantiable.mockReturnTypeIsCompatible(withPropertyType: property.typeDescription.asInstantiatedType)
 			let isInsideSendableScope = parentContext.isInsideSendableScope || buildsInSendableFunction || parentContext.isInsideActorArgument
@@ -199,7 +216,7 @@ struct TypeFactsSendableConfigurations: Sendable {
 			}
 			return Context(
 				isInsideSendableScope: isInsideSendableScope,
-				isInsideActorArgument: (instantiable.declarationType == .actorType && !usesMockInitializer) || (parentContext.isInsideActorArgument && property.propertyType.isConstant),
+				isInsideActorArgument: isActorHandedItsChildren(node) || (parentContext.isInsideActorArgument && property.propertyType.isConstant),
 			)
 		}
 
@@ -288,65 +305,138 @@ struct TypeFactsSendableConfigurations: Sendable {
 }
 
 extension TypeFactsSendableConfigurations {
-	/// The concrete types whose configuration the mocks of the worlds at `worlds` of `shared` read in a `Sendable` scope,
-	/// each world given by its position in `shared.worlds` and whether its mocked type is an actor, folded in two steps,
-	/// with no world folded whole: each world's fold of its own declarations over its top graph, which
-	/// returns the shared declarations it reaches with the context each is built in there, and then one fold of the
-	/// shared declarations beneath them over their instantiated children, each at most once per context for the whole
-	/// module (`typeNames(ofSharedDeclarationsAt:sharedDeclarationFolds:)`). The first step is bounded by what each root
-	/// builds itself, the second by the shared declarations. Their union is the union of the worlds' folds whole
-	/// (`init(root:mockedTypeIsActor:)`), since a declaration's answer follows from its context and its own subtree alone
-	/// where its key is on no cycle of keys, as no shared declaration's is. `sharedDeclarationFolds` counts the second
-	/// step's folds.
-	static func typeNames(ofWorlds worlds: [(index: Int, mockedTypeIsActor: Bool)], of shared: MockWorldsSharedGraph, sharedDeclarationFolds: inout Int) -> Set<String> {
-		var typeNames = Set<String>()
-		var frontiers = [Frontier]()
-		for (index, mockedTypeIsActor) in worlds {
-			// The world's top graph, which the module built, holds its own declarations and, as leaves, its frontiers; its
-			// edges to each declaration's instantiated children are the edges the fold follows.
-			let topGraph = shared.worlds[index].topGraph
-			var isFrontier = [Bool](repeating: false, count: topGraph.graph.nodes.count)
-			for (topNode, _) in shared.worlds[index].frontierNodes {
-				isFrontier[Int(topNode)] = true
-			}
-			let folded = fold(
-				root: topGraph.graph.nodes[Int(topGraph.rootDeclaration)],
-				mockedTypeIsActor: mockedTypeIsActor,
-				children: { declaration in
-					let instantiated = Set(instantiatedChildren(of: declaration))
-					return topGraph.graph.index(of: declaration).map { node in
-						topGraph.graph.targets(from: node).map { topGraph.graph.nodes[$0] }.filter(instantiated.contains)
-					} ?? []
-				},
-				isShared: { declaration in topGraph.graph.index(of: declaration).map { isFrontier[$0] } ?? false },
-			)
-			typeNames.formUnion(folded.typeNames)
-			frontiers += folded.frontiers
-		}
-		typeNames.formUnion(Self.typeNames(ofSharedDeclarationsAt: frontiers, sharedDeclarationFolds: &sharedDeclarationFolds))
-		return typeNames
+	/// How the module's fold of its worlds' `Sendable` configuration names went
+	/// (`typeNames(ofWorldsRootedAt:folds:)`).
+	struct ModuleFolds: Sendable {
+		/// The folds of a declaration on no cycle of keys: each at most once inside a `Sendable` scope and once outside one,
+		/// however many worlds reach it.
+		var declarations = 0
+		/// The folds of a component of keys as one: each at most once with every place inside a `Sendable` scope and once
+		/// with none.
+		var components = 0
+		/// The components of keys laid out per path from where a world enters them, as each world's fold lays them out,
+		/// since the rule for folding one as one does not decide it: one whose keys' declarations build different children,
+		/// or one entered outside a `Sendable` scope, at a declaration not built for a `Sendable` wrapper, that builds a
+		/// `Sendable` wrapper or an actor built with its initializer.
+		var componentsLaidOutPerPath = 0
 	}
 
-	/// The concrete types whose configuration the shared declarations `frontiers` reach read in a `Sendable` scope: one
-	/// fold over the graph of their instantiated children (the edges a world's fold follows, not those `TypeFactsGraph`
-	/// keeps), each declaration at most once per context, whichever worlds reach it. No declaration of it is on a cycle of
-	/// keys (`fold(root:mockedTypeIsActor:isShared:)`), so each is folded as its own place, its builder function
-	/// `@Sendable` only for its own wrapper. The graph dies with the call.
-	private static func typeNames(ofSharedDeclarationsAt frontiers: [Frontier], sharedDeclarationFolds: inout Int) -> Set<String> {
-		let graph = OrderedGraph(roots: frontiers.map(\.declaration), edges: instantiatedChildren(of:))
-		var folding = Folding(graph: graph, builtProperties: graph.nodes.compactMap(\.property), firstBuiltNode: 0, cycleKeyByNode: [])
-		var declarationsToFold = frontiers.compactMap { frontier in
-			graph.index(of: frontier.declaration).map { (node: $0, parentContext: frontier.parentContext) }
+	/// The concrete types whose configuration the mocks of the worlds rooted at `roots` read in a `Sendable` scope, each
+	/// root with whether its mocked type is an actor: the union of their folds whole (`init(root:mockedTypeIsActor:)`),
+	/// folded once for the module over the declarations they reach, with no top graph and no world folded whole.
+	///
+	/// A place is inside a `Sendable` scope where the scope that builds it is, where it builds in a `@Sendable` function,
+	/// or where it is built for what an actor's initializer is handed; once one is, every place beneath it is, so the
+	/// context a declaration is built in is one bit, and a declaration on no cycle of keys is folded once per bit.
+	///
+	/// A component of keys is folded as one where each key's declarations build the same children, since the tree then lays
+	/// out every key of the component beneath wherever a world enters it, each declaration of a key building what the other
+	/// declarations of it build. Entered inside a `Sendable` scope, every place of it is inside. Entered outside one, where
+	/// the component builds neither a `Sendable` wrapper nor an actor built with its initializer, no place of it is inside:
+	/// nothing in it builds in a `@Sendable` function or hands its children an actor's argument. In each case every place
+	/// of a key is inside or none is, and the component's types and the declarations of other components it builds follow
+	/// from the case alone. Entered outside one where it builds either, which places are inside follows from the paths
+	/// (the cycles closed beneath a `Sendable` wrapper, `ScopeGenerator.cycleClosings`, and what an actor is handed), so it
+	/// is laid out per path from where the world enters it, as each world's fold lays it out, and so is a component whose
+	/// keys' declarations build different children; a component entered at a declaration built for a `Sendable` wrapper
+	/// builds one, since a declaration of it builds the entry. `folds` counts each.
+	static func typeNames(ofWorldsRootedAt roots: [(root: ConstructionScope, mockedTypeIsActor: Bool)], folds: inout ModuleFolds) -> Set<String> {
+		let rootDeclarations = roots.map { TypeFactsDeclaration(scope: $0.root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false) }
+		let graph = OrderedGraph(roots: rootDeclarations, edges: instantiatedChildren(of:))
+		let keys = CycleKeys(graph: graph)
+		var folding = Folding(graph: graph, cycleKeyByNode: keys.cycleKeyByNode)
+		let components = KeyComponents(graph: graph, keys: keys, folding: folding)
+		var typeNames = Set<String>()
+		// Each place hands its children whether they are built inside a `Sendable` scope: where it is inside one, or is an
+		// actor built with its initializer. A root's children are inside one where it is an actor.
+		var declarationsToFold = [(node: Int, isInside: Bool)]()
+		for (declaration, root) in zip(rootDeclarations, roots) {
+			declarationsToFold += graph.index(of: declaration).map { node in graph.edges(from: node).map { (node: Int($0), isInside: root.mockedTypeIsActor) } } ?? []
 		}
-		var foldedContexts = [UInt8](repeating: 0, count: graph.nodes.count)
-		while let (node, parentContext) = declarationsToFold.popLast() {
-			guard foldedContexts[node] & parentContext.bit == 0 else { continue }
-			foldedContexts[node] |= parentContext.bit
-			sharedDeclarationFolds += 1
-			let context = folding.fold(node, parentContext: parentContext, buildsInSendableFunction: folding.isSendableWrapper(node), closesCycle: false)
-			declarationsToFold += graph.edges(from: node).map { (node: Int($0), parentContext: context) }
+		// The bits each declaration and each component of keys was folded with: 1 outside a `Sendable` scope, 2 inside.
+		var foldedBits = [UInt8](repeating: 0, count: graph.nodes.count)
+		var foldedComponentBits = [UInt8](repeating: 0, count: keys.componentCount)
+		var foldCount = 0
+		defer {
+			GenerationWork.record(foldCount, by: .foldingMockWorldsSendableNames)
 		}
-		return folding.typeNames
+		while let (node, isInside) = declarationsToFold.popLast() {
+			guard foldedBits[node] & (isInside ? 2 : 1) == 0 else { continue }
+			foldedBits[node] |= isInside ? 2 : 1
+			let key = Int(keys.cycleKeyByNode[node])
+			if keys.keyIsOnCycle[key] {
+				let component = Int(keys.componentByKey[key])
+				let summary = components.summaries[component]
+				if summary.keysBuildAlike, isInside || !(summary.buildsSendableWrapper || summary.buildsActorHandedItsChildren || folding.isActorHandedItsChildren(node)) {
+					let bit: UInt8 = isInside ? 2 : 1
+					guard foldedComponentBits[component] & bit == 0 else { continue }
+					foldedComponentBits[component] |= bit
+					folds.components += 1
+					foldCount += 1
+					if isInside {
+						typeNames.formUnion(summary.typeNames)
+					}
+					declarationsToFold += summary.declarationsOfOtherComponents.map { (node: $0, isInside: isInside) }
+				} else {
+					folds.componentsLaidOutPerPath += 1
+					foldCount += 1
+					declarationsToFold += folding.foldPaths(from: node, parentContext: Context(isInsideSendableScope: isInside, isInsideActorArgument: false), componentByKey: keys.componentByKey).map { exit in
+						(node: exit.node, isInside: exit.parentContext.isInsideSendableScope || exit.parentContext.isInsideActorArgument)
+					}
+				}
+			} else {
+				folds.declarations += 1
+				foldCount += 1
+				let context = folding.fold(node, parentContext: Context(isInsideSendableScope: isInside, isInsideActorArgument: false), buildsInSendableFunction: folding.isSendableWrapper(node), closesCycle: false)
+				declarationsToFold += graph.edges(from: node).map { (node: Int($0), isInside: context.isInsideSendableScope || context.isInsideActorArgument) }
+			}
+		}
+		return typeNames.union(folding.typeNames)
+	}
+
+	/// What each component of keys holds that its fold as one reads: by the component's number in the keys' graph.
+	private struct KeyComponents {
+		struct Summary {
+			/// Whether each key's declarations build the same children.
+			var keysBuildAlike = true
+			/// Whether a declaration of the component that one of it builds is built for a `Sendable` wrapper.
+			var buildsSendableWrapper = false
+			/// Whether a declaration of the component that one of it builds is an actor built with its initializer.
+			var buildsActorHandedItsChildren = false
+			/// The types of the component's keys.
+			var typeNames = Set<String>()
+			/// The declarations of other components the component's declarations build, in node order.
+			var declarationsOfOtherComponents = [Int]()
+		}
+
+		init(graph: OrderedGraph<TypeFactsDeclaration>, keys: CycleKeys, folding: Folding) {
+			var summaries = [Summary](repeating: Summary(), count: keys.componentCount)
+			// The children of the first declaration of each key on a cycle, which each other declaration of it must build.
+			var childrenByKey = [Int32: ArraySlice<Int32>]()
+			for node in graph.nodes.indices {
+				let key = keys.cycleKeyByNode[node]
+				guard key >= 0, keys.keyIsOnCycle[Int(key)] else { continue }
+				let component = Int(keys.componentByKey[Int(key)])
+				let children = graph.edges(from: node)
+				if let first = childrenByKey[key] {
+					summaries[component].keysBuildAlike = summaries[component].keysBuildAlike && first.elementsEqual(children)
+				} else {
+					childrenByKey[key] = children
+					summaries[component].typeNames.insert(graph.nodes[node].scope.instantiable.concreteInstantiable.asSource)
+					for target in children.map(Int.init) {
+						if keys.componentByKey[Int(keys.cycleKeyByNode[target])] == Int32(component) {
+							summaries[component].buildsSendableWrapper = summaries[component].buildsSendableWrapper || folding.isSendableWrapper(target)
+							summaries[component].buildsActorHandedItsChildren = summaries[component].buildsActorHandedItsChildren || folding.isActorHandedItsChildren(target)
+						} else {
+							summaries[component].declarationsOfOtherComponents.append(target)
+						}
+					}
+				}
+			}
+			self.summaries = summaries
+		}
+
+		let summaries: [Summary]
 	}
 }
 

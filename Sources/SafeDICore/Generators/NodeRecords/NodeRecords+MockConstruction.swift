@@ -34,8 +34,13 @@ extension NodeRecords {
 	/// The function that builds `declaration`'s node in a mock: its type's hand-written mock where the world says so
 	/// (`TypeFactsConstruction.handWrittenMock`), else its initializer or `instantiate(…)`.
 	static func mockConstructionFunction(of declaration: DeclarationID, in world: some NodeRecordSources) -> Initializer? {
-		let instantiable = world.scope(of: declaration).instantiable
-		return (world.construction(of: declaration) == .handWrittenMock ? instantiable.mockInitializer : nil) ?? instantiable.initializer
+		mockConstructionFunction(of: world.scope(of: declaration).instantiable, builtBy: world.construction(of: declaration))
+	}
+
+	/// The function that builds a node of `instantiable` built by `construction` in a mock, as
+	/// `mockConstructionFunction(of:in:)` finds it.
+	static func mockConstructionFunction(of instantiable: Instantiable, builtBy construction: TypeFactsConstruction) -> Initializer? {
+		(construction == .handWrittenMock ? instantiable.mockInitializer : nil) ?? instantiable.initializer
 	}
 
 	/// Whether `declaration`, a node of a mock root's world, is handed its overrides for its children: it builds a child

@@ -216,6 +216,12 @@ public struct GenerationWork: Sendable {
 		/// and names every row beneath the homes it calls, so the work grows with the mock roots times those rows, and is
 		/// counted so that the change that stops it can show the work gone.
 		case claimingNamesBeneathHomes
+		/// Collecting what a laid-out mock root's file imports (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsVisited:)`):
+		/// each declaration of its world's top graph and each row its file spells, never a row beneath a home it calls.
+		case collectingImportsOfLaidOutRoots
+		/// Collecting what the files that host homes import for them (`MockWorldsSharing.importsOfHostedRows(_:homes:)`):
+		/// each row a home's text spells, once per home that spells it.
+		case collectingImportsOfHostedRows
 		/// Building a world's facts (`TypeFactsGraph.init(walk:forMockGeneration:mockRootNames:seeds:frontierRows:)`): each
 		/// declaration of each graph built, a world built whole, the mock worlds' shared graph, or a world's top graph.
 		case buildingTypeFactsGraphs
@@ -225,6 +231,11 @@ public struct GenerationWork: Sendable {
 		/// writes it again. A column made per row would grow with the rows times the variants, and one per world with the
 		/// worlds times the variants.
 		case writingMockWorldsRowColumns
+		/// Folding the module's `Sendable` configuration names over its mock worlds
+		/// (`TypeFactsSendableConfigurations.typeNames(ofWorldsRootedAt:folds:)`): each fold of a declaration on no cycle of
+		/// keys, of a component of keys as one, or of a component laid out per path, each at most once per context for the
+		/// module.
+		case foldingMockWorldsSendableNames
 		/// Each state the fold of a per-type plan's `@Sendable` captures walks (`PlanCaptureFold`), and each read and call of
 		/// the state's body it takes: a state is a body with a label a wrapper outside it answers, or none, so the work grows
 		/// with the plan's bodies, calls and labels, never with the paths through the root's cycles.

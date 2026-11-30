@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 13, 16 with a
 loop at two levels, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
-function and with one family, 49, 50, and 13 where a cycle closes on the copy that was handed nil), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
+function, with one family, and read per mock where two mocks each declare a function of one name, 49, 50, and 13 where
+a cycle closes on the copy that was handed nil), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
 must differ. Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
 
   node-records-mock-approved-differences-self-test.py
@@ -389,6 +390,11 @@ CASES = [
      once('__safeDI_leafBuilder(safeDIOverrides: safeDIOverrides.leafBuilder)', '__safeDI_leafBuilder_(safeDIOverrides: safeDIOverrides.leafBuilder)')),
     ('41', 'the plain family’s function is called inside the @Sendable function',
      once('__safeDI_leafBuilder_(safeDIOverrides: __safeDI_rightBuilder__overrides.leafBuilder)', '__safeDI_leafBuilder(safeDIOverrides: __safeDI_rightBuilder__overrides.leafBuilder)')),
+    # entry 41 read per mock: two mocks of one file declare a function of one name, one in each family
+    ('41-mocks', 'the second mock’s @Sendable family’s function is called outside every @Sendable function',
+     once('__safeDI_x0_(safeDIOverrides: safeDIOverrides.x0)', '__safeDI_x0(safeDIOverrides: safeDIOverrides.x0)')),
+    ('41-mocks', 'the first mock’s plain family’s function is called inside the second mock’s @Sendable function',
+     once('__safeDI_x0(safeDIOverrides: __safeDI_m0Builder__overrides.x0)', '__safeDI_x0_(safeDIOverrides: __safeDI_m0Builder__overrides.x0)')),
     ('20-self-nearest', 'the root’s call enters the place with another configuration',
      once('__safeDI_entered.enteringNearest(__safeDI_screenBuilder__overrides)',
           '__safeDI_entered.enteringNearest(__safeDI_anyScreenBuilder__overrides)')),
@@ -412,6 +418,14 @@ CASES = [
      last('__safeDI_t2Builder(t6: t6_S3_Unbuildable1)', '__safeDI_t2Builder(t6: nil)'), 'walk'),
     ('50', 'the walk’s parameter is of another type than the binding of its name',
      once('func __safeDI_t2Builder(t6: S3_Unbuildable1?) -> S3_T2 {', 'func __safeDI_t2Builder(t6: S3_Unbuildable1) -> S3_T2 {'), 'walk'),
+    # entry 53 (11-30): a function on a cycle that the walk declares with the parameter at the place where the call
+    # that places it hands nil keeps it, so a later call hands the name its caller binds again
+    ('53', 'the call that closes the cycle hands another value than the name bound again',
+     once('__safeDI_aBuilder(renamed: renamed, __safeDI_entered', '__safeDI_aBuilder(renamed: source, __safeDI_entered')),
+    ('53', 'the call that places the function hands a value where the walk hands nil',
+     once('__safeDI_aBuilder(renamed: nil, __safeDI_entered', '__safeDI_aBuilder(renamed: renamed, __safeDI_entered')),
+    ('53', 'the walk’s function at that place declares no parameter',
+     once('func __safeDI_aBuilder(renamed: X?) -> A {', 'func __safeDI_aBuilder() -> A {'), 'walk'),
     # entry 13 where a cycle closes on the copy that was handed nil (seed 77)
     ('13-closing', 'the call that closes the cycle hands another value than nil',
      once('{ __safeDI_t0(t0: t0, __safeDI_entered: __safeDI_entered.entering(0, S77_T0.SafeDIMockConfiguration(), nearestOfType: true)) }',
