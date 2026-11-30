@@ -142,6 +142,8 @@ struct SeamCallRoutes: Sendable {
 		}
 		let seamHoles = seamTree.makeSeamHoles()
 		var routesByCall = [Call: (read: PassedUp?, count: Int)]()
+		// The calls whose case is nested in another's, whose route binds payloads before the scopes that lead to them.
+		var nestedCalls = Set<Call>()
 		for callRoute in seamTree.callRoutes where !callRoute.reentersEnclosingFill {
 			// The node at the end of the route's path: each step the child of the step before built as the step's property. A
 			// path into a fill names no edge's property, and leaves its call without a read.
@@ -152,16 +154,19 @@ struct SeamCallRoutes: Sendable {
 			guard let declaration, declaration != world.rootDeclaration,
 			      let calledBuilder = world.scope(of: declaration).seamCall?.calledBuilders.builders.first(where: { $0.enumKey == callRoute.innerKey })
 			else { continue }
-			// A call whose case is nested in another's binds the payloads of the cases on its route before the places that lead
-			// to it, which no record of this kind holds; one inside a fill hands the fill's struct. Neither has a read here.
-			let writesOnlyTheCall = callRoute.route.isEmpty && !callRoute.handsFillLevelStruct
-			let read = !writesOnlyTheCall ? nil : seamHoles.routeCase(at: callRoute.sitePath, innerKey: callRoute.innerKey)?.passedUpStruct.map { passedUpStruct in
+			// A call whose case is nested in another's reads the struct the member of the last case on its route returns, whose
+			// payloads the records of the scopes on the route bind before them (`SeamHoles.bindsPayloads`). One inside a fill
+			// hands the fill's struct, which has no read here.
+			let read = callRoute.handsFillLevelStruct ? nil : seamHoles.routeCase(at: callRoute.sitePath, innerKey: callRoute.innerKey)?.passedUpStruct.map { passedUpStruct in
 				PassedUp(
 					read: PassedOnRead(calledType: world.scope(of: declaration).instantiable.concreteInstantiable, builderLabel: calledBuilder.label, structType: passedUpStruct.type, caseName: passedUpStruct.caseName, member: passedUpStruct.member),
 					structName: passedUpStruct.name,
 				)
 			}
 			let call = Call(declaration: declaration, innerKey: callRoute.innerKey)
+			if !callRoute.route.isEmpty {
+				nestedCalls.insert(call)
+			}
 			if let (knownRead, count) = routesByCall[call] {
 				// Two paths that pass two structs make two records of one node: no one read.
 				routesByCall[call] = (knownRead == read ? read : nil, count + 1)
@@ -169,10 +174,12 @@ struct SeamCallRoutes: Sendable {
 				routesByCall[call] = (read, 1)
 			}
 		}
-		// A read stands for the node only where a route reaches it along every path from the root.
+		// A read stands for the node only where a route reaches it along every path from the root, and for a call whose case is
+		// nested only where one path reaches it: the payloads a scope on a route binds are named by the path, and a record
+		// binds one path's.
 		let pathCounts = Self.pathCounts(in: world)
 		readsByCall = routesByCall.compactMapValues { route in route.read }.filter { call, _ in
-			routesByCall[call]?.count == pathCounts[Int(call.declaration)]
+			routesByCall[call]?.count == pathCounts[Int(call.declaration)] && (pathCounts[Int(call.declaration)] == 1 || !nestedCalls.contains(call))
 		}
 	}
 
