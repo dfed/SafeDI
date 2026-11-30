@@ -103,23 +103,21 @@ extension NodeRecords {
 	/// The refusal of `declaration`, a call of another module's public mock that fills a builder, where its records do not
 	/// make it yet, once a test turns on records of filled calls (`NodeRecordsObservation.recordsFilledCalls`), and `nil`
 	/// where they do: a constant call, or one an `Instantiator` holds, whose function declares the fills and takes what the
-	/// call is forwarded, not erased, written where its place is in each body that builds it, whose fills each build, at a place that is not
-	/// erased, a type of no hand-written mock whose tree its initializers alone build
-	/// (`buildsTreeRecordsMake(_:in:filledCalls:)`), are handed nothing of the caller's scope, read from
+	/// call is forwarded, not erased, written where its place is in each body that builds it, whose fills each build their
+	/// type as the walk does, erased to the place's type and returning the value they bind or the wrapper's builder
+	/// (`FilledCallRecords.Fill.functionCode`), with its hand-written mock where the walk builds it so, with a tree the
+	/// records make (`buildsTreeRecordsMake(_:in:filledCalls:)`), are handed nothing of the caller's scope, and read from
 	/// above them only what they bind, take, or find declared by a type around the call (a value only `mock()` takes, which
-	/// no type declares, is left to the walk), and return the value they bind. Every other call is left to the walk, as is a
-	/// call that binds a receive again (`publicMockFilledCallRecord`).
+	/// no type declares, is left to the walk). Every other call is left to the walk, as is a call that binds a receive again
+	/// (`publicMockFilledCallRecord`).
 	private static func filledCallRefusal(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordRefusal? {
 		guard NodeRecordsObservation.recordsFilledCalls,
 		      world.kind(of: declaration) == .constant || world.kind(of: declaration) == .instantiator,
 		      !world.isErased(declaration),
 		      case let .success(records) = filledCalls.publicMockRecords(of: declaration, in: world),
 		      records.fills.allSatisfy({ fill in
-		      	fill.signature.returnsBoundValue
-		      		&& !fill.facts.hole.erasedToConcreteExistential
-		      		&& fill.facts.callerReads.isEmpty
+		      	fill.facts.callerReads.isEmpty
 		      		&& Set(fill.facts.readLabels).isSubset(of: fill.outerDeclarations.map(\.label))
-		      		&& world.scope(of: fill.facts.declaration).instantiable.mockInitializer == nil
 		      })
 		else { return .publicMockCallFills }
 		for fill in records.fills where !buildsTreeRecordsMake(fill.facts.declaration, in: world, filledCalls: &filledCalls) {
@@ -129,9 +127,9 @@ extension NodeRecords {
 	}
 
 	/// Whether the records make the tree of `fill`, a fill of a call of another module's public mock: every node beneath it
-	/// is a constant that is not erased, built with the initializer of a type that declares no public mock, and built by no
-	/// body outside the fill's tree, so the records make each as production builds it, reading no override
-	/// (`insideFillClaim(of:in:filledCalls:)`); and where it builds anything, no other fill of the world builds its type,
+	/// is built with the initializer or hand-written mock of a type that declares no public mock, of any wrapper and
+	/// erased or not, and built by no body outside the fill's tree, so the records make each as the walk builds it, reading
+	/// no override (`insideFillClaim(of:in:filledCalls:)`); and where it builds anything, no other fill of the world builds its type,
 	/// whose body the walk would declare once for both (`MockLowering.Walk.declareFillBodies`). A place of a public mock
 	/// built inline in the tree is bound from a builder `mock()` takes, which no record reads yet. Every other fill is
 	/// left to the walk.
@@ -142,9 +140,7 @@ extension NodeRecords {
 		var pending = Array(world.edges(from: fill))
 		while let node = pending.popLast() {
 			guard tree.insert(node).inserted else { continue }
-			guard world.construction(of: node) == .initializer,
-			      world.kind(of: node) == .constant,
-			      !world.isErased(node),
+			guard world.construction(of: node) == .initializer || world.construction(of: node) == .handWrittenMock,
 			      world.scope(of: node).instantiable.generateMock != .public
 			else { return false }
 			pending.append(contentsOf: world.edges(from: node))

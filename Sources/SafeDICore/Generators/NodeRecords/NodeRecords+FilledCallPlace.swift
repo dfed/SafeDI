@@ -28,12 +28,36 @@ extension NodeRecords {
 	}
 
 	/// The claim of `declaration` as `builtByInitializer` where only the trees of fills build it in a mock root's world,
-	/// once a test turns on records of filled calls: no override reaches a fill's tree, so the node is built as its type's
-	/// initializer builds it, as the fill above it is (`fillClaim(of:in:)`). Only a fill whose whole tree is so built has
-	/// its call's record made (`NodeRecords.buildsTreeRecordsMake(_:in:filledCalls:)`); any other root keeps the walk.
+	/// once a test turns on records of filled calls: no override reaches a fill's tree, so the node is built as production
+	/// builds it, wrapper and erasure included, but with its type's hand-written mock where the walk builds it so
+	/// (`fillTreeHandWrittenMock(of:in:)`), as the fill above it is (`fillClaim(of:in:)`). Only a fill whose whole tree is
+	/// so built has its call's record made (`NodeRecords.buildsTreeRecordsMake(_:in:filledCalls:)`); any other root keeps
+	/// the walk.
 	static func insideFillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
 		guard NodeRecordsObservation.recordsFilledCalls, filledCalls.isBuiltBeneathFill(declaration, in: world) else { return nil }
-		return NodeRecordClaim(kind: .builtByInitializer, discharges: [])
+		let builtWithMock: Set<NodeRecordRefusal> = world.construction(of: declaration) == .handWrittenMock ? [.construction] : []
+		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union(builtWithMock))
+	}
+
+	/// The hand-written mock that builds `declaration`, a fill in a mock root's world or a node a fill's tree builds there,
+	/// where the walk builds it with its type's mock (`ScopeGenerator.constructsWithHandWrittenMock`): a node of a fill's
+	/// tree the world says so of (`TypeFactsConstruction.handWrittenMock`), and a fill whose type's mock returns the type of
+	/// the property it fills, as the world decides for every other node of a mock. `nil` where its initializer builds it.
+	/// No override reaches a fill's tree, so the mock is handed only what its construction takes and leaves every default
+	/// to the mock's own.
+	static func fillTreeHandWrittenMock(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> (function: Initializer, target: ConstructionTarget)? {
+		let instantiable = world.scope(of: declaration).instantiable
+		guard world.isMockWorld, let mockInitializer = instantiable.mockInitializer else { return nil }
+		let isBuiltWithMock = switch world.construction(of: declaration) {
+		case .handWrittenMock:
+			true
+		case .fill:
+			world.property(of: declaration).map { instantiable.mockReturnTypeIsCompatible(withPropertyType: $0.typeDescription.asInstantiatedType) } ?? false
+		case .initializer, .seamCall, .publicMockCall, .constructionFunction:
+			false
+		}
+		guard isBuiltWithMock else { return nil }
+		return (mockInitializer, .mock(instantiable.concreteInstantiable, name: instantiable.customMockName ?? InstantiableVisitor.mockMethodName))
 	}
 
 	/// The record of `declaration`'s place where its call fills places of the seam it calls (`FilledCallRecords`): a call the
