@@ -1082,7 +1082,9 @@ struct NodeRecords: Sendable {
 		// ways: a read the facts fold to a parameter (`TypeFactsWorld.parameters(of:arrivals:)`), optional where some call
 		// passes `nil`, so that one function serves a call that finds the value and one that finds it still being built,
 		// each passing its own (`callPlaceRecord`), rather than answering every call alike. A difference a parameter can
-		// carry is never a variant.
+		// carry is never a variant. A parameter keeps the facts' form, unlike a cycle parameter's: where a lazily instantiated
+		// declaration answers the read, the function takes its wrapper and the body reads the instance where the receiver
+		// is built, so the instance is created where the tree creates it, never at the call (approved difference 64).
 		var twoWaysParametersByVariant = [[TypeFactsParameter]?](repeating: nil, count: isBuiltTwoWays ? world.variantCount : 0)
 		func twoWaysParameters(of variant: VariantID) -> [TypeFactsParameter] {
 			GenerationWork.record(1, by: .foldingTwoWaysParameters)
@@ -1090,9 +1092,7 @@ struct NodeRecords: Sendable {
 				return parameters
 			}
 			GenerationWork.record(world.reads(of: world.declaration(of: variant)).count, by: .foldingTwoWaysParameters)
-			let parameters = (world.cycleFacts.map { world.parameters(of: variant, arrivals: arrivals(), in: $0) } ?? []).map { parameter in
-				parameter.generatorProperty.map { TypeFactsParameter(property: $0, readsInstanceOfWrapper: false) } ?? parameter
-			}
+			let parameters = world.cycleFacts.map { world.parameters(of: variant, arrivals: arrivals(), in: $0) } ?? []
 			twoWaysParametersByVariant[Int(variant)] = parameters
 			return parameters
 		}
