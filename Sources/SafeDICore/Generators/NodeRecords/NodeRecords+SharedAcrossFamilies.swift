@@ -51,9 +51,9 @@ extension NodeRecords {
 			// places from the root that visits each variant once per family.
 			var isHeldInFamily = [[Bool]](repeating: [false, false], count: entries.count)
 			var holders = [[VariantID]](repeating: [], count: entries.count)
-			var pending: [(variant: VariantID, isInSendableFunction: Bool)] = [(0, false)]
+			var pending: [(variant: VariantID, isInSendableFunction: Bool)] = [(world.rootVariant, false)]
 			while let (variant, isInSendableFunction) = pending.popLast() {
-				let bodyIsInSendableFunction = isInSendableFunction || variant != 0 && buildsInSendableFunction(world.declaration(of: variant), in: world)
+				let bodyIsInSendableFunction = isInSendableFunction || variant != world.rootVariant && buildsInSendableFunction(world.declaration(of: variant), in: world)
 				for case let .place(callee) in entries[Int(variant)] {
 					holders[Int(callee)].append(variant)
 					if !isHeldInFamily[Int(callee)][bodyIsInSendableFunction ? 1 : 0] {
@@ -63,7 +63,7 @@ extension NodeRecords {
 				}
 			}
 			var placesOfRoot = Set<VariantID>()
-			for case let .place(callee) in entries[0] {
+			for case let .place(callee) in entries[Int(world.rootVariant)] {
 				placesOfRoot.insert(callee)
 			}
 			let sharedVariants = (0..<VariantID(entries.count)).filter { closedOn.contains($0) && isHeldInFamily[Int($0)] == [true, true] }
@@ -72,7 +72,8 @@ extension NodeRecords {
 			let sendableHolders = holders[Int(sharedVariant)].filter { buildsInSendableFunction(world.declaration(of: $0), in: world) }
 			// The `@Sendable` place's body is the shared variant's, its place of the shared variant where the shared
 			// variant's own closes the cycle on it.
-			let bodiesAgree = sendableHolders.count == 1 && entries[Int(sendableHolders[0])] == entries[Int(sharedVariant)].map { entry in
+			let onlySendableHolder = sendableHolders.count == 1 ? sendableHolders.first : nil
+			let bodiesAgree = onlySendableHolder.map { entries[Int($0)] } == entries[Int(sharedVariant)].map { entry in
 				if case let .closer(closingOn: callee, _) = entry, callee == sharedVariant {
 					.place(sharedVariant)
 				} else {
@@ -80,15 +81,16 @@ extension NodeRecords {
 				}
 			}
 			guard !isInSeamTree,
+			      let onlySendableHolder,
 			      sharedVariants.count == 1,
 			      bodiesAgree,
 			      world.parameters(of: sharedVariant, arrivals: arrivals()).isEmpty,
 			      holders[Int(sharedVariant)].allSatisfy({ placesOfRoot.contains($0) && world.scope(of: world.declaration(of: $0)).instantiable.concreteInstantiable == concreteType })
 			else { throw .cycleSharedAcrossFamilies }
 			self.sharedVariant = sharedVariant
-			sendablePlace = sendableHolders[0]
+			sendablePlace = onlySendableHolder
 			var firstHolder: VariantID?
-			for case let .place(callee) in entries[0] where firstHolder == nil && holders[Int(sharedVariant)].contains(callee) {
+			for case let .place(callee) in entries[Int(world.rootVariant)] where firstHolder == nil && holders[Int(sharedVariant)].contains(callee) {
 				firstHolder = callee
 			}
 			variantNamingFunction = firstHolder == sendablePlace ? sendablePlace : sharedVariant
