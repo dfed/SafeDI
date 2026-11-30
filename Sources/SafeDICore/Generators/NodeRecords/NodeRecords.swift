@@ -583,8 +583,9 @@ struct NodeRecords: Sendable {
 		// The per-type plan writes one function per variant whichever property builds it, as the tree does in a world built
 		// two ways and as the shared variant's function is (approved difference 24). Any other world where a call closes a
 		// cycle on a type re-entered as another property keeps the release's code: today's tree can write a function for
-		// the inner property there, and no check short of writing the tree tells where it does.
-		guard !reentersTypeAsAnotherProperty || isBuiltTwoWays || sharedAcrossFamilies != nil else {
+		// the inner property there, and no check short of writing the tree tells where it does. A mock world's records are
+		// laid out from its walk, which writes a function per place, so the rule is production's alone.
+		guard world.isMockWorld || !reentersTypeAsAnotherProperty || isBuiltTwoWays || sharedAcrossFamilies != nil else {
 			throw NodeRecordRefusal.cycleReentersTypeAsAnotherProperty
 		}
 		// The variants on a cycle, each the body of one function of the per-type plan, by its index among them.
