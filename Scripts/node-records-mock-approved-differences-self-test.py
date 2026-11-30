@@ -2,7 +2,7 @@
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 13, 16 with a
 loop at two levels, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
 function, with one family, and read per mock where two mocks each declare a function of one name, 49, 50, and 13 where
-a cycle closes on the copy that was handed nil), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
+a cycle closes on the copy that was handed nil, and AL read before a function and in a @Sendable one), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
 must differ. Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
 
   node-records-mock-approved-differences-self-test.py
@@ -238,6 +238,19 @@ CASES = [
     ('23', 'the override read is dropped',
      once('return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(r0x0) } else { R0(r0x0: r0x0) }',
           'return R0(r0x0: r0x0)')),
+    # entry AL (proposed): a @Sendable autoclosure field, which the records read into a local first in the node's function
+    ('AL-before', 'the records’ local reads the field of another configuration',
+     once('let __safeDI_x0__pollInterval = safeDIOverrides.x0.pollInterval', 'let __safeDI_x0__pollInterval = safeDIOverrides.r0.pollInterval')),
+    ('AL-before', 'the construction is handed the local itself, not its call',
+     once('X0(pollInterval: __safeDI_x0__pollInterval())', 'X0(pollInterval: __safeDI_x0__pollInterval)')),
+    ('AL-before', 'the builder is handed the default in place of the field',
+     once('safeDIBuilder(__safeDI_x0__pollInterval())', 'safeDIBuilder(3)')),
+    ('AL-before', 'the walk reads the field of another configuration before the function',
+     once('let __safeDI_x0__x0_pollInterval = safeDIOverrides.x0.pollInterval', 'let __safeDI_x0__x0_pollInterval = safeDIOverrides.m0Builder.x0.pollInterval'), 'walk'),
+    ('AL-sendable', 'the records’ local reads the field of another function’s overrides',
+     once('let __safeDI_x0__pollInterval = __safeDI_x0__overrides.pollInterval', 'let __safeDI_x0__pollInterval = __safeDI_m0__overrides.pollInterval')),
+    ('AL-sendable', 'the construction is handed the default in place of the local',
+     once('X0(pollInterval: __safeDI_x0__pollInterval())', 'X0(pollInterval: 3)')),
     ('13', 'the place that hands nothing hands a value of that name',
      once('__safeDI_model(token: nil, safeDIOverrides: safeDIOverrides.model)',
           '__safeDI_model(token: token, safeDIOverrides: safeDIOverrides.model)')),
