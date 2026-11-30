@@ -158,6 +158,29 @@ def gen(seed, reverse=False, mocks=False, autoclosure=False):
         cdeps = [("@Instantiated", "reuseABuilder" if not erased else "reuseAAgainBuilder", "Instantiator<ReuseA>"), ("@Instantiated", second[0], second[1])]
         cls("ReuseC", cdeps)
         cls("ReuseRoot", rootdeps2, "(isRoot: true)")
+    # One graph in sixteen, from a stream of its own, so that every other draw stays as it was: an alias whose label a
+    # shadowing receive of another type hides. A mocked type holds `hidden` as one type and receives a type that, or a type
+    # in whose tree one, receives `hidden` as another type and renames `hidden` of the first type only if available. The
+    # mock takes the other type's `hidden` as a parameter, which shadows the first; records bound the alias from that
+    # parameter, where the walk binds `nil` or the mock's own value: seed 206 (mocks mode) bound the mock root's value
+    # where a required receive of the other type pins the label, before the records bound such a rename as the walk does.
+    hr = random.Random(seed ^ 0x48696464656E)
+    if hr.random() < 1 / 16:
+        held = hr.choice(["@Instantiated", "@Received"])
+        position = hr.choice(["promoted", "inside", "beside"])
+        shadow = hr.choice([("@Received", "hidden", "HiddenOther"), ("@Received(onlyIfAvailable: true)", "hidden", "HiddenOther?")])
+        alias = ('@Received(fulfilledByDependencyNamed: "hidden", ofType: HiddenLeaf.self, onlyIfAvailable: true)', "hiddenAlias", "HiddenLeaf?")
+        L.append("public final class HiddenOther: Sendable { public init() {} }")
+        cls("HiddenLeaf", [])
+        if position == "promoted":
+            cls("HiddenPromoted", [shadow, alias])
+        elif position == "inside":
+            cls("HiddenChild", [alias])
+            cls("HiddenPromoted", [shadow, ("@Instantiated", "hiddenChild", "HiddenChild")])
+        else:
+            cls("HiddenChild", [alias, shadow])
+            cls("HiddenPromoted", [("@Instantiated", "hiddenChild", "HiddenChild")])
+        cls("HiddenScreen", [(held, "hidden", "HiddenLeaf"), ("@Received", "hiddenPromoted", "HiddenPromoted")], "(generateMock: true)")
     return "\n".join(L) + "\n"
 if __name__ == "__main__":
     flags = "".join(sys.argv[2:])
