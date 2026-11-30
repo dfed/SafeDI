@@ -52,7 +52,7 @@ struct MockWorldsSharing: Sendable {
 
 	/// What the pre-pass builds from the roots of the module's mock worlds alone, before any root is named: the worlds'
 	/// table and their shared graph, with each world's top graph. The module's `Sendable` configuration names are folded from
-	/// them (`TypeFactsSendableConfigurations.typeNames(ofWorlds:of:sharedDeclarationFolds:)`), and the pre-pass is made
+	/// the worlds' roots (`TypeFactsSendableConfigurations.typeNames(ofWorldsRootedAt:folds:)`), and the pre-pass is made
 	/// from them once the roots are named. Held for as long as `generateMockCode` keeps the pre-pass.
 	struct Graphs: Sendable {
 		/// Every world's mocked type and root, in the order the module lowers its mock roots, the table's order of worlds.
@@ -71,8 +71,8 @@ struct MockWorldsSharing: Sendable {
 
 	/// - Parameter graphs: The table and shared graph of the module's mock worlds.
 	/// - Parameter worlds: Every mock root's world, in the order of `graphs.worlds`.
-	/// - Parameter actorScan: The module's actor scan of the shared graph, with its `Sendable` configuration names.
-	init(graphs: Graphs, worlds: [World], actorScan: MockWorldsActorScan) {
+	/// - Parameter actorScan: The module's actor fold of every world's declarations, with its `Sendable` configuration names.
+	init(graphs: Graphs, worlds: [World], actorScan: TypeFactsActorFold) {
 		let table = graphs.table
 		let shared = graphs.shared
 		self.actorScan = actorScan
@@ -136,7 +136,7 @@ struct MockWorldsSharing: Sendable {
 		/// What the world's records are declared inside, read from its top graph (`MockWorldsSharing.outerDeclarations(ofMockedType:)`).
 		let outerDeclarations: [Property]
 		/// Whether a type built beneath an actor's argument in the world reads a field of a configuration of the `Sendable`
-		/// form, read from the top graph and the shared graph's bits (`MockWorldsActorScan`), with no world built whole.
+		/// form, read from the bits of the world's root (`TypeFactsActorFold`), with no world built whole.
 		let readsSendableFieldBeneathActor: Bool
 
 		/// The row each variant of the top graph takes, `nil` for a variant of the world's own.
@@ -153,7 +153,7 @@ struct MockWorldsSharing: Sendable {
 	/// else `nil`: its lowering lays it out from its top graph and its rows, and builds no world whole.
 	func cleanWorld(ofMockedType mockedType: TypeDescription) -> CleanWorld? {
 		guard let index = indexByMockedType[mockedType], reasonWorldIsBuiltWhole(ofWorld: index) == nil, let outerDeclarations = outerDeclarations(ofMockedType: mockedType) else { return nil }
-		return CleanWorld(topGraph: shared.worlds[index].topGraph, frontierCalls: shared.worlds[index].frontierCalls, rows: rows, rowOfVariant: rows.rowOfVariantByWorld[index], configurations: configurations, outerDeclarations: outerDeclarations, readsSendableFieldBeneathActor: actorScan.readsSendableFieldBeneathActor(ofWorld: shared.worlds[index]))
+		return CleanWorld(topGraph: shared.worlds[index].topGraph, frontierCalls: shared.worlds[index].frontierCalls, rows: rows, rowOfVariant: rows.rowOfVariantByWorld[index], configurations: configurations, outerDeclarations: outerDeclarations, readsSendableFieldBeneathActor: actorScan.readsSendableFieldBeneathActor(ofWorldRootedAt: worlds[index].root))
 	}
 
 	/// What the root of `mockedType` needs imported for the types its world builds where the pre-pass decides its world clean,
@@ -233,8 +233,8 @@ struct MockWorldsSharing: Sendable {
 
 	/// Every world, in the order the module lowers its mock roots.
 	let worlds: [World]
-	/// The module's actor scan of the shared graph, which answers each clean world's scan (`CleanWorld.readsSendableFieldBeneathActor`).
-	let actorScan: MockWorldsActorScan
+	/// The module's actor fold of every world's declarations, which answers each clean world's scan (`CleanWorld.readsSendableFieldBeneathActor`).
+	let actorScan: TypeFactsActorFold
 	/// The worlds' shared graph.
 	let shared: MockWorldsSharedGraph
 	/// The rows of the shared graph, made with each world's names.
@@ -298,7 +298,7 @@ extension DependencyTreeGenerator {
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		cycleEdges: Set<ScopeGenerator.CycleEdge>,
 		sendableConfigurationTypeNames: Set<String>,
-		actorScan: MockWorldsActorScan?,
+		actorScan: TypeFactsActorFold?,
 		sendableConfigurations: MockRootNamesFromFactsReport.SendableConfigurations,
 	) -> MockWorldsSharing? {
 		guard let graphs, let actorScan else { return nil }

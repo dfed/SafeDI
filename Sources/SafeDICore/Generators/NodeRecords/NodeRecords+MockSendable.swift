@@ -254,7 +254,12 @@ extension NodeRecords {
 	/// Whether a node of a mock root's world, or its root, is an actor the mock builds with its initializer, which is
 	/// sent each of its arguments.
 	static func isActorBuiltWithInitializer(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
-		let instantiable = world.scope(of: declaration).instantiable
-		return instantiable.declarationType == .actorType && !(world.construction(of: declaration) == .handWrittenMock && instantiable.mockInitializer != nil)
+		isActorBuiltWithInitializer(world.scope(of: declaration).instantiable, builtBy: world.construction(of: declaration))
+	}
+
+	/// Whether a node of `instantiable` built by `construction` is an actor the mock builds with its initializer, as
+	/// `isActorBuiltWithInitializer(_:in:)` finds it.
+	static func isActorBuiltWithInitializer(_ instantiable: Instantiable, builtBy construction: TypeFactsConstruction) -> Bool {
+		instantiable.declarationType == .actorType && !(construction == .handWrittenMock && instantiable.mockInitializer != nil)
 	}
 }

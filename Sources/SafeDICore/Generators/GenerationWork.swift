@@ -181,6 +181,11 @@ public struct GenerationWork: Sendable {
 		/// writes it again. A column made per row would grow with the rows times the variants, and one per world with the
 		/// worlds times the variants.
 		case writingMockWorldsRowColumns
+		/// Folding the module's `Sendable` configuration names over its mock worlds
+		/// (`TypeFactsSendableConfigurations.typeNames(ofWorldsRootedAt:folds:)`): each fold of a declaration on no cycle of
+		/// keys, of a component of keys as one, or of a component laid out per path, each at most once per context for the
+		/// module.
+		case foldingMockWorldsSendableNames
 	}
 
 	/// The step that did the work.
