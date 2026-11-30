@@ -19,11 +19,10 @@
 // SOFTWARE.
 
 /// The module's type facts: one set per module, keyed by each root's `ScopeRecord`, read through a view of one root
-/// (`facts(of:forMockGeneration:)`). The driver builds every world the run reads, in its serial phase, through a
-/// `Builder`, and freezes the set (`Builder.frozen()`) before any task of the parallel phase starts; the set is then
-/// `Sendable` and takes no more worlds, so nothing is built on a reader's first ask and no reader decides what is built.
-/// The worlds of mock roots are built only where the module has a mock root, so a module with none pays nothing for
-/// them.
+/// (`facts(of:forMockGeneration:readBy:)`). The driver builds every world the run reads, in its serial phase, through a
+/// `Builder`, and freezes the set (`Builder.frozen()`) before any step that reads it after the trees starts; the set then
+/// takes no more worlds, so nothing is built on a reader's first ask and no reader decides what is built. The worlds of
+/// mock roots are built only where the module has a mock root, so a module with none pays nothing for them.
 ///
 /// The rooted initializers of `TypeFactsGraph` (`init(root:…)`, `init(roots:…)`, `init(walk:…)`, `init(topOf:…)`) are
 /// called only from this file: `SourceRuleTests`' `typeFactsRootedInitializer` fails on a call anywhere else, but in the
@@ -35,24 +34,47 @@
 /// `ScopeRecord`, which every view reads with no translation, and the rows of the declarations several roots reach,
 /// shared, come behind this API in later steps, which change no reader.
 ///
-/// It holds each world it was built to keep, and the record of each root, for as long as its owner keeps it: the
-/// production set lives as long as the module's dependency trees (`DependencyTreeGenerator.DependencyTrees`). A world only
-/// the step that builds it reads is not kept (`Builder.build(rootedAt:forMockGeneration:walk:keeps:)`).
-struct TypeFactsModuleSet: Sendable {
+/// What it holds, and for how long: while the driver builds the trees, the builder holds each world a step after its own
+/// reads (`Builder.build(rootedAt:forMockGeneration:walk:holds:)`, `read(rootedAt:forMockGeneration:by:)`), and no world
+/// whose root's scope the run drops (`DependencyTreeGenerator.RootScopeInfo.kept(_:)`), which no later step can look
+/// up. At the freeze each world is counted the readers the run will make of it after the trees (`Reader`), a world
+/// none reads is dropped, and the set gives each world up at its last reader's read, which then holds it alone until
+/// it returns: a root's world lives until its own code is planned, not until every root's is. An actor, so that the
+/// tasks that plan the roots' code take their worlds from it with no lock.
+actor TypeFactsModuleSet {
 	/// What the set holds of one root in one mode.
 	struct View: Sendable {
 		/// The world the root builds: every declaration it reaches, and their facts.
 		let world: TypeFactsGraph
 	}
 
-	/// The facts of the world `scope` roots, as a mock root's where `forMockGeneration` holds, or `nil` where the driver
-	/// built no such world. Reads only: the set is frozen.
-	func facts(of scope: ConstructionScope, forMockGeneration: Bool) -> View? {
-		viewsByRoot[Key(scope: scope, forMockGeneration: forMockGeneration)]?.view
+	/// A step after the trees that reads a root's world, each counted once per root when the set freezes.
+	enum Reader: Hashable, Sendable {
+		/// The report of what node records refuse of a seam world's root
+		/// (`DependencyTreeGenerator.nodeRecordRefusal(ofSeamWorldRoot:typeFacts:declaredTypeNames:)`).
+		case refusalReport
+		/// The plan of the root's code (`DependencyTreeGenerator.plannedRootCode(of:typeFacts:declaredTypeNames:)`).
+		case plannedCode
+	}
+
+	/// The facts of the world `scope` roots, as a mock root's where `forMockGeneration` holds, read by `reader`, or `nil`
+	/// where the set holds no such world: the driver built none, or every reader counted for it has read it. The set
+	/// gives the world up once each reader counted for it has read it, so `reader` reads it at most once.
+	func facts(of scope: ConstructionScope, forMockGeneration: Bool, readBy reader: Reader) -> View? {
+		let key = Key(scope: scope, forMockGeneration: forMockGeneration)
+		guard var entry = viewsByRoot[key] else { return nil }
+		entry.readers.remove(reader)
+		if entry.readers.isEmpty {
+			viewsByRoot[key] = nil
+			TypeFactsModuleSetObservation.heldWorldsObserver?(viewsByRoot.count)
+		} else {
+			viewsByRoot[key] = entry
+		}
+		return entry.view
 	}
 
 	/// A root in a mode, by its record's identity, which the entry keeps alive so that no other record takes its address
-	/// while the set lives. The identity orders nothing and reaches no output.
+	/// while the set holds it. The identity orders nothing and reaches no output.
 	fileprivate struct Key: Hashable, Sendable {
 		init(scope: ConstructionScope, forMockGeneration: Bool) {
 			record = ObjectIdentifier(scope.identity)
@@ -67,9 +89,15 @@ struct TypeFactsModuleSet: Sendable {
 		/// Held so that the key's identity stays the record's.
 		let record: ScopeRecord
 		let view: View
+		/// The readers counted for the world that have not read it yet.
+		var readers: Set<Reader>
 	}
 
-	fileprivate let viewsByRoot: [Key: Entry]
+	private init(viewsByRoot: [Key: Entry]) {
+		self.viewsByRoot = viewsByRoot
+	}
+
+	private var viewsByRoot: [Key: Entry]
 
 	/// The driver's builder of the set, used only in its serial phase.
 	struct Builder {
@@ -77,11 +105,10 @@ struct TypeFactsModuleSet: Sendable {
 
 		/// The view of the world `scope` roots, built now unless the builder holds it already: a root several of the
 		/// driver's steps read is built once. `walk`, the walk of the world's declarations a step made to decide whether
-		/// to build it, is handed to the world rather than walked again. The set keeps the world only where `keeps` holds:
-		/// a world no step after the caller's reads is released with the caller's view, as each root finishes, so a module
-		/// of many roots never holds every finished root's world at once.
+		/// to build it, is handed to the world rather than walked again. The builder holds a world it builds only where
+		/// `holds`, so that a world no later step reads dies with the step that built it.
 		@discardableResult
-		mutating func build(rootedAt scope: ConstructionScope, forMockGeneration: Bool, walk: TypeFactsWalk? = nil, keeps: Bool = true) -> View {
+		mutating func build(rootedAt scope: ConstructionScope, forMockGeneration: Bool, walk: TypeFactsWalk? = nil, holds: Bool = true) -> View {
 			let key = Key(scope: scope, forMockGeneration: forMockGeneration)
 			if let entry = viewsByRoot[key] {
 				return entry.view
@@ -94,20 +121,39 @@ struct TypeFactsModuleSet: Sendable {
 				frontierRows: { _ in nil },
 				recordFacts: &recordFacts,
 			))
-			if keeps {
-				viewsByRoot[key] = Entry(record: scope.identity, view: view)
+			if holds {
+				viewsByRoot[key] = Entry(record: scope.identity, view: view, readers: [])
+				TypeFactsModuleSetObservation.heldWorldsObserver?(viewsByRoot.count)
 			}
 			return view
 		}
 
-		/// The set, which takes no more worlds.
+		/// Counts `reader` among the readers of the world `scope` roots after the set freezes, building and holding it
+		/// unless the builder holds it already.
+		mutating func read(rootedAt scope: ConstructionScope, forMockGeneration: Bool, by reader: Reader) {
+			build(rootedAt: scope, forMockGeneration: forMockGeneration)
+			viewsByRoot[Key(scope: scope, forMockGeneration: forMockGeneration)]?.readers.insert(reader)
+		}
+
+		/// The set, which takes no more worlds and holds only those a reader is counted for.
 		func frozen() -> TypeFactsModuleSet {
-			NodeRecordsObservation.heldWorldsObserver?(viewsByRoot.count)
-			return TypeFactsModuleSet(viewsByRoot: viewsByRoot)
+			let read = viewsByRoot.filter { !$0.value.readers.isEmpty }
+			if read.count != viewsByRoot.count {
+				TypeFactsModuleSetObservation.heldWorldsObserver?(read.count)
+			}
+			return TypeFactsModuleSet(viewsByRoot: read)
 		}
 
 		private var viewsByRoot = [Key: Entry]()
 		/// What each record gives the facts of every world built here, made once per record for the module.
 		private var recordFacts = TypeFactsRecordFacts.ByRecord()
 	}
+}
+
+/// What a test observes of the worlds the module's type facts hold (`TypeFactsModuleSet`).
+public enum TypeFactsModuleSetObservation {
+	/// Called with the number of worlds the set, or its builder, holds each time that number changes: as the builder
+	/// holds one more, as the freeze drops those no reader is counted for, and as a world's last reader takes it. Set by
+	/// the tests, never by the tool.
+	@TaskLocal public static var heldWorldsObserver: TaskLocalFunction<@Sendable (Int) -> Void>?
 }

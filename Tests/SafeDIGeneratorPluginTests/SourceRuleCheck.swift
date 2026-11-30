@@ -206,7 +206,7 @@ enum SourceRuleCheck {
 				violations.append((
 					line: line,
 					rule: .typeFactsRootedInitializer,
-					message: "a reader builds no facts, records or world from a root: it reads the root’s view of the module’s set (`TypeFactsModuleSet.facts(of:forMockGeneration:)`), which the driver builds once",
+					message: "a reader builds no facts, records or world from a root: it reads the root’s view of the module’s set (`TypeFactsModuleSet.facts(of:forMockGeneration:readBy:)`), which the driver builds once",
 				))
 			}
 		}
