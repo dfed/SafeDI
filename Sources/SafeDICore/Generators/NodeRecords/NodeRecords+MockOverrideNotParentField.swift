@@ -18,8 +18,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// How the type that instantiates a place of a seam's own mock binds it from the builder `mock()` takes for the place, as
-/// the walk binds it at the top of the type's function (`ScopeGenerator.SendableAutoclosureParameter.binding`).
+/// How the type that instantiates a place of a seam's own mock, or a dependency `mock()` takes as a `@Sendable`
+/// autoclosure, binds it from the builder `mock()` takes for the place or the local it reads the autoclosure into, as the
+/// walk binds it at the top of the type's function (`ScopeGenerator.SendableAutoclosureParameter.binding`).
 struct MockPlaceBuilderBinding: Sendable {
 	/// The place's property, as the type that instantiates it declares it.
 	let dependency: Property
@@ -57,8 +58,9 @@ struct MockRootNames: Sendable {
 	///   - edgesConfigurationsLeaveOut: The edges between two types of a cycle that the module's configurations leave out,
 	///     so that no configuration holds itself (`ScopeGenerator.MockContext.cycleEdges`): the parent's configuration has
 	///     no field for the child. A fact of the module's types together, which no root's world holds.
-	///   - placeBuilderBindings: The binding of each place of a seam's own mock from the builder `mock()` takes for it, by the
-	///     place's property (`MockLowering.RootSignature.PassedUpBuilder.places`).
+	///   - placeBuilderBindings: The binding of each place of a seam's own mock from the builder `mock()` takes for it, and of
+	///     each dependency `mock()` takes as a `@Sendable` autoclosure from the local it reads it into, by the dependency's
+	///     property (`MockLowering.RootSignature.PassedUpBuilder.places`, `MockLowering.RootSignature.sendableAutoclosureBindings`).
 	///   - wrapperBindingNames: The name `mock()` binds each lazy wrapper under that it makes of an instance it takes, by the
 	///     wrapper's label and then type (`MockLowering.RootSignature.lazilyInstantiatedBindingNamesByLabelAndType`), which
 	///     every receive of the wrapper is passed by name.
