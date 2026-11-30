@@ -116,6 +116,11 @@ struct BuiltPlaceRecord: Sendable {
 	/// wrapper's function builds, or the builder an instantiator keeps, a closure that hands the function what it is
 	/// forwarded. A fill of a wrapper's place is such a place (`NodeRecordsObservation.recordsFilledCalls`).
 	var returnsInsteadOfBindingItsWrapper = false
+	/// Whether a place built in line binds what its construction returns, its binding spelling no type: a place no
+	/// alternative reads before its construction where every such place's binding is spelled so
+	/// (`NodeRecords+MockConstruction.swift`). Every other place built in line spells its property's type where its
+	/// construction builds another (`BindingDeclaration.AnnotationRule.constant`).
+	var bindsAsConstructed = false
 	/// The row of the module's shared subtrees the place is built from, or `nil` for a place its world makes of its own.
 	/// Every place built from one row records the same, so a layout can spell the row's function once and replay it in
 	/// another world with that world's names.

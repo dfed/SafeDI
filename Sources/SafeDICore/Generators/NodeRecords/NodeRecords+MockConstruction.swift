@@ -182,6 +182,10 @@ extension NodeRecords {
 		record.wrapsCallOnOneLine = enteredSlots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false
 		let storesFieldsAsClosures = world.mockRootNames.sendableConfigurationTypeNames.contains(instantiable.concreteInstantiable.asSource)
 		guard hasConfiguration, let slot else {
+			// A node that reads no override is bound as its construction returns it, as the walk binds it
+			// (`MockLowering.ConstantNode.constantBindingLine(overrideRead:indent:)`): only the `if` expression that reads an
+			// override needs the property's type.
+			record.bindsAsConstructed = true
 			let configuredAfresh = ValuePath.emptyInitialization(mockConfigurationType(of: instantiable))
 			for (position, argument) in fieldArgumentsPassed {
 				record.argumentValues[position] = mockConfigurationFieldValue(of: argument, readFrom: configuredAfresh, storesFieldsAsClosures: storesFieldsAsClosures)
