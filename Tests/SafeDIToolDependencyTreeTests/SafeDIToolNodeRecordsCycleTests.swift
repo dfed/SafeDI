@@ -2008,7 +2008,9 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	@Test
 	mutating func generate_joinsEachVariantsUnansweredLabelsOnce_whenRootHoldsGrowingNumberOfCyclesWhoseBetweenDeclarationIsOfAnotherForm() async throws {
 		// Each family is the shape of `generate_passesNilToOptionalParameter_whenNearestDeclarationOfLabelIsOfAnotherForm`:
-		// `Screen`'s function takes `mark`, which `Flow` declares between in another form, so every call passes `nil`.
+		// `Detail` closes the cycle on `Screen`'s place, and `Screen`'s function takes `mark`, which `Flow` declares between
+		// in another form, so every call passes `nil`. The facts hide `mark` from `Screen` behind `Flow`'s declaration, so
+		// the label is ordered among the function's parameters by where the walk of its body first meets a receive of it.
 		var workByFamilyCount = [Int]()
 		var laidOutByFamilyCount = [[Bool]]()
 		for familyCount in [50, 100, 200, 400] {
@@ -2029,7 +2031,8 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	}
 
 	/// A root that builds `count` families of a cycle `Screen -> Flow -> Detail -> Screen`, whose `Flow` forwards
-	/// `mark: Mark?` and whose `Detail` receives `mark: Stamp?` only if available.
+	/// `mark: Mark?` and whose `Detail` receives `mark: Stamp?` only if available. Each `Detail` builds its `Screen` as the
+	/// root's property of it, so its call closes the cycle on the root's place.
 	private static func otherFormBetweenFamilies(count: Int) -> String {
 		var rootProperties = [(label: String, type: String)]()
 		var families = ""
@@ -2047,8 +2050,8 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			}
 			@Instantiable public final class Detailx\(family): Instantiable {
 			    @Received(onlyIfAvailable: true) let mark: Stampx\(family)?
-			    @Instantiated let screenBuilder: Instantiator<Screenx\(family)>
-			    public init(mark: Stampx\(family)?, screenBuilder: Instantiator<Screenx\(family)>) { self.mark = mark; self.screenBuilder = screenBuilder }
+			    @Instantiated let screenBuilderx\(family): Instantiator<Screenx\(family)>
+			    public init(mark: Stampx\(family)?, screenBuilderx\(family): Instantiator<Screenx\(family)>) { self.mark = mark; self.screenBuilderx\(family) = screenBuilderx\(family) }
 			}
 			public final class Markx\(family) {}
 			public final class Stampx\(family) {}
@@ -2192,6 +2195,75 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			            __safeDI_t2Builder(t4: t4)
 			        }
 			        self.init(t2Builder: t2Builder, t4: t4)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootAsTheTreeDoes_whenLabelDeclaredBetweenFunctionAndItsCloserIsOfAnotherForm() async throws {
+		// `Detail` receives `mark: Stamp?` only if available beneath `Flow`, which forwards `mark: Mark?`, and closes the
+		// cycle on `Screen`'s place. The facts hide `mark` from `Screen` behind `Flow`'s declaration, while today's tree
+		// takes it as a parameter of `Screen`'s function, which a call passes `nil`: the records join it, in the order the
+		// walk of `Screen`'s body first meets a receive of it, and the root is laid out as the tree writes it.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated let screenBuilder: Instantiator<Screen>
+					    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+					}
+
+					@Instantiable public final class Screen: Instantiable {
+					    @Instantiated let flowBuilder: Instantiator<Flow>
+					    public init(flowBuilder: Instantiator<Flow>) { self.flowBuilder = flowBuilder }
+					}
+
+					@Instantiable public final class Flow: Instantiable {
+					    @Forwarded let mark: Mark?
+					    @Instantiated let detailBuilder: Instantiator<Detail>
+					    public init(mark: Mark?, detailBuilder: Instantiator<Detail>) { self.mark = mark; self.detailBuilder = detailBuilder }
+					}
+
+					@Instantiable public final class Detail: Instantiable {
+					    @Received(onlyIfAvailable: true) let mark: Stamp?
+					    @Instantiated let screenBuilder: Instantiator<Screen>
+					    public init(mark: Stamp?, screenBuilder: Instantiator<Screen>) { self.mark = mark; self.screenBuilder = screenBuilder }
+					}
+
+					public final class Mark {}
+
+					public final class Stamp {}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_screenBuilder() -> Screen {
+			            let flowBuilder = Instantiator<Flow> {
+			                __safeDI_flowBuilder(mark: $0)
+			            }
+			            return Screen(flowBuilder: flowBuilder)
+			        }
+			        func __safeDI_flowBuilder(mark: Mark?) -> Flow {
+			            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+			            return Flow(mark: mark, detailBuilder: detailBuilder)
+			        }
+			        func __safeDI_detailBuilder() -> Detail {
+			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			            return Detail(mark: nil, screenBuilder: screenBuilder)
+			        }
+			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        self.init(screenBuilder: screenBuilder)
 			    }
 			}
 			""",

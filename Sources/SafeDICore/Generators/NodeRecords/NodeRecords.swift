@@ -959,8 +959,9 @@ struct NodeRecords: Sendable {
 		// `parameters` with each label today's function takes that the facts fold no parameter for: one its tree receives only
 		// if available from above it that a place between declares, which no call answers in a form it reads, so every call
 		// passes it `nil` (`cycleArguments(of:holding:at:inBodyOf:)`). Each is typed as today's tree
-		// types it (`CycleParameter`), and every parameter takes the order the facts give today's (`parameterOrder(of:among:in:)`);
-		// where the facts order a label not, `parameters` stay as they are, and the world keeps its tree.
+		// types it (`CycleParameter`), and every parameter takes the order the facts give today's, the label joined among them
+		// (`parameterOrder(of:among:joining:in:)`); where the facts order a label not, `parameters` stay as they are, and the
+		// world keeps its tree.
 		// The labels received only if available from above `variant`'s tree that a place between its function and a call that
 		// closes on it declares, which today's function takes. Neither the function's own label nor one its own scope declares
 		// or forwards is one: inside the function its own declaration is the nearest.
@@ -983,13 +984,16 @@ struct NodeRecords: Sendable {
 			}
 			let taken = parameterByLabel.count
 			let received = followedLabelsReceived[Int(variant)]
+			// The labels joined: the facts hide a label behind its nearest declaration, so they order one only where told to.
+			var joined = Set<WorldLabelID>()
 			for label in labelsTodaysFunctionTakesOnlyIfAvailable(of: variant) {
 				guard let labelID = world.labelID(spelled: label), parameterByLabel[labelID] == nil else { continue }
 				guard let forms = received[label], let (property, _) = CycleParameter.property(passing: forms, requiredForms: []) else { return parameters }
 				parameterByLabel[labelID] = TypeFactsParameter(property: property, readsInstanceOfWrapper: false)
+				joined.insert(labelID)
 			}
 			guard parameterByLabel.count > taken else { return parameters }
-			let order = world.parameterOrder(of: declaration, among: Set(parameterByLabel.keys), in: cycleFacts)
+			let order = world.parameterOrder(of: declaration, among: Set(parameterByLabel.keys), joining: joined, in: cycleFacts)
 			guard order.count == parameterByLabel.count else { return parameters }
 			return order.compactMap { parameterByLabel[$0] }
 		}
