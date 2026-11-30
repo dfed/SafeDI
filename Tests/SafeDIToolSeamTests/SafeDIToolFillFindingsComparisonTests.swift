@@ -254,7 +254,7 @@ struct SafeDIToolFillFindingsComparisonTests: ~Copyable {
 			""",
 		)
 		let ofRoot = comparisons.filter { $0.root == "Root" }
-		#expect(ofRoot.flatMap(\.factsReentryHidings) == ["call home: Home of Home\n  closes a cycle on some paths only", "call home: Home of Home\n  closes a cycle on some paths only"])
+		#expect(ofRoot.flatMap(\.factsReentryHidings) == ["call home: Home of Home\n  closes a cycle", "call home: Home of Home\n  closes a cycle"])
 		// The tree's block of the call, whose lines name the fixtures' paths, hides from the fill of `api` the labels
 		// declared on the paths to `C`'s call.
 		let pathLabels = ofRoot.flatMap(\.treeReentryHidings).map { block in

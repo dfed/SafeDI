@@ -102,9 +102,9 @@ extension TypeFactsGraph {
 	enum ReentryHidingsFold {
 		/// What the calls inside the call's fills hide from each of its own fills, by the fill's key.
 		case hidings([String: DependencyTreeGenerator.FillReentryHidings])
-		/// A declaration of some fill's tree closes a cycle on one path to it and is built on another, which a declaration
-		/// of the world, met on every path, cannot say: the tree's walk is the answer.
-		case closingFollowsPath
+		/// A declaration of the tree of some fill that can re-enter closes a cycle, which a declaration of the world, met on
+		/// every path, cannot say all of: the tree's walk is the answer.
+		case closesCycle
 	}
 
 	/// What the calls inside the fills of `call` hide from each of its own fills, those whose keys `enclosingKeys`, the
@@ -117,12 +117,11 @@ extension TypeFactsGraph {
 	/// The world folds that walk without following paths. Its states are a declaration with the fills enclosing it; a
 	/// state is visited once per own fill, and once per declaration a label's first declaration on the paths to it can
 	/// be, so the work grows with the steps between states times the declarations of each label, never with the paths.
-	/// Whether a step closes a cycle is decided once per state: the cycle identities on every path to it, and on some, are
-	/// a fixed point over the steps (those only shrink, these only grow), and a step whose target's identity is on some
-	/// path and not on every one is `closingFollowsPath`. A depth-first walk that visits each state once meets the states,
+	/// A fill whose tree closes a cycle (`closesCycle(reaching:)`) and can re-enter is `closesCycle`, so no step the fold
+	/// takes closes on any path. A depth-first walk that visits each state once meets the states,
 	/// and the first declarations of a label with them, in the order the tree's walk first meets them, so each list keeps
 	/// that order.
-	func fillReentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>) -> ReentryHidingsFold {
+	func fillReentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>? = nil, work: inout Int) -> ReentryHidingsFold {
 		typealias Declaration = SeamSignature.Hole.UncarriedDeclaration
 		let callFills = reentryFillEdges(of: call)
 		let ownFills = callFills.filter { !enclosingKeys.contains($0.key) }
@@ -182,6 +181,7 @@ extension TypeFactsGraph {
 				let key = stateKeys[state]
 				let fillEdges = reentryFillEdges(of: key.declaration)
 				let scopeDeclarations = indices(of: reentryScopeDeclarations(of: key.declaration))
+				work += 1 + scopeDeclarations.count
 				var steps = [Step]()
 				// A declaration that closes a cycle on the path of the innermost fill's seam is not built (`closesCycleInSeamTree`).
 				for child in edges(from: key.declaration).dropLast(fillEdges.count) where graph.nodes[Int(child)].key.leaf == .none && !closesCycleOnFillPath(child, insideFillWithKey: key.fillKey) {
@@ -207,45 +207,55 @@ extension TypeFactsGraph {
 				return steps
 			}
 		}
+		/// Whether some step between `reached`, the states reached from a fill's root every step taken, closes a cycle on
+		/// some path. A property's step stays in its fill, and the world keys a declaration by the type that declares it, so a
+		/// cycle of property steps is a type that builds itself again inside one fill, which the tree closes on every path
+		/// that reaches it; and a step that closes leads to a state of its identity, which builds the type of a state on the
+		/// path and so leads back to that state's steps. So a step closes exactly where the property steps hold a cycle.
+		func closesCycle(reaching reached: [Int]) -> Bool {
+			// Each state's place in a depth-first walk of the property steps: unvisited, on the walk's path, or finished.
+			var isOnPath = [Int: Bool]()
+			for start in reached where isOnPath[start] == nil {
+				isOnPath[start] = true
+				var path = [(state: start, steps: steps(of: start).filter { !$0.entersFill }, next: 0)]
+				while let (state, propertySteps, next) = path.last {
+					work += 1
+					if next < propertySteps.count {
+						path[path.count - 1].next += 1
+						let target = propertySteps[next].target
+						switch isOnPath[target] {
+						case .some(true):
+							return true
+						case .some(false):
+							continue
+						case .none:
+							isOnPath[target] = true
+							path.append((target, steps(of: target).filter { !$0.entersFill }, 0))
+						}
+					} else {
+						isOnPath[state] = false
+						path.removeLast()
+					}
+				}
+			}
+			return false
+		}
 		var hiddenByFillKey = [String: DependencyTreeGenerator.FillReentryHidings]()
 		let keysInsideCall = enclosingKeys.union(callFills.map(\.key))
 		for position in SeamSignature.Hole.inDeclarationOrder(ownFills.map(\.hole)) {
 			let pathHole = ownFills[position].hole
 			recordPath(of: ownFills[position])
 			let root = stateIndex(StateKey(declaration: ownFills[position].target, keys: keysInsideCall, fillKey: ownFills[position].key))
-			// The cycle identities on every path from the fill's root to each state, and on some, back to the innermost fill.
-			var onEveryPath = [Int: Set<CycleID>]()
-			var onSomePath = [Int: Set<CycleID>]()
-			onEveryPath[root] = [cycle(of: stateKeys[root].declaration)]
-			onSomePath[root] = onEveryPath[root]
-			var changed = [root]
-			var closingFollowsPath = false
-			fixedPoint: while let source = changed.popLast() {
-				let every = onEveryPath[source] ?? []
-				let some = onSomePath[source] ?? []
-				for step in steps(of: source) {
-					let identity = cycle(of: stateKeys[step.target].declaration)
-					// What the step hands its target: a fill starts its own path.
-					let (incomingEvery, incomingSome): (Set<CycleID>, Set<CycleID>)
-					if step.entersFill {
-						(incomingEvery, incomingSome) = ([], [])
-					} else if every.contains(identity) {
-						// Closes on every path that reaches the source so far; a path that reaches it later may not, which
-						// shrinks `every` and visits the source again.
-						continue
-					} else if some.contains(identity) {
-						closingFollowsPath = true
-						break fixedPoint
-					} else {
-						(incomingEvery, incomingSome) = (every, some)
-					}
-					let newEvery = (onEveryPath[step.target].map { $0.intersection(incomingEvery.union([identity])) } ?? incomingEvery).union([identity])
-					let newSome = (onSomePath[step.target] ?? []).union(incomingSome).union([identity])
-					if onEveryPath[step.target] != newEvery || onSomePath[step.target] != newSome {
-						onEveryPath[step.target] = newEvery
-						onSomePath[step.target] = newSome
-						changed.append(step.target)
-					}
+			// Every state the fill's tree can reach, every step taken.
+			var reached = [root]
+			var isReached: Set<Int> = [root]
+			var cursor = 0
+			while cursor < reached.count {
+				let state = reached[cursor]
+				cursor += 1
+				work += 1
+				for step in steps(of: state) where isReached.insert(step.target).inserted {
+					reached.append(step.target)
 				}
 			}
 			// What each state that re-enters one of the call's own fills hides from it, at the first visit of the state.
@@ -253,30 +263,26 @@ extension TypeFactsGraph {
 				let key = stateKeys[state]
 				return reentryFillEdges(of: key.declaration).filter { key.keys.contains($0.key) && ownKeys.contains($0.key) }
 			}
-			if closingFollowsPath {
-				// A fill whose tree, every step walked, re-enters none of the call's own fills hides nothing from it,
-				// whichever steps close; one that can re-enter is the tree's to answer.
-				var reached: Set<Int> = [root]
-				var unwalked = [root]
-				while let state = unwalked.popLast() {
-					guard reenteringEdges(of: state).isEmpty else { return .closingFollowsPath }
-					for step in steps(of: state) where reached.insert(step.target).inserted {
-						unwalked.append(step.target)
-					}
+			// A fill whose tree, every step walked, re-enters none of the call's own fills hides nothing from it, whichever
+			// steps close; one that can re-enter and closes a cycle is the tree's to answer: the builder function a cycle
+			// closes on takes the labels declared between it and the step that closes as parameters on the paths beneath
+			// it (`CycleParameter`), and a step can close on some paths to it only, neither of which the world models.
+			if closesCycle(reaching: reached) {
+				for state in reached {
+					work += 1
+					guard reenteringEdges(of: state).isEmpty else { return .closesCycle }
 				}
 				continue
 			}
-			// The steps the tree walks: each closes on no path, or on every one.
-			func walkedSteps(of state: Int) -> [Step] {
-				let every = onEveryPath[state] ?? []
-				return steps(of: state).filter { $0.entersFill || !every.contains(cycle(of: stateKeys[$0.target].declaration)) }
-			}
 			var visited = Set<Int>()
 			var pending = [root]
+			var reachesReenteringCall = false
 			while let state = pending.popLast() {
 				guard visited.insert(state).inserted else { continue }
+				work += 1
 				let declaration = stateKeys[state].declaration
 				for fillEdge in reenteringEdges(of: state) {
+					reachesReenteringCall = true
 					var hidden = hiddenByFillKey.removeValue(forKey: fillEdge.key) ?? DependencyTreeGenerator.FillReentryHidings()
 					for uncarried in fillEdge.hole.uncarriedDeclarations {
 						hidden.calledCopyDeclarations[uncarried.property.label, default: []].append(uncarried)
@@ -289,16 +295,18 @@ extension TypeFactsGraph {
 					}
 					hiddenByFillKey[fillEdge.key] = hidden
 				}
-				for step in walkedSteps(of: state).reversed() where !visited.contains(step.target) {
+				for step in steps(of: state).reversed() where !visited.contains(step.target) {
 					pending.append(step.target)
 				}
 			}
 			// Each label's first declaration on the paths to each re-entering call, with the type that makes the call's
 			// scope's parent, a state visited once per first declaration of each label it is reached with.
+			// No path declaration hides anything from a fill no call inside it re-enters.
+			guard reachesReenteringCall else { continue }
 			var labels = [String]()
 			var seenLabels = Set<String>()
 			for state in visited.sorted() {
-				for step in walkedSteps(of: state) {
+				for step in steps(of: state) {
 					for index in step.addedDeclarations where seenLabels.insert(declarations[index].property.label).inserted {
 						labels.append(declarations[index].property.label)
 					}
@@ -313,10 +321,11 @@ extension TypeFactsGraph {
 				let state: Int
 				let firstDeclaration: Int?
 			}
-			for label in labels.sorted() {
+			for label in labels.sorted() where pathLabels?.contains(label) ?? true {
 				var visitedWithFirst = Set<Visit>()
 				var frames = [Frame(state: root, firstDeclaration: nil, parent: nil)]
 				while let frame = frames.popLast() {
+					work += 1
 					if let firstDeclaration = frame.firstDeclaration, let parent = frame.parent, let property = property(of: stateKeys[frame.state].declaration) {
 						let reenteringEdges = reenteringEdges(of: frame.state)
 						if !reenteringEdges.isEmpty {
@@ -330,7 +339,7 @@ extension TypeFactsGraph {
 						}
 					}
 					guard visitedWithFirst.insert(Visit(state: frame.state, firstDeclaration: frame.firstDeclaration)).inserted else { continue }
-					for step in walkedSteps(of: frame.state).reversed() {
+					for step in steps(of: frame.state).reversed() {
 						let firstDeclaration = frame.firstDeclaration ?? step.addedDeclarations.first { declarations[$0].property.label == label }
 						frames.append(Frame(state: step.target, firstDeclaration: firstDeclaration, parent: frame.state))
 					}
@@ -376,13 +385,14 @@ extension TypeFactsGraph {
 		for (call, enclosingKeys) in reentryCalls() {
 			let ownKeys = reentryFillEdges(of: call).map(\.key).filter { !enclosingKeys.contains($0) }
 			let header = "call \(property(of: call)?.asSource ?? "root") of \(scope(of: call).instantiable.concreteInstantiable.asSource)"
-			switch fillReentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeys) {
+			var work = 0
+			switch fillReentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeys, work: &work) {
 			case let .hidings(hidings):
 				if let block = DependencyTreeGenerator.projection(of: hidings, ownKeys: ownKeys, header: header) {
 					blocks.insert(block)
 				}
-			case .closingFollowsPath:
-				blocks.insert("\(header)\n  closes a cycle on some paths only")
+			case .closesCycle:
+				blocks.insert("\(header)\n  closes a cycle")
 			}
 		}
 		return blocks.sorted()

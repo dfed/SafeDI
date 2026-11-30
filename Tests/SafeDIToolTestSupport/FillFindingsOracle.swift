@@ -77,12 +77,12 @@ enum FillFindingsOracle {
 	/// What is wrong with `comparison`: the world reports a finding of a kind it does not answer, or its findings of the
 	/// kinds it answers are not the tree's.
 	/// How the world's projection ends the block of a call it declines (`TypeFactsGraph.projectedFillReentryHidings`).
-	static let declinedReentryHidingsSuffix = "\n  closes a cycle on some paths only"
+	static let declinedReentryHidingsSuffix = "\n  closes a cycle"
 
 	static func issues(of comparison: FillFindingsComparison) -> [String] {
 		var issues = [String]()
 		// The hidings of re-entering calls are compared whether the world answers the findings or not.
-		// A call whose fills close a cycle on some paths only is declined by the world: its block is the decline, and the
+		// A call whose fills close a cycle and build its seam again is declined by the world: its block is the decline, and the
 		// tree's block of the same call is not compared.
 		let declinedHeaders = Set(comparison.factsReentryHidings.compactMap { block in
 			block.hasSuffix(declinedReentryHidingsSuffix) ? String(block.dropLast(declinedReentryHidingsSuffix.count)) : nil
