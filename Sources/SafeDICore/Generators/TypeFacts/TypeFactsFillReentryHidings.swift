@@ -98,76 +98,246 @@ extension TypeFactsGraph {
 		}
 	}
 
+	/// What folding one call's fills over the world comes to.
+	enum ReentryHidingsFold {
+		/// What the calls inside the call's fills hide from each of its own fills, by the fill's key.
+		case hidings([String: DependencyTreeGenerator.FillReentryHidings])
+		/// A declaration of some fill's tree closes a cycle on one path to it and is built on another, which a declaration
+		/// of the world, met on every path, cannot say: the tree's walk is the answer.
+		case closingFollowsPath
+	}
+
 	/// What the calls inside the fills of `call` hide from each of its own fills, those whose keys `enclosingKeys`, the
-	/// fills of the calls enclosing it, does not hold, by the fill's key: the walk `hiddenByReenteringCalls(ofFills:)` makes
-	/// of the call's generator tree, over the world. Each own fill's tree is walked from its fulfiller, depth first in edge
-	/// order, the fills of each call in the order their places are declared; a call there that passes one of the call's own
-	/// fills on (a fill edge whose key the fills enclosing it hold) re-enters it, and the walk goes no further along that
-	/// edge. A declaration that closes a cycle on one inside the same fill is not walked.
-	func fillReentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>) -> [String: DependencyTreeGenerator.FillReentryHidings] {
+	/// fills of the calls enclosing it, does not hold, by the fill's key: what `hiddenByReenteringCalls(ofFills:)` finds
+	/// on the call's generator tree, each entry once, in the order that walk first meets it. The tree walks each own fill
+	/// from its fulfiller, depth first in edge order, the fills of each call in the order their places are declared; a
+	/// call there that passes one of the call's own fills on (a fill edge whose key the fills enclosing it hold) re-enters
+	/// it, and a declaration that closes a cycle on one between it and the innermost fill above it is not walked.
+	///
+	/// The world folds that walk without following paths. Its states are a declaration with the fills enclosing it; a
+	/// state is visited once per own fill, and once per declaration a label's first declaration on the paths to it can
+	/// be, so the work grows with the steps between states times the declarations of each label, never with the paths.
+	/// Whether a step closes a cycle is decided once per state: the cycle identities on every path to it, and on some, are
+	/// a fixed point over the steps (those only shrink, these only grow), and a step whose target's identity is on some
+	/// path and not on every one is `closingFollowsPath`. A depth-first walk that visits each state once meets the states,
+	/// and the first declarations of a label with them, in the order the tree's walk first meets them, so each list keeps
+	/// that order.
+	func fillReentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>) -> ReentryHidingsFold {
+		typealias Declaration = SeamSignature.Hole.UncarriedDeclaration
 		let callFills = reentryFillEdges(of: call)
 		let ownFills = callFills.filter { !enclosingKeys.contains($0.key) }
 		let ownKeys = Set(ownFills.map(\.key))
-		let keysInsideCall = enclosingKeys.union(callFills.map(\.key))
-		var hiddenByFillKey = [String: DependencyTreeGenerator.FillReentryHidings]()
-		var fillDeclarationsByCall = [DeclarationID: [String: [SeamSignature.Hole.UncarriedDeclaration]]]()
-		struct Frame {
-			let declaration: DeclarationID
-			let callingType: TypeDescription?
-			let pathDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
-			/// The declarations from the innermost fill's fulfiller down to this one, which a declaration closing a cycle repeats.
-			let fillPath: [DeclarationID]
-			/// The keys of the fills of every call this declaration is inside, the call's own included.
-			let enclosingKeys: Set<String>
+		/// A step from a state to the next: the state it leads to, whether it enters a fill, and the declarations the
+		/// state's scope, and the fill it enters, add to the path, by their index in `declarations`.
+		struct Step {
+			let target: Int
+			let entersFill: Bool
+			let addedDeclarations: [Int]
 		}
+		/// A declaration with the keys of the fills of every call it is inside, the call's own included, and the key of the
+		/// innermost of those fills.
+		struct StateKey: Hashable {
+			let declaration: DeclarationID
+			let keys: Set<String>
+			let fillKey: String
+		}
+		/// A property of the path of the seam whose place a fill fills, with the type built as it: the stack a fill's tree
+		/// starts with (`SeamSignature.Hole.fillPropertyStack`), a declaration of which closes a cycle on that path.
+		struct PathEntry: Hashable {
+			let property: Property
+			let concreteType: TypeDescription
+		}
+		var pathEntriesByFillKey = [String: Set<PathEntry>]()
+		func recordPath(of fill: ReentryFillEdge) {
+			guard pathEntriesByFillKey[fill.key] == nil else { return }
+			pathEntriesByFillKey[fill.key] = Set(zip(fill.hole.fillPropertyStack, fill.hole.fillConcreteTypeStack).map { PathEntry(property: $0.asValidatedForDependencyCycles, concreteType: $1) })
+		}
+		func closesCycleOnFillPath(_ declaration: DeclarationID, insideFillWithKey fillKey: String) -> Bool {
+			guard let entries = pathEntriesByFillKey[fillKey], !entries.isEmpty, let property = property(of: declaration) else { return false }
+			return entries.contains(PathEntry(property: property.asValidatedForDependencyCycles, concreteType: scope(of: declaration).instantiable.concreteInstantiable))
+		}
+		var stateKeys = [StateKey]()
+		var stateByKey = [StateKey: Int]()
+		var stepsByState = [[Step]?]()
+		var declarations = [Declaration]()
+		var fillDeclarationsByCall = [DeclarationID: [String: [Int]]]()
+		func stateIndex(_ key: StateKey) -> Int {
+			if let state = stateByKey[key] {
+				return state
+			} else {
+				stateKeys.append(key)
+				stepsByState.append(nil)
+				stateByKey[key] = stateKeys.count - 1
+				return stateKeys.count - 1
+			}
+		}
+		func indices(of added: [Declaration]) -> [Int] {
+			declarations.append(contentsOf: added)
+			return Array(declarations.count - added.count..<declarations.count)
+		}
+		func steps(of state: Int) -> [Step] {
+			if let steps = stepsByState[state] {
+				return steps
+			} else {
+				let key = stateKeys[state]
+				let fillEdges = reentryFillEdges(of: key.declaration)
+				let scopeDeclarations = indices(of: reentryScopeDeclarations(of: key.declaration))
+				var steps = [Step]()
+				// A declaration that closes a cycle on the path of the innermost fill's seam is not built (`closesCycleInSeamTree`).
+				for child in edges(from: key.declaration).dropLast(fillEdges.count) where graph.nodes[Int(child)].key.leaf == .none && !closesCycleOnFillPath(child, insideFillWithKey: key.fillKey) {
+					steps.append(Step(target: stateIndex(StateKey(declaration: child, keys: key.keys, fillKey: key.fillKey)), entersFill: false, addedDeclarations: scopeDeclarations))
+				}
+				let nestedFills = fillEdges.filter { !key.keys.contains($0.key) }
+				if !nestedFills.isEmpty {
+					let fillDeclarations: [String: [Int]]
+					if let known = fillDeclarationsByCall[key.declaration] {
+						fillDeclarations = known
+					} else {
+						fillDeclarations = reentryFillDeclarations(ofFillsOf: key.declaration).mapValues { indices(of: $0) }
+						fillDeclarationsByCall[key.declaration] = fillDeclarations
+					}
+					let keysInsideNestedCall = key.keys.union(fillEdges.map(\.key))
+					for position in SeamSignature.Hole.inDeclarationOrder(nestedFills.map(\.hole)) {
+						let nestedFill = nestedFills[position]
+						recordPath(of: nestedFill)
+						steps.append(Step(target: stateIndex(StateKey(declaration: nestedFill.target, keys: keysInsideNestedCall, fillKey: nestedFill.key)), entersFill: true, addedDeclarations: scopeDeclarations + (fillDeclarations[nestedFill.key] ?? [])))
+					}
+				}
+				stepsByState[state] = steps
+				return steps
+			}
+		}
+		var hiddenByFillKey = [String: DependencyTreeGenerator.FillReentryHidings]()
+		let keysInsideCall = enclosingKeys.union(callFills.map(\.key))
 		for position in SeamSignature.Hole.inDeclarationOrder(ownFills.map(\.hole)) {
 			let pathHole = ownFills[position].hole
-			var frames = [Frame(declaration: ownFills[position].target, callingType: nil, pathDeclarations: [], fillPath: [ownFills[position].target], enclosingKeys: keysInsideCall)]
-			while let frame = frames.popLast() {
-				let declaration = frame.declaration
-				let fillEdges = reentryFillEdges(of: declaration)
-				let property = property(of: declaration)
-				let calledType = scope(of: declaration).instantiable.concreteInstantiable
-				for fillEdge in fillEdges where frame.enclosingKeys.contains(fillEdge.key) && ownKeys.contains(fillEdge.key) {
-					var hidden = hiddenByFillKey.removeValue(forKey: fillEdge.key) ?? DependencyTreeGenerator.FillReentryHidings()
-					for declaration in fillEdge.hole.uncarriedDeclarations {
-						hidden.calledCopyDeclarations[declaration.property.label, default: []].append(declaration)
+			recordPath(of: ownFills[position])
+			let root = stateIndex(StateKey(declaration: ownFills[position].target, keys: keysInsideCall, fillKey: ownFills[position].key))
+			// The cycle identities on every path from the fill's root to each state, and on some, back to the innermost fill.
+			var onEveryPath = [Int: Set<CycleID>]()
+			var onSomePath = [Int: Set<CycleID>]()
+			onEveryPath[root] = [cycle(of: stateKeys[root].declaration)]
+			onSomePath[root] = onEveryPath[root]
+			var changed = [root]
+			var closingFollowsPath = false
+			fixedPoint: while let source = changed.popLast() {
+				let every = onEveryPath[source] ?? []
+				let some = onSomePath[source] ?? []
+				for step in steps(of: source) {
+					let identity = cycle(of: stateKeys[step.target].declaration)
+					// What the step hands its target: a fill starts its own path.
+					let (incomingEvery, incomingSome): (Set<CycleID>, Set<CycleID>)
+					if step.entersFill {
+						(incomingEvery, incomingSome) = ([], [])
+					} else if every.contains(identity) {
+						// Closes on every path that reaches the source so far; a path that reaches it later may not, which
+						// shrinks `every` and visits the source again.
+						continue
+					} else if some.contains(identity) {
+						closingFollowsPath = true
+						break fixedPoint
+					} else {
+						(incomingEvery, incomingSome) = (every, some)
 					}
-					if let property {
-						if let callingType = frame.callingType {
-							var labelsOfThisPath = Set<String>()
-							for declaration in frame.pathDeclarations where labelsOfThisPath.insert(declaration.property.label).inserted {
-								hidden.pathDeclarations[declaration.property.label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declaration, pathHole: pathHole, callingType: callingType, callProperty: property, calledSeam: calledType))
-							}
-						}
+					let newEvery = (onEveryPath[step.target].map { $0.intersection(incomingEvery.union([identity])) } ?? incomingEvery).union([identity])
+					let newSome = (onSomePath[step.target] ?? []).union(incomingSome).union([identity])
+					if onEveryPath[step.target] != newEvery || onSomePath[step.target] != newSome {
+						onEveryPath[step.target] = newEvery
+						onSomePath[step.target] = newSome
+						changed.append(step.target)
+					}
+				}
+			}
+			// What each state that re-enters one of the call's own fills hides from it, at the first visit of the state.
+			func reenteringEdges(of state: Int) -> [ReentryFillEdge] {
+				let key = stateKeys[state]
+				return reentryFillEdges(of: key.declaration).filter { key.keys.contains($0.key) && ownKeys.contains($0.key) }
+			}
+			if closingFollowsPath {
+				// A fill whose tree, every step walked, re-enters none of the call's own fills hides nothing from it,
+				// whichever steps close; one that can re-enter is the tree's to answer.
+				var reached: Set<Int> = [root]
+				var unwalked = [root]
+				while let state = unwalked.popLast() {
+					guard reenteringEdges(of: state).isEmpty else { return .closingFollowsPath }
+					for step in steps(of: state) where reached.insert(step.target).inserted {
+						unwalked.append(step.target)
+					}
+				}
+				continue
+			}
+			// The steps the tree walks: each closes on no path, or on every one.
+			func walkedSteps(of state: Int) -> [Step] {
+				let every = onEveryPath[state] ?? []
+				return steps(of: state).filter { $0.entersFill || !every.contains(cycle(of: stateKeys[$0.target].declaration)) }
+			}
+			var visited = Set<Int>()
+			var pending = [root]
+			while let state = pending.popLast() {
+				guard visited.insert(state).inserted else { continue }
+				let declaration = stateKeys[state].declaration
+				for fillEdge in reenteringEdges(of: state) {
+					var hidden = hiddenByFillKey.removeValue(forKey: fillEdge.key) ?? DependencyTreeGenerator.FillReentryHidings()
+					for uncarried in fillEdge.hole.uncarriedDeclarations {
+						hidden.calledCopyDeclarations[uncarried.property.label, default: []].append(uncarried)
+					}
+					if let property = property(of: declaration) {
+						let calledType = scope(of: declaration).instantiable.concreteInstantiable
 						for field in pathHole.fields where !field.isSeamParameter {
 							hidden.fieldsOfReenteringPlaces[field.property.label, default: []].append(SeamSignature.Hole.FieldOfReenteringPlace(field: field, reenteringPlace: SeamSignature.Hole.UncarriedDeclaration.PresentedPlace(pathHole), callProperty: property, calledSeam: calledType))
 						}
 					}
 					hiddenByFillKey[fillEdge.key] = hidden
 				}
-				let childPathDeclarations = frame.pathDeclarations + reentryScopeDeclarations(of: declaration)
-				var children = [Frame]()
-				let fillEdgeCount = fillEdges.count
-				let edges = edges(from: declaration)
-				for child in edges.dropLast(fillEdgeCount) {
-					guard graph.nodes[Int(child)].key.leaf == .none, !frame.fillPath.contains(where: { closesCycle(child, on: $0) }) else { continue }
-					children.append(Frame(declaration: child, callingType: calledType, pathDeclarations: childPathDeclarations, fillPath: frame.fillPath + [child], enclosingKeys: frame.enclosingKeys))
+				for step in walkedSteps(of: state).reversed() where !visited.contains(step.target) {
+					pending.append(step.target)
 				}
-				let nestedFills = fillEdges.filter { !frame.enclosingKeys.contains($0.key) }
-				if !nestedFills.isEmpty {
-					let fillDeclarations = fillDeclarationsByCall[declaration] ?? reentryFillDeclarations(ofFillsOf: declaration)
-					fillDeclarationsByCall[declaration] = fillDeclarations
-					let keysInsideNestedCall = frame.enclosingKeys.union(fillEdges.map(\.key))
-					for nestedPosition in SeamSignature.Hole.inDeclarationOrder(nestedFills.map(\.hole)) {
-						let nestedFill = nestedFills[nestedPosition]
-						children.append(Frame(declaration: nestedFill.target, callingType: calledType, pathDeclarations: childPathDeclarations + (fillDeclarations[nestedFill.key] ?? []), fillPath: [nestedFill.target], enclosingKeys: keysInsideNestedCall))
+			}
+			// Each label's first declaration on the paths to each re-entering call, with the type that makes the call's
+			// scope's parent, a state visited once per first declaration of each label it is reached with.
+			var labels = [String]()
+			var seenLabels = Set<String>()
+			for state in visited.sorted() {
+				for step in walkedSteps(of: state) {
+					for index in step.addedDeclarations where seenLabels.insert(declarations[index].property.label).inserted {
+						labels.append(declarations[index].property.label)
 					}
 				}
-				frames.append(contentsOf: children.reversed())
+			}
+			struct Frame {
+				let state: Int
+				let firstDeclaration: Int?
+				let parent: Int?
+			}
+			struct Visit: Hashable {
+				let state: Int
+				let firstDeclaration: Int?
+			}
+			for label in labels.sorted() {
+				var visitedWithFirst = Set<Visit>()
+				var frames = [Frame(state: root, firstDeclaration: nil, parent: nil)]
+				while let frame = frames.popLast() {
+					if let firstDeclaration = frame.firstDeclaration, let parent = frame.parent, let property = property(of: stateKeys[frame.state].declaration) {
+						let reenteringEdges = reenteringEdges(of: frame.state)
+						if !reenteringEdges.isEmpty {
+							let callingType = scope(of: stateKeys[parent].declaration).instantiable.concreteInstantiable
+							let calledType = scope(of: stateKeys[frame.state].declaration).instantiable.concreteInstantiable
+							for fillEdge in reenteringEdges {
+								var hidden = hiddenByFillKey.removeValue(forKey: fillEdge.key) ?? DependencyTreeGenerator.FillReentryHidings()
+								hidden.pathDeclarations[label, default: []].append(DependencyTreeGenerator.DeclarationOnPathToReenteringCall(declaration: declarations[firstDeclaration], pathHole: pathHole, callingType: callingType, callProperty: property, calledSeam: calledType))
+								hiddenByFillKey[fillEdge.key] = hidden
+							}
+						}
+					}
+					guard visitedWithFirst.insert(Visit(state: frame.state, firstDeclaration: frame.firstDeclaration)).inserted else { continue }
+					for step in walkedSteps(of: frame.state).reversed() {
+						let firstDeclaration = frame.firstDeclaration ?? step.addedDeclarations.first { declarations[$0].property.label == label }
+						frames.append(Frame(state: step.target, firstDeclaration: firstDeclaration, parent: frame.state))
+					}
+				}
 			}
 		}
-		return hiddenByFillKey
+		return .hidings(hiddenByFillKey)
 	}
 
 	/// Every call of the world that passes fills with the keys of the fills of the calls enclosing it, each pair once, in
@@ -206,8 +376,13 @@ extension TypeFactsGraph {
 		for (call, enclosingKeys) in reentryCalls() {
 			let ownKeys = reentryFillEdges(of: call).map(\.key).filter { !enclosingKeys.contains($0) }
 			let header = "call \(property(of: call)?.asSource ?? "root") of \(scope(of: call).instantiable.concreteInstantiable.asSource)"
-			if let block = DependencyTreeGenerator.projection(of: fillReentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeys), ownKeys: ownKeys, header: header) {
-				blocks.insert(block)
+			switch fillReentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeys) {
+			case let .hidings(hidings):
+				if let block = DependencyTreeGenerator.projection(of: hidings, ownKeys: ownKeys, header: header) {
+					blocks.insert(block)
+				}
+			case .closingFollowsPath:
+				blocks.insert("\(header)\n  closes a cycle on some paths only")
 			}
 		}
 		return blocks.sorted()
@@ -260,6 +435,8 @@ extension DependencyTreeGenerator {
 			}
 		}
 		guard !lines.isEmpty else { return nil }
-		return ([header] + lines).joined(separator: "\n  ")
+		// Each entry once, where it is first met: what the readers of the lists read of them.
+		var seenLines = Set<String>()
+		return ([header] + lines.filter { seenLines.insert($0).inserted }).joined(separator: "\n  ")
 	}
 }
