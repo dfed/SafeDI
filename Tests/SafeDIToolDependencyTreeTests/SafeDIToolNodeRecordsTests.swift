@@ -3014,13 +3014,14 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutAFilledSeamCallFromNodeRecords_whenAnotherDeclarationOfTheWorldIsReachedOnTwoRoutes() async throws {
 		// `Root` builds a `Box` and a `Holder` that builds another, so `Box`'s `logger` is reached on two routes, whose `Logger`
-		// reads `Root`'s `token` on one and `Holder`'s on the other, while the call of `Screen` that fills its hole is reached
-		// on one: the call's records are made, as in a world whose every declaration is reached once.
+		// reads `Root`'s `token` by value on one and the instance of `Holder`'s lazily instantiated `token` on the other, so
+		// the declaration has two variants (`__safeDI_box`, `__safeDI_box_`), while the call of `Screen` that fills its hole is
+		// reached on one: the call's records are made, as in a world whose every declaration is reached once.
 		let modules = [
 			Self.modulesCallingAFilledSeamTwoPlacesBelowTheRoot[0],
 			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
 				"import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let outer: Outer", "@Instantiated let token: Token", "@Instantiated let box: Box", "@Instantiated let holder: Holder"]),
-				"import Feature\n\n" + seamFixtureType(named: "Holder", isFinalClass: true, declarations: ["@Instantiated let token: Token", "@Instantiated let box: Box"]),
+				"import Feature\n\n" + seamFixtureType(named: "Holder", isFinalClass: true, declarations: ["@Instantiated let token: LazilyInstantiated<Token>", "@Instantiated let box: Box"]),
 				"import Feature\n\n" + seamFixtureType(named: "Box", isFinalClass: true, declarations: ["@Instantiated let logger: Logger"]),
 				"import Feature\n\n" + seamFixtureType(named: "Logger", isFinalClass: true, declarations: ["@Received let token: Token"]),
 				"import Feature\n\n" + seamFixtureType(named: "Token", isFinalClass: true, declarations: []),
@@ -3072,14 +3073,21 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		        }
 		        let outer: Outer = __safeDI_outer()
 		        let token = Token()
-		        func __safeDI_box(token: Token) -> Box {
+		        func __safeDI_box() -> Box {
 		            let logger = Logger(token: token)
 		            return Box(logger: logger)
 		        }
-		        let box: Box = __safeDI_box(token: token)
+		        let box: Box = __safeDI_box()
+		        func __safeDI_token() -> Token {
+		            Token()
+		        }
+		        func __safeDI_box_(token: LazilyInstantiated<Token>) -> Box {
+		            let logger = Logger(token: token.instance)
+		            return Box(logger: logger)
+		        }
 		        func __safeDI_holder() -> Holder {
-		            let token = Token()
-		            let box: Box = __safeDI_box(token: token)
+		            let token = LazilyInstantiated<Token>(__safeDI_token)
+		            let box: Box = __safeDI_box_(token: token)
 		            return Holder(token: token, box: box)
 		        }
 		        let holder: Holder = __safeDI_holder()
