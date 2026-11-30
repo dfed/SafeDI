@@ -26,7 +26,7 @@
 ///
 /// Built only in the driver's serial phase (`TypeFactsModuleSet.Builder`), in the order it builds worlds, so no ID
 /// depends on which of several tasks finished first.
-struct TypeFactsModuleReads {
+struct TypeFactsModuleReads: Sendable {
 	/// A row the module holds of each clean declaration.
 	enum Row: Int, CaseIterable {
 		/// What the subtree reads from above (`ReadsFromAbove`), by module read ID.

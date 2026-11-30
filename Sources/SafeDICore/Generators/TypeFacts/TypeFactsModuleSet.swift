@@ -44,6 +44,9 @@ struct TypeFactsModuleSet: Sendable {
 		let world: TypeFactsGraph
 		/// The module ID of each value and declaration the world gives an ID of its own (`TypeFactsModuleIDs`).
 		let moduleIDs: TypeFactsWorldModuleIDs
+		/// The module's columns of the world's mode, which every world of the mode reads (`TypeFactsFrozenModuleColumns`):
+		/// `nil` until the set freezes.
+		var columns: TypeFactsFrozenModuleColumns? = nil
 	}
 
 	/// The module's IDs, which mean one value in every world of the set.
@@ -117,7 +120,15 @@ struct TypeFactsModuleSet: Sendable {
 
 		/// The set, which takes no more worlds.
 		func frozen() -> TypeFactsModuleSet {
-			TypeFactsModuleSet(viewsByRoot: viewsByRoot, moduleIDs: moduleIDs.frozen())
+			// Each world of the set reads the module's columns of its mode from here on, through one reference.
+			let frozenColumns = moduleColumns.map(TypeFactsFrozenModuleColumns.init)
+			return TypeFactsModuleSet(
+				viewsByRoot: viewsByRoot.mapValues { entry in
+					let columns = frozenColumns[entry.view.world.forMockGeneration ? 1 : 0]
+					return Entry(record: entry.record, view: View(world: entry.view.world.attaching(columns), moduleIDs: entry.view.moduleIDs, columns: columns))
+				},
+				moduleIDs: moduleIDs.frozen(),
+			)
 		}
 
 		private var viewsByRoot = [Key: Entry]()

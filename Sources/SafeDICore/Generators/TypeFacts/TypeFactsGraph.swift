@@ -168,6 +168,19 @@ struct TypeFactsGraph: Sendable {
 		GenerationWork.record(readColumnsElementCount, by: .holdingReadColumns)
 	}
 
+	/// The module's columns of the world's mode, where the world is one of a module's set that has frozen
+	/// (`TypeFactsModuleSet.Builder.frozen()`); `nil` for a world built alone, and while the set is still being built.
+	/// A node's rows are read through `readRow(ofNode:)` and `labelRow(ofNode:)`, which take a clean declaration's rows
+	/// from here once worlds stop holding them.
+	private(set) var moduleColumns: TypeFactsFrozenModuleColumns?
+
+	/// The world, reading `columns` as the module's columns of its mode: one retain, the box shared.
+	func attaching(_ columns: TypeFactsFrozenModuleColumns) -> TypeFactsGraph {
+		var world = self
+		world.moduleColumns = columns
+		return world
+	}
+
 	/// Whether each node is a clean declaration, whose reads the module folds once for every world
 	/// (`TypeFactsCleanDeclarations`): never in a graph without a root.
 	var isCleanNode: [Bool] {
