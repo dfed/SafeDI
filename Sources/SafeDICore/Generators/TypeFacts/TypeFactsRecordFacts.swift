@@ -327,29 +327,6 @@ struct TypeFactsWorldIDs: Sendable {
 		}
 	}
 
-	/// `id(ofPropertyOf:)`, when the world has given it one.
-	mutating func existingID(ofPropertyOf declaration: TypeFactsDeclaration) -> Int32? {
-		if let propertyID = declaration.propertyID {
-			existingID(of: propertyID)
-		} else if let property = declaration.property {
-			existingID(of: property)
-		} else {
-			nil
-		}
-	}
-
-	/// The world's ID of the label of the property `declaration` is built as, or of a leaf's own property, when the world
-	/// has given it one.
-	mutating func existingLabelID(ofPropertyOf declaration: TypeFactsDeclaration) -> Int32? {
-		if let propertyID = declaration.propertyID {
-			existingLabelID(of: propertyID)
-		} else if let property = declaration.property {
-			existingID(ofLabel: property.label)
-		} else {
-			nil
-		}
-	}
-
 	/// The world's ID of `property`, when the world has given it one.
 	mutating func existingID(of property: Property) -> Int32? {
 		properties.existingID(ofValue: property, hashed: &valuesHashed)
