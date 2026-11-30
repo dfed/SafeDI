@@ -34,7 +34,6 @@ extension TypeKeyLayout {
 
 	/// Reads the root's body, after `declareOuter(_:)` declared it.
 	mutating func read(_ rootBody: [GeneratedCode]) -> Bool {
-		defer { childStatementsByNode = [:] }
 		var viewsByKey = [ViewKey: Int]()
 		let rootChildren = Self.statementCodes(of: rootBody)
 		let rootRecords = rootChildren.map(Self.record(of:))
@@ -66,7 +65,7 @@ extension TypeKeyLayout {
 					continue
 				}
 				if built.hasFunction {
-					guard let domain = domain(of: built) else { return false }
+					guard case let (domain, statementsOfBuilt)? = domainAndStatements(of: built) else { return false }
 					let isInSendableFamily = built.isSendable || bodies[body].isInSendableFamily
 					// A closer passes the function it calls what that function reads, which the closer's body looks up outside
 					// itself: the labels of the target's domain are this view's too.
@@ -112,8 +111,8 @@ extension TypeKeyLayout {
 						))
 						viewsByKey[key] = newBody
 						statement = .built(body: newBody)
-						// `domain(of:)` read them above.
-						guard let children = childStatements(of: built) else { return false }
+						// `domainAndStatements(of:)` read them above, unless an earlier place of the node computed its domain.
+						guard let children = statementsOfBuilt ?? Self.readChildStatements(of: built) else { return false }
 						declareChildren(children.records, ofBody: newBody)
 						frames.append((body: newBody, children: children.codes, records: children.records, next: 0))
 					}
@@ -148,7 +147,7 @@ extension TypeKeyLayout {
 						))
 						variantBodiesByIndex[index] = target
 						variantBodies.insert(target)
-						guard let children = childStatements(of: variant.record) else { return false }
+						guard let children = Self.readChildStatements(of: variant.record) else { return false }
 						declareChildren(children.records, ofBody: target)
 						frames.append((body: target, children: children.codes, records: children.records, next: 0))
 					}
@@ -233,6 +232,9 @@ extension TypeKeyLayout {
 
 	mutating func declareChildren(_ records: [PlaceRecord?], ofBody body: Int) {
 		let first = bodies[body].statements.count
+		// The walk appends one statement per record, and a statement is large: room for exactly that many leaves no
+		// doubling's spare room or freed buffers behind.
+		bodies[body].statements.reserveCapacity(first + records.count)
 		var functions = [String: DeclaredFunction]()
 		for (offset, record) in records.enumerated() {
 			switch record {
@@ -382,25 +384,45 @@ extension TypeKeyLayout {
 	/// What `built`'s body looks up outside itself, or `nil` where a place beneath it records nothing. The plan nodes
 	/// beneath it are computed first, each once, with a stack, since a plan can be as deep as the module has types.
 	mutating func domain(of built: BuiltPlaceRecord) -> Domain? {
+		domainAndStatements(of: built)?.domain
+	}
+
+	/// `domain(of:)`, with the statements of `built`'s body where the walk read them, for the statement that asked to read
+	/// next. Each record's statements are read from its own children and held only while the walk's stack holds the record:
+	/// records of one plan node can hold different children (a seam call's loop rebindings, a call's statements in place),
+	/// so nothing read of one record answers for another, and nothing outlives the walk.
+	mutating func domainAndStatements(of built: BuiltPlaceRecord) -> (domain: Domain, statements: ChildStatements?)? {
 		if let domain = domainsByNode[built.node] {
-			return domain
+			return (domain, nil)
 		}
-		var stack = [built]
-		while let current = stack.last {
+		var stack: [(record: BuiltPlaceRecord, statements: ChildStatements?)] = [(built, nil)]
+		var statementsOfBuilt: ChildStatements?
+		while case let (current, read)? = stack.last {
 			guard domainsByNode[current.node] == nil else {
 				stack.removeLast()
 				continue
 			}
-			guard let children = childStatements(of: current)?.records else { return nil }
+			let statements: ChildStatements
+			if let read {
+				statements = read
+			} else {
+				guard let fresh = Self.readChildStatements(of: current) else { return nil }
+				statements = fresh
+				stack[stack.count - 1].statements = fresh
+			}
+			let children = statements.records
 			let pending = children.compactMap { child -> BuiltPlaceRecord? in
 				guard case let .built(childBuilt)? = child, childBuilt.hasFunction, domainsByNode[childBuilt.node] == nil else { return nil }
 				return childBuilt
 			}
 			guard pending.isEmpty else {
-				stack.append(contentsOf: pending)
+				stack.append(contentsOf: pending.lazy.map { ($0, nil) })
 				continue
 			}
 			stack.removeLast()
+			if stack.isEmpty {
+				statementsOfBuilt = statements
+			}
 			let bound = Set(current.parameterProperties.map(\.label)).union(current.cycleParameters.map(\.label))
 			var boundBefore = Set<String>()
 			var domain = Domain()
@@ -458,26 +480,20 @@ extension TypeKeyLayout {
 			current.constructionReads.forEach(lookUp)
 			domainsByNode[current.node] = domain
 		}
-		return domainsByNode[built.node]
+		return domainsByNode[built.node].map { ($0, statementsOfBuilt) }
 	}
 
 	/// The statements of the body of `built`'s function (`statementCodes(of:)`) and the record of each, or `nil` where one
-	/// records nothing, read once per plan node: a node is one code, which every place that holds it shares.
-	mutating func childStatements(of built: BuiltPlaceRecord) -> ChildStatements? {
-		if let known = childStatementsByNode[built.node] {
-			return known
-		} else {
-			let codes = Self.statementCodes(of: built.children)
-			var records = [PlaceRecord?]()
-			records.reserveCapacity(codes.count)
-			for code in codes {
-				guard let record = Self.record(of: code) else { return nil }
-				records.append(record)
-			}
-			let statements = ChildStatements(codes: codes, records: records)
-			childStatementsByNode[built.node] = statements
-			return statements
+	/// records nothing.
+	static func readChildStatements(of built: BuiltPlaceRecord) -> ChildStatements? {
+		let codes = statementCodes(of: built.children)
+		var records = [PlaceRecord?]()
+		records.reserveCapacity(codes.count)
+		for code in codes {
+			guard let record = record(of: code) else { return nil }
+			records.append(record)
 		}
+		return ChildStatements(codes: codes, records: records)
 	}
 
 	/// The statements of a plan node's function's body, and the record of each, none `nil`.
@@ -527,7 +543,7 @@ extension TypeKeyLayout {
 	/// the child is.
 	static func statementCodes(of codes: [GeneratedCode]) -> [GeneratedCode] {
 		// Most bodies hold no sequence of places, and keep their children as they are, with no copy.
-		guard codes.contains(where: isSequenceOfPlaces) else { return codes }
+		guard codes.contains(where: \.isSequenceOfRecordedPlaces) else { return codes }
 		var statements = [GeneratedCode]()
 		for code in codes {
 			var indentations = [String]()
@@ -536,7 +552,7 @@ extension TypeKeyLayout {
 				indentations.append(indentation)
 				inner = wrapped
 			}
-			guard case let .sequence(pieces) = inner.node, pieces.allSatisfy({ record(of: $0) != nil }) else {
+			guard inner.isSequenceOfRecordedPlaces, case let .sequence(pieces) = inner.node else {
 				statements.append(code)
 				continue
 			}
@@ -547,24 +563,9 @@ extension TypeKeyLayout {
 		return statements
 	}
 
-	/// Whether `code`, under its indentations, is pieces one after another, each a place (`statementCodes(of:)`).
-	private static func isSequenceOfPlaces(_ code: GeneratedCode) -> Bool {
-		var inner = code
-		while case let .indented(wrapped, _) = inner.node {
-			inner = wrapped
-		}
-		guard case let .sequence(pieces) = inner.node else { return false }
-		return pieces.allSatisfy { record(of: $0) != nil }
-	}
-
 	/// The record of a place's code, as a body holds it: indented, around the place's plan.
 	static func record(of code: GeneratedCode) -> PlaceRecord? {
-		var code = code
-		while case let .indented(inner, _) = code.node {
-			code = inner
-		}
-		guard case let .place(plan) = code.node else { return nil }
-		return plan.record
+		code.placeRecord
 	}
 
 	/// The property `statement` declares under `label`: its own, or, for a place written as text, one of the others it binds.
