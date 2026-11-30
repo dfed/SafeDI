@@ -1,0 +1,57 @@
+#if DEBUG
+extension Root {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            holder: Holder.SafeDIMockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                holder: holder
+            )
+        }
+
+        var holder: Holder.SafeDIMockConfiguration { __safeDI_storage.holder }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                holder: Holder.SafeDIMockConfiguration
+            ) {
+                self.holder = holder
+            }
+
+            let holder: Holder.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> Root {
+        func __safeDI_aBuilder(safeDIOverrides: ((Instantiator<B>) -> A)?, __safeDI_Holder_loopConfiguration: Holder.SafeDIMockConfiguration) -> A {
+            let bBuilder = Instantiator<B> {
+                __safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration.bBuilder, __safeDI_Holder_loopConfiguration: __safeDI_Holder_loopConfiguration)
+            }
+            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(bBuilder) } else { A(bBuilder: bBuilder) }
+        }
+        func __safeDI_bBuilder(safeDIOverrides: ((Instantiator<A>) -> B)?, __safeDI_Holder_loopConfiguration: Holder.SafeDIMockConfiguration) -> B {
+            let otherBuilder: Instantiator<A> = Instantiator<A> {
+                __safeDI_aBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration.aBuilder, __safeDI_Holder_loopConfiguration: __safeDI_Holder_loopConfiguration)
+            }
+            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(otherBuilder) } else { B(otherBuilder: otherBuilder) }
+        }
+        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+            let aBuilder = Instantiator<A> {
+                __safeDI_aBuilder(safeDIOverrides: safeDIOverrides.aBuilder, __safeDI_Holder_loopConfiguration: safeDIOverrides)
+            }
+            let bBuilder = Instantiator<B> {
+                __safeDI_bBuilder(safeDIOverrides: safeDIOverrides.bBuilder, __safeDI_Holder_loopConfiguration: safeDIOverrides)
+            }
+            let otherBuilder: Instantiator<A> = aBuilder // Declared as Holder.otherBuilder
+            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(aBuilder, bBuilder, otherBuilder) } else { Holder(aBuilder: aBuilder, bBuilder: bBuilder, otherBuilder: otherBuilder) }
+        }
+        let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
+        return Root(holder: holder)
+    }
+}
+#endif

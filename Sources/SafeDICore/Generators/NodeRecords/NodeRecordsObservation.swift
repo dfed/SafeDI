@@ -47,6 +47,10 @@ public enum NodeRecordsObservation {
 	/// engine lays every such call out as the tree writes it: only a test turns it on.
 	@TaskLocal public static var recordsFilledCalls = false
 
+	/// Whether a seam's place graph is the one its facts drafts assemble (`SeamPlacesDrafts.assembledPlaces`), rather than
+	/// the walk's, where the walk drafts one. Off unless a test turns it on: the oracle of the places from facts.
+	@TaskLocal public static var assemblesPlacesFromFacts = false
+
 	/// The nodes a test claims as a kind would (`NodeRecords.claim(of:in:)`), by their concrete type's name, each
 	/// with the raw values of the refusals the claim discharges. Only a test sets it.
 	@TaskLocal public static var claimsForTesting = [String: [String]]()
@@ -389,6 +393,13 @@ public struct NodeRecordsReport: Sendable {
 	/// Whether the root is a mock's: its records are compared with no tree's, so `differences` is empty, and a test
 	/// compares the code laid out from them, or the values that code builds, with the mock's walk's.
 	public var isMockRoot = false
+	/// Whether the report compares a mock root's whole text laid out from its records with the text its walk writes,
+	/// in a report of its own beside the root's report (`DependencyTreeGenerator.reportMockTextDifferences`).
+	public var comparesWholeMockText = false
+	/// On a report of its own for a seam's own root, `nil` on every other: each way the drafts of its place graph, read
+	/// off its facts world alone (`SeamPlacesDrafting`), differ from its stored places, a line opening `report:` a count
+	/// and every other a difference. The other fields are empty there.
+	public var placesDraftDifferences: [String]?
 	/// The root's code as its tree spells it and as it is laid out from node records, where both were laid out: what a
 	/// test rewrites by the approved differences before it reports the root as differing.
 	public var comparedTexts: NodeRecordsComparedTexts?

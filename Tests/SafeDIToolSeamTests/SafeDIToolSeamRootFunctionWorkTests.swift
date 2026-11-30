@@ -60,7 +60,10 @@ struct SafeDIToolSeamRootFunctionWorkTests: ~Copyable {
 			walks.append(rootLevels)
 			expected.append(walks)
 		}
-		#expect(counts == expected)
+		// Where records of filled calls are on, the root is laid out from them, and no call's fill is walked as a tree builds
+		// it; the root's body is still walked once, its levels growing with the paths as its code does.
+		let expectedFromRecords = [[2, 2, 1, 372], [2, 2, 1, 3_396]]
+		#expect(counts == (NodeRecordsChecks.recordsFilledCalls ? expectedFromRecords : expected))
 	}
 
 	// MARK: Private

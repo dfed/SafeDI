@@ -309,6 +309,13 @@ extension TypeKeyLayout {
 			statements.append(.text("\(ScopeGenerator.standardIndent)\(leadingStatement.spelled)"))
 		}
 		statements += call.statementsAfterLeadingStatement
+		var value = Expression.construction(record.target, arguments: Self.labeled(argumentValues, of: record.arguments))
+		if !record.alternatives.isEmpty {
+			// A closure the call tries first is called with the call's arguments, but those the alternative makes of the
+			// others. No call written where its place is holds a closure called with an argument as read.
+			guard let construction = spelledConstruction(of: record, call: value.spelled, argumentValues: argumentValues, argumentValuesAsRead: { _ in nil }, inClass: owner, before: index) else { return nil }
+			value = .spelledConstruction(construction)
+		}
 		let function = SafeDICore.Statement.function(BuilderNode(
 			name: record.functionName,
 			isSendable: record.isSendable,
@@ -316,7 +323,7 @@ extension TypeKeyLayout {
 			typesDeclaredEscaping: record.typesDeclaredEscaping,
 			returnType: record.concreteType,
 			body: BuilderBody(statements: statements),
-			value: .construction(record.target, arguments: Self.labeled(argumentValues, of: record.arguments)),
+			value: value,
 			lineEnd: record.lineEnd,
 		)).spelled
 		return GeneratedCode.sequence([function, Self.bindingOfInPlaceCall(of: record), .text("\n")]).spelled()

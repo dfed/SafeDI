@@ -473,6 +473,13 @@ struct ConstructionValue: Hashable, Sendable {
 	let resultWrapper: TypeDescription?
 }
 
+/// A piece of an argument a closure is called with (`ConstructionAlternative.argumentsMadeOfOtherArguments`).
+enum CalledArgumentPiece: Hashable, Sendable {
+	case text(String)
+	/// The value the closure is called with at this position.
+	case argument(at: Int)
+}
+
 /// An optional closure a construction tries before its call: `if let <bindingName> = <closure>, <each absent> == nil {
 /// <closure's result> } else <the next alternative, or the call>`.
 struct ConstructionAlternative: Sendable {
@@ -492,6 +499,10 @@ struct ConstructionAlternative: Sendable {
 	/// (`BuiltPlaceRecord.argumentValues`): a value the construction wraps before passing it on, which the closure takes
 	/// as it is.
 	var positionsCalledWithArgumentAsRead = Set<Int>()
+	/// The arguments the closure is called with in place of the construction's, by position, where it is called with the
+	/// construction's arguments: each made of text and of the values the closure is called with at other positions, such as
+	/// a function over a function the place declares, which the construction is passed a struct of.
+	var argumentsMadeOfOtherArguments = [Int: [CalledArgumentPiece]]()
 
 	enum Use: Hashable, Sendable {
 		/// Called with the values of the construction's arguments, by position.
