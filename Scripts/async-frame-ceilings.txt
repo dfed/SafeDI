@@ -9,10 +9,10 @@
 512 closure #1 () async throws -> SafeDICore.DependencyTreeGenerator.PlannedRoot? in closure #1 (inout Swift.ThrowingTaskGroup<
 512 static SafeDICore.DependencyTreeGenerator.plannedRootCode(
 # A root's tree (`generatePlan`), then each scope's: the task `generateCode` starts, `generatePropertyCode` and the body
-# it awaits its children in. `generateSeamRootCode` and `generateFillCode` are inlined into `generatePropertyCode`, so
-# its frame holds theirs: 800, 128, 6,352 and 2,800 bytes (800, 128, 8,288 with the two apart at 7,840 and 5,856, and
-# 2,368).
+# it awaits its children in. A root's code (`generateRootCode`) and a fill's function (`fillCode`) are kept out of
+# `generatePropertyCode`'s frame: 800, 128, 4,800 and 2,800 bytes (800, 128, 8,288 with the two apart at 7,840 and
+# 5,856, and 2,368).
 1024 SafeDICore.ScopeGenerator.generatePlan(
 512 closure #1 () async throws -> SafeDICore.GeneratedCode in SafeDICore.ScopeGenerator.(generateCode in
-6656 SafeDICore.ScopeGenerator.(generatePropertyCode in
+5120 SafeDICore.ScopeGenerator.(generatePropertyCode in
 3072 SafeDICore.ScopeGenerator.(generateProperties in

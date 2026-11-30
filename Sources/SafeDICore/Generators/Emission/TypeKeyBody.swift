@@ -132,7 +132,7 @@ enum TypeKeyBody {
 	/// statements leave them out; every other one stays where the tree declares it: a statement that holds one keeps the path
 	/// key's code.
 	static func statements(ofFunctionBody functionBody: [GeneratedCode], outerDeclarations: [Property], omittingRootFunctionsNamed declaredNames: Set<String>, indentation: String) -> [GeneratedCode]? {
-		let heldNames = Set(RootFunctionHoisting.records(in: functionBody).map(\.name))
+		let heldNames = Set(RootFunctionHoisting.names(in: functionBody))
 		return statements(
 			ofRootBody: functionBody,
 			outerDeclarations: outerDeclarations,
