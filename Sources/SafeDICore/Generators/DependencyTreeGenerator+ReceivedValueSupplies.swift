@@ -24,46 +24,56 @@ extension DependencyTreeGenerator {
 	/// validated as `generate` validates them, without generating their code, and the types those trees construct. A
 	/// generator that holds no seam builds every type inline, a seam's tree included, as a module that declares no seam
 	/// generates it. Each supply and each type is listed once, however many places hand or build it; the order is the
-	/// graphs'. Trees built around received dependencies nothing provides (`unfulfilledReceiveLocations`) are read by the
-	/// walk of their generator trees, which the per-type graph does not replace yet.
+	/// graphs'. In trees built around received dependencies nothing provides (`unfulfilledReceiveLocations`), the receives
+	/// of their labels read what each path leaves in scope (`TypeFactsReceivedValueSupplies.unfulfilledReceiveSupplies`).
 	/// - Returns: The supplies, or `nil` where a tree built around received dependencies nothing provides holds one whose
 	///   label a builder function a lazy cycle closes on takes as a parameter that it or a receive beneath it reads, or
-	///   that a call made beneath it passes, which the walk does not judge.
+	///   that a call made beneath it passes, which is not judged.
 	/// - Throws: The error `generate` reports when the trees are not valid.
 	public func receivedValueSupplies() async throws -> ReceivedValueSupplies? {
 		let proof = ownAccessProof()
-		let roots = try await TypeFactsReceivedValueSupplies.$readsWhereTreesAreBuilt.withValue(unfulfilledReceiveLocations.isEmpty) {
-			// The fold reads each root's world, so only trees built around receives nothing provides, which the walk reads, keep
-			// a tree for this reader.
-			try await dependencyTrees(unreadTypeComment: nil, ownAccessProof: proof, plansCyclesPerType: false, readersOfEveryTree: unfulfilledReceiveLocations.isEmpty ? [] : [.reader(.receivedValueSupplies)]).roots
+		var unfulfilledReceives: ScopeGenerator.UnfulfilledReceives?
+		if !unfulfilledReceiveLocations.isEmpty {
+			var labels = Set<String>()
+			for instantiable in typeDescriptionToFulfillingInstantiableMap.values {
+				for dependency in instantiable.dependencies where dependency.declarationLocation.map(unfulfilledReceiveLocations.contains) == true {
+					labels.insert((dependency.source.fulfillingProperty ?? dependency.property).label)
+				}
+			}
+			unfulfilledReceives = ScopeGenerator.UnfulfilledReceives(locations: unfulfilledReceiveLocations, labels: labels)
+		}
+		// The walk of each root's generator tree is compared with the fold where a test observes them, and only there is a tree
+		// built for this reader.
+		let comparesWalk = unfulfilledReceives != nil && TypeFactsReceivedValueSuppliesObservation.comparesWalk != nil
+		let roots = try await TypeFactsReceivedValueSupplies.$readsWhereTreesAreBuilt.withValue(true) {
+			try await TypeFactsReceivedValueSupplies.$unfulfilledReceives.withValue(unfulfilledReceives) {
+				try await dependencyTrees(unreadTypeComment: nil, ownAccessProof: proof, plansCyclesPerType: false, readersOfEveryTree: comparesWalk ? [.reader(.receivedValueSupplies)] : []).roots
+			}
 		}
 		var supplies = [ReceivedValueSupply]()
 		var constructedTypes = [TypeDescription]()
-		// Every root's tree is built per path here (`plansCyclesPerType`).
-		var unfulfilledReceiveLabels = Set<String>()
-		if !unfulfilledReceiveLocations.isEmpty {
-			for instantiable in typeDescriptionToFulfillingInstantiableMap.values {
-				for dependency in instantiable.dependencies where dependency.declarationLocation.map(unfulfilledReceiveLocations.contains) == true {
-					unfulfilledReceiveLabels.insert((dependency.source.fulfillingProperty ?? dependency.property).label)
+		var isJudged = true
+		for root in roots {
+			if let unfulfilledReceives, let observer = TypeFactsReceivedValueSuppliesObservation.comparesWalk, let tree = root.tree {
+				let walked = await GenerationWork.$observer.withValue(nil) {
+					await tree.scopeGenerator.receivedValueSupplies(ofTreeRootedAt: tree.instantiable, unfulfilledReceives: unfulfilledReceives)
 				}
+				observer(TypeFactsReceivedValueSuppliesComparison(
+					root: root.typeDescription.asSource,
+					folded: root.receivedValueSupplies,
+					walked: walked.map { ReceivedValueSupplies(supplies: $0.supplies.uniqued(), constructedTypes: $0.constructedTypes.uniqued()) },
+				))
 			}
+			// Read from the root's per-type graph, where a node stands for every place of its declaration, where the tree was
+			// built.
+			guard let tree = root.receivedValueSupplies else {
+				isJudged = false
+				continue
+			}
+			supplies.append(contentsOf: tree.supplies)
+			constructedTypes.append(contentsOf: tree.constructedTypes)
 		}
-		let unfulfilledReceives = ScopeGenerator.UnfulfilledReceives(locations: unfulfilledReceiveLocations, labels: unfulfilledReceiveLabels)
-		if unfulfilledReceiveLocations.isEmpty {
-			for root in roots {
-				// Read from the root's per-type graph, where a node stands for every place of its declaration, where the
-				// tree was built.
-				guard let tree = root.receivedValueSupplies else { return nil }
-				supplies.append(contentsOf: tree.supplies)
-				constructedTypes.append(contentsOf: tree.constructedTypes)
-			}
-		} else {
-			for root in roots.compactMap(\.tree) {
-				guard let tree = await root.scopeGenerator.receivedValueSupplies(ofTreeRootedAt: root.instantiable, unfulfilledReceives: unfulfilledReceives) else { return nil }
-				supplies.append(contentsOf: tree.supplies)
-				constructedTypes.append(contentsOf: tree.constructedTypes)
-			}
-		}
+		guard isJudged else { return nil }
 		return ReceivedValueSupplies(supplies: supplies.uniqued(), constructedTypes: constructedTypes.uniqued())
 	}
 }
