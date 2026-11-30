@@ -47,12 +47,14 @@ extension TypeKeyLayout {
 				}
 			}
 		}
+		decorateLeafDescendants()
 		// A function's parameters are declarations of its body, where a function or a local of a parameter's name would be
 		// hidden by it, or hide it: every name the layout claims is apart from every parameter a call hands.
 		var namesEveryBodyAvoids = namesInScope
 		for owner in membersByClass.indices {
 			namesEveryBodyAvoids.formUnion(representative(of: owner)?.passedArguments.map(\.parameterName) ?? [])
 		}
+		namesEveryBodyAvoids.formUnion(leafDescendantReservedNames())
 		// Each function is named by the body that declares it, as the tree names each body's functions: apart from the
 		// functions that body declares, and from each function declared further out that a call in or beneath the body
 		// refers to, which a function of its name there would hide. So two functions of one label declared in two bodies,
@@ -60,7 +62,9 @@ extension TypeKeyLayout {
 		// first. Bodies are named outermost first, so a function declared further out is named before the bodies beneath
 		// it reserve its name; a body's functions claim in class order. Every function is declared in the root's body but
 		// where the layout nests a loop's functions as the path key does (`computePlacement()`), so only that nesting walks
-		// a call's site up to the body declaring its callee.
+		// a call's site up to the body declaring its callee. The classes beneath a leaf are declared in the root's body and
+		// claimed right after the leaf, where a walk into the leaf would number them. Each name is spelled as its slot,
+		// which the root's text replaces once it is spelled (`NameSlots`).
 		// A function a place written as text declares keeps its name, which the text's binding hands its wrapper.
 		for owner in membersByClass.indices {
 			if let function = callingFunction(ofClass: owner) {
@@ -68,7 +72,7 @@ extension TypeKeyLayout {
 			}
 		}
 		var claimedFunctionNames = [String?](repeating: nil, count: membersByClass.count)
-		var classesByDeclaringBody = [Int: [Int]]()
+		var classesByDeclaringBody: [Int: [Int]] = [0: []]
 		for owner in membersByClass.indices.dropFirst() {
 			if let function = callingFunction(ofClass: owner) {
 				claimedFunctionNames[owner] = function.name
@@ -79,42 +83,123 @@ extension TypeKeyLayout {
 		var namesHiddenInBody = [Int: Set<String>]()
 		for body in classesByDeclaringBody.keys.sorted(by: { (placementDepth[$0], $0) < (placementDepth[$1], $1) }) {
 			var bodyAllocator = GeneratedNameAllocator(reserving: namesEveryBodyAvoids.union(namesHiddenInBody[body] ?? []))
-			for owner in classesByDeclaringBody[body] ?? [] {
-				guard let representative = representative(of: owner) else { continue }
-				let name = bodyAllocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: representative.property.label))
-				claimedFunctionNames[owner] = name
-				for site in callSitesByClass[owner] {
-					var current = site.owner
-					while current != body, current != 0 {
-						namesHiddenInBody[current, default: []].insert(name)
-						current = placementOwner[current]
+			for owner in body == 0 ? Array(membersByClass.indices) : classesByDeclaringBody[body] ?? [] {
+				if owner != 0, placementOwner[owner] == body, let representative = representative(of: owner) {
+					let name = bodyAllocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: representative.property.label))
+					claimedFunctionNames[owner] = name
+					for site in callSitesByClass[owner] {
+						var current = site.owner
+						while current != body, current != 0 {
+							namesHiddenInBody[current, default: []].insert(name)
+							current = placementOwner[current]
+						}
 					}
+				}
+				guard body == 0 else { continue }
+				for descendant in leafDescendantsFollowing(owner) {
+					leafDescendants[descendant].functionName = bodyAllocator.claim(prelaidRows?.classes[leafDescendants[descendant].passClass].functionBaseName ?? "")
 				}
 			}
 		}
-		functionNames = claimedFunctionNames.map { name in
-			name ?? ""
+		functionNames = []
+		functionNameSlots = []
+		for (owner, name) in claimedFunctionNames.enumerated() {
+			functionNames.append(name.map { slot(naming: $0, role: .functionName(ofClass: owner)) } ?? "")
+			functionNameSlots.append(name == nil ? -1 : slotNames.count - 1)
 		}
-		var allocator = GeneratedNameAllocator(reserving: namesEveryBodyAvoids.union(claimedFunctionNames.compactMap(\.self)))
+		var allocator = GeneratedNameAllocator(reserving: namesEveryBodyAvoids.union(claimedFunctionNames.compactMap(\.self)).union(leafDescendants.map(\.functionName)))
 		// Each call names its locals after the function it calls and the parameter, apart from every other call's.
 		for owner in membersByClass.indices {
 			for (index, statement) in statements(ofClass: owner).enumerated() {
-				let callee: Int
-				switch statement {
-				case let .built(child):
-					callee = classByBody[child]
-				case let .closer(_, target):
-					callee = classByBody[target]
-				case .inline,
-				     .alias,
-				     .function:
-					continue
-				}
+				guard let callee = calleeClass(of: statement) else { continue }
 				for argument in passedArguments(ofStatementAt: index, inBody: owner == 0 ? 0 : membersByClass[owner][0]) where argument.bindsBeforeCall {
-					boundArgumentNames[CallSite(owner: owner, index: index), default: [:]][argument.parameterName] = allocator.claim("\(functionNames[callee])__\(argument.parameterName)".spelledAsJoinedIdentifier)
+					let site = CallSite(owner: owner, index: index)
+					boundArgumentNames[site, default: [:]][argument.parameterName] = slot(naming: allocator.claim("\(claimedFunctionNames[callee] ?? "")__\(argument.parameterName)".spelledAsJoinedIdentifier), role: .boundLocal(site, parameter: argument.parameterName))
+					boundArgumentSlots[site, default: [:]][argument.parameterName] = slotNames.count - 1
 				}
 			}
 		}
+	}
+
+	/// The slot of `name`, which the root's text replaces with `name` once it is spelled, and which names what `role` says.
+	private mutating func slot(naming name: String, role: SlotRole) -> String {
+		slotNames.append(name)
+		slotRoles.append(role)
+		guard spellsNamesAsSlots else { return name }
+		return NameSlots.slot(slotNames.count - 1)
+	}
+
+	/// The class whose function `statement` calls, or `nil` for a statement that calls none.
+	func calleeClass(of statement: Statement) -> Int? {
+		switch statement {
+		case let .built(child):
+			classByBody[child]
+		case let .closer(_, target):
+			classByBody[target]
+		case .inline,
+		     .alias,
+		     .function:
+			nil
+		}
+	}
+
+	/// The text of `owner`'s function, `code`, with each slot numbered within the text and said of the function's own body
+	/// (`FunctionSlotRole`), so that the text is the same in every layout of the same body, whatever names its world
+	/// claims; `nil` where the text names what its body does not say of itself.
+	func prelaidText(ofClass owner: Int, _ code: GeneratedCode) -> PrelaidFunctionText? {
+		var calleeStatements = [Int: Int]()
+		for (index, statement) in statements(ofClass: owner).enumerated().reversed() {
+			if let callee = calleeClass(of: statement) {
+				calleeStatements[callee] = index
+			}
+		}
+		var localSlots = [Int: Int]()
+		var roles = [FunctionSlotRole]()
+		var namesOutsideBody = false
+		let text = NameSlots.replacingSlots(in: code.spelled()) { slot in
+			if let local = localSlots[slot] {
+				return NameSlots.slot(local)
+			}
+			let role: FunctionSlotRole
+			switch slotRoles[slot] {
+			case let .functionName(ofClass: named) where named == owner:
+				role = .ownName
+			case let .functionName(ofClass: named):
+				guard let statement = calleeStatements[named] else {
+					namesOutsideBody = true
+					return ""
+				}
+				role = .calleeName(statement: statement)
+			case let .boundLocal(site, parameter):
+				guard site.owner == owner else {
+					namesOutsideBody = true
+					return ""
+				}
+				role = .boundLocal(statement: site.index, parameter: parameter)
+			}
+			localSlots[slot] = roles.count
+			roles.append(role)
+			return NameSlots.slot(roles.count - 1)
+		}
+		guard !namesOutsideBody else { return nil }
+		return PrelaidFunctionText(text: text, roles: roles)
+	}
+
+	/// `text`, a function's text laid out for a body `owner`'s function has, with each of its slots the slot of the name
+	/// this layout claims for what the slot's role names.
+	func replayingNames(of text: PrelaidFunctionText, inClass owner: Int) -> GeneratedCode {
+		let ownStatements = statements(ofClass: owner)
+		let slots = text.roles.map { role in
+			switch role {
+			case .ownName:
+				functionNameSlots[owner]
+			case let .calleeName(statement):
+				calleeClass(of: ownStatements[statement]).map { functionNameSlots[$0] } ?? -1
+			case let .boundLocal(statement, parameter):
+				boundArgumentSlots[CallSite(owner: owner, index: statement)]?[parameter] ?? -1
+			}
+		}
+		return .text(NameSlots.replacingSlots(in: text.text) { NameSlots.slot(slots[$0]) })
 	}
 
 	// MARK: Spelling
@@ -122,61 +207,154 @@ extension TypeKeyLayout {
 	mutating func spelledRootStatements(indentation: String = TypeKeyBody.rootStatementIndentation) -> [GeneratedCode]? {
 		var functionCode = [GeneratedCode](repeating: .empty, count: membersByClass.count)
 		let classesByDepth = membersByClass.indices.dropFirst().sorted { placementDepth[$0] > placementDepth[$1] }
+		// A class whose body declares a function of another class holds that function's text, which is no row's own.
+		var declaresFunctionInside = Set<Int>()
+		for site in hoistedFunctions.keys {
+			declaresFunctionInside.insert(site.owner)
+		}
+		for site in attachedFunction.keys {
+			declaresFunctionInside.insert(site.owner)
+		}
 		for owner in classesByDepth {
 			if let function = callingFunction(ofClass: owner) {
 				guard let code = spelledCallingFunction(function, ofClass: owner, functionCode: functionCode) else { return nil }
 				functionCode[owner] = code
 				continue
 			}
-			guard let representative = representative(of: owner),
-			      let body = spelledStatements(ofClass: owner, indentation: ScopeGenerator.standardIndent, functionCode: functionCode),
-			      let argumentValues = spelledArgumentValues(representative.arguments, replacedAt: representative.argumentValues, inClass: owner, before: statements(ofClass: owner).count, sourceAtMember: { member, position in bodies[member].record?.arguments[position].source })
-			else { return nil }
-			let arguments = Self.labeled(argumentValues, of: representative.arguments)
-			var parameters = representative.forwardedProperties
-			var typesDeclaredEscaping = representative.typesDeclaredEscaping
-			for label in reads[membersByClass[owner][0]] where outcomes[owner][label] == .passed {
-				guard let parameterType = parameterTypes[owner][label] else { return nil }
-				parameters.append(Property(label: label, typeDescription: parameterType))
-				if parameterType.isClosure {
-					typesDeclaredEscaping.insert(parameterType)
+			let row = !spellsNamesAsSlots || declaresFunctionInside.contains(owner) ? nil : representative(of: owner)?.row
+			let key = row.map { RowTextKey(row: $0, isSendable: isDecorated[owner], parameters: parameterSignature(ofClass: owner)) }
+			if let key, rowsSpelledElsewhere.contains(key.row) {
+				// Another layout spells the row's function; this one names what its slots name (`RowReference`).
+				functionCode[owner] = .text(NameSlots.rowReference(rowReferences.count))
+				rowReferences.append(rowReference(ofClass: owner, key: key))
+			} else {
+				guard let code = spelledFunction(ofClass: owner, functionCode: functionCode) else { return nil }
+				functionCode[owner] = code
+				if let key, let prelaid = prelaidText(ofClass: owner, code) {
+					// The class's members build one text, so each member's row takes it, never only the representative's: which
+					// member is first follows the module's row order, and a world names the row it reaches.
+					let text = prelaid.withoutEmptyLines
+					for member in membersByClass[owner] {
+						guard let memberRow = bodies[member].record?.row else { continue }
+						rowTexts[RowTextKey(row: memberRow, isSendable: key.isSendable, parameters: key.parameters)] = text
+					}
+					functionCode[owner] = replayingNames(of: prelaid, inClass: owner)
 				}
 			}
-			for argument in representative.passedArguments {
-				parameters.append(Property(label: argument.parameterName, typeDescription: argument.type))
-				if argument.type.isClosure {
-					typesDeclaredEscaping.insert(argument.type)
-				}
-			}
-			// A function that returns a type of its own erases an erased place's value itself, so its calls do not
-			// (`callErases`, `spelledCall`).
-			let functionReturnType = representative.functionReturnType ?? (representative.returnsPropertyType ? representative.property.typeDescription.asInstantiatedTypeSpelledAsDeclared : nil)
-			var value = Expression.construction(representative.target, arguments: arguments)
-			if let functionReturnType {
-				value = value.erased(to: functionReturnType, where: representative.isErased)
-			}
-			if !representative.alternatives.isEmpty || representative.constructionValue != nil {
-				let end = statements(ofClass: owner).count
-				let argumentValuesAsRead: (Set<Int>) -> [String]? = { positions in
-					self.spelledArgumentValues(representative.arguments, replacedAt: representative.argumentValues.filter { !positions.contains($0.key) }, inClass: owner, before: end, sourceAtMember: { member, position in self.bodies[member].record?.arguments[position].source })
-				}
-				guard let construction = spelledConstruction(of: representative, call: value.spelled, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, inClass: owner, before: end) else { return nil }
-				value = .spelledConstruction(construction)
-			}
-			var builderBody = BuilderBody(statements: body)
-			builderBody.alwaysWritesReturn = representative.functionAlwaysWritesReturn
-			functionCode[owner] = BuilderNode(
-				name: functionNames[owner],
-				isSendable: isDecorated[owner],
-				parameters: parameters,
-				typesDeclaredEscaping: typesDeclaredEscaping,
-				returnType: functionReturnType ?? representative.concreteType,
-				body: builderBody,
-				value: value,
-				lineEnd: representative.lineEnd,
-			).spelled(after: representative.target.leadingLine.map { "\($0)\n" } ?? "")
 		}
-		return spelledStatements(ofClass: 0, indentation: indentation, functionCode: functionCode)
+		// The module's pass of rows keeps only its functions' text: its root's calls are no world's.
+		guard !isModulePass else { return [] }
+		leafDescendantFunctionCode = []
+		for descendant in leafDescendants.indices {
+			guard let reference = leafDescendantReference(descendant) else { return nil }
+			leafDescendantFunctionCode.append(.text(NameSlots.rowReference(rowReferences.count)))
+			rowReferences.append(reference)
+		}
+		guard spellsNamesAsSlots else { return spelledStatements(ofClass: 0, indentation: indentation, functionCode: functionCode) }
+		return spelledStatements(ofClass: 0, indentation: indentation, functionCode: functionCode).map { statements in
+			statements.map { .text(NameSlots.replacingSlots(in: $0.spelled(), with: slotNames)) }
+		}
+	}
+
+	/// The function of `owner`, a class with a representative, spelled with its names as slots, or `nil` where it is not
+	/// spelled.
+	private func spelledFunction(ofClass owner: Int, functionCode: [GeneratedCode]) -> GeneratedCode? {
+		guard let representative = representative(of: owner),
+		      let body = spelledStatements(ofClass: owner, indentation: ScopeGenerator.standardIndent, functionCode: functionCode),
+		      let argumentValues = spelledArgumentValues(representative.arguments, replacedAt: representative.argumentValues, inClass: owner, before: statements(ofClass: owner).count, sourceAtMember: { member, position in bodies[member].record?.arguments[position].source })
+		else { return nil }
+		let arguments = Self.labeled(argumentValues, of: representative.arguments)
+		var parameters = representative.forwardedProperties
+		var typesDeclaredEscaping = representative.typesDeclaredEscaping
+		for label in reads[membersByClass[owner][0]] where outcomes[owner][label] == .passed {
+			guard let parameterType = parameterTypes[owner][label] else { return nil }
+			parameters.append(Property(label: label, typeDescription: parameterType))
+			if parameterType.isClosure {
+				typesDeclaredEscaping.insert(parameterType)
+			}
+		}
+		for argument in representative.passedArguments {
+			parameters.append(Property(label: argument.parameterName, typeDescription: argument.type))
+			if argument.type.isClosure {
+				typesDeclaredEscaping.insert(argument.type)
+			}
+		}
+		// A function that returns a type of its own erases an erased place's value itself, so its calls do not
+		// (`callErases`, `spelledCall`).
+		let functionReturnType = representative.functionReturnType ?? (representative.returnsPropertyType ? representative.property.typeDescription.asInstantiatedTypeSpelledAsDeclared : nil)
+		var value = Expression.construction(representative.target, arguments: arguments)
+		if let functionReturnType {
+			value = value.erased(to: functionReturnType, where: representative.isErased)
+		}
+		if !representative.alternatives.isEmpty || representative.constructionValue != nil {
+			let end = statements(ofClass: owner).count
+			let argumentValuesAsRead: (Set<Int>) -> [String]? = { positions in
+				self.spelledArgumentValues(representative.arguments, replacedAt: representative.argumentValues.filter { !positions.contains($0.key) }, inClass: owner, before: end, sourceAtMember: { member, position in self.bodies[member].record?.arguments[position].source })
+			}
+			guard let construction = spelledConstruction(of: representative, call: value.spelled, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, inClass: owner, before: end) else { return nil }
+			value = .spelledConstruction(construction)
+		}
+		var builderBody = BuilderBody(statements: body)
+		builderBody.alwaysWritesReturn = representative.functionAlwaysWritesReturn
+		return BuilderNode(
+			name: functionNames[owner],
+			isSendable: isDecorated[owner],
+			parameters: parameters,
+			typesDeclaredEscaping: typesDeclaredEscaping,
+			returnType: functionReturnType ?? representative.concreteType,
+			body: builderBody,
+			value: value,
+			lineEnd: representative.lineEnd,
+		).spelled(after: representative.target.leadingLine.map { "\($0)\n" } ?? "")
+	}
+
+	/// What a row's function text depends on beyond its row and its mark, in `owner`'s layout: the labels it takes and
+	/// their types, then each statement's callee's, so that two layouts that agree on it spell the row's function alike.
+	func parameterSignature(ofClass owner: Int) -> [String] {
+		func passed(_ owner: Int) -> String {
+			reads[membersByClass[owner][0]].filter { outcomes[owner][$0] == .passed }.map { "\($0): \(parameterTypes[owner][$0]?.asSource ?? "")" }.joined(separator: ", ")
+		}
+		// A label the function does not take is spelled as the root's declaration it captures, or `nil`.
+		let unpassed = reads[membersByClass[owner][0]].compactMap { label -> String? in
+			switch outcomes[owner][label] {
+			case .passed?: nil
+			case .captured?: "\(label)="
+			case .none?, nil: "\(label)~"
+			}
+		}.joined(separator: ", ")
+		// What a leaf's callees take is the pass's, which names them alike.
+		if let skeleton = leafSkeleton(ofClass: owner), let parameters = prelaidRows?.classes[skeleton.passClass].parameters {
+			return [passed(owner), unpassed] + parameters.dropFirst(2)
+		}
+		return [passed(owner), unpassed] + statements(ofClass: owner).map { statement in calleeClass(of: statement).map(passed) ?? "" }
+	}
+
+	/// The names `owner`'s function's text can hold, by their roles (`FunctionSlotRole`), where its text is `key`'s.
+	private func rowReference(ofClass owner: Int, key: RowTextKey) -> RowReference {
+		func name(ofSlot slot: Int) -> String? {
+			slot < 0 ? nil : slotNames[slot]
+		}
+		if let skeleton = leafSkeleton(ofClass: owner) {
+			return RowReference(
+				key: key,
+				ownName: name(ofSlot: functionNameSlots[owner]),
+				calleeNames: (prelaidRows?.classes[skeleton.passClass].calleeClasses ?? []).map { $0.flatMap { leafDescendantByPassClass[$0] }.map { leafDescendants[$0].functionName } },
+				boundLocals: [:],
+			)
+		}
+		var boundLocals = [Int: [String: String]]()
+		let ownStatements = statements(ofClass: owner)
+		for index in ownStatements.indices {
+			if let slots = boundArgumentSlots[CallSite(owner: owner, index: index)] {
+				boundLocals[index] = slots.mapValues { slotNames[$0] }
+			}
+		}
+		return RowReference(
+			key: key,
+			ownName: name(ofSlot: functionNameSlots[owner]),
+			calleeNames: ownStatements.map { statement in calleeClass(of: statement).flatMap { name(ofSlot: functionNameSlots[$0]) } },
+			boundLocals: boundLocals,
+		)
 	}
 
 	/// The statements of `owner`'s body, each with the functions declared before it, each indented by `indentation`.
@@ -184,8 +362,8 @@ extension TypeKeyLayout {
 		var code = [GeneratedCode]()
 		for (index, statement) in statements(ofClass: owner).prefix(end ?? .max).enumerated() where owner != 0 || index >= outerDeclarationCount {
 			let site = CallSite(owner: owner, index: index)
-			for function in hoistedFunctions[site] ?? [] {
-				code.append(.indented(functionCode[function], by: indentation))
+			for function in hoistedFunctionCode(at: site, functionCode: functionCode) {
+				code.append(.indented(function, by: indentation))
 			}
 			if let function = attachedFunction[site] {
 				code.append(.indented(functionCode[function], by: indentation))
