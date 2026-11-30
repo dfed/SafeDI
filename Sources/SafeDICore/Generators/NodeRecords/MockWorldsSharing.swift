@@ -72,7 +72,7 @@ struct MockWorldsSharing: Sendable {
 	/// - Parameter graphs: The table and shared graph of the module's mock worlds.
 	/// - Parameter worlds: Every mock root's world, in the order of `graphs.worlds`.
 	/// - Parameter actorScan: The module's actor scan of the shared graph, with its `Sendable` configuration names.
-	init(graphs: Graphs, worlds: [World], actorScan: MockWorldsActorScan) {
+	init(graphs: Graphs, worlds: [World], actorScan: MockWorldsActorScan) async {
 		let table = graphs.table
 		let shared = graphs.shared
 		self.actorScan = actorScan
@@ -111,7 +111,7 @@ struct MockWorldsSharing: Sendable {
 				rootBindingsByWorld.append([])
 			}
 		}
-		let rows = MockWorldsRows(shared: shared, namesByWorld: worlds.map { $0.names?.names }, rootBindingsByWorld: rootBindingsByWorld)
+		let rows = await MockWorldsRows(shared: shared, namesByWorld: worlds.map { $0.names?.names }, rootBindingsByWorld: rootBindingsByWorld)
 		self.rows = rows
 		configurations = MockWorldsConfigurationRecords(rows: rows)
 		self.namesByMockedType = namesByMockedType
@@ -300,7 +300,7 @@ extension DependencyTreeGenerator {
 		sendableConfigurationTypeNames: Set<String>,
 		actorScan: MockWorldsActorScan?,
 		sendableConfigurations: MockRootNamesFromFactsReport.SendableConfigurations,
-	) -> MockWorldsSharing? {
+	) async -> MockWorldsSharing? {
 		guard let graphs, let actorScan else { return nil }
 		var unbuiltByType = [TypeDescription: (instantiable: Instantiable, unbuilt: UnbuiltMockRoot)]()
 		for root in unbuiltMockRoots {
@@ -325,7 +325,7 @@ extension DependencyTreeGenerator {
 				level: named.map { MockWorldsSharing.World.Level(instantiable: $0.instantiable, signature: $0.named.signature) },
 			)
 		}
-		let sharing = MockWorldsSharing(graphs: graphs, worlds: worlds, actorScan: actorScan)
+		let sharing = await MockWorldsSharing(graphs: graphs, worlds: worlds, actorScan: actorScan)
 		// Where a test compares the roots' names with those read from per-type facts, every root left unbuilt is named here.
 		if let observer = MockRootNamesFromFactsObservation.observer {
 			observer(MockRootNamesFromFactsReport(

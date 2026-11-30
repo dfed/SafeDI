@@ -112,10 +112,8 @@ struct MockWorldsRows: Sendable {
 	///     records are not made, which takes no row.
 	///   - rootBindingsByWorld: What each world's mock root binds before its nodes, in the order of `shared.worlds`, which a
 	///     receive only if available reads where no nearer declaration answers it (`MockWorldParents.rootBindings(ofLabel:)`).
-	init(shared: MockWorldsSharedGraph, namesByWorld: [MockRootNames?], rootBindingsByWorld: [[Property]]) {
+	init(shared: MockWorldsSharedGraph, namesByWorld: [MockRootNames?], rootBindingsByWorld: [[Property]]) async {
 		let graph = shared.graph
-		var rows = [Row]()
-		var rowsByVariant = [[Int32]](repeating: [], count: graph.variantCount)
 		// The variants each variant calls, in the order its body builds them: step 0's build position, which a world's walk
 		// reads through `NodeBuildOrder`, whose refusals are of a cycle or a loop of builders, which the table shares none of.
 		func calleesInBuildOrder(of variant: VariantID) -> [VariantID] {
@@ -134,56 +132,102 @@ struct MockWorldsRows: Sendable {
 			receivesPassedNil: [Set<Property>](repeating: [], count: graph.variantCount),
 		)
 		GenerationWork.record(3 * graph.variantCount, by: .writingMockWorldsRowColumns)
-		let arrivals = TypeFactsReadArrivals(world: graph)
-		var rowOfVariantByWorld = [WorldRows]()
+		// Each world's walk, without the rows: the variants it reaches, each after the variants it calls, in the order the
+		// walk meets them, with a stack, since a subtree can be as deep as the module has types. A variant's height, one more
+		// than its highest callee's, is the graph's, whichever world reaches it.
+		var calleesByVariant = [VariantID: [VariantID]]()
+		var heightByVariant = [VariantID: Int]()
+		var parentsByWorld = [MockWorldParents?]()
+		var reachedByWorld = [[VariantID]]()
 		var walkStepCountByWorld = [Int](repeating: 0, count: shared.worlds.count)
 		for (worldIndex, (world, names)) in zip(shared.worlds, namesByWorld).enumerated() {
-			var rowOfVariant = WorldRows()
-			defer {
-				GenerationWork.record(rowOfVariant.count, by: .writingMockWorldsRowColumns)
-				rowOfVariantByWorld.append(rowOfVariant)
+			guard names != nil, world.builtWholeReason == nil else {
+				parentsByWorld.append(nil)
+				reachedByWorld.append([])
+				continue
 			}
-			guard let names, world.builtWholeReason == nil else { continue }
 			let parents = MockWorldParents(world: world, shared: graph, rootBindings: rootBindingsByWorld[worldIndex])
+			parentsByWorld.append(parents)
 			walkStepCountByWorld[worldIndex] = parents.walkStepCount
-			// Each variant the world reaches, after the variants it calls, with a stack, since a subtree can be as deep as the
-			// module has types.
-			for call in world.frontierCalls where rowOfVariant.row(of: call.sharedVariant) == nil {
-				var stack = [(variant: call.sharedVariant, callees: calleesInBuildOrder(of: call.sharedVariant), next: 0)]
+			var reached = Set<VariantID>()
+			var reachedInOrder = [VariantID]()
+			func callees(of variant: VariantID) -> [VariantID] {
+				if let callees = calleesByVariant[variant] {
+					return callees
+				} else {
+					let callees = calleesInBuildOrder(of: variant)
+					calleesByVariant[variant] = callees
+					return callees
+				}
+			}
+			for call in world.frontierCalls where !reached.contains(call.sharedVariant) {
+				var stack = [(variant: call.sharedVariant, callees: callees(of: call.sharedVariant), next: 0)]
 				while let top = stack.last {
 					if top.next < top.callees.count {
 						stack[stack.count - 1].next += 1
 						let callee = top.callees[top.next]
-						if rowOfVariant.row(of: callee) == nil {
-							stack.append((callee, calleesInBuildOrder(of: callee), 0))
+						if !reached.contains(callee) {
+							stack.append((callee, callees(of: callee), 0))
 						}
 						continue
 					}
 					stack.removeLast()
-					let calleeRows = top.callees.compactMap { rowOfVariant.row(of: $0) }
-					let existing = rowsByVariant[Int(top.variant)].first { row in
-						rows[Int(row)].callees == calleeRows && rows[Int(row)].namesLog.allSatisfy { $0.question.answer(in: names, parents: parents) == $0.answer }
-					}
-					if let existing {
-						rowOfVariant.setRow(existing, of: top.variant)
-					} else {
-						let log = MockRootNamesLog()
-						let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log), parents: parents)
-						let childrensEscaping = Set(calleeRows.flatMap { rows[Int($0)].escaping })
-						let escaping = NodeRecords.typesDeclaredEscaping(by: graph.declaration(of: top.variant), in: graph, besideChildrens: childrensEscaping)
-						let (content, reads) = Self.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, childrensEscaping: childrensEscaping, mockLoopLevels: mockLoopLevels, noNamesReadApart: noNamesReadApart, arrivals: arrivals)
-						let calleesLeftOut: [Bool]? = if case .success = content {
-							Self.calleesLeftOut(of: top.variant, callees: top.callees, in: rowWorld)
-						} else {
-							nil
-						}
-						let id = Int32(rows.count)
-						rows.append(Row(sharedVariant: top.variant, content: content, escaping: escaping, callees: calleeRows, namesLog: log.entries, calleesLeftOut: calleesLeftOut, isInSendableFamily: graph.family(of: top.variant) == .sendable, reads: reads))
-						rowsByVariant[Int(top.variant)].append(id)
-						rowOfVariant.setRow(id, of: top.variant)
+					reached.insert(top.variant)
+					reachedInOrder.append(top.variant)
+					if heightByVariant[top.variant] == nil {
+						heightByVariant[top.variant] = top.callees.lazy.compactMap { heightByVariant[$0] }.max().map { $0 + 1 } ?? 0
 					}
 				}
 			}
+			reachedByWorld.append(reachedInOrder)
+		}
+		// The worlds that reach each variant, in world order, and the variants of each height, in variant order.
+		var worldsByVariant = [VariantID: [Int]]()
+		for (worldIndex, reached) in reachedByWorld.enumerated() {
+			for variant in reached {
+				worldsByVariant[variant, default: []].append(worldIndex)
+			}
+		}
+		var variantsByHeight = [[VariantID]](repeating: [], count: (heightByVariant.values.max() ?? -1) + 1)
+		for (variant, height) in heightByVariant {
+			variantsByHeight[height].append(variant)
+		}
+		// A variant's rows, in waves by height, callees first: in one wave each variant's rows are made in a task of their
+		// own, since a variant's rows read only its callees' rows, which an earlier wave made. Inside the task, the worlds
+		// that reach the variant are walked in world order, as one walk of the worlds in order meets them: the first world
+		// makes the variant's first row, and each later world takes the first row made so far whose callees and names log it
+		// answers the same, or makes the next. The rows are added in the waves' order, variant order inside each, which
+		// decides only the IDs the renumbering below replaces, never which world takes which row.
+		let context = RowContext(graph: graph, namesByWorld: namesByWorld, parentsByWorld: parentsByWorld, mockLoopLevels: mockLoopLevels, noNamesReadApart: noNamesReadApart, arrivals: TypeFactsReadArrivals(world: graph))
+		var rows = [Row]()
+		var rowByWorld = [[VariantID: Int32]](repeating: [:], count: shared.worlds.count)
+		for wave in variantsByHeight {
+			let jobs = wave.sorted().map { variant in
+				let callees = calleesByVariant[variant] ?? []
+				return VariantJob(variant: variant, callees: callees, worlds: (worldsByVariant[variant] ?? []).map { world in
+					VariantJob.World(index: world, calleeRows: callees.compactMap { rowByWorld[world][$0] })
+				})
+			}
+			let made = await Self.rows(of: jobs, madeBefore: rows, context: context)
+			for (job, variantRows) in zip(jobs, made) {
+				let firstID = Int32(rows.count)
+				rows.append(contentsOf: variantRows.rows)
+				for (world, row) in zip(job.worlds, variantRows.rowOfWorld) {
+					rowByWorld[world.index][job.variant] = firstID + row
+				}
+			}
+		}
+		// Each world's rows in the order its walk met the variants.
+		var rowOfVariantByWorld = [WorldRows]()
+		for (reached, rowOfVariant) in zip(reachedByWorld, rowByWorld) {
+			var worldRows = WorldRows()
+			for variant in reached {
+				if let row = rowOfVariant[variant] {
+					worldRows.setRow(row, of: variant)
+				}
+			}
+			GenerationWork.record(worldRows.count, by: .writingMockWorldsRowColumns)
+			rowOfVariantByWorld.append(worldRows)
 		}
 		// Dense IDs in first-meet order: worlds in order, each world's frontier calls in order, callees depth first in the
 		// order each body builds them.
@@ -212,6 +256,73 @@ struct MockWorldsRows: Sendable {
 		self.rowOfVariantByWorld = rowOfVariantByWorld
 		self.walkStepCountByWorld = walkStepCountByWorld
 		self.shared = shared
+	}
+
+	/// What every task of `rows(of:madeBefore:context:)` reads: the shared graph and each world's names and parents.
+	private struct RowContext: Sendable {
+		let graph: TypeFactsGraph
+		let namesByWorld: [MockRootNames?]
+		let parentsByWorld: [MockWorldParents?]
+		let mockLoopLevels: NodeRecords.MockLoopLevels
+		let noNamesReadApart: NodeRecords.MockNamesReadApart
+		let arrivals: TypeFactsReadArrivals
+	}
+
+	/// One variant of a wave: its callees in build order, and each world that reaches it, in world order, with the rows that
+	/// world takes of the callees.
+	private struct VariantJob: Sendable {
+		struct World: Sendable {
+			let index: Int
+			let calleeRows: [Int32]
+		}
+
+		let variant: VariantID
+		let callees: [VariantID]
+		let worlds: [World]
+	}
+
+	/// The rows one variant's job made, in the order made, and the position there of the row each of its worlds takes.
+	private struct VariantRows: Sendable {
+		let rows: [Row]
+		let rowOfWorld: [Int32]
+	}
+
+	/// The rows of each job of one wave, in the jobs' order, at most `BoundedConcurrency.mockRootWidth` jobs at once.
+	/// `madeBefore` holds the rows of every lower wave, by row ID, which each job's callee rows name.
+	private static func rows(of jobs: [VariantJob], madeBefore: [Row], context: RowContext) async -> [VariantRows] {
+		// A job never throws, so the map returns every job's rows.
+		(try? await BoundedConcurrency.map(jobs, width: BoundedConcurrency.mockRootWidth) { job, _ in rows(of: job, madeBefore: madeBefore, context: context) }) ?? []
+	}
+
+	/// The rows of `job`'s variant: each world that reaches it, in world order, takes the first row made so far whose callees
+	/// and names log it answers the same, or makes the next.
+	private static func rows(of job: VariantJob, madeBefore: [Row], context: RowContext) -> VariantRows {
+		let graph = context.graph
+		var made = [Row]()
+		var rowOfWorld = [Int32]()
+		for world in job.worlds {
+			guard let names = context.namesByWorld[world.index], let parents = context.parentsByWorld[world.index] else { continue }
+			let calleeRows = world.calleeRows
+			if let existing = made.firstIndex(where: { row in
+				row.callees == calleeRows && row.namesLog.allSatisfy { $0.question.answer(in: names, parents: parents) == $0.answer }
+			}) {
+				rowOfWorld.append(Int32(existing))
+			} else {
+				let log = MockRootNamesLog()
+				let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log), parents: parents)
+				let childrensEscaping = Set(calleeRows.flatMap { madeBefore[Int($0)].escaping })
+				let escaping = NodeRecords.typesDeclaredEscaping(by: graph.declaration(of: job.variant), in: graph, besideChildrens: childrensEscaping)
+				let (content, reads) = Self.content(of: job.variant, in: rowWorld, calleeCount: calleeRows.count, childrensEscaping: childrensEscaping, mockLoopLevels: context.mockLoopLevels, noNamesReadApart: context.noNamesReadApart, arrivals: context.arrivals)
+				let calleesLeftOut: [Bool]? = if case .success = content {
+					Self.calleesLeftOut(of: job.variant, callees: job.callees, in: rowWorld)
+				} else {
+					nil
+				}
+				rowOfWorld.append(Int32(made.count))
+				made.append(Row(sharedVariant: job.variant, content: content, escaping: escaping, callees: calleeRows, namesLog: log.entries, calleesLeftOut: calleesLeftOut, isInSendableFamily: graph.family(of: job.variant) == .sendable, reads: reads))
+			}
+		}
+		return VariantRows(rows: made, rowOfWorld: rowOfWorld)
 	}
 
 	/// Every row, by row ID.

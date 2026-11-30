@@ -464,7 +464,7 @@ extension DependencyTreeGenerator {
 			guard let isOwnFile else { return true }
 			return instantiable.sourceFilePath.map(isOwnFile) ?? false
 		}
-		let sharing = Self.mockWorldsSharing(
+		let sharing = await Self.mockWorldsSharing(
 			graphs: mockWorldsGraphs,
 			unbuiltMockRoots: unbuiltMockRoots.map { (instantiable: $0.instantiable, unbuilt: $0.unbuilt) },
 			treeMockRootsNamedFromWorld: treeMockRootsNamedFromWorld,
@@ -633,7 +633,7 @@ extension DependencyTreeGenerator {
 				// The rows the pre-pass made from each root's names, before any root was lowered, are the rows made after the
 				// roots are lowered from the names and bindings each world built whole read, row by row; a world whose records
 				// built whole are refused hands over none, and keeps the pre-pass's.
-				let rowsAfterLowering = MockWorldsRows(
+				let rowsAfterLowering = await MockWorldsRows(
 					shared: sharing.shared,
 					namesByWorld: sharing.worlds.map { world in world.names.map { builtWholeByType[world.mockedType]?.world.mockRootNames ?? $0.names } },
 					rootBindingsByWorld: sharing.worlds.map { world in
@@ -646,7 +646,7 @@ extension DependencyTreeGenerator {
 					recordedWorldRoots[mockedType].map { (mockedType: mockedType, root: $0.scope) }
 				}
 				mockedTypes = worlds.map(\.mockedType)
-				rows = MockWorldsRows(
+				rows = await MockWorldsRows(
 					shared: MockWorldsSharedGraph(table: MockWorldsTable(worlds: worlds)),
 					namesByWorld: mockedTypes.map { builtWholeByType[$0]?.records == nil ? nil : builtWholeByType[$0]?.world.mockRootNames },
 					rootBindingsByWorld: mockedTypes.map { mockedType in
