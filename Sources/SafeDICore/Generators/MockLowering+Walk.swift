@@ -193,7 +193,7 @@ extension ScopeGenerator {
 		// What the laid-out statements' functions enter places with, where the module declares the places' types once.
 		var moduleEnteredPlacesUse: MockEnteredPlacesUse?
 		// Where a test observes node records, an internal mock that binds nothing but its nodes has the statements that build
-		// them laid out from the records of its world (`nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:declaresEnteredPlacesInModule:)`).
+		// them laid out from the records of its world (`nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`).
 		if let worldRoot {
 			// `mock()`'s parameters and the overrides it binds before the nodes are the declarations the nodes' reads resolve
 			// to, as a seam's parameters are for its root's body, each by its label: one named apart, or an uncovered
@@ -262,10 +262,7 @@ extension ScopeGenerator {
 				placeBuilderBindings: placeBuilderBindings,
 				wrapperBindingNames: signature.lazilyInstantiatedBindingNamesByLabelAndType,
 				loopMembersBoundNowhere: Set(mockLoweringLoopMembersReadOnlyInsideTheirLoop.compactMap { propertiesToGenerate[$0].property }),
-				filledCallBuilders: Dictionary(
-					signature.seamMockBuilders.filter { !$0.filledCallBuilders.isEmpty }.map { (MockFilledCallBuilder.Family(holeType: $0.family.holeType, isSendable: $0.family.isSendable), MockFilledCallBuilder(name: $0.internalName, isOptional: $0.isOptional)) },
-					uniquingKeysWith: { first, _ in first },
-				),
+				filledCallBuilders: signature.filledCallBuildersByFamily,
 				receivesPassedNil: worldRoot.receivesPassedNil,
 			)
 			// A public mock whose tree holds places is built with builders, whose holes its calls' fills read the levels of, as a
@@ -276,11 +273,14 @@ extension ScopeGenerator {
 			// A public mock's root is observed, never laid out from its records: only its calls' level functions are made from
 			// them, and it is kept out of node records' reports, whose count of mock bodies laid out it is no part of yet.
 			if publicMockRoot != nil {
-				LevelFunctionRecordsObservation.observe(
-					root: instantiable.concreteInstantiable.asSource,
-					world: TypeFactsGraph(root: worldRoot.scope, forMockGeneration: true, mockRootNames: rootNames),
-					mockRootHoles: mockRootHoles,
-				)
+				// Only a test observes, and only for it is the world built.
+				if LevelFunctionRecordsObservation.observer != nil {
+					LevelFunctionRecordsObservation.observe(
+						root: instantiable.concreteInstantiable.asSource,
+						world: TypeFactsGraph(root: worldRoot.scope, forMockGeneration: true, mockRootNames: rootNames),
+						mockRootHoles: mockRootHoles,
+					)
+				}
 			} else if let layout = Self.nodeRecordsMockStatements(
 				of: instantiable,
 				worldRoot: worldRoot.scope,
@@ -293,6 +293,7 @@ extension ScopeGenerator {
 				levelNamesTaken: walk.rootLevelNamesTaken,
 				renamesAbove: walk.renames,
 				handWrittenMockDefaultParameters: context.handWrittenMockDefaultParameters,
+				publicMockCallParts: context.publicMockCallParts,
 				// A public mock declares its entered places itself: its body is emitted per tier.
 				declaresEnteredPlacesInModule: publicMockRoot == nil,
 			) {

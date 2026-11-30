@@ -371,6 +371,9 @@ extension NodeRecords {
 		var arguments = [PassedArgument]()
 		// A level's configuration is not `Sendable`; the struct a loop of `@Sendable` members is handed is.
 		let staysOutsideSendableFunctions = level.staysOutsideSendableFunctions
+		// Unlike `mockArgumentsHanded`, this asks no `mockConfigurationLeavesOut`: a loop's level is the mock's root or off every
+		// cycle (`mockLoopRefusesNothing` refuses a level on one), so its edge to a member is never a cycle edge an override
+		// leaves out.
 		if let slots, takesMockEnteredPlaces(member, in: slots), let property = world.property(of: member) {
 			let held: ValuePath = takesMockEnteredPlaces(declaration, in: slots)
 				? .passedArgument(ReservedName.mockEnteredPlacesParameterName)

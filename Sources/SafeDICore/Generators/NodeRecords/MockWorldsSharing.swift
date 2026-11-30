@@ -196,7 +196,10 @@ struct MockWorldsSharing: Sendable {
 	/// variant, the module's rows with their children placed, and the module's configuration records as the pre-pass made them, which the lowering reads without
 	/// filling (`MockWorldsConfigurationRecords.frontier(rowByVariant:)`). It holds the top graph and refers to the
 	/// module's rows and records, for as long as the root's lowering keeps it.
-	struct CleanWorld: Sendable {
+	/// A class, so that each copy of a clean world is a reference: its graph and rows are held inline at about 16 KB,
+	/// which a debug build's frame holds once for every copy it makes, past the half-megabyte stack of a secondary thread
+	/// (Swift 6.2, Linux: signal 11 in `nodeRecordsMockStatements(of:world:levelNames:…)`).
+	final class CleanWorld: Sendable {
 		/// The world's top graph (`MockWorldsSharedGraph.World.topGraph`), its names those of no root yet: the lowering
 		/// gives it the root's.
 		let topGraph: TypeFactsGraph
@@ -215,6 +218,18 @@ struct MockWorldsSharing: Sendable {
 		let readsSendableFieldBeneathActor: Bool
 		/// Whether the world takes no rows (`MockWorldsSharing.isLaidOut`), so that its root is one call of its own type's home.
 		let isLeftOutOfRows: Bool
+
+		init(topGraph: TypeFactsGraph, frontierCalls: [MockWorldsSharedGraph.FrontierCall], rows: MockWorldsRows, rowOfVariant: MockWorldsRows.WorldRows, expandedRows: MockWorldsExpandedRows, configurations: MockWorldsConfigurationRecords, outerDeclarations: [Property], readsSendableFieldBeneathActor: Bool, isLeftOutOfRows: Bool) {
+			self.topGraph = topGraph
+			self.frontierCalls = frontierCalls
+			self.rows = rows
+			self.rowOfVariant = rowOfVariant
+			self.expandedRows = expandedRows
+			self.configurations = configurations
+			self.outerDeclarations = outerDeclarations
+			self.readsSendableFieldBeneathActor = readsSendableFieldBeneathActor
+			self.isLeftOutOfRows = isLeftOutOfRows
+		}
 
 		/// The row each variant of the top graph takes, `nil` for a variant of the world's own.
 		var rowByVariant: [Int32?] {
@@ -628,4 +643,14 @@ struct MockWorldsGraph: Sendable {
 	/// What each shared declaration's subtree answers of a root's decision, folded once (`MockWorldsSharedColumns`).
 	let columns: MockWorldsSharedColumns
 	private let indexByMockedType: [TypeDescription: Int]
+	/// The call parts of the module's calls of other modules' public mocks that fill places, one per call's key
+	/// (`MockWorldsCallParts`): empty when the graph is built, filled by the driver in its serial phase, before any root is
+	/// named, and read only after.
+	var callParts = MockWorldsCallParts()
+	/// Whether the fills of each call a part was made for have no finding the tree's check of fills would report
+	/// (`TypeFactsGraph.filledCallFindsNothing(_:callerModule:compilesGeneratedMocks:)`), by the call's key, answered once
+	/// for the module beside the part (`makeCallParts(callerModule:compilesGeneratedMocks:)`), so a root that makes the call
+	/// judges its fills no more (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callerModule:compilesGeneratedMocks:)`).
+	/// A key whose answer is each caller's own has none. Filled and read as `callParts` is.
+	var filledCallsFindingNothing = [PublicMockCallKey: Bool]()
 }

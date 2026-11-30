@@ -133,6 +133,24 @@ extension MockLowering {
 			}
 		}
 
+		/// The builder `mock()` takes for the places of each hole type and family its calls of other modules' public mocks
+		/// fill, which the records of those calls read (`MockRootNames.filledCallBuilder(of:)`).
+		var filledCallBuildersByFamily: [MockFilledCallBuilder.Family: MockFilledCallBuilder] {
+			Dictionary(
+				seamMockBuilders.filter { !$0.filledCallBuilders.isEmpty }.map { (MockFilledCallBuilder.Family(holeType: $0.family.holeType, isSendable: $0.family.isSendable), MockFilledCallBuilder(name: $0.internalName, isOptional: $0.isOptional)) },
+				uniquingKeysWith: { first, _ in first },
+			)
+		}
+
+		/// The declarations of the builders `mock()` takes only for the places its calls fill, which a root left unbuilt
+		/// declares as the walk does (`ScopeGenerator.filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`):
+		/// each is optional, since no place is its own and no call passes it up.
+		var filledCallBuilderDeclarations: [(label: String, declaration: String)] {
+			seamMockBuilders.filter { $0.places.isEmpty && $0.passedUpProperties.isEmpty && $0.isOptional }.map { builder in
+				(builder.label, "\(builder.label): \(TypeDescription.optional(builder.parameterType.strippingEscaping).asSource) = nil")
+			}
+		}
+
 		// The properties of the places the builders build, which `mock()` takes no parameter of.
 		var placeProperties: [Property] {
 			passedUpBuilders.flatMap { $0.places.map(\.property) }
