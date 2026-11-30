@@ -149,9 +149,11 @@ final class ConstructionInterner: Sendable {
 		propertyValidatedForDependencyCycles: ChunkedTable<PropertyID>,
 		propertyLazilyInstantiatedInstance: ChunkedTable<PropertyID>,
 		propertyIsLazilyInstantiated: ChunkedTable<Bool>,
+		derivedForms: DerivedFormTables,
 		values: Values,
 	) {
 		self.values = values
+		self.derivedForms = derivedForms
 		self.typeClass = typeClass
 		self.typeAlike = typeAlike
 		self.labelClass = labelClass
@@ -237,6 +239,46 @@ final class ConstructionInterner: Sendable {
 		LabelID(Int(raw))
 	}
 
+	/// The forms the per-type facts derive from `property` (`TypeFactsGraph.propertyFacts`), by ID: `nil` where the space
+	/// has interned none for it, which only the mock worlds' graphs ask it to (`ConstructionInternerSpace.internDerivedForms()`).
+	func derivedForms(of property: PropertyID) -> DerivedForms? {
+		let index = Int(property.raw)
+		guard index < derivedForms.unwrapped.count else { return nil }
+		var formsProvided = [PropertyID]()
+		for position in Int(derivedForms.formsProvidedOffsets[index])..<Int(derivedForms.formsProvidedOffsets[index + 1]) {
+			formsProvided.append(derivedForms.formsProvided[position])
+		}
+		return DerivedForms(
+			unwrapped: derivedForms.unwrapped[index],
+			formReadBeside: derivedForms.formReadBeside[index],
+			formsProvided: formsProvided,
+		)
+	}
+
+	/// The forms the per-type facts derive from a property, by ID.
+	struct DerivedForms {
+		/// `Property.asUnwrappedProperty`.
+		let unwrapped: PropertyID
+		/// The form `Property.formsReadByOnlyIfAvailableReceive` lists after the property itself.
+		let formReadBeside: PropertyID
+		/// `CycleParameter.forms(providedBy:)`, in sorted order.
+		let formsProvided: [PropertyID]
+	}
+
+	/// The derived forms of the properties a space has interned them for, the first so many properties' in ID order,
+	/// with the forms provided as a column over one more offset than there are properties.
+	struct DerivedFormTables: Sendable {
+		var unwrapped = ChunkedTable<PropertyID>()
+		var formReadBeside = ChunkedTable<PropertyID>()
+		var formsProvidedOffsets: ChunkedTable<Int32> = {
+			var offsets = ChunkedTable<Int32>()
+			offsets.append(0)
+			return offsets
+		}()
+
+		var formsProvided = ChunkedTable<PropertyID>()
+	}
+
 	/// The values each ID names, which a world of per-type facts reads instead of interning the values again.
 	struct Values: Sendable {
 		var type = ChunkedTable<TypeDescription>()
@@ -246,6 +288,7 @@ final class ConstructionInterner: Sendable {
 	}
 
 	private let values: Values
+	private let derivedForms: DerivedFormTables
 	private let typeClass: ChunkedTable<TypeClassID>
 	private let typeAlike: ChunkedTable<TypeAlikeID>
 	private let labelClass: ChunkedTable<LabelClassID>
@@ -366,7 +409,7 @@ final class ConstructionInterner: Sendable {
 		/// How many types, labels and properties the builder has interned: a snapshot's tables differ from the builder's
 		/// exactly when this has grown since it was published, since every interned value appends to its domain's tables.
 		var internedCount: Int {
-			typeClass.count + labelClass.count + propertyClass.count
+			typeClass.count + labelClass.count + propertyClass.count + derivedForms.unwrapped.count
 		}
 
 		/// What the builder holds now, for every reader until the next snapshot.
@@ -379,9 +422,31 @@ final class ConstructionInterner: Sendable {
 				propertyValidatedForDependencyCycles: propertyValidatedForDependencyCycles,
 				propertyLazilyInstantiatedInstance: propertyLazilyInstantiatedInstance,
 				propertyIsLazilyInstantiated: propertyIsLazilyInstantiated,
+				derivedForms: derivedForms,
 				values: values,
 			)
 		}
+
+		/// Interns the forms the per-type facts derive from each property the builder holds that has none yet
+		/// (`ConstructionInterner.derivedForms(of:)`), in ID order, and from each property that interning them adds, which
+		/// ends: a property's forms are itself, its unwrapped and optional forms and its lazily instantiated instance's, and
+		/// an optional's forms are within its own and its unwrapped form's.
+		mutating func internDerivedForms() {
+			while derivedForms.unwrapped.count < propertyClass.count {
+				let property = values.property[derivedForms.unwrapped.count]
+				let unwrapped = property.asUnwrappedProperty
+				let unwrappedID = intern(unwrapped)
+				let formReadBeside = unwrapped == property ? intern(property.asOptionalProperty) : unwrappedID
+				for form in CycleParameter.forms(providedBy: property).sorted() {
+					derivedForms.formsProvided.append(intern(form))
+				}
+				derivedForms.formsProvidedOffsets.append(Int32(derivedForms.formsProvided.count))
+				derivedForms.unwrapped.append(unwrappedID)
+				derivedForms.formReadBeside.append(formReadBeside)
+			}
+		}
+
+		private var derivedForms = ConstructionInterner.DerivedFormTables()
 
 		private struct PropertyExactKey: Hashable {
 			let label: LabelID
@@ -624,6 +689,13 @@ final class ConstructionInternerSpace {
 	/// `Property.asValidatedForDependencyCycles` of `property`.
 	func asValidatedForDependencyCycles(_ property: PropertyID) -> PropertyID {
 		builder.asValidatedForDependencyCycles(property)
+	}
+
+	/// What the space holds once it has interned the forms the per-type facts derive from every property it holds
+	/// (`Builder.internDerivedForms()`), which the snapshot answers by ID (`ConstructionInterner.derivedForms(of:)`).
+	func snapshotAnsweringDerivedForms() -> ConstructionInterner {
+		builder.internDerivedForms()
+		return snapshot()
 	}
 
 	/// What the space holds now: the snapshot published last, while nothing has been interned since.

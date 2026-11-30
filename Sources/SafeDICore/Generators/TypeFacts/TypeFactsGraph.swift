@@ -147,8 +147,12 @@ struct TypeFactsGraph: Sendable {
 	/// A declaration `frontierRows` gives rows of is a frontier of a mock world's top graph: a leaf of it, whose rows are
 	/// those of its subtree in the shared graph, by value, which no declaration of its own hides again, since they already
 	/// hid what they hide there (`init(topOf:forMockGeneration:mockRootNames:frontierRows:)`).
-	init(roots: [TypeFactsDeclaration], forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property] = [], frontierRows: (TypeFactsDeclaration) -> FrontierRows? = { _ in nil }) {
-		self.init(walk: TypeFactsWalk(roots: roots, frontierRows: frontierRows), forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, frontierRows: frontierRows)
+	///
+	/// The mock worlds' graphs hand `interner`, a snapshot of the module's IDs that answers each property's derived forms
+	/// (`ConstructionInternerSpace.snapshotAnsweringDerivedForms()`); every other world reads its records' own.
+	init(roots: [TypeFactsDeclaration], forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property] = [], interner: ConstructionInterner? = nil, frontierRows: (TypeFactsDeclaration) -> FrontierRows? = { _ in nil }) {
+		var recordFacts = TypeFactsRecordFacts.ByRecord()
+		self.init(walk: TypeFactsWalk(roots: roots, frontierRows: frontierRows), forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, interner: interner, frontierRows: frontierRows, recordFacts: &recordFacts)
 	}
 
 	/// - Parameters:
@@ -161,7 +165,7 @@ struct TypeFactsGraph: Sendable {
 	/// - Parameters:
 	///   - recordFacts: What each record gives its facts, made once per record however many worlds reach it, where the
 	///     module's type facts hand one to every world they build (`TypeFactsModuleSet.Builder`).
-	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property] = [], frontierRows: (TypeFactsDeclaration) -> FrontierRows?, recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord) {
+	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property] = [], interner derivedFormsInterner: ConstructionInterner? = nil, frontierRows: (TypeFactsDeclaration) -> FrontierRows?, recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord) {
 		let graph = walk.graph
 		GenerationWork.record(graph.nodes.count, by: .buildingTypeFactsGraphs)
 		let edgeEntries = walk.edgeEntries
@@ -175,7 +179,7 @@ struct TypeFactsGraph: Sendable {
 		// (`TypeFactsRecordFacts`): every record of the world is its root's table's. A graph of no roots, the mock
 		// worlds' shared graph where every world is built whole, holds no
 		// record, and asks an empty table nothing.
-		let interner = graph.nodes.first?.scope.interner ?? ConstructionInternerSpace(declarationsOf: [Instantiable]()).snapshot()
+		let interner = derivedFormsInterner ?? graph.nodes.first?.scope.interner ?? ConstructionInternerSpace(declarationsOf: [Instantiable]()).snapshot()
 		var ids = TypeFactsWorldIDs(interner: interner)
 		let frontiers = nodes.map(frontierRows)
 
@@ -3027,17 +3031,33 @@ struct TypeFactsGraph: Sendable {
 			let property = ids.properties.values[index]
 			isOptional.append(property.typeDescription.isOptional)
 			isBuilder.append(ScopeGenerator.isBuilder(property))
-			labelIDs.append(ids.id(ofLabel: property.label))
-			unwrapped.append(ids.id(of: property.asUnwrappedProperty))
-			instances.append(property.asLazilyInstantiatedInstanceProperty.map { ids.id(of: $0) } ?? -1)
 			formsReadOffsets.append(Int32(formsRead.count))
 			formsProvidedOffsets.append(Int32(formsProvided.count))
-			if comparesForms {
-				for form in property.formsReadByOnlyIfAvailableReceive {
-					formsRead.append(ids.id(of: form))
+			// A property the world gave its ID by class, in a world whose IDs answer derived forms (the mock worlds'), reads
+			// them by class; any other hashes each derived form to find its ID.
+			let global = ids.properties.globalIDs[index]
+			if global >= 0, case let propertyID = ids.interner.propertyID(raw: global), let derivedForms = ids.interner.derivedForms(of: propertyID) {
+				labelIDs.append(ids.labelID(of: propertyID))
+				unwrapped.append(ids.id(of: derivedForms.unwrapped))
+				instances.append(ids.interner.instanceProperty(of: propertyID).map { ids.id(of: $0) } ?? -1)
+				if comparesForms {
+					formsRead.append(Int32(index))
+					formsRead.append(ids.id(of: derivedForms.formReadBeside))
+					for form in derivedForms.formsProvided {
+						formsProvided.append(ids.id(of: form))
+					}
 				}
-				for form in CycleParameter.forms(providedBy: property).sorted() {
-					formsProvided.append(ids.id(of: form))
+			} else {
+				labelIDs.append(ids.id(ofLabel: property.label))
+				unwrapped.append(ids.id(of: property.asUnwrappedProperty))
+				instances.append(property.asLazilyInstantiatedInstanceProperty.map { ids.id(of: $0) } ?? -1)
+				if comparesForms {
+					for form in property.formsReadByOnlyIfAvailableReceive {
+						formsRead.append(ids.id(of: form))
+					}
+					for form in CycleParameter.forms(providedBy: property).sorted() {
+						formsProvided.append(ids.id(of: form))
+					}
 				}
 			}
 			index += 1

@@ -209,7 +209,7 @@ extension DependencyTreeGenerator {
 		// first generic argument is not the forwarded properties of the type it builds. Where one does, every root is named
 		// as it is without sharing, so the tree that reports the mismatch is built exactly where it is then, and the module's
 		// first error is the same.
-		let mockWorldsGraphs = MockWorldsGraph(worlds: promotedMockRoots.map { (mockedType: $0.instantiable.concreteInstantiable, root: $0.promoted.worldRoot) }, declaredTypeNames: declaredTypeNames)
+		let mockWorldsGraphs = MockWorldsGraph(worlds: promotedMockRoots.map { (mockedType: $0.instantiable.concreteInstantiable, root: $0.promoted.worldRoot) }, declaredTypeNames: declaredTypeNames, internerSpace: internerSpace)
 		let scansWorldsForErasedInstantiators = mockWorldsGraphs?.holdsErasedInstantiatorForwardingOtherProperties ?? true
 		// Where a test compares the worlds' joined answers with the worlds built whole, before any root is named, so that an
 		// error a root's tree reports does not end the run before the comparison.
@@ -603,7 +603,7 @@ extension DependencyTreeGenerator {
 				recordedWorldRoots[mockedType].map { (mockedType: mockedType, root: $0.scope) }
 			}
 			let table = MockWorldsTable(worlds: worlds)
-			let shared = MockWorldsSharedGraph(table: table)
+			let shared = MockWorldsSharedGraph(table: table, interner: internerSpace.snapshotAnsweringDerivedForms())
 			// The oracle: each world's facts taken from the shared graph against the world built whole.
 			let worldsBuiltWhole = worlds.map { UnbuiltMockRoot.worldBuiltWhole(of: $0.root) }
 			observer(table.report(shared: shared, differences: shared.differences(fromWorldsBuiltWhole: worldsBuiltWhole)))
@@ -678,7 +678,7 @@ extension DependencyTreeGenerator {
 				}
 				mockedTypes = worlds.map(\.mockedType)
 				rows = MockWorldsRows(
-					shared: MockWorldsSharedGraph(table: MockWorldsTable(worlds: worlds)),
+					shared: MockWorldsSharedGraph(table: MockWorldsTable(worlds: worlds), interner: internerSpace.snapshotAnsweringDerivedForms()),
 					namesByWorld: mockedTypes.map { builtWholeByType[$0]?.records == nil ? nil : builtWholeByType[$0]?.world.mockRootNames },
 					rootBindingsByWorld: mockedTypes.map { mockedType in
 						builtWholeByType[mockedType].map { NodeRecords.mockRootBindings(outerDeclarations: $0.outerDeclarations, in: $0.world) } ?? []

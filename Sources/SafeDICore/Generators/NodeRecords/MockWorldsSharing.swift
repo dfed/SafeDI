@@ -402,11 +402,12 @@ struct MockWorldsGraph: Sendable {
 	///   - worlds: The mocked type and world root of each promoted mock root, in any order.
 	///   - declaredTypeNames: The names of the types the module sees, which the columns' erased instantiators are checked
 	///     through (`MockWorldsSharedColumns`).
-	init?(worlds: [(mockedType: TypeDescription, root: ConstructionScope)], declaredTypeNames: DeclaredTypeNames) {
+	init?(worlds: [(mockedType: TypeDescription, root: ConstructionScope)], declaredTypeNames: DeclaredTypeNames, internerSpace: ConstructionInternerSpace) {
 		guard NodeRecordsObservation.sharesMockWorlds, worlds.count >= 2 else { return nil }
 		let worlds = worlds.sorted { $0.mockedType < $1.mockedType }
 		let table = MockWorldsTable(worlds: worlds)
-		let shared = MockWorldsSharedGraph(table: table)
+		// Every graph of the worlds reads one snapshot of the module's IDs, which answers each property's derived forms.
+		let shared = MockWorldsSharedGraph(table: table, interner: internerSpace.snapshotAnsweringDerivedForms())
 		self.worlds = worlds
 		self.table = table
 		self.shared = shared
