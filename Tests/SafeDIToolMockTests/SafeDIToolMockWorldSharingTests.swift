@@ -1509,10 +1509,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: panel: Panel, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
-		1: card: Card, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
+		1: card: Card, reading sendableConfigurationTypeNames(): []
 		2: ticket: Ticket?, reading unavailableDependencyOverrideName(ticket: Ticket?): ticket
 		0: panel: Panel, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
-		1: card: Card, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
+		1: card: Card, reading sendableConfigurationTypeNames(): []
 		2: ticket: Ticket?, reading unavailableDependencyOverrideName(ticket: Ticket?): ticket_Ticket
 		worlds:
 		AlphaScreen: clean, own 1, shared 1, built whole 4
@@ -2389,7 +2389,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// they are no twins, and the internal worlds share `clock`'s row.
 		#expect(report.printed == """
 		rows:
-		0: clock: LazilyInstantiated<Clock>, reading isSentToActor(d0): false, firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): []
+		0: clock: LazilyInstantiated<Clock>, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): []
 		worlds:
 		AlphaScreen: clean, own 1, shared 1, built whole 2
 		BetaScreen: clean, own 1, shared 1, built whole 2
@@ -2459,7 +2459,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: clock: Clock, reading sendableConfigurationTypeNames(): []
-		1: timer: LazilyInstantiated<Clock>, reading isSentToActor(d1): false, firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
+		1: timer: LazilyInstantiated<Clock>, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
 		worlds:
 		AlphaScreen: clean, own 1, shared 1, built whole 2
 		BetaScreen: clean, own 2, shared 2, built whole 4
