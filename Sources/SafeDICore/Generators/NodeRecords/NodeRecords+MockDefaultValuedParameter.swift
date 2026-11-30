@@ -40,10 +40,17 @@ extension NodeRecords {
 	/// position among the arguments the call passes, in the function's order. A node with such a field is configured,
 	/// though it builds no child, and is always built in a function of its own, as the mock's walk builds it.
 	static func mockConfigurationFieldArguments(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> [(position: Int, argument: Initializer.Argument)] {
-		let dependencies = world.scope(of: declaration).instantiable.dependencies
+		mockConfigurationFieldArguments(of: world.scope(of: declaration).instantiable, builtBy: world.construction(of: declaration))
+	}
+
+	/// The fields of the configuration of a node of `instantiable` built by `construction`, as
+	/// `mockConfigurationFieldArguments(of:in:)` reads them, from no world: what the module's actor fold reads of a
+	/// declaration (`TypeFactsActorFold`).
+	static func mockConfigurationFieldArguments(of instantiable: Instantiable, builtBy construction: TypeFactsConstruction) -> [(position: Int, argument: Initializer.Argument)] {
+		let dependencies = instantiable.dependencies
 		var fieldArguments = [(position: Int, argument: Initializer.Argument)]()
 		var position = 0
-		for argument in mockConstructionFunction(of: declaration, in: world)?.arguments ?? [] {
+		for argument in mockConstructionFunction(of: instantiable, builtBy: construction)?.arguments ?? [] {
 			if dependencies.contains(where: argument.isFulfilled(by:)) {
 				position += 1
 			} else if argument.hasDefaultValue, !argument.isLeftToItsDefault {

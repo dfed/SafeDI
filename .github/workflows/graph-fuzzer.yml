@@ -115,6 +115,14 @@ on:
         description: With `targeted` and `targeted_mocks`, a slice of the mock gate that at most 10 runners finish in about 10 minutes after its builds, for every push. Seeds 0...4999 of the targeted fuzzer and seeds 0..<500 of the base and public mock corpora and 0..<250 of the seam corpus with mocks laid out. It passes with the issues .github/scripts/switch-attack/slice-known-issues.txt lists and only those, and checks no pins. `first_seed`, `last_seed` and `targeted_shards` are ignored.
         type: boolean
         default: false
+      targeted_shares_mock_worlds:
+        description: With `targeted_mocks`, the value oracles' long runs also share mock worlds (SAFEDI_GRAPH_FUZZER_SHARES_MOCK_WORLDS), on a commit whose long run reads it. Dispatch once with `targeted_writes_homes` and once without to judge homes against the worlds built without them.
+        type: boolean
+        default: false
+      targeted_writes_homes:
+        description: With `targeted_mocks`, the value oracles' long runs also write one builder per mocked type and call it from clean worlds (SAFEDI_GRAPH_FUZZER_WRITES_HOMES), on a commit whose long run reads it. Homes are called only from shared worlds, so set `targeted_shares_mock_worlds` too.
+        type: boolean
+        default: false
   # From verify.yml, in whose run the jobs below then run: they read the
   # bundle that run's build uploaded and build nothing.
   workflow_call:
@@ -951,10 +959,16 @@ jobs:
         with:
           path: dispatch
           sparse-checkout: .github/scripts/switch-attack
+      # As `slice-build` does: a commit whose long run reads the switch is
+      # run as it is, an older one is patched.
       - name: Lay Mocks Out From Node Records
         run: |
           git config --global --add safe.directory "$PWD"
-          dispatch/.github/scripts/switch-attack/lay-out-mocks.sh .
+          if grep -rqF SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS Tests; then
+            echo "The long run reads SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS: no patch."
+          else
+            dispatch/.github/scripts/switch-attack/lay-out-mocks.sh .
+          fi
           # The summary's script is the dispatched commit's too, kept outside the commit under test.
           cp -R dispatch/.github/scripts/switch-attack "$RUNNER_TEMP/switch-attack"
           rm -rf dispatch
@@ -966,13 +980,18 @@ jobs:
           SAFEDI_GRAPH_FUZZER_FEATURES: ${{ matrix.features }}
           SAFEDI_GRAPH_FUZZER_STARTING_SEED: ${{ matrix.starting-seed }}
           SAFEDI_GRAPH_FUZZER_ITERATIONS: ${{ matrix.iterations }}
+          SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS: '1'
+          # Each is read when it is not empty, by a commit whose long run reads it.
+          SAFEDI_GRAPH_FUZZER_SHARES_MOCK_WORLDS: ${{ inputs.targeted_shares_mock_worlds && '1' || '' }}
+          SAFEDI_GRAPH_FUZZER_WRITES_HOMES: ${{ inputs.targeted_writes_homes && '1' || '' }}
+          WORLDS: ${{ inputs.targeted_shares_mock_worlds && (inputs.targeted_writes_homes && ', worlds shared, homes written' || ', worlds shared') || (inputs.targeted_writes_homes && ', homes written' || '') }}
         run: |
           mkdir -p "$RUNNER_TEMP/swifttmp"
           status=0
           TMPDIR="$RUNNER_TEMP/swifttmp" swift test --skip-build --traits sourceBuild --filter 'SafeDIToolGraphFuzzerTests/longRun' > "$RUNNER_TEMP/long-run.txt" 2>&1 || status=$?
           # The failures' headlines, the known ones apart from the NEW ones, then each NEW seed's whole issue.
           "$RUNNER_TEMP/switch-attack/summarize-long-run.sh" "$RUNNER_TEMP/long-run.txt" \
-            "${{ matrix.corpus }} seeds ${{ matrix.starting-seed }} + ${{ matrix.iterations }}, mocks laid out from node records" \
+            "${{ matrix.corpus }} seeds ${{ matrix.starting-seed }} + ${{ matrix.iterations }}, mocks laid out from node records$WORLDS" \
             "$RUNNER_TEMP/new-seeds.tsv" "$status" | tee -a "$GITHUB_STEP_SUMMARY"
           exit "$status"
       - name: Upload the Long Run's Output
@@ -1168,6 +1187,10 @@ jobs:
           PLACE: values-${{ matrix.corpus }}
           # Read by the long run of a commit that is built without the patch.
           SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS: '1'
+          # Each is read when it is not empty, by a commit whose long run reads it.
+          SAFEDI_GRAPH_FUZZER_SHARES_MOCK_WORLDS: ${{ inputs.targeted_shares_mock_worlds && '1' || '' }}
+          SAFEDI_GRAPH_FUZZER_WRITES_HOMES: ${{ inputs.targeted_writes_homes && '1' || '' }}
+          WORLDS: ${{ inputs.targeted_shares_mock_worlds && (inputs.targeted_writes_homes && ', worlds shared, homes written' || ', worlds shared') || (inputs.targeted_writes_homes && ', homes written' || '') }}
           # The bundle counts coverage, which this job does not read.
           LLVM_PROFILE_FILE: /dev/null
         run: |
@@ -1176,7 +1199,7 @@ jobs:
           status=0
           TMPDIR="$RUNNER_TEMP/swifttmp" .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest --testing-library swift-testing --filter 'SafeDIToolGraphFuzzerTests/longRun' > "$RUNNER_TEMP/long-run.txt" 2>&1 || status=$?
           "$scripts/summarize-long-run.sh" "$RUNNER_TEMP/long-run.txt" \
-            "${{ matrix.corpus }} seeds ${{ matrix.starting-seed }} + ${{ matrix.iterations }}, mocks laid out from node records" \
+            "${{ matrix.corpus }} seeds ${{ matrix.starting-seed }} + ${{ matrix.iterations }}, mocks laid out from node records$WORLDS" \
             "$RUNNER_TEMP/new-seeds.tsv" "$status" | tee -a "$GITHUB_STEP_SUMMARY"
           unlisted=0; other=0
           # A check that cannot run is not a seed's issue.

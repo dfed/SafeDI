@@ -75,6 +75,17 @@ enum ReadChannel: UInt8, Sendable {
 		}
 	}
 
+	/// Whether a read of the channel asks for the value of its label itself, which a function can take as a parameter. A
+	/// renamed receive's read is answered where its alias is declared, and the others read no value of the label's own.
+	var readsValueOfLabel: Bool {
+		switch self {
+		case .value, .optional, .optionalValue:
+			true
+		case .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
+			false
+		}
+	}
+
 	/// The channel's name, as a read's text spells it.
 	var name: String {
 		switch self {

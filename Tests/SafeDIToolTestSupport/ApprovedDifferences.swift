@@ -37,6 +37,9 @@ struct ApprovedDifference: Sendable {
 
 enum ApprovedDifferences {
 	/// Every approved difference the check of node records knows, in the order it applies them.
+	/// Entry 39 (one builder per mocked type) is not here: its rewrite puts each mocked type's home back from the
+	/// `homeClaims` a test records beside its output, reading each home from the emitted file of its type's module, so
+	/// `review-expectation-diffs`'s approved file holds it (`restoreHomes`).
 	static let all: [ApprovedDifference] = [
 		ApprovedDifference(entry: 58, name: "a function the tree names apart, under its own name", rewrite: OwnNameRewrite.rewritten),
 		ApprovedDifference(entry: 13, name: "optional channel, rule A", rewrite: OptionalChannelRewrite.rewritten),

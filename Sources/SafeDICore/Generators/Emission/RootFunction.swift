@@ -341,7 +341,10 @@ public enum RootFunctionHoisting {
 	}
 
 	/// The names of the root functions `codes` hold, once each, in the order they are reached, as `recordsAndConflicts(in:)`
-	/// lists their records, by the same walk, which keys no record, so a place's text without its root functions costs no record or key per root function.
+	/// lists their records, by the same walk, which keys no record, so a place's text without its root functions costs no
+	/// record or key per root function. A place whose record lists the root functions of its plan
+	/// (`AliasPlaceRecord.listsEveryRootFunctionOfPlan`) is not read again: a seam call's place lists those of the calls
+	/// nested in it, so reading every nested call's plan at each call read the calls nested k deep k times.
 	static func names(in codes: [GeneratedCode]) -> [String] {
 		var names = [String]()
 		var seenNames = Set<String>()
@@ -359,7 +362,13 @@ public enum RootFunctionHoisting {
 			     let .sendableFunction(inner):
 				work.append(inner)
 			case let .place(plan) where plan.code.holdsRootFunction:
-				work.append(plan.code)
+				if case let .alias(record)? = plan.record, record.listsEveryRootFunctionOfPlan {
+					for name in record.calledRootFunctionNames where seenNames.insert(name).inserted {
+						names.append(name)
+					}
+				} else {
+					work.append(plan.code)
+				}
 			case .place:
 				break
 			case let .rootFunction(record, inPlace):
