@@ -205,7 +205,7 @@ extension TypeFactsGraph {
 			},
 			required: receives.required,
 			requiredIncludingFills: receives.requiredIncludingFills,
-			fillStructRows: receives.fillStructRows,
+			fillRows: receives.fillRows,
 			onlyIfAvailableUnwrapped: BitRows(rowCount: nodes.count, columnCount: properties.count) { node, insert in
 				guard let unwrappedRow = unwrappedRows[node] else { return }
 				let requiredUnwrapped = Set(receives.required.columns(inRow: node).map { unwrapped[Int($0)] })

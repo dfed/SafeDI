@@ -157,7 +157,8 @@ struct SafeDIToolPlanCodeTests: ~Copyable {
 		// `Home` receives `context` only if available: `Plain` builds it again beneath no `Context`, and `Scoped` beneath
 		// its own. A body per answer would double with each such label a path around the cycle can declare, so `Home`'s
 		// and `Plain`'s functions take `context` optionally, as today's do, and each call passes its own declaration or
-		// `nil`. `Home` built as `home` and as `homeBuilder` lay out alike, so they share one function.
+		// `nil`. `Home` built as `home` and as `homeBuilder` lay out alike, so they share one function. Node records lay this
+		// root out, so the run draws its trees to compare the plan with today's tree.
 		let codes = try await planCodes(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
 		    @Instantiated let home: Home
@@ -183,7 +184,7 @@ struct SafeDIToolPlanCodeTests: ~Copyable {
 		    @Instantiated let homeBuilder: Instantiator<Home>
 		    public init(context: Context, homeBuilder: Instantiator<Home>) { self.context = context; self.homeBuilder = homeBuilder }
 		}
-		""")
+		""", drawingTrees: true)
 
 		#expect(codes == ["Root": """
 		extension Root {
@@ -221,7 +222,7 @@ struct SafeDIToolPlanCodeTests: ~Copyable {
 		// `Detail` receives `mark: Stamp?` only if available, so its function takes `mark` optionally, as `Flow`, another
 		// scope of the cycle, declares it. `Flow` forwards `mark: Mark?`: hiding is by label, so the call beneath `Flow`
 		// passes what its nearest declaration of `mark` provides of `Stamp?`, which is nothing, and passes `nil`, as today's
-		// tree does.
+		// tree does. Node records lay this root out, so the run draws its trees to compare the plan with today's tree.
 		let codes = try await planCodes(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
 		    @Instantiated let screenBuilder: Instantiator<Screen>
@@ -248,7 +249,7 @@ struct SafeDIToolPlanCodeTests: ~Copyable {
 		public final class Mark {}
 
 		public final class Stamp {}
-		""")
+		""", drawingTrees: true)
 
 		#expect(codes == ["Root": """
 		extension Root {
@@ -446,12 +447,14 @@ struct SafeDIToolPlanCodeTests: ~Copyable {
 	/// key keeps the path key's body.
 	/// The code the type key lays out of each root's plan, compiled in place of the root's generated extension with the
 	/// fixtures beside it, as every test's generated code is compiled.
-	private mutating func planCodes(of swiftFileContent: String) async throws -> [String: String?] {
-		try await planCodesAndFixtures(of: swiftFileContent).codes
+	/// `drawingTrees` draws the DOT graph, which keeps every root on its tree, so the plan is compared with a root node
+	/// records would lay out too.
+	private mutating func planCodes(of swiftFileContent: String, drawingTrees: Bool = false) async throws -> [String: String?] {
+		try await planCodesAndFixtures(of: swiftFileContent, drawingTrees: drawingTrees).codes
 	}
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func planCodesAndFixtures(of swiftFileContent: String) async throws -> (codes: [String: String?], fixtures: FixturePaths) {
+	private mutating func planCodesAndFixtures(of swiftFileContent: String, drawingTrees: Bool = false) async throws -> (codes: [String: String?], fixtures: FixturePaths) {
 		let (stream, continuation) = AsyncStream.makeStream(of: (String, String?).self)
 		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		let output = try await PlanCodeObservation.$observer.withValue(TaskLocalFunction { root, code in
@@ -463,6 +466,7 @@ struct SafeDIToolPlanCodeTests: ~Copyable {
 				try await executeSafeDIToolTest(
 					swiftFileContent: [swiftFileContent],
 					buildSwiftOutputDirectory: true,
+					buildDOTFileOutput: drawingTrees,
 					filesToDelete: &filesToDelete,
 				)
 			}
