@@ -1883,7 +1883,8 @@ def e49(text,walk):
     # `label.instance` where the value is read. The rewrite writes the walk's form: the parameter's type in each
     # function that is handed the wrapper along the cycle, the plain label where `.instance` was read, and
     # `.instance` at each call from outside the cycle. Only where some function the walk declares with the name
-    # declares `label: T` and none declares the wrapper; a function joins only where every call of it hands the
+    # declares `label: T`, or every one declares `label: T?` (a node beneath receives the label only if available,
+    # and the rewrite then writes that spelling), and none declares the wrapper; a function joins only where every call of it hands the
     # label under its own name from inside a function that already joined, and every read of the label in a
     # function that joined is `label.instance` or that argument of a call of a function that joined. Anything else,
     # and a function that joined binding the label again, leaves the texts different.
@@ -1915,7 +1916,11 @@ def e49(text,walk):
         if len(found)!=1: continue
         for label,(parameter,of) in lazy_parameters(found[0]).items():
             theirs=walk_parameters.get(name,[])
-            if not theirs or not all(label+': '+of in declared and parameter not in declared for declared in theirs): continue
+            # the walk takes the instance as declared, or optional where a node it builds receives the label only if
+            # available: one spelling in every function the walk declares with the name
+            spellings=[spelling for spelling in (of,of+'?') if theirs and all(label+': '+spelling in declared and parameter not in declared for declared in theirs)]
+            if len(spellings)!=1: continue
+            walk_of=spellings[0]
             joined={name:found[0]}
             grew=True
             while grew:
@@ -1945,7 +1950,7 @@ def e49(text,walk):
             for other,i in joined.items():
                 for k in range(i+1,block_end(lines,i)): lines[k]=instance.sub(label,lines[k])
                 f=FUNC.match(lines[i])
-                parameters=[label+': '+of if p==parameter else p for p in split_top(f.group(4))]
+                parameters=[label+': '+walk_of if p==parameter else p for p in split_top(f.group(4))]
                 lines[i]=f.group(1)+f.group(2)+f.group(3)+'('+', '.join(parameters)+')'+f.group(5)+' {'
     return '\n'.join(lines)
 e49=per_mock(e49)
