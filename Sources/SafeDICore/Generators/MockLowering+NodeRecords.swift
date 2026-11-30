@@ -71,7 +71,7 @@ extension ScopeGenerator {
 		// Every refusal is listed only where the report is made: a clean world, whose refusal is not reported, is no world to
 		// list a whole world's refusals in.
 		func report(refusal: NodeRecordRefusal?, everyRefusal: () -> [NodeRecordRefusal], isLaidOut: Bool, recordCount: Int) {
-			guard cleanWorld == nil, isLaidOut || reportsRefusal else { return }
+			guard cleanWorld == nil, let observer = NodeRecordsObservation.observer, isLaidOut || reportsRefusal else { return }
 			var report = NodeRecordsReport(
 				root: instantiable.concreteInstantiable.asSource,
 				refusal: refusal?.rawValue,
@@ -83,7 +83,7 @@ extension ScopeGenerator {
 				treeForcers: [],
 			)
 			report.isMockRoot = true
-			NodeRecordsObservation.observer?(report)
+			observer(report)
 		}
 		// A root whose own type's home builds what its body would, and which binds nothing before its nodes, is one call of
 		// that home, handed a configuration of its overrides' members. Its overrides and the walk of its configured nodes are
