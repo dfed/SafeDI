@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+import SafeDICore
 
 // MARK: - Properties and types as a fixture spells them
 
@@ -2269,6 +2270,11 @@ enum GraphFuzzerMockOverrides {
 struct GraphFuzzerValueOracleRun {
 	let plan: GraphFuzzerValueOraclePlan
 	let outcome: GraphFuzzerToolOutcome?
+	/// The claims of each `mock()` that calls homes, by the mocked type's spelling, that the corpus run recorded
+	/// (`MockHomeClaimsObservation`), which put its homes back for R6 (`GraphFuzzerRestoredHomes`).
+	var drawnHomeClaims: [String: MockHomeClaims] = [:]
+	/// The same claims of the value-oracle run.
+	var valueOracleHomeClaims: [String: MockHomeClaims] = [:]
 
 	/// The graph the comparator compares: the value-oracle fixture drawn storing every parameter, with what the tool
 	/// generated for it, and the plan's pairs followed by the override oracle's, or `nil` when the tool did not accept the
@@ -2309,9 +2315,9 @@ struct GraphFuzzerValueOracleRun {
 	/// `GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks` reads them, or not at all (R6): the oracle would judge
 	/// other code than the corpus's.
 	var drawnMockFileNamesChanged: [String] {
-		guard case let .accepted(valueOracleFiles, _) = outcome else { return [] }
-		return plan.drawnMockFiles.keys.sorted().filter { fileName in
-			guard let valueOracleFile = valueOracleFiles[fileName], let drawnFile = plan.drawnMockFiles[fileName] else { return valueOracleFiles[fileName] != plan.drawnMockFiles[fileName] }
+		guard let (drawnMockFiles, valueOracleFiles) = filesWithHomesRestored else { return [] }
+		return drawnMockFiles.keys.sorted().filter { fileName in
+			guard let valueOracleFile = valueOracleFiles[fileName], let drawnFile = drawnMockFiles[fileName] else { return valueOracleFiles[fileName] != drawnMockFiles[fileName] }
 			return GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleFile, againstCorpusRuns: drawnFile) != GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnFile)
 		}
 	}
@@ -2320,12 +2326,24 @@ struct GraphFuzzerValueOracleRun {
 	/// as `GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks` reads them: the files R6's allowance passes, which the
 	/// corpus pins by count so that the allowance stays visible when a generator change widens it.
 	var drawnMockFileNamesMatchingOnlyAfterNormalization: [String] {
-		guard case let .accepted(valueOracleFiles, _) = outcome else { return [] }
-		return plan.drawnMockFiles.keys.sorted().filter { fileName in
-			guard let valueOracleFile = valueOracleFiles[fileName], let drawnFile = plan.drawnMockFiles[fileName] else { return false }
+		guard let (drawnMockFiles, valueOracleFiles) = filesWithHomesRestored else { return [] }
+		return drawnMockFiles.keys.sorted().filter { fileName in
+			guard let valueOracleFile = valueOracleFiles[fileName], let drawnFile = drawnMockFiles[fileName] else { return false }
 			return valueOracleFile != drawnFile
 				&& GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleFile, againstCorpusRuns: drawnFile) == GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnFile)
 		}
+	}
+
+	/// The corpus run's mock files and the value-oracle run's files, each with its homes put back as the local functions
+	/// of the `mock()`s that reach them (`GraphFuzzerRestoredHomes`), or `nil` where the tool did not accept the fixture.
+	/// Which file hosts a type's home, and whether a module writes a home at all, follow which mocks it generates, so a
+	/// root's mock can move or add a home where no drawn mock changed; each home's text is still compared, inline.
+	private var filesWithHomesRestored: (drawnMockFiles: [String: String], valueOracleFiles: [String: String])? {
+		guard case let .accepted(valueOracleFiles, _) = outcome else { return nil }
+		return (
+			GraphFuzzerRestoredHomes.restoring(plan.drawnMockFiles, claimsByType: drawnHomeClaims),
+			GraphFuzzerRestoredHomes.restoring(valueOracleFiles, claimsByType: valueOracleHomeClaims),
+		)
 	}
 }
 

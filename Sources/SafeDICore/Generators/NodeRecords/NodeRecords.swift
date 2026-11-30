@@ -206,6 +206,11 @@ protocol NodeRecordSources: TypeFactsWorld, NodeRecordVariantFacts {
 	/// A frontier of a mock world's top graph is a leaf there, so it answers as the mock worlds' shared graph does
 	/// (`TypeFactsGraph.FrontierRows.buildsMockChildWithOverride`); every other world answers from `edges(from:)`.
 	func buildsMockChildWithOverride(_ declaration: DeclarationID) -> Bool
+	/// Whether the world takes rows of the mock worlds' shared graph: a row's world (`MockWorldsRowWorld`), whose parents
+	/// are the shared graph's, or a mock world's top graph with a frontier, whose frontiers hold rows: rows answer parents
+	/// from the shared graph, which no world logs, so such a world keeps refusing the `@Sendable` shapes whose records read
+	/// a node's parents (`NodeRecords.mockSendableRefusals(of:in:)`).
+	var takesRows: Bool { get }
 }
 
 extension NodeRecordSources {
@@ -227,6 +232,11 @@ extension NodeRecordSources {
 }
 
 extension TypeFactsGraph: NodeRecordSources {
+	/// A mock world's top graph has a frontier where any node holds rows (`frontierBuildsMockChildWithOverride`).
+	var takesRows: Bool {
+		!frontierBuildsMockChildWithOverride.isEmpty
+	}
+
 	func buildsMockChildWithOverride(_ declaration: DeclarationID) -> Bool {
 		if !frontierBuildsMockChildWithOverride.isEmpty, let answer = frontierBuildsMockChildWithOverride[Int(declaration)] {
 			answer
@@ -373,7 +383,7 @@ struct NodeRecords: Sendable {
 	}
 
 	/// The walk every entry point shares: `init(world:seamTree:seamHoles:outerDeclarations:declaredTypeNames:)`, and
-	/// `init(cleanWorld:frontierCalls:rows:rowOfVariant:outerDeclarations:)`, whose world is a mock world's top graph and
+	/// `init(cleanWorld:frontierCalls:rows:rowOfVariant:expandedRows:outerDeclarations:)`, whose world is a mock world's top graph and
 	/// whose frontier's variants take the rows' records (`FrontierRowRecords`) where any other walk makes one.
 	init(world: some NodeRecordSources, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, seamHoles: SeamHoles?, outerDeclarations: [Property], declaredTypeNames: DeclaredTypeNames?, frontierRows: FrontierRowRecords?) throws {
 		let declarationCount = world.declarationCount
@@ -1248,11 +1258,13 @@ extension NodeRecords {
 	static func typesDeclaredEscaping(by declaration: DeclarationID, in world: some NodeRecordSources, besideChildrens childrensEscaping: Set<TypeDescription>) -> Set<TypeDescription> {
 		let scope = world.scope(of: declaration)
 		let instantiable = scope.instantiable
-		var escaping = Set(instantiable.initializer?.typesDeclaredEscaping ?? [])
+		// Starting from the children's set shares its storage, so a node that declares nothing `@escaping`, nearly every one,
+		// copies and hashes nothing.
+		var escaping = childrensEscaping
+		escaping.formUnion(instantiable.initializer?.typesDeclaredEscaping ?? [])
 		escaping.formUnion(instantiable.mockInitializer?.typesDeclaredEscaping ?? [])
 		// A call of a seam spells the builder types its signature declares `@escaping` so, as its tree does.
 		escaping.formUnion(scope.seamCall?.typesDeclaredEscaping ?? [])
-		escaping.formUnion(childrensEscaping)
 		return escaping
 	}
 
