@@ -1427,6 +1427,23 @@ struct NodeRecords: Sendable {
 		} else {
 			try body(of: world.rootVariant)
 		}
+		// Today's tree writes a body of a member for each property its calls are built as, and folds `@Sendable` over each
+		// body's calls (`WrittenVariantPlan.sendableFamily(of:callsByBody:)`): a `@Sendable` member a plain function calls,
+		// built as a property no `@Sendable` caller's is, is two bodies there, one of each family, where the plan holds one
+		// function, so the world keeps its tree.
+		if sharedAcrossFamilies == nil, !cycleVariants.isEmpty {
+			var callerLabelsByVariant = [[Bool: Set<String>]](repeating: [:], count: world.variantCount)
+			for caller in 0..<Int32(world.variantCount) {
+				let label = world.property(of: world.declaration(of: VariantID(caller)))?.label ?? ""
+				for callee in world.calls(of: VariantID(caller)) where cycleVariantIndex[Int(callee)] != nil {
+					callerLabelsByVariant[Int(callee)][world.buildsInSendableFunction(VariantID(caller)), default: []].insert(label)
+				}
+			}
+			for variant in cycleVariants where world.buildsInSendableFunction(variant) {
+				guard let plainLabels = callerLabelsByVariant[Int(variant)][false], let sendableLabels = callerLabelsByVariant[Int(variant)][true] else { continue }
+				guard plainLabels.isSubset(of: sendableLabels) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+			}
+		}
 		// The shared variant takes no cycle parameter (`VariantSharedAcrossFamilies`), and is built by its initializer.
 		// The function is `@Sendable`, since a `@Sendable` function calls it.
 		self.cycleVariants = if let sharedAcrossFamilies, case let .built(record)? = records[Int(sharedAcrossFamilies.variantNamingFunction)], case let .built(sendableRecord) = Self.record(.built(record), functionName: nil, isMadeSendable: true, cycleParameters: [], callCycleArguments: []) {
