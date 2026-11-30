@@ -394,18 +394,19 @@ struct FillCallerSources {
 
 	/// Whether some caller read of `facts`, where `call` is reached as `variant`, is answered by no declaration from the call
 	/// up to the root: the read reaches the root as what its caller would hand it, or no scope that encloses the call
-	/// declares its label. In a mock root's world that is a value the mock binds at its root (a parameter of `mock()`, or an
-	/// override of what it receives only if available), which `declarations(facts:call:variant:)` answers `nil`.
+	/// declares its label, and nothing the mock's body is declared inside declares a form it takes
+	/// (`MockRootNames.outerDeclarations`), as an override of what the mock receives only if available, which it binds in its
+	/// body, is not.
 	func readsAboveRoot(facts: FillFacts, call: DeclarationID, variant: VariantID) -> Bool {
 		let edges = world.edges(from: call)
 		let reads = Array(world.reads(of: facts.declaration))
 		guard let edge = edges.firstIndex(of: facts.declaration) else { return false }
 		let sources = Array(world.sources(ofCall: edge - edges.startIndex, of: variant))
-		return facts.callerReads.contains { callerRead in
+		return zip(facts.callerReads, facts.parametersTakenOfCallerReads).contains { callerRead, parameter in
 			let readIndex = reads.indices.first { world.read(reads[$0]).channel == .value && world.text(ofLabel: world.read(reads[$0]).label) == callerRead.label }
 				?? reads.indices.first { world.read(reads[$0]).channel == .optionalValue && world.text(ofLabel: world.read(reads[$0]).label) == callerRead.label }
 			guard let readIndex, readIndex < sources.count else { return false }
-			return isAnsweredAboveRoot(label: callerRead.label, source: sources[readIndex], callee: variant)
+			return isAnsweredAboveRoot(reading: parameter, source: sources[readIndex], callee: variant)
 		}
 	}
 
@@ -472,18 +473,20 @@ struct FillCallerSources {
 				return world.edges(from: binder).lazy.filter { world.construction(of: $0) != .fill }.compactMap { world.property(of: $0) }.first { $0.label == label }
 					?? world.scope(of: binder).instantiable.dependencies.lazy.map(\.property).first { $0.label == label }
 			case .passedThrough:
-				// The callee's caller answers its read at the position the source names.
-				guard let (caller, edge) = callerByVariant[Int(callee)] else { return nil }
+				// The callee's caller answers its read at the position the source names; the root's caller is what the mock's
+				// body is declared inside.
+				guard let (caller, edge) = callerByVariant[Int(callee)] else { return rootDeclarations.first { $0.label == label } }
 				source = world.sources(ofCall: edge, of: caller)[world.sources(ofCall: edge, of: caller).startIndex + Int(source.payload)]
 				callee = caller
 			}
 		}
 	}
 
-	/// Whether the read `source` hands `callee` of `label` is answered by no declaration from `callee` up to the root, or by
-	/// a declaration the scope that answers it builds after the child that holds the call, as
-	/// `declaration(of:answering:callee:)` follows it.
-	private func isAnsweredAboveRoot(label: String, source: AnswerSource, callee: VariantID) -> Bool {
+	/// Whether the read `source` hands `callee` of `parameter`'s label is answered by no declaration from `callee` up to the
+	/// root nor by what the mock's body is declared inside, or by a declaration the scope that answers it builds after the
+	/// child that holds the call, as `declaration(of:answering:callee:)` follows it.
+	private func isAnsweredAboveRoot(reading parameter: Property, source: AnswerSource, callee: VariantID) -> Bool {
+		let label = parameter.label
 		guard source.kind != .bound || source.payload != world.declaration(of: callee) else {
 			// The nearest declaration of the scopes that enclose the call.
 			var variant = callee
@@ -495,13 +498,13 @@ struct FillCallerSources {
 				guard !world.scope(of: binder).instantiable.dependencies.contains(where: { $0.property.label == label }) else { return false }
 				variant = caller
 			}
-			return true
+			return !isDeclaredAroundMockBody(providing: parameter)
 		}
 		var source = source
 		var callee = callee
 		var route: DeclarationID?
 		while source.kind == .passedThrough {
-			guard let (caller, edge) = callerByVariant[Int(callee)] else { return true }
+			guard let (caller, edge) = callerByVariant[Int(callee)] else { return !isDeclaredAroundMockBody(providing: parameter) }
 			source = world.sources(ofCall: edge, of: caller)[world.sources(ofCall: edge, of: caller).startIndex + Int(source.payload)]
 			route = world.declaration(of: callee)
 			callee = caller
@@ -521,6 +524,11 @@ struct FillCallerSources {
 		      let declarationIndex = edges.indices.first(where: { world.construction(of: edges[$0]) != .fill && world.property(of: edges[$0])?.label == label })
 		else { return false }
 		return edgeFacts[declarationIndex].buildPosition > edgeFacts[routeIndex].buildPosition
+	}
+
+	/// Whether what the mock's body is declared inside declares `parameter`'s label in a form that provides it.
+	private func isDeclaredAroundMockBody(providing parameter: Property) -> Bool {
+		rootDeclarations.first { $0.label == parameter.label }.map { CycleParameter.forms(providedBy: $0).contains(parameter) } ?? false
 	}
 
 	/// The nearest declaration of `label` in the scopes that enclose `variant`'s declaration: a property one of them builds, else
