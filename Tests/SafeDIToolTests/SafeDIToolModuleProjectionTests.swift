@@ -125,6 +125,72 @@ struct SafeDIToolModuleProjectionTests: ~Copyable {
 		#expect(fromProjections.modules["App"]?.unusedInputs?.contains(moduleInfoDirectory.appendingPathComponent("Feature.safedi").path) == false)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsWhatTheRunReadingTheWholeFilesThrows_whenARunReadingAProjectionThrows() async throws {
+		// `App`'s run reads `Feature`'s projection and then finds nothing that fulfills `Missing`: it runs again reading
+		// the files whole, whose error can name a declaration the projection leaves out.
+		let directoryName = UUID().uuidString
+		let fromFiles = await thrownDescription(appDeclarations: Self.appDeclarations + ["@Instantiated let missing: Missing"], writesModuleProjections: false, directoryName: directoryName)
+		let fromProjections = await thrownDescription(appDeclarations: Self.appDeclarations + ["@Instantiated let missing: Missing"], writesModuleProjections: true, directoryName: directoryName)
+		#expect(fromFiles != nil)
+		#expect(fromProjections == fromFiles)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsWhatTheRunReadingTheWholeFilesThrows_whenTheRunAfterAProjectionFellShortThrows() async throws {
+		// `Feature`'s seam takes a builder for `Gadget`, which `Middle`'s seam passes up and `App` fills: `App`'s run walks
+		// that seam's tree, which `Feature`'s projection does not hold, so it runs again reading the files, which finds
+		// nothing that fulfills `Missing`, and runs once more without the stored signatures.
+		let directoryName = UUID().uuidString
+		let fromFiles = await thrownDescription(of: Self.modulesFillingTheSeamsBuilder, writesModuleProjections: false, directoryName: directoryName)
+		let fromProjections = await thrownDescription(of: Self.modulesFillingTheSeamsBuilder, writesModuleProjections: true, directoryName: directoryName)
+		#expect(fromFiles != nil)
+		#expect(fromProjections == fromFiles)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorNamingTheProjection_whenTheProjectionOfAModuleAViewRefersToCannotBeRead() async throws {
+		let earlier = try await run(panelDeclarations: [], featureExtras: [])
+		let earlierFeature = try #require(earlier.modules["Feature"]?.moduleInfoOutputPath)
+		let override = TestTemporaryDirectory.uniquePath().appendingPathExtension("safedi")
+		try FileManager.default.copyItem(atPath: earlierFeature, toPath: override.path)
+		try FileManager.default.copyItem(atPath: earlierFeature + "_types", toPath: override.path + "_types")
+		try Data("not a module projection file".utf8).write(to: URL(fileURLWithPath: override.path + "_projection"))
+		filesToDelete += [override, URL(fileURLWithPath: override.path + "_types"), URL(fileURLWithPath: override.path + "_projection")]
+		let directoryName = UUID().uuidString
+		let projection = (TestFixtureLocation.parentDirectory ?? TestTemporaryDirectory.root).appendingPathComponent(directoryName, isDirectory: true).appendingPathComponent("ModuleInfo").appendingPathComponent("Feature.safedi_projection")
+		await assertThrowsError("Could not read the SafeDI module info file at \(projection.path): The file is 28 bytes long, shorter than a module projection file’s header. \(BinaryFile.unreadableFileExplanation)") {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: Self.modules(panelDeclarations: [], featureExtras: []),
+				integration: .moduleInfo,
+				moduleInfoOverrides: ["Feature": override.path],
+				modulesBeneath: { $0 },
+				viewsReferToModules: true,
+				writesModuleTypes: true,
+				writesModuleProjections: true,
+				fixtureDirectoryName: directoryName,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsValidationError_whenModuleProjectionOutputIsGivenWithoutViewsThatReferToModules() async {
+		await assertThrowsError(containing: "'--module-projection-output' requires '--module-info-output' and '--module-info-views-refer-to-modules'") {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [seamFixtureType(named: "Screen", declarations: [])],
+				buildCombinedOutput: true,
+				filesToDelete: &filesToDelete,
+				skipCompileVerification: true,
+				moduleMembershipArguments: ["--module-projection-output", "/nonexistent/App.safedi_projection"],
+			)
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -166,17 +232,59 @@ struct SafeDIToolModuleProjectionTests: ~Copyable {
 		)
 	}
 
+	/// The description of what the runs of `modules(panelDeclarations:featureExtras:middleDeclarations:appDeclarations:)`,
+	/// with `App`'s root declaring `appDeclarations`, throw, or `nil`.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func thrownDescription(appDeclarations: [String], writesModuleProjections: Bool, directoryName: String) async -> String? {
+		await thrownDescription(of: Self.modules(panelDeclarations: [], featureExtras: [], appDeclarations: appDeclarations), writesModuleProjections: writesModuleProjections, directoryName: directoryName)
+	}
+
+	/// The description of what the runs of `modules` throw, or `nil`.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func thrownDescription(of modules: [ModuleFixture], writesModuleProjections: Bool, directoryName: String) async -> String? {
+		do {
+			_ = try await executeSafeDIToolMultiModuleTest(
+				modules: modules,
+				integration: .moduleInfo,
+				compileVerification: .skipped,
+				modulesBeneath: { $0 },
+				viewsReferToModules: true,
+				writesModuleTypes: true,
+				writesModuleProjections: writesModuleProjections,
+				fixtureDirectoryName: directoryName,
+				filesToDelete: &filesToDelete,
+			)
+			return nil
+		} catch {
+			return "\(error)"
+		}
+	}
+
 	/// `Feature`'s seam builds an `internal` panel; `Middle`'s seam calls it, and `App`, which lists only `Middle`, as a
 	/// module whose trees reach `Feature` only through `Middle`'s seam may, calls `Middle`'s.
-	private static func modules(panelDeclarations: [String], featureExtras: [String], middleDeclarations: [String] = middleDeclarations) -> [ModuleFixture] {
+	private static func modules(panelDeclarations: [String], featureExtras: [String], middleDeclarations: [String] = middleDeclarations, appDeclarations: [String] = appDeclarations) -> [ModuleFixture] {
 		[
 			ModuleFixture(name: "Feature", packageName: "Feature", swiftFileContent: [Self.feedScreen, Self.internalPanel(declarations: panelDeclarations)] + featureExtras),
 			ModuleFixture(name: "Middle", packageName: "Middle", swiftFileContent: ["import Feature\n\n" + seamFixtureType(named: "MiddleFlow", isSeam: true, declarations: middleDeclarations)], dependencies: ["Feature"]),
-			ModuleFixture(name: "App", packageName: "App", swiftFileContent: ["import Middle\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let middleFlow: MiddleFlow"])], dependencies: ["Middle"]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContent: ["import Middle\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: appDeclarations)], dependencies: ["Middle"]),
 		]
 	}
 
 	private static let middleDeclarations = ["@Instantiated let feedScreen: FeedScreen"]
+	private static let appDeclarations = ["@Instantiated let middleFlow: MiddleFlow"]
+
+	/// `Feature`'s panel instantiates `Base`'s `Gadget`, which no module beneath `App` declares `@Instantiable`, so
+	/// `Feature`'s seam and `Middle`'s take a builder for it, which `App`, whose root also instantiates a type nothing
+	/// declares, fills.
+	private static let modulesFillingTheSeamsBuilder = [
+		ModuleFixture(name: "Base", packageName: "Base", swiftFileContent: ["public struct Gadget {\n    public init() {}\n}\n"]),
+		ModuleFixture(name: "Feature", packageName: "Feature", swiftFileContent: [feedScreen, "import Base\n\n" + internalPanel(declarations: ["@Instantiated let gadget: Gadget"])], dependencies: ["Base"]),
+		ModuleFixture(name: "Middle", packageName: "Middle", swiftFileContent: ["import Feature\n\n" + seamFixtureType(named: "MiddleFlow", isSeam: true, declarations: middleDeclarations)], dependencies: ["Feature"]),
+		ModuleFixture(name: "App", packageName: "App", swiftFileContent: [
+			"import Middle\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: appDeclarations + ["@Instantiated let missing: Missing"]),
+			"import Base\n\n@Instantiable\nextension Gadget: Instantiable {\n    public static func instantiate() -> Gadget {\n        Gadget()\n    }\n}\n",
+		], dependencies: ["Middle", "Base"]),
+	]
 
 	/// A seam whose own initializer is `internal`, since it takes the `internal` panel.
 	private static let feedScreen = """

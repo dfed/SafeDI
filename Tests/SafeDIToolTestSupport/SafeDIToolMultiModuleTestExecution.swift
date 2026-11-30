@@ -343,8 +343,8 @@ struct MultiModuleFixtureError: Error, CustomStringConvertible {
 ///     plans the build does. The CSV then names every file by its absolute path.
 ///   - moduleInfoOverrides: Under `.moduleInfo`, the `.safedi` file to give the other modules for each named
 ///     module instead of running the tool for it – one an earlier run wrote, so a dependent reads module info written
-///     against other declarations than this run's. The module's files are still written, so a consumer's CSV can list
-///     them. Such a run is not compiled.
+///     against other declarations than this run's, with the index and the projection beside it where they exist. The
+///     module's files are still written, so a consumer's CSV can list them. Such a run is not compiled.
 ///   - writesDOTTrees: Whether `.moduleInfo` has `generate` write each module's DOT tree (`--dot-file-output`), which
 ///     `ModuleTestOutput.dotTree` holds.
 ///   - modulesBeneath: Under `.moduleInfo`, the order in which `generate` is told, with
@@ -476,6 +476,10 @@ func executeSafeDIToolMultiModuleTest(
 			if let overridePath = moduleInfoOverrides[moduleName] {
 				// The module's info comes from the earlier run: nothing runs for it.
 				try FileManager.default.copyItem(atPath: overridePath, toPath: output.path)
+				// With the index and the projection written beside it, which a run that reads them beside a `.safedi` reads.
+				for suffix in ["_types", "_projection"] where FileManager.default.fileExists(atPath: overridePath + suffix) {
+					try FileManager.default.copyItem(atPath: overridePath + suffix, toPath: output.path + suffix)
+				}
 				outputs[moduleName] = ModuleTestOutput(
 					generateRan: false,
 					moduleInfoFile: try ModuleInfoFile(moduleInfoData: Data(contentsOf: output)),

@@ -118,12 +118,9 @@ extension ModuleProjection: BinarySchemaMember {
 /// What a run that read a module's projection throws where it needs more of the module than the projection holds: to
 /// compute what the module sees, or to walk the tree of one of its seams that takes a builder. `generate` then runs again
 /// reading the module's own file.
-struct ModuleProjectionInsufficiency: Error, CustomStringConvertible {
+struct ModuleProjectionInsufficiency: Error {
+	/// The module whose declarations the run needs.
 	let moduleName: String
-
-	var description: String {
-		"The run needs declarations of \(moduleName) that its projection does not hold."
-	}
 }
 
 extension AccessLevel {
