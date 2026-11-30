@@ -190,6 +190,8 @@ extension ScopeGenerator {
 			overridesFields: inlineOrdered(nodes, property: \.property).compactMap(\.overridesField),
 			configurations: walk.configurationRecords,
 		)
+		// What the laid-out statements' functions enter places with, where the module declares the places' types once.
+		var moduleEnteredPlacesUse: MockEnteredPlacesUse?
 		// Where a test observes node records, an internal mock that binds nothing but its nodes has the statements that build
 		// them laid out from the records of its world (`nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:)`).
 		if let worldRoot {
@@ -291,11 +293,14 @@ extension ScopeGenerator {
 				levelNamesTaken: walk.rootLevelNamesTaken,
 				renamesAbove: walk.renames,
 				handWrittenMockDefaultParameters: context.handWrittenMockDefaultParameters,
+				// A public mock declares its entered places itself: its body is emitted per tier.
+				declaresEnteredPlacesInModule: publicMockRoot == nil,
 			) {
 				if NodeRecordsObservation.observer != nil {
 					walked = (surface: surface, bindingLines: bindingLines, rootRenames: rootRenames)
 				}
 				surface = layout.surface
+				moduleEnteredPlacesUse = layout.moduleEnteredPlacesUse
 				rootRenames = layout.bindings.renames
 				let statements = layout.statements
 				// The builders' and the overrides' bindings, and the mocked type's own receives bound again, stay before the nodes
@@ -322,7 +327,7 @@ extension ScopeGenerator {
 					laidOut: code,
 				)
 			}
-			return MockLowering.Result(code: code, configurations: surface.configurations)
+			return MockLowering.Result(code: code, configurations: surface.configurations, moduleEnteredPlacesUse: moduleEnteredPlacesUse)
 		}
 	}
 

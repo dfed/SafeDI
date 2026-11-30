@@ -880,9 +880,22 @@ def e20_places(text):
     # type takes that place's configuration. Every other line stays in the byte comparison.
     # the older text (a struct of places, read through marker lines that know no left-out place) never meets this one
     if 'struct __safeDI_EnteredPlaces {' in text: return text
+    # beside the module's plain places, mock() declares the Sendable places its Sendable group is handed under names
+    # of their own (MockEnteredPlacesDeclarationForm.sendableBesidePlain), which the walk, declaring no places, never
+    # spells: read under the plain names, each declaration is the generator's text, and each call enters a place alike
+    if '__safeDI_SendableConfigured<' in text:
+        for named_apart,plain in (('__safeDI_SendablePlace','__safeDI_Place'),('__safeDI_SendableConfigured','__safeDI_Configured'),('__safeDI_SendableEntered','__safeDI_Entered'),('__safeDI_enteredSendable','__safeDI_entered')):
+            text=re.sub(r'(?<![\w])'+named_apart+r'(?![\w])',plain,text)
     lines=text.split('\n');out=[];i=0;inside=None
     while i<len(lines):
         line=lines[i]
+        if line.strip()=='let __safeDI_entered = __safeDI_Entered(configuration: ())' and not PLACES_SEEN[0]:
+            # the module declares the plain places' types once, in the classes' text, at file scope, and mock() binds
+            # only the value with none entered: its slots are the module's, of a count this text does not show
+            PLACES_FORM[0]='classes'
+            PLACES_SLOT_LIMIT[0]=float('inf')
+            PLACES_SEEN[0]=True
+            i+=1; continue
         if line.strip() in PLACES_FIRST_LINES:
             indent=line[:len(line)-len(line.lstrip())]
             sendable=line.strip().startswith('nonisolated')
@@ -899,7 +912,7 @@ def e20_places(text):
                             if lines[i:i+len(candidate)]==candidate: found=candidate;limit=64*words
             if found is None: return text
             PLACES_FORM[0]=form
-            PLACES_SLOT_LIMIT[0]=limit
+            PLACES_SLOT_LIMIT[0]=max(limit,PLACES_SLOT_LIMIT[0]) if PLACES_SEEN[0] else limit
             PLACES_SEEN[0]=True
             i+=len(found); continue
         f=FUNC.match(line)

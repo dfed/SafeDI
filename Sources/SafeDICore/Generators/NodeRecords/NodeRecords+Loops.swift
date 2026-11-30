@@ -329,7 +329,7 @@ extension NodeRecords {
 			var segments: [ValueSegment] = [.text("\(sendableStruct.typeName)(")]
 			for (index, field) in sendableStruct.fields.enumerated() {
 				segments.append(.text("\(index == 0 ? "" : ", ")\(field.label.spelledAsArgumentLabel): "))
-				segments.append(.value(.read(mockOverridesLocal(ofNodeLabeled: field.label, typed: field.type, isConfigured: isConfigured(field.member, in: world)))))
+				segments.append(.value(.read(mockOverridesLocal(of: field.member, labeled: field.label, typed: field.type, isConfigured: isConfigured(field.member, in: world), in: world))))
 			}
 			segments.append(.text(")"))
 			let local = sendableStructLocal(named: sendableStruct.parameterName, typed: sendableStruct.type)
@@ -374,7 +374,7 @@ extension NodeRecords {
 		if let slots, takesMockEnteredPlaces(member, in: slots), let property = world.property(of: member) {
 			let held: ValuePath = takesMockEnteredPlaces(declaration, in: slots)
 				? .passedArgument(ReservedName.mockEnteredPlacesParameterName)
-				: .rootDeclaration(ReservedName.mockEnteredPlacesParameterName)
+				: .rootDeclaration(mockEnteredPlacesDeclarationForm(handedTo: member, in: slots).noneEnteredName)
 			arguments.append(mockEnteredPlacesArgument(to: member, handing: .member(property.label, of: .passedArgument(level.parameterName)), from: held, in: world, slots: slots))
 		} else if let property = world.property(of: member), let type = mockLoopOverridesType(of: member, in: world) {
 			arguments.append(PassedArgument(
