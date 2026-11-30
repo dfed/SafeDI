@@ -1552,6 +1552,87 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsDeclarationLeavingRing_whenRingLaidOutPerPathHoldsActorBuildingIt() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.screensBuildingRing(rootProperty: "ring0Builder: Instantiator<Ring0>", ringWrappers: ["Instantiator", "Instantiator", "Instantiator"], actorAt: 1, leafAt: 1)],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				// The mocks of this ring do not compile today, with or without this fold, as
+				// `generate_laysRingOutPerPath_whenRingOutsideSendableScopeHoldsActorAndNoSendableWrapper` says.
+				skipCompileVerification: true,
+			)
+		}
+		// The ring is laid out per path, and `leaf`, which the actor `Ring1` builds, leaves it: the module's fold folds it
+		// once, from the path's exit, as each world's fold whole does. `Leaf` is configured by nothing, so it adds no name.
+		#expect(report.sendableConfigurationTypeNamesFromFacts == ["Ring0", "Ring2"])
+		#expect(report.componentsLaidOutPerPathForSendableConfigurations == 1)
+		#expect(report.declarationsFoldedForSendableConfigurations == 1)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsRingAsOneComponent_whenTwoDeclarationsOfOneKeyBuildAlike() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": """
+				import SafeDI
+
+				public protocol Ring {}
+
+				@Instantiable(generateMock: true)
+				public struct AlphaScreen: Instantiable {
+				    public init(ringBuilder: ErasedInstantiator<Void, any Ring>) {
+				        self.ringBuilder = ringBuilder
+				    }
+
+				    @Instantiated(fulfilledByType: "Ring0") let ringBuilder: ErasedInstantiator<Void, any Ring>
+				}
+
+				@Instantiable(generateMock: true)
+				public struct BetaScreen: Instantiable {
+				    public init(ringBuilder: ErasedInstantiator<Void, any Ring>) {
+				        self.ringBuilder = ringBuilder
+				    }
+
+				    @Instantiated(fulfilledByType: "Ring0") let ringBuilder: ErasedInstantiator<Void, any Ring>
+				}
+
+				@Instantiable
+				public final class Ring0: Ring, Instantiable {
+				    public init(ring1Builder: Instantiator<Ring1>) {
+				        self.ring1Builder = ring1Builder
+				    }
+
+				    @Instantiated let ring1Builder: Instantiator<Ring1>
+				}
+
+				@Instantiable
+				public final class Ring1: Instantiable {
+				    public init(ringBuilder: ErasedInstantiator<Void, Ring>) {
+				        self.ringBuilder = ringBuilder
+				    }
+
+				    @Instantiated(fulfilledByType: "Ring0") let ringBuilder: ErasedInstantiator<Void, Ring>
+				}
+
+				"""],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// The screens build `ringBuilder: ErasedInstantiator<Void, any Ring>` and `Ring1` builds
+		// `ringBuilder: ErasedInstantiator<Void, Ring>`: two spellings of one property, so two declarations of one key, which
+		// build the same children, and the ring is still folded as one component.
+		#expect(report.sendableConfigurationTypeNamesFromFacts == [])
+		#expect(report.componentsFoldedForSendableConfigurations == 1)
+		#expect(report.componentsLaidOutPerPathForSendableConfigurations == 0)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_foldsRingWithChordsAsOneComponent_whenRingGrows() async throws {
 		// Each world's fold whole lays a ring of `length` screens, each building the next two, out per path, which grows
 		// with the paths around the ring; the module's fold folds it as one component however long it is. The mocks
@@ -1818,8 +1899,8 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 
 	/// `AlphaScreen` and `BetaScreen`, each building `rootProperty`, the first of a ring of `Ring0`, `Ring1` and `Ring2`,
 	/// each building the next with the wrapper `ringWrappers` names at its position, the last `Ring0`; `Ring<actorAt>` is an
-	/// actor.
-	private static func screensBuildingRing(rootProperty: String, ringWrappers: [String], actorAt: Int? = nil) -> String {
+	/// actor, and `Ring<leafAt>` also builds `leaf: Leaf`, on no cycle.
+	private static func screensBuildingRing(rootProperty: String, ringWrappers: [String], actorAt: Int? = nil, leafAt: Int? = nil) -> String {
 		let label = String(rootProperty.prefix { $0 != ":" })
 		var source = """
 		import SafeDI
@@ -1844,16 +1925,28 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 		"""
 		for (index, wrapper) in ringWrappers.enumerated() {
 			let next = (index + 1) % ringWrappers.count
+			let buildsLeaf = index == leafAt
+			let type = "\(wrapper)<Ring\(next)>"
 			source += """
 
 
 			@Instantiable
 			public \(index == actorAt ? "actor" : "final class") Ring\(index): Instantiable {
-			    public init(ring\(next)Builder: \(wrapper)<Ring\(next)>) {
-			        self.ring\(next)Builder = ring\(next)Builder
+			    public init(ring\(next)Builder: \(type)\(buildsLeaf ? ", leaf: Leaf" : "")) {
+			        self.ring\(next)Builder = ring\(next)Builder\(buildsLeaf ? "\n        self.leaf = leaf" : "")
 			    }
 
-			    @Instantiated let ring\(next)Builder: \(wrapper)<Ring\(next)>
+			    @Instantiated let ring\(next)Builder: \(type)\(buildsLeaf ? "\n    @Instantiated let leaf: Leaf" : "")
+			}
+			"""
+		}
+		if leafAt != nil {
+			source += """
+
+
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init() {}
 			}
 			"""
 		}
