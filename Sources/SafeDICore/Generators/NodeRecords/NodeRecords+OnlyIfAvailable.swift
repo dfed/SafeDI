@@ -741,4 +741,3 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// required receives pin them; empty where the world follows no label.
 	private let variantsPinningReceiveByVariant: [[Property: Set<VariantID>]]
 }
-
