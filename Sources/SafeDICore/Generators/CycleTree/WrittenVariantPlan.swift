@@ -18,14 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// Lets a test see the code a production root's per-type plan lays out (`TypeKeyBody.statements(ofPlan:)`): one
-/// function per body, declared in the root's body. Test only, until an emitter writes it.
-public enum PlanCodeObservation {
-	/// Called for each root that reaches a cycle with the root's type and the code its plan lays out, `nil` where the type
-	/// key keeps the path key's body.
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ root: String, _ code: String?) -> Void>?
-}
-
 /// Lets a test see, for each production root that reaches a cycle in a module that generates no seam, whether its code
 /// is laid out from its per-type plan or its tree is built per path, and why; and lets it have every root's tree built
 /// per path. Test only.

@@ -29,7 +29,6 @@ enum PlanComparisonRoots {
 			&& PlanBodiesObservation.observer == nil
 			&& PlanCallsObservation.observer == nil
 			&& TwinIdentityObservation.observer == nil
-			&& PlanCodeObservation.observer == nil
 			&& PlanSendableObservation.observer == nil
 			&& MockVariantBodyObservation.observer == nil
 			&& MockVariantBodyObservation.planObserver == nil

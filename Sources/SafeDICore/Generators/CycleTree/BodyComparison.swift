@@ -25,7 +25,6 @@ extension DependencyTreeGenerator {
 			|| PlanBodiesObservation.observer != nil
 			|| PlanCallsObservation.observer != nil
 			|| TwinIdentityObservation.observer != nil
-			|| PlanCodeObservation.observer != nil
 			|| PlanSendableObservation.observer != nil
 			|| PlanCaptureObservation.observer != nil
 			|| UnpassableCycleLabelObservation.observer != nil
@@ -63,7 +62,7 @@ extension DependencyTreeGenerator {
 
 	/// Compares each place of a root's tree with a body built from its scope's copy beneath the answers its path gives
 	/// the labels the scope's tree receives (`VariantBodyObservation`), and the bodies today's places take with those the
-	/// root's plan builds with no tree of today's (`PlanBodiesObservation`, `PlanCallsObservation`), the code the type key lays out of that plan (`PlanCodeObservation`), and which of its bodies the plan and the layout mark `@Sendable` (`PlanSendableObservation`). Does nothing where no test observes any.
+	/// root's plan builds with no tree of today's (`PlanBodiesObservation`, `PlanCallsObservation`), and which of its bodies the plan and the layout mark `@Sendable` (`PlanSendableObservation`). Does nothing where no test observes any.
 	///
 	/// A tree with a label no one parameter can pass is rejected (`validateCycleLabelsArePassable`), and is not compared:
 	/// a body beneath a call's own answers passes a value there that today's parameter cannot carry.
@@ -73,25 +72,22 @@ extension DependencyTreeGenerator {
 	///   - todaysTree: The generator today's build made of `scope`.
 	///   - frozenScopeMap: The frozen map of the world `scope` is of: each body is built against a table of it.
 	///   - cache: The received properties of the scopes of that world.
-	/// - Returns: The bodies of the root's plan, whose code is still to be planned, where a test observes the code the
-	///   type key lays out of them (`PlanCodeObservation`).
 	static func compareBodies(
 		ofRoot scope: Scope,
 		todaysTree: ScopeGenerator,
 		frozenScopeMap: FrozenScopeMap,
 		declaredTypeNames: DeclaredTypeNames,
 		cache: inout ReceivedPropertiesCache,
-	) throws -> WrittenVariantPlan.Unplanned? {
+	) throws {
 		let variantBodyObserver = VariantBodyObservation.observer
 		let planBodiesObserver = PlanBodiesObservation.observer
 		let planCallsObserver = PlanCallsObservation.observer
 		let twinIdentityObserver = TwinIdentityObservation.observer
-		let planCodeObserver = PlanCodeObservation.observer
 		let planSendableObserver = PlanSendableObservation.observer
-		guard variantBodyObserver != nil || planBodiesObserver != nil || planCallsObserver != nil || twinIdentityObserver != nil || planCodeObserver != nil || planSendableObserver != nil,
+		guard variantBodyObserver != nil || planBodiesObserver != nil || planCallsObserver != nil || twinIdentityObserver != nil || planSendableObserver != nil,
 		      todaysTree.unpassableCycleLabelsInTree.isEmpty,
 		      let shadow = CallPlaceShadow(root: scope, cache: &cache)
-		else { return nil }
+		else { return }
 		var bodies = VariantBodies(frozenScopeMap: frozenScopeMap, declaredTypeNames: declaredTypeNames)
 		// The calls of each function already compared, each by the answers its call's path gives the labels the
 		// function's tree receives: the places beneath a call answered alike are given the same declarations.
@@ -177,9 +173,7 @@ extension DependencyTreeGenerator {
 		}
 		// The bodies the plan builds with no tree of today's: the root's, then the body of each call place a
 		// body holds, beneath the answers that body's path gives it.
-		// The bodies whose code is still to be planned, where a test observes it.
-		var unplanned: WrittenVariantPlan.Unplanned?
-		if planBodiesObserver != nil || planCallsObserver != nil || planCodeObserver != nil || planSendableObserver != nil, let plan = try bodies.plan(ofRoot: scope, shadow: shadow, cache: &cache) {
+		if planBodiesObserver != nil || planCallsObserver != nil || planSendableObserver != nil, let plan = try bodies.plan(ofRoot: scope, shadow: shadow, cache: &cache) {
 			let bodiesOfPlan = plan.calledBodies
 			planCallsObserver?(
 				scope.instantiable.concreteInstantiable.asSource,
@@ -191,17 +185,14 @@ extension DependencyTreeGenerator {
 				todaysBodies.filter { !bodiesOfPlan.contains($0) }.map { bodies.description(of: $0) },
 				shadow.twinValues.map { "\($0.concreteType.asSource) as \($0.property.asSource)" }.sorted(),
 			)
-			if planCodeObserver != nil || planSendableObserver != nil {
+			if let planSendableObserver {
 				let unplannedPlan = WrittenVariantPlan.Unplanned(of: bodies, plan: plan)
 				// The plan's mark against the family the type key lays out, which reads no code of the bodies.
-				planSendableObserver?(
+				planSendableObserver(
 					scope.instantiable.concreteInstantiable.asSource,
 					unplannedPlan.sendableMarks,
 					WrittenVariantPlan.sendableFamily(of: unplannedPlan.generators, callsByBody: unplannedPlan.calls),
 				)
-				if planCodeObserver != nil {
-					unplanned = unplannedPlan
-				}
 			}
 		}
 		if let twinIdentityObserver, !shadow.twinValues.isEmpty {
@@ -213,6 +204,5 @@ extension DependencyTreeGenerator {
 				callsOfOtherFunction,
 			)
 		}
-		return unplanned
 	}
 }

@@ -1270,21 +1270,14 @@ public actor DependencyTreeGenerator {
 				nil
 			}
 			// Each place of the root's tree against the bodies of its plan, built only where a test compares the two.
-			if let todaysTree = comparedTree, let unplannedPlan = try Self.compareBodies(
-				ofRoot: scope,
-				todaysTree: todaysTree,
-				frozenScopeMap: frozenScopeMap,
-				declaredTypeNames: declaredTypeNames,
-				cache: &receivedPropertiesCache,
-			), let planCodeObserver = PlanCodeObservation.observer {
-				// The root's body laid out from the plan's bodies: one function per body, which the root declares.
-				let plan = try await WrittenVariantPlan(planning: unplannedPlan)
-				switch Result(catching: { () throws(TypeKeyRefusal) in try TypeKeyBody.statements(ofPlan: plan) }) {
-				case let .success(statements):
-					try planCodeObserver(scope.instantiable.concreteInstantiable.asSource, ScopeGenerator.rootCode(of: scope.instantiable, writing: statements).spelled())
-				case .failure:
-					planCodeObserver(scope.instantiable.concreteInstantiable.asSource, nil)
-				}
+			if let todaysTree = comparedTree {
+				try Self.compareBodies(
+					ofRoot: scope,
+					todaysTree: todaysTree,
+					frozenScopeMap: frozenScopeMap,
+					declaredTypeNames: declaredTypeNames,
+					cache: &receivedPropertiesCache,
+				)
 			}
 			// Whether the plan's detector of labels no one parameter can pass keeps the root on today's tree, checked
 			// against what today's tree reports only where a test observes it.
