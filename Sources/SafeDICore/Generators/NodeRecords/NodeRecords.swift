@@ -97,9 +97,11 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// which the calling mock binds from a builder of its own (`ScopeGenerator.FillPlaceBindings`), so the fill's function
 	/// takes a shape the world does not hold.
 	case fillHoldsPlace
-	/// A dispatcher of the node's call carries a seam's deferred fields, so a fill may take a memo in a form only the forms
-	/// its tree reads decide, which the world's reads, by label, do not hold.
-	case fillHandedMemo
+	/// A fill of the node's call is handed a seam's deferred parameter's memo where a `@Sendable` function is involved: the
+	/// memo, or a value a dispatcher's case carries, is deferred `@Sendable`, or the fill's place is built by a `@Sendable`
+	/// builder, or its tree opens a `@Sendable` function, inside which the tree binds the value by value
+	/// (`ScopeGenerator.fillDeferredLabelsReadInsideSendableFunction`), which the world does not hold.
+	case fillHandedSendableMemo
 	/// The node is on a cycle, and no kind that makes a node on a cycle claims it (`cycleClaim(of:in:)`).
 	case cycle
 	/// A variant of a node on a cycle holds an optional parameter's key (`TypeFactsGraph.optionalParameterKey`, a value

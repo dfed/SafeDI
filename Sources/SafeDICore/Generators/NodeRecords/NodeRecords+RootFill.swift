@@ -240,23 +240,64 @@ struct FillFacts: Sendable {
 		// reading it for each of a call's fills grew with the square of the call's places.
 		let holeArguments = scope.holeArguments
 		var log = ConstructionLog(recording: false)
-		let callFills = ScopeGeneratorUnderConstruction.callFills(
-			of: scope,
-			holeArguments: holeArguments,
-			callPath: levelsOfCallingTree?.callPath ?? [],
-			enclosingFills: [:],
-			enclosingFillNames: .init([]),
-			enclosingCarriedInnerScopes: [:],
-			seamHoles: levelsOfCallingTree?.seamHoles ?? SeamHoles(),
-			childNearestDeclarations: NearestDeclarations(),
-			fillLabelsReadOnlyAsPlaceField: [:],
-			fillSendableWrapperReads: [:],
-			log: &log,
-		)
-		let handsMemo = callFills.dispatchers.contains { dispatcher in
+		func makeCallFills(labelsReadOnlyAsPlaceField: [String: Set<String>]) -> ScopeGeneratorUnderConstruction.CallFills {
+			ScopeGeneratorUnderConstruction.callFills(
+				of: scope,
+				holeArguments: holeArguments,
+				callPath: levelsOfCallingTree?.callPath ?? [],
+				enclosingFills: [:],
+				enclosingFillNames: .init([]),
+				enclosingCarriedInnerScopes: [:],
+				seamHoles: levelsOfCallingTree?.seamHoles ?? SeamHoles(),
+				childNearestDeclarations: NearestDeclarations(),
+				fillLabelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField,
+				fillSendableWrapperReads: [:],
+				log: &log,
+			)
+		}
+		var callFills = makeCallFills(labelsReadOnlyAsPlaceField: [:])
+		let edges = world.edges(from: call)
+		// The memos the world found each fill takes (`TypeFactsGraph.fillHandedMemos`), by the key of the place it fills,
+		// which leave out a label the fill's tree reads only as its place's own field of it, as the tree's pass before does
+		// (`ScopeGenerator.fillLabelsReadOnlyAsPlaceField`): the levels then hand that field on past the deferring seam.
+		var worldMemosByKey = [String: [String: ScopeGenerator.FillDispatcher.HandedMemo]]()
+		var fillPlaces = [(hole: SeamSignature.Hole, node: DeclarationID)]()
+		for index in world.fillIndices(ofEdgesIn: edges.indices) {
+			let worldFill = world.fill(index)
+			guard case let .fill(hole, _, _) = holeArguments[Int(worldFill.holeIndex)] else { continue }
+			fillPlaces.append((hole, edges[Int(worldFill.edge)]))
+			guard worldFill.handedMemoCount > 0 else { continue }
+			var memoByLabel = [String: ScopeGenerator.FillDispatcher.HandedMemo]()
+			for memo in world.fillHandedMemos[Int(worldFill.handedMemoStart)..<Int(worldFill.handedMemoStart + worldFill.handedMemoCount)] {
+				memoByLabel[world.labelTexts[Int(memo.label)]] = ScopeGenerator.FillDispatcher.HandedMemo(property: world.propertyTable[Int(memo.property)], deferral: memo.deferral)
+			}
+			worldMemosByKey[ScopeGenerator.fillKey(of: hole)] = memoByLabel
+		}
+		let labelsHandedAsMemo = Set(callFills.fills.flatMap(\.fill.labelsHandedAsMemo))
+		var labelsReadOnlyAsPlaceField = [String: Set<String>]()
+		for (fill, _, _) in callFills.fills where fill.emitsCode {
+			for label in fill.labelsHandedAsMemo where worldMemosByKey[fill.key]?[label] == nil {
+				labelsReadOnlyAsPlaceField[fill.key, default: []].insert(label)
+			}
+		}
+		if !labelsReadOnlyAsPlaceField.isEmpty {
+			callFills = makeCallFills(labelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField)
+		}
+		// A fill handed a memo where a `@Sendable` function is involved keeps its tree (`NodeRecordRefusal.fillHandedSendableMemo`).
+		let carriesDeferredFields = callFills.dispatchers.contains { dispatcher in
 			dispatcher.cases.contains { $0.carriesDeferredFields && $0.values?.contains(where: \.isDeferredParameter) == true }
 		}
-		guard !handsMemo else { return .refused(.fillHandedMemo) }
+		if carriesDeferredFields || !worldMemosByKey.isEmpty {
+			let carriesSendableMemo = callFills.dispatchers.contains { dispatcher in
+				dispatcher.cases.contains { $0.values?.contains { $0.deferral == .deferred(isSendable: true) } == true }
+			}
+			let takesSendableMemo = worldMemosByKey.values.contains { $0.values.contains { $0.deferral == .deferred(isSendable: true) } }
+			// Walked only for a call that hands a memo, each fill's tree once.
+			let opensSendableFunction = fillPlaces.contains { $0.hole.enumPlace?.isBuiltBySendableBuilder == true || Self.opensSendableFunction(beneath: $0.node, orReadsSendableWrapperOf: labelsHandedAsMemo, in: world) }
+			guard !carriesSendableMemo, !takesSendableMemo, !opensSendableFunction else {
+				return .refused(.fillHandedSendableMemo)
+			}
+		}
 		// A key is a place's (its site path), so two fills of one key, or a fill with no node, is a world node records do not
 		// model, which keeps its tree.
 		guard let fillNodeByKey = fillNodesByKey(of: call, holeArguments: holeArguments, in: world) else { return .refused(.fill) }
@@ -269,6 +310,37 @@ struct FillFacts: Sendable {
 			allFacts.append(facts(of: fill, node: fillNode, call: call, readingForms: formsRead, in: world, readsInnerScopes: levelsOfCallingTree != nil && readsInnerScopes(fillNode, in: world), log: &log))
 		}
 		return .facts(allFacts)
+	}
+
+	/// Whether the tree of the fill whose node is `node` builds a `@Sendable` builder or wrapper, the node's own included,
+	/// which opens a `@Sendable` function, or receives a `SendableLazilyInstantiated` of one of `labels`, the labels some
+	/// route hands a fill of the call a memo of, which the tree reads of the caller where the memo is a `LazilyInstantiated`
+	/// (`ScopeGenerator.FillDispatcher.sendableWrapperReads(ofLabelsHandedAsMemo:labelsReadOnlyAsPlaceField:among:)`).
+	private static func opensSendableFunction(beneath node: DeclarationID, orReadsSendableWrapperOf labels: Set<String>, in world: TypeFactsGraph) -> Bool {
+		var pending = [node]
+		var visited: Set = [node]
+		while let declaration = pending.popLast() {
+			if world.property(of: declaration)?.propertyType.isSendable == true {
+				return true
+			}
+			for dependency in world.scope(of: declaration).instantiable.dependencies {
+				let read: Property? = switch dependency.source {
+				case .received:
+					dependency.property
+				case let .aliased(fulfillingProperty, _, _):
+					fulfillingProperty
+				case .instantiated, .forwarded:
+					nil
+				}
+				if let read, labels.contains(read.label), read.propertyType.isSendable {
+					return true
+				}
+			}
+			for child in world.edges(from: declaration) where visited.insert(child).inserted {
+				pending.append(child)
+			}
+		}
+		return false
 	}
 
 	/// Whether the fill whose node is `node` is handed the structs of its own level (`ScopeGenerator.readsFillInnerScopes`):
