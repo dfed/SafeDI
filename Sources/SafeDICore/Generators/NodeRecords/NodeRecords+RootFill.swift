@@ -392,10 +392,12 @@ struct FillCallerSources {
 	}
 
 	/// The declaration visible where `call`, reached as `variant`, declares the fill `facts` are of, of each label the fill's
-	/// tree reads from above it, in label order: one of the call's own children, else the caller's nearest declaration.
+	/// tree reads from above it, in label order: one of the call's own children, else a value the call is forwarded, which its
+	/// function takes, else the caller's nearest declaration.
 	func visibleDeclarations(facts: FillFacts, call: DeclarationID, variant: VariantID) -> [Property] {
 		facts.readLabels.compactMap { label in
 			world.edges(from: call).lazy.filter { world.construction(of: $0) != .fill }.compactMap { world.property(of: $0) }.first { $0.label == label }
+				?? world.scope(of: call).instantiable.dependencies.lazy.filter { $0.source == .forwarded }.map(\.property).first { $0.label == label }
 				?? nearestDeclaration(of: label, above: variant)
 		}
 	}
@@ -530,8 +532,6 @@ extension NodeRecords {
 		// A mock root's world builds every seam inline, so it holds no seam call to fill (`seamCallClaim(of:in:)`), and its nodes
 		// are the mock writer's alone (`claim(of:in:)`): the same check guards both seam call claims.
 		guard !world.isMockWorld, world.construction(of: declaration) == .seamCall, fillsAPlace(declaration, in: world) else { return nil }
-		let scope = world.scope(of: declaration)
-		let forwardsValues = scope.instantiable.dependencies.contains { $0.source == .forwarded }
 		let routeCount = (0..<Int32(world.variantCount)).count(where: { world.declaration(of: $0) == declaration })
 		// A call held in a wrapper, erased or not, or in a `@Sendable` function is bound as a built place of its form is, which
 		// discharges what each claim of its form does: the three claim apart kinds of wrapper today, and their union stays
@@ -542,7 +542,7 @@ extension NodeRecords {
 		return NodeRecordClaim(
 			kind: .seamCall,
 			discharges: Set<NodeRecordRefusal>([.construction, .fill]).union(wrapperDischarges),
-			refusals: (forwardsValues ? [.construction] : []) + fillRefusals(ofCall: declaration, in: world, routeCount: routeCount, filledCalls: &filledCalls),
+			refusals: fillRefusals(ofCall: declaration, in: world, routeCount: routeCount, filledCalls: &filledCalls),
 		)
 	}
 
