@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+import SafeDICore
 
 // MARK: - Properties and types as a fixture spells them
 
@@ -2269,6 +2270,11 @@ enum GraphFuzzerMockOverrides {
 struct GraphFuzzerValueOracleRun {
 	let plan: GraphFuzzerValueOraclePlan
 	let outcome: GraphFuzzerToolOutcome?
+	/// Whether the two runs' mocks may differ by a row's function one of them copies for a second call, which approved
+	/// difference 43's rewrite removes (`RowCopyRewrite`): where the run shares its mock worlds, whose clean layouts can
+	/// copy a row under one set of mocked roots and share it under another (base corpus seed 1544, whose value-oracle
+	/// fixture also mocks every root). Without sharing no layout copies a row, and the comparison stays exact.
+	var approvesRowCopies = NodeRecordsObservation.sharesMockWorlds
 
 	/// The graph the comparator compares: the value-oracle fixture drawn storing every parameter, with what the tool
 	/// generated for it, and the plan's pairs followed by the override oracle's, or `nil` when the tool did not accept the
@@ -2311,7 +2317,13 @@ struct GraphFuzzerValueOracleRun {
 	var drawnMockFileNamesChanged: [String] {
 		guard case let .accepted(valueOracleFiles, _) = outcome else { return [] }
 		return plan.drawnMockFiles.keys.sorted().filter { fileName in
-			valueOracleFiles[fileName].map(GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks) != plan.drawnMockFiles[fileName].map(GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks)
+			let valueOracleFile = valueOracleFiles[fileName].map(GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks)
+			let drawnFile = plan.drawnMockFiles[fileName].map(GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks)
+			guard valueOracleFile != drawnFile else { return false }
+			guard approvesRowCopies, let valueOracleFile, let drawnFile else { return true }
+			// Either run can be the one that copies: the rewrite of the copying run's text must give the other's byte for byte.
+			return RowCopyRewrite.rewritten(valueOracleFile, treeText: drawnFile) != drawnFile
+				&& RowCopyRewrite.rewritten(drawnFile, treeText: valueOracleFile) != valueOracleFile
 		}
 	}
 
