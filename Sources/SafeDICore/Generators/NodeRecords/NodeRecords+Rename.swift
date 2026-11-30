@@ -70,6 +70,9 @@ extension NodeRecords {
 	/// - Parameter autoclosureCall: Where the rename is a seam's own that keeps a deferred parameter's label, the call of
 	///   the parameter's autoclosure it is bound from (`ScopeGenerator.SeamRoot.autoclosureCallByLabel(of:)`), which reads
 	///   no declaration.
+	/// - Parameter enclosingFunctionParameters: The parameters of the function a lazy cycle closes on that builds the
+	///   rename's scope: a rename only if available of a label it takes is bound from the parameter, optional where
+	///   nothing in the function requires the label (`CycleParameter`), whatever each call passes.
 	static func renameRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
@@ -77,6 +80,7 @@ extension NodeRecords {
 		answers: OnlyIfAvailableAnswers,
 		autoclosureCall: String? = nil,
 		nameReadApart: String? = nil,
+		enclosingFunctionParameters: [Property] = [],
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		guard let (declaredProperty, renamedProperty, erasedToConcreteExistential, _, declarationReference) = rename(of: declaration, in: world) else { throw .renameOrHole }
 		// A rename of a mock root's level whose label another value of the level binds is bound under the name the root gives
@@ -101,13 +105,19 @@ extension NodeRecords {
 			// A rename only if available is still declared, so that the type declaring it reads it, `nil` included.
 			let text = ScopeGenerator.referencingDeclaration(of: "let \(property.asSource) = nil", by: declarationReference)
 			return AliasPlaceRecord(property: property, fulfillingProperty: nil, text: text, reads: [])
-		case let .bound(fulfillingBindingIsOptional, readsRootWrappersInstance):
+		case let .bound(fulfillingDeclarationIsOptional, readsRootWrappersInstance):
+			let fulfillingBindingIsOptional = enclosingFunctionParameters.first { $0.label == renamedProperty.label }.map(\.typeDescription.isOptional) ?? fulfillingDeclarationIsOptional
 			// A seam's root is handed a deferred parameter as a `LazilyInstantiated` of its declared form, optional or not,
 			// whose instance the tree reads (`DependencyTreeGenerator.seamRootDeclarations(of:seamRoot:)`); rule 1 keys that
 			// read as it keys `nil`, so the answers say which declaration binds it.
 			// Any other wrapper's instance is read from a non-optional wrapper, which the tree binds the rename from as itself.
 			guard readsRootWrappersInstance || !(readsWrappersInstance && fulfillingBindingIsOptional) else { throw .lazy }
-			return renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance || readsRootWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: fulfillingBindingIsOptional || world.isMockWorld, declarationReference: declarationReference)
+			// A rename `ofType: X?.self` of a plain `x: X` reads the value the declaration binds, which is not optional there,
+			// so it requires it, as the tree's record says (`AliasPlaceRecord.readsFulfillingPropertyUnwrapped`).
+			let bindsOptionalValue = fulfillingBindingIsOptional || world.isMockWorld
+			var record = renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance || readsRootWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: bindsOptionalValue, declarationReference: declarationReference)
+			record.readsFulfillingPropertyUnwrapped = record.fulfillingProperty?.typeDescription.isOptional == true && !bindsOptionalValue
+			return record
 		case nil:
 			// A required rename is bound from its fulfilling property, which its scope requires.
 			return renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: false, declarationReference: declarationReference)
