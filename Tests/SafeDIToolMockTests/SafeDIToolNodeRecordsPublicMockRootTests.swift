@@ -318,8 +318,8 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_countsLayoutTakenAndItsComparison_whenPublicMockIsLaidOutFromRecords() async throws {
-		// The oracle's events count `Holder`'s layout from records and its comparison with the walk, which a report of
-		// differences alone cannot tell from no comparison at all.
+		// The oracle's events count `Holder`'s layout from records, left unbuilt, and its comparison with the walk, which a
+		// report of differences alone cannot tell from no comparison at all.
 		let fixture = [
 			"""
 			@Instantiable(generateMock: .public)
@@ -334,6 +334,16 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			"""
 			@Instantiable
 			public struct Child: Instantiable {
+			    public init(grand: Grand) {
+			        self.grand = grand
+			    }
+
+			    @Instantiated let grand: Grand
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Grand: Instantiable {
 			    public init() {}
 			}
 			""",
@@ -351,7 +361,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		for await tally in stream {
 			tallies.append(tally)
 		}
-		#expect(tallies.map(\.pinLine) == ["taken mockWalk=1 mockUnbuilt=0 mockCleanWorld=0 productionNodeRecords=0 perTypePlan=0; compared walk=1 tree=0 worldBuiltWhole=0; exempt callsHomes=0 pastTreeLimit=0 statedDifferenceFromTree=0"])
+		#expect(tallies.map(\.pinLine) == ["taken mockWalk=0 mockUnbuilt=1 mockCleanWorld=0 productionNodeRecords=0 perTypePlan=0; compared walk=1 tree=0 worldBuiltWhole=0; exempt callsHomes=0 pastTreeLimit=0 statedDifferenceFromTree=0"])
 		#expect(tallies.map(\.rootsTakenAndNeverCompared) == [[]])
 	}
 
