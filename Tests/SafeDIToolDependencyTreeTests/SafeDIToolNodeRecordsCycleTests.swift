@@ -625,6 +625,279 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootAsTheTreeDoes_whenLoopMemberWhoseFunctionTakesCycleParameterIsBuiltInsideAnotherFunction() async throws {
+		// `Flow`, which the root builds behind an instantiator, holds `Screen`'s loop of one, whose function takes `session`:
+		// `Flow`'s function declares `__safeDI_screenBuilder_received` after `Screen`'s function, as the tree does.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated let flowBuilder: Instantiator<Flow>
+					    public init(flowBuilder: Instantiator<Flow>) { self.flowBuilder = flowBuilder }
+					}
+
+					@Instantiable public final class Flow: Instantiable {
+					    @Instantiated let session: Session
+					    @Instantiated let screenBuilder: Instantiator<Screen>
+					    public init(session: Session, screenBuilder: Instantiator<Screen>) { self.session = session; self.screenBuilder = screenBuilder }
+					}
+
+					@Instantiable public final class Screen: Instantiable {
+					    @Received let session: Session
+					    @Instantiated let stepBuilder: Instantiator<Step>
+					    @Instantiated let detail: Detail
+					    public init(session: Session, stepBuilder: Instantiator<Step>, detail: Detail) { self.session = session; self.stepBuilder = stepBuilder; self.detail = detail }
+					}
+
+					@Instantiable public final class Detail: Instantiable {
+					    @Received let screenBuilder: Instantiator<Screen>
+					    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+					}
+
+					@Instantiable public final class Session: Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable public final class Step: Instantiable {
+					    @Instantiated let session: Session
+					    @Instantiated let screenBuilder: Instantiator<Screen>
+					    public init(session: Session, screenBuilder: Instantiator<Screen>) { self.session = session; self.screenBuilder = screenBuilder }
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_flowBuilder() -> Flow {
+			            let session = Session()
+			            func __safeDI_screenBuilder(session: Session) -> Screen {
+			                let screenBuilder = Instantiator<Screen> {
+			                    __safeDI_screenBuilder(session: session)
+			                }
+			                func __safeDI_stepBuilder() -> Step {
+			                    let session = Session()
+			                    let screenBuilder = Instantiator<Screen> {
+			                        __safeDI_screenBuilder(session: session)
+			                    }
+			                    return Step(session: session, screenBuilder: screenBuilder)
+			                }
+			                let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
+			                let detail = Detail(screenBuilder: screenBuilder)
+			                return Screen(session: session, stepBuilder: stepBuilder, detail: detail)
+			            }
+			            func __safeDI_screenBuilder_received() -> Screen {
+			                __safeDI_screenBuilder(session: session)
+			            }
+			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
+			            return Flow(session: session, screenBuilder: screenBuilder)
+			        }
+			        let flowBuilder = Instantiator<Flow>(__safeDI_flowBuilder)
+			        self.init(flowBuilder: flowBuilder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootAsTheTreeDoes_whenLoopMemberWhoseFunctionTakesCycleParameterIsBuiltInsideSendableFunction() async throws {
+		// `Flow`, which the root builds behind a `SendableInstantiator`, holds `Screen`'s loop of one, whose function takes
+		// `session`: `Flow`'s `@Sendable` function declares `__safeDI_screenBuilder_received` after `Screen`'s function.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated let flowBuilder: SendableInstantiator<Flow>
+					    public init(flowBuilder: SendableInstantiator<Flow>) { self.flowBuilder = flowBuilder }
+					}
+
+					@Instantiable public final class Flow: Instantiable {
+					    @Instantiated let session: Session
+					    @Instantiated let screenBuilder: Instantiator<Screen>
+					    public init(session: Session, screenBuilder: Instantiator<Screen>) { self.session = session; self.screenBuilder = screenBuilder }
+					}
+
+					@Instantiable public final class Screen: Instantiable {
+					    @Received let session: Session
+					    @Instantiated let stepBuilder: Instantiator<Step>
+					    @Instantiated let detail: Detail
+					    public init(session: Session, stepBuilder: Instantiator<Step>, detail: Detail) { self.session = session; self.stepBuilder = stepBuilder; self.detail = detail }
+					}
+
+					@Instantiable public final class Detail: Instantiable {
+					    @Received let screenBuilder: Instantiator<Screen>
+					    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+					}
+
+					@Instantiable public final class Session: Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable public final class Step: Instantiable {
+					    @Instantiated let session: Session
+					    @Instantiated let screenBuilder: Instantiator<Screen>
+					    public init(session: Session, screenBuilder: Instantiator<Screen>) { self.session = session; self.screenBuilder = screenBuilder }
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        @Sendable nonisolated func __safeDI_flowBuilder() -> Flow {
+			            let session = Session()
+			            func __safeDI_screenBuilder(session: Session) -> Screen {
+			                let screenBuilder = Instantiator<Screen> {
+			                    __safeDI_screenBuilder(session: session)
+			                }
+			                func __safeDI_stepBuilder() -> Step {
+			                    let session = Session()
+			                    let screenBuilder = Instantiator<Screen> {
+			                        __safeDI_screenBuilder(session: session)
+			                    }
+			                    return Step(session: session, screenBuilder: screenBuilder)
+			                }
+			                let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
+			                let detail = Detail(screenBuilder: screenBuilder)
+			                return Screen(session: session, stepBuilder: stepBuilder, detail: detail)
+			            }
+			            func __safeDI_screenBuilder_received() -> Screen {
+			                __safeDI_screenBuilder(session: session)
+			            }
+			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
+			            return Flow(session: session, screenBuilder: screenBuilder)
+			        }
+			        let flowBuilder = SendableInstantiator<Flow>(__safeDI_flowBuilder)
+			        self.init(flowBuilder: flowBuilder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_joinsCapturesOncePerClass_whenChainOfClassesReachesLoopMembersReceivedFunction() async throws {
+		// A chain of screens, each opening the next through an `Instantiator`, above the `Flow` of the cell before, whose
+		// `_received` function each screen's function reaches. What the functions a class reaches capture is joined once per
+		// class and call, so the work grows with the chain: 70 at 20 screens and 130 at 40. Walked from each class of the
+		// chain, it read the chain's calls once per class, growing with the square of its length.
+		var totals = [Int]()
+		for chainLength in [20, 40] {
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolTest(
+						swiftFileContent: Self.chainAboveLoopMembersReceivedFunction(chainLength: chainLength),
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &filesToDelete,
+						// The code is what the cells before compare; this one counts how it is laid out.
+						skipCompileVerification: true,
+					)
+				}
+			}
+			continuation.finish()
+			var total = 0
+			for await work in stream where work.step == .joiningCapturesOfCalledFunctions {
+				total += work.elementCount
+			}
+			totals.append(total)
+			#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		}
+		#expect(totals == [70, 130])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootAsTheTreeDoes_whenLoopMemberFunctionTakesCycleParameter() async throws {
+		// `Detail` receives `screenBuilder`, so `Screen` is a loop of one, and `Step` declares `session` and closes the cycle on
+		// `Screen`'s function, which takes `session`: the root wraps `screenBuilder` through `__safeDI_screenBuilder_received`,
+		// which the records declare after the function, as the tree does.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated let session: Session
+					    @Instantiated let screenBuilder: Instantiator<Screen>
+					    public init(session: Session, screenBuilder: Instantiator<Screen>) { self.session = session; self.screenBuilder = screenBuilder }
+					}
+
+					@Instantiable public final class Session: Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable public final class Screen: Instantiable {
+					    @Received let session: Session
+					    @Instantiated let stepBuilder: Instantiator<Step>
+					    @Instantiated let detail: Detail
+					    public init(session: Session, stepBuilder: Instantiator<Step>, detail: Detail) { self.session = session; self.stepBuilder = stepBuilder; self.detail = detail }
+					}
+
+					@Instantiable public final class Detail: Instantiable {
+					    @Received let screenBuilder: Instantiator<Screen>
+					    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+					}
+
+					@Instantiable public final class Step: Instantiable {
+					    @Instantiated let session: Session
+					    @Instantiated let screenBuilder: Instantiator<Screen>
+					    public init(session: Session, screenBuilder: Instantiator<Screen>) { self.session = session; self.screenBuilder = screenBuilder }
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        let session = Session()
+			        func __safeDI_screenBuilder(session: Session) -> Screen {
+			            let screenBuilder = Instantiator<Screen> {
+			                __safeDI_screenBuilder(session: session)
+			            }
+			            func __safeDI_stepBuilder() -> Step {
+			                let session = Session()
+			                let screenBuilder = Instantiator<Screen> {
+			                    __safeDI_screenBuilder(session: session)
+			                }
+			                return Step(session: session, screenBuilder: screenBuilder)
+			            }
+			            let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
+			            let detail = Detail(screenBuilder: screenBuilder)
+			            return Screen(session: session, stepBuilder: stepBuilder, detail: detail)
+			        }
+			        func __safeDI_screenBuilder_received() -> Screen {
+			            __safeDI_screenBuilder(session: session)
+			        }
+			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
+			        self.init(session: session, screenBuilder: screenBuilder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootAsTheTreeDoes_whenCycleReentersNodeWhoseReceiveAnotherDeclarationAnswers() async throws {
 		// `Reader` receives `tag`, which the root declares above `A` and `B` declares on the cycle of `A` and `B`: the call
 		// from `B` closes the cycle on `A`'s function, which takes `tag` as a parameter, the facts' parameter of `A`, and
@@ -1690,6 +1963,22 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			""",
 		])
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	/// A root opening `L0`, each `Li` opening `Li+1` through an `Instantiator`, and the last opening a `Flow` that holds
+	/// `Screen`'s loop of one, whose function takes `session`.
+	private static func chainAboveLoopMembersReceivedFunction(chainLength: Int) -> [String] {
+		var files = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let l0Builder: Instantiator<L0>"])]
+		for index in 0..<chainLength {
+			let next = index + 1 < chainLength ? "@Instantiated let l\(index + 1)Builder: Instantiator<L\(index + 1)>" : "@Instantiated let flowBuilder: Instantiator<Flow>"
+			files.append(seamFixtureType(named: "L\(index)", isFinalClass: true, declarations: [next]))
+		}
+		files.append(seamFixtureType(named: "Flow", isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"]))
+		files.append(seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Received let session: Session", "@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"]))
+		files.append(seamFixtureType(named: "Detail", isFinalClass: true, declarations: ["@Received let screenBuilder: Instantiator<Screen>"]))
+		files.append(seamFixtureType(named: "Session", isFinalClass: true, declarations: []))
+		files.append(seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"]))
+		return files
 	}
 
 	private static func layingOutRoots<Output>(

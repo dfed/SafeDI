@@ -47,6 +47,16 @@ public struct GenerationWork: Sendable {
 		case namingSeamBuilders
 		/// Gathering the fills and dispatchers of a seam call, which every fill inside the call takes, as does the call.
 		case gatheringFillsOfACall
+		/// Finding the root enum of a hole type of one family of a called seam, for the dispatchers of a call
+		/// (`ScopeGenerator.FillDispatcher.dispatchers`): each builder of the call once each time its dispatchers are found,
+		/// and one element per lookup.
+		case findingRootEnumOfAFamily
+		/// Finding the dispatchers of a filled call for its node records (`FillDispatchers.of`): one element each time,
+		/// which a call's records ask once, naming what they found (`FillDispatchers.named(by:)`).
+		case findingDispatchersOfAFilledCall
+		/// Making the node records of a filled call (`FilledCallRecords.of`, `PublicMockFilledCallRecords.of`): one element
+		/// each time.
+		case makingRecordsOfAFilledCall
 		/// Joining the names a seam's tree binds for its builders and its deferred parameters, which every scope of the tree
 		/// takes.
 		case joiningNamesBoundBySeam
@@ -82,6 +92,11 @@ public struct GenerationWork: Sendable {
 		/// once per class and reads each member once; asked for every member, it read the members of a class of n members
 		/// n² times.
 		case checkingReadsAtEveryMember
+		/// Joining, for each type key class, what the functions its function calls capture
+		/// (`TypeKeyLayout.latestCapturesInReach()`): each class, each call between classes of different components, and
+		/// each entry the call joins. Walked from each class that reaches a function a place written as text declares, a
+		/// chain of n classes above one read n² calls.
+		case joiningCapturesOfCalledFunctions
 		/// Collecting the types a tree builds: for the imports of a root's file, each declaration its world reaches
 		/// (`TypeFactsImports`); for the imports of a mock's file (`ScopeGenerator.fulfillersOfTree(buildingMock:)`) and the
 		/// public mocks a mock tree reaches (`concreteTypesOfTree()`), each generator the walk visits. A declaration stands
@@ -182,6 +197,12 @@ public struct GenerationWork: Sendable {
 		/// each declaration a function's walk visits. The map from a label's text to its ID is the graph's, built with it and
 		/// taken as shared: built again for each function, it made a chain inside a lazy cycle's function quadratic.
 		case orderingCycleParameters
+		/// Walking the declarations and the bodies of the functions lazy cycles close on (`TypeFactsGraph.cycleFunctionParameters(in:)`):
+		/// each place the walk from the root meets, and each state each pass's walk of a function's body visits. A place
+		/// keeps only the members above it that a call beneath can close on, and a body visits each state once, so layers
+		/// of builders that each build both builders of the next layer inside one cycle count their declarations; keyed by
+		/// every member above and by the labels declared above, places and states were one per path.
+		case walkingCycleFunctionBodies
 		/// Building a world's graph of per-type facts (`TypeFactsGraph`): the elements its columns hold, once per world
 		/// (`TypeFactsGraph.columnElementCount`). A column of what each subtree builds held, on a chain or a cycle, as many
 		/// elements as the declarations squared, which no generation read.
@@ -196,6 +217,13 @@ public struct GenerationWork: Sendable {
 		/// the state's body it takes: a state is a body with a label a wrapper outside it answers, or none, so the work grows
 		/// with the plan's bodies, calls and labels, never with the paths through the root's cycles.
 		case foldingPlanCaptures
+		/// Each word the bindings and rebound members of a world's declarations hide in the fold of the receives only if
+		/// available its subtrees read from above (`TypeFactsGraph`'s `onlyIfAvailableReceives`): the fold holds each label's
+		/// folded receives in one range of columns, and a binding hides its label's range, one word per 64 of the label's
+		/// receives, so none where no receive only if available shares the binding's label. Hiding every property the module
+		/// declares under the label, it grew with the bindings times the types that share the label, and hiding each column
+		/// of the label, with the bindings times the types whose receives share it.
+		case hidingOnlyIfAvailableReceives
 	}
 
 	/// The step that did the work.

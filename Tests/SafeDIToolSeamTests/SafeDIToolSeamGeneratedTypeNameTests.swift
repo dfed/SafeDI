@@ -552,10 +552,9 @@ struct SafeDIToolSeamGeneratedTypeNameTests: ~Copyable {
 	mutating func generate_namesDispatcherLikeBuilderFunction_whenSeamHoldsPropertyNamedLikeDispatcher() async throws {
 		// `Home`, a seam with a place, holds `Detail` in `serviceBuilder_Other`, whose builder function is
 		// `__safeDI_serviceBuilder_Other`, and calls `Other`, a seam of `Lib` whose place `Home` fills with `LiveService`. The
-		// call's dispatcher of `Other`'s `serviceBuilder` takes the same name in the same scope: the call's names are claimed
-		// apart from the names enclosing the call and those the seam binds for its builders, not from the functions its scope
-		// declares. The code compiles because the two functions return different types, so Swift overloads them. This test
-		// states today's outcome for the change that names every function of a scope apart.
+		// call's dispatcher of `Other`'s `serviceBuilder` takes that name first, so the builder function of
+		// `serviceBuilder_Other`, which the scope declares after the call, takes `__safeDI_serviceBuilder_Other_`, as 2.4.4
+		// names it.
 		let lib = [
 			"public protocol Service: AnyObject {}",
 			seamFixtureType(named: "Gadget", isFinalClass: true, declarations: ["@Instantiated public let service: any Service"]),
@@ -592,10 +591,6 @@ struct SafeDIToolSeamGeneratedTypeNameTests: ~Copyable {
 		        public init(serviceBuilder_Other: @escaping (Other) -> __safeDI_ApiCarrier_Detail<__safeDI_Built>) {
 		            self.serviceBuilder_Other = serviceBuilder_Other
 		        }
-
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(serviceBuilder_Other: { _ in .init(__safeDI_noScope: __safeDI_builder) })
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -604,10 +599,6 @@ struct SafeDIToolSeamGeneratedTypeNameTests: ~Copyable {
 
 		        public init(api: @escaping () -> __safeDI_Built) {
 		            self.api = api
-		        }
-
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(api: { __safeDI_builder() })
 		        }
 		    }
 
@@ -629,11 +620,11 @@ struct SafeDIToolSeamGeneratedTypeNameTests: ~Copyable {
 		        }
 		        let other: Other = __safeDI_other()
 		        let __safeDI_apiBuilder_serviceBuilder_Other = __safeDI_apiBuilder.serviceBuilder_Other(other)
-		        @inline(never) func __safeDI_serviceBuilder_Other() -> Detail {
+		        @inline(never) func __safeDI_serviceBuilder_Other_() -> Detail {
 		            let api: any Api = __safeDI_apiBuilder_serviceBuilder_Other.api()
 		            return Detail(api: api)
 		        }
-		        let serviceBuilder_Other = Instantiator<Detail>(__safeDI_serviceBuilder_Other)
+		        let serviceBuilder_Other = Instantiator<Detail>(__safeDI_serviceBuilder_Other_)
 		        self.init(serviceBuilder_Other: serviceBuilder_Other, other: other)
 		    }
 		}
@@ -689,10 +680,6 @@ struct SafeDIToolSeamGeneratedTypeNameTests: ~Copyable {
 		        public init(Other_Gadget_Scope: @escaping (Other) -> __safeDI_serviceCarrier_Detail<__safeDI_Built>) {
 		            self.Other_Gadget_Scope = Other_Gadget_Scope
 		        }
-
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(Other_Gadget_Scope: { _ in .init(__safeDI_noScope: __safeDI_builder) })
-		        }
 		    }
 
 		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
@@ -701,10 +688,6 @@ struct SafeDIToolSeamGeneratedTypeNameTests: ~Copyable {
 
 		        public init(api: @escaping () -> __safeDI_Built) {
 		            self.api = api
-		        }
-
-		        public convenience init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
-		            self.init(api: { __safeDI_builder() })
 		        }
 		    }
 

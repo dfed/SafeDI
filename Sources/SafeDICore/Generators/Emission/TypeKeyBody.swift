@@ -82,19 +82,19 @@ enum TypeKeyBody {
 	/// `nil` where none provides it, by the rules the path key's plan is laid out by; its name is the layout's, claimed as
 	/// every other function's is. A root with a variant whose body reads a label it does not take as a cycle parameter, or a
 	/// call of a variant `variants` does not hold, keeps the path key's body.
-	static func statements(ofRootBody rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property] = [], namesInScope: Set<String> = []) -> [GeneratedCode]? {
-		guard case let .success(statements) = layOut(rootBody, variants: variants, outerDeclarations: outerDeclarations, namesInScope: namesInScope) else { return nil }
+	static func statements(ofRootBody rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property] = [], namesInScope: Set<String> = [], hoisting: RootFunctionHoisting.Hoisting? = nil) -> [GeneratedCode]? {
+		guard case let .success(statements) = layOut(rootBody, variants: variants, outerDeclarations: outerDeclarations, namesInScope: namesInScope, hoisting: hoisting) else { return nil }
 		return statements
 	}
 
 	/// `statements(ofRootBody:variants:outerDeclarations:namesInScope:)`, or the stage of the layout that kept the path
 	/// key's body.
-	static func layOut(_ rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property], namesInScope: Set<String>) -> Result<[GeneratedCode], TypeKeyRefusal> {
+	static func layOut(_ rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property], namesInScope: Set<String>, hoisting: RootFunctionHoisting.Hoisting? = nil) -> Result<[GeneratedCode], TypeKeyRefusal> {
 		var layout = TypeKeyLayout()
 		layout.declareOuter(outerDeclarations)
 		layout.namesInScope = namesInScope
 		layout.variants = variants
-		return layOut(rootBody, in: &layout)
+		return layOut(rootBody, in: &layout, hoisting: hoisting)
 	}
 
 	/// `rootBody` laid out by `layout`, which holds the declarations before it and the variants its call places call, or
@@ -126,6 +126,7 @@ enum TypeKeyBody {
 		guard layout.computePlacement() else { return .failure(.functionNotPlaced) }
 		layout.computeOutcomes()
 		guard layout.keepsCapturesOfLoopMembersDeclaredAsThePathKeyDoes() else { return .failure(.loopMemberCapturesLaterBinding) }
+		guard layout.callingFunctionsTakeNoParameters() else { return .failure(.callingFunctionTakesParameter) }
 		guard layout.computeParameterTypes() else { return .failure(.parameterHasNoType) }
 		guard layout.checkEveryRead() else { return .failure(.readResolvesOtherwise) }
 		guard layout.checkValuePaths() else { return .failure(.valuePathResolvesOtherwise) }
@@ -245,6 +246,10 @@ struct TypeKeyLayout {
 		let cycleParameters: [Property]
 		/// The labels of `cycleParameters`, which every look-up through the body reads.
 		let cycleParameterLabels: Set<String>
+		/// The function a statement of `parent` declares (`AliasPlaceRecord.function`), whose body this is: its statements,
+		/// then its returned call, the body's last statement; `nil` for a place's body. Such a body has no place of its own:
+		/// it is declared where its statement is, under its own name, and called by the closers on that name.
+		var callingFunction: CallingFunction?
 
 		/// The parent body and statement index of each of the view's places.
 		var edges: [(parent: Int, position: Int)] {
@@ -312,13 +317,15 @@ struct TypeKeyLayout {
 		let cycleArguments: [KeyedDeclaration]
 	}
 
-	/// A statement of a body: a place built by its own function, a constant built in place, a cycle-closing scope, or a
-	/// rename.
+	/// A statement of a body: a place built by its own function, a constant built in place, a cycle-closing scope, a
+	/// rename, or a place written as text that declares a function of its own before its binding (`function`), whose body
+	/// is `body`.
 	enum Statement {
 		case built(body: Int)
 		case inline(BuiltPlaceRecord)
 		case closer(ClosingPlaceRecord, target: Int)
 		case alias(AliasPlaceRecord)
+		case function(AliasPlaceRecord, body: Int)
 	}
 
 	var bodies = [Body]()

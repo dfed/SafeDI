@@ -110,7 +110,9 @@ struct BuiltPlaceRecord: Sendable {
 	/// line, `Instantiator<T> { f(…) }`, rather than the call on a line of its own between the braces.
 	var wrapsCallOnOneLine = false
 	/// Whether the place declares its builder function and binds its value nowhere: other places call the function, and
-	/// nothing reads the value.
+	/// nothing reads the value. A member of a root's loop of builders that nothing outside its loop reads is one, and
+	/// so is a loop member whose function takes cycle parameters, which the statement after it binds through a function of
+	/// its own that calls this one (`AliasPlaceRecord.function`).
 	var declaresOnlyItsFunction = false
 	/// Whether the place binds no wrapper of its property but returns what the wrapper would wrap: the value a lazy
 	/// wrapper's function builds, or the builder an instantiator keeps, a closure that hands the function what it is
@@ -287,6 +289,39 @@ struct AliasPlaceRecord: Sendable {
 	/// The call the engine spells where the place is written, in place of `text`, which it equals; `nil` where the engine
 	/// writes `text`.
 	var call: InPlaceCall?
+	/// The function the place declares before its binding, which is among `declaredFunctionNames` and which the binding
+	/// hands its wrapper: a body of its own whose value is a call of another function; `nil` where the place declares none
+	/// the engine plans. Where it is set, `text` is the binding alone, which the engine writes after the function it
+	/// spells.
+	var function: CallingFunction?
+}
+
+/// A function whose body is a call of another function (`AliasPlaceRecord.function`):
+/// `func <name>(<parameters>) -> <returnType> { <call> }`. A reference, as `InPlaceCall` is, so
+/// that an alias place that holds none stays as small as it was.
+final class CallingFunction: Sendable {
+	let name: String
+	let isSendable: Bool
+	/// The values the function takes, which a wrapper forwards, sorted.
+	let parameters: [Property]
+	let typesDeclaredEscaping: Set<TypeDescription>
+	let returnType: TypeDescription
+	/// The call the body returns: a closing place on the function it calls, whose cycle arguments read the declarations
+	/// around the function.
+	let returnedCall: ClosingPlaceRecord
+	/// Whether the wrapper the place binds around the function erases what it returns, which the engine spells after
+	/// the function (`TypeKeyBody.spelledBinding(ofFunctionOf:)`): the place's text is empty.
+	let bindingIsErased: Bool
+
+	init(name: String, isSendable: Bool, parameters: [Property], typesDeclaredEscaping: Set<TypeDescription>, returnType: TypeDescription, returnedCall: ClosingPlaceRecord, bindingIsErased: Bool) {
+		self.name = name
+		self.isSendable = isSendable
+		self.parameters = parameters
+		self.typesDeclaredEscaping = typesDeclaredEscaping
+		self.returnType = returnType
+		self.returnedCall = returnedCall
+		self.bindingIsErased = bindingIsErased
+	}
 }
 
 /// A call written where its place is, in the body that holds it: its builder function, which declares the statements of
@@ -438,6 +473,13 @@ struct ConstructionValue: Hashable, Sendable {
 	let resultWrapper: TypeDescription?
 }
 
+/// A piece of an argument a closure is called with (`ConstructionAlternative.argumentsMadeOfOtherArguments`).
+enum CalledArgumentPiece: Hashable, Sendable {
+	case text(String)
+	/// The value the closure is called with at this position.
+	case argument(at: Int)
+}
+
 /// An optional closure a construction tries before its call: `if let <bindingName> = <closure>, <each absent> == nil {
 /// <closure's result> } else <the next alternative, or the call>`.
 struct ConstructionAlternative: Sendable {
@@ -457,6 +499,10 @@ struct ConstructionAlternative: Sendable {
 	/// (`BuiltPlaceRecord.argumentValues`): a value the construction wraps before passing it on, which the closure takes
 	/// as it is.
 	var positionsCalledWithArgumentAsRead = Set<Int>()
+	/// The arguments the closure is called with in place of the construction's, by position, where it is called with the
+	/// construction's arguments: each made of text and of the values the closure is called with at other positions, such as
+	/// a function over a function the place declares, which the construction is passed a struct of.
+	var argumentsMadeOfOtherArguments = [Int: [CalledArgumentPiece]]()
 
 	enum Use: Hashable, Sendable {
 		/// Called with the values of the construction's arguments, by position.

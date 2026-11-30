@@ -132,6 +132,9 @@ extension NodeRecords {
 	enum MockConfigurationChild {
 		case place(DeclarationID, record: BuiltPlaceRecord?, isOverriddenByConfiguration: Bool)
 		case closer(building: DeclarationID)
+		/// A call of another module's public mock that nothing configures, for which a configuration holds no member: the
+		/// called mock takes no overrides, and the call has no override closure (`isCallNothingConfigures(_:in:)`).
+		case callNothingConfigures
 	}
 
 	/// `entries`, places of this world's bodies, as a configuration reads them.
@@ -140,6 +143,7 @@ extension NodeRecords {
 			switch entry {
 			case let .place(child):
 				let declaration = declarationByVariant[Int(child)]
+				guard !isCallNothingConfigures(child, in: world) else { return .callNothingConfigures }
 				return .place(declaration, record: mockBuiltRecord(of: child), isOverriddenByConfiguration: Self.isOverriddenByConfiguration(declaration, in: world))
 			case let .closer(_, building: closedOn):
 				return .closer(building: closedOn)
@@ -198,6 +202,7 @@ extension NodeRecords {
 			switch child {
 			case let .place(childDeclaration, record, _): record.flatMap { _ in world.property(of: childDeclaration) }
 			case let .closer(building: closedOn): world.property(of: closedOn)
+			case .callNothingConfigures: nil
 			}
 		}
 		return MockLowering.OneWayConstruction(

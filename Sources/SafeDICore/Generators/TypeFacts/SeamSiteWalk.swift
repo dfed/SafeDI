@@ -269,7 +269,6 @@ struct SeamSiteWalk {
 		}
 		var children = [SeamRouteChild]()
 		for edgeIndex in Self.edgesInBuildOrder(of: key.variant, in: world) {
-			let edge = facts[facts.startIndex + Int(edgeIndex)]
 			let callee = callees[callees.startIndex + Int(edgeIndex)]
 			let node = world.graph.nodes[Int(targets[targets.startIndex + Int(edgeIndex)])]
 			let level = SeamPlacesLevelID(variant: key.variant, edge: edgeIndex)
