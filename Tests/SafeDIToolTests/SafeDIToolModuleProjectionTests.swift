@@ -127,7 +127,7 @@ struct SafeDIToolModuleProjectionTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsWhatTheRunReadingTheWholeFilesThrows_whenARunReadingAProjectionThrows() async throws {
+	mutating func generate_throwsWhatTheRunReadingTheWholeFilesThrows_whenARunReadingAProjectionThrows() async {
 		// `App`'s run reads `Feature`'s projection and then finds nothing that fulfills `Missing`: it runs again reading
 		// the files whole, whose error can name a declaration the projection leaves out.
 		let directoryName = UUID().uuidString
@@ -139,7 +139,7 @@ struct SafeDIToolModuleProjectionTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsWhatTheRunReadingTheWholeFilesThrows_whenTheRunAfterAProjectionFellShortThrows() async throws {
+	mutating func generate_throwsWhatTheRunReadingTheWholeFilesThrows_whenTheRunAfterAProjectionFellShortThrows() async {
 		// `Feature`'s seam takes a builder for `Gadget`, which `Middle`'s seam passes up and `App` fills: `App`'s run walks
 		// that seam's tree, which `Feature`'s projection does not hold, so it runs again reading the files, which finds
 		// nothing that fulfills `Missing`, and runs once more without the stored signatures.
@@ -264,7 +264,7 @@ struct SafeDIToolModuleProjectionTests: ~Copyable {
 	/// module whose trees reach `Feature` only through `Middle`'s seam may, calls `Middle`'s.
 	private static func modules(panelDeclarations: [String], featureExtras: [String], middleDeclarations: [String] = middleDeclarations, appDeclarations: [String] = appDeclarations) -> [ModuleFixture] {
 		[
-			ModuleFixture(name: "Feature", packageName: "Feature", swiftFileContent: [Self.feedScreen, Self.internalPanel(declarations: panelDeclarations)] + featureExtras),
+			ModuleFixture(name: "Feature", packageName: "Feature", swiftFileContent: [feedScreen, internalPanel(declarations: panelDeclarations)] + featureExtras),
 			ModuleFixture(name: "Middle", packageName: "Middle", swiftFileContent: ["import Feature\n\n" + seamFixtureType(named: "MiddleFlow", isSeam: true, declarations: middleDeclarations)], dependencies: ["Feature"]),
 			ModuleFixture(name: "App", packageName: "App", swiftFileContent: ["import Middle\n\n" + seamFixtureType(named: "Root", isRoot: true, declarations: appDeclarations)], dependencies: ["Middle"]),
 		]
