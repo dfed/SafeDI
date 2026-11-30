@@ -119,6 +119,48 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(FilledCallFunctionsRewrite.rewritten(flat, treeText: nested) == nil)
 	}
 
+	// MARK: Tests – entry 55, an inner builder declared apart
+
+	@Test
+	func rewrite_writesTheTreesText_whenRecordsNameTheOuterOfTwoNestedBuildersApart() {
+		#expect(ShadowedBuilderRewrite.rewritten(Self.outerBuilderNamedApart, treeText: Self.innerBuilderShadowingTheOuter) == Self.innerBuilderShadowingTheOuter)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.outerBuilderNamedApart, treeText: Self.innerBuilderShadowingTheOuter)?.entries == [55])
+	}
+
+	@Test
+	func rewrite_returnsNil_whenRecordsNameNoBuilderApart() {
+		// The texts declare the same functions, but nothing the entry describes tells them apart.
+		#expect(RenameByTypeRewrite.declaresTheTreesFunctions(Self.innerBuilderShadowingTheOuter, treeText: Self.innerBuilderShadowingTheOuter))
+		#expect(ShadowedBuilderRewrite.rewritten(Self.innerBuilderShadowingTheOuter, treeText: Self.innerBuilderShadowingTheOuter) == nil)
+	}
+
+	// MARK: Tests – entry 56, a function reused where the tree nests a fresh copy
+
+	@Test
+	func rewrite_writesTheTreesText_whenRecordsCallTheEnclosingFunctionWhereTheTreeNestsAFreshCopy() {
+		// The enclosing function and the tree's fresh copy each reach themselves through `__safeDI_anyT8Builder`, so only a
+		// name that starts the same for every function can name the two for their bodies.
+		#expect(ReusedFunctionRewrite.rewritten(Self.reEnteredPropertyCallingTheEnclosingFunction, treeText: Self.reEnteredPropertyNestingAFreshCopy) == Self.reEnteredPropertyNestingAFreshCopy)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.reEnteredPropertyCallingTheEnclosingFunction, treeText: Self.reEnteredPropertyNestingAFreshCopy)?.entries == [56])
+	}
+
+	@Test
+	func rewrite_returnsNil_whenTheTreesFreshCopyBuildsAnotherValueThanTheFunctionTheRecordsCall() {
+		let copyBuildingAnotherValue = Self.reEnteredPropertyNestingAFreshCopy.replacingOccurrences(
+			of: "                    return T2(anyT8Builder: anyT8Builder, service: service)",
+			with: "                    return T2(anyT8Builder: anyT8Builder, service: Service())",
+		)
+		#expect(ReusedFunctionRewrite.leavesOutFunctionsTheTreeDeclares(Self.reEnteredPropertyCallingTheEnclosingFunction, treeText: copyBuildingAnotherValue))
+		#expect(ReusedFunctionRewrite.rewritten(Self.reEnteredPropertyCallingTheEnclosingFunction, treeText: copyBuildingAnotherValue) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenRecordsLeaveOutNoFunctionTheTreeDeclares() {
+		// The texts declare the same functions, but nothing the entry describes tells them apart.
+		#expect(RenameByTypeRewrite.declaresTheTreesFunctions(Self.reEnteredPropertyNestingAFreshCopy, treeText: Self.reEnteredPropertyNestingAFreshCopy))
+		#expect(ReusedFunctionRewrite.rewritten(Self.reEnteredPropertyNestingAFreshCopy, treeText: Self.reEnteredPropertyNestingAFreshCopy) == nil)
+	}
+
 	// MARK: Tests – entry 52, a rename laid out by type
 
 	@Test
@@ -1339,5 +1381,79 @@ struct ApprovedDifferencesTests: ~Copyable {
 	        self.init(first: first, second: second, third: third, fourth: fourth)
 	    }
 	}
+	"""
+
+	private static let innerBuilderShadowingTheOuter = """
+	    public convenience init() {
+	        func __safeDI_t5Builder(t5: T5?) -> T0 {
+	            func __safeDI_t5Builder() -> T5 {
+	                T5()
+	            }
+	            let t5Builder = Instantiator<T5>(__safeDI_t5Builder)
+	            return T0(t5: t5, t5Builder: t5Builder)
+	        }
+	        let t5Builder = Instantiator<T0> {
+	            __safeDI_t5Builder(t5: $0)
+	        }
+	        self.init(t5Builder: t5Builder)
+	    }
+	"""
+
+	private static let outerBuilderNamedApart = """
+	    public convenience init() {
+	        func __safeDI_t5Builder_(t5: T5?) -> T0 {
+	            func __safeDI_t5Builder() -> T5 {
+	                T5()
+	            }
+	            let t5Builder = Instantiator<T5>(__safeDI_t5Builder)
+	            return T0(t5: t5, t5Builder: t5Builder)
+	        }
+	        let t5Builder = Instantiator<T0> {
+	            __safeDI_t5Builder_(t5: $0)
+	        }
+	        self.init(t5Builder: t5Builder)
+	    }
+	"""
+
+	private static let reEnteredPropertyNestingAFreshCopy = """
+	    public convenience init() {
+	        let service = Service()
+	        func __safeDI_lazyT7() -> T2 {
+	            func __safeDI_anyT8Builder() -> T1 {
+	                func __safeDI_t7Builder() -> T2 {
+	                    let anyT8Builder = ErasedInstantiator<(), AnyT1> {
+	                        AnyT1(__safeDI_anyT8Builder())
+	                    }
+	                    return T2(anyT8Builder: anyT8Builder, service: service)
+	                }
+	                let t7Builder = Instantiator<T2>(__safeDI_t7Builder)
+	                return T1(t7Builder: t7Builder)
+	            }
+	            let anyT8Builder = ErasedInstantiator<(), AnyT1> {
+	                AnyT1(__safeDI_anyT8Builder())
+	            }
+	            return T2(anyT8Builder: anyT8Builder, service: service)
+	        }
+	        let lazyT7 = LazilyInstantiated<T2>(__safeDI_lazyT7)
+	        self.init(lazyT7: lazyT7, service: service)
+	    }
+	"""
+
+	private static let reEnteredPropertyCallingTheEnclosingFunction = """
+	    public convenience init() {
+	        let service = Service()
+	        func __safeDI_lazyT7() -> T2 {
+	            func __safeDI_anyT8Builder() -> T1 {
+	                let t7Builder = Instantiator<T2>(__safeDI_lazyT7)
+	                return T1(t7Builder: t7Builder)
+	            }
+	            let anyT8Builder = ErasedInstantiator<(), AnyT1> {
+	                AnyT1(__safeDI_anyT8Builder())
+	            }
+	            return T2(anyT8Builder: anyT8Builder, service: service)
+	        }
+	        let lazyT7 = LazilyInstantiated<T2>(__safeDI_lazyT7)
+	        self.init(lazyT7: lazyT7, service: service)
+	    }
 	"""
 }
