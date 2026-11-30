@@ -95,6 +95,7 @@ extension TypeKeyLayout {
 					)
 					passedArgumentsByCall[[body, position]] = built.passedArguments
 					if let view = viewsByKey[key] {
+						childStatementsByNode[built.node] = nil
 						bodies[view].otherEdges.append((parent: body, position: position))
 						statement = .built(body: view)
 					} else {
@@ -113,6 +114,7 @@ extension TypeKeyLayout {
 						statement = .built(body: newBody)
 						if let row = built.row, let skeleton = prelaidRows?.skeletons[row] {
 							// A row the module's pass laid out is read from what the pass read of it (`RowSkeleton`).
+							childStatementsByNode[built.node] = nil
 							bodies[newBody].positionsByLabel = skeleton.positionsByLabel
 							bodies[newBody].positionsByDeclaredFunction = skeleton.positionsByDeclaredFunction
 							declaredFunctionsByBody[newBody] = skeleton.declaredFunctions
@@ -126,7 +128,7 @@ extension TypeKeyLayout {
 							}
 						} else {
 							// `domain(of:)` read them above.
-							guard let children = childStatements(of: built) else { return false }
+							guard let children = takeChildStatements(of: built) else { return false }
 							declareChildren(children.records.lazy.map(Optional.some), ofBody: newBody)
 							frames.append((body: newBody, children: children.codes, records: children.records, next: 0))
 						}
@@ -162,7 +164,7 @@ extension TypeKeyLayout {
 						))
 						variantBodiesByIndex[index] = target
 						variantBodies.insert(target)
-						guard let children = childStatements(of: variant.record) else { return false }
+						guard let children = takeChildStatements(of: variant.record) else { return false }
 						declareChildren(children.records.lazy.map(Optional.some), ofBody: target)
 						frames.append((body: target, children: children.codes, records: children.records, next: 0))
 					}
@@ -476,27 +478,42 @@ extension TypeKeyLayout {
 			}
 			current.constructionReads.forEach(lookUp)
 			domainsByNode[current.node] = domain
+			// Only the walk's own statement reads `built`'s statements again, at once (`takeChildStatements(of:)`): those of
+			// the nodes beneath it are dropped once their domains are known, so the cache holds the stack's, not the plan's.
+			if current.node != built.node {
+				childStatementsByNode[current.node] = nil
+			}
 		}
 		return domainsByNode[built.node]
 	}
 
 	/// The statements of the body of `built`'s function (`statementCodes(of:)`) and the record of each, or `nil` where one
-	/// records nothing, read once per plan node: a node is one code, which every place that holds it shares.
+	/// records nothing, kept for the domain walk and the walk's statement that reads them next: a record is large, so the
+	/// cache never holds every node's at once.
 	mutating func childStatements(of built: BuiltPlaceRecord) -> ChildStatements? {
 		if let known = childStatementsByNode[built.node] {
 			return known
 		} else {
-			let codes = Self.statementCodes(of: built.children)
-			var records = [PlaceRecord]()
-			records.reserveCapacity(codes.count)
-			for code in codes {
-				guard let record = Self.record(of: code) else { return nil }
-				records.append(record)
-			}
-			let statements = ChildStatements(codes: codes, records: records)
+			guard let statements = Self.readChildStatements(of: built) else { return nil }
 			childStatementsByNode[built.node] = statements
 			return statements
 		}
+	}
+
+	/// `childStatements(of:)`, removed from the cache: a walk's frame holds them from here on.
+	mutating func takeChildStatements(of built: BuiltPlaceRecord) -> ChildStatements? {
+		childStatementsByNode.removeValue(forKey: built.node) ?? Self.readChildStatements(of: built)
+	}
+
+	static func readChildStatements(of built: BuiltPlaceRecord) -> ChildStatements? {
+		let codes = statementCodes(of: built.children)
+		var records = [PlaceRecord]()
+		records.reserveCapacity(codes.count)
+		for code in codes {
+			guard let record = record(of: code) else { return nil }
+			records.append(record)
+		}
+		return ChildStatements(codes: codes, records: records)
 	}
 
 	/// The statements of a plan node's function's body, and the record of each.
