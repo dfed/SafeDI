@@ -30,6 +30,9 @@
 enum FillFindingsFromFacts {
 	/// The kinds of finding the world answers: those the judge finds at one receive of a fill's tree, and the fields of a
 	/// case nested by type whose places differ in form (`findingsOfCasesNestedByType(filledBy:entries:labelsReceivedBySite:callerModule:)`).
+	/// `sendableWrapperReadBesidePlainMemo` is not answered yet: its remedy depends on whether the fill binds a memo's value
+	/// where its tree reads the label inside a `@Sendable` function (`ScopeGenerator.fillDeferredLabelsReadInsideSendableFunction`),
+	/// which the world does not find yet. Nor is `placeInsideFillOfCaseOfBothRootEnums`, reported only on a seam's own root.
 	static let answeredKindNames: Set<String> = [
 		"closesCycleInSeamTree",
 		"declarationBoundAfterSite",
@@ -43,7 +46,6 @@ enum FillFindingsFromFacts {
 		"parameterReceivedInAnotherForm",
 		"publicMockHandsOptionalWrapperOfRequiredValue",
 		"receivesInstantiatorBuildingSite",
-		"sendableWrapperReadBesidePlainMemo",
 	]
 
 	/// What a root's world answers of its fills' findings.
@@ -397,12 +399,41 @@ enum FillFindingsFromFacts {
 		} else {
 			judged = own
 		}
-		// No finding of a kind the world answers names the first reader of an instance: only a `SendableLazilyInstantiated`
-		// read beside a plain memo does (`sendableWrapperReadBesidePlainMemo`), and the world declines a call that hands a memo.
-		let reads = DependencyTreeGenerator.FillTreeReads(reads: own.reads, openScopes: [], findsFirstReader: { _ in nil })
-		let judgementReads = DependencyTreeGenerator.FillTreeReads(reads: judged.reads, openScopes: [], findsFirstReader: { _ in nil })
-		let judgementReadsWithOpenScopes = DependencyTreeGenerator.FillTreeReads(reads: judged.reads, openScopes: judged.openScopes, findsFirstReader: { _ in nil })
+		// Only a `SendableLazilyInstantiated` read beside a plain memo names the first reader of an instance
+		// (`sendableWrapperReadBesidePlainMemo`), found only where that finding is reported.
+		let findsFirstReader = { (instance: Property) in firstReader(of: instance, beneath: fill, in: world) }
+		let reads = DependencyTreeGenerator.FillTreeReads(reads: own.reads, openScopes: [], findsFirstReader: findsFirstReader)
+		let judgementReads = DependencyTreeGenerator.FillTreeReads(reads: judged.reads, openScopes: [], findsFirstReader: findsFirstReader)
+		let judgementReadsWithOpenScopes = DependencyTreeGenerator.FillTreeReads(reads: judged.reads, openScopes: judged.openScopes, findsFirstReader: findsFirstReader)
 		return .reads(reads, judgementReads: { $0 ? judgementReadsWithOpenScopes : judgementReads })
+	}
+
+	/// The receive of `instance`, or of a wrapper of it, that the declarations beneath `fill` declare first in source order,
+	/// as `DependencyTreeGenerator.FillTreeReads` finds it in the fill's generator tree. Each declaration is visited once.
+	private static func firstReader(of instance: Property, beneath fill: DeclarationID, in world: TypeFactsGraph) -> DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.InstanceReader? {
+		var readers = [DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding.InstanceReader]()
+		var pending = [fill]
+		var visited: Set<DeclarationID> = [fill]
+		while let declaration = pending.popLast() {
+			let instantiable = world.scope(of: declaration).instantiable
+			for dependency in instantiable.dependencies {
+				let receivedProperty: Property? = switch dependency.source {
+				case .received:
+					dependency.property
+				case let .aliased(fulfillingProperty, _, _):
+					fulfillingProperty
+				case .instantiated, .forwarded:
+					nil
+				}
+				if let receivedProperty, receivedProperty.asUnwrappedProperty == instance {
+					readers.append(.init(property: receivedProperty, type: instantiable.concreteInstantiable, declarationLocation: dependency.declarationLocation))
+				}
+			}
+			for child in world.edges(from: declaration) where visited.insert(child).inserted {
+				pending.append(child)
+			}
+		}
+		return readers.min { [$0.declarationLocation].lexicographicallyPrecedes([$1.declarationLocation], by: Dependency.DeclarationLocation.precedesInSourceOrder) }
 	}
 
 	/// The reads of one tree of a fill, its open scopes, and whether a scope of it closes a cycle on the path to the place.
