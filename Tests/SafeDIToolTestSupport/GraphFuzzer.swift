@@ -2639,17 +2639,19 @@ enum GraphFuzzerGenerator {
 		return GraphFuzzerFixture.seamCorpusFixture(seed: seed, swiftFileContent: builder.build())
 	}
 
-	/// The graph release acceptance compares for `seed` and `features`: drawn storing every parameter, and without the
-	/// draws of features 2.3.0 rejects (`Builder.omitsDrawsOlderReleasesReject`), each of which
-	/// draws from a stream of its own, so that the rest of the graph is the corpus's. Release acceptance compares a graph
-	/// only where the older release accepts it, so a graph that draws such a feature would compare nothing. Only release
-	/// acceptance draws it, so no corpus pin moves.
-	static func releaseAcceptanceFixture(forSeed seed: UInt64, features: Set<GraphFuzzerGeneratorFeature>) -> GraphFuzzerFixture {
+	/// The graph release acceptance compares for `seed` and `features`: drawn storing every parameter, without the shapes
+	/// every release rejects (`Builder.omitsDrawsEveryReleaseRejects`) and, where `omittingDrawsOf230Rejects`, without the
+	/// draws of features 2.3.0 rejects (`Builder.omitsDrawsOlderReleasesReject`), each of which draws from a stream of its
+	/// own, so that the rest of the graph is the corpus's. Release acceptance compares a graph only where the older
+	/// release accepts it, so a graph that draws such a feature would compare nothing. Only release acceptance draws it,
+	/// so no corpus pin moves.
+	static func releaseAcceptanceFixture(forSeed seed: UInt64, features: Set<GraphFuzzerGeneratorFeature>, omittingDrawsOf230Rejects: Bool = true) -> GraphFuzzerFixture {
 		guard !features.contains(.generateMockPublic) else {
-			return GraphFuzzerFixture(seed: seed, swiftFileContent: GraphFuzzerPublicMockDraw(seed: seed, omitsDrawsOlderReleasesReject: true).swiftFileContent(storingEveryParameter: true, isKnownRight: false))
+			return GraphFuzzerFixture(seed: seed, swiftFileContent: GraphFuzzerPublicMockDraw(seed: seed, omitsDrawsOlderReleasesReject: omittingDrawsOf230Rejects).swiftFileContent(storingEveryParameter: true, isKnownRight: false))
 		}
 		var builder = Builder(seed: seed, features: features, storesEveryParameter: true)
-		builder.omitsDrawsOlderReleasesReject = true
+		builder.omitsDrawsOlderReleasesReject = omittingDrawsOf230Rejects
+		builder.omitsDrawsEveryReleaseRejects = true
 		return GraphFuzzerFixture.seamCorpusFixture(seed: seed, swiftFileContent: builder.build())
 	}
 
@@ -3203,7 +3205,7 @@ enum GraphFuzzerGenerator {
 				finalDeclarations = addingPlacesOfOneCaseShapes(to: finalDeclarations)
 				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
 				// Every release rejects its shapes, so release acceptance, which would compare nothing of the graph, leaves it out.
-				if !omitsDrawsOlderReleasesReject {
+				if !omitsDrawsEveryReleaseRejects {
 					finalDeclarations = addingPlaceStoodForShapes(to: finalDeclarations)
 				}
 				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
@@ -3559,10 +3561,13 @@ enum GraphFuzzerGenerator {
 		/// Whether `build()` leaves out `secondHolePlace`, after every draw, so that the graph is drawn as with it.
 		var omitsSecondHolePlace = false
 		/// Whether `build()` leaves out the draws of features 2.3.0 rejects – `@Instantiated(onlyIfAvailable: true)`
-		/// (`addingDependencyInstantiatedOnlyIfAvailable`, `addingOptionalPlaceShapes`) and actors
-		/// (`addingActorArgumentShapes`) – and the shapes every release rejects (`addingPlaceStoodForShapes`), for release
-		/// acceptance (`GraphFuzzerGenerator.releaseAcceptanceFixture`).
+		/// (`addingDependencyInstantiatedOnlyIfAvailable`, `addingOptionalPlaceShapes`), actors
+		/// (`addingActorArgumentShapes`), `addingNestedFillHoleShapes`' unfilled gadget and the ring `addingSeamRingShapes`
+		/// draws – for release acceptance against 2.3.0 (`GraphFuzzerGenerator.releaseAcceptanceFixture`).
 		var omitsDrawsOlderReleasesReject = false
+		/// Whether `build()` leaves out the shapes every release rejects (`addingPlaceStoodForShapes`), for release
+		/// acceptance against any release.
+		var omitsDrawsEveryReleaseRejects = false
 		/// The property `addingHoleShapes` adds that is a second path to a type that already holds a place on another path,
 		/// on a type that holds a place without it – by its type's name and its label – which the second-path oracle removes
 		/// (`GraphFuzzerGenerator.fixtureWithoutSecondPath`).

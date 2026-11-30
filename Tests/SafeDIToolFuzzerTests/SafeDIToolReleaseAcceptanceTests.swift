@@ -254,6 +254,35 @@ struct SafeDIToolReleaseAcceptanceTests {
 		#expect(corpusGraphsDrawingOne >= 10, "\(corpus)")
 	}
 
+	@Test(arguments: GraphFuzzerReleaseAcceptanceCorpus.allCases)
+	func releaseAcceptanceFixture_drawsTheCorpusGraphWithoutOnlyTheShapesEveryReleaseRejects_whenDrawnForALaterRelease(corpus: GraphFuzzerReleaseAcceptanceCorpus) {
+		// Every release after 2.3.0 accepts what 2.3.0 rejects, so only the shapes `addingPlaceStoodForShapes` draws, which
+		// every release rejects, are left out.
+		func drawsShapeEveryReleaseRejects(_ fixture: GraphFuzzerFixture) -> Bool {
+			fixture.swiftFileContent.joined(separator: "\n").contains("_StoodForHome: Instantiable")
+		}
+		var graphsDrawing230Rejects = 0
+		for seed in UInt64(0)..<300 {
+			let corpusFixture = GraphFuzzerGenerator.fixture(forSeed: seed, features: corpus.features, storingEveryParameter: true)
+			let comparedFixture = GraphFuzzerGenerator.releaseAcceptanceFixture(forSeed: seed, features: corpus.features, omittingDrawsOf230Rejects: false)
+			#expect(!drawsShapeEveryReleaseRejects(comparedFixture), "seed \(seed)")
+			if !drawsShapeEveryReleaseRejects(corpusFixture) {
+				#expect(comparedFixture.swiftFileContent == corpusFixture.swiftFileContent, "seed \(seed)")
+			}
+			if comparedFixture.swiftFileContent != GraphFuzzerGenerator.releaseAcceptanceFixture(forSeed: seed, features: corpus.features).swiftFileContent {
+				graphsDrawing230Rejects += 1
+			}
+		}
+		#expect(graphsDrawing230Rejects >= 10, "\(corpus)")
+	}
+
+	@Test
+	func rejectsDrawsLaterReleasesAccept_holdsOnlyFor230_whenReleaseIsNamed() {
+		#expect(GraphFuzzerRelease(name: "2.3.0", tool: .inProcess, runtimeSource: nil).rejectsDrawsLaterReleasesAccept)
+		#expect(!GraphFuzzerRelease(name: "2.4.5", tool: .inProcess, runtimeSource: nil).rejectsDrawsLaterReleasesAccept)
+		#expect(!GraphFuzzerRelease.currentTree.rejectsDrawsLaterReleasesAccept)
+	}
+
 	@Test
 	func listedSeeds_listEachSeedOnceAsABreak_forEachRelease() {
 		for (release, listedSeeds) in Self.listedSeedsByRelease {
@@ -480,6 +509,78 @@ struct SafeDIToolReleaseAcceptanceTests {
 			verdictClass: .valuesDiffer,
 			rootProbeCount: 1,
 			details: DifferentialValueDifference(probe: "S9000_Root0()", path: ["<1> S9000_Root0", "t1", "count"], feature: "count: Int 2", knownRight: "count: Int 1").description,
+		))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func verdict_reportsTheCreationOrder_whenGeneratedFilesInitializeTwoSiblingsInTheOtherOrder() async throws {
+		guard compileVerificationIsEnabled else { return }
+		let stampProperty = DifferentialValueCreationStamp.property(counterNamed: "S9001_Stamp")
+		let fixture = GraphFuzzerFixture(seed: 9_001, swiftFileContent: [
+			"""
+			\(DifferentialValueCreationStamp.counterDeclaration(named: "S9001_Stamp"))
+			@Instantiable(isRoot: true)
+			public final class S9001_Root0: Instantiable {
+				public init(t1: S9001_T1, t2: S9001_T2) {
+					self.t1 = t1
+					self.t2 = t2
+				}
+
+				@Instantiated let t1: S9001_T1
+				@Instantiated let t2: S9001_T2
+				\(stampProperty)
+			}
+			""",
+			"""
+			@Instantiable
+			public final class S9001_T1: Instantiable {
+				public init() {}
+				\(stampProperty)
+			}
+			""",
+			"""
+			@Instantiable
+			public final class S9001_T2: Instantiable {
+				public init() {}
+				\(stampProperty)
+			}
+			""",
+		])
+		func generatedFiles(initializing first: String, then second: String) -> [String: String] {
+			["S9001_Root0+SafeDI.swift": """
+			extension S9001_Root0 {
+				public convenience init() {
+					let \(first.lowercased()) = S9001_\(first)()
+					let \(second.lowercased()) = S9001_\(second)()
+					self.init(t1: t1, t2: t2)
+				}
+			}
+			"""]
+		}
+		let older = generatedFiles(initializing: "T1", then: "T2")
+		let current = generatedFiles(initializing: "T2", then: "T1")
+		let classification = GraphFuzzerReleaseAcceptance.classify(older: .cleanRun(generatedFiles: older), current: .cleanRun(generatedFiles: current)) {
+			fixture.differentialValueProbes(generatedFiles: $0)
+		}
+		guard case let .comparesValues(verdict, probes) = classification else {
+			Issue.record("\(classification)")
+			return
+		}
+		let graph = GraphFuzzerReleaseAcceptance.valueGraph(of: fixture, older: (.currentTree, older), current: (.currentTree, current), probes: probes)
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		let comparisons = try #require(try await DifferentialValueOracle.compare(graphs: [graph], filesToDelete: &filesToDelete))
+		let finalVerdict = GraphFuzzerReleaseAcceptance.verdict(verdict, comparing: try #require(comparisons.first).result)
+		// The values are equal; only the order the root's two children were initialized in tells the releases apart.
+		#expect(finalVerdict == GraphFuzzerReleaseVerdict(
+			verdictClass: .valuesDiffer,
+			rootProbeCount: 1,
+			details: DifferentialValueDifference(probe: "S9001_Root0()", path: ["creation order"], feature: "creation order: <3> <2> <1>", knownRight: "creation order: <2> <3> <1>").description,
 		))
 	}
 

@@ -590,8 +590,10 @@ struct DifferentialValueOracleError: Error, CustomStringConvertible {
 /// order; an instance an earlier probe held is identified by that probe alone, so two such instances agree; another
 /// leaf whose debug description holds an address or a hash-ordered collection is not canonical; an
 /// `ErasedInstantiator`, a `SendableErasedInstantiator`, or an instantiator with forwarded properties of which the
-/// graph registers no sample is not traversed, and a sample is shown without what it holds; how often an instance was built, and in what order, is not seen, so an instance built and discarded
-/// is invisible, as is a reordering; when an instance was built is judged only for a lazily built class instance
+/// graph registers no sample is not traversed, and a sample is shown without what it holds; how often an instance was built is not seen, so an instance built and
+/// discarded is invisible; the order instances were built in is judged only over the stamped instances both paths
+/// pair, leaving out one built at another time (`ProbeComparison.compareCreationOrder()`), and where a graph's
+/// `creationOrderScope` leaves instances out; when an instance was built is judged only for a lazily built class instance
 /// itself, against the probe's value, as `DifferentialValueCreationStamp` states with what that leaves unseen; and in
 /// a fixture without creation stamps, an instance a `LazilyInstantiated` or `SendableLazilyInstantiated` closure
 /// captures, built before the wrapper, and a `SendableLazilyInstantiated` instance read before the describer met the

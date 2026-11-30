@@ -52,6 +52,13 @@ struct GraphFuzzerRelease: Hashable, Sendable {
 	let tool: Tool
 	let runtimeSource: DifferentialValueRuntimeSource?
 
+	/// Whether release acceptance draws each graph without the features 2.3.0 rejects, which every later release
+	/// accepts (`GraphFuzzerGenerator.releaseAcceptanceFixture(forSeed:features:omittingDrawsOf230Rejects:)`): only for
+	/// 2.3.0.
+	var rejectsDrawsLaterReleasesAccept: Bool {
+		name == "2.3.0"
+	}
+
 	/// This tree: its generator in the test process, compiled against its own runtime and macros.
 	static let currentTree = GraphFuzzerRelease(name: "this tree", tool: .inProcess, runtimeSource: nil)
 }
@@ -389,12 +396,17 @@ enum GraphFuzzerReleaseAcceptance {
 		func path(_ side: (release: GraphFuzzerRelease, generatedFiles: [String: String])) -> DifferentialValuePath {
 			DifferentialValuePath(modules: DifferentialValuePath(fixture: fixture, generatedFiles: side.generatedFiles).modules, runtimeSource: side.release.runtimeSource)
 		}
+		// A mock in a cycle of builders may create the lazily instantiated value it receives, with what that value builds,
+		// at its first read instead of at the builder call (numbered difference 49), so a graph with mock probes leaves
+		// those instances out of the creation order; every other pair keeps its order.
+		let probesMock = probes.contains(where: { (probe: DifferentialValueProbe) in probe.expression.contains(".mock(") })
 		return DifferentialValueGraph(
 			name: "seed \(fixture.seed)",
 			feature: path(current),
 			knownRight: path(older),
 			probes: probes,
 			samples: corpus.forwardedPropertiesSamples(of: fixture),
+			creationOrderScope: probesMock ? DifferentialValueCreationOrderScope(labelsNotBuiltByTypeName: nil, typeNamesLeftOut: GraphFuzzerMockMirrorModel(fixture: fixture).lazyInstanceTypeNamesReadInBuilderCycles) : nil,
 		)
 	}
 
@@ -445,7 +457,7 @@ enum GraphFuzzerReleaseAcceptance {
 			for seed in seeds {
 				group.addTask {
 					var filesToDelete = [URL]()
-					let fixture = GraphFuzzerGenerator.releaseAcceptanceFixture(forSeed: seed, features: corpus.features)
+					let fixture = GraphFuzzerGenerator.releaseAcceptanceFixture(forSeed: seed, features: corpus.features, omittingDrawsOf230Rejects: older.rejectsDrawsLaterReleasesAccept)
 					let olderRun = try await run(older, over: fixture, filesToDelete: &filesToDelete)
 					let currentRun = try await run(current, over: fixture, filesToDelete: &filesToDelete)
 					let classification = classify(older: olderRun, current: currentRun) { fixture.differentialValueProbes(generatedFiles: $0) }
