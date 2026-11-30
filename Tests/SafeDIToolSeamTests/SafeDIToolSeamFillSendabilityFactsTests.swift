@@ -198,7 +198,7 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 			#expect(Self.nodeSendability(of: report) == ["Root: column false, tree false"] + links + ["Tail as tailBuilder: SendableInstantiator<Tail>: column true, tree true"])
 			#expect(TypeFactsChecks.findings(of: report).findingsByCheck[42] == nil)
 		}
-		#expect(work == [166, 646])
+		#expect(work == [25, 97])
 	}
 
 	// MARK: Private
