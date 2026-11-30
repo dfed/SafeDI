@@ -3629,6 +3629,11 @@ struct SeamHoles: Sendable {
 
 	/// The payloads bound just before the builder function of the property at the end of `sitePath`, and the structs the
 	/// member calls made there return.
+	/// Whether the seam's tree binds a payload before any scope on a route to a place or a call (`valuesBindings(at:)`).
+	var bindsPayloads: Bool {
+		!valuesBindingsByPath.isEmpty
+	}
+
 	func valuesBindings(at sitePath: [Property]) -> [ValuesBinding] {
 		valuesBindingsByPath.isEmpty ? [] : valuesBindingsByPath[sitePath, default: []]
 	}
