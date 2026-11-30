@@ -1824,7 +1824,7 @@ extension DependencyTreeGenerator {
 	/// The checks of the declarations the tree of `mockRootScope` builds, as the records path's
 	/// `validateDeclarations(inMockTreeOf:rows:compilesGeneratedMocks:recordsWithValidatedDeclarations:)` runs them on its
 	/// plan, walked whole, uncounted, only where a test compares the two (`MockRootPromotionObservation.comparesChecks`).
-	fileprivate func scopePathValidateDeclarations(inMockTreeRootedAt mockRootScope: Scope) throws {
+	private func scopePathValidateDeclarations(inMockTreeRootedAt mockRootScope: Scope) throws {
 		var instantiablesInMockTree = [Instantiable]()
 		var visitedScopesInMockTree = Set<ObjectIdentifier>()
 		var scopesInMockTreeToVisit = [mockRootScope]
@@ -1870,7 +1870,7 @@ extension DependencyTreeGenerator {
 			// A forwarded `x: X` fulfills an `x: X?` too.
 			forwardedProperties.contains(property) || forwardedProperties.contains(property.asUnwrappedProperty)
 		}
-			func isReceivedUnderItsLabel(_ property: Property) -> Bool {
+		func isReceivedUnderItsLabel(_ property: Property) -> Bool {
 			property.typeDescription.lazilyInstantiatedInstanceType == nil || promotedProperties.contains(property.asUnwrappedProperty)
 		}
 		let forwardedDependencies = instantiable.dependencies.filter { dependency in
@@ -1919,7 +1919,7 @@ extension DependencyTreeGenerator {
 	/// The access of every construction the mock of `instantiable`, whose tree is `mockRootScope`'s, makes, as the records
 	/// path's `validateConstructions(inMockTreeOf:rows:emittingModule:extendedTypes:compilesGeneratedMocks:)` checks it on
 	/// its plan, uncounted, only where a test compares the two.
-	fileprivate func scopePathValidateConstructions(of instantiable: Instantiable, inMockTreeRootedAt mockRootScope: Scope, emittingModule: EmittingModule) throws {
+	private func scopePathValidateConstructions(of instantiable: Instantiable, inMockTreeRootedAt mockRootScope: Scope, emittingModule: EmittingModule) throws {
 		// The mock of a type declared in this module refers to its tree from the type's declaration; the mock of a
 		// type this module lists in `additionalMocksToGenerate`, from the `#SafeDIConfiguration` that lists it.
 		let rootReferenceLocation = instantiable.sourceFilePath.map(emittingModule.isOwnFile) ?? false
