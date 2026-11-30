@@ -724,7 +724,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		// `Root`'s call fills `Screen`'s builder of `Service` with a constant its own module builds, which its world holds and
 		// its records write, so nothing reads its tree.
 		#expect(reports == [
-			MockRootTreeSkipReport(root: "Screen", outcome: "publicMock"),
+			MockRootTreeSkipReport(root: "Screen", outcome: "treeCheck"),
 			MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.leftUnbuilt),
 		])
 		let (mockFilesWithTrees, _) = try await generate(leavesTreesUnbuilt: false)
@@ -1307,7 +1307,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
 		}
 		#expect(reports == [
-			MockRootTreeSkipReport(root: "Screen", outcome: "publicMock"),
+			MockRootTreeSkipReport(root: "Screen", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused),
 			MockRootTreeSkipReport(root: "Root", outcome: "treeCheck"),
 		])
 	}
