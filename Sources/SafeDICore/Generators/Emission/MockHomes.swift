@@ -122,6 +122,10 @@ struct MockHomes: Sendable {
 		let home: Home
 		let capturedArguments: [String]
 		let forwardedArguments: [String]
+		/// The labels the home captures that `mock()`'s signature binds none of, in the home's order: values the root binds
+		/// as nodes of its level, such as those promoted to the mock, which the call is handed under their labels where
+		/// the root's body binds them before any other node (`ownHomeCall(of:after:fields:indent:)`).
+		let promotedCaptures: [String]
 	}
 
 	/// Why a mocked type's `mock()` is not one call of its own type's home, though the type has one
@@ -145,8 +149,8 @@ struct MockHomes: Sendable {
 		case unavailableDependencyOverride
 		/// `mock()` reads a parameter it takes as a `@Sendable` autoclosure into a local.
 		case sendableAutoclosure
-		/// The home captures a value `mock()` binds as a node of its level, such as one promoted to the mock, rather than one
-		/// its signature binds.
+		/// The home captures a value `mock()` binds as a node of its level, such as one promoted to the mock, and the root's
+		/// body binds another node first, so that a call handed it would build the nodes in another order.
 		case captureBoundByNode
 		/// `mock()` takes a value the home does not capture, so the home's row was laid out in another variant.
 		case valueNotCaptured
@@ -169,8 +173,9 @@ struct MockHomes: Sendable {
 
 	/// The call of `home`, its own type's, that a `mock()` taking `signature` and binding `overridesBoundBeforeNodes` before
 	/// its nodes is, or why it is none: each label the home captures is a flat received or uncovered parameter of `mock()`,
-	/// or an override it binds, of the captured type, handed under its name in `mock()`'s scope, and `mock()` takes nothing
-	/// the home does not capture. Linear in the home's captures and `mock()`'s parameters.
+	/// or an override it binds, of the captured type, handed under its name in `mock()`'s scope, or else a node of the
+	/// root's level, handed under its label (`OneCall.promotedCaptures`), and `mock()` takes nothing the home does not
+	/// capture. Linear in the home's captures and `mock()`'s parameters.
 	static func oneCall(of home: Home, signature: MockLowering.RootSignature, overridesBoundBeforeNodes: [ScopeGenerator.OnlyIfAvailableOverride]) -> Result<OneCall, OneCallRefusal> {
 		guard signature.rootDefaultParameters.isEmpty else { return .failure(.rootDefaultParameter) }
 		guard signature.lazilyInstantiatedBindings.isEmpty else { return .failure(.lazilyInstantiatedBinding) }
@@ -187,13 +192,18 @@ struct MockHomes: Sendable {
 		}
 		let boundCount = nameByCapture.values.reduce(0) { $0 + $1.count }
 		var capturedArguments = [String]()
+		var promotedCaptures = [String]()
 		for (label, type) in zip(home.capturedLabels, home.capturedTypes) {
-			guard let name = nameByCapture[label]?[type] else { return .failure(.captureBoundByNode) }
-			capturedArguments.append(name)
+			if let name = nameByCapture[label]?[type] {
+				capturedArguments.append(name)
+			} else {
+				capturedArguments.append(label)
+				promotedCaptures.append(label)
+			}
 		}
-		guard capturedArguments.count == boundCount else { return .failure(.valueNotCaptured) }
+		guard capturedArguments.count - promotedCaptures.count == boundCount else { return .failure(.valueNotCaptured) }
 		// The row's function is handed each `@Forwarded` value as its own parameter, before its configuration.
-		return .success(OneCall(home: home, capturedArguments: capturedArguments, forwardedArguments: signature.forwardedParameters.map { "\($0.property.label): \($0.name)" }))
+		return .success(OneCall(home: home, capturedArguments: capturedArguments, forwardedArguments: signature.forwardedParameters.map { "\($0.property.label): \($0.name)" }, promotedCaptures: promotedCaptures))
 	}
 
 	/// The statement of a `mock()` that is one call of its own type's home, handing it each value it captures and a
@@ -203,6 +213,37 @@ struct MockHomes: Sendable {
 		var arguments = zip(oneCall.home.capturedLabels, oneCall.capturedArguments).map { "\($0): \($1)" } + oneCall.forwardedArguments
 		arguments.append("\(overrides): .init(\(fields.map { "\($0.name): \(overrides).\($0.name)" }.joined(separator: ", ")))")
 		return "\(indent)return \(oneCall.home.type.asSource).\(ReservedName.mockBuilderFunctionName)(\(arguments.joined(separator: ", ")))"
+	}
+
+	/// The statements of a `mock()` that is one call of its own type's home, which captures values the root binds as nodes
+	/// of its level (`OneCall.promotedCaptures`): the statements of the root's laid out body, `statements`, that bind those
+	/// values, where they are its first statements and each binds one under its label, then the call. The home's body is
+	/// the rest of the root's, in the same order, so the call builds every node in the order the body would; `nil` where
+	/// another statement comes before one of them, as the call would then build that node after them.
+	static func ownHomeCall(of oneCall: OneCall, after statements: String, fields: [MockLowering.OverridesField], indent: String) -> String? {
+		var promoted = Set(oneCall.promotedCaptures)
+		var kept = [String]()
+		for line in GeneratedCodeText.lines(of: statements) {
+			// A statement opens at the body's indentation; a deeper line or a closing bracket continues the one before it.
+			let body = line.dropFirst(indent.count)
+			let opensStatement = line.hasPrefix(indent) && body.utf8.first.map { ![UInt8(ascii: " "), UInt8(ascii: "}"), UInt8(ascii: ")")].contains($0) } == true
+			if opensStatement {
+				guard !promoted.isEmpty else { break }
+				guard let label = boundLabel(of: body), promoted.remove(label) != nil else { return nil }
+			}
+			kept.append(line)
+		}
+		guard promoted.isEmpty else { return nil }
+		kept.append(ownHomeCall(of: oneCall, fields: fields, indent: indent))
+		return kept.joined(separator: "\n")
+	}
+
+	/// The name `statement` binds with `let`, or `nil` where it binds none.
+	private static func boundLabel(of statement: Substring) -> String? {
+		guard statement.hasPrefix("let ") else { return nil }
+		let name = statement.dropFirst("let ".count)
+		guard let end = name.utf8.firstIndex(where: { $0 == UInt8(ascii: " ") || $0 == UInt8(ascii: ":") }) else { return nil }
+		return String(name[..<end])
 	}
 
 	/// Whether code whose `mock()` or home spells `callerAttributes` may call `home`: the two spell the same attributes, or
@@ -791,11 +832,20 @@ public enum MockOneCallObservation {
 	static func observed(_ outcome: Result<MockHomes.OneCall, MockHomes.OneCallRefusal>, root: TypeDescription) -> MockHomes.OneCall? {
 		switch outcome {
 		case let .success(oneCall):
-			observer?(root.asSource, nil)
+			// A call handed values the root binds as nodes is reported once its body shows they come first
+			// (`observed(callsOwnHome:root:)`).
+			if oneCall.promotedCaptures.isEmpty {
+				observer?(root.asSource, nil)
+			}
 			return oneCall
 		case let .failure(refusal):
 			observer?(root.asSource, refusal.rawValue)
 			return nil
 		}
+	}
+
+	/// Hands `observer` whether the root, whose own home captures values it binds as nodes, is one call of that home.
+	static func observed(callsOwnHome: Bool, root: TypeDescription) {
+		observer?(root.asSource, callsOwnHome ? nil : MockHomes.OneCallRefusal.captureBoundByNode.rawValue)
 	}
 }

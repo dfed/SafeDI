@@ -90,7 +90,7 @@ extension ScopeGenerator {
 		// the home's row's (`MockWorldsConfigurationRecords.ownHomeSurface(ofRow:)`), so no records of its world are made.
 		// The row enters no cycle, since the rows share nothing a cycle reaches, so the root declares no entered places and
 		// hands none.
-		if let ownHome, let cleanWorld, bindsOnlyNodes, !cleanWorld.readsSendableFieldBeneathActor, bindings.receiverBindingLines.isEmpty, let surface = cleanWorld.configurations.ownHomeSurface(ofRow: ownHome.home.row) {
+		if let ownHome, ownHome.promotedCaptures.isEmpty, let cleanWorld, bindsOnlyNodes, !cleanWorld.readsSendableFieldBeneathActor, bindings.receiverBindingLines.isEmpty, let surface = cleanWorld.configurations.ownHomeSurface(ofRow: ownHome.home.row) {
 			return (statements: MockHomes.ownHomeCall(of: ownHome, fields: surface.overridesFields, indent: TypeKeyBody.rootStatementIndentation), surface: surface, bindings: bindings, calledHomeRows: [ownHome.home.row], homeClaims: nil, callsOwnHome: true, moduleEnteredPlacesUse: nil)
 		}
 		// A public mock's root keeps the walk's body wherever its world holds a form the records do not lay out yet.
@@ -165,6 +165,17 @@ extension ScopeGenerator {
 				.map { (statements: $0.text, surface: surface, bindings: bindings, calledHomeRows: $0.calledHomeRows, homeClaims: $0.homeClaims, callsOwnHome: false, moduleEnteredPlacesUse: moduleEnteredPlacesUse) }
 		}
 		report(refusal: layout == nil ? .notLaidOut : nil, everyRefusal: { [] }, isLaidOut: layout != nil, recordCount: nodeRecords.recordCount)
-		return layout
+		// A root whose own type's home also captures values its level binds as nodes keeps the statements that bind them,
+		// where they are its body's first, and calls the home after them; its overrides stay the laid out root's, which hold
+		// the members those statements read beside the home's.
+		guard let ownHome, !ownHome.promotedCaptures.isEmpty else { return layout }
+		let homeCall: String? = if let cleanWorld, let layout, bindings.receiverBindingLines.isEmpty, let homeSurface = cleanWorld.configurations.ownHomeSurface(ofRow: ownHome.home.row) {
+			MockHomes.ownHomeCall(of: ownHome, after: layout.statements, fields: homeSurface.overridesFields, indent: TypeKeyBody.rootStatementIndentation)
+		} else {
+			nil
+		}
+		MockOneCallObservation.observed(callsOwnHome: homeCall != nil, root: instantiable.concreteInstantiable)
+		guard let homeCall, let layout else { return layout }
+		return (statements: homeCall, surface: layout.surface, bindings: bindings, calledHomeRows: layout.calledHomeRows + [ownHome.home.row], homeClaims: nil, callsOwnHome: true, moduleEnteredPlacesUse: nil)
 	}
 }
