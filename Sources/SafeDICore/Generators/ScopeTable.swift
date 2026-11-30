@@ -78,6 +78,10 @@ final class ScopeRecord: Sendable {
 	let publicMockCall: PublicMockCall?
 	/// See `Scope.propertiesToGenerate`.
 	let propertiesToGenerate: [PropertyToGenerate]
+	/// The ID of each property's instantiated type (`TypeDescription.asInstantiatedType`), by its position in
+	/// `propertiesToGenerate`. Interned once, when the record is made, so that a world reads the type an alias or a hole
+	/// builds by its ID and hashes no value for it.
+	let instantiatedTypeIDs: [TypeID]
 	/// See `Scope.holeArguments`.
 	let holeArguments: [HoleArgument]
 	/// The labels a fill of each place the call fills reads of the caller's scope on some route of an inner seam's enum
@@ -127,7 +131,7 @@ final class ScopeRecord: Sendable {
 		return nil
 	}
 
-	fileprivate init(freezing scope: Scope, concreteTypeID: TypeID, propertiesToGenerate: [PropertyToGenerate], holeArguments: [HoleArgument]) {
+	fileprivate init(freezing scope: Scope, concreteTypeID: TypeID, propertiesToGenerate: [PropertyToGenerate], instantiatedTypeIDs: [TypeID], holeArguments: [HoleArgument]) {
 		instantiable = scope.instantiable
 		self.concreteTypeID = concreteTypeID
 		builtInlineSeamComment = scope.builtInlineSeamComment
@@ -137,6 +141,7 @@ final class ScopeRecord: Sendable {
 		seamCall = scope.seamCall
 		publicMockCall = scope.publicMockCall
 		self.propertiesToGenerate = propertiesToGenerate
+		self.instantiatedTypeIDs = instantiatedTypeIDs
 		self.holeArguments = holeArguments
 		// Only a call that passes a fill reads either column, so only its record finds them: every other record makes neither
 		// the inner seams' readers nor the called seam's place query.
@@ -509,15 +514,20 @@ struct FrozenScopeMap {
 	/// The record of `scope`, giving a position to each scope it refers to: with `holeArguments` where they are given.
 	private mutating func record(freezing scope: Scope, holeArguments givenHoleArguments: [ScopeRecord.HoleArgument]? = nil) -> ScopeRecord {
 		var propertiesToGenerate = [ScopeRecord.PropertyToGenerate]()
+		var instantiatedTypeIDs = [TypeID]()
 		propertiesToGenerate.reserveCapacity(scope.propertiesToGenerate.count)
+		instantiatedTypeIDs.reserveCapacity(scope.propertiesToGenerate.count)
 		for propertyToGenerate in scope.propertiesToGenerate {
 			switch propertyToGenerate {
 			case let .instantiated(property, childScope, erasedToConcreteExistential):
 				propertiesToGenerate.append(.instantiated(property, id(of: childScope), erasedToConcreteExistential: erasedToConcreteExistential, id: internerSpace.intern(property)))
+				instantiatedTypeIDs.append(internerSpace.intern(property.typeDescription.asInstantiatedType))
 			case let .hole(property, erasedToConcreteExistential, _):
 				propertiesToGenerate.append(.hole(property, erasedToConcreteExistential: erasedToConcreteExistential))
+				instantiatedTypeIDs.append(internerSpace.intern(property.typeDescription.asInstantiatedType))
 			case let .aliased(property, fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable, declarationReference):
 				propertiesToGenerate.append(.aliased(property, fulfilledBy: fulfillingProperty, erasedToConcreteExistential: erasedToConcreteExistential, onlyIfAvailable: onlyIfAvailable, declarationReference: declarationReference))
+				instantiatedTypeIDs.append(internerSpace.intern(property.typeDescription.asInstantiatedType))
 			}
 		}
 		let holeArguments = givenHoleArguments ?? scope.holeArguments.map { holeArgument -> ScopeRecord.HoleArgument in
@@ -528,7 +538,7 @@ struct FrozenScopeMap {
 				.passUp(hole)
 			}
 		}
-		return ScopeRecord(freezing: scope, concreteTypeID: internerSpace.intern(scope.instantiable.concreteInstantiable), propertiesToGenerate: propertiesToGenerate, holeArguments: holeArguments)
+		return ScopeRecord(freezing: scope, concreteTypeID: internerSpace.intern(scope.instantiable.concreteInstantiable), propertiesToGenerate: propertiesToGenerate, instantiatedTypeIDs: instantiatedTypeIDs, holeArguments: holeArguments)
 	}
 
 	/// The record of `scope`, as `record(freezing:holeArguments:)` makes it, counting what a leaf that calls a seam or

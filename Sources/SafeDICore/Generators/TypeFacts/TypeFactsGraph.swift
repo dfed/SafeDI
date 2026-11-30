@@ -365,8 +365,8 @@ struct TypeFactsGraph: Sendable {
 				case .none:
 					ids.id(of: node.scope.concreteTypeID)
 				case .alias, .hole:
-					// A leaf is built as its own property, never `nil` (`init(leafOf:…)`).
-					node.property.map { ids.id(ofType: $0.typeDescription.asInstantiatedType) } ?? -1
+					// A leaf builds its own property's instantiated type, which its scope's record holds by ID.
+					ids.id(of: node.scope.instantiatedTypeID(at: Int(node.key.leafIndex)))
 				}
 			}
 			let kinds = nodes.map(TypeFactsGraph.kind(of:))
