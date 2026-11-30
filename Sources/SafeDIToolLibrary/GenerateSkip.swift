@@ -151,13 +151,9 @@ enum GenerateSkip {
 						bytes.append(contentsOf: "\(path)\n".utf8)
 					}
 				case .projectRoot:
-					for projectFilePaths in [inputs.projectFilePaths, inputs.comparisonFilePaths] {
-						if let projectFilePaths {
-							bytes.append(contentsOf: "\(projectFilePaths.reportedProjectRoot)\n\(projectFilePaths.normalizedProjectRoot.path)\n".utf8)
-						} else {
-							bytes.append(contentsOf: "-\n".utf8)
-						}
-					}
+					// A run the skip admits has a manifest written by `scan`, which records its project root.
+					bytes.append(contentsOf: "\(String(describing: inputs.projectFilePaths?.reportedProjectRoot))\n".utf8)
+					bytes.append(contentsOf: "\(inputs.comparisonFilePaths.reportedProjectRoot)\n\(inputs.comparisonFilePaths.normalizedProjectRoot.path)\n".utf8)
 				case .module:
 					var writer = BinaryWriter.writingStringsInline()
 					writer.write(inputs.module)
@@ -174,10 +170,6 @@ enum GenerateSkip {
 				stream.append(entry: entry, bytes: bytes)
 			}
 			checksum = stream.checksum
-		}
-
-		init(checksum: Checksum) {
-			self.checksum = checksum
 		}
 
 		let checksum: Checksum

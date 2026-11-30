@@ -360,6 +360,45 @@ struct SafeDIToolGenerateSkipTests: ~Copyable {
 		#expect(identity.hasPrefix("\(SafeDITool.currentVersion) \(path.path) 4 "))
 	}
 
+	// MARK: The record
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func record_readsBackWarningsWithTheirFixIts_whenWrittenToFile() throws {
+		let path = TestTemporaryDirectory.uniquePath(pathExtension: "safediGenerateRecord")
+		filesToDelete.append(path)
+		let warning = SourceDiagnostic(
+			severity: .warning,
+			location: nil,
+			message: "A warning with a fix-it.",
+			fixIts: [.init(range: .init(startLine: 1, startColumn: 2, endLine: 3, endColumn: 4), replacement: "replacement")],
+		)
+		GenerateSkip.Record(digest: .init(of: Data("digest".utf8)), outputs: [], warnings: [warning], ownFilesRead: nil).write(toPath: path.path)
+
+		#expect(GenerateSkip.Record(atPath: path.path)?.warnings == [warning])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func ownFilesRead_isChanged_whenFileReadIsRemoved() throws {
+		let path = TestTemporaryDirectory.uniquePath(pathExtension: "swift")
+		filesToDelete.append(path)
+		try Data().write(to: path)
+		let read = GenerateSkip.OwnFilesRead(readingFilesAt: [path.path])
+		try FileManager.default.removeItem(at: path)
+
+		#expect(!read.isUnchanged)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func runningAsExecutable_endsProcessWithCommandAndSkips() async {
+		await SafeDITool.runningAsExecutable {
+			#expect(SafeDITool.processEndsWithCommand)
+			#expect(GenerateSkip.settings != nil)
+		}
+	}
+
 	// MARK: What the digest covers
 
 	@Test
