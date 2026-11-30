@@ -24,7 +24,12 @@ extension MockWorldsGraph {
 	/// key outside any fill, in the order of that world's declarations. A call whose fills read the caller's scope, or
 	/// whose part is refused, is left to each world, as is a key one world alone makes, which no other world would read.
 	/// Called once, in the driver's serial phase, before any root is named.
-	mutating func makeCallParts() {
+	///
+	/// Beside each part made, whether the call's fills have no finding the tree's check of fills would report is answered
+	/// once (`filledCallsFindingNothing`), for the module `callerModule` that makes the calls: in the first world's graph
+	/// built whole, since a top graph ends a fill's tree at each frontier, which the judgement of the fill reads through.
+	/// One world is built whole per world a part is first made in, never one per root that makes the call.
+	mutating func makeCallParts(callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) {
 		// Each key, with the first world that makes a call of it and how many worlds do. A call of another module's public
 		// mock is never shared, so every world holds its calls among its top declarations (`MockWorldsTable`).
 		var keys = [(key: PublicMockCallKey, firstWorld: Int)]()
@@ -47,6 +52,7 @@ extension MockWorldsGraph {
 		// each key outside any fill: a world holds its calls of another module's public mock and their fills among its own
 		// declarations, and the frontier rows answer what they read of the shared graph, as for a clean world's records.
 		var callsByWorld = [Int: (world: TypeFactsGraph, callByKey: [PublicMockCallKey: DeclarationID])]()
+		var callsByWorldBuiltWhole = [Int: (world: TypeFactsGraph, callByKey: [PublicMockCallKey: DeclarationID])]()
 		for (key, firstWorld) in keys where worldCountByKey[key, default: 0] >= 2 {
 			guard let made = callsByWorld[firstWorld] ?? topGraph(ofWorld: firstWorld).map(Self.calls(in:)) else { continue }
 			callsByWorld[firstWorld] = made
@@ -63,6 +69,18 @@ extension MockWorldsGraph {
 			}
 			if case .success = part, !readsCallersScope {
 				callParts.store(part, for: key)
+				let whole: (world: TypeFactsGraph, callByKey: [PublicMockCallKey: DeclarationID])
+				if let made = callsByWorldBuiltWhole[firstWorld] {
+					whole = made
+				} else {
+					let built = UnbuiltMockRoot.worldBuiltWhole(of: worlds[firstWorld].root)
+					GenerationWork.record(built.declarationCount, by: .buildingMockRootWorld)
+					whole = Self.calls(in: built)
+					callsByWorldBuiltWhole[firstWorld] = whole
+				}
+				if let call = whole.callByKey[key], let findsNothing = whole.world.filledCallFindsNothing(call, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks) {
+					filledCallsFindingNothing[key] = findsNothing
+				}
 			}
 		}
 	}

@@ -151,7 +151,7 @@ extension MockLowering {
 		let signature = root.signature
 		// A type with no dependencies and no default-valued parameter is one call of its construction, never of a home.
 		guard !(instantiable.dependencies.isEmpty && (instantiable.mockInitializer ?? instantiable.initializer)?.arguments.contains(where: \.hasDefaultValue) == false),
-		      signature.parameters.isEmpty, signature.onlyIfAvailableOverrides.isEmpty, signature.lazilyInstantiatedBindings.isEmpty, signature.placeOnlyBuilderDeclarations.isEmpty,
+		      signature.parameters.isEmpty, signature.onlyIfAvailableOverrides.isEmpty, signature.lazilyInstantiatedBindings.isEmpty, signature.placeOnlyBuilderDeclarations.isEmpty, signature.filledCallBuilderDeclarations.isEmpty,
 		      !sendableConfigurationTypeNames.contains(instantiable.concreteInstantiable.asSource)
 		else { return false }
 		let nodeProperties = MockLowering.nodeProperties(of: root.rootLevelNodes)

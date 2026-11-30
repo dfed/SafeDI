@@ -67,14 +67,15 @@ enum FillFindingsFromFacts {
 		case fillWithoutNode = "the world holds no one node for a fill"
 	}
 
-	/// The answer of `world` for its root's fills.
-	static func answer(in world: TypeFactsGraph, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Answer {
+	/// The answer of `world` for its root's fills, or, where `calls` names them, for the fills of those calls alone, in
+	/// their order.
+	static func answer(in world: TypeFactsGraph, ofCalls calls: [DeclarationID]? = nil, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Answer {
 		var merge = DependencyTreeGenerator.FillFindingsMerge()
 		var seamTreeReceives = DependencyTreeGenerator.SeamTreeReceives()
 		var work = 0
 		// What every filled call reads of the world's routes, made the first time a call fills a place.
 		var routes: Routes?
-		for call in 0..<DeclarationID(world.declarationCount) {
+		for call in calls ?? Array(0..<DeclarationID(world.declarationCount)) {
 			let edges = world.edges(from: call)
 			work += 1
 			guard edges.contains(where: { world.construction(of: $0) == .fill }) else { continue }
@@ -842,5 +843,80 @@ public enum FillFindingsObservation {
 				factsWork: factsWork,
 			))
 		}
+	}
+}
+
+extension TypeFactsGraph {
+	/// Whether no check of the tree of this world's root needs it for the calls of other modules' public mocks that fill
+	/// builders (`MockRootTreeChecks.asksWorldForFills`): the world answers its fills' findings and finds none
+	/// (`FillFindingsFromFacts.answer(in:callerModule:compilesGeneratedMocks:)`); no declaration of it is on a cycle, so
+	/// no cycle's function takes a label a fill's receives could make unpassable; and no declaration of it, a fill's tree's
+	/// included, is held in or receives a `Sendable` wrapper, and no call takes a `@Sendable` builder, so no function of
+	/// the tree is `@Sendable` and none captures. A world that declines its findings, or holds any of these, keeps its tree.
+	///
+	/// `answeredByCall` holds what the module answered once of a call's fills, by the call's key
+	/// (`filledCallFindsNothing(_:callerModule:compilesGeneratedMocks:)`, `MockWorldsGraph.filledCallsFindingNothing`).
+	/// Where it answers every call of this world that passes fills and is in no fill, and each call that passes fills is
+	/// reached on one route, as the world's own answer requires of it, those answers stand for the world's, which then
+	/// judges no fill again: the work is the world's declarations, never its fills' trees. Any other world answers for
+	/// itself.
+	func filledCallsNeedNoTree(answeredByCall: [PublicMockCallKey: Bool], callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Bool {
+		var callsPassingFills = [DeclarationID]()
+		for declaration in 0..<Int32(declarationCount) {
+			guard !graph.isOnCycle(Int(declaration)), property(of: declaration)?.propertyType.isSendable != true else { return false }
+			let scope = scope(of: declaration)
+			guard !scope.instantiable.dependencies.contains(where: \.property.propertyType.isSendable),
+			      scope.publicMockCall?.builders.contains(where: \.enumKey.isSendable) != true
+			else { return false }
+			if edges(from: declaration).contains(where: { construction(of: $0) == .fill }) {
+				callsPassingFills.append(declaration)
+			}
+		}
+		GenerationWork.record(declarationCount, by: .answeringFilledCalls)
+		if !answeredByCall.isEmpty {
+			let routeCounts = FillFacts.routeCounts(in: self)
+			var everyCallIsAnswered = true
+			for call in callsPassingFills {
+				guard routeCounts[Int(call)] <= 1 else { return false }
+				guard !FillInnerScopes.isInsideFill(call, in: self) else { continue }
+				guard let key = PublicMockCallKey(callOf: scope(of: call)), let findsNothing = answeredByCall[key] else {
+					everyCallIsAnswered = false
+					break
+				}
+				guard findsNothing else { return false }
+			}
+			guard !everyCallIsAnswered else { return true }
+		}
+		// A world that declines its findings keeps its tree.
+		guard case let .findings(findings, work) = FillFindingsFromFacts.answer(in: self, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks) else { return false }
+		GenerationWork.record(work, by: .answeringFilledCalls)
+		return findings.isEmpty
+	}
+
+	/// Whether the fills of `call`, a call of this world in no fill, and of every call in their trees have no finding the
+	/// tree's check of fills would report, read of nothing above the call, so that the answer stands for every world that
+	/// makes a call of the same key (`PublicMockCallKey`); `nil` where a fill binds a declaration from an argument of the
+	/// call's caller, whose answer is each caller's own.
+	func filledCallFindsNothing(_ call: DeclarationID, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Bool? {
+		var calls = [call]
+		var visited = Set(calls)
+		var pending = edges(from: call).filter { construction(of: $0) == .fill }
+		while let declaration = pending.popLast() {
+			guard visited.insert(declaration).inserted else { continue }
+			let targets = edges(from: declaration)
+			if targets.contains(where: { construction(of: $0) == .fill }) {
+				calls.append(declaration)
+			}
+			pending.append(contentsOf: targets)
+		}
+		for judged in calls {
+			for case let .fill(hole, _, _) in scope(of: judged).holeArguments where hole.uncarriedDeclarations.contains(where: \.isBoundFromCallersArgument) {
+				return nil
+			}
+		}
+		// A call the world declines to judge keeps the tree of every root that makes it.
+		guard case let .findings(findings, work) = FillFindingsFromFacts.answer(in: self, ofCalls: calls, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks) else { return false }
+		GenerationWork.record(visited.count + work, by: .answeringFilledCalls)
+		return findings.isEmpty
 	}
 }
