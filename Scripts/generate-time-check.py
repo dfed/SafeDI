@@ -53,16 +53,6 @@ The shapes (every name invented; `--shapes` picks among them, default all):
   H1200-seam           twelve hundred seams in module `Feature`, seam i instantiating leaf i and `any Api`, which
                        only `DefaultApi` in module `App` fulfills, so each seam has a hole and the root in `App`,
                        which instantiates every seam, fills twelve hundred of them.
-  RA1200-roots-read-apart
-                       `shape_roots_read_apart`: twelve hundred roots of five types each in one module, eight in
-                       every ten of which read a renamed optional value as a value at one place and as nil at
-                       another, which a layout from per-type facts answers apart. Work done for a root before its
-                       layout is known to be refused is paid here nine hundred and sixty times.
-  MR600-mock-roots-refused
-                       `shape_mostly_refused`: six hundred mock roots in one module, nine in every ten of which
-                       forward an `id` that their `Detail` receives, so no world of the module names them and each
-                       keeps its own tree; every tenth forwards nothing. Each also builds a `Panel`, and each
-                       `Detail` its `Model`.
   M80x80-calling-mocks eighty protocols in module `Base`; `F` in module `Feat`, `generateMock: .public`, instantiating
                        one value of each, none of which its module fulfills; and in module `App` an implementation
                        of each protocol and eighty types with `generateMock: true` that each instantiate `F`, so
@@ -98,12 +88,24 @@ has not adopted seams writes its graph. They are also held to the tighter memory
   ORD400-ordinary      an ordinary module: 400 screens in layers of four, each forwarding `id`, building its own view
                        model and repository, and opening two or three screens of the next layer, drawn from a fixed
                        seed, through `Instantiator`s; every third builds `avatar`, a constant with a child.
+  RT20-roots-over-tree one module with no mock, seam or cycle: 1,000 types in a tree of three children each, every
+                       type instantiating its children by value, and twenty roots, each instantiating the tree's
+                       first type, so every root builds all of it. 2.4.4 kept each root's tree, records and layout
+                       until the process ended, beside every root after it: 1.69 times 2.4.3's peak memory here
+                       (159 MB against 94 MB on a four-core Linux machine).
+  RT100-roots-over-tree
+                       the same with a hundred roots: 2.4.4 took 2.16 times 2.4.3's peak (562 MB against 260 MB).
   APP100x800x3         a module shaped as an app is: a root holding 60 values above a tree of 100 features, three
                        to a feature, each holding three values, and 800 leaf screens with a child each, every one
                        opened by three features drawn from a fixed seed.
   APP300x3000x3        the same at 300 features, two to a feature, and 3,000 leaf screens.
-The ORD and APP shapes fail at 1.15 times the base's wall time or peak memory (`SHAPE_LIMITS`), the others at the
-limits above.
+  MR20x1000-many-roots one module with no seam or mock and twenty roots, as an app with extensions writes its graph:
+                       1,000 screens in a binary tree of `Instantiator`s, each receiving `Service`, and twenty roots
+                       that each instantiate `Service` and hold an `Instantiator` of the first screen. Every other
+                       shape has one root, so a release that held each root's work until the module was done grew
+                       this shape's peak memory 1.8 times and no shape saw it.
+The ORD and APP shapes fail at 1.15 times the base's wall time or peak memory (`SHAPE_LIMITS`), MR20x1000-many-roots
+at 1.15 times its peak memory, the others at the limits above.
 
 How it measures: one untimed run of each tool per shape, then N (default 5) timed runs of each, alternating base and
 head so that a busy moment on the machine falls on both. The figure compared is the median wall time. CPU time (user
@@ -248,6 +250,10 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                `Instantiator` of `Reopener`, which instantiates `Cycle` again, so the chain is inside
                                the function a lazy cycle closes on. Its larger graph is twice its smaller one, so its
                                limits are that doubling's.
+  DL-deep-lazy-cycle           one module: a root that instantiates `mark` and holds an `Instantiator` of the first of
+                               a chain of features, the row's number its length, each instantiating the next; the
+                               first receives `mark`, and the last declares `mark` again and holds an `Instantiator`
+                               of the first, a lazy cycle through the chain. It compares 300 features with 600.
   TS-leaves-reached-from-two-screens
                                one module: a root that instantiates `First`, `Even`, `Odd` and `Third`. `First` and
                                `Third` each instantiate every leaf, eight hundred for each of the row's number, and
@@ -487,45 +493,6 @@ def shape_h(count):
     app = declaration("@Instantiable(fulfillingAdditionalTypes: [Api.self])", "DefaultApi", [], conformances="Api, Instantiable")
     app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", f"seam{seam}", f"Seam{seam}") for seam in range(count)])
     return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
-
-
-def shape_mostly_refused(count, clean_every=10):
-    """One module of `count` mock roots `Screen<i>`, nine in ten of which forward an `id`, which their `Detail<i>`
-    receives, so their worlds never name them and they keep their trees; every tenth forwards nothing. Each also
-    builds a `Panel<i>`, and each `Detail<i>` its `Model<i>`."""
-    source = "import SafeDI\n\n"
-    for screen in range(count):
-        forwards = screen % clean_every != 0
-        properties = ([("@Forwarded", "id", "String")] if forwards else []) + [("@Instantiated", "detail", f"Detail{screen}"), ("@Instantiated", "panel", f"Panel{screen}")]
-        source += declaration("@Instantiable(generateMock: true)", f"Screen{screen}", properties)
-        source += declaration("@Instantiable", f"Detail{screen}", ([("@Received", "id", "String")] if forwards else []) + [("@Instantiated", "model", f"Model{screen}")])
-        source += declaration("@Instantiable", f"Model{screen}", [])
-        source += declaration("@Instantiable", f"Panel{screen}", [])
-    return [("App", [], source)]
-
-
-def shape_roots_read_apart(roots, apart_of_ten=8):
-    """Many small roots, most of which read one optional value two ways: `roots` roots in one module, each with a
-    session, a reader that receives the session only if available under a name of its own, and two holders that each
-    build a reader.
-    `apart_of_ten` roots in every ten build the session under one holder alone, so one reader gets it and the other
-    gets nil, the read a layout from per-type facts answers apart; the others build it above both. A step that does
-    work for a root before it knows the root's reads are answered apart pays it here for most roots."""
-    source = "import SafeDI\n\n"
-    for root in range(roots):
-        source += declaration("@Instantiable", f"Session{root}", [])
-        source += declaration("@Instantiable", f"Reader{root}", [(f'@Received(fulfilledByDependencyNamed: "session", ofType: Session{root}.self, onlyIfAvailable: true)', "current", f"Session{root}?")])
-        apart = root % 10 < apart_of_ten
-        source += declaration("@Instantiable", f"Plain{root}", [("@Instantiated", "reader", f"Reader{root}")])
-        signed_in = [("@Instantiated", "reader", f"Reader{root}")]
-        properties = [("@Instantiated", "plain", f"Plain{root}"), ("@Instantiated", "signedIn", f"SignedIn{root}")]
-        if apart:
-            signed_in.insert(0, ("@Instantiated", "session", f"Session{root}"))
-        else:
-            properties.insert(0, ("@Instantiated", "session", f"Session{root}"))
-        source += declaration("@Instantiable", f"SignedIn{root}", signed_in)
-        source += declaration("@Instantiable(isRoot: true)", f"Root{root}", properties)
-    return [("App", [], source)]
 
 
 def shape_m(hole_types, mocks):
@@ -1018,6 +985,20 @@ def shape_chain_inside_lazy_cycle(depth):
     return [("App", [], source)]
 
 
+def shape_deep_lazy_cycle(depth):
+    """One module: a root that instantiates `mark` and holds an `Instantiator` of `Feature0`, the first of a chain of
+    `depth` features, each instantiating the next. `Feature0` receives `mark`, and the last feature declares `mark` again
+    and holds an `Instantiator` of `Feature0`, which closes a lazy cycle through every feature."""
+    source = "import SafeDI\n\n" + declaration("@Instantiable", "Mark", [])
+    root = [("@Instantiated", "mark", "Mark"), ("@Instantiated", "feature0Builder", "Instantiator<Feature0>")]
+    source += declaration("@Instantiable(isRoot: true)", "Root", root)
+    source += declaration("@Instantiable", "Feature0", [("@Received", "mark", "Mark"), ("@Instantiated", "feature1", "Feature1")])
+    for feature in range(1, depth - 1):
+        source += declaration("@Instantiable", f"Feature{feature}", [("@Instantiated", f"feature{feature + 1}", f"Feature{feature + 1}")])
+    source += declaration("@Instantiable", f"Feature{depth - 1}", root)
+    return [("App", [], source)]
+
+
 def shape_leaves_reached_from_two_screens(width):
     """One module: a root that instantiates `First`, `Even`, `Odd` and `Third`. `First` and `Third` each instantiate
     every one of `width` leaves, `Even` those at even positions and `Odd` the others, and each leaf instantiates a model
@@ -1233,6 +1214,19 @@ def shape_app(features, leaves, reach, fan, values, root_values, seed=1):
     return [("App", [], source)]
 
 
+def shape_roots_over_tree(roots, types=1000, fan=3):
+    """One module with no mock, seam or cycle: `types` types in a tree of `fan` children each, every type instantiating
+    its children by value, and `roots` roots, each instantiating the tree's first type, so every root builds all of
+    it."""
+    source = "import SafeDI\n\n"
+    for node in range(types):
+        children = [child for child in range(fan * node + 1, fan * node + fan + 1) if child < types]
+        source += declaration("@Instantiable", f"Node{node}", [("@Instantiated", f"node{child}", f"Node{child}") for child in children])
+    for root in range(roots):
+        source += declaration("@Instantiable(isRoot: true)", f"Root{root}", [("@Instantiated", "node0", "Node0")])
+    return [("App", [], source)]
+
+
 def shape_ring(screens):
     """One module: a root that instantiates `service` and holds an `Instantiator` of the first of `screens` screens on
     one cycle of `Instantiator`s. Each screen receives `service` and holds an `Instantiator` of the next screen, the
@@ -1259,6 +1253,18 @@ def shape_ring_receiving_labels(screens, labels=400):
     return [("App", [], source)]
 
 
+def shape_many_roots(roots, types):
+    """One module with no seam or mock: `types` screens in a binary tree of `Instantiator`s, screen i opening screens
+    2i + 1 and 2i + 2, each receiving `service`, and `roots` roots that each instantiate `service` and hold an
+    `Instantiator` of screen 0, so each root's tree holds every screen."""
+    source = "import SafeDI\n\n" + declaration("@Instantiable", "Service", [])
+    for screen in range(types):
+        children = [child for child in (2 * screen + 1, 2 * screen + 2) if child < types]
+        source += declaration("@Instantiable", f"Screen{screen}", [("@Received", "service", "Service")] + [builder(child) for child in children])
+    for root in range(roots):
+        source += declaration("@Instantiable(isRoot: true)", f"Root{root}", [("@Instantiated", "service", "Service"), builder(0)])
+    return [("App", [], source)]
+
 SHAPES = {
     "E16-seam": lambda: shape_e(16, seam=True),
     "E24-seam": lambda: shape_e(24, seam=True),
@@ -1280,16 +1286,19 @@ SHAPES = {
     "CH1500-chain": lambda: shape_c(1500, mock=False),
     "RG600-ring": lambda: shape_ring(600),
     "ORD400-ordinary": lambda: shape_ordinary(400),
+    "RT20-roots-over-tree": lambda: shape_roots_over_tree(20),
+    "RT100-roots-over-tree": lambda: shape_roots_over_tree(100),
     "APP100x800x3": lambda: shape_app(features=100, leaves=800, reach=3, fan=3, values=3, root_values=60),
     "APP300x3000x3": lambda: shape_app(features=300, leaves=3000, reach=3, fan=2, values=3, root_values=60),
-    "RA1200-roots-read-apart": lambda: shape_roots_read_apart(1200),
-    "MR600-mock-roots-refused": lambda: shape_mostly_refused(600),
+    "MR20x1000-many-roots": lambda: shape_many_roots(20, 1000),
 }
 
 # The shapes held to limits of their own, narrower than `--limit` and `--memory-limit`, by measure: "time" or "memory".
 # An ordinary module and an app-shaped one are what most adopters generate, so a change that makes either slower or
 # larger by more than noise fails.
 SHAPE_LIMITS = {shape: {"time": 1.15, "memory": 1.15} for shape in ["ORD400-ordinary", "APP100x800x3", "APP300x3000x3"]}
+# A module's memory must not grow with its roots: each root's work is released once its code is written.
+SHAPE_LIMITS["MR20x1000-many-roots"] = {"memory": 1.15}
 
 # The shapes run as SafeDI's Bazel rule runs `generate`, whose views refer to the modules they carry
 # (`--module-info-views-refer-to-modules`) instead of copying their declarations.
@@ -1396,6 +1405,13 @@ GROWTH_ROWS = {
     # per doubling, also in 2.4.2": the time limit is 3.2 until the growth every release has here is found and removed,
     # after 2.4.4, by the change that deletes this time limit.
     "LC-chain-inside-lazy-cycle-function": (lambda layers: shape_chain_inside_lazy_cycle(3200 * layers), 2, {"time": 3.2, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # DL: a lazy cycle through a chain of 300 features against 600. Each place at depth d of the chain asks what a cycle
+    # closes on once for each read its construction memo logged, and a tool that walked the stack for each answer took
+    # 0.32 s and 1.26 s (3.94) in a four-core container, where one that looks the answer up took 0.16 s and 0.32 s (2.02),
+    # 49.6 MB and 57.4 MB, and 2.00 times the `.safedi` and code; its limits are a doubling's, as CH's are. The same
+    # chain with the root's mock writes 3.40 times the code at twice the features, since each feature's builder function
+    # is nested in the one before it: the mock root's tree, listed debt.
+    "DL-deep-lazy-cycle": (lambda features: shape_deep_lazy_cycle(features), (300, 600), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     "TS-leaves-reached-from-two-screens": (lambda layers: shape_leaves_reached_from_two_screens(800 * layers), 2, {"time": 2.3, "memory": 2.8, "size": 2.3, "code": 2.3}),
     "TC-leaves-reached-three-times-down-chain": (lambda layers: shape_leaves_reached_three_times_down_chain(250 * layers), 2, {"time": 3.6, "memory": 2.1, "size": 2.3, "code": 2.3}),
     # TW's graph is twice as large at the larger size, 50 and 100 components to a screen, and nothing in it is more than

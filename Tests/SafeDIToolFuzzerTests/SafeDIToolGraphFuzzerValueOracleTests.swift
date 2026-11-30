@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+import SafeDICore
 import Testing
 @testable import SafeDIToolTestSupport
 
@@ -1050,6 +1051,65 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsNoChangedDrawnMock_whenValueOracleRunWritesHomeTheCorpusRunDoesNot() async throws {
+		// The value-oracle run mocks `S1_Root`, whose mock shares `S1_Screen`'s world, so `S1_Screen` gets a home its own mock
+		// calls, which the corpus run, mocking `S1_Screen` alone, does not write: with the homes put back inline, the two
+		// mocks are one.
+		let (runs, drawnMockFiles, valueOracleFiles) = try await Self.valueOracleToolRunsWritingHomes(of: Self.rootOfMockedScreenWithReceivingPanelFixture)
+
+		let fileName = "S1_Screen+SafeDIMock.swift"
+		#expect(valueOracleFiles.values.contains { $0.contains("static func __safeDI_mockBuilder") })
+		let valueOracleFile = try #require(valueOracleFiles[fileName])
+		#expect(valueOracleFile != drawnMockFiles[fileName])
+		#expect(try #require(runs.valueOracle).drawnMockFileNamesChanged == [])
+		#expect(runs.valueOracleFixtureFailure == nil)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsNoChangedDrawnMock_whenValueOracleRunsMockIsOneCallOfItsOwnHome() async throws {
+		// The value-oracle run mocks `S1_Root`, whose world calls the screen's and the feature's homes, so each of their
+		// mocks is one call of its own type's home, the screen's calling the feature's, while the corpus run writes neither
+		// home: with the homes put back inline, the two runs' mocks are one.
+		let (runs, drawnMockFiles, valueOracleFiles) = try await Self.valueOracleToolRunsWritingHomes(of: Self.rootOfTwoParentsOfMockedScreenFixture)
+
+		let fileName = "S1_Screen+SafeDIMock.swift"
+		#expect(try #require(valueOracleFiles[fileName]).contains("return S1_Screen.__safeDI_mockBuilder(safeDIOverrides: .init(feature: safeDIOverrides.feature, mark: safeDIOverrides.mark))"))
+		#expect(valueOracleFiles[fileName] != drawnMockFiles[fileName])
+		#expect(try #require(runs.valueOracle).drawnMockFileNamesChanged == [])
+		#expect(runs.valueOracleFixtureFailure == nil)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsChangedDrawnMock_whenValueOracleRunsOwnHomeBuildsAnotherValue() async throws {
+		// The feature's home, which the screen's own home calls, builds its mark anew.
+		let (runs, _, _) = try await Self.valueOracleToolRunsWritingHomes(
+			of: Self.rootOfTwoParentsOfMockedScreenFixture,
+			editingValueOracleHomesReplacing: "S1_Feature(mark: mark)",
+			with: "S1_Feature(mark: S1_Mark())",
+		)
+
+		#expect(try #require(runs.valueOracle).drawnMockFileNamesChanged == ["S1_Feature+SafeDIMock.swift", "S1_Screen+SafeDIMock.swift"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsChangedDrawnMock_whenValueOracleRunsHomeBuildsAnotherValue() async throws {
+		// The home's text and its claim both say the other value, so the home is put back as it was edited.
+		let (runs, _, _) = try await Self.valueOracleToolRunsWritingHomes(
+			of: Self.rootOfMockedScreenWithReceivingPanelFixture,
+			editingValueOracleHomesReplacing: "S1_Panel(token: token, leaf: leaf)",
+			with: "S1_Panel(token: S1_Token(), leaf: leaf)",
+		)
+
+		let failure = try #require(runs.valueOracleFixtureFailure)
+		#expect(failure.kind == .valueOracleFixtureChangesDrawnMocks)
+		#expect(runs.valueOracle?.drawnMockFileNamesChanged == ["S1_Screen+SafeDIMock.swift"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func valueOracleFixtureFailure_reportsTypeNameSortingAfterMirror_whenGraphDeclaresOne() async throws {
 		// `S1_Zebra` sorts after `S1_ZMirror0`, so the mirror could change the order of the tool's alphabetical walks.
 		let runs = try await Self.valueOracleToolRuns(of: Self.fixture(Self.rootOfMockedScreenFixture.swiftFileContent + [
@@ -2064,6 +2124,27 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		type("S1_Detail", properties: []),
 	])
 
+	/// A root whose two children each build a mocked screen, which builds a mocked feature and a mark: the value-oracle
+	/// run mocks the root too, whose world calls the screen's and the feature's homes.
+	private static let rootOfTwoParentsOfMockedScreenFixture = fixture([
+		type("S1_Root", arguments: "isRoot: true", properties: ["@Instantiated let first: S1_First", "@Instantiated let second: S1_Second"]),
+		type("S1_First", properties: ["@Instantiated let screen: S1_Screen"]),
+		type("S1_Second", properties: ["@Instantiated let screen: S1_Screen"]),
+		type("S1_Screen", arguments: "generateMock: true", properties: ["@Instantiated let feature: S1_Feature", "@Instantiated let mark: S1_Mark"]),
+		type("S1_Feature", arguments: "generateMock: true", properties: ["@Instantiated let mark: S1_Mark"]),
+		type("S1_Mark", properties: []),
+	])
+
+	/// A root that builds a token and a mocked screen, whose panel receives the token and builds a leaf: the value-oracle
+	/// run mocks the root too, whose world shares the screen's, so the panel gets a home.
+	private static let rootOfMockedScreenWithReceivingPanelFixture = fixture([
+		type("S1_Root", arguments: "isRoot: true", properties: ["@Instantiated let token: S1_Token", "@Instantiated let screen: S1_Screen"]),
+		type("S1_Screen", arguments: "generateMock: true", properties: ["@Instantiated let panel: S1_Panel"]),
+		type("S1_Panel", properties: ["@Received let token: S1_Token", "@Instantiated let leaf: S1_Leaf"]),
+		type("S1_Leaf", properties: []),
+		type("S1_Token", properties: []),
+	])
+
 	/// A root whose `screen` and `panel` each build a `detail`, which builds `pair`, whose `first` and `second` are of one
 	/// type: one configuration type under two parents, three levels of configuration, and two fields a swap would
 	/// confuse.
@@ -2327,6 +2408,43 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 			secondOutcome: outcome,
 			valueOracle: GraphFuzzerValueOracleRun(plan: plan, outcome: valueOracleOutcome),
 		)
+	}
+
+	/// The runs of `fixture` with its value-oracle run, each with its mocks laid out from records, sharing mock worlds and
+	/// writing homes, and the claims each records, with the corpus run's mock files and the value-oracle run's files as
+	/// generated. Where `original` is given, each home of the value-oracle run that holds it, and its claim's declaration,
+	/// hold `replacement` in its place, as a generator defect inside the home would generate it.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func valueOracleToolRunsWritingHomes(of fixture: GraphFuzzerFixture, editingValueOracleHomesReplacing original: String? = nil, with replacement: String = "") async throws -> (runs: GraphFuzzerToolRuns, drawnMockFiles: [String: String], valueOracleFiles: [String: String]) {
+		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+					let (outcome, drawnHomeClaims) = try await GraphFuzzerOracle.collectingHomeClaims(if: true) { try await GraphFuzzerOracle.toolOutcome(of: fixture) }
+					guard case let .accepted(generatedFiles, _) = outcome else { throw ValueOracleTestError.graphRejected("\(outcome)") }
+					let plan = GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: generatedFiles, storingFixture: fixture)
+					#expect(plan.modelFailures == [])
+					var (valueOracleOutcome, valueOracleHomeClaims) = try await GraphFuzzerOracle.collectingHomeClaims(if: true) { try await GraphFuzzerOracle.toolOutcome(of: plan.valueOracleFixture(storingEveryParameter: false)) }
+					guard case .accepted(var valueOracleFiles, let warnings) = valueOracleOutcome else { throw ValueOracleTestError.graphRejected("\(valueOracleOutcome)") }
+					if let original {
+						// A claim's declaration is edited through its coding, which keeps every other field as it is.
+						let encoder = JSONEncoder()
+						encoder.outputFormatting = .withoutEscapingSlashes
+						let encodedClaims = try #require(String(data: encoder.encode(valueOracleHomeClaims), encoding: .utf8))
+						try #require(encodedClaims.contains(original), "\(encodedClaims)")
+						valueOracleHomeClaims = try JSONDecoder().decode([String: MockHomeClaims].self, from: Data(encodedClaims.replacingOccurrences(of: original, with: replacement).utf8))
+						valueOracleFiles = valueOracleFiles.mapValues { $0.replacingOccurrences(of: original, with: replacement) }
+						valueOracleOutcome = .accepted(generatedFiles: valueOracleFiles, warnings: warnings)
+					}
+					let runs = GraphFuzzerToolRuns(
+						fixture: fixture,
+						firstOutcome: outcome,
+						secondOutcome: outcome,
+						valueOracle: GraphFuzzerValueOracleRun(plan: plan, outcome: valueOracleOutcome, drawnHomeClaims: drawnHomeClaims, valueOracleHomeClaims: valueOracleHomeClaims),
+					)
+					return (runs, plan.drawnMockFiles, valueOracleFiles)
+				}
+			}
+		}
 	}
 
 	/// The generated file `fileName` of `outcome`, which the tool accepted.

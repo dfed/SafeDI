@@ -190,7 +190,7 @@ Wrapping needs a concrete existential, such as `AnyView`, with an initializer th
 
 #### Making external types `@Instantiable`
 
-Types that are declared outside of your project can be instantiated by SafeDI through an extension decorated with `@Instantiable`, which defines how to instantiate the extended type with a `static func instantiate(…) -> ExtendedType` function. That function must be visible to the code that constructs the type, as [Access levels](#access-levels) describes. Each of its parameters is a dependency it receives from further up the tree, under the parameter’s name: `editor` in `instantiate(for editor: Editor)`. A parameter with a default value is not a dependency: SafeDI calls `instantiate(…)` without it, and a generated mock offers it as an override. A dependency’s type cannot be opaque: SafeDI spells it in the code it generates, so write `any Service` where you would write `some Service`, as the `@Instantiable` macro’s fix-it does.
+Types that are declared outside of your project can be instantiated by SafeDI through an extension decorated with `@Instantiable`, which defines how to instantiate the extended type with a `static func instantiate(…) -> ExtendedType` function. That function must be visible to the code that constructs the type, as [Access levels](#access-levels) describes. Each of its parameters is a dependency it receives from further up the tree, under the parameter’s name: `editor` in `instantiate(for editor: Editor)`. A parameter with a default value is not a dependency: SafeDI calls `instantiate(…)` without it, and a generated mock offers it as an override. A dependency’s type cannot be opaque: SafeDI spells it in the code it generates, so write `any Service` where you would write `some Service`, as the `@Instantiable` macro’s fix-it does. Inside another generic type, such as `Box<some Service>`, `Box<any Service>` is another type, so the macro offers no fix-it there: name the type the dependency holds.
 
 Here we have a sample `@Instantiable` extension on `UserDefaults` that adopts a first-party `StringStorage` protocol so SafeDI can instantiate it in place of a hand-rolled storage type:
 
@@ -1463,7 +1463,7 @@ To add the SafeDI framework as a dependency to a package utilizing [Swift Packag
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/dfed/SafeDI.git", from: "2.4.4"),
+    .package(url: "https://github.com/dfed/SafeDI.git", from: "2.4.5"),
 ]
 ```
 
@@ -1570,7 +1570,7 @@ Unlike the Xcode project plugin, the Swift package plugin finds the source files
 
 #### Bazel
 
-Add `bazel_dep(name = "safedi", version = "2.4.4")` to your `MODULE.bazel`, then declare each first-party Swift module ([Generating your dependency tree](#generating-your-dependency-tree)) with `safedi_swift_library` in place of `swift_library`:
+Add `bazel_dep(name = "safedi", version = "2.4.5")` to your `MODULE.bazel`, then declare each first-party Swift module ([Generating your dependency tree](#generating-your-dependency-tree)) with `safedi_swift_library` in place of `swift_library`:
 
 ```python
 load("@safedi//bazel:safedi.bzl", "safedi_swift_library")
@@ -1637,7 +1637,7 @@ Depend on SafeDI in `Tuist/Package.swift`, so that `tuist install` fetches the S
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/dfed/SafeDI.git", from: "2.4.4"),
+    .package(url: "https://github.com/dfed/SafeDI.git", from: "2.4.5"),
 ]
 ```
 
@@ -1705,13 +1705,15 @@ An Xcode script phase that runs `SafeDITool` can keep `ENABLE_USER_SCRIPT_SANDBO
 | `--build-setting-active-compilation-conditions`, `--build-setting-other-swift-flags` | Instead of the above, the target’s `SWIFT_ACTIVE_COMPILATION_CONDITIONS` and `OTHER_SWIFT_FLAGS` build settings. |
 | `--module-name` | The Swift module that compiles the files the input CSV and `--include` name, such as an Xcode target’s `PRODUCT_MODULE_NAME`. `--module-info-output` requires it. |
 | `--package-name` | That module’s package, exactly as the compiler’s `-package-name` names it, such as an Xcode target’s `SWIFT_PACKAGE_NAME`. Omit it when the compiler receives no `-package-name`. |
-| `--module-info-output` | Where to write this module’s `.safedi` file, for the modules that list it. The file records each declaration’s file and its order there, never its line or column, so an edit that moves declarations to other lines, keeping their order in their file, changes neither the file nor the code generated above it. The file also records the compilation conditions the run read the module’s files under. An error or warning that another module reports at a declaration of this one reads the declaration’s file again under those conditions for its line, column and fix-it, whatever conditions the reporting module sets, and names the file without a line where that file cannot be read or has changed since this module’s run. `query graph` and `query needs` read the file again the same way. |
+| `--module-info-output` | Where to write this module’s `.safedi` file, for the modules that list it. The file records each declaration’s file and its order there, never its line or column, so an edit that moves declarations to other lines, keeping their order in their file, changes neither the file nor the code generated above it. The file also records the compilation conditions the run read the module’s files under. An error or warning that another module reports at a declaration of this one reads the declaration’s file again under those conditions for its line, column and fix-it, whatever conditions the reporting module sets, and names the file without a line where that file cannot be read or its declarations have changed since this module’s run: one added, removed or renamed, or two that trade places. `query graph` and `query needs` read the file again the same way. |
 | `--dependent-module-info-file-path` | A file listing the `.safedi` file of each module this one [lists](#which-modules-to-list). |
 | `--transitive-module-info-file-path` | A file listing the `.safedi` file of every module this one depends on, directly or through other modules, as the Bazel rule passes. |
 | `--module-info-views-refer-to-modules` | A smaller `.safedi` file: it names the modules whose declarations a module that calls this one’s seams or public mocks needs, instead of copying them. Pass it only when every module that reads the file is also given the `.safedi` of every module beneath it through `--transitive-module-info-file-path`, as the Bazel rule does. |
 | `--module-info-positions-in-own-file` | Accepted for compatibility, and changes nothing: a `.safedi` file holds no line or column. |
 | `--warnings-may-be-replayed-from-cache` | Says that the build prints a cached run’s warnings again, as Bazel does, so a warning about another module’s declaration prints its file and message without a line, which a later edit of that file cannot make wrong. Errors, which no cache keeps, still print their lines. The Bazel rule passes it. |
-| `--unused-inputs-list-output` | Where to write the paths `--transitive-module-info-file-path` lists, and the module does not list, whose files the run did not open, one per line, for Bazel’s `unused_inputs_list`, as the Bazel rule passes. A module that declares no root or seam opens none of them but those its listed modules’ views refer to (`--module-info-views-refer-to-modules`), so with Bazel’s local action cache an edit to a module beneath reruns only the modules that list it or open it. |
+| `--unused-inputs-list-output` | Where to write the paths `--transitive-module-info-file-path` lists, and the module does not list, whose files the run did not open, one per line, for Bazel’s `unused_inputs_list`, as the Bazel rule passes; under `--module-types-beside-module-info`, the indices beside them it did not open too. A module that declares no root or seam opens none of them but those its listed modules’ views refer to (`--module-info-views-refer-to-modules`), so with Bazel’s local action cache an edit to a module beneath reruns only the modules that list it or open it. |
+| `--module-types-output` | Where to write the index of the types this module’s `@Instantiable` declarations fulfill, beside its `.safedi` file at that file’s path followed by `_types`, as the Bazel rule does. Requires `--module-info-output`. Written only when its bytes change, which an edit that declares no new type and removes none leaves alone. |
+| `--module-types-beside-module-info` | Says that every file `--transitive-module-info-file-path` lists has its `--module-types-output` index beside it, as the Bazel rule passes. A module whose trees reach a type nothing it lists declares then reads the indices to choose which modules beneath to read, and opens only those modules’ `.safedi` files, so an edit beneath that changes no index reruns only the modules that read the edited module. |
 | `--compiler-receives-input-paths-unchanged` | Better error locations, when your build allows it; see below. |
 
 `--module-name` and `--package-name` tell `SafeDITool` which module and package declare each type it reads, which decides the access its generated code needs ([Access levels](#access-levels)).
@@ -2169,7 +2171,7 @@ This plugin will:
 ### Manual migration
 
 1. Update your `swift-tools-version` to 6.2 or later
-2. Update your SafeDI dependency to `from: "2.4.4"`
+2. Update your SafeDI dependency to `from: "2.4.5"`
 3. If you have `.safedi/configuration/include.csv` or `.safedi/configuration/additionalImportedModules.csv`, add a `#SafeDIConfiguration` in your root module with the equivalent values and delete the CSV files
 4. If you don’t have CSV configuration files and do not need other SafeDI configuration options, no `#SafeDIConfiguration()` declaration is required
 

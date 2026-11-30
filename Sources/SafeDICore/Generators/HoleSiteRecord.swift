@@ -31,6 +31,10 @@ enum HoleSitePlaces {
 	///   - functionName: The name of the function the site builds a wrapper around, where it is renamed.
 	///   - lazilyInstantiatedInstanceProperties: The by-value properties whose labels the site's owner holds only as a
 	///     `LazilyInstantiated` property.
+	///
+	/// Never inlined: `ScopeGenerator.generatePropertyCode` returns it, and inlined there its values grew the async frame every
+	/// scope's task holds while its children's code is planned.
+	@inline(never)
 	static func place(
 		of property: Property,
 		at site: SeamSignature.Hole?,

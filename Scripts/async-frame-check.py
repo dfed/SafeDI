@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Usage: async-frame-check.py [--summary FILE] BINARY [CEILINGS]
+       async-frame-check.py --self-test DIRECTORY
+
+Fails when an async function of BINARY, a Linux build of SafeDITool, starts with a larger async frame than CEILINGS
+(default `async-frame-ceilings.txt` beside this script) allows. Each scope's code is planned on a task of its own, and a
+task keeps the frame of each call it is suspended in until it ends, so at the peak of a wide module every root and seam
+holds these frames at once: grown from 5.2 to 13.7 KB, one function's frame held 8 MB more at the peak of 1,200 seams,
+which a test sees only as memory a benchmark run by hand has to notice. A frame grows when a synchronous function is
+inlined into the async one, or the async one decides and spells more around its `await`; the remedy is to move that
+work into a function of its own marked `@inline(never)`, which `.claude/rules/generator-design.md` describes.
+
+A function's initial async frame size is the second 32-bit word of its async function pointer, the symbol whose
+mangled name ends in `Tu`. This script reads every such symbol with `nm`, finds its bytes through `readelf`'s section
+table, and names it with `swift-demangle --compact`, so it needs binutils and the Swift toolchain on PATH.
+
+CEILINGS lists one function a line: a ceiling in bytes, then the start of the function's demangled name as `swift
+demangle --compact` prints it after "async function pointer to " and without the prefix of a specialization the
+optimizer made of it (which stands for the function), separated by a space; a `#` line is a comment. A line
+fails when no function's name starts with it, when two do (it would judge only one of them), or when its function's
+frame is larger than its ceiling. Each ceiling is the function's frame in the release build on Linux with Swift 6.2
+when it was written, so any growth fails, and a change that shrinks a frame lowers its ceiling.
+"""
+
+import argparse
+import os
+import shutil
+import struct
+import subprocess
+import sys
+
+POINTER_PREFIX = "async function pointer to "
+
+
+def read_frame_sizes(binary):
+    """Each async function of `binary` by its demangled name, with its initial async frame size in bytes."""
+    sections = []
+    for line in subprocess.run(["readelf", "-SW", binary], capture_output=True, text=True, check=True).stdout.splitlines():
+        fields = line.replace("[ ", "[").split()
+        if len(fields) > 6 and fields[0].startswith("[") and fields[0] != "[Nr]":
+            try:
+                sections.append((int(fields[3], 16), int(fields[4], 16), int(fields[5], 16)))
+            except ValueError:
+                continue
+    symbols = []
+    for line in subprocess.run(["nm", binary], capture_output=True, text=True, check=True).stdout.splitlines():
+        fields = line.split()
+        if len(fields) == 3 and fields[2].endswith("Tu"):
+            symbols.append((int(fields[0], 16), fields[2]))
+    names = subprocess.run(["swift-demangle", "--compact"], input="\n".join(name for _, name in symbols), capture_output=True, text=True, check=True).stdout.splitlines()
+    sizes = {}
+    with open(binary, "rb") as file:
+        for (address, _), name in zip(symbols, names):
+            if not name.startswith(POINTER_PREFIX):
+                continue
+            for start, offset, size in sections:
+                if start <= address < start + size:
+                    file.seek(offset + address - start)
+                    _, frame = struct.unpack("<iI", file.read(8))
+                    # A specialization the optimizer makes stands for the function: the larger of the two frames counts.
+                    function = unspecialized(name[len(POINTER_PREFIX):])
+                    sizes[function] = max(frame, sizes.get(function, 0))
+                    break
+    return sizes
+
+
+def unspecialized(name):
+    """`name` without the optimizer's prefixes for a specialization of it ("function signature specialization <…> of ")."""
+    while True:
+        if name.startswith("specialized "):
+            name = name[len("specialized "):]
+        elif name.startswith("function signature specialization <") and "> of " in name:
+            name = name[name.index("> of ") + len("> of "):]
+        else:
+            return name
+
+
+def read_ceilings(path):
+    ceilings = []
+    with open(path) as file:
+        for number, line in enumerate(file, 1):
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            ceiling, _, name = stripped.partition(" ")
+            if not ceiling.isdigit() or not name:
+                raise SystemExit(f"{path}:{number}: expected a ceiling in bytes and a function's name: {stripped}")
+            ceilings.append((int(ceiling), name))
+    return ceilings
+
+
+def judge(sizes, ceilings):
+    """The rows to print and the failures, one each for every line of `ceilings`."""
+    rows, failures = [], []
+    for ceiling, name in ceilings:
+        matches = sorted(function for function in sizes if function.startswith(name))
+        if not matches:
+            failures.append(f"no async function's name starts with `{name}`")
+            rows.append(f"   missing {ceiling:>6}  {name}")
+        elif len(matches) > 1:
+            failures.append(f"{len(matches)} async functions' names start with `{name}`: " + "; ".join(matches))
+            rows.append(f" ambiguous {ceiling:>6}  {name}")
+        else:
+            size = sizes[matches[0]]
+            if size > ceiling:
+                failures.append(f"`{name}` starts with a {size}-byte async frame, over its ceiling of {ceiling}")
+            rows.append(f"{size:>10} {ceiling:>6}  {name}")
+    return rows, failures
+
+
+def self_test(directory):
+    if os.path.exists(directory):
+        raise SystemExit(f"{directory} exists; give a directory that does not")
+    sizes = {"static M.T.small(of:) async -> ()": 100, "M.T.large() async throws -> ()": 900, "M.T.large(x:) async -> ()": 50}
+    rows, failures = judge(sizes, [(100, "static M.T.small("), (800, "M.T.large()"), (10, "M.T.gone("), (10, "M.T.large(")])
+    expected = [
+        "`M.T.large()` starts with a 900-byte async frame, over its ceiling of 800",
+        "no async function's name starts with `M.T.gone(`",
+        "2 async functions' names start with `M.T.large(`: M.T.large() async throws -> (); M.T.large(x:) async -> ()",
+    ]
+    assert failures == expected, failures
+    assert len(rows) == 4, rows
+    assert unspecialized("function signature specialization <Arg[2] = Dead> of static M.T.f(x:) async -> ()") == "static M.T.f(x:) async -> ()"
+    assert unspecialized("specialized M.T.g() async -> ()") == "M.T.g() async -> ()"
+    os.makedirs(directory)
+    try:
+        ceilings_path = os.path.join(directory, "ceilings.txt")
+        with open(ceilings_path, "w") as file:
+            file.write("# A comment.\n\n12 M.f(\n")
+        assert read_ceilings(ceilings_path) == [(12, "M.f(")]
+        with open(ceilings_path, "w") as file:
+            file.write("M.f(\n")
+        try:
+            read_ceilings(ceilings_path)
+        except SystemExit as error:
+            assert "expected a ceiling" in str(error), error
+        else:
+            raise AssertionError("a line without a ceiling was read")
+        # A real binary: one async function holding a large value across its `await` has the larger frame.
+        if shutil.which("swiftc"):
+            source = os.path.join(directory, "frames.swift")
+            with open(source, "w") as file:
+                file.write(
+                    "public func small() async -> Int { await Task.yield(); return 1 }\n"
+                    "public func large() async -> Int {\n"
+                    "  let values = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)\n"
+                    "  await Task.yield()\n"
+                    "  return values.0 + values.15\n"
+                    "}\n"
+                    "@main struct Main { static func main() async { print(await small() + large()) } }\n"
+                )
+            binary = os.path.join(directory, "frames")
+            subprocess.run(["swiftc", "-Onone", "-parse-as-library", "-module-name", "Frames", source, "-o", binary], check=True)
+            measured = read_frame_sizes(binary)
+            small = measured["Frames.small() async -> Swift.Int"]
+            large = measured["Frames.large() async -> Swift.Int"]
+            assert 0 < small < large, (small, large)
+            rows, failures = judge(measured, [(small, "Frames.small("), (small, "Frames.large(")])
+            assert failures == [f"`Frames.large(` starts with a {large}-byte async frame, over its ceiling of {small}"], failures
+        else:
+            print("swiftc is not on PATH: the binary case was skipped", file=sys.stderr)
+    finally:
+        shutil.rmtree(directory)
+    print("self-test passed")
+
+
+def main():
+    parser = argparse.ArgumentParser(add_help=True, usage=__doc__.splitlines()[0][len("Usage: "):])
+    parser.add_argument("--self-test", metavar="DIRECTORY")
+    parser.add_argument("--summary", metavar="FILE")
+    parser.add_argument("binary", nargs="?")
+    parser.add_argument("ceilings", nargs="?", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "async-frame-ceilings.txt"))
+    arguments = parser.parse_args()
+    if arguments.self_test:
+        self_test(arguments.self_test)
+        return 0
+    if not arguments.binary:
+        parser.error("give BINARY")
+    rows, failures = judge(read_frame_sizes(arguments.binary), read_ceilings(arguments.ceilings))
+    report = ["     bytes ceiling  function"] + rows
+    print("\n".join(report))
+    if arguments.summary:
+        with open(arguments.summary, "a") as file:
+            file.write("### Async frame sizes\n\n```\n" + "\n".join(report) + "\n```\n")
+    for failure in failures:
+        print(f"error: {failure}", file=sys.stderr)
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

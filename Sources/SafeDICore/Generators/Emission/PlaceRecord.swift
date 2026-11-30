@@ -267,7 +267,7 @@ struct AliasPlaceRecord: Sendable {
 	/// declares them, from the place's plan, and nothing renames them, so none is among `calledFunctionNames`.
 	var calledRootFunctionNames = [String]()
 	/// Whether `calledRootFunctionNames` lists every root function the place's plan reaches, in the order a walk of the
-	/// plan reaches them (`RootFunctionHoisting.rootFunctionNames(in:)`), so that a walk of code holding the place takes
+	/// plan reaches them (`RootFunctionHoisting.names(in:)`), so that a walk of code holding the place takes
 	/// the list rather than reading the plan again.
 	var listsEveryRootFunctionOfPlan = false
 	/// The names of the functions a seam call's text declares inside its builder function: the fills and dispatchers it
