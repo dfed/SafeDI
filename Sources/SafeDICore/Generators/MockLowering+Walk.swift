@@ -197,9 +197,12 @@ extension ScopeGenerator {
 			// to, as a seam's parameters are for its root's body, each by its label: one named apart, or an uncovered
 			// parameter handed to the type that instantiates it, is no declaration the records read.
 			let overridesBoundBeforeNodes = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] == nil }
-			// The mocked type's own places of a seam's own mock, each bound from its builder before the nodes.
-			let rootPlaces = mockedTypeUncoveredProperties.filter { property in signature.passedUpBuilders.contains { $0.places.contains { $0.property == property } } }
-			let bindingsBeforeNodes = builderBindingCount + rootPlaces.count + overridesBoundBeforeNodes.count
+			// Each `@Sendable` autoclosure parameter read into a local, then the mocked type's own places of a seam's own mock and
+			// its own values of such parameters, each bound before the nodes.
+			let sendableAutoclosureParameters = signature.uncoveredRootParameters.filter(\.isSendableAutoclosure)
+			let sendableAutoclosureBindings = signature.sendableAutoclosureBindings
+			let rootPlaces = mockedTypeUncoveredProperties.filter { sendableAutoclosureBindings[$0] != nil }
+			let bindingsBeforeNodes = builderBindingCount + sendableAutoclosureParameters.count + rootPlaces.count + overridesBoundBeforeNodes.count
 			// Whether `mock()` binds nothing before its nodes but what node records bind there too, by the one rule a root left
 			// unbuilt reads from its world's signature (`MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`):
 			// a place of another module's public mock the tree builds inline reads a builder `mock()` takes, which no record
@@ -238,6 +241,23 @@ extension ScopeGenerator {
 						text: SendableAutoclosureParameter(name: place.label, localName: builder.internalName, valueType: place.property.typeDescription).binding,
 					)
 				}
+			}
+			// A `@Sendable` autoclosure parameter is read into a local before the nodes, which the type that instantiates its
+			// value calls at the top of its function, as it calls a place's builder.
+			for parameter in sendableAutoclosureParameters {
+				let localName = MockLowering.sendableAutoclosureLocalName(of: parameter.label)
+				let closureType = TypeDescription.attributed(
+					.closure(arguments: [], isAsync: false, doesThrow: false, returnType: parameter.property.typeDescription),
+					specifiers: [],
+					attributes: ["Sendable"],
+				)
+				outerDeclarations.append(Property(label: localName, typeDescription: closureType))
+				placeBuilderBindings[parameter.property] = MockPlaceBuilderBinding(
+					dependency: parameter.property,
+					property: Property(label: parameter.label, typeDescription: parameter.property.typeDescription),
+					builder: Property(label: localName, typeDescription: closureType),
+					text: SendableAutoclosureParameter(name: parameter.label, localName: localName).binding,
+				)
 			}
 			outerDeclarations += rootPlaces.compactMap { placeBuilderBindings[$0]?.property }
 			outerDeclarations += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }

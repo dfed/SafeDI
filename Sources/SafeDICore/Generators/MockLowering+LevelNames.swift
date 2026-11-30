@@ -286,9 +286,10 @@ extension MockLowering {
 		if instantiable.generateMock != .public {
 			bindingsBeforeNodes += overridesBoundBeforeNodes
 		}
-		// What node records bind there: the mocked type's own places of a seam's own mock, each bound from its builder, and
-		// those overrides.
-		let rootPlaceCount = mockedTypeUncoveredProperties.count { property in signature.passedUpBuilders.contains { $0.places.contains { $0.property == property } } }
+		// What node records bind there: each `@Sendable` autoclosure read into a local, the mocked type's own places of a
+		// seam's own mock and its own values of such autoclosures, each bound from its builder or local, and those overrides.
+		let rootPlaceCount = signature.uncoveredRootParameters.count { $0.isSendableAutoclosure }
+			+ mockedTypeUncoveredProperties.count { sendableAutoclosureBindings[$0] != nil }
 		// A parameter or override named apart is a declaration under its name, which the nodes that receive it bind again
 		// under its label (`NodeRecords.mockNamesReadApart(in:)`), and the mocked type's own receive of it is bound
 		// again before the nodes, as the walk binds it.
@@ -299,7 +300,6 @@ extension MockLowering {
 		// A builder a call passes up is a parameter of `mock()`, bound again under the name the calls read it by, which the
 		// call's node binds again under its label (`NodeRecords.mockNamesReadApart(in:)`); an adapter of one is not.
 		return bindingsBeforeNodes == rootPlaceCount + overridesBoundBeforeNodes
-			&& !signature.uncoveredRootParameters.contains(where: \.isSendableAutoclosure)
 			&& callsBindNothing
 			&& signature.passedUpBuilders.allSatisfy(\.adapters.isEmpty)
 	}
