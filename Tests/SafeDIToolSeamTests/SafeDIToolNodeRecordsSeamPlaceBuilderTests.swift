@@ -255,6 +255,13 @@ struct SeamPlaceBuilderCell: CustomTestStringConvertible, Sendable {
 			reads: ["service.userService.instance", "service.reader.userService"],
 			markers: ["place", "reader"],
 		),
+		SeamPlaceBuilderCell(
+			testDescription: "a node receives the mocked type's lazy place",
+			serviceDeclarations: ["@Instantiated public let userService: LazilyInstantiated<any UserService>", "@Instantiated public let lazyReader: LazyReader"],
+			overriddenCall: "Service.mock(userServiceBuilder: { marked(LiveUserService(), \"place\") }, safeDIOverrides: .init(lazyReader: { marked(LazyReader(userService: $0), \"reader\") }))",
+			reads: ["service.userService.instance", "service.lazyReader.userService.instance"],
+			markers: ["place", "reader"],
+		),
 	]
 
 	/// The types every cell's module declares.
@@ -354,6 +361,16 @@ struct SeamPlaceBuilderCell: CustomTestStringConvertible, Sendable {
 	    }
 
 	    @Received public let userService: any UserService
+	    public var marker = "built"
+	}
+
+	@Instantiable
+	public final class LazyReader: Instantiable, Marked {
+	    public init(userService: LazilyInstantiated<any UserService>) {
+	        self.userService = userService
+	    }
+
+	    @Received public let userService: LazilyInstantiated<any UserService>
 	    public var marker = "built"
 	}
 
