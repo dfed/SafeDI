@@ -55,7 +55,7 @@ extension TypeKeyLayout {
 			// which reads only the root's declarations before it, as the type key's code declares them: functions are all
 			// declared in the root's body, so no function beneath it could keep reads it does not list. A closer is never one:
 			// it lays out, and its code holds no root function.
-			let keepsPathKeyCode = body == 0 && (!Self.laysOut(frame.children[frame.next]) || holdsKeptRootFunction(frame.children[frame.next]))
+			let keepsPathKeyCode = body == 0 && (!Self.laysOut(frame.children[frame.next]) || holdsKeptRootFunction(frame.children[frame.next]) || rootStatementsKeptAsPathKeyCode.contains(frame.next))
 			let position = bodies[body].statements.count
 			let statement: Statement
 			switch record {
@@ -196,6 +196,10 @@ extension TypeKeyLayout {
 				// (`declareChildren`).
 				guard alias.listsItsReads, alias.calledFunctionNames.isEmpty else { return false }
 				holdsLoopPayloadBindings = holdsLoopPayloadBindings || alias.bindsLoopPayloads
+				if alias.bindsLoopPayloads {
+					// The statement of the root's body the walk is beneath, which the root's frame has moved past.
+					rootStatementsBindingLoopPayloads.insert(frames[0].next - 1)
+				}
 				namesInScope.formUnion(alias.declaredFunctionNames)
 				for name in alias.declaredFunctionNames {
 					bodies[body].positionsByDeclaredFunction[name, default: []].append(position)

@@ -1398,6 +1398,174 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_sharesFunctionOfTypeBuiltBesideLoop_whenStatementOfSeamsRootHoldsLoopThatBindsPayloads() async throws {
+		// `Home`, a seam, builds `Flow`, whose two screens receive each other's builders and each hold a place of `Api`, a
+		// loop whose payloads `Flow`'s function binds in a box, and `Left` and `Right`, which each build `Shelf`. The
+		// statement that builds `Flow` keeps the path key's code, and the root's other statements are laid out by type, so
+		// `Shelf`'s function is declared once in the root's body and takes its carrier, as 2.4.5 writes it.
+		let feature = [
+			"public protocol Api {}",
+			seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let flow: Flow", "@Instantiated let left: Left", "@Instantiated let right: Right"]),
+			seamFixtureType(named: "Flow", isFinalClass: true, declarations: ["@Instantiated let screenABuilder: Instantiator<ScreenA>", "@Instantiated let screenBBuilder: Instantiator<ScreenB>"]),
+			seamFixtureType(named: "ScreenA", isFinalClass: true, declarations: ["@Forwarded let id: Int", "@Instantiated let api: any Api", "@Received let screenBBuilder: Instantiator<ScreenB>"]),
+			seamFixtureType(named: "ScreenB", isFinalClass: true, declarations: ["@Forwarded let id: Int", "@Instantiated let api: any Api", "@Received let screenABuilder: Instantiator<ScreenA>"]),
+			seamFixtureType(named: "Left", isFinalClass: true, declarations: ["@Instantiated let shelf: Shelf"]),
+			seamFixtureType(named: "Right", isFinalClass: true, declarations: ["@Instantiated let shelf: Shelf"]),
+			seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated let api: any Api"]),
+		]
+		let modules = Self.modules(feature: feature, app: [Self.defaultApi, Self.root])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, [
+			"Feature.swift": generatedFileHeader + """
+			extension Home {
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
+			        public let flow: __safeDI_ApiCarrier_Flow<__safeDI_Built>
+			        public let left: (Flow) -> __safeDI_ApiCarrier_Left<__safeDI_Built>
+			        public let right: (Flow, Left) -> __safeDI_ApiCarrier_Right<__safeDI_Built>
+
+			        public init(flow: __safeDI_ApiCarrier_Flow<__safeDI_Built>, left: @escaping (Flow) -> __safeDI_ApiCarrier_Left<__safeDI_Built>, right: @escaping (Flow, Left) -> __safeDI_ApiCarrier_Right<__safeDI_Built>) {
+			            self.flow = flow
+			            self.left = left
+			            self.right = right
+			        }
+			    }
+
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_ApiCarrier_Flow<__safeDI_Built> {
+			        public let screenABuilder: __safeDI_ApiCarrier_ScreenA<__safeDI_Built>
+			        public let screenBBuilder: __safeDI_ApiCarrier_ScreenB<__safeDI_Built>
+
+			        public init(screenABuilder: __safeDI_ApiCarrier_ScreenA<__safeDI_Built>, screenBBuilder: __safeDI_ApiCarrier_ScreenB<__safeDI_Built>) {
+			            self.screenABuilder = screenABuilder
+			            self.screenBBuilder = screenBBuilder
+			        }
+			    }
+
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_ApiCarrier_Left<__safeDI_Built> {
+			        public let shelf: __safeDI_ApiCarrier_Shelf<__safeDI_Built>
+
+			        public init(shelf: __safeDI_ApiCarrier_Shelf<__safeDI_Built>) {
+			            self.shelf = shelf
+			        }
+			    }
+
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_ApiCarrier_Right<__safeDI_Built> {
+			        public let shelf: __safeDI_ApiCarrier_Shelf<__safeDI_Built>
+
+			        public init(shelf: __safeDI_ApiCarrier_Shelf<__safeDI_Built>) {
+			            self.shelf = shelf
+			        }
+			    }
+
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_ApiCarrier_ScreenA<__safeDI_Built> {
+			        public let api: (Int, Instantiator<ScreenB>) -> __safeDI_Built
+
+			        public init(api: @escaping (Int, Instantiator<ScreenB>) -> __safeDI_Built) {
+			            self.api = api
+			        }
+			    }
+
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_ApiCarrier_ScreenB<__safeDI_Built> {
+			        public let api: (Int, Instantiator<ScreenA>) -> __safeDI_Built
+
+			        public init(api: @escaping (Int, Instantiator<ScreenA>) -> __safeDI_Built) {
+			            self.api = api
+			        }
+			    }
+
+			    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			    nonisolated public final class __safeDI_ApiCarrier_Shelf<__safeDI_Built> {
+			        public let api: () -> __safeDI_Built
+
+			        public init(api: @escaping () -> __safeDI_Built) {
+			            self.api = api
+			        }
+			    }
+
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+			        let __safeDI_apiBuilder_flow = __safeDI_apiBuilder.flow
+			        @inline(never) func __safeDI_flow() -> Flow {
+			            let __safeDI_screenABuilder_loopLevels = __safeDI_LoopLevels_0B2EF1D82F50807F(
+			                __safeDI_apiBuilder_screenABuilder: __safeDI_apiBuilder_flow.screenABuilder,
+			                __safeDI_apiBuilder_screenBBuilder: __safeDI_apiBuilder_flow.screenBBuilder
+			            )
+			            @inline(never) func __safeDI_screenABuilder(id: Int) -> ScreenA {
+			                let __safeDI_apiBuilder_screenABuilder = __safeDI_screenABuilder_loopLevels.__safeDI_apiBuilder_screenABuilder
+			                let screenBBuilder = Instantiator<ScreenB> {
+			                    __safeDI_screenBBuilder(id: $0)
+			                }
+			                let api: any Api = __safeDI_apiBuilder_screenABuilder.api(id, screenBBuilder)
+			                return ScreenA(id: id, api: api, screenBBuilder: screenBBuilder)
+			            }
+			            let screenABuilder = Instantiator<ScreenA> {
+			                __safeDI_screenABuilder(id: $0)
+			            }
+			            @inline(never) func __safeDI_screenBBuilder(id: Int) -> ScreenB {
+			                let __safeDI_apiBuilder_screenBBuilder = __safeDI_screenABuilder_loopLevels.__safeDI_apiBuilder_screenBBuilder
+			                let screenABuilder = Instantiator<ScreenA> {
+			                    __safeDI_screenABuilder(id: $0)
+			                }
+			                let api: any Api = __safeDI_apiBuilder_screenBBuilder.api(id, screenABuilder)
+			                return ScreenB(id: id, api: api, screenABuilder: screenABuilder)
+			            }
+			            let screenBBuilder = Instantiator<ScreenB> {
+			                __safeDI_screenBBuilder(id: $0)
+			            }
+			            return Flow(screenABuilder: screenABuilder, screenBBuilder: screenBBuilder)
+			        }
+			        let flow: Flow = __safeDI_flow()
+			        let __safeDI_apiBuilder_left = __safeDI_apiBuilder.left(flow)
+			        @inline(never) func __safeDI_shelf(__safeDI_apiBuilder_shelf: __safeDI_ApiCarrier_Shelf<any Api>) -> Shelf {
+			            let api: any Api = __safeDI_apiBuilder_shelf.api()
+			            return Shelf(api: api)
+			        }
+			        @inline(never) func __safeDI_left() -> Left {
+			            let __safeDI_apiBuilder_shelf = __safeDI_apiBuilder_left.shelf
+			            let shelf: Shelf = __safeDI_shelf(__safeDI_apiBuilder_shelf: __safeDI_apiBuilder_shelf)
+			            return Left(shelf: shelf)
+			        }
+			        let left: Left = __safeDI_left()
+			        let __safeDI_apiBuilder_right = __safeDI_apiBuilder.right(flow, left)
+			        @inline(never) func __safeDI_right() -> Right {
+			            let __safeDI_apiBuilder_shelf = __safeDI_apiBuilder_right.shelf
+			            let shelf: Shelf = __safeDI_shelf(__safeDI_apiBuilder_shelf: __safeDI_apiBuilder_shelf)
+			            return Right(shelf: shelf)
+			        }
+			        let right: Right = __safeDI_right()
+			        self.init(flow: flow, left: left, right: right)
+			    }
+
+			    /// Holds the payloads of a loop of builders, so that each builder function of the loop captures one reference.
+			    nonisolated private final class __safeDI_LoopLevels_0B2EF1D82F50807F {
+			        init(
+			            __safeDI_apiBuilder_screenABuilder: __safeDI_ApiCarrier_ScreenA<any Api>,
+			            __safeDI_apiBuilder_screenBBuilder: __safeDI_ApiCarrier_ScreenB<any Api>
+			        ) {
+			            self.__safeDI_apiBuilder_screenABuilder = __safeDI_apiBuilder_screenABuilder
+			            self.__safeDI_apiBuilder_screenBBuilder = __safeDI_apiBuilder_screenBBuilder
+			        }
+
+			        let __safeDI_apiBuilder_screenABuilder: __safeDI_ApiCarrier_ScreenA<any Api>
+			        let __safeDI_apiBuilder_screenBBuilder: __safeDI_ApiCarrier_ScreenB<any Api>
+			    }
+			}
+
+			extension Home {
+			    public enum __safeDI_Home_1D84C5754640D537 {}
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutSeamsOwnRootFromNodeRecords_whenLoopsLevelsAreHeldInOneBox() async throws {
 		// The ring of three screens of `generate_holdsLoopsLevelsInOneBox_whenSeamsBuildersReceiveEachOtherAroundPlaces`:
 		// node records bind the box before the loop's first function and unbox each member's levels at the top of its
