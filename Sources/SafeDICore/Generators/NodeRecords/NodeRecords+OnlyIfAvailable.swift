@@ -248,6 +248,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 		for label in pinnedLabels {
 			pinsByVariant[Int(world.rootVariant)][label] = [[]]
 		}
+		// By variant, the receives only if available of the types above it, by label, that no type between declares again:
+		// what the nearest declaration of a label is where the walk reaches a rename beneath them.
+		var onlyIfAvailableReceivesAboveByVariant = [[String: Set<Property>]](repeating: [:], count: world.variantCount)
 		var variantsToVisit = [world.rootVariant]
 		while let variant = variantsToVisit.popLast() {
 			let declaration = world.declaration(of: variant)
@@ -351,6 +354,19 @@ struct OnlyIfAvailableAnswers: Sendable {
 						}
 					}
 				}
+				var receivesAboveCallee = onlyIfAvailableReceivesAboveByVariant[Int(variant)]
+				for edge in edges {
+					if let property = world.property(of: edge) {
+						receivesAboveCallee[property.label] = nil
+					}
+				}
+				for dependency in scope.instantiable.dependencies where dependency.source == .forwarded {
+					receivesAboveCallee[dependency.property.label] = nil
+				}
+				for dependency in scope.instantiable.dependencies where dependency.source == .received(onlyIfAvailable: true) {
+					receivesAboveCallee[dependency.property.label] = [dependency.property]
+				}
+				onlyIfAvailableReceivesAboveByVariant[Int(callee)].merge(receivesAboveCallee) { $0.union($1) }
 				// A fill's body is a function of its own, which declares what the fill binds, takes and captures around it
 				// (`FilledCallRecords.Fill.outerDeclarations`).
 				if world.construction(of: world.declaration(of: callee)) == .fill, let fill = filledCallRecords?.fills.first(where: { $0.facts.declaration == world.declaration(of: callee) }) {
@@ -444,6 +460,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 							guard world.kind(of: edges[siblingEdgeIndex]) != .alias, let property = world.property(of: edges[siblingEdgeIndex]), property.label == fulfillingProperty.label else { return nil }
 							return Binding(property: property, state: positionByEdgeIndex[siblingEdgeIndex] < positionByEdgeIndex[edgeIndex] ? .available : .builtLater)
 						}
+						// A receive only if available above of the fulfilling label in no form the rename reads is the nearest
+						// declaration the records hand the rename's type, where the walk reads the mock's own binding: not laid
+						// out here yet.
+						guard !childBindings.isEmpty || !(onlyIfAvailableReceivesAboveByVariant[Int(variant)][fulfillingProperty.label] ?? []).contains(where: {
+							CycleParameter.forms(providedBy: $0).isDisjoint(with: fulfillingProperty.formsReadByOnlyIfAvailableReceive)
+						}) else { throw .onlyIfAvailableAnsweredApart }
 						var renameContext = context
 						if !childBindings.isEmpty {
 							renameContext[fulfillingProperty.label] = childBindings
