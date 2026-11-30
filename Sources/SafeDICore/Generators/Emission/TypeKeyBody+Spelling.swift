@@ -446,17 +446,8 @@ extension TypeKeyLayout {
 			} else {
 				let declaration = typeLookUp(read.label, inClass: owner, before: index)
 				if let declaredType = type(of: declaration, label: read.label) {
-					if let spelled = Self.spelledRead(read, declaredAs: declaredType) {
-						value = spelled
-					} else {
-						// A read only if available that the declaration found cannot serve (another type, or an instantiator of
-						// the read's type) is passed `nil`, as the tree passes a receive whose nearest declaration provides no
-						// form it reads (`NearestDeclarations.resolvingBinding(of:)`). A required read of an optional meets no such
-						// declaration: the graph is the hidden-receive error before anything is laid out
-						// (`SafeDIToolNodeRecordsOptionalParameterTests`' `generate_throwsHiddenError_…` cells).
-						guard read.property.typeDescription.isOptional else { return nil }
-						value = "nil"
-					}
+					guard let spelled = Self.spelledRead(read, declaredAs: declaredType) else { return nil }
+					value = spelled
 				} else {
 					value = "nil"
 				}

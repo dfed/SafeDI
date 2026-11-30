@@ -31,12 +31,6 @@ extension TypeKeyLayout {
 			.forwarded(owner: owner, label: label)
 		} else if outcomes[owner][label] == .passed {
 			.read(owner: owner, label: label)
-		} else if outcomes[owner][label] == ReadOutcome.none || (bodies[membersByClass[owner][0]].positionsByLabel[label]?.last ?? index) > index {
-			// A body that declares the label after the statement answers a read of it inside the body, as the tree does
-			// (`bodyAnswers`): the declaration is not built yet, and hides every one above it, so the read finds none. A
-			// function no call provides the label reads none either, though a body its calls are made in hides a
-			// declaration where the function is declared.
-			.none
 		} else {
 			// A function that captures its read, or reads none, sees the declarations of the body that declares it
 			// (`computePlacement`) before its own: the root's, or, as the path key nests a loop's, a function's. One that
