@@ -160,11 +160,17 @@ extension SeamPlacesDrafts {
 			let calledCase: SeamSignature.Places.CalledCase?
 		}
 		var fillEntriesByVariant = [VariantID: [FillEntry]]()
+		// The calls whose fill of a hole is a fill variant another call reached first, each with that first call: both
+		// calls enter the fill at one level.
+		var firstEntryOfFillByCall = [(call: SeamPlacesLevelID, firstEntry: FillEntry)]()
 		for draft in levels + closingLevels {
 			guard let fill = draft.fill, let calledBuilders = node(of: draft.id.variant).scope.calledBuilders, Int(fill.holeIndex) < calledBuilders.holes.count else { continue }
 			let calls = world.calls(of: draft.id.variant)
 			let callee = calls[calls.startIndex + Int(draft.id.edge)]
-			guard !(fillEntriesByVariant[callee] ?? []).contains(where: { $0.fill.holeIndex == fill.holeIndex && $0.fill.calledType == fill.calledType }) else { continue }
+			if let first = (fillEntriesByVariant[callee] ?? []).first(where: { $0.fill.holeIndex == fill.holeIndex && $0.fill.calledType == fill.calledType }) {
+				firstEntryOfFillByCall.append((draft.id, first))
+				continue
+			}
 			let hole = calledBuilders.holes[Int(fill.holeIndex)]
 			let calledType = world.typeTable[Int(fill.calledType)]
 			fillEntriesByVariant[callee, default: []].append(FillEntry(
@@ -297,6 +303,9 @@ extension SeamPlacesDrafts {
 				hasNoNextPosition: true,
 			))
 		}
+		for (call, firstEntry) in firstEntryOfFillByCall {
+			entryLevelByCall[call] = entryLevelByCall[firstEntry.call]
+		}
 		for draft in levels + closingLevels {
 			let variantNode = node(of: draft.id.variant)
 			let instantiable = variantNode.scope.instantiable
@@ -403,6 +412,11 @@ extension SeamPlacesDrafts {
 				assembled[entryLevel].parents.append(callLevel)
 				assembled[entryLevel].declaredSegmentByParent.append(entry.hole.declaredPathBeforePropertyInItsFill)
 			}
+		}
+		for (call, firstEntry) in firstEntryOfFillByCall {
+			guard let entryLevel = entryLevelByCall[call], let callLevel = inLineLevelByDraft[call], !assembled[entryLevel].parents.contains(callLevel) else { continue }
+			assembled[entryLevel].parents.append(callLevel)
+			assembled[entryLevel].declaredSegmentByParent.append(firstEntry.hole.declaredPathBeforePropertyInItsFill)
 		}
 		// Each level's parents, in the order the drafts reach them, once each.
 		for draft in levels + closingLevels {
