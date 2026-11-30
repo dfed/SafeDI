@@ -210,7 +210,7 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		// wrapper's: the tree binds `Reader`'s rename two ways. The seam's root's keys are seeded from its parameters, so the
 		// two calls key `Reader` apart, a variant each, and the one that reads the memo's instance through an optional
 		// binding reads it as the tree does: the answers mark the root's parameter as held in the memo.
-		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (output, _) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [
 				seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let authToken: Secret", "@Instantiated let screen: Screen"]),
 				seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let reader: Reader", "@Instantiated let left: Left"]),
@@ -221,11 +221,55 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 				"public protocol Auth {}",
 			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		// A seam's own root also reports how its place graph's drafts differ from its places, which compares no records.
-		let screenReports = reports.filter { $0.root == "Screen" && $0.placesDraftDifferences == nil }
-		#expect(screenReports.map(\.refusal) == [nil])
-		#expect(screenReports.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(screenReports.flatMap(\.differences) == [])
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        let authToken = Secret()
+			        func __safeDI_screen() -> Screen {
+			            _ = Screen.__safeDI_Screen_E9BA667A7B6A8A1B.self
+			            return Screen(__safeDI_authToken: authToken, __safeDI_token: nil)
+			        }
+			        let screen: Screen = __safeDI_screen()
+			        self.init(authToken: authToken, screen: screen)
+			    }
+			}
+			""",
+			"Screen+SafeDI.swift": generatedFileHeader + """
+			extension Screen {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public convenience init(__safeDI_authToken __safeDI_authToken_: @autoclosure @escaping () -> Secret?, __safeDI_token: @autoclosure @escaping () -> Secret?) {
+			        let authToken = LazilyInstantiated<Secret?>(__safeDI_authToken_)
+			        let token = LazilyInstantiated<Secret?>(__safeDI_token)
+			        @inline(never) func __safeDI_reader() -> Reader {
+			            let authToken: (any Auth)? = authToken.instance // Declared as Reader.authToken
+			            return Reader(authToken: authToken)
+			        }
+			        let reader: Reader = __safeDI_reader()
+			        @inline(never) func __safeDI_detail() -> Detail {
+			            let authToken: Secret? = token.instance // Declared as Detail.authToken
+			            let reader: Reader = __safeDI_reader_(authToken: authToken)
+			            return Detail(authToken: authToken, reader: reader)
+			        }
+			        @inline(never) func __safeDI_reader_(authToken: Secret?) -> Reader {
+			            let authToken: (any Auth)? = authToken // Declared as Reader.authToken
+			            return Reader(authToken: authToken)
+			        }
+			        @inline(never) func __safeDI_left() -> Left {
+			            let detail: Detail = __safeDI_detail()
+			            return Left(detail: detail)
+			        }
+			        let left: Left = __safeDI_left()
+			        self.init(reader: reader, left: left)
+			    }
+			}
+
+			extension Screen {
+			    public enum __safeDI_Screen_E9BA667A7B6A8A1B {}
+			}
+			""",
+		])
 	}
 
 	@Test
