@@ -93,6 +93,46 @@ extension SeamSignature.Places {
 		/// The place graph one walk of the seam's tree built, beside the one the per-site walk built.
 		public let walkedOnce: WalkedOnce?
 
+		/// The walk of the seam's tree from its facts (`SeamSiteWalk`) beside the tree's: the site paths of the seam's own
+		/// holes in the order each walk reaches them, which must be equal. Set only where the seam has facts.
+		public struct SiteWalk: Sendable {
+			public let treeSitePaths: [[Property]]
+			/// The holes of the seam's own sites as the tree's walk of each site's path makes them, in the order the tree reaches
+			/// the sites: what the seam's own holes held before the facts' walk gave their contents.
+			public let treeOwnHoles: [SeamSignature.Hole]
+			public let factsSitePaths: [[Property]]
+			/// Beside each of `factsSitePaths`, its route in `factsPlaces`, `nil` where a level was not assembled.
+			public let factsRoutes: [Route?]
+			/// Beside each of `factsSitePaths`, whether the hole is held in a `Sendable` wrapper, which opens its function.
+			public let factsSitesOpenSendableFunction: [Bool]
+			/// Beside each of `factsSitePaths`, its own case in `factsPlaces`, `nil` where none was assembled.
+			public let factsCaseIndices: [Int?]
+			/// Beside each of `factsSitePaths`, the labels each level of its route takes as cycle parameters at its place
+			/// (`SeamAssembledPlaces.cycleParameterLabelsAtPosition(of:to:)`), for `RouteAnswers`; `nil` where no variant's
+			/// function takes a cycle parameter.
+			public let factsCycleParameterLabelsAtPosition: [[[String]]?]
+			/// Beside each of `factsSitePaths`, what its hole holds read off `factsPlaces` along its route: `nil` where the
+			/// route or the case was not assembled.
+			public let factsHoleContents: [HoleContents?]
+
+			/// What of a hole of the seam's own tree the graph from facts gives along the site's route.
+			public struct HoleContents: Sendable {
+				public let declaredPathToOwner: [SeamSignature.Hole.DeclaredProperty]
+				public let typesToOwner: [SeamSignature.Hole.PathType]
+				public let stack: [SeamSignature.Places.StackEntry]
+				public let fields: [SeamSignature.Hole.Field]
+				public let uncarriedDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
+				public let declarationsHiddenByFields: [SeamSignature.Hole.DeclarationHiddenByField]
+				public let calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
+				public let cycleReentryDeclarations: [SeamSignature.Hole.CycleReentryDeclaration]
+			}
+
+			/// The graph the seam's facts assemble, without the walk's presentation additions.
+			public let factsPlaces: SeamSignature.Places
+		}
+
+		public internal(set) var siteWalk: SiteWalk?
+
 		/// The seam, or the public mock, whose places these are.
 		public let seamType: TypeDescription
 		/// The place graph built for the seam.

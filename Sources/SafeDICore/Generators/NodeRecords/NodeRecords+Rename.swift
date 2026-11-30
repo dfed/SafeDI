@@ -42,7 +42,7 @@ extension NodeRecords {
 		guard world.kind(of: declaration) == .alias else { return nil }
 		// A rename is bound from its fulfilling property, as a rename of a value is, also where a loop of builders holds it:
 		// each member whose tree receives it rebinds it at its top as a wrapper made again of the member it renames
-		// (`loopRebindings(of:in:)`).
+		// (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`).
 		return NodeRecordClaim(kind: .rename, discharges: renameDischarges, refusals: [])
 	}
 
