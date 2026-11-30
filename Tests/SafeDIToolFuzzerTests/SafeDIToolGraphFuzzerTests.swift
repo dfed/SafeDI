@@ -10098,14 +10098,14 @@ struct SafeDIToolGraphFuzzerTests {
 	/// mock root laid out. Most are listed under another shape too, which the run without layout shows alone. The change that
 	/// stops choosing a cycle edge by name deletes this list.
 	static let cycleEdgeChosenByNameSeeds: [UInt64] = [
-		24, 168, 508, 991, 1_366, 1_677, 1_857, 1_970, 2_013, 2_553, 2_669, 3_049, 3_180, 3_577, 4_117, 4_428, 4_549, 4_603, 4_640,
-		4_781, 4_786, 4_795,
+		24, 168, 508, 991, 1_366, 1_447, 1_677, 1_857, 1_970, 2_013, 2_518, 2_553, 2_669, 3_049, 3_180, 3_577, 3_579, 3_584,
+		3_894, 4_117, 4_206, 4_428, 4_549, 4_567, 4_603, 4_640, 4_781, 4_783, 4_786, 4_795,
 	]
 
 	/// The seam corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, observed with every mock root laid
 	/// out: 311's `T6` enters one back-edge of its cycle with its configuration's field and the other with a configuration
-	/// built afresh, and the renaming swaps them.
-	static let seamCycleEdgeChosenByNameSeeds: [UInt64] = [311]
+	/// built afresh, and the renaming swaps them; 991's `T4` and `T6` likewise, in the cycle through `AnyT6`.
+	static let seamCycleEdgeChosenByNameSeeds: [UInt64] = [311, 991]
 
 	/// The public mock corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, each in the pass-through
 	/// ring's `RingScreen` (`drawPassThroughRingPublicMock`), observed with every mock root laid out. Each is listed under

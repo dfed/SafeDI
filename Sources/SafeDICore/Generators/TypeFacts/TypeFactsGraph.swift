@@ -305,7 +305,16 @@ struct TypeFactsGraph: Sendable {
 			let aliasFulfilling = node.isOnlyIfAvailableAlias ? node.aliasFulfillingProperty.map { ids.id(of: $0) } ?? -1 : -1
 			return (instance, aliasFulfilling)
 		}
-		let propertyFactsOfNodes = Self.propertyFacts(of: &ids, extending: .empty)
+		// The forms a property provides and those a receive only if available of it reads are compared only where a receive
+		// only if available, an alias, a fill or a call another tree answers can read them; a production world with none of
+		// these, an ordinary module's, interns no form of its properties.
+		let comparesForms = forMockGeneration
+			|| ownOnlyIfAvailable.contains { !$0.isEmpty }
+			|| frontiers.contains { $0 != nil }
+			|| nodes.contains { node in
+				node.key.leaf == .alias || node.key.isFill || !node.scope.holeArguments.isEmpty || node.scope.seamCall != nil || node.scope.publicMockCall != nil
+			}
+		let propertyFactsOfNodes = Self.propertyFacts(of: &ids, extending: .empty, comparesForms: comparesForms)
 
 		// The masks of what each node provides: a property it declares or forwards, the optional form of one, and, for a
 		// receive only if available, each form it reads.
@@ -373,9 +382,12 @@ struct TypeFactsGraph: Sendable {
 			var fillStructBindingsByEdge = [Int32: ScopeGenerator.FillStructBindings]()
 			let propertyValues = ids.properties.values
 			for fillsOfCall in fillsOfCalls {
-				let (bindingsByEdge, memoByLabelByEdge) = fillsOfCall.structBindings { edge in
-					Set(received.columns(inRow: Int(graph.edgeTargets[Int(edge)])).map { propertyValues[Int($0)] })
-				}
+				let (bindingsByEdge, memoByLabelByEdge) = fillsOfCall.structBindings(
+					receivedByFillTarget: { edge in
+						Set(received.columns(inRow: Int(graph.edgeTargets[Int(edge)])).map { propertyValues[Int($0)] })
+					},
+					publicMockCallFillStructBindings: recordFacts(of: fillsOfCall.scope).publicMockCallFillStructBindings,
+				)
 				fillStructBindingsByEdge.merge(bindingsByEdge) { bindings, _ in bindings }
 				handedMemoByLabelByEdge.merge(memoByLabelByEdge) { memoByLabel, _ in memoByLabel }
 			}
@@ -838,7 +850,7 @@ struct TypeFactsGraph: Sendable {
 				}
 			}
 		}
-		let propertyFacts = Self.propertyFacts(of: &ids, extending: propertyFactsOfNodes)
+		let propertyFacts = Self.propertyFacts(of: &ids, extending: propertyFactsOfNodes, comparesForms: comparesForms)
 
 		// The reads each node makes itself, and those it hides: each read of a label it binds.
 		var readInterner = TypeFactsInterner<Read>()
@@ -2536,7 +2548,7 @@ struct TypeFactsGraph: Sendable {
 
 	/// How the declaration's type comes to exist: a fill, a call of another module's seam or public mock, in a mock's world
 	/// the type's hand-written mock, else its initializer. A leaf builds no type, and reads as `initializer`.
-	private static func construction(of node: TypeFactsDeclaration, forMockGeneration: Bool) -> TypeFactsConstruction {
+	static func construction(of node: TypeFactsDeclaration, forMockGeneration: Bool) -> TypeFactsConstruction {
 		let scope = node.scope
 		if node.key.isFill {
 			return .fill
@@ -2982,7 +2994,7 @@ struct TypeFactsGraph: Sendable {
 		}
 	}
 
-	private static func opens(_ node: TypeFactsDeclaration) -> TypeFactsFunctionOpened {
+	static func opens(_ node: TypeFactsDeclaration) -> TypeFactsFunctionOpened {
 		guard node.key.leaf == .none, let property = node.property else { return .none }
 		switch property.propertyType {
 		case .constant:
@@ -3001,7 +3013,8 @@ struct TypeFactsGraph: Sendable {
 
 	/// The facts of every property the world holds, interning the forms they name, each of which gets facts too:
 	/// `existing`'s, then those of each property interned since.
-	private static func propertyFacts(of ids: inout TypeFactsWorldIDs, extending existing: TypeFactsPropertyFacts) -> TypeFactsPropertyFacts {
+	/// Without `comparesForms`, each property's runs of forms are empty, since nothing compares them.
+	private static func propertyFacts(of ids: inout TypeFactsWorldIDs, extending existing: TypeFactsPropertyFacts, comparesForms: Bool) -> TypeFactsPropertyFacts {
 		var labelIDs = existing.labels
 		var unwrapped = existing.unwrapped
 		var isOptional = existing.isOptional
@@ -3023,12 +3036,14 @@ struct TypeFactsGraph: Sendable {
 			unwrapped.append(ids.id(of: property.asUnwrappedProperty))
 			instances.append(property.asLazilyInstantiatedInstanceProperty.map { ids.id(of: $0) } ?? -1)
 			formsReadOffsets.append(Int32(formsRead.count))
-			for form in property.formsReadByOnlyIfAvailableReceive {
-				formsRead.append(ids.id(of: form))
-			}
 			formsProvidedOffsets.append(Int32(formsProvided.count))
-			for form in CycleParameter.forms(providedBy: property).sorted() {
-				formsProvided.append(ids.id(of: form))
+			if comparesForms {
+				for form in property.formsReadByOnlyIfAvailableReceive {
+					formsRead.append(ids.id(of: form))
+				}
+				for form in CycleParameter.forms(providedBy: property).sorted() {
+					formsProvided.append(ids.id(of: form))
+				}
 			}
 			index += 1
 		}
@@ -3153,6 +3168,7 @@ enum TypeFactsFillRefusal: String, CaseIterable, Sendable {
 /// Held only while the graph is built.
 struct FillsOfCall {
 	init(scope: ConstructionScope, fillEdges: [(edge: Int32, hole: SeamSignature.Hole)]) {
+		self.scope = scope
 		self.fillEdges = fillEdges
 		isPublicMockCall = scope.publicMockCall != nil
 		calledBuilders = scope.calledBuilders
@@ -3178,14 +3194,25 @@ struct FillsOfCall {
 	/// declare (none), the scope values a seam's tree hands its fills (`SeamHoles.innerScope(at:innerKey:)`, none), and the
 	/// fields the sites inside a fill carry (none). Each rule runs over the call's dispatchers at most three times, and each
 	/// fill edge's received row is read once.
-	func structBindings(receivedByFillTarget: (_ edge: Int32) -> Set<Property>) -> (bindingsByEdge: [Int32: ScopeGenerator.FillStructBindings], handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]) {
+	///
+	/// A call of another module's public mock hands its fills no memo, so each fill binds what its place's fields give it,
+	/// which the call's record decides alone: `publicMockCallFillStructBindings`, made once per record for the module
+	/// (`TypeFactsRecordFacts.publicMockCallFillStructBindings`), in the order of the call's fill arguments, which is the
+	/// order of its fill edges.
+	func structBindings(receivedByFillTarget: (_ edge: Int32) -> Set<Property>, publicMockCallFillStructBindings: [ScopeGenerator.FillStructBindings]) -> (bindingsByEdge: [Int32: ScopeGenerator.FillStructBindings], handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]) {
+		guard !isPublicMockCall else {
+			var bindingsByEdge = [Int32: ScopeGenerator.FillStructBindings]()
+			for ((edge, _), bindings) in zip(fillEdges, publicMockCallFillStructBindings) {
+				bindingsByEdge[edge] = bindings
+			}
+			return (bindingsByEdge, [:])
+		}
 		var handedMemosByKey = [String: ScopeGenerator.FillDispatcher.HandedMemos]()
 		var emittedFills = [(fill: ScopeGenerator.FillDispatcher.EmittedFill, edge: Int32, placeFields: [SeamSignature.Hole.Field])]()
 		// The labels the one fill of each case nested by type reads of the caller's scope on a route no level of which
 		// holds them (`ScopeGenerator.CaseFields.callerReadLabels`), which hide nothing above the call on any route.
 		var callerReadLabelsByCaseKey = [String: Set<String>]()
-		// A public mock's caller hands values.
-		if let calledBuilders, !isPublicMockCall {
+		if let calledBuilders {
 			// Every place of a case nested by type is filled by one fill, the first place's, which takes every field any
 			// place of the case carries (`ScopeGenerator.caseFields(of:)`).
 			var placesByCaseKey = [String: [SeamSignature.Hole]]()
@@ -3216,7 +3243,7 @@ struct FillsOfCall {
 				names: &names,
 			)
 			func memosHanded(leavingOut labelsReadOnlyAsPlaceField: [String: Set<String>], readingSendableWrapper: [String: [String: Property]]) -> [String: ScopeGenerator.FillDispatcher.HandedMemos] {
-				ScopeGenerator.FillDispatcher.memosHanded(toFills: emittedFills.map(\.fill), ofPublicMockCall: isPublicMockCall, labelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField, readingSendableWrapper: readingSendableWrapper, among: dispatchers)
+				ScopeGenerator.FillDispatcher.memosHanded(toFills: emittedFills.map(\.fill), ofPublicMockCall: false, labelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField, readingSendableWrapper: readingSendableWrapper, among: dispatchers)
 			}
 			handedMemosByKey = memosHanded(leavingOut: [:], readingSendableWrapper: [:])
 			// What each fill's target reads from above, found once for a fill some route hands a memo.
@@ -3256,7 +3283,7 @@ struct FillsOfCall {
 		for (edge, hole) in fillEdges {
 			bindingsByEdge[edge] = ScopeGenerator.structBindings(
 				ofFillOf: hole,
-				passedByPublicMockCall: isPublicMockCall,
+				passedByPublicMockCall: false,
 				labelsSomeInnerRouteLacks: labelsSomeInnerRouteLacksBySite[hole.site, default: []],
 				handedMemoByLabel: memoByLabelByEdge[edge] ?? [:],
 				callerReadLabels: hole.enumPlace == nil ? [] : callerReadLabelsByCaseKey[ScopeGenerator.fillCaseKey(of: hole)] ?? [],
@@ -3265,6 +3292,8 @@ struct FillsOfCall {
 		return (bindingsByEdge, memoByLabelByEdge)
 	}
 
+	/// The call, whose record's facts hold what a public mock call's fills bind.
+	let scope: ConstructionScope
 	private let fillEdges: [(edge: Int32, hole: SeamSignature.Hole)]
 	private let isPublicMockCall: Bool
 	private let calledBuilders: CalledBuilders?

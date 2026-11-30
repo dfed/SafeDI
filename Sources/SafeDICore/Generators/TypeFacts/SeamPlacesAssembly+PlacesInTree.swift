@@ -209,15 +209,13 @@ extension SeamPlacesLevelAssembly {
 		var alike = 0
 		var differences = [String]()
 		for (key, storedCases) in stored.sorted(by: { $0.key < $1.key }) {
-			guard let assembledCases = assembled[key] else {
-				differences.append("places in tree: \(key): stored \(storedCases.sorted().joined(separator: "; ")), none assembled")
-				continue
-			}
+			// A child no assembled level lists is told apart from one listed with no cases.
+			let assembledCases = assembled[key]
 			guard storedCases != assembledCases else {
 				alike += 1
 				continue
 			}
-			differences.append("places in tree: \(key): only stored \(storedCases.subtracting(assembledCases).sorted().joined(separator: "; ")); only assembled \(assembledCases.subtracting(storedCases).sorted().joined(separator: "; "))")
+			differences.append("places in tree: \(key): only stored \(storedCases.subtracting(assembledCases ?? []).sorted().joined(separator: "; ")); only assembled \(assembledCases.map { $0.subtracting(storedCases).sorted().joined(separator: "; ") } ?? "none, as no assembled level lists the child")")
 		}
 		return ["report: places in tree: \(stored.count) stored children, \(alike) alike, \(stored.values.count { !$0.isEmpty }) stored with places"] + differences
 	}
