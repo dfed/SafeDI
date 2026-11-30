@@ -1802,27 +1802,47 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenConstructionTakesSendableAutoclosureDefault() async throws {
 		// A `@Sendable` `@autoclosure` default is passed a local the node's function reads the field into, which the
-		// autoclosure captures in place of the configuration. The walk reads it into a local before the function: the same
-		// values in other text.
+		// autoclosure captures in place of the configuration. The walk reads it, and the builder, into locals before the
+		// function: the same values in other text. A read loads a stored closure and runs none, so the default, the
+		// override and the builder run where the type is built on both paths, which the creation log shows.
 		let fixture = [
 			"""
 			@Instantiable(generateMock: true)
 			public struct Root: Instantiable {
-			    public init(leaf: Leaf) {
+			    public init(leaf: Leaf, gauge: Gauge) {
 			        self.leaf = leaf
+			        self.gauge = gauge
 			    }
 
 			    @Instantiated let leaf: Leaf
+			    @Instantiated let gauge: Gauge
 			}
 			""",
 			"""
 			@Instantiable
 			public final class Leaf: Instantiable, Sendable {
-			    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+			    public init(tag: @autoclosure @escaping @Sendable () -> String = logged("tag default", "tag")) {
+			        creationLog.append("Leaf.init")
 			        self.tag = tag()
 			    }
 
 			    let tag: String
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Gauge: Instantiable, Sendable {
+			    public init() {
+			        creationLog.append("Gauge.init")
+			    }
+			}
+			""",
+			"""
+			nonisolated(unsafe) public var creationLog = [String]()
+
+			public func logged<Value>(_ event: String, _ value: Value) -> Value {
+			    creationLog.append(event)
+			    return value
 			}
 			""",
 		]
@@ -1841,25 +1861,31 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		    /// Overrides for the mock dependency tree.
 		    struct SafeDIOverrides {
 		        init(
-		            leaf: Leaf.SafeDIMockConfiguration = .init()
+		            leaf: Leaf.SafeDIMockConfiguration = .init(),
+		            gauge: (() -> Gauge)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                leaf: leaf
+		                leaf: leaf,
+		                gauge: gauge
 		            )
 		        }
 
 		        var leaf: Leaf.SafeDIMockConfiguration { __safeDI_storage.leaf }
+		        var gauge: (() -> Gauge)? { __safeDI_storage.gauge }
 
 		        private let __safeDI_storage: __safeDI_Storage
 
 		        private final class __safeDI_Storage {
 		            init(
-		                leaf: Leaf.SafeDIMockConfiguration
+		                leaf: Leaf.SafeDIMockConfiguration,
+		                gauge: (() -> Gauge)?
 		            ) {
 		                self.leaf = leaf
+		                self.gauge = gauge
 		            }
 
 		            let leaf: Leaf.SafeDIMockConfiguration
+		            let gauge: (() -> Gauge)?
 		        }
 		    }
 
@@ -1871,7 +1897,8 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		            return if let safeDIBuilder = safeDIOverrides.leaf.safeDIBuilder { safeDIBuilder(__safeDI_leaf__tag()) } else { Leaf(tag: __safeDI_leaf__tag()) }
 		        }
 		        let leaf: Leaf = __safeDI_leaf()
-		        return Root(leaf: leaf)
+		        let gauge = if let safeDIBuilder = safeDIOverrides.gauge { safeDIBuilder() } else { Gauge() }
+		        return Root(leaf: leaf, gauge: gauge)
 		    }
 		}
 		#endif
@@ -1881,8 +1908,8 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
 			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(walkOutput.generatedFiles)),
 			probes: [
-				DifferentialValueProbe("Root.mock()"),
-				DifferentialValueProbe(name: "overridden root", expression: "Root.mock(safeDIOverrides: .init(leaf: .init(tag: \"seven\")))"),
+				DifferentialValueProbe(name: "root and creation log", expression: "{ () -> Any in creationLog.removeAll(); let root = Root.mock(); return (root, creationLog) }()"),
+				DifferentialValueProbe(name: "overridden root and creation log", expression: "{ () -> Any in creationLog.removeAll(); let root = Root.mock(safeDIOverrides: .init(leaf: .init(tag: logged(\"tag override\", \"seven\"), { logged(\"leaf builder\", Leaf(tag: $0)) }))); return (root, creationLog) }()"),
 			],
 			filesToDelete: &filesToDelete,
 		)
@@ -1890,6 +1917,7 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		guard let comparison else { return }
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 		#expect(comparison.featureDescription.contains("\"seven\""), "No value is marked seven:\n\(comparison.featureDescription)")
+		#expect(comparison.featureDescription.contains("\"tag default\""), "No creation is logged:\n\(comparison.featureDescription)")
 	}
 
 	@Test
