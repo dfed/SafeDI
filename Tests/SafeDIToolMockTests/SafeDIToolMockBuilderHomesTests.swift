@@ -1769,8 +1769,8 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 			],
 			prefix: 0,
 		)])
-		// `Feature.mock()` calls no home, and its output declares one.
-		#expect(ExpectationRecording.homeClaims(of: feature, among: claims) == [ExpectationRecording.RecordedHomeClaims(skip: true)])
+		// `Feature.mock()` binds the `token` its home captures, then is one call of its own home, which claims nothing more.
+		#expect(ExpectationRecording.homeClaims(of: feature, among: claims) == [ExpectationRecording.RecordedHomeClaims(order: [], calls: [], homes: [:], prefix: 0, callsOwnHome: true)])
 	}
 
 	@Test
