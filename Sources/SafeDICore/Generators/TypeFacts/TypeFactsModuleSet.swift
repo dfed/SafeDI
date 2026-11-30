@@ -46,7 +46,7 @@ struct TypeFactsModuleSet: Sendable {
 		let moduleIDs: TypeFactsWorldModuleIDs
 		/// The module's columns of the world's mode, which every world of the mode reads (`TypeFactsFrozenModuleColumns`):
 		/// `nil` until the set freezes.
-		var columns: TypeFactsFrozenModuleColumns? = nil
+		var columns: TypeFactsFrozenModuleColumns?
 	}
 
 	/// The module's IDs, which mean one value in every world of the set.
