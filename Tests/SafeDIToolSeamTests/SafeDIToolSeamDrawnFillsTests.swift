@@ -129,7 +129,7 @@ struct SafeDIToolSeamDrawnFillsTests: ~Copyable {
 			#expect(drawn.differences == [])
 		}
 		// 69 per link of the chain, less 33, summed over every world the run builds that holds the chain.
-		#expect(work == [701, 2_189])
+		#expect(work == [519, 1_623])
 	}
 
 	// MARK: Private
