@@ -35,12 +35,15 @@ enum FillFindingsFromFacts {
 		"declarationBoundAfterSite",
 		"declarationBoundOnCycleReentry",
 		"declarationBoundOnPathToReenteringCall",
+		"declarationHiddenByField",
 		"fieldFormsDifferBetweenPlaces",
 		"fieldHeldOnlyOptionally",
 		"fieldNotReadable",
 		"fieldOfReenteringPlace",
 		"parameterReceivedInAnotherForm",
+		"publicMockHandsOptionalWrapperOfRequiredValue",
 		"receivesInstantiatorBuildingSite",
+		"sendableWrapperReadBesidePlainMemo",
 	]
 
 	/// What a root's world answers of its fills' findings.
@@ -156,7 +159,15 @@ enum FillFindingsFromFacts {
 			readsByKey[fill.key] = made
 			return made
 		}
-		func callFills(leavingOut labelsReadOnlyAsPlaceField: [String: Set<String>]) -> ScopeGeneratorUnderConstruction.CallFills {
+		// What each fill's own tree receives from above it, or `nil` where the world does not make its reads.
+		func receivedProperties(of fill: ScopeGeneratorUnderConstruction.Fill, beneath node: DeclarationID) -> Set<Property>? {
+			guard case let .reads(fillTreeReads, _) = readsOfFill(fill, beneath: node) else { return nil }
+			return Set(fillTreeReads.reads.compactMap { read -> Property? in
+				guard case let .receive(receive) = read else { return nil }
+				return receive.property
+			})
+		}
+		func callFills(leavingOut labelsReadOnlyAsPlaceField: [String: Set<String>], readingSendableWrapper sendableWrapperReads: [String: [String: Property]]) -> ScopeGeneratorUnderConstruction.CallFills {
 			var log = ConstructionLog(recording: false)
 			return ScopeGeneratorUnderConstruction.callFills(
 				of: scope,
@@ -168,32 +179,38 @@ enum FillFindingsFromFacts {
 				seamHoles: SeamHoles(),
 				childNearestDeclarations: NearestDeclarations(),
 				fillLabelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField,
-				fillSendableWrapperReads: [:],
+				fillSendableWrapperReads: sendableWrapperReads,
 				log: &log,
 			)
 		}
-		// An input of the memos a route hands a fill that the tree finds on the pass before, found here from what each fill's
-		// tree receives, the rule run again with it, as the per-type facts find it
+		// The inputs of the memos a route hands a fill that the tree finds on the pass before, found here from what each fill's
+		// tree receives, the rule run again with each, as the per-type facts find them
 		// (`FillsOfCall.structBindings(receivedByFillTarget:)`): the labels a fill's tree reads only as the place's field, of
-		// which it is handed no memo. The facts' second input, the `SendableLazilyInstantiated` a fill's tree reads beside a
-		// label it is handed a memo of, decides only that memo's deferral; no test whose root the world answers changes when it
-		// is left out, so it is not found here.
-		var madeFills = callFills(leavingOut: [:])
+		// which it is handed no memo, and then the `SendableLazilyInstantiated` a fill's tree reads beside a label it is handed
+		// a memo of, which that wrapper takes as the memo.
+		var madeFills = callFills(leavingOut: [:], readingSendableWrapper: [:])
 		var labelsReadOnlyAsPlaceField = [String: Set<String>]()
 		for (fill, _, _) in madeFills.fills where fill.emitsCode && !fill.labelsHandedAsMemo.isEmpty {
 			guard let node = fillNodeByKey[fill.key] else { return .declined(.fillWithoutNode) }
-			guard case let .reads(fillTreeReads, _) = readsOfFill(fill, beneath: node) else { continue }
-			let receivedProperties = Set(fillTreeReads.reads.compactMap { read -> Property? in
-				guard case let .receive(receive) = read else { return nil }
-				return receive.property
-			})
+			guard let received = receivedProperties(of: fill, beneath: node) else { continue }
 			let placeFields = fill.caseHoles.flatMap(\.fields)
-			for field in fill.fields where fill.labelsHandedAsMemo.contains(field.property.label) && ScopeGenerator.FillDispatcher.readsOnlyAsPlaceField(field, placeFields: placeFields, reads: { FillTreeReadFacts.reads($0, among: receivedProperties) }, carriedBySites: []) {
+			for field in fill.fields where fill.labelsHandedAsMemo.contains(field.property.label) && ScopeGenerator.FillDispatcher.readsOnlyAsPlaceField(field, placeFields: placeFields, reads: { FillTreeReadFacts.reads($0, among: received) }, carriedBySites: []) {
 				labelsReadOnlyAsPlaceField[fill.key, default: []].insert(field.property.label)
 			}
 		}
 		if !labelsReadOnlyAsPlaceField.isEmpty {
-			madeFills = callFills(leavingOut: labelsReadOnlyAsPlaceField)
+			madeFills = callFills(leavingOut: labelsReadOnlyAsPlaceField, readingSendableWrapper: [:])
+		}
+		var sendableWrapperReads = [String: [String: Property]]()
+		for (fill, _, _) in madeFills.fills where fill.emitsCode && !fill.labelsHandedAsMemo.isEmpty {
+			guard let node = fillNodeByKey[fill.key], let received = receivedProperties(of: fill, beneath: node) else { continue }
+			let instancePropertyByLabel = ScopeGenerator.FillDispatcher.sendableWrapperReads(ofLabelsHandedAsMemo: fill.labelsHandedAsMemo, labelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField[fill.key] ?? [], among: received)
+			if !instancePropertyByLabel.isEmpty {
+				sendableWrapperReads[fill.key] = instancePropertyByLabel
+			}
+		}
+		if !sendableWrapperReads.isEmpty {
+			madeFills = callFills(leavingOut: labelsReadOnlyAsPlaceField, readingSendableWrapper: sendableWrapperReads)
 		}
 		var entries = [DependencyTreeGenerator.CaseJudgementEntry]()
 		for (callFill, _, _) in madeFills.fills {
