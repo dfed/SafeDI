@@ -29,7 +29,7 @@ count of reports, which together cover its seeds 0..<CORPUS_SEED_COUNTS[corpus]
 exactly once, and no report may be of a corpus not named; no shard may report
 a failure, a stale seed or a problem; and each corpus's graphs compared by
 value (classes B and F, both releases accepting and compiling cleanly) must
-reach its COMPARED_GRAPH_FLOORS entry. Exits non-zero otherwise.
+reach the older release's COMPARED_GRAPH_FLOORS entry for it. Exits non-zero otherwise.
 """
 
 import os
@@ -56,7 +56,14 @@ CORPUS_SEED_COUNTS = {"base": 5000, "seam": 2000, "public-mock": 1000}
 # graphs that draw it, 161 that both releases compare with the roll off are
 # class A with it on, and no other graph changes class; run 45517807548
 # compared 685.
-COMPARED_GRAPH_FLOORS = {"base": 2400, "seam": 560, "public-mock": 650}
+# One entry per older release, because a later release accepts graphs 2.3.0
+# rejects, so a run against it compares more. A release without an entry has a
+# floor of one graph per corpus, and the summary says to record its floors from
+# the run's counts.
+COMPARED_GRAPH_FLOORS = {
+    "2.3.0": {"base": 2400, "seam": 560, "public-mock": 650},
+}
+UNRECORDED_RELEASE_FLOOR = 1
 
 reports_directory = sys.argv[1]
 expected_shard_counts = {}
@@ -148,6 +155,8 @@ for path in report_paths:
 
 if len(releases) > 1:
     problems.append(f"the shards compared different releases: {sorted(releases)}")
+recorded_floors = COMPARED_GRAPH_FLOORS.get(next(iter(releases))) if len(releases) == 1 else None
+floors = recorded_floors or dict.fromkeys(CORPUS_SEED_COUNTS, UNRECORDED_RELEASE_FLOOR)
 for name in sorted(set(corpora) - set(expected_shard_counts)):
     problems.append(f"a report is of the {name} corpus, which the run does not name")
 for name, expected_shard_count in expected_shard_counts.items():
@@ -161,13 +170,16 @@ for name, expected_shard_count in expected_shard_counts.items():
         next_seed = max(next_seed, end)
     if corpus.ranges and next_seed != CORPUS_SEED_COUNTS[name]:
         problems.append(f"the {name} corpus's shards end at seed {next_seed}, not {CORPUS_SEED_COUNTS[name]}")
-    if corpus.compared_count < COMPARED_GRAPH_FLOORS[name]:
-        problems.append(f"{corpus.compared_count} graphs of the {name} corpus compared by value, below the floor of {COMPARED_GRAPH_FLOORS[name]}")
+    if corpus.compared_count < floors[name]:
+        problems.append(f"{corpus.compared_count} graphs of the {name} corpus compared by value, below the floor of {floors[name]}")
 problems += findings
 
 release = ", ".join(sorted(releases)) or "unknown"
 print(f"## Release acceptance against SafeDI {release}")
 print()
+if recorded_floors is None:
+    print(f"COMPARED_GRAPH_FLOORS has no entry for {release}: record one about a tenth below this run's compared counts.")
+    print()
 descriptions = {
     "A": "older release rejects",
     "B": "values agree",
@@ -191,7 +203,7 @@ for name in names:
     print()
     print("Annotations: " + ", ".join(f"{key} {value}" for key, value in sorted(corpus.annotation_counts.items())))
     print()
-    print(f"Compared by value: {corpus.compared_count} graphs (floor {COMPARED_GRAPH_FLOORS[name]}, seed-set sum {corpus.compared_sum}), "
+    print(f"Compared by value: {corpus.compared_count} graphs (floor {floors[name]}, seed-set sum {corpus.compared_sum}), "
           + ", ".join(f"{value} {key} probes" for key, value in sorted(corpus.probe_counts.items()))
           + "; probes skipped: " + ", ".join(f"{key} {value}" for key, value in sorted(corpus.skip_counts.items())))
     print()
