@@ -272,6 +272,30 @@ extension TypeFactsGraph {
 	}
 }
 
+/// What one world's assembly reads (`MockWorldsSharedGraph`): its top graph, the table IDs it keeps top, which of the top
+/// graph's nodes are frontiers, and its calls into the seeded graph.
+private struct MockWorldAssemblyInput: Sendable {
+	/// A call of a frontier's variant, and the seed it starts in the seeded graph.
+	struct Call: Sendable {
+		let caller: Int32
+		let edgeIndex: Int
+		let callee: Int32
+		let seed: Int
+	}
+
+	let topGraph: TypeFactsGraph
+	let top: Set<Int32>
+	let isFrontier: [Bool]
+	let calls: [Call]
+}
+
+/// One world assembled in a task of its own, with its position in the table, by which the worlds are kept. A struct,
+/// never a tuple (`taskGroupTupleElement` in `.claude/rules/source-rules.md`).
+private struct MockWorldAssembled: Sendable {
+	let index: Int
+	let world: MockWorldsSharedGraph.World
+}
+
 /// One world's top graph (`MockWorldsSharedGraph`), built in a task of its own: the world's position in the table, by
 /// which the graphs are kept, and the graph. A struct, never a tuple (`taskGroupTupleElement` in
 /// `.claude/rules/source-rules.md`).
@@ -377,28 +401,50 @@ struct MockWorldsSharedGraph: Sendable {
 		let graph = TypeFactsGraph(roots: roots, forMockGeneration: true, mockRootNames: MockRootNames(), seeds: seeds, recordFacts: &recordFacts)
 		self.graph = graph
 		ownImports = MockWorldsOwnImports(graph: graph.graph)
-		worlds = zip(zip(topGraphs, topByWorld), zip(isFrontierByWorld, callsByWorld)).map { topAndSet, frontierAndCalls in
-			let (builtTopGraph, top) = topAndSet
-			let (isFrontier, calls) = frontierAndCalls
-			let frontierCalls = calls.map { FrontierCall(caller: $0.caller, edgeIndex: $0.edgeIndex, frontierVariant: $0.callee, sharedVariant: graph.variants.seedVariants[$0.seed]) }
-			let parents = Self.parentsOfSharedDeclarations(topGraph: builtTopGraph, isFrontier: isFrontier, shared: graph, table: table, top: top)
-			let frontierNodes: [(topNode: Int32, sharedNode: Int32)] = isFrontier.indices.compactMap { node in
-				guard isFrontier[node], let sharedNode = graph.graph.index(of: builtTopGraph.graph.nodes[node]) else { return nil }
-				return (Int32(node), Int32(sharedNode))
-			}
-			let topDeclarationByTableID = Self.topDeclarationsByTableID(of: builtTopGraph, table: table, top: top)
-			var topGraph = builtTopGraph
-			Self.answerParentsAcrossSharedGraph(in: &topGraph, frontierNodes: frontierNodes, parents: parents, shared: graph, topDeclarationByTableID: topDeclarationByTableID)
-			return World(
-				topGraph: topGraph,
-				frontierNodes: frontierNodes,
-				frontierCalls: frontierCalls,
-				parentsByDeclaration: parents.shared,
-				parentsOfTopDeclarationsBeneathShared: parents.topBeneathShared,
-				topDeclarationByTableID: topDeclarationByTableID,
-				builtWholeReason: Self.reachesVariantsApartOnlyByClass(from: frontierCalls, in: graph) ? .callsSharedDeclarationInOtherClasses : nil,
-			)
+		// Each world is assembled in a task of its own: it reads only its top graph, the seeded graph and the table, so the
+		// worlds are kept by index, never in the order the tasks finish.
+		let worldInputs = zip(zip(topGraphs, topByWorld), zip(isFrontierByWorld, callsByWorld)).map { topAndSet, frontierAndCalls in
+			MockWorldAssemblyInput(topGraph: topAndSet.0, top: topAndSet.1, isFrontier: frontierAndCalls.0, calls: frontierAndCalls.1.map { MockWorldAssemblyInput.Call(caller: $0.caller, edgeIndex: $0.edgeIndex, callee: $0.callee, seed: $0.seed) })
 		}
+		worlds = await withTaskGroup(of: MockWorldAssembled.self, returning: [World].self) { taskGroup in
+			for (index, input) in worldInputs.enumerated() {
+				taskGroup.addTask {
+					MockWorldAssembled(index: index, world: Self.assembledWorld(input, shared: graph, table: table))
+				}
+			}
+			var worldsByIndex = [World?](repeating: nil, count: worldInputs.count)
+			for await assembled in taskGroup {
+				worldsByIndex[assembled.index] = assembled.world
+			}
+			return worldsByIndex.compactMap(\.self)
+		}
+	}
+
+	/// One world of the shared graph, assembled from its top graph: its calls into the seeded graph `shared`, the parents of
+	/// the shared declarations it reaches, and its top graph with those parents answered.
+	private static func assembledWorld(_ input: MockWorldAssemblyInput, shared graph: TypeFactsGraph, table: MockWorldsTable) -> World {
+		let builtTopGraph = input.topGraph
+		let top = input.top
+		let isFrontier = input.isFrontier
+		let calls = input.calls
+		let frontierCalls = calls.map { FrontierCall(caller: $0.caller, edgeIndex: $0.edgeIndex, frontierVariant: $0.callee, sharedVariant: graph.variants.seedVariants[$0.seed]) }
+		let parents = Self.parentsOfSharedDeclarations(topGraph: builtTopGraph, isFrontier: isFrontier, shared: graph, table: table, top: top)
+		let frontierNodes: [(topNode: Int32, sharedNode: Int32)] = isFrontier.indices.compactMap { node in
+			guard isFrontier[node], let sharedNode = graph.graph.index(of: builtTopGraph.graph.nodes[node]) else { return nil }
+			return (Int32(node), Int32(sharedNode))
+		}
+		let topDeclarationByTableID = Self.topDeclarationsByTableID(of: builtTopGraph, table: table, top: top)
+		var topGraph = builtTopGraph
+		Self.answerParentsAcrossSharedGraph(in: &topGraph, frontierNodes: frontierNodes, parents: parents, shared: graph, topDeclarationByTableID: topDeclarationByTableID)
+		return World(
+			topGraph: topGraph,
+			frontierNodes: frontierNodes,
+			frontierCalls: frontierCalls,
+			parentsByDeclaration: parents.shared,
+			parentsOfTopDeclarationsBeneathShared: parents.topBeneathShared,
+			topDeclarationByTableID: topDeclarationByTableID,
+			builtWholeReason: Self.reachesVariantsApartOnlyByClass(from: frontierCalls, in: graph) ? .callsSharedDeclarationInOtherClasses : nil,
+		)
 	}
 
 	/// Whether the shared variants a world's calls reach, its frontier calls' and every variant those call in turn, hold two
