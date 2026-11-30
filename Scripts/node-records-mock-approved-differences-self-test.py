@@ -428,6 +428,10 @@ CASES = [
      once('let t3: S2316_Unbuildable0 = t3_S2316_Unbuildable0', 'let t3: S2316_Unbuildable1 = t3_S2316_Unbuildable0')),
     ('63-rebound', 'the walk’s parameter is of another type than the binding of its name that hides it',
      once('func __safeDI_t8Builder(t2: S1147_Unbuildable1?) -> S1147_T8 {', 'func __safeDI_t8Builder(t2: S1147_Unbuildable1) -> S1147_T8 {'), 'walk'),
+    # a pair entry 63 is not used on: its nil-argument rule must leave the places a function is handed to entry 20
+    ('63-entered', 'the call that closes the cycle hands nil for the places it enters',
+     once('__safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))',
+          '__safeDI_aBuilder(__safeDI_entered: nil)')),
     ('63-nil', 'the call that closes on the function hands nil where a copy of it is handed a value',
      once('__safeDI_t2Builder(t3: $0, anyT0Builder: anyT0Builder, __safeDI_entered: __safeDI_entered.entering(1, S3502_T2.SafeDIMockConfiguration()))',
           '__safeDI_t2Builder(t3: $0, anyT0Builder: nil, __safeDI_entered: __safeDI_entered.entering(1, S3502_T2.SafeDIMockConfiguration()))')),

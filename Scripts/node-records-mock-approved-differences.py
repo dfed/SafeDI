@@ -32,7 +32,7 @@ every call hands the same parameter of mock()) is read last, on both texts, only
 binding of a parameter of mock() under another name is read as that parameter, a function's parameter every
 call hands one parameter of mock() is dropped with its arguments and read as it (each only where it is declared of
 that parameter's type or its optional, and a binding that hides a parameter of its function only where both are of
-one type), a `label: nil` is dropped from a
+one type; never a label SafeDI generates, such as `__safeDI_entered`), a `label: nil` is dropped from a
 call inside a copy of its function that takes no such parameter and has no name of that label in scope, and a wrapper of a closure that only calls a function is made of the function.
 """
 import collections
@@ -1930,7 +1930,8 @@ def e63_one_mock(text):
             for parameter in e63_arguments(FUNCTION_DECLARATION.match(lines[index]).group(3)):
                 label=parameter.split(':')[0].strip()
                 if label not in labels: labels.append(label)
-        for label in labels:
+        # a label SafeDI generates (`__safeDI_entered`) is no dependency a cycle threads: other entries read it
+        for label in [label for label in labels if not label.startswith('__safeDI_')]:
             calls=e63_calls(lines,name)
             if not calls or None in calls: continue
             handed=set()
@@ -1963,7 +1964,8 @@ def e63_one_mock(text):
     for name in names:
         for index,begin,finish in reversed([call for call in e63_calls(lines,name) if call]):
             kept=[argument for argument in e63_arguments(lines[index][begin:finish])
-                  if not (argument.endswith(': nil') and e63_closes_on_copy_handed_nil(lines,index,name,argument.split(':')[0]))]
+                  if not (argument.endswith(': nil') and not argument.startswith('__safeDI_')
+                          and e63_closes_on_copy_handed_nil(lines,index,name,argument.split(':')[0]))]
             lines[index]=lines[index][:begin]+', '.join(kept)+lines[index][finish:]
     # a wrapper made of a closure that calls a function with no arguments is made of the function
     index=0
