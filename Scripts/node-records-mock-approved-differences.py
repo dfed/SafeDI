@@ -1963,6 +1963,201 @@ def e63(text,walk):
     return '\n'.join(e63_one_mock(part) for part in ours),'\n'.join(e63_one_mock(part) for part in theirs)
 
 
+# Entry 1+2's rewrite instantiates each call of a function a mock's body declares, and erases the function's
+# configuration parameters and the parameters it is handed under their own names: the walk's nested copy declares
+# none of them. What the erased parameters declared is then compared nowhere, so a function declared to take one
+# type and handed a value of another, or a call that leaves out an argument the function takes, read as equal
+# (lead, 11-30 17:57Z). Before any rewrite, every call of a function a mock's body declares is read against the
+# function it calls (the nearest declaration of the name in scope): the call hands the labels the function
+# declares, in order, and where the type of what a call hands can be read from the text (a parameter's or a
+# binding's declared type, a type's initializer, a stored property of a struct the text declares, a place entered
+# with a configuration), it is the parameter's type, or the parameter's type is that type made optional.
+# A value whose type the text does not state is not compared; its label still is.
+SIGNATURE_STRUCT=re.compile(r'^( *)(?:\w+ )*struct (\w+)\b[^{]*\{$')
+SIGNATURE_EXTENSION=re.compile(r'^extension ([\w.]+)\b[^{]*\{$')
+SIGNATURE_MEMBER=re.compile(r'^ *(?:(?:private|fileprivate|public|internal|nonisolated) )*(?:var|let) `?(\w+)`?: (.+?)(?: \{.*\}| \{)?$')
+SIGNATURE_BINDING=re.compile(r'^ *(?:let|var) `?(\w+)`?(?:: (.+?))? = (.+)$')
+SIGNATURE_PLACE=re.compile(r'^__safeDI_entered\.(?:leavingOut\.)?(entering|enteringNearest|passing)\((.*)\)$')
+def signature_type(extension,spelled):
+    """a type as the extension it is spelled in names it: a mock's own structs are named by the type they extend"""
+    spelled=re.sub(r'\s+',' ',spelled.strip())
+    return re.sub(r'(?<![\w.])(SafeDIOverrides|SafeDIMockConfiguration)\b',lambda m:extension+'.'+m.group(1),spelled) if extension else spelled
+def signature_structs(lines):
+    """the stored and computed properties of each struct the text declares, by the struct's qualified name"""
+    structs={};extension=None;stack=[]
+    for line in lines:
+        e=SIGNATURE_EXTENSION.match(line)
+        if e: extension=e.group(1);stack=[];continue
+        while stack and len(line)-len(line.lstrip())<=stack[-1][0] and line.strip():
+            if line.strip()=='}' and len(line)-len(line.lstrip())==stack[-1][0]: stack.pop();break
+            stack.pop()
+        s=SIGNATURE_STRUCT.match(line)
+        if s:
+            name=(extension+'.'+s.group(2)) if extension and len(s.group(1))==4 else s.group(2)
+            structs.setdefault(name,{})
+            stack.append((len(s.group(1)),name));continue
+        if stack:
+            m=SIGNATURE_MEMBER.match(line)
+            if m and len(line)-len(line.lstrip())==stack[-1][0]+4 and not m.group(1).startswith('__safeDI_storage'):
+                structs[stack[-1][1]].setdefault(m.group(1),signature_type(extension,m.group(2)))
+    return structs
+def signature_optional(spelled):
+    o=re.fullmatch(r'(?:Swift\.)?Optional<(.+)>',spelled)
+    if o: return o.group(1)
+    if spelled.endswith('?'):
+        inner=spelled[:-1]
+        return inner[1:-1] if inner.startswith('(') and inner.endswith(')') and len(split_top(inner[1:-1]))==1 and '->' in inner else inner
+    return None
+def signature_matches(declared,handed):
+    if handed is None: return True
+    if handed=='nil': return signature_optional(declared) is not None
+    # a @Sendable function is handed where a function of the same type is taken
+    return any(declared==value or signature_optional(declared)==value for value in (handed,handed.replace('@Sendable ','')))
+def check_signatures(text):
+    lines=text.split('\n')
+    structs=signature_structs(lines)
+    extension=None
+    i=0
+    while i<len(lines):
+        e=SIGNATURE_EXTENSION.match(lines[i])
+        if e: extension=e.group(1)
+        if not MOCK.match(lines[i]): i+=1; continue
+        start=i
+        while not lines[i].endswith('{'): i+=1
+        header=' '.join(x.strip() for x in lines[start:i+1])
+        end=i+1
+        while lines[end]!='    }': end+=1
+        check_mock_signatures(lines[i+1:end],header,extension,structs)
+        i=end+1
+def check_mock_signatures(body,header,extension,structs):
+    # the scopes: each block of the body, by the line that opens it, with the functions and bindings it declares
+    parameters=[(p.split(':')[0].split(' ')[-1].strip('`'),signature_type(extension,p.split(':',1)[1].split(' = ')[0])) for p in split_top(re.search(r'mock\((.*)\)',header).group(1)) if ':' in p]
+    opened=[None]*len(body)  # the index of the line that opens the block each line is directly in, -1 for the body
+    stack=[(4,-1)]
+    for k,line in enumerate(body):
+        indentation=len(line)-len(line.lstrip())
+        if line.strip():
+            while stack[-1][0]>=indentation and len(stack)>1: stack.pop()
+        opened[k]=stack[-1][1]
+        if line.rstrip().endswith('{') and line.strip():
+            stack.append((indentation,k))
+    functions={}
+    for k,line in enumerate(body):
+        f=FUNC.match(line)
+        if f: functions.setdefault((opened[k],f.group(3).strip('`')),k)
+    def enclosing(k):
+        chain=[];block=opened[k]
+        while block is not None and block!=-1:
+            chain.append(block);block=opened[block]
+        return chain+[-1]
+    def function_named(name,k):
+        for block in enclosing(k):
+            if (block,name) in functions: return functions[(block,name)]
+        return None
+    def declared_parameters(k):
+        return [(p.split(':')[0].split(' ')[-1].strip('`'),p.split(':',1)[1].split(' = ')[0].strip(),' = ' in p) for p in split_top(FUNC.match(body[k]).group(4))]
+    def name_type(name,k,seen):
+        # the nearest binding of the name before line k, in the blocks that enclose it, innermost first
+        for block in enclosing(k):
+            first=block+1 if block!=-1 else 0
+            for position in range(k-1,first-1,-1):
+                if opened[position]!=block: continue
+                b=SIGNATURE_BINDING.match(body[position])
+                if b and b.group(1)==name:
+                    if b.group(2): return signature_type(extension,b.group(2))
+                    return expression_type(b.group(3),position,seen)
+            if block!=-1:
+                opener=body[block]
+                if FUNC.match(opener):
+                    for label,spelled,_ in declared_parameters(block):
+                        if label==name: return signature_type(extension,spelled)
+                    continue
+                if re.search(r'\{ *[\w`, ]+ in$',opener) and re.search(r'(?<![\w`])'+re.escape(name)+r'(?![\w`])',opener.rsplit('{',1)[1]):
+                    return None  # a closure's parameter: not spelled
+        for label,spelled in parameters:
+            if label==name: return spelled
+        return None
+    def expression_type(expression,k,seen):
+        expression=expression.strip()
+        if (expression,k) in seen: return None
+        seen=seen|{(expression,k)}
+        if expression=='nil': return 'nil'
+        place=SIGNATURE_PLACE.match(expression)
+        if place:
+            arguments=split_top(place.group(2))
+            arguments=[a for a in arguments if not a.startswith('nearestOfType:')]
+            configuration=expression_type(arguments[-1],k,seen) if arguments else None
+            return '__safeDI_Entered<%s>'%configuration if configuration else None
+        call=re.fullmatch(r'([A-Z][\w.]*(?:<.+>)?)(?:\((.*)\)| \{.*)',expression)
+        if call and not re.search(r'\.(?:mock|__safeDI_mock)\b',call.group(1)) and not call.group(1).endswith(('.init',)):
+            return signature_type(extension,call.group(1))
+        chosen=re.fullmatch(r'if let safeDIBuilder = .* \{ (?:try |await )*safeDIBuilder\(.*\) \} else \{ (?:try |await )*([A-Z][\w.]*(?:<.+>)?)\(.*\) \}',expression)
+        if chosen and not re.search(r'\.(?:mock|__safeDI_mock)\b',chosen.group(1)): return signature_type(extension,chosen.group(1))
+        path=re.fullmatch(r'`?(\w+)`?((?:\.\w+)*)',expression)
+        if not path: return None
+        base=name_type(path.group(1),k,seen) if path.group(1)[0].islower() or path.group(1).startswith('_') else None
+        for member in [m for m in path.group(2).split('.') if m]:
+            if base is None: return None
+            entered=re.fullmatch(r'__safeDI_Entered<(.+)>',base)
+            if entered and member=='configuration': base=entered.group(1); continue
+            fields=structs.get(base)
+            if fields is None or member not in fields: return None
+            base=fields[member]
+        return base
+    # what a function's configuration parameters declare, where the struct of a field handed to them is declared in
+    # another file: a configuration is the one of the type the function builds (its return type, or the type its body
+    # builds where no override is set), as a type's configuration or as an optional override that returns that type;
+    # a level's configuration of a loop is the configuration of the type its name holds
+    for k,line in enumerate(body):
+        f=FUNC.match(line)
+        if not f: continue
+        returned=re.sub(r'^(?:async |throws )*-> ','',f.group(5).strip())
+        block=body[k+1:block_end(body,k)] if line.rstrip().endswith('{') else []
+        # an erased type's function builds the type it erases inside the eraser's initializer
+        built=set(m.group(1) for x in block for e in re.finditer(r'\} else \{ (.*)$',x) for m in re.finditer(r'(?<![\w.])([A-Z][\w.]*?)(?:\.\w+)?\(',e.group(1)))
+        for label,spelled,_ in declared_parameters(k):
+            builds={returned}|built
+            if label=='safeDIOverrides':
+                configuration=re.fullmatch(r'([\w.]+)\.(?:SafeDIMockConfiguration|SafeDIOverrides)',spelled)
+                closure=signature_optional(spelled)
+                returns=re.fullmatch(r'(?:@Sendable )?\(.*\) (?:async |throws )*-> (.+)',closure) if closure else None
+                if configuration and configuration.group(1) not in builds or not configuration and not (returns and returns.group(1) in builds):
+                    raise SystemExit('%s takes a configuration %s, and builds %s'%(f.group(3),spelled,' or '.join(sorted(builds))))
+            loop=re.fullmatch(r'__safeDI_(\w+?)_loopConfiguration_*',label)
+            # the name spells a nested type's dots as underscores; the loop's level is a mock root's own overrides there
+            if loop and signature_type(extension,spelled).replace('.','_') not in (loop.group(1)+'_SafeDIMockConfiguration',loop.group(1)+'_SafeDIOverrides','__safeDI_%s_LoopOverrides'%loop.group(1)):
+                raise SystemExit('%s takes the loop configuration of %s as %s'%(f.group(3),loop.group(1),spelled))
+    for k,line in enumerate(body):
+        for call in re.finditer(r'(?<![\w.`])(`?__safeDI_\w+`?)\(',line):
+            name=call.group(1).strip('`')
+            callee=function_named(name,k)
+            if callee is None or callee==k: continue
+            depth=0
+            for close in range(call.end()-1,len(line)):
+                if line[close] in '([': depth+=1
+                elif line[close] in ')]':
+                    depth-=1
+                    if depth==0: break
+            arguments=split_top(line[call.end():close])
+            declared=declared_parameters(callee)
+            # a function with an unlabeled parameter is called by position, which no generated function is
+            if any(p.startswith('_ ') for p in split_top(FUNC.match(body[callee]).group(4))): continue
+            handed={}
+            for argument in arguments:
+                label,_,value=argument.partition(': ')
+                handed[label.strip('`')]=value
+            labels=[a.partition(': ')[0].strip('`') for a in arguments]
+            required=[label for label,_,defaulted in declared if not defaulted]
+            if [label for label in labels if label not in [d[0] for d in declared]] or any(label not in labels for label in required) or labels!=[d[0] for d in declared if d[0] in labels]:
+                raise SystemExit('a call of %s hands the labels (%s), and the function declares (%s)'%(name,', '.join(labels),', '.join(d[0] for d in declared)))
+            for label,spelled,_ in declared:
+                if label not in handed: continue
+                spelled=signature_type(extension,spelled)
+                value_type=expression_type(handed[label],k,frozenset())
+                if not signature_matches(spelled,value_type):
+                    raise SystemExit('a call of %s hands %s a %s, and the function declares %s'%(name,label,value_type,spelled))
+
+
 def rewritten(text, walk):
     used = []
     for name, rewrite in REWRITES:
@@ -1981,6 +2176,7 @@ def compare(records_path, walk_path):
     walk = open(walk_path).read()
     DROPPED_24.clear()
     try:
+        check_signatures(records)
         text, used = rewritten(records, walk)
     except (Exception, SystemExit) as error:  # a shape no rewrite expects, or one a rewrite refuses, fails closed
         return used_none, 'rewrite failed: ' + repr(error)

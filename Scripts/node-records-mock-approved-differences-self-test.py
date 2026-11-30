@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 5 bound at another point of mock(), 13, 16 with a
-loop at two levels, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, 36, and 63 with its nil argument), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
+loop at two levels, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, 36, and 63 with its nil argument, and 1+2's
+reading of every call against the signature of the function it calls), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
 must differ. Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
 
   node-records-mock-approved-differences-self-test.py
@@ -422,6 +423,20 @@ CASES = [
      once('__safeDI_t9Builder(t3: t3_S2316_Unbuildable0)', '__safeDI_t9Builder(t3: nil)'), 'walk'),
     ('63', 'the records’ call drops the argument its function takes',
      once('__safeDI_t8Builder(t3: t3, ', '__safeDI_t8Builder(')),
+    ('11-scopes', 'a function is declared to take another configuration than its calls hand',
+     once('func __safeDI_m0(x0: X0?, safeDIOverrides: M0.SafeDIMockConfiguration) -> M0 {',
+          'func __safeDI_m0(x0: X0?, safeDIOverrides: M1.SafeDIMockConfiguration) -> M0 {')),
+    ('11-scopes', 'a function is declared to take another type of override than its call hands',
+     once('func __safeDI_r0_(x0: X0?, safeDIOverrides: ((X0?) -> R0)?) -> R0 {',
+          'func __safeDI_r0_(x0: X0?, safeDIOverrides: ((X0?) -> M0)?) -> R0 {')),
+    ('11-scopes', 'a parameter a call hands under its own name is declared another type than the name’s',
+     once('func __safeDI_m0(x0: X0?, safeDIOverrides', 'func __safeDI_m0(x0: SendableLazilyInstantiated<X0>, safeDIOverrides')),
+    ('18', 'a call leaves out the places it enters',
+     once('__safeDI_t3Builder(session: session, __safeDI_entered: __safeDI_entered.entering("t3Builder", T3.SafeDIMockConfiguration()))',
+          '__safeDI_t3Builder(session: session)')),
+    ('20', 'a call leaves out the places it hands on',
+     once('__safeDI_roomBuilder(safeDIOverrides: safeDIOverrides.roomBuilder, __safeDI_entered: __safeDI_entered)',
+          '__safeDI_roomBuilder(safeDIOverrides: safeDIOverrides.roomBuilder)')),
     ('63-nil', 'the call that closes on the function hands nil where a copy of it is handed a value',
      once('__safeDI_t2Builder(t3: $0, anyT0Builder: anyT0Builder, __safeDI_entered: __safeDI_entered.entering(1, S3502_T2.SafeDIMockConfiguration()))',
           '__safeDI_t2Builder(t3: $0, anyT0Builder: nil, __safeDI_entered: __safeDI_entered.entering(1, S3502_T2.SafeDIMockConfiguration()))')),
