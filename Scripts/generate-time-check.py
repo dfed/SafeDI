@@ -58,6 +58,11 @@ The shapes (every name invented; `--shapes` picks among them, default all):
                        every ten of which read a renamed optional value as a value at one place and as nil at
                        another, which a layout from per-type facts answers apart. Work done for a root before its
                        layout is known to be refused is paid here nine hundred and sixty times.
+  MR600-mock-roots-refused
+                       `shape_mostly_refused`: six hundred mock roots in one module, nine in every ten of which
+                       forward an `id` that their `Detail` receives, so no world of the module names them and each
+                       keeps its own tree; every tenth forwards nothing. Each also builds a `Panel`, and each
+                       `Detail` its `Model`.
   M80x80-calling-mocks eighty protocols in module `Base`; `F` in module `Feat`, `generateMock: .public`, instantiating
                        one value of each, none of which its module fulfills; and in module `App` an implementation
                        of each protocol and eighty types with `generateMock: true` that each instantiate `F`, so
@@ -497,6 +502,21 @@ def shape_h(count):
     app = declaration("@Instantiable(fulfillingAdditionalTypes: [Api.self])", "DefaultApi", [], conformances="Api, Instantiable")
     app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", f"seam{seam}", f"Seam{seam}") for seam in range(count)])
     return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
+
+
+def shape_mostly_refused(count, clean_every=10):
+    """One module of `count` mock roots `Screen<i>`, nine in ten of which forward an `id`, which their `Detail<i>`
+    receives, so their worlds never name them and they keep their trees; every tenth forwards nothing. Each also
+    builds a `Panel<i>`, and each `Detail<i>` its `Model<i>`."""
+    source = "import SafeDI\n\n"
+    for screen in range(count):
+        forwards = screen % clean_every != 0
+        properties = ([("@Forwarded", "id", "String")] if forwards else []) + [("@Instantiated", "detail", f"Detail{screen}"), ("@Instantiated", "panel", f"Panel{screen}")]
+        source += declaration("@Instantiable(generateMock: true)", f"Screen{screen}", properties)
+        source += declaration("@Instantiable", f"Detail{screen}", ([("@Received", "id", "String")] if forwards else []) + [("@Instantiated", "model", f"Model{screen}")])
+        source += declaration("@Instantiable", f"Model{screen}", [])
+        source += declaration("@Instantiable", f"Panel{screen}", [])
+    return [("App", [], source)]
 
 
 def shape_roots_read_apart(roots, apart_of_ten=8):
@@ -1312,6 +1332,7 @@ SHAPES = {
     "APP100x800x3": lambda: shape_app(features=100, leaves=800, reach=3, fan=3, values=3, root_values=60),
     "APP300x3000x3": lambda: shape_app(features=300, leaves=3000, reach=3, fan=2, values=3, root_values=60),
     "RA1200-roots-read-apart": lambda: shape_roots_read_apart(1200),
+    "MR600-mock-roots-refused": lambda: shape_mostly_refused(600),
 }
 
 # The shapes held to limits of their own, narrower than `--limit` and `--memory-limit`, by measure: "time" or "memory".
