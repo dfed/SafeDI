@@ -276,6 +276,10 @@ protocol NodeRecordLoopFacts {
 /// The cycle identity of a declaration, which the cycle kinds read.
 protocol NodeRecordCycleFacts {
 	func cycle(of declaration: DeclarationID) -> CycleID
+	/// The parameters each variant's function takes at the first place a walk from the root builds it, as today's tree
+	/// solves them, a call that closes a cycle on any declaration being built above it included
+	/// (`TypeFactsGraph.variantCycleParameters(of:)`).
+	func placeCycleParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsVariantCycleParameters
 }
 
 /// The route the root's body first reaches a declaration by.
@@ -314,6 +318,10 @@ extension NodeRecordSources {
 }
 
 extension TypeFactsGraph: NodeRecordSources {
+	func placeCycleParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsVariantCycleParameters {
+		variantCycleParameters(of: cycleFunctionParameters(in: cycleFacts))
+	}
+
 	func scope(of declaration: DeclarationID) -> ConstructionScope {
 		graph.nodes[Int(declaration)].scope
 	}
@@ -939,6 +947,17 @@ struct NodeRecords: Sendable {
 			guard order.count == parameterByLabel.count else { return parameters }
 			return order.compactMap { parameterByLabel[$0] }
 		}
+		// Where a production call closes on a place of a declaration the facts build again (`twinsClosedOn`), the facts'
+		// variants' parameters miss what that call hands the place's function, and what the functions enclosing it take in
+		// turn: every function takes the parameters today's tree solves for its place instead, read from the facts' one fold
+		// of the cycles' functions, which closes a call on any declaration being built above it.
+		let closesOnPlacesBuiltAgain = !world.isMockWorld && twinsClosedOn.contains { !$0.isEmpty }
+		var solvedPlaceParameters: TypeFactsVariantCycleParameters?
+		func placeParameters(of variant: VariantID, in cycleFacts: TypeFactsCycleFacts) -> [TypeFactsParameter] {
+			let solved = solvedPlaceParameters ?? world.placeCycleParameters(in: cycleFacts)
+			solvedPlaceParameters = solved
+			return solved.parameters(of: variant).map { TypeFactsParameter(property: $0.parameter.property, readsInstanceOfWrapper: false) }
+		}
 		func cycleParameters(of variant: VariantID) -> [TypeFactsParameter] {
 			if let parameters = cycleParametersByVariant[Int(variant)] {
 				return parameters
@@ -964,7 +983,7 @@ struct NodeRecords: Sendable {
 			func generatorForm(of parameter: TypeFactsParameter) -> TypeFactsParameter {
 				parameter.generatorProperty.map { TypeFactsParameter(property: $0, readsInstanceOfWrapper: false) } ?? parameter
 			}
-			let factsParameters = world.parameters(of: variant, arrivals: arrivals(), in: cycleFacts).filter(isTaken)
+			let factsParameters = closesOnPlacesBuiltAgain ? placeParameters(of: variant, in: cycleFacts) : world.parameters(of: variant, arrivals: arrivals(), in: cycleFacts).filter(isTaken)
 			for parameter in factsParameters where followedLabels.contains(parameter.property.label) {
 				takesWrapperReadOnlyIfAvailable = takesWrapperReadOnlyIfAvailable
 					|| parameter.readsInstanceOfWrapper
@@ -999,31 +1018,9 @@ struct NodeRecords: Sendable {
 			guard !takesWrapperReadOnlyIfAvailable else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
 		}
 		// A production call of another variant of a declaration whose place is on the path closes on that place, as today's
-		// tree closes it, where the facts build that variant again. Today's function takes as its parameter each label a place
-		// between declares that its tree, or a function it calls, receives, which the facts' fold sees only where some call of
-		// the variant closes on the place. A world whose function takes no parameter of such a label, for any receive of the
-		// label in the world, keeps its tree, as does one laid out from the per-type plan, which calls each variant's own
-		// function.
-		if !world.isMockWorld, twinsClosedOn.contains(where: { !$0.isEmpty }) {
-			guard !isBuiltTwoWays else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
-			// Every label some type of the world receives, or aliases from above.
-			var labelsReceived = Set<String>()
-			for declaration in 0..<Int32(declarationCount) {
-				for dependency in world.scope(of: declaration).instantiable.dependencies where dependency.source.isReceived || dependency.source.fulfillingProperty != nil {
-					labelsReceived.insert((dependency.source.fulfillingProperty ?? dependency.property).label)
-				}
-			}
-			// The closing reaches every function enclosing the call, which takes what the functions between it and a call
-			// that closes on it take.
-			for variant in 0..<Int32(world.variantCount) where !variantsBetween[Int(variant)].isEmpty {
-				let labelsTaken = Set(cycleParameters(of: variant).map(\.property.label))
-				var labelsTodaysFunctionTakes = labelsDeclaredBetween[Int(variant)]
-				for between in variantsBetween[Int(variant)] where between != variant {
-					labelsTodaysFunctionTakes.formUnion(cycleParameters(of: between).map(\.property.label))
-				}
-				guard labelsTodaysFunctionTakes.intersection(labelsReceived).isSubset(of: labelsTaken) else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
-			}
-		}
+		// tree closes it, where the facts build that variant again (`closesOnPlacesBuiltAgain`). A world laid out from the
+		// per-type plan, which calls each variant's own function, keeps its tree.
+		guard !closesOnPlacesBuiltAgain || !isBuiltTwoWays else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
 		// The parameters of the function of `variant`, a variant of the per-type plan where a member of a cycle is built two
 		// ways: a read the facts fold to a parameter (`TypeFactsWorld.parameters(of:arrivals:)`), optional where some call
 		// passes `nil`, so that one function serves a call that finds the value and one that finds it still being built,
