@@ -127,18 +127,12 @@ struct FillEmissionDecisions: Sendable, Equatable {
 		)
 	}
 
-	/// The keys of `starts` and of each fill or dispatcher their cases lead to, among `dispatchers`.
-	static func keysReached(from starts: [DispatcherRecord], among dispatchers: [DispatcherRecord]) -> Set<String> {
-		var keys = Set<String>()
-		var dispatchersToVisit = starts
-		let dispatcherByKey = Dictionary(dispatchers.map { ($0.key, $0) }) { first, _ in first }
-		keys.formUnion(dispatchersToVisit.map(\.key))
-		while let dispatcher = dispatchersToVisit.popLast() {
-			for target in dispatcher.dispatcher.cases.compactMap(\.target) where keys.insert(target.key).inserted {
-				if let targetDispatcher = dispatcherByKey[target.key] {
-					dispatchersToVisit.append(targetDispatcher)
-				}
-			}
+	/// The keys of `dispatchers` and of each fill or dispatcher their cases lead to. A dispatcher a case leads to is among
+	/// `dispatchers`, whose own cases are read in turn, so no walk is needed.
+	static func keysReached(fromEvery dispatchers: [DispatcherRecord]) -> Set<String> {
+		var keys = Set(dispatchers.map(\.key))
+		for dispatcher in dispatchers {
+			keys.formUnion(dispatcher.dispatcher.cases.compactMap(\.target).map(\.key))
 		}
 		return keys
 	}

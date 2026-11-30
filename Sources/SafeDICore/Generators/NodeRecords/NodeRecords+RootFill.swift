@@ -111,9 +111,9 @@ struct FillFacts: Sendable {
 	/// Why node records leave `call`, a seam call of a production world that fills a place, to the tree, or `nil`.
 	/// - Parameter routeCount: The number of variants of `call`.
 	static func refusal(ofCall call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRouteFacts & NodeRecordFillFacts, routeCount: Int) -> NodeRecordRefusal? {
-		if world.scope(of: call).publicMockCall != nil {
-			.fillPublicMockCall
-		} else if world.firstRoute(to: call).dropLast().contains(where: { world.construction(of: $0) == .fill }) {
+		// A seam call's scope never calls a public mock: only the seam world's maps hold seam calls, and only mock maps public
+		// mock calls (`createSeamScopeMapping`, `createMockTypeDescriptionToScopeMapping`).
+		if world.firstRoute(to: call).dropLast().contains(where: { world.construction(of: $0) == .fill }) {
 			.fillInsideFill
 		} else if world.isOnCycle(call) {
 			.fillCycleMember
