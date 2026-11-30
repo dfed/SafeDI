@@ -96,10 +96,17 @@ extension DependencyTreeGenerator {
 		// Recursively collect all transitive received properties from the scope tree
 		// and any promoted scopes' subtrees. Results are cached per Scope identity
 		// (via ObjectIdentifier) so each scope outside a cycle is visited at most once.
+		// Where a test compares this path with the records path, what it reads of the cache and of the constructions of a
+		// tree is recorded, which the records path's rows hand back to it, so that it walks nothing again.
+		let comparesRecords = MockRootPromotionObservation.comparesRecords
+		var promotionAnswers = PromotionAnswers()
 		let initialReceivedProperties = Self.collectReceivedProperties(
 			from: scope,
 			cache: &cache,
 		)
+		if comparesRecords != nil {
+			promotionAnswers.record(initialReceivedProperties, of: scope, in: frozenScopeMap)
+		}
 		let initialReceived = initialReceivedProperties.received
 		let initialOnlyIfAvailable = initialReceivedProperties.onlyIfAvailable
 		// What the calls of other modules' public mocks in the tree and in the promoted scopes' trees pass, and, of that,
@@ -186,6 +193,9 @@ extension DependencyTreeGenerator {
 					from: promotedScope,
 					cache: &cache,
 				)
+				if comparesRecords != nil {
+					promotionAnswers.record(scopeReceivedProperties, of: promotedScope, in: frozenScopeMap)
+				}
 				let scopeReceived = scopeReceivedProperties.received
 				let scopeOnlyIfAvailable = scopeReceivedProperties.onlyIfAvailable
 				allReceived.formUnionKeepingMostExplicitSpelling(scopeReceived)
@@ -214,7 +224,11 @@ extension DependencyTreeGenerator {
 						extendedTypes: extendedTypeDeclarations,
 						walksFillsOfPublicMockCalls: compilesGeneratedMocks,
 					)
-					guard Self.inaccessibleConstructions(constructions, from: emittingModule, extendedTypes: extendedTypeDeclarations).isEmpty else { continue }
+					let constructsAccessibly = Self.inaccessibleConstructions(constructions, from: emittingModule, extendedTypes: extendedTypeDeclarations).isEmpty
+					if comparesRecords != nil {
+						promotionAnswers.record(constructsAccessibly: constructsAccessibly, promotedScope, builtAs: property, in: frozenScopeMap)
+					}
+					guard constructsAccessibly else { continue }
 				}
 				allReceived.insertKeepingMostExplicitSpelling(property)
 				allRequired.insert(property)
@@ -317,6 +331,32 @@ extension DependencyTreeGenerator {
 			walkingFrom: scope,
 			scopesBuiltForRequiredProperties: scopesBuiltForRequiredProperties,
 		)
+		// The promoted set is final, and no check has run: the records path decides it again, uncounted, for a test to
+		// compare with this path's, for every mock root, whether or not a check later rejects it.
+		if let comparesRecords {
+			var promoted = [(property: Property, concreteType: TypeDescription, erasedToConcreteExistential: Bool)]()
+			for case let .instantiated(property, promotedScope, erasedToConcreteExistential) in mockRootScope.propertiesToGenerate[scope.propertiesToGenerate.count...] {
+				promoted.append((property: property, concreteType: promotedScope.instantiable.concreteInstantiable, erasedToConcreteExistential: erasedToConcreteExistential))
+			}
+			let plan = Self.promoteMockRoot(instantiable, rows: ScopeRecordPromotionRows(table: frozenScopeMap.table, erasedToConcreteTypeMap: erasedToConcreteTypeMap, answers: promotionAnswers))
+			if let plan {
+				// No step finds anything yet, so none throws.
+				try PromotionCheckSteps.stubbed.run(on: plan)
+			}
+			comparesRecords(MockRootPromotionComparison(
+				mockedType: instantiable.concreteInstantiable.asSource,
+				scopes: MockRootPromotionComparison.text(
+					mockedType: instantiable.concreteInstantiable,
+					ownChildProperties: mockRootScope.propertiesToGenerate[..<scope.propertiesToGenerate.count].map(\.property),
+					promoted: promoted,
+					allReceived: allReceived,
+					allOnlyIfAvailable: allOnlyIfAvailable,
+					allRequired: allRequired,
+					surfacedByPublicMockCalls: surfacedByPublicMockCalls,
+				),
+				records: plan?.text,
+			))
+		}
 		// Which of the checks of the mock root's tree can find anything in it, read from its scopes, which are complete,
 		// where node records may leave the root with no tree or a test compares the two; every check otherwise.
 		let scopeTreeChecks = MockRootTreeChecks(
@@ -1013,9 +1053,14 @@ extension DependencyTreeGenerator {
 	/// Such a received property stays a `mock()` parameter; an `@Instantiated` declaration of a mismatched type is reported
 	/// where a tree builds that declaration, and the tuple is built where a tree declares it.
 	static func mockCanBuild(_ property: Property, from scope: Scope) -> Bool {
-		guard property.mockBuildsFirstGeneric(of: scope.instantiable) else { return false }
+		mockCanBuild(property, from: scope.instantiable)
+	}
+
+	/// Whether a mock can build the received `property` from a scope of `instantiable`: see `mockCanBuild(_:from:)`.
+	static func mockCanBuild(_ property: Property, from instantiable: Instantiable) -> Bool {
+		guard property.mockBuildsFirstGeneric(of: instantiable) else { return false }
 		return !(property.propertyType.isConstant || property.propertyType.isLazilyInstantiated)
-			|| !scope.instantiable.dependencies.contains(where: \.isForwarded)
+			|| !instantiable.dependencies.contains(where: \.isForwarded)
 	}
 
 	/// A scope that `forwardedPropertyHiddenInPromotedTree` has yet to walk.
