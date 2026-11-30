@@ -309,6 +309,13 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(ShadowedBuilderRewrite.rewritten(changedParameterType, treeText: Self.innerBuilderShadowingTheOuter) == nil)
 	}
 
+	@Test
+	func rewrite_returnsNil_whenRecordsPassTheBuilderNamedApartAnotherArgument() {
+		// The wrapper's closure hands the builder named apart another value than the tree's.
+		let changedArgument = Self.outerBuilderNamedApart.replacingOccurrences(of: "__safeDI_t5Builder_(t5: $0)", with: "__safeDI_t5Builder_(t5: t5Builder)")
+		#expect(ShadowedBuilderRewrite.rewritten(changedArgument, treeText: Self.innerBuilderShadowingTheOuter) == nil)
+	}
+
 	// MARK: Tests – entry 56, a function reused where the tree nests a fresh copy
 
 	@Test
