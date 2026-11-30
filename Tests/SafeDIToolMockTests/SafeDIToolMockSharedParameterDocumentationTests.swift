@@ -277,7 +277,7 @@ struct SafeDIToolMockSharedParameterDocumentationTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_listsMockedTypeThenTreeDepthFirst_whenMockedTypeAndNestedTypesCreateDependencyMockCannotBuild() async throws {
 		// The mocked type comes first, and a type `Zebra` builds comes before `Zebra`'s sibling.
@@ -364,11 +364,11 @@ struct SafeDIToolMockSharedParameterDocumentationTests: ~Copyable {
 		        userService: AnyUserService,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_zebra() -> Zebra {
-		            let deep = if let safeDIBuilder = safeDIOverrides.zebra.deep { safeDIBuilder(userService) } else { Deep(userService: userService) }
-		            return if let safeDIBuilder = safeDIOverrides.zebra.safeDIBuilder { safeDIBuilder(deep, userService) } else { Zebra(deep: deep, userService: userService) }
+		        func __safeDI_zebra(safeDIOverrides: Zebra.SafeDIMockConfiguration) -> Zebra {
+		            let deep = if let safeDIBuilder = safeDIOverrides.deep { safeDIBuilder(userService) } else { Deep(userService: userService) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(deep, userService) } else { Zebra(deep: deep, userService: userService) }
 		        }
-		        let zebra: Zebra = __safeDI_zebra()
+		        let zebra: Zebra = __safeDI_zebra(safeDIOverrides: safeDIOverrides.zebra)
 		        let apple = if let safeDIBuilder = safeDIOverrides.apple { safeDIBuilder(userService) } else { Apple(userService: userService) }
 		        return Screen(userService: userService, zebra: zebra, apple: apple)
 		    }
@@ -465,7 +465,7 @@ struct SafeDIToolMockSharedParameterDocumentationTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_listsTypeOnce_whenTypeCreatesDependencyMockCannotBuildInTwoPlaces() async throws {
 		// `Profile` is built beneath both `Zebra` and `Apple`: it is one type that creates the dependency, listed once beside `Settings`.
@@ -564,16 +564,16 @@ struct SafeDIToolMockSharedParameterDocumentationTests: ~Copyable {
 		        userService: AnyUserService,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_zebra() -> Zebra {
-		            let profile = if let safeDIBuilder = safeDIOverrides.zebra.profile { safeDIBuilder(userService) } else { Profile(userService: userService) }
-		            return if let safeDIBuilder = safeDIOverrides.zebra.safeDIBuilder { safeDIBuilder(profile) } else { Zebra(profile: profile) }
+		        func __safeDI_zebra(safeDIOverrides: Zebra.SafeDIMockConfiguration) -> Zebra {
+		            let profile = if let safeDIBuilder = safeDIOverrides.profile { safeDIBuilder(userService) } else { Profile(userService: userService) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(profile) } else { Zebra(profile: profile) }
 		        }
-		        let zebra: Zebra = __safeDI_zebra()
-		        func __safeDI_apple() -> Apple {
-		            let profile = if let safeDIBuilder = safeDIOverrides.apple.profile { safeDIBuilder(userService) } else { Profile(userService: userService) }
-		            return if let safeDIBuilder = safeDIOverrides.apple.safeDIBuilder { safeDIBuilder(profile) } else { Apple(profile: profile) }
+		        let zebra: Zebra = __safeDI_zebra(safeDIOverrides: safeDIOverrides.zebra)
+		        func __safeDI_apple(safeDIOverrides: Apple.SafeDIMockConfiguration) -> Apple {
+		            let profile = if let safeDIBuilder = safeDIOverrides.profile { safeDIBuilder(userService) } else { Profile(userService: userService) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(profile) } else { Apple(profile: profile) }
 		        }
-		        let apple: Apple = __safeDI_apple()
+		        let apple: Apple = __safeDI_apple(safeDIOverrides: safeDIOverrides.apple)
 		        let settings = if let safeDIBuilder = safeDIOverrides.settings { safeDIBuilder(userService) } else { Settings(userService: userService) }
 		        return Screen(zebra: zebra, apple: apple, settings: settings)
 		    }
@@ -582,7 +582,7 @@ struct SafeDIToolMockSharedParameterDocumentationTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_omitsDocumentation_whenOnlyOneTypeCreatesDependencyMockCannotBuildInTwoPlaces() async throws {
 		// `Profile` is built beneath both `Zebra` and `Apple`, and is the only type that creates the dependency.
@@ -664,16 +664,16 @@ struct SafeDIToolMockSharedParameterDocumentationTests: ~Copyable {
 		        userService: AnyUserService,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_zebra() -> Zebra {
-		            let profile = if let safeDIBuilder = safeDIOverrides.zebra.profile { safeDIBuilder(userService) } else { Profile(userService: userService) }
-		            return if let safeDIBuilder = safeDIOverrides.zebra.safeDIBuilder { safeDIBuilder(profile) } else { Zebra(profile: profile) }
+		        func __safeDI_zebra(safeDIOverrides: Zebra.SafeDIMockConfiguration) -> Zebra {
+		            let profile = if let safeDIBuilder = safeDIOverrides.profile { safeDIBuilder(userService) } else { Profile(userService: userService) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(profile) } else { Zebra(profile: profile) }
 		        }
-		        let zebra: Zebra = __safeDI_zebra()
-		        func __safeDI_apple() -> Apple {
-		            let profile = if let safeDIBuilder = safeDIOverrides.apple.profile { safeDIBuilder(userService) } else { Profile(userService: userService) }
-		            return if let safeDIBuilder = safeDIOverrides.apple.safeDIBuilder { safeDIBuilder(profile) } else { Apple(profile: profile) }
+		        let zebra: Zebra = __safeDI_zebra(safeDIOverrides: safeDIOverrides.zebra)
+		        func __safeDI_apple(safeDIOverrides: Apple.SafeDIMockConfiguration) -> Apple {
+		            let profile = if let safeDIBuilder = safeDIOverrides.profile { safeDIBuilder(userService) } else { Profile(userService: userService) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(profile) } else { Apple(profile: profile) }
 		        }
-		        let apple: Apple = __safeDI_apple()
+		        let apple: Apple = __safeDI_apple(safeDIOverrides: safeDIOverrides.apple)
 		        return Screen(zebra: zebra, apple: apple)
 		    }
 		}
@@ -1340,7 +1340,7 @@ struct SafeDIToolMockSharedParameterDocumentationTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsOneFakeForEachTypeAndTakesNoParameter_whenMockOnlyFakeFulfillsDependencySeveralTypesCreate() async throws {
 		// The fake the documentation points at: the parameter goes away, each type that creates the dependency gets its own
@@ -1421,16 +1421,16 @@ struct SafeDIToolMockSharedParameterDocumentationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_zebra() -> Zebra {
-		            let userService = if let safeDIBuilder = safeDIOverrides.zebra.userService { safeDIBuilder() } else { AnyUserService(FakeUserService.mock()) }
-		            return if let safeDIBuilder = safeDIOverrides.zebra.safeDIBuilder { safeDIBuilder(userService) } else { Zebra(userService: userService) }
+		        func __safeDI_zebra(safeDIOverrides: Zebra.SafeDIMockConfiguration) -> Zebra {
+		            let userService = if let safeDIBuilder = safeDIOverrides.userService { safeDIBuilder() } else { AnyUserService(FakeUserService.mock()) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(userService) } else { Zebra(userService: userService) }
 		        }
-		        let zebra: Zebra = __safeDI_zebra()
-		        func __safeDI_apple() -> Apple {
-		            let userService = if let safeDIBuilder = safeDIOverrides.apple.userService { safeDIBuilder() } else { AnyUserService(FakeUserService.mock()) }
-		            return if let safeDIBuilder = safeDIOverrides.apple.safeDIBuilder { safeDIBuilder(userService) } else { Apple(userService: userService) }
+		        let zebra: Zebra = __safeDI_zebra(safeDIOverrides: safeDIOverrides.zebra)
+		        func __safeDI_apple(safeDIOverrides: Apple.SafeDIMockConfiguration) -> Apple {
+		            let userService = if let safeDIBuilder = safeDIOverrides.userService { safeDIBuilder() } else { AnyUserService(FakeUserService.mock()) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(userService) } else { Apple(userService: userService) }
 		        }
-		        let apple: Apple = __safeDI_apple()
+		        let apple: Apple = __safeDI_apple(safeDIOverrides: safeDIOverrides.apple)
 		        return Screen(zebra: zebra, apple: apple)
 		    }
 		}
@@ -1438,7 +1438,7 @@ struct SafeDIToolMockSharedParameterDocumentationTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_pointsOnlyAtFake_whenTypeBeneathCreatingTypeReceivesDependencyMockCannotBuild() async throws {
 		// An override of `Apple` would leave `reader` holding the parameter where the app hands it `Apple`'s own, so the
@@ -1525,11 +1525,11 @@ struct SafeDIToolMockSharedParameterDocumentationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let zebra = if let safeDIBuilder = safeDIOverrides.zebra { safeDIBuilder(engine) } else { Zebra(engine: engine) }
-		        func __safeDI_apple() -> Apple {
-		            let reader = if let safeDIBuilder = safeDIOverrides.apple.reader { safeDIBuilder(engine) } else { Reader(engine: engine) }
-		            return if let safeDIBuilder = safeDIOverrides.apple.safeDIBuilder { safeDIBuilder(engine, reader) } else { Apple(engine: engine, reader: reader) }
+		        func __safeDI_apple(safeDIOverrides: Apple.SafeDIMockConfiguration) -> Apple {
+		            let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(engine) } else { Reader(engine: engine) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(engine, reader) } else { Apple(engine: engine, reader: reader) }
 		        }
-		        let apple: Apple = __safeDI_apple()
+		        let apple: Apple = __safeDI_apple(safeDIOverrides: safeDIOverrides.apple)
 		        return Screen(zebra: zebra, apple: apple)
 		    }
 		}
@@ -1644,7 +1644,7 @@ struct SafeDIToolMockSharedParameterDocumentationTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsEachCreatingTypesFakeToTypesBeneathIt_whenMockOnlyFakeFulfillsDependencyMockedTypeAlsoCreates() async throws {
 		// The route the documentation offers holds where an override does not: the mocked type's own fake can be replaced,
@@ -1741,17 +1741,17 @@ struct SafeDIToolMockSharedParameterDocumentationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let userService = if let safeDIBuilder = safeDIOverrides.userService { safeDIBuilder() } else { AnyUserService(FakeUserService.mock()) }
-		        func __safeDI_zebra() -> Zebra {
-		            let userService = if let safeDIBuilder = safeDIOverrides.zebra.userService { safeDIBuilder() } else { AnyUserService(FakeUserService.mock()) }
-		            return if let safeDIBuilder = safeDIOverrides.zebra.safeDIBuilder { safeDIBuilder(userService) } else { Zebra(userService: userService) }
+		        func __safeDI_zebra(safeDIOverrides: Zebra.SafeDIMockConfiguration) -> Zebra {
+		            let userService = if let safeDIBuilder = safeDIOverrides.userService { safeDIBuilder() } else { AnyUserService(FakeUserService.mock()) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(userService) } else { Zebra(userService: userService) }
 		        }
-		        let zebra: Zebra = __safeDI_zebra()
-		        func __safeDI_apple() -> Apple {
-		            let userService = if let safeDIBuilder = safeDIOverrides.apple.userService { safeDIBuilder() } else { AnyUserService(FakeUserService.mock()) }
-		            let reader = if let safeDIBuilder = safeDIOverrides.apple.reader { safeDIBuilder(userService) } else { Reader(userService: userService) }
-		            return if let safeDIBuilder = safeDIOverrides.apple.safeDIBuilder { safeDIBuilder(userService, reader) } else { Apple(userService: userService, reader: reader) }
+		        let zebra: Zebra = __safeDI_zebra(safeDIOverrides: safeDIOverrides.zebra)
+		        func __safeDI_apple(safeDIOverrides: Apple.SafeDIMockConfiguration) -> Apple {
+		            let userService = if let safeDIBuilder = safeDIOverrides.userService { safeDIBuilder() } else { AnyUserService(FakeUserService.mock()) }
+		            let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(userService) } else { Reader(userService: userService) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(userService, reader) } else { Apple(userService: userService, reader: reader) }
 		        }
-		        let apple: Apple = __safeDI_apple()
+		        let apple: Apple = __safeDI_apple(safeDIOverrides: safeDIOverrides.apple)
 		        return Screen(userService: userService, zebra: zebra, apple: apple)
 		    }
 		}

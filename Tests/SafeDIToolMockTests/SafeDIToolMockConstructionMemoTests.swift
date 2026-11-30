@@ -157,7 +157,7 @@ struct SafeDIToolMockConstructionMemoTests: ~Copyable {
 		try await expectSameMocksInEverySetting(of: fixture, verificationCompilationConditions: [])
 	}
 
-	@Test(arguments: [
+	@Test(.mockEndState, arguments: [
 		// `B` pins a receive of its own, so both mock roots' declarations hold a receive passed `nil`, and only the read of
 		// `Inner`'s receive tells their places of `Inner` apart.
 		true,
@@ -243,11 +243,11 @@ struct SafeDIToolMockConstructionMemoTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> A {
 			        let inner = if let safeDIBuilder = safeDIOverrides.inner { safeDIBuilder(nil) } else { Inner(token: nil) }
-			        func __safeDI_holder() -> Holder {
-			            let inner = if let safeDIBuilder = safeDIOverrides.holder.inner { safeDIBuilder(nil) } else { Inner(token: nil) }
-			            return if let safeDIBuilder = safeDIOverrides.holder.safeDIBuilder { safeDIBuilder(inner) } else { Holder(inner: inner) }
+			        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+			            let inner = if let safeDIBuilder = safeDIOverrides.inner { safeDIBuilder(nil) } else { Inner(token: nil) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(inner) } else { Holder(inner: inner) }
 			        }
-			        let holder: Holder = __safeDI_holder()
+			        let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
 			        func __safeDI_token() -> Token {
 			            if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
 			        }
@@ -373,7 +373,7 @@ struct SafeDIToolMockConstructionMemoTests: ~Copyable {
 		}
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsEachMockRootsOwnPlace_whenOnlyOneMockRootPassesNilToReceiveItAlsoBindsForAnotherReceiver() async throws {
 		// `A`'s `Wrapper` requires `token: Instantiator<Token>` above `Inner`, which pins the one declaration `Inner` reads, so
@@ -452,11 +452,11 @@ struct SafeDIToolMockConstructionMemoTests: ~Copyable {
 			            if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
 			        }
 			        let token = Instantiator<Token>(__safeDI_token)
-			        func __safeDI_wrapper() -> Wrapper {
-			            let inner = if let safeDIBuilder = safeDIOverrides.wrapper.inner { safeDIBuilder(nil) } else { Inner(token: nil) }
-			            return if let safeDIBuilder = safeDIOverrides.wrapper.safeDIBuilder { safeDIBuilder(token, inner) } else { Wrapper(token: token, inner: inner) }
+			        func __safeDI_wrapper(safeDIOverrides: Wrapper.SafeDIMockConfiguration) -> Wrapper {
+			            let inner = if let safeDIBuilder = safeDIOverrides.inner { safeDIBuilder(nil) } else { Inner(token: nil) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, inner) } else { Wrapper(token: token, inner: inner) }
 			        }
-			        let wrapper: Wrapper = __safeDI_wrapper()
+			        let wrapper: Wrapper = __safeDI_wrapper(safeDIOverrides: safeDIOverrides.wrapper)
 			        func __safeDI_u() -> U {
 			            let token: Token? = token_Token
 			            return if let safeDIBuilder = safeDIOverrides.u { safeDIBuilder(token) } else { U(token: token) }
@@ -515,7 +515,7 @@ struct SafeDIToolMockConstructionMemoTests: ~Copyable {
 		}
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsEachMockRootsOwnPlace_whenPlaceRecordsItsRequiredReceiveIntoDeclarationOnlyOneMockRootPins() async throws {
 		// `A` and `B` both build `Source`, which requires `token: Token`, and whose `Leaf` receives
@@ -684,15 +684,15 @@ struct SafeDIToolMockConstructionMemoTests: ~Copyable {
 			        }
 			        let token = LazilyInstantiated<Token>(__safeDI_token)
 			        let reader = if let safeDIBuilder = safeDIOverrides.reader { safeDIBuilder(token) } else { Reader(token: token) }
-			        func __safeDI_source() -> Source {
-			            func __safeDI_leaf() -> Leaf {
-			                let token: SendableLazilyInstantiated<Token>? = token_SendableLazilyInstantiated__Token
-			                return if let safeDIBuilder = safeDIOverrides.source.leaf { safeDIBuilder(token) } else { Leaf(token: token) }
-			            }
-			            let leaf: Leaf = __safeDI_leaf()
-			            return if let safeDIBuilder = safeDIOverrides.source.safeDIBuilder { safeDIBuilder(token.instance, leaf) } else { Source(token: token.instance, leaf: leaf) }
+			        func __safeDI_leaf(safeDIOverrides: ((SendableLazilyInstantiated<Token>?) -> Leaf)?) -> Leaf {
+			            let token: SendableLazilyInstantiated<Token>? = token_SendableLazilyInstantiated__Token
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(token) } else { Leaf(token: token) }
 			        }
-			        let source: Source = __safeDI_source()
+			        func __safeDI_source(safeDIOverrides: Source.SafeDIMockConfiguration) -> Source {
+			            let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token.instance, leaf) } else { Source(token: token.instance, leaf: leaf) }
+			        }
+			        let source: Source = __safeDI_source(safeDIOverrides: safeDIOverrides.source)
 			        func __safeDI_other() -> Other {
 			            if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder() } else { Other() }
 			        }

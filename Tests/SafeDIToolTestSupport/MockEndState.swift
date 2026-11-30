@@ -18,8 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 import SafeDICore
+import Testing
 
 /// The switches of mock generation as the release that deletes the tree sets them: internal mock roots laid out from
 /// node records, mock worlds sharing their module's rows, and mocks calling their types' homes. A test that pins the
@@ -34,5 +34,21 @@ enum MockEndState {
 				}
 			}
 		}
+	}
+}
+
+/// Runs a test inside `MockEndState.withSwitchesOn`: the trait of a test that pins the end state's text.
+struct MockEndStateTrait: TestTrait, TestScoping {
+	func provideScope(for _: Test, testCase _: Test.Case?, performing function: @Sendable () async throws -> Void) async throws {
+		try await MockEndState.withSwitchesOn {
+			try await function()
+		}
+	}
+}
+
+extension Trait where Self == MockEndStateTrait {
+	/// The trait of the tests that pin the end state's text (`MockEndStateTrait`).
+	static var mockEndState: Self {
+		Self()
 	}
 }

@@ -814,7 +814,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Feature+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_mergesMockOnlyDeclarationWithRegularExtension_whenBothExistForSameType() async throws {
 		let output = try await executeSafeDIToolTest(
@@ -881,7 +881,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { MyService.mock() }
+		        let service: MyService = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { MyService.mock() }
 		        return Root(service: service)
 		    }
 		}
@@ -1219,7 +1219,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		#expect(output.mockConfigurationFile == emptyMockConfigurationFileOutput, "Unexpected output \(output.mockConfigurationFile ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsDependencyThatDependencyPassedToMockOnlyExtensionMockReceives_whenMockIsNotPassedIt() async throws {
 		let output = try await executeSafeDIToolTest(
@@ -1316,12 +1316,12 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Parent {
-		        func __safeDI_service() -> MyService {
-		            let database = if let safeDIBuilder = safeDIOverrides.service.database { safeDIBuilder() } else { Database() }
-		            let repository = if let safeDIBuilder = safeDIOverrides.service.repository { safeDIBuilder(database) } else { Repository(database: database) }
-		            return if let safeDIBuilder = safeDIOverrides.service.safeDIBuilder { safeDIBuilder(repository) } else { MyService.mock(repository: repository) }
+		        func __safeDI_service(safeDIOverrides: MyService.SafeDIMockConfiguration) -> MyService {
+		            let database = if let safeDIBuilder = safeDIOverrides.database { safeDIBuilder() } else { Database() }
+		            let repository = if let safeDIBuilder = safeDIOverrides.repository { safeDIBuilder(database) } else { Repository(database: database) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(repository) } else { MyService.mock(repository: repository) }
 		        }
-		        let service: MyService = __safeDI_service()
+		        let service: MyService = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Parent(service: service)
 		    }
 		}
@@ -1377,7 +1377,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		""", "Unexpected output \(output.mockConfigurationFile ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsDependencyThatAliasPassedToMockOnlyExtensionMockRenames_whenMockIsNotPassedIt() async throws {
 		let output = try await executeSafeDIToolTest(
@@ -1458,12 +1458,12 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Parent {
-		        func __safeDI_service() -> MyService {
-		            let store = if let safeDIBuilder = safeDIOverrides.service.store { safeDIBuilder() } else { Store() }
+		        func __safeDI_service(safeDIOverrides: MyService.SafeDIMockConfiguration) -> MyService {
+		            let store = if let safeDIBuilder = safeDIOverrides.store { safeDIBuilder() } else { Store() }
 		            let reader: Reader = store // Declared as MyService.reader
-		            return if let safeDIBuilder = safeDIOverrides.service.safeDIBuilder { safeDIBuilder(reader) } else { MyService.mock(reader: reader) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(reader) } else { MyService.mock(reader: reader) }
 		        }
-		        let service: MyService = __safeDI_service()
+		        let service: MyService = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Parent(service: service)
 		    }
 		}
@@ -1513,7 +1513,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		""", "Unexpected output \(output.mockConfigurationFile ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_doesNotBuildDependency_whenItsOnlyReceiverIsBuiltByMockOnlyExtensionMockThatIsNotPassedIt() async throws {
 		let output = try await executeSafeDIToolTest(
@@ -1606,11 +1606,11 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Parent {
-		        func __safeDI_service() -> MyService {
-		            let repository = if let safeDIBuilder = safeDIOverrides.service.repository { safeDIBuilder() } else { Repository.mock() }
-		            return if let safeDIBuilder = safeDIOverrides.service.safeDIBuilder { safeDIBuilder(repository) } else { MyService.mock(repository: repository) }
+		        func __safeDI_service(safeDIOverrides: MyService.SafeDIMockConfiguration) -> MyService {
+		            let repository = if let safeDIBuilder = safeDIOverrides.repository { safeDIBuilder() } else { Repository.mock() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(repository) } else { MyService.mock(repository: repository) }
 		        }
-		        let service: MyService = __safeDI_service()
+		        let service: MyService = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Parent(service: service)
 		    }
 		}
@@ -1660,7 +1660,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		""", "Unexpected output \(output.mockConfigurationFile ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsReceivedDependencyForDependencyPassedToMockOnlyExtensionMock_whenMockIsNotPassedReceivedDependency() async throws {
 		let output = try await executeSafeDIToolTest(
@@ -1756,11 +1756,11 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Parent {
 		        let database = if let safeDIBuilder = safeDIOverrides.database { safeDIBuilder() } else { Database() }
-		        func __safeDI_service() -> MyService {
-		            let repository = if let safeDIBuilder = safeDIOverrides.service.repository { safeDIBuilder(database) } else { Repository(database: database) }
-		            return if let safeDIBuilder = safeDIOverrides.service.safeDIBuilder { safeDIBuilder(repository) } else { MyService.mock(repository: repository) }
+		        func __safeDI_service(safeDIOverrides: MyService.SafeDIMockConfiguration) -> MyService {
+		            let repository = if let safeDIBuilder = safeDIOverrides.repository { safeDIBuilder(database) } else { Repository(database: database) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(repository) } else { MyService.mock(repository: repository) }
 		        }
-		        let service: MyService = __safeDI_service()
+		        let service: MyService = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Parent(service: service)
 		    }
 		}
@@ -2038,7 +2038,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		#expect(output.mockConfigurationFile == emptyMockConfigurationFileOutput, "Unexpected output \(output.mockConfigurationFile ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsDependencyOnlyForPropertyBuiltByInit_whenMockOnlyExtensionMockThatReturnsAdditionalTypeIsNotPassedIt() async throws {
 		let output = try await executeSafeDIToolTest(
@@ -2126,11 +2126,11 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Parent {
 		        let service: ServiceProtocol = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { MyService.mock() }
-		        func __safeDI_concreteService() -> MyService {
-		            let database = if let safeDIBuilder = safeDIOverrides.concreteService.database { safeDIBuilder() } else { Database() }
-		            return if let safeDIBuilder = safeDIOverrides.concreteService.safeDIBuilder { safeDIBuilder(database) } else { MyService(database: database) }
+		        func __safeDI_concreteService(safeDIOverrides: MyService.SafeDIMockConfiguration) -> MyService {
+		            let database = if let safeDIBuilder = safeDIOverrides.database { safeDIBuilder() } else { Database() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(database) } else { MyService(database: database) }
 		        }
-		        let concreteService: MyService = __safeDI_concreteService()
+		        let concreteService: MyService = __safeDI_concreteService(safeDIOverrides: safeDIOverrides.concreteService)
 		        return Parent(service: service, concreteService: concreteService)
 		    }
 		}
@@ -3846,7 +3846,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Feature+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_usesCustomMockWithParameters_whenMockOnlyHasDependencies() async throws {
 		let output = try await executeSafeDIToolTest(
@@ -3923,11 +3923,11 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_service() -> MyService {
-		            let database = if let safeDIBuilder = safeDIOverrides.service.database { safeDIBuilder() } else { Database() }
-		            return if let safeDIBuilder = safeDIOverrides.service.safeDIBuilder { safeDIBuilder(database) } else { MyService.preview(database: database) }
+		        func __safeDI_service(safeDIOverrides: MyService.SafeDIMockConfiguration) -> MyService {
+		            let database = if let safeDIBuilder = safeDIOverrides.database { safeDIBuilder() } else { Database() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(database) } else { MyService.preview(database: database) }
 		        }
-		        let service: MyService = __safeDI_service()
+		        let service: MyService = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Root(service: service)
 		    }
 		}
@@ -5512,7 +5512,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		""", "Unexpected output \(rootMock)")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_sharesConfigurationBetweenHandWrittenMockAndInitializer_whenBothTakeSameParameters() async throws {
 		let output = try await executeSafeDIToolTest(
@@ -5599,16 +5599,16 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Parent {
-		        func __safeDI_service() -> ServiceProtocol {
-		            let database = if let safeDIBuilder = safeDIOverrides.service.database { safeDIBuilder() } else { Database() }
-		            return if let safeDIBuilder = safeDIOverrides.service.safeDIBuilder { safeDIBuilder(database) } else { MyService.mock(database: database) }
+		        func __safeDI_service(safeDIOverrides: MyService.SafeDIMockConfiguration) -> ServiceProtocol {
+		            let database = if let safeDIBuilder = safeDIOverrides.database { safeDIBuilder() } else { Database() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(database) } else { MyService.mock(database: database) }
 		        }
-		        let service: ServiceProtocol = __safeDI_service()
-		        func __safeDI_concreteService() -> MyService {
-		            let database = if let safeDIBuilder = safeDIOverrides.concreteService.database { safeDIBuilder() } else { Database() }
-		            return if let safeDIBuilder = safeDIOverrides.concreteService.safeDIBuilder { safeDIBuilder(database) } else { MyService(database: database) }
+		        let service: ServiceProtocol = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
+		        func __safeDI_concreteService(safeDIOverrides: MyService.SafeDIMockConfiguration) -> MyService {
+		            let database = if let safeDIBuilder = safeDIOverrides.database { safeDIBuilder() } else { Database() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(database) } else { MyService(database: database) }
 		        }
-		        let concreteService: MyService = __safeDI_concreteService()
+		        let concreteService: MyService = __safeDI_concreteService(safeDIOverrides: safeDIOverrides.concreteService)
 		        return Parent(service: service, concreteService: concreteService)
 		    }
 		}
@@ -5796,7 +5796,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		""", "Unexpected output \(output.mockConfigurationFile ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsEveryPropertyWithHandWrittenMock_whenMockOnlyExtensionMockThatIsNotPassedDependencyReturnsConcreteType() async throws {
 		let output = try await executeSafeDIToolTest(
@@ -5891,16 +5891,16 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Parent {
-		        func __safeDI_service() -> ServiceProtocol {
-		            let database = if let safeDIBuilder = safeDIOverrides.service.database { safeDIBuilder() } else { Database() }
-		            return if let safeDIBuilder = safeDIOverrides.service.safeDIBuilder { safeDIBuilder(database) } else { MyService.mock(database: database) }
+		        func __safeDI_service(safeDIOverrides: MyService.SafeDIMockConfiguration) -> ServiceProtocol {
+		            let database = if let safeDIBuilder = safeDIOverrides.database { safeDIBuilder() } else { Database() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(database) } else { MyService.mock(database: database) }
 		        }
-		        let service: ServiceProtocol = __safeDI_service()
-		        func __safeDI_concreteService() -> MyService {
-		            let database = if let safeDIBuilder = safeDIOverrides.concreteService.database { safeDIBuilder() } else { Database() }
-		            return if let safeDIBuilder = safeDIOverrides.concreteService.safeDIBuilder { safeDIBuilder(database) } else { MyService.mock(database: database) }
+		        let service: ServiceProtocol = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
+		        func __safeDI_concreteService(safeDIOverrides: MyService.SafeDIMockConfiguration) -> MyService {
+		            let database = if let safeDIBuilder = safeDIOverrides.database { safeDIBuilder() } else { Database() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(database) } else { MyService.mock(database: database) }
 		        }
-		        let concreteService: MyService = __safeDI_concreteService()
+		        let concreteService: MyService = __safeDI_concreteService(safeDIOverrides: safeDIOverrides.concreteService)
 		        return Parent(service: service, concreteService: concreteService)
 		    }
 		}
@@ -6560,7 +6560,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		""", "Unexpected output \(output.mockConfigurationFile ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_configuresInitializerBuiltPropertyWithHandWrittenMockDefault_whenMockAndInitializerDefaultSameParameterDifferently() async throws {
 		// `concreteService` is built with `init` and comes first, yet its configuration's `name` defaults to the
@@ -6649,16 +6649,16 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Parent {
-		        func __safeDI_concreteService() -> MyService {
-		            let database = if let safeDIBuilder = safeDIOverrides.concreteService.database { safeDIBuilder() } else { Database() }
-		            return if let safeDIBuilder = safeDIOverrides.concreteService.safeDIBuilder { safeDIBuilder(database, safeDIOverrides.concreteService.name) } else { MyService(database: database, name: safeDIOverrides.concreteService.name) }
+		        func __safeDI_concreteService(safeDIOverrides: MyService.SafeDIMockConfiguration) -> MyService {
+		            let database = if let safeDIBuilder = safeDIOverrides.database { safeDIBuilder() } else { Database() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(database, safeDIOverrides.name) } else { MyService(database: database, name: safeDIOverrides.name) }
 		        }
-		        let concreteService: MyService = __safeDI_concreteService()
-		        func __safeDI_service() -> ServiceProtocol {
-		            let database = if let safeDIBuilder = safeDIOverrides.service.database { safeDIBuilder() } else { Database() }
-		            return if let safeDIBuilder = safeDIOverrides.service.safeDIBuilder { safeDIBuilder(database, safeDIOverrides.service.name) } else { MyService.mock(database: database, name: safeDIOverrides.service.name) }
+		        let concreteService: MyService = __safeDI_concreteService(safeDIOverrides: safeDIOverrides.concreteService)
+		        func __safeDI_service(safeDIOverrides: MyService.SafeDIMockConfiguration) -> ServiceProtocol {
+		            let database = if let safeDIBuilder = safeDIOverrides.database { safeDIBuilder() } else { Database() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(database, safeDIOverrides.name) } else { MyService.mock(database: database, name: safeDIOverrides.name) }
 		        }
-		        let service: ServiceProtocol = __safeDI_service()
+		        let service: ServiceProtocol = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Parent(concreteService: concreteService, service: service)
 		    }
 		}
@@ -6714,7 +6714,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		""", "Unexpected output \(output.mockConfigurationFile ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_configuresWithHandWrittenMockDefault_whenRootBuildingTypeWithInitializerSortsFirst() async throws {
 		let output = try await executeSafeDIToolTest(
@@ -6802,11 +6802,11 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> AParent {
-		        func __safeDI_concreteService() -> MyService {
-		            let database = if let safeDIBuilder = safeDIOverrides.concreteService.database { safeDIBuilder() } else { Database() }
-		            return if let safeDIBuilder = safeDIOverrides.concreteService.safeDIBuilder { safeDIBuilder(database, safeDIOverrides.concreteService.name) } else { MyService(database: database, name: safeDIOverrides.concreteService.name) }
+		        func __safeDI_concreteService(safeDIOverrides: MyService.SafeDIMockConfiguration) -> MyService {
+		            let database = if let safeDIBuilder = safeDIOverrides.database { safeDIBuilder() } else { Database() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(database, safeDIOverrides.name) } else { MyService(database: database, name: safeDIOverrides.name) }
 		        }
-		        let concreteService: MyService = __safeDI_concreteService()
+		        let concreteService: MyService = __safeDI_concreteService(safeDIOverrides: safeDIOverrides.concreteService)
 		        return AParent(concreteService: concreteService)
 		    }
 		}
@@ -6847,11 +6847,11 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> ZParent {
-		        func __safeDI_service() -> ServiceProtocol {
-		            let database = if let safeDIBuilder = safeDIOverrides.service.database { safeDIBuilder() } else { Database() }
-		            return if let safeDIBuilder = safeDIOverrides.service.safeDIBuilder { safeDIBuilder(database, safeDIOverrides.service.name) } else { MyService.mock(database: database, name: safeDIOverrides.service.name) }
+		        func __safeDI_service(safeDIOverrides: MyService.SafeDIMockConfiguration) -> ServiceProtocol {
+		            let database = if let safeDIBuilder = safeDIOverrides.database { safeDIBuilder() } else { Database() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(database, safeDIOverrides.name) } else { MyService.mock(database: database, name: safeDIOverrides.name) }
 		        }
-		        let service: ServiceProtocol = __safeDI_service()
+		        let service: ServiceProtocol = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return ZParent(service: service)
 		    }
 		}
@@ -6907,7 +6907,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		""", "Unexpected output \(output.mockConfigurationFile ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_configuresWithHandWrittenMockDefault_whenRootBuildingTypeWithInitializerSortsLast() async throws {
 		let output = try await executeSafeDIToolTest(
@@ -6995,11 +6995,11 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> AParent {
-		        func __safeDI_service() -> ServiceProtocol {
-		            let database = if let safeDIBuilder = safeDIOverrides.service.database { safeDIBuilder() } else { Database() }
-		            return if let safeDIBuilder = safeDIOverrides.service.safeDIBuilder { safeDIBuilder(database, safeDIOverrides.service.name) } else { MyService.mock(database: database, name: safeDIOverrides.service.name) }
+		        func __safeDI_service(safeDIOverrides: MyService.SafeDIMockConfiguration) -> ServiceProtocol {
+		            let database = if let safeDIBuilder = safeDIOverrides.database { safeDIBuilder() } else { Database() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(database, safeDIOverrides.name) } else { MyService.mock(database: database, name: safeDIOverrides.name) }
 		        }
-		        let service: ServiceProtocol = __safeDI_service()
+		        let service: ServiceProtocol = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return AParent(service: service)
 		    }
 		}
@@ -7040,11 +7040,11 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> ZParent {
-		        func __safeDI_concreteService() -> MyService {
-		            let database = if let safeDIBuilder = safeDIOverrides.concreteService.database { safeDIBuilder() } else { Database() }
-		            return if let safeDIBuilder = safeDIOverrides.concreteService.safeDIBuilder { safeDIBuilder(database, safeDIOverrides.concreteService.name) } else { MyService(database: database, name: safeDIOverrides.concreteService.name) }
+		        func __safeDI_concreteService(safeDIOverrides: MyService.SafeDIMockConfiguration) -> MyService {
+		            let database = if let safeDIBuilder = safeDIOverrides.database { safeDIBuilder() } else { Database() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(database, safeDIOverrides.name) } else { MyService(database: database, name: safeDIOverrides.name) }
 		        }
-		        let concreteService: MyService = __safeDI_concreteService()
+		        let concreteService: MyService = __safeDI_concreteService(safeDIOverrides: safeDIOverrides.concreteService)
 		        return ZParent(concreteService: concreteService)
 		    }
 		}
@@ -7100,7 +7100,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		""", "Unexpected output \(output.mockConfigurationFile ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_configuresWithHandWrittenMockDefault_whenNoPropertyIsBuiltWithHandWrittenMock() async throws {
 		let output = try await executeSafeDIToolTest(
@@ -7179,11 +7179,11 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Parent {
-		        func __safeDI_concreteService() -> MyService {
-		            let database = if let safeDIBuilder = safeDIOverrides.concreteService.database { safeDIBuilder() } else { Database() }
-		            return if let safeDIBuilder = safeDIOverrides.concreteService.safeDIBuilder { safeDIBuilder(database, safeDIOverrides.concreteService.name) } else { MyService(database: database, name: safeDIOverrides.concreteService.name) }
+		        func __safeDI_concreteService(safeDIOverrides: MyService.SafeDIMockConfiguration) -> MyService {
+		            let database = if let safeDIBuilder = safeDIOverrides.database { safeDIBuilder() } else { Database() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(database, safeDIOverrides.name) } else { MyService(database: database, name: safeDIOverrides.name) }
 		        }
-		        let concreteService: MyService = __safeDI_concreteService()
+		        let concreteService: MyService = __safeDI_concreteService(safeDIOverrides: safeDIOverrides.concreteService)
 		        return Parent(concreteService: concreteService)
 		    }
 		}
@@ -7239,7 +7239,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		""", "Unexpected output \(output.mockConfigurationFile ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_configuresWithInitializerDefault_whenHandWrittenMockDefaultsSameLabelWithAnotherType() async throws {
 		// The mock's `count` is a `Double`, so it declares no default for the configuration's `Int` field.
@@ -7319,11 +7319,11 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Parent {
-		        func __safeDI_concreteService() -> MyService {
-		            let database = if let safeDIBuilder = safeDIOverrides.concreteService.database { safeDIBuilder() } else { Database() }
-		            return if let safeDIBuilder = safeDIOverrides.concreteService.safeDIBuilder { safeDIBuilder(database, safeDIOverrides.concreteService.count) } else { MyService(database: database, count: safeDIOverrides.concreteService.count) }
+		        func __safeDI_concreteService(safeDIOverrides: MyService.SafeDIMockConfiguration) -> MyService {
+		            let database = if let safeDIBuilder = safeDIOverrides.database { safeDIBuilder() } else { Database() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(database, safeDIOverrides.count) } else { MyService(database: database, count: safeDIOverrides.count) }
 		        }
-		        let concreteService: MyService = __safeDI_concreteService()
+		        let concreteService: MyService = __safeDI_concreteService(safeDIOverrides: safeDIOverrides.concreteService)
 		        return Parent(concreteService: concreteService)
 		    }
 		}
@@ -7379,7 +7379,7 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		""", "Unexpected output \(output.mockConfigurationFile ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_configuresWithInitializerDefault_whenTypeHasNoHandWrittenMock() async throws {
 		let output = try await executeSafeDIToolTest(
@@ -7460,16 +7460,16 @@ struct SafeDIToolMockOnlyTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Parent {
-		        func __safeDI_concreteService() -> MyService {
-		            let database = if let safeDIBuilder = safeDIOverrides.concreteService.database { safeDIBuilder() } else { Database() }
-		            return if let safeDIBuilder = safeDIOverrides.concreteService.safeDIBuilder { safeDIBuilder(database, safeDIOverrides.concreteService.name) } else { MyService(database: database, name: safeDIOverrides.concreteService.name) }
+		        func __safeDI_concreteService(safeDIOverrides: MyService.SafeDIMockConfiguration) -> MyService {
+		            let database = if let safeDIBuilder = safeDIOverrides.database { safeDIBuilder() } else { Database() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(database, safeDIOverrides.name) } else { MyService(database: database, name: safeDIOverrides.name) }
 		        }
-		        let concreteService: MyService = __safeDI_concreteService()
-		        func __safeDI_service() -> ServiceProtocol {
-		            let database = if let safeDIBuilder = safeDIOverrides.service.database { safeDIBuilder() } else { Database() }
-		            return if let safeDIBuilder = safeDIOverrides.service.safeDIBuilder { safeDIBuilder(database, safeDIOverrides.service.name) } else { MyService(database: database, name: safeDIOverrides.service.name) }
+		        let concreteService: MyService = __safeDI_concreteService(safeDIOverrides: safeDIOverrides.concreteService)
+		        func __safeDI_service(safeDIOverrides: MyService.SafeDIMockConfiguration) -> ServiceProtocol {
+		            let database = if let safeDIBuilder = safeDIOverrides.database { safeDIBuilder() } else { Database() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(database, safeDIOverrides.name) } else { MyService(database: database, name: safeDIOverrides.name) }
 		        }
-		        let service: ServiceProtocol = __safeDI_service()
+		        let service: ServiceProtocol = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Parent(concreteService: concreteService, service: service)
 		    }
 		}

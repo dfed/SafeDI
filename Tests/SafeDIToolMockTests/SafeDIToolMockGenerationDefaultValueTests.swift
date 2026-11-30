@@ -472,7 +472,7 @@ struct SafeDIToolMockGenerationDefaultValueTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Child+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_defaultValuedParameterBubblesFromGrandchildToRoot() async throws {
 		let output = try await executeSafeDIToolTest(
@@ -537,14 +537,11 @@ struct SafeDIToolMockGenerationDefaultValueTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_child() -> Child {
-		            func __safeDI_grandchild() -> Grandchild {
-		                return if let safeDIBuilder = safeDIOverrides.child.grandchild.safeDIBuilder { safeDIBuilder(safeDIOverrides.child.grandchild.viewModel) } else { Grandchild(viewModel: safeDIOverrides.child.grandchild.viewModel) }
-		            }
-		            let grandchild: Grandchild = __safeDI_grandchild()
-		            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(grandchild) } else { Child(grandchild: grandchild) }
+		        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		            let grandchild: Grandchild = Grandchild.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.grandchild)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(grandchild) } else { Child(grandchild: grandchild) }
 		        }
-		        let child: Child = __safeDI_child()
+		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 		        return Root(child: child)
 		    }
 		}
@@ -681,6 +678,14 @@ struct SafeDIToolMockGenerationDefaultValueTests: ~Copyable {
 		            let viewModel: String
 		            let safeDIBuilder: ((String) -> Grandchild)?
 		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Grandchild {
+		    static func __safeDI_mockBuilder(safeDIOverrides: Grandchild.SafeDIMockConfiguration) -> Grandchild {
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.viewModel) } else { Grandchild(viewModel: safeDIOverrides.viewModel) }
 		    }
 		}
 		#endif
@@ -1362,7 +1367,7 @@ struct SafeDIToolMockGenerationDefaultValueTests: ~Copyable {
 		#expect(output.mockConfigurationFile == emptyMockConfigurationFileOutput, "Unexpected output \(output.mockConfigurationFile ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_childDefaultParamDoesNotReEvaluateRootBoundLabel() async throws {
 		// Parent @Forwards clientId. Child has clientId as a non-dependency
@@ -1590,7 +1595,7 @@ struct SafeDIToolMockGenerationDefaultValueTests: ~Copyable {
 		#expect(output.mockConfigurationFile == emptyMockConfigurationFileOutput, "Unexpected output \(output.mockConfigurationFile ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_defaultValuedParametersFromMultipleLevelsAllAppearAtRoot() async throws {
 		let output = try await executeSafeDIToolTest(
@@ -1658,14 +1663,11 @@ struct SafeDIToolMockGenerationDefaultValueTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_child() -> Child {
-		            func __safeDI_grandchild() -> Grandchild {
-		                return if let safeDIBuilder = safeDIOverrides.child.grandchild.safeDIBuilder { safeDIBuilder(safeDIOverrides.child.grandchild.viewModel) } else { Grandchild(viewModel: safeDIOverrides.child.grandchild.viewModel) }
-		            }
-		            let grandchild: Grandchild = __safeDI_grandchild()
-		            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(grandchild, safeDIOverrides.child.config) } else { Child(grandchild: grandchild, config: safeDIOverrides.child.config) }
+		        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		            let grandchild: Grandchild = Grandchild.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.grandchild)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(grandchild, safeDIOverrides.config) } else { Child(grandchild: grandchild, config: safeDIOverrides.config) }
 		        }
-		        let child: Child = __safeDI_child()
+		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 		        return Root(child: child)
 		    }
 		}
@@ -1675,7 +1677,7 @@ struct SafeDIToolMockGenerationDefaultValueTests: ~Copyable {
 		#expect(output.mockConfigurationFile == emptyMockConfigurationFileOutput, "Unexpected output \(output.mockConfigurationFile ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_exposesGrandchildDefaultValuedParameterThroughNestedConfiguration_whenGrandchildReachedViaInstantiator() async throws {
 		let output = try await executeSafeDIToolTest(
@@ -1746,16 +1748,13 @@ struct SafeDIToolMockGenerationDefaultValueTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_child() -> Child {
-		            func __safeDI_grandchildBuilder(name: String) -> Grandchild {
-		                if let safeDIBuilder = safeDIOverrides.child.grandchildBuilder.safeDIBuilder { safeDIBuilder(name, safeDIOverrides.child.grandchildBuilder.viewModel) } else { Grandchild(name: name, viewModel: safeDIOverrides.child.grandchildBuilder.viewModel) }
-		            }
+		        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
 		            let grandchildBuilder = Instantiator<Grandchild> {
-		                __safeDI_grandchildBuilder(name: $0)
+		                Grandchild.__safeDI_mockBuilder(name: $0, safeDIOverrides: safeDIOverrides.grandchildBuilder)
 		            }
-		            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(grandchildBuilder) } else { Child(grandchildBuilder: grandchildBuilder) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(grandchildBuilder) } else { Child(grandchildBuilder: grandchildBuilder) }
 		        }
-		        let child: Child = __safeDI_child()
+		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 		        return Root(child: child)
 		    }
 		}
@@ -2364,7 +2363,7 @@ struct SafeDIToolMockGenerationDefaultValueTests: ~Copyable {
 		)
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_declaresConfigurationParameterEscaping_whenInstantiateParameterOfTypealiasedFunctionTypeIsDeclaredEscaping() async throws {
 		// An extension's `instantiate(…)` offers its default-valued parameters as a configuration's fields, as an
@@ -2447,7 +2446,7 @@ struct SafeDIToolMockGenerationDefaultValueTests: ~Copyable {
 		        func __safeDI_widgetBuilder() -> Widget {
 		            if let safeDIBuilder = safeDIOverrides.widgetBuilder.safeDIBuilder { safeDIBuilder(safeDIOverrides.widgetBuilder.onTap) } else { Widget.instantiate(onTap: safeDIOverrides.widgetBuilder.onTap) }
 		        }
-		        let widgetBuilder = Instantiator<Widget>(__safeDI_widgetBuilder)
+		        let widgetBuilder: Instantiator<Widget> = Instantiator<Widget>(__safeDI_widgetBuilder)
 		        return Root(widgetBuilder: widgetBuilder)
 		    }
 		}
@@ -2739,7 +2738,7 @@ struct SafeDIToolMockGenerationDefaultValueTests: ~Copyable {
 		#expect(output.mockConfigurationFile == emptyMockConfigurationFileOutput, "Unexpected output \(output.mockConfigurationFile ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_forwardedParamDoesNotCollideWithBubbledDefault() async throws {
 		// Feature @Forwards `name: String`. Child has default-valued `name: String = "default"`.
@@ -3215,7 +3214,7 @@ struct SafeDIToolMockGenerationDefaultValueTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_threadsResolvedBinding_whenDependencyParameterIsUnlabeledWithDefault() async throws {
 		// A dependency parameter shaped `_ dep: Dep = …` must still receive the
@@ -3284,11 +3283,11 @@ struct SafeDIToolMockGenerationDefaultValueTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_child() -> Child {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.child.leaf { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(leaf) } else { Child(leaf) }
+		        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Child(_: leaf) }
 		        }
-		        let child: Child = __safeDI_child()
+		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 		        return Root(child: child)
 		    }
 		}
@@ -3296,7 +3295,7 @@ struct SafeDIToolMockGenerationDefaultValueTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_omitsUnlabeledNonDependencyDefaultFromDefaultCall_whenUnlabeledDependencyCoexistsWithUnlabeledNonDependencyDefault() async throws {
 		// When a callee has both an unlabeled dependency and an unlabeled
@@ -3367,11 +3366,11 @@ struct SafeDIToolMockGenerationDefaultValueTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_child() -> Child {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.child.leaf { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(leaf) } else { Child(leaf) }
+		        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Child(_: leaf) }
 		        }
-		        let child: Child = __safeDI_child()
+		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 		        return Root(child: child)
 		    }
 		}
@@ -3379,7 +3378,7 @@ struct SafeDIToolMockGenerationDefaultValueTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_omitsUnlabeledNonDependencyDefaultFromDefaultCall_whenCustomMockHasUnlabeledDependencyAndUnlabeledNonDependencyDefault() async throws {
 		// Same omission as the previous test, but routed through a
@@ -3450,11 +3449,11 @@ struct SafeDIToolMockGenerationDefaultValueTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_child() -> Child {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.child.leaf { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(leaf) } else { Child.customMock(leaf) }
+		        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Child.customMock(_: leaf) }
 		        }
-		        let child: Child = __safeDI_child()
+		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 		        return Root(child: child)
 		    }
 		}

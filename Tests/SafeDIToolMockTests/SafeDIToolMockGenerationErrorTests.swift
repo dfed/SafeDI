@@ -1742,7 +1742,7 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 		}
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesNil_whenReceiverRequiresOnlyIfAvailableAliasOfEnclosingTypesOnlyIfAvailableAliasInsideItsFulfillingProperty() async throws {
 		// D requires C's `z`, bound from B's `y`, which B declares as `nil` since `x`, the X it renames, is still being
@@ -1827,21 +1827,21 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Parent {
-			        func __safeDI_x() -> X {
-			            func __safeDI_b() -> B {
-			                let y: X? = nil // Declared as B.y
-			                func __safeDI_c() -> C {
-			                    let z: X? = y // Declared as C.z
-			                    let d = if let safeDIBuilder = safeDIOverrides.x.b.c.d { safeDIBuilder(z) } else { D(z: z) }
-			                    return if let safeDIBuilder = safeDIOverrides.x.b.c.safeDIBuilder { safeDIBuilder(z, d) } else { C(z: z, d: d) }
-			                }
-			                let c: C = __safeDI_c()
-			                return if let safeDIBuilder = safeDIOverrides.x.b.safeDIBuilder { safeDIBuilder(y, c) } else { B(y: y, c: c) }
-			            }
-			            let b: B = __safeDI_b()
-			            return if let safeDIBuilder = safeDIOverrides.x.safeDIBuilder { safeDIBuilder(b) } else { X(b: b) }
+			        func __safeDI_b(safeDIOverrides: B.SafeDIMockConfiguration) -> B {
+			            let y: X? = nil // Declared as B.y
+			            let c: C = __safeDI_c(y: y, safeDIOverrides: safeDIOverrides.c)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(y, c) } else { B(y: y, c: c) }
 			        }
-			        let x: X = __safeDI_x()
+			        func __safeDI_c(y: X?, safeDIOverrides: C.SafeDIMockConfiguration) -> C {
+			            let z: X? = y // Declared as C.z
+			            let d = if let safeDIBuilder = safeDIOverrides.d { safeDIBuilder(z) } else { D(z: z) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(z, d) } else { C(z: z, d: d) }
+			        }
+			        func __safeDI_x(safeDIOverrides: X.SafeDIMockConfiguration) -> X {
+			            let b: B = __safeDI_b(safeDIOverrides: safeDIOverrides.b)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(b) } else { X(b: b) }
+			        }
+			        let x: X = __safeDI_x(safeDIOverrides: safeDIOverrides.x)
 			        return Parent(x: x)
 			    }
 			}
@@ -1960,7 +1960,7 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 		])
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesNil_whenReceiverRequiresOnlyIfAvailableAliasOfEnclosingTypesOnlyIfAvailableAliasOfOptionalFormInsideItsFulfillingProperty() async throws {
 		// As above, with B's alias renaming `x: X?`, which the X being built would fulfill.
@@ -2044,21 +2044,21 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Parent {
-			        func __safeDI_x() -> X {
-			            func __safeDI_b() -> B {
-			                let y: X? = nil // Declared as B.y
-			                func __safeDI_c() -> C {
-			                    let z: X? = y // Declared as C.z
-			                    let d = if let safeDIBuilder = safeDIOverrides.x.b.c.d { safeDIBuilder(z) } else { D(z: z) }
-			                    return if let safeDIBuilder = safeDIOverrides.x.b.c.safeDIBuilder { safeDIBuilder(z, d) } else { C(z: z, d: d) }
-			                }
-			                let c: C = __safeDI_c()
-			                return if let safeDIBuilder = safeDIOverrides.x.b.safeDIBuilder { safeDIBuilder(y, c) } else { B(y: y, c: c) }
-			            }
-			            let b: B = __safeDI_b()
-			            return if let safeDIBuilder = safeDIOverrides.x.safeDIBuilder { safeDIBuilder(b) } else { X(b: b) }
+			        func __safeDI_b(safeDIOverrides: B.SafeDIMockConfiguration) -> B {
+			            let y: X? = nil // Declared as B.y
+			            let c: C = __safeDI_c(y: y, safeDIOverrides: safeDIOverrides.c)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(y, c) } else { B(y: y, c: c) }
 			        }
-			        let x: X = __safeDI_x()
+			        func __safeDI_c(y: X?, safeDIOverrides: C.SafeDIMockConfiguration) -> C {
+			            let z: X? = y // Declared as C.z
+			            let d = if let safeDIBuilder = safeDIOverrides.d { safeDIBuilder(z) } else { D(z: z) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(z, d) } else { C(z: z, d: d) }
+			        }
+			        func __safeDI_x(safeDIOverrides: X.SafeDIMockConfiguration) -> X {
+			            let b: B = __safeDI_b(safeDIOverrides: safeDIOverrides.b)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(b) } else { X(b: b) }
+			        }
+			        let x: X = __safeDI_x(safeDIOverrides: safeDIOverrides.x)
 			        return Parent(x: x)
 			    }
 			}
@@ -3571,7 +3571,7 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 		])
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsOnlyIfAvailableAliasToWrapperMadeAgain_whenTypeInTreeOfPromotedInstantiatorRequiresOnlyIfAvailableAliasOfIt() async throws {
 		// B renames the promoted `aBuilder` only if available inside the tree `aBuilder` builds, so the alias is bound to
@@ -3736,17 +3736,21 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_aBuilder() -> A {
-			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			            func __safeDI_b() -> B {
-			                let aBuilderAlias: Instantiator<A>? = aBuilder // Declared as B.aBuilderAlias
-			                let c = if let safeDIBuilder = safeDIOverrides.aBuilder.b.c { safeDIBuilder(aBuilderAlias) } else { C(aBuilderAlias: aBuilderAlias) }
-			                return if let safeDIBuilder = safeDIOverrides.aBuilder.b.safeDIBuilder { safeDIBuilder(aBuilderAlias, c) } else { B(aBuilderAlias: aBuilderAlias, c: c) }
+			        func __safeDI_aBuilder(safeDIOverrides: A.SafeDIMockConfiguration) -> A {
+			            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder(safeDIOverrides: safeDIOverrides)
 			            }
-			            let b: B = __safeDI_b()
-			            return if let safeDIBuilder = safeDIOverrides.aBuilder.safeDIBuilder { safeDIBuilder(b) } else { A(b: b) }
+			            let b: B = __safeDI_b(aBuilder: aBuilder, safeDIOverrides: safeDIOverrides.b)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(b) } else { A(b: b) }
 			        }
-			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			        func __safeDI_b(aBuilder: Instantiator<A>, safeDIOverrides: B.SafeDIMockConfiguration) -> B {
+			            let aBuilderAlias: Instantiator<A>? = aBuilder // Declared as B.aBuilderAlias
+			            let c = if let safeDIBuilder = safeDIOverrides.c { safeDIBuilder(aBuilderAlias) } else { C(aBuilderAlias: aBuilderAlias) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(aBuilderAlias, c) } else { B(aBuilderAlias: aBuilderAlias, c: c) }
+			        }
+			        let aBuilder = Instantiator<A> {
+			            __safeDI_aBuilder(safeDIOverrides: safeDIOverrides.aBuilder)
+			        }
 			        return Screen(aBuilder: aBuilder)
 			    }
 			}
@@ -3755,7 +3759,7 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 		])
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesNil_whenTypeInTreeOfLazilyInstantiatedPropertyPromotedForRequiredInstanceRequiresOnlyIfAvailableAliasOfOptionalInstance() async throws {
 		// Settings requires `tracker: Tracker`, so the mock promotes `tracker: LazilyInstantiated<Tracker>`, whose tree
@@ -3954,16 +3958,18 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_tracker() -> Tracker {
-			            func __safeDI_inner() -> Inner {
-			                let myTracker: Tracker? = nil // Declared as Inner.myTracker
-			                let leaf = if let safeDIBuilder = safeDIOverrides.tracker.inner.leaf { safeDIBuilder(myTracker) } else { Leaf(myTracker: myTracker) }
-			                return if let safeDIBuilder = safeDIOverrides.tracker.inner.safeDIBuilder { safeDIBuilder(myTracker, leaf) } else { Inner(myTracker: myTracker, leaf: leaf) }
-			            }
-			            let inner: Inner = __safeDI_inner()
-			            return if let safeDIBuilder = safeDIOverrides.tracker.safeDIBuilder { safeDIBuilder(inner) } else { Tracker(inner: inner) }
+			        func __safeDI_inner(safeDIOverrides: Inner.SafeDIMockConfiguration) -> Inner {
+			            let myTracker: Tracker? = nil // Declared as Inner.myTracker
+			            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(myTracker) } else { Leaf(myTracker: myTracker) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(myTracker, leaf) } else { Inner(myTracker: myTracker, leaf: leaf) }
 			        }
-			        let tracker = LazilyInstantiated<Tracker>(__safeDI_tracker)
+			        func __safeDI_tracker(safeDIOverrides: Tracker.SafeDIMockConfiguration) -> Tracker {
+			            let inner: Inner = __safeDI_inner(safeDIOverrides: safeDIOverrides.inner)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(inner) } else { Tracker(inner: inner) }
+			        }
+			        let tracker = LazilyInstantiated<Tracker> {
+			            __safeDI_tracker(safeDIOverrides: safeDIOverrides.tracker)
+			        }
 			        let home = if let safeDIBuilder = safeDIOverrides.home { safeDIBuilder(tracker) } else { Home(tracker: tracker) }
 			        let settings = if let safeDIBuilder = safeDIOverrides.settings { safeDIBuilder(tracker.instance) } else { Settings(tracker: tracker.instance) }
 			        return Screen(home: home, settings: settings)
@@ -3974,7 +3980,7 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 		])
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesNil_whenTypeInTreeOfPromotedLazilyInstantiatedPropertyRequiresOnlyIfAvailableAliasOfOptionalInstance() async throws {
 		// Home requires `tracker: LazilyInstantiated<Tracker>`, which the mock promotes, and nothing receives the instance.
@@ -4156,16 +4162,18 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_tracker() -> Tracker {
-			            func __safeDI_inner() -> Inner {
-			                let myTracker: Tracker? = nil // Declared as Inner.myTracker
-			                let leaf = if let safeDIBuilder = safeDIOverrides.tracker.inner.leaf { safeDIBuilder(myTracker) } else { Leaf(myTracker: myTracker) }
-			                return if let safeDIBuilder = safeDIOverrides.tracker.inner.safeDIBuilder { safeDIBuilder(myTracker, leaf) } else { Inner(myTracker: myTracker, leaf: leaf) }
-			            }
-			            let inner: Inner = __safeDI_inner()
-			            return if let safeDIBuilder = safeDIOverrides.tracker.safeDIBuilder { safeDIBuilder(inner) } else { Tracker(inner: inner) }
+			        func __safeDI_inner(safeDIOverrides: Inner.SafeDIMockConfiguration) -> Inner {
+			            let myTracker: Tracker? = nil // Declared as Inner.myTracker
+			            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(myTracker) } else { Leaf(myTracker: myTracker) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(myTracker, leaf) } else { Inner(myTracker: myTracker, leaf: leaf) }
 			        }
-			        let tracker = LazilyInstantiated<Tracker>(__safeDI_tracker)
+			        func __safeDI_tracker(safeDIOverrides: Tracker.SafeDIMockConfiguration) -> Tracker {
+			            let inner: Inner = __safeDI_inner(safeDIOverrides: safeDIOverrides.inner)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(inner) } else { Tracker(inner: inner) }
+			        }
+			        let tracker = LazilyInstantiated<Tracker> {
+			            __safeDI_tracker(safeDIOverrides: safeDIOverrides.tracker)
+			        }
 			        let home = if let safeDIBuilder = safeDIOverrides.home { safeDIBuilder(tracker) } else { Home(tracker: tracker) }
 			        return Screen(home: home)
 			    }
@@ -4175,7 +4183,7 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 		])
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesNil_whenTypeInTreeOfMockedTypesLazilyInstantiatedPropertyRequiresOnlyIfAvailableAliasOfOptionalInstance() async throws {
 		// The mocked type declares `tracker: LazilyInstantiated<Tracker>` itself; its tree's alias of `tracker: Tracker?` is
@@ -4340,16 +4348,18 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_tracker() -> Tracker {
-			            func __safeDI_inner() -> Inner {
-			                let myTracker: Tracker? = nil // Declared as Inner.myTracker
-			                let leaf = if let safeDIBuilder = safeDIOverrides.tracker.inner.leaf { safeDIBuilder(myTracker) } else { Leaf(myTracker: myTracker) }
-			                return if let safeDIBuilder = safeDIOverrides.tracker.inner.safeDIBuilder { safeDIBuilder(myTracker, leaf) } else { Inner(myTracker: myTracker, leaf: leaf) }
-			            }
-			            let inner: Inner = __safeDI_inner()
-			            return if let safeDIBuilder = safeDIOverrides.tracker.safeDIBuilder { safeDIBuilder(inner) } else { Tracker(inner: inner) }
+			        func __safeDI_inner(safeDIOverrides: Inner.SafeDIMockConfiguration) -> Inner {
+			            let myTracker: Tracker? = nil // Declared as Inner.myTracker
+			            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(myTracker) } else { Leaf(myTracker: myTracker) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(myTracker, leaf) } else { Inner(myTracker: myTracker, leaf: leaf) }
 			        }
-			        let tracker = LazilyInstantiated<Tracker>(__safeDI_tracker)
+			        func __safeDI_tracker(safeDIOverrides: Tracker.SafeDIMockConfiguration) -> Tracker {
+			            let inner: Inner = __safeDI_inner(safeDIOverrides: safeDIOverrides.inner)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(inner) } else { Tracker(inner: inner) }
+			        }
+			        let tracker = LazilyInstantiated<Tracker> {
+			            __safeDI_tracker(safeDIOverrides: safeDIOverrides.tracker)
+			        }
 			        return Screen(tracker: tracker)
 			    }
 			}
@@ -4358,7 +4368,7 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 		])
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesNil_whenTypeInTreeOfPromotedTypesLazilyInstantiatedPropertyRequiresOnlyIfAvailableAliasOfOptionalInstanceThatMockIsAlsoPassed() async throws {
 		// The mock promotes A, whose own `tracker: LazilyInstantiated<Tracker>` has a tree that declares an `onlyIfAvailable`
@@ -4605,20 +4615,22 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
 			        let tracker: Tracker? = safeDIOverrides.tracker
-			        func __safeDI_a() -> A {
-			            func __safeDI_tracker() -> Tracker {
-			                func __safeDI_inner() -> Inner {
-			                    let myTracker: Tracker? = nil // Declared as Inner.myTracker
-			                    let leaf = if let safeDIBuilder = safeDIOverrides.a.tracker.inner.leaf { safeDIBuilder(myTracker) } else { Leaf(myTracker: myTracker) }
-			                    return if let safeDIBuilder = safeDIOverrides.a.tracker.inner.safeDIBuilder { safeDIBuilder(myTracker, leaf) } else { Inner(myTracker: myTracker, leaf: leaf) }
-			                }
-			                let inner: Inner = __safeDI_inner()
-			                return if let safeDIBuilder = safeDIOverrides.a.tracker.safeDIBuilder { safeDIBuilder(inner) } else { Tracker(inner: inner) }
-			            }
-			            let tracker = LazilyInstantiated<Tracker>(__safeDI_tracker)
-			            return if let safeDIBuilder = safeDIOverrides.a.safeDIBuilder { safeDIBuilder(tracker) } else { A(tracker: tracker) }
+			        func __safeDI_tracker(safeDIOverrides: Tracker.SafeDIMockConfiguration) -> Tracker {
+			            let inner: Inner = __safeDI_inner(safeDIOverrides: safeDIOverrides.inner)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(inner) } else { Tracker(inner: inner) }
 			        }
-			        let a: A = __safeDI_a()
+			        func __safeDI_inner(safeDIOverrides: Inner.SafeDIMockConfiguration) -> Inner {
+			            let myTracker: Tracker? = nil // Declared as Inner.myTracker
+			            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(myTracker) } else { Leaf(myTracker: myTracker) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(myTracker, leaf) } else { Inner(myTracker: myTracker, leaf: leaf) }
+			        }
+			        func __safeDI_a(safeDIOverrides: A.SafeDIMockConfiguration) -> A {
+			            let tracker = LazilyInstantiated<Tracker> {
+			                __safeDI_tracker(safeDIOverrides: safeDIOverrides.tracker)
+			            }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(tracker) } else { A(tracker: tracker) }
+			        }
+			        let a: A = __safeDI_a(safeDIOverrides: safeDIOverrides.a)
 			        let home = if let safeDIBuilder = safeDIOverrides.home { safeDIBuilder(a) } else { Home(a: a) }
 			        let other = if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(tracker) } else { Other(tracker: tracker) }
 			        return Screen(home: home, other: other)
@@ -4629,7 +4641,7 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 		])
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesNil_whenTypeInTreeOfPromotedTypesPropertyRequiresOnlyIfAvailableAliasOfItsOptionalFormThatMockIsAlsoPassed() async throws {
 		// The constant twin of the test above: the alias of `tracker: Tracker?` is `nil` inside the tree that builds
@@ -4875,20 +4887,20 @@ struct SafeDIToolMockGenerationErrorTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
 			        let tracker: Tracker? = safeDIOverrides.tracker
-			        func __safeDI_a() -> A {
-			            func __safeDI_tracker() -> Tracker {
-			                func __safeDI_inner() -> Inner {
-			                    let myTracker: Tracker? = nil // Declared as Inner.myTracker
-			                    let leaf = if let safeDIBuilder = safeDIOverrides.a.tracker.inner.leaf { safeDIBuilder(myTracker) } else { Leaf(myTracker: myTracker) }
-			                    return if let safeDIBuilder = safeDIOverrides.a.tracker.inner.safeDIBuilder { safeDIBuilder(myTracker, leaf) } else { Inner(myTracker: myTracker, leaf: leaf) }
-			                }
-			                let inner: Inner = __safeDI_inner()
-			                return if let safeDIBuilder = safeDIOverrides.a.tracker.safeDIBuilder { safeDIBuilder(inner) } else { Tracker(inner: inner) }
-			            }
-			            let tracker: Tracker = __safeDI_tracker()
-			            return if let safeDIBuilder = safeDIOverrides.a.safeDIBuilder { safeDIBuilder(tracker) } else { A(tracker: tracker) }
+			        func __safeDI_tracker(safeDIOverrides: Tracker.SafeDIMockConfiguration) -> Tracker {
+			            let inner: Inner = __safeDI_inner(safeDIOverrides: safeDIOverrides.inner)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(inner) } else { Tracker(inner: inner) }
 			        }
-			        let a: A = __safeDI_a()
+			        func __safeDI_inner(safeDIOverrides: Inner.SafeDIMockConfiguration) -> Inner {
+			            let myTracker: Tracker? = nil // Declared as Inner.myTracker
+			            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(myTracker) } else { Leaf(myTracker: myTracker) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(myTracker, leaf) } else { Inner(myTracker: myTracker, leaf: leaf) }
+			        }
+			        func __safeDI_a(safeDIOverrides: A.SafeDIMockConfiguration) -> A {
+			            let tracker: Tracker = __safeDI_tracker(safeDIOverrides: safeDIOverrides.tracker)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(tracker) } else { A(tracker: tracker) }
+			        }
+			        let a: A = __safeDI_a(safeDIOverrides: safeDIOverrides.a)
 			        let home = if let safeDIBuilder = safeDIOverrides.home { safeDIBuilder(a) } else { Home(a: a) }
 			        let other = if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(tracker) } else { Other(tracker: tracker) }
 			        return Screen(home: home, other: other)

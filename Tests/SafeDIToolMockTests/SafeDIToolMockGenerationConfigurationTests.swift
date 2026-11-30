@@ -579,7 +579,7 @@ struct SafeDIToolMockGenerationConfigurationTests: ~Copyable {
 		        "Cross-module type should not have a mock generated in consuming module")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_rootFileGeneratedWithoutConditionalCompilation_whenMockConditionalCompilationIsNil() async throws {
 		let output = try await executeSafeDIToolTest(
@@ -653,11 +653,11 @@ struct SafeDIToolMockGenerationConfigurationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_child() -> Child {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.child.leaf { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(leaf) } else { Child(leaf: leaf) }
+		        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Child(leaf: leaf) }
 		        }
-		        let child: Child = __safeDI_child()
+		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 		        return Root(child: child)
 		    }
 		}
@@ -668,7 +668,7 @@ struct SafeDIToolMockGenerationConfigurationTests: ~Copyable {
 
 	// MARK: Tests – shared configuration file
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_sharedConfigurationFileContainsNonRootConfigType_whenChildWithSubtreeLacksGenerateMock() async throws {
 		let output = try await executeSafeDIToolTest(
@@ -738,11 +738,11 @@ struct SafeDIToolMockGenerationConfigurationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> RootA {
-		        func __safeDI_middle() -> Middle {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.middle.leaf { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = safeDIOverrides.middle.safeDIBuilder { safeDIBuilder(leaf) } else { Middle(leaf: leaf) }
+		        func __safeDI_middle(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Middle(leaf: leaf) }
 		        }
-		        let middle: Middle = __safeDI_middle()
+		        let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
 		        return RootA(middle: middle)
 		    }
 		}
@@ -809,7 +809,7 @@ struct SafeDIToolMockGenerationConfigurationTests: ~Copyable {
 		""", "Unexpected output \(output.mockConfigurationFile ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_sharedConfigurationFileDeduplicatesAcrossRoots_whenTwoRootsShareNonRootChild() async throws {
 		let output = try await executeSafeDIToolTest(
@@ -891,11 +891,11 @@ struct SafeDIToolMockGenerationConfigurationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> RootA {
-		        func __safeDI_middle() -> Middle {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.middle.leaf { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = safeDIOverrides.middle.safeDIBuilder { safeDIBuilder(leaf) } else { Middle(leaf: leaf) }
+		        func __safeDI_middle(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Middle(leaf: leaf) }
 		        }
-		        let middle: Middle = __safeDI_middle()
+		        let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
 		        return RootA(middle: middle)
 		    }
 		}
@@ -937,11 +937,11 @@ struct SafeDIToolMockGenerationConfigurationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> RootB {
-		        func __safeDI_middle() -> Middle {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.middle.leaf { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = safeDIOverrides.middle.safeDIBuilder { safeDIBuilder(leaf) } else { Middle(leaf: leaf) }
+		        func __safeDI_middle(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Middle(leaf: leaf) }
 		        }
-		        let middle: Middle = __safeDI_middle()
+		        let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
 		        return RootB(middle: middle)
 		    }
 		}
@@ -1356,7 +1356,7 @@ struct SafeDIToolMockGenerationConfigurationTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_additionalMocksToGenerateProducesMockForCrossModuleType_whenDescendantReceivesAliasReusingItsFulfillingLabel() async throws {
 		// Top is defined in a dependent module without generateMock: true. Mid's alias keeps the label of
@@ -1461,12 +1461,12 @@ struct SafeDIToolMockGenerationConfigurationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Top {
 		        let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
-		        func __safeDI_mid() -> Mid {
+		        func __safeDI_mid(safeDIOverrides: Mid.SafeDIMockConfiguration) -> Mid {
 		            let analytics: EventTracker = analytics // Declared as Mid.analytics
-		            let child = if let safeDIBuilder = safeDIOverrides.mid.child { safeDIBuilder(analytics) } else { Child(analytics: analytics) }
-		            return if let safeDIBuilder = safeDIOverrides.mid.safeDIBuilder { safeDIBuilder(analytics, child) } else { Mid(analytics: analytics, child: child) }
+		            let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(analytics) } else { Child(analytics: analytics) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(analytics, child) } else { Mid(analytics: analytics, child: child) }
 		        }
-		        let mid: Mid = __safeDI_mid()
+		        let mid: Mid = __safeDI_mid(safeDIOverrides: safeDIOverrides.mid)
 		        return Top(analytics: analytics, mid: mid)
 		    }
 		}
@@ -1474,7 +1474,7 @@ struct SafeDIToolMockGenerationConfigurationTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Top+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_additionalMocksToGeneratePassesNilToOnlyIfAvailableReceiver_whenPromotedDependencyIsBuiltFromReceiversAncestor() async throws {
 		// Child's mock exists only because it is listed in additionalMocksToGenerate.
@@ -1579,11 +1579,11 @@ struct SafeDIToolMockGenerationConfigurationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Child {
-		        func __safeDI_b() -> B {
-		            let worker = if let safeDIBuilder = safeDIOverrides.b.worker { safeDIBuilder(nil) } else { Worker(c: nil) }
-		            return if let safeDIBuilder = safeDIOverrides.b.safeDIBuilder { safeDIBuilder(worker) } else { B(worker: worker) }
+		        func __safeDI_b(safeDIOverrides: B.SafeDIMockConfiguration) -> B {
+		            let worker = if let safeDIBuilder = safeDIOverrides.worker { safeDIBuilder(nil) } else { Worker(c: nil) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(worker) } else { B(worker: worker) }
 		        }
-		        let b: B = __safeDI_b()
+		        let b: B = __safeDI_b(safeDIOverrides: safeDIOverrides.b)
 		        let c = if let safeDIBuilder = safeDIOverrides.c { safeDIBuilder(b) } else { C(b: b) }
 		        return Child(c: c)
 		    }

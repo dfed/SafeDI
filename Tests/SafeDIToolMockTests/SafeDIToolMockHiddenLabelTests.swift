@@ -1575,7 +1575,7 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesNilToReceiveOnlyIfAvailable_whenTypeInMockedTypesTreeReceivesLabelAboveTypeItBuildsThatReceivesItOnlyIfAvailableAsAnotherType() async throws {
 		// `Middle`'s required receive pins the declaration above `Screen` to `count: String`, so production always passes
@@ -1645,11 +1645,11 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		        count: String,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_middle() -> Middle {
-		            let child = if let safeDIBuilder = safeDIOverrides.middle.child { safeDIBuilder(nil) } else { Child(count: nil) }
-		            return if let safeDIBuilder = safeDIOverrides.middle.safeDIBuilder { safeDIBuilder(count, child) } else { Middle(count: count, child: child) }
+		        func __safeDI_middle(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(nil) } else { Child(count: nil) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(count, child) } else { Middle(count: count, child: child) }
 		        }
-		        let middle: Middle = __safeDI_middle()
+		        let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
 		        return Screen(middle: middle)
 		    }
 		}
@@ -1657,7 +1657,7 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesNilToReceiveOnlyIfAvailable_whenTypeInMockedTypesTreeReceivesLabelOnlyIfAvailableAboveTypeItBuildsThatReceivesItAsAnotherType() async throws {
 		let output = try await executeSafeDIToolTest(
@@ -1725,11 +1725,11 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		        count: Bool,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_middle() -> Middle {
-		            let child = if let safeDIBuilder = safeDIOverrides.middle.child { safeDIBuilder(count) } else { Child(count: count) }
-		            return if let safeDIBuilder = safeDIOverrides.middle.safeDIBuilder { safeDIBuilder(nil, child) } else { Middle(count: nil, child: child) }
+		        func __safeDI_middle(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(count) } else { Child(count: count) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(nil, child) } else { Middle(count: nil, child: child) }
 		        }
-		        let middle: Middle = __safeDI_middle()
+		        let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
 		        return Screen(middle: middle)
 		    }
 		}
@@ -1737,7 +1737,7 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesNilToReceiveOnlyIfAvailable_whenTypeInPromotedDependencysTreeReceivesLabelOnlyIfAvailableAboveTypeItBuildsThatReceivesItAsAnotherType() async throws {
 		// `Child`'s required receive pins the declaration above `Promoted` to `count: Bool`, so production always passes
@@ -1814,15 +1814,15 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		        count: Bool,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_promoted() -> Promoted {
-		            func __safeDI_middle() -> Middle {
-		                let child = if let safeDIBuilder = safeDIOverrides.promoted.middle.child { safeDIBuilder(count) } else { Child(count: count) }
-		                return if let safeDIBuilder = safeDIOverrides.promoted.middle.safeDIBuilder { safeDIBuilder(nil, child) } else { Middle(count: nil, child: child) }
-		            }
-		            let middle: Middle = __safeDI_middle()
-		            return if let safeDIBuilder = safeDIOverrides.promoted.safeDIBuilder { safeDIBuilder(middle) } else { Promoted(middle: middle) }
+		        func __safeDI_middle(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(count) } else { Child(count: count) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(nil, child) } else { Middle(count: nil, child: child) }
 		        }
-		        let promoted: Promoted = __safeDI_promoted()
+		        func __safeDI_promoted(safeDIOverrides: Promoted.SafeDIMockConfiguration) -> Promoted {
+		            let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(middle) } else { Promoted(middle: middle) }
+		        }
+		        let promoted: Promoted = __safeDI_promoted(safeDIOverrides: safeDIOverrides.promoted)
 		        return Screen(promoted: promoted)
 		    }
 		}
@@ -2113,7 +2113,7 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesDeclarationToReceiveOnlyIfAvailable_whenTypeBetweenDeclaresLabelBeneathReceivePassedNil() async throws {
 		// `Child`'s required `token: Instantiator<Token>` pins the declaration above `Screen`, so `Screen` is passed `nil`,
@@ -2229,12 +2229,12 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		        }
 		        let token = Instantiator<Token>(__safeDI_token)
 		        let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(token) } else { Child(token: token) }
-		        func __safeDI_holder() -> Holder {
-		            let token = if let safeDIBuilder = safeDIOverrides.holder.token { safeDIBuilder() } else { Token() }
-		            let leaf = if let safeDIBuilder = safeDIOverrides.holder.leaf { safeDIBuilder(token) } else { Leaf(token: token) }
-		            return if let safeDIBuilder = safeDIOverrides.holder.safeDIBuilder { safeDIBuilder(token, leaf) } else { Holder(token: token, leaf: leaf) }
+		        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+		            let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token) } else { Leaf(token: token) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, leaf) } else { Holder(token: token, leaf: leaf) }
 		        }
-		        let holder: Holder = __safeDI_holder()
+		        let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
 		        return Screen(token: nil, child: child, holder: holder)
 		    }
 		}
@@ -2663,7 +2663,7 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		"""])
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsPromotedDependency_whenTypeBuiltInsideItAliasesLazilyInstantiatedPropertyOfLabelItReceivesByValue() async throws {
 		// One `leaf: LazilyInstantiated<Leaf>` above `Promoted` provides both receives, in production and in the mock.
@@ -2747,15 +2747,15 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		            if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
 		        }
 		        let leaf = LazilyInstantiated<Leaf>(__safeDI_leaf)
-		        func __safeDI_promoted() -> Promoted {
-		            func __safeDI_child() -> Child {
-		                let lazyLeaf: LazilyInstantiated<Leaf> = leaf // Declared as Child.lazyLeaf
-		                return if let safeDIBuilder = safeDIOverrides.promoted.child { safeDIBuilder(lazyLeaf) } else { Child(lazyLeaf: lazyLeaf) }
-		            }
-		            let child: Child = __safeDI_child()
-		            return if let safeDIBuilder = safeDIOverrides.promoted.safeDIBuilder { safeDIBuilder(leaf.instance, child) } else { Promoted(leaf: leaf.instance, child: child) }
+		        func __safeDI_child(safeDIOverrides: ((LazilyInstantiated<Leaf>) -> Child)?) -> Child {
+		            let lazyLeaf: LazilyInstantiated<Leaf> = leaf // Declared as Child.lazyLeaf
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(lazyLeaf) } else { Child(lazyLeaf: lazyLeaf) }
 		        }
-		        let promoted: Promoted = __safeDI_promoted()
+		        func __safeDI_promoted(safeDIOverrides: Promoted.SafeDIMockConfiguration) -> Promoted {
+		            let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf.instance, child) } else { Promoted(leaf: leaf.instance, child: child) }
+		        }
+		        let promoted: Promoted = __safeDI_promoted(safeDIOverrides: safeDIOverrides.promoted)
 		        return Screen(promoted: promoted)
 		    }
 		}
@@ -2763,7 +2763,7 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsPromotedDependency_whenTypeInItsTreeDeclaresLabelAboveTypeThatReceivesItAsAnotherType() async throws {
 		// `Middle` declares `leaf: Leaf` between `Promoted`'s receive of `leaf: Unbuildable` and `Child`'s of `leaf: Leaf`,
@@ -2849,16 +2849,16 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		        leaf: Unbuildable,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_promoted() -> Promoted {
-		            func __safeDI_middle() -> Middle {
-		                let leaf = if let safeDIBuilder = safeDIOverrides.promoted.middle.leaf { safeDIBuilder() } else { Leaf() }
-		                let child = if let safeDIBuilder = safeDIOverrides.promoted.middle.child { safeDIBuilder(leaf) } else { Child(leaf: leaf) }
-		                return if let safeDIBuilder = safeDIOverrides.promoted.middle.safeDIBuilder { safeDIBuilder(leaf, child) } else { Middle(leaf: leaf, child: child) }
-		            }
-		            let middle: Middle = __safeDI_middle()
-		            return if let safeDIBuilder = safeDIOverrides.promoted.safeDIBuilder { safeDIBuilder(leaf, middle) } else { Promoted(leaf: leaf, middle: middle) }
+		        func __safeDI_middle(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(leaf) } else { Child(leaf: leaf) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf, child) } else { Middle(leaf: leaf, child: child) }
 		        }
-		        let promoted: Promoted = __safeDI_promoted()
+		        func __safeDI_promoted(safeDIOverrides: Promoted.SafeDIMockConfiguration) -> Promoted {
+		            let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf, middle) } else { Promoted(leaf: leaf, middle: middle) }
+		        }
+		        let promoted: Promoted = __safeDI_promoted(safeDIOverrides: safeDIOverrides.promoted)
 		        return Screen(promoted: promoted)
 		    }
 		}
@@ -2866,7 +2866,7 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsMockedTypesTree_whenTypeBetweenDeclaresLabelThatMockedTypeReceivesAsAnotherType() async throws {
 		// `Middle` declares `count: Leaf` between `Screen`'s receive of `count: String` and `Child`'s of `count: Leaf`, so
@@ -2943,12 +2943,12 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		        count: String,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_middle() -> Middle {
-		            let count = if let safeDIBuilder = safeDIOverrides.middle.count { safeDIBuilder() } else { Leaf() }
-		            let child = if let safeDIBuilder = safeDIOverrides.middle.child { safeDIBuilder(count) } else { Child(count: count) }
-		            return if let safeDIBuilder = safeDIOverrides.middle.safeDIBuilder { safeDIBuilder(count, child) } else { Middle(count: count, child: child) }
+		        func __safeDI_middle(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let count = if let safeDIBuilder = safeDIOverrides.count { safeDIBuilder() } else { Leaf() }
+		            let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(count) } else { Child(count: count) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(count, child) } else { Middle(count: count, child: child) }
 		        }
-		        let middle: Middle = __safeDI_middle()
+		        let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
 		        return Screen(count: count, middle: middle)
 		    }
 		}
@@ -3143,7 +3143,7 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_offersEachFormItsOwnOverride_whenTypeInMockedTypesTreeReceivesLabelOnlyIfAvailableAboveTypeItBuildsThatReceivesItOnlyIfAvailableAsAnotherType() async throws {
 		// Neither receive pins the declaration above them, so production fulfills each where it is built beneath a
@@ -3220,16 +3220,16 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		    ) -> Screen {
 		        let count_Bool: Bool? = safeDIOverrides.count_Bool
 		        let count_String: String? = safeDIOverrides.count_String
-		        func __safeDI_middle() -> Middle {
-		            let count: String? = count_String
-		            func __safeDI_child() -> Child {
-		                let count: Bool? = count_Bool
-		                return if let safeDIBuilder = safeDIOverrides.middle.child { safeDIBuilder(count) } else { Child(count: count) }
-		            }
-		            let child: Child = __safeDI_child()
-		            return if let safeDIBuilder = safeDIOverrides.middle.safeDIBuilder { safeDIBuilder(count, child) } else { Middle(count: count, child: child) }
+		        func __safeDI_child(safeDIOverrides: ((Bool?) -> Child)?) -> Child {
+		            let count: Bool? = count_Bool
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(count) } else { Child(count: count) }
 		        }
-		        let middle: Middle = __safeDI_middle()
+		        func __safeDI_middle(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let count: String? = count_String
+		            let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(count, child) } else { Middle(count: count, child: child) }
+		        }
+		        let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
 		        return Screen(middle: middle)
 		    }
 		}
@@ -3237,7 +3237,7 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_offersEachFormItsOwnOverride_whenPromotedDependencyReceivesLabelOnlyIfAvailableAboveTypeItBuildsThatReceivesItOnlyIfAvailableAsAnotherType() async throws {
 		// Neither receive pins the declaration above them, so production fulfills each where it is built beneath a
@@ -3314,16 +3314,16 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		    ) -> Screen {
 		        let count_Bool: Bool? = safeDIOverrides.count_Bool
 		        let count_String: String? = safeDIOverrides.count_String
-		        func __safeDI_promoted() -> Promoted {
-		            let count: String? = count_String
-		            func __safeDI_child() -> Child {
-		                let count: Bool? = count_Bool
-		                return if let safeDIBuilder = safeDIOverrides.promoted.child { safeDIBuilder(count) } else { Child(count: count) }
-		            }
-		            let child: Child = __safeDI_child()
-		            return if let safeDIBuilder = safeDIOverrides.promoted.safeDIBuilder { safeDIBuilder(count, child) } else { Promoted(count: count, child: child) }
+		        func __safeDI_child(safeDIOverrides: ((Bool?) -> Child)?) -> Child {
+		            let count: Bool? = count_Bool
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(count) } else { Child(count: count) }
 		        }
-		        let promoted: Promoted = __safeDI_promoted()
+		        func __safeDI_promoted(safeDIOverrides: Promoted.SafeDIMockConfiguration) -> Promoted {
+		            let count: String? = count_String
+		            let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(count, child) } else { Promoted(count: count, child: child) }
+		        }
+		        let promoted: Promoted = __safeDI_promoted(safeDIOverrides: safeDIOverrides.promoted)
 		        return Screen(promoted: promoted)
 		    }
 		}
@@ -3445,7 +3445,7 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_offersLowerReceiveItsOwnOverride_whenTypeInPromotedDependencysTreeReceivesLabelOnlyIfAvailableAsTypeTheMockBindsAboveTypeItBuildsThatReceivesItOnlyIfAvailableAsAnotherType() async throws {
 		// `Middle` reads the `user: User` the mock binds for `Screen`, and `Child` its own override, bound inside the
@@ -3542,19 +3542,19 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		    ) -> Screen {
 		        let user_Draft: Draft? = safeDIOverrides.user_Draft
 		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
-		        func __safeDI_promoted() -> Promoted {
-		            func __safeDI_middle() -> Middle {
-		                func __safeDI_child() -> Child {
-		                    let user: Draft? = user_Draft
-		                    return if let safeDIBuilder = safeDIOverrides.promoted.middle.child { safeDIBuilder(user) } else { Child(user: user) }
-		                }
-		                let child: Child = __safeDI_child()
-		                return if let safeDIBuilder = safeDIOverrides.promoted.middle.safeDIBuilder { safeDIBuilder(user, child) } else { Middle(user: user, child: child) }
-		            }
-		            let middle: Middle = __safeDI_middle()
-		            return if let safeDIBuilder = safeDIOverrides.promoted.safeDIBuilder { safeDIBuilder(middle) } else { Promoted(middle: middle) }
+		        func __safeDI_middle(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(user, child) } else { Middle(user: user, child: child) }
 		        }
-		        let promoted: Promoted = __safeDI_promoted()
+		        func __safeDI_child(safeDIOverrides: ((Draft?) -> Child)?) -> Child {
+		            let user: Draft? = user_Draft
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(user) } else { Child(user: user) }
+		        }
+		        func __safeDI_promoted(safeDIOverrides: Promoted.SafeDIMockConfiguration) -> Promoted {
+		            let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(middle) } else { Promoted(middle: middle) }
+		        }
+		        let promoted: Promoted = __safeDI_promoted(safeDIOverrides: safeDIOverrides.promoted)
 		        return Screen(user: user, promoted: promoted)
 		    }
 		}
@@ -3562,7 +3562,7 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesBothReceivesTheBindingOfTheMock_whenTypeInPromotedDependencysTreeReceivesLabelOnlyIfAvailableAboveTypeItBuildsThatReceivesItTheSameWay() async throws {
 		// One `user: User` fulfills both receives, in production and in the mock.
@@ -3651,15 +3651,15 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
-		        func __safeDI_promoted() -> Promoted {
-		            func __safeDI_middle() -> Middle {
-		                let child = if let safeDIBuilder = safeDIOverrides.promoted.middle.child { safeDIBuilder(user) } else { Child(user: user) }
-		                return if let safeDIBuilder = safeDIOverrides.promoted.middle.safeDIBuilder { safeDIBuilder(user, child) } else { Middle(user: user, child: child) }
-		            }
-		            let middle: Middle = __safeDI_middle()
-		            return if let safeDIBuilder = safeDIOverrides.promoted.safeDIBuilder { safeDIBuilder(middle) } else { Promoted(middle: middle) }
+		        func __safeDI_middle(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(user) } else { Child(user: user) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(user, child) } else { Middle(user: user, child: child) }
 		        }
-		        let promoted: Promoted = __safeDI_promoted()
+		        func __safeDI_promoted(safeDIOverrides: Promoted.SafeDIMockConfiguration) -> Promoted {
+		            let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(middle) } else { Promoted(middle: middle) }
+		        }
+		        let promoted: Promoted = __safeDI_promoted(safeDIOverrides: safeDIOverrides.promoted)
 		        return Screen(user: user, promoted: promoted)
 		    }
 		}

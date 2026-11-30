@@ -295,7 +295,7 @@ struct SafeDIToolMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsNil_whenTypeBeneathForwardedPropertyInstantiatesItsLabelOnlyIfAvailableThatNoDeclarationFulfills() async throws {
 		// The mocked `Screen` forwards `analytics`, and `Child` beneath it instantiates the label only if available.
@@ -367,11 +367,11 @@ struct SafeDIToolMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 		        analytics: (any Analytics)?,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_child() -> Child {
+		        func __safeDI_child(safeDIOverrides: (((any Analytics)?) -> Child)?) -> Child {
 		            let analytics: (any Analytics)? = nil
-		            return if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(analytics) } else { Child(analytics: analytics) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(analytics) } else { Child(analytics: analytics) }
 		        }
-		        let child: Child = __safeDI_child()
+		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 		        return Screen(analytics: analytics, child: child)
 		    }
 		}
@@ -576,7 +576,7 @@ struct SafeDIToolMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsNil_whenMockAlreadyTakesRequiredValueOfLabelAndType() async throws {
 		// The mocked type requires `analytics: (any Analytics)?`, which `mock()` takes, and `Child` beneath it instantiates the
@@ -648,11 +648,11 @@ struct SafeDIToolMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 		        analytics: (any Analytics)?,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_child() -> Child {
+		        func __safeDI_child(safeDIOverrides: (((any Analytics)?) -> Child)?) -> Child {
 		            let analytics: (any Analytics)? = nil
-		            return if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(analytics) } else { Child(analytics: analytics) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(analytics) } else { Child(analytics: analytics) }
 		        }
-		        let child: Child = __safeDI_child()
+		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 		        return Screen(analytics: analytics, child: child)
 		    }
 		}
@@ -660,7 +660,7 @@ struct SafeDIToolMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsNil_whenMockAlreadyTakesOverrideOfLabelAndTypeForReceive() async throws {
 		// The mocked type receives `analytics` only if available, which the mock takes an override of, and `Child` beneath it
@@ -734,11 +734,11 @@ struct SafeDIToolMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let analytics: (any Analytics)? = safeDIOverrides.analytics
-		        func __safeDI_child() -> Child {
+		        func __safeDI_child(safeDIOverrides: (((any Analytics)?) -> Child)?) -> Child {
 		            let analytics: (any Analytics)? = nil
-		            return if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(analytics) } else { Child(analytics: analytics) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(analytics) } else { Child(analytics: analytics) }
 		        }
-		        let child: Child = __safeDI_child()
+		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 		        return Screen(analytics: analytics, child: child)
 		    }
 		}

@@ -50,7 +50,7 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 
 	// MARK: Tests – A root's mock, the receiver inside the alias's tree receiving it only if available
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_createsTypesOwnAliasFromConstant_whenRootsSiblingReceivesAliasOnlyIfAvailable() async throws {
 		let fixture = [
@@ -103,12 +103,12 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let serviceAlias: Service? = safeDIOverrides.serviceAlias
-			        func __safeDI_child() -> Child {
-			            let service = if let safeDIBuilder = safeDIOverrides.child.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
+			        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+			            let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
 			            let serviceAlias: Service? = service // Declared as Child.serviceAlias
-			            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(service, serviceAlias) } else { Child(service: service, serviceAlias: serviceAlias) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, serviceAlias) } else { Child(service: service, serviceAlias: serviceAlias) }
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        let sibling = if let safeDIBuilder = safeDIOverrides.sibling { safeDIBuilder(serviceAlias) } else { Sibling(serviceAlias: serviceAlias) }
 			        return Root(child: child, sibling: sibling)
 			    }
@@ -119,7 +119,7 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 		try await expectMockBuildsWhatProductionBuilds(fixture: fixture, output: output, mockedType: "Root", productionExpression: "Root()")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_createsTypesOwnAliasFromConstant_whenNothingOutsideAliasesTreeReceivesItsLabel() async throws {
 		let fixture = [
@@ -161,12 +161,12 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_child() -> Child {
-			            let service = if let safeDIBuilder = safeDIOverrides.child.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
+			        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+			            let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
 			            let serviceAlias: Service? = service // Declared as Child.serviceAlias
-			            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(service, serviceAlias) } else { Child(service: service, serviceAlias: serviceAlias) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, serviceAlias) } else { Child(service: service, serviceAlias: serviceAlias) }
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Root(child: child)
 			    }
 			}
@@ -390,7 +390,7 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 
 	// MARK: Tests – A mock of a type no root is, the receiver inside the alias's tree receiving it only if available
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_createsTypesOwnAliasFromConstant_whenNonRootMockedTypesSiblingReceivesAliasOnlyIfAvailable() async throws {
 		let fixture = [
@@ -444,12 +444,12 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Holder {
 			        let serviceAlias: Service? = safeDIOverrides.serviceAlias
-			        func __safeDI_child() -> Child {
-			            let service = if let safeDIBuilder = safeDIOverrides.child.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
+			        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+			            let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
 			            let serviceAlias: Service? = service // Declared as Child.serviceAlias
-			            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(service, serviceAlias) } else { Child(service: service, serviceAlias: serviceAlias) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, serviceAlias) } else { Child(service: service, serviceAlias: serviceAlias) }
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        let sibling = if let safeDIBuilder = safeDIOverrides.sibling { safeDIBuilder(serviceAlias) } else { Sibling(serviceAlias: serviceAlias) }
 			        return Holder(child: child, sibling: sibling)
 			    }
@@ -460,7 +460,7 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 		try await expectMockBuildsWhatProductionBuilds(fixture: fixture, output: output, mockedType: "Holder", productionExpression: "Top().holder")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_createsTypesOwnAliasFromConstant_whenNothingOutsideNonRootMockedTypesAliasTreeReceivesItsLabel() async throws {
 		let fixture = [
@@ -503,12 +503,12 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Holder {
-			        func __safeDI_child() -> Child {
-			            let service = if let safeDIBuilder = safeDIOverrides.child.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
+			        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+			            let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
 			            let serviceAlias: Service? = service // Declared as Child.serviceAlias
-			            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(service, serviceAlias) } else { Child(service: service, serviceAlias: serviceAlias) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, serviceAlias) } else { Child(service: service, serviceAlias: serviceAlias) }
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Holder(child: child)
 			    }
 			}
@@ -1104,7 +1104,7 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 		], "Unexpected output \(output.dependencyTreeFiles)")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsAliasFromItsDependency_whenRootInstantiatesAliasesName() async throws {
 		let fixture = Self.rootInstantiatingAliasesProperty(generateMock: true)
@@ -1149,12 +1149,12 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let serviceAlias = if let safeDIBuilder = safeDIOverrides.serviceAlias { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
-			        func __safeDI_child() -> Child {
-			            let service = if let safeDIBuilder = safeDIOverrides.child.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
+			        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+			            let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
 			            let serviceAlias: Service? = service // Declared as Child.serviceAlias
-			            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(service, serviceAlias) } else { Child(service: service, serviceAlias: serviceAlias) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, serviceAlias) } else { Child(service: service, serviceAlias: serviceAlias) }
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Root(serviceAlias: serviceAlias, child: child)
 			    }
 			}

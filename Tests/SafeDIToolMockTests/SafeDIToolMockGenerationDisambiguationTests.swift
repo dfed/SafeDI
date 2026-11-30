@@ -39,7 +39,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 
 	// MARK: Tests – Parameter disambiguation
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_disambiguatesParameters_whenInstantiatorLabelCollidesWithTypeName() async throws {
 		// Root has @Instantiated let childB: ChildB (constant).
@@ -236,14 +236,16 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_childA() -> ChildA {
-		            func __safeDI_childB() -> Other {
-		                if let safeDIBuilder = safeDIOverrides.childA.childB { safeDIBuilder() } else { Other() }
-		            }
-		            let childB = Instantiator<Other>(__safeDI_childB)
-		            return if let safeDIBuilder = safeDIOverrides.childA.safeDIBuilder { safeDIBuilder(childB) } else { ChildA(childB: childB) }
+		        func __safeDI_childB(safeDIOverrides: (() -> Other)?) -> Other {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Other() }
 		        }
-		        let childA: ChildA = __safeDI_childA()
+		        func __safeDI_childA(safeDIOverrides: ChildA.SafeDIMockConfiguration) -> ChildA {
+		            let childB = Instantiator<Other> {
+		                __safeDI_childB(safeDIOverrides: safeDIOverrides.childB)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(childB) } else { ChildA(childB: childB) }
+		        }
+		        let childA: ChildA = __safeDI_childA(safeDIOverrides: safeDIOverrides.childA)
 		        let childB = if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder() } else { ChildB() }
 		        return Root(childA: childA, childB: childB)
 		    }
@@ -254,7 +256,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		#expect(output.mockConfigurationFile == emptyMockConfigurationFileOutput, "Unexpected output \(output.mockConfigurationFile ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_disambiguatesParameterLabelsWhenSameInitLabelAppearsTwice() async throws {
 		let output = try await executeSafeDIToolTest(
@@ -348,16 +350,16 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_childA() -> ChildA {
-		            let service = if let safeDIBuilder = safeDIOverrides.childA.service { safeDIBuilder() } else { ServiceA() }
-		            return if let safeDIBuilder = safeDIOverrides.childA.safeDIBuilder { safeDIBuilder(service) } else { ChildA(service: service) }
+		        func __safeDI_childA(safeDIOverrides: ChildA.SafeDIMockConfiguration) -> ChildA {
+		            let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { ServiceA() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service) } else { ChildA(service: service) }
 		        }
-		        let childA: ChildA = __safeDI_childA()
-		        func __safeDI_childB() -> ChildB {
-		            let service = if let safeDIBuilder = safeDIOverrides.childB.service { safeDIBuilder() } else { ServiceB() }
-		            return if let safeDIBuilder = safeDIOverrides.childB.safeDIBuilder { safeDIBuilder(service) } else { ChildB(service: service) }
+		        let childA: ChildA = __safeDI_childA(safeDIOverrides: safeDIOverrides.childA)
+		        func __safeDI_childB(safeDIOverrides: ChildB.SafeDIMockConfiguration) -> ChildB {
+		            let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { ServiceB() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service) } else { ChildB(service: service) }
 		        }
-		        let childB: ChildB = __safeDI_childB()
+		        let childB: ChildB = __safeDI_childB(safeDIOverrides: safeDIOverrides.childB)
 		        return Root(childA: childA, childB: childB)
 		    }
 		}
@@ -470,7 +472,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		""")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_noDisambiguationNeeded_whenSharedLabelOnlyAppearsInNestedConfigurations() async throws {
 		// Two children have `service` — one is `Service` (non-optional, @Instantiated in ChildA),
@@ -560,11 +562,11 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let service: Service? = safeDIOverrides.service
-		        func __safeDI_childA() -> ChildA {
-		            let service = if let safeDIBuilder = safeDIOverrides.childA.service { safeDIBuilder() } else { Service() }
-		            return if let safeDIBuilder = safeDIOverrides.childA.safeDIBuilder { safeDIBuilder(service) } else { ChildA(service: service) }
+		        func __safeDI_childA(safeDIOverrides: ChildA.SafeDIMockConfiguration) -> ChildA {
+		            let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { Service() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service) } else { ChildA(service: service) }
 		        }
-		        let childA: ChildA = __safeDI_childA()
+		        let childA: ChildA = __safeDI_childA(safeDIOverrides: safeDIOverrides.childA)
 		        let childB = if let safeDIBuilder = safeDIOverrides.childB { safeDIBuilder(service) } else { ChildB(service: service) }
 		        return Root(childA: childA, childB: childB)
 		    }
@@ -1229,7 +1231,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_disambiguatedInstantiatorResolvedFromRootInNestedScope() async throws {
 		// Root @Instantiates childBuilder: Instantiator<ChildA> (disambiguated).
@@ -1342,32 +1344,31 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_childBuilder(name: String) -> ChildA {
-		            if let safeDIBuilder = safeDIOverrides.childBuilder { safeDIBuilder(name) } else { ChildA(name: name) }
+		        func __safeDI_childBuilder(name: String, safeDIOverrides: ((String) -> ChildA)?) -> ChildA {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(name) } else { ChildA(name: name) }
 		        }
 		        let childBuilder = Instantiator<ChildA> {
-		            __safeDI_childBuilder(name: $0)
+		            __safeDI_childBuilder(name: $0, safeDIOverrides: safeDIOverrides.childBuilder)
 		        }
-		        func __safeDI_parentBuilder() -> Parent {
-		            func __safeDI_childBuilder(name: String) -> ChildA {
-		                if let safeDIBuilder = safeDIOverrides.parentBuilder.childBuilder { safeDIBuilder(name) } else { ChildA(name: name) }
-		            }
+		        func __safeDI_parentBuilder(safeDIOverrides: Parent.SafeDIMockConfiguration) -> Parent {
 		            let childBuilder = Instantiator<ChildA> {
-		                __safeDI_childBuilder(name: $0)
+		                __safeDI_childBuilder(name: $0, safeDIOverrides: safeDIOverrides.childBuilder)
 		            }
-		            return if let safeDIBuilder = safeDIOverrides.parentBuilder.safeDIBuilder { safeDIBuilder(childBuilder) } else { Parent(childBuilder: childBuilder) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(childBuilder) } else { Parent(childBuilder: childBuilder) }
 		        }
-		        let parentBuilder = Instantiator<Parent>(__safeDI_parentBuilder)
-		        func __safeDI_other() -> Other {
-		            func __safeDI_childBuilder(name: String) -> ChildB {
-		                if let safeDIBuilder = safeDIOverrides.other.childBuilder { safeDIBuilder(name) } else { ChildB(name: name) }
-		            }
+		        let parentBuilder = Instantiator<Parent> {
+		            __safeDI_parentBuilder(safeDIOverrides: safeDIOverrides.parentBuilder)
+		        }
+		        func __safeDI_childBuilder_(name: String, safeDIOverrides: ((String) -> ChildB)?) -> ChildB {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(name) } else { ChildB(name: name) }
+		        }
+		        func __safeDI_other(safeDIOverrides: Other.SafeDIMockConfiguration) -> Other {
 		            let childBuilder = Instantiator<ChildB> {
-		                __safeDI_childBuilder(name: $0)
+		                __safeDI_childBuilder_(name: $0, safeDIOverrides: safeDIOverrides.childBuilder)
 		            }
-		            return if let safeDIBuilder = safeDIOverrides.other.safeDIBuilder { safeDIBuilder(childBuilder) } else { Other(childBuilder: childBuilder) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(childBuilder) } else { Other(childBuilder: childBuilder) }
 		        }
-		        let other: Other = __safeDI_other()
+		        let other: Other = __safeDI_other(safeDIOverrides: safeDIOverrides.other)
 		        return Root(childBuilder: childBuilder, parentBuilder: parentBuilder, other: other)
 		    }
 		}
@@ -1534,7 +1535,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_aliasedBindingResolvesToLocalFulfilling_whenFulfillingIsInstantiatedAtSameScope() async throws {
 		let output = try await executeSafeDIToolTest(
@@ -1625,12 +1626,12 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_child() -> Child {
-		            let service = if let safeDIBuilder = safeDIOverrides.child.service { safeDIBuilder() } else { TypeB() }
+		        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		            let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { TypeB() }
 		            let serviceAlias: TypeB = service // Declared as Child.serviceAlias
-		            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(service, serviceAlias) } else { Child(service: service, serviceAlias: serviceAlias) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, serviceAlias) } else { Child(service: service, serviceAlias: serviceAlias) }
 		        }
-		        let child: Child = __safeDI_child()
+		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 		        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { TypeA() }
 		        return Root(child: child, service: service)
 		    }
@@ -1641,7 +1642,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		#expect(output.mockConfigurationFile == emptyMockConfigurationFileOutput, "Unexpected output \(output.mockConfigurationFile ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_aliasedReceivedResolvesToEnclosingSubtreeBinding_whenFulfillingLabelIsSiblingInstantiatedInSameSubtree() async throws {
 		let output = try await executeSafeDIToolTest(
@@ -1747,21 +1748,21 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_childA() -> ChildA {
-		            let service = if let safeDIBuilder = safeDIOverrides.childA.service { safeDIBuilder() } else { SharedService() }
-		            func __safeDI_consumer() -> Consumer {
-		                let serviceAlias: SharedService = service // Declared as Consumer.serviceAlias
-		                return if let safeDIBuilder = safeDIOverrides.childA.consumer { safeDIBuilder(serviceAlias) } else { Consumer(serviceAlias: serviceAlias) }
-		            }
-		            let consumer: Consumer = __safeDI_consumer()
-		            return if let safeDIBuilder = safeDIOverrides.childA.safeDIBuilder { safeDIBuilder(service, consumer) } else { ChildA(service: service, consumer: consumer) }
+		        func __safeDI_consumer(service: SharedService, safeDIOverrides: ((SharedService) -> Consumer)?) -> Consumer {
+		            let serviceAlias: SharedService = service // Declared as Consumer.serviceAlias
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(serviceAlias) } else { Consumer(serviceAlias: serviceAlias) }
 		        }
-		        let childA: ChildA = __safeDI_childA()
-		        func __safeDI_childB() -> ChildB {
-		            let service = if let safeDIBuilder = safeDIOverrides.childB.service { safeDIBuilder() } else { OtherService() }
-		            return if let safeDIBuilder = safeDIOverrides.childB.safeDIBuilder { safeDIBuilder(service) } else { ChildB(service: service) }
+		        func __safeDI_childA(safeDIOverrides: ChildA.SafeDIMockConfiguration) -> ChildA {
+		            let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { SharedService() }
+		            let consumer: Consumer = __safeDI_consumer(service: service, safeDIOverrides: safeDIOverrides.consumer)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, consumer) } else { ChildA(service: service, consumer: consumer) }
 		        }
-		        let childB: ChildB = __safeDI_childB()
+		        let childA: ChildA = __safeDI_childA(safeDIOverrides: safeDIOverrides.childA)
+		        func __safeDI_childB(safeDIOverrides: ChildB.SafeDIMockConfiguration) -> ChildB {
+		            let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { OtherService() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service) } else { ChildB(service: service) }
+		        }
+		        let childB: ChildB = __safeDI_childB(safeDIOverrides: safeDIOverrides.childB)
 		        return Root(childA: childA, childB: childB)
 		    }
 		}
@@ -4749,7 +4750,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["ProfileView+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesOnlyIfAvailableOverrideToNestedReceiver_whenPromotedDependencyItIsBuiltInSharesItsLabel() async throws {
 		// `Toolbar` is built inside the promoted `editor: Editor`, before `editor` is declared.
@@ -4823,15 +4824,15 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> ProfileView {
 		        let editor_Draft: Draft? = safeDIOverrides.editor_Draft
-		        func __safeDI_editor() -> Editor {
-		            func __safeDI_toolbar() -> Toolbar {
-		                let editor: Draft? = editor_Draft
-		                return if let safeDIBuilder = safeDIOverrides.editor.toolbar { safeDIBuilder(editor) } else { Toolbar(editor: editor) }
-		            }
-		            let toolbar: Toolbar = __safeDI_toolbar()
-		            return if let safeDIBuilder = safeDIOverrides.editor.safeDIBuilder { safeDIBuilder(toolbar) } else { Editor(toolbar: toolbar) }
+		        func __safeDI_toolbar(safeDIOverrides: ((Draft?) -> Toolbar)?) -> Toolbar {
+		            let editor: Draft? = editor_Draft
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(editor) } else { Toolbar(editor: editor) }
 		        }
-		        let editor: Editor = __safeDI_editor()
+		        func __safeDI_editor(safeDIOverrides: Editor.SafeDIMockConfiguration) -> Editor {
+		            let toolbar: Toolbar = __safeDI_toolbar(safeDIOverrides: safeDIOverrides.toolbar)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(toolbar) } else { Editor(toolbar: toolbar) }
+		        }
+		        let editor: Editor = __safeDI_editor(safeDIOverrides: safeDIOverrides.editor)
 		        return ProfileView(editor: editor)
 		    }
 		}
@@ -4930,7 +4931,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["ProfileView+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesCloserDeclarationToOnlyIfAvailableReceiver_whenOverrideOfItsPropertyIsNamedApart() async throws {
 		// `Preview` receives the `user: Draft` that `Composer` instantiates, as in production. Only `Editor`
@@ -5028,12 +5029,12 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> ProfileView {
 		        let user_Draft: Draft? = safeDIOverrides.user_Draft
-		        func __safeDI_composer() -> Composer {
-		            let user = if let safeDIBuilder = safeDIOverrides.composer.user { safeDIBuilder() } else { Draft() }
-		            let preview = if let safeDIBuilder = safeDIOverrides.composer.preview { safeDIBuilder(user) } else { Preview(user: user) }
-		            return if let safeDIBuilder = safeDIOverrides.composer.safeDIBuilder { safeDIBuilder(user, preview) } else { Composer(user: user, preview: preview) }
+		        func __safeDI_composer(safeDIOverrides: Composer.SafeDIMockConfiguration) -> Composer {
+		            let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { Draft() }
+		            let preview = if let safeDIBuilder = safeDIOverrides.preview { safeDIBuilder(user) } else { Preview(user: user) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(user, preview) } else { Composer(user: user, preview: preview) }
 		        }
-		        let composer: Composer = __safeDI_composer()
+		        let composer: Composer = __safeDI_composer(safeDIOverrides: safeDIOverrides.composer)
 		        func __safeDI_editor() -> Editor {
 		            let user: Draft? = user_Draft
 		            return if let safeDIBuilder = safeDIOverrides.editor { safeDIBuilder(user) } else { Editor(user: user) }
@@ -5272,7 +5273,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesForwardedPropertyToOnlyIfAvailableReceiver_whenOverrideOfItsPropertyIsNamedApart() async throws {
 		// `Preview` receives the `user: Draft` that `Editor` forwards, as in production. Only `Notes` receives
@@ -5365,12 +5366,12 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> ProfileView {
 		        let user_Draft: Draft? = safeDIOverrides.user_Draft
-		        func __safeDI_editorBuilder(user: Draft) -> Editor {
-		            let preview = if let safeDIBuilder = safeDIOverrides.editorBuilder.preview { safeDIBuilder(user) } else { Preview(user: user) }
-		            return if let safeDIBuilder = safeDIOverrides.editorBuilder.safeDIBuilder { safeDIBuilder(user, preview) } else { Editor(user: user, preview: preview) }
+		        func __safeDI_editorBuilder(user: Draft, safeDIOverrides: Editor.SafeDIMockConfiguration) -> Editor {
+		            let preview = if let safeDIBuilder = safeDIOverrides.preview { safeDIBuilder(user) } else { Preview(user: user) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(user, preview) } else { Editor(user: user, preview: preview) }
 		        }
 		        let editorBuilder = Instantiator<Editor> {
-		            __safeDI_editorBuilder(user: $0)
+		            __safeDI_editorBuilder(user: $0, safeDIOverrides: safeDIOverrides.editorBuilder)
 		        }
 		        func __safeDI_notes() -> Notes {
 		            let user: Draft? = user_Draft
@@ -5830,7 +5831,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["ProfileView+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesRequiredParameterToNestedReceiver_whenPromotedDependencyItIsBuiltInSharesItsLabel() async throws {
 		// `Toolbar` is built inside the promoted `editor: Editor`, before `editor` is declared.
@@ -5901,15 +5902,15 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        editor_Draft: Draft,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> ProfileView {
-		        func __safeDI_editor() -> Editor {
-		            func __safeDI_toolbar() -> Toolbar {
-		                let editor: Draft = editor_Draft
-		                return if let safeDIBuilder = safeDIOverrides.editor.toolbar { safeDIBuilder(editor) } else { Toolbar(editor: editor) }
-		            }
-		            let toolbar: Toolbar = __safeDI_toolbar()
-		            return if let safeDIBuilder = safeDIOverrides.editor.safeDIBuilder { safeDIBuilder(toolbar) } else { Editor(toolbar: toolbar) }
+		        func __safeDI_toolbar(safeDIOverrides: ((Draft) -> Toolbar)?) -> Toolbar {
+		            let editor: Draft = editor_Draft
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(editor) } else { Toolbar(editor: editor) }
 		        }
-		        let editor: Editor = __safeDI_editor()
+		        func __safeDI_editor(safeDIOverrides: Editor.SafeDIMockConfiguration) -> Editor {
+		            let toolbar: Toolbar = __safeDI_toolbar(safeDIOverrides: safeDIOverrides.toolbar)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(toolbar) } else { Editor(toolbar: toolbar) }
+		        }
+		        let editor: Editor = __safeDI_editor(safeDIOverrides: safeDIOverrides.editor)
 		        return ProfileView(editor: editor)
 		    }
 		}
@@ -6748,7 +6749,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Mocked+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_namesFlatParameterApartFromBindingOfBuilderFunction_whenBuilderFunctionInstantiatesPropertyLabeledAsParameterNamedApart() async throws {
 		// `session: AccountSession` and `session: GuestSession` are named apart by their types. `GuestView`
@@ -6859,16 +6860,16 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		            return if let safeDIBuilder = safeDIOverrides.accountView { safeDIBuilder(session) } else { AccountView(session: session) }
 		        }
 		        let accountView: AccountView = __safeDI_accountView()
-		        func __safeDI_guestView() -> GuestView {
-		            let session_GuestSession = if let safeDIBuilder = safeDIOverrides.guestView.session_GuestSession { safeDIBuilder() } else { Banner() }
-		            func __safeDI_prompt() -> SignInPrompt {
-		                let session: GuestSession = session_GuestSession_
-		                return if let safeDIBuilder = safeDIOverrides.guestView.prompt { safeDIBuilder(session) } else { SignInPrompt(session: session) }
-		            }
-		            let prompt: SignInPrompt = __safeDI_prompt()
-		            return if let safeDIBuilder = safeDIOverrides.guestView.safeDIBuilder { safeDIBuilder(session_GuestSession, prompt) } else { GuestView(session_GuestSession: session_GuestSession, prompt: prompt) }
+		        func __safeDI_prompt(safeDIOverrides: ((GuestSession) -> SignInPrompt)?) -> SignInPrompt {
+		            let session: GuestSession = session_GuestSession_
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(session) } else { SignInPrompt(session: session) }
 		        }
-		        let guestView: GuestView = __safeDI_guestView()
+		        func __safeDI_guestView(safeDIOverrides: GuestView.SafeDIMockConfiguration) -> GuestView {
+		            let session_GuestSession = if let safeDIBuilder = safeDIOverrides.session_GuestSession { safeDIBuilder() } else { Banner() }
+		            let prompt: SignInPrompt = __safeDI_prompt(safeDIOverrides: safeDIOverrides.prompt)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session_GuestSession, prompt) } else { GuestView(session_GuestSession: session_GuestSession, prompt: prompt) }
+		        }
+		        let guestView: GuestView = __safeDI_guestView(safeDIOverrides: safeDIOverrides.guestView)
 		        return ProfileView(accountView: accountView, guestView: guestView)
 		    }
 		}
@@ -7000,7 +7001,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["ProfileView+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_namesAliasApartFromBindingOfBuilderFunction_whenBuilderFunctionInstantiatesPropertyLabeledAsAliasNamedApart() async throws {
 		// The alias `user: Account` is named apart from the `user` override by its type. `Home` instantiates a
@@ -7124,16 +7125,16 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        let user: Draft? = safeDIOverrides.user
 		        let account = if let safeDIBuilder = safeDIOverrides.account { safeDIBuilder() } else { Account() }
 		        let user_Account_: Account = account // Declared as ProfileView.user
-		        func __safeDI_home() -> Home {
-		            let user_Account = if let safeDIBuilder = safeDIOverrides.home.user_Account { safeDIBuilder() } else { Note() }
-		            func __safeDI_viewer() -> Viewer {
-		                let user: Account = user_Account_
-		                return if let safeDIBuilder = safeDIOverrides.home.viewer { safeDIBuilder(user) } else { Viewer(user: user) }
-		            }
-		            let viewer: Viewer = __safeDI_viewer()
-		            return if let safeDIBuilder = safeDIOverrides.home.safeDIBuilder { safeDIBuilder(user_Account, viewer) } else { Home(user_Account: user_Account, viewer: viewer) }
+		        func __safeDI_viewer(safeDIOverrides: ((Account) -> Viewer)?) -> Viewer {
+		            let user: Account = user_Account_
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(user) } else { Viewer(user: user) }
 		        }
-		        let home: Home = __safeDI_home()
+		        func __safeDI_home(safeDIOverrides: Home.SafeDIMockConfiguration) -> Home {
+		            let user_Account = if let safeDIBuilder = safeDIOverrides.user_Account { safeDIBuilder() } else { Note() }
+		            let viewer: Viewer = __safeDI_viewer(safeDIOverrides: safeDIOverrides.viewer)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(user_Account, viewer) } else { Home(user_Account: user_Account, viewer: viewer) }
+		        }
+		        let home: Home = __safeDI_home(safeDIOverrides: safeDIOverrides.home)
 		        let editor = if let safeDIBuilder = safeDIOverrides.editor { safeDIBuilder(user) } else { Editor(user: user) }
 		        return ProfileView(account: account, user: user_Account_, editor: editor, home: home)
 		    }
@@ -7142,7 +7143,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["ProfileView+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_namesUncoveredParameterApartFromBindingOfBuilderFunction_whenBuilderFunctionInstantiatesPropertyWithLabelOfUncoveredDependency() async throws {
 		// `Car` instantiates an `Engine`, which no `@Instantiable` declaration fulfills, so `mock()` takes it. `Garage`,
@@ -7229,12 +7230,12 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        engine_Engine: Engine,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Dashboard {
-		        func __safeDI_garage() -> Garage {
-		            let engine = if let safeDIBuilder = safeDIOverrides.garage.engine { safeDIBuilder() } else { Toolbox() }
-		            let car = if let safeDIBuilder = safeDIOverrides.garage.car { safeDIBuilder(engine_Engine) } else { Car(engine: engine_Engine) }
-		            return if let safeDIBuilder = safeDIOverrides.garage.safeDIBuilder { safeDIBuilder(engine, car) } else { Garage(engine: engine, car: car) }
+		        func __safeDI_garage(safeDIOverrides: Garage.SafeDIMockConfiguration) -> Garage {
+		            let engine = if let safeDIBuilder = safeDIOverrides.engine { safeDIBuilder() } else { Toolbox() }
+		            let car = if let safeDIBuilder = safeDIOverrides.car { safeDIBuilder(engine_Engine) } else { Car(engine: engine_Engine) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(engine, car) } else { Garage(engine: engine, car: car) }
 		        }
-		        let garage: Garage = __safeDI_garage()
+		        let garage: Garage = __safeDI_garage(safeDIOverrides: safeDIOverrides.garage)
 		        return Dashboard(garage: garage)
 		    }
 		}
@@ -9418,7 +9419,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesForwardedPropertyToTypeBuiltInsidePromotedDependency_whenPromotedDependencyReceivesLazilyInstantiatedPropertyOfItsLabelByName() async throws {
 		// `Feed` is passed its `LazilyInstantiated<Session>?` by name, so `Row`, built in `Feed`'s builder function, is
@@ -9520,11 +9521,11 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		    ) -> Screen {
 		        let session_LazilyInstantiated__Session: Session? = safeDIOverrides.session_LazilyInstantiated__Session
 		        let session_lazilyInstantiated = session_LazilyInstantiated__Session.map { instance in LazilyInstantiated<Session> { instance } }
-		        func __safeDI_feed() -> Feed {
-		            let row = if let safeDIBuilder = safeDIOverrides.feed.row { safeDIBuilder(session) } else { Row(session: session) }
-		            return if let safeDIBuilder = safeDIOverrides.feed.safeDIBuilder { safeDIBuilder(session_lazilyInstantiated, row) } else { Feed(session: session_lazilyInstantiated, row: row) }
+		        func __safeDI_feed(safeDIOverrides: Feed.SafeDIMockConfiguration) -> Feed {
+		            let row = if let safeDIBuilder = safeDIOverrides.row { safeDIBuilder(session) } else { Row(session: session) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session_lazilyInstantiated, row) } else { Feed(session: session_lazilyInstantiated, row: row) }
 		        }
-		        let feed: Feed = __safeDI_feed()
+		        let feed: Feed = __safeDI_feed(safeDIOverrides: safeDIOverrides.feed)
 		        func __safeDI_session_Instantiator__Session() -> Session {
 		            if let safeDIBuilder = safeDIOverrides.session_Instantiator__Session { safeDIBuilder() } else { Session() }
 		        }
@@ -9541,7 +9542,7 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
 	}
 
-	@Test
+	@Test(.mockEndState)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesTypeBuiltInsidePromotedDependencyTheClosestDeclarationOfForwardedLabel_whenPromotedDependencyReceivesLabelInAnotherForm() async throws {
 		// `List` declares `session: Session` inside `Feed`, which receives `session: Instantiator<Session>`, so `Row` is
@@ -9636,17 +9637,17 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		            if let safeDIBuilder = safeDIOverrides.session_Instantiator__Session { safeDIBuilder() } else { Session() }
 		        }
 		        let session_Instantiator__Session = Instantiator<Session>(__safeDI_session_Instantiator__Session)
-		        func __safeDI_feed() -> Feed {
-		            let session: Instantiator<Session> = session_Instantiator__Session
-		            func __safeDI_list() -> List {
-		                let session = if let safeDIBuilder = safeDIOverrides.feed.list.session { safeDIBuilder() } else { Session() }
-		                let row = if let safeDIBuilder = safeDIOverrides.feed.list.row { safeDIBuilder(session) } else { Row(session: session) }
-		                return if let safeDIBuilder = safeDIOverrides.feed.list.safeDIBuilder { safeDIBuilder(session, row) } else { List(session: session, row: row) }
-		            }
-		            let list: List = __safeDI_list()
-		            return if let safeDIBuilder = safeDIOverrides.feed.safeDIBuilder { safeDIBuilder(session, list) } else { Feed(session: session, list: list) }
+		        func __safeDI_list(safeDIOverrides: List.SafeDIMockConfiguration) -> List {
+		            let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
+		            let row = if let safeDIBuilder = safeDIOverrides.row { safeDIBuilder(session) } else { Row(session: session) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session, row) } else { List(session: session, row: row) }
 		        }
-		        let feed: Feed = __safeDI_feed()
+		        func __safeDI_feed(safeDIOverrides: Feed.SafeDIMockConfiguration) -> Feed {
+		            let session: Instantiator<Session> = session_Instantiator__Session
+		            let list: List = __safeDI_list(safeDIOverrides: safeDIOverrides.list)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session, list) } else { Feed(session: session, list: list) }
+		        }
+		        let feed: Feed = __safeDI_feed(safeDIOverrides: safeDIOverrides.feed)
 		        return Screen(session: session, feed: feed)
 		    }
 		}
