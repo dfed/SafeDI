@@ -265,6 +265,7 @@ protocol NodeRecordLoopFacts {
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32>
 	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID>
 	var loopMembersSharedApart: [Int32] { get }
+	func madeAgainWhereAnyIsMade(from declaration: DeclarationID) -> ArraySlice<Int32>?
 	/// The members `variant` makes again, and the property it rebinds each as (`TypeFactsWorld.madeAgain(of:)`,
 	/// `madeAgainProperties(of:)`), which a record of the variant rebinds.
 	func madeAgain(of variant: VariantID) -> ArraySlice<Int32>
@@ -1135,7 +1136,7 @@ struct NodeRecords: Sendable {
 					let closedOnDeclaration = world.declaration(of: callee)
 					let functionName = functionNames?.closedOnFunctionName(of: callee, inBodyOf: variant)
 					let arguments = cycleArguments(of: callee, holding: instancePropertiesInBody(of: variant), at: .closer(inBodyOf: variant, entry: entryIndex), inBodyOf: variant)
-					let closer = try Self.closingRecord(
+					var closer = try Self.closingRecord(
 						closingOn: closedOnDeclaration,
 						building: builtDeclaration,
 						from: variant,
@@ -1144,6 +1145,12 @@ struct NodeRecords: Sendable {
 						in: world,
 						enteredSlots: enteredSlots,
 					)
+					// A mock's loop member that its own type builds again at the top of its function hands that function the level
+					// argument it was handed (`mockLoopRefusesNothing(ofMember:in:)`).
+					if case var .closer(closing) = closer, let level = Self.mockLoopLevelArgument(of: closedOnDeclaration, in: world, levels: mockLoopLevels, slots: enteredSlots) {
+						closing.passedArguments.append(PassedArgument(parameterName: level.parameterName, type: level.type, value: .passedArgument(level.parameterName), staysOutsideSendableFunctions: level.staysOutsideSendableFunctions))
+						closer = .closer(closing)
+					}
 					children.append(.indented(.place(PlacePlan(code: .empty, record: closer)), by: indentation))
 					closedOn.insert(callee)
 					// A call that hands a `Sendable` wrapper its function refers to the function it closes on from a
@@ -1769,7 +1776,7 @@ extension NodeRecords {
 			var madeRecord = try makeRecord(children: childrenRebindingItself(with: []))
 			// A member that makes only itself again rebinds itself with what its own function takes, which the record says
 			// once it is made (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`).
-			if world.madeAgain(from: declaration).contains(declaration), NodeRecords.mockLoopLevelArgument(of: declaration, in: world, levels: mockLoopLevels, slots: enteredSlots) == nil, case let .built(built) = madeRecord, !built.passedArguments.isEmpty {
+			if NodeRecords.mockMadeAgain(from: declaration, in: world).contains(declaration), NodeRecords.mockLoopLevelArgument(of: declaration, in: world, levels: mockLoopLevels, slots: enteredSlots) == nil, case let .built(built) = madeRecord, !built.passedArguments.isEmpty {
 				madeRecord = try makeRecord(children: childrenRebindingItself(with: built.passedArguments))
 			}
 			var record = NodeRecords.record(madeRecord, functionName: functionName, isMadeSendable: isMadeSendable, cycleParameters: cycleParameters, callCycleArguments: callCycleArguments)

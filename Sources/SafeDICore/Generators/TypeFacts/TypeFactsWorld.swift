@@ -251,6 +251,9 @@ protocol TypeFactsWorld {
 	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID>
 	/// The loop members whose variants make different sets again, which a stage that writes from nodes refuses.
 	var loopMembersSharedApart: [Int32] { get }
+	/// `madeAgain(from:)`, but of a member shared apart whose variants that make any make one set again, that set; `nil`
+	/// where they make several.
+	func madeAgainWhereAnyIsMade(from declaration: DeclarationID) -> ArraySlice<Int32>?
 	func edgeFacts(from declaration: DeclarationID) -> ArraySlice<TypeFactsEdge>
 	/// Owed: the graph's bindings carry the world's IDs (`TypeFactsGraph.worldBindings(of:)`) until the snapshot looks a
 	/// value up to its run ID.
@@ -424,6 +427,13 @@ extension TypeFactsGraph: TypeFactsWorld {
 
 	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID> {
 		madeAgainSet(of: declaration).map { madeAgain?.labels(ofSet: $0) ?? [] } ?? []
+	}
+
+	func madeAgainWhereAnyIsMade(from declaration: DeclarationID) -> ArraySlice<Int32>? {
+		guard let index = Self.index(of: declaration, inSorted: loopMembersSharedApart) else { return madeAgain(from: declaration) }
+		let set = madeSetOfLoopMembersSharedApart[index]
+		guard set > 0 else { return nil }
+		return madeAgain?.targets(ofSet: set) ?? []
 	}
 
 	func madeAgain(of variant: VariantID) -> ArraySlice<Int32> {

@@ -34,9 +34,12 @@ import Testing
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum MockKindsAcceptance {
 	/// Generates the mock of `fixtureFiles` both ways and records an issue for each probe whose values differ.
+	/// - Parameter expectingLaidOut: Whether every mock root is laid out from node records, which a kind's own commit
+	///   asserts of the cells it frees.
 	static func expectLaidOutValuesEqualWalks(
 		fixtureFiles: [String: String],
 		probes: [DifferentialValueProbe],
+		expectingLaidOut: Bool = false,
 		filesToDelete: inout [URL],
 		sourceLocation: SourceLocation = #_sourceLocation,
 	) async throws {
@@ -53,6 +56,9 @@ enum MockKindsAcceptance {
 		var mockRootReports = [NodeRecordsReport]()
 		for await report in reportStream where report.isMockRoot {
 			mockRootReports.append(report)
+		}
+		if expectingLaidOut {
+			#expect(!mockRootReports.isEmpty && mockRootReports.allSatisfy(\.isLaidOutFromNodeRecords), "every mock root laid out from node records, not \(mockRootReports.map(\.everyRefusal))", sourceLocation: sourceLocation)
 		}
 		guard let comparison = try await DifferentialValueOracle.compare(
 			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(laidOut.generatedFiles, sourceLocation: sourceLocation)),

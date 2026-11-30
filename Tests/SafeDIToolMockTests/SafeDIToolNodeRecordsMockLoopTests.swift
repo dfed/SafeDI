@@ -877,7 +877,7 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [["builderLoop", "builderLoopSharedApart"]])
+		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [["builderLoop"]])
 		#expect(output.generatedFiles == walkOutput.generatedFiles)
 	}
 

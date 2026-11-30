@@ -172,9 +172,10 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsLoopMemberWhatItTakes_whenCycleClosesOnMemberAtTopOfItsOwnFunction(wrapper: String, levelIsRoot: Bool) async throws {
 		// `A` and `B` receive each other's builders, and `A` builds itself again: the closer of that cycle, at the top of
-		// `A`'s function, hands that function what it takes beside its own configuration from its own parameters.
+		// `A`'s function, hands that function what it takes beside its own configuration from its own parameters. A loop of
+		// `@Sendable` members on a cycle keeps the walk (`NodeRecords.mockLoopRefusesNothing(ofMember:in:)`).
 		let fixtureFiles = Self.loopWhoseMemberBuildsItself(wrapper: wrapper, levelIsRoot: levelIsRoot, closesThroughChild: false)
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: Self.probesOfLoopWhoseMemberBuildsItself(levelIsRoot: levelIsRoot, closesThroughChild: false), filesToDelete: &filesToDelete)
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: Self.probesOfLoopWhoseMemberBuildsItself(levelIsRoot: levelIsRoot, closesThroughChild: false), expectingLaidOut: wrapper == "Instantiator", filesToDelete: &filesToDelete)
 	}
 
 	@Test(arguments: [("Instantiator", false), ("SendableInstantiator", true)])

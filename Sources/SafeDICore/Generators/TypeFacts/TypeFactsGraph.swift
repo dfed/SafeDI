@@ -1213,6 +1213,22 @@ struct TypeFactsGraph: Sendable {
 		}
 		self.madeAgainSetByNode = madeAgainSetByNode
 		loopMembersSharedApart = membersSharedApart.sorted()
+		// Of each member shared apart, in `loopMembersSharedApart`'s order, the one set its variants that make any make
+		// again, or -1 where they make several: one pass over the variants, so a mock's records read a member's set by a
+		// binary search of the members.
+		var madeSetOfLoopMembersSharedApart = [Int32](repeating: 0, count: loopMembersSharedApart.count)
+		if !loopMembersSharedApart.isEmpty {
+			for variant in 0..<answers.variants.count {
+				let set = answers.variants.madeAgainSet(of: variant)
+				guard set > 0, let index = Self.index(of: answers.variants.node(of: variant), inSorted: loopMembersSharedApart) else { continue }
+				if madeSetOfLoopMembersSharedApart[index] == 0 {
+					madeSetOfLoopMembersSharedApart[index] = set
+				} else if madeSetOfLoopMembersSharedApart[index] != set {
+					madeSetOfLoopMembersSharedApart[index] = -1
+				}
+			}
+		}
+		self.madeSetOfLoopMembersSharedApart = madeSetOfLoopMembersSharedApart
 		let isBeingBuilt = answers.isBeingBuilt
 		let variantsOfAnswers = answers.variants
 		let readsByID = readInterner.values
@@ -1309,6 +1325,26 @@ struct TypeFactsGraph: Sendable {
 	/// Per node, the set every variant of it makes again, 0 for none or for a member shared apart, -1 for a node with no
 	/// variant; empty in a world with no loop of builders.
 	let madeAgainSetByNode: [Int32]
+
+	/// Of each member of `loopMembersSharedApart`, at its index there, the one set every variant of it that makes any makes
+	/// again, -1 where they make several (`madeAgainWhereAnyIsMade(from:)`). Held for the graph's life: one entry per
+	/// member shared apart.
+	let madeSetOfLoopMembersSharedApart: [Int32]
+
+	/// The index of `value` in `sorted`, an array in ascending order, by binary search.
+	static func index(of value: Int32, inSorted sorted: [Int32]) -> Int? {
+		var low = 0
+		var high = sorted.count
+		while low < high {
+			let middle = (low + high) / 2
+			if sorted[middle] < value {
+				low = middle + 1
+			} else {
+				high = middle
+			}
+		}
+		return low < sorted.count && sorted[low] == value ? low : nil
+	}
 
 	/// The root's children on a loop of builders that a sibling outside their loop, or a rename, reads
 	/// (`SiblingOrder.Result.readOutsideTheirLoop`): a mock root binds a wrapper of each, and of no other member its
