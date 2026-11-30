@@ -53,7 +53,11 @@ extension SeamPlaceLevels {
 				mismatches.append("\(description), a passed-up case, holds \(holeCount) holes")
 			} else if holeCount == 0 {
 				if let first = placeCase.firstCasePresentingSamePlaces {
-					if isPublicMock ? holeCountByCase[first] == nil : holeCountByCase[first] != 1 {
+					// The case named holds what a case of its kind holds: a seam's passed-up case one hole, and an own case, or
+					// a public mock's case, one or more.
+					let firstHoleCount = holeCountByCase[first] ?? 0
+					let firstIsOwnCase = storedPlaces.places.cases.indices.contains(first) && storedPlaces.places.cases[first].passedUp == nil
+					if isPublicMock || firstIsOwnCase ? firstHoleCount == 0 : firstHoleCount != 1 {
 						mismatches.append("\(description), a passed-up case with no hole, names case \(first), which holds \(holeCountByCase[first] ?? 0) holes")
 					}
 				} else {
