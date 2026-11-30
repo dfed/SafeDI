@@ -167,7 +167,9 @@ extension TypeKeyLayout {
 			let arguments = record.arguments.map { "\($0.argumentLabel):\($0.label):\($0.property.asSource)" }.joined(separator: ",")
 			return .text("inline|\(record.property.asSource)|\(record.concreteType.asSource)|\(record.target.callee)|\(record.isErased)|\(record.isExtension)|\(record.lineEnd)|\(arguments)|\(record.constructionShape(shapes: &parts).joined(separator: ";"))")
 		case let .alias(record):
-			let reads = record.listedReads.map { "\($0.label):\($0.property.asSource)" }.joined(separator: ",")
+			// A read the call passes `nil` is another statement than one it passes a value: the path key writes each where its
+			// place is, so two places whose reads differ only there are no class of one.
+			let reads = record.listedReads.map { "\($0.label):\($0.property.asSource)\($0.source == .nil ? ":nil" : "")" }.joined(separator: ",")
 			// Two renames of one text read their value apart where one reads it only if available: the type they read
 			// differs, so the places are no class of one.
 			guard let call = record.call else { return .text("alias|\(record.text)|\(reads)|\(record.readsOnlyIfAvailable)") }
