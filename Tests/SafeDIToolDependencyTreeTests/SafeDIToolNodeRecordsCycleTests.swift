@@ -568,8 +568,8 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_keepsTheTreesLayout_whenTypeReceivesBuilderInWorldWithCycle() async throws {
 		// `Detail` receives `screenBuilder`, which the cycle of `Screen` and `Step` builds: `Screen` is a loop of one, which
-		// rebinds `screenBuilder` at its top, and the cycle closes on its function. The records refuse a loop member a cycle
-		// closes on, which the tree can wrap through a `_received` function, whatever the facts' parameters.
+		// rebinds `screenBuilder` at its top, and the cycle closes on its function. The records refuse a function a cycle
+		// closes on that makes a loop member again, whose functions the type key engine would declare together.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -620,7 +620,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(reports.map(\.refusal) == ["builderLoopTakesCycleParameters"])
+		#expect(reports.map(\.refusal) == ["cycleHoldsLoopRebinding"])
 	}
 
 	@Test

@@ -1995,6 +1995,97 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsReceivedFunctionsName_whenSiblingRenameHasItsLabel() async throws {
+		// `Root` declares `screenBuilder_received`, a rename of `session`, which declares no builder function, so the function every wrapper of `screenBuilder` hands keeps its name.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			Self.type("Session"),
+			Self.type("Screen", "@Received let session: Session", "@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"),
+			Self.type("Detail", "@Received let screenBuilder: Instantiator<Screen>"),
+			Self.type("Step", "@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"),
+			Self.type("Root", attributes: "(isRoot: true)", "@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Received(fulfilledByDependencyNamed: \"session\", ofType: Session.self) let screenBuilder_received: Session"),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        let session = Session()
+			        func __safeDI_screenBuilder(session: Session) -> Screen {
+			            let screenBuilder = Instantiator<Screen> {
+			                __safeDI_screenBuilder(session: session)
+			            }
+			            func __safeDI_stepBuilder() -> Step {
+			                let session = Session()
+			                let screenBuilder = Instantiator<Screen> {
+			                    __safeDI_screenBuilder(session: session)
+			                }
+			                return Step(session: session, screenBuilder: screenBuilder)
+			            }
+			            let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
+			            let detail = Detail(screenBuilder: screenBuilder)
+			            return Screen(session: session, stepBuilder: stepBuilder, detail: detail)
+			        }
+			        func __safeDI_screenBuilder_received() -> Screen {
+			            __safeDI_screenBuilder(session: session)
+			        }
+			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
+			        let screenBuilder_received: Session = session // Declared as Root.screenBuilder_received
+			        self.init(session: session, screenBuilder: screenBuilder, screenBuilder_received: screenBuilder_received)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesReceivedFunctionApart_whenCycleClosingCallInItsBodyRefersToEnclosingFunctionOfItsName() async throws {
+		// `Shell` declares `screenBuilder_received`, whose builder function `__safeDI_screenBuilder_received` encloses `Flow`'s body, and `Flow` builds itself again by that label in its own body, a call that closes a cycle on that function by name, so the function every wrapper of `screenBuilder` hands takes another name.
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			Self.type("Session"),
+			Self.type("Screen", "@Received let session: Session", "@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"),
+			Self.type("Detail", "@Received let screenBuilder: Instantiator<Screen>"),
+			Self.type("Step", "@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"),
+			Self.type("Flow", "@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let screenBuilder_received: Instantiator<Flow>"),
+			Self.type("Shell", attributes: "(isRoot: true)", "@Instantiated let screenBuilder_received: Instantiator<Flow>"),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == [
+			"Shell+SafeDI.swift": generatedFileHeader + """
+			extension Shell {
+			    public convenience init() {
+			        func __safeDI_screenBuilder_received() -> Flow {
+			            let session = Session()
+			            func __safeDI_screenBuilder(session: Session) -> Screen {
+			                let screenBuilder = Instantiator<Screen> {
+			                    __safeDI_screenBuilder(session: session)
+			                }
+			                func __safeDI_stepBuilder() -> Step {
+			                    let session = Session()
+			                    let screenBuilder = Instantiator<Screen> {
+			                        __safeDI_screenBuilder(session: session)
+			                    }
+			                    return Step(session: session, screenBuilder: screenBuilder)
+			                }
+			                let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
+			                let detail = Detail(screenBuilder: screenBuilder)
+			                return Screen(session: session, stepBuilder: stepBuilder, detail: detail)
+			            }
+			            func __safeDI_screenBuilder_received_() -> Screen {
+			                __safeDI_screenBuilder(session: session)
+			            }
+			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received_)
+			            let screenBuilder_received = Instantiator<Flow>(__safeDI_screenBuilder_received)
+			            return Flow(session: session, screenBuilder: screenBuilder, screenBuilder_received: screenBuilder_received)
+			        }
+			        let screenBuilder_received = Instantiator<Flow>(__safeDI_screenBuilder_received)
+			        self.init(screenBuilder_received: screenBuilder_received)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_namesReceivedFunctionApart_whenCycleClosingScopeBeneathRefersToEnclosingFunctionOfItsName() async throws {
 		// `Shell` declares `screenBuilder_received`, whose builder function `__safeDI_screenBuilder_received` encloses `Flow`'s body, and `Tail`, beneath that body, closes a cycle on it by name, so the function every wrapper of `screenBuilder` hands takes another name.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [

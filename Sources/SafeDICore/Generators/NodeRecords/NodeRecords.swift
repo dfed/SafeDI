@@ -984,8 +984,8 @@ struct NodeRecords: Sendable {
 		// (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`).
 		var receivedFunctionNames = [VariantID: [DeclarationID: String]]()
 		var parentByVariant = [VariantID: VariantID]()
-		// Every function a place of the world declares, and every `_received` name: the tree names a `_received` function
-		// apart from one of them, which these records do not.
+		// Every function a place of the world declares, and every `_received` name: the tree names a loop's box apart from
+		// one of them, which these records do not.
 		var claimedFunctionNames = Set<String>()
 		// The names the seam's initializer binds for its builders and deferred parameters, which no name the tree gives a
 		// loop may hide (`ScopeGenerator.namesReceivedFunctionsAvoid`).
@@ -1003,10 +1003,59 @@ struct NodeRecords: Sendable {
 				claimedFunctionNames.insert(functionNames?.functionName(of: variant) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label))
 			}
 		}
+		// The function name of a child place of a body that declares or calls a function by its label: a rename has none
+		// (`ScopeGenerator.declaresBuilderFunction`). A hole built by value has none in the tree either; its name is reserved
+		// here as a wrapper's is, which at worst names a `_received` function apart where the tree does not, a difference the
+		// comparison with the tree reports.
+		func builderFunctionName(of child: VariantID, renamed: Bool) -> String? {
+			let declaration = world.declaration(of: child)
+			guard let property = world.property(of: declaration) else { return nil }
+			switch world.kind(of: declaration) {
+			case .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .lazy, .sendableLazy, .hole:
+				break
+			case .alias:
+				return nil
+			}
+			return (renamed ? functionNames?.functionName(of: child) : nil) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)
+		}
+		// The names a `_received` function the body of `parent` declares must not take, as the tree reserves them
+		// (`ScopeGenerator.namesReceivedFunctionsAvoid`): the enclosing functions a call beneath the body closes a cycle on,
+		// by the names the body sees them by, the names the seam binds, the builder functions the body declares, and those
+		// each loop member's body declares, with their `_received` functions, which the member's rebindings would read.
+		func namesReceivedFunctionsAvoid(inBodyOf parent: VariantID, loopMembers: Set<DeclarationID>) -> Set<String> {
+			var names = namesBoundBySeam
+			for entry in entries[Int(parent)] {
+				switch entry {
+				case let .closer(closingOn: callee, _):
+					if let property = world.property(of: world.declaration(of: callee)) {
+						names.insert(functionNames?.closedOnFunctionName(of: callee, inBodyOf: parent) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label))
+					}
+				case let .place(child):
+					for closedOn in variantsClosedOn[Int(child)] {
+						if let property = world.property(of: world.declaration(of: closedOn)) {
+							names.insert(functionNames?.closedOnFunctionName(of: closedOn, inBodyOf: parent) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label))
+						}
+					}
+					if let name = builderFunctionName(of: child, renamed: true) {
+						names.insert(name)
+					}
+					for case let .place(grandchild) in entries[Int(child)] where loopMembers.contains(world.declaration(of: child)) {
+						if let name = builderFunctionName(of: grandchild, renamed: false) {
+							names.insert(name)
+							names.insert(ReservedName.receivedBuilderFunctionName(of: name))
+						}
+					}
+				}
+			}
+			return names
+		}
 		for parent in [world.rootVariant] + postOrder where !world.isMockWorld {
 			let loopEdges = world.edgeFacts(from: world.declaration(of: parent)).filter { $0.loop >= 0 }
 			let loopMembers = Set(loopEdges.map(\.child))
 			let membersWithMates = Set(loopEdges.filter { edge in loopEdges.contains { $0.loop == edge.loop && $0.child != edge.child } }.map(\.child))
+			// The names the body's `_received` functions take, claimed in the order the body builds its members, as the tree's
+			// allocator claims them (`LoopMemberNames`).
+			var namesInBody: GeneratedNameAllocator?
 			for entry in entries[Int(parent)] where !loopMembers.isEmpty {
 				// A place's own function takes parameters only where a cycle closes on it. A call that closes a cycle receives
 				// what the function it closes on receives, less what that function binds, its own wrapper made again among them:
@@ -1020,17 +1069,19 @@ struct NodeRecords: Sendable {
 				      !cycleParameters(of: placed).isEmpty,
 				      let property = world.property(of: declaration)
 				else { continue }
-				let name = nameApart(fromNamesBoundBySeam: ReservedName.receivedBuilderFunctionName(of: functionNames?.functionName(of: placed) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)))
 				// A member reached twice in one body, or a world built two ways, whose functions take no parameters, keeps its tree,
 				// as does a member with mates: the tree's `_received` function makes its mates again, and the type key engine
 				// declares the functions of its cycle together where the tree nests each in the body that builds it.
 				guard !isBuiltTwoWays,
 				      !membersWithMates.contains(declaration),
-				      receivedFunctionNames[parent]?[declaration] == nil,
-				      claimedFunctionNames.insert(name).inserted
+				      receivedFunctionNames[parent]?[declaration] == nil
 				else {
 					throw NodeRecordRefusal.builderLoopTakesCycleParameters
 				}
+				var allocator = namesInBody ?? GeneratedNameAllocator(reserving: namesReceivedFunctionsAvoid(inBodyOf: parent, loopMembers: loopMembers))
+				let name = allocator.claim(ReservedName.receivedBuilderFunctionName(of: functionNames?.functionName(of: placed) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)))
+				namesInBody = allocator
+				claimedFunctionNames.insert(name)
 				receivedFunctionNames[parent, default: [:]][declaration] = name
 			}
 		}
@@ -1050,26 +1101,11 @@ struct NodeRecords: Sendable {
 				},
 			)
 		}
-		// A loop member a cycle closes on that is wrapped through no `_received` function these records name, such as one
-		// whose function takes only labels its loop makes again, to which the facts give no parameter, keeps its tree. So
-		// does a function a cycle closes on that makes a loop member again, or a function between it and the closing call
-		// that does: the type key engine declares the cycle's functions together where the cycle is first entered.
+		// A function a cycle closes on that makes a loop member again, or a function between it and the closing call that
+		// does, keeps its tree: the type key engine declares the cycle's functions together where the cycle is first entered.
+		// A loop member a cycle closes on makes its mates, or itself, again, unless it is wrapped through a `_received`
+		// function these records name.
 		let receivedFunctionDeclarations = Set(receivedFunctionNames.values.flatMap(\.keys))
-		for variant in postOrder where !world.isMockWorld && !variantsBetween[Int(variant)].isEmpty && !receivedFunctionDeclarations.contains(world.declaration(of: variant)) {
-			let declaration = world.declaration(of: variant)
-			let isLoopMember = world.parents(of: declaration).contains { parent in
-				world.edgeFacts(from: parent.parent).contains { $0.child == declaration && $0.loop >= 0 }
-			}
-			let closesFromLoopMember = variantsBetween[Int(variant)].contains { between in
-				entries[Int(between)].contains { entry in
-					guard case let .closer(closingOn: callee, _) = entry, callee == variant else { return false }
-					return world.edgeFacts(from: world.declaration(of: between)).contains { $0.child == declaration && $0.loop >= 0 }
-				}
-			}
-			guard !isLoopMember, !closesFromLoopMember else {
-				throw NodeRecordRefusal.builderLoopTakesCycleParameters
-			}
-		}
 		for variant in postOrder where !world.isMockWorld && !variantsBetween[Int(variant)].isEmpty && !receivedFunctionDeclarations.contains(world.declaration(of: variant)) {
 			guard !([variant] + variantsBetween[Int(variant)]).contains(where: { !world.madeAgain(of: $0).isEmpty }) else {
 				throw NodeRecordRefusal.cycleHoldsLoopRebinding
