@@ -261,9 +261,9 @@ struct SafeDIToolFillFindingsComparisonTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_declinesRootNamingReason_whenCallInsideFillPassesEnclosingFillOn() async {
-		// `Live` builds `Home` again, so the call inside the fill of `api` passes that fill on: what such a call hides from
-		// the fill is not the world's to answer yet.
+	mutating func generate_answersRootsFindings_whenCallInsideFillPassesEnclosingFillOn() async {
+		// `Live` builds `Home` again, so the call inside the fill of `api` passes that fill on: the world answers what such a
+		// call hides from the fill (`TypeFactsGraph.fillReentryHidings(ofFillsOf:…)`) as the tree does.
 		let comparisons = await fillFindingsComparisons(
 			homeAttribute: "@Instantiable(generateDependencyTree: true)",
 			rootAttribute: "@Instantiable(isRoot: true)",
@@ -281,8 +281,9 @@ struct SafeDIToolFillFindingsComparisonTests: ~Copyable {
 			""",
 		)
 		let ofRoot = comparisons.filter { $0.root == "Root" }
-		#expect(Set(ofRoot.map(\.declined)) == ["a call inside a fill passes an enclosing fill on"])
-		#expect(ofRoot.flatMap(\.facts) == [])
+		#expect(!ofRoot.isEmpty)
+		#expect(ofRoot.allSatisfy { $0.declined == nil })
+		#expect(ofRoot.flatMap(\.facts) == ofRoot.flatMap(\.tree))
 	}
 
 	@Test

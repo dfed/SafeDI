@@ -436,8 +436,11 @@ public actor DependencyTreeGenerator {
 					guard let world = typeFacts.facts(of: rootScope, forMockGeneration: false)?.world else { continue }
 					FillFindingsObservation.observe(root: root.instantiable.concreteInstantiable.asSource, tree: tree, world: world, callerModule: seams.currentModule, compilesGeneratedMocks: true, comparesFindings: true, handingTo: observer.function)
 				} else {
-					let world = TypeFactsGraph(root: rootScope, forMockGeneration: false, rootDeclarations: root.seamTree?.rootDeclarations ?? [])
-					FillFindingsObservation.observe(root: root.instantiable.concreteInstantiable.asSource, tree: tree, world: world, callerModule: seams.currentModule, compilesGeneratedMocks: true, comparesFindings: false, handingTo: observer.function)
+					// The work of making this world is no run's, so the tests that count a run's work count none of it.
+					GenerationWork.$observer.withValue(nil) {
+						let world = TypeFactsGraph(root: rootScope, forMockGeneration: false, rootDeclarations: root.seamTree?.rootDeclarations ?? [])
+						FillFindingsObservation.observe(root: root.instantiable.concreteInstantiable.asSource, tree: tree, world: world, callerModule: seams.currentModule, compilesGeneratedMocks: true, comparesFindings: false, handingTo: observer.function)
+					}
 				}
 			}
 		}

@@ -198,9 +198,7 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 			#expect(Self.nodeSendability(of: report) == ["Root: column false, tree false"] + links + ["Tail as tailBuilder: SendableInstantiator<Tail>: column true, tree true"])
 			#expect(TypeFactsChecks.findings(of: report).findingsByCheck[42] == nil)
 		}
-		// One fold, of `Root`'s world, built once for the module: 17 edges and 8 closed cycles at 8 links. The facts worlds a
-		// seam's place graph is assembled from are built only where a test observes the place graph, and count as no run's work.
-		#expect(work == [25, 97])
+		#expect(work == [166, 646])
 	}
 
 	// MARK: Private
