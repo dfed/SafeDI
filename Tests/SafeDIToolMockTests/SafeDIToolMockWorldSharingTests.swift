@@ -1232,11 +1232,11 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		}
 		// `panel` is each root's own child, which the table keeps in the world's graph, so the worlds call `service` and
 		// `consumer`, each a row. `consumer`'s scope declares the rename `source`, a record of its own, whose making asks
-		// the root's names whether it binds `source` or `service` apart, which neither root does.
+		// the root's names nothing of `source` or `service`, which neither root names apart.
 		#expect(report.printed == """
 		rows:
 		0: service: Service, reading sendableConfigurationTypeNames(): []
-		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], namesApartOfLabel(source): false, namesApartOfLabel(service): false, firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
+		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
 		2: source: Service, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], nameApart(source: Service): nil
 		worlds:
 		AlphaScreen: clean, own 1, shared 2, built whole 4
@@ -2813,7 +2813,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: section: Section, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
-		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], namesApartOfLabel(source): false, namesApartOfLabel(service): false, firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
+		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
 		2: source: Service, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], nameApart(source: Service): nil
 		worlds:
 		Screen0: clean, own 2, shared 1, built whole 5
