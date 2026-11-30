@@ -182,7 +182,11 @@ extension NodeRecords {
 		// is no longer than the walk's, whose wrapper is handed the function itself.
 		record.wrapsCallOnOneLine = enteredSlots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false
 		let storesFieldsAsClosures = world.mockRootNames.sendableConfigurationTypeNames.contains(instantiable.concreteInstantiable.asSource)
-		let configuration = if hasConfiguration, let slot { slot.value } else { ValuePath.emptyInitialization(mockConfigurationType(of: instantiable)) }
+		let configuration = if hasConfiguration, let slot {
+			slot.value
+		} else {
+			ValuePath.emptyInitialization(mockConfigurationType(of: instantiable))
+		}
 		var fieldLocals = [GeneratedCode]()
 		for (position, argument) in hasConfiguration ? fieldArguments : fieldArgumentsPassed {
 			if MockLowering.isSendableAutoclosure(argument.typeDescription) {
