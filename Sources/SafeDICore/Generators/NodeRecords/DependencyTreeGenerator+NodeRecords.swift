@@ -227,7 +227,7 @@ extension DependencyTreeGenerator {
 				} else {
 					// No tree is built beside the records of a production root, so its report names only that it is laid out.
 					observer(NodeRecordsReport(
-						root: root,
+						root: rootInfo.instantiable.concreteInstantiable.asSource,
 						refusal: nil,
 						everyRefusal: [],
 						isLaidOutFromNodeRecords: true,
