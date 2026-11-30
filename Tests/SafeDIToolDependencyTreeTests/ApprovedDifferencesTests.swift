@@ -349,6 +349,31 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(output.generatedFiles == treeOutput.generatedFiles)
 	}
 
+	@Test
+	func rewrite_writesTheTreesText_whenAnErasedPlaceCallsItsPlainTwinsFunction() {
+		// The tree writes the erased builder's function apart from the value's; the records call the value's function
+		// inside the erased wrapper, which stays the erased place's own, as 2.4.5 ships it.
+		#expect(SharedFunctionRewrite.rewritten(Self.erasedPlaceCallingItsTwinsFunction, treeText: Self.erasedPlaceWithAFunctionOfItsOwn) == Self.erasedPlaceWithAFunctionOfItsOwn)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.erasedPlaceCallingItsTwinsFunction, treeText: Self.erasedPlaceWithAFunctionOfItsOwn)?.entries == [28])
+	}
+
+	@Test
+	func rewrite_returnsNil_whenTheTreesErasedCopyReadsAnotherValue() {
+		let copyReadingAnotherValue = Self.erasedPlaceWithAFunctionOfItsOwn.replacingOccurrences(
+			of: "            func __safeDI_anyT3Builder() -> T3 {\n                T3(t0Alias: t0Alias)",
+			with: "            func __safeDI_anyT3Builder() -> T3 {\n                T3(t0Alias: T0())",
+		)
+		#expect(copyReadingAnotherValue != Self.erasedPlaceWithAFunctionOfItsOwn)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.erasedPlaceCallingItsTwinsFunction, treeText: copyReadingAnotherValue) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenTheRecordsWrapTheSharedCallInAnotherType() {
+		let otherWrapper = Self.erasedPlaceCallingItsTwinsFunction.replacingOccurrences(of: "AnyT3(__safeDI_t3())", with: "OtherAnyT3(__safeDI_t3())")
+		#expect(otherWrapper != Self.erasedPlaceCallingItsTwinsFunction)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: otherWrapper, treeText: Self.erasedPlaceWithAFunctionOfItsOwn) == nil)
+	}
+
 	// MARK: Tests – a function another body nests one of its name beside (entry 29, retired)
 
 	@Test(arguments: [true, false])
@@ -1559,6 +1584,47 @@ struct ApprovedDifferencesTests: ~Copyable {
 	        }
 	        let lazyT7 = LazilyInstantiated<T2>(__safeDI_lazyT7)
 	        self.init(lazyT7: lazyT7, service: service)
+	    }
+	"""
+
+	private static let erasedPlaceWithAFunctionOfItsOwn = """
+	    public convenience init() {
+	        let t0 = T0()
+	        func __safeDI_t1Builder() -> T1 {
+	            let t0Alias: T0 = t0 // Declared as T1.t0Alias
+	            func __safeDI_t3() -> T3 {
+	                T3(t0Alias: t0Alias)
+	            }
+	            let t3: T3 = __safeDI_t3()
+	            func __safeDI_anyT3Builder() -> T3 {
+	                T3(t0Alias: t0Alias)
+	            }
+	            let anyT3Builder = ErasedInstantiator<(), AnyT3> {
+	                AnyT3(__safeDI_anyT3Builder())
+	            }
+	            return T1(t3: t3, anyT3Builder: anyT3Builder)
+	        }
+	        let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
+	        self.init(t0: t0, t1Builder: t1Builder)
+	    }
+	"""
+
+	private static let erasedPlaceCallingItsTwinsFunction = """
+	    public convenience init() {
+	        let t0 = T0()
+	        func __safeDI_t1Builder() -> T1 {
+	            let t0Alias: T0 = t0 // Declared as T1.t0Alias
+	            func __safeDI_t3() -> T3 {
+	                T3(t0Alias: t0Alias)
+	            }
+	            let t3: T3 = __safeDI_t3()
+	            let anyT3Builder = ErasedInstantiator<(), AnyT3> {
+	                AnyT3(__safeDI_t3())
+	            }
+	            return T1(t3: t3, anyT3Builder: anyT3Builder)
+	        }
+	        let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
+	        self.init(t0: t0, t1Builder: t1Builder)
 	    }
 	"""
 }
