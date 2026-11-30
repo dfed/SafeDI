@@ -55,7 +55,6 @@ enum FillFindingsFromFacts {
 	enum Decline: String {
 		case callReachedSeveralWays = "a call that fills a place is reached on several routes"
 		case fillHoldsCall = "a fill holds a call"
-		case fillHandedMemo = "a route hands a fill a memo"
 		case fillBuildsDeclarationOfSeamsPath = "a fill builds a declaration of the path to its place"
 		case fillWithoutNode = "the world holds no one node for a fill"
 	}
@@ -132,24 +131,6 @@ enum FillFindingsFromFacts {
 		guard !FillFacts.fillsHoldCall(call, in: world) else { return .declined(.fillHoldsCall) }
 		let scope = world.scope(of: call)
 		let holeArguments = scope.holeArguments
-		var log = ConstructionLog(recording: false)
-		let callFills = ScopeGeneratorUnderConstruction.callFills(
-			of: scope,
-			holeArguments: holeArguments,
-			callPath: [],
-			enclosingFills: [:],
-			enclosingFillNames: .init([]),
-			enclosingCarriedInnerScopes: [:],
-			seamHoles: SeamHoles(),
-			childNearestDeclarations: NearestDeclarations(),
-			fillLabelsReadOnlyAsPlaceField: [:],
-			fillSendableWrapperReads: [:],
-			log: &log,
-		)
-		let handsMemo = callFills.dispatchers.contains { dispatcher in
-			dispatcher.cases.contains { $0.carriesDeferredFields && $0.values?.contains(where: \.isDeferredParameter) == true }
-		}
-		guard !handsMemo else { return .declined(.fillHandedMemo) }
 		// The node of each fill, by the key of the place it fills, as `FillFacts.of(call:in:levelsOfCallingTree:)` finds it.
 		let edges = world.edges(from: call)
 		var fillNodeByKey = [String: DeclarationID]()
@@ -160,6 +141,55 @@ enum FillFindingsFromFacts {
 			// among `edges`.
 			guard case let .fill(hole, _, _) = holeArguments[Int(worldFill.holeIndex)], fillNodeByKey.updateValue(edges[Int(worldFill.edge)], forKey: ScopeGenerator.fillKey(of: hole)) == nil else { return .declined(.fillWithoutNode) }
 		}
+		// What the tree beneath each fill node receives from above it, read once per node.
+		var readsByNode = [DeclarationID: DependencyTreeGenerator.FillTreeReads]()
+		func reads(beneath node: DeclarationID) -> DependencyTreeGenerator.FillTreeReads {
+			let made = readsByNode[node] ?? readers(beneath: node, in: world, work: &work)
+			readsByNode[node] = made
+			return made
+		}
+		func received(beneath node: DeclarationID) -> Set<Property> {
+			Set(reads(beneath: node).reads.compactMap { read in
+				guard case let .receive(receive) = read else { return nil }
+				return receive.property
+			})
+		}
+		func callFills(leavingOut labelsReadOnlyAsPlaceField: [String: Set<String>]) -> ScopeGeneratorUnderConstruction.CallFills {
+			var log = ConstructionLog(recording: false)
+			return ScopeGeneratorUnderConstruction.callFills(
+				of: scope,
+				holeArguments: holeArguments,
+				callPath: [],
+				enclosingFills: [:],
+				enclosingFillNames: .init([]),
+				enclosingCarriedInnerScopes: [:],
+				seamHoles: SeamHoles(),
+				childNearestDeclarations: NearestDeclarations(),
+				fillLabelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField,
+				fillSendableWrapperReads: [:],
+				log: &log,
+			)
+		}
+		// An input of the memos a route hands a fill that the tree finds on the pass before, found here from what each fill's
+		// tree receives, the rule run again with it, as the per-type facts find it
+		// (`FillsOfCall.structBindings(receivedByFillTarget:)`): the labels a fill's tree reads only as the place's field, of
+		// which it is handed no memo. The facts' second input, the `SendableLazilyInstantiated` a fill's tree reads beside a
+		// label it is handed a memo of, decides only that memo's deferral; no test whose root the world answers changes when it
+		// is left out, so it is not found here.
+		var made = callFills(leavingOut: [:])
+		var labelsReadOnlyAsPlaceField = [String: Set<String>]()
+		for (fill, _, _) in made.fills where fill.emitsCode && !fill.labelsHandedAsMemo.isEmpty {
+			guard let node = fillNodeByKey[fill.key] else { return .declined(.fillWithoutNode) }
+			let receivedProperties = received(beneath: node)
+			let placeFields = fill.caseHoles.flatMap(\.fields)
+			for field in fill.fields where fill.labelsHandedAsMemo.contains(field.property.label) && ScopeGenerator.FillDispatcher.readsOnlyAsPlaceField(field, placeFields: placeFields, reads: { FillTreeReadFacts.reads($0, among: receivedProperties) }, carriedBySites: []) {
+				labelsReadOnlyAsPlaceField[fill.key, default: []].insert(field.property.label)
+			}
+		}
+		if !labelsReadOnlyAsPlaceField.isEmpty {
+			made = callFills(leavingOut: labelsReadOnlyAsPlaceField)
+		}
+		let callFills = made
 		var entries = [DependencyTreeGenerator.CaseJudgementEntry]()
 		for (callFill, _, _) in callFills.fills {
 			guard let node = fillNodeByKey[callFill.key] else { return .declined(.fillWithoutNode) }
@@ -173,23 +203,42 @@ enum FillFindingsFromFacts {
 			}
 			let (boundFill, boundFields) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: [])
 			guard !buildsDeclarationOfSeamsPath(beneath: node, fillingPlaceOf: fill.hole, in: world, work: &work) else { return .declined(.fillBuildsDeclarationOfSeamsPath) }
-			let reads = readers(beneath: node, in: world, work: &work)
+			let fillReads = reads(beneath: node)
 			entries.append(.init(
 				hole: boundFill.hole,
 				fill: .init(
 					emitsCode: fill.emitsCode,
 					fields: boundFill.fields,
 					boundFields: boundFields,
-					memoOriginsByLabel: [:],
-					plainMemoRoutesOfSendableWrapperReads: [:],
-					bindsMemoServingWrapperRead: { _ in false },
-					reads: { reads },
-					judgementReads: { _ in reads },
+					memoOriginsByLabel: boundFill.memoOriginsByLabel,
+					plainMemoRoutesOfSendableWrapperReads: boundFill.plainMemoRoutesOfSendableWrapperReads,
+					bindsMemoServingWrapperRead: { property in
+						bindsMemo(servingWrapperRead: property, among: boundFields, readBy: fillReads)
+					},
+					reads: { fillReads },
+					judgementReads: { _ in fillReads },
 				),
 				hidden: DependencyTreeGenerator.FillReentryHidings(),
 			))
 		}
 		return .entries(entries)
+	}
+
+	/// Whether a fill whose bound fields are `boundFields` and whose tree reads `reads` binds a memo that serves a read of
+	/// `property`, a wrapper, as `ScopeGenerator.fillBoundMemo(servingWrapperRead:)` answers it of the fill's generator.
+	private static func bindsMemo(servingWrapperRead property: Property, among boundFields: [SeamSignature.Hole.Field], readBy reads: DependencyTreeGenerator.FillTreeReads) -> Bool {
+		guard let instance = property.asLazilyInstantiatedInstanceProperty else { return false }
+		let deferral = SeamSignature.Parameter.Deferral.deferred(isSendable: property.propertyType == .sendableLazilyInstantiated)
+		return boundFields.contains { field in
+			field.property.label == property.label
+				&& field.bindsMemo
+				&& field.deferral == deferral
+				&& field.property.asUnwrappedProperty == instance.asUnwrappedProperty
+				&& reads.reads.contains { read in
+					guard case let .receive(receive) = read else { return false }
+					return receive.property == field.property
+				}
+		}
 	}
 
 	/// Whether the tree of the fill whose node is `fill` builds a property labeled as a declaration of the path to
