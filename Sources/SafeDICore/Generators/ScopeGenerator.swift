@@ -8846,9 +8846,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		FillDispatcher.InlinedFill(hole: fill.fillHole, carrierUse: fill.fillCarrierUse, builtProperty: fill.propertiesToGenerate.first?.property, code: code, leadingMemberWhitespace: leadingMemberWhitespace)
 	}
 
-	/// The facts the tree builds each fill of a seam call no fill encloses with, by the fill's key, as projections
-	/// (`FillFacts.projection`).
-	nonisolated func fillFactsProjectionsOfCallsOutsideFills() -> [String: String] {
+	/// The facts the tree builds each fill of a seam call with, a call inside a fill's tree too, by the fill's key, as
+	/// projections (`FillFacts.projection`).
+	nonisolated func fillFactsProjections() -> [String: String] {
 		var projections = [String: String]()
 		var pending = [self]
 		while let generator = pending.popLast() {
@@ -8885,6 +8885,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 					readsInnerScopes: treeReads.readsInnerScopes,
 					innerScopeParameters: child.fillCallerReads.innerScopeParameters,
 				).projection + "; sources: " + child.fillCallerReads.parameterByLabel.keys.sorted().map { "\($0) \((child.fillCallerReads.argumentByLabel[$0] ?? .nil).spelled)" }.joined(separator: ", ")
+				// A call inside the fill's tree fills places of its own.
+				pending.append(filled)
 			}
 		}
 		return projections

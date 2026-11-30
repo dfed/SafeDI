@@ -575,9 +575,6 @@ struct NodeRecords: Sendable {
 		// What the scopes on a hole's route hold as wrappers' instances, the parameters of a function a lazy cycle closes on
 		// among them once the walk has found them.
 		var heldInstanceProperties = HeldInstanceProperties(root: rootLazilyInstantiatedInstanceProperties, variantByDeclaration: variantByDeclaration)
-		if holdsCycle {
-			try Self.checkVariantsPartitionAlike(inWorldWithCycle: world)
-		}
 		// A world whose edges close a cycle builds each node's children in the order step 0's sibling-order fixed point gives
 		// them (`TypeFactsEdge.buildPosition`), which `NodeBuildOrder` stands in for only off every cycle.
 		let order: NodeBuildOrder? = holdsCycle ? nil : try NodeBuildOrder(world: world)
@@ -916,8 +913,9 @@ struct NodeRecords: Sendable {
 				// So does a call of a declaration whose own place is on the path in the other family: the facts key a mock's body
 				// by whether a `@Sendable` function encloses it, for the local the walk reads its overrides into there, and a
 				// function on a cycle reads no local.
-				// In a production world, a call of another variant of a declaration whose place is on the path closes on that place,
-				// as today's tree closes it, where the facts build the variant again; its twins stay the facts' variants.
+				// A production world closes it the same way, on its twin's place or on another variant of its own declaration, as
+				// today's tree closes it (`ScopeGenerator.closedOnDeclaration`), where the facts build the variant again
+				// (`twinsClosedOn`): one rule for which twin a call closes on, in both worlds.
 				let calleeDeclaration = world.declaration(of: callee)
 				// Only a frame of the declaration or of its twin can match, and the walk enters every frame but the root's in
 				// `twins`, so the path is searched only where `twins` holds one, or where the callee is the root's declaration:
@@ -925,8 +923,7 @@ struct NodeRecords: Sendable {
 				let mayCloseOnPlaceAbove = calleeDeclaration == world.rootDeclaration || twins.holdsPlaceOfItOrItsTwin(calleeDeclaration)
 				let closedOnTwin = isOnPath[Int(callee)] || !mayCloseOnPlaceAbove ? nil : stack.last(where: { frame in
 					let declaration = world.declaration(of: frame.variant)
-					guard enteredSlots != nil else { return declaration == calleeDeclaration }
-					return twins.isTwin(declaration, of: calleeDeclaration) || declaration == calleeDeclaration && world.keys(of: frame.variant) == world.keys(of: callee)
+					return twins.isTwin(declaration, of: calleeDeclaration) || declaration == calleeDeclaration && (enteredSlots == nil || world.keys(of: frame.variant) == world.keys(of: callee))
 				})?.variant
 				if let closedOnVariant = isOnPath[Int(callee)] ? callee : closedOnTwin {
 					if closedOnVariant != callee, !twinsClosedOn[Int(closedOnVariant)].contains(callee) {

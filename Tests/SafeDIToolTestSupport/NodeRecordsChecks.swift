@@ -21,6 +21,9 @@ import Foundation
 import SafeDICore
 import Synchronization
 import Testing
+#if canImport(Glibc)
+	import Glibc
+#endif
 
 /// Soundness rule 1 of node records: at every place of every production root they accept, node records' record of the
 /// place's node equals the record the tree's place made (`NodeRecordsObservation`). Where `SAFEDI_NODE_RECORDS_REPORT`
@@ -423,14 +426,27 @@ enum NodeRecordsChecks {
 		}
 	}
 
+	/// Appends `line` to the file at `path` in one `write` to a descriptor opened for appending, so tests running in
+	/// parallel, in this process or another, never interleave or lose each other's rows. A seek to the end and a write
+	/// apart let two writers land at the same offset. Darwin keeps an appending write whole only up to `PIPE_BUF` (512
+	/// bytes), so there a longer line is written under an exclusive lock of the file.
 	private static func append(_ line: String, toFileAt path: String) {
-		if !FileManager.default.fileExists(atPath: path) {
-			_ = FileManager.default.createFile(atPath: path, contents: nil)
-		}
-		guard let handle = FileHandle(forWritingAtPath: path) else { return }
-		defer { try? handle.close() }
-		_ = try? handle.seekToEnd()
-		try? handle.write(contentsOf: Data(line.utf8))
+		let descriptor = open(path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
+		guard descriptor >= 0 else { return }
+		defer { close(descriptor) }
+		let bytes = Array(line.utf8)
+		#if canImport(Darwin)
+			let locks = bytes.count > 512
+			if locks {
+				flock(descriptor, LOCK_EX)
+			}
+			defer {
+				if locks {
+					flock(descriptor, LOCK_UN)
+				}
+			}
+		#endif
+		_ = bytes.withUnsafeBytes { write(descriptor, $0.baseAddress, $0.count) }
 	}
 }
 
