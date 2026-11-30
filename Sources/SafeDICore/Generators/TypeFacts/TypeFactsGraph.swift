@@ -2315,7 +2315,7 @@ struct TypeFactsGraph: Sendable {
 
 	/// How the declaration's type comes to exist: a fill, a call of another module's seam or public mock, in a mock's world
 	/// the type's hand-written mock, else its initializer. A leaf builds no type, and reads as `initializer`.
-	private static func construction(of node: TypeFactsDeclaration, forMockGeneration: Bool) -> TypeFactsConstruction {
+	static func construction(of node: TypeFactsDeclaration, forMockGeneration: Bool) -> TypeFactsConstruction {
 		let scope = node.scope
 		if node.key.isFill {
 			return .fill
@@ -2575,7 +2575,7 @@ struct TypeFactsGraph: Sendable {
 		}
 	}
 
-	private static func opens(_ node: TypeFactsDeclaration) -> TypeFactsFunctionOpened {
+	static func opens(_ node: TypeFactsDeclaration) -> TypeFactsFunctionOpened {
 		guard node.key.leaf == .none, let property = node.property else { return .none }
 		switch property.propertyType {
 		case .constant:

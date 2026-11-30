@@ -166,7 +166,7 @@ public struct MockRootNamesFromFactsReport: Equatable, Sendable {
 		/// (`TypeFactsImports.init(root:buildingMock:)`, as `MockRootTreeFacts.Folded` does), each `<module> for <type>`,
 		/// sorted; empty for a root that keeps its tree.
 		public let importsToday: [String]
-		/// The same read from facts as the root's file reads them (`MockWorldsSharing.imports(ofCleanMockedType:sharedDeclarationsVisited:)`),
+		/// The same read from facts as the root's one file read them before homes (`MockWorldsSharing.importsBeneathFrontiers(ofCleanMockedType:)`),
 		/// `nil` where no fact names the root: each own declaration of its world's top graph that builds a type, and the own
 		/// imports of the shared declarations beneath each frontier, which the shared graph holds once per declaration
 		/// (`MockWorldsOwnImports`).
@@ -179,17 +179,22 @@ public struct MockRootNamesFromFactsReport: Equatable, Sendable {
 	}
 
 	/// The concrete types whose configuration the mocks of the roots left unbuilt read in a `Sendable` scope, as the module
-	/// reads them: folded in two steps, each world's own declarations and then the shared declarations once for the module
-	/// (`TypeFactsSendableConfigurations.typeNames(ofWorlds:of:sharedDeclarationFolds:)`), sorted.
+	/// reads them: folded once for the module over the declarations the roots' worlds reach
+	/// (`TypeFactsSendableConfigurations.typeNames(ofWorldsRootedAt:folds:)`), sorted.
 	public let sendableConfigurationTypeNamesFromFacts: [String]
 	/// The same as the union of the folds of each of those roots' worlds whole (`TypeFactsSendableConfigurations.init(root:mockedTypeIsActor:)`),
 	/// as the module read them before, sorted.
 	public let sendableConfigurationTypeNamesFoldedWhole: [String]
 	/// How the two differ (`sendableConfigurationsDifference(foldedWhole:fromFacts:)`), `nil` where they agree.
 	public let sendableConfigurationsDifference: String?
-	/// How many folds of a shared declaration the module's second step made: each shared declaration at most once per
-	/// context it is built in, however many roots reach it.
-	public let sharedDeclarationsFoldedForSendableConfigurations: Int
+	/// How many folds of a declaration on no cycle of keys the module's fold made: each at most once inside a `Sendable`
+	/// scope and once outside one, however many roots reach it.
+	public let declarationsFoldedForSendableConfigurations: Int
+	/// How many folds of a component of keys as one the module's fold made: each at most once per context.
+	public let componentsFoldedForSendableConfigurations: Int
+	/// How many times the module's fold laid a component of keys out per path from where a world enters it, as the fold
+	/// of the world whole does, since folding it as one does not decide it.
+	public let componentsLaidOutPerPathForSendableConfigurations: Int
 
 	/// The line `sendableConfigurationsDifference` holds where the module's `Sendable` configuration names from facts differ
 	/// from the union of the worlds' folds whole, `nil` where they agree.
@@ -197,13 +202,14 @@ public struct MockRootNamesFromFactsReport: Equatable, Sendable {
 		foldedWhole == fromFacts ? nil : "Sendable configurations: folded whole [\(foldedWhole.joined(separator: ", "))], from facts [\(fromFacts.joined(separator: ", "))]"
 	}
 
-	/// For each root left unbuilt whose lowering's actor scan answered from its top graph and the shared graph's bits
-	/// (`MockWorldsActorScan.readsSendableFieldBeneathActor(ofWorld:)`) differs from the scan of its world built whole,
+	/// For each root left unbuilt whose lowering's actor scan answered from the bits of its world's root
+	/// (`TypeFactsActorFold.readsSendableFieldBeneathActor(ofWorldRootedAt:)`) differs from the scan of its world built whole,
 	/// the line `actorScanDifference(wholeWorld:fromFacts:ofMockedType:)` makes, in mocked type order.
 	public let actorScanDifferences: [String]
 	/// The roots left unbuilt whose actor scan from facts finds a `Sendable` field beneath an actor, in mocked type order.
 	public let rootsReadingSendableFieldBeneathActor: [String]
-	/// How many declarations the actor scan's one pass over the shared graph visited: each shared declaration once.
+	/// How many declarations the module's actor fold visited: each declaration a world reaches once, however many worlds
+	/// reach it.
 	public let actorScanDeclarationsVisited: Int
 
 	/// The line in `actorScanDifferences` where a root's actor scan from facts differs from its world's built whole, `nil`
@@ -318,12 +324,12 @@ extension MockRootNamesProjection {
 extension MockRootNamesFromFactsReport {
 	/// What naming a clean root from its world's top graph reads beside the pre-pass, which the driver hands it only where a
 	/// test observes the names from facts.
-	/// How the module's `Sendable` configuration names were folded, which the driver hands the report: from facts in two
-	/// steps, and as the union of the folds of each root left unbuilt's world whole, which only the report's oracle folds.
+	/// How the module's `Sendable` configuration names were folded, which the driver hands the report: from facts once for
+	/// the module, and as the union of the folds of each root left unbuilt's world whole, which only the report's oracle folds.
 	struct SendableConfigurations: Sendable {
 		let fromFacts: Set<String>
 		let foldedWhole: Set<String>
-		let sharedDeclarationFolds: Int
+		let folds: TypeFactsSendableConfigurations.ModuleFolds
 		/// The actor scan's differences and visits (`MockRootNamesFromFactsReport.actorScanDifferences`), set once the
 		/// module's names are known.
 		var actorScanDifferences = [String]()
@@ -348,7 +354,9 @@ extension MockRootNamesFromFactsReport {
 		sendableConfigurationTypeNamesFromFacts = sendableConfigurations.fromFacts.sorted()
 		sendableConfigurationTypeNamesFoldedWhole = sendableConfigurations.foldedWhole.sorted()
 		sendableConfigurationsDifference = Self.sendableConfigurationsDifference(foldedWhole: sendableConfigurationTypeNamesFoldedWhole, fromFacts: sendableConfigurationTypeNamesFromFacts)
-		sharedDeclarationsFoldedForSendableConfigurations = sendableConfigurations.sharedDeclarationFolds
+		declarationsFoldedForSendableConfigurations = sendableConfigurations.folds.declarations
+		componentsFoldedForSendableConfigurations = sendableConfigurations.folds.components
+		componentsLaidOutPerPathForSendableConfigurations = sendableConfigurations.folds.componentsLaidOutPerPath
 		actorScanDifferences = sendableConfigurations.actorScanDifferences
 		rootsReadingSendableFieldBeneathActor = sendableConfigurations.rootsReadingSendableFieldBeneathActor
 		actorScanDeclarationsVisited = sendableConfigurations.actorScanDeclarationsVisited
@@ -390,9 +398,8 @@ extension MockRootNamesFromFactsReport {
 			let topGraph = sharing.shared.worlds[index].topGraph
 			var treeNamesDeclarationVisits = 0
 			let fromFacts = Self.namesFromTopGraph(topGraph, of: instantiable, root: unbuilt, promotedReceived: promotedReceived, naming: topGraphNaming, treeNamesDeclarationVisits: &treeNamesDeclarationVisits, nameListReader: &nameListReader)
-			// The clean root's imports as its file reads them, from its top graph and beneath its frontiers.
-			var sharedDeclarationsVisitedForImports = 0
-			let importsFromFacts = sharing.imports(ofCleanMockedType: world.mockedType, sharedDeclarationsVisited: &sharedDeclarationsVisitedForImports).map { $0.map(\.line).sorted() }
+			// The clean root's imports from its top graph and beneath its frontiers, as its one file read them before homes moved rows elsewhere.
+			let importsFromFacts = sharing.importsBeneathFrontiers(ofCleanMockedType: world.mockedType).map { $0.map(\.line).sorted() }
 			let namesDifferences = today.map { today in
 				fromFacts.map { today.differences(from: $0, ofMockedType: mockedType) } ?? ["\(mockedType): its top graph refuses its tree names, or receives a property its promotion binds no spelling of"]
 			} ?? ["\(mockedType): its top graph names its tree, but its world built whole refuses its tree names"]
@@ -450,10 +457,10 @@ extension MockRootNamesFromFactsReport {
 	/// tree names are the top graph's too (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:)`), in which a
 	/// frontier answers for its subtree from the shared graph's one pass (`TypeFactsGraph.FrontierRows.TreeNames`), so no
 	/// input is read from the world built whole. `treeNamesDeclarationVisits` counts the declarations those names' walks
-	/// visit, and `nameListReader`, the module's one, reads the names beneath the frontiers. `nil` where the top graph refuses the root's tree names, or its root receives a property `promotedReceived`
-	/// holds no spelling of.
+	/// visit, and `nameListReader`, the module's one, reads the names beneath the frontiers. `nil` where the top graph refuses the root's tree names.
 	private static func namesFromTopGraph(_ topGraph: TypeFactsGraph, of instantiable: Instantiable, root: UnbuiltMockRoot, promotedReceived: Set<Property>, naming: TopGraphNaming, treeNamesDeclarationVisits: inout Int, nameListReader: inout MockWorldsTreeNameListReader?) -> MockRootNamesProjection? {
-		guard case let .names(treeNames) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: topGraph, declarationVisits: &treeNamesDeclarationVisits, nameListReader: &nameListReader), let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: topGraph, spelledAs: promotedReceived) else { return nil }
+		guard case let .names(treeNames) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: topGraph, declarationVisits: &treeNamesDeclarationVisits, nameListReader: &nameListReader) else { return nil }
+		let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: topGraph, spelledAs: promotedReceived)
 		return projection(ofRoot: root, of: instantiable, fromTopGraph: topGraph, treeNames: treeNames, rootInputs: rootInputs, naming: naming)
 	}
 
