@@ -153,135 +153,139 @@ enum TypeFactsFillSendability {
 			}
 		}
 
-		var frames = [Frame(node: 0, nextEdge: graph.edgeOffset(of: 0))]
-		open(0)
-		while let frame = frames.last {
-			let node = frame.node
-			let edges = graph.edgeIndices(from: node)
-			if frame.nextEdge < edges.upperBound {
-				let edge = frame.nextEdge
-				frames[frames.count - 1].nextEdge += 1
-				work += 1
-				let target = Int(graph.edgeTargets[edge])
-				switch state[target] {
-				case 0:
-					open(target)
-					fillEdgesAbove[target] = fillEdgesAbove[node] + (edgeIsFill[edge] ? 1 : 0)
-					frames.append(Frame(node: target, nextEdge: graph.edgeOffset(of: target)))
-				case 1:
-					if edgeIsFill[edge] {
-						// A fill of the enclosing call, which this call passes on: its key is the call's own.
-						continue
-					} else if fillEdgesAbove[node] == fillEdgesAbove[target] {
-						// A cycle closed on the target's builder function.
-						let closing = Int32(closedOn.count)
-						closedOn.append(Int32(target))
-						nextClosing.append(-1)
-						if closingTail[node] >= 0 {
-							nextClosing[Int(closingTail[node])] = closing
-						} else {
-							closingHead[node] = closing
-						}
-						closingTail[node] = closing
-					} else if callByNode[target] >= 0 {
-						// The call built again inside a fill of its own, which passes on each fill it already passes.
-						addOwnKeys(of: calls[Int(callByNode[target])], to: &frames[frames.count - 1])
-					}
-				default:
-					frames[frames.count - 1].referenced.formUnion(referenced[target])
-					frames[frames.count - 1].referencedFromSendableFunction.formUnion(referencedFromSendableFunction[target])
-					work += referenced[target].count
-				}
-				continue
-			}
-			var finished = frames.removeLast()
-			state[node] = 2
-			let isSendable = opensSendableFunction[node] || isMadeSendableByCycle[node]
-			// A `@Sendable` function refers to every builder function its subtree closes a cycle on above it.
-			if isSendable {
-				var closing = closingHead[node]
-				while closing >= 0 {
-					let closedOnNode = Int(closedOn[Int(closing)])
-					if state[closedOnNode] == 1 {
-						isMadeSendableByCycle[closedOnNode] = true
-					}
-					closing = nextClosing[Int(closing)]
+		// Each root starts a walk: a world's graph has one, the mock worlds' shared graph one per declaration the worlds call
+		// into, each the first node no earlier walk reached.
+		for start in 0..<nodeCount where state[start] == 0 {
+			var frames = [Frame(node: start, nextEdge: graph.edgeOffset(of: start))]
+			open(start)
+			while let frame = frames.last {
+				let node = frame.node
+				let edges = graph.edgeIndices(from: node)
+				if frame.nextEdge < edges.upperBound {
+					let edge = frame.nextEdge
+					frames[frames.count - 1].nextEdge += 1
 					work += 1
-				}
-				closingHead[node] = -1
-				closingTail[node] = -1
-			}
-			if callByNode[node] >= 0 {
-				let call = calls[Int(callByNode[node])]
-				addOwnKeys(of: call, to: &finished)
-				// The call's own fills and dispatchers, as the tree's worklist sees them (`ScopeGenerator.sendableFills`).
-				var referencesByKey = [Int32: Set<Int32>]()
-				for fill in call.fills {
-					let target = Int(graph.edgeTargets[Int(fill.edge)])
-					if state[target] == 2 {
-						referencesByKey[fill.key, default: []].formUnion(referenced[target])
+					let target = Int(graph.edgeTargets[edge])
+					switch state[target] {
+					case 0:
+						open(target)
+						fillEdgesAbove[target] = fillEdgesAbove[node] + (edgeIsFill[edge] ? 1 : 0)
+						frames.append(Frame(node: target, nextEdge: graph.edgeOffset(of: target)))
+					case 1:
+						if edgeIsFill[edge] {
+							// A fill of the enclosing call, which this call passes on: its key is the call's own.
+							continue
+						} else if fillEdgesAbove[node] == fillEdgesAbove[target] {
+							// A cycle closed on the target's builder function.
+							let closing = Int32(closedOn.count)
+							closedOn.append(Int32(target))
+							nextClosing.append(-1)
+							if closingTail[node] >= 0 {
+								nextClosing[Int(closingTail[node])] = closing
+							} else {
+								closingHead[node] = closing
+							}
+							closingTail[node] = closing
+						} else if callByNode[target] >= 0 {
+							// The call built again inside a fill of its own, which passes on each fill it already passes.
+							addOwnKeys(of: calls[Int(callByNode[target])], to: &frames[frames.count - 1])
+						}
+					default:
+						frames[frames.count - 1].referenced.formUnion(referenced[target])
+						frames[frames.count - 1].referencedFromSendableFunction.formUnion(referencedFromSendableFunction[target])
+						work += referenced[target].count
 					}
+					continue
 				}
-				for dispatcher in call.dispatchers {
-					referencesByKey[dispatcher.key, default: []].formUnion(dispatcher.targets)
-				}
-				var sendableKeys = Set<Int32>()
-				var keysToVisit = [Int32]()
-				for key in referencesByKey.keys where finished.referencedFromSendableFunction.contains(key) {
-					sendableKeys.insert(key)
-					keysToVisit.append(key)
-				}
-				while let key = keysToVisit.popLast() {
-					for reference in referencesByKey[key] ?? [] {
+				var finished = frames.removeLast()
+				state[node] = 2
+				let isSendable = opensSendableFunction[node] || isMadeSendableByCycle[node]
+				// A `@Sendable` function refers to every builder function its subtree closes a cycle on above it.
+				if isSendable {
+					var closing = closingHead[node]
+					while closing >= 0 {
+						let closedOnNode = Int(closedOn[Int(closing)])
+						if state[closedOnNode] == 1 {
+							isMadeSendableByCycle[closedOnNode] = true
+						}
+						closing = nextClosing[Int(closing)]
 						work += 1
-						finished.referenced.insert(reference)
-						finished.referencedFromSendableFunction.insert(reference)
-						if referencesByKey[reference] != nil, sendableKeys.insert(reference).inserted {
-							keysToVisit.append(reference)
+					}
+					closingHead[node] = -1
+					closingTail[node] = -1
+				}
+				if callByNode[node] >= 0 {
+					let call = calls[Int(callByNode[node])]
+					addOwnKeys(of: call, to: &finished)
+					// The call's own fills and dispatchers, as the tree's worklist sees them (`ScopeGenerator.sendableFills`).
+					var referencesByKey = [Int32: Set<Int32>]()
+					for fill in call.fills {
+						let target = Int(graph.edgeTargets[Int(fill.edge)])
+						if state[target] == 2 {
+							referencesByKey[fill.key, default: []].formUnion(referenced[target])
+						}
+					}
+					for dispatcher in call.dispatchers {
+						referencesByKey[dispatcher.key, default: []].formUnion(dispatcher.targets)
+					}
+					var sendableKeys = Set<Int32>()
+					var keysToVisit = [Int32]()
+					for key in referencesByKey.keys where finished.referencedFromSendableFunction.contains(key) {
+						sendableKeys.insert(key)
+						keysToVisit.append(key)
+					}
+					while let key = keysToVisit.popLast() {
+						for reference in referencesByKey[key] ?? [] {
+							work += 1
+							finished.referenced.insert(reference)
+							finished.referencedFromSendableFunction.insert(reference)
+							if referencesByKey[reference] != nil, sendableKeys.insert(reference).inserted {
+								keysToVisit.append(reference)
+							}
+						}
+					}
+					for fill in call.fills {
+						let key = Int(fill.key)
+						openCallCountByKey[key] -= 1
+						work += 1
+						if openCallCountByKey[key] > 0 {
+							edgesAwaitingOutermostCallByKey[key].append(fill.edge)
+						} else {
+							let buildsInSendableFunction = sendableKeys.contains(fill.key)
+							column[Int(fill.edge)] = buildsInSendableFunction
+							for edge in edgesAwaitingOutermostCallByKey[key] {
+								column[Int(edge)] = buildsInSendableFunction
+							}
+							work += edgesAwaitingOutermostCallByKey[key].count
+							edgesAwaitingOutermostCallByKey[key] = []
 						}
 					}
 				}
-				for fill in call.fills {
-					let key = Int(fill.key)
-					openCallCountByKey[key] -= 1
-					work += 1
-					if openCallCountByKey[key] > 0 {
-						edgesAwaitingOutermostCallByKey[key].append(fill.edge)
+				if isSendable {
+					finished.referencedFromSendableFunction = finished.referenced
+				}
+				if callByNode[node] >= 0 {
+					let call = calls[Int(callByNode[node])]
+					for key in call.fills.map(\.key) + call.dispatchers.map(\.key) where callCountByKey[Int(key)] == 1 {
+						finished.referenced.remove(key)
+						finished.referencedFromSendableFunction.remove(key)
+					}
+				}
+				referenced[node] = finished.referenced
+				referencedFromSendableFunction[node] = finished.referencedFromSendableFunction
+				guard let parent = frames.last?.node else { continue }
+				frames[frames.count - 1].referenced.formUnion(finished.referenced)
+				frames[frames.count - 1].referencedFromSendableFunction.formUnion(finished.referencedFromSendableFunction)
+				work += finished.referenced.count
+				// The cycles not yet judged go up with the node.
+				if closingHead[node] >= 0 {
+					if closingTail[parent] >= 0 {
+						nextClosing[Int(closingTail[parent])] = closingHead[node]
 					} else {
-						let buildsInSendableFunction = sendableKeys.contains(fill.key)
-						column[Int(fill.edge)] = buildsInSendableFunction
-						for edge in edgesAwaitingOutermostCallByKey[key] {
-							column[Int(edge)] = buildsInSendableFunction
-						}
-						work += edgesAwaitingOutermostCallByKey[key].count
-						edgesAwaitingOutermostCallByKey[key] = []
+						closingHead[parent] = closingHead[node]
 					}
+					closingTail[parent] = closingTail[node]
 				}
-			}
-			if isSendable {
-				finished.referencedFromSendableFunction = finished.referenced
-			}
-			if callByNode[node] >= 0 {
-				let call = calls[Int(callByNode[node])]
-				for key in call.fills.map(\.key) + call.dispatchers.map(\.key) where callCountByKey[Int(key)] == 1 {
-					finished.referenced.remove(key)
-					finished.referencedFromSendableFunction.remove(key)
-				}
-			}
-			referenced[node] = finished.referenced
-			referencedFromSendableFunction[node] = finished.referencedFromSendableFunction
-			guard let parent = frames.last?.node else { continue }
-			frames[frames.count - 1].referenced.formUnion(finished.referenced)
-			frames[frames.count - 1].referencedFromSendableFunction.formUnion(finished.referencedFromSendableFunction)
-			work += finished.referenced.count
-			// The cycles not yet judged go up with the node.
-			if closingHead[node] >= 0 {
-				if closingTail[parent] >= 0 {
-					nextClosing[Int(closingTail[parent])] = closingHead[node]
-				} else {
-					closingHead[parent] = closingHead[node]
-				}
-				closingTail[parent] = closingTail[node]
 			}
 		}
 		GenerationWork.record(work, by: .foldingFillSendability)

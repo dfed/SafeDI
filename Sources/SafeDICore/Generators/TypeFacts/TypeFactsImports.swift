@@ -28,12 +28,13 @@
 /// reader of a subtree's union (the capture check, tier omissions) folds it bottom-up over the components, which are
 /// numbered so that every component a node reaches comes before it (`OrderedGraph.componentByNode`).
 ///
-/// Production worlds only: a mock world's own fact also names the module that writes a hand-written mock its tree
-/// calls, which reads the mock track's construction column (`TypeFactsConstruction.handWrittenMock`), so mocks keep
-/// `ScopeGenerator.fulfillersOfTree(buildingMock:)` until that column is filled. It holds the fulfillers only, for as
-/// long as its owner keeps it.
+/// A mock world's declaration builds its type with its hand-written mock where the mock's return type fits the property
+/// (`buildingMock`), so its fact also names the module that writes that mock, as the mock's tree builds it. A mock
+/// root's file adds what lies outside its world's declarations: the mocked type's own module and its `mock()`'s
+/// defaults (`ScopeGenerator.fulfillersOfMockOutsideTree(mockDefaults:)`). It holds the fulfillers only, for as long
+/// as its owner keeps it.
 struct TypeFactsImports: Sendable {
-	init(root: ConstructionScope) {
+	init(root: ConstructionScope, buildingMock: Bool) {
 		// The declarations the root builds: the properties each instantiates, then the fills it passes. An alias or a hole
 		// builds no type, so it imports nothing.
 		let graph = OrderedGraph(root: TypeFactsDeclaration(scope: root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false)) { declaration in
@@ -46,24 +47,25 @@ struct TypeFactsImports: Sendable {
 			}
 			return targets
 		}
-		self.init(declarations: graph.nodes)
+		self.init(declarations: graph.nodes, buildingMock: buildingMock)
 	}
 
 	/// The imports of the root a world's walk is of, read from the declarations it already ordered: its leaves, an alias
 	/// or a hole, build no type, and every other declaration is one the walk above orders too.
 	init(walk: TypeFactsWalk) {
-		self.init(declarations: walk.graph.nodes.filter { $0.key.leaf == .none })
+		self.init(declarations: walk.graph.nodes.filter { $0.key.leaf == .none }, buildingMock: false)
 	}
 
-	private init(declarations: [TypeFactsDeclaration]) {
+	private init(declarations: [TypeFactsDeclaration], buildingMock: Bool) {
 		var fulfillers = Set<FulfillerImports.Fulfiller>()
 		// The root is built as no property, so it has no fact of its own: it alone reaches the `continue`.
 		for declaration in declarations {
 			guard let property = declaration.property else { continue }
+			let instantiatedType = property.typeDescription.asInstantiatedType
 			fulfillers.formUnion(FulfillerImports.Fulfiller.fulfillers(
 				building: declaration.scope.instantiable,
-				forPropertyOfType: property.typeDescription.asInstantiatedType,
-				callingHandWrittenMock: false,
+				forPropertyOfType: instantiatedType,
+				callingHandWrittenMock: buildingMock && declaration.scope.instantiable.mockReturnTypeIsCompatible(withPropertyType: instantiatedType),
 			))
 		}
 		self.fulfillers = fulfillers
@@ -76,7 +78,9 @@ struct TypeFactsImports: Sendable {
 
 /// The imports of each root the fold finds beside those the walk of its generator tree finds
 /// (`ScopeGenerator.fulfillersOfTree(buildingMock:)`), handed to `comparesWalk`, which the tests set, never the tool: the
-/// two must be equal on every test and fuzzer graph. The walk runs only where it is set, uncounted by `GenerationWork`.
+/// two must be equal on every test and fuzzer graph. Whichever of the two the generated file does not read (a mock root's
+/// reads the walk unless its node records lay it out, `MockRootTreeFacts`) runs only where it is set, uncounted by
+/// `GenerationWork`.
 public enum TypeFactsImportsObservation {
 	@TaskLocal public static var comparesWalk: TaskLocalFunction<@Sendable (TypeFactsImportsComparison) -> Void>?
 }
