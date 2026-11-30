@@ -113,7 +113,7 @@ extension TypeKeyLayout {
 		let classesByDepth = membersByClass.indices.dropFirst().sorted { placementDepth[$0] > placementDepth[$1] }
 		for owner in classesByDepth {
 			guard let representative = representative(of: owner),
-			      let body = spelledStatements(ofClass: owner, indentation: ScopeGenerator.standardIndent, functionCode: functionCode),
+			      var body = spelledStatements(ofClass: owner, indentation: ScopeGenerator.standardIndent, functionCode: functionCode),
 			      let argumentValues = spelledArgumentValues(representative.arguments, replacedAt: representative.argumentValues, inClass: owner, before: statements(ofClass: owner).count, sourceAtMember: { member, position in bodies[member].record?.arguments[position].source })
 			else { return nil }
 			let arguments = Self.labeled(argumentValues, of: representative.arguments)
@@ -146,6 +146,11 @@ extension TypeKeyLayout {
 				}
 				guard let construction = spelledConstruction(of: representative, call: value.spelled, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, inClass: owner, before: end) else { return nil }
 				value = .spelledConstruction(construction)
+			}
+			// A seam call that makes a member of a loop of builders again ends its statements with its guard line, after the
+			// rebindings (`NodeRecords.seamCallRecord`); every member of the class has it, which the class's key holds.
+			if let leadingStatement = representative.leadingStatement {
+				body.append(.text("\(ScopeGenerator.standardIndent)\(leadingStatement.spelled)"))
 			}
 			var builderBody = BuilderBody(statements: body)
 			builderBody.alwaysWritesReturn = representative.functionAlwaysWritesReturn
@@ -242,6 +247,13 @@ extension TypeKeyLayout {
 			statements.append(.text("\(ScopeGenerator.standardIndent)\(leadingStatement.spelled)"))
 		}
 		statements += call.statementsAfterLeadingStatement
+		var value = Expression.construction(record.target, arguments: Self.labeled(argumentValues, of: record.arguments))
+		if !record.alternatives.isEmpty {
+			// A closure the call tries first is called with the call's arguments, but those the alternative makes of the
+			// others. No call written where its place is holds a closure called with an argument as read.
+			guard let construction = spelledConstruction(of: record, call: value.spelled, argumentValues: argumentValues, argumentValuesAsRead: { _ in nil }, inClass: owner, before: index) else { return nil }
+			value = .spelledConstruction(construction)
+		}
 		let function = SafeDICore.Statement.function(BuilderNode(
 			name: record.functionName,
 			isSendable: record.isSendable,
@@ -249,7 +261,7 @@ extension TypeKeyLayout {
 			typesDeclaredEscaping: record.typesDeclaredEscaping,
 			returnType: record.concreteType,
 			body: BuilderBody(statements: statements),
-			value: .construction(record.target, arguments: Self.labeled(argumentValues, of: record.arguments)),
+			value: value,
 			lineEnd: record.lineEnd,
 		)).spelled
 		return GeneratedCode.sequence([function, Self.bindingOfInPlaceCall(of: record), .text("\n")]).spelled()

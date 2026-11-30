@@ -47,7 +47,7 @@ extension NodeRecords {
 	}
 
 	/// The rename `declaration` is, as its scope declares it, under its property (`TypeFactsGraph`).
-	private static func rename(
+	static func rename(
 		of declaration: DeclarationID,
 		in world: some NodeRecordVariantFacts,
 	) -> (property: Property, fulfillingProperty: Property, erasedToConcreteExistential: Bool, onlyIfAvailable: Bool, declarationReference: String)? {

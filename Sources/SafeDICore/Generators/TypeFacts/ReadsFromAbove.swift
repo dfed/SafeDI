@@ -38,6 +38,32 @@ struct BitRows: Sendable {
 		}
 	}
 
+	/// Rows in order, each given its columns as ranges by `rangesOfRow`, which calls the function it is handed once per
+	/// range of the row, in any order and with overlaps. A range sets its bits a word at a time, so a range of columns costs
+	/// the words it spans, never its columns.
+	static func ofRanges(rowCount: Int, columnCount: Int, rangesOfRow: (_ row: Int, _ insert: (Range<Int32>) -> Void) -> Void) -> BitRows {
+		var accumulator = RowAccumulator(columnCount: columnCount)
+		var rows = BitRows(columnCount: columnCount)
+		for row in 0..<rowCount {
+			rangesOfRow(row) { range in
+				for (word, bits) in words(spannedBy: range) {
+					_ = accumulator.add(bits, toWord: word)
+				}
+			}
+			rows.appendRow(from: &accumulator)
+		}
+		return rows
+	}
+
+	/// The words a range of columns spans, each with the bits of the range in it. The range holds a column.
+	static func words(spannedBy range: Range<Int32>) -> [(word: Int32, bits: UInt64)] {
+		(range.lowerBound / 64...(range.upperBound - 1) / 64).map { word in
+			let low = max(range.lowerBound - word * 64, 0)
+			let high = min(range.upperBound - word * 64, 64)
+			return (word, (UInt64.max >> UInt64(64 - (high - low))) << UInt64(low))
+		}
+	}
+
 	fileprivate init(columnCount: Int) {
 		self.columnCount = columnCount
 	}

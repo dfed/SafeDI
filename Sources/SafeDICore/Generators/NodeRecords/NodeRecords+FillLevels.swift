@@ -174,6 +174,43 @@ struct FillDispatchers: Sendable {
 	let dispatchers: [DispatcherRecord]
 	/// What the call passes each builder it fills, in the order of the called seam's builders.
 	let builtClosures: [Closure]
+	/// The case key of each fill the call passes (`ScopeGenerator.fillCaseKey(of:)`), by its fill key, which names a fill
+	/// target when the dispatchers are named (`named(by:)`).
+	var fillCaseKeyByFillKey = [String: String]()
+
+	/// These dispatchers named by `names`, as `of(call:in:fillParameters:innerScopes:names:)` names them, so that a call
+	/// finds its dispatchers once: every name they hold is a dispatcher's function, claimed in the order the dispatchers are
+	/// declared as `names` claims them, or a fill's. `nil` where a dispatcher takes a struct of the calling tree's levels,
+	/// whose name the call's allocator claims after the dispatchers' (`CarriedInnerScope.upName`), so those are found again.
+	func named(by names: FillNames) -> FillDispatchers? {
+		guard dispatchers.allSatisfy(\.dispatcher.carriedInnerScopes.isEmpty) else { return nil }
+		let dispatcherKeys = Set(dispatchers.map(\.key))
+		/// The name of a case's target of `key`, as the call names it: a dispatcher's function, or else the function of a fill
+		/// the call passes. A case's target is one of the two: a place's case targets the fill of a filled site among the call's
+		/// hole arguments, and every other case one of the call's dispatchers, since node records' calls have no enclosing call.
+		func name(ofTarget key: String) -> String {
+			if dispatcherKeys.contains(key) {
+				names.functionName(ofDispatcher: key) ?? ""
+			} else {
+				fillCaseKeyByFillKey[key].flatMap(names.functionName(ofFill:)) ?? "fill \(key)"
+			}
+		}
+		let namedDispatchers = dispatchers.map { record in
+			var dispatcher = record.dispatcher
+			dispatcher.functionName = names.functionName(ofDispatcher: dispatcher.key) ?? ""
+			dispatcher.cases = dispatcher.cases.map { dispatcherCase in
+				var dispatcherCase = dispatcherCase
+				if let key = dispatcherCase.target?.key {
+					dispatcherCase.target?.name = name(ofTarget: key)
+				}
+				return dispatcherCase
+			}
+			return DispatcherRecord(dispatcher: dispatcher, parameters: record.parameters, isSendable: record.isSendable)
+		}
+		var named = FillDispatchers(dispatchers: namedDispatchers, builtClosures: builtClosures)
+		named.fillCaseKeyByFillKey = fillCaseKeyByFillKey
+		return named
+	}
 
 	/// What a call passes a builder it fills: the call of its root dispatcher, handed the structs of the calling seam's levels
 	/// the fills take (`BuiltClosure`).
@@ -202,12 +239,16 @@ struct FillDispatchers: Sendable {
 	static func of(call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts, fillParameters: [(fillKey: String, parameters: [SeamSignature.Hole.Field])], innerScopes: FillInnerScopes, names callNames: FillNames? = nil) -> FillDispatchers {
 		let scope = world.scope(of: call)
 		guard let calledBuilders = scope.calledBuilders else { return FillDispatchers(dispatchers: [], builtClosures: []) }
+		GenerationWork.record(1, by: .findingDispatchersOfAFilledCall)
 		var filledSites = Set<SeamSignature.Hole.Site>()
 		var fillNames = [String: String]()
+		var fillCaseKeyByFillKey = [String: String]()
 		for case let .fill(hole, _, _) in scope.holeArguments {
 			filledSites.insert(hole.site)
 			let fillKey = ScopeGenerator.fillKey(of: hole)
-			fillNames[fillKey] = callNames?.functionName(ofFill: ScopeGenerator.fillCaseKey(of: hole)) ?? "fill \(fillKey)"
+			let caseKey = ScopeGenerator.fillCaseKey(of: hole)
+			fillCaseKeyByFillKey[fillKey] = caseKey
+			fillNames[fillKey] = callNames?.functionName(ofFill: caseKey) ?? "fill \(fillKey)"
 		}
 		var innerScopeNameByKey = [SeamSignature.ScopeEnum.Key: String]()
 		var carriedInnerScopesByKey = [SeamSignature.ScopeEnum.Key: [(name: String, type: TypeDescription)]]()
@@ -272,10 +313,12 @@ struct FillDispatchers: Sendable {
 			}
 			builtClosures.append(Closure(label: builder.generatedOnlyArgumentLabel, rootDispatcherKey: rootDispatcherKey, dispatcherKeys: dispatcherKeys, fillKeys: fillKeys, carriedStructs: carriedStructs, carriedStructNames: carriedStructNames))
 		}
-		return FillDispatchers(
+		var found = FillDispatchers(
 			dispatchers: dispatchers.map { DispatcherRecord(dispatcher: $0, parameters: parametersByKey[$0.key, default: []], isSendable: false) },
 			builtClosures: builtClosures,
 		)
+		found.fillCaseKeyByFillKey = fillCaseKeyByFillKey
+		return found
 	}
 }
 

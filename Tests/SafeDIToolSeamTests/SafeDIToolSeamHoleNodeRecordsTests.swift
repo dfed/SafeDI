@@ -155,7 +155,8 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		}
 		continuation.finish()
 		var reports = [NodeRecordsReport]()
-		for await report in stream where report.root == "Office" {
+		// A seam's own root also reports how its place graph's drafts differ from its places, which compares no records.
+		for await report in stream where report.root == "Office" && report.placesDraftDifferences == nil {
 			reports.append(report)
 		}
 		return reports

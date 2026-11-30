@@ -826,7 +826,11 @@ public actor DependencyTreeGenerator {
 		/// and, for a root that keeps a tree too, what a test compares with that tree's walk (`PlanCaptureObservation`).
 		var planCaptures: [ScopeGenerator.NonSendableWrapperCapture]?
 
-		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, receivedValueSupplies: ReceivedValueSupplies?, rootScope: ConstructionScope?, ownSeamRoot: ScopeGenerator.SeamRoot? = nil, treeForcers: [TreeForcer] = [.seamWorld], drawnTree: ScopeGenerator? = nil, planCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = nil) {
+		/// For a seam's own tree, what its place graph finds of the values the tiers it calls omit, read where the tree is
+		/// built (`SeamTierOmissionsFromPlaces`); `nil` for every other root, whose tree the walk judges.
+		var seamTierOmissions: SeamTierOmissionsFromPlaces.Judgement?
+
+		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, receivedValueSupplies: ReceivedValueSupplies?, rootScope: ConstructionScope?, ownSeamRoot: ScopeGenerator.SeamRoot? = nil, treeForcers: [TreeForcer] = [.seamWorld], drawnTree: ScopeGenerator? = nil, planCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = nil, seamTierOmissions: SeamTierOmissionsFromPlaces.Judgement? = nil) {
 			self.typeDescription = typeDescription
 			self.instantiable = instantiable
 			self.sourceFilePath = sourceFilePath
@@ -838,6 +842,7 @@ public actor DependencyTreeGenerator {
 			self.treeForcers = treeForcers
 			self.drawnTree = drawnTree
 			self.planCaptures = planCaptures
+			self.seamTierOmissions = seamTierOmissions
 		}
 
 		/// The root's place tree, where this run built one for its code.
