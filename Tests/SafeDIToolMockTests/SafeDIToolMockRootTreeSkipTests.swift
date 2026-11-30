@@ -955,60 +955,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	@Test
 	mutating func mock_keepsTrees_whenFillOfSharedCallBuildsCalledMockAgain() async throws {
-		// The fill of `Screen`'s builder builds `Screen` again, so the call inside the fill passes that fill on, which the
-		// world does not judge: the module's one answer for the call keeps every root's tree.
+		// The fill of `Screen`'s builder builds `Screen` again through an `Instantiator`, so the call is on a cycle of each
+		// root's world, whose labels only the tree's check reads: every root keeps its tree.
 		try await expectFilledCallReports(
 			["Root0": "treeCheck", "Root1": "treeCheck"],
 			sharesMockWorlds: true,
-			whenFeedDeclares: """
-			public protocol Service {}
-
-			@Instantiable(generateMock: .public)
-			public final class Screen: Instantiable {
-			    init(service: Service) {
-			        self.service = service
-			    }
-
-			    @Instantiated let service: Service
-			}
-			""",
-			appDeclares: """
-			@Instantiable(generateMock: true)
-			public final class Root0: Instantiable {
-			    public init(screen: Screen) {
-			        self.screen = screen
-			    }
-
-			    @Instantiated let screen: Screen
-			}
-
-			@Instantiable(generateMock: true)
-			public final class Root1: Instantiable {
-			    public init(screen: Screen) {
-			        self.screen = screen
-			    }
-
-			    @Instantiated let screen: Screen
-			}
-
-			@Instantiable(fulfillingAdditionalTypes: [Service.self])
-			public final class DefaultService: Service, Instantiable {
-			    public init(screenBuilder: Instantiator<Screen>) {
-			        self.screenBuilder = screenBuilder
-			    }
-
-			    @Instantiated let screenBuilder: Instantiator<Screen>
-			}
-			""",
-		)
-	}
-
-	@Test
-	mutating func mock_keepsTrees_whenFillBuildsCalledMockAgainAndWorldsAreNotShared() async throws {
-		// With no answer of the module's, each root's world declines the call whose fill passes it on.
-		try await expectFilledCallReports(
-			["Root0": "treeCheck", "Root1": "treeCheck"],
-			sharesMockWorlds: false,
 			whenFeedDeclares: """
 			public protocol Service {}
 

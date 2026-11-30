@@ -887,13 +887,10 @@ extension TypeFactsGraph {
 			}
 			guard !everyCallIsAnswered else { return true }
 		}
-		switch FillFindingsFromFacts.answer(in: self, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks) {
-		case let .findings(findings, work):
-			GenerationWork.record(work, by: .answeringFilledCalls)
-			return findings.isEmpty
-		case .declined:
-			return false
-		}
+		// A world that declines its findings keeps its tree.
+		guard case let .findings(findings, work) = FillFindingsFromFacts.answer(in: self, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks) else { return false }
+		GenerationWork.record(work, by: .answeringFilledCalls)
+		return findings.isEmpty
 	}
 
 	/// Whether the fills of `call`, a call of this world in no fill, and of every call in their trees have no finding the
@@ -917,12 +914,9 @@ extension TypeFactsGraph {
 				return nil
 			}
 		}
-		switch FillFindingsFromFacts.answer(in: self, ofCalls: calls, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks) {
-		case let .findings(findings, work):
-			GenerationWork.record(visited.count + work, by: .answeringFilledCalls)
-			return findings.isEmpty
-		case .declined:
-			return false
-		}
+		// A call the world declines to judge keeps the tree of every root that makes it.
+		guard case let .findings(findings, work) = FillFindingsFromFacts.answer(in: self, ofCalls: calls, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks) else { return false }
+		GenerationWork.record(visited.count + work, by: .answeringFilledCalls)
+		return findings.isEmpty
 	}
 }
