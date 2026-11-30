@@ -481,7 +481,7 @@ extension ScopeGenerator {
 		let builders = signature.placeOnlyBuilderDeclarations.sorted { $0.label < $1.label }
 		// A clean world's rows share nothing a cycle reaches, so its root enters none; the signature settles what the home
 		// captures, which the row's facts leave to it.
-		let ownHome: MockHomes.OneCall? = if cleanWorld != nil, let homes = prelaidRows?.homes, let home = homes.homeByType[instantiable.concreteInstantiable], MockHomes.oneCallDeclarationFacts(of: instantiable, sendableConfigurationTypeNames: context.sendableConfigurationTypeNames, rootOnCycle: false) == nil, [.oneCall, .laidOut(.captureBoundByNode)].contains(homes.oneCallRowFacts(ofRow: home.row, mockAttributes: instantiable.mockAttributes)), unavailableProperties.isEmpty {
+		let ownHome: MockHomes.OneCall? = if cleanWorld != nil, let homes = prelaidRows?.homes, let home = homes.homeByType[instantiable.concreteInstantiable], MockHomes.oneCallDeclarationFacts(of: instantiable, sendableConfigurationTypeNames: context.sendableConfigurationTypeNames, rootOnCycle: false) == nil, [.oneCall, .laidOut(.captureBoundByNode)].contains(homes.table.oneCallRowFacts(ofRow: home.row, mockAttributes: instantiable.mockAttributes)), unavailableProperties.isEmpty {
 			MockOneCallObservation.observed(MockHomes.oneCall(of: home, signature: signature, overridesBoundBeforeNodes: overridesBoundBeforeNodes), root: instantiable.concreteInstantiable)
 		} else {
 			nil

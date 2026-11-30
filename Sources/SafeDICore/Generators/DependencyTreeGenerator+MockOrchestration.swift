@@ -487,10 +487,11 @@ extension DependencyTreeGenerator {
 		// its rows out.
 		// Where a test turns homes on, the mocks call the homes of the rows the pre-pass decided homed (`MockHomes`).
 		let prelaidRows = sharing.flatMap { sharing in
-			TypeKeyBody.modulePassOfRows(sharing.prelaidRowInputs()).map { prelaid in
+			let inputs = sharing.prelaidRowInputs()
+			return TypeKeyBody.modulePassOfRows(inputs).map { prelaid in
 				var prelaid = prelaid
 				if MockBuilderHomesObservation.writesHomes {
-					prelaid.homes = MockHomes(decisions: sharing.homes(isDeclaredInModule: isDeclaredInModule), prelaid: prelaid)
+					prelaid.homes = MockHomes(table: MockHomes.Table(decisions: sharing.homes(isDeclaredInModule: isDeclaredInModule), inputs: inputs, calleesByRow: sharing.rows.rows.map(\.callees)), prelaid: prelaid)
 				}
 				return prelaid
 			}
