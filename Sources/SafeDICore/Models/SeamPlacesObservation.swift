@@ -97,6 +97,9 @@ extension SeamSignature.Places {
 		/// holes in the order each walk reaches them, which must be equal. Set only where the seam has facts.
 		public struct SiteWalk: Sendable {
 			public let treeSitePaths: [[Property]]
+			/// The holes of the seam's own sites as the tree's walk of each site's path makes them, in the order the tree reaches
+			/// the sites: what the seam's own holes held before the facts' walk gave their contents.
+			public let treeOwnHoles: [SeamSignature.Hole]
 			public let factsSitePaths: [[Property]]
 			/// Beside each of `factsSitePaths`, its route in `factsPlaces`, `nil` where a level was not assembled.
 			public let factsRoutes: [Route?]

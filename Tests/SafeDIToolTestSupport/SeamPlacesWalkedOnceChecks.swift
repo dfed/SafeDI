@@ -39,7 +39,7 @@ public enum SeamPlacesWalkedOnceChecks {
 		guard tree != facts else {
 			// Each own site's hole contents read off the graph from facts along its route are the per-site walk's hole's.
 			var holeByPath = [String: SeamSignature.Hole]()
-			for hole in observation.siteHoles where hole.innerSeamType == nil && holeByPath[spelled(hole.sitePath)] == nil {
+			for hole in siteWalk.treeOwnHoles where holeByPath[spelled(hole.sitePath)] == nil {
 				holeByPath[spelled(hole.sitePath)] = hole
 			}
 			var differing = [String]()

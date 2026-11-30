@@ -74,6 +74,11 @@ extension DependencyTreeGenerator {
 			let fields: [SeamSignature.Hole.Field]
 			let uncarriedDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
 			let cycleReentryDeclarations: [SeamSignature.Hole.CycleReentryDeclaration]
+			/// What the copies of the site's place inside the fills on its route leave uncarried, from the seam's facts; `nil`
+			/// where the facts hold no contents for the site, whose tree's fill contexts give them.
+			let calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration]?
+			/// The tree's walk of the site's path where a test observes the levels, which the facts' contents are compared with.
+			let treeContents: TreeContents?
 			let levels: [SeamPlaceLevels.Level]
 			/// The fields and uncarried declarations of the site's path as its levels decide them, a `@Sendable` function on the
 			/// path aside.
@@ -83,6 +88,24 @@ extension DependencyTreeGenerator {
 			/// The site's levels as the place graph holds them, root first, while a test observes the graph.
 			let placeLevels: [SeamPlacesBuilder.LevelDraft]
 			let isBuiltInSendableFunction: Bool
+		}
+		struct TreeContents {
+			let fields: [SeamSignature.Hole.Field]
+			let uncarriedDeclarations: [SeamSignature.Hole.UncarriedDeclaration]
+			let cycleReentryDeclarations: [SeamSignature.Hole.CycleReentryDeclaration]
+			let declarationsHiddenByFields: [SeamSignature.Hole.DeclarationHiddenByField]
+		}
+		// Each own site's hole contents from the seam's facts, by site path, read along the facts' walk of the seam's tree
+		// (`SeamSiteWalk.ownSites`), which replaces the tree's walk of each site's path (`fields(of:...)`). Where the facts
+		// assembled no contents for a site, the tree's walk gives them, until the tree is deleted.
+		var factsContentsBySitePath = [[Property]: SeamSiteWalk.HoleContents]()
+		let factsSites = if let assembledPlaces, let factsView {
+			SeamSiteWalk.ownSites(of: assembledPlaces, view: factsView, seamType: seam.concreteInstantiable, seamModule: seamModule)
+		} else {
+			[SeamSiteWalk.PlacedSite]()
+		}
+		for case let (path, contents?) in factsSites.lazy.map({ ($0.path, $0.contents) }) where factsContentsBySitePath[path] == nil {
+			factsContentsBySitePath[path] = contents
 		}
 		// Places are drafted into the place graph, which the signature holds beside the per-site holes, only while a test
 		// observes it: drafting per site costs a seam with a place on every screen as much as the rest of its generation, and
@@ -94,7 +117,8 @@ extension DependencyTreeGenerator {
 		let seamDependencies = DependenciesByProperty(of: seam)
 		let siteContents = sites.compactMap { site -> SiteContent? in
 			guard let owner = site.frames.last?.generator.builtInstantiable else { return nil }
-			let content = fields(
+			let factsContents = factsContentsBySitePath[site.sitePath]
+			let content = factsContents != nil && !draftsPlaceLevels ? nil : fields(
 				of: site,
 				seam: seam,
 				bindsReceivesAgain: bindsReceivesAgain,
@@ -111,19 +135,22 @@ extension DependencyTreeGenerator {
 				childDeclarationsByGenerator: &childDeclarationsByGenerator,
 				draftsPlaceLevels: draftsPlaceLevels,
 			)
+			let treeContents = content.map { TreeContents(fields: $0.fields, uncarriedDeclarations: $0.uncarriedDeclarations, cycleReentryDeclarations: $0.cycleReentryDeclarations, declarationsHiddenByFields: $0.declarationsHiddenByFields) }
 			return SiteContent(
 				site: site,
 				owner: owner,
 				dependency: owner.dependencies.first { $0.property == site.property },
-				fields: content.fields,
-				uncarriedDeclarations: content.uncarriedDeclarations,
-				cycleReentryDeclarations: content.cycleReentryDeclarations,
-				levels: content.levels,
-				pathFields: content.pathFields,
-				pathUncarriedProperties: content.pathUncarriedProperties,
-				declarationsHiddenByFields: content.declarationsHiddenByFields,
-				placeLevels: content.placeLevels,
-				isBuiltInSendableFunction: content.isBuiltInSendableFunction,
+				fields: factsContents?.fields ?? treeContents?.fields ?? [],
+				uncarriedDeclarations: factsContents?.uncarriedDeclarations ?? treeContents?.uncarriedDeclarations ?? [],
+				cycleReentryDeclarations: factsContents?.cycleReentryDeclarations ?? treeContents?.cycleReentryDeclarations ?? [],
+				calledCopyDeclarations: factsContents?.calledCopyDeclarations,
+				treeContents: draftsPlaceLevels ? treeContents : nil,
+				levels: content?.levels ?? [],
+				pathFields: content?.pathFields ?? [],
+				pathUncarriedProperties: content?.pathUncarriedProperties ?? [],
+				declarationsHiddenByFields: factsContents?.declarationsHiddenByFields ?? treeContents?.declarationsHiddenByFields ?? [],
+				placeLevels: content?.placeLevels ?? [],
+				isBuiltInSendableFunction: content?.isBuiltInSendableFunction ?? false,
 			)
 		}
 		// The levels of each place, beside its fields, for the tests and the graph fuzzer: generated code reads none yet.
@@ -234,6 +261,9 @@ extension DependencyTreeGenerator {
 		}
 		var scopeTypeNames = Set<String>()
 		var holes = [SeamSignature.Hole]()
+		// Where a test observes the levels, each own site's hole as the tree's walk of its path makes it, in the order the tree
+		// reaches the sites.
+		var treeOwnHoles = [SeamSignature.Hole]()
 		// While a test observes the place graph: the graph, and each hole's case and route, beside `holes`.
 		var placesBuilder = SeamPlacesBuilder()
 		var caseIndexByHole = [Int]()
@@ -275,40 +305,67 @@ extension DependencyTreeGenerator {
 			// The struct is declared in this seam's extension, at its type's access, which caps the tier anyway; the hole's
 			// owner receives the property, so its module's declarations prove the property's type too.
 			let builderAccess = proof.access(ofParameterTyped: property.typeDescription, mentionedFrom: .declaration(seam), admittedModules: Set([seam.moduleName, content.owner.moduleName]))
-			let siteHole = SeamSignature.Hole(
-				ownerType: content.owner.concreteInstantiable,
-				// A seam in another module than the hole's owner respells the owner's types in its builder, where a bare name
-				// may mean a type of its own module that a `.safedi` does not record.
-				declaringModuleNames: seam.moduleName == content.owner.moduleName ? [seam.moduleName].compactMap(\.self) : [],
-				property: property,
-				instantiatedType: content.dependency?.asInstantiatedType ?? property.typeDescription.asInstantiatedType,
-				declarationLocation: content.dependency?.declarationLocation,
-				erasedToConcreteExistential: content.site.erasedToConcreteExistential,
-				sitePath: content.site.sitePath,
-				declaredSitePath: content.site.declaredSitePath,
-				fillPropertyStack: content.site.fillPropertyStack,
-				fillConcreteTypeStack: content.site.fillConcreteTypeStack,
-				builderLabel: builderLabels[index],
-				internalName: internalName(ofBuilderLabeled: builderLabels[index]),
-				scopeSeamType: seam.concreteInstantiable,
-				scopeSeamModule: seamModule,
-				typesToOwner: content.site.typesToOwner,
-				scopeTypeName: scopeTypeName,
-				fields: content.fields,
-				// No tier is wider than the seam's type.
-				tierAccess: min(builderAccess.level, seamTypeAccess),
-				accessCause: builderAccess.cause,
-				uncarriedDeclarations: content.uncarriedDeclarations,
-				cycleReentryDeclarations: content.cycleReentryDeclarations,
-			)
+			let builderInternalName = internalName(ofBuilderLabeled: builderLabels[index])
 			// A call the tree makes of this seam, or of a seam that passes this site back, is handed this builder.
 			let additions = ownSiteAdditions[content.site.sitePath, default: SiteAdditions()]
 			let insideFills = unreadableInsideFills(fillContexts(of: content.site, hiddenByCall: &hiddenByCall), placeFields: [], fillingModule: seamModule)
-			var hole = additions.presenting(siteHole)
-			hole = hole.addingUncarriedDeclarations(insideFills.calledCopyDeclarations.filter { declaration in !hole.uncarriedDeclarations.contains { $0.property.label == declaration.property.label } }, isSendable: hole.isSendable)
-			hole.reenteringCallDeclarations = Self.adding(additions.reenteringCallDeclarations, to: insideFills.reenteringCallDeclarations)
-			hole.reenteringPlaceFields = Self.adding(additions.reenteringPlaceFields, to: insideFills.reenteringPlaceFields)
-			hole.declarationsHiddenByFields = content.declarationsHiddenByFields
+			func makeHole(
+				fields: [SeamSignature.Hole.Field],
+				uncarriedDeclarations: [SeamSignature.Hole.UncarriedDeclaration],
+				cycleReentryDeclarations: [SeamSignature.Hole.CycleReentryDeclaration],
+				declarationsHiddenByFields: [SeamSignature.Hole.DeclarationHiddenByField],
+				calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration],
+			) -> SeamSignature.Hole {
+				let siteHole = SeamSignature.Hole(
+					ownerType: content.owner.concreteInstantiable,
+					// A seam in another module than the hole's owner respells the owner's types in its builder, where a bare name
+					// may mean a type of its own module that a `.safedi` does not record.
+					declaringModuleNames: seam.moduleName == content.owner.moduleName ? [seam.moduleName].compactMap(\.self) : [],
+					property: property,
+					instantiatedType: content.dependency?.asInstantiatedType ?? property.typeDescription.asInstantiatedType,
+					declarationLocation: content.dependency?.declarationLocation,
+					erasedToConcreteExistential: content.site.erasedToConcreteExistential,
+					sitePath: content.site.sitePath,
+					declaredSitePath: content.site.declaredSitePath,
+					fillPropertyStack: content.site.fillPropertyStack,
+					fillConcreteTypeStack: content.site.fillConcreteTypeStack,
+					builderLabel: builderLabels[index],
+					internalName: builderInternalName,
+					scopeSeamType: seam.concreteInstantiable,
+					scopeSeamModule: seamModule,
+					typesToOwner: content.site.typesToOwner,
+					scopeTypeName: scopeTypeName,
+					fields: fields,
+					// No tier is wider than the seam's type.
+					tierAccess: min(builderAccess.level, seamTypeAccess),
+					accessCause: builderAccess.cause,
+					uncarriedDeclarations: uncarriedDeclarations,
+					cycleReentryDeclarations: cycleReentryDeclarations,
+				)
+				var hole = additions.presenting(siteHole)
+				hole = hole.addingUncarriedDeclarations(calledCopyDeclarations.filter { declaration in !hole.uncarriedDeclarations.contains { $0.property.label == declaration.property.label } }, isSendable: hole.isSendable)
+				hole.reenteringCallDeclarations = Self.adding(additions.reenteringCallDeclarations, to: insideFills.reenteringCallDeclarations)
+				hole.reenteringPlaceFields = Self.adding(additions.reenteringPlaceFields, to: insideFills.reenteringPlaceFields)
+				hole.declarationsHiddenByFields = declarationsHiddenByFields
+				return hole
+			}
+			let hole = makeHole(
+				fields: content.fields,
+				uncarriedDeclarations: content.uncarriedDeclarations,
+				cycleReentryDeclarations: content.cycleReentryDeclarations,
+				declarationsHiddenByFields: content.declarationsHiddenByFields,
+				calledCopyDeclarations: content.calledCopyDeclarations ?? insideFills.calledCopyDeclarations,
+			)
+			// The hole the tree's walk of the site's path makes, which the tests compare the facts' with.
+			if let treeContents = content.treeContents {
+				treeOwnHoles.append(makeHole(
+					fields: treeContents.fields,
+					uncarriedDeclarations: treeContents.uncarriedDeclarations,
+					cycleReentryDeclarations: treeContents.cycleReentryDeclarations,
+					declarationsHiddenByFields: treeContents.declarationsHiddenByFields,
+					calledCopyDeclarations: insideFills.calledCopyDeclarations,
+				))
+			}
 			if draftsPlaceLevels {
 				// The uncarried declarations the presentation appends after the place's own, and those it puts in place of one the
 				// place's own list holds: a declaration bound from the caller's argument that a path to a call binds otherwise.
@@ -599,11 +656,12 @@ extension DependencyTreeGenerator {
 				)
 			},
 		)
-		// The facts site walk runs beside the tree's only where the levels are observed, until it replaces the tree's walk.
-		if draftsPlaceLevels, let assembledPlaces, let factsView {
-			let factsSites = SeamSiteWalk.ownSites(of: assembledPlaces, view: factsView, seamType: seam.concreteInstantiable, seamModule: seamModule)
+		// Where the levels are observed, the facts' walk of the sites beside the tree's walk of each site's path, which the
+		// tests compare.
+		if let assembledPlaces, factsView != nil {
 			observedPlaceLevels?.placesObservation?.siteWalk = SeamSignature.Places.Observation.SiteWalk(
 				treeSitePaths: sites.map(\.sitePath),
+				treeOwnHoles: treeOwnHoles,
 				factsSitePaths: factsSites.map(\.path),
 				factsRoutes: factsSites.map(\.route),
 				factsSitesOpenSendableFunction: factsSites.map(\.opensSendableFunction),
