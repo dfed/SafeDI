@@ -166,6 +166,7 @@ extension DependencyTreeGenerator {
 			additionalMockRootScopes: [ValidatedRootScope],
 			typeDescriptionToScopeMap: [TypeDescription: Scope],
 			cyclesOnly: Bool,
+			receivedCycleFacts: ReceivedCycleFacts? = nil,
 		) {
 			self.cyclesOnly = cyclesOnly
 			var scopes = [Scope]()
@@ -295,6 +296,7 @@ extension DependencyTreeGenerator {
 				isValidatedForCycles: isValidatedForCycles,
 				typeDescriptionToScopeMap: typeDescriptionToScopeMap,
 				cyclesOnly: cyclesOnly,
+				receivedCycleFacts: receivedCycleFacts,
 			)
 			nodeCount = scopes.count
 			self.edges = edges
@@ -492,6 +494,32 @@ extension DependencyTreeGenerator {
 			return false
 		}
 
+		/// Whether some read of one of `labels` may have a nearest declaration above it that it does not accept: of every
+		/// node, by the routes of the scope graph, the edges a cycle closes included. Unlike `someReceiveMayBeHidden()` it
+		/// asks every read, whatever the tree validates and whatever some node provides, so it answers "may" wherever any
+		/// judgement of a hidden read could fire, a lap built again beneath a declaration its first build did not see
+		/// included. Each read form's walk visits a node once.
+		private func someReadMayBeHidden(amongReadsOf labels: Set<String>) -> Bool {
+			var verifiedScopesByRead = [Set<Property>: Set<Int>]()
+			for scopeIndex in 0..<nodeCount {
+				for receive in receives[scopeIndex] where labels.contains(receive.property.label) {
+					guard verifiedScopesByRead[receive.acceptedProperties, default: []].insert(scopeIndex).inserted else { continue }
+					var pending = [scopeIndex]
+					while let reached = pending.popLast() {
+						for edgeIndex in incomingEdges[reached] {
+							let parent = edges[edgeIndex].parent
+							if let declaration = declarationsByLabel[parent][receive.property.label] {
+								guard Self.declaration(declaration, answers: receive.acceptedProperties) else { return true }
+							} else if verifiedScopesByRead[receive.acceptedProperties, default: []].insert(parent).inserted {
+								pending.append(parent)
+							}
+						}
+					}
+				}
+			}
+			return false
+		}
+
 		// MARK: Received cycles and renamed receives
 
 		/// What the fold of received properties reads (`ReceivedCycleFold`), or `nil` where a rename only if available
@@ -504,6 +532,7 @@ extension DependencyTreeGenerator {
 			isValidatedForCycles: [Bool],
 			typeDescriptionToScopeMap: [TypeDescription: Scope],
 			cyclesOnly: Bool,
+			receivedCycleFacts: ReceivedCycleFacts?,
 		) -> ReceivedCycleFold.Input? {
 			var propertyIDs = [Property: Int32]()
 			var scopeOfProperty = [Int32]()
@@ -512,20 +541,18 @@ extension DependencyTreeGenerator {
 			for (index, scope) in scopes.enumerated() {
 				scopeIndices[scope] = index
 			}
-			var propertiesBuiltByAScope = Set<Property>()
-			var declaredRequiredProperties = Set<Property>()
-			for scope in Set(typeDescriptionToScopeMap.values).union(scopes) {
-				for requiredReceivedProperty in scope.requiredReceivedProperties {
-					declaredRequiredProperties.insert(requiredReceivedProperty.property)
-				}
-				for dependency in scope.instantiable.dependencies {
-					switch dependency.source {
-					case .instantiated, .aliased:
-						propertiesBuiltByAScope.insert(dependency.property.asValidatedForDependencyCycles)
-					case .received, .forwarded:
-						continue
-					}
-				}
+			// The facts of the map's scopes, folded once for every validation that shares them, and of the scopes of these
+			// trees the map does not hold, such as a mock root's own scope.
+			let moduleFacts = receivedCycleFacts ?? ReceivedCycleFacts(folding: typeDescriptionToScopeMap.values)
+			let ownFacts = ReceivedCycleFacts(folding: scopes.filter { !moduleFacts.foldedScopes.contains($0) })
+			if receivedCycleFacts != nil {
+				GenerationWork.record(ownFacts.foldedScopes.count, by: .foldingReceivedCycleFacts)
+			}
+			func isBuiltByAScope(_ property: Property) -> Bool {
+				moduleFacts.propertiesBuiltByAScope.contains(property) || ownFacts.propertiesBuiltByAScope.contains(property)
+			}
+			func isDeclaredRequired(_ property: Property) -> Bool {
+				moduleFacts.declaredRequiredProperties.contains(property) || ownFacts.declaredRequiredProperties.contains(property)
 			}
 			func id(of property: Property) -> Int32 {
 				if let id = propertyIDs[property] {
@@ -535,7 +562,7 @@ extension DependencyTreeGenerator {
 					propertyIDs[property] = id
 					// A property every tree is handed is followed to no scope (`isHanded`).
 					if let scope = typeDescriptionToScopeMap[property.typeDescription],
-					   propertiesBuiltByAScope.contains(property) || cyclesOnly && DependencyTreeGenerator.mockCanBuild(property, from: scope)
+					   isBuiltByAScope(property) || cyclesOnly && DependencyTreeGenerator.mockCanBuild(property, from: scope)
 					{
 						if let index = scopeIndices[scope] {
 							scopeOfProperty.append(Int32(index))
@@ -570,7 +597,7 @@ extension DependencyTreeGenerator {
 					if onlyIfAvailable {
 						propertiesOfRenamesOnlyIfAvailable.formUnion(dependency.receivableProperties)
 					}
-					guard dependency.receivableProperties.contains(where: declaredRequiredProperties.contains) else { continue }
+					guard dependency.receivableProperties.contains(where: isDeclaredRequired) else { continue }
 					propertiesRenamesAreReceivedAs.formUnion(dependency.receivableProperties)
 					// A receive of the rename built inside the sibling the rename is fulfilled by.
 					for edgeIndex in outgoingEdges[scopeIndex] where edges[edgeIndex].declaredProperty.label == fulfillingProperty.label {
@@ -612,6 +639,42 @@ extension DependencyTreeGenerator {
 			)
 		}
 
+		/// What the fold of received properties reads of every scope it may meet (`receivedCycleFoldInput`): the properties
+		/// some scope builds and the properties some scope requires. A mock scope map's facts are folded once, when the map
+		/// is made (`MockScopes`), and every mock root's promotion reads them, folding only the scopes of its own
+		/// validation the map does not hold; any other validation folds its map's itself. It holds the scopes folded and
+		/// two sets of properties, for as long as the mock scopes live: one module's mock generation.
+		struct ReceivedCycleFacts {
+			/// The scopes folded.
+			let foldedScopes: Set<Scope>
+			/// The properties some scope folded instantiates or renames to, as cycle validation sees them.
+			let propertiesBuiltByAScope: Set<Property>
+			/// The properties some scope folded requires from above.
+			let declaredRequiredProperties: Set<Property>
+
+			init(folding scopes: some Sequence<Scope>) {
+				let foldedScopes = Set(scopes)
+				var propertiesBuiltByAScope = Set<Property>()
+				var declaredRequiredProperties = Set<Property>()
+				for scope in foldedScopes {
+					for requiredReceivedProperty in scope.requiredReceivedProperties {
+						declaredRequiredProperties.insert(requiredReceivedProperty.property)
+					}
+					for dependency in scope.instantiable.dependencies {
+						switch dependency.source {
+						case .instantiated, .aliased:
+							propertiesBuiltByAScope.insert(dependency.property.asValidatedForDependencyCycles)
+						case .received, .forwarded:
+							continue
+						}
+					}
+				}
+				self.foldedScopes = foldedScopes
+				self.propertiesBuiltByAScope = propertiesBuiltByAScope
+				self.declaredRequiredProperties = declaredRequiredProperties
+			}
+		}
+
 		// MARK: Laps built again
 
 		private func someLapBuiltAgainMayBeJudgedAnew() -> Bool {
@@ -650,7 +713,7 @@ extension DependencyTreeGenerator {
 			}
 			let labelsToJudge = labelsNewToSomeLap.intersection(labelsReadOnSomeLap)
 			guard !labelsToJudge.isEmpty else { return false }
-			guard labelsToJudge.isDisjoint(with: labelsSomeDeclarationHidesSomeReadOf()) else { return true }
+			guard !someReadMayBeHidden(amongReadsOf: labelsToJudge) else { return true }
 			// A required receive closes a cycle on a lap only where its new nearest declaration is still being built around
 			// the scope that closes the cycle (`validateTreeBuiltAgainByCycle`). The lap is the tree of a scope of a cycle,
 			// entered by an edge of the cycle. The declaration is new only where its label is not that edge's, and still being

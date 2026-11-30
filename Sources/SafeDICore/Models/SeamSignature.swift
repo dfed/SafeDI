@@ -1603,10 +1603,44 @@ public struct SeamSignature: Sendable {
 		public init(instantiatedType: TypeDescription, builtType: TypeDescription) {
 			self.instantiatedType = instantiatedType
 			self.builtType = builtType
+			var hasher = Hasher()
+			hasher.combine(instantiatedType)
+			hasher.combine(builtType)
+			hashOfTypes = hasher.finalize()
+		}
+
+		public init(from decoder: Decoder) throws {
+			let container = try decoder.container(keyedBy: CodingKeys.self)
+			try self.init(
+				instantiatedType: container.decode(TypeDescription.self, forKey: .instantiatedType),
+				builtType: container.decode(TypeDescription.self, forKey: .builtType),
+			)
 		}
 
 		public let instantiatedType: TypeDescription
 		public let builtType: TypeDescription
+
+		public static func == (lhs: HoleType, rhs: HoleType) -> Bool {
+			// Equal hole types hash alike, so the hash each computes once rejects nearly every unequal pair before the type
+			// descriptions, whose comparison walks their trees, are compared.
+			guard lhs.hashOfTypes == rhs.hashOfTypes else { return false }
+			return lhs.instantiatedType == rhs.instantiatedType && lhs.builtType == rhs.builtType
+		}
+
+		/// Feeds the hash of the two types, computed once when the hole type is created: a seam's signature keys its places,
+		/// builders and enums by hole type many times over, and hashing a type description walks its whole tree.
+		public func hash(into hasher: inout Hasher) {
+			hasher.combine(hashOfTypes)
+		}
+
+		enum CodingKeys: String, CodingKey {
+			case instantiatedType
+			case builtType
+		}
+
+		/// The hash of `instantiatedType` and `builtType`, computed once by the initializer every hole type is created
+		/// through. Not encoded, and not compared by `==`.
+		private let hashOfTypes: Int
 	}
 
 	/// The enum a family's builder of one hole type is handed: which place of the seam, or which inner seam, wants a value.
@@ -1624,6 +1658,22 @@ public struct SeamSignature: Sendable {
 				self.holeType = holeType
 				self.isSendable = isSendable
 				self.describedType = describedType
+				var hasher = Hasher()
+				hasher.combine(seamType)
+				hasher.combine(holeType)
+				hasher.combine(isSendable)
+				hasher.combine(describedType)
+				hashOfFields = hasher.finalize()
+			}
+
+			public init(from decoder: Decoder) throws {
+				let container = try decoder.container(keyedBy: CodingKeys.self)
+				try self.init(
+					seamType: container.decode(TypeDescription.self, forKey: .seamType),
+					holeType: container.decode(HoleType.self, forKey: .holeType),
+					isSendable: container.decode(Bool.self, forKey: .isSendable),
+					describedType: container.decodeIfPresent(TypeDescription.self, forKey: .describedType),
+				)
 			}
 
 			public let seamType: TypeDescription
@@ -1631,6 +1681,30 @@ public struct SeamSignature: Sendable {
 			public let isSendable: Bool
 			/// The type of the seam's tree whose enum this is, or `nil` for a root enum, which a builder is handed.
 			public let describedType: TypeDescription?
+
+			public static func == (lhs: Key, rhs: Key) -> Bool {
+				// Equal keys hash alike, so the hash each computes once rejects nearly every unequal pair before the type
+				// descriptions, whose comparison walks their trees, are compared.
+				guard lhs.hashOfFields == rhs.hashOfFields else { return false }
+				return lhs.isSendable == rhs.isSendable && lhs.holeType == rhs.holeType && lhs.seamType == rhs.seamType && lhs.describedType == rhs.describedType
+			}
+
+			/// Feeds the hash of the fields, computed once when the key is created: a seam's signature keys its enums, levels
+			/// and cases by enum key many times over, and hashing a type description walks its whole tree.
+			public func hash(into hasher: inout Hasher) {
+				hasher.combine(hashOfFields)
+			}
+
+			enum CodingKeys: String, CodingKey {
+				case seamType
+				case holeType
+				case isSendable
+				case describedType
+			}
+
+			/// The hash of the fields, computed once by the initializer every key is created through. Not encoded, and not
+			/// compared by `==`.
+			private let hashOfFields: Int
 
 			/// The key's spelling, which orders the enums a guard hashes.
 			var spelling: String {

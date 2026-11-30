@@ -640,9 +640,10 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
-	// The fold that decides whether any route is walked must send every graph the walk rejects to the walk (`FulfillmentFoldChecks`).
+	// The fold that decides whether any route is walked must send every graph the walk rejects to the walk, and answer alike
+	// reading a mock scope map’s facts folded once (`FulfillmentFoldChecks`).
 	observers.append { generate in
-		try await ValidationWalkObservation.$foldComparison.withValue(FulfillmentFoldChecks.comparison(handingOn: ValidationWalkObservation.foldComparison)) {
+		try await FulfillmentFoldChecks.comparing {
 			try await generate()
 		}
 	}

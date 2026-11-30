@@ -38,7 +38,7 @@ struct MockBuilderHome: Equatable, Sendable {
 		/// The row's type has no mock and is declared outside the module's own files, or by an `@Instantiable` extension,
 		/// whose extended type may be another module's: no extension of another module's type declares a home.
 		case notTypeDeclaredInModule
-		/// The row's type has no mock and is built erased to an existential.
+		/// The row is built erased to an existential, so its function returns the eraser, not the type its home would build.
 		case erased
 		/// The row's type's mock is written by another module's run, whose extension is not this run's to write in.
 		case mockWrittenElsewhere
@@ -100,10 +100,12 @@ extension MockWorldsSharing {
 				return .local(.noGeneratedInternalMock)
 			case .none:
 				guard instantiable.mockInitializer == nil else { return .local(.noGeneratedInternalMock) }
-				if let refusal = Self.refusalOfHomeWithoutMock(of: instantiable, isErased: shared.graph.isErased(declaration), isDeclaredInModule: isDeclaredInModule) {
+				if let refusal = Self.refusalOfHomeWithoutMock(of: instantiable, isDeclaredInModule: isDeclaredInModule) {
 					return .local(refusal)
 				}
 			}
+			// A row built erased returns the eraser, which its type's own `mock()`, calling the home, does not return.
+			guard !shared.graph.isErased(declaration) else { return .local(.erased) }
 			let configurationType = NodeRecords.mockConfigurationType(of: instantiable)
 			guard record.passedArguments.contains(where: { $0.parameterName == ReservedName.mockOverridesParameterName && $0.type == configurationType }) else { return .local(.notHandedConfiguration) }
 			guard MockHome.typeRefusal(of: instantiable) == nil else { return .local(.nonisolatedInitializer) }
@@ -126,12 +128,11 @@ extension MockWorldsSharing {
 	}
 
 	/// Why a row of `instantiable`, a type with no mock, can have no home in an extension of the module's own, or `nil`
-	/// where it can. Every row's type is at least `internal` with each type enclosing it: a mock cannot construct a
+	/// where it can, a row built erased aside, which no type's home builds. Every row's type is at least `internal` with each type enclosing it: a mock cannot construct a
 	/// narrower one from its own file, which `inaccessibleConstructions` reports before any row is built. No row's type
 	/// is generic: a world that builds a generic type has no rows (`homes_keepRowLocal_whenTypeWithNoMockIsGeneric`).
-	private static func refusalOfHomeWithoutMock(of instantiable: Instantiable, isErased: Bool, isDeclaredInModule: (Instantiable) -> Bool) -> MockBuilderHome.LocalReason? {
+	private static func refusalOfHomeWithoutMock(of instantiable: Instantiable, isDeclaredInModule: (Instantiable) -> Bool) -> MockBuilderHome.LocalReason? {
 		guard !instantiable.declarationType.isExtension, isDeclaredInModule(instantiable) else { return .notTypeDeclaredInModule }
-		guard !isErased else { return .erased }
 		return nil
 	}
 
