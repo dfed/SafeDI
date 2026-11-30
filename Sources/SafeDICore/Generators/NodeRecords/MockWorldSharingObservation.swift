@@ -76,7 +76,7 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 		/// root statement, a parameter, or nothing): built whole, the world joins their calls into one variant, whose
 		/// outcome neither shared variant has.
 		case callsSharedDeclarationInOtherClasses
-		/// The records of the world's top graph with its rows (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:outerDeclarations:)`)
+		/// The records of the world's top graph with its rows (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:expandedRows:outerDeclarations:)`)
 		/// refuse the world, after the pre-pass named its root and its rows were made.
 		case cleanRecordsRefused
 	}

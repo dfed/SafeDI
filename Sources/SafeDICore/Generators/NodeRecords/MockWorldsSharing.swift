@@ -94,6 +94,7 @@ struct MockWorldsSharing: Sendable {
 		}
 		let rows = MockWorldsRows(shared: shared, namesByWorld: worlds.map { $0.names?.names }, rootBindingsByWorld: rootBindingsByWorld)
 		self.rows = rows
+		expandedRows = MockWorldsExpandedRows(rows: rows, namesByWorld: worlds.map { $0.names?.names }, frontierCallsByWorld: shared.worlds.map(\.frontierCalls))
 		configurations = MockWorldsConfigurationRecords(rows: rows)
 		self.namesByMockedType = namesByMockedType
 		self.indexByMockedType = indexByMockedType
@@ -102,7 +103,7 @@ struct MockWorldsSharing: Sendable {
 
 	/// What a clean world's lowering reads of the pre-pass (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`):
 	/// the world's top graph, its calls into the shared graph, the module's rows, the row the world takes of each shared
-	/// variant, and the module's configuration records as the pre-pass made them, which the lowering reads without
+	/// variant, the module's rows with their children placed, and the module's configuration records as the pre-pass made them, which the lowering reads without
 	/// filling (`MockWorldsConfigurationRecords.frontier(rowByVariant:)`). It holds the top graph and refers to the
 	/// module's rows and records, for as long as the root's lowering keeps it.
 	struct CleanWorld: Sendable {
@@ -113,6 +114,9 @@ struct MockWorldsSharing: Sendable {
 		let rows: MockWorldsRows
 		/// The row the world takes of each shared variant (`MockWorldsRows.rowOfVariantByWorld`).
 		let rowOfVariant: MockWorldsRows.WorldRows
+		/// The module's rows with their children placed, which the world's walk takes where their expansion reads no
+		/// world's names (`MockWorldsExpandedRows`).
+		let expandedRows: MockWorldsExpandedRows
 		let configurations: MockWorldsConfigurationRecords
 		/// What the world's records are declared inside, read from its top graph (`MockWorldsSharing.outerDeclarations(ofMockedType:)`).
 		let outerDeclarations: [Property]
@@ -134,7 +138,7 @@ struct MockWorldsSharing: Sendable {
 	/// else `nil`: its lowering lays it out from its top graph and its rows, and builds no world whole.
 	func cleanWorld(ofMockedType mockedType: TypeDescription) -> CleanWorld? {
 		guard let index = indexByMockedType[mockedType], reasonWorldIsBuiltWhole(ofWorld: index) == nil, let outerDeclarations = outerDeclarations(ofMockedType: mockedType) else { return nil }
-		return CleanWorld(topGraph: shared.worlds[index].topGraph, frontierCalls: shared.worlds[index].frontierCalls, rows: rows, rowOfVariant: rows.rowOfVariantByWorld[index], configurations: configurations, outerDeclarations: outerDeclarations, readsSendableFieldBeneathActor: actorScan.readsSendableFieldBeneathActor(ofWorld: shared.worlds[index]))
+		return CleanWorld(topGraph: shared.worlds[index].topGraph, frontierCalls: shared.worlds[index].frontierCalls, rows: rows, rowOfVariant: rows.rowOfVariantByWorld[index], expandedRows: expandedRows, configurations: configurations, outerDeclarations: outerDeclarations, readsSendableFieldBeneathActor: actorScan.readsSendableFieldBeneathActor(ofWorld: shared.worlds[index]))
 	}
 
 	/// What the root of `mockedType` needs imported for the types its world builds where the pre-pass decides its world clean,
@@ -175,7 +179,7 @@ struct MockWorldsSharing: Sendable {
 	/// (`MockWorldsSharedGraph.World.builtWholeReason`), a fact of the world's calls into the shared graph; and last a shared
 	/// variant the world reaches that has no row, the world's own rows and those they call. A refusal of node records at a
 	/// declaration beneath the world's frontier is a row's (`MockWorldsRows.NoRowReason.refused`), so it is the last reason;
-	/// one at a declaration of the world's own is the clean records' (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:outerDeclarations:)`),
+	/// one at a declaration of the world's own is the clean records' (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:expandedRows:outerDeclarations:)`),
 	/// whose lowering then builds the world whole.
 	func reasonWorldIsBuiltWhole(ofWorld index: Int) -> MockWorldSharingReport.BuiltWholeReason? {
 		let sharedWorld = shared.worlds[index]
@@ -220,6 +224,8 @@ struct MockWorldsSharing: Sendable {
 	let shared: MockWorldsSharedGraph
 	/// The rows of the shared graph, made with each world's names.
 	let rows: MockWorldsRows
+	/// Each row the worlds reach with its children placed, expanded once for the module (`MockWorldsExpandedRows`).
+	let expandedRows: MockWorldsExpandedRows
 	/// The configuration records of the rows, with no entry yet: the module's one set, which the driver fills serially
 	/// once every root is lowered (`MockWorldsConfigurationRecords.surface(of:handWrittenMockDefaultParameters:)`).
 	let configurations: MockWorldsConfigurationRecords

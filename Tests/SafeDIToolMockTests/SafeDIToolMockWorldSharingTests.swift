@@ -270,6 +270,70 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(slotsByK == [4: 3 * 4 + 4 * 4, 8: 3 * 8 + 4 * 8, 16: 3 * 16 + 4 * 16])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_expandsEachRowOnceForThePrelay_whenEachOfKRootsSharesChainOfKLinks() async throws {
+		var expandedByK = [Int: Int]()
+		for k in [4, 8, 16] {
+			expandedByK[k] = try await work(by: .expandingPrelayRows, swiftFileContent: Self.chainOfSharedLinks(k: k))
+		}
+		// Every world reaches the chain's `k` rows. The module expands each once, with the first world's names: k. Each world
+		// expanding every row it reaches, as each did, would expand k * k.
+		#expect(expandedByK == [4: 4, 8: 8, 16: 16])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_expandsEachRowOnceForThePrelay_whenEachPairOfKRootsSharesChainOfItsOwn() async throws {
+		var expandedByK = [Int: Int]()
+		for k in [4, 8, 16] {
+			expandedByK[k] = try await work(by: .expandingPrelayRows, swiftFileContent: Self.pairsSharingChains(k: k))
+		}
+		// Each pair's two worlds reach the pair's two rows, `Link` and `Tail`, k rows in all, each expanded once: k. Each
+		// world expanding the rows it reaches would expand 2k.
+		#expect(expandedByK == [4: 4, 8: 8, 16: 16])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_expandsEachRowOnceForThePrelay_whenEachOfKRootsBuildsTheNext() async throws {
+		var expandedByK = [Int: Int]()
+		for k in [4, 8, 16] {
+			expandedByK[k] = try await work(by: .expandingPrelayRows, swiftFileContent: Self.nestedMockRoots(k: k))
+		}
+		// The root of world `i` builds `Screen<i+1>` and a leaf, so the first world reaches `Screen1` to `Screen<k-1>` and
+		// their leaves but its own, 2k - 3 rows, which every later world reaches a part of, each expanded once: 2k - 3. Each
+		// world expanding the rows it reaches would expand (k - 1) * (k - 1), and each world's input row would hold a copy of
+		// the rows beneath it that the worlds before it expanded too.
+		#expect(expandedByK == [4: 5, 8: 13, 16: 29])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_expandsNoRowForCleanWorlds_whenNoRowsExpansionReadsWorldsNames() async throws {
+		var expandedByFixture = [String: Int]()
+		for k in [4, 8, 16] {
+			expandedByFixture["chain \(k)"] = try await work(by: .expandingCleanWorldRows, swiftFileContent: Self.chainOfSharedLinks(k: k))
+			expandedByFixture["pairs \(k)"] = try await work(by: .expandingCleanWorldRows, swiftFileContent: Self.pairsSharingChains(k: k))
+			expandedByFixture["nested \(k)"] = try await work(by: .expandingCleanWorldRows, swiftFileContent: Self.nestedMockRoots(k: k))
+		}
+		// No row of the three calls a rename or reads a world's names, so each clean world's walk takes every row it reaches
+		// from the module's expanded rows and expands none again. Each world expanding the rows it reaches, as each did,
+		// would expand k * k on the chain, 2k on the pairs and (k - 1) * (k - 1) on the nested roots.
+		#expect(expandedByFixture == ["chain 4": 0, "pairs 4": 0, "nested 4": 0, "chain 8": 0, "pairs 8": 0, "nested 8": 0, "chain 16": 0, "pairs 16": 0, "nested 16": 0])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_expandsRowsAboveRenameForEachCleanWorld_whenRowCallsUnavailableDependencyEachRootNamesOtherwise() async throws {
+		let expanded = try await work(by: .expandingCleanWorldRows, swiftFileContent: Self.unavailableDependencyTwoLevelsUnderFrontier)
+		// `card` calls a rename, `ticket`'s place, which each mock binds before its nodes or not as its names say, so each
+		// world expands `card` again with its own names, and `panel`, whose callee `card` does: two rows for each of the two
+		// worlds. `ticket`'s own row reads its names in its making, not in its expansion, and is the module's.
+		// `generate_keepsRowsAboveUnavailableDependencyApart_…` shows the same fixture's mocks in full.
+		#expect(expanded == 4)
+	}
+
 	@Test(arguments: [2, 4, 8])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsSharedRecordsOnceAndOnlyTopRecordsPerWorld_whenMockRootsShareSubtree(rootCount: Int) async throws {
@@ -1316,6 +1380,154 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		let betaScreen = try #require(report.worlds.first { $0.mockedType == "BetaScreen" })
 		let rowsReadNamesApart = gaugeRows.count == 2 && !gaugeRows[0].namesRead.isEmpty && gaugeRows[0].namesRead != gaugeRows[1].namesRead
 		#expect(rowsReadNamesApart || betaScreen.builtWholeReason != nil, "\(report.printed)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsRowsAboveUnavailableDependencyApart_whenTwoRootsNameItsOverrideOtherwiseTwoLevelsUnderFrontier() async throws {
+		var output: TestOutput?
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			let made = try await executeSafeDIToolTest(
+				swiftFileContent: Self.unavailableDependencyTwoLevelsUnderFrontier,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+			output = made
+			return made
+		}
+		// Nothing fulfills `Ticket`, so each mock takes an override of `ticket` that defaults to `nil` and binds it before
+		// its nodes. `AlphaScreen` binds it under its label, so `Card`'s place of it writes nothing; `BetaScreen` forwards a
+		// `ticket: String`, so the override is named apart and `Card`'s place binds `ticket` to it. Whether `mock()` binds the
+		// override under its label is a question `ticket`'s own row logs, so the two worlds take two rows of `ticket`, and so
+		// two of `card` and of `panel`, the frontier: no world lays out a row with the other's place of `ticket`.
+		#expect(report.printed == """
+		rows:
+		0: panel: Panel, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: card: Card, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
+		2: ticket: Ticket?, reading unavailableDependencyOverrideName(ticket: Ticket?): ticket
+		0: panel: Panel, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: card: Card, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): []
+		2: ticket: Ticket?, reading unavailableDependencyOverrideName(ticket: Ticket?): ticket_Ticket
+		worlds:
+		AlphaScreen: clean, own 1, shared 1, built whole 4
+		BetaScreen: clean, own 1, shared 1, built whole 4
+		differences:
+		""")
+		let files = try #require(output?.mockFiles)
+		#expect(files["AlphaScreen+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension AlphaScreen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            shell: Shell.SafeDIMockConfiguration = .init(),
+		            ticket: Ticket? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                shell: shell
+		            )
+		            self.ticket = ticket
+		        }
+
+		        var shell: Shell.SafeDIMockConfiguration { __safeDI_storage.shell }
+		        let ticket: Ticket?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                shell: Shell.SafeDIMockConfiguration
+		            ) {
+		                self.shell = shell
+		            }
+
+		            let shell: Shell.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> AlphaScreen {
+		        let ticket: Ticket? = safeDIOverrides.ticket
+		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+		            let card: Card = __safeDI_card(safeDIOverrides: safeDIOverrides.card)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(card) } else { Panel(card: card) }
+		        }
+		        func __safeDI_card(safeDIOverrides: ((Ticket?) -> Card)?) -> Card {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(ticket) } else { Card(ticket: ticket) }
+		        }
+		        func __safeDI_shell(safeDIOverrides: Shell.SafeDIMockConfiguration) -> Shell {
+		            let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(panel) } else { Shell(panel: panel) }
+		        }
+		        let shell: Shell = __safeDI_shell(safeDIOverrides: safeDIOverrides.shell)
+		        return AlphaScreen(shell: shell)
+		    }
+		}
+		#endif
+		""")
+		#expect(files["BetaScreen+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension BetaScreen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            shell: Shell.SafeDIMockConfiguration = .init(),
+		            ticket_Ticket: Ticket? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                shell: shell
+		            )
+		            self.ticket_Ticket = ticket_Ticket
+		        }
+
+		        var shell: Shell.SafeDIMockConfiguration { __safeDI_storage.shell }
+		        let ticket_Ticket: Ticket?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                shell: Shell.SafeDIMockConfiguration
+		            ) {
+		                self.shell = shell
+		            }
+
+		            let shell: Shell.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        ticket: String,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> BetaScreen {
+		        let ticket_Ticket: Ticket? = safeDIOverrides.ticket_Ticket
+		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+		            let card: Card = __safeDI_card(safeDIOverrides: safeDIOverrides.card)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(card) } else { Panel(card: card) }
+		        }
+		        func __safeDI_card(safeDIOverrides: ((Ticket?) -> Card)?) -> Card {
+		            let ticket: Ticket? = ticket_Ticket
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(ticket) } else { Card(ticket: ticket) }
+		        }
+		        func __safeDI_shell(safeDIOverrides: Shell.SafeDIMockConfiguration) -> Shell {
+		            let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(panel) } else { Shell(panel: panel) }
+		        }
+		        let shell: Shell = __safeDI_shell(safeDIOverrides: safeDIOverrides.shell)
+		        return BetaScreen(ticket: ticket, shell: shell)
+		    }
+		}
+		#endif
+		""")
 	}
 
 	/// A row whose subtree requires a value each mock takes as a flat parameter reads it typed by the root's binding, so
@@ -3589,6 +3801,13 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	/// generating the mocks of `swiftFileContent` with mock roots laid out from their records and sharing on.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func rowColumnSlotsWritten(swiftFileContent: [String]) async throws -> Int {
+		try await work(by: .writingMockWorldsRowColumns, swiftFileContent: swiftFileContent)
+	}
+
+	/// The work `step` counts generating the mocks of `swiftFileContent` with mock roots laid out from their records and
+	/// sharing on.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func work(by step: GenerationWork.Step, swiftFileContent: [String]) async throws -> Int {
 		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
@@ -3600,11 +3819,83 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			}
 		}
 		continuation.finish()
-		var slots = 0
-		for await counted in stream where counted.step == .writingMockWorldsRowColumns {
-			slots += counted.elementCount
+		var elementCount = 0
+		for await counted in stream where counted.step == step {
+			elementCount += counted.elementCount
 		}
-		return slots
+		return elementCount
+	}
+
+	/// Two mock roots that build `shell: Shell`, which builds the shared frontier `panel: Panel`, which builds `card: Card`,
+	/// which instantiates only if available `ticket: Ticket?`, which nothing fulfills. `BetaScreen` forwards a
+	/// `ticket: String`, so its mock names the override of `ticket` apart, where `AlphaScreen`'s binds it under its label.
+	private static let unavailableDependencyTwoLevelsUnderFrontier = [
+		"""
+		@Instantiable(generateMock: true)
+		public struct AlphaScreen: Instantiable {
+		    public init(shell: Shell) {
+		        self.shell = shell
+		    }
+
+		    @Instantiated let shell: Shell
+		}
+		""",
+		"""
+		@Instantiable(generateMock: true)
+		public struct BetaScreen: Instantiable {
+		    public init(ticket: String, shell: Shell) {
+		        self.ticket = ticket
+		        self.shell = shell
+		    }
+
+		    @Forwarded let ticket: String
+		    @Instantiated let shell: Shell
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Shell: Instantiable {
+		    public init(panel: Panel) {
+		        self.panel = panel
+		    }
+
+		    @Instantiated let panel: Panel
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Panel: Instantiable {
+		    public init(card: Card) {
+		        self.card = card
+		    }
+
+		    @Instantiated let card: Card
+		}
+		""",
+		"""
+		@Instantiable
+		public struct Card: Instantiable {
+		    public init(ticket: Ticket?) {
+		        self.ticket = ticket
+		    }
+
+		    @Instantiated(onlyIfAvailable: true) let ticket: Ticket?
+		}
+		""",
+		"""
+		public struct Ticket {}
+		""",
+	]
+
+	/// `k` mock roots, `Screen0` to `Screen<k-1>`, each but the last building the next, `screen<i+1>: Screen<i+1>`, and
+	/// each a leaf of its own, `leaf<i>: Leaf<i>`.
+	private static func nestedMockRoots(k: Int) -> [String] {
+		var fixture = (0..<k).map { root in
+			seamFixtureType(named: "Screen\(root)", declarations: root < k - 1 ? ["@Instantiated let screen\(root + 1): Screen\(root + 1)", "@Instantiated let leaf\(root): Leaf\(root)"] : ["@Instantiated let leaf\(root): Leaf\(root)"])
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n")
+		}
+		fixture += (0..<k).map { seamFixtureType(named: "Leaf\($0)", declarations: []) }
+		return fixture
 	}
 
 	/// `k` mock roots, `Screen0` to `Screen<k-1>`, in pairs: the two roots of pair `j` each build `hub: Hub<j>`, whose

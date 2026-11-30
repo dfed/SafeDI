@@ -236,6 +236,11 @@ struct MockWorldsRows: Sendable {
 			positionByVariant[variant].map { entries[$0].row }
 		}
 
+		/// The row of each variant the world reaches, in the order the walk gave each its row.
+		var rows: [Int32] {
+			entries.map(\.row)
+		}
+
 		/// How many variants the world reaches.
 		var count: Int {
 			entries.count
