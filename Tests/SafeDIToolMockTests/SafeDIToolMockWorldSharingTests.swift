@@ -1198,9 +1198,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// `AlphaScreen` builds `panel` in a `@Sendable` function, whose places are variants of the `@Sendable` family
 		// (`generate_keysVariantPerFamily_whenMockBuildsTypeInPlainFunctionAndInSendableFunction`), so the subtree is
 		// rows of its own there and no row is reached both requiring `Sendable` and not: each row reached has one entry.
-		// `AlphaScreen`'s world is built whole (its records refuse a node built in a `@Sendable` function that the shared
-		// graph cannot say exactly one body builds), so its family's rows, listed first, are reached by no clean world and
-		// have none.
+		// `AlphaScreen`'s world is built whole: built whole, its records lay `panel`'s children out, but its top graph's
+		// records refuse a child of a node built in a `@Sendable` function that builds children of its own, whose parents
+		// rows cannot answer. So its family's rows, listed first, are reached by no clean world and have none.
 		#expect(report.printed == """
 		rows:
 		0: gauge: Gauge, reading firstParentCapturesOverridesLocal(d0): true, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
@@ -1210,7 +1210,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		1: dial: Dial, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
 		2: label: Label, reading firstParentCapturesOverridesLocal(d2): false, sendableConfigurationTypeNames(): [Dial, Gauge, Label, Panel], edgesConfigurationsLeaveOut(): []
 		worlds:
-		AlphaScreen: built whole (recordsRefused), own 4, shared 0, built whole 4
+		AlphaScreen: built whole (cleanRecordsRefused), own 4, shared 0, built whole 4
 		BetaScreen: clean, own 1, shared 2, built whole 4
 		differences:
 		""")
