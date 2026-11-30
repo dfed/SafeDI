@@ -27,10 +27,11 @@ import Testing
 /// the same findings, printing the same diagnostics, in the same order. The comparison is made before the tree's check
 /// throws, so every test that expects a fill finding is a case. A finding of a kind the world does not answer yet is the
 /// tree's alone. A run that sets `SAFEDI_FILL_FINDINGS_LOG` to a file appends a line to it for each finding of each
-/// root, with its kind and which side reports it, and a line for each root saying whether its world answered or
-/// declined it, why, and in which test, from which a sweep counts the kinds and the declines a corpus reaches, and a
-/// line for each root whose calls' fills are hidden anything by re-entering calls, with how many calls each side finds.
-/// A world that declines a root (`FillFindingsComparison.declined`) is not compared.
+/// root, with its kind and which side reports it, a line for each root saying whether its world answered or declined it,
+/// why, and in which test, from which a sweep counts the kinds and the declines a corpus reaches, and a line for each root
+/// whose calls' fills are hidden anything by re-entering calls, with how many calls each side finds. A world that declines
+/// a root (`FillFindingsComparison.declined`) is not compared for its findings; its hidings of re-entering calls are
+/// compared whatever it answers.
 enum FillFindingsOracle {
 	/// Runs `operation` while comparing the fill findings of every root it makes, handing each comparison to
 	/// `enclosingObserver` too, and records an issue for each root whose world and tree disagree.
@@ -61,6 +62,9 @@ enum FillFindingsOracle {
 				TypeFactsChecks.append("fill finding \(comparison.declined.map { "declined (\($0))" } ?? "answered") \(comparison.root) in \(Test.current?.name ?? "no test")\n", toFileAt: path)
 				if !comparison.treeReentryHidings.isEmpty || !comparison.factsReentryHidings.isEmpty {
 					TypeFactsChecks.append("fill reentry hidings tree \(comparison.treeReentryHidings.count) facts \(comparison.factsReentryHidings.count) \(comparison.root)\n", toFileAt: path)
+					for block in comparison.factsReentryHidings where block.hasSuffix(declinedReentryHidingsSuffix) {
+						TypeFactsChecks.append("fill reentry hidings declined \(block.prefix { $0 != "\n" }) \(comparison.root) in \(Test.current?.name ?? "no test")\n", toFileAt: path)
+					}
 				}
 			}
 			for issue in issues(of: comparison) {
@@ -72,11 +76,24 @@ enum FillFindingsOracle {
 
 	/// What is wrong with `comparison`: the world reports a finding of a kind it does not answer, or its findings of the
 	/// kinds it answers are not the tree's.
+	/// How the world's projection ends the block of a call it declines (`TypeFactsGraph.projectedFillReentryHidings`).
+	static let declinedReentryHidingsSuffix = "\n  closes a cycle"
+
 	static func issues(of comparison: FillFindingsComparison) -> [String] {
 		var issues = [String]()
 		// The hidings of re-entering calls are compared whether the world answers the findings or not.
-		if comparison.treeReentryHidings != comparison.factsReentryHidings {
-			let lines = ["The world of \(comparison.root) answers other hidings of re-entering calls than its tree finds.", "tree:"] + comparison.treeReentryHidings + ["world:"] + comparison.factsReentryHidings
+		// A call whose fills close a cycle and build its seam again is declined by the world: its block is the decline, and the
+		// tree's block of the same call is not compared.
+		let declinedHeaders = Set(comparison.factsReentryHidings.compactMap { block in
+			block.hasSuffix(declinedReentryHidingsSuffix) ? String(block.dropLast(declinedReentryHidingsSuffix.count)) : nil
+		})
+		func header(of block: String) -> String {
+			String(block.prefix { $0 != "\n" })
+		}
+		let treeHidings = comparison.treeReentryHidings.filter { !declinedHeaders.contains(header(of: $0)) }
+		let factsHidings = comparison.factsReentryHidings.filter { !declinedHeaders.contains(header(of: $0)) }
+		if treeHidings != factsHidings {
+			let lines = ["The world of \(comparison.root) answers other hidings of re-entering calls than its tree finds.", "tree:"] + treeHidings + ["world:"] + factsHidings
 			issues.append(lines.joined(separator: "\n"))
 		}
 		// A world that declines a root answers no findings to compare: its reason is logged, and no root declines at the cut.
