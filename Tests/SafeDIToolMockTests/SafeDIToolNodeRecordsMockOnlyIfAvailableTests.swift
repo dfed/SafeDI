@@ -691,6 +691,277 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		""",
 	]
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenNodeReadingRenameOnlyIfAvailableIsBuiltWhileLabelIsBuiltAndAfterIt() async throws {
+		// `Reader` renames `Root`'s `source` as `sourceAlias` only if available. `Root` builds it in `lazyReader`, which
+		// `Source` receives, so while `source` is being built, and again in `Shelf` after `source`. Neither place is a
+		// cycle member's function, so one statement would bind the rename for both, and the records refuse the mock
+		// rather than bind `nil` where `source` is available. Its values are compared with the walk's.
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class Root: Instantiable {
+			    public init(source: Source, lazyReader: LazilyInstantiated<Reader>, shelfBuilder: Instantiator<Shelf>) {
+			        self.source = source
+			        self.lazyReader = lazyReader
+			        self.shelfBuilder = shelfBuilder
+			    }
+
+			    @Instantiated let source: Source
+			    @Instantiated let lazyReader: LazilyInstantiated<Reader>
+			    @Instantiated let shelfBuilder: Instantiator<Shelf>
+			}
+			""",
+			"Source.swift": """
+			@Instantiable
+			public final class Source: Instantiable {
+			    public init(lazyReader: LazilyInstantiated<Reader>?) {
+			        self.lazyReader = lazyReader
+			    }
+
+			    @Received(onlyIfAvailable: true) let lazyReader: LazilyInstantiated<Reader>?
+			}
+			""",
+			"Shelf.swift": """
+			@Instantiable
+			public final class Shelf: Instantiable {
+			    public init(reader: Reader) {
+			        self.reader = reader
+			    }
+
+			    @Instantiated let reader: Reader
+			}
+			""",
+			"Reader.swift": """
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(sourceAlias: Source?) {
+			        self.sourceAlias = sourceAlias
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "source", ofType: Source.self, onlyIfAvailable: true) let sourceAlias: Source?
+			}
+			""",
+		]
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let root = Root.mock(); return root.shelfBuilder.instantiate().reader.sourceAlias === root.source }()"),
+				DifferentialValueProbe("{ let root = Root.mock(); return root.lazyReader.instance.sourceAlias === nil }()"),
+				DifferentialValueProbe("{ let custom = Source(lazyReader: nil); let root = Root.mock(safeDIOverrides: .init(source: { _ in custom })); return root.shelfBuilder.instantiate().reader.sourceAlias === custom }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenNodeRenamingItsOwnTypesLabelOnlyIfAvailableIsBuiltInsideAndAfterThatLabel() async throws {
+		// `Note` renames `Root`'s `note` as `noteAlias` only if available. `Root` builds a `Note` as `note` itself, where
+		// `note` is being built, and builds `Note`s after it through `noteBuilder`, which `Editor` receives, and through
+		// `Editor`'s erased builder. No place is a cycle member's function, so the records refuse the mock rather than
+		// bind `nil` where `note` is available. Its values are compared with the walk's.
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class Root: Instantiable {
+			    public init(note: Note, editorBuilder: Instantiator<Editor>, noteBuilder: Instantiator<Note>) {
+			        self.note = note
+			        self.editorBuilder = editorBuilder
+			        self.noteBuilder = noteBuilder
+			    }
+
+			    @Instantiated let note: Note
+			    @Instantiated let editorBuilder: Instantiator<Editor>
+			    @Instantiated let noteBuilder: Instantiator<Note>
+			}
+			""",
+			"Editor.swift": """
+			@Instantiable
+			public final class Editor: Instantiable {
+			    public init(anyNoteBuilder: ErasedInstantiator<(), AnyNote>, noteBuilder: Instantiator<Note>) {
+			        self.anyNoteBuilder = anyNoteBuilder
+			        self.noteBuilder = noteBuilder
+			    }
+
+			    @Instantiated(fulfilledByType: "Note", erasedToConcreteExistential: true) let anyNoteBuilder: ErasedInstantiator<(), AnyNote>
+			    @Received let noteBuilder: Instantiator<Note>
+			}
+			""",
+			"Note.swift": """
+			@Instantiable
+			public final class Note: Instantiable {
+			    public init(noteAlias: Note?) {
+			        self.noteAlias = noteAlias
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "note", ofType: Note.self, onlyIfAvailable: true) let noteAlias: Note?
+			}
+
+			public final class AnyNote {
+			    public init(_ value: Note) {
+			        self.value = value
+			    }
+
+			    public let value: Note
+			}
+			""",
+		]
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let root = Root.mock(); return root.editorBuilder.instantiate().noteBuilder.instantiate().noteAlias === root.note }()"),
+				DifferentialValueProbe("{ let root = Root.mock(); return root.editorBuilder.instantiate().anyNoteBuilder.instantiate().value.noteAlias === root.note }()"),
+				DifferentialValueProbe("{ let root = Root.mock(); return root.noteBuilder.instantiate().noteAlias === root.note }()"),
+				DifferentialValueProbe("{ Root.mock().note.noteAlias == nil }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenNodeReadingRenameOnlyIfAvailableIsBuiltBeforeLabelAndBeneathALaterSiblingsChild() async throws {
+		// `Badge` renames `Root`'s `theme` as `themeAlias` only if available. `Root` builds `lazyLoader` before `theme`,
+		// and `Loader` builds `Badge`s there, and builds `screen` after `theme`, whose `Panel` builds `Badge`s that see it.
+		// No place is a cycle member's function, so the records refuse the mock rather than bind `nil` where `theme` is
+		// available. Its values are compared with the walk's.
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class Root: Instantiable {
+			    public init(lazyLoader: LazilyInstantiated<Loader>, theme: Theme, anyBadgeBuilder: ErasedInstantiator<(), AnyBadge>, screen: Screen) {
+			        self.lazyLoader = lazyLoader
+			        self.theme = theme
+			        self.anyBadgeBuilder = anyBadgeBuilder
+			        self.screen = screen
+			    }
+
+			    @Instantiated let lazyLoader: LazilyInstantiated<Loader>
+			    @Instantiated let theme: Theme
+			    @Instantiated(fulfilledByType: "Badge", erasedToConcreteExistential: true) let anyBadgeBuilder: ErasedInstantiator<(), AnyBadge>
+			    @Instantiated let screen: Screen
+			}
+			""",
+			"Loader.swift": """
+			@Instantiable
+			public final class Loader: Instantiable {
+			    public init(anyThemeBuilder: ErasedInstantiator<(), AnyTheme>, badgeBuilder: Instantiator<Badge>, anyBadgeBuilder: ErasedInstantiator<(), AnyBadge>?) {
+			        self.anyThemeBuilder = anyThemeBuilder
+			        self.badgeBuilder = badgeBuilder
+			        self.anyBadgeBuilder = anyBadgeBuilder
+			    }
+
+			    @Instantiated(fulfilledByType: "Theme", erasedToConcreteExistential: true) let anyThemeBuilder: ErasedInstantiator<(), AnyTheme>
+			    @Instantiated let badgeBuilder: Instantiator<Badge>
+			    @Received(onlyIfAvailable: true) let anyBadgeBuilder: ErasedInstantiator<(), AnyBadge>?
+			}
+			""",
+			"Screen.swift": """
+			@Instantiable
+			public final class Screen: Instantiable {
+			    public init(panel: Panel) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"Panel.swift": """
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(badgeBuilder: Instantiator<Badge>, themeProtocol: ThemeProtocol, lazyLoader: Loader) {
+			        self.badgeBuilder = badgeBuilder
+			        self.themeProtocol = themeProtocol
+			        self.lazyLoader = lazyLoader
+			    }
+
+			    @Instantiated let badgeBuilder: Instantiator<Badge>
+			    @Received(fulfilledByDependencyNamed: "theme", ofType: Theme.self) let themeProtocol: ThemeProtocol
+			    @Received let lazyLoader: Loader
+			}
+			""",
+			"Badge.swift": """
+			@Instantiable
+			public final class Badge: Instantiable {
+			    public init(themeAlias: Theme?) {
+			        self.themeAlias = themeAlias
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "theme", ofType: Theme.self, onlyIfAvailable: true) let themeAlias: Theme?
+			}
+
+			public final class AnyBadge {
+			    public init(_ value: Badge) {
+			        self.value = value
+			    }
+
+			    public let value: Badge
+			}
+			""",
+			"Theme.swift": """
+			@Instantiable
+			public final class Theme: Instantiable, ThemeProtocol {
+			    public init(anyBadgeBuilder: ErasedInstantiator<(), AnyBadge>?) {
+			        self.anyBadgeBuilder = anyBadgeBuilder
+			    }
+
+			    @Received(onlyIfAvailable: true) let anyBadgeBuilder: ErasedInstantiator<(), AnyBadge>?
+			}
+
+			public protocol ThemeProtocol: AnyObject {}
+
+			public final class AnyTheme {
+			    public init(_ value: Theme) {
+			        self.value = value
+			    }
+
+			    public let value: Theme
+			}
+			""",
+		]
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let root = Root.mock(); return root.screen.panel.badgeBuilder.instantiate().themeAlias === root.theme }()"),
+				DifferentialValueProbe("{ let root = Root.mock(); return root.anyBadgeBuilder.instantiate().value.themeAlias === root.theme }()"),
+				DifferentialValueProbe("{ Root.mock().lazyLoader.instance.badgeBuilder.instantiate().themeAlias == nil }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
 	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
 	/// root of the run.
 	private static func layingOutMockRoots<Output>(

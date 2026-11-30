@@ -19,9 +19,7 @@ trailing underscore) read one fact from the walk's text, as does 36 (a constant 
 function that builds the mocked type again in its own mock, states its type where the walk's copy there does not),
 and 49 (a lazy instance a cycle of builders is handed: the walk's function takes the instance and the records'
 the wrapper) read one fact from the walk's text, as does 50 (proposed: a parameter the walk's function on a cycle
-declares and binds again in its first line, which the records' function does not declare), and 53 (a function on a
-cycle the walk declares with an optional parameter at a place whose call hands nil keeps it, so a later call hands
-the name its caller binds again). Entry 13's channel (one function
+declares and binds again in its first line, which the records' function does not declare). Entry 13's channel (one function
 with an optional parameter serving a place that hands nil) also covers a call that closes a cycle on the copy handed
 nil, where that call hands nil too. 5 as ruled 17:35Z (a dependency nothing fulfills, bound once by mock() in the records and first in each
 function that declares it in the walk; both binding it in mock()'s body at points with no read of it between, as
@@ -300,12 +298,6 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
                     keep_p.append(pp);kept_labels.append(lab)
                 elif ident in alist: alist.remove(ident)
                 elif bare in alist: alist.remove(bare)
-                elif how and absent in alist and pp in WALK_PARAMETERS.get((base_indent,name),()):
-                    # entry 53: a function on a cycle that the walk declares at this place with the parameter, as
-                    # the records do, though this call hands it nil, keeps it: the walk's copy serves this call and
-                    # a later one that hands the name the records' caller binds again, each its own argument
-                    keep_p.append(pp);kept_labels.append(lab)
-                    ALSO_USED.append('53')
                 elif absent in alist and OPTIONAL_PARAMETER.search(pp) and not declares_again(body,lab):
                     # entry 13's channel in a mock: one function with an optional parameter serves a place that
                     # hands a value and a place that hands nothing; the walk's copy for the place that hands
@@ -1390,7 +1382,7 @@ e21=per_mock(e21)
 e3=per_mock(e3)
 e5=per_mock(e5)
 e11=per_mock(e11)
-LOOP_INIT=re.compile(r'(__safeDI_\w+_loopConfiguration): \.init\(')
+LOOP_INIT=re.compile(r'(__safeDI_\w+_loopConfiguration_*): \.init\(')
 def e16_init(text,walk=None):
     """entry 16, a loop built at two levels (11-28 03:45Z): a level hands a member the first level's configuration
     as `.init(<label>: P.<label>, …)` of its own configuration P. Each member reads only those labels of it
@@ -2036,7 +2028,7 @@ def main():
                 failures += 1
                 held += failure.startswith('held: ')
                 print('%s: %s' % (records_path, failure))
-        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30', '53']:
+        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30']:
             print('entry %s: used on %d pairs' % (name, counts[name]))
         print('held for a value cell: %d pairs' % held)
         print('%d of %d pairs equal after rewrite' % (total - failures, total))
