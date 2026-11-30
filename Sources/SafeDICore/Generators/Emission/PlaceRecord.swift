@@ -344,11 +344,16 @@ final class InPlaceCall: Sendable {
 	/// The statements of the function's body before its leading statement, and after it, as the tree writes them.
 	let statementsBeforeLeadingStatement: [GeneratedCode]
 	let statementsAfterLeadingStatement: [GeneratedCode]
+	/// Whether the function makes its own property again before its leading statement, after
+	/// `statementsBeforeLeadingStatement`, as the binding after the function binds it: a call of another module's seam that
+	/// makes only itself, a member of a loop of builders, again. Its construction reads that rebinding.
+	let rebindsItself: Bool
 
-	init(record: BuiltPlaceRecord, statementsBeforeLeadingStatement: [GeneratedCode], statementsAfterLeadingStatement: [GeneratedCode]) {
+	init(record: BuiltPlaceRecord, statementsBeforeLeadingStatement: [GeneratedCode], statementsAfterLeadingStatement: [GeneratedCode], rebindsItself: Bool = false) {
 		self.record = record
 		self.statementsBeforeLeadingStatement = statementsBeforeLeadingStatement
 		self.statementsAfterLeadingStatement = statementsAfterLeadingStatement
+		self.rebindsItself = rebindsItself
 	}
 }
 
