@@ -173,6 +173,9 @@ public struct Generate: AsyncParsableCommand {
 		/// The plans of its module’s public mocks as the run computed them and handed them to its module info, or `nil` for
 		/// a run that wrote no module info. The tests read it, never the tool, as they read the signatures above.
 		public let publicMockPlansWrittenToModuleInfo: [StoredPublicMockPlan]?
+		/// Whether the run read its module from scan's cache rather than parsing its files afresh. The tests read it, never
+		/// the tool: the two give the same module, so nothing else shows which one a run took.
+		public let readsScanCache: Bool
 		/// The modules whose info this run read, in the order it combined their declarations.
 		let dependentModuleNames: [String?]
 		/// What the run built on its way to its outputs, which nothing reads: held here so that `run()` can keep it from
@@ -1049,6 +1052,7 @@ public struct Generate: AsyncParsableCommand {
 			module: module,
 			seamSignaturesWrittenToModuleInfo: moduleInfoDestination.map { _ in storedSeamSignatures },
 			publicMockPlansWrittenToModuleInfo: moduleInfoDestination.map { _ in storedPublicMockPlans },
+			readsScanCache: initialModuleIsFromCache,
 			dependentModuleNames: dependentModuleNames,
 			// Only what the run reads until its end: holding a value it is done with sooner would raise its peak memory.
 			builtValues: [generator, moduleInfoViewToWrite],
@@ -1797,15 +1801,39 @@ public struct Generate: AsyncParsableCommand {
 			} else {
 				{ _ in true }
 			}
+			// The manifest's configuration files, matched among the CSV's paths.
+			let configurationFilePaths = manifest.map { $0.configurationFilePaths(among: inputFilePaths, in: projectFilePaths) } ?? inputFilePaths
+			guard let projectFilePaths else {
+				// Without a project root, a fresh parse names each file as the CSV does.
+				return try await (
+					parseModule(
+						filePaths: inputFilePaths,
+						configurationFilePaths: configurationFilePaths,
+						activeCompilationConditions: activeCompilationConditions,
+						keepsTypeDeclarationsOtherModulesCanName: writesModuleInfoWithoutTargetGraph,
+						isReadingModuleFile: isReadingModuleFile,
+					).module,
+					false,
+				)
+			}
+			// With one, each file is parsed under the path scan parses it under and named as the manifest names it, as
+			// scan's cache names it, so the module is the same whether `generate` reads the cache or parses afresh.
+			// Spelling a path goes through the file system, so the paths are spelled concurrently, as scan spells them.
+			let projectFilePathsByInputPath = await Array(inputFilePaths).concurrentlyMapped { ($0, projectFilePaths.projectFilePath(of: $0)) }
+			var scannedPathsByInputPath = [String: String]()
+			var fileNamesByScannedPath = [String: String]()
+			for (inputPath, projectFilePath) in projectFilePathsByInputPath {
+				scannedPathsByInputPath[inputPath] = projectFilePath.path
+				fileNamesByScannedPath[projectFilePath.path] = projectFilePaths.manifestPath(of: projectFilePath)
+			}
 			return try await (
 				parseModule(
-					filePaths: inputFilePaths,
-					// A fresh parse names files as the CSV does, so the manifest's configuration
-					// files are matched among the CSV's paths.
-					configurationFilePaths: manifest.map { $0.configurationFilePaths(among: inputFilePaths, in: projectFilePaths) } ?? inputFilePaths,
+					filePaths: Set(scannedPathsByInputPath.values),
+					configurationFilePaths: Set(configurationFilePaths.compactMap { scannedPathsByInputPath[$0] }),
 					activeCompilationConditions: activeCompilationConditions,
 					keepsTypeDeclarationsOtherModulesCanName: writesModuleInfoWithoutTargetGraph,
 					isReadingModuleFile: isReadingModuleFile,
+					fileNamesByParsedPath: fileNamesByScannedPath,
 				).module,
 				false,
 			)
