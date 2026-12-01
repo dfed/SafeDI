@@ -108,6 +108,11 @@ echo "unexplained: $(( diff + exitdiff + errdiff )) (DIFF $diff, EXITDIFF $exitd
 echo "accepted graphs by the kinds that kept a root off records:"
 grep " SAME " "$out/all.log" | sed 's/^[^[]*//' | sort | uniq -c | sort -rn
 lifted=1
+# A production run needs no graph laid out from records: the 2.4.6 ship set keeps laysOutRoots off, so a production
+# root is never laid out and no gen3 graph reports one (0 of 9880 on the switches-off line). GATE_REQUIRE_RECORDS=1
+# asks for one anyway (a head with laysOutRoots on); mocks mode asks for one by default.
+require_records=${GATE_REQUIRE_RECORDS:-$( [ $mode = mocks ] && echo 1 || echo 0 )}
+records_ok=1; [ "$require_records" = 1 ] && [ $records = 0 ] && records_ok=0
 # commit_of TOOL: the commit its build record names, where the record is of this binary
 commit_of() { case $(python3 -I "$here/claim-block.py" build "$1") in unknown*) ;; *) sed -n 's/^commit //p' "$1.build-record" ;; esac; }
 head=$(commit_of "$on"); base=$(commit_of "$off")
@@ -120,8 +125,8 @@ if [ $mode = mocks ] && [ $approved = 0 ] && [ $diff = 0 ]; then
   else laidout=0; whynot="; no graph's mocks differ, so the switches did not take (two tools that both lay mocks out need build records of two commits)"; echo "no graph's mocks were laid out from records"; fi
 fi
 # A DIFF graph makes the run unclean in every mode.
-if [ "$graphs" = "$expected" ] && [ $diff = 0 ] && [ $exitdiff = 0 ] && [ $errdiff = 0 ] && [ $records -gt 0 ] && [ $laidout = 1 ] && [ $lifted = 1 ]; then verdict=CLEAN; status=0
-else verdict="NOT CLEAN ($(( diff + exitdiff + errdiff )) unexplained$( [ $lifted = 1 ] || printf '; a lift no draw reaches' )$whynot$( [ $records -gt 0 ] || printf '; no accepted graph has every root laid out from records' )$( [ "$graphs" = "$expected" ] || printf '; not every graph ran' )): differing graphs are under $out/keep/"; status=1; fi
+if [ "$graphs" = "$expected" ] && [ $diff = 0 ] && [ $exitdiff = 0 ] && [ $errdiff = 0 ] && [ $records_ok = 1 ] && [ $laidout = 1 ] && [ $lifted = 1 ]; then verdict=CLEAN; status=0
+else verdict="NOT CLEAN ($(( diff + exitdiff + errdiff )) unexplained$( [ $lifted = 1 ] || printf '; a lift no draw reaches' )$whynot$( [ $records_ok = 1 ] || printf '; no accepted graph has every root laid out from records (GATE_REQUIRE_RECORDS=1)' )$( [ "$graphs" = "$expected" ] || printf '; not every graph ran' )): differing graphs are under $out/keep/"; status=1; fi
 echo "$verdict"
 [ -n "$head" ] || head=0000000000000000000000000000000000000000
 switches=${GATE_SWITCHES:-}; [ -n "$switches" ] || { [ $mode = mocks ] && switches="not stated (GATE_SWITCHES)" || switches=none; }
