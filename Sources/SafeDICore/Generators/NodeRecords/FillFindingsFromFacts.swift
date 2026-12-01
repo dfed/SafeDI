@@ -421,7 +421,7 @@ enum FillFindingsFromFacts {
 	}
 
 	/// What each fill `call`, a call in the tree of another call's fill, passes declares for its own tree, by the fill's
-	/// node: the forms of the fields it binds and the property it builds (`ScopeGenerator.fieldForms(of:boundLabels:)`,
+	/// node: the forms of the fields it binds and the property it builds (`ScopeGenerator.fieldForms(of:boundLabels:including:)`,
 	/// `propertiesBeingBuilt(byFillOf:)`), as the fill's generator declares them; `nil` where the world holds no one node
 	/// for a fill.
 	private static func declaredByFills(of call: DeclarationID, in world: TypeFactsGraph) -> [DeclarationID: Set<Property>]? {
@@ -445,7 +445,7 @@ enum FillFindingsFromFacts {
 		for (fill, _, _) in callFills.fills {
 			guard let node = fillNodeByKey[fill.key] else { return nil }
 			let (boundFill, _) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: [])
-			declaredByNode[node] = ScopeGenerator.fieldForms(of: boundFill.fields, boundLabels: boundFill.boundLabels).union(ScopeGenerator.propertiesBeingBuilt(byFillOf: boundFill.hole))
+			declaredByNode[node] = ScopeGenerator.fieldForms(of: boundFill.fields, boundLabels: boundFill.boundLabels, including: ScopeGenerator.propertiesBeingBuilt(byFillOf: boundFill.hole))
 		}
 		return declaredByNode
 	}

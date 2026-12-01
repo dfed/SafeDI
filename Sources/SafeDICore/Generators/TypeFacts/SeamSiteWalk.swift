@@ -417,7 +417,7 @@ struct SeamSiteWalk {
 				case let .fill(fill, _):
 					contexts.append(FillContext(fill: fill, hole: walk.filledHole(ofEdge: step.level), declaredLabels: declaredBeneath))
 					// A fill declares for the scopes beneath it the property it builds and the fields of its hole it binds
-					// (`ScopeGenerator.fieldForms(of:boundLabels:)`): a field passed by value. A deferred field it binds from the
+					// (`ScopeGenerator.fieldForms(of:boundLabels:including:)`): a field passed by value. A deferred field it binds from the
 					// site's struct only where a pass before found it read so, which the facts do not hold yet.
 					if let filledHole = walk.filledHole(ofEdge: step.level) {
 						for property in ScopeGenerator.propertiesBeingBuilt(byFillOf: filledHole) {

@@ -177,9 +177,9 @@ struct TypeFactsRecordFacts {
 		}
 
 		/// The dispatchers of the call `scope`'s record makes (`TypeFactsFillSendability.recordDispatchers(of:)`), made the
-		/// first time a walk reaches the record, as its facts are. `frozen()` leaves them out: a lowering task's store makes
-		/// those of the calls its world reaches, which the serial phase's worlds already decided. The mock worlds' top
-		/// graphs, built in tasks of their own, read them frozen (`frozenWithFillSendabilityDispatchers()`).
+		/// first time a walk reaches the record, as its facts are. `frozen()` leaves them out. The mock worlds' top graphs,
+		/// built in tasks of their own, and the lowering tasks read them frozen (`frozenWithFillSendabilityDispatchers()`),
+		/// so a lowering task makes only those of a call no serial phase world reached.
 		mutating func fillSendabilityDispatchers(of scope: ConstructionScope) -> [TypeFactsFillSendability.RecordDispatcher] {
 			if let dispatchers = module?.fillSendabilityDispatchers(of: scope) {
 				return dispatchers
@@ -201,7 +201,7 @@ struct TypeFactsRecordFacts {
 		}
 
 		/// The facts and the call dispatchers this store made, for the mock worlds' top graphs, which tasks build at once
-		/// (`MockWorldsSharedGraph`), with those of the store it reads.
+		/// (`MockWorldsSharedGraph`), and for the lowering tasks, with those of the store it reads.
 		func frozenWithFillSendabilityDispatchers() -> Frozen {
 			var dispatchersByRecord = module?.dispatchersByRecord ?? [:]
 			dispatchersByRecord.merge(self.dispatchersByRecord) { module, _ in module }

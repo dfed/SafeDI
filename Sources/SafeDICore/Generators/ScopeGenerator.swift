@@ -1734,7 +1734,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			),
 			property: nil,
 			propertiesToGenerate: [child],
-			propertiesToDeclare: Self.fieldForms(of: fields, boundLabels: boundLabels).union(Self.propertiesBeingBuilt(byFillOf: hole)),
+			propertiesToDeclare: Self.fieldForms(of: fields, boundLabels: boundLabels, including: Self.propertiesBeingBuilt(byFillOf: hole)),
 			// A fill builds only `child`, so no dependency of its own is one a mock is passed instead.
 			instantiatedDependenciesNotGenerated: [],
 			unavailableOptionalProperties: callerReads.unavailableProperties,
@@ -2002,15 +2002,20 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		let boundLabels = Set(fields.filter { readsDeferredFieldsFromStruct || !$0.isDeferredParameter || handedMemoByLabel[$0.property.label] != nil }.map(\.property.label))
 		let beingBuilt = propertiesBeingBuilt(byFillOf: hole)
 		return FillStructBindings(
-			bound: fieldForms(of: fields, boundLabels: boundLabels).union(beingBuilt),
-			hiddenFromCaller: fieldForms(of: fields, boundLabels: boundLabels.subtracting(labelsSomeInnerRouteLacks).subtracting(callerReadLabels)).union(beingBuilt),
+			bound: fieldForms(of: fields, boundLabels: boundLabels, including: beingBuilt),
+			hiddenFromCaller: fieldForms(of: fields, boundLabels: boundLabels.subtracting(labelsSomeInnerRouteLacks).subtracting(callerReadLabels), including: beingBuilt),
 		)
 	}
 
 	/// The properties a fill declares that binds those of `fields` labeled in `boundLabels`: the property of each field of
-	/// the site's scope struct it binds and, for a lazily instantiated field, the instance a receive reads by value.
-	static func fieldForms(of fields: [SeamSignature.Hole.Field], boundLabels: Set<String>) -> Set<Property> {
-		var fieldForms = Set<Property>()
+	/// the site's scope struct it binds and, for a lazily instantiated field, the instance a receive reads by value,
+	/// together with `beingBuilt`, the properties the fill builds.
+	///
+	/// The set is sized once for every form it can hold, so it is never regrown: a fill of a public mock call binds every
+	/// field, and regrowing the set of each was most of the small allocations a large module freed before its output.
+	static func fieldForms(of fields: [SeamSignature.Hole.Field], boundLabels: Set<String>, including beingBuilt: Set<Property>) -> Set<Property> {
+		var fieldForms = Set<Property>(minimumCapacity: 2 * fields.count + beingBuilt.count)
+		fieldForms.formUnion(beingBuilt)
 		for field in fields where boundLabels.contains(field.property.label) {
 			fieldForms.insert(field.property)
 			if let instanceProperty = field.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding {

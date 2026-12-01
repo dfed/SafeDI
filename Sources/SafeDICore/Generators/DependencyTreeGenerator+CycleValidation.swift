@@ -1216,7 +1216,7 @@ extension DependencyTreeGenerator {
 		/// The index in `propertiesToGenerate` of the next property whose tree to walk.
 		var nextPropertyIndex = 0
 		/// The fills of the builders this scope's call of another module's public mock fills, each with the properties
-		/// it declares (`ScopeGenerator.fieldForms(of:)`), whose trees are walked after every child's.
+		/// it declares (`ScopeGenerator.fieldForms(of:boundLabels:including:)`), whose trees are walked after every child's.
 		let fills: [(scope: Scope, fieldForms: Set<Property>)]
 		/// The index in `fills` of the next fill whose tree to walk.
 		var nextFillIndex = 0
@@ -1328,7 +1328,7 @@ extension DependencyTreeGenerator {
 		}
 
 		/// Collects from the tree of a fill this scope's call passes what it receives beside `fieldForms`, the properties the
-		/// fill declares (`ScopeGenerator.fieldForms(of:)`), as `ScopeGenerator`'s fill collects it: the fill reads it of the
+		/// fill declares (`ScopeGenerator.fieldForms(of:boundLabels:including:)`), as `ScopeGenerator`'s fill collects it: the fill reads it of the
 		/// caller's scope, as production's fill of the same place does, so the mock binds it as it binds what a child
 		/// receives. And what the calls of other modules' public mocks in it pass: a mock binds what it passes them, as it
 		/// binds what such a call outside a fill passes.

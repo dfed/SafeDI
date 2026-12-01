@@ -90,8 +90,9 @@ extension NodeRecords {
 		// whether or not the records make the call's fills.
 		// The builders the call passes up are found only where it passes the called mock a builder: finding them walks the
 		// called mock's routes, which a call that passes no builder would do once per mock root for nothing.
-		let passedBuilders = call.passedParameters.filter { $0.builder != nil }
-		if !passedBuilders.isEmpty {
+		// Asked of the call's parameters in place: a filtered copy of them, made for every claim of every world, was
+		// a large share of the small allocations a module with many mock roots frees before its output.
+		if call.passedParameters.contains(where: { $0.builder != nil }) {
 			// A call the module's roots share passes up the same builders in every root: the first root to claim it finds
 			// them, and every other root reads them.
 			let sharedCall = world.publicMockCallParts.key(ofCallOf: scope).flatMap { world.publicMockCallParts.isShared($0) ? $0 : nil }
@@ -105,7 +106,7 @@ extension NodeRecords {
 					SpelledFillRecording.continuation?.yield(.passedUpBuilderLabels(sharedCall, labels: passedUpLabels))
 				}
 			}
-			if passedBuilders.contains(where: { passedUpLabels.contains($0.name) && world.rootLevelNames.passedUpBuilderName(of: $0.dependency.property) == nil }) {
+			if call.passedParameters.contains(where: { $0.builder != nil && passedUpLabels.contains($0.name) && world.rootLevelNames.passedUpBuilderName(of: $0.dependency.property) == nil }) {
 				refusals.append(.publicMockCallPassesUp)
 			}
 		}

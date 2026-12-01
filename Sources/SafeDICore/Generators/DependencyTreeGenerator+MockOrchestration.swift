@@ -382,7 +382,9 @@ extension DependencyTreeGenerator {
 			mockRoots.reverse()
 		}
 		// The roots are named, so the serial phase builds no more mock graphs: the store takes no more facts.
-		let frozenModuleRecordFacts = moduleRecordFacts.frozen()
+		// The call dispatchers go with them: the serial phase's worlds made each call's once, and a lowering task that
+		// made them again for its own world freed them before the output, which raised a large module's peak footprint.
+		let frozenModuleRecordFacts = moduleRecordFacts.frozenWithFillSendabilityDispatchers()
 		// The memo and the cache are read again only to build the trees of roots left unbuilt whose records refuse them.
 		// Without such a root they are released here, before the checks and the lowering: held to the end of this
 		// function, the memo kept every mock root's construction log alive through the lowering, which raised the peak
