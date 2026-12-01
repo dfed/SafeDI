@@ -551,7 +551,11 @@ struct NodeRecords: Sendable {
 	/// - Throws: A `NodeRecordRefusal` where the world holds a kind node records do not make, or what an initializer's
 	///   arguments throw.
 	init(world: some NodeRecordSources & NodeRecordCycleParameterSources, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, seamHoles: SeamHoles? = nil, outerDeclarations: [Property] = [], declaredTypeNames: DeclaredTypeNames?) throws {
-		try self.init(world: world, seamTree: seamTree, seamHoles: seamHoles, outerDeclarations: outerDeclarations, declaredTypeNames: declaredTypeNames, frontierRows: nil)
+		// The code a seam's own tree declares inside a filled call is spelled as the tree spells it, every local function
+		// `@inline(never)` (`LocalFunctionInlining`), where the records make it: a fill's function and its body.
+		self = try LocalFunctionInlining.$isNeverInlined.withValue(seamTree != nil || LocalFunctionInlining.isNeverInlined) {
+			try NodeRecords(world: world, seamTree: seamTree, seamHoles: seamHoles, outerDeclarations: outerDeclarations, declaredTypeNames: declaredTypeNames, frontierRows: nil)
+		}
 	}
 
 	/// The walk every entry point shares: `init(world:seamTree:seamHoles:outerDeclarations:declaredTypeNames:)`, and
@@ -641,7 +645,7 @@ struct NodeRecords: Sendable {
 			onlyIfAvailableAnswers: onlyIfAvailableAnswers,
 			mockLoopLevels: mockLoopLevels,
 			enteredSlots: enteredSlots,
-			refusesFilledCalls: seamTree != nil || holdsCycle || !hasOneVariantPerDeclaration,
+			refusesFilledCalls: (seamTree != nil && !NodeRecordsObservation.recordsFilledCallsInSeamTrees) || holdsCycle || !hasOneVariantPerDeclaration,
 			autoclosureCallByLabel: autoclosureCallByLabel,
 			hasConfigurationByDeclaration: hasConfigurationByDeclaration,
 		)

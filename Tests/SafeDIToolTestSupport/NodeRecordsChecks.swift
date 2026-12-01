@@ -61,7 +61,14 @@ enum NodeRecordsChecks {
 	/// or `SAFEDI_NODE_RECORDS_FILLED_CALLS` is `1`, as `laysOutRoots` says of laying out. A mode the test pins
 	/// (`pinnedRecordsFilledCalls`) wins over the sweep's switch.
 	static var recordsFilledCalls: Bool {
-		pinnedRecordsFilledCalls ?? (NodeRecordsObservation.recordsFilledCalls || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_FILLED_CALLS"] == "1")
+		pinnedRecordsFilledCalls ?? (NodeRecordsObservation.recordsFilledCalls || ["1", "seamTrees"].contains(ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_FILLED_CALLS"]))
+	}
+
+	/// Whether node records make the records of filled calls in a seam's own tree too
+	/// (`NodeRecordsObservation.recordsFilledCallsInSeamTrees`): a test said so, or `SAFEDI_NODE_RECORDS_FILLED_CALLS` is
+	/// `seamTrees`, which turns on `recordsFilledCalls` as well.
+	static var recordsFilledCallsInSeamTrees: Bool {
+		NodeRecordsObservation.recordsFilledCallsInSeamTrees || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_FILLED_CALLS"] == "seamTrees"
 	}
 
 	/// Whether the mocks the worlds' pre-pass lays out call their types' homes (`MockBuilderHomesObservation.writesHomes`): a
@@ -276,10 +283,12 @@ enum NodeRecordsChecks {
 
 	private static func checkingObservedNodeRecords<Result>(laysOutRoots: Bool, laysOutMockRoots: Bool, reportPath: String?, testName: String, enclosingObserver: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>?, _ body: () async throws -> Result) async rethrows -> Result {
 		let recordsFilledCalls = Self.recordsFilledCalls
+		let recordsFilledCallsInSeamTrees = Self.recordsFilledCallsInSeamTrees
 		let placesDraftReportPath = ProcessInfo.processInfo.environment["SAFEDI_PLACES_DRAFT_REPORT"]
 		return try await NodeRecordsObservation.$laysOutRoots.withValue(laysOutRoots) {
 			try await NodeRecordsObservation.$laysOutMockRoots.withValue(laysOutMockRoots) {
 				try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
+				try await NodeRecordsObservation.$recordsFilledCallsInSeamTrees.withValue(recordsFilledCallsInSeamTrees) {
 					// Node records never accept a root whose fills `validateFills` reports: that root's tree is built only for the check,
 					// until records refuse every such fill.
 					try await NodeRecordsObservation.$judgesRootFillsOnTree.withValue(TaskLocalFunction { rootFills in
@@ -320,6 +329,7 @@ enum NodeRecordsChecks {
 							try await body()
 						}
 					}
+				}
 				}
 			}
 		}

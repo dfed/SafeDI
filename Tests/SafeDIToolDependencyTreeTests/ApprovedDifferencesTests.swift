@@ -119,6 +119,24 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(FilledCallFunctionsRewrite.rewritten(flat, treeText: nested) == nil)
 	}
 
+	@Test
+	func rewrite_writesTheTreesText_whenRecordsDeclareAtTheRootsTopAFillAndDispatcherTheTreeNestsInTheCall() {
+		#expect(NamesInScope.namesReadOutOfScope(in: Self.fillAndDispatcherInTheCall) == [])
+		#expect(FilledCallFunctionsRewrite.rewritten(Self.fillAndDispatcherAtTheRootsTop, treeText: Self.fillAndDispatcherInTheCall) == Self.fillAndDispatcherInTheCall)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenRecordsFillReadsAParameterItNoLongerTakes() {
+		// Erasing what each function takes, the two texts compare equal; the records' fill reads the stage its dispatcher no
+		// longer hands it, which no scope around it declares, and does not compile.
+		let fillDroppingItsStage = Self.fillAndDispatcherAtTheRootsTop
+			.replacingOccurrences(of: "__safeDI_widgetBuilder_Inner_widget(__safeDI_inner_widgetBuilder: Stage)", with: "__safeDI_widgetBuilder_Inner_widget()")
+			.replacingOccurrences(of: "__safeDI_widgetBuilder_Inner_widget(__safeDI_inner_widgetBuilder: up.widget())", with: "__safeDI_widgetBuilder_Inner_widget()")
+		#expect(FlattenedFunctionText(fillDroppingItsStage) == FlattenedFunctionText(Self.fillAndDispatcherInTheCall))
+		#expect(NamesInScope.namesReadOutOfScope(in: fillDroppingItsStage) == ["__safeDI_inner_widgetBuilder"])
+		#expect(FilledCallFunctionsRewrite.rewritten(fillDroppingItsStage, treeText: Self.fillAndDispatcherInTheCall) == nil)
+	}
+
 	// MARK: Tests – entry 55, an inner builder declared apart
 
 	@Test
@@ -1532,6 +1550,45 @@ struct ApprovedDifferencesTests: ~Copyable {
 	            __safeDI_t5Builder(t5: $0)
 	        }
 	        self.init(t5Builder: t5Builder)
+	    }
+	"""
+
+	/// A seam's own root whose call of `Inner` fills its hole, as the tree writes it: the fill and its dispatcher nested in
+	/// the call's function, the fill handed the stage of the builder its seam passes up.
+	private static let fillAndDispatcherInTheCall = """
+	    public init(__safeDI_gadgetBuilder: Builder) {
+	        let __safeDI_gadgetBuilder_inner = __safeDI_gadgetBuilder.inner(Values())
+	        @inline(never) func __safeDI_inner() -> Inner {
+	            @inline(never) func __safeDI_widgetBuilder_Inner_widget(__safeDI_inner_widgetBuilder: Stage) -> any Widget {
+	                let gadget = __safeDI_inner_widgetBuilder.gadget()
+	                return DefaultWidget(gadget: gadget)
+	            }
+	            @inline(never) func __safeDI_widgetBuilder_Inner(up: Carrier) -> Inner.__safeDI_WidgetCarrier<any Widget> {
+	                .init(widget: { __safeDI_widgetBuilder_Inner_widget(__safeDI_inner_widgetBuilder: up.widget()) })
+	            }
+	            return Inner(__safeDI_widgetBuilder: __safeDI_widgetBuilder_Inner(up: __safeDI_gadgetBuilder_inner))
+	        }
+	        let inner: Inner = __safeDI_inner()
+	        self.init(inner: inner)
+	    }
+	"""
+
+	/// `fillAndDispatcherInTheCall` as node records lay it out: the fill and its dispatcher declared at the root's top.
+	private static let fillAndDispatcherAtTheRootsTop = """
+	    public init(__safeDI_gadgetBuilder: Builder) {
+	        let __safeDI_gadgetBuilder_inner = __safeDI_gadgetBuilder.inner(Values())
+	        @inline(never) func __safeDI_widgetBuilder_Inner_widget(__safeDI_inner_widgetBuilder: Stage) -> any Widget {
+	            let gadget = __safeDI_inner_widgetBuilder.gadget()
+	            return DefaultWidget(gadget: gadget)
+	        }
+	        @inline(never) func __safeDI_widgetBuilder_Inner(up: Carrier) -> Inner.__safeDI_WidgetCarrier<any Widget> {
+	            .init(widget: { __safeDI_widgetBuilder_Inner_widget(__safeDI_inner_widgetBuilder: up.widget()) })
+	        }
+	        @inline(never) func __safeDI_inner() -> Inner {
+	            return Inner(__safeDI_widgetBuilder: __safeDI_widgetBuilder_Inner(up: __safeDI_gadgetBuilder_inner))
+	        }
+	        let inner: Inner = __safeDI_inner()
+	        self.init(inner: inner)
 	    }
 	"""
 

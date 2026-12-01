@@ -1994,13 +1994,24 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_takesSendableCase_whenPlaceIsBeneathSendableBuilderFunctionInsidePlainFill() async throws {
-		let fixture = Self.fixture(
+	mutating func generate_buildsTreesValuesFromNodeRecords_whenPlaceIsBeneathSendableBuilderFunctionInsidePlainFill() async throws {
+		try await FilledCallRecordsValueChecks.expectRecordsBuildTreesValues(modules: Self.fixtureOfPlaceBeneathSendableBuilderFunctionInsidePlainFill.modules, root: "Host", approvedEntries: [24], probes: [DifferentialValueProbe("Root()")], filesToDelete: &filesToDelete)
+	}
+
+	/// `DefaultWidget`, the fill of `Host`'s place, holds a place of `Gadget` beneath `Holder`, which a
+	/// `SendableInstantiator` builds.
+	private static var fixtureOfPlaceBeneathSendableBuilderFunctionInsidePlainFill: ThreeModules {
+		Self.fixture(
 			route: .plain,
 			middleTypes: [seamFixtureType(named: "Holder", declarations: ["@Instantiated let analytics: Analytics", "@Instantiated let gadget: any Gadget"], conformances: ", Sendable")],
 			widgetDeclarations: ["@Received let analytics: Analytics", "@Instantiated let holderBuilder: SendableInstantiator<Holder>"],
 		)
-		let output = try await executeSafeDIToolMultiModuleTest(modules: fixture.modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_takesSendableCase_whenPlaceIsBeneathSendableBuilderFunctionInsidePlainFill() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.fixtureOfPlaceBeneathSendableBuilderFunctionInsidePlainFill.modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		expectGeneratedFiles(output.modules["Middle"]?.generatedFiles, [
 			"Middle.swift": generatedFileHeader + """
 			#if canImport(Feature)

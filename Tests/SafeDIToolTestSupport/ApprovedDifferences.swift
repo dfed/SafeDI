@@ -495,12 +495,24 @@ struct FunctionText {
 /// it again in each parent that builds it, at the top of the body that holds what it reads, a fill's functions at the top of the fill's body, each taking as parameters what the tree's
 /// function, nested where it is built, captures. The rewrite takes every function out of both texts, innermost first
 /// (`FlattenedFunctionText`): where the two leave the same text and take out the same distinct functions, the records' text is
-/// the tree's but for where it declares its functions and what they take, and the rewrite returns the tree's text. A
-/// text that declares no fill's dispatcher is never rewritten.
+/// the tree's but for where it declares its functions and what they take, and the rewrite returns the tree's text, unless
+/// a function of the records reads a name it neither declares, nor takes, nor sees in an enclosing function
+/// (`readsOnlyNamesTheTreeReads(_:treeText:)`), which the erased comparison cannot see. A text that declares no fill's
+/// dispatcher is never rewritten.
 enum FilledCallFunctionsRewrite {
 	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
-		guard holdsAFilledCall(nodeRecordsText), FlattenedFunctionText(nodeRecordsText) == FlattenedFunctionText(treeText) else { return nil }
+		guard holdsAFilledCall(nodeRecordsText), FlattenedFunctionText(nodeRecordsText) == FlattenedFunctionText(treeText),
+		      readsOnlyNamesTheTreeReads(nodeRecordsText, treeText: treeText)
+		else { return nil }
 		return treeText
+	}
+
+	/// Whether every name a function of the records' text reads out of scope (`NamesInScope`) is one the tree's text,
+	/// which compiles, reads out of scope too: the comparison erases what each function takes, so a function that stops
+	/// taking a value it reads compares equal and does not compile. A name the check cannot place in the tree's text is
+	/// one it cannot judge, and is not held against the records.
+	static func readsOnlyNamesTheTreeReads(_ nodeRecordsText: String, treeText: String) -> Bool {
+		Set(NamesInScope.namesReadOutOfScope(in: nodeRecordsText)).isSubset(of: NamesInScope.namesReadOutOfScope(in: treeText))
 	}
 
 	/// Whether `text` declares a fill's dispatcher: a function whose result is the carrier of a seam's hole.
