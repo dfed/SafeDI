@@ -37,7 +37,7 @@
 /// Each store is appended in runs (`TypeFactsSharedValues`), one run a build, so a world that holds the column, built or
 /// not yet frozen, holds every row given before it by one reference per run, and the next build copies none of it.
 ///
-/// Until scaling's served edge row holds each declared edge's build position and loop, the module reads them, and each
+/// Until the module's served edge row holds each declared edge's build position and loop, the module reads them, and each
 /// edge's record entry, from the world whose build gives the row: the one place a row reads a world's fold, which the
 /// oracle compares (`TypeFactsModuleBindingsObservation`).
 struct TypeFactsModuleBindings: Sendable {
@@ -117,7 +117,7 @@ struct TypeFactsModuleBindings: Sendable {
 			let declaration = worldModuleIDs.declarations[index]
 			let declaredEdges = declaredEdges(from: index)
 			// The node's bindings from its record and its declared children, each child in the order its scope builds it:
-			// read from the world's build order until scaling's served edge row holds it.
+			// read from the world's build order until the module's served edge row holds it.
 			var childEdgesByPosition = declaredEdges
 			for edge in declaredEdges {
 				childEdgesByPosition[Int(world.edgeFacts[edge].buildPosition)] = edge

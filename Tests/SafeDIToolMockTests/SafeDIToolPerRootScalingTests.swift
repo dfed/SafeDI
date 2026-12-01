@@ -83,6 +83,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 36, // IDs given per world, until module-wide IDs
 			"hashingWorldValues": 234, // world values hashed per world, until the content split
+			"holdingWorldBindings": 9, // bindings held per world, until mock worlds read the module's fact set
 			"holdingWorldFacts": 918, // variants, outcomes and answers held per world, until they are made once per module
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
 		])
@@ -131,6 +132,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 45, // IDs given per world, until module-wide IDs
 			"hashingWorldValues": 243, // world values hashed per world, until the content split
+			"holdingWorldBindings": 9, // bindings held per world, until mock worlds read the module's fact set
 			"holdingWorldFacts": 927, // variants, outcomes and answers held per world, until they are made once per module
 			"matchingMockWorldsRows": 9, // rows matched per world, until the content split
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
@@ -282,6 +284,10 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.writingMockWorldsRowColumns: Unit(of: .record, asserting: .noInteraction),
 		.walkingCycleFunctionBodies: Unit(of: .world, asserting: .noInteraction),
 		.holdingWorldFacts: Unit(of: .world, asserting: .noInteraction),
+		.holdingWorldBindings: Unit(of: .world, asserting: .noInteraction),
+		.holdingWorldIDsOfModuleIDs: Unit(of: .world, asserting: .noInteraction),
+		.holdingOwnRowsOfCleanDeclarations: Unit(of: .world, asserting: .noInteraction),
+		.holdingModuleBindingColumns: Unit(of: .record, asserting: .flatInRoots),
 		.hashingWorldValues: Unit(of: .world, asserting: .noInteraction),
 		.foldingMockWorldsSendableNames: Unit(of: .module, asserting: .flatInRoots),
 		.foldingPlanCaptures: Unit(of: .productionRoot, asserting: .flatInRoots),
