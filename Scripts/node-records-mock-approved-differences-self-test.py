@@ -4,7 +4,8 @@ loop at two levels, with a member that takes the places a mock’s cycles entere
 function, with one family, and read per mock where two mocks each declare a function of one name, 48 with a hand-written mock's construction function, 49 with the walk taking the instance as optional, 50, 57, 13 where a cycle closes on the copy
 that was handed nil, 63 with its nil argument and a parameter its binding hides, 65 with a fill body each of two places writes in place, and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
 and hand edits of the records' text after each of which the pair
-must differ, and pairs that must differ as they are (an override read in place, in a function handed to a wrapper, of a configuration that is not Sendable). Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
+must differ, and pairs that must differ as they are (an override read in place, in a function handed to a wrapper, of a configuration that is not Sendable; read so in
+a function the records build in Sendable places, it is approved: 23-sendable-places, the root both actor-on-cycle tests of SafeDIToolNodeRecordsMockActorTests lay out). Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
 
   node-records-mock-approved-differences-self-test.py
 """
@@ -23,6 +24,17 @@ def once(old, new):
         if text.count(old) < 1:
             raise SystemExit('the fixture no longer holds: ' + old)
         return text.replace(old, new, 1)
+    return edit
+
+
+def every(*pairs):
+    """replaces every occurrence of each old text, each of which the fixture must hold"""
+    def edit(text):
+        for old, new in pairs:
+            if text.count(old) < 1:
+                raise SystemExit('the fixture no longer holds: ' + old)
+            text = text.replace(old, new)
+        return text
     return edit
 
 
@@ -309,6 +321,9 @@ CASES = [
           '__safeDI_entered.entering("storeBuilder", Store.SafeDIMockConfiguration())')),
     ('23-ancestor', 'the configuration a function handed to a wrapper reads in place is not Sendable',
      once('        private final class __safeDI_Storage: Sendable {', '        private final class __safeDI_Storage {')),
+    ('23-sendable-places', 'the functions an actor’s tree builds, whose deferred reads entry 23 moves, take places that are not Sendable',
+     every(('(__safeDI_entered: __safeDI_SendableEntered<', '(__safeDI_entered: __safeDI_Entered<'),
+           ('__safeDI_enteredSendable.enteringNearest(safeDIOverrides.store)', '__safeDI_entered.enteringNearest(safeDIOverrides.store)'))),
     ('23', 'a call hands another place’s override',
      once('let r0: R0 = __safeDI_r0(x0: x0, safeDIOverrides: safeDIOverrides.r0)',
           'let r0: R0 = __safeDI_r0(x0: x0, safeDIOverrides: safeDIOverrides.r1)')),
