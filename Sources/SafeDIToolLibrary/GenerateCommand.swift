@@ -581,7 +581,12 @@ public struct Generate: AsyncParsableCommand {
 		let dependentModuleNames = dependentModuleInfo.map(\.moduleName)
 		let filesWithUnexpectedNodes = dependentModuleInfo.compactMap(\.filesWithUnexpectedNodes).flatMap(\.self) + (module.filesWithUnexpectedNodes ?? [])
 		let instantiableTypeNamesInAnyClause = Set(dependentModuleInfo.flatMap(\.instantiableTypeNamesInAnyClause) + module.instantiableTypeNamesInAnyClause)
-		let isOwnFile = Self.isOwnFile(ownProjectFilePaths: ownProjectFilePaths, comparisonFilePaths: comparisonFilePaths)
+		// The files the run's declarations record, whose answers the run's trees ask for once per construction.
+		let isOwnFile = Self.isOwnFile(
+			ownProjectFilePaths: ownProjectFilePaths,
+			comparisonFilePaths: comparisonFilePaths,
+			answeringOnceEach: typeDescriptionToFulfillingInstantiableMap.values.flatMap { [$0.sourceFilePath, $0.mockDeclarationLocation?.filePath] }.compactMap(\.self),
+		)
 		let generator = DependencyTreeGenerator(
 			importStatements: importingOtherModules(importingModulesReadFromBeneath(dependentModuleInfo.flatMap(\.imports) + viewOnlyDeclarations.flatMap(\.imports) + additionalImportStatements + module.imports)),
 			// A dependent module's mock-only declarations reach this module's mocks, so its mock imports do too.
@@ -1305,13 +1310,14 @@ public struct Generate: AsyncParsableCommand {
 	/// Whether a file a declaration records is one of the module's own files (see `ownProjectFilePaths`), so that the
 	/// generated code needs only `internal` access to a declaration in it.
 	/// A run with a seam asks this about every declaration its access proof and its seams' tier checks read, many times
-	/// each, so a path is spelled for comparison only when its file name is an own file's (`ProjectFileSet`).
+	/// each, so a path is spelled for comparison only when its file name is an own file's (`ProjectFileSet`), and each of
+	/// `recordedFilePaths`, the files the run's declarations record, is answered once, before any is asked.
 	private static func isOwnFile(
 		ownProjectFilePaths: Set<ProjectFilePath>,
 		comparisonFilePaths: ProjectFilePaths,
+		answeringOnceEach recordedFilePaths: [String] = [],
 	) -> @Sendable (String) -> Bool {
-		let ownFiles = ProjectFileSet(ownProjectFilePaths, spelledBy: comparisonFilePaths)
-		return { filePath in ownFiles.contains(filePathAsRecorded: filePath) }
+		ProjectFileSet(ownProjectFilePaths, spelledBy: comparisonFilePaths).answeringOnceEach(of: recordedFilePaths)
 	}
 
 	/// What the module's own files (see `ownProjectFilePaths`) say that decides an import added for a fulfiller. A build
