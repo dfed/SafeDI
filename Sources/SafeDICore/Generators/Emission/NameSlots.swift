@@ -102,8 +102,6 @@ enum NameSlots {
 					reference.ownName
 				case let .calleeName(statement):
 					reference.calleeNames.indices.contains(statement) ? reference.calleeNames[statement] : nil
-				case let .boundLocal(statement, parameter):
-					reference.boundLocals[statement]?[parameter]
 				}
 				guard let name else { return nil }
 				names.append(name)
@@ -131,19 +129,11 @@ enum NameSlots {
 	private static let referenceClosing = Array("\u{E003}".utf8)
 }
 
-/// What a slot of a layout names: a class's function, or the local a call binds a passed argument to before it calls.
-enum SlotRole: Hashable {
-	case functionName(ofClass: Int)
-	case boundLocal(CallSite, parameter: String)
-}
-
 /// What a slot of one function's text names, said of the function's own body, so that the text is the same in every world
-/// that lays out the body: the function's own name, the function a statement of its body calls, or the local a statement
-/// of its body binds a passed argument to.
+/// that lays out the body: the function's own name, or the function a statement of its body calls.
 enum FunctionSlotRole: Hashable, Sendable {
 	case ownName
 	case calleeName(statement: Int)
-	case boundLocal(statement: Int, parameter: String)
 }
 
 /// One function's text with its names as slots numbered within the text (`NameSlots`), and what each slot names.
@@ -191,8 +181,6 @@ struct RowReference: Sendable {
 	let ownName: String?
 	/// The name of the function each statement of the function's body calls, by statement, `nil` for one that calls none.
 	let calleeNames: [String?]
-	/// The local each statement binds a passed argument to, by statement and the parameter's name.
-	let boundLocals: [Int: [String: String]]
 	/// Whether the function is of a row beneath a row the world reads as a leaf, which only the rows' functions call.
 	var isLeafDescendant = false
 }

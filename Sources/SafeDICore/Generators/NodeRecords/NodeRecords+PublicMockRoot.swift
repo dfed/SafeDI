@@ -48,7 +48,7 @@ extension NodeRecords {
 	/// node: a node is built by its type's initializer, by a hand-written mock that returns its type, or by a call of
 	/// another module's public mock, as a constant, an `Instantiator` or a `LazilyInstantiated`, erased or not, or is a
 	/// rename, and is neither built in a `@Sendable` function, unless it builds no child and no name its locals take is
-	/// taken (`isPublicMockSendableLeaf(_:in:)`), built for an actor's argument where the records make no extraction of
+	/// taken (`isPublicMockSendableLeaf(_:in:takenNames:)`), built for an actor's argument where the records make no extraction of
 	/// it (`NodeRecords+PublicMockActor.swift`), nor a property nothing fulfills, and is no place, or, where
 	/// `NodeRecordsObservation.laysOutPublicMockPlaces` holds (2.4.7), no place the records write other than as the walk
 	/// does (`isPlaceLaidOutAsWalkWritesIt(_:in:)`)
@@ -60,6 +60,8 @@ extension NodeRecords {
 		guard let publicMock = world.mockRootNames.publicMock else { return nil }
 		guard world.mockRootNames.wrapperBindingNames.isEmpty else { return .publicMockForm }
 		let rootChildren = Set(world.edges(from: world.rootDeclaration))
+		// The names the world's nodes take, found once, the first time a node built in a `@Sendable` function asks.
+		var takenNames: Set<String>?
 		for declaration in 0..<DeclarationID(world.declarationCount) where declaration != world.rootDeclaration {
 			let kind = world.kind(of: declaration)
 			let scope = world.scope(of: declaration)
@@ -69,7 +71,7 @@ extension NodeRecords {
 				true
 			case .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .lazy, .sendableLazy:
 				isBuiltAsItsTypeOrByInitializer(declaration, in: world)
-					&& (!isBuiltInSendableFunction(declaration, in: world) || isPublicMockSendableLeaf(declaration, in: world))
+					&& (!isBuiltInSendableFunction(declaration, in: world) || isPublicMockSendableLeaf(declaration, in: world, takenNames: &takenNames))
 					&& !scope.isUnavailableDependency
 					&& !isSharedBesidePublicMockActorArgument(declaration, in: world)
 					&& (publicMockActorExtractionStart(of: declaration, in: world).map { $0 != declaration || publicMockActorExtractionRefusal(startedBy: $0, in: world) == nil } ?? true)
@@ -154,16 +156,16 @@ extension NodeRecords {
 	/// are never `Sendable`. A configured node is built by the root alone, whose body declares the function beside the
 	/// locals it captures; a node overridden by a closure is handed the one local, its override, by any parent, as an
 	/// internal mock's node is handed its configuration's (`mockSendableOverrideSlot(of:labeled:typed:in:)`).
-	static func isPublicMockSendableLeaf(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+	/// - Parameter takenNames: The world's `takenNames(in:)`, found the first time a node asks and kept for the next.
+	static func isPublicMockSendableLeaf(_ declaration: DeclarationID, in world: some NodeRecordSources, takenNames: inout Set<String>?) -> Bool {
 		guard world.edges(from: declaration).isEmpty, capturesOverridesLocal(declaration, in: world) || !isOverriddenByConfiguration(declaration, in: world), let label = world.property(of: declaration)?.label else { return false }
-		let localNames = Set(publicMockSendableLocals(of: declaration, labeled: label, in: world).map(\.local.label))
-		// Every node but the root is built as a property.
-		let labels = (1..<Int32(world.declarationCount)).compactMap { world.property(of: $0)?.label }
-		return !labels.contains { localNames.contains($0) || localNames.contains(ScopeGenerator.functionName(toBuildPropertyNamed: $0)) }
+		let names = takenNames ?? Self.takenNames(in: world)
+		takenNames = names
+		return publicMockSendableLocals(of: declaration, labeled: label, in: world).allSatisfy { !names.contains($0.local.label) }
 	}
 
 	/// The locals the `@Sendable` function of `declaration`, a configured node of a public mock's world built as the
-	/// property labeled `label` (`isPublicMockSendableLeaf(_:in:)`), reads in place of its configuration, each with the
+	/// property labeled `label` (`isPublicMockSendableLeaf(_:in:takenNames:)`), reads in place of its configuration, each with the
 	/// member of the configuration its parent's body binds it to before the function, as the walk names and binds them:
 	/// each field its construction takes, `<function>__<label>_<field>`, then the configuration's builder,
 	/// `<function>__safeDIBuilder`.
