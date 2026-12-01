@@ -341,15 +341,12 @@ struct MockHomes: Sendable {
 			}
 		}
 		functionNames[skeleton.passClass] = allocator.claim(classes[skeleton.passClass].functionBaseName)
-		// No mock node binds a passed argument before its call (`PassedArgument.bindsBeforeCall`), so a home names no
-		// bound local, as a world's leaf rows claim none.
 		func reference(ofClass passClass: Int) -> RowReference? {
 			guard let row = classes[passClass].row else { return nil }
 			return RowReference(
 				key: passClass == skeleton.passClass ? home.key : RowTextKey(row: row, isSendable: sendableClasses.contains(passClass), parameters: classes[passClass].parameters),
 				ownName: functionNames[passClass],
 				calleeNames: classes[passClass].calleeClasses.map { $0.flatMap { functionNames[$0] } },
-				boundLocals: [:],
 			)
 		}
 		let indentation = TypeKeyBody.rootStatementIndentation

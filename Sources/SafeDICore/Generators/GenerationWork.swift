@@ -468,6 +468,12 @@ public struct GenerationWork: Sendable {
 		/// dropped it (`MockWorldsSharedGraph.standInWorld(ofWorld:)`): one element per stand-in made so, which only a
 		/// test's oracle or report, or a reader of a world left out of the rows, asks.
 		case rebuildingTopGraphInputs
+		/// Reading which of a seam's parameters its tree's facts read (`DependencyTreeGenerator.ParameterReads(facts:)`):
+		/// each label the world's nodes read or bind, and each node a walk for a site's reads visits, one walk for every
+		/// label nothing binds and one per label something binds. None of it reads the graph's label table, so it stays
+		/// flat in the module's other declarations once the table's IDs are the module's. Counted only where a signature
+		/// pass proceeds with the facts' reads (`SeamTreeReadsObservation.Producer.facts`).
+		case readingParameterLabelsOfFacts
 	}
 
 	/// The step that did the work.
