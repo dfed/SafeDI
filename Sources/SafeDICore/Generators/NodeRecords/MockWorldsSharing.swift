@@ -196,10 +196,23 @@ struct MockWorldsSharing: Sendable {
 	/// variant, the module's rows with their children placed, and the module's configuration records as the pre-pass made them, which the lowering reads without
 	/// filling (`MockWorldsConfigurationRecords.frontier(rowByVariant:)`). It holds the top graph and refers to the
 	/// module's rows and records, for as long as the root's lowering keeps it.
-	/// A class, so that each copy of a clean world is a reference: its graph and rows are held inline at about 16 KB,
-	/// which a debug build's frame holds once for every copy it makes, past the half-megabyte stack of a secondary thread
-	/// (Swift 6.2, Linux: signal 11 in `nodeRecordsMockStatements(of:world:levelNames:…)`).
+	///
+	/// A class, so that a function that reads it holds one reference: as a struct it is about 16 KB, and a debug build
+	/// gives each binding and optional of it a stack slot of its own, which took `ScopeGenerator.nodeRecordsMockStatements(of:world:levelNames:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:outerDeclarations:handWrittenMockDefaultParameters:reportsRefusal:cleanWorld:prelaidRows:ownHome:declaresEnteredPlacesInModule:requiresOwnHomeCall:)`
+	/// past a stack of half a megabyte (`SafeDIToolPublicMockDeepHoleTests`).
 	final class CleanWorld: Sendable {
+		init(topGraph: TypeFactsGraph, frontierCalls: [MockWorldsSharedGraph.FrontierCall], rows: MockWorldsRows, rowOfVariant: MockWorldsRows.WorldRows, expandedRows: MockWorldsExpandedRows, configurations: MockWorldsConfigurationRecords, outerDeclarations: [Property], readsSendableFieldBeneathActor: Bool, isLeftOutOfRows: Bool) {
+			self.topGraph = topGraph
+			self.frontierCalls = frontierCalls
+			self.rows = rows
+			self.rowOfVariant = rowOfVariant
+			self.expandedRows = expandedRows
+			self.configurations = configurations
+			self.outerDeclarations = outerDeclarations
+			self.readsSendableFieldBeneathActor = readsSendableFieldBeneathActor
+			self.isLeftOutOfRows = isLeftOutOfRows
+		}
+
 		/// The world's top graph (`MockWorldsSharedGraph.World.topGraph`), its names those of no root yet: the lowering
 		/// gives it the root's.
 		let topGraph: TypeFactsGraph
@@ -218,18 +231,6 @@ struct MockWorldsSharing: Sendable {
 		let readsSendableFieldBeneathActor: Bool
 		/// Whether the world takes no rows (`MockWorldsSharing.isLaidOut`), so that its root is one call of its own type's home.
 		let isLeftOutOfRows: Bool
-
-		init(topGraph: TypeFactsGraph, frontierCalls: [MockWorldsSharedGraph.FrontierCall], rows: MockWorldsRows, rowOfVariant: MockWorldsRows.WorldRows, expandedRows: MockWorldsExpandedRows, configurations: MockWorldsConfigurationRecords, outerDeclarations: [Property], readsSendableFieldBeneathActor: Bool, isLeftOutOfRows: Bool) {
-			self.topGraph = topGraph
-			self.frontierCalls = frontierCalls
-			self.rows = rows
-			self.rowOfVariant = rowOfVariant
-			self.expandedRows = expandedRows
-			self.configurations = configurations
-			self.outerDeclarations = outerDeclarations
-			self.readsSendableFieldBeneathActor = readsSendableFieldBeneathActor
-			self.isLeftOutOfRows = isLeftOutOfRows
-		}
 
 		/// The row each variant of the top graph takes, `nil` for a variant of the world's own.
 		var rowByVariant: [Int32?] {
@@ -349,8 +350,10 @@ struct MockWorldsSharing: Sendable {
 	/// holds first, a hole and then a cycle through its root, since either keeps the table from sharing anything of the
 	/// world whatever names it has (`MockWorldsTable`), a hole before a root that keeps its tree by ruling; then a root that
 	/// keeps its tree and its world does not name, which holds no names to take rows with; then the table's reason
-	/// (`MockWorldsSharedGraph.World.builtWholeReason`), a fact of the world's calls into the shared graph; and last a shared
-	/// variant the world reaches that has no row, the world's own rows and those they call. A refusal of node records at a
+	/// (`MockWorldsSharedGraph.World.builtWholeReason`), a fact of the world's calls into the shared graph; then an edge the
+	/// module's configurations leave out in its top graph or among the rows it takes, beneath which a row would read a
+	/// field its parent's configuration lacks; and last a shared variant the world reaches that has no row, the world's own
+	/// rows and those they call, which the walk of the rows finds before or after such an edge as it meets them. A refusal of node records at a
 	/// declaration beneath the world's frontier is a row's (`MockWorldsRows.NoRowReason.refused`), so it is the last reason;
 	/// one at a declaration of the world's own is the clean records' (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:expandedRows:outerDeclarations:)`),
 	/// whose lowering then builds the world whole.
@@ -365,7 +368,11 @@ struct MockWorldsSharing: Sendable {
 		}
 		// A world left out of the rows is one call of its own type's home, which reads no row of the world's.
 		guard isLaidOut[index] else { return nil }
-		// Every row the world takes, its frontier's and those they call, holds a record.
+		if let edgesLeftOut = namesByMockedType[worlds[index].mockedType]?.names.edgesConfigurationsLeaveOut, !edgesLeftOut.isEmpty, Self.topGraphHoldsFrontierBeneathEdge(among: edgesLeftOut, of: sharedWorld) {
+			return .laysOutNodeBeneathEdgeConfigurationsLeaveOut
+		}
+		// Every row the world takes, its frontier's and those they call, holds a record, and calls no callee along an edge
+		// the module's configurations leave out.
 		let rowOfVariant = rows.rowOfVariantByWorld[index]
 		var isVisited = [Bool](repeating: false, count: rows.rows.count)
 		var pending = sharedWorld.frontierCalls.map { rowOfVariant.row(of: $0.sharedVariant) }
@@ -373,9 +380,35 @@ struct MockWorldsSharing: Sendable {
 			guard let row, case .success = rows.rows[Int(row)].content else { return .reachesSharedVariantThatIsNoRow }
 			guard !isVisited[Int(row)] else { continue }
 			isVisited[Int(row)] = true
+			guard rows.rows[Int(row)].calleesLeftOut?.contains(true) != true else { return .laysOutNodeBeneathEdgeConfigurationsLeaveOut }
 			pending += rows.rows[Int(row)].callees.map(Optional.some)
 		}
 		return nil
+	}
+
+	/// Whether a frontier of `sharedWorld`'s top graph is beneath an edge among `edgesLeftOut` below its root: such a row is
+	/// laid out as if its parent's configuration had a field for it, which it lacks, since the rows are made for every
+	/// world alike and record no edge above them (`MockWorldsConfigurationRecords`' `isBeneathCycleEdge`). The world's own
+	/// declarations beneath such an edge are laid out right (`NodeRecords`' `hasConfigurationByDeclaration`).
+	private static func topGraphHoldsFrontierBeneathEdge(among edgesLeftOut: Set<ScopeGenerator.CycleEdge>, of sharedWorld: MockWorldsSharedGraph.World) -> Bool {
+		let graph = sharedWorld.topGraph.graph
+		let root = Int(sharedWorld.topGraph.rootDeclaration)
+		var pending = [Int]()
+		for node in graph.nodes.indices where node != root && !sharedWorld.isFrontier[node] {
+			let parentConcreteType = graph.nodes[node].scope.instantiable.concreteInstantiable.asSource
+			for child in graph.edges(from: node) where edgesLeftOut.contains(ScopeGenerator.CycleEdge(parent: parentConcreteType, child: graph.nodes[Int(child)].scope.instantiable.concreteInstantiable.asSource)) {
+				pending.append(Int(child))
+			}
+		}
+		// A worklist, since the top graph keeps the cycles the table shares nothing beneath.
+		var isVisited = [Bool](repeating: false, count: graph.nodes.count)
+		while let node = pending.popLast() {
+			guard !isVisited[node] else { continue }
+			isVisited[node] = true
+			guard !sharedWorld.isFrontier[node] else { return true }
+			pending += graph.edges(from: node).map { Int($0) }
+		}
+		return false
 	}
 
 	/// Why `sharedWorld` is built whole for what its own graph holds, a hole and then a cycle through its root, or `nil`:

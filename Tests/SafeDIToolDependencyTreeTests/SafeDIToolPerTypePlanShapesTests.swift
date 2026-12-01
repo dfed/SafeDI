@@ -1093,7 +1093,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		""")
 
 		#expect(choices == [:])
-		#expect(rootsLaidOutFromNodeRecords == ["Worker", "Root"])
+		// Roots are generated concurrently, so their reports come in no set order.
+		#expect(rootsLaidOutFromNodeRecords.sorted() == ["Root", "Worker"])
 	}
 
 	@Test
@@ -2636,8 +2637,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenLayersOfScreensReceiveServiceRootDeclares() async throws {
 		// Three layers of two screens, each opening the next layer's and the last opening the first's, every screen
-		// receiving the root's service.
-		let choices = try await choicesGeneratingTodaysCode(of: Self.layersOfScreens(layers: 3, width: 2))
+		// receiving the root's service. Node records lay this root out, so the run draws its trees to ask the plan.
+		let choices = try await choicesGeneratingTodaysCode(of: Self.layersOfScreens(layers: 3, width: 2), drawingTrees: true)
 
 		#expect(choices == ["Root": nil])
 	}
@@ -2902,8 +2903,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenItsTreePassesTheLimitTheToolShipsWith() async throws {
 		// Layers of screens whose tree per path holds more places than the limit, generated with no limit set by the test,
-		// then with every tree kept per path.
-		let choices = try await choicesGeneratingTodaysCode(of: Self.layersOfScreens(layers: 4, width: 3), abandoningTodaysTreePast: nil, comparingWithTreesWithin: .max)
+		// then with every tree kept per path. Node records lay this root out, so the run draws its trees to ask the plan.
+		let choices = try await choicesGeneratingTodaysCode(of: Self.layersOfScreens(layers: 4, width: 3), abandoningTodaysTreePast: nil, comparingWithTreesWithin: .max, drawingTrees: true)
 
 		#expect(choices == ["Root": nil])
 	}
@@ -3418,12 +3419,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		continuation.finish()
 		reportContinuation.finish()
 		rootsLaidOutFromNodeRecords = []
-		var textsOfRootsLaidOutFromNodeRecords = [NodeRecordsComparedTexts]()
 		for await report in reportStream where report.isLaidOutFromNodeRecords {
 			rootsLaidOutFromNodeRecords.append(report.root)
-			if let texts = report.comparedTexts {
-				textsOfRootsLaidOutFromNodeRecords.append(texts)
-			}
 		}
 		var choices = [String: RootTreeChoiceObservation.PerPathReason?]()
 		for await (root, perPathReason) in stream {
@@ -3437,12 +3434,6 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 				verificationCompilerSettings: VerificationCompilerSettings(defaultIsolation: defaultIsolation),
 			)
 			#expect(output.dependencyTreeFiles != todaysOutput.dependencyTreeFiles)
-		} else {
-			// Node records take such a root in every run, so today's tree is the one built beside them for the comparison.
-			#expect(textsOfRootsLaidOutFromNodeRecords.count == rootsLaidOutFromNodeRecords.count)
-			for texts in textsOfRootsLaidOutFromNodeRecords {
-				#expect(texts.nodeRecords != texts.tree)
-			}
 		}
 		return (choices, output.dependencyTreeFiles)
 	}
@@ -3499,12 +3490,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		continuation.finish()
 		reportContinuation.finish()
 		rootsLaidOutFromNodeRecords = []
-		var textsOfRootsLaidOutFromNodeRecords = [NodeRecordsComparedTexts]()
 		for await report in reportStream where report.isLaidOutFromNodeRecords {
 			rootsLaidOutFromNodeRecords.append(report.root)
-			if let texts = report.comparedTexts {
-				textsOfRootsLaidOutFromNodeRecords.append(texts)
-			}
 		}
 		var choices = [String: RootTreeChoiceObservation.PerPathReason?]()
 		for await (root, perPathReason) in stream {

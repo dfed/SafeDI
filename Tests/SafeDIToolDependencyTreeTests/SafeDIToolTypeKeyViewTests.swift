@@ -109,11 +109,14 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 		// The layered screens above, whose last layer's places grow three times with each layer. No place holds a root
 		// function, and each place records so as it is built, so the walk for root functions reads the root's own levels
 		// and no place's tree: its levels are the same at four and six layers. A walk of every place's tree read 3^layers.
+		// A root laid out from its node records finds its root functions twice, once to hoist them and once to ask whether
+		// two fills write one body (`DependencyTreeGenerator.laidOutRootCode(of:body:cycleVariants:)`), and a tree once:
+		// each walk reads four levels at either size.
 		var counts = [[Int]]()
 		for layerCount in [4, 6] {
 			try await counts.append(workCounts(of: Self.screensOpeningTheNextLayer(layerCount: layerCount), by: .findingRootFunctions))
 		}
-		#expect(counts == [[4], [4]])
+		#expect(counts[0] == counts[1] && !counts[0].isEmpty && counts[0].allSatisfy { $0 == 4 }, "\(counts)")
 	}
 
 	@Test

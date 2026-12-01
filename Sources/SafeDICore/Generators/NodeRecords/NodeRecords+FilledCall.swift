@@ -119,7 +119,7 @@ struct FilledCallRecords: Sendable {
 		// other local function, and so is each such function their cases lead to, but a fill held in place, a closure of its
 		// dispatcher. A dispatcher or fill the call declares where it is spelled is inside that function, and stays plain.
 		let keysInsideSendableFunction = world.isBuiltInsideSendableFunction(call)
-			? FillEmissionDecisions.keysReached(from: levels.dispatchers, among: levels.dispatchers)
+			? FillEmissionDecisions.keysReached(from: levels.dispatchers)
 			.subtracting(decisions.inlinedFillKeys)
 			.intersection(decisions.rootFunctionFillKeys.union(decisions.rootFunctionDispatcherKeys))
 			: []

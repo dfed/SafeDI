@@ -97,7 +97,7 @@ extension ScopeGenerator {
 		if let ownHome, ownHome.promotedCaptures.isEmpty, let cleanWorld, bindsOnlyNodes, !cleanWorld.readsSendableFieldBeneathActor, bindings.receiverBindingLines.isEmpty, let surface = cleanWorld.configurations.ownHomeSurface(ofRow: ownHome.home.row) {
 			// A test that observes the homes a `mock()` calls is told it calls its own, whose body a review writes out as the
 			// `mock()`'s.
-			let homeClaims = MockHomeClaimsObservation.observer == nil ? nil : MockHomeClaims(order: [], calls: [], homes: [:], callsOwnHome: true)
+			let homeClaims = !MockHomeClaimsObservation.recordsClaims ? nil : MockHomeClaims(order: [], calls: [], homes: [:], callsOwnHome: true)
 			return (statements: MockHomes.ownHomeCall(of: ownHome, fields: surface.overridesFields, indent: TypeKeyBody.rootStatementIndentation), surface: surface, bindings: bindings, calledHomeRows: [ownHome.home.row], homeClaims: homeClaims, callsOwnHome: true, moduleEnteredPlacesUse: nil)
 		}
 		// A root lowered with no names (`requiresOwnHomeCall`) has no records to lay out.
@@ -136,7 +136,8 @@ extension ScopeGenerator {
 		// Beneath an actor's argument, the walk reads a configuration of the `Sendable` form whole into a local before the
 		// function that builds its node (`MockLowering.Walk.isInsideActorArgument`), where the records read the overrides
 		// the function was handed. The values are the same, but the text is not, so such a root keeps the walk's statements.
-		guard !(cleanWorld?.readsSendableFieldBeneathActor ?? TypeFactsActorFold.readsSendableFieldBeneathActor(inWorldBuiltWhole: world, sendableConfigurationTypeNames: sendableConfigurationTypeNames)) else {
+		// A public mock's records read each field into a local as the walk does (`NodeRecords+PublicMockActor.swift`).
+		guard world.mockRootNames.publicMock != nil || !(cleanWorld?.readsSendableFieldBeneathActor ?? TypeFactsActorFold.readsSendableFieldBeneathActor(inWorldBuiltWhole: world, sendableConfigurationTypeNames: sendableConfigurationTypeNames)) else {
 			report(refusal: .mockDefaultValuedParameter, everyRefusal: { [.mockDefaultValuedParameter] }, isLaidOut: false, recordCount: 0)
 			return nil
 		}
@@ -175,8 +176,9 @@ extension ScopeGenerator {
 		// A clean world reads each row the module's pass laid out (`TypeKeyBody.modulePassOfRows(_:)`), and lays its
 		// records out whole where that read refuses.
 		let layout = surface.flatMap { surface in
-			(prelaidRows.flatMap { prelaid in TypeKeyBody.spelledStatementsReadingPrelaidRows(ofRootBody: nodeRecords.rootBody, leadingStatements: enteredPlaces, outerDeclarations: outerDeclarations, prelaid: prelaid, mockAttributes: instantiable.mockAttributes) }
-				?? TypeKeyBody.statements(ofRootBody: nodeRecords.rootBody, outerDeclarations: outerDeclarations, namesInScope: Set(outerDeclarations.map(\.label)), rootPassedArgumentNames: [ReservedName.mockOverridesParameterName], laysOutEveryLoop: true).map { (text: GeneratedCode.lines(enteredPlaces + $0).spelled(), calledHomeRows: [], homeClaims: nil) })
+			// A world with variants of a cycle reads no prelaid rows, which lay out no variant.
+			((nodeRecords.cycleVariants.isEmpty ? prelaidRows : nil).flatMap { prelaid in TypeKeyBody.spelledStatementsReadingPrelaidRows(ofRootBody: nodeRecords.rootBody, leadingStatements: enteredPlaces, outerDeclarations: outerDeclarations, prelaid: prelaid, mockAttributes: instantiable.mockAttributes) }
+				?? TypeKeyBody.statements(ofRootBody: nodeRecords.rootBody, outerDeclarations: outerDeclarations, namesInScope: Set(outerDeclarations.map(\.label)), rootPassedArgumentNames: [ReservedName.mockOverridesParameterName], laysOutEveryLoop: true, variants: nodeRecords.cycleVariants).map { (text: GeneratedCode.lines(enteredPlaces + $0).spelled(), calledHomeRows: [], homeClaims: nil) })
 				.map { (statements: $0.text, surface: surface, bindings: bindings, calledHomeRows: $0.calledHomeRows, homeClaims: $0.homeClaims, callsOwnHome: false, moduleEnteredPlacesUse: moduleEnteredPlacesUse) }
 		}
 		report(refusal: layout == nil ? .notLaidOut : nil, everyRefusal: { [] }, isLaidOut: layout != nil, recordCount: nodeRecords.recordCount)
@@ -191,6 +193,6 @@ extension ScopeGenerator {
 		}
 		MockOneCallObservation.observed(callsOwnHome: homeCall != nil, root: instantiable.concreteInstantiable)
 		guard let homeCall, let layout else { return layout }
-		return (statements: homeCall, surface: layout.surface, bindings: bindings, calledHomeRows: layout.calledHomeRows + [ownHome.home.row], homeClaims: MockHomeClaimsObservation.observer == nil ? nil : MockHomeClaims(order: [], calls: [], homes: [:], callsOwnHome: true), callsOwnHome: true, moduleEnteredPlacesUse: nil)
+		return (statements: homeCall, surface: layout.surface, bindings: bindings, calledHomeRows: layout.calledHomeRows + [ownHome.home.row], homeClaims: !MockHomeClaimsObservation.recordsClaims ? nil : MockHomeClaims(order: [], calls: [], homes: [:], callsOwnHome: true), callsOwnHome: true, moduleEnteredPlacesUse: nil)
 	}
 }

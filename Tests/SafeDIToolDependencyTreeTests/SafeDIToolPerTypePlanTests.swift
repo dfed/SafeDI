@@ -194,9 +194,11 @@ struct SafeDIToolPerTypePlanTests: ~Copyable {
 		try await PerTypePlanObservation.$observer.withValue(TaskLocalFunction { projection in
 			continuation.yield(projection)
 		}) {
+			// A root laid out from its node records builds no tree; the DOT graph reads every root's tree.
 			_ = try await executeSafeDIToolTest(
 				swiftFileContent: [swiftFileContent],
 				buildSwiftOutputDirectory: true,
+				buildDOTFileOutput: true,
 				filesToDelete: &filesToDelete,
 			)
 		}

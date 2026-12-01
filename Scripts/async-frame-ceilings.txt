@@ -24,3 +24,7 @@
 33792 stack SafeDICore.MockWorldsSharing.cleanWorld(ofMockedType:
 11776 stack static SafeDICore.ScopeGenerator.nodeRecordsMockStatements(of: SafeDICore.Instantiable, worldRoot:
 9728 stack static SafeDICore.ScopeGenerator.lowerUnbuiltMockRoot(
+# The deepest path of direct calls beneath the lowering of a mock root (a `deepest ` line), at half of the 512 KB stack
+# of the task group's thread it runs on. 2.4.5's path held 61,792 bytes in this build; the test bundle, whose frames
+# coverage counters make larger, has its own lines in stack-frame-ceilings-coverage.txt.
+262144 deepest SafeDICore.ScopeGenerator.lowerMockRoot

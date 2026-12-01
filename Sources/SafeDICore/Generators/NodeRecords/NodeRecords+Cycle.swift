@@ -63,6 +63,22 @@ extension NodeRecords {
 		return false
 	}
 
+	/// Whether a cycle of the world builds one cycle identity lazily at one declaration and by value at another.
+	static func cycleBuildsIdentityLazilyAndByValue(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) -> Bool {
+		var isLazyByIdentity = [CycleID: Bool]()
+		for declaration in 0..<Int32(world.declarationCount) where world.isOnCycle(declaration) {
+			let isLazy = switch world.kind(of: declaration) {
+			case .lazy, .sendableLazy:
+				true
+			case .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .alias, .hole:
+				false
+			}
+			guard isLazyByIdentity[world.cycle(of: declaration), default: isLazy] == isLazy else { return true }
+			isLazyByIdentity[world.cycle(of: declaration)] = isLazy
+		}
+		return false
+	}
+
 	/// Whether `declaration` is built in a `@Sendable` function of its own.
 	static func buildsInSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) -> Bool {
 		switch world.kind(of: declaration) {
@@ -182,11 +198,6 @@ extension NodeRecords {
 			guard counts.indices.allSatisfy({ $0 == twin.form || counts[$0] == 0 }) else { throw .cycleVariantsPartitionApart }
 			counts[twin.form] += 1
 			countsOnPath[twin.key] = counts
-		}
-
-		/// Whether a place of `declaration` itself is on the path.
-		func holdsPlace(of declaration: DeclarationID) -> Bool {
-			placesOnPath[Int(declaration), default: 0] != 0
 		}
 
 		/// Whether a place of `declaration`, or of its twin (another form of its label and type), is on the path.

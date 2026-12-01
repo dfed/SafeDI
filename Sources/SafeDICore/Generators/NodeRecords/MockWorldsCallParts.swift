@@ -86,19 +86,21 @@ struct MockWorldsCallParts: Sendable {
 	}
 
 	/// The families of hole type a shared call fills places of, with its builders of each
-	/// (`ScopeGenerator.filledFamilies(ofCallsFillingEveryBuilder:)`), where the driver listed them for the call's scope
-	/// record and for whether the call is made inside a `@Sendable` function, or `nil` where it did not. A root whose one
-	/// filled call is such a call holds the stored list, so the list and each family's builders are made once for the
+	/// (`FilledFamily.families(ofCallsFillingEveryBuilder:)`), and the builders `mock()` takes for them
+	/// (`SharedFilledCallBuilders`), where the driver listed them for the call's scope record and for whether
+	/// the call is made inside a `@Sendable` function, or `nil` where it did not. A root whose one filled call is such a
+	/// call holds the stored lists, so the list, each family's builders and `mock()`'s builders are made once for the
 	/// module, not once per root.
-	func filledFamilies(ofCallWithRecord record: ObjectIdentifier, isInsideSendableFunction: Bool) -> [ScopeGenerator.FilledFamily]? {
-		filledFamiliesByCall[FilledFamiliesKey(record: record, isInsideSendableFunction: isInsideSendableFunction)]?.families
+	func filledCallBuilders(ofCallWithRecord record: ObjectIdentifier, isInsideSendableFunction: Bool) -> SharedFilledCallBuilders? {
+		filledFamiliesByCall[FilledFamiliesKey(record: record, isInsideSendableFunction: isInsideSendableFunction)]?.builders
 	}
 
-	/// Stores the families the call of `record` fills, inside a `@Sendable` function or outside one. The record is held, so
-	/// no other record takes its address while the store lives. Called only in the driver's serial phase. Memory: two
-	/// lists per shared call, each a family per builder the call fills, held as long as the mock worlds' graph.
-	mutating func store(filledFamilies families: [ScopeGenerator.FilledFamily], ofCallWithRecord record: ScopeRecord, isInsideSendableFunction: Bool) {
-		filledFamiliesByCall[FilledFamiliesKey(record: ObjectIdentifier(record), isInsideSendableFunction: isInsideSendableFunction)] = (record, families)
+	/// Stores the families the call of `record` fills, inside a `@Sendable` function or outside one, with the builders
+	/// `mock()` takes for them. The record is held, so no other record takes its address while the store lives. Called
+	/// only in the driver's serial phase. Memory: two entries per shared call, each a family and a builder per builder
+	/// the call fills, held as long as the mock worlds' graph.
+	mutating func store(filledCallBuilders builders: SharedFilledCallBuilders, ofCallWithRecord record: ScopeRecord, isInsideSendableFunction: Bool) {
+		filledFamiliesByCall[FilledFamiliesKey(record: ObjectIdentifier(record), isInsideSendableFunction: isInsideSendableFunction)] = (record, builders)
 	}
 
 	private struct FilledFamiliesKey: Hashable {
@@ -106,7 +108,7 @@ struct MockWorldsCallParts: Sendable {
 		let isInsideSendableFunction: Bool
 	}
 
-	private var filledFamiliesByCall = [FilledFamiliesKey: (record: ScopeRecord, families: [ScopeGenerator.FilledFamily])]()
+	private var filledFamiliesByCall = [FilledFamiliesKey: (record: ScopeRecord, builders: SharedFilledCallBuilders)]()
 	private var partsByKey = [PublicMockCallKey: Part]()
 	private var spelledFillsByCall = [SpelledCallKey: [SpelledFillKey: GeneratedCode]]()
 	private var closedStatementsByCall = [ClosedCallKey: [GeneratedCode]]()
@@ -193,19 +195,6 @@ extension MockWorldsCallParts {
 			store(closedStatements: statements, for: call)
 		}
 	}
-}
-
-/// A test's view of the roots that read a shared call's statements from the store (`MockWorldsCallParts.closedStatements(of:)`):
-/// where a test sets the observer, such a root also spells the statements itself, through the per-fill path, and hands
-/// the observer both, so a test fails where the stored statements are not the root's own.
-public enum ClosedCallStatementsObservation {
-	/// The text of the statements one root read from the store, and of those it spells itself.
-	public struct Reading: Sendable {
-		public let stored: [String]
-		public let spelledByReader: [String]
-	}
-
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (Reading) -> Void>?
 }
 
 /// What a call part reads of a call of another module's public mock, spelled so that two calls with equal keys make equal

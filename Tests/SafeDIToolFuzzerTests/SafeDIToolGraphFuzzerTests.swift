@@ -6972,27 +6972,11 @@ struct SafeDIToolGraphFuzzerTests {
 	@Test(.enabled(if: GraphFuzzerLongRunConfiguration.current != nil, "Set SAFEDI_GRAPH_FUZZER_ITERATIONS or SAFEDI_GRAPH_FUZZER_SEEDS to run"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func longRun_findsNoUnknownFailures_whenEnabledByEnvironment() async throws {
-		// The runs of the tool in this process report each production root that reaches a cycle with its plan's bodies
-		// (`PlanBodiesObservation`): the report's last line counts those roots, those that hold a twin, which stay built
-		// per path, and the bodies their plans build. A graph is run several times, so the counts are of roots of runs.
-		let (planStream, planContinuation) = AsyncStream.makeStream(of: (bodyCount: Int, holdsTwin: Bool).self)
-		try await PlanBodiesObservation.$observer.withValue(TaskLocalFunction { _, bodiesOfPlan, _, twinValues in
-			planContinuation.yield((bodiesOfPlan.count, !twinValues.isEmpty))
-		}) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(NodeRecordsObservation.laysOutMockRoots || GraphFuzzerLongRunConfiguration.laysOutMockRoots) {
-				try await Self.bindingMockWorldSwitches {
-					try await longRun()
-				}
+		try await NodeRecordsObservation.$laysOutMockRoots.withValue(NodeRecordsObservation.laysOutMockRoots || GraphFuzzerLongRunConfiguration.laysOutMockRoots) {
+			try await Self.bindingMockWorldSwitches {
+				try await longRun()
 			}
 		}
-		planContinuation.finish()
-		var (cyclicRootCount, twinRootCount, bodyCount) = (0, 0, 0)
-		for await plan in planStream {
-			cyclicRootCount += 1
-			twinRootCount += plan.holdsTwin ? 1 : 0
-			bodyCount += plan.bodyCount
-		}
-		GraphFuzzerReport(path: GraphFuzzerLongRunConfiguration.current?.reportPath).append("per-type-plan cyclic-roots=\(cyclicRootCount) twin-roots=\(twinRootCount) bodies=\(bodyCount)")
 	}
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -7795,6 +7779,7 @@ struct SafeDIToolGraphFuzzerTests {
 			.onlyIfAvailableReceiveInMockedTypesTreeLeftUnbuilt: 723,
 		],
 		drawnMocksMatchingOnlyAfterNormalizationCount: 954,
+		drawnMocksMatchingOnlyAfterMergingHomesCount: 0,
 		mirroredPairsTakingSamplesCount: 972,
 		forwardedPropertiesSampleCount: 2_818,
 		overridePairCount: 7_751,

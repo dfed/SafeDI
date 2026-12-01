@@ -42,6 +42,24 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	// MARK: Tests
 
 	@Test
+	func oracleTally_listsRootTakenWithoutExemption_whenNoComparisonWithWalkOrTreeMetIt() {
+		// `Compared` met only `Compared`; `Exempt` owes nothing; `Whole` was compared only with its world built whole, which
+		// compares records with records; `Silent` was never compared, as a public mock laid out from records once was.
+		let tally = NodeRecordsOracleTally(events: [
+			.taken(root: "Compared", path: .mockWalk, exemption: nil),
+			.compared(root: "Compared", against: .walk),
+			.taken(root: "Exempt", path: .mockUnbuilt, exemption: .callsHomes),
+			.taken(root: "Whole", path: .mockCleanWorld, exemption: nil),
+			.compared(root: "Whole", against: .worldBuiltWhole),
+			.taken(root: "Tree", path: .productionNodeRecords, exemption: nil),
+			.compared(root: "Tree", against: .tree),
+			.taken(root: "Silent", path: .productionNodeRecords, exemption: nil),
+		])
+		#expect(tally.rootsTakenAndNeverCompared == ["Silent", "Whole"])
+		#expect(tally.pinLine == "taken mockWalk=1 mockUnbuilt=1 mockCleanWorld=1 productionNodeRecords=2 perTypePlan=0; compared walk=1 tree=1 worldBuiltWhole=1; exempt callsHomes=1 pastTreeLimit=0 statedDifferenceFromTree=0")
+	}
+
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_keepsNoFinishedRootsTypeFactsWorld_whenNoTestObservesTheRun() async throws {
 		// Twenty roots over one shared tree, each laid out from its node records. A run no test observes reads each root's
@@ -1071,8 +1089,8 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_makesARecordPerNode_whenTheTreeReachesEachNodeOnExponentiallyManyPaths() async throws {
-		// Soundness rule 5: each layer builds the next twice, so there is a place per path, and node records one record per
-		// node.
+		// Soundness rule 5: each layer builds the next twice, so a tree would have a place per path (16 and 256), and node
+		// records have one record per node.
 		var counts = [Int]()
 		for layerCount in [4, 8] {
 			var types = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let layer: Layer1"])]

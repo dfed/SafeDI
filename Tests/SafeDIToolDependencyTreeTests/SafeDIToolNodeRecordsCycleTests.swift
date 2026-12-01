@@ -1367,11 +1367,10 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutRootAsTheTreeDoes_whenSharedPlaceBuildsTwinOfPlaceOnThePath() async throws {
+	mutating func generate_keepsTheTreesLayout_whenSharedPlaceBuildsTwinOfPlaceOnThePath() async throws {
 		// `Root` builds `Second` first, whose `model` is on the cycle through `secondBuilder`. `First`'s lazy `model`, its
-		// twin, then reaches `secondBuilder`'s shared place, where today's tree closes the cycle on the lazy `model`. The
-		// records write the shared place once, building the constant `model` there, and one function lays out both twins,
-		// so the root's text is the tree's.
+		// twin, then reaches `secondBuilder`'s shared place, where today's tree closes the cycle on the lazy `model`, so the
+		// world keeps its tree.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -1448,7 +1447,172 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.map(\.refusal) == ["cycleVariantsPartitionApart"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsTheTreesLayout_whenTwinsHoldLabelTheirSharedPlaceReadsInTwoForms() async throws {
+		// The shape above, with `Second` holding `theme` lazily where `First` holds it by value (base corpus seeds 4148 and
+		// 4923): the tree lays out `model` again for the lazy `theme`, which one shared place would not, so the world keeps
+		// its tree and the root's text is 2.4.5's.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated let secondBuilder: Instantiator<Second>
+					    @Instantiated let firstBuilder: Instantiator<First>
+					    public init(secondBuilder: Instantiator<Second>, firstBuilder: Instantiator<First>) {
+					        self.secondBuilder = secondBuilder
+					        self.firstBuilder = firstBuilder
+					    }
+					}
+
+					@Instantiable public final class First: Instantiable {
+					    @Instantiated let theme: Theme
+					    @Instantiated let model: Model
+					    public init(theme: Theme, model: Model) {
+					        self.theme = theme
+					        self.model = model
+					    }
+					}
+
+					@Instantiable public final class Second: Instantiable {
+					    @Instantiated let theme: LazilyInstantiated<Theme>
+					    @Instantiated let model: LazilyInstantiated<Model>
+					    public init(theme: LazilyInstantiated<Theme>, model: LazilyInstantiated<Model>) {
+					        self.theme = theme
+					        self.model = model
+					    }
+					}
+
+					@Instantiable public final class Model: Instantiable {
+					    @Received let theme: Theme
+					    @Instantiated let secondBuilder: Instantiator<Second>
+					    public init(theme: Theme, secondBuilder: Instantiator<Second>) {
+					        self.theme = theme
+					        self.secondBuilder = secondBuilder
+					    }
+					}
+
+					@Instantiable public final class Theme: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_secondBuilder() -> Second {
+			            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
+			            let model = LazilyInstantiated<Model> {
+			                __safeDI_model(theme: theme)
+			            }
+			            return Second(theme: theme, model: model)
+			        }
+			        func __safeDI_model(theme: LazilyInstantiated<Theme>) -> Model {
+			            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
+			            return Model(theme: theme.instance, secondBuilder: secondBuilder)
+			        }
+			        func __safeDI_theme() -> Theme {
+			            Theme()
+			        }
+			        let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
+			        func __safeDI_model_(theme: LazilyInstantiated<Theme>) -> Model {
+			            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder_)
+			            return Model(theme: theme.instance, secondBuilder: secondBuilder)
+			        }
+			        func __safeDI_secondBuilder_() -> Second {
+			            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
+			            let model = LazilyInstantiated<Model> {
+			                __safeDI_model_(theme: theme)
+			            }
+			            return Second(theme: theme, model: model)
+			        }
+			        func __safeDI_firstBuilder() -> First {
+			            let theme = Theme()
+			            let model: Model = __safeDI_model_(theme: LazilyInstantiated<Theme> { theme })
+			            return First(theme: theme, model: model)
+			        }
+			        let firstBuilder = Instantiator<First>(__safeDI_firstBuilder)
+			        self.init(secondBuilder: secondBuilder, firstBuilder: firstBuilder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.refusal) == ["cycleVariantsPartitionApart"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsTheSeamsTree_whenSharedPlaceInSeamsOwnTreeBuildsTwinOfPlaceOnThePath() async throws {
+		// The shape above inside a seam's own tree: `Seam`'s records would write the shared place once, but there the
+		// function `secondBuilder`'s closer calls takes `theme`, which the records leave out, and the place beneath the twin
+		// is another kind (seam corpus seeds 35 and 84), so the seam's own world keeps its tree.
+		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated let seam: Seam
+					    public init(seam: Seam) {
+					        self.seam = seam
+					    }
+					}
+
+					@Instantiable(generateDependencyTree: true) public final class Seam: Instantiable {
+					    @Instantiated let secondBuilder: Instantiator<Second>
+					    @Instantiated let firstBuilder: Instantiator<First>
+					    public init(secondBuilder: Instantiator<Second>, firstBuilder: Instantiator<First>) {
+					        self.secondBuilder = secondBuilder
+					        self.firstBuilder = firstBuilder
+					    }
+					}
+
+					@Instantiable public final class First: Instantiable {
+					    @Instantiated let theme: Theme
+					    @Instantiated let model: LazilyInstantiated<Model>
+					    public init(theme: Theme, model: LazilyInstantiated<Model>) {
+					        self.theme = theme
+					        self.model = model
+					    }
+					}
+
+					@Instantiable public final class Second: Instantiable {
+					    @Instantiated let theme: Theme
+					    @Instantiated let model: Model
+					    public init(theme: Theme, model: Model) {
+					        self.theme = theme
+					        self.model = model
+					    }
+					}
+
+					@Instantiable public final class Model: Instantiable {
+					    @Received let theme: Theme
+					    @Instantiated let secondBuilder: Instantiator<Second>
+					    public init(theme: Theme, secondBuilder: Instantiator<Second>) {
+					        self.theme = theme
+					        self.secondBuilder = secondBuilder
+					    }
+					}
+
+					@Instantiable public final class Theme: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(reports.filter { $0.root == "Seam" }.map(\.refusal) == [nil, "cycleVariantsPartitionApart"])
+		#expect(reports.flatMap(\.differences) == [])
 	}
 
 	@Test
