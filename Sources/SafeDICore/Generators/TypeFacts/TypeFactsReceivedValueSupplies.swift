@@ -76,8 +76,8 @@ struct TypeFactsReceivedValueSupplies: Sendable {
 
 		// The label IDs the graph names, and one no binding names for any other label.
 		var labelIDByText = [String: Int32]()
-		for (id, text) in facts.labelTexts.enumerated() {
-			labelIDByText[text] = Int32(id)
+		for id in facts.labelIDs {
+			labelIDByText[facts.labelTexts[Int(id)]] = id
 		}
 		func labelID(of text: String) -> Int32 {
 			labelIDByText[text] ?? -1

@@ -139,7 +139,7 @@ struct Read: Hashable, Sendable {
 
 	/// The read as text: the channel's name, and the label it asks about where it asks about one, spelled from the world's
 	/// labels.
-	func description(labels: [String]) -> String {
-		channel.asksAboutLabel ? "\(channel.name)(\(labels[Int(label)]))" : channel.name
+	func description(labels: some RandomAccessCollection<String>) -> String {
+		channel.asksAboutLabel ? "\(channel.name)(\(labels[labels.index(labels.startIndex, offsetBy: Int(label))]))" : channel.name
 	}
 }

@@ -21,8 +21,10 @@
 /// What the clean declarations of a module's worlds read from above (`TypeFactsCleanDeclarations`), once per declaration
 /// for the module, in one mode: a world's fold of a clean declaration's subtree finds the same reads in every world that
 /// reaches it, so the first world to reach it hands its row here, by the module's IDs, and every later world's row of it
-/// is that row. Reads are by the module's IDs of their labels (`TypeFactsModuleIDs`), and a row's reads are in increasing
-/// module ID, which orders nothing that reaches output. Equal rows are held once.
+/// is that row. Reads are by the module's IDs of their labels (`TypeFactsModuleIDs`). A row is held in the order of its
+/// values (reads by channel and then label text, properties by `Property`'s order), never of their IDs: module IDs are
+/// given in the order worlds are built, so a row in ID order would follow whichever root is built first. Equal rows are
+/// held once.
 ///
 /// Built only in the driver's serial phase (`TypeFactsModuleSet.Builder`), in the order it builds worlds, so no ID
 /// depends on which of several tasks finished first.
@@ -56,23 +58,23 @@ struct TypeFactsModuleReads: Sendable {
 		}
 	}
 
-	/// Each read, by its module ID: its channel and the module's ID of its label, or -1.
-	private(set) var readTable = TypeFactsInterner<Read>()
+	/// Each read a held row names, by its module ID: a world numbers its reads in the module's tables
+	/// (`TypeFactsModuleTables`), so its ID of a read is the module's.
+	private var readByModuleRead = [Int32: Read]()
 
 	/// Takes the rows of `world`'s clean declarations, which `moduleIDs` gives the module's IDs of: a declaration no world
 	/// handed a row yet keeps this world's, and one that has a row is compared with it where a test observes.
 	mutating func take(rowsOf world: TypeFactsGraph, moduleIDs: TypeFactsWorldModuleIDs) {
-		var moduleReadByWorldRead = [Int32](repeating: -1, count: world.readTable.count)
-		func moduleRead(_ worldRead: Int32) -> Int32 {
-			if moduleReadByWorldRead[Int(worldRead)] < 0 {
-				let read = world.readTable[Int(worldRead)]
-				let moduleLabel = read.label < 0 ? -1 : moduleIDs.labels[Int(read.label)]
-				if moduleLabel >= 0, textByModuleLabel[moduleLabel] == nil {
-					textByModuleLabel[moduleLabel] = world.labelTexts[Int(read.label)]
+		// The world's read and label IDs are the module's (`TypeFactsModuleTables`).
+		func moduleRead(_ read: Int32) -> Int32 {
+			if readByModuleRead[read] == nil {
+				let value = world.readTable[Int(read)]
+				readByModuleRead[read] = value
+				if value.label >= 0, textByModuleLabel[value.label] == nil {
+					textByModuleLabel[value.label] = world.labelTexts[Int(value.label)]
 				}
-				moduleReadByWorldRead[Int(worldRead)] = readTable.id(of: Read(read.channel, label: moduleLabel))
 			}
-			return moduleReadByWorldRead[Int(worldRead)]
+			return read
 		}
 		func moduleProperty(_ worldProperty: Int32) -> Int32 {
 			let moduleProperty = moduleIDs.properties[Int(worldProperty)]
@@ -81,22 +83,34 @@ struct TypeFactsModuleReads: Sendable {
 			}
 			return moduleProperty
 		}
+		// In the order of their values, which is the same in every world (see the type's comment).
+		func inValueOrder(reads worldReads: some Sequence<Int32>) -> [Int32] {
+			worldReads.sorted { lhs, rhs in
+				let lhsRead = world.readTable[Int(lhs)]
+				let rhsRead = world.readTable[Int(rhs)]
+				guard lhsRead.channel == rhsRead.channel else { return lhsRead.channel.rawValue < rhsRead.channel.rawValue }
+				return (lhsRead.label < 0 ? "" : world.labelTexts[Int(lhsRead.label)]) < (rhsRead.label < 0 ? "" : world.labelTexts[Int(rhsRead.label)])
+			}.map(moduleRead)
+		}
+		func inValueOrder(properties worldProperties: some Sequence<Int32>) -> [Int32] {
+			worldProperties.sorted { world.propertyTable[Int($0)] < world.propertyTable[Int($1)] }.map(moduleProperty)
+		}
 		let receives = world.receives
 		for (index, declaration) in world.graph.nodes.enumerated() where world.isCleanNode[index] {
 			for row in Row.allCases {
 				let folded = switch row {
 				case .reads:
-					world.reads.reads(of: index).map(moduleRead).sorted()
+					inValueOrder(reads: world.reads.reads(of: index))
 				case .received:
-					receives.received.columns(inRow: index).map(moduleProperty).sorted()
+					inValueOrder(properties: receives.received.columns(inRow: index))
 				case .required:
-					receives.required.columns(inRow: index).map(moduleProperty).sorted()
+					inValueOrder(properties: receives.required.columns(inRow: index))
 				case .requiredIncludingFills:
-					receives.requiredIncludingFills.columns(inRow: index).map(moduleProperty).sorted()
+					inValueOrder(properties: receives.requiredIncludingFills.columns(inRow: index))
 				case .onlyIfAvailableUnwrapped:
-					receives.onlyIfAvailableUnwrapped.columns(inRow: index).map(moduleProperty).sorted()
+					inValueOrder(properties: receives.onlyIfAvailableUnwrapped.columns(inRow: index))
 				case .requiredAliasFulfilling:
-					receives.requiredAliasFulfilling.columns(inRow: index).map(moduleProperty).sorted()
+					inValueOrder(properties: receives.requiredAliasFulfilling.columns(inRow: index))
 				}
 				if let held = rowIDByDeclaration[row.rawValue][declaration] {
 					if let observer = TypeFactsModuleReadsObservation.observer {
@@ -108,6 +122,10 @@ struct TypeFactsModuleReads: Sendable {
 						))
 					}
 				} else {
+					if let observer = TypeFactsModuleReadsObservation.heldObserver {
+						let held = folded.map { description(of: $0, in: row) }
+						observer(TypeFactsModuleReadsObservation(declaration: world.description(ofNode: index), row: row.name, held: held, folded: held))
+					}
 					let (id, isNew) = rows.insertingID(of: folded)
 					rowIDByDeclaration[row.rawValue][declaration] = id
 					heldElementCount += 1 + (isNew ? folded.count : 0)
@@ -119,13 +137,13 @@ struct TypeFactsModuleReads: Sendable {
 	/// The 32-bit elements the module holds: each distinct row's IDs, each declaration's row ID, and each read's channel
 	/// and label.
 	var elementCount: Int {
-		heldElementCount + 2 * readTable.values.count
+		heldElementCount + 2 * readByModuleRead.count
 	}
 
 	private func description(of id: Int32, in row: Row) -> String {
 		switch row {
 		case .reads:
-			let read = readTable.values[Int(id)]
+			let read = readByModuleRead[id] ?? Read(.value)
 			return read.channel.asksAboutLabel ? "\(read.channel.name)(\(textByModuleLabel[read.label] ?? ""))" : read.channel.name
 		case .received, .required, .requiredIncludingFills, .onlyIfAvailableUnwrapped, .requiredAliasFulfilling:
 			return textByModuleProperty[id] ?? ""
@@ -153,4 +171,7 @@ public struct TypeFactsModuleReadsObservation: Sendable {
 
 	/// Called with each row of a clean declaration a later world folds, when set: by the tests, never by the tool.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (TypeFactsModuleReadsObservation) -> Void>?
+	/// Called with each row the module holds, once per declaration and row, as the first world to reach the declaration
+	/// gives it (`held` and `folded` are then the same): by the tests, never by the tool.
+	@TaskLocal public static var heldObserver: TaskLocalFunction<@Sendable (TypeFactsModuleReadsObservation) -> Void>?
 }
