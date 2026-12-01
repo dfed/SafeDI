@@ -128,7 +128,15 @@ extension NodeRecords {
 	/// (`ScopeGenerator.receivedBindingNamesPassedByName`): a receive of another form of the label beneath a required one is
 	/// hidden, which validation rejects, unless it is received only if available, which keeps the walk
 	/// (`refusalOfNamingApart(_:in:)`).
-	static func mockNamesReadApart(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> MockNamesReadApart {
+	///
+	/// A variant's calls are taken to see the names its first call sees, which holds where they see the same names. Two
+	/// calls of one variant can see different names of one label and still reach one variant: a parent that forwards the
+	/// label hides the name apart from one call, and a receive only if available is keyed alike whether the forwarded value
+	/// or the root's binding answers it. One function, which serves both calls, cannot read both, so a world where such
+	/// a variant, or a variant it calls, receives or renames that label is refused (`onlyIfAvailableAnsweredApart`).
+	/// - Throws: `onlyIfAvailableAnsweredApart` where two calls of one variant see different names apart of a label that
+	///   the variant, or a variant beneath it, receives or renames.
+	static func mockNamesReadApart(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) throws(NodeRecordRefusal) -> MockNamesReadApart {
 		var namesRead = MockNamesReadApart(
 			receivesBoundAgain: [[MockReceiveBoundAgain]](repeating: [], count: world.variantCount),
 			wrapperArgumentNames: [[Property: String]](repeating: [:], count: world.variantCount),
@@ -140,6 +148,8 @@ extension NodeRecords {
 		guard !namesBoundAgain.isEmpty || !wrapperBindingNames.isEmpty || world.mockRootNames.namesUncoveredParameterApart else { return namesRead }
 		// The names apart and the wrappers' names each variant's node sees where it is built, by variant.
 		var visibleNames = [(namesApart: [String: [TypeDescription: String]], wrapperNames: [String: [TypeDescription: String]])?](repeating: nil, count: world.variantCount)
+		// The labels whose names apart two calls of each variant see apart.
+		var labelsSeenApartByVariant = [Set<String>](repeating: [], count: world.variantCount)
 		visibleNames[Int(world.rootVariant)] = (namesBoundAgain, wrapperBindingNames)
 		// The root's calls come first and every variant is reached from the root, so a variant's names are set before its calls.
 		var variantsToVisit = [world.rootVariant]
@@ -232,14 +242,24 @@ extension NodeRecords {
 					}
 				}
 			}
-			// A variant's calls all see the names its reads resolve to: a declaration that hides a name apart from one call
-			// answers the read otherwise, which makes another variant with a record of its own, so the first call's names
-			// stand for every call's.
-			for callee in calls where visibleNames[Int(callee)] == nil {
-				visibleNames[Int(callee)] = functionNames
-				variantsToVisit.append(callee)
+			// The first call's names stand for every call's. A declaration that hides a name apart from one call mostly
+			// answers the read otherwise, which makes another variant with a record of its own; where it does not, the
+			// labels the calls see apart are kept, and a world whose variants read them is refused (`refuseReads(ofLabelsSeenApart:in:)`).
+			for callee in calls {
+				if let calleeNames = visibleNames[Int(callee)] {
+					guard calleeNames.namesApart != functionNames.namesApart || calleeNames.wrapperNames != functionNames.wrapperNames else { continue }
+					for label in Set(calleeNames.namesApart.keys).union(functionNames.namesApart.keys).union(calleeNames.wrapperNames.keys).union(functionNames.wrapperNames.keys)
+						where calleeNames.namesApart[label] != functionNames.namesApart[label] || calleeNames.wrapperNames[label] != functionNames.wrapperNames[label]
+					{
+						labelsSeenApartByVariant[Int(callee)].insert(label)
+					}
+				} else {
+					visibleNames[Int(callee)] = functionNames
+					variantsToVisit.append(callee)
+				}
 			}
 		}
+		try refuseReads(ofLabelsSeenApart: labelsSeenApartByVariant, in: world)
 		return namesRead
 	}
 
@@ -273,6 +293,30 @@ extension NodeRecords {
 	/// gives an optional receive of it; `nil` where neither is named.
 	private static func name(of property: Property, among names: [String: [TypeDescription: String]]) -> String? {
 		names[property.label].flatMap { $0[property.typeDescription] ?? $0[property.asUnwrappedProperty.typeDescription] }
+	}
+
+	/// Refuses the world where a variant receives or renames a label whose names apart two calls of it, or of a variant
+	/// above it, see apart (`labelsSeenApartByVariant`): the variant's one function reads one of them for every call.
+	/// - Throws: `onlyIfAvailableAnsweredApart` where such a variant receives or renames such a label.
+	private static func refuseReads(ofLabelsSeenApart labelsSeenApartByVariant: [Set<String>], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) throws(NodeRecordRefusal) {
+		var labelsSeenApartByVariant = labelsSeenApartByVariant
+		// Each callee's one function serves each call of its caller, so it sees what its caller's calls see apart.
+		var variantsToVisit = labelsSeenApartByVariant.indices.filter { !labelsSeenApartByVariant[$0].isEmpty }.map(VariantID.init)
+		while let variant = variantsToVisit.popLast() {
+			for callee in world.calls(of: variant) where !labelsSeenApartByVariant[Int(callee)].isSuperset(of: labelsSeenApartByVariant[Int(variant)]) {
+				labelsSeenApartByVariant[Int(callee)].formUnion(labelsSeenApartByVariant[Int(variant)])
+				variantsToVisit.append(callee)
+			}
+		}
+		// A rename is a leaf whose caller's type declares it, and its caller sees every label it sees apart.
+		for (variant, labels) in labelsSeenApartByVariant.enumerated() where !labels.isEmpty && world.kind(of: world.declaration(of: VariantID(variant))) != .alias {
+			let readsLabelSeenApart = world.scope(of: world.declaration(of: VariantID(variant))).instantiable.dependencies.contains { dependency in
+				// A receive reads its own label, a rename its fulfilling property's.
+				guard let label = dependency.source.fulfillingProperty?.label ?? (dependency.source.isReceived ? dependency.property.label : nil) else { return false }
+				return labels.contains(label)
+			}
+			guard !readsLabelSeenApart else { throw .onlyIfAvailableAnsweredApart }
+		}
 	}
 
 	/// The property the rename `declaration` reads, as its scope declares it.

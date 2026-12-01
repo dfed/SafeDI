@@ -590,7 +590,7 @@ struct NodeRecords: Sendable {
 		} else {
 			nil
 		}
-		var mockNamesReadApart = Self.mockNamesReadApart(in: world)
+		var mockNamesReadApart = try Self.mockNamesReadApart(in: world)
 		// What the root is handed: a seam's parameters, or what a mock root binds before its nodes.
 		let rootParameters = seamTree?.parameters ?? Self.mockRootBindings(outerDeclarations: outerDeclarations, in: world)
 		let onlyIfAvailableAnswers = try OnlyIfAvailableAnswers(
