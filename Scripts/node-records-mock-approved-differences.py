@@ -92,6 +92,8 @@ GUARD_OF=re.compile(r'^\s*_ = ((?:\w+\.)*\w+)\.__safeDI_\w+_mock_\w+\.self //')
 PUBLIC_MOCK_CALL=re.compile(r'(?<![\w.])((?:\w+\.)*\w+)\.__safeDI_mock\(')
 ALSO_USED=[]
 FUNC=re.compile(r'^(\s*)((?:@Sendable nonisolated )?func )(__safeDI_[^\s(`]+|`__safeDI_[^`]+`)\((.*)\)((?: async| throws)* -> .+) \{$')
+# entry 16: the mark of a call written only to place a loop's member that the level calls only through another member
+PLACED_ONLY=' // placed only'
 TOKEN=re.compile(r'(?<![\w.])safeDIOverrides(?![\w:])')
 def block_end(lines,i):
     ind=len(lines[i])-len(lines[i].lstrip())
@@ -182,7 +184,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
     nearest=dict(nearest)
     if referenced is None: referenced=set()
     # entry 16: the members of a loop of builders this level calls, which the walk declares together at the level
-    level=set()
+    level=set();level_calls=[]
     for line in lines:
         if not re.search(r'_loopConfiguration_*: ',line): continue
         for name in hoisted:
@@ -190,7 +192,33 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
                 r=find_call_arg(line,name)
                 # two equal keys are one value only because every configuration in these lines was written out
                 # in terms of the enclosing scope before the level's calls are collected here
-                if r and r[3] is not None: level.add(loop_member_key(name,r[2],r[3],entered))
+                if r and r[3] is not None:
+                    level.add(loop_member_key(name,r[2],r[3],entered))
+                    level_calls.append((name,r[2],r[3]))
+    # entry 16, a member reached only through another (loops, 12-01 19:20Z): a function of the loop that no line of
+    # the level calls, only a member's body, handing on the level's configuration unchanged, is a member of the same
+    # loop, which the walk declares with the others at the level. Each is placed here by a call written after the
+    # level's own lines, which is then dropped: its copy joins the loop's members, and the members' bodies refer to it.
+    extra=[]
+    queue=[call for call in level_calls if loop_member_key(call[0],call[1],call[2],entered) not in visible]
+    # a call of a function the loop already holds (a member that calls itself, or one the level calls) adds no member
+    known=set(key[0] for key in level)|set(key[0] for key in visible if isinstance(key,tuple))
+    while queue:
+        name,expr,loop=queue.pop(0)
+        signature,body,_=hoisted[name]
+        parameter=LOOP_PARAMETER.search(FUNC.match(signature).group(4))
+        if not parameter: continue
+        handed_on=re.compile(r'(?<![\w.])'+re.escape(parameter.group(2))+r'(?![\w:])')
+        for line in body:
+            line=handed_on.sub(lambda _:loop,fold_empty(TOKEN.sub(lambda _:expr,line)) if expr is not None else line)
+            for callee in hoisted:
+                r=find_call_arg(line,callee) if callee in line else None
+                if not r or r[3]!=loop: continue
+                if callee in known: continue
+                known.add(callee);level.add(loop_member_key(callee,r[2],r[3],entered));queue.append((callee,r[2],r[3]))
+                start=re.search(r'(?<![\w.])'+re.escape(callee)+r'\(',line).start()
+                extra.append(' '*base_indent+line[start:r[1]+1]+PLACED_ONLY)
+    lines=list(lines)+extra
     members=[];seen_nothing_handed=set()
     # a function the records declare inside a function hides a function of its name that mock()'s own level
     # declares: a use of the name there, and in what is nested there, is a use of the nearer one
@@ -539,7 +567,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
     for group in members:
         at=out.index(group['marker'])
         out[at:at+1]=[line for _,inst in group['members'] for line in inst]
-    return out
+    return [line for line in out if not line.endswith(PLACED_ONLY)]
 # entry 20, the places enum: the records write a wrapper's closure on one line where the function is handed the
 # places; once the call hands nothing, the walk hands the wrapper the function itself
 LEFT_OUT_CHOICE='__safeDI_entered.isLeftOut ? '
