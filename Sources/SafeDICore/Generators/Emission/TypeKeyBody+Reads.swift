@@ -226,6 +226,9 @@ extension TypeKeyLayout {
 					noteProperty(fulfillingProperty)
 				}
 				record.listedReads.forEach(note)
+			case let .function(record, function):
+				noteChild(function, [])
+				record.listedReads.forEach(note)
 			}
 		}
 	}

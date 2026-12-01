@@ -715,7 +715,7 @@ extension TypeKeyLayout {
 			return bodies[built].record?.property.label == label
 		case let .inline(record):
 			return record.property.label == label
-		case .closer, .alias:
+		case .closer, .alias, .function:
 			return false
 		}
 	}
