@@ -209,6 +209,10 @@ struct PublicMockCallFillRecords: Sendable {
 		/// The labels of the values the fill takes, each of which the function hands it what the call passes the called
 		/// mock's parameter of that label.
 		let parameterLabels: [String]
+		/// Whether the fill returns its place's wrapper's builder rather than the value (`FillFacts.takesPayloadFields`).
+		let returnsWrapperBuilder: Bool
+		/// Whether the fill's place forwards nothing, so that the called `mock()` takes a builder that takes nothing.
+		let forwardsNothing: Bool
 	}
 
 	let levelFunctions: LevelFunctionRecords
@@ -374,10 +378,12 @@ struct PublicMockCallFillRecords: Sendable {
 		}
 		var overrideFillsByLabel = [String: OverrideFill]()
 		for closure in levels.builtClosures where !overrideFillKeys.isEmpty {
-			if let target = levelFunctions.rootMembers(ofDispatcherKeyed: closure.rootDispatcherKey)?.first?.fillTakingOnlyItsPayload {
+			if let target = levelFunctions.rootMembers(ofDispatcherKeyed: closure.rootDispatcherKey)?.first?.fillTakingOnlyItsPayload, let facts = allFacts.first(where: { $0.key == target.key }) {
 				overrideFillsByLabel[label(ofBuilderTakenAs: closure.label)] = OverrideFill(
 					functionName: target.name,
 					parameterLabels: (memberParameterFieldsByKey[target.key] ?? []).map(\.property.label),
+					returnsWrapperBuilder: facts.takesPayloadFields,
+					forwardsNothing: facts.hole.forwardedType == nil,
 				)
 			}
 		}

@@ -192,7 +192,12 @@ extension NodeRecords {
 			return record
 		}
 		for (position, argument) in fieldArguments {
-			record.argumentValues[position] = mockConfigurationFieldValue(of: argument, readFrom: slot.value, storesFieldsAsClosures: storesFieldsAsClosures)
+			record.argumentValues[position] = mockConfigurationFieldValue(
+				of: argument,
+				readFrom: slot.value,
+				storesFieldsAsClosures: storesFieldsAsClosures,
+				isReadByPublicConstructionFunction: publicMock != nil && isConfigured,
+			)
 		}
 		record.alternatives = [ConstructionAlternative(
 			closure: isConfigured ? .member(ReservedName.configurationBuilderPropertyName, of: slot.value) : slot.value,
@@ -202,7 +207,25 @@ extension NodeRecords {
 			resultWrapper: nil,
 		)]
 		guard let publicMock else { return record }
-		if isConfigured {
+		if let start = publicMockActorExtractionStart(of: declaration, in: world), let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) {
+			// A node built for an actor's argument reads the locals of its extraction (`NodeRecords+PublicMockActor.swift`),
+			// which its function captures, and is handed nothing.
+			record.passedArguments = []
+			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
+				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
+			}
+			if isConfigured {
+				record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: .read(locals.builder.local))
+			} else {
+				record.alternatives = [ConstructionAlternative(
+					closure: .read(locals.builder.local),
+					bindingName: ReservedName.configurationBuilderPropertyName,
+					requiresAbsent: [],
+					use: .calledWithConstructionArguments,
+					resultWrapper: nil,
+				)]
+			}
+		} else if isConfigured {
 			// A public mock's configurations are not `Sendable`, so a `@Sendable` function reads a local of each member it
 			// reads, which its parent's body binds before it (`publicMockSendableBindingPlaces(of:record:in:)`).
 			let sendableLocals = record.isSendable ? publicMockSendableLocals(of: declaration, labeled: record.property.label, in: world) : []

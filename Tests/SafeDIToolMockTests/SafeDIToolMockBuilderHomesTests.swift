@@ -2830,6 +2830,78 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_reportsWhyHomedRootIsNoCallOfItsHome_whenHomeCapturesWrapperOfValueRootPromotes() async throws {
+		let (stream, continuation) = AsyncStream.makeStream(of: String.self)
+		_ = try await MockOneCallObservation.$observer.withValue(TaskLocalFunction { root, refusal in continuation.yield("\(root): \(refusal ?? "one call")") }) {
+			try await Self.withHomesWritten {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [
+						"""
+						@Instantiable(generateMock: true)
+						public final class Screen: Instantiable {
+						    public init(token: LazilyInstantiated<Token>, panelBuilder: Instantiator<Panel>) {
+						        self.token = token
+						        self.panelBuilder = panelBuilder
+						    }
+
+						    @Instantiated let token: LazilyInstantiated<Token>
+						    @Instantiated let panelBuilder: Instantiator<Panel>
+						}
+						""",
+						"""
+						@Instantiable
+						public final class Panel: Instantiable, Sendable {
+						    public init(detail: Detail) {
+						        self.detail = detail
+						    }
+
+						    @Instantiated let detail: Detail
+						}
+						""",
+						"""
+						@Instantiable(generateMock: true)
+						public final class Detail: Instantiable, Sendable {
+						    public init(token: Token, badge: Badge) {
+						        self.token = token
+						        self.badge = badge
+						    }
+
+						    @Received let token: Token
+						    @Instantiated let badge: Badge
+						}
+						""",
+						"""
+						@Instantiable
+						public final class Badge: Instantiable, Sendable {
+						    public init(token: Token) {
+						        self.token = token
+						    }
+
+						    @Received let token: Token
+						}
+						""",
+						"""
+						@Instantiable
+						public final class Token: Instantiable, Sendable {
+						    public init() {}
+						}
+						""",
+					],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		}
+		continuation.finish()
+		var outcomes = [String]()
+		for await outcome in stream {
+			outcomes.append(outcome)
+		}
+		#expect(outcomes == ["Detail: captureOfAnotherForm"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_callsItsOwnHome_whenRootPromotesItsCapturesBeforeAnythingItBuilds() async throws {
 		let output = try await Self.withHomesWritten {
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.promotedFirstFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
