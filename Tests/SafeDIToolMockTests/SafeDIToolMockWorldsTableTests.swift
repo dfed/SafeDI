@@ -1306,6 +1306,79 @@ struct SafeDIToolMockWorldsTableTests: ~Copyable {
 		#expect(reports.map { $0.worlds.map(\.sharedDeclarationParents) } == [[["0 ← top 1"], ["1 ← top 4", "0 ← shared 1"]]])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_answersFirstParentByTheWorldsWalk_whenSharedDeclarationIsBuiltBeneathSendableBuilderAndPlainParent() async throws {
+		let source = """
+		\(Self.type("Root", mocked: true, instantiating: [("holderBuilder", "SendableInstantiator<Holder>"), ("plain", "Plain")]))
+
+		\(Self.type("Screen", mocked: true, instantiating: [("panel", "Panel"), ("gauge", "Gauge")]))
+
+		\(Self.sendableType("Holder", instantiating: [("panel", "Panel"), ("gauge", "Gauge")]))
+
+		\(Self.type("Plain", instantiating: [("panel", "Panel"), ("gauge", "Gauge")]))
+
+		\(Self.sendableType("Panel", instantiating: [("leaf", "Leaf")]))
+
+		\(Self.sendableType("Gauge", instantiating: [("leaf", "Leaf")]))
+
+		\(Self.sendableType("Leaf"))
+		"""
+		let reports = try await Self.tableReports(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": source],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// In `Root`'s world the shared `panel` and `gauge` each have two parents, `holderBuilder`, whose `@Sendable` function
+		// captures the local its override is read into, and `plain`, which captures none, so neither answer is a constant:
+		// the world's walk says which parent comes first, made for `panel` and kept for `gauge`. The oracle compares each
+		// answer with the walk's.
+		#expect(reports.map(\.differences) == [[]])
+		#expect(reports.map { $0.worlds.map(\.sharedDeclarationParents) } == [[["0 ← top 1, top 5", "1 ← shared 0, shared 2", "2 ← top 1, top 5"], ["1 ← top 2, top 4"]]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_answersFirstParentOfTopDeclarationByTheWorldsWalk_whenWorldKeepsItTopBeneathSendableBuilderAndSharedParent() async throws {
+		let source = """
+		\(Self.type("Screen0", mocked: true, instantiating: [("holder", "Holder"), ("leaf", "Leaf"), ("sendableHolderBuilder", "SendableInstantiator<SendableHolder>")]))
+
+		\(Self.type("Screen1", mocked: true, instantiating: [("box", "Box")]))
+
+		\(Self.type("Box", instantiating: [("page", "Page")]))
+
+		\(Self.type("Holder", instantiating: [("page", "Page")]))
+
+		\(Self.sendableType("SendableHolder", instantiating: [("leaf", "Leaf")]))
+
+		\(Self.type("Page", instantiating: [("leaf", "Leaf")]))
+
+		\(Self.sendableType("Leaf"))
+		"""
+		let reports = try await Self.tableReports(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": source],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `Screen0` keeps `leaf` top, off its frontier, and reaches it through the shared `page` beside two top parents: its
+		// root, and `sendableHolderBuilder`'s `@Sendable` function, which captures the local its override is read into. So
+		// which parent comes first is asked of the world's walk beneath the shared graph, and the oracle compares the answer
+		// with the walk's.
+		#expect(reports.map(\.differences) == [[]])
+		#expect(reports.map { $0.worlds.map(\.sharedDeclarationParents) } == [[["0 ← top 1"], ["0 ← top 6", "1 ← shared 0"]]])
+	}
+
+	/// `type(_:mocked:instantiating:)`'s source of a type that is `Sendable`.
+	private static func sendableType(_ name: String, instantiating instantiated: [(label: String, type: String)] = []) -> String {
+		type(name, instantiating: instantiated).replacingOccurrences(of: ": Instantiable {", with: ": Instantiable, Sendable {")
+	}
+
 	/// The source of an `@Instantiable` struct `name` that instantiates, receives and receives only if available the given
 	/// labels and types, with a mock generated where `mocked` holds.
 	private static func type(
