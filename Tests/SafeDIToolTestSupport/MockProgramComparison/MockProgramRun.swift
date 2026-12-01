@@ -183,6 +183,14 @@ struct MockProgramRun {
 		MockProgramFault(stage: "run", line: line, reason: reason)
 	}
 
+	/// Whether a name no scope binds names a type: a type's name starts with a capital letter, and a type the generator
+	/// declares beside a mock (a configuration of a type the mock enters, `__safeDI_<Type>_MockConfiguration`) after its
+	/// reserved prefix.
+	static func namesAType(_ name: String) -> Bool {
+		let unprefixed = name.hasPrefix("__safeDI_") ? name.dropFirst("__safeDI_".count) : Substring(name)
+		return unprefixed.first?.isUppercase == true
+	}
+
 	func defect(_ line: Int?, _ reason: String) -> MockProgramFault {
 		MockProgramFault(stage: "run", line: line, reason: reason, isTextDefect: true)
 	}
@@ -280,7 +288,7 @@ struct MockProgramRun {
 				return .builder(builders.count - 1)
 			case nil:
 				// A type's name read as a value, such as an argument `Owner.self`; never a lowercase name.
-				guard name.first?.isUppercase == true else { throw defect(line, "\(name) is bound nowhere") }
+				guard Self.namesAType(name) else { throw defect(line, "\(name) is bound nowhere") }
 				return .literal(name)
 			}
 		case let .closure(closure):
@@ -437,14 +445,14 @@ struct MockProgramRun {
 		case let .typeName(type):
 			return try construct(type, arguments, in: scope, line: line)
 		case let .name(name, _) where scope.resolve(name) == nil:
-			guard name.first?.isUppercase == true else { throw defect(line, "a call of \(name), bound nowhere") }
+			guard Self.namesAType(name) else { throw defect(line, "a call of \(name), bound nowhere") }
 			return try construct(name, arguments, in: scope, line: line)
 		case let .member(base, member, _):
 			if case let .name(typeName, _) = base, scope.resolve(typeName) == nil {
 				if homes[typeName + "." + member] != nil {
 					break
 				}
-				guard typeName.first?.isUppercase == true else { throw defect(line, "a call of \(typeName).\(member), bound nowhere") }
+				guard Self.namesAType(typeName) else { throw defect(line, "a call of \(typeName).\(member), bound nowhere") }
 				// A static member of a type, such as a hand-written mock: an event, compared by name.
 				let values = try arguments.map { try evaluate($0.value, in: scope) }
 				let instance = newInstance()

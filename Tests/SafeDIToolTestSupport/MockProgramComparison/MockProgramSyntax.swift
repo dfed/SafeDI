@@ -249,7 +249,7 @@ struct MockProgramText {
 					if let structure = member.decl.as(StructDeclSyntax.self), structure.name.text == "SafeDIOverrides" {
 						for case let initializer? in structure.memberBlock.members.map({ $0.decl.as(InitializerDeclSyntax.self) }) {
 							for parameter in initializer.signature.parameterClause.parameters {
-								overridesFieldTypes[(parameter.secondName ?? parameter.firstName).text] = MockProgramSyntaxReader.spelled(parameter.type)
+								overridesFieldTypes[(parameter.secondName ?? parameter.firstName).unescapedText] = MockProgramSyntaxReader.spelled(parameter.type)
 							}
 						}
 					}
@@ -368,8 +368,8 @@ struct MockProgramSyntaxReader {
 
 	func parameter(_ parameter: FunctionParameterSyntax) throws -> MockProgramParameter {
 		guard parameter.ellipsis == nil else { throw fault(parameter, "a variadic parameter") }
-		let firstName = parameter.firstName.text
-		let name = parameter.secondName?.text ?? firstName
+		let firstName = parameter.firstName.unescapedText
+		let name = parameter.secondName?.unescapedText ?? firstName
 		return MockProgramParameter(label: firstName == "_" ? nil : firstName, name: name, type: Self.spelled(parameter.type))
 	}
 
@@ -421,7 +421,7 @@ struct MockProgramSyntaxReader {
 		} else if let classDeclaration = item.as(ClassDeclSyntax.self) {
 			classDeclaration.name.text
 		} else if let variable = item.as(VariableDeclSyntax.self), variable.bindings.count == 1, let pattern = variable.bindings.first?.pattern.as(IdentifierPatternSyntax.self) {
-			pattern.identifier.text
+			pattern.identifier.unescapedText
 		} else {
 			nil
 		}
@@ -441,7 +441,7 @@ struct MockProgramSyntaxReader {
 			guard variable.bindingSpecifier.tokenKind == .keyword(.let), variable.attributes.isEmpty, variable.modifiers.isEmpty, variable.bindings.count == 1,
 			      let binding = variable.bindings.first, let pattern = binding.pattern.as(IdentifierPatternSyntax.self), let initializer = binding.initializer
 			else { throw fault(variable, "a declaration other than one `let` with a value") }
-			return try .binding(name: pattern.identifier.text, type: binding.typeAnnotation.map { Self.spelled($0.type) }, value: expression(initializer.value), line: line(of: variable))
+			return try .binding(name: pattern.identifier.unescapedText, type: binding.typeAnnotation.map { Self.spelled($0.type) }, value: expression(initializer.value), line: line(of: variable))
 		}
 		if let returning = item.as(ReturnStmtSyntax.self) {
 			guard let value = returning.expression else { throw fault(returning, "a `return` without a value") }
@@ -467,10 +467,10 @@ struct MockProgramSyntaxReader {
 	mutating func expression(_ node: ExprSyntax) throws -> MockProgramExpression {
 		if let reference = node.as(DeclReferenceExprSyntax.self) {
 			guard reference.argumentNames == nil else { throw fault(node, "a reference with argument names") }
-			return .name(reference.baseName.text, line: line(of: node))
+			return .name(reference.baseName.unescapedText, line: line(of: node))
 		}
 		if let member = node.as(MemberAccessExprSyntax.self) {
-			let name = member.declName.baseName.text
+			let name = member.declName.baseName.unescapedText
 			guard let base = member.base else { return .implicitMember(name) }
 			if let chained = base.as(OptionalChainingExprSyntax.self) {
 				return try .optionalMember(expression(chained.expression), name, line: line(of: node))
@@ -478,7 +478,7 @@ struct MockProgramSyntaxReader {
 			return try .member(expression(base), name, line: line(of: node))
 		}
 		if let call = node.as(FunctionCallExprSyntax.self) {
-			var arguments = try call.arguments.map { try MockProgramArgument(label: $0.label?.text, value: expression($0.expression)) }
+			var arguments = try call.arguments.map { try MockProgramArgument(label: $0.label?.unescapedText, value: expression($0.expression)) }
 			if let trailing = call.trailingClosure {
 				try arguments.append(MockProgramArgument(label: nil, value: .closure(closure(trailing))))
 			}
@@ -499,9 +499,9 @@ struct MockProgramSyntaxReader {
 			let value: MockProgramExpression = if let initializer = binding.initializer {
 				try expression(initializer.value)
 			} else {
-				.name(pattern.identifier.text, line: line(of: node))
+				.name(pattern.identifier.unescapedText, line: line(of: node))
 			}
-			return try .ifLet(name: pattern.identifier.text, value: value, then: statements(conditional.body.statements), else: statements(otherwise.statements), line: line(of: node))
+			return try .ifLet(name: pattern.identifier.unescapedText, value: value, then: statements(conditional.body.statements), else: statements(otherwise.statements), line: line(of: node))
 		}
 		if node.is(NilLiteralExprSyntax.self) {
 			return .nilLiteral
@@ -537,11 +537,18 @@ struct MockProgramSyntaxReader {
 			case let .simpleInput(names):
 				parameterNames = names.map(\.name.text)
 			case let .parameterClause(clause):
-				parameterNames = clause.parameters.map { ($0.secondName ?? $0.firstName).text }
+				parameterNames = clause.parameters.map { ($0.secondName ?? $0.firstName).unescapedText }
 			case nil:
 				parameterNames = attributes.isEmpty ? nil : []
 			}
 		}
 		return try MockProgramClosure(identifier: identifier(), attributes: attributes.sorted(), parameterNames: parameterNames, body: statements(node.statements), line: line(of: node))
+	}
+}
+
+extension TokenSyntax {
+	/// The token's name without the backticks that let a keyword be one: `` `default` `` and `default` name one label.
+	var unescapedText: String {
+		text.hasPrefix("`") && text.hasSuffix("`") && text.count > 1 ? String(text.dropFirst().dropLast()) : text
 	}
 }
