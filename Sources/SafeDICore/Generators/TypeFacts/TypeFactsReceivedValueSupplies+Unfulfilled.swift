@@ -56,7 +56,7 @@ extension TypeFactsReceivedValueSupplies {
 		for label in unfulfilledReceives.labels.sorted() {
 			var walk = UnfulfilledLabelWalk(
 				label: label,
-				labelID: facts.labelTexts.firstIndex(of: label).map(Int32.init) ?? -1,
+				labelID: facts.labelIDs.first { facts.labelTexts[Int($0)] == label } ?? -1,
 				judgedProperties: judgedPropertiesByLabel[label, default: []],
 				unfulfilledReceives: unfulfilledReceives,
 				facts: facts,
