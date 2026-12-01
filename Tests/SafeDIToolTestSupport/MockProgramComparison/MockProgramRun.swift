@@ -360,6 +360,15 @@ struct MockProgramRun {
 			}
 		case let .call(callee, arguments, line):
 			return try call(callee, arguments, in: scope, line: line)
+		case let .conditional(condition, then, otherwise, line):
+			switch try evaluate(condition, in: scope) {
+			case .literal("true"):
+				return try evaluate(then, in: scope)
+			case .literal("false"):
+				return try evaluate(otherwise, in: scope)
+			case .instance, .symbol, .literal, .none, .defaultConfiguration, .configuration, .builder, .entered, .wrapper, .lazy:
+				throw fault(line, "a condition whose value the run does not know")
+			}
 		}
 	}
 
@@ -393,6 +402,8 @@ struct MockProgramRun {
 			switch member {
 			case "configuration":
 				return enteredValue.configuration
+			case "isLeftOut":
+				return .literal(enteredValue.isLeftOut ? "true" : "false")
 			case "leavingOut":
 				return .entered(internEntered(MockProgramEntered(configuration: enteredValue.configuration, top: enteredValue.top, isLeftOut: true)))
 			case "entering", "enteringNearest", "passing":
@@ -432,7 +443,10 @@ struct MockProgramRun {
 			guard name == "init" else { throw fault(line, "a call of .\(name)") }
 			return try configuration(arguments, in: scope)
 		}
-		if case let .member(base, "init", _) = callee, case .name = base {
+		if case let .member(.name(typeName, _), "init", _) = callee, scope.resolve(typeName) == nil {
+			return try configuration(arguments, in: scope)
+		}
+		if case let .name(name, _) = callee, scope.resolve(name) == nil, Self.namesModuleConfiguration(name) {
 			return try configuration(arguments, in: scope)
 		}
 		if case let .member(.name(typeName, _), "SafeDIMockConfiguration", _) = callee, scope.resolve(typeName) == nil {
@@ -475,7 +489,7 @@ struct MockProgramRun {
 			case .symbol, .none, .defaultConfiguration, .configuration, .builder, .entered, .lazy:
 				break
 			}
-		case .name, .call, .closure, .ifLet, .literal, .nilLiteral, .implicitMember, .optionalMember:
+		case .name, .call, .closure, .ifLet, .conditional, .literal, .nilLiteral, .implicitMember, .optionalMember:
 			break
 		}
 		let calleeValue = try evaluate(callee, in: scope)
@@ -823,13 +837,21 @@ struct MockProgramRun {
 	}
 
 	/// The configuration type an expression spells, where it makes one: `T.SafeDIMockConfiguration()`.
+	/// A public mock's configuration of a type, which its module declares: `__safeDI_T_MockConfiguration`.
+	static func namesModuleConfiguration(_ name: String) -> Bool {
+		name.hasPrefix("__safeDI_") && name.hasSuffix("_MockConfiguration")
+	}
+
 	static func configurationType(of expression: MockProgramExpression) -> String? {
+		if case let .call(.name(name, _), _, _) = expression, namesModuleConfiguration(name) {
+			return name
+		}
 		guard case let .call(.member(base, "SafeDIMockConfiguration", _), _, _) = expression else { return nil }
 		switch base {
 		case let .name(name, _): return name + ".SafeDIMockConfiguration"
 		case let .typeName(name): return name + ".SafeDIMockConfiguration"
 		case let .member(_, name, _): return name + ".SafeDIMockConfiguration"
-		case .literal, .nilLiteral, .implicitMember, .call, .closure, .ifLet, .optionalMember: return nil
+		case .literal, .nilLiteral, .implicitMember, .call, .closure, .ifLet, .conditional, .optionalMember: return nil
 		}
 	}
 }

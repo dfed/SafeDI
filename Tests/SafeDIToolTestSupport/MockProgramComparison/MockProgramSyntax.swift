@@ -111,6 +111,8 @@ indirect enum MockProgramExpression {
 	case closure(MockProgramClosure)
 	/// `if let name = value { … } else { … }`, as a statement or as the value of a body.
 	case ifLet(name: String, value: MockProgramExpression, then: [MockProgramStatement], else: [MockProgramStatement], line: Int)
+	/// `condition ? then : else`, whose condition the run knows: `__safeDI_entered.isLeftOut`.
+	case conditional(MockProgramExpression, then: MockProgramExpression, else: MockProgramExpression, line: Int)
 }
 
 enum MockProgramStatement {
@@ -153,6 +155,10 @@ enum MockProgramStatement {
 		case let .ifLet(name, value, then, otherwise, _):
 			collectNames(in: value, into: &names)
 			names.formUnion(freeNames(of: then, binding: [name]))
+			collectNames(in: otherwise, into: &names)
+		case let .conditional(condition, then, otherwise, _):
+			collectNames(in: condition, into: &names)
+			collectNames(in: then, into: &names)
 			collectNames(in: otherwise, into: &names)
 		}
 	}
@@ -220,12 +226,21 @@ struct MockProgramText {
 	/// The type of each field of the root's `SafeDIOverrides`, as its initializer declares it.
 	let overridesFieldTypes: [String: String]
 
+	/// A debug build of SwiftParser stops at 20 levels of nesting, and a mock's builders nest one level per node of a
+	/// chain; the comparison runs on a stack with room for the nesting a corpus graph reaches.
+	static let maximumNestingLevel = 4096
+
+	static func parsed(_ text: String) -> SourceFileSyntax {
+		var parser = Parser(text, maximumNestingLevel: maximumNestingLevel)
+		return SourceFileSyntax.parse(from: &parser)
+	}
+
 	/// Reads `rootText`, the root's mock file, and `homeTexts`, the files that declare the homes it calls.
 	/// - Parameter acceptsEnteredPlaces: Whether lines are the declaration of the entered places a mock's cycles use,
 	///   exactly as the generator writes it for some arguments.
 	init(rootText: String, homeTexts: [String], acceptsEnteredPlaces: @escaping ([String]) -> MockProgramEnteredForm?) throws {
 		var reader = MockProgramSyntaxReader(acceptsEnteredPlaces: acceptsEnteredPlaces)
-		let root = Parser.parse(source: rootText)
+		let root = Self.parsed(rootText)
 		guard !root.hasError else { throw MockProgramFault(stage: "parse", line: nil, reason: "the root’s text does not parse") }
 		reader.converter = SourceLocationConverter(fileName: "root", tree: root)
 		var declarationTexts = [String]()
@@ -257,7 +272,7 @@ struct MockProgramText {
 			}
 		}
 		for homeText in homeTexts {
-			let file = Parser.parse(source: homeText)
+			let file = Self.parsed(homeText)
 			guard !file.hasError else { throw MockProgramFault(stage: "parse", line: nil, reason: "a home’s text does not parse") }
 			reader.converter = SourceLocationConverter(fileName: "home", tree: file)
 			for extensionDeclaration in Self.extensions(in: file) {
@@ -276,6 +291,8 @@ struct MockProgramText {
 		self.declarationTexts = declarationTexts
 		mockParameters = try mock.signature.parameterClause.parameters.map { try reader.parameter($0) }
 		mockBody = try reader.statements(body.statements)
+		declarationTexts += reader.localStructureTexts
+		declarationTexts += reader.guardTexts.sorted()
 		self.homes = homes
 		self.overridesFieldTypes = overridesFieldTypes
 		functionCount = reader.functionCount
@@ -313,6 +330,12 @@ struct MockProgramSyntaxReader {
 	let acceptsEnteredPlaces: ([String]) -> MockProgramEnteredForm?
 	private(set) var functionCount = 0
 	private var nextIdentifier = 0
+	/// The structs a mock's body declares, such as the holder of a loop's overrides: compared as text, and made as
+	/// configurations, whose fields are what they are made with.
+	private(set) var localStructureTexts = [String]()
+	private var localStructureNames = Set<String>()
+	/// The lines that guard a module's generated code is compiled, as text.
+	private(set) var guardTexts = [String]()
 
 	init(acceptsEnteredPlaces: @escaping ([String]) -> MockProgramEnteredForm?) {
 		self.acceptsEnteredPlaces = acceptsEnteredPlaces
@@ -366,6 +389,12 @@ struct MockProgramSyntaxReader {
 		)
 	}
 
+	/// An argument's label: `_:` labels nothing, as no label does.
+	static func label(_ token: TokenSyntax?) -> String? {
+		guard let text = token?.unescapedText, text != "_" else { return nil }
+		return text
+	}
+
 	func parameter(_ parameter: FunctionParameterSyntax) throws -> MockProgramParameter {
 		guard parameter.ellipsis == nil else { throw fault(parameter, "a variadic parameter") }
 		let firstName = parameter.firstName.unescapedText
@@ -406,6 +435,14 @@ struct MockProgramSyntaxReader {
 				continue
 			}
 			guard pendingEnteredLines.isEmpty else { throw defect(item, "the entered places are declared without the value with none entered") }
+			if let structure = item.item.as(StructDeclSyntax.self) {
+				guard structure.genericParameterClause == nil, structure.memberBlock.members.allSatisfy({ $0.decl.is(VariableDeclSyntax.self) }) else {
+					throw fault(structure, "a struct with members other than stored properties")
+				}
+				localStructureNames.insert(structure.name.unescapedText)
+				localStructureTexts.append(structure.trimmedDescription)
+				continue
+			}
 			try statements.append(statement(item.item))
 		}
 		guard pendingEnteredLines.isEmpty else { throw defect(items, "the entered places are declared without the value with none entered") }
@@ -456,6 +493,12 @@ struct MockProgramSyntaxReader {
 		   sequence.elements.dropFirst().first?.is(AssignmentExprSyntax.self) == true,
 		   let value = sequence.elements.last
 		{
+			// `_ = T.__safeDI_…_mock_….self`: a line only the compiler reads, which guards that a module's generated code is
+			// compiled. Compared as text, wherever it stands; the run does nothing.
+			if let member = value.as(MemberAccessExprSyntax.self), member.declName.baseName.text == "self" {
+				guardTexts.append(item.trimmedDescription)
+				return .expression(.literal("()"))
+			}
 			return try .expression(expression(value))
 		}
 		if let value = item.as(ExprSyntax.self) {
@@ -478,7 +521,26 @@ struct MockProgramSyntaxReader {
 			return try .member(expression(base), name, line: line(of: node))
 		}
 		if let call = node.as(FunctionCallExprSyntax.self) {
-			var arguments = try call.arguments.map { try MockProgramArgument(label: $0.label?.unescapedText, value: expression($0.expression)) }
+			// `value.map { … }` on an optional: the closure's value where there is a value, else `nil`.
+			if let member = call.calledExpression.as(MemberAccessExprSyntax.self), member.declName.baseName.text == "map", let base = member.base,
+			   call.arguments.isEmpty, let trailing = call.trailingClosure, call.additionalTrailingClosures.isEmpty
+			{
+				let name = "__mapped\(identifier())"
+				return try .ifLet(name: name, value: expression(base), then: [.expression(.call(.closure(closure(trailing)), [MockProgramArgument(label: nil, value: .name(name, line: line(of: node)))], line: line(of: node)))], else: [.expression(.nilLiteral)], line: line(of: node))
+			}
+			// `value?(…)`: the call where there is a value, else `nil`.
+			if let chained = call.calledExpression.as(OptionalChainingExprSyntax.self) {
+				let name = "__called\(identifier())"
+				let arguments = try call.arguments.map { try MockProgramArgument(label: Self.label($0.label), value: expression($0.expression)) }
+				guard call.trailingClosure == nil else { throw fault(node, "an optional call with a trailing closure") }
+				return try .ifLet(name: name, value: expression(chained.expression), then: [.expression(.call(.name(name, line: line(of: node)), arguments, line: line(of: node)))], else: [.expression(.nilLiteral)], line: line(of: node))
+			}
+			// A struct the mock declares is made as a configuration.
+			if let reference = call.calledExpression.as(DeclReferenceExprSyntax.self), localStructureNames.contains(reference.baseName.unescapedText) {
+				let arguments = try call.arguments.map { try MockProgramArgument(label: Self.label($0.label), value: expression($0.expression)) }
+				return .call(.implicitMember("init"), arguments, line: line(of: node))
+			}
+			var arguments = try call.arguments.map { try MockProgramArgument(label: Self.label($0.label), value: expression($0.expression)) }
 			if let trailing = call.trailingClosure {
 				try arguments.append(MockProgramArgument(label: nil, value: .closure(closure(trailing))))
 			}
@@ -494,14 +556,29 @@ struct MockProgramSyntaxReader {
 		if let conditional = node.as(IfExprSyntax.self) {
 			guard conditional.conditions.count == 1, let binding = conditional.conditions.first?.condition.as(OptionalBindingConditionSyntax.self),
 			      binding.bindingSpecifier.tokenKind == .keyword(.let), binding.typeAnnotation == nil,
-			      let pattern = binding.pattern.as(IdentifierPatternSyntax.self), let elseBody = conditional.elseBody, case let .codeBlock(otherwise) = elseBody
+			      let pattern = binding.pattern.as(IdentifierPatternSyntax.self), let elseBody = conditional.elseBody
 			else { throw fault(node, "an `if` other than `if let name = value { … } else { … }`") }
+			let otherwise: [MockProgramStatement] = switch elseBody {
+			case let .codeBlock(block): try statements(block.statements)
+			case let .ifExpr(nested): try [.expression(expression(ExprSyntax(nested)))]
+			}
 			let value: MockProgramExpression = if let initializer = binding.initializer {
 				try expression(initializer.value)
 			} else {
 				.name(pattern.identifier.unescapedText, line: line(of: node))
 			}
-			return try .ifLet(name: pattern.identifier.unescapedText, value: value, then: statements(conditional.body.statements), else: statements(otherwise.statements), line: line(of: node))
+			return try .ifLet(name: pattern.identifier.unescapedText, value: value, then: statements(conditional.body.statements), else: otherwise, line: line(of: node))
+		}
+		// A sequence the parser leaves unfolded: `a ?? b`, `a` where it has a value, else `b`; and `condition ? a : b`.
+		if let sequence = node.as(SequenceExprSyntax.self), sequence.elements.count == 3 {
+			let elements = Array(sequence.elements)
+			if elements[1].as(BinaryOperatorExprSyntax.self)?.operator.text == "??" {
+				let name = "__coalesced\(identifier())"
+				return try .ifLet(name: name, value: expression(elements[0]), then: [.expression(.name(name, line: line(of: node)))], else: [.expression(expression(elements[2]))], line: line(of: node))
+			}
+			if let ternary = elements[1].as(UnresolvedTernaryExprSyntax.self) {
+				return try .conditional(expression(elements[0]), then: expression(ternary.thenExpression), else: expression(elements[2]), line: line(of: node))
+			}
 		}
 		if node.is(NilLiteralExprSyntax.self) {
 			return .nilLiteral
