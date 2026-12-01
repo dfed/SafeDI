@@ -786,6 +786,32 @@ def e8(text,walk=None):
             return m.group(0)
         return m.group(1)+' = '+m.group(4) if re.search(r'else \{ (?:try |await )*'+re.escape(m.group(3))+r'\.[a-z_]\w*\(',m.group(0)+m.string[m.end():m.string.find('\n',m.end())]) else m.group(0)
     return re.sub(r'^(\s*let (\w+)): (.+?) = ((?:if let \2 \{ \2 \} else )?if let safeDIBuilder = )',f,text,flags=re.M)
+E75_CALL=re.compile(r'(?<![\w.`])((?:[A-Z]\w*\.)*[A-Z]\w*)\.instantiate\(')
+def e75(text,walk=None):
+    # entry 75 (value harness, 12-01 18:41Z): a hand-written instantiate() the records hand every argument from a fresh
+    # configuration of its own type, `T.instantiate(a: T.SafeDIMockConfiguration().a, b: T.SafeDIMockConfiguration().b())`,
+    # is the bare call: a configuration's field defaults to the parameter's default literal, and a parameter whose default
+    # is no literal has no field and is not passed
+    out=[]
+    for line in text.split('\n'):
+        position=0
+        while True:
+            call=E75_CALL.search(line,position)
+            if not call: break
+            depth=0;end=None
+            for k in range(call.end()-1,len(line)):
+                if line[k] in '([': depth+=1
+                elif line[k] in ')]':
+                    depth-=1
+                    if depth==0: end=k; break
+            if end is None: break
+            arguments=split_top(line[call.end():end])
+            fresh=re.escape(call.group(1))+r'\.SafeDIMockConfiguration\(\)\.'
+            if arguments and all(re.fullmatch(r'(\w+): '+fresh+r'(\w+)(?:\(\))?',a) and re.fullmatch(r'(\w+): '+fresh+r'(\w+)(?:\(\))?',a).group(1)==re.fullmatch(r'(\w+): '+fresh+r'(\w+)(?:\(\))?',a).group(2) for a in arguments):
+                line=line[:call.end()]+line[end:]
+            position=call.end()
+        out.append(line)
+    return '\n'.join(out)
 def e9(text,walk=None):
     # entry 9: only a member of a path that starts at safeDIOverrides, so nothing else in the text is touched
     return re.sub(r'(safeDIOverrides(?:\.\w+)*)\.`(Type|Protocol)`',r'\1.\2',text)
@@ -2745,7 +2771,7 @@ def e71(text,walk=None):
     is handed nil by a body that has none, where the walk's own function there reads no override. Written out at
     such a body's copy, its construction reads the override nil, which is the walk's construction alone."""
     return '\n'.join(NIL_OVERRIDE.sub(lambda match: match.group(1)+match.group(2),line) for line in text.split('\n'))
-REWRITES=[('39 homes',e39_homes),('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('71',e71),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11 nested',e11_nested),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('23 reverse',e23_reverse),('21',e21),('18',e18),('26',e26),('68',e68),('25',e25),('36',e36),('11 per scope',e11_scopes)]
+REWRITES=[('39 homes',e39_homes),('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('71',e71),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11 nested',e11_nested),('11',e11),('5',e5),('3',e3),('8',e8),('75',e75),('9',e9),('6',e6),('4',e4),('23 reverse',e23_reverse),('21',e21),('18',e18),('26',e26),('68',e68),('25',e25),('36',e36),('11 per scope',e11_scopes)]
 
 MOCK_PARAMETER=re.compile(r'^        (\w+): (.+?),?$')
 ROOT_CONSTANT_BINDING=re.compile(r'^( *)let (\w+)(?:: ([^=]+))? = (\w+)$')

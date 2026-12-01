@@ -1,0 +1,108 @@
+#if DEBUG
+extension S204_T9 {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            t7Builder: (@Sendable (S204_T6, S204_T5?) -> S204_T7)? = nil,
+            service: (() -> S204_Service)? = nil,
+            t6Builder: S204_T6.SafeDIMockConfiguration = .init(),
+            t8Builder: S204_T8.SafeDIMockConfiguration = .init(),
+            t7: S204_T5? = nil
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                t7Builder: t7Builder,
+                service: service,
+                t6Builder: t6Builder,
+                t8Builder: t8Builder
+            )
+            self.t7 = t7
+        }
+
+        var t7Builder: (@Sendable (S204_T6, S204_T5?) -> S204_T7)? { __safeDI_storage.t7Builder }
+        var service: (() -> S204_Service)? { __safeDI_storage.service }
+        var t6Builder: S204_T6.SafeDIMockConfiguration { __safeDI_storage.t6Builder }
+        var t8Builder: S204_T8.SafeDIMockConfiguration { __safeDI_storage.t8Builder }
+        let t7: S204_T5?
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                t7Builder: (@Sendable (S204_T6, S204_T5?) -> S204_T7)?,
+                service: (() -> S204_Service)?,
+                t6Builder: S204_T6.SafeDIMockConfiguration,
+                t8Builder: S204_T8.SafeDIMockConfiguration
+            ) {
+                self.t7Builder = t7Builder
+                self.service = service
+                self.t6Builder = t6Builder
+                self.t8Builder = t8Builder
+            }
+
+            let t7Builder: (@Sendable (S204_T6, S204_T5?) -> S204_T7)?
+            let service: (() -> S204_Service)?
+            let t6Builder: S204_T6.SafeDIMockConfiguration
+            let t8Builder: S204_T8.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S204_T9 {
+        let t7: S204_T5? = safeDIOverrides.t7
+        let __safeDI_t7Builder__safeDIBuilder = safeDIOverrides.t7Builder
+        @Sendable nonisolated func __safeDI_t7Builder(t6: S204_T6) -> S204_T7 {
+            if let safeDIBuilder = __safeDI_t7Builder__safeDIBuilder { safeDIBuilder(t6, t7) } else { S204_T7.mock(t6: t6, t7: t7) }
+        }
+        let t7Builder = SendableInstantiator<S204_T7> {
+            __safeDI_t7Builder(t6: $0)
+        }
+        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { S204_Service.mock() }
+        let __safeDI_t6Builder__overrides = safeDIOverrides.t6Builder
+        @Sendable nonisolated func __safeDI_t6Builder(t7: S204_T7) -> S204_T6 {
+            @Sendable nonisolated func __safeDI_t5Builder() -> S204_T5 {
+                @Sendable nonisolated func __safeDI_t8Builder() -> S204_T8 {
+                    let t6Builder = SendableInstantiator<S204_T6> {
+                        __safeDI_t6Builder(t7: $0)
+                    }
+                    func __safeDI_ext() -> S204_Ext {
+                        return S204_Ext.instantiate()
+                    }
+                    let ext: S204_Ext = __safeDI_ext()
+                    return S204_T8(t6Builder: t6Builder, t7Builder: t7Builder, ext: ext, service: service)
+                }
+                let t8Builder = SendableInstantiator<S204_T8>(__safeDI_t8Builder)
+                let t7BuilderAlias: SendableInstantiator<S204_T7>? = t7Builder // Declared as S204_T5.t7BuilderAlias
+                return S204_T5(t8Builder: t8Builder, t7BuilderAlias: t7BuilderAlias, t7Builder: t7Builder)
+            }
+            let t5Builder = SendableInstantiator<S204_T5>(__safeDI_t5Builder)
+            return if let safeDIBuilder = __safeDI_t6Builder__overrides.safeDIBuilder { safeDIBuilder(t7, t5Builder, t7Builder, service) } else { S204_T6(t7: t7, t5Builder: t5Builder, t7Builder: t7Builder, service: service) }
+        }
+        let t6Builder = SendableInstantiator<S204_T6> {
+            __safeDI_t6Builder(t7: $0)
+        }
+        let __safeDI_t8Builder__overrides = safeDIOverrides.t8Builder
+        @Sendable nonisolated func __safeDI_t8Builder() -> S204_T8 {
+            @Sendable nonisolated func __safeDI_t6Builder(t7: S204_T7) -> S204_T6 {
+                @Sendable nonisolated func __safeDI_t5Builder() -> S204_T5 {
+                    let t8Builder = SendableInstantiator<S204_T8>(__safeDI_t8Builder)
+                    let t7BuilderAlias: SendableInstantiator<S204_T7>? = t7Builder // Declared as S204_T5.t7BuilderAlias
+                    return S204_T5(t8Builder: t8Builder, t7BuilderAlias: t7BuilderAlias, t7Builder: t7Builder)
+                }
+                let t5Builder = SendableInstantiator<S204_T5>(__safeDI_t5Builder)
+                return if let safeDIBuilder = __safeDI_t8Builder__overrides.t6Builder.safeDIBuilder { safeDIBuilder(t7, t5Builder, t7Builder, service) } else { S204_T6(t7: t7, t5Builder: t5Builder, t7Builder: t7Builder, service: service) }
+            }
+            let t6Builder = SendableInstantiator<S204_T6> {
+                __safeDI_t6Builder(t7: $0)
+            }
+            func __safeDI_ext() -> S204_Ext {
+                return if let safeDIBuilder = __safeDI_t8Builder__overrides.ext.safeDIBuilder { safeDIBuilder(__safeDI_t8Builder__overrides.ext.isEnabled(), __safeDI_t8Builder__overrides.ext.attemptCount()) } else { S204_Ext.instantiate(isEnabled: __safeDI_t8Builder__overrides.ext.isEnabled(), attemptCount: __safeDI_t8Builder__overrides.ext.attemptCount()) }
+            }
+            let ext: S204_Ext = __safeDI_ext()
+            return if let safeDIBuilder = __safeDI_t8Builder__overrides.safeDIBuilder { safeDIBuilder(t6Builder, t7Builder, ext, service) } else { S204_T8(t6Builder: t6Builder, t7Builder: t7Builder, ext: ext, service: service) }
+        }
+        let t8Builder = SendableInstantiator<S204_T8>(__safeDI_t8Builder)
+        return S204_T9(t6Builder: t6Builder, t8Builder: t8Builder)
+    }
+}
+#endif
