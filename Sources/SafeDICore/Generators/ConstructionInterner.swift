@@ -583,6 +583,11 @@ final class ConstructionInternerSpace {
 		reportingMiss(of: "\(property.label): \(property.typeDescription.asSource)") { $0.intern(property) }
 	}
 
+	/// The ID of `label`, given now when the space has none.
+	func intern(label: String) -> LabelID {
+		reportingMiss(of: label) { $0.intern(label: label) }
+	}
+
 	/// What `intern` returns, reporting `value` to the miss observer, if any, when it interned what the space did not hold.
 	private func reportingMiss<ID>(of value: @autoclosure () -> String, _ intern: (inout ConstructionInterner.Builder) -> ID) -> ID {
 		let internedCount = builder.internedCount

@@ -432,7 +432,7 @@ public actor DependencyTreeGenerator {
 		// Each root's fill findings, from its tree and from its world, before the check below throws any. A seam's own
 		// root reads no world of the module's set (`plannedRootCode(of:typeFacts:declaredTypeNames:)`), so its world is
 		// built here as node records build it, and only its hidings of re-entering calls are compared.
-		if let observer = FillFindingsObservation.observer {
+		if let observer = FillFindingsObservation.boundObserver {
 			for root in roots {
 				guard let tree = root.scopeGenerator, let rootScope = root.rootScope else { continue }
 				if root.ownSeamRoot == nil {
@@ -1109,7 +1109,7 @@ public actor DependencyTreeGenerator {
 				// A test that reads the world's facts of a root laid out from its records is handed them here, whether or not a
 				// tree is built beside the records. The work of making them is no run's, so the tests that count a run's work
 				// count none of it.
-				if let observer = ConstructionMemoOracle.observer {
+				if let observer = ConstructionMemoOracle.boundObserver {
 					observer((), (), GenerationWork.$observer.withValue(nil) { TypeFactsReport(root: constructionScope, places: TypeFactsPlaces(), forMockGeneration: false, tree: nil) })
 				}
 				// The work of building the tree a test compares is no run's, so the tests that count a run's work count

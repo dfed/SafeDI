@@ -57,6 +57,10 @@ public struct GenerationWork: Sendable {
 		/// Making the node records of a filled call (`FilledCallRecords.of`, `PublicMockFilledCallRecords.of`): one element
 		/// each time.
 		case makingRecordsOfAFilledCall
+		/// Reading the memos the world found each fill of a filled call takes (`TypeFactsGraph.fillHandedMemos`), for the
+		/// facts of the call's fills (`FillFacts.of(call:in:levelsOfCallingTree:)`): one element per fill of the call, each
+		/// time the facts are made.
+		case readingHandedMemosOfFilledCall
 		/// Spelling the function of a fill of a call of another module's public mock
 		/// (`FilledCallRecords.Fill.functionCode(place:typesDeclaredEscaping:namesInScope:)`): one element each time.
 		case spellingFillFunction
@@ -361,6 +365,15 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsRecordFacts`), so it hashes a fixed number of values per declaration. Not counted: the map
 		/// from its labels' text to their IDs, which the order of a lazy cycle's parameters looks labels up in.
 		case hashingWorldValues
+		/// Sharing the fields a call's fills bind as prefixes (`PublicMockCall.FilledPlaceFieldRuns`): each field a run holds,
+		/// once per called type per module, so the fields every mock world interns for a call are flat in the mock roots and
+		/// linear in the call's places, where each fill's own list held the fields bound before its place.
+		case sharingFillFieldsAsPrefixes
+		/// Building a world's graph of per-type facts: each world ID it gives a property, type, label, module name or
+		/// declaration location, by class or by value, once per world (`TypeFactsWorldIDs`). Every world gives its own IDs,
+		/// so a value many worlds read is given an ID in each: counted so that a module's mock roots' interning shows in the
+		/// counts that double the roots.
+		case givingWorldIDs
 		/// Folding the module's `Sendable` configuration names over its mock worlds
 		/// (`TypeFactsSendableConfigurations.typeNames(ofWorldsRootedAt:folds:)`): each fold of a declaration on no cycle of
 		/// keys, of a component of keys as one, or of a component laid out per path, each at most once per context for the
@@ -542,4 +555,14 @@ struct NamesConsultedInTurn: Sendable {
 
 	private let sets: [Set<String>]
 	private let exception: String?
+}
+
+/// Whether a test binds the observers a run reads on its production path. Each such observer's task-local holds its
+/// own function type, so the first read of it makes that generic type's metadata, which every module's run paid at
+/// start-up although no build binds one; behind this flag, whose task-local type the tool's command already makes, a
+/// run no test observes reads none of them. Gated so: `ConstructionMemoOracle.boundObserver`,
+/// `FillFindingsObservation.boundObserver` and `NodeRecordsOracleObservation.report(_:)`. A test that binds one of
+/// them binds this too, which the test support does around every run it makes.
+public enum TestObservation {
+	@TaskLocal public static var bindsObservers = false
 }

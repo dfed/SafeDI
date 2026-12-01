@@ -45,6 +45,7 @@ extension TypeFactsGraph {
 		forMockGeneration: Bool,
 		seeds: [Seed]?,
 		nodeProperties: [Int32],
+		builtTypes: [Int32],
 		ids: inout TypeFactsWorldIDs,
 		recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord,
 	) -> ReceiveColumns {
@@ -366,14 +367,35 @@ extension TypeFactsGraph {
 		// caller's declaration, which the caller builds before the call (`Scope.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`).
 		// Only the order of siblings reads it, as the tree orders a scope's children by what the call's generator receives.
 		var fillCallerRequired = [[Int32]](repeating: [], count: nodes.count)
+		// The first position of each label in each run of a call's fill fields the world meets, by the world's label ID:
+		// a fill of a call binds a label where its run's prefix holds it, so a call's fills ask one map, not a set each.
+		var firstPositionByLabelByRun = [TypeFactsGraph.FillFieldRunKey: [Int32: Int]]()
 		for (edge, hole) in fillHoles {
 			let source = TypeFactsGraph.source(ofEdge: Int(edge), in: graph)
-			// A fill binds each field of its place but one bound from a parameter the seam defers, which it reads from the
-			// caller's scope, as the fill channel's fields say (`fillFields`, below).
-			let bindsDeferredFields = hole.innerSeamType != nil && nodes[source].scope.publicMockCall == nil
-			let boundLabels = Set(hole.fields.filter { !$0.isDeferredParameter || bindsDeferredFields }.map { ids.id(ofLabel: $0.property.label) })
-			for property in requiredRows.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where !boundLabels.contains(propertyFactsOfNodes.labels[Int(property)]) {
-				fillCallerRequired[source].append(property)
+			if let run = TypeFactsGraph.fillFieldRun(of: hole, madeBy: nodes[source], calledType: builtTypes[source]) {
+				let (key, placement, runs) = (run.key, run.placement, run.runs)
+				let firstPositions = firstPositionByLabelByRun[key] ?? {
+					var firstPositions = [Int32: Int]()
+					for (position, field) in runs.internedRuns[placement.run].enumerated() {
+						let label = ids.id(of: field.label)
+						if firstPositions[label] == nil {
+							firstPositions[label] = position
+						}
+					}
+					firstPositionByLabelByRun[key] = firstPositions
+					return firstPositions
+				}()
+				for property in requiredRows.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where (firstPositions[propertyFactsOfNodes.labels[Int(property)]] ?? Int.max) >= placement.count {
+					fillCallerRequired[source].append(property)
+				}
+			} else {
+				// A fill binds each field of its place but one bound from a parameter the seam defers, which it reads from the
+				// caller's scope, as the fill channel's fields say (`fillFields`, below).
+				let bindsDeferredFields = hole.innerSeamType != nil && nodes[source].scope.publicMockCall == nil
+				let boundLabels = Set(hole.fields.filter { !$0.isDeferredParameter || bindsDeferredFields }.map { ids.id(ofLabel: $0.property.label) })
+				for property in requiredRows.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where !boundLabels.contains(propertyFactsOfNodes.labels[Int(property)]) {
+					fillCallerRequired[source].append(property)
+				}
 			}
 		}
 		let siblingOrderReceives = if fillCallerRequired.allSatisfy(\.isEmpty) {

@@ -29,6 +29,7 @@ extension TypeFactsGraph {
 		let fillHandedMemos: [TypeFactsHandedMemo]
 		let fillCaseKeys: TypeFactsInterner<String>
 		let fillCaseKeyIDs: [Int32]
+		let firstFieldPositionByLabelByRunStart: [Int32: [String: Int32]]
 	}
 
 	/// The fills each call of a world passes, with their fill paths, fields, refusals and handed memos, and whether each
@@ -67,6 +68,10 @@ extension TypeFactsGraph {
 		var fills = [TypeFactsFill]()
 		var fillPathEntries = [TypeFactsFillPathEntry]()
 		var fillFields = [TypeFactsFillField]()
+		// Where each run of a call's fill fields starts in `fillFields`, laid out at its first fill.
+		var fillFieldRunStarts = [TypeFactsGraph.FillFieldRunKey: Int32]()
+		// The first position of each label in each run laid out, by where the run starts, which the module made once.
+		var firstFieldPositionByLabelByRunStart = [Int32: [String: Int32]]()
 		var fillSitePathLabels = [Int32]()
 		var fillHandedMemos = [TypeFactsHandedMemo]()
 		// Each fill's case nested by type, which one fill of a call generates the code of (`TypeFactsDrawnFills`); a place with
@@ -85,10 +90,35 @@ extension TypeFactsGraph {
 			// A fill binds each field of its place but one bound from a parameter the seam defers, which it reads from the
 			// caller's scope as inline does, unless the place is passed up from a seam the seam calls, whose memo it reads
 			// from the struct (`ScopeGeneratorUnderConstruction.fillUnderConstruction`).
+			// A deferred parameter's field it binds from the struct, it binds as the memo, whose instance its tree reads where
+			// it reads the value: a place passed up from a seam the seam calls, or a field some route hands the fill a memo of,
+			// which the fill takes in the memo's form (`Scope.boundFill(_:readsDeferredFieldsFromStruct:deferredLabelsBoundFromStruct:deferredLabelsBoundByValue:)`).
 			let bindsDeferredFields = hole.innerSeamType != nil && !isPublicMock
-			let fieldStart = Int32(fillFields.count)
-			for field in hole.fields where !field.isDeferredParameter || bindsDeferredFields {
-				fillFields.append(TypeFactsFillField(label: ids.id(ofLabel: field.property.label), property: ids.id(of: field.property), declaringType: ids.id(ofType: field.declaringType)))
+			let handedMemoByLabel = handedMemoByLabelByEdge[edge] ?? [:]
+			let fieldStart: Int32
+			let fieldCount: Int32
+			// A fill of a call whose fields the module shares as runs binds a prefix of its run, which the world lays out once
+			// per call, reading the fields' IDs by class (`PublicMockCall.FilledPlaceFieldRuns`); a run holds no memo's form.
+			if handedMemoByLabel.isEmpty, let run = TypeFactsGraph.fillFieldRun(of: hole, madeBy: nodes[source], calledType: builtTypes[source]) {
+				let (key, placement, runs) = (run.key, run.placement, run.runs)
+				fieldStart = fillFieldRunStarts[key] ?? {
+					let start = Int32(fillFields.count)
+					for field in runs.internedRuns[placement.run] {
+						fillFields.append(TypeFactsFillField(label: ids.id(of: field.label), property: ids.id(of: field.property), declaringType: ids.id(of: field.declaringType)))
+					}
+					fillFieldRunStarts[key] = start
+					firstFieldPositionByLabelByRunStart[start] = runs.firstPositionByLabelByRun[placement.run]
+					return start
+				}()
+				fieldCount = Int32(placement.count)
+			} else {
+				fieldStart = Int32(fillFields.count)
+				for field in hole.fields where !field.isDeferredParameter || bindsDeferredFields || handedMemoByLabel[field.property.label] != nil {
+					let bound = handedMemoByLabel[field.property.label].map { field.handedAsMemo($0) } ?? field
+					let property = bound.isDeferredParameter ? bound.bindingItsMemo.memoProperty : bound.property
+					fillFields.append(TypeFactsFillField(label: ids.id(ofLabel: field.property.label), property: ids.id(of: property), declaringType: ids.id(ofType: field.declaringType)))
+				}
+				fieldCount = Int32(fillFields.count) - fieldStart
 			}
 			let refusal: TypeFactsFillRefusal? = if forMockGeneration {
 				.mockWorld
@@ -105,7 +135,7 @@ extension TypeFactsGraph {
 			}
 			// By label, so no dictionary's order reaches the column.
 			let handedMemoStart = Int32(fillHandedMemos.count)
-			for (label, memo) in (handedMemoByLabelByEdge[edge] ?? [:]).sorted(by: { $0.key < $1.key }) {
+			for (label, memo) in handedMemoByLabel.sorted(by: { $0.key < $1.key }) {
 				fillHandedMemos.append(TypeFactsHandedMemo(label: ids.id(ofLabel: label), property: ids.id(of: memo.property), deferral: memo.deferral))
 			}
 			fills.append(TypeFactsFill(
@@ -117,7 +147,7 @@ extension TypeFactsGraph {
 				stackStart: stackStart,
 				stackCount: Int32(fillPathEntries.count) - stackStart,
 				fieldStart: fieldStart,
-				fieldCount: Int32(fillFields.count) - fieldStart,
+				fieldCount: fieldCount,
 				refusal: refusal,
 				sitePathStart: sitePathStart,
 				sitePathCount: Int32(fillSitePathLabels.count) - sitePathStart,
@@ -128,6 +158,6 @@ extension TypeFactsGraph {
 				handedMemoCount: Int32(fillHandedMemos.count) - handedMemoStart,
 			))
 		}
-		return FillColumns(sendability: sendability, fills: fills, fillPathEntries: fillPathEntries, fillFields: fillFields, fillSitePathLabels: fillSitePathLabels, fillHandedMemos: fillHandedMemos, fillCaseKeys: fillCaseKeys, fillCaseKeyIDs: fillCaseKeyIDs)
+		return FillColumns(sendability: sendability, fills: fills, fillPathEntries: fillPathEntries, fillFields: fillFields, fillSitePathLabels: fillSitePathLabels, fillHandedMemos: fillHandedMemos, fillCaseKeys: fillCaseKeys, fillCaseKeyIDs: fillCaseKeyIDs, firstFieldPositionByLabelByRunStart: firstFieldPositionByLabelByRunStart)
 	}
 }

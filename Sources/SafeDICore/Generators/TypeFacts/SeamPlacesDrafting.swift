@@ -644,7 +644,12 @@ struct SeamPlacesDrafts: Sendable {
 							arrivalNode = child(of: arrivalNode, piece: String(decoding: piece, as: UTF8.self))
 						}
 					}
-					let opensSendableFunction = opened || edges[edges.startIndex + index].opens.opensSendableFunction
+					// The families pass's `@Sendable` functions: the edge's wrapper's, a fill's that builds its tree in one, or the
+					// callee's own builder function where a cycle makes it `@Sendable`.
+					let opensSendableFunction = opened
+						|| edges[edges.startIndex + index].opens.opensSendableFunction
+						|| edgeFillsInSendableFunction(step, in: world)
+						|| world.isMadeSendableByClosingCall(callee)
 					trie[Int(arrivalNode)].arrivals.append((Int32(routeNodes.count - 1), 2 * Int(callee) + (opensSendableFunction ? 1 : 0)))
 				}
 			}
@@ -687,6 +692,8 @@ struct SeamPlacesDrafts: Sendable {
 				}
 				return slots.compactMap { kept[$0].first.map { (owner, $0.route, $0.order) } }
 			}
+			// The walk reaches every case's owner in the case's family: the families pass that made the case walks the same
+			// edges and opens a `@Sendable` function where this walk does.
 			guard let least = reached.min(by: { $0.order < $1.order }) else { return [] }
 			return route(endingAt: least.route) + [least.owner]
 		}
