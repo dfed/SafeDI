@@ -1,0 +1,431 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+extension TypeFactsGraph {
+	/// What `receiveColumns(of:…)` finds of a world’s receives, which `Fields.init(walk:…)` reads.
+	struct ReceiveColumns {
+		let ownOnlyIfAvailable: [[Int32]]
+		let ownEscapingTypeColumn: [Int32]
+		let ownEscapingTypeOffsets: [Int32]
+		let frontierTypesBeneath: [[Int32]?]
+		let childProperties: [(instance: Int32, aliasFulfilling: Int32)]
+		let comparesForms: Bool
+		let propertyFactsOfNodes: TypeFactsPropertyFacts
+		let onlyIfAvailableRows: BitRows
+		let onlyIfAvailableUnwrappedIncludingRequired: BitRows
+		let handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]
+		let aliasHiddenColumnCount: Int
+		let receives: TypeFactsReceives
+		let siblingOrderReceives: TypeFactsReceives
+		let rootLevelReceives: TypeFactsReceives?
+		let rootLevelSiblingOrderReceives: TypeFactsReceives?
+	}
+
+	/// The receives of each node of a world and what they fold to: each node’s own receives and declarations, the rows of
+	/// what each subtree receives from above it, with fills and aliases, and what orders each scope’s children.
+	static func receiveColumns(
+		of walk: TypeFactsWalk,
+		forMockGeneration: Bool,
+		seeds: [Seed]?,
+		nodeProperties: [Int32],
+		builtTypes: [Int32],
+		ids: inout TypeFactsWorldIDs,
+		recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord,
+	) -> ReceiveColumns {
+		let graph = walk.graph
+		let nodes = graph.nodes
+		let edgeIsFill = walk.edgeIsFill
+		let fillHoles = walk.fillHoles
+		let fillsOfCalls = walk.fillsOfCalls
+		let frontiers = walk.frontiers
+		let interner = ids.interner
+		// What each record of the world gives its facts, made once per record (`TypeFactsRecordFacts`).
+		func recordFacts(of scope: ConstructionScope) -> TypeFactsRecordFacts {
+			recordFactsByRecord.facts(of: scope)
+		}
+
+		// The receives of each node, its declarations, and the properties they compare.
+		var ownRequired = [[Int32]]()
+		var ownOnlyIfAvailable = [[Int32]]()
+		var ownOnlyIfAvailableUnwrapped = [[Int32]]()
+		// Each node's own receives only if available with the dependency that makes each, which the mock root's pins judge.
+		var ownOnlyIfAvailableReceives = [[OwnOnlyIfAvailableReceive]](repeating: [], count: nodes.count)
+		var declared = [[Int32]]()
+		var ownEscapingTypeColumn = [Int32]()
+		var ownEscapingTypeOffsets = [Int32]()
+		var frontierTypesBeneath = [[Int32]?](repeating: nil, count: nodes.count)
+		ownRequired.reserveCapacity(nodes.count)
+		for (index, node) in nodes.enumerated() {
+			if let frontier = frontiers[index] {
+				ownRequired.append(frontier.required.map { ids.id(of: $0) })
+				ownOnlyIfAvailable.append(frontier.onlyIfAvailable.map { ids.id(of: $0) })
+				ownOnlyIfAvailableUnwrapped.append(frontier.onlyIfAvailableUnwrappedIncludingRequired.map { ids.id(of: $0) })
+				declared.append([])
+				ownEscapingTypeOffsets.append(Int32(ownEscapingTypeColumn.count))
+				ownEscapingTypeColumn += frontier.typesDeclaredEscaping.map { ids.id(ofType: $0) }
+				frontierTypesBeneath[index] = frontier.typesBeneath.map { ids.id(ofType: $0) }
+				continue
+			}
+			var required = [Int32]()
+			var onlyIfAvailable = [Int32]()
+			var onlyIfAvailableUnwrapped = [Int32]()
+			var declaredByNode = [Int32]()
+			var escaping = [Int32]()
+			switch node.key.leaf {
+			case .alias:
+				if let fulfillingProperty = node.aliasFulfillingProperty {
+					if node.isOnlyIfAvailableAlias {
+						onlyIfAvailable.append(ids.id(of: fulfillingProperty))
+						if let dependency = node.scope.instantiable.dependencies.first(where: { $0.property == node.property }) {
+							ownOnlyIfAvailableReceives[index].append(OwnOnlyIfAvailableReceive(property: ids.id(of: fulfillingProperty), dependency: dependency))
+						}
+						onlyIfAvailableUnwrapped.append(ids.id(of: fulfillingProperty.asUnwrappedProperty))
+					} else {
+						required.append(ids.id(of: fulfillingProperty))
+					}
+				}
+			case .hole:
+				break
+			case .none:
+				let recordIDs = recordFacts(of: node.scope)
+				// A world's root is handed its forwarded properties by no scope above it, so they hide nothing its tree receives
+				// but the instances of the wrappers among them, which its tree reads from those wrappers.
+				let isRoot = node.property == nil
+				for property in isRoot ? recordIDs.declaredAtRoot : recordIDs.declaredBeneathRoot {
+					declaredByNode.append(ids.id(of: property))
+				}
+				let aliasIsDeclared = isRoot ? recordIDs.aliasIsDeclaredAtRoot : recordIDs.aliasIsDeclaredBeneathRoot
+				for (dependencyIndex, dependency) in node.scope.instantiable.dependencies.enumerated() {
+					switch dependency.source {
+					case .instantiated, .forwarded:
+						continue
+					case let .received(isOnlyIfAvailable):
+						let property = dependency.property
+						if isOnlyIfAvailable {
+							onlyIfAvailable.append(ids.id(of: property))
+							onlyIfAvailableUnwrapped.append(ids.id(of: property.asUnwrappedProperty))
+							ownOnlyIfAvailableReceives[index].append(OwnOnlyIfAvailableReceive(property: ids.id(of: property), dependency: dependency))
+						} else {
+							required.append(ids.id(of: property))
+						}
+					case let .aliased(fulfillingProperty, _, isOnlyIfAvailable):
+						guard !aliasIsDeclared[dependencyIndex] else { continue }
+						if isOnlyIfAvailable {
+							onlyIfAvailable.append(ids.id(of: fulfillingProperty))
+							onlyIfAvailableUnwrapped.append(ids.id(of: fulfillingProperty.asUnwrappedProperty))
+							ownOnlyIfAvailableReceives[index].append(OwnOnlyIfAvailableReceive(property: ids.id(of: fulfillingProperty), dependency: dependency))
+						} else {
+							required.append(ids.id(of: fulfillingProperty))
+						}
+					}
+				}
+				for type in recordIDs.ownTypesDeclaredEscaping {
+					escaping.append(ids.id(ofType: type))
+				}
+			}
+			ownRequired.append(required)
+			ownOnlyIfAvailable.append(onlyIfAvailable)
+			ownOnlyIfAvailableUnwrapped.append(onlyIfAvailableUnwrapped)
+			declared.append(declaredByNode)
+			ownEscapingTypeOffsets.append(Int32(ownEscapingTypeColumn.count))
+			ownEscapingTypeColumn += escaping
+		}
+		ownEscapingTypeOffsets.append(Int32(ownEscapingTypeColumn.count))
+		// A seam call whose tree requires a pass-through through an alias received only if available requires it too.
+		var ownRequiredThroughAlias = nodes.enumerated().map { index, node -> [Int32] in
+			if let frontier = frontiers[index] {
+				return frontier.requiredAliasFulfilling.map { ids.id(of: $0) }
+			}
+			guard node.key.leaf == .none, let seamCall = node.scope.seamCall else { return [] }
+			return seamCall.requiredThroughAliasProperties.sorted().map { ids.id(of: $0) }
+		}
+		// Every child's property, and the fulfilling property of each alias, compared by the folds.
+		let childProperties = nodes.map { node -> (instance: Int32, aliasFulfilling: Int32) in
+			// A leaf's property has no ID of the run's, so the world reads its instance by value.
+			let instance: Int32 = if let propertyID = node.propertyID {
+				interner.instanceProperty(of: propertyID).map { ids.id(of: $0) } ?? -1
+			} else if let property = node.property {
+				(node.key.leaf == .alias ? property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding : property.asLazilyInstantiatedInstanceProperty).map { ids.id(of: $0) } ?? -1
+			} else {
+				-1
+			}
+			let aliasFulfilling = node.isOnlyIfAvailableAlias ? node.aliasFulfillingProperty.map { ids.id(of: $0) } ?? -1 : -1
+			return (instance, aliasFulfilling)
+		}
+		// The forms a property provides and those a receive only if available of it reads are compared only where a receive
+		// only if available, an alias, a fill or a call another tree answers can read them; a production world with none of
+		// these, an ordinary module's, interns no form of its properties.
+		let comparesForms = forMockGeneration
+			|| ownOnlyIfAvailable.contains { !$0.isEmpty }
+			|| frontiers.contains { $0 != nil }
+			|| nodes.contains { node in
+				node.key.leaf == .alias || node.key.isFill || !node.scope.holeArguments.isEmpty || node.scope.seamCall != nil || node.scope.publicMockCall != nil
+			}
+		let propertyFactsOfNodes = TypeFactsGraph.propertyFacts(of: &ids, extending: .empty, comparesForms: comparesForms)
+
+		// The masks of what each node provides: a property it declares or forwards, the optional form of one, and, for a
+		// receive only if available, each form it reads.
+		var propertiesByUnwrapped = [Int32: [Int32]]()
+		var propertiesByFormRead = [Int32: [Int32]]()
+		for property in 0..<Int32(ids.properties.values.count) {
+			propertiesByUnwrapped[propertyFactsOfNodes.unwrapped[Int(property)], default: []].append(property)
+			for form in propertyFactsOfNodes.formsRead(by: property) {
+				propertiesByFormRead[form, default: []].append(property)
+			}
+		}
+		let propertyCount = ids.properties.values.count
+		func provided(by node: Int, _ insert: (Int32) -> Void) {
+			for property in declared[node] {
+				insert(property)
+				propertiesByUnwrapped[property]?.forEach(insert)
+			}
+		}
+		func providesAFormRead(by node: Int, _ insert: (Int32) -> Void) {
+			for property in declared[node] {
+				propertiesByFormRead[property]?.forEach(insert)
+			}
+		}
+		func followsEdge(_ edge: Int) -> Bool {
+			!edgeIsFill[edge]
+		}
+		let requiredRows = ReadsFromAbove(
+			graph: graph,
+			own: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in ownRequired[node].forEach(insert) },
+			hidden: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in provided(by: node, insert) },
+			followsEdge: followsEdge,
+		).rows
+		let onlyIfAvailableRows = ReadsFromAbove(
+			graph: graph,
+			own: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in ownOnlyIfAvailable[node].forEach(insert) },
+			hidden: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in
+				provided(by: node, insert)
+				providesAFormRead(by: node, insert)
+			},
+			followsEdge: followsEdge,
+		).rows
+		let onlyIfAvailableUnwrappedIncludingRequired = ReadsFromAbove(
+			graph: graph,
+			own: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in ownOnlyIfAvailableUnwrapped[node].forEach(insert) },
+			hidden: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in providesAFormRead(by: node, insert) },
+			followsEdge: followsEdge,
+		).rows
+		let received = BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in
+			requiredRows.columns(inRow: node).forEach(insert)
+			onlyIfAvailableRows.columns(inRow: node).forEach(insert)
+		}
+		// What a seam's caller is asked for counts the receives inside the fills its tree's seam calls pass
+		// (`ScopeGenerator.requiredReceivedProperties`), so a second fold follows every edge. A world without fills
+		// shares the first.
+		// Along a fill edge, what the fill binds from the site's scope struct hides the fill's reads of it from the caller:
+		// the place's fields, but where some route hands the fill a memo, the memo's (`FillsOfCall.structBindings`).
+		let requiredIncludingFillsRows: BitRows
+		let fillRows: (bound: BitRows, hiddenFromCaller: BitRows, onlyIfAvailableIncludingFills: BitRows)?
+		// The memo each fill takes of each label some route hands it one of (`TypeFactsFill.handedMemoStart`).
+		var handedMemoByLabelByEdge = [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]()
+		if fillHoles.isEmpty {
+			requiredIncludingFillsRows = requiredRows
+			fillRows = nil
+		} else {
+			var fillStructBindingsByEdge = [Int32: ScopeGenerator.FillStructBindings]()
+			let propertyValues = ids.properties.values
+			for fillsOfCall in fillsOfCalls {
+				let (bindingsByEdge, memoByLabelByEdge) = fillsOfCall.structBindings(
+					receivedByFillTarget: { edge in
+						Set(received.columns(inRow: Int(graph.edgeTargets[Int(edge)])).map { propertyValues[Int($0)] })
+					},
+					publicMockCallFillStructBindings: recordFacts(of: fillsOfCall.scope).publicMockCallFillStructBindings,
+				)
+				fillStructBindingsByEdge.merge(bindingsByEdge) { bindings, _ in bindings }
+				handedMemoByLabelByEdge.merge(memoByLabelByEdge) { memoByLabel, _ in memoByLabel }
+			}
+			// A property no node reads or declares has no ID, and hides nothing.
+			func rows(_ selected: (ScopeGenerator.FillStructBindings) -> Set<Property>) -> BitRows {
+				BitRows(rowCount: graph.edgeCount, columnCount: propertyCount) { edge, insert in
+					for case let id? in (fillStructBindingsByEdge[Int32(edge)].map(selected) ?? []).map({ ids.existingID(of: $0) }) {
+						insert(id)
+						propertiesByUnwrapped[id]?.forEach(insert)
+					}
+				}
+			}
+			let hiddenFromCaller = rows(\.hiddenFromCaller)
+			requiredIncludingFillsRows = ReadsFromAbove(
+				graph: graph,
+				own: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in ownRequired[node].forEach(insert) },
+				hidden: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in provided(by: node, insert) },
+				hiddenAtEdge: hiddenFromCaller,
+			).rows
+			let onlyIfAvailableIncludingFillsRows = ReadsFromAbove(
+				graph: graph,
+				own: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in ownOnlyIfAvailable[node].forEach(insert) },
+				hidden: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in
+					provided(by: node, insert)
+					providesAFormRead(by: node, insert)
+				},
+				hiddenAtEdge: hiddenFromCaller,
+			).rows
+			fillRows = (rows(\.bound), hiddenFromCaller, onlyIfAvailableIncludingFillsRows)
+		}
+		let onlyIfAvailableUnwrapped = BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in
+			let requiredUnwrapped = Set(requiredRows.columns(inRow: node).map { propertyFactsOfNodes.unwrapped[Int($0)] })
+			for property in onlyIfAvailableUnwrappedIncludingRequired.columns(inRow: node) where !requiredUnwrapped.contains(property) {
+				insert(property)
+			}
+		}
+		// What a subtree requires through an alias received only if available that a scope in it declares: the alias's
+		// fulfilling property, where a child's tree requires the alias, or requires through an alias a property of the
+		// alias's label that the alias provides a form of, carried up until a scope declares its label. The second reads
+		// what the children require through aliases, so the rows are found again until no alias joins them.
+		// The rows' columns are only the properties a requirement through an alias can name: a seam call's own, and each
+		// alias's fulfilling property, which is all the fixed point adds. A declaration hides the columns of its label, so
+		// what a node hides costs the aliases of the labels it declares, never every property that shares a label.
+		var aliasColumnProperties = Set(ownRequiredThroughAlias.joined())
+		for childProperty in childProperties where childProperty.aliasFulfilling >= 0 {
+			aliasColumnProperties.insert(childProperty.aliasFulfilling)
+		}
+		let propertyByAliasColumn = aliasColumnProperties.sorted()
+		var aliasColumnOfProperty = [Int32](repeating: -1, count: propertyCount)
+		var aliasColumnsByLabel = [Int32: [Int32]]()
+		for (column, property) in propertyByAliasColumn.enumerated() {
+			aliasColumnOfProperty[Int(property)] = Int32(column)
+			aliasColumnsByLabel[propertyFactsOfNodes.labels[Int(property)], default: []].append(Int32(column))
+		}
+		var aliasHiddenColumnCount = 0
+		let hiddenByDeclaredLabels = BitRows(rowCount: nodes.count, columnCount: propertyByAliasColumn.count) { node, insert in
+			for property in declared[node] {
+				for column in aliasColumnsByLabel[propertyFactsOfNodes.labels[Int(property)]] ?? [] {
+					aliasHiddenColumnCount += 1
+					insert(column)
+				}
+			}
+		}
+		func requiredAliasFulfillingRows() -> BitRows {
+			let rows = ReadsFromAbove(
+				graph: graph,
+				// A requirement stops at the nearest declaration of its label, the scope's own included.
+				own: BitRows(rowCount: nodes.count, columnCount: propertyByAliasColumn.count) { node, insert in
+					for column in ownRequiredThroughAlias[node].map({ aliasColumnOfProperty[Int($0)] }) where !hiddenByDeclaredLabels.contains(column, inRow: node) {
+						insert(column)
+					}
+				},
+				hidden: hiddenByDeclaredLabels,
+				followsEdge: followsEdge,
+			).rows
+			// Back to property IDs, in increasing order, as every other receive row holds them.
+			return BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in
+				for column in rows.columns(inRow: node) {
+					insert(propertyByAliasColumn[Int(column)])
+				}
+			}
+		}
+		// By edge: one alias leaf is shared by every declaration of its scope, each of which requires it on its own.
+		var aliasEdgesRequired = Set<Int>()
+		var requiredAliasFulfilling = requiredAliasFulfillingRows()
+		var aliasJoined = true
+		while aliasJoined {
+			aliasJoined = false
+			for (index, node) in nodes.enumerated() where node.key.leaf == .none {
+				let childEdges = graph.edgeIndices(from: index).filter(followsEdge)
+				let children = childEdges.map { Int(graph.edgeTargets[$0]) }
+				for (aliasEdge, alias) in zip(childEdges, children) where nodes[alias].key.leaf == .alias && childProperties[alias].aliasFulfilling >= 0 && !aliasEdgesRequired.contains(aliasEdge) {
+					let aliasProperty = nodeProperties[alias]
+					let isRequired = children.contains { child in
+						requiredRows.contains(aliasProperty, inRow: child)
+							|| requiredAliasFulfilling.columns(inRow: child).contains { property in
+								propertyFactsOfNodes.labels[Int(property)] == propertyFactsOfNodes.labels[Int(aliasProperty)] && propertyFactsOfNodes.provides(aliasProperty, aFormReadBy: property)
+							}
+					}
+					if isRequired {
+						aliasEdgesRequired.insert(aliasEdge)
+						ownRequiredThroughAlias[index].append(childProperties[alias].aliasFulfilling)
+						aliasJoined = true
+					}
+				}
+			}
+			if aliasJoined {
+				requiredAliasFulfilling = requiredAliasFulfillingRows()
+			}
+		}
+		let receives = TypeFactsReceives(received: received, required: requiredRows, requiredIncludingFills: requiredIncludingFillsRows, fillRows: fillRows, onlyIfAvailableUnwrapped: onlyIfAvailableUnwrapped, requiredAliasFulfilling: requiredAliasFulfilling)
+		// A call that fills a place requires what each fill's tree requires that no field the fill binds provides: the
+		// caller's declaration, which the caller builds before the call (`Scope.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`).
+		// Only the order of siblings reads it, as the tree orders a scope's children by what the call's generator receives.
+		var fillCallerRequired = [[Int32]](repeating: [], count: nodes.count)
+		// The first position of each label in each run of a call's fill fields the world meets, by the world's label ID:
+		// a fill of a call binds a label where its run's prefix holds it, so a call's fills ask one map, not a set each.
+		var firstPositionByLabelByRun = [TypeFactsGraph.FillFieldRunKey: [Int32: Int]]()
+		for (edge, hole) in fillHoles {
+			let source = TypeFactsGraph.source(ofEdge: Int(edge), in: graph)
+			if let run = TypeFactsGraph.fillFieldRun(of: hole, madeBy: nodes[source], calledType: builtTypes[source]) {
+				let (key, placement, runs) = (run.key, run.placement, run.runs)
+				let firstPositions = firstPositionByLabelByRun[key] ?? {
+					var firstPositions = [Int32: Int]()
+					for (position, field) in runs.internedRuns[placement.run].enumerated() {
+						let label = ids.id(of: field.label)
+						if firstPositions[label] == nil {
+							firstPositions[label] = position
+						}
+					}
+					firstPositionByLabelByRun[key] = firstPositions
+					return firstPositions
+				}()
+				for property in requiredRows.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where (firstPositions[propertyFactsOfNodes.labels[Int(property)]] ?? Int.max) >= placement.count {
+					fillCallerRequired[source].append(property)
+				}
+			} else {
+				// A fill binds each field of its place but one bound from a parameter the seam defers, which it reads from the
+				// caller's scope, as the fill channel's fields say (`fillFields`, below).
+				let bindsDeferredFields = hole.innerSeamType != nil && nodes[source].scope.publicMockCall == nil
+				let boundLabels = Set(hole.fields.filter { !$0.isDeferredParameter || bindsDeferredFields }.map { ids.id(ofLabel: $0.property.label) })
+				for property in requiredRows.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where !boundLabels.contains(propertyFactsOfNodes.labels[Int(property)]) {
+					fillCallerRequired[source].append(property)
+				}
+			}
+		}
+		let siblingOrderReceives = if fillCallerRequired.allSatisfy(\.isEmpty) {
+			receives
+		} else {
+			TypeFactsGraph.receives(addingRequired: fillCallerRequired, to: receives, ownRequired: ownRequired, onlyIfAvailableRows: onlyIfAvailableRows, graph: graph, hidden: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in provided(by: node, insert) }, followsEdge: followsEdge)
+		}
+		// A mock root's world, whose root is its first node, with the mock root's pins applied at the root's level: to what
+		// the root's level receives, and to what orders its children, which adds what its calls' fills require.
+		func applyingRootLevelPins(to receives: TypeFactsReceives) -> TypeFactsReceives? {
+			guard forMockGeneration, seeds == nil else { return nil }
+			return TypeFactsGraph.rootLevelReceives(
+				of: graph,
+				edgeIsFill: edgeIsFill,
+				receives: receives,
+				onlyIfAvailable: onlyIfAvailableRows,
+				onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired,
+				ownOnlyIfAvailableReceives: ownOnlyIfAvailableReceives,
+				properties: ids.properties.values,
+				unwrapped: propertyFactsOfNodes.unwrapped,
+				requiredSetsBeneath: { frontiers[$0]?.requiredSetsBeneath ?? [] },
+				hiddenExactly: { node, insert in
+					provided(by: node, insert)
+					providesAFormRead(by: node, insert)
+				},
+				hiddenUnwrapped: providesAFormRead,
+			)
+		}
+		let rootLevelReceives = applyingRootLevelPins(to: receives)
+		let rootLevelSiblingOrderReceives = fillCallerRequired.allSatisfy(\.isEmpty) ? rootLevelReceives : applyingRootLevelPins(to: siblingOrderReceives)
+		return ReceiveColumns(ownOnlyIfAvailable: ownOnlyIfAvailable, ownEscapingTypeColumn: ownEscapingTypeColumn, ownEscapingTypeOffsets: ownEscapingTypeOffsets, frontierTypesBeneath: frontierTypesBeneath, childProperties: childProperties, comparesForms: comparesForms, propertyFactsOfNodes: propertyFactsOfNodes, onlyIfAvailableRows: onlyIfAvailableRows, onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired, handedMemoByLabelByEdge: handedMemoByLabelByEdge, aliasHiddenColumnCount: aliasHiddenColumnCount, receives: receives, siblingOrderReceives: siblingOrderReceives, rootLevelReceives: rootLevelReceives, rootLevelSiblingOrderReceives: rootLevelSiblingOrderReceives)
+	}
+}

@@ -950,6 +950,11 @@ public struct FillFindingsComparison: Sendable {
 public enum FillFindingsObservation {
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (FillFindingsComparison) -> Void>?
 
+	/// `observer`, read only where a test binds observers (`TestObservation`).
+	static var boundObserver: TaskLocalFunction<@Sendable (FillFindingsComparison) -> Void>? {
+		TestObservation.bindsObservers ? observer : nil
+	}
+
 	/// Hands `observer` the findings of `tree`, the generator tree of `root`, beside those `world` answers. A seam's own
 	/// root compares only the hidings of re-entering calls (`comparesFindings` false): its findings stay the tree's.
 	static func observe(
