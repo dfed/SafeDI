@@ -311,6 +311,7 @@ extension ScopeGenerator {
 				if NodeRecordsObservation.observer != nil {
 					walked = (surface: surface, bindingLines: bindingLines, rootRenames: rootRenames)
 				}
+				NodeRecordsOracleObservation.report(.taken(root: instantiable.concreteInstantiable.asSource, path: .mockWalk, exemption: nil))
 				surface = layout.surface
 				moduleEnteredPlacesUse = layout.moduleEnteredPlacesUse
 				rootRenames = layout.bindings.renames

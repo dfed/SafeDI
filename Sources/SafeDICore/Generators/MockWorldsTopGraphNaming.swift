@@ -23,7 +23,7 @@
 /// such a root where its world's own graph holds no hole and no cycle through its root
 /// (`MockWorldsSharing.reasonOwnGraphIsBuiltWhole(of:)`) and the table shares its calls into the shared graph
 /// (`MockWorldsSharedGraph.World.builtWholeReason` is `nil`); every other root is named from its world built whole
-/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:)`).
+/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`).
 /// Its refusals are decided before any facts are built for the root: a public mock and a check of its tree from its
 /// promotion, an erased instantiator from one pass over the graphs, which, where it finds one, names every root from its
 /// world built whole (`init(graphs:scansForErasedInstantiators:)` is `nil`), and its tree's names from its top graph,
@@ -41,7 +41,7 @@ struct MockWorldsTopGraphNaming {
 		guard let graphs, !scansForErasedInstantiators else { return nil }
 		self.graphs = graphs
 		candidacies = MockWorldsCandidacies(graphs: graphs, scansForErasedInstantiators: scansForErasedInstantiators)
-		nameListReader = MockWorldsTreeNameListReader(lists: graphs.shared.treeNameLists)
+		nameListReader = MockWorldsTreeNameListReader(lists: graphs.shared.treeNameLists, labelsDeclaredInFillsByCall: graphs.labelsDeclaredInFillsByCall, callParts: graphs.callParts)
 		var indexByMockedType = [TypeDescription: Int]()
 		for (index, world) in graphs.worlds.enumerated() {
 			indexByMockedType[world.mockedType] = index

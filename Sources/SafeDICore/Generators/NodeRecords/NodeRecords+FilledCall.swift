@@ -114,10 +114,14 @@ struct FilledCallRecords: Sendable {
 			callerArguments: callerArguments,
 			callerMemoArguments: [:],
 		)
-		// A call some route builds inside a `@Sendable` function calls its dispatchers there, so each of them is `@Sendable`,
-		// and each function their cases lead to, but a fill held in place, a closure of its dispatcher.
+		// A call some route builds inside a `@Sendable` function calls its dispatchers there. Each one the root declares once
+		// at its top, outside that function (`RootFunctionHoisting`), is `@Sendable`, since a `@Sendable` function calls no
+		// other local function, and so is each such function their cases lead to, but a fill held in place, a closure of its
+		// dispatcher. A dispatcher or fill the call declares where it is spelled is inside that function, and stays plain.
 		let keysInsideSendableFunction = world.isBuiltInsideSendableFunction(call)
-			? FillEmissionDecisions.keysReached(from: levels.dispatchers, among: levels.dispatchers).subtracting(decisions.inlinedFillKeys)
+			? FillEmissionDecisions.keysReached(from: levels.dispatchers)
+			.subtracting(decisions.inlinedFillKeys)
+			.intersection(decisions.rootFunctionFillKeys.union(decisions.rootFunctionDispatcherKeys))
 			: []
 		var fills = [Fill]()
 		var seenCaseKeys = Set<String>()

@@ -292,9 +292,24 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenTwoSpellingsOfOnePropertyCloseRingOnEachOther() async throws {
+		try await expectTwoSpellingsRingBuildsTheWalksValues(sharingMockWorlds: false)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenTwoSpellingsOfOnePropertyCloseRingOnEachOtherWhileTheModuleSharesItsMockWorlds() async throws {
+		// A world laid out from the module's shared mock worlds numbers its own slots too, keyed by its cycle identities,
+		// so `Ring1`'s `ringBuilder` enters the screen's slot there as well.
+		try await expectTwoSpellingsRingBuildsTheWalksValues(sharingMockWorlds: true)
+	}
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectTwoSpellingsRingBuildsTheWalksValues(sharingMockWorlds: Bool) async throws {
 		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.twoSpellingsRingFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.twoSpellingsRingFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharingMockWorlds) {
+			try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.twoSpellingsRingFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			}
 		}
 		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil, nil])
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true])
@@ -2205,9 +2220,10 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_numbersEachSlotOnceForTheModule_whenTwentyOneMockRootsEachEnterARingAtAnotherMember() async throws {
-		// Each root enters the ring of builders at its own member, so a numbering of each world's own, from where its walk
-		// first reaches the ring, would give every member another number in every mock.
+	mutating func mock_numbersEachMocksSlotsFromItsOwnWorld_whenTwentyOneMockRootsEachEnterARingAtAnotherMember() async throws {
+		// Each root enters the ring of builders at its own member, so a numbering made once for the module, over every
+		// root's world, would number the ring from where some other root enters it, and would change one mock's text
+		// whenever another type gets a mock.
 		let memberCount = 21
 		let members = (0..<memberCount).map { "Member\(String(format: "%02d", $0))" }
 		func builderLabel(of typeName: String) -> String {
@@ -2225,9 +2241,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 			}
 		}
-		// The module numbers the slots in the order its walk of the worlds first reaches each, the worlds in the order the
-		// module lowers its mock roots: `Root00`'s world first, which enters the ring at `member00Builder`.
-		let expected = Dictionary(members.enumerated().map { (builderLabel(of: $0.element), $0.offset) }) { first, _ in first }
+		// Each mock numbers the slots in its own world's declaration order: from the member its root enters the ring at.
 		let entering = /let (\w+) = Instantiator<\w+> \x7B __safeDI_\w+\x28__safeDI_entered: __safeDI_entered\.entering\x28(\d+),/
 		for index in 0..<memberCount {
 			let name = "Root\(String(format: "%02d", index))+SafeDIMock.swift"
@@ -2236,8 +2250,87 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			for match in mock.matches(of: entering) {
 				slotByLabel[String(match.output.1)] = Int(match.output.2)
 			}
+			let expected = Dictionary(uniqueKeysWithValues: (0..<memberCount).map { (builderLabel(of: members[(index + $0) % memberCount]), $0) })
 			#expect(slotByLabel == expected, "\(name) numbers the ring’s slots otherwise")
 		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesTheRootsOnlyIfAvailableValueIntoTheCycle_whenCycleFunctionTakesLabelTheMockRootBinds() async throws {
+		// `Cache` receives `filter` only if available, and `T`, which builds `routerBuilder` again, aliases it, so the
+		// function the lazy cycle closes on takes `filter`. Nothing in `Root`'s tree declares `filter` above `Service`, so
+		// the mock root binds it from its overrides, and `Service`'s call into the cycle passes that binding, as the
+		// mock's walk passes it, not `nil`.
+		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.rootOnlyIfAvailableIntoCycleFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		let mock = try #require(output.mockFiles["Root+SafeDIMock.swift"])
+		#expect(mock == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            service: Service.SafeDIMockConfiguration = .init(),
+		            filter: Filter? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                service: service
+		            )
+		            self.filter = filter
+		        }
+
+		        var service: Service.SafeDIMockConfiguration { __safeDI_storage.service }
+		        let filter: Filter?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                service: Service.SafeDIMockConfiguration
+		            ) {
+		                self.service = service
+		            }
+
+		            let service: Service.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let filter: Filter? = safeDIOverrides.filter
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_routerBuilder(filter: Filter?, __safeDI_entered: __safeDI_Entered<Router.SafeDIMockConfiguration>) -> Router {
+		            let cache = if let safeDIBuilder = __safeDI_entered.configuration.cache { safeDIBuilder(filter) } else { Cache(filter: filter) }
+		            let tBuilder = Instantiator<T> { __safeDI_tBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.tBuilder, nearestOfType: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cache, tBuilder) } else { Router(cache: cache, tBuilder: tBuilder) }
+		        }
+		        func __safeDI_tBuilder(__safeDI_entered: __safeDI_Entered<T.SafeDIMockConfiguration>) -> T {
+		            let appFilter = if let safeDIBuilder = __safeDI_entered.configuration.appFilter { safeDIBuilder() } else { Filter() }
+		            let filter: Filter? = appFilter // Declared as T.filter
+		            let routerBuilder = Instantiator<Router> {
+		                __safeDI_routerBuilder(filter: filter, __safeDI_entered: __safeDI_entered.entering(0, Router.SafeDIMockConfiguration()))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(appFilter, filter, routerBuilder) } else { T(appFilter: appFilter, filter: filter, routerBuilder: routerBuilder) }
+		        }
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIMockConfiguration) -> Service {
+		            let routerBuilder = Instantiator<Router> {
+		                __safeDI_routerBuilder(filter: filter, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.routerBuilder))
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(routerBuilder) } else { Service(routerBuilder: routerBuilder) }
+		        }
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
+		        return Root(service: service)
+		    }
+		}
+		#endif
+		""")
 	}
 
 	// MARK: Private
@@ -2338,6 +2431,66 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 
 		    @Received let draft: Draft
 		    public var marker = ""
+		}
+		""",
+	]
+
+	private static let rootOnlyIfAvailableIntoCycleFixture: [String: String] = [
+		"Root.swift": """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(service: Service) {
+		        self.service = service
+		    }
+
+		    @Instantiated let service: Service
+		}
+
+		@Instantiable
+		public final class Service: Instantiable {
+		    public init(routerBuilder: Instantiator<Router>) {
+		        self.routerBuilder = routerBuilder
+		    }
+
+		    @Instantiated let routerBuilder: Instantiator<Router>
+		}
+
+		@Instantiable
+		public final class Router: Instantiable {
+		    public init(cache: Cache, tBuilder: Instantiator<T>) {
+		        self.cache = cache
+		        self.tBuilder = tBuilder
+		    }
+
+		    @Instantiated let cache: Cache
+		    @Instantiated let tBuilder: Instantiator<T>
+		}
+
+		@Instantiable
+		public final class Cache: Instantiable {
+		    public init(filter: Filter?) {
+		        self.filter = filter
+		    }
+
+		    @Received(onlyIfAvailable: true) let filter: Filter?
+		}
+
+		@Instantiable
+		public final class T: Instantiable {
+		    public init(appFilter: Filter, filter: Filter?, routerBuilder: Instantiator<Router>) {
+		        self.appFilter = appFilter
+		        self.filter = filter
+		        self.routerBuilder = routerBuilder
+		    }
+
+		    @Instantiated let appFilter: Filter
+		    @Received(fulfilledByDependencyNamed: "appFilter", ofType: Filter.self, onlyIfAvailable: true) let filter: Filter?
+		    @Instantiated let routerBuilder: Instantiator<Router>
+		}
+
+		@Instantiable
+		public final class Filter: Instantiable {
+		    public init() {}
 		}
 		""",
 	]

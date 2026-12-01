@@ -127,20 +127,10 @@ struct FillEmissionDecisions: Sendable, Equatable {
 		)
 	}
 
-	/// The keys of `starts` and of each fill or dispatcher their cases lead to, among `dispatchers`.
-	static func keysReached(from starts: [DispatcherRecord], among dispatchers: [DispatcherRecord]) -> Set<String> {
-		var keys = Set<String>()
-		var dispatchersToVisit = starts
-		let dispatcherByKey = Dictionary(dispatchers.map { ($0.key, $0) }) { first, _ in first }
-		keys.formUnion(dispatchersToVisit.map(\.key))
-		while let dispatcher = dispatchersToVisit.popLast() {
-			for target in dispatcher.dispatcher.cases.compactMap(\.target) where keys.insert(target.key).inserted {
-				if let targetDispatcher = dispatcherByKey[target.key] {
-					dispatchersToVisit.append(targetDispatcher)
-				}
-			}
-		}
-		return keys
+	/// The keys of `dispatchers` and of each fill or dispatcher their cases lead to. Every dispatcher is among them, so a
+	/// case that leads to a dispatcher leads to a key already found, and no chain of dispatchers needs following.
+	static func keysReached(from dispatchers: [DispatcherRecord]) -> Set<String> {
+		Set(dispatchers.map(\.key)).union(dispatchers.flatMap { $0.dispatcher.cases.compactMap(\.target?.key) })
 	}
 
 	/// The fills and dispatchers that are `@Sendable`: each a `@Sendable`-family argument of the call reaches – a fill of a
@@ -240,9 +230,7 @@ struct FillEmissionDecisions: Sendable, Equatable {
 					// The case's own payload hands it. No call re-enters a root's call, so no label is hidden from it.
 					continue
 				} else if let ownParameter = ScopeGenerator.FillDispatcher.parameter(handing: parameter, among: record.parameters) {
-					if handsCallersDeclaration(of: ownParameter) {
-						return true
-					}
+					guard !handsCallersDeclaration(of: ownParameter) else { return true }
 				} else if parameter.bindsMemo, parameter.deferral == .deferred(isSendable: true), callerMemoArguments[parameter.memoProperty] != nil {
 					return true
 				} else if handsCallersDeclaration(of: parameter) {
