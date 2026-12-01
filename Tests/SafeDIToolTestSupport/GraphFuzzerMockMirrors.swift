@@ -2532,8 +2532,14 @@ extension GraphFuzzerMockOverrides {
 				let bodyEnd = lines[later.lines.upperBound...].firstIndex { !$0.isEmpty && $0.prefix { $0 == " " || $0 == "\t" }.count < later.indentation } ?? lines.endIndex
 				lines.removeSubrange(later.lines)
 				let removedCount = later.lines.count
-				for index in bodyStart..<(bodyEnd - removedCount) {
-					lines[index] = lines[index].replacingOccurrences(of: "\(later.name)(", with: "\(earlier.name)(")
+				// A deeper function that declares a home of the dropped one's name calls its own throughout the body that
+				// declares it.
+				let shadowedBodies = localHomes(in: lines).filter { $0.name == later.name && $0.indentation > later.indentation && (bodyStart..<(bodyEnd - removedCount)).contains($0.lines.lowerBound) }.map { shadowing in
+					let isShallower = { (line: String) in !line.isEmpty && line.prefix { $0 == " " || $0 == "\t" }.count < shadowing.indentation }
+					return (lines[..<shadowing.lines.lowerBound].lastIndex(where: isShallower) ?? 0)..<(lines[shadowing.lines.upperBound...].firstIndex(where: isShallower) ?? lines.endIndex)
+				}
+				for index in bodyStart..<(bodyEnd - removedCount) where !shadowedBodies.contains(where: { $0.contains(index) }) {
+					lines[index] = lines[index].replacingOccurrences(of: "(?<![A-Za-z0-9_])" + later.name + "\\(", with: earlier.name + "(", options: .regularExpression)
 				}
 				merged = true
 				break
