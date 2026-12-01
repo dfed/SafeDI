@@ -28,11 +28,25 @@ public enum MockProgramEnteredPlaces {
 		case sendable
 		case sendableBesidePlain
 
-		var isPlain: Bool { self != .sendableBesidePlain }
-		var placeTypeName: String { isPlain ? "__safeDI_Place" : "__safeDI_SendablePlace" }
-		var configuredTypeName: String { isPlain ? "__safeDI_Configured" : "__safeDI_SendableConfigured" }
-		var enteredTypeName: String { isPlain ? "__safeDI_Entered" : "__safeDI_SendableEntered" }
-		var noneEnteredName: String { isPlain ? "__safeDI_entered" : "__safeDI_enteredSendable" }
+		var isPlain: Bool {
+			self != .sendableBesidePlain
+		}
+
+		var placeTypeName: String {
+			isPlain ? "__safeDI_Place" : "__safeDI_SendablePlace"
+		}
+
+		var configuredTypeName: String {
+			isPlain ? "__safeDI_Configured" : "__safeDI_SendableConfigured"
+		}
+
+		var enteredTypeName: String {
+			isPlain ? "__safeDI_Entered" : "__safeDI_SendableEntered"
+		}
+
+		var noneEnteredName: String {
+			isPlain ? "__safeDI_entered" : "__safeDI_enteredSendable"
+		}
 	}
 
 	/// The form whose declaration, for some arguments, is exactly `lines`.

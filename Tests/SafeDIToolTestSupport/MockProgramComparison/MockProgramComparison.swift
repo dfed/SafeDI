@@ -45,7 +45,7 @@ public enum MockProgramComparison {
 	}
 
 	/// The most builder pairs a comparison compares before it gives up.
-	static let builderPairLimit = 20000
+	static let builderPairLimit = 20_000
 
 	/// Compares the records' mock with the walk's: each a root's mock file and the files of the homes it calls.
 	/// - Parameter acceptsEnteredPlaces: The form whose declaration of the entered places is exactly `lines`, or `nil`.
@@ -452,7 +452,11 @@ public enum MockProgramComparison {
 			}
 			let homeAttributes = ["@Sendable", "nonisolated"]
 			func isHome(_ builder: MockProgramBuilder) -> Bool {
-				if case let .function(function) = builder.code { function.homeType != nil } else { false }
+				if case let .function(function) = builder.code {
+					function.homeType != nil
+				} else {
+					false
+				}
 			}
 			if isHome(firstCode), !isHome(secondCode) {
 				return firstCode.attributes == homeAttributes && Set(secondCode.attributes).isSubset(of: homeAttributes)
