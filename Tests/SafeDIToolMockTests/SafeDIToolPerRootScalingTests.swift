@@ -77,9 +77,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"answeringWorldParents": 9, // world parents answered per world, until the content split
 			"buildingTypeFactsGraphs": 9, // the top graph built per world, until it reads the module's fact set
 			"collectingImportsOfLaidOutRoots": 9, // imports collected per laid-out root
-			"drawingFills": 18, // fills drawn per world, until the content split
 			"findingOwedFacts": 18, // owed facts found per world, until the content split
-			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 36, // IDs given per world, until module-wide IDs
 			"hashingWorldValues": 234, // world values hashed per world, until the content split
 			"holdingWorldFacts": 918, // variants, outcomes and answers held per world, until they are made once per module
@@ -124,9 +122,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"askingMockWorldsRowQuestions": 18, // row questions asked per world, until the content split
 			"buildingTypeFactsGraphs": 9, // the top graph built per world, until it reads the module's fact set
 			"collectingImportsOfLaidOutRoots": 9, // imports collected per laid-out root
-			"drawingFills": 18, // fills drawn per world, until the content split
 			"findingOwedFacts": 18, // owed facts found per world, until the content split
-			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 45, // IDs given per world, until module-wide IDs
 			"hashingWorldValues": 243, // world values hashed per world, until the content split
 			"holdingWorldFacts": 927, // variants, outcomes and answers held per world, until they are made once per module
