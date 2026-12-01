@@ -257,10 +257,22 @@ def main():
     for owner, (module, argument) in sorted(forwarded.items()):
         callers = " ?? ".join(f"(value as? {wrapper}<{owner}>).map {{ builder in {{ builder.instantiate($0 as! {argument}) }} }}" for wrapper in ("Instantiator", "SendableInstantiator"))
         print(f'__forwardedCallers.append(("{module}.{argument}", {{ value -> ((Any) -> Any)? in {callers} }}))')
-    for module, argument in sorted(set(forwarded.values())):
+    # an erased builder that forwards: called with a sample of its argument, as an Instantiator is
+    keys = set(forwarded.values())
+    default_module = forwarded and sorted(forwarded.values())[0][0] or "Shop"
+    erased = sorted(set(re.findall(r"(?:Sendable)?ErasedInstantiator<([^<>]+?), ((?:any )?\w+)>", graph)))
+    for argument, result in erased:
+        argument = argument.strip()
+        if argument == "()" or "(" in argument: continue
+        key = (default_module, argument); keys.add(key)
+        callers = " ?? ".join(f"(value as? {wrapper}<{argument}, {result}>).map {{ builder in {{ builder.instantiate($0 as! {argument}) }} }}" for wrapper in ("ErasedInstantiator", "SendableErasedInstantiator"))
+        print(f'__forwardedCallers.append(("{key[0]}.{argument}", {{ value -> ((Any) -> Any)? in {callers} }}))')
+    for module, argument in sorted(keys):
         sample = maker.build(argument, {}, "sample")
         if sample and "fatalError" in sample and "Instantiat" in argument: sample = None  # a forwarded builder is called by the walk, so it would trap: the walk takes a seen value instead
-        if sample: print(f'__constructedSamples["{module}.{argument}"] = __sample({sample} as {argument})')
+        if not sample: continue
+        if strip_attributes(argument).rstrip("?") in maker.classes: sample = f"__sample({sample} as {argument})"
+        print(f'__constructedSamples["{module}.{argument}"] = {sample} as {argument}')  # a value, a literal or a builder: no sample object
     print("// probes")
     counts = {}
     for root, params in roots:
