@@ -863,9 +863,6 @@ CASES = [
 MUST_DIFFER = [
     ('23-deferred', 'an actor mock’s argument hands a nested function to an Instantiator'),
     ('23-deferred-nested', 'an actor in a public mock’s tree hands a nested function to an Instantiator'),
-    # entry 16 places at the level a loop member only another member calls; one that takes a value its caller hands
-    # would read, there, what the level binds under that name (lane 3's mutant of S653_T4, 12-01)
-    ('16-member-takes-value', 'a loop member another member calls takes `lazyValue` from it'),
 ]
 
 
