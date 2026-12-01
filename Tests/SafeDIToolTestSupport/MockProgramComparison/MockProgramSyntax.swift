@@ -228,7 +228,7 @@ struct MockProgramText {
 
 	/// A debug build of SwiftParser stops at 20 levels of nesting, and a mock's builders nest one level per node of a
 	/// chain; the comparison runs on a stack with room for the nesting a corpus graph reaches.
-	static let maximumNestingLevel = 4096
+	static let maximumNestingLevel = 4_096
 
 	static func parsed(_ text: String) -> SourceFileSyntax {
 		var parser = Parser(text, maximumNestingLevel: maximumNestingLevel)
