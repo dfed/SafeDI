@@ -460,6 +460,8 @@ struct MockWorldsRows: Sendable {
 				functionName: nil,
 				isMadeSendable: false,
 				cycleParameters: [],
+				// No row is on a cycle, so no rename reads a function's parameter.
+				enclosingFunctionParameters: [],
 				callCycleArguments: [],
 				// No row is on a cycle, so no function's parameter hides its type's own reads.
 				instanceProperties: NodeRecords.lazilyInstantiatedInstanceProperties(of: declaration, variant: variant, in: world),
@@ -517,7 +519,7 @@ struct MockWorldsRows: Sendable {
 				isOnlyIfAvailable = false
 			case .optional, .optionalValue:
 				isOnlyIfAvailable = true
-			case .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
+			case .alias, .optionalRename, .madeAgain, .mock, .carrier, .fill, .family, .override:
 				continue
 			}
 			let label = graph.text(ofLabel: read.label)
