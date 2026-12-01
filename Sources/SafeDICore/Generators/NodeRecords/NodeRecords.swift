@@ -195,7 +195,6 @@ protocol NodeRecordVariantFacts {
 	func edgeFacts(from declaration: DeclarationID) -> ArraySlice<TypeFactsEdge>
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID>
 	func read(_ read: ReadID) -> Read
-	func owedFacts(of declaration: DeclarationID) -> TypeFactsOwedFacts
 	func declaration(of variant: VariantID) -> DeclarationID
 	/// The variant the root's body is: `TypeFactsWorld.rootVariant(_:)` of the world's one root. The records read the root
 	/// here, never as a literal (`SourceRule.nodeRecordsRootLiteral`).
@@ -209,7 +208,6 @@ protocol NodeRecordVariantFacts {
 	func keys(of variant: VariantID) -> ArraySlice<AnswerID>
 	func answer(_ answer: AnswerID) -> TypeFactsAnswer
 	func outcomes(of variant: VariantID) -> ArraySlice<TypeFactsOutcome>
-	func boundBefore(of variant: VariantID) -> ArraySlice<Int32>
 	/// The property the declaration that gives a key is declared as, `nil` for a key no declaration gives (`nil`, or a
 	/// parameter's key, which names only the wrapper kind that answers it: `TypeFactsGraph.optionalParameterKey(of:)`).
 	func declaredProperty(ofKey key: AnswerID) -> Property?
@@ -288,14 +286,11 @@ protocol NodeRecordParentFacts {
 /// The members a declaration of a loop of builders makes again, and the calls each makes: what the loop kinds read.
 protocol NodeRecordLoopFacts {
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32>
-	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID>
 	var loopMembersSharedApart: [Int32] { get }
 	/// The members `variant` makes again, and the property it rebinds each as (`TypeFactsWorld.madeAgain(of:)`,
 	/// `madeAgainProperties(of:)`), which a record of the variant rebinds.
 	func madeAgain(of variant: VariantID) -> ArraySlice<Int32>
 	func madeAgainProperties(of variant: VariantID) -> [Property]
-	func madeAgainCalls(of variant: VariantID) -> ArraySlice<VariantID>
-	func sources(ofMadeAgainCall index: Int, of variant: VariantID) -> ArraySlice<AnswerSource>
 }
 
 /// The cycle identity of a declaration, which the cycle kinds read.
@@ -323,13 +318,19 @@ protocol NodeRecordFillFacts {
 /// property it builds as, from which a node's construction facts come until the facts' columns hold them. Only the walk
 /// that orders the records and the checks that refuse a world read the calls; each record reads `NodeRecordVariantFacts`.
 /// A kind's files take the world as only the protocols above whose asks they make, so a kind that would read more of it
-/// fails to compile rather than reaching past its facts; what takes the whole world (making the records, the cycle
-/// parameters the facts compute) takes this.
-protocol NodeRecordSources: TypeFactsWorld, NodeRecordVariantFacts, NodeRecordWorldCounts, NodeRecordCallSources, NodeRecordParentFacts, NodeRecordLoopFacts, NodeRecordCycleFacts, NodeRecordRouteFacts, NodeRecordFillFacts {
+/// fails to compile rather than reaching past its facts. It holds what a row of the mock worlds' shared graph answers
+/// (`MockWorldsRowWorld`), whose record is made by the same maker: the claims and the maker serve every kind, so they ask
+/// what each kind's protocol asks. What takes the whole world (making the records, the cycle parameters the facts
+/// compute) takes `NodeRecordWholeWorld`.
+protocol NodeRecordSources: TypeFactsRecordReads, NodeRecordVariantFacts, NodeRecordWorldCounts, NodeRecordCallSources, NodeRecordParentFacts, NodeRecordLoopFacts, NodeRecordCycleFacts, NodeRecordRouteFacts, NodeRecordFillFacts {
 	/// The module's call parts of the calls of other modules' public mocks (`MockWorldsCallParts`), which a world's call
 	/// reads where many roots make it.
 	var publicMockCallParts: MockWorldsCallParts { get }
 }
+
+/// A world whose records are made whole, every world but a row of the mock worlds' shared graph: the facts every track
+/// reads (`TypeFactsWorld`) beside what a record reads (`NodeRecordSources`).
+typealias NodeRecordWholeWorld = NodeRecordSources & TypeFactsWorld
 
 extension NodeRecordSources {
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
@@ -530,14 +531,14 @@ struct NodeRecords: Sendable {
 	///     `nil` for a mock root's world, where no kind claims an erased instantiator and the mock's own tree reports it.
 	/// - Throws: A `NodeRecordRefusal` where the world holds a kind node records do not make, or what an initializer's
 	///   arguments throw.
-	init(world: some NodeRecordSources, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, seamHoles: SeamHoles? = nil, outerDeclarations: [Property] = [], declaredTypeNames: DeclaredTypeNames?) throws {
+	init(world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, seamHoles: SeamHoles? = nil, outerDeclarations: [Property] = [], declaredTypeNames: DeclaredTypeNames?) throws {
 		try self.init(world: world, seamTree: seamTree, seamHoles: seamHoles, outerDeclarations: outerDeclarations, declaredTypeNames: declaredTypeNames, frontierRows: nil)
 	}
 
 	/// The walk every entry point shares: `init(world:seamTree:seamHoles:outerDeclarations:declaredTypeNames:)`, and
 	/// `init(cleanWorld:frontierCalls:rows:rowOfVariant:expandedRows:outerDeclarations:)`, whose world is a mock world's top graph and
 	/// whose frontier's variants take the rows' records (`FrontierRowRecords`) where any other walk makes one.
-	init(world: some NodeRecordSources, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, seamHoles: SeamHoles?, outerDeclarations: [Property], declaredTypeNames: DeclaredTypeNames?, frontierRows: FrontierRowRecords?) throws {
+	init(world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, seamHoles: SeamHoles?, outerDeclarations: [Property], declaredTypeNames: DeclaredTypeNames?, frontierRows: FrontierRowRecords?) throws {
 		let declarationCount = world.declarationCount
 		var kinds = [NodeRecordKind]()
 		kinds.reserveCapacity(declarationCount)
@@ -1773,7 +1774,7 @@ struct NodeRecords: Sendable {
 
 	/// Every refusal `world` holds, each once, in the order of `NodeRecordRefusal`'s cases: what a test reports of a world, so
 	/// that each stage counts the worlds it frees.
-	static func refusals(in world: some NodeRecordSources, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, outerDeclarations: [Property] = [], declaredTypeNames: DeclaredTypeNames?) -> [NodeRecordRefusal] {
+	static func refusals(in world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, outerDeclarations: [Property] = [], declaredTypeNames: DeclaredTypeNames?) -> [NodeRecordRefusal] {
 		var refusals = Set<NodeRecordRefusal>()
 		var filledCalls = FilledCallRecordsMemo()
 		for declaration in 0..<Int32(world.declarationCount) {
@@ -1832,7 +1833,7 @@ struct NodeRecords: Sendable {
 	/// is the fill channel's bit of a mock world's declaration, which the channel owes beneath every fill of a mock world
 	/// (`TypeFactsFillRefusal.mockWorld`): the one call whose fills the records make reads nothing of the caller's scope in
 	/// them (`filledCallRefusal(of:in:filledCalls:)`), and every other refuses its world.
-	private static func owesFacts(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
+	private static func owesFacts(_ declaration: DeclarationID, in world: some NodeRecordWholeWorld) -> Bool {
 		var owedOnlyOutsideTests: TypeFactsOwedFacts = NodeRecordsObservation.laysOutMockRoots ? [.mockRootRecord, .mockRootBinding] : []
 		if NodeRecordsObservation.laysOutMockRoots, NodeRecordsObservation.recordsFilledCalls, world.isMockWorld {
 			owedOnlyOutsideTests.insert(.fillBeingBuilt)

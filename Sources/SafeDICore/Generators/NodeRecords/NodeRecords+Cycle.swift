@@ -162,7 +162,7 @@ extension NodeRecords {
 	/// `SendableLazilyInstantiated` declaration of one label and type on each other (`ScopeGenerator.closedOnDeclaration`),
 	/// where the facts' variants hold two nodes: a twin, which the walk refuses (`cycleVariantsPartitionApart`) where a
 	/// place of one is built beneath a place of the other.
-	struct TwinsOnPath<World: NodeRecordSources> {
+	struct TwinsOnPath<World: NodeRecordWholeWorld> {
 		init(world: World, holdsCycle: Bool) {
 			self.world = world
 			self.holdsCycle = holdsCycle
