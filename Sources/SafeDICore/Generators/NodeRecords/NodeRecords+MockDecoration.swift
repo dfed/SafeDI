@@ -71,7 +71,7 @@ extension NodeRecords {
 	/// from a local bound before the function (`NodeRecords+MockSendable.swift`); a dependency the mock cannot build is a
 	/// parameter of `mock()` (`NodeRecords+MockUncoveredDependency.swift`); a node on a cycle finds its place among those
 	/// entered above it (`NodeRecords+MockCycle.swift`).
-	static func mockOverrideDischargesAndRefusals(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> (discharges: Set<NodeRecordRefusal>, refusals: [NodeRecordRefusal]) {
+	static func mockOverrideDischargesAndRefusals(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, filledCalls: inout FilledCallRecordsMemo) -> (discharges: Set<NodeRecordRefusal>, refusals: [NodeRecordRefusal]) {
 		let rename = mockRenameDischargesAndRefusals(of: declaration, in: world)
 		var discharges: Set<NodeRecordRefusal> = world.construction(of: declaration) == .handWrittenMock ? [.construction, .noInitializer] : []
 		discharges.formUnion(mockOnlyIfAvailableDischarges(of: declaration, in: world))
@@ -83,7 +83,7 @@ extension NodeRecords {
 		// A node on a cycle is handed the places entered above it, and finds its own among them
 		// (`NodeRecords+MockCycle.swift`).
 		discharges.formUnion(mockCycleDischarges(of: declaration, in: world))
-		var refusals = rename.refusals + mockSendableRefusals(of: declaration, in: world) + mockActorWrapperRefusals(of: declaration, in: world)
+		var refusals = rename.refusals + mockSendableRefusals(of: declaration, in: world, filledCalls: &filledCalls) + mockActorWrapperRefusals(of: declaration, in: world, filledCalls: &filledCalls)
 		let instantiable = world.scope(of: declaration).instantiable
 		// An actor is claimed as any node is. The closure that overrides it takes each argument `sending`
 		// (`MockLowering.BuilderParameters`), and what it is sent is built by functions that are each handed their
@@ -93,7 +93,7 @@ extension NodeRecords {
 		// A wrapper the actor builds calls its function in a closure, which would capture the configuration the actor's
 		// function is handed, so its override is read into a local before it (`isWrapperSentToActor(_:in:)`).
 		// The root's own default-valued parameters are parameters of `mock()`, which the root's lowering judges
-		// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`).
+		// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`).
 		if declaration != world.rootDeclaration, mockConstructionFunction(of: declaration, in: world).map({ passesValueNoRecordMakes($0, given: instantiable.dependencies) }) ?? false {
 			refusals.append(.mockDefaultValuedParameter)
 		}

@@ -1,0 +1,88 @@
+#if DEBUG
+extension S114_T0 {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            service: (() -> S114_Service)? = nil,
+            t5Builder: S114_T5.SafeDIMockConfiguration = .init(),
+            t2: S114_T2.SafeDIMockConfiguration = .init(),
+            anyT3Builder: SendableErasedInstantiator<S114_T3?, S114_AnyT3>? = nil
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                service: service,
+                t5Builder: t5Builder,
+                t2: t2
+            )
+            self.anyT3Builder = anyT3Builder
+        }
+
+        var service: (() -> S114_Service)? { __safeDI_storage.service }
+        var t5Builder: S114_T5.SafeDIMockConfiguration { __safeDI_storage.t5Builder }
+        var t2: S114_T2.SafeDIMockConfiguration { __safeDI_storage.t2 }
+        let anyT3Builder: SendableErasedInstantiator<S114_T3?, S114_AnyT3>?
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                service: (() -> S114_Service)?,
+                t5Builder: S114_T5.SafeDIMockConfiguration,
+                t2: S114_T2.SafeDIMockConfiguration
+            ) {
+                self.service = service
+                self.t5Builder = t5Builder
+                self.t2 = t2
+            }
+
+            let service: (() -> S114_Service)?
+            let t5Builder: S114_T5.SafeDIMockConfiguration
+            let t2: S114_T2.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S114_T0 {
+        let anyT3Builder: SendableErasedInstantiator<S114_T3?, S114_AnyT3>? = safeDIOverrides.anyT3Builder
+        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { S114_Service.mock() }
+        let __safeDI_t5Builder__overrides = safeDIOverrides.t5Builder
+        @Sendable nonisolated func __safeDI_t5Builder(t2: S114_T2) -> S114_T5 {
+            @Sendable nonisolated func __safeDI_t1Builder() -> S114_T1 {
+                func __safeDI_anyT5Builder(t2: S114_T2) -> S114_AnyT5 {
+                    let t1Builder = SendableInstantiator<S114_T1>(__safeDI_t1Builder)
+                    return if let safeDIBuilder = __safeDI_t5Builder__overrides.safeDIBuilder { S114_AnyT5(safeDIBuilder(t2, t1Builder, service)) } else { S114_AnyT5(S114_T5(t2: t2, t1Builder: t1Builder, service: service)) }
+                }
+                let anyT5Builder = ErasedInstantiator<S114_T2, S114_AnyT5> {
+                    __safeDI_anyT5Builder(t2: $0)
+                }
+                return S114_T1(anyT5Builder: anyT5Builder, anyT3Builder: anyT3Builder)
+            }
+            let t1Builder = SendableInstantiator<S114_T1>(__safeDI_t1Builder)
+            return if let safeDIBuilder = __safeDI_t5Builder__overrides.safeDIBuilder { safeDIBuilder(t2, t1Builder, service) } else { S114_T5(t2: t2, t1Builder: t1Builder, service: service) }
+        }
+        let t5Builder = SendableInstantiator<S114_T5> {
+            __safeDI_t5Builder(t2: $0)
+        }
+        func __safeDI_t2() -> S114_T2 {
+            let __safeDI_t3Builder__t2_safeDIBuilder = safeDIOverrides.t2.safeDIBuilder
+            let __safeDI_t3Builder__overrides = safeDIOverrides.t2.t3Builder
+            @Sendable nonisolated func __safeDI_t3Builder(t1: S114_T3?) -> S114_T3 {
+                @Sendable nonisolated func __safeDI_t2Builder() -> S114_T2 {
+                    let t3Builder = Instantiator<S114_T3> {
+                        __safeDI_t3Builder(t1: $0)
+                    }
+                    return if let safeDIBuilder = __safeDI_t3Builder__t2_safeDIBuilder { safeDIBuilder(t3Builder, t5Builder) } else { S114_T2(t3Builder: t3Builder, t5Builder: t5Builder) }
+                }
+                let t2Builder = SendableInstantiator<S114_T2>(__safeDI_t2Builder)
+                return if let safeDIBuilder = __safeDI_t3Builder__overrides.safeDIBuilder { safeDIBuilder(t1, t2Builder, t5Builder) } else { S114_T3(t1: t1, t2Builder: t2Builder, t5Builder: t5Builder) }
+            }
+            let t3Builder = Instantiator<S114_T3> {
+                __safeDI_t3Builder(t1: $0)
+            }
+            return if let safeDIBuilder = safeDIOverrides.t2.safeDIBuilder { safeDIBuilder(t3Builder, t5Builder) } else { S114_T2(t3Builder: t3Builder, t5Builder: t5Builder) }
+        }
+        let t2: S114_T2 = __safeDI_t2()
+        return S114_T0.customMock(t2: t2)
+    }
+}
+#endif
