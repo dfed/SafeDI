@@ -841,6 +841,7 @@ CASES = [
 MUST_DIFFER = [
     ('23-deferred', 'an actor mock’s argument hands a nested function to an Instantiator'),
     ('23-deferred-nested', 'an actor in a public mock’s tree hands a nested function to an Instantiator'),
+    ('16-handed-local', 'a loop member only another member calls is handed that member’s parameter, which nothing at the level binds (lane 3’s entry 72 mutant)'),
 ]
 
 
