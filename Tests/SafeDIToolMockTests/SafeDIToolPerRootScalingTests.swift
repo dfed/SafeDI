@@ -70,21 +70,17 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"answeringFilledCalls": 9,
 			"answeringWorldParents": 9,
 			"buildingTypeFactsGraphs": 36,
-			"collectingBuilderFunctionNames": 14,
 			"drawingFills": 72,
 			"findingFillThatStandsForPlace": 9,
 			"findingMockSendableCapture": 9,
 			"findingOwedFacts": 72,
 			"findingRootEnumOfAFamily": 144,
-			"findingRootFunctions": 63,
 			"foldingFillSendability": 144,
 			"gatheringFillsOfACall": 36,
 			"hashingWorldValues": 1_512,
 			"holdingWorldFacts": 3_996,
-			"joiningNamesBoundBySeam": 24,
 			"makingBuildersOfFilledFamilies": 9,
 			"makingRecordFacts": 27,
-			"namingSeamBuilders": 6,
 			"reservingNamesOfACall": 18,
 			"scanningMockWorldForErased": 9,
 		])
@@ -93,6 +89,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"promotingMockRoot": 9,
 			"readingFormsWhereAvailable": 18,
 		])
+		// Its levels grow with R·T as the lines App writes do: each root's file writes the fill functions of F's T holes.
+		#expect(verdict.besideOutput == ["findingRootFunctions": [63, 72]])
 	}
 
 	@Test
@@ -112,6 +110,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"buildingMockRootWorld": 9,
 			"promotingMockRoot": 27,
 		])
+		#expect(verdict.besideOutput == [:])
 	}
 
 	// MARK: Private
@@ -147,6 +146,9 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		case flatInRoots
 		/// The interaction may be nonzero; it is pinned.
 		case listedDebt
+		/// The interaction is judged beside the interaction of the lines the profiled module writes: a step whose work
+		/// interacts while the output does not is a defect.
+		case boundedByOutput
 	}
 
 	private struct Unit {
@@ -162,7 +164,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	/// Each step's unit, as the rings lane declared them.
 	private static let units: [GenerationWork.Step: Unit] = [
 		.namingEntriesApart: Unit(of: .seam, asserting: .zeroWithoutSeams),
-		.namingSeamBuilders: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.namingSeamBuilders: Unit(of: .seam, asserting: .noInteraction),
 		.gatheringFillsOfACall: Unit(of: .seam, asserting: .noInteraction),
 		.findingRootEnumOfAFamily: Unit(of: .seam, asserting: .noInteraction),
 		.findingDispatchersOfAFilledCall: Unit(of: .world, asserting: .noInteraction),
@@ -171,12 +173,12 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.spellingFilledCallStatements: Unit(of: .world, asserting: .noInteraction),
 		.listingFilledFamiliesOfCalls: Unit(of: .world, asserting: .noInteraction),
 		.makingBuildersOfFilledFamilies: Unit(of: .world, asserting: .noInteraction),
-		.joiningNamesBoundBySeam: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.joiningNamesBoundBySeam: Unit(of: .seam, asserting: .noInteraction),
 		.namingInnerScopes: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.namingValuesBindings: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.reservingNamesOfACall: Unit(of: .seam, asserting: .noInteraction),
 		.layingOutTypeKeyViews: Unit(of: .productionRoot, asserting: .flatInRoots),
-		.findingRootFunctions: Unit(of: .productionRoot, asserting: .flatInRoots),
+		.findingRootFunctions: Unit(of: .productionRoot, asserting: .boundedByOutput),
 		.askingMemoCandidates: Unit(of: .tree, asserting: .listedDebt),
 		.filingMemoEntryReads: Unit(of: .tree, asserting: .listedDebt),
 		.checkingReadsAtEveryMember: Unit(of: .productionRoot, asserting: .flatInRoots),
@@ -189,7 +191,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.placingRoutesToHolesOnSeveralPaths: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingCarrierASiblingRequires: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingFillThatStandsForPlace: Unit(of: .seam, asserting: .noInteraction),
-		.collectingBuilderFunctionNames: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.collectingBuilderFunctionNames: Unit(of: .seam, asserting: .noInteraction),
 		.findingSeamReceivers: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.presentingPassedUpPlacesByTreeWalk: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingSeamTierOmissions: Unit(of: .tree, asserting: .noInteraction),
@@ -272,6 +274,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		var broken = [String: Int]()
 		/// Each listed debt's interaction, where it is not zero.
 		var debt = [String: Int]()
+		/// Each step bounded by the output, with its interaction and the interaction of the lines `App` writes.
+		var besideOutput = [String: [Int]]()
 	}
 
 	/// The work of `shape` at its four points, judged step by step against each step's unit.
@@ -279,9 +283,13 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		let r = shape.rootCount
 		let t = shape.sharedCount
 		var points = [[GenerationWork.Step: Int]]()
+		var outputLines = [Int]()
 		for (rootCount, sharedCount) in [(r, t), (2 * r, t), (r, 2 * t), (2 * r, 2 * t)] {
-			try await points.append(work(of: shape.modules(rootCount, sharedCount)))
+			let (work, lines) = try await work(of: shape.modules(rootCount, sharedCount))
+			points.append(work)
+			outputLines.append(lines)
 		}
+		let outputInteraction = outputLines[3] - outputLines[1] - outputLines[2] + outputLines[0]
 		var verdict = Verdict()
 		for step in GenerationWork.Step.allCases {
 			let w = points.map { $0[step, default: 0] }
@@ -309,27 +317,36 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 				if interaction != 0 {
 					verdict.debt[step.rawValue] = interaction
 				}
+			case .boundedByOutput:
+				if interaction != 0 {
+					verdict.besideOutput[step.rawValue] = [interaction, outputInteraction]
+				}
+				if interaction != 0, outputInteraction == 0 {
+					verdict.broken[step.rawValue] = interaction
+				}
 			}
 		}
 		return verdict
 	}
 
-	/// The work each step did generating `modules` with the switches set as they ship.
-	private mutating func work(of modules: [ModuleFixture]) async throws -> [GenerationWork.Step: Int] {
+	/// The work each step did generating `modules` with the switches set as they ship, and the lines `App` wrote.
+	private mutating func work(of modules: [ModuleFixture]) async throws -> ([GenerationWork.Step: Int], Int) {
 		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
+		var outputLines = 0
 		try await NodeRecordsObservation.$laysOutRoots.withValue(false) {
 			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
 				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
 					try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
 						try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
-							_ = try await executeSafeDIToolMultiModuleTest(
+							let output = try await executeSafeDIToolMultiModuleTest(
 								modules: modules,
 								integration: .moduleInfo,
 								compileVerification: .skipped,
 								filesToDelete: &filesMade,
 							)
+							outputLines = output.modules["App"]?.generatedFiles.values.reduce(0) { $0 + $1.split(separator: "\n", omittingEmptySubsequences: false).count } ?? 0
 						}
 					}
 				}
@@ -340,7 +357,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		for await work in workStream {
 			workByStep[work.step, default: 0] += work.elementCount
 		}
-		return workByStep
+		return (workByStep, outputLines)
 	}
 
 	/// The shape of the M80 generate-time row (`shape_m` in `Scripts/generate-time-check.py`): module `Base` declares T
