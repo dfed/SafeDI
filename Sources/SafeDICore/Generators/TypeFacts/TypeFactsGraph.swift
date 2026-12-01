@@ -248,7 +248,8 @@ struct TypeFactsGraph: Sendable {
 		let passUps: [TypeFactsPassUp]
 		let fillHandedMemos: [TypeFactsHandedMemo]
 		var propertyFacts: TypeFactsPropertyFacts
-		let readTable: [Read]
+		let readTable: TypeFactsSharedValues<Read>
+		let readIDs: [Int32]
 		var labelTexts: TypeFactsSharedValues<String>
 		let labelIDs: [Int32]
 		var labelIDsByText: GenerationWork.Shared<TypeFactsLabelIDsByText>
@@ -345,7 +346,8 @@ struct TypeFactsGraph: Sendable {
 			let propertyFacts = TypeFactsGraph.propertyFacts(of: &ids, extending: propertyFactsOfNodes, comparesForms: comparesForms)
 
 			let readColumns = TypeFactsGraph.readColumns(of: walk, forMockGeneration: forMockGeneration, bindings: bindings, bindingOffsets: bindingOffsets, fills: fills, fillFields: fillFields, hasLoop: buildOrder.hasLoop, madeAgainByEdge: buildOrder.madeAgainByEdge, ids: &ids, recordFacts: &recordFactsByRecord)
-			let readInterner = readColumns.readInterner
+			// Every read of the world has its ID once its read columns are made: the world keeps the reads as published.
+			let readTable = ids.publishedReads()
 			let madeAgain = readColumns.madeAgain
 			self.madeAgain = madeAgain
 			self.rootLoopMembersReadOutsideTheirLoop = rootLoopMembersReadOutsideTheirLoop
@@ -430,7 +432,8 @@ struct TypeFactsGraph: Sendable {
 			let formInterner = readColumns.formInterner
 			let formsReadFromAbove = labelFolds.formsReadFromAbove
 			let onlyIfAvailableReceivesByLabel = labelFolds.onlyIfAvailableReceivesByLabel
-			readTable = readInterner.values
+			self.readTable = readTable
+			readIDs = ids.readsGiven
 			// The lookup of a label's text, which the cycle parameters' order asks: the one map of the world's values.
 			let labelValues = ids.labelValues
 			labelIDs = ids.labelsGiven
@@ -438,7 +441,7 @@ struct TypeFactsGraph: Sendable {
 			let valuesHashed = ids.valuesHashed
 			let worldIDsGiven = ids.properties.values.count + ids.types.values.count + ids.labelsGiven.count + ids.modules.values.count + ids.locations.values.count
 			fillKeyTexts = fillKeys.values
-			let readAndLabelColumns = TypeFactsGraph.readAndLabelColumns(of: graph, reads: reads, readTable: readInterner.values)
+			let readAndLabelColumns = TypeFactsGraph.readAndLabelColumns(of: graph, reads: reads, readTable: readTable)
 			let readColumn = readAndLabelColumns.readColumn
 			let readOffsets = readAndLabelColumns.readOffsets
 			self.readColumn = readColumn
@@ -464,7 +467,7 @@ struct TypeFactsGraph: Sendable {
 					firstFieldPositionByLabelByRunStart: fillColumns.firstFieldPositionByLabelByRunStart,
 				),
 				reads: reads,
-				readTable: readInterner.values,
+				readTable: readTable,
 				nodeProperties: nodeProperties,
 				bindings: bindings,
 				bindingOffsets: bindingOffsets,
@@ -1065,7 +1068,7 @@ struct TypeFactsGraph: Sendable {
 		seeds: [Seed]?,
 		inputs: SeedInputs,
 		reads: ReadsFromAbove,
-		readTable: [Read],
+		readTable: TypeFactsSharedValues<Read>,
 		nodeProperties: [Int32],
 		bindings: [TypeFactsWorldBinding],
 		bindingOffsets: [Int32],
@@ -1168,7 +1171,7 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// Every variant's outcomes, from the root where `seeds` is `nil`, else from what the seeds offer.
-	private static func outcomes(of variants: TypeFactsVariants, seeds: [Seed]?, isBeingBuilt: [Bool], graph: OrderedGraph<TypeFactsDeclaration>, readTable: [Read], labels: [String], readColumn: [Int32], readOffsets: [Int32]) -> TypeFactsOutcomes {
+	private static func outcomes(of variants: TypeFactsVariants, seeds: [Seed]?, isBeingBuilt: [Bool], graph: OrderedGraph<TypeFactsDeclaration>, readTable: TypeFactsSharedValues<Read>, labels: [String], readColumn: [Int32], readOffsets: [Int32]) -> TypeFactsOutcomes {
 		var statements = TypeFactsInterner<Seed.Entry>()
 		return TypeFactsOutcomes(.init(
 			variants: variants,
@@ -1189,7 +1192,7 @@ struct TypeFactsGraph: Sendable {
 	private static func answers(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
 		reads: ReadsFromAbove,
-		readTable: [Read],
+		readTable: TypeFactsSharedValues<Read>,
 		inputs: SeedInputs,
 		nodeProperties: [Int32],
 		bindings: [TypeFactsWorldBinding],
@@ -1246,7 +1249,7 @@ struct TypeFactsGraph: Sendable {
 		init(
 			of graph: OrderedGraph<TypeFactsDeclaration>,
 			reads: ReadsFromAbove,
-			readTable: [Read],
+			readTable: TypeFactsSharedValues<Read>,
 			inputs: SeedInputs,
 			nodeProperties: [Int32],
 			bindings: [TypeFactsWorldBinding],
@@ -1385,7 +1388,9 @@ struct TypeFactsGraph: Sendable {
 			// folded over the reads it passes through to, beneath the call: down from every binding, then up the edges that
 			// bind nothing for it, to a fixed point over cycles. Bits: 1 the declared form, 2 a lazy wrapper, 4 a Sendable lazy
 			// wrapper, 8 `nil`.
-			let isOptionalRead = readTable.map { $0.channel == .optional || $0.channel == .optionalValue }
+			// By read, looked up as asked: the table holds the reads of every world of the module, so mapping it whole would
+			// grow each world with the module.
+			let isOptionalRead = OptionalReads(readTable: readTable)
 			self.isOptionalRead = isOptionalRead
 			// Each node's optional reads from above get a slot; `slotByRank` holds a node's slots by the rank of each of its
 			// reads from above, -1 for a read of another channel.
@@ -1767,7 +1772,7 @@ struct TypeFactsGraph: Sendable {
 
 		private let graph: OrderedGraph<TypeFactsDeclaration>
 		private let reads: ReadsFromAbove
-		private let readTable: [Read]
+		private let readTable: TypeFactsSharedValues<Read>
 		/// The graph's IDs, which every binding, child property and declaration is among; a seed's properties are looked up
 		/// in the IDs its round is handed.
 		private var ids: TypeFactsWorldIDs
@@ -1809,7 +1814,17 @@ struct TypeFactsGraph: Sendable {
 
 		private let reboundByLabelBySet: [[Int32: Rebound]]
 		private let rootDeclarationByLabel: [Int32: (property: Property, id: Int32)]
-		private let isOptionalRead: [Bool]
+		private let isOptionalRead: OptionalReads
+
+		/// Whether a read is of an optional channel, by its ID.
+		struct OptionalReads: Sendable {
+			let readTable: TypeFactsSharedValues<Read>
+
+			subscript(read: Int) -> Bool {
+				readTable[read].channel == .optional || readTable[read].channel == .optionalValue
+			}
+		}
+
 		/// Each node's optional reads from above, by slot: `slotByRank` holds a node's slots by the rank of each of its reads
 		/// from above, from `rankOffsets`, -1 for a read of another channel.
 		private let rankOffsets: [Int32]
@@ -2158,8 +2173,14 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// Each read ID's read.
-	var readTable: [Read] {
+	var readTable: TypeFactsSharedValues<Read> {
 		storage.fields.readTable
+	}
+
+	/// Each read the world gave an ID, in the order it first gave each: `readTable` holds those of every world of its
+	/// module before it too.
+	var readIDs: [Int32] {
+		storage.fields.readIDs
 	}
 
 	/// Each label ID's text, which only text reads.
@@ -2386,7 +2407,7 @@ struct TypeFactsGraph: Sendable {
 		var count = graph.columnElementCount + kinds.count + constructions.count + nodeProperties.count + builtTypes.count
 		count += 8 * edgeFacts.count + 11 * bindings.count + bindingOffsets.count
 		count += cycleIDs.count + twins.count + buildsInSendableFunction.count + parentOffsets.count + 3 * parents.count
-		count += 17 * fills.count + 2 * fillPathEntries.count + 3 * fillFields.count + refusedFillDeclarations.count + fillSitePathLabels.count + 3 * fillHandedMemos.count + propertyFacts.columnElementCount + readTable.count
+		count += 17 * fills.count + 2 * fillPathEntries.count + 3 * fillFields.count + refusedFillDeclarations.count + fillSitePathLabels.count + 3 * fillHandedMemos.count + propertyFacts.columnElementCount + readIDs.count
 		count += readColumn.count + readOffsets.count + labelColumn.count + labelOffsets.count + answerKeys.count + variants.columnElementCount
 		count += 2 * (reads.rows.wordCount + receives.wordCount + (rootLevelReceives?.wordCount ?? 0)) + ownEscapingTypeColumn.count + ownEscapingTypeOffsets.count + frontierTypesBeneath.count
 		count += madeAgain?.columnElementCount ?? 0

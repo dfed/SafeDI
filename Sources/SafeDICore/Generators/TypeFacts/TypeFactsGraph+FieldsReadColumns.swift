@@ -31,7 +31,7 @@ extension TypeFactsGraph {
 	static func readAndLabelColumns(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
 		reads: ReadsFromAbove,
-		readTable: [Read],
+		readTable: TypeFactsSharedValues<Read>,
 	) -> ReadAndLabelColumns {
 		var readColumn = [Int32]()
 		var readOffsets = [Int32]()

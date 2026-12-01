@@ -58,24 +58,23 @@ struct TypeFactsModuleReads: Sendable {
 		}
 	}
 
-	/// Each read, by its module ID: its channel and the module's ID of its label, or -1.
-	private(set) var readTable = TypeFactsInterner<Read>()
+	/// Each read a held row names, by its module ID: a world numbers its reads in the module's tables
+	/// (`TypeFactsModuleTables`), so its ID of a read is the module's.
+	private var readByModuleRead = [Int32: Read]()
 
 	/// Takes the rows of `world`'s clean declarations, which `moduleIDs` gives the module's IDs of: a declaration no world
 	/// handed a row yet keeps this world's, and one that has a row is compared with it where a test observes.
 	mutating func take(rowsOf world: TypeFactsGraph, moduleIDs: TypeFactsWorldModuleIDs) {
-		var moduleReadByWorldRead = [Int32](repeating: -1, count: world.readTable.count)
-		func moduleRead(_ worldRead: Int32) -> Int32 {
-			if moduleReadByWorldRead[Int(worldRead)] < 0 {
-				let read = world.readTable[Int(worldRead)]
-				// The world's label IDs are the module's (`TypeFactsModuleTables`).
-				let moduleLabel = read.label
-				if moduleLabel >= 0, textByModuleLabel[moduleLabel] == nil {
-					textByModuleLabel[moduleLabel] = world.labelTexts[Int(read.label)]
+		// The world's read and label IDs are the module's (`TypeFactsModuleTables`).
+		func moduleRead(_ read: Int32) -> Int32 {
+			if readByModuleRead[read] == nil {
+				let value = world.readTable[Int(read)]
+				readByModuleRead[read] = value
+				if value.label >= 0, textByModuleLabel[value.label] == nil {
+					textByModuleLabel[value.label] = world.labelTexts[Int(value.label)]
 				}
-				moduleReadByWorldRead[Int(worldRead)] = readTable.id(of: Read(read.channel, label: moduleLabel))
 			}
-			return moduleReadByWorldRead[Int(worldRead)]
+			return read
 		}
 		func moduleProperty(_ worldProperty: Int32) -> Int32 {
 			let moduleProperty = moduleIDs.properties[Int(worldProperty)]
@@ -138,13 +137,13 @@ struct TypeFactsModuleReads: Sendable {
 	/// The 32-bit elements the module holds: each distinct row's IDs, each declaration's row ID, and each read's channel
 	/// and label.
 	var elementCount: Int {
-		heldElementCount + 2 * readTable.values.count
+		heldElementCount + 2 * readByModuleRead.count
 	}
 
 	private func description(of id: Int32, in row: Row) -> String {
 		switch row {
 		case .reads:
-			let read = readTable.values[Int(id)]
+			let read = readByModuleRead[id] ?? Read(.value)
 			return read.channel.asksAboutLabel ? "\(read.channel.name)(\(textByModuleLabel[read.label] ?? ""))" : read.channel.name
 		case .received, .required, .requiredIncludingFills, .onlyIfAvailableUnwrapped, .requiredAliasFulfilling:
 			return textByModuleProperty[id] ?? ""

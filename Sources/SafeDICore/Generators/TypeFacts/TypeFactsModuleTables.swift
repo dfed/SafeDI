@@ -27,6 +27,12 @@
 struct TypeFactsModuleTables: Sendable {
 	/// Each label by its ID: by the generator's class of a label a record holds an ID of, and by its text otherwise.
 	var labels = TypeFactsClassInterner<String>()
+	/// Each read by its ID: its channel and its label's ID in `labels`.
+	var reads = TypeFactsInterner<Read>()
+	/// The module's columns of the worlds built over the tables, production's and then mocks' (`TypeFactsModuleColumns`),
+	/// by the IDs above: here rather than beside the tables, so that a world being built holds every row a world before
+	/// it gave, as it holds their labels and reads. A world is only ever in one mode.
+	var columns = [TypeFactsModuleColumns(), TypeFactsModuleColumns()]
 
 	/// The text of each label the tables hold, published as each world is built.
 	mutating func publishedLabelTexts() -> TypeFactsSharedValues<String> {
@@ -34,7 +40,14 @@ struct TypeFactsModuleTables: Sendable {
 		return labelTexts
 	}
 
+	/// Each read the tables hold, published as each world is built.
+	mutating func publishedReads() -> TypeFactsSharedValues<Read> {
+		publishedReadTable.append(contentsOf: reads.values[publishedReadTable.count...])
+		return publishedReadTable
+	}
+
 	private var labelTexts = TypeFactsSharedValues<String>()
+	private var publishedReadTable = TypeFactsSharedValues<Read>()
 }
 
 /// Values appended in runs and read by position, each run held once in a chunk no later run copies: a world holds every

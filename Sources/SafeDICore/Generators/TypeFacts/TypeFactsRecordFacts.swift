@@ -285,6 +285,27 @@ struct TypeFactsWorldIDs: Sendable {
 
 	/// Each label the world gave an ID, by that ID, in the order the world first gave each.
 	private(set) var labelsGiven = [Int32]()
+	/// Each read the world gave an ID, by that ID, in the order the world first gave each.
+	private(set) var readsGiven = [Int32]()
+
+	/// The world's ID of `read`, every world's of the tables.
+	mutating func id(of read: Read) -> Int32 {
+		let id = tables.reads.id(of: read)
+		if isReadGiven.insert(id).inserted {
+			readsGiven.append(id)
+		}
+		return id
+	}
+
+	/// Each read of the tables, by ID, which holds the world's own: for the world's build alone, as `labelValues` is.
+	var readValues: [Read] {
+		tables.reads.values
+	}
+
+	/// Each read of the tables, published, which a world keeps: called once the world has given every read an ID.
+	mutating func publishedReads() -> TypeFactsSharedValues<Read> {
+		tables.publishedReads()
+	}
 
 	/// The text of each label of the tables, by ID, which holds the world's own: for the world's build alone, which keeps
 	/// no reference to it (`TypeFactsModuleTables.publishedLabelTexts()` gives the texts a world keeps).
@@ -295,6 +316,7 @@ struct TypeFactsWorldIDs: Sendable {
 	private var tables: TypeFactsModuleTables
 	/// The labels the world gave an ID, to tell them from those other worlds of the tables gave.
 	private var isLabelGiven = Set<Int32>()
+	private var isReadGiven = Set<Int32>()
 
 	private mutating func given(label: Int32) -> Int32 {
 		if isLabelGiven.insert(label).inserted {
