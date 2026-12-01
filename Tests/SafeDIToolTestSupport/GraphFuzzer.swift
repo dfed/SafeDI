@@ -3068,6 +3068,7 @@ enum GraphFuzzerGenerator {
 			perTypePlanJobRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.perTypePlanJobRandomSeedMask)
 			twinRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.twinRandomSeedMask)
 			renamedLazyReaderRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.renamedLazyReaderRandomSeedMask)
+			lazilyHeldValueReaderRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.lazilyHeldValueReaderRandomSeedMask)
 			renameSplitRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.renameSplitRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
@@ -3164,6 +3165,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingRenameFulfilledByValueAndWrapper(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingActorAndClassBuildingSameWrapper(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingMockedReaderOfLazilyHeldValue(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3668,6 +3671,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingDependencyInstantiatedOnlyIfAvailable`'s choices: whether a graph gains `IfAvailableRoot`'s
 		/// tree, and every shape of that tree.
 		private var instantiatedOnlyIfAvailableRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingMockedReaderOfLazilyHeldValue`'s choices: whether a graph gains `LazyHeldTop`'s tree, and every
+		/// shape of that tree.
+		private var lazilyHeldValueReaderRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only whether `addingDependencyInstantiatedOnlyIfAvailable`'s fulfilled token is erased, so that every other
 		/// choice of the draw is drawn as before.
 		private var instantiatedOnlyIfAvailableErasureRandom: GraphFuzzerRandomNumberGenerator
@@ -9122,6 +9128,52 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let renamedLazyReaderRandomSeedMask: UInt64 = 0x52656E4C617A79
+
+		// MARK: A mocked reader of a value its tree holds only lazily
+
+		/// The base corpus's draw, in one graph of sixteen, of a mocked type that receives by value a label every tree that
+		/// builds it holds only as a lazily instantiated wrapper. `LazyHeldTop`, a root whose mock is generated, instantiates
+		/// `lazyHeldToken` as a `LazilyInstantiated<LazyHeldToken>` (its `Sendable` kind in a `Sendable` graph) and
+		/// `LazyHeldPanel`, through an `Instantiator` or by value, in either order. The panel builds `LazyHeldReader`, whose
+		/// mock is generated, which receives `lazyHeldToken: LazyHeldToken` and now and then builds `LazyHeldBadge`, which
+		/// receives it too. So the reader's one row reads the wrapper's instance, while the reader's own mock binds the value
+		/// itself: a mock of the reader that called a home spelled from that row would hand the home a value where it takes
+		/// the wrapper (base comparison seed 3948, `MockHomes.OneCallRefusal.captureOfAnotherForm`). The compile and the value
+		/// oracles judge the tree. `lazilyHeldValueReaderRandom` draws only for this pass, after every other, and only in the
+		/// base corpus.
+		private mutating func addingMockedReaderOfLazilyHeldValue(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, lazilyHeldValueReaderRandom.percentChance(6) else { return declarations }
+			var declarations = declarations
+			let panelThroughInstantiator = lazilyHeldValueReaderRandom.percentChance(60)
+			let tokenComesFirst = lazilyHeldValueReaderRandom.percentChance(50)
+			let readerBuildsBadge = lazilyHeldValueReaderRandom.percentChance(60)
+			let isSendable = sendability == .sendable
+			func append(_ suffix: String, arguments: [String] = [], _ properties: [PropertyDeclaration]) {
+				declarations.append(TypeDeclaration(
+					name: "\(prefix)\(suffix)",
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: sendability == .mixed ? ["@unchecked Sendable"] : [],
+				))
+			}
+			let tokenName = "\(prefix)LazyHeldToken"
+			let receivedToken = PropertyDeclaration(attribute: "@Received", label: "lazyHeldToken", type: tokenName)
+			append("LazyHeldToken", [])
+			if readerBuildsBadge {
+				append("LazyHeldBadge", [receivedToken])
+			}
+			append("LazyHeldReader", arguments: ["generateMock: true"], [receivedToken] + (readerBuildsBadge ? [PropertyDeclaration(attribute: "@Instantiated", label: "lazyHeldBadge", type: "\(prefix)LazyHeldBadge")] : []))
+			append("LazyHeldPanel", [PropertyDeclaration(attribute: "@Instantiated", label: "lazyHeldReader", type: "\(prefix)LazyHeldReader")])
+			let token = PropertyDeclaration(attribute: "@Instantiated", label: "lazyHeldToken", type: "\(lazilyInstantiatedWrapper(isSendable: isSendable))<\(tokenName)>")
+			let panel = panelThroughInstantiator
+				? PropertyDeclaration(attribute: "@Instantiated", label: "lazyHeldPanelBuilder", type: "\(isSendable ? "SendableInstantiator" : "Instantiator")<\(prefix)LazyHeldPanel>")
+				: PropertyDeclaration(attribute: "@Instantiated", label: "lazyHeldPanel", type: "\(prefix)LazyHeldPanel")
+			append("LazyHeldTop", arguments: ["isRoot: true", "generateMock: true"], tokenComesFirst ? [token, panel] : [panel, token])
+			return declarations
+		}
+
+		private static let lazilyHeldValueReaderRandomSeedMask: UInt64 = 0x4C617A7948656C64
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
