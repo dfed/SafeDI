@@ -47,6 +47,9 @@ public enum MockProgramComparison {
 	/// The most builder pairs a comparison compares before it gives up.
 	static let builderPairLimit = 20_000
 
+	/// The deepest nesting of builders handed on that a builder pair's key spells out.
+	static let builderKeyDepthLimit = 8
+
 	/// Compares the records' mock with the walk's: each a root's mock file and the files of the homes it calls.
 	/// - Parameter acceptsEnteredPlaces: The form whose declaration of the entered places is exactly `lines`, or `nil`.
 	public static func compare(
@@ -330,21 +333,41 @@ public enum MockProgramComparison {
 		}
 
 		/// How two captured values pair, for a key: without queuing builders.
-		func pairing(_ firstValue: MockProgramValue, _ secondValue: MockProgramValue, depth: Int) -> String {
+		/// How `firstValue` and `secondValue` pair, as a key spells it: values numbered on each side apart (instances, lazy
+		/// cells, entered places) by the pairing made so far or by their shape, never by their numbers.
+		/// - Throws: A fault where builders nest past the key's depth, since a key cut there would merge pairs that differ
+		///   deeper down, and one of them would go uncompared.
+		func pairing(_ firstValue: MockProgramValue, _ secondValue: MockProgramValue, depth: Int) throws -> String {
 			switch (firstValue, secondValue) {
 			case let (.instance(firstInstance), .instance(secondInstance)):
-				firstToSecond[firstInstance] == secondInstance ? "=" : "≠"
+				return firstToSecond[firstInstance] == secondInstance ? "=" : "≠"
 			case let (.builder(firstBuilder), .builder(secondBuilder)):
-				"(" + key(firstBuilder, secondBuilder, depth: depth + 1) + ")"
+				return try "(" + key(firstBuilder, secondBuilder, depth: depth + 1) + ")"
 			case let (.wrapper(firstType, firstArguments), .wrapper(secondType, secondArguments)):
-				firstType == secondType && firstArguments.count == secondArguments.count
-					? zip(firstArguments, secondArguments).map { pairing($0, $1, depth: depth) }.joined()
-					: "≠"
+				guard firstType == secondType, firstArguments.count == secondArguments.count else { return "≠" }
+				return try zip(firstArguments, secondArguments).map { try pairing($0, $1, depth: depth) }.joined()
+			case let (.configuration(firstFields), .configuration(secondFields)):
+				let fields = firstFields.keys.sorted()
+				guard fields == secondFields.keys.sorted() else { return "≠" }
+				var spelled = [String]()
+				for field in fields {
+					guard let firstField = firstFields[field], let secondField = secondFields[field] else { continue }
+					try spelled.append(field + ":" + pairing(firstField, secondField, depth: depth))
+				}
+				return "{" + spelled.joined(separator: ",") + "}"
+			case let (.entered(firstIndex), .entered(secondIndex)):
+				return Self.enteredShape(first.entered[firstIndex]) == Self.enteredShape(second.entered[secondIndex]) ? "=" : "≠"
 			case let (.lazy(firstCell), .lazy(secondCell)):
-				firstLazyToSecond[firstCell] == secondCell ? "=" : firstLazyToSecond[firstCell] == nil && secondLazyToFirst[secondCell] == nil ? "?" : "≠"
+				return firstLazyToSecond[firstCell] == secondCell ? "=" : firstLazyToSecond[firstCell] == nil && secondLazyToFirst[secondCell] == nil ? "?" : "≠"
 			case (.lazy, _), (.instance, _), (.builder, _), (.configuration, _), (.symbol, _), (.literal, _), (.none, _), (.defaultConfiguration, _), (.entered, _), (.wrapper, _):
-				firstValue == secondValue ? "=" : "≠"
+				return firstValue == secondValue ? "=" : "≠"
 			}
+		}
+
+		/// An entered places value's shape: whether a place is entered, and whether it is left out. Its places are interned on
+		/// each side apart, so their numbers are never compared.
+		static func enteredShape(_ entered: MockProgramEntered) -> String {
+			"\(entered.top == nil ? "-" : "+")\(entered.isLeftOut ? "l" : "")"
 		}
 
 		/// What `builder` of `run` captures: each name its code reads that a scope binds, with the value bound, and through
@@ -371,7 +394,7 @@ public enum MockProgramComparison {
 				switch value {
 				case .builder, .wrapper: "b"
 				case let .lazy(cell): "l\(run.lazyInstances[cell] == nil ? "" : "!")"
-				case let .entered(index): "e\(run.entered[index].top.map(String.init) ?? "-")\(run.entered[index].isLeftOut ? "l" : "")"
+				case let .entered(index): "e" + enteredShape(run.entered[index])
 				case .instance, .symbol, .literal, .none, .defaultConfiguration, .configuration: "v"
 				}
 			}
@@ -391,16 +414,18 @@ public enum MockProgramComparison {
 
 		/// A pair of builders' key: their code, what each captures, and how every capture of one pairs with every capture
 		/// of the other.
-		func key(_ firstBuilder: Int, _ secondBuilder: Int, depth: Int) -> String {
+		func key(_ firstBuilder: Int, _ secondBuilder: Int, depth: Int) throws -> String {
 			let firstCaptures = Self.captures(of: first.builders[firstBuilder], in: first)
 			let secondCaptures = Self.captures(of: second.builders[secondBuilder], in: second)
 			var key = "\(first.builders[firstBuilder].codeIdentifier)|\(second.builders[secondBuilder].codeIdentifier)|"
 			key += firstCaptures.map { $0.path + ":" + $0.shape }.joined(separator: ",") + "|"
 			key += secondCaptures.map { $0.path + ":" + $0.shape }.joined(separator: ",") + "|"
-			guard depth < 8 else { return key + "…" }
+			guard depth < MockProgramComparison.builderKeyDepthLimit else {
+				throw MockProgramFault(stage: "compare", line: nil, reason: "builders handed on nested deeper than \(MockProgramComparison.builderKeyDepthLimit) in one key")
+			}
 			for case let (_, firstValue?, _) in firstCaptures {
 				for case let (_, secondValue?, _) in secondCaptures {
-					key += pairing(firstValue, secondValue, depth: depth)
+					key += try pairing(firstValue, secondValue, depth: depth)
 				}
 				key += ";"
 			}
@@ -408,7 +433,7 @@ public enum MockProgramComparison {
 		}
 
 		mutating func compareBuilders(_ firstBuilder: Int, _ secondBuilder: Int) throws {
-			let builderKey = key(firstBuilder, secondBuilder, depth: 0)
+			let builderKey = try key(firstBuilder, secondBuilder, depth: 0)
 			guard comparedKeys.insert(builderKey).inserted else { return }
 			invocations += 1
 			guard invocations <= MockProgramComparison.builderPairLimit else {
