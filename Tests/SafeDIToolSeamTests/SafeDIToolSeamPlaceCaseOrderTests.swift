@@ -84,26 +84,71 @@ struct SafeDIToolSeamPlaceCaseOrderTests: ~Copyable {
 		#expect(try await assembledCasesOfHub(feature: feature) == "report: assembled cases: 3 stored, 3 assembled, 3 alike, 0 unassembled, 0 stored with additions, same order")
 	}
 
-	/// The assembled-cases line of `Hub`'s drafts report (`SeamPlacesCaseAssembly`).
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func drafts_orderCasesAsStored_whenTwoHolesAreBuiltInFunctionACycleMakesSendable(backupFirst: Bool) async throws {
+		// `X`, which a `SendableInstantiator` builds, instantiates `K` again, so `K`'s builder function is `@Sendable` and
+		// both its holes are cases of that family alone: each case's naming route reaches `K` through that function.
+		let holeDeclarations = ["@Instantiated public let api: any Api", "@Instantiated public let backup: any Api"]
+		let feature = [
+			"public protocol Api: Sendable {}",
+			seamFixtureType(named: "K", declarations: (backupFirst ? holeDeclarations.reversed() : holeDeclarations) + ["@Instantiated public let xBuilder: SendableInstantiator<X>"], conformances: ", Sendable"),
+			seamFixtureType(named: "X", declarations: ["@Instantiated public let k: K"], conformances: ", Sendable"),
+			seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let k: K"]),
+		]
+		#expect(try await assembledCasesOfHub(feature: feature) == "report: assembled cases: 2 stored, 2 assembled, 2 alike, 0 unassembled, 0 stored with additions, same order")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func drafts_orderCasesAsStored_whenFillBuildsItsTreeHoldingThePlaceInSendableFunction() async throws {
+		// `DefaultFirst` builds `SubB` again in a `SendableInstantiator`'s `@Sendable` function, which refers to the fill of
+		// `second`, so `Host` fills `second` in a `@Sendable` function: `DefaultSecond`'s `api` is a case of that family
+		// alone, whose naming route reaches it through the fill.
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol First {}",
+				"public protocol Second {}",
+				"public protocol Api {}",
+				seamFixtureType(named: "SubA", isSeam: true, declarations: ["@Instantiated let first: any First"]),
+				seamFixtureType(named: "SubB", isSeam: true, declarations: ["@Instantiated let second: any Second"]),
+				seamFixtureType(named: "Top", isSeam: true, declarations: ["@Instantiated let subA: SubA", "@Instantiated let subB: SubB"]),
+			]),
+			ModuleFixture(name: "Middle", packageName: "Mid", swiftFileContent: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultFirst", fulfilling: "First", declarations: ["@Instantiated let subBBuilder: SendableInstantiator<SubB>"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultSecond", fulfilling: "Second", declarations: ["@Instantiated let api: any Api"]),
+				seamFixtureType(named: "Host", isSeam: true, declarations: ["@Instantiated let top: Top"]),
+			].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: []),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let host: Host"]),
+			].map { "import Feature\nimport Middle\n\n" + $0 }, dependencies: ["Feature", "Middle"]),
+		]
+		#expect(try await assembledCases(ofSeam: "Host", modules: modules) == "report: assembled cases: 1 stored, 1 assembled, 1 alike, 0 unassembled, 1 stored with additions, same order")
+	}
+
+	/// The assembled-cases line of the drafts report of `Hub`, a seam in `Feature` whose `api: any Api` `App` fulfills
+	/// (`SeamPlacesCaseAssembly`).
 	private mutating func assembledCasesOfHub(feature: [String]) async throws -> String {
 		let liveApi = seamFixtureType(named: "LiveApi", declarations: [], conformances: ", Api")
 			.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Api.self])\n")
 		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let hub: Hub"])
+		return try await assembledCases(ofSeam: "Hub", modules: [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [liveApi, root].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		])
+	}
+
+	/// The assembled-cases line of `seam`'s drafts report (`SeamPlacesCaseAssembly`).
+	private mutating func assembledCases(ofSeam seam: String, modules: [ModuleFixture]) async throws -> String {
 		let (stream, continuation) = AsyncStream.makeStream(of: String.self)
 		try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
-			guard report.root == "Hub" else { return }
+			guard report.root == seam else { return }
 			for line in report.placesDraftDifferences ?? [] where line.hasPrefix("report: assembled cases: ") {
 				continuation.yield(line)
 			}
 		}) {
-			_ = try await executeSafeDIToolMultiModuleTest(
-				modules: [
-					ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
-					ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [liveApi, root].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
-				],
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
 		continuation.finish()
 		var lines = [String]()

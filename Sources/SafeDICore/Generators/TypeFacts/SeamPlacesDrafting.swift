@@ -356,12 +356,10 @@ struct SeamPlacesDrafts: Sendable {
 			return lhs.count < rhs.count
 		}
 		// The cases in the stored graph's order, the order of the tree's walk to their sites: by their naming routes in
-		// source order, whatever their holes' labels and however their builders are named apart, and on one route a plain
-		// case before a `@Sendable` one.
-		self.cases = namedCases.sorted { lhs, rhs in
-			guard lhs.namingRoute == rhs.namingRoute else { return routePrecedes(lhs.namingRoute, rhs.namingRoute) }
-			return !lhs.isBuiltInSendableFunction && rhs.isBuiltInSendableFunction
-		}
+		// source order, whatever their holes' labels and however their builders are named apart. No two cases share a route:
+		// the cases of one hole differ only in family, and a route's levels fix the family it reaches its owner in (the slot
+		// `namingRoutes` keeps it in), so one route names one case.
+		self.cases = namedCases.sorted { lhs, rhs in routePrecedes(lhs.namingRoute, rhs.namingRoute) }
 		namingWork = naming.work
 		self.buildsInLine = buildsInLine
 		self.closesCycle = closesCycle
@@ -632,7 +630,12 @@ struct SeamPlacesDrafts: Sendable {
 							arrivalNode = child(of: arrivalNode, piece: String(decoding: piece, as: UTF8.self))
 						}
 					}
-					let opensSendableFunction = opened || edges[edges.startIndex + index].opens.opensSendableFunction
+					// The families pass's `@Sendable` functions: the edge's wrapper's, a fill's that builds its tree in one, or the
+					// callee's own builder function where a cycle makes it `@Sendable`.
+					let opensSendableFunction = opened
+						|| edges[edges.startIndex + index].opens.opensSendableFunction
+						|| edgeFillsInSendableFunction(step, in: world)
+						|| world.isMadeSendableByClosingCall(callee)
 					trie[Int(arrivalNode)].arrivals.append((Int32(routeNodes.count - 1), 2 * Int(callee) + (opensSendableFunction ? 1 : 0)))
 				}
 			}
@@ -675,8 +678,9 @@ struct SeamPlacesDrafts: Sendable {
 				}
 				return slots.compactMap { kept[$0].first.map { (owner, $0.route, $0.order) } }
 			}
-			guard let least = reached.min(by: { $0.order < $1.order }) else { return [] }
-			return route(endingAt: least.route) + [least.owner]
+			// The walk reaches every case's owner in the case's family: the families pass that made the case walks the same
+			// edges and opens a `@Sendable` function where this walk does.
+			return reached.min(by: { $0.order < $1.order }).map { least in route(endingAt: least.route) + [least.owner] } ?? []
 		}
 		return (routes, work)
 	}
