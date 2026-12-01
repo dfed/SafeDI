@@ -123,7 +123,10 @@ extension NodeRecords {
 		// no override, and passes only the defaults it reads from a configuration built afresh
 		// (`mockFieldArgumentsReadAfresh(of:among:in:)`); the others it leaves to the initializer's own.
 		let hasConfiguration = hasConfigurationByDeclaration?[Int(declaration)] ?? true
-		let fieldArgumentsPassed = hasConfiguration ? fieldArguments : mockFieldArgumentsReadAfresh(of: declaration, among: fieldArguments, in: world)
+		// A public mock builds a configured type's node with its construction function wherever it is, so a node with no
+		// configuration passes the function every argument, as the walk does (`MockLowering.publicConstructionArguments`).
+		let isPublicConstructionWithoutConfiguration = !hasConfiguration && world.mockRootNames.publicMock != nil && isOverriddenByConfiguration(declaration, in: world)
+		let fieldArgumentsPassed = hasConfiguration || isPublicConstructionWithoutConfiguration ? fieldArguments : mockFieldArgumentsReadAfresh(of: declaration, among: fieldArguments, in: world)
 		// A node the mock builds for an optional property it promotes, a constant or an instantiator, is bound as the unwrapped
 		// type it makes, as every node the mock builds is bound non-optional; the optional receiver takes it through optional
 		// promotion.
@@ -184,8 +187,17 @@ extension NodeRecords {
 		// is no longer than the walk's, whose wrapper is handed the function itself.
 		record.wrapsCallOnOneLine = enteredSlots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false
 		let storesFieldsAsClosures = world.mockRootNames.sendableConfigurationTypeNames.contains(instantiable.concreteInstantiable.asSource)
+		guard !isPublicConstructionWithoutConfiguration else {
+			let construction = ScopeGenerator.MockConstruction(instantiable: instantiable, useMockInitializer: handWrittenMock != nil, builderTypesDeclaredEscaping: [])
+			for (position, argument) in fieldArguments {
+				let hasProvider = construction.defaultParameters.first { $0.label == argument.label }
+					.map { MockLowering.DefaultField(of: $0, handWrittenMockDefaultParameters: []).hasPublicProvider } ?? false
+				record.argumentValues[position] = .spliced([.text(hasProvider ? MockLowering.publicProviderRead(of: instantiable.concreteInstantiable, label: argument.label) : "nil")])
+			}
+			return publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: .spliced([.text("nil")]))
+		}
 		guard hasConfiguration, let slot else {
-			let configuredAfresh = ValuePath.emptyInitialization(mockConfigurationType(of: instantiable))
+			let configuredAfresh = ValuePath.emptyInitialization(mockConfigurationType(of: instantiable, in: world))
 			for (position, argument) in fieldArgumentsPassed {
 				record.argumentValues[position] = mockConfigurationFieldValue(of: argument, readFrom: configuredAfresh, storesFieldsAsClosures: storesFieldsAsClosures)
 			}
@@ -202,7 +214,25 @@ extension NodeRecords {
 			resultWrapper: nil,
 		)]
 		guard let publicMock else { return record }
-		if isConfigured {
+		if let start = publicMockActorExtractionStart(of: declaration, in: world), let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) {
+			// A node built for an actor's argument reads the locals of its extraction (`NodeRecords+PublicMockActor.swift`),
+			// which its function captures, and is handed nothing.
+			record.passedArguments = []
+			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
+				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
+			}
+			if isConfigured {
+				record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: .read(locals.builder.local))
+			} else {
+				record.alternatives = [ConstructionAlternative(
+					closure: .read(locals.builder.local),
+					bindingName: ReservedName.configurationBuilderPropertyName,
+					requiresAbsent: [],
+					use: .calledWithConstructionArguments,
+					resultWrapper: nil,
+				)]
+			}
+		} else if isConfigured {
 			// A public mock's configurations are not `Sendable`, so a `@Sendable` function reads a local of each member it
 			// reads, which its parent's body binds before it (`publicMockSendableBindingPlaces(of:record:in:)`).
 			let sendableLocals = record.isSendable ? publicMockSendableLocals(of: declaration, labeled: record.property.label, in: world) : []
