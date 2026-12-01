@@ -204,7 +204,6 @@ protocol NodeRecordVariantFacts {
 	/// (`MockWorldsTable`), also one the worlds call first, which has no parent in that graph.
 	func isBuiltByRootAlone(_ declaration: DeclarationID) -> Bool
 	func keys(of variant: VariantID) -> ArraySlice<AnswerID>
-	func answer(_ answer: AnswerID) -> TypeFactsAnswer
 	func outcomes(of variant: VariantID) -> ArraySlice<TypeFactsOutcome>
 	/// The property the declaration that gives a key is declared as, `nil` for a key no declaration gives (`nil`, or a
 	/// parameter's key, which names only the wrapper kind that answers it: `TypeFactsGraph.optionalParameterKey(of:)`).
@@ -222,12 +221,6 @@ protocol NodeRecordVariantFacts {
 	associatedtype Names: MockRootNamesReading
 	/// What a mock root's lowering names that the records of its world read; empty for a production root's world.
 	var mockRootNames: Names { get }
-	/// The records of `call`, a seam call of a root's tree that fills places of the seam it calls (`FilledCallRecords`), or
-	/// why node records leave the call to the tree.
-	func filledCallRecords(of call: DeclarationID) -> Result<FilledCallRecords, NodeRecordRefusal>
-	/// The records of `call`, a call of another module's public mock at a mock root's level that fills places of the mock it
-	/// calls (`PublicMockFilledCallRecords`), or why node records leave the call to the walk.
-	func publicMockFilledCallRecords(of call: DeclarationID) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal>
 }
 
 /// How many declarations and variants a world holds, for a walk that visits every one of them.
@@ -241,6 +234,7 @@ protocol NodeRecordWorldCounts {
 protocol NodeRecordCallSources {
 	func calls(of variant: VariantID) -> ArraySlice<VariantID>
 	func sources(ofCall edgeIndex: Int, of variant: VariantID) -> ArraySlice<AnswerSource>
+	func answer(_ answer: AnswerID) -> TypeFactsAnswer
 }
 
 /// The declarations whose bodies build a declaration: what the mock kinds, the loops and a seam's hole read of where a
@@ -276,9 +270,6 @@ protocol NodeRecordParentFacts {
 	/// from the shared graph, which no world logs, so such a world keeps refusing the `@Sendable` shapes whose records read
 	/// a node's parents (`NodeRecords.mockSendableRefusals(of:in:)`).
 	var takesRows: Bool { get }
-	/// Whether the fold of the world's closing calls dropped a closing of a variant met again
-	/// (`TypeFactsGraph.dropsClosingOfVariantMetAgain`).
-	var dropsClosingOfVariantMetAgain: Bool { get }
 }
 
 /// The members a declaration of a loop of builders makes again, and the calls each makes: what the loop kinds read.
@@ -317,18 +308,39 @@ protocol NodeRecordFillFacts {
 /// that orders the records and the checks that refuse a world read the calls; each record reads `NodeRecordVariantFacts`.
 /// A kind's files take the world as only the protocols above whose asks they make, so a kind that would read more of it
 /// fails to compile rather than reaching past its facts. It holds what a row of the mock worlds' shared graph answers
-/// (`MockWorldsRowWorld`), whose record is made by the same maker: the claims and the maker serve every kind, so they ask
-/// what each kind's protocol asks. What takes the whole world (making the records, the cycle parameters the facts
+/// (`MockWorldsRowWorld`), whose record is made by the same maker: the claims and the maker serve every kind, and reach
+/// what only a whole world answers (`NodeRecordWholeWorldFacts`) through `wholeWorld`. What takes the whole world (making the records, the cycle parameters the facts
 /// compute) takes `NodeRecordWholeWorld`.
-protocol NodeRecordSources: TypeFactsRecordReads, NodeRecordVariantFacts, NodeRecordWorldCounts, NodeRecordCallSources, NodeRecordParentFacts, NodeRecordLoopFacts, NodeRecordCycleFacts, NodeRecordRouteFacts, NodeRecordFillFacts {
+protocol NodeRecordSources: TypeFactsRecordReads, NodeRecordVariantFacts, NodeRecordWorldCounts, NodeRecordParentFacts, NodeRecordLoopFacts {
 	/// The module's call parts of the calls of other modules' public mocks (`MockWorldsCallParts`), which a world's call
 	/// reads where many roots make it.
 	var publicMockCallParts: MockWorldsCallParts { get }
+	/// The world whose records are made whole that this world is (`NodeRecordWholeWorld`).
+	associatedtype WholeWorld: NodeRecordWholeWorld
+	/// This world, where its records are made whole; `nil` for a row of the mock worlds' shared graph
+	/// (`MockWorldsRowWorld`). The claims and the record maker ask what only a whole world answers of this alone: a row
+	/// is a mock world's, which no production kind claims, and holds no fill or call of another module's public mock.
+	var wholeWorld: WholeWorld? { get }
+}
+
+/// What only a world whose records are made whole answers: the calls of each variant, the cycles, the routes to holes, the
+/// fills and the records of filled calls, which the walk, the claims of production's kinds and of public mock calls, and
+/// their records read. A row of the mock worlds' shared graph is asked none of them (`NodeRecordSources.wholeWorld`).
+protocol NodeRecordWholeWorldFacts: NodeRecordCallSources, NodeRecordCycleFacts, NodeRecordRouteFacts, NodeRecordFillFacts {
+	/// The records of `call`, a seam call of a root's tree that fills places of the seam it calls (`FilledCallRecords`), or
+	/// why node records leave the call to the tree.
+	func filledCallRecords(of call: DeclarationID) -> Result<FilledCallRecords, NodeRecordRefusal>
+	/// The records of `call`, a call of another module's public mock at a mock root's level that fills places of the mock it
+	/// calls (`PublicMockFilledCallRecords`), or why node records leave the call to the walk.
+	func publicMockFilledCallRecords(of call: DeclarationID) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal>
+	/// Whether the fold of the world's closing calls dropped a closing of a variant met again
+	/// (`TypeFactsGraph.dropsClosingOfVariantMetAgain`).
+	var dropsClosingOfVariantMetAgain: Bool { get }
 }
 
 /// A world whose records are made whole, every world but a row of the mock worlds' shared graph: the facts every track
 /// reads (`TypeFactsWorld`) beside what a record reads (`NodeRecordSources`).
-typealias NodeRecordWholeWorld = NodeRecordSources & TypeFactsWorld
+typealias NodeRecordWholeWorld = NodeRecordSources & NodeRecordWholeWorldFacts & TypeFactsWorld
 
 extension NodeRecordSources {
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
@@ -344,7 +356,11 @@ extension NodeRecordSources {
 	}
 }
 
-extension TypeFactsGraph: NodeRecordSources {
+extension TypeFactsGraph: NodeRecordSources, NodeRecordWholeWorldFacts {
+	var wholeWorld: TypeFactsGraph? {
+		self
+	}
+
 	func placeCycleParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsVariantCycleParameters {
 		variantCycleParameters(of: cycleFunctionParameters(in: cycleFacts))
 	}
@@ -1898,10 +1914,12 @@ struct NodeRecords: Sendable {
 	/// (`mockConstructionClaim(of:in:)`); production's terms that only mark the node join the term that makes its record,
 	/// in a union whose order cannot matter (`joiningProductionMarks(_:to:of:in:)`).
 	private static func claim(of declaration: DeclarationID, in world: some NodeRecordSources, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
-		// A test's claim comes first, so that it can claim a node another kind would.
-		guard !world.isMockWorld else {
+		// A test's claim comes first, so that it can claim a node another kind would. A row of the mock worlds' shared graph
+		// is a mock world's, so production's kinds are claimed of a whole world alone.
+		guard !world.isMockWorld, let world = world.wholeWorld else {
 			// One term makes the record, and production's marks join it (`joiningProductionMarks(_:to:of:in:)`).
-			return publicMockCallClaim(of: declaration, in: world, filledCalls: &filledCalls).map { joiningProductionMarks([.erased], to: $0, of: declaration, in: world) }
+			// A row holds no call of another module's public mock (`MockWorldsTable`), so only a whole world's claims one.
+			return world.wholeWorld.flatMap { publicMockCallClaim(of: declaration, in: $0, filledCalls: &filledCalls) }.map { joiningProductionMarks([.erased], to: $0, of: declaration, in: world) }
 				?? testClaim(of: declaration, in: world)
 				?? renameClaim(of: declaration, in: world)
 				// A fill of a call is built as its type's initializer builds it, reading no override (`fillClaim(of:in:)`).
@@ -2084,7 +2102,7 @@ extension NodeRecords {
 					// world with one variant per node, whose escaping types it reads by declaration; a world with a cycle keeps a
 					// filled call's tree.
 					try .alias(NodeRecords.fillsAPlace(declaration, in: world)
-						? NodeRecords.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledCalls.records(of: declaration, in: world), isInSeamTree: refusesFilledCalls, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf)
+						? NodeRecords.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledSeamCallRecords(), isInSeamTree: refusesFilledCalls, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf)
 						: NodeRecords.seamCallRecord(of: declaration, variant: variant, in: world, routes: seamCallRoutes, sitePath: sitePath, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, loopRebindings: Array(children.dropLast(builtChildren.count)), children: builtChildren))
 				case .receivesOnlyIfAvailable:
 					try .built(NodeRecords.receivesOnlyIfAvailableRecord(
@@ -2116,11 +2134,22 @@ extension NodeRecords {
 				case .mockUnavailableDependency:
 					try .alias(NodeRecords.mockUnavailableDependencyRecord(of: declaration, in: world))
 				case .publicMockCall:
-					// A call that fills a builder declares its fills and level functions in its function (`publicMockFilledCallRecord`).
-					try NodeRecords.fillsAPlace(declaration, in: world)
-						? .alias(NodeRecords.publicMockFilledCallRecord(of: declaration, variant: variant, in: world, records: filledCalls.publicMockRecords(of: declaration, in: world), receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf))
-						: .built(NodeRecords.publicMockCallRecord(of: declaration, variant: variant, in: world, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, children: children))
+					try publicMockCallPlace(children: children)
 				}
+			}
+			// A filled seam call's records read its callers from the world's parents, which differ by world; the table shares no
+			// fill (`MockWorldsTable`), so no row holds such a call, and a row refuses one rather than read them unlogged.
+			func filledSeamCallRecords() -> Result<FilledCallRecords, NodeRecordRefusal> {
+				world.wholeWorld.map { filledCalls.records(of: declaration, in: $0) } ?? .failure(.fill)
+			}
+			// A row of the mock worlds' shared graph holds no call of another module's public mock (`MockWorldsTable`), so only a
+			// whole world's walk makes the record of one.
+			func publicMockCallPlace(children: [GeneratedCode]) throws -> PlaceRecord {
+				guard let wholeWorld = world.wholeWorld else { throw NodeRecordRefusal.publicMockCallFills }
+				// A call that fills a builder declares its fills and level functions in its function (`publicMockFilledCallRecord`).
+				return try NodeRecords.fillsAPlace(declaration, in: wholeWorld)
+					? .alias(NodeRecords.publicMockFilledCallRecord(of: declaration, variant: variant, in: wholeWorld, records: filledCalls.publicMockRecords(of: declaration, in: wholeWorld), receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf))
+					: .built(NodeRecords.publicMockCallRecord(of: declaration, variant: variant, in: wholeWorld, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, children: children))
 			}
 			var madeRecord = try makeRecord(children: childrenRebindingItself(with: []))
 			// A member that makes only itself again rebinds itself with what its own function takes, which the record says

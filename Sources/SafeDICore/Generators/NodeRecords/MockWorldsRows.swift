@@ -652,6 +652,13 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		true
 	}
 
+	/// A row is no whole world: it is a mock world's, so no production kind claims its nodes, and the table shares no
+	/// fill and no call of another module's public mock (`MockWorldsTable`), so it asks nothing only a whole world
+	/// answers (`NodeRecordWholeWorldFacts`). `TypeFactsGraph` names the type only because `Never` is no world.
+	var wholeWorld: TypeFactsGraph? {
+		nil
+	}
+
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
 		parents.map { logged(.isSentToActor(declaration), in: $0) { $0.isSentToActor(declaration) } } ?? graph.isSentToActor(declaration)
 	}
@@ -770,20 +777,8 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.construction(of: declaration)
 	}
 
-	func cycle(of declaration: DeclarationID) -> CycleID {
-		graph.cycle(of: declaration)
-	}
-
-	func placeCycleParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsVariantCycleParameters {
-		graph.placeCycleParameters(in: cycleFacts)
-	}
-
 	func isOnCycle(_ declaration: DeclarationID) -> Bool {
 		graph.isOnCycle(declaration)
-	}
-
-	func firstRoute(to declaration: DeclarationID) -> [DeclarationID] {
-		graph.firstRoute(to: declaration)
 	}
 
 	/// The shared graph has no root, so the root the records ask of (`TypeFactsGraph.noRoot`) builds nothing.
@@ -827,49 +822,8 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.keys(of: variant)
 	}
 
-	func answer(_ answer: AnswerID) -> TypeFactsAnswer {
-		graph.answer(answer)
-	}
-
-	func calls(of variant: VariantID) -> ArraySlice<VariantID> {
-		graph.calls(of: variant)
-	}
-
-	func sources(ofCall edgeIndex: Int, of variant: VariantID) -> ArraySlice<AnswerSource> {
-		graph.sources(ofCall: edgeIndex, of: variant)
-	}
-
 	func outcomes(of variant: VariantID) -> ArraySlice<TypeFactsOutcome> {
 		graph.outcomes(of: variant)
-	}
-
-	/// The shared graph's fold of closing calls, which holds no cycle: the same for every world.
-	var dropsClosingOfVariantMetAgain: Bool {
-		graph.dropsClosingOfVariantMetAgain
-	}
-
-	/// The table shares no fill (`MockWorldsTable`), so the shared graph's fills are none, the same for every world.
-	var fillCount: Int {
-		graph.fillCount
-	}
-
-	func fill(_ index: Int) -> TypeFactsFill {
-		graph.fill(index)
-	}
-
-	func fields(ofFill index: Int) -> ArraySlice<TypeFactsFillField> {
-		graph.fields(ofFill: index)
-	}
-
-	/// A filled seam call's records read its callers from the world's parents, which differ by world; the table shares
-	/// no fill (`MockWorldsTable`), so no row holds such a call, and a row refuses one rather than read them unlogged.
-	func filledCallRecords(of _: DeclarationID) -> Result<FilledCallRecords, NodeRecordRefusal> {
-		.failure(.fill)
-	}
-
-	/// The table shares no call of another module's public mock (`MockWorldsTable`), so no row holds one.
-	func publicMockFilledCallRecords(of _: DeclarationID) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
-		.failure(.publicMockCallFills)
 	}
 
 	func declaredProperty(ofKey key: AnswerID) -> Property? {

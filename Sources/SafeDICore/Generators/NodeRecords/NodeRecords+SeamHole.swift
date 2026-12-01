@@ -307,7 +307,7 @@ extension NodeRecords {
 	///   name another name in scope takes, a boxed loop whose first member is a call that closes a cycle, a member
 	///   unboxed in two bodies, or a member built in its loop under one parent and outside it under another.
 	static func seamLoopPayloads(
-		in world: some NodeRecordSources,
+		in world: some NodeRecordSources & NodeRecordCycleFacts,
 		bodies: [VariantID],
 		entries: [[BodyEntry]],
 		seamHoles: SeamHoles,
