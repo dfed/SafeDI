@@ -112,9 +112,6 @@ actor TypeFactsModuleSet {
 
 	/// The driver's builder of the set, used only in its serial phase.
 	struct Builder {
-		init(internerSpace: ConstructionInternerSpace) {
-			moduleIDs = TypeFactsModuleIDs.Builder(internerSpace: internerSpace)
-		}
 
 		/// The view of the world `scope` roots, built now unless the builder holds it already: a root several of the
 		/// driver's steps read is built once. `walk`, the walk of the world's declarations a step made to decide whether
@@ -136,7 +133,7 @@ actor TypeFactsModuleSet {
 			let view = View(world: world, moduleIDs: moduleIDs.moduleIDs(of: world))
 			// The clean declarations' rows, by the module's IDs, which the module holds once (`TypeFactsModuleReads`).
 			let held = recordFacts.tables.columns[forMockGeneration ? 1 : 0].reads.elementCount
-			recordFacts.tables.columns[forMockGeneration ? 1 : 0].reads.take(rowsOf: world, moduleIDs: view.moduleIDs)
+			recordFacts.tables.columns[forMockGeneration ? 1 : 0].reads.take(rowsOf: world)
 			GenerationWork.record(recordFacts.tables.columns[forMockGeneration ? 1 : 0].reads.elementCount - held, by: .holdingModuleReadColumns)
 			// Each declaration's declared edges, which the module holds once (`TypeFactsModuleGraph`).
 			let heldEdges = recordFacts.tables.columns[forMockGeneration ? 1 : 0].graph.elementCount
@@ -184,7 +181,7 @@ actor TypeFactsModuleSet {
 
 		private var viewsByRoot = [Key: Entry]()
 		/// The module IDs of every world built here, given as each is built.
-		private var moduleIDs: TypeFactsModuleIDs.Builder
+		private var moduleIDs = TypeFactsModuleIDs.Builder()
 		/// What each record gives the facts of every world built here, made once per record for the module, with the
 		/// tables and the module's columns of those worlds (`TypeFactsModuleTables`).
 		private var recordFacts = TypeFactsRecordFacts.ByRecord()
