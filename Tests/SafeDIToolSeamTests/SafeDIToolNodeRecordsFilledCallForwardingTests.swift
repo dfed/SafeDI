@@ -123,9 +123,10 @@ struct SafeDIToolNodeRecordsFilledCallForwardingTests: ~Copyable {
 	/// `Screen`'s fill of `Model`'s place, `DefaultService`, receives `token`, which `Desk` binds in a
 	/// `SendableLazilyInstantiated` and `Root` by value, so the fill takes the wrapper; `DefaultService` builds `Panel`, whose
 	/// fill reads `token` of `DefaultService`'s fill: it captures the fill's wrapper and reads its instance, as the tree does.
-	@Test
+	@Test(arguments: [true, false])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutFilledCallFromNodeRecords_whenFillInsideFillReadsValueOuterFillTakesAsSendableWrapper() async throws {
+	mutating func generate_laysOutFilledCallFromNodeRecords_whenFillInsideFillReadsValueOuterFillTakesAsSendableWrapper(deskIsBuiltFirst: Bool) async throws {
+		let screenDeclarations = ["@Instantiated let desk: Desk", "@Instantiated let model: Model"]
 		let reports = try await reports(of: SafeDIToolSeamBuilderParameterTests.modules(
 			feature: [
 				"public protocol Service {}",
@@ -134,7 +135,7 @@ struct SafeDIToolNodeRecordsFilledCallForwardingTests: ~Copyable {
 				seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let gadget: any Gadget"]),
 				seamFixtureType(named: "Model", declarations: ["@Instantiated let service: any Service"]),
 				seamFixtureType(named: "Desk", declarations: ["@Instantiated let token: SendableLazilyInstantiated<Token>", "@Instantiated let model: Model"]),
-				seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let desk: Desk", "@Instantiated let model: Model"]),
+				seamFixtureType(named: "Screen", isSeam: true, declarations: deskIsBuiltFirst ? screenDeclarations : screenDeclarations.reversed()),
 			],
 			app: [
 				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Received let token: Token", "@Instantiated let panel: Panel"]),

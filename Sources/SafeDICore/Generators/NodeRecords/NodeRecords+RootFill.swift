@@ -603,6 +603,17 @@ struct FillCallerSources {
 		return edgeFacts[declarationIndex].buildPosition > edgeFacts[routeIndex].buildPosition
 	}
 
+	/// The parameter the function of `fill`, a fill's node, takes of `label` it reads of its caller, or `nil` where `fill` is
+	/// none, its call's facts are refused, or it takes no parameter of the label.
+	private func fillParameter(ofLabel label: String, fill: DeclarationID) -> Property? {
+		guard world.construction(of: fill) == .fill else { return nil }
+		let facts = world.parents(of: fill).lazy.compactMap { parent -> FillFacts? in
+			guard case let .facts(allFacts) = FillFacts.of(call: parent.parent, in: world) else { return nil }
+			return allFacts.first { $0.declaration == fill }
+		}.first
+		return facts?.parametersTakenOfCallerReads.first { $0.label == label }
+	}
+
 	/// Whether what the mock's body is declared inside declares `parameter`'s label in a form that provides it.
 	private func isDeclaredAroundMockBody(providing parameter: Property) -> Bool {
 		rootDeclarations.first { $0.label == parameter.label }.map { CycleParameter.forms(providedBy: $0).contains(parameter) } ?? false
@@ -612,7 +623,9 @@ struct FillCallerSources {
 	/// one its type receives or forwards, else what a mock's body is declared inside. A type that receives the label by value
 	/// where a `LazilyInstantiated` or a `SendableLazilyInstantiated` above it answers the read binds nothing of its own: its
 	/// body reads the wrapper's instance, and the label names the wrapper there
-	/// (`NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf:of:variant:in:)`).
+	/// (`NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf:of:variant:in:)`). A fill's node is one variant for every
+	/// route to it, keyed by the route met first, while its function takes the wrapper where any route hands it one: what
+	/// the fill takes of the label is its function's parameter (`fillParameter(ofLabel:fill:)`).
 	private func nearestDeclaration(of label: String, above variant: VariantID) -> Property? {
 		var variant = variant
 		while let (caller, _) = callerByVariant[Int(variant)] {
@@ -620,7 +633,9 @@ struct FillCallerSources {
 			if let declared = world.edges(from: binder).lazy.filter({ world.construction(of: $0) != .fill }).compactMap({ world.property(of: $0) }).first(where: { $0.label == label }) {
 				return declared
 			} else if let declared = world.scope(of: binder).instantiable.dependencies.lazy.map(\.property).first(where: { $0.label == label }) {
-				return NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world) ?? declared
+				return fillParameter(ofLabel: label, fill: binder)
+					?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world)
+					?? declared
 			} else {
 				variant = caller
 			}
