@@ -259,6 +259,8 @@ struct TypeFactsGraph: Sendable {
 		let owedFactsByNode: [TypeFactsOwedFacts]
 		let valueGlobalIDs: TypeFactsWorldGlobalIDs
 		let isCleanNode: [Bool]
+		/// The module's columns of the world's mode, once the world's set has frozen (`TypeFactsGraph.moduleColumns`).
+		var moduleColumns: TypeFactsFrozenModuleColumns?
 
 		init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord, seedInputs: inout SeedInputs) {
 			let graph = walk.graph
@@ -503,12 +505,9 @@ struct TypeFactsGraph: Sendable {
 	/// 5 million instructions on every run of `generate`.
 	private final class Storage: Sendable {
 		let fields: Fields
-		/// The module's columns of the world's mode, once the world's set has frozen (`TypeFactsGraph.moduleColumns`).
-		let moduleColumns: TypeFactsFrozenModuleColumns?
 
-		init(_ fields: Fields, moduleColumns: TypeFactsFrozenModuleColumns?) {
+		init(_ fields: Fields) {
 			self.fields = fields
-			self.moduleColumns = moduleColumns
 		}
 	}
 
@@ -520,11 +519,11 @@ struct TypeFactsGraph: Sendable {
 	private mutating func changeFields(_ change: (inout Fields) -> Void) {
 		var fields = storage.fields
 		change(&fields)
-		storage = Storage(fields, moduleColumns: storage.moduleColumns)
+		storage = Storage(fields)
 	}
 
 	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord, seedInputs: inout SeedInputs) {
-		storage = Storage(Fields(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, recordFacts: &recordFactsByRecord, seedInputs: &seedInputs), moduleColumns: nil)
+		storage = Storage(Fields(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, recordFacts: &recordFactsByRecord, seedInputs: &seedInputs))
 		GenerationWork.record(columnElementCount, by: .holdingWorldFacts)
 		GenerationWork.record(readColumnsElementCount, by: .holdingReadColumns)
 	}
@@ -533,16 +532,16 @@ struct TypeFactsGraph: Sendable {
 	/// (`TypeFactsModuleSet.Builder.frozen()`); `nil` for a world built alone, and while the set is still being built.
 	/// A node's rows are read through `readRow(ofNode:)` and `labelRow(ofNode:)`, which take a clean declaration's rows
 	/// from here once worlds stop holding them.
-	/// Held in the storage box, so that a copy of the graph stays one word.
+	/// Held with the graph's other fields, so that a copy of the graph stays one word.
 	var moduleColumns: TypeFactsFrozenModuleColumns? {
-		storage.moduleColumns
+		storage.fields.moduleColumns
 	}
 
 	/// The world, reading `columns` as the module's columns of its mode: a new box over the same columns, made once per
 	/// world when its set freezes.
 	func attaching(_ columns: TypeFactsFrozenModuleColumns) -> TypeFactsGraph {
 		var world = self
-		world.storage = Storage(storage.fields, moduleColumns: columns)
+		world.changeFields { $0.moduleColumns = columns }
 		return world
 	}
 

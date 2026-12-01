@@ -709,6 +709,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			"mockRootNames",
 			// The module's store of call parts, which no fold reads.
 			"publicMockCallParts",
+			// The module's columns of the world's mode, one reference every world of the mode shares once its set freezes.
+			"moduleColumns",
 		]
 		var columnCount = 0
 		// The graph holds its columns behind one reference, `storage`, so that a copy of it is one word: its columns are that
