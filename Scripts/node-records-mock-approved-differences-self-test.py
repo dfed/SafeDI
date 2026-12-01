@@ -2,7 +2,7 @@
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 5 bound at another point of mock(), 13, 16 with a
 loop at two levels, with a member that takes the places a mock’s cycles entered, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms and with a loop member’s `_received` function, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
 function, with one family, and read per mock where two mocks each declare a function of one name, 48 with a hand-written mock's construction function, 49, 50, 57, 13 where a cycle closes on the copy
-that was handed nil, 63 with its nil argument and a parameter its binding hides, 65 with a fill body each of two places writes in place, and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
+that was handed nil, 63 with its nil argument and a parameter its binding hides, 65 with a fill body each of two places writes in place and with one that reads a builder `mock()` takes, and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
 and hand edits of the records' text after each of which the pair
 must differ, and pairs that must differ as they are (an override read in place, in a function handed to a wrapper, of a configuration that is not Sendable). Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
 
@@ -190,6 +190,12 @@ CASES = [
      everywhere('let api: any Api = Live()', 'let api: any Api = Live(f: safeDIOverrides)'), 'both'),
     ('65', 'the walk calls the fill body from a function that writes more than the call',
      once('                    return __safeDI_fillBody_D559B1DD4A7F3625()\n', '                    _ = 0\n                    return __safeDI_fillBody_D559B1DD4A7F3625()\n'), 'walk'),
+    ('65-builder', 'a function around the places declares the name of the builder `mock()` takes, which the body in place reads',
+     once('        func __safeDI_panel() -> Panel {\n', '        func __safeDI_panel() -> Panel {\n            let gizmoBuilder: () -> any Gizmo = { OtherGizmo() }\n')),
+    ('65-builder', 'the body reads a name `mock()` does not take',
+     everywhere('gizmoBuilder()', 'gizmoMaker()'), 'both'),
+    ('65-builder', 'the walk binds the builder’s name again before it declares the fill body',
+     once('    ) -> Screen {\n', '    ) -> Screen {\n        let gizmoBuilder: () -> any Gizmo = { OtherGizmo() }\n'), 'walk'),
     ('5-placed', 'the binding moves past a read of its name',
      moved('        let tracker: (any Tracker)? = safeDIOverrides.tracker\n',
            after='        return Root(session: session, tracker: tracker, screen: screen)\n')),

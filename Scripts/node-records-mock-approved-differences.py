@@ -52,7 +52,9 @@ walk names it apart in one body and under its label in the other) has no rewrite
 (SafeDIToolNodeRecordsMockCycleWalkTests), and a pair that holds it fails until one is written.
 65 (a fill body the walk declares once in the mock's body as `__safeDI_fillBody_<hash>()`, called as the whole
 body of each function that fills the hole, the records write in place in each of those functions) reads the walk's
-declaration, only where the body reads no name it does not declare.
+declaration, only where the body reads no name it does not declare but a parameter of the mock's `mock()` that no
+other declaration of either text names (a builder an internal mock takes for a place inside the fill, which each place
+reads as the mock's body does).
 """
 import collections
 import re
@@ -2129,17 +2131,39 @@ e50=per_mock(e50)
 FILL_BODY=re.compile(r'^( *)((?:@Sendable nonisolated )?func )(__safeDI_fillBody_\w+)\(\)( -> .+) \{$')
 FILL_BODY_KEYWORDS=frozenset(('let','var','return','func','if','else','guard','try','await','any','some','self','nil',
     'true','false','in','as','is','switch','case','for','while','do','catch','throw'))
-def e65_reads_only_its_own(body):
-    """whether every name the body reads, beside a type's name, is one the body itself declares: a body that reads a
-    name from around it would read another value written in place than in the mock's body, where the walk declares it"""
+def e65_mock_parameters(lines):
+    """the names of `mock()`'s parameters, as its body reads them, where `lines` are one mock's lines"""
+    names=set()
+    for i,line in enumerate(lines):
+        if not MOCK.match(line): continue
+        for parameter in lines[i+1:]:
+            if parameter.startswith('    )'): break
+            declared=re.match(r'^ +(?:\w+ )?(\w+):',parameter)
+            if declared: names.add(declared.group(1))
+        break
+    return names
+def e65_declares_elsewhere(name,lines):
+    """whether a line of one mock's `lines` other than `mock()`'s signature declares `name`: a binding, a function, a
+    closure's parameter, or a parameter of a function the mock's body declares"""
+    for line in lines:
+        if re.search(r'\b(?:let|var|func) %s\b' % re.escape(name),line) or re.search(r'\b%s in\b' % re.escape(name),line): return True
+        if NESTED_FUNCTION.match(line) and re.search(r'[(,] *(?:\w+ )?%s:' % re.escape(name),line): return True
+    return False
+def e65_reads_only_its_own(body,ours=(),theirs=()):
+    """whether every name the body reads, beside a type's name, is one the body itself declares, or a parameter of
+    `mock()` that no other line of either mock, `ours` or `theirs`, declares: a body that reads another name from around
+    it would read another value written in place than in the mock's body, where the walk declares it"""
     declared=set()
     for line in body:
         declared.update(re.findall(r'\b(?:let|var|func) (\w+)',line))
         declared.update(re.findall(r'(\w+) in\b',line))
+    parameters=e65_mock_parameters(theirs)&e65_mock_parameters(ours)
     for line in body:
         line=re.sub(r'"(?:[^"\\]|\\.)*"','""',line)
         for name in re.findall(r'(?<![\w.$`])([a-z_]\w*)\b(?!\s*:(?!:))',line):
-            if name not in FILL_BODY_KEYWORDS and name not in declared: return False
+            if name in FILL_BODY_KEYWORDS or name in declared: continue
+            if name in parameters and not e65_declares_elsewhere(name,ours) and not e65_declares_elsewhere(name,theirs): continue
+            return False
     return True
 def e65(text,walk):
     # entry 65 (lead, 2026-11-30): a fill body the walk declares once in the mock's body as a function that takes
@@ -2158,7 +2182,7 @@ def e65(text,walk):
         end=block_end(theirs,i)
         if end>=len(theirs) or any(body_line and not body_line.startswith(indent+'    ') for body_line in theirs[i+1:end]): return text
         body=[body_line[len(indent)+4:] for body_line in theirs[i+1:end]]
-        if not body or not e65_reads_only_its_own(body): return text
+        if not body or not e65_reads_only_its_own(body,lines,theirs): return text
         call=re.compile(r'^( *)return %s\(\)$' % re.escape(name))
         callers=set()
         for k in range(len(theirs)):
@@ -2663,7 +2687,7 @@ AWAITING_CELLS = {
     ],
     # a fill body written in place where the walk shares `__safeDI_fillBody_` (lead, 11-30): the cell compares values,
     # identities and creation order of the memo test's shape, a call reached beneath two places of one mock root
-    '65': ['SafeDIToolMockSharedCallTests/mock_buildsWalksValuesInWalksOrder_whenRecordsWriteFillBodyInPlaceThatWalkShares'],
+    '65': ['SafeDIToolMockSharedCallTests/mock_buildsWalksValuesInWalksOrder_whenRecordsWriteFillBodyInPlaceThatWalkShares', 'SafeDIToolMockSharedCallTests/mock_buildsWalksValuesInWalksOrder_whenRecordsWriteFillBodyReadingMocksBuilderInPlace'],
     # entry 35 (lead, 11-29 00:08Z): the kinds integrator's cells at 466783634, the values and the creation order
     '35': [
         'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenFunctionReadsInstanceOfNearestLazyWrapperOfLabelItReceivesByValue',

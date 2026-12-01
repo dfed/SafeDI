@@ -395,6 +395,8 @@ struct FillFacts: Sendable {
 			|| !filledScope.propertiesToGenerate.isEmpty
 			|| filledScope.seamCall != nil
 			|| filledScope.publicMockCall != nil
+			// The builder function of a type that binds a place of an internal mock's fill from its builder (`FillPlace`).
+			|| filledScope.instantiatedDependenciesNotGenerated.contains { world.mockRootNames.placeBuilderBinding(of: $0.property) != nil }
 		var facts = FillFacts(
 			key: fill.key,
 			declaration: node,
@@ -490,13 +492,35 @@ struct FillCallerSources {
 
 	/// The declaration visible where `call`, reached as `variant`, declares the fill `facts` are of, of each label the fill's
 	/// tree reads from above it, in label order: one of the call's own children, else a value the call is forwarded, which its
-	/// function takes, else the caller's nearest declaration.
+	/// function takes, else the caller's nearest declaration. Then, in a mock root's world, each builder `mock()` takes that
+	/// a node of the fill's tree binds a place from (`NodeRecords.mockPlaceBuilderBindings(of:in:)`), once, in the order the
+	/// tree first binds it, which the fill captures as the walk's does.
 	func visibleDeclarations(facts: FillFacts, call: DeclarationID, variant: VariantID) -> [Property] {
-		facts.readLabels.compactMap { label in
+		let read = facts.readLabels.compactMap { label in
 			world.edges(from: call).lazy.filter { world.construction(of: $0) != .fill }.compactMap { world.property(of: $0) }.first { $0.label == label }
 				?? world.scope(of: call).instantiable.dependencies.lazy.filter { $0.source == .forwarded }.map(\.property).first { $0.label == label }
 				?? nearestDeclaration(of: label, above: variant)
 		}
+		return read + placeBuilders(boundInTreeOf: facts.declaration, besideLabels: Set(read.map(\.label)))
+	}
+
+	/// The builders `mock()` takes that `fill` or a node of its tree binds a place from, once each, in the order a walk of
+	/// the tree from `fill` meets them, leaving out a label among `labels`.
+	private func placeBuilders(boundInTreeOf fill: DeclarationID, besideLabels labels: Set<String>) -> [Property] {
+		guard world.isMockWorld else { return [] }
+		var builders = [Property]()
+		var labelsTaken = labels
+		var visited: Set = [fill]
+		var pending = [fill]
+		while let declaration = pending.popLast() {
+			for binding in NodeRecords.mockPlaceBuilderBindings(of: declaration, in: world) where labelsTaken.insert(binding.builder.label).inserted {
+				builders.append(binding.builder)
+			}
+			for target in world.edges(from: declaration).reversed() where visited.insert(target).inserted {
+				pending.append(target)
+			}
+		}
+		return builders
 	}
 
 	/// Whether the nearest declaration of `property`'s label, where `call`, reached as `variant`, declares its fills, binds
