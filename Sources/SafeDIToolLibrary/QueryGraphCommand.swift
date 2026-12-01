@@ -48,6 +48,7 @@ public struct QueryGraph: AsyncParsableCommand {
 			if let output {
 				let data = Data(json.utf8)
 				let url = output.asFileURL
+				// safedi-source-rule: allow outsideRead — not on `generate`’s path.
 				if (try? Data(contentsOf: url)) != data {
 					try data.write(to: url)
 				}

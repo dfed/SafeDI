@@ -34,7 +34,7 @@ extension NodeRecords {
 		let isMockMember = isMockLoopMember(declaration, in: world) && !mockLoopRefusesNothing(ofMember: declaration, in: world)
 		// A rebinding names the member's function, so it captures that member's wrapper: a `@Sendable` member that makes a
 		// member again that is not `Sendable` captures it, the error the tree reports (`nonSendableWrapperCaptures`).
-		let capturesWrapper = world.property(of: declaration)?.propertyType.isSendable == true && (0..<Int32(world.variantCount)).contains { variant in
+		let capturesWrapper = world.hasLoopOfBuilders && world.property(of: declaration)?.propertyType.isSendable == true && (0..<Int32(world.variantCount)).contains { variant in
 			world.declaration(of: variant) == declaration && world.madeAgainProperties(of: variant).contains { !$0.propertyType.isSendable }
 		}
 		return (isUnseenMember || isMockMember ? [.builderLoop] : []) + (capturesWrapper ? [.sendableFunctionCapturesWrapper] : [])
@@ -409,8 +409,11 @@ extension NodeRecords {
 	/// Whether `declaration` is a member of a loop of builders in a mock root's world: its function makes another member
 	/// again, or a sibling's function makes it again.
 	static func isMockLoopMember(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> Bool {
-		guard world.isMockWorld else { return false }
+		// A world with no loop makes nothing again, so no node is a member; asking each parent's children of every node
+		// would walk the root's children once per node.
+		guard world.isMockWorld, world.hasLoopOfBuilders else { return false }
 		guard world.madeAgain(from: declaration).isEmpty else { return true }
+		GenerationWork.record(1, by: .findingMockLoopMembers)
 		return world.parents(of: declaration).contains { parent in
 			world.edges(from: parent.parent).contains { world.madeAgain(from: $0).contains(declaration) }
 		}

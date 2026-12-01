@@ -341,15 +341,12 @@ struct MockHomes: Sendable {
 			}
 		}
 		functionNames[skeleton.passClass] = allocator.claim(classes[skeleton.passClass].functionBaseName)
-		// No mock node binds a passed argument before its call (`PassedArgument.bindsBeforeCall`), so a home names no
-		// bound local, as a world's leaf rows claim none.
 		func reference(ofClass passClass: Int) -> RowReference? {
 			guard let row = classes[passClass].row else { return nil }
 			return RowReference(
 				key: passClass == skeleton.passClass ? home.key : RowTextKey(row: row, isSendable: sendableClasses.contains(passClass), parameters: classes[passClass].parameters),
 				ownName: functionNames[passClass],
 				calleeNames: classes[passClass].calleeClasses.map { $0.flatMap { functionNames[$0] } },
-				boundLocals: [:],
 			)
 		}
 		let indentation = TypeKeyBody.rootStatementIndentation
@@ -366,14 +363,18 @@ struct MockHomes: Sendable {
 		      let ownFunction = NameSlots.replacingRowReferences(in: indentation + NameSlots.rowReference(0), references: [ownReference], texts: prelaid.texts),
 		      let localFunctions = NameSlots.replacingRowReferences(in: markedLines.joined(separator: "\n"), references: references, texts: prelaid.texts),
 		      let ownName = functionNames[skeleton.passClass],
-		      let (parameters, returnType, body) = splitFunction(ownFunction, named: ownName, indentation: indentation)
+		      let (parameters, _, body) = splitFunction(ownFunction, named: ownName, indentation: indentation)
 		else { return nil }
 		var homeParameters = zip(home.capturedLabels, home.capturedTypes).map { "\($0): \($1.asSource)" }
 		if !parameters.isEmpty {
 			homeParameters.append(parameters)
 		}
 		let attributesPrefix = home.mockAttributes.isEmpty ? "" : "\(home.mockAttributes) "
-		var text = "    \(attributesPrefix)static func \(ReservedName.mockBuilderFunctionName)(\(homeParameters.joined(separator: ", "))) -> \(returnType) {\n"
+		// The home returns the type whose extension declares it, whichever place the pass laid its row out for first: a
+		// row built for an erased instantiator returns the existential, which the type's own `mock()`, calling the home,
+		// does not, and each erased place converts the value where it hands it on. The row's body builds the type itself.
+		let homeType = home.type.asSource
+		var text = "    \(attributesPrefix)static func \(ReservedName.mockBuilderFunctionName)(\(homeParameters.joined(separator: ", "))) -> \(homeType) {\n"
 		if !localFunctions.isEmpty {
 			text += localFunctions + "\n"
 		}
@@ -657,8 +658,8 @@ struct MockHomes: Sendable {
 }
 
 extension TypeKeyBody {
-	/// `spelledStatementsReadingPrelaidRows(ofRootBody:leadingStatements:outerDeclarations:prelaid:)` for the `mock()` of a
-	/// type whose `mockAttributes` are `mockAttributes`, calling the homes `prelaid` holds where a world that reads its rows
+	/// The text `spelledWorldReadingPrelaidRows(ofRootBody:leadingStatements:outerDeclarations:prelaid:)` spells for the
+	/// `mock()` of a type whose `mockAttributes` are `mockAttributes`, calling the homes `prelaid` holds where a world that reads its rows
 	/// as leaves may (`MockHomes.world(laidText:references:mockAttributes:texts:)`), with the rows of the homes it calls.
 	static func spelledStatementsReadingPrelaidRows(ofRootBody rootBody: [GeneratedCode], leadingStatements: [GeneratedCode], outerDeclarations: [Property], prelaid: PrelaidRows, mockAttributes: String) -> (text: String, calledHomeRows: [Int32], homeClaims: MockHomeClaims?)? {
 		// A world reads each row it may call the home of as that call, never walking it or naming what is beneath it,
