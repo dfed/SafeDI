@@ -39,7 +39,7 @@ extension MockWorldsTopGraphNaming {
 		graphs: inout MockWorldsGraph?,
 		isolation _: isolated (any Actor)? = #isolation,
 	) async -> UnbuiltMockRoot.Outcome? {
-		guard let needsNoTree = join.filledCallsNeedNoTree(answeredByCall: answeredByCall) else { return nil }
+		guard let needsNoTree = join.filledCallsNeedNoTree(answeredByCall: answeredByCall, callParts: graphs?.callParts ?? MockWorldsCallParts()) else { return nil }
 		GenerationWork.record(1, by: .askingMockRootWorld)
 		guard needsNoTree else { return .keepsTree(.treeCheck) }
 		guard let outcome = await named(promoted, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes, graphs: &graphs) else { return nil }

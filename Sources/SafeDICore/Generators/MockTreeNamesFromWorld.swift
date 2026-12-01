@@ -222,7 +222,7 @@ enum MockTreeNamesFromWorld {
 		}
 
 		let reach: Reach
-		switch Self.reach(of: instantiable, world: world, from: world.rootDeclaration, visits: &reachVisits, fillVisits: &fillVisits, labelsDeclaredInFillsByCall: nameListReader?.labelsDeclaredInFillsByCall ?? [:]) {
+		switch Self.reach(of: instantiable, world: world, from: world.rootDeclaration, visits: &reachVisits, fillVisits: &fillVisits, labelsDeclaredInFillsByCall: nameListReader?.labelsDeclaredInFillsByCall ?? [:], callParts: nameListReader?.callParts ?? MockWorldsCallParts()) {
 		case let .reached(reached):
 			reach = reached
 		case let .refused(refusal):
@@ -482,7 +482,7 @@ enum MockTreeNamesFromWorld {
 	/// what the world cannot answer that the reach meets: a call or a place, a twin, or a `Sendable` wrapper on a cycle.
 	/// `visits` counts the declarations reached. The reach starts at `start`, the declaration the root's dependencies are
 	/// read of: the world's root, or a declaration of the root's type that builds the root's children.
-	private static func reach(of instantiable: Instantiable, world: TypeFactsGraph, from start: DeclarationID, visits: inout Int, fillVisits: inout Int, labelsDeclaredInFillsByCall answered: [PublicMockCallKey: Set<String>] = [:]) -> ReachOutcome {
+	private static func reach(of instantiable: Instantiable, world: TypeFactsGraph, from start: DeclarationID, visits: inout Int, fillVisits: inout Int, labelsDeclaredInFillsByCall answered: [PublicMockCallKey: Set<String>] = [:], callParts: MockWorldsCallParts = MockWorldsCallParts()) -> ReachOutcome {
 		let declarationCount = world.declarationCount
 		var childrenByDeclaration = [Children?](repeating: nil, count: declarationCount)
 		func dependencies(of declaration: DeclarationID) -> [Dependency] {
@@ -514,7 +514,7 @@ enum MockTreeNamesFromWorld {
 		func readsLabelsDeclaredInFills(of call: DeclarationID) -> Bool {
 			// A top graph ends a fill's tree at each frontier, so the labels of a call the module answered once are read from
 			// that answer (`MockWorldsTreeNameListReader.labelsDeclaredInFillsByCall`), which a world built whole gave.
-			if !answered.isEmpty, let key = PublicMockCallKey(callOf: world.scope(of: call)), let labels = answered[key] {
+			if !answered.isEmpty, let key = callParts.key(ofCallOf: world.scope(of: call)), let labels = answered[key] {
 				fillVisits += 1
 				namesDeclaredInFills.formUnion(labels)
 				return true

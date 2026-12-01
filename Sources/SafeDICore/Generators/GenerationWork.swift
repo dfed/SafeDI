@@ -63,6 +63,10 @@ public struct GenerationWork: Sendable {
 		/// Spelling the statements a call of another module's public mock declares before its guard, its fills' functions
 		/// and its level functions' declarations (`NodeRecords.publicMockFilledCallRecord`): one element each time.
 		case spellingFilledCallStatements
+		/// Making the key of a call of another module's public mock from its scope (`PublicMockCallKey(callOf:)`): one
+		/// element per place the call fills or passes up, each spelled and hashed. The driver makes one per call record and
+		/// stores it (`MockWorldsCallParts.key(ofCallOf:)`), so a root that reads the key spells none.
+		case makingPublicMockCallKey
 		/// Listing the families of hole type the calls of a mock root's world fill, with the calls' builders of each
 		/// (`FilledFamily.families(ofCallsFillingEveryBuilder:)`): one element per call listed.
 		case listingFilledFamiliesOfCalls
