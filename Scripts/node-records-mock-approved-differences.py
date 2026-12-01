@@ -14,7 +14,8 @@ once in the root's body: instantiated again at each call, nested, reading safeDI
 wrapper's binding states its type), 6 (an unlabeled argument written "_: value"), 8 (a constant's binding
 states its type), 9 (a keyword member in backticks), 10 (a public mock’s guard line once in the root’s body:
 written again before each nested copy of the function it stands before), 48 (1+2 in a public mock's generated-only
-`__safeDI_mock`, whose functions are handed their module-level configuration).
+`__safeDI_mock`, whose functions are handed their module-level configuration), 68 (proposed: a function every call
+hands, under its own name, the label its block binds takes nothing and captures it, as the walk's copy does).
 3 (an actor's override local, placed where the walk's text declares it) and 11 (a function named apart with a
 trailing underscore) read one fact from the walk's text, as does 36 (a constant built in place, in a
 function that builds the mocked type again in its own mock, states its type where the walk's copy there does not),
@@ -1597,6 +1598,75 @@ def e3_per_mock(rewrite):
 e3=e3_per_mock(e3)
 e5=per_mock(e5)
 e11=per_mock(e11)
+def e68(text,walk=None):
+    """entry 68 (proposed, lane 3, 12-01): a function of a mock's body takes a label as a parameter that every call of
+    it hands under that label's own name, where the block that declares the function binds that label first, with
+    `let` and of the parameter's type, so that every call hands that one binding's value (a call in the function's own
+    body hands its parameter, which is that value too). The walk's copy of the function takes nothing and
+    reads the binding it captures. In the records' text the parameter is dropped from such a function, the
+    argument from each of its calls, and a wrapper whose closure then only calls it is written as the walk writes
+    a wrapper handed a function that takes nothing. Refused, so left as it is: a function whose block declares the
+    label again, or another function of its name, anywhere between that binding and the block's end, beyond the
+    parameter itself; a call there that hands the label anything else, or hands it twice; the function read as a
+    value; and a call of it in that block before the binding."""
+    lines=text.split('\n');changed=True;used=False
+    while changed:
+        changed=False
+        for i,line in enumerate(lines):
+            f=FUNC.match(line)
+            if not f: continue
+            name=f.group(3);indent=len(f.group(1))
+            for parameter in split_top(f.group(4)):
+                label,_,spelled=parameter.partition(': ')
+                if not re.match(r'^\w+$',label) or not spelled: continue
+                binding=re.compile(r'^'+' '*indent+r'let `?'+re.escape(label)+r'`?: '+re.escape(spelled)+r' = ')
+                start=None;bound=None
+                for k in range(i-1,-1,-1):
+                    if not lines[k].strip(): continue
+                    depth=len(lines[k])-len(lines[k].lstrip())
+                    if depth<indent: start=k+1;break
+                    if depth==indent and bound is None and binding.match(lines[k]): bound=k
+                if start is None or bound is None: continue
+                end=len(lines)
+                for k in range(i+1,len(lines)):
+                    if lines[k].strip() and len(lines[k])-len(lines[k].lstrip())<indent: end=k;break
+                call=re.compile(r'(?<![\w.`])'+re.escape(name)+r'\(')
+                as_value=re.compile(r'(?<![\w.`])'+re.escape(name)+r'(?![\w`(])')
+                again=declared_again(label)
+                if any(call.search(x) for x in lines[start:bound]): continue
+                region=lines[bound+1:end]
+                if any(as_value.search(x) for x in region): continue
+                if any(k!=i and (again.search(lines[k]) or (FUNC.match(lines[k]) and FUNC.match(lines[k]).group(3)==name)) for k in range(bound+1,end)): continue
+                edited=list(lines);refused=False
+                for k in range(bound+1,end):
+                    if k==i: continue
+                    position=0
+                    while True:
+                        found=call.search(edited[k],position)
+                        if not found: break
+                        depth=0
+                        for close in range(found.end()-1,len(edited[k])):
+                            if edited[k][close] in '([': depth+=1
+                            elif edited[k][close] in ')]':
+                                depth-=1
+                                if depth==0: break
+                        else: refused=True;break
+                        arguments=split_top(edited[k][found.end():close])
+                        ours=[a for a in arguments if a.partition(': ')[0].strip('`')==label]
+                        if ours!=[label+': '+label]: refused=True;break
+                        replaced=edited[k][:found.end()]+', '.join(a for a in arguments if a is not ours[0])
+                        edited[k]=replaced+edited[k][close:]
+                        position=len(replaced)
+                    if refused: break
+                if refused: continue
+                parameters=[x for x in split_top(f.group(4)) if x!=parameter]
+                edited[i]=f.group(1)+f.group(2)+name+'('+', '.join(parameters)+')'+f.group(5)+' {'
+                region=wrapper_of_function_taking_nothing(edited[bound+1:end],name)
+                lines=edited[:bound+1]+region+edited[end:]
+                changed=True;used=True
+                break
+            if changed: break
+    return '\n'.join(lines) if used else text
 LOOP_INIT=re.compile(r'(__safeDI_\w+_loopConfiguration_*): \.init\(')
 def e16_init(text,walk=None):
     """entry 16, a loop built at two levels (11-28 03:45Z): a level hands a member the first level's configuration
@@ -2183,7 +2253,7 @@ def e65(text,walk):
         lines[anchors[0]+1:anchors[0]+1]=theirs[i:end+1]
     return '\n'.join(lines)
 e65=per_mock(e65)
-REWRITES=[('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('36',e36),('11 per scope',e11_scopes)]
+REWRITES=[('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('68',e68),('25',e25),('36',e36),('11 per scope',e11_scopes)]
 
 MOCK_PARAMETER=re.compile(r'^        (\w+): (.+?),?$')
 ROOT_CONSTANT_BINDING=re.compile(r'^( *)let (\w+)(?:: ([^=]+))? = (\w+)$')
@@ -2695,6 +2765,9 @@ AWAITING_CELLS = {
         'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenEveryCallPassesNilForLabelBuiltAfterTheCycle',
         'SafeDIToolLazyCycleNearestDeclarationTests/generate_createsAliasOfParameterLabel_whenDeclaringScopeIsBuiltAsLabel',
     ],
+    # a function handed, under its label's own name, the label its block binds, where the walk's copy captures it
+    # (entry 68, proposed by lane 3, 12-01): held until its value cell is named
+    '68': [],
     '26': ['SafeDIToolMockKindsLazyCycleValueTests/mock_buildsWalksValues_whenCycleClosingCallPassesValueMockTakesUnderNameApartFromItsLabel'],
     '21 per function': [
         'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenTwoBodiesNameOneVariantsFunctionApart',
