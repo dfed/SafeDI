@@ -218,20 +218,14 @@ struct TypeFactsOwedFacts: OptionSet, Sendable {
 	static let mockRootBinding = TypeFactsOwedFacts(rawValue: 1 << 3)
 }
 
-/// What every track reads of one world.
-protocol TypeFactsWorld {
+/// What a variant's record reads of a world's facts, and all a row of the mock worlds' shared graph answers
+/// (`MockWorldsRowWorld`): a row is made in no world of its own, so it answers only what every world that takes it
+/// reads alike. Every other track reads the whole world (`TypeFactsWorld`).
+protocol TypeFactsRecordReads {
 	var declarationCount: Int { get }
 	func kind(of declaration: DeclarationID) -> TypeFactsKind
 	func construction(of declaration: DeclarationID) -> TypeFactsConstruction
-	/// The `PropertyID.raw` of the property the declaration is built as, -1 for the root.
-	func propertyID(of declaration: DeclarationID) -> Int32
-	func builtType(of declaration: DeclarationID) -> TypeID
-	func cycle(of declaration: DeclarationID) -> CycleID
-	func component(of declaration: DeclarationID) -> ComponentID
 	func isOnCycle(_ declaration: DeclarationID) -> Bool
-	/// The first route from the root in declaration order, root first: diagnostics only.
-	func firstRoute(to declaration: DeclarationID) -> [DeclarationID]
-
 	func edges(from declaration: DeclarationID) -> ArraySlice<Int32>
 	/// The members of loops of builders the variant's body makes again at its top, in the order it rebinds them: the set
 	/// of the parent's edge that made the variant, a column of its own beside `calls(of:)`, which the reads closure and
@@ -247,15 +241,37 @@ protocol TypeFactsWorld {
 	func madeAgainProperties(of variant: VariantID) -> [Property]
 	/// Until node records write per variant: `madeAgain(of:)` of every variant of the declaration, empty where they differ.
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32>
-	/// The label the declaration rebinds each member of `madeAgain(from:)` as, in that order.
-	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID>
 	/// The loop members whose variants make different sets again, which a stage that writes from nodes refuses.
 	var loopMembersSharedApart: [Int32] { get }
 	func edgeFacts(from declaration: DeclarationID) -> ArraySlice<TypeFactsEdge>
+	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent>
+	/// What the node's subtree reads from above it, by read ID in increasing order.
+	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID>
+	func read(_ read: ReadID) -> Read
+	var variantCount: Int { get }
+	func declaration(of variant: VariantID) -> DeclarationID
+	/// The key every call into the variant shares, one per read of `reads(of:)` of its declaration, in that order: an
+	/// answer ID with what a parameter carries left out. A call's own answers are `sources(ofCall:of:)`.
+	func keys(of variant: VariantID) -> ArraySlice<AnswerID>
+	/// What each read of the variant comes to, parallel to `keys(of:)` (the outcomes fold).
+	func outcomes(of variant: VariantID) -> ArraySlice<TypeFactsOutcome>
+}
+
+/// What every track reads of one world.
+protocol TypeFactsWorld: TypeFactsRecordReads {
+	/// The `PropertyID.raw` of the property the declaration is built as, -1 for the root.
+	func propertyID(of declaration: DeclarationID) -> Int32
+	func builtType(of declaration: DeclarationID) -> TypeID
+	func cycle(of declaration: DeclarationID) -> CycleID
+	func component(of declaration: DeclarationID) -> ComponentID
+	/// The first route from the root in declaration order, root first: diagnostics only.
+	func firstRoute(to declaration: DeclarationID) -> [DeclarationID]
+
+	/// The label the declaration rebinds each member of `madeAgain(from:)` as, in that order.
+	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID>
 	/// Owed: the graph's bindings carry the world's IDs (`TypeFactsGraph.worldBindings(of:)`) until the snapshot looks a
 	/// value up to its run ID.
 	func bindings(of declaration: DeclarationID) -> ArraySlice<TypeFactsBinding>
-	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent>
 	/// Owed by the table-side columns.
 	func hole(_ declaration: DeclarationID) -> TypeFactsHole?
 	/// The union fact of what the subtree receives from above. Owed: the graph's union rows carry the world's IDs
@@ -265,9 +281,6 @@ protocol TypeFactsWorld {
 	/// table-side columns.
 	func receives(of declaration: DeclarationID) -> ArraySlice<TypeFactsReceive>
 
-	/// What the node's subtree reads from above it, by read ID in increasing order.
-	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID>
-	func read(_ read: ReadID) -> Read
 	/// The labels the node's subtree reads from above it, each once, in read order.
 	func labels(of declaration: DeclarationID) -> ArraySlice<WorldLabelID>
 
@@ -278,15 +291,10 @@ protocol TypeFactsWorld {
 	var rootCount: Int { get }
 	/// The variant a root's body is.
 	func rootVariant(_ root: Int) -> VariantID
-	var variantCount: Int { get }
-	func declaration(of variant: VariantID) -> DeclarationID
 	func family(of variant: VariantID) -> VariantFamily
 	/// Whether a call builds the variant's body inside a `@Sendable` function, folded over every call into it, so that its
 	/// function is `@Sendable` once any call needs it (`TypeFactsGraph.sendableMarks(of:graph:edgeOpens:)`). Not on the key.
 	func buildsInSendableFunction(_ variant: VariantID) -> Bool
-	/// The key every call into the variant shares, one per read of `reads(of:)` of its declaration, in that order: an
-	/// answer ID with what a parameter carries left out. A call's own answers are `sources(ofCall:of:)`.
-	func keys(of variant: VariantID) -> ArraySlice<AnswerID>
 	func answer(_ answer: AnswerID) -> TypeFactsAnswer
 	/// The forms an answer's declaration provides, by value, interned apart from the channel that reads them. Owed with
 	/// answers interned by ID (answers are interned by text tonight).
@@ -304,8 +312,6 @@ protocol TypeFactsWorld {
 	func sources(ofMadeAgainCall index: Int, of variant: VariantID) -> ArraySlice<AnswerSource>
 	/// Called by exactly one call and off every cycle; not whether the body is a function (`BuiltPlaceRecord.hasFunction`).
 	func isCalledOnce(_ variant: VariantID) -> Bool
-	/// What each read of the variant comes to, parallel to `keys(of:)` (the outcomes fold).
-	func outcomes(of variant: VariantID) -> ArraySlice<TypeFactsOutcome>
 	/// For each read of the variant, parallel to `keys(of:)`: the offset of the edge that opens the `@Sendable` function a
 	/// `readBeforeSendableFunction` read is bound before (the outermost such edge), -1 for every other outcome.
 	func boundBefore(of variant: VariantID) -> ArraySlice<Int32>

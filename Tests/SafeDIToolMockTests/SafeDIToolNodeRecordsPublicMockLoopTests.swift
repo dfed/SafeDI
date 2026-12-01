@@ -215,11 +215,11 @@ struct SafeDIToolNodeRecordsPublicMockLoopTests: ~Copyable {
 			reports.append(report)
 		}
 		// A consumer's fill of a public mock's place is laid out from node records only where records of filled calls are on;
-		// with nothing to fill, `Root`'s mock takes the place's builder and is laid out. The public mock `Inner` builds its place
-		// by value at its root, which its records write as the walk does, so it is laid out; `Outer` holds a form its records
-		// do not lay out yet, so it keeps the walk's body.
+		// with nothing to fill, `Root`'s mock takes the place's builder and is laid out. The public mocks `Inner` and `Outer`
+		// hold forms their records do not lay out in 2.4.6, a place and a loop, so each keeps the walk's body; once 2.4.7 turns
+		// on `NodeRecordsObservation.laysOutPublicMockPlaces`, `Inner`, which builds its place by value at its root, is laid out.
 		#expect(reports.map(\.root) == ["Inner", "Outer", "Root"])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true, false, !consumerFillsPlace || NodeRecordsChecks.recordsFilledCalls])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false, false, !consumerFillsPlace || NodeRecordsChecks.recordsFilledCalls])
 		let passed = "Root.mock(gadgetBuilder: { marked(Stub(), \"passed\") })"
 		let comparison = try await DifferentialValueOracle.compare(
 			feature: DifferentialValuePath(output: output, modules: modules),

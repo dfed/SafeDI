@@ -3476,6 +3476,247 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.sharedDeclarationsVisitedForImports == 5 * rootCount)
 	}
 
+	/// `GammaScreen` builds `gaugeBuilder: SendableInstantiator<Gauge>` itself and through `deck`, whose shared `Panel`
+	/// builds it too. Its clean world keeps its own `gaugeBuilder` in its top graph, and asks whether only the root builds
+	/// that declaration, which decides where its `@Sendable` function reads its override, of every parent the world reaches
+	/// it through, the shared `Panel` included (`TypeFactsGraph.isBuiltByRootAlone(_:)`), as the world built whole asks it.
+	/// The clean world's records still refuse the world, which is built whole, and both roots generate as they do with
+	/// sharing off.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWorldWholeAsWithSharingOff_whenSharedDeclarationAlsoBuildsRootsOwnSendableChild() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaScreen: Instantiable {
+					    public init(deck: Deck) {
+					        self.deck = deck
+					    }
+
+					    @Instantiated let deck: Deck
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct GammaScreen: Instantiable {
+					    public init(gaugeBuilder: SendableInstantiator<Gauge>, deck: Deck) {
+					        self.gaugeBuilder = gaugeBuilder
+					        self.deck = deck
+					    }
+
+					    @Instantiated let gaugeBuilder: SendableInstantiator<Gauge>
+					    @Instantiated let deck: Deck
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Deck: Instantiable {
+					    public init(panel: Panel) {
+					        self.panel = panel
+					    }
+
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(gaugeBuilder: SendableInstantiator<Gauge>) {
+					        self.gaugeBuilder = gaugeBuilder
+					    }
+
+					    @Instantiated let gaugeBuilder: SendableInstantiator<Gauge>
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Gauge: Instantiable {
+					    public init(meter: Meter) {
+					        self.meter = meter
+					    }
+
+					    @Instantiated let meter: Meter
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Meter: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: panel: Panel, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [Gauge], edgesConfigurationsLeaveOut(): []
+		1: gaugeBuilder: SendableInstantiator<Gauge>, reading hasExactlyOneParent(d1): true, hasExactlyOneParent(d2): true, sendableConfigurationTypeNames(): [Gauge], edgesConfigurationsLeaveOut(): []
+		2: meter: Meter, reading sendableConfigurationTypeNames(): [Gauge]
+		0: panel: Panel, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [Gauge], edgesConfigurationsLeaveOut(): []
+		worlds:
+		AlphaScreen: clean, own 1, shared 1, built whole 4
+		GammaScreen: built whole (recordsRefused), own 4, shared 0, built whole 4
+		differences:
+		""")
+	}
+
+	/// `AlphaScreen`'s own `hub` renames the `panel` it builds, and `Panel` is shared with `BetaScreen`. The rename `shown`
+	/// is a row, which `AlphaScreen`'s clean world takes at its frontier; the report compares each of the clean world's
+	/// records with the world built whole's, and a rename's record resolves to itself, since it hands its children no
+	/// overrides (`PlaceRecord.resolvingBuiltRecordsHandedToChildren(to:)`): no difference.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsNoDifferenceInRenameOfCleanWorld_whenRootsOwnChildRenamesSharedDeclaration() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaScreen: Instantiable {
+					    public init(hub: Hub) {
+					        self.hub = hub
+					    }
+
+					    @Instantiated let hub: Hub
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaScreen: Instantiable {
+					    public init(panel: Panel) {
+					        self.panel = panel
+					    }
+
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Hub: Instantiable {
+					    public init(panel: Panel, shown: Panel) {
+					        self.panel = panel
+					        self.shown = shown
+					    }
+
+					    @Instantiated let panel: Panel
+					    @Received(fulfilledByDependencyNamed: "panel", ofType: Panel.self) let shown: Panel
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(gauge: Gauge) {
+					        self.gauge = gauge
+					    }
+
+					    @Instantiated let gauge: Gauge
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Gauge: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: panel: Panel, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: gauge: Gauge, reading sendableConfigurationTypeNames(): []
+		2: shown: Panel, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): []
+		worlds:
+		AlphaScreen: clean, own 1, shared 2, built whole 4
+		BetaScreen: clean, own 1, shared 1, built whole 2
+		differences:
+		""")
+	}
+
+	/// `Icon`, which both worlds build beneath their own `banner`, builds `screen` with a call of `Feed`'s public mock. The
+	/// table shares no declaration that reaches such a call (`MockWorldsTable`), so each world keeps `icon` and `screen` in
+	/// its own top graph and the module has no row: no row's configuration has a member for such a call, so the module's
+	/// configuration step makes every entry a clean world asks for.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_sharesNoRow_whenDeclarationBothWorldsBuildCallsAnotherModulesPublicMock() async throws {
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
+			import SafeDI
+
+			@Instantiable
+			public final class Analytics: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(analytics: Analytics) {
+			        self.analytics = analytics
+			    }
+
+			    @Instantiated let analytics: Analytics
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Feed
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(banner: Banner) {
+			        self.banner = banner
+			    }
+
+			    @Instantiated let banner: Banner
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Sidebar: Instantiable {
+			    public init(banner: Banner) {
+			        self.banner = banner
+			    }
+
+			    @Instantiated let banner: Banner
+			}
+
+			@Instantiable
+			public final class Banner: Instantiable {
+			    public init(icon: Icon) {
+			        self.icon = icon
+			    }
+
+			    @Instantiated let icon: Icon
+			}
+
+			@Instantiable
+			public final class Icon: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+			"""], dependencies: ["Feed"]),
+		]
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		#expect(report.printed == """
+		rows:
+		worlds:
+		Root: clean, own 3, shared 0, built whole 3
+		Sidebar: clean, own 3, shared 0, built whole 3
+		differences:
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
