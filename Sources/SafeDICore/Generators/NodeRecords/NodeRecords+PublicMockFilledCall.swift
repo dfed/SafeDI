@@ -45,15 +45,17 @@ extension LevelFunctionRecordsObservation {
 		}
 	}
 
-	/// Whether a fill `call` passes builds, somewhere in its tree, a type nothing the module sees fulfills: a hole, or a
-	/// dependency a scope instantiates and does not build (`Scope.instantiatedDependenciesNotGenerated`), which the calling
-	/// mock binds from a builder of its own. A hole counts only where the mock root takes no builders (`mockRootHoles` is
-	/// `nil`): where it does, the hole records model the hole's place.
+	/// Whether a fill `call` passes builds, somewhere in its tree, a type nothing the module sees fulfills that the records
+	/// do not bind: a hole, or a dependency a scope instantiates and does not build (`Scope.instantiatedDependenciesNotGenerated`)
+	/// that the calling mock binds from no builder the records hold (`MockRootNames.placeBuilderBinding(of:)`). A hole counts
+	/// only where the mock root takes no builders (`mockRootHoles` is `nil`): where it does, the hole records model the
+	/// hole's place. A dependency an internal mock binds from its builder outside every `@Sendable` function has a binding,
+	/// which the type that instantiates it writes at the top of its function (`NodeRecords.fillPlaceDischarges(of:in:)`).
 	fileprivate static func fillsHoldPlace(_ call: DeclarationID, in world: TypeFactsGraph, mockRootHoles: SeamHoles?) -> Bool {
 		var pending = world.edges(from: call).filter { world.construction(of: $0) == .fill }
 		var visited = Set(pending)
 		while let declaration = pending.popLast() {
-			guard mockRootHoles != nil || world.kind(of: declaration) != .hole, world.scope(of: declaration).instantiatedDependenciesNotGenerated.isEmpty else { return true }
+			guard mockRootHoles != nil || world.kind(of: declaration) != .hole, world.scope(of: declaration).instantiatedDependenciesNotGenerated.allSatisfy({ world.mockRootNames.placeBuilderBinding(of: $0.property) != nil }) else { return true }
 			for target in world.edges(from: declaration) where visited.insert(target).inserted {
 				pending.append(target)
 			}

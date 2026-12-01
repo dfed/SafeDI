@@ -588,16 +588,11 @@ struct NodeRecords: Sendable {
 		let holdsCycle = (0..<Int32(declarationCount)).contains(where: world.isOnCycle)
 		// A world with a cycle makes a record per variant, each read of its own calls; any other world, one per variant, each
 		// read of its key.
-		// Each declaration's first variant, which a filled call reads where every declaration has one variant only.
+		// Each declaration's first variant, which a filled call reads of its fills' nodes: a call reached on one route
+		// (`NodeRecordRefusal.fillCallSeveralVariants`) off every cycle (`fillCycleMember`) reaches each of them on one.
 		var variantByDeclaration = [VariantID](repeating: -1, count: declarationCount)
-		var hasOneVariantPerDeclaration = true
-		for variant in 0..<Int32(world.variantCount) {
-			let declaration = Int(world.declaration(of: variant))
-			if variantByDeclaration[declaration] < 0 {
-				variantByDeclaration[declaration] = variant
-			} else {
-				hasOneVariantPerDeclaration = false
-			}
+		for variant in 0..<Int32(world.variantCount) where variantByDeclaration[Int(world.declaration(of: variant))] < 0 {
+			variantByDeclaration[Int(world.declaration(of: variant))] = variant
 		}
 		// What the scopes on a hole's route hold as wrappers' instances, the parameters of a function a lazy cycle closes on
 		// among them once the walk has found them.
@@ -654,7 +649,7 @@ struct NodeRecords: Sendable {
 			onlyIfAvailableAnswers: onlyIfAvailableAnswers,
 			mockLoopLevels: mockLoopLevels,
 			enteredSlots: enteredSlots,
-			refusesFilledCalls: (seamTree != nil && !NodeRecordsObservation.recordsFilledCallsInSeamTrees) || holdsCycle || !hasOneVariantPerDeclaration,
+			refusesFilledCalls: seamTree != nil && !NodeRecordsObservation.recordsFilledCallsInSeamTrees,
 			autoclosureCallByLabel: autoclosureCallByLabel,
 			hasConfigurationByDeclaration: hasConfigurationByDeclaration,
 		)
@@ -2092,8 +2087,9 @@ extension NodeRecords {
 		let onlyIfAvailableAnswers: OnlyIfAvailableAnswers
 		let mockLoopLevels: MockLoopLevels
 		let enteredSlots: MockEnteredSlots?
-		/// Whether a call that fills a place keeps its tree (`filledSeamCallRecord`): in a seam's own tree, a world with a
-		/// cycle, or one with more than one variant of a declaration.
+		/// Whether a call that fills a place keeps its tree (`filledSeamCallRecord`): in a seam's own tree. A call on a cycle,
+		/// or reached on several routes, is refused by its own claim (`FillFacts.refusal(ofCall:in:routeCount:)`), so a world with a
+		/// cycle elsewhere, or with several variants of other declarations, makes the call's record.
 		let refusesFilledCalls: Bool
 		/// The call of each deferred parameter's autoclosure that the seam's own rename keeping its label is bound from.
 		let autoclosureCallByLabel: [String: String]
@@ -2152,9 +2148,8 @@ extension NodeRecords {
 					try .built(NodeRecords.inlineSeamRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, children: children))
 				case .seamCall:
 					// A call of a seam makes again the members of a loop of builders it makes before its guard, and builds its
-					// children after it. A filled call's record holds its fills and dispatchers (`filledSeamCallRecord`), in a
-					// world with one variant per node, whose escaping types it reads by declaration; a world with a cycle keeps a
-					// filled call's tree.
+					// children after it. A filled call's record holds its fills and dispatchers (`filledSeamCallRecord`), whose
+					// escaping types it reads by declaration, each fill's node reached on the call's one route.
 					try .alias(NodeRecords.fillsAPlace(declaration, in: world)
 						? NodeRecords.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledCalls.records(of: declaration, in: world), isInSeamTree: refusesFilledCalls, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf)
 						: NodeRecords.seamCallRecord(of: declaration, variant: variant, in: world, routes: seamCallRoutes, sitePath: sitePath, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, loopRebindings: Array(children.dropLast(builtChildren.count)), children: builtChildren))

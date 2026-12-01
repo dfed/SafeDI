@@ -58,7 +58,9 @@ walk names it apart in one body and under its label in the other) has no rewrite
 (SafeDIToolNodeRecordsMockCycleWalkTests), and a pair that holds it fails until one is written.
 65 (a fill body the walk declares once in the mock's body as `__safeDI_fillBody_<hash>()`, called as the whole
 body of each function that fills the hole, the records write in place in each of those functions) reads the walk's
-declaration, only where the body reads no name it does not declare.
+declaration, only where the body reads no name it does not declare but a parameter of the mock's `mock()` that no
+other declaration of either text names (a builder an internal mock takes for a place inside the fill, which each place
+reads as the mock's body does).
 70 (a call that hands a name spelled `T` to a parameter its function declares `T?`) is accepted where every call of
 that function in the walk hands the label the same name, never `nil`, another name or another spelling of `T` beyond
 `any`; the name must still resolve where the call is (entry 24).
@@ -1355,6 +1357,7 @@ def e3_moved_out(lines,walk_lines,line,local):
     result.insert(declaring+(at-header),line)
     ALSO_USED.append('3')
     return result
+E11_BEFORE=[]
 def e11(text,walk):
     # entry 11: a function the records name apart with a trailing underscore, where the walk's nested
     # function of the same name hides the outer one. Whether the walk names it apart too is a fact read
@@ -1363,7 +1366,52 @@ def e11(text,walk):
         # a name the walk tells apart by a type suffix stays apart here, for entry 21 to rename as one name
         if re.search(r'func '+re.escape(name.rstrip('_'))+r'_\w+\(',walk): continue
         if not re.search(r'(?<!\w)'+re.escape(name)+r'\(',walk):
+            E11_BEFORE.append((name[:-1],text))
             text=re.sub(r'(?<![\w.])'+re.escape(name)+r'(?=[(),\n])',name[:-1],text)
+    return text
+def e11_into_caller(text):
+    """entry 11 into caller (checks lead, 12-01, 3345_Root0 of the base corpus with every switch on): where entry 11 gives a
+    function named apart the name of another function of mock()'s body, the walk declares that other function first
+    in the one function of the body that calls it, so that its name hides the outer one. Read from the records' text
+    before entry 11 renamed: the body's function of that name, called only inside one other function of the body
+    (a function nested anywhere that declares the name again reads its own), is moved there, first. Its text is
+    unchanged, and the records called it under a name nothing else declared, so the move changes which function no
+    call reaches."""
+    for name,before in E11_BEFORE:
+        lines=before.split('\n')
+        declared=[i for i,l in enumerate(lines) if l.startswith('        func '+name+'(') or l.startswith('        @Sendable nonisolated func '+name+'(')]
+        if len(declared)!=1: continue
+        start=declared[0];end=block_end(lines,start)
+        header=lines[start]
+        call=re.compile(r'(?<![\w.])'+re.escape(name)+r'(?![\w])')
+        # the spans of functions, nested anywhere, that declare the name again: their uses are their own
+        hidden=set()
+        for i,l in enumerate(lines):
+            if i!=start and re.match(r'^ +(?:@Sendable nonisolated )?func '+re.escape(name)+r'\(',l) and not l.startswith('        f') and not l.startswith('        @'):
+                indent=len(l)-len(l.lstrip())
+                k=i-1
+                while k>=0 and not (FUNC.match(lines[k]) and len(FUNC.match(lines[k]).group(1))<indent): k-=1
+                if k>=0: hidden.update(range(k,block_end(lines,k)+1))
+        callers=set()
+        for i,l in enumerate(lines):
+            if start<=i<=end or i in hidden or not call.search(l): continue
+            k=i
+            while k>=0 and not (FUNC.match(lines[k]) and len(FUNC.match(lines[k]).group(1))==8): k-=1
+            callers.add(FUNC.match(lines[k]).group(3) if k>=0 and block_end(lines,k)>=i else None)
+        if len(callers)!=1 or None in callers: continue
+        caller=callers.pop()
+        if caller==name: continue
+        out=text.split('\n')
+        at=[i for i,l in enumerate(out) if l==header]
+        callers_at=[i for i,l in enumerate(out) if FUNC.match(l) and len(FUNC.match(l).group(1))==8 and FUNC.match(l).group(3)==caller]
+        if len(at)!=1 or len(callers_at)!=1: continue
+        f_start=at[0];f_end=block_end(out,f_start)
+        moved=['    '+l if l else l for l in out[f_start:f_end+1]]
+        c=callers_at[0]
+        rest=out[:f_start]+out[f_end+1:]
+        c=c if c<f_start else c-(f_end+1-f_start)
+        text='\n'.join(rest[:c+1]+moved+rest[c+1:])
+        ALSO_USED.append('11 into caller')
     return text
 def takes_overrides(lines,i):
     """whether the function at line i, or a function it is nested in, has a parameter named safeDIOverrides:
@@ -2487,17 +2535,39 @@ e50=per_mock(e50)
 FILL_BODY=re.compile(r'^( *)((?:@Sendable nonisolated )?func )(__safeDI_fillBody_\w+)\(\)( -> .+) \{$')
 FILL_BODY_KEYWORDS=frozenset(('let','var','return','func','if','else','guard','try','await','any','some','self','nil',
     'true','false','in','as','is','switch','case','for','while','do','catch','throw'))
-def e65_reads_only_its_own(body):
-    """whether every name the body reads, beside a type's name, is one the body itself declares: a body that reads a
-    name from around it would read another value written in place than in the mock's body, where the walk declares it"""
+def e65_mock_parameters(lines):
+    """the names of `mock()`'s parameters, as its body reads them, where `lines` are one mock's lines"""
+    names=set()
+    for i,line in enumerate(lines):
+        if not MOCK.match(line): continue
+        for parameter in lines[i+1:]:
+            if parameter.startswith('    )'): break
+            declared=re.match(r'^ +(?:\w+ )?(\w+):',parameter)
+            if declared: names.add(declared.group(1))
+        break
+    return names
+def e65_declares_elsewhere(name,lines):
+    """whether a line of one mock's `lines` other than `mock()`'s signature declares `name`: a binding, a function, a
+    closure's parameter, or a parameter of a function the mock's body declares"""
+    for line in lines:
+        if re.search(r'\b(?:let|var|func) %s\b' % re.escape(name),line) or re.search(r'\b%s in\b' % re.escape(name),line): return True
+        if NESTED_FUNCTION.match(line) and re.search(r'[(,] *(?:\w+ )?%s:' % re.escape(name),line): return True
+    return False
+def e65_reads_only_its_own(body,ours=(),theirs=()):
+    """whether every name the body reads, beside a type's name, is one the body itself declares, or a parameter of
+    `mock()` that no other line of either mock, `ours` or `theirs`, declares: a body that reads another name from around
+    it would read another value written in place than in the mock's body, where the walk declares it"""
     declared=set()
     for line in body:
         declared.update(re.findall(r'\b(?:let|var|func) (\w+)',line))
         declared.update(re.findall(r'(\w+) in\b',line))
+    parameters=e65_mock_parameters(theirs)&e65_mock_parameters(ours)
     for line in body:
         line=re.sub(r'"(?:[^"\\]|\\.)*"','""',line)
         for name in re.findall(r'(?<![\w.$`])([a-z_]\w*)\b(?!\s*:(?!:))',line):
-            if name not in FILL_BODY_KEYWORDS and name not in declared: return False
+            if name in FILL_BODY_KEYWORDS or name in declared: continue
+            if name in parameters and not e65_declares_elsewhere(name,ours) and not e65_declares_elsewhere(name,theirs): continue
+            return False
     return True
 def e65(text,walk):
     # entry 65 (lead, 2026-11-30): a fill body the walk declares once in the mock's body as a function that takes
@@ -2516,7 +2586,7 @@ def e65(text,walk):
         end=block_end(theirs,i)
         if end>=len(theirs) or any(body_line and not body_line.startswith(indent+'    ') for body_line in theirs[i+1:end]): return text
         body=[body_line[len(indent)+4:] for body_line in theirs[i+1:end]]
-        if not body or not e65_reads_only_its_own(body): return text
+        if not body or not e65_reads_only_its_own(body,lines,theirs): return text
         call=re.compile(r'^( *)return %s\(\)$' % re.escape(name))
         callers=set()
         for k in range(len(theirs)):
@@ -3412,6 +3482,7 @@ def compare(records_path, walk_path):
     walk = open(walk_path).read()
     DROPPED_24.clear()
     E23_RECORDS[0] = records
+    del E11_BEFORE[:]
     try:
         SIGNATURE_ENTRIES.clear()
         check_signatures(records, walk)
@@ -3426,6 +3497,13 @@ def compare(records_path, walk_path):
         frame = traceback.extract_tb(error.__traceback__)[-1]
         return used_none, 'rewrite failed at %s line %d (%s): %r' % (os.path.basename(frame.filename), frame.lineno, frame.name, error)
     text = resolve_ambiguous_plain(text, walk, used)
+    if text != walk:
+        # entry 11 into caller: read only where the texts still differ
+        del ALSO_USED[:]
+        moved = e11_into_caller(text)
+        if moved != text:
+            used += sorted(set(ALSO_USED))
+            text = moved
     if text != walk and comparable_as_walk(text) == walk:
         # a rewrite that writes a function nested where the walk, laid out for comparing, has it moved out
         text = walk
@@ -3501,7 +3579,7 @@ AWAITING_CELLS = {
     ],
     # a fill body written in place where the walk shares `__safeDI_fillBody_` (lead, 11-30): the cell compares values,
     # identities and creation order of the memo test's shape, a call reached beneath two places of one mock root
-    '65': ['SafeDIToolMockSharedCallTests/mock_buildsWalksValuesInWalksOrder_whenRecordsWriteFillBodyInPlaceThatWalkShares'],
+    '65': ['SafeDIToolMockSharedCallTests/mock_buildsWalksValuesInWalksOrder_whenRecordsWriteFillBodyInPlaceThatWalkShares', 'SafeDIToolMockSharedCallTests/mock_buildsWalksValuesInWalksOrder_whenRecordsWriteFillBodyReadingMocksBuilderInPlace'],
     # entry 35 (lead, 11-29 00:08Z): the kinds integrator's cells at 466783634, the values and the creation order
     '35': [
         'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenFunctionReadsInstanceOfNearestLazyWrapperOfLabelItReceivesByValue',
@@ -3593,7 +3671,7 @@ def main():
                 failures += 1
                 held += failure.startswith('held: ')
                 print('%s: %s' % (records_path, failure))
-        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30', '57', '61', '63', '70', '73']:
+        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30', '57', '61', '63', '70', '73', '11 into caller']:
             print('entry %s: used on %d pairs' % (name, counts[name]))
         print('held for a value cell: %d pairs' % held)
         print('%d of %d pairs equal after rewrite' % (total - failures, total))
