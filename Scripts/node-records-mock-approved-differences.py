@@ -1027,6 +1027,14 @@ def e23_closure_spans(line):
         spans.append((start,k+1 if depth==0 else len(line)))
     return spans
 E23_BEFORE=[]
+# the functions of the mock being rewritten that the records' own text hands its configuration in Sendable places
+E23_SENDABLE_PLACES=set()
+SENDABLE_PLACE_FUNCTION=re.compile(r'^ *(?:@Sendable )?(?:nonisolated )?func (__safeDI_\w+)\(__safeDI_entered: __safeDI_SendableEntered<')
+def e23_captures_sendable_place(function):
+    # whether the records' own text of this mock builds the function in Sendable places: a read deferred inside it
+    # then captures the function's __safeDI_SendableEntered, whose configuration the generator proved Sendable, not the
+    # mock's configuration that the rewritten text spells (the actor tests' shapes, 23-sendable-places)
+    return function in E23_SENDABLE_PLACES
 def e23_overrides_sendable(lines,before):
     # whether the configuration of the mock whose body holds lines[before] is Sendable: its struct, the nearest
     # SafeDIOverrides declared before, states Sendable, or is not public and stores its fields in a Sendable class
@@ -1107,7 +1115,7 @@ def e3(text,walk):
                 # a read the records make later, in a function handed on as a value or in a closure, captures the
                 # mock's configuration, which the walk's read into a local first does not: where that configuration
                 # is not Sendable, what is built with the capture cannot be sent to an actor, and the texts differ
-                if not e23_overrides_sendable(lines,i) and e23_defers_read(lines,i+1,e,reads): continue
+                if not e23_overrides_sendable(lines,i) and not e23_captures_sendable_place(f.group(3)) and e23_defers_read(lines,i+1,e,reads): continue
                 lines[i+1:e]=[reads.sub(local.group(2),b) for b in lines[i+1:e]]
                 lines.insert(i,line)
                 ALSO_USED.append('23')
@@ -1582,16 +1590,22 @@ def bind_handed_parameter(lines,name,parameter,label,taken):
 e26=per_mock(e26)
 
 e21=per_mock(e21)
+E23_RECORDS=['']
 def e3_per_mock(rewrite):
-    # per_mock, with the text before each mock kept, since the mock's SafeDIOverrides is declared there (entry 23)
+    # per_mock, with the text before each mock kept, since the mock's SafeDIOverrides is declared there, and the
+    # functions the records' own text of each mock builds in Sendable places (entry 23)
     def whole(text,walk):
-        ours=mock_bodies(text);theirs=mock_bodies(walk)
+        ours=mock_bodies(text);theirs=mock_bodies(walk);original=mock_bodies(E23_RECORDS[0])
         if len(ours)!=len(theirs): return text
         out=[]
         for number,(a,b) in enumerate(zip(ours,theirs)):
             E23_BEFORE[:]=('\n'.join(ours[:number])).split('\n') if number else []
+            E23_SENDABLE_PLACES.clear()
+            if len(original)==len(ours):
+                E23_SENDABLE_PLACES.update(m.group(1) for m in map(SENDABLE_PLACE_FUNCTION.match,original[number].split('\n')) if m)
             out.append(rewrite(a,b))
         E23_BEFORE[:]=[]
+        E23_SENDABLE_PLACES.clear()
         return '\n'.join(out)
     return whole
 e3=e3_per_mock(e3)
@@ -2610,6 +2624,7 @@ def compare(records_path, walk_path):
     records = open(records_path).read()
     walk = open(walk_path).read()
     DROPPED_24.clear()
+    E23_RECORDS[0] = records
     try:
         check_signatures(records)
         text, used = rewritten(records, walk)
