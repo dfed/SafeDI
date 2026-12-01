@@ -135,13 +135,13 @@ actor TypeFactsModuleSet {
 			)
 			let view = View(world: world, moduleIDs: moduleIDs.moduleIDs(of: world))
 			// The clean declarations' rows, by the module's IDs, which the module holds once (`TypeFactsModuleReads`).
-			let held = moduleColumns[forMockGeneration ? 1 : 0].reads.elementCount
-			moduleColumns[forMockGeneration ? 1 : 0].reads.take(rowsOf: world, moduleIDs: view.moduleIDs)
-			GenerationWork.record(moduleColumns[forMockGeneration ? 1 : 0].reads.elementCount - held, by: .holdingModuleReadColumns)
+			let held = recordFacts.tables.columns[forMockGeneration ? 1 : 0].reads.elementCount
+			recordFacts.tables.columns[forMockGeneration ? 1 : 0].reads.take(rowsOf: world, moduleIDs: view.moduleIDs)
+			GenerationWork.record(recordFacts.tables.columns[forMockGeneration ? 1 : 0].reads.elementCount - held, by: .holdingModuleReadColumns)
 			// Each declaration's declared edges, which the module holds once (`TypeFactsModuleGraph`).
-			let heldEdges = moduleColumns[forMockGeneration ? 1 : 0].graph.elementCount
-			moduleColumns[forMockGeneration ? 1 : 0].graph.take(edgesOf: world, moduleIDs: view.moduleIDs)
-			GenerationWork.record(moduleColumns[forMockGeneration ? 1 : 0].graph.elementCount - heldEdges, by: .holdingModuleGraphColumns)
+			let heldEdges = recordFacts.tables.columns[forMockGeneration ? 1 : 0].graph.elementCount
+			recordFacts.tables.columns[forMockGeneration ? 1 : 0].graph.take(edgesOf: world, moduleIDs: view.moduleIDs)
+			GenerationWork.record(recordFacts.tables.columns[forMockGeneration ? 1 : 0].graph.elementCount - heldEdges, by: .holdingModuleGraphColumns)
 			if let observer = TypeFactsModuleIDsObservation.observer {
 				observer(TypeFactsModuleIDsObservation(world: world, moduleIDs: view.moduleIDs))
 			}
@@ -172,7 +172,7 @@ actor TypeFactsModuleSet {
 				TypeFactsModuleSetObservation.heldWorldsObserver?(read.count)
 			}
 			// Each world of the set reads the module's columns of its mode from here on, through one reference.
-			let frozenColumns = moduleColumns.map(TypeFactsFrozenModuleColumns.init)
+			let frozenColumns = recordFacts.tables.columns.map(TypeFactsFrozenModuleColumns.init)
 			return TypeFactsModuleSet(
 				viewsByRoot: read.mapValues { entry in
 					let columns = frozenColumns[entry.view.world.forMockGeneration ? 1 : 0]
@@ -185,10 +185,8 @@ actor TypeFactsModuleSet {
 		private var viewsByRoot = [Key: Entry]()
 		/// The module IDs of every world built here, given as each is built.
 		private var moduleIDs: TypeFactsModuleIDs.Builder
-		/// The module's columns of the worlds built here, production's and then mocks' (`TypeFactsModuleColumns`): a world is
-		/// only ever in one mode.
-		private var moduleColumns = [TypeFactsModuleColumns(), TypeFactsModuleColumns()]
-		/// What each record gives the facts of every world built here, made once per record for the module.
+		/// What each record gives the facts of every world built here, made once per record for the module, with the
+		/// tables and the module's columns of those worlds (`TypeFactsModuleTables`).
 		private var recordFacts = TypeFactsRecordFacts.ByRecord()
 	}
 }
