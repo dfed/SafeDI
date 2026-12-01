@@ -282,6 +282,11 @@ final class MockWorldSharedParents {
 		return parents
 	}
 
+	/// Whether the world keeps the shared declaration `node` in its top graph, whose parents `parents(ofShared:)` lists none of.
+	func keepsTop(ofShared node: Int32) -> Bool {
+		isTop(node)
+	}
+
 	/// Whether the world reaches the shared declaration `node` through exactly one parent.
 	func hasExactlyOneParent(ofShared node: Int32) -> Bool {
 		fold.soleSharedParent(of: node) != nil || parents(ofShared: node).count == 1

@@ -169,6 +169,11 @@ final class MockWorldParents {
 	/// that property beneath it (`answersAbove(_:reading:table:steps:)`), so the walk takes one step per parent's edge to a
 	/// declaration above a read, per property read, however many reads and paths meet there.
 	private func answers(found read: ReadOnlyIfAvailable) -> [MockWorldAnswerAbove] {
+		// A declaration the world keeps top, which its root builds too, is reached through parents of its top graph that
+		// the shared walk does not list (`MockWorldSharedParents.parents(ofShared:)` gives it none), so a row of its shared
+		// variant would find nothing above it and pass `nil` where the world built whole hands the root's binding: the row
+		// is refused, as for calls answered apart, and the world is built whole.
+		guard !sharedParents.keepsTop(ofShared: read.declaration) else { return [.answeredApart] }
 		let start = WalkNode.shared(read.declaration)
 		let found: Set<MockWorldAnswerAbove>
 		if read.bindsRename {
