@@ -170,6 +170,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// By variant, the receives only if available of the types above it, by label, that no type between declares again:
 		// what the nearest declaration of a label is where the walk reaches a rename beneath them.
 		var onlyIfAvailableReceivesAboveByVariant = [[String: Set<Property>]](repeating: [:], count: world.variantCount)
+		// By variant, in a mock's world, for each followed label, the callers whose calls see it only hidden (`true`) and
+		// those whose calls see it (`false`) (`isHidden(atOneCallOf:_:)`).
+		var callersByHiddenByVariant = [[String: [Bool: Set<VariantID>]]](repeating: [:], count: world.isMockWorld ? world.variantCount : 0)
 		var variantsToVisit = [world.rootVariant]
 		while let variant = variantsToVisit.popLast() {
 			let declaration = world.declaration(of: variant)
@@ -296,6 +299,18 @@ struct OnlyIfAvailableAnswers: Sendable {
 				if world.construction(of: world.declaration(of: callee)) == .fill, let fill = filledCallRecords?.fills.first(where: { $0.facts.declaration == world.declaration(of: callee) }) {
 					for property in fill.outerDeclarations where labels.contains(property.label) {
 						calleeContext[property.label] = [Binding(property: property, state: .available)]
+					}
+				}
+				// Two variants of one type the type key lays out as one function, which makes one call of the callee for both: where
+				// one sees the label only hidden and the other sees it, that call cannot answer each apart.
+				if world.isMockWorld, !world.isOnCycle(declaration), !world.isOnCycle(world.declaration(of: callee)) {
+					let callerType = scope.instantiable.concreteInstantiable
+					for (label, bindings) in calleeContext {
+						let isHidden = Self.isHidden(bindings)
+						callersByHiddenByVariant[Int(callee)][label, default: [:]][isHidden, default: []].insert(variant)
+						guard !(callersByHiddenByVariant[Int(callee)][label]?[!isHidden] ?? []).contains(where: { $0 != variant && world.scope(of: world.declaration(of: $0)).instantiable.concreteInstantiable == callerType }) else {
+							throw .onlyIfAvailableAnsweredApart
+						}
 					}
 				}
 				if let existingContext = contextByVariant[Int(callee)] {
@@ -541,6 +556,18 @@ struct OnlyIfAvailableAnswers: Sendable {
 		} else {
 			try bindings(merging: existing, with: other, mergesDeclarationsOneCallLacks: isMockWorld)
 		}
+	}
+
+	/// Whether one of two calls of a variant sees a label only hidden by a child of its caller, where the other sees a
+	/// declaration of it. Each call answers the variant apart, `nil` beneath the hiding child, where the two calls are
+	/// written in two functions. Where two variants of one type make them, off a cycle, the type key lays both out as one
+	/// function, which makes one call for both: declared where the declaration the other call sees is in scope, it hands
+	/// that declaration to the call beneath the hiding child too, where the walk's copy there passes `nil` (corpus seeds
+	/// 2288 and 4746). Until that function takes the label from each of its callers, such a world is refused
+	/// (`onlyIfAvailableAnsweredApart`) and keeps the walk, in the world built whole and in a row of the shared mock worlds
+	/// (`MockWorldParents`) alike.
+	static func isHidden(atOneCallOf bindings: [Binding], _ otherBindings: [Binding]) -> Bool {
+		isHidden(bindings) != isHidden(otherBindings)
 	}
 
 	/// Whether a call that sees `bindings` of a label sees only a declaration children of its caller hide
