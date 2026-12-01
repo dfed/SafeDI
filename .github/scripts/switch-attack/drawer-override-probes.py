@@ -13,9 +13,11 @@ import re, sys
 
 def split_top(text, separator=","):
     parts, depth, current = [], 0, ""
+    previous = ""
     for character in text:
         if character in "(<[": depth += 1
-        if character in ")>]": depth -= 1
+        if character in ")]" or (character == ">" and previous != "-"): depth -= 1
+        previous = character
         if character == separator and depth == 0:
             parts.append(current.strip()); current = ""
         else:
@@ -96,13 +98,14 @@ def parse_generated(paths):
             if m: extension = m.group(1)
             elif line.startswith("}"): extension = None
             m = re.match(r"\s*(?:nonisolated )?(?:public )?(?:nonisolated )?struct (\w+)(?:: [\w, ]+)? \{", line)
+            if m and (m.group(1).endswith("_Values") or line.rstrip().endswith("{}")): m = None  # a hole's values, not overrides
             if m:
                 name = m.group(1) if line.startswith(("nonisolated public struct __", "public struct __", "struct __")) or extension is None else f"{extension}.{m.group(1)}"
                 index += 1
-                while not re.match(r"\s*(?:public )?init\($", lines[index]): index += 1
+                while not re.match(r"\s*(?:public )?init\((?:\) \{.*)?$", lines[index]): index += 1
                 params = []
-                index += 1
-                while not re.match(r"\s*\) \{", lines[index]):
+                if lines[index].rstrip().endswith("init("): index += 1
+                while lines[index - 1].rstrip().endswith("init(") and not re.match(r"\s*\) \{", lines[index]):
                     p = lines[index].strip().rstrip(",")
                     label, rest = p.split(":", 1)
                     type_text = rest.rsplit(" = ", 1)[0].strip()
