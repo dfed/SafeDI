@@ -192,7 +192,12 @@ extension NodeRecords {
 			return record
 		}
 		for (position, argument) in fieldArguments {
-			record.argumentValues[position] = mockConfigurationFieldValue(of: argument, readFrom: slot.value, storesFieldsAsClosures: storesFieldsAsClosures)
+			record.argumentValues[position] = mockConfigurationFieldValue(
+				of: argument,
+				readFrom: slot.value,
+				storesFieldsAsClosures: storesFieldsAsClosures,
+				isReadByPublicConstructionFunction: publicMock != nil && isConfigured,
+			)
 		}
 		record.alternatives = [ConstructionAlternative(
 			closure: isConfigured ? .member(ReservedName.configurationBuilderPropertyName, of: slot.value) : slot.value,
