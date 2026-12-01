@@ -902,7 +902,9 @@ private struct Rendering {
 	/// builder is `nil`, so what the `if` discards is only an override that is never set, and both build the same value.
 	/// The same holds for the override of a child the function builds with no configuration of its own, a field of the
 	/// handed configuration (`if let safeDIBuilder = __safeDI_entered.configuration.<label> { … } else { … }`), whose
-	/// value in a new configuration is `nil` too.
+	/// value in a new configuration is `nil` too, in any function handed only new configurations
+	/// (`functionsHandedOnlyNewConfigurations`): which of those a dropped field reaches differs between the outcomes where
+	/// the other's dropped field is on another path, and each reads as the generator writes a node with no configuration.
 	/// This goes, with the rest of a dropped field's forgiveness, once `computeCycleEdges` no longer follows names.
 	private func elseStatementsOfOverrideNoConfigurationReaches(_ expression: IfExprSyntax) -> CodeBlockItemListSyntax? {
 		guard expression.conditions.count == 1,
@@ -917,7 +919,7 @@ private struct Rendering {
 		let readsOwnOverride = read.declName.baseName.text == Self.overrideBuilderName
 		let function = readsOwnOverride ? Self.functionReturning(expression)?.name.text : Self.functionTakingEnteredPlaces(around: Syntax(expression))
 		guard let function,
-		      functionsEnteredOnlyWithNewConfigurations.contains(function),
+		      (readsOwnOverride ? functionsEnteredOnlyWithNewConfigurations : functionsHandedOnlyNewConfigurations).contains(function),
 		      callsBuilderAs(call, construction: construction, namedByAStructNode: readsOwnOverride)
 		else { return nil }
 		return elseBody.statements
@@ -938,14 +940,15 @@ private struct Rendering {
 	}
 
 	/// Whether `expression` is `__safeDI_entered.configuration.safeDIBuilder` in a function that no configuration able to
-	/// set an override reaches (`functionsEnteredOnlyWithNewConfigurations(in:)`), where it is always `nil`.
+	/// set an override reaches, whether or not a dropped field reaches it (`functionsHandedOnlyNewConfigurations`), where it
+	/// is always `nil`.
 	private func readsOverrideNoConfigurationReaches(_ expression: ExprSyntax) -> Bool {
 		guard let read = expression.as(MemberAccessExprSyntax.self),
 		      read.declName.baseName.text == Self.overrideBuilderName,
 		      Self.isHandedConfiguration(read.base),
 		      let function = Self.functionTakingEnteredPlaces(around: Syntax(expression))
 		else { return false }
-		return functionsEnteredOnlyWithNewConfigurations.contains(function)
+		return functionsHandedOnlyNewConfigurations.contains(function)
 	}
 
 	/// Whether `expression` is `__safeDI_entered.configuration`, the configuration a function is handed with the places
@@ -980,7 +983,8 @@ private struct Rendering {
 	/// could set an override, once each dropped field reads as a new configuration: every call hands
 	/// `__safeDI_entered.entering` a new configuration of the function's type, a dropped field of that type, or a field
 	/// of the configuration handed to a function that is itself one of these; and a dropped field reaches the function,
-	/// directly or through such a function. In the other outcome no field reaches its node, and so no configuration.
+	/// directly or through such a function, or reaches another function of its configuration. In the other outcome no field
+	/// reaches its node, and so no configuration.
 	/// A call that enters the nearest place of its type (`nearestOfType: true`) takes that place's configuration where
 	/// there is one, which a call of a function of that configuration entered: it hands only a new configuration where
 	/// every function of that configuration is one of these, as the generator gives a node no configuration where no
@@ -1045,12 +1049,15 @@ private struct Rendering {
 				changed = true
 			}
 		}
-		// Of those, the ones a dropped field reaches.
+		// Of those, the ones a dropped field reaches, and the others of a configuration one of them has: the generator gives
+		// each node of a configuration one where any node of it has one.
 		var reached = handsDroppedField.intersection(candidates)
 		changed = true
 		while changed {
 			changed = false
-			for name in candidates.subtracting(reached) where !(handedFieldsOfFunctions[name] ?? []).isDisjoint(with: reached) {
+			for name in candidates.subtracting(reached) where !(handedFieldsOfFunctions[name] ?? []).isDisjoint(with: reached)
+				|| (collector.configurationsByFunction[name] ?? []).contains(where: { !functionsByConfiguration[$0, default: []].isDisjoint(with: reached) })
+			{
 				reached.insert(name)
 				changed = true
 			}
