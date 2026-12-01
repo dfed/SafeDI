@@ -184,6 +184,9 @@ CASES = [
      last('S1(x0: x0)', 'S1(x0: X0())')),
     ('39-homes', 'a mock hands a home another value than the walk’s function captures',
      once('R1.__safeDI_mockBuilder(x0: x0, safeDIOverrides: safeDIOverrides.r1)', 'R1.__safeDI_mockBuilder(x0: X0(), safeDIOverrides: safeDIOverrides.r1)')),
+    # the home section a file ends with, which has no newline after its `#endif`
+    ('39-homes-last', 'the last section’s home builds another value than the walk’s function',
+     once('else { S1(x1: x1) }\n        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(s1) } else { R1(s1: s1) }\n    }\n}\n#endif', 'else { S1(x1: X1()) }\n        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(s1) } else { R1(s1: s1) }\n    }\n}\n#endif')),
     ('39-own-home', 'a mock hands its own home another override for a field',
      once('r0: safeDIOverrides.r0, r1Builder', 'r0: safeDIOverrides.r1Builder, r1Builder')),
     ('39-own-home', 'a mock’s own home builds its type from another value',

@@ -2242,7 +2242,8 @@ def e65(text,walk):
     return '\n'.join(lines)
 e65=per_mock(e65)
 HOME_EXTENSION=re.compile(r'^extension ((?:\w+\.)*\w+) \{\n    static func __safeDI_mockBuilder\((.*)\) -> \1 \{\n((?:(?:        .*)?\n)*?)    \}\n\}\n',re.M)
-HOME_SECTION=re.compile(r'^#if DEBUG\n((?:.*\n)*?)#endif\n\n?',re.M)
+# a file's last section may end without a newline
+HOME_SECTION=re.compile(r'^#if DEBUG\n((?:.*\n)*?)#endif(\n\n?|\Z)',re.M)
 OWN_HOME_RETURN=re.compile(r'^        return ((?:\w+\.)*\w+)\.__safeDI_mockBuilder\((.*)\)$')
 def e39_homes(text,walk=None):
     """entry 39 (one builder per mocked type), read without the claims the tests record: each type's home, the
@@ -2261,8 +2262,11 @@ def e39_homes(text,walk=None):
         inner=HOME_EXTENSION.sub(take,match.group(1))
         if inner==match.group(1): return match.group(0)
         if not inner.strip(): return ''
-        return '#if DEBUG\n'+re.sub(r'\n\n+','\n\n',inner).lstrip('\n')+'#endif\n'+('\n' if match.group(0).endswith('\n\n') else '')
+        return '#if DEBUG\n'+re.sub(r'\n\n+','\n\n',inner).lstrip('\n')+'#endif'+match.group(2)
+    ends_with_newline=text.endswith('\n')
     text=HOME_SECTION.sub(section,text)
+    # a home section the file ended with leaves the blank line before it
+    if not ends_with_newline: text=text.rstrip('\n')
     if not homes: return text
     call=lambda t:re.compile(r'(?<![\w.])'+re.escape(t)+r'\.__safeDI_mockBuilder\(')
     function_name=lambda t:'__safeDI_home_'+re.sub(r'\W','_',t)
