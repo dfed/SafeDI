@@ -3047,7 +3047,9 @@ jobs:
       # container the next run of this step measures, and this comment then
       # carries. RT20-roots-over-tree and RT100-roots-over-tree add about
       # 1.3 minutes (1.2 s and 5.3 s a run of each tool, six runs each, on
-      # a four-core Linux machine). The limit is about twice the
+      # a four-core Linux machine). The five rows that double one module's
+      # worlds (XM, XMC, XS, XSC, XR) add about a minute (57 s with the
+      # 2.4.5 release, on a four-core Linux machine). The limit is above the
       # measurement: a head tool slow enough to pass it fails the wall-time
       # limit on its shapes first.
       - name: Compare Generate Time

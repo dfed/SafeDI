@@ -312,6 +312,21 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                `Feat`, which takes a builder for each of the row's number of hole types, 40 and 80,
                                and fill them all. Its larger graph is twice its smaller one, so its limits are that
                                doubling's.
+  XM-mock-roots-over-one-tree  `shape_mock_roots_over_tree`: one module, a tree of 300 types and as many types with
+                               `generateMock: true` as the row's number, 40 and 80, each instantiating the tree's
+                               first type. This row and the four below double one module's worlds and nothing else,
+                               so work shared by the worlds stays as it is, and their limits are a doubling's, or
+                               the row's own reading where a doubling of the worlds is far from doubling the measure.
+  XMC-mocks-calling-one-public-mock
+                               `shape_m` with eighty hole types: 40 and 80 mocks in module `App` that each call the
+                               public mock of `F` and fill its eighty hole types.
+  XS-seams-over-one-tree       `shape_seams_over_tree`: module `Feature`, a tree of 300 types and 40 and 80 seams,
+                               each instantiating the tree's first type, and a root in module `App` that instantiates
+                               every seam.
+  XSC-callers-of-one-seam      `shape_callers_of_one_seam`: one seam over the tree in module `Feature`, and in module
+                               `App` 40 and 80 types that each instantiate the seam, beneath one root.
+  XR-roots-over-one-tree       `shape_roots_over_tree` with 300 types: 40 and 80 roots of one module, each
+                               instantiating the tree's first type.
   LP-lifelike-chain-under-the-plugin
                                `shape_lifelike_chain`: module `Core`, a chain of feature modules, the row's number its
                                length, and module `App`. Each feature is a seam with a public mock that opens thirty
@@ -1262,6 +1277,44 @@ def shape_roots_over_tree(roots, types=1000, fan=3):
     return [("App", [], source)]
 
 
+def tree_of_types(types, fan):
+    """`types` types in a tree of `fan` children each, every type instantiating its children by value."""
+    source = ""
+    for node in range(types):
+        children = [child for child in range(fan * node + 1, fan * node + fan + 1) if child < types]
+        source += declaration("@Instantiable", f"Node{node}", [("@Instantiated", f"node{child}", f"Node{child}") for child in children])
+    return source
+
+
+def shape_mock_roots_over_tree(mocks, types=300, fan=3):
+    """One module with no root, seam or cycle: a tree of `types` types and `mocks` types with `generateMock: true`,
+    each instantiating the tree's first type, so every mock builds all of the tree."""
+    source = "import SafeDI\n\n" + tree_of_types(types, fan)
+    for mock in range(mocks):
+        source += declaration("@Instantiable(generateMock: true)", f"Holder{mock}", [("@Instantiated", "node0", "Node0")])
+    return [("App", [], source)]
+
+
+def shape_seams_over_tree(seams, types=300, fan=3):
+    """Module `Feature`: a tree of `types` types and `seams` seams, each instantiating the tree's first type. Module
+    `App`: a root that instantiates every seam."""
+    feature = "import SafeDI\n\n" + tree_of_types(types, fan)
+    for seam in range(seams):
+        feature += declaration("@Instantiable(generateDependencyTree: true)", f"Seam{seam}", [("@Instantiated", "node0", "Node0")])
+    app = declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", f"seam{seam}", f"Seam{seam}") for seam in range(seams)])
+    return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
+
+
+def shape_callers_of_one_seam(callers, types=300, fan=3):
+    """Module `Feature`: one seam that instantiates the first type of a tree of `types` types. Module `App`: `callers`
+    types that each instantiate the seam, and a root that instantiates every one of them."""
+    feature = "import SafeDI\n\n" + tree_of_types(types, fan)
+    feature += declaration("@Instantiable(generateDependencyTree: true)", "Seam", [("@Instantiated", "node0", "Node0")])
+    app = "".join(declaration("@Instantiable", f"Caller{caller}", [("@Instantiated", "seam", "Seam")]) for caller in range(callers))
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", f"caller{caller}", f"Caller{caller}") for caller in range(callers)])
+    return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
+
+
 def shape_ring(screens):
     """One module: a root that instantiates `service` and holds an `Instantiator` of the first of `screens` screens on
     one cycle of `Instantiator`s. Each screen receives `service` and holds an `Instantiator` of the next screen, the
@@ -1528,6 +1581,28 @@ GROWTH_ROWS = {
     # opening a screen above makes the same module write nearly five times the code, the tree a mock root writes for
     # each path into a cycle, listed debt.
     "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {}, lambda features: f"F{features - 1}"),
+    # The five rows below double one module's worlds and nothing else: its mock roots (XM), the mocks that call one
+    # public mock (XMC), its seams (XS), the callers of one seam (XSC) and its production roots (XR), 40 and 80 of each
+    # over one tree of 300 types, or over `shape_m`'s eighty hole types. What the module declares is the same at both
+    # sizes, so work done once per module does not move, and only what each world reads and writes may double: a fact,
+    # a plan or a graph worked out or kept again for each world shows as time or peak memory that grows as the worlds
+    # do. The 2.4.5 release measured, on a four-core Linux machine in three runs, the smaller graph first:
+    # XM 0.256 s and 0.476 s (1.86), 47.1 MB and 57.9 MB (1.23), 2,954,189 and 5,722,789 bytes of code (1.94);
+    # XMC 0.593 s and 0.856 s (1.44), 48.2 MB and 53.5 MB (1.11), 2,443,368 and 4,639,408 bytes of code (1.90);
+    # XS 0.892 s and 1.821 s (2.04), 91.8 MB and 147.3 MB (1.61), 1,103,625 and 2,206,745 bytes of code (2.00);
+    # XSC 0.207 s and 0.241 s (1.17), 37.0 MB and 37.3 MB (1.01), 55,078 and 82,558 bytes of code (1.50);
+    # XR 0.698 to 0.859 s and 1.379 to 1.444 s (1.61 to 2.07), 61.3 MB and 88.4 MB (1.44), 1,016,007 and 2,031,767
+    # bytes of code (2.00).
+    # Each mock root, seam and root writes its own tree, listed debt, so the code doubles, and the time with it where
+    # writing is most of the time: those limits are a doubling's. The memory limits are each row's reading and a
+    # tenth, and none is growth to keep: the peak is the tool's own 33 MB, the module's facts, and what each world
+    # holds until it is written, which is 1.4 MB a seam and 0.7 MB a root here for 27 KB and 25 KB of code. The change
+    # that makes a world hold less lowers its row's limit.
+    "XM-mock-roots-over-one-tree": (lambda mocks: shape_mock_roots_over_tree(mocks), (40, 80), {"time": 2.3, "memory": 1.35, "code": 2.3}),
+    "XMC-mocks-calling-one-public-mock": (lambda mocks: shape_m(80, mocks), (40, 80), {"memory": 1.25, "code": 2.2}),
+    "XS-seams-over-one-tree": (lambda seams: shape_seams_over_tree(seams), (40, 80), {"time": 2.3, "memory": 1.75, "code": 2.3}),
+    "XSC-callers-of-one-seam": (lambda callers: shape_callers_of_one_seam(callers), (40, 80), {"memory": 1.2}),
+    "XR-roots-over-one-tree": (lambda roots: shape_roots_over_tree(roots, types=300), (40, 80), {"time": 2.3, "memory": 1.6, "code": 2.3}),
 }
 GROWTH_STEP = 2
 GROWTH_RUNS = 3
