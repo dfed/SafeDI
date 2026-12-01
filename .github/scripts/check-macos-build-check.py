@@ -14,7 +14,7 @@ import re
 import sys
 
 # Job of macos-build-check.yml -> the job of ci.yml its steps come from, unless a step is listed below.
-JOBS = {"package": "spm-tests", "example-package": "example-integrations"}
+JOBS = {"package": "spm-build", "example-package": "example-integrations"}
 # (job, step name) of macos-build-check.yml -> (job, step name) of ci.yml, where either differs from the above.
 RENAMED = {
     ("package", "Restore Cloned Source Packages"): ("apple-platforms", "Cache Cloned Source Packages"),
@@ -65,14 +65,14 @@ def differences(check_text, ci_text):
 
 
 def self_test():
-    ci = "jobs:\n  spm-tests:\n    steps:\n      # A comment.\n      - name: Build\n        id: build\n        if: ${{ needs.a.result == 'success' }}\n        run: |\n          swift build\n      - name: Test\n        run: swift test\n  apple-platforms:\n    steps:\n      - name: Resolve Package Dependencies\n        run: xcodebuild -resolvePackageDependencies\n  example-integrations:\n    steps:\n      - name: Example\n        run: swift build --package-path Example\n"
+    ci = "jobs:\n  spm-build:\n    steps:\n      # A comment.\n      - name: Build\n        id: build\n        if: ${{ needs.a.result == 'success' }}\n        run: |\n          swift build\n      - name: Test\n        run: swift test\n  apple-platforms:\n    steps:\n      - name: Resolve Package Dependencies\n        run: xcodebuild -resolvePackageDependencies\n  example-integrations:\n    steps:\n      - name: Example\n        run: swift build --package-path Example\n"
     check = "jobs:\n  package:\n    steps:\n      # Only in this workflow.\n      - name: Compare\n        run: compare\n      - name: Build\n        run: |\n          swift build\n      - name: Resolve Package Dependencies with xcodebuild\n        run: xcodebuild -resolvePackageDependencies\n  example-package:\n    steps:\n      - name: Example\n        run: swift build --package-path Example\n"
     cases = [
         ("copies that differ only in comments, id and if are equal", differences(check, ci), []),
-        ("a changed command is reported", differences(check.replace("          swift build\n", "          swift build -v\n"), ci), ["`Build` in job `package` differs from `Build` in ci.yml's job `spm-tests`"]),
+        ("a changed command is reported", differences(check.replace("          swift build\n", "          swift build -v\n"), ci), ["`Build` in job `package` differs from `Build` in ci.yml's job `spm-build`"]),
         ("a step ci.yml no longer has is reported", differences(check, ci.replace("- name: Example", "- name: Sample")), ["`Example` in job `example-package`: ci.yml's job `example-integrations` has no step `Example`"]),
         ("a renamed copy is compared with its source", differences(check, ci.replace("xcodebuild -resolvePackageDependencies", "xcodebuild -resolvePackageDependencies -scheme S", 1)), ["`Resolve Package Dependencies with xcodebuild` in job `package` differs from `Resolve Package Dependencies` in ci.yml's job `apple-platforms`"]),
-        ("an unmarked step that is in neither is reported", differences(check.replace("      # Only in this workflow.\n", ""), ci), ["`Compare` in job `package`: ci.yml's job `spm-tests` has no step `Compare`"]),
+        ("an unmarked step that is in neither is reported", differences(check.replace("      # Only in this workflow.\n", ""), ci), ["`Compare` in job `package`: ci.yml's job `spm-build` has no step `Compare`"]),
         ("a missing job is reported", differences(check.replace("  example-package:", "  examples:"), ci), ["macos-build-check.yml has no job `example-package`"]),
     ]
     failures = [f"{description}: expected {expected}, was {actual}" for description, actual, expected in cases if actual != expected]

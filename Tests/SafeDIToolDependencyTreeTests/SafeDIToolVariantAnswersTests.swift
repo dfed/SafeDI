@@ -354,6 +354,90 @@ struct SafeDIToolVariantAnswersTests: ~Copyable {
 		]])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilAtCall_whenRootDeclaresNoLoopMateItsCallAnswers() async throws {
+		// `Flow` declares `peerBuilder` beside `screenBuilder`, so `Screen`’s function takes it: the root declares none and
+		// its call passes `nil`, while `Flow`’s call passes the wrapper made again.
+		let calls = try await calls(of:
+			"""
+			@Instantiable(isRoot: true) public final class Root: Instantiable {
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+			}
+
+			@Instantiable public final class Screen: Instantiable {
+			    @Received(onlyIfAvailable: true) let peerBuilder: Instantiator<Peer>?
+			    @Instantiated let flowBuilder: Instantiator<Flow>
+			    public init(peerBuilder: Instantiator<Peer>?, flowBuilder: Instantiator<Flow>) { self.peerBuilder = peerBuilder; self.flowBuilder = flowBuilder }
+			}
+
+			@Instantiable public final class Flow: Instantiable {
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let peerBuilder: Instantiator<Peer>
+			    public init(screenBuilder: Instantiator<Screen>, peerBuilder: Instantiator<Peer>) { self.screenBuilder = screenBuilder; self.peerBuilder = peerBuilder }
+			}
+
+			@Instantiable public final class Peer: Instantiable {
+			    @Received let screenBuilder: Instantiator<Screen>
+			    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+			}
+			""")
+
+		#expect(calls == [[
+			"Root",
+			"Root [5] at [0] calls [1] as screenBuilder: Instantiator<Screen> (screenBuilder: screenBuilder: Instantiator<Screen>, being built; peerBuilder: nil)",
+			"\"screenBuilder: Instantiator<Screen>\" [1] at [0] calls [2] as flowBuilder: Instantiator<Flow> (flowBuilder: flowBuilder: Instantiator<Flow>, being built)",
+			"\"flowBuilder: Instantiator<Flow>\" [2] at [0] calls [1] as screenBuilder: Instantiator<Screen> (screenBuilder: screenBuilder: Instantiator<Screen>, being built; peerBuilder: peerBuilder: Instantiator<Peer>, made again at the call)",
+		]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesInstanceOfLazyDeclarationAtCall_whenBodyReadsLabelThroughWrapper() async throws {
+		// `Root` and `Flow` each declare `mark` lazily, and `Screen`’s body reads its value: each call answers `mark` with the
+		// instance of its own wrapper.
+		let calls = try await calls(of:
+			"""
+			@Instantiable(isRoot: true) public final class Root: Instantiable {
+			    @Instantiated let mark: LazilyInstantiated<Mark>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let peerBuilder: Instantiator<Peer>
+			    public init(mark: LazilyInstantiated<Mark>, screenBuilder: Instantiator<Screen>, peerBuilder: Instantiator<Peer>) { self.mark = mark; self.screenBuilder = screenBuilder; self.peerBuilder = peerBuilder }
+			}
+
+			@Instantiable public final class Screen: Instantiable {
+			    @Received let mark: Mark
+			    @Received(onlyIfAvailable: true) let peerBuilder: Instantiator<Peer>?
+			    @Instantiated let flowBuilder: Instantiator<Flow>
+			    public init(mark: Mark, peerBuilder: Instantiator<Peer>?, flowBuilder: Instantiator<Flow>) { self.mark = mark; self.peerBuilder = peerBuilder; self.flowBuilder = flowBuilder }
+			}
+
+			@Instantiable public final class Flow: Instantiable {
+			    @Instantiated let mark: LazilyInstantiated<Mark>
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let peerBuilder: Instantiator<Peer>
+			    public init(mark: LazilyInstantiated<Mark>, screenBuilder: Instantiator<Screen>, peerBuilder: Instantiator<Peer>) { self.mark = mark; self.screenBuilder = screenBuilder; self.peerBuilder = peerBuilder }
+			}
+
+			@Instantiable public final class Peer: Instantiable {
+			    @Received let screenBuilder: Instantiator<Screen>
+			    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+			}
+
+			@Instantiable public final class Mark: Instantiable {
+			    public init() {}
+			}
+			""")
+
+		#expect(calls == [[
+			"Root",
+			"Root [5] at [1] calls [2] as screenBuilder: Instantiator<Screen> (screenBuilder: screenBuilder: Instantiator<Screen>, being built; mark: instance of mark: LazilyInstantiated<Mark>; peerBuilder: peerBuilder: Instantiator<Peer>, made again at the call)",
+			"\"screenBuilder: Instantiator<Screen>\" [2] at [0] calls [4] as flowBuilder: Instantiator<Flow> (flowBuilder: flowBuilder: Instantiator<Flow>, being built)",
+			"\"flowBuilder: Instantiator<Flow>\" [4] at [1] calls [2] as screenBuilder: Instantiator<Screen> (screenBuilder: screenBuilder: Instantiator<Screen>, being built; mark: instance of mark: LazilyInstantiated<Mark>; peerBuilder: peerBuilder: Instantiator<Peer>, made again at the call)",
+		]])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

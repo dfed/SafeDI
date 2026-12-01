@@ -1796,17 +1796,15 @@ struct NodeRecords: Sendable {
 				refusals.insert(error)
 			}
 		}
-		if (0..<Int32(world.declarationCount)).contains(where: world.isOnCycle) {
-			// A world with a cycle is built in step 0's order, and its walk refuses what its places' closing needs.
-			if refusals.isEmpty, case let .failure(refusal as NodeRecordRefusal) = Result(catching: { try NodeRecords(world: world, seamTree: seamTree, declaredTypeNames: declaredTypeNames) }) {
-				refusals.insert(refusal)
-			}
-		} else {
-			do {
-				_ = try NodeBuildOrder(world: world)
-			} catch {
-				refusals.insert(error)
-			}
+		// A world with a cycle is built in step 0's order, and its walk refuses what its places' closing needs. Any other
+		// world's build order (`NodeBuildOrder`) refuses only a fill whose tree receives the place the fill builds, which
+		// step 0's sibling order does not follow: the plugin rejects that receive before any root is planned or mocked, where
+		// this runs: a builder as a fill finding (`receivesInstantiatorBuildingSite`), a value as a dependency cycle
+		// (`dependencyReceivedInSameChainItIsInstantiated`).
+		if (0..<Int32(world.declarationCount)).contains(where: world.isOnCycle), refusals.isEmpty,
+		   case let .failure(refusal as NodeRecordRefusal) = Result(catching: { try NodeRecords(world: world, seamTree: seamTree, declaredTypeNames: declaredTypeNames) })
+		{
+			refusals.insert(refusal)
 		}
 		do {
 			_ = try OnlyIfAvailableAnswers(world: world, rootParameters: seamTree?.parameters ?? outerDeclarations + Self.mockWrapperDeclarations(in: world) + Self.mockNamesApartDeclarations(in: world), rootLazilyInstantiatedInstanceProperties: seamTree?.rootLazilyInstantiatedInstanceProperties ?? [])
