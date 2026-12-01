@@ -3495,6 +3495,239 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		""",
 	]
 
+	/// A type whose mock is homed, received only if available, is built both by a mock root that cannot see the label and
+	/// beneath a shared declaration whose own path provides it (corpus seed 29887): the shared declaration's home would build
+	/// it with `nil` while it hands its own value to a sibling, so the world refuses the home and the root builds the shared
+	/// declaration with its own parameter, as the walk does.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsSharedDeclarationWithItsOwnParameter_whenRootAndSharedDeclarationDisagreeAboutOnlyIfAvailableProperty() async throws {
+		let output = try await Self.withHomesWritten {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable public final class X0: Instantiable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true) public final class R0: Instantiable {
+					    public init(x0: Instantiator<X0>?) { self.x0 = x0 }
+					    @Received(onlyIfAvailable: true) let x0: Instantiator<X0>?
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true) public final class R1: Instantiable {
+					    public init(x0: Instantiator<X0>?) { self.x0 = x0 }
+					    @Received(onlyIfAvailable: true) let x0: Instantiator<X0>?
+					}
+					""",
+					"""
+					@Instantiable public final class M0: Instantiable {
+					    public init(r0: R0, r1: R1) { self.r0 = r0; self.r1 = r1 }
+					    @Instantiated let r0: R0
+					    @Instantiated let r1: R1
+					}
+					""",
+					"""
+					@Instantiable public final class M1: Instantiable {
+					    public init(m0: M0, x0: Instantiator<X0>) { self.m0 = m0; self.x0 = x0 }
+					    @Instantiated let m0: M0
+					    @Instantiated let x0: Instantiator<X0>
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true) public final class M2: Instantiable {
+					    public init(r0: R0, m1: M1) { self.r0 = r0; self.m1 = m1 }
+					    @Instantiated let r0: R0
+					    @Instantiated let m1: M1
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.mockFiles["M2+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension M2 {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            r0: ((Instantiator<X0>?) -> R0)? = nil,
+		            m1: M1.SafeDIMockConfiguration = .init(),
+		            x0: Instantiator<X0>? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                r0: r0,
+		                m1: m1
+		            )
+		            self.x0 = x0
+		        }
+
+		        var r0: ((Instantiator<X0>?) -> R0)? { __safeDI_storage.r0 }
+		        var m1: M1.SafeDIMockConfiguration { __safeDI_storage.m1 }
+		        let x0: Instantiator<X0>?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                r0: ((Instantiator<X0>?) -> R0)?,
+		                m1: M1.SafeDIMockConfiguration
+		            ) {
+		                self.r0 = r0
+		                self.m1 = m1
+		            }
+
+		            let r0: ((Instantiator<X0>?) -> R0)?
+		            let m1: M1.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> M2 {
+		        let x0: Instantiator<X0>? = safeDIOverrides.x0
+		        let r0 = if let safeDIBuilder = safeDIOverrides.r0 { safeDIBuilder(x0) } else { R0(x0: x0) }
+		        func __safeDI_x0(safeDIOverrides: (() -> X0)?) -> X0 {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { X0() }
+		        }
+		        func __safeDI_m0(x0: Instantiator<X0>?, safeDIOverrides: M0.SafeDIMockConfiguration) -> M0 {
+		            let r0 = if let safeDIBuilder = safeDIOverrides.r0 { safeDIBuilder(x0) } else { R0(x0: x0) }
+		            let r1 = if let safeDIBuilder = safeDIOverrides.r1 { safeDIBuilder(x0) } else { R1(x0: x0) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(r0, r1) } else { M0(r0: r0, r1: r1) }
+		        }
+		        func __safeDI_m1(safeDIOverrides: M1.SafeDIMockConfiguration) -> M1 {
+		            let x0 = Instantiator<X0> {
+		                __safeDI_x0(safeDIOverrides: safeDIOverrides.x0)
+		            }
+		            let m0: M0 = __safeDI_m0(x0: x0, safeDIOverrides: safeDIOverrides.m0)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(m0, x0) } else { M1(m0: m0, x0: x0) }
+		        }
+		        let m1: M1 = __safeDI_m1(safeDIOverrides: safeDIOverrides.m1)
+		        return M2(r0: r0, m1: m1)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["M2+SafeDIMock.swift"] ?? "")")
+	}
+
+	/// The same graph with its files and the shared declaration’s properties in the reverse order.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsSharedDeclarationWithItsOwnParameter_whenDisagreeingDeclarationsAreReversed() async throws {
+		let output = try await Self.withHomesWritten {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true) public final class M2: Instantiable {
+					    public init(r0: R0, m1: M1) { self.r0 = r0; self.m1 = m1 }
+					    @Instantiated let r0: R0
+					    @Instantiated let m1: M1
+					}
+					""",
+					"""
+					@Instantiable public final class M1: Instantiable {
+					    public init(m0: M0, x0: Instantiator<X0>) { self.m0 = m0; self.x0 = x0 }
+					    @Instantiated let m0: M0
+					    @Instantiated let x0: Instantiator<X0>
+					}
+					""",
+					"""
+					@Instantiable public final class M0: Instantiable {
+					    public init(r1: R1, r0: R0) { self.r1 = r1; self.r0 = r0 }
+					    @Instantiated let r0: R0
+					    @Instantiated let r1: R1
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true) public final class R1: Instantiable {
+					    public init(x0: Instantiator<X0>?) { self.x0 = x0 }
+					    @Received(onlyIfAvailable: true) let x0: Instantiator<X0>?
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true) public final class R0: Instantiable {
+					    public init(x0: Instantiator<X0>?) { self.x0 = x0 }
+					    @Received(onlyIfAvailable: true) let x0: Instantiator<X0>?
+					}
+					""",
+					"""
+					@Instantiable public final class X0: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.mockFiles["M2+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension M2 {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            r0: ((Instantiator<X0>?) -> R0)? = nil,
+		            m1: M1.SafeDIMockConfiguration = .init(),
+		            x0: Instantiator<X0>? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                r0: r0,
+		                m1: m1
+		            )
+		            self.x0 = x0
+		        }
+
+		        var r0: ((Instantiator<X0>?) -> R0)? { __safeDI_storage.r0 }
+		        var m1: M1.SafeDIMockConfiguration { __safeDI_storage.m1 }
+		        let x0: Instantiator<X0>?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                r0: ((Instantiator<X0>?) -> R0)?,
+		                m1: M1.SafeDIMockConfiguration
+		            ) {
+		                self.r0 = r0
+		                self.m1 = m1
+		            }
+
+		            let r0: ((Instantiator<X0>?) -> R0)?
+		            let m1: M1.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> M2 {
+		        let x0: Instantiator<X0>? = safeDIOverrides.x0
+		        let r0 = if let safeDIBuilder = safeDIOverrides.r0 { safeDIBuilder(x0) } else { R0(x0: x0) }
+		        func __safeDI_x0(safeDIOverrides: (() -> X0)?) -> X0 {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { X0() }
+		        }
+		        func __safeDI_m0(x0: Instantiator<X0>?, safeDIOverrides: M0.SafeDIMockConfiguration) -> M0 {
+		            let r0 = if let safeDIBuilder = safeDIOverrides.r0 { safeDIBuilder(x0) } else { R0(x0: x0) }
+		            let r1 = if let safeDIBuilder = safeDIOverrides.r1 { safeDIBuilder(x0) } else { R1(x0: x0) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(r1, r0) } else { M0(r1: r1, r0: r0) }
+		        }
+		        func __safeDI_m1(safeDIOverrides: M1.SafeDIMockConfiguration) -> M1 {
+		            let x0 = Instantiator<X0> {
+		                __safeDI_x0(safeDIOverrides: safeDIOverrides.x0)
+		            }
+		            let m0: M0 = __safeDI_m0(x0: x0, safeDIOverrides: safeDIOverrides.m0)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(m0, x0) } else { M1(m0: m0, x0: x0) }
+		        }
+		        let m1: M1 = __safeDI_m1(safeDIOverrides: safeDIOverrides.m1)
+		        return M2(r0: r0, m1: m1)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["M2+SafeDIMock.swift"] ?? "")")
+	}
+
 	private static func withHomesWritten<T>(_ body: () async throws -> T) async throws -> T {
 		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
 			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {

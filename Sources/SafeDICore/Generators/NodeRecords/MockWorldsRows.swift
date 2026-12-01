@@ -703,9 +703,13 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	/// The declaration a read of `property` is handed among `answers`, what it finds on each path: the first a nearer
 	/// declaration provides, else, where a path reaches the mock root's level, the first of the root's bindings of the
 	/// label that provides a form it reads, asked of the world and logged; `nil` where none does.
-	/// - Throws: `onlyIfAvailableAnsweredApart` where the answers say the world's calls answer the label apart.
+	/// - Throws: `onlyIfAvailableAnsweredApart` where the answers say the world's calls answer the label apart, or where the
+	///   world's parents find no path above the declaration: one the world keeps top, whose shared reads find no parent
+	///   (`MockWorldsSharedParents.parents(ofShared:)`), is built both by the world's root, which may see none of the label,
+	///   and beneath the shared declaration the row is made for, which may see one (corpus seed 29887: `M0`'s home built
+	///   `R0(x0: nil)` while it handed its own `x0` to `R1` and `R2`).
 	private func binding(readBy property: Property, among answers: [MockWorldAnswerAbove]) throws(NodeRecordRefusal) -> Property? {
-		guard !answers.contains(.answeredApart) else { throw .onlyIfAvailableAnsweredApart }
+		guard !answers.contains(.answeredApart), parents == nil || !answers.isEmpty else { throw .onlyIfAvailableAnsweredApart }
 		for answer in answers {
 			if case let .value(declared) = answer {
 				return declared
