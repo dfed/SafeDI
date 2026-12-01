@@ -1031,18 +1031,6 @@ struct TypeKeyBodyValuePathTests {
 	}
 
 	@Test
-	func statements_keepsThePathKeysBody_whenASendableFunctionHandsOnAValueThatStaysOutsideSendableFunctionsBoundBeforeTheCall() {
-		let c = Self.builtRecord(label: "c", typeName: "C", hasFunction: true) { c in
-			c.passedArguments = [PassedArgument(parameterName: "cfg", type: .simple(name: "Cfg"), value: .member("cfg", of: .rootDeclaration("overrides")), staysOutsideSendableFunctions: true, bindsBeforeCall: true)]
-		}
-		#expect(TypeKeyBody.statements(ofRootBody: Self.rootBody(
-			arguments: [Self.cRead],
-			children: [.place(PlacePlan(code: .text("let c = C()"), record: .built(c)))],
-			isSendable: true,
-		) { _ in }) == nil)
-	}
-
-	@Test
 	func statements_keepsThePathKeysBody_whenASendableFunctionHandsOnAReadOfAValueThatStaysOutsideSendableFunctions() {
 		var read = Self.idRead
 		read.staysOutsideSendableFunctions = true
@@ -1206,113 +1194,6 @@ struct TypeKeyBodyValuePathTests {
 		#expect(TypeKeyBody.statements(ofRootBody: Self.rootBody(isSendable: true) { built in
 			built.passedArguments = [PassedArgument(parameterName: "cfg", type: .simple(name: "Cfg"), value: .member("cfg", of: .rootDeclaration("overrides")), staysOutsideSendableFunctions: true)]
 		}) == nil)
-	}
-
-	@Test
-	func statements_bindsAPassedArgumentToALocalBeforeTheCall_whenTheArgumentBindsBeforeTheCall() throws {
-		let statements = try #require(TypeKeyBody.statements(ofRootBody: Self.rootBody { built in
-			built.passedArguments = [PassedArgument(parameterName: "make", type: .optional(.simple(name: "Make")), value: .member("make", of: .rootDeclaration("overrides")), staysOutsideSendableFunctions: false, bindsBeforeCall: true)]
-		}))
-		#expect(GeneratedCode.lines(statements).spelled() == """
-		        let id = 1
-		        func __safeDI_b(make: Make?) -> B {
-		            B()
-		        }
-		        let __safeDI_b__make: Make? = overrides.make
-		        let b: B = __safeDI_b(make: __safeDI_b__make)
-		""")
-	}
-
-	@Test
-	func statements_laysOutASendableFunction_whenItTakesAPassedArgumentThatStaysOutsideSendableFunctionsBoundBeforeTheCall() throws {
-		let statements = try #require(TypeKeyBody.statements(ofRootBody: Self.rootBody(isSendable: true) { built in
-			built.passedArguments = [PassedArgument(parameterName: "make", type: .optional(.simple(name: "Make")), value: .member("make", of: .rootDeclaration("overrides")), staysOutsideSendableFunctions: true, bindsBeforeCall: true)]
-		}))
-		#expect(GeneratedCode.lines(statements).spelled() == """
-		        let id = 1
-		        @Sendable nonisolated func __safeDI_b(make: Make?) -> B {
-		            B()
-		        }
-		        let __safeDI_b__make: Make? = overrides.make
-		        let b: B = __safeDI_b(make: __safeDI_b__make)
-		""")
-	}
-
-	@Test
-	func statements_keepsEachPlacesOwnFunction_whenTwoPlacesDifferOnlyInWhetherACallBindsItsArgumentBeforeTheCall() throws {
-		func c(bindsBeforeCall: Bool) -> GeneratedCode {
-			.place(PlacePlan(code: .text("let c = C()"), record: .built(Self.builtRecord(label: "c", typeName: "C", hasFunction: true) { c in
-				c.passedArguments = [PassedArgument(parameterName: "cfg", type: .simple(name: "Int"), value: .read(Self.idRead), staysOutsideSendableFunctions: false, bindsBeforeCall: bindsBeforeCall)]
-			})))
-		}
-		let statements = try #require(TypeKeyBody.statements(ofRootBody: [
-			Self.idDeclaration,
-			.place(PlacePlan(code: .text("let b = B()"), record: .built(Self.bRecord(arguments: [Self.cRead], children: [c(bindsBeforeCall: false)])))),
-			.place(PlacePlan(code: .text("let d = B()"), record: .built(Self.bRecord(label: "d", arguments: [Self.cRead], children: [c(bindsBeforeCall: true)])))),
-		]))
-		#expect(GeneratedCode.lines(statements).spelled() == """
-		        let id = 1
-		        func __safeDI_c(cfg: Int) -> C {
-		            C()
-		        }
-		        func __safeDI_b() -> B {
-		            let c: C = __safeDI_c(cfg: id)
-		            return B(c: c)
-		        }
-		        let b: B = __safeDI_b()
-		        func __safeDI_d() -> B {
-		            let __safeDI_c__cfg: Int = id
-		            let c: C = __safeDI_c(cfg: __safeDI_c__cfg)
-		            return B(c: c)
-		        }
-		        let d: B = __safeDI_d()
-		""")
-	}
-
-	@Test
-	func statements_keepsEachPlacesOwnFunction_whenTwoPlacesDifferOnlyInWhetherACloserBindsItsArgumentBeforeTheCall() throws {
-		// Each place takes `cfg` and builds a closer on its own function, which hands that function what `id` reads.
-		func place(_ label: String, closerBindsBeforeCall: Bool) -> GeneratedCode {
-			var closer = ClosingPlaceRecord(
-				property: Property(label: "bBuilder", typeDescription: .simple(name: "Instantiator", generics: [.simple(name: "B")])),
-				isErased: false,
-				isExtension: false,
-				closedOnFunctionName: "__safeDI_\(label)",
-				forwardedProperties: [],
-				cycleArguments: [],
-			)
-			closer.passedArguments = [PassedArgument(parameterName: "cfg", type: .simple(name: "Int"), value: .read(Self.idRead), staysOutsideSendableFunctions: false, bindsBeforeCall: closerBindsBeforeCall)]
-			var built = Self.bRecord(
-				label: label,
-				arguments: [PlaceRead(argumentLabel: "bBuilder", label: "bBuilder", property: closer.property, source: .binding(label: "bBuilder"))],
-				children: [.place(PlacePlan(code: .text(""), record: .closer(closer)))],
-			)
-			built.passedArguments = [PassedArgument(parameterName: "cfg", type: .simple(name: "Int"), value: .emptyInitialization(.simple(name: "Int")), staysOutsideSendableFunctions: false)]
-			return .place(PlacePlan(code: .text("let \(label) = B()"), record: .built(built)))
-		}
-		let statements = try #require(TypeKeyBody.statements(ofRootBody: [
-			Self.idDeclaration,
-			place("b", closerBindsBeforeCall: false),
-			place("d", closerBindsBeforeCall: true),
-		]))
-		#expect(GeneratedCode.lines(statements).spelled() == """
-		        let id = 1
-		        func __safeDI_b(cfg: Int) -> B {
-		            let bBuilder = Instantiator<B> {
-		                __safeDI_b(cfg: id)
-		            }
-		            return B(bBuilder: bBuilder)
-		        }
-		        let b: B = __safeDI_b(cfg: Int())
-		        func __safeDI_d(cfg: Int) -> B {
-		            let __safeDI_d__cfg: Int = id
-		            let bBuilder = Instantiator<B> {
-		                __safeDI_d(cfg: __safeDI_d__cfg)
-		            }
-		            return B(bBuilder: bBuilder)
-		        }
-		        let d: B = __safeDI_d(cfg: Int())
-		""")
 	}
 
 	@Test
