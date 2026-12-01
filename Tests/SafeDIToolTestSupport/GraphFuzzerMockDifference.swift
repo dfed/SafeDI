@@ -92,22 +92,37 @@ struct GraphFuzzerMockDifference: Sendable {
 		let otherFile = Parser.parse(source: otherCode)
 		guard !file.hasError, !otherFile.hasError else { return [] }
 
-		func form(of file: SourceFileSyntax, in fields: Fields, dropping droppedFields: Set<ConfigurationField>, sorted: Bool, recordingTo movableLists: MovableLists = MovableLists()) -> [UInt8] {
+		// The functions an outcome enters only with new configurations once its dropped fields read as new ones, and that a
+		// dropped field reaches: what such a function reads of its configuration holds the defaults there, and the override
+		// that goes with the field in the other outcome, which the presence of the field explains. The other outcome's
+		// function of the same name reads the defaults too where it enters it only with new configurations as well, though
+		// no field it drops reaches it, since it has none: so each form that drops fields reads defaults in its own such
+		// functions and in those of the other outcome's it also enters only with new configurations.
+		func functionsEntered(_ file: SourceFileSyntax, in fields: Fields, dropping droppedFields: Set<ConfigurationField>) -> Rendering.FunctionsEnteredOnlyWithNewConfigurations {
+			let collector = MockMethodCollector(viewMode: .sourceAccurate)
+			collector.walk(file)
+			return Rendering(fields: fields, droppedFields: droppedFields, mockMethods: collector, sortsParametersAndFields: false, breaksLabelTiesByText: false, movableLists: MovableLists()).functionsEnteredOnlyWithNewConfigurations(in: file)
+		}
+		let reachedFunctions = functionsEntered(file, in: fields, dropping: droppedFields).reached
+		let otherReachedFunctions = functionsEntered(otherFile, in: otherFields, dropping: otherDroppedFields).reached
+		func form(of file: SourceFileSyntax, in fields: Fields, dropping droppedFields: Set<ConfigurationField>, readingDefaultsOf otherReached: Set<String> = [], sorted: Bool, recordingTo movableLists: MovableLists = MovableLists()) -> [UInt8] {
 			let collector = MockMethodCollector(viewMode: .sourceAccurate)
 			collector.walk(file)
 			var rendering = Rendering(fields: fields, droppedFields: droppedFields, mockMethods: collector, sortsParametersAndFields: sorted, breaksLabelTiesByText: renaming?.changesOrderOfTypeNames == true, movableLists: movableLists)
-			rendering.functionsEnteredOnlyWithNewConfigurations = rendering.functionsEnteredOnlyWithNewConfigurations(in: file)
+			let entered = rendering.functionsEnteredOnlyWithNewConfigurations(in: file)
+			rendering.functionsEnteredOnlyWithNewConfigurations = entered.reached
+			rendering.functionsReadingDefaults = entered.reached.union(entered.entered.intersection(otherReached))
 			return GraphFuzzerExtensionOrder.sortingExtensionsWithinTheirPlaces(in: rendering.text(of: Syntax(file), in: Rendering.Scope()))
 		}
 		let sortsParametersAndFields = renaming.map { $0.reversesLabels || $0.changesOrderOfTypeNames } ?? false
 		let unchanged = form(of: file, in: fields, dropping: [], sorted: false)
 		let otherUnchanged = form(of: otherFile, in: otherFields, dropping: [], sorted: false)
-		let withoutFields = form(of: file, in: fields, dropping: droppedFields, sorted: false)
-		let otherWithoutFields = form(of: otherFile, in: otherFields, dropping: otherDroppedFields, sorted: false)
+		let withoutFields = form(of: file, in: fields, dropping: droppedFields, readingDefaultsOf: otherReachedFunctions, sorted: false)
+		let otherWithoutFields = form(of: otherFile, in: otherFields, dropping: otherDroppedFields, readingDefaultsOf: reachedFunctions, sorted: false)
 		let movableLists = MovableLists()
 		let otherMovableLists = MovableLists()
-		let withoutFieldsSorted = form(of: file, in: fields, dropping: droppedFields, sorted: sortsParametersAndFields, recordingTo: movableLists)
-		let otherWithoutFieldsSorted = form(of: otherFile, in: otherFields, dropping: otherDroppedFields, sorted: sortsParametersAndFields, recordingTo: otherMovableLists)
+		let withoutFieldsSorted = form(of: file, in: fields, dropping: droppedFields, readingDefaultsOf: otherReachedFunctions, sorted: sortsParametersAndFields, recordingTo: movableLists)
+		let otherWithoutFieldsSorted = form(of: otherFile, in: otherFields, dropping: otherDroppedFields, readingDefaultsOf: reachedFunctions, sorted: sortsParametersAndFields, recordingTo: otherMovableLists)
 
 		guard withoutFieldsSorted == otherWithoutFieldsSorted, listsThatMovedAreInLabelOrder(movableLists, otherMovableLists) else { return [] }
 		var reasons = [Reason]()
@@ -472,8 +487,12 @@ private struct Rendering {
 	let movableLists: MovableLists
 	/// The functions of a mock laid out from node records that no configuration able to set an override reaches once
 	/// each dropped field reads as a new configuration, and that a dropped field reaches
-	/// (`functionsEnteredOnlyWithNewConfigurations(in:)`).
+	/// (`functionsEnteredOnlyWithNewConfigurations(in:)`'s `reached`).
 	var functionsEnteredOnlyWithNewConfigurations = Set<String>()
+	/// The functions whose reads of their configuration's fields read as the fields' defaults (`newConfigurationsValue`):
+	/// `functionsEnteredOnlyWithNewConfigurations`, and those of them the other outcome's dropped fields reach that this
+	/// outcome enters only with new configurations too.
+	var functionsReadingDefaults = Set<String>()
 
 	func text(of node: Syntax, in outerScope: Scope) -> String {
 		let scope = innerScope(of: node, in: outerScope)
@@ -494,6 +513,9 @@ private struct Rendering {
 			return argumentsText(of: list, in: scope)
 		} else if let expression = node.as(IfExprSyntax.self), let elseStatements = elseStatementsOfDroppedOverride(expression, in: scope) ?? elseStatementsOfOverrideNoConfigurationReaches(expression) {
 			return expression.leadingTrivia.description + statementsText(of: elseStatements, in: scope) + expression.trailingTrivia.description
+		} else if let read = node.as(MemberAccessExprSyntax.self), scope.isInFunctionBody, let value = newConfigurationsValue(ofFieldReadBy: read) {
+			// No configuration but a new one reaches this function in the other outcome, so the field reads its default.
+			return "\(read.leadingTrivia)\(value)\(read.trailingTrivia)"
 		} else {
 			return node.children(viewMode: .sourceAccurate).map { text(of: $0, in: scope) }.joined()
 		}
@@ -881,8 +903,8 @@ private struct Rendering {
 
 	/// The statements of the `else` of `if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { … } else { … }`
 	/// when the `if` is what a function of a mock laid out from node records returns, no configuration that could set an
-	/// override reaches that function once each dropped field reads as a new configuration, a dropped field does
-	/// (`functionsEnteredOnlyWithNewConfigurations(in:)`), and the `if` hands the builder what the `else` constructs with. The other outcome has no field through which any
+	/// override reaches that function once each dropped field reads as a new configuration, a dropped field of either
+	/// outcome does (`functionsReadingDefaults`), and the `if` hands the builder what the `else` constructs with. The other outcome has no field through which any
 	/// configuration reaches that function's node, so its function builds the node with no override to read
 	/// (`MockEnteredSlots.hasConfigurationByDeclaration`); here every configuration it is handed is a new one, whose
 	/// builder is `nil`, so what the `if` discards is only an override that is never set, and both build the same value.
@@ -892,16 +914,53 @@ private struct Rendering {
 		      case let .optionalBinding(condition) = expression.conditions.first?.condition,
 		      condition.pattern.as(IdentifierPatternSyntax.self)?.identifier.text == Self.overrideBuilderName,
 		      let read = condition.initializer?.value.as(MemberAccessExprSyntax.self),
-		      read.declName.baseName.text == Self.overrideBuilderName,
-		      Self.isHandedConfiguration(read.base),
-		      case let .codeBlock(elseBody) = expression.elseBody,
-		      let function = Self.functionReturning(expression),
-		      functionsEnteredOnlyWithNewConfigurations.contains(function.name.text),
-		      let call = onlyCall(in: expression.body.statements),
-		      let construction = onlyCall(in: elseBody.statements),
-		      callsBuilderAs(call, construction: construction, namedByAStructNode: true)
+		      case let .codeBlock(elseBody) = expression.elseBody
 		else { return nil }
-		return elseBody.statements
+		if read.declName.baseName.text == Self.overrideBuilderName,
+		   Self.isHandedConfiguration(read.base),
+		   let function = Self.functionReturning(expression),
+		   functionsReadingDefaults.contains(function.name.text),
+		   let call = onlyCall(in: expression.body.statements),
+		   let construction = onlyCall(in: elseBody.statements),
+		   callsBuilderAs(call, construction: construction, namedByAStructNode: true)
+		{
+			return elseBody.statements
+		} else if read.declName.baseName.text != Self.overrideBuilderName, newConfigurationsValue(ofFieldReadBy: read) == "nil" {
+			// An override of a child the node builds (`if let safeDIBuilder = __safeDI_entered.configuration.<label>`),
+			// in a function only new configurations reach in the other outcome: the field is `nil`, so the `if` is never
+			// taken and only its `else` builds.
+			return elseBody.statements
+		} else {
+			return nil
+		}
+	}
+
+	/// What `read` evaluates to when it reads a field of the configuration a function is handed with the places entered
+	/// (`__safeDI_entered.configuration.<label>`), in a function no configuration that could set an override reaches once
+	/// each dropped field reads as a new configuration (`functionsReadingDefaults`), as a mock laid
+	/// out from node records enters a cut child's places in the other outcome, which hands that function a new
+	/// configuration of its type (`__safeDI_<Module>_<Type>_MockConfiguration()`). A new configuration's fields hold their
+	/// defaults: `nil` for an override, which is optional, and a new configuration for a configuration a field holds.
+	/// So the other outcome writes `nil` (`safeDIBuilder: nil`), builds the child without reading an override, and hands
+	/// a child's places a new configuration, where this one reads the field: both build the same values. `nil` where
+	/// `read` is anything else, or its field's type is neither.
+	private func newConfigurationsValue(ofFieldReadBy read: MemberAccessExprSyntax) -> String? {
+		guard Self.isHandedConfiguration(read.base),
+		      let function = Self.functionTakingEnteredPlaces(around: Syntax(read)),
+		      functionsReadingDefaults.contains(function),
+		      let owner = configurationHandedToFunction(around: Syntax(read)),
+		      let field = fields[owner]?[read.declName.baseName.text],
+		      // A dropped field's read in a function only the other outcome's dropped fields reach is the field's own path,
+		      // which the presence of the field explains only where it enters the place the field's node implies.
+		      functionsEnteredOnlyWithNewConfigurations.contains(function) || !droppedFields.contains(field)
+		else { return nil }
+		if fields[field.type] != nil {
+			return "\(field.type)()"
+		} else if field.type.hasSuffix("?") {
+			return "nil"
+		} else {
+			return nil
+		}
 	}
 
 	/// Whether `expression` is `__safeDI_entered.configuration`, the configuration a function is handed with the places
@@ -938,7 +997,14 @@ private struct Rendering {
 	/// of the configuration handed to a function that is itself one of these; and a dropped field reaches the function,
 	/// directly or through such a function. In the other outcome no field reaches its node, and so no configuration.
 	/// A function declared twice with different configurations, called any other way, or referred to uncalled is not one.
-	func functionsEnteredOnlyWithNewConfigurations(in file: SourceFileSyntax) -> Set<String> {
+	/// The functions a mock laid out from node records enters only with new configurations once each dropped field reads
+	/// as one (`entered`), and those of them a dropped field reaches (`reached`).
+	struct FunctionsEnteredOnlyWithNewConfigurations {
+		let entered: Set<String>
+		let reached: Set<String>
+	}
+
+	func functionsEnteredOnlyWithNewConfigurations(in file: SourceFileSyntax) -> FunctionsEnteredOnlyWithNewConfigurations {
 		let collector = EnteredFunctionCollector(viewMode: .sourceAccurate)
 		collector.walk(file)
 		var candidates = Set(collector.configurationsByFunction.keys)
@@ -994,7 +1060,7 @@ private struct Rendering {
 				changed = true
 			}
 		}
-		return reached
+		return FunctionsEnteredOnlyWithNewConfigurations(entered: candidates, reached: reached)
 	}
 
 	/// The name of the nearest function around `position` that takes the places entered.

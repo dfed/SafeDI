@@ -4961,8 +4961,9 @@ struct SafeDIToolGraphFuzzerTests {
 	/// (`__safeDI_entered.leavingOut.entering`) where the other hands the field; seed 2529's does so where the call also
 	/// enters the nearest place of its type. Seed 16 hands the field of the overrides a function without places entered
 	/// takes. Seed 114 hands a dropped field to a call that enters the nearest place of its type, whose function reads the
-	/// override that place may set in both namings.
-	@Test(arguments: [3, 16, 77, 114, 279, 2_529] as [UInt64])
+	/// override that place may set in both namings. Seeds 116, 3225 and 4944 show the same field's presence once their
+	/// laid-out mocks are compared in this form.
+	@Test(arguments: [3, 16, 77, 114, 116, 279, 2_529, 3_225, 4_944] as [UInt64])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func renamedGraphFailures_nameThePresenceOfAConfigurationField_whenALaidOutMockBuildsWithNoOverrideATypeOnlyADroppedFieldConfigures(seed: UInt64) async throws {
 		let (toolRuns, mockRootReports) = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: seed))
@@ -4970,6 +4971,22 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(mockRootReports.contains { $0.isLaidOutFromNodeRecords })
 		let aspects = Set(toolRuns.renamedGraphFailures.map(\.renamedGraphDifference))
 		// The renaming moves the field; no difference is the files' code.
+		#expect(aspects.contains(.mockConfigurationFieldPresence))
+		#expect(!aspects.contains(.mockCode))
+	}
+
+	/// Seed 595 of the seam corpus: under one naming a laid-out mock enters `T3` from `T4` with a configuration built
+	/// afresh, so `T3`'s function reads neither its own override nor its child `seamLink`'s, which the other naming reads
+	/// through the field the cycle edge keeps. Each naming's function is entered only with new configurations, though only
+	/// one naming's dropped field reaches it, so both read the defaults, and the renaming shows the field's presence and no
+	/// other code.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func renamedGraphFailures_nameThePresenceOfAConfigurationField_whenALaidOutSeamCorpusMockEntersATypeOfTheCycleWithANewConfigurationUnderOneNaming() async throws {
+		let (toolRuns, mockRootReports) = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: 595, features: [.generateDependencyTree]))
+
+		#expect(mockRootReports.contains { $0.isLaidOutFromNodeRecords })
+		let aspects = Set(toolRuns.renamedGraphFailures.map(\.renamedGraphDifference))
 		#expect(aspects.contains(.mockConfigurationFieldPresence))
 		#expect(!aspects.contains(.mockCode))
 	}
@@ -10129,18 +10146,19 @@ struct SafeDIToolGraphFuzzerTests {
 	/// The seeds listed one by one beside `cycleEdgeChosenByNameReason` (lead, 2026-12-01), each where the value oracle,
 	/// run in every naming with every switch on, finds the values equal, and each kept under seed 114's debt for 2.4.7 or
 	/// later; never a rule for any other seed. The base corpus's 204 is in `cycleEdgeChosenByNameSeeds`, and 2669 and 4206
-	/// also change the configuration file's code (these two); the seam corpus's 595 and 1145 are in
+	/// also change the configuration file's code (these two); the seam corpus's 1145 is in
 	/// `seamCycleEdgeChosenByNameSeeds`.
 	static let cycleEdgeChosenByNameConfigurationCodeSeeds: [UInt64] = [2_669, 4_206]
 
 	/// The seam corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, observed with every mock root laid
 	/// out: 311's `T6` enters one back-edge of its cycle with its configuration's field and the other with a configuration
-	/// built afresh, and the renaming swaps them; 991's `T4` and `T6` likewise, in the cycle through `AnyT6`. 595's `T4`
-	/// enters `T3` with a configuration built afresh under one naming, so `T3`'s function reads neither its own override
-	/// nor its child `seamLink`'s, which the other naming reads; 1145's `T0`, entered as the nearest place of its type,
-	/// likewise reads no override of its own under one naming. Each also shows `lazyCycleConfigurationFieldReason` without
-	/// layout, in both namings, and is listed there too.
-	static let seamCycleEdgeChosenByNameSeeds: [UInt64] = [311, 595, 991, 1_145]
+	/// built afresh, and the renaming swaps them; 991's `T4` and `T6` likewise, in the cycle through `AnyT6`. 1145's `T0`,
+	/// entered as the nearest place of its type, reads no override of its own under one naming, which a call entering the
+	/// nearest place of its type keeps the detector from explaining. Each also shows `lazyCycleConfigurationFieldReason`
+	/// without layout, in both namings, and is listed there too. 595, whose function each naming enters only with new
+	/// configurations, shows the field's presence alone
+	/// (`renamedGraphFailures_nameThePresenceOfAConfigurationField_whenALaidOutSeamCorpusMockEntersATypeOfTheCycleWithANewConfigurationUnderOneNaming`).
+	static let seamCycleEdgeChosenByNameSeeds: [UInt64] = [311, 991, 1_145]
 
 	/// Why a seam corpus graph's hole build creates a hole's fill, or a value beside it, at another point than its visible
 	/// build and its inline build: a seam's body builds a hole's fill once every value the hole's builder is handed exists, after its later
