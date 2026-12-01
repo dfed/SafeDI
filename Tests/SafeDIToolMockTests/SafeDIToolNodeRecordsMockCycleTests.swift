@@ -2555,7 +2555,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 	/// graph taking `Panel`'s row, and both build the ring of `smallRingEnteredTwiceFixture`, entered from the root and from
 	/// beneath it: `BetaScreen` builds `T0` in a `@Sendable` function and `AlphaScreen` does not, so the two worlds disagree on
 	/// the members' `@Sendable` mark. A member's family is its mark over its own world's calls
-	/// (`NodeRecordParentFacts.sendableMarkOfOwnCalls(_:)`); a top graph that takes rows answers none, since its mark is
+	/// (`NodeRecordSources.sendableMarkOfOwnCalls(_:)`); a top graph that takes rows answers none, since its mark is
 	/// joined over every world, so its records refuse the world and it is built whole, where it answers from its own calls
 	/// and lays the ring out. The sharing report's comparison of the clean worlds with the worlds built whole is not read
 	/// here: `BetaScreen`'s clean world numbers the ring's entered slots otherwise than its world built whole, as both
