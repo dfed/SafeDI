@@ -161,7 +161,8 @@ def main():
     arguments = parser.parse_args()
     on, off = os.path.abspath(arguments.on), os.path.abspath(arguments.off)
     out = os.path.abspath(arguments.out)
-    os.makedirs(out, exist_ok=True)
+    # The comparison reads the folder even where no mock differs.
+    os.makedirs(os.path.join(out, 'pairs'), exist_ok=True)
     paths = sorted(os.path.join(arguments.fixtures, name) for name in os.listdir(arguments.fixtures) if name.endswith('.json'))
     rows = []
     graphs_by_seed = collections.Counter()
