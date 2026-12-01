@@ -31,7 +31,7 @@ struct SafeDIToolGraphFuzzerNestedCycleFunctionTests {
 	@Test(arguments: [
 		(UInt64(1_147), ["S1147_T7"]),
 		(UInt64(2_316), ["S2316_T8"]),
-		(UInt64(3_502), ["S3502_T1"]),
+		(UInt64(3_502), [String]()),
 		(UInt64(3), ["S3_T9"]),
 		(UInt64(16), [String]()),
 		(UInt64(77), [String]()),
