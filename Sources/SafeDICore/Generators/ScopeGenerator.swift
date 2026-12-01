@@ -2011,10 +2011,14 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// the site's scope struct it binds and, for a lazily instantiated field, the instance a receive reads by value,
 	/// together with `beingBuilt`, the properties the fill builds.
 	///
-	/// The set is sized once for every form it can hold, so it is never regrown: a fill of a public mock call binds every
-	/// field, and regrowing the set of each was most of the small allocations a large module freed before its output.
+	/// The set is allocated once, at the size of the forms it holds, counted first: a fill of a public mock call binds
+	/// every field, and regrowing the set of each was most of the small allocations a large module freed before its output.
 	static func fieldForms(of fields: [SeamSignature.Hole.Field], boundLabels: Set<String>, including beingBuilt: Set<Property>) -> Set<Property> {
-		var fieldForms = Set<Property>(minimumCapacity: 2 * fields.count + beingBuilt.count)
+		var formCount = beingBuilt.count
+		for field in fields where boundLabels.contains(field.property.label) {
+			formCount += field.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding == nil ? 1 : 2
+		}
+		var fieldForms = Set<Property>(minimumCapacity: formCount)
 		fieldForms.formUnion(beingBuilt)
 		for field in fields where boundLabels.contains(field.property.label) {
 			fieldForms.insert(field.property)
