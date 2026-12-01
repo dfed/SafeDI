@@ -1723,8 +1723,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		// With the places from facts (`SAFEDI_PLACES_FROM_FACTS`), the stored graph is the assembled one, which has no laps.
 		let storesAssembledPlaces = ProcessInfo.processInfo.environment["SAFEDI_PLACES_FROM_FACTS"] == "1"
 		#expect(lines == [storesAssembledPlaces
-				? "report: assembled cases: 3 stored, 3 assembled, 3 alike, 0 unassembled, 0 stored with additions, same order; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap"
-				: "report: assembled cases: 12 stored, 3 assembled, 3 alike, 0 unassembled, 0 stored with additions, same order; laps: 9 of 3 looped places, 3 labels read apart, 0 read otherwise, 0 named by a later lap"])
+				? "report: assembled cases: 3 stored, 3 assembled, 3 alike, 0 stored with additions, same order; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap"
+				: "report: assembled cases: 12 stored, 3 assembled, 3 alike, 0 stored with additions, same order; laps: 9 of 3 looped places, 3 labels read apart, 0 read otherwise, 0 named by a later lap"])
 	}
 
 	@Test

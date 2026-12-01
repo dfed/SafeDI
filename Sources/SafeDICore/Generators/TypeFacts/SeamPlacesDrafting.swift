@@ -208,6 +208,7 @@ struct SeamPlacesDrafts: Sendable {
 		// The levels, in the order a walk from the seam's root in build order first reaches them.
 		var levels = [SeamPlacesLevelDraft]()
 		var closingLevels = [SeamPlacesLevelDraft]()
+		var levelIndexByCall = [Int32](repeating: -1, count: buildsInLine.count)
 		var sites = [SeamPlacesSiteDraft]()
 		var parentsByVariant = [[SeamPlacesLevelID]](repeating: [], count: variantCount)
 		var visited = [Bool](repeating: false, count: variantCount)
@@ -246,6 +247,7 @@ struct SeamPlacesDrafts: Sendable {
 					closesOn: nil,
 				)
 				if isPlace || leadsToPlace {
+					levelIndexByCall[callOffset + edgeIndex - facts.startIndex] = Int32(levels.count)
 					levels.append(level)
 				} else {
 					closingLevels.append(level)
@@ -369,6 +371,7 @@ struct SeamPlacesDrafts: Sendable {
 		self.holdsPlace = holdsPlace
 		self.levels = levels.map(withParents)
 		self.closingLevels = closingLevels.map(withParents)
+		self.levelIndexByCall = levelIndexByCall
 		self.sites = sites
 		self.families = families
 		variantOrder = order
@@ -379,6 +382,9 @@ struct SeamPlacesDrafts: Sendable {
 	let levels: [SeamPlacesLevelDraft]
 	/// The levels on routes only to calls that close cycles.
 	let closingLevels: [SeamPlacesLevelDraft]
+	/// For each call of each variant, by its position among every variant's calls, the index among `levels` of the level
+	/// whose next edge it is; -1 for a call on no route to a place.
+	let levelIndexByCall: [Int32]
 	let sites: [SeamPlacesSiteDraft]
 	/// The cases of the seam's own places, a case per site and family.
 	let cases: [SeamPlacesCaseDraft]
@@ -400,6 +406,12 @@ struct SeamPlacesDrafts: Sendable {
 	let arrivals: [SeamPlacesRouteArrival?]
 	/// Whether each variant holds a place beneath it on a route: a hole, or a call that passes places up.
 	let holdsPlace: [Bool]
+
+	/// The index among `levels` of `level`, a level on a route to a place: a case's owner, or a level of a naming route,
+	/// each of which some route builds in line toward a place.
+	func levelIndex(of level: SeamPlacesLevelID) -> Int {
+		Int(levelIndexByCall[world.variants.callOffset(of: Int(level.variant)) + Int(level.edge)])
+	}
 
 	/// Whether some route builds the level's edge in line, and whether some route closes a cycle at it.
 	func buildsInLine(_ level: SeamPlacesLevelID) -> Bool {
