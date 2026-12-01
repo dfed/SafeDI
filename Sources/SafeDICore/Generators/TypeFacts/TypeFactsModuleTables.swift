@@ -67,7 +67,12 @@ struct TypeFactsSharedValues<Value: Sendable>: RandomAccessCollection, Sendable 
 	private(set) var endIndex = 0
 
 	subscript(position: Int) -> Value {
-		// The last run that starts at or before `position`.
+		let run = runIndex(containing: position)
+		return runs[run].values[position - runStarts[run]]
+	}
+
+	/// The last run that starts at or before `position`.
+	private func runIndex(containing position: Int) -> Int {
 		var low = 0
 		var high = runStarts.count - 1
 		while low < high {
@@ -78,7 +83,20 @@ struct TypeFactsSharedValues<Value: Sendable>: RandomAccessCollection, Sendable 
 				high = middle - 1
 			}
 		}
-		return runs[low].values[position - runStarts[low]]
+		return low
+	}
+
+	/// The `count` values from `position` on, which one run holds: every caller asks for values appended together.
+	func run(from position: Int, count: Int) -> ArraySlice<Value> {
+		guard count > 0 else { return [] }
+		let run = runIndex(containing: position)
+		let start = position - runStarts[run]
+		return runs[run].values[start..<start + count]
+	}
+
+	/// How many runs the values are held in.
+	var runCount: Int {
+		runs.count
 	}
 
 	/// Appends `values` as one run, unless there are none.

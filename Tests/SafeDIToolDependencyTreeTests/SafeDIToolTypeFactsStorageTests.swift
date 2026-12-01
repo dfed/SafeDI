@@ -362,7 +362,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			for await work in stream where work.step == .holdingWorldFacts {
 				elements.append(work.elementCount)
 			}
-			#expect(elements.count == 1)
+			// One world is built, and gives up what the module's rows hold for it once it is served.
+			#expect(elements.count(where: { $0 > 0 }) == 1)
 			elementsPerDeclaration.append(Double(elements.reduce(0, +)) / Double(length + 1))
 		}
 		#expect(elementsPerDeclaration[1] <= elementsPerDeclaration[0] * 1.05, "\(elementsPerDeclaration)")
@@ -597,6 +598,103 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		}
 		#expect(elementsPerDeclaration[0] > 0)
 		#expect(elementsPerDeclaration[1] <= elementsPerDeclaration[0] * 1.05, "\(elementsPerDeclaration)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesCleanDeclarationsTheModulesBindings_whenSiblingsAreBuiltOutOfDeclarationOrder() async throws {
+		// `Middle` declares `leaf` first, but `Leaf` receives the six values `Middle` declares after it, so `Middle` builds
+		// `leaf` last: the module's row of `Middle` binds the values first, and six bindings come before `leaf`'s edge, in
+		// the world that gives the row and in the other.
+		let held = try await Self.heldModuleBindings(of: Self.rootsSharingBindingMiddle(rootNames: ["Ka", "Kb"]))
+		#expect(held.differences.isEmpty, "\(held.differences)")
+		#expect(held.rows["Middle as middle: Middle"] == ["a: a: ValueA at Middle.swift 0 14:5", "b: b: ValueB at Middle.swift 0 15:5", "c: c: ValueC at Middle.swift 0 16:5", "d: d: ValueD at Middle.swift 0 17:5", "e: e: ValueE at Middle.swift 0 18:5", "f: f: ValueF at Middle.swift 0 19:5", "leaf: leaf: Leaf at Middle.swift 0 13:5", "6 before an edge", "0 before an edge", "1 before an edge", "2 before an edge", "3 before an edge", "4 before an edge", "5 before an edge", "module none"], "\(held.rows)")
+		#expect(held.comparedCount > held.rows.count)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_holdsSharedDeclarationsBindingsInOneOrder_whenRenamingRootChangesWhichWorldIsBuiltFirst() async throws {
+		// Renaming the first root from `Alpha` to `Zeta` makes it sort after `Beta`, which declares the values in another
+		// order, so a different world gives the module its rows, which read the same either way.
+		let alpha = try await Self.heldModuleBindings(of: Self.rootsSharingBindingMiddle(rootNames: ["Alpha", "Beta"]))
+		let zeta = try await Self.heldModuleBindings(of: Self.rootsSharingBindingMiddle(rootNames: ["Zeta", "Beta"]))
+		#expect(alpha.rows["Middle as middle: Middle"]?.count == 15)
+		#expect(alpha.rows.filter { !$0.key.contains("Alpha") } == zeta.rows.filter { !$0.key.contains("Zeta") })
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_holdsSameBindingsAndWritesSameCode_whenRootsAreAskedInReverseOrder() async throws {
+		// Six roots each declare the six values in an order of their own and reach `Middle`. Naming them so that they sort
+		// the other way round makes the driver ask them in reverse order: the module holds the same rows of what they
+		// share, and each root's code is the same once its name is mapped back.
+		let names = ["Ka", "Kb", "Kc", "Kd", "Ke", "Kf"]
+		let reversedNames = Dictionary(uniqueKeysWithValues: zip(names, ["Zf", "Ze", "Zd", "Zc", "Zb", "Za"]))
+		let forward = try await Self.heldModuleBindings(of: Self.rootsSharingBindingMiddle(rootNames: names))
+		let reversed = try await Self.heldModuleBindings(of: Self.rootsSharingBindingMiddle(rootNames: names.map { reversedNames[$0]! }))
+		#expect(forward.rows["Middle as middle: Middle"]?.count == 15)
+		#expect(forward.rows.filter { !$0.key.hasPrefix("K") } == reversed.rows.filter { !$0.key.hasPrefix("Z") })
+		let namesBack = Dictionary(uniqueKeysWithValues: reversedNames.map { ($0.value, $0.key) })
+		func mappedBack(_ text: String) -> String {
+			namesBack.reduce(text) { text, rename in text.replacingOccurrences(of: rename.key, with: rename.value) }
+		}
+		let reversedFiles = Dictionary(uniqueKeysWithValues: (reversed.files ?? [:]).map { (mappedBack($0.key), mappedBack($0.value)) })
+		#expect(forward.files?.isEmpty == false)
+		#expect(forward.files == reversedFiles)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_holdsSameBindingsOfOtherRoots_whenRootThatSortsFirstIsAdded() async throws {
+		// `Aa` sorts before the other roots, so its world is built first: the rows the module holds of what the other roots
+		// reach are the same with it and without it.
+		let without = try await Self.heldModuleBindings(of: Self.rootsSharingBindingMiddle(rootNames: ["Kb", "Kc"]))
+		let with = try await Self.heldModuleBindings(of: Self.rootsSharingBindingMiddle(rootNames: ["Aa", "Kb", "Kc"], orderIndices: [2, 0, 1]))
+		#expect(without.rows["Middle as middle: Middle"]?.count == 15)
+		#expect(with.rows.filter { without.rows[$0.key] != nil } == without.rows)
+	}
+
+	/// Roots named `rootNames`, the n-th of which declares six values in the order `orderIndices[n]` names among six (the
+	/// n-th by default) and reaches `Middle`, which declares `Leaf` and then the six values, all of which `Leaf` receives.
+	private static func rootsSharingBindingMiddle(rootNames: [String], orderIndices: [Int]? = nil) -> [String] {
+		let labels = ["a", "b", "c", "d", "e", "f"]
+		let orders = [[0, 1, 2, 3, 4, 5], [5, 4, 3, 2, 1, 0], [2, 0, 4, 1, 5, 3], [3, 5, 1, 4, 0, 2], [1, 3, 5, 0, 2, 4], [4, 2, 0, 5, 3, 1]]
+		let roots = rootNames.enumerated().map { index, name in
+			seamFixtureType(named: name, isRoot: true, isFinalClass: true, declarations: orders[orderIndices?[index] ?? index].map { "@Instantiated let \(labels[$0]): Value\(labels[$0].uppercased())" } + ["@Instantiated let middle: Middle"])
+		}
+		return roots + [
+			seamFixtureType(named: "Middle", isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf"] + labels.map { "@Instantiated let \($0): Value\($0.uppercased())" }),
+			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: labels.map { "@Received let \($0): Value\($0.uppercased())" }),
+		] + labels.map { seamFixtureType(named: "Value\($0.uppercased())", isFinalClass: true, declarations: []) }
+	}
+
+	/// The rows the module holds of the clean declarations when `types` generate, by declaration, spelled by value in the
+	/// order held; every comparison whose world's bindings differ from the row; how many comparisons were made; and the
+	/// generated files.
+	private static func heldModuleBindings(of types: [String]) async throws -> (rows: [String: [String]], differences: [String], comparedCount: Int, files: [String: String]?) {
+		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsModuleBindingsObservation.self)
+		let output = try await TypeFactsModuleBindingsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			var filesToDelete = [URL]()
+			defer {
+				for file in filesToDelete {
+					try? FileManager.default.removeItem(at: file)
+				}
+			}
+			return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		continuation.finish()
+		var rows = [String: [String]]()
+		var differences = [String]()
+		var comparedCount = 0
+		for await observation in stream {
+			rows[observation.declaration] = observation.held
+			comparedCount += 1
+			if observation.held != observation.folded {
+				differences.append("\(observation.declaration): \(observation.held) against \(observation.folded)")
+			}
+		}
+		return (rows, differences, comparedCount, output.generatedFiles)
 	}
 
 	@Test

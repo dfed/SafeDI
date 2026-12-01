@@ -1262,7 +1262,7 @@ extension TypeFactsGraph {
 		var parts = ["\(kinds[node]) \(constructions[node]) \(property(nodeProperties[node])) \(typeTable[Int(builtTypes[node])].asSource)"]
 		let edgeFacts = edgeFacts(from: DeclarationID(node))
 		parts.append("edges [\(edgeFacts.map { "\(property(nodeProperties[Int($0.child)])) at \($0.buildPosition) loop \($0.loop) \($0.opens) fill \($0.isFill) after \($0.bindingsBefore)" }.joined(separator: ", "))]")
-		let bindings = bindings[Int(bindingOffsets[node])..<Int(bindingOffsets[node + 1])]
+		let bindings = worldBindings(of: node)
 		parts.append("bindings [\(bindings.map { "\(labelTexts[Int($0.label)]) \(property($0.property)) forwarded \($0.isForwarded) rebound \($0.isReboundByBuilderFunction)" }.joined(separator: ", "))]")
 		parts.append("reads \(spelled(reads.rows) { readTable[Int($0)].description(labels: labelTexts) })")
 		parts.append("received \(spelled(receives.received, property)) required \(spelled(receives.required, property))")

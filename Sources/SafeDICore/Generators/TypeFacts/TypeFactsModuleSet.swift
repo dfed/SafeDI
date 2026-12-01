@@ -126,14 +126,17 @@ actor TypeFactsModuleSet {
 			if let entry = viewsByRoot[key] {
 				return entry.view
 			}
+			let walk = walk ?? TypeFactsWalk(root: scope)
+			// The declarations this build gives their module IDs are those from here on.
+			let firstNewDeclaration = moduleIDs.declarationCount
 			let world = TypeFactsGraph(
-				walk: walk ?? TypeFactsWalk(root: scope),
+				walk: walk,
 				forMockGeneration: forMockGeneration,
 				mockRootNames: MockRootNames(),
 				seeds: nil,
 				recordFacts: &recordFacts,
 			)
-			let view = View(world: world, moduleIDs: moduleIDs.moduleIDs(of: world))
+			var view = View(world: world, moduleIDs: moduleIDs.moduleIDs(of: world))
 			// The clean declarations' rows, by the module's IDs, which the module holds once (`TypeFactsModuleReads`).
 			let held = recordFacts.tables.columns[forMockGeneration ? 1 : 0].reads.elementCount
 			recordFacts.tables.columns[forMockGeneration ? 1 : 0].reads.take(rowsOf: world, moduleIDs: view.moduleIDs)
@@ -142,6 +145,24 @@ actor TypeFactsModuleSet {
 			let heldEdges = recordFacts.tables.columns[forMockGeneration ? 1 : 0].graph.elementCount
 			recordFacts.tables.columns[forMockGeneration ? 1 : 0].graph.take(edgesOf: world, moduleIDs: view.moduleIDs)
 			GenerationWork.record(recordFacts.tables.columns[forMockGeneration ? 1 : 0].graph.elementCount - heldEdges, by: .holdingModuleGraphColumns)
+			// The bindings of the clean declarations this build gives their IDs, which the module builds once
+			// (`TypeFactsModuleBindings`), from tables taken out of the store while it reads the store's record facts.
+			var tables = recordFacts.tables
+			recordFacts.tables = TypeFactsModuleTables()
+			var bindings = tables.columns[forMockGeneration ? 1 : 0].bindings
+			tables.columns[forMockGeneration ? 1 : 0].bindings = TypeFactsModuleBindings()
+			let heldBindings = bindings.elementCount
+			bindings.take(rowsOf: world, walk: walk, worldModuleIDs: view.moduleIDs, firstNewDeclaration: firstNewDeclaration, moduleIDs: &moduleIDs, tables: &tables, recordFacts: &recordFacts)
+			GenerationWork.record(bindings.elementCount - heldBindings, by: .holdingModuleBindingColumns)
+			// The world reads the rows of its clean declarations from the module's column from here on, holding none of its
+			// own: what it stops holding is what the module holds once.
+			let servedWorld = world.servingBindings(from: bindings, moduleIDs: view.moduleIDs)
+			let heldByWorld = servedWorld.bindingElementCount - world.bindingElementCount
+			GenerationWork.record(heldByWorld, by: .holdingWorldBindings)
+			GenerationWork.record(heldByWorld, by: .holdingWorldFacts)
+			view = View(world: servedWorld, moduleIDs: view.moduleIDs)
+			tables.columns[forMockGeneration ? 1 : 0].bindings = bindings
+			recordFacts.tables = tables
 			if let observer = TypeFactsModuleIDsObservation.observer {
 				observer(TypeFactsModuleIDsObservation(world: world, moduleIDs: view.moduleIDs))
 			}

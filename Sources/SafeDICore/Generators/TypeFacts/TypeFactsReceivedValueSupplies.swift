@@ -64,15 +64,21 @@ struct TypeFactsReceivedValueSupplies: Sendable {
 			}
 		}
 
-		// Each binding's edge, -1 for a forwarded property, which no edge builds.
-		var edgeByBinding = [Int32](repeating: -1, count: facts.bindings.count)
+		// Each node's first binding, numbered here, and each binding's edge, -1 for a forwarded property, which no edge
+		// builds.
+		var bindingOffsets: [Int32] = [0]
+		bindingOffsets.reserveCapacity(nodes.count + 1)
 		for index in nodes.indices {
-			let offset = Int(facts.bindingOffsets[index])
+			bindingOffsets.append(bindingOffsets[index] + Int32(facts.worldBindings(of: index).count))
+		}
+		var edgeByBinding = [Int32](repeating: -1, count: Int(bindingOffsets[nodes.count]))
+		for index in nodes.indices {
+			let offset = Int(bindingOffsets[index])
 			for edge in graph.edgeIndices(from: index) where !edgeFacts[edge].isFill {
 				edgeByBinding[offset + Int(edgeFacts[edge].bindingsBefore)] = Int32(edge)
 			}
 		}
-		let bindings = Bindings(facts: facts, sourceByEdge: sourceByEdge, edgeByBinding: edgeByBinding)
+		let bindings = Bindings(facts: facts, sourceByEdge: sourceByEdge, bindingOffsets: bindingOffsets, edgeByBinding: edgeByBinding)
 
 		// The label IDs the graph names, and one no binding names for any other label.
 		var labelIDByText = [String: Int32]()
@@ -310,12 +316,14 @@ extension TypeFactsReceivedValueSupplies {
 
 		let facts: TypeFactsGraph
 		let sourceByEdge: [Int32]
+		/// Each node's first binding in `edgeByBinding`, and one past the last.
+		let bindingOffsets: [Int32]
 		let edgeByBinding: [Int32]
 
 		/// The first binding of `label` that `edge`'s source makes and `isRead` accepts, in the order the source binds them.
 		func first(ofLabel label: Int32, boundBy edge: Int32, where isRead: (Binding) -> Bool) -> Binding? {
 			let source = Int(sourceByEdge[Int(edge)])
-			let offset = Int(facts.bindingOffsets[source])
+			let offset = Int(bindingOffsets[source])
 			for (index, worldBinding) in facts.worldBindings(of: source).enumerated() where worldBinding.label == label {
 				let property = facts.propertyTable[Int(worldBinding.property)]
 				let bindingEdge = edgeByBinding[offset + index]
@@ -334,7 +342,7 @@ extension TypeFactsReceivedValueSupplies {
 
 		/// The properties of every binding of `label` that `source` makes, with their instances.
 		func boundProperties(ofLabel label: Int32, madeBy source: Int) -> [Property] {
-			let offset = Int(facts.bindingOffsets[source])
+			let offset = Int(bindingOffsets[source])
 			var properties = [Property]()
 			for (index, worldBinding) in facts.worldBindings(of: source).enumerated() where worldBinding.label == label {
 				let property = facts.propertyTable[Int(worldBinding.property)]

@@ -26,6 +26,8 @@ struct TypeFactsModuleColumns: Sendable {
 	var reads = TypeFactsModuleReads()
 	/// The edges each declaration declares.
 	var graph = TypeFactsModuleGraph()
+	/// The bindings of clean declarations, and how many come before each declared edge.
+	var bindings = TypeFactsModuleBindings()
 }
 
 /// A mode's module columns once the driver builds no more worlds (`TypeFactsModuleSet.Builder.frozen()`): only lets, so
@@ -37,8 +39,10 @@ final class TypeFactsFrozenModuleColumns: Sendable {
 	init(_ columns: TypeFactsModuleColumns) {
 		reads = columns.reads
 		graph = columns.graph
+		bindings = columns.bindings
 	}
 
 	let reads: TypeFactsModuleReads
 	let graph: TypeFactsModuleGraph
+	let bindings: TypeFactsModuleBindings
 }

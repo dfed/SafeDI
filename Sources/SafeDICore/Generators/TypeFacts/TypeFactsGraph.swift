@@ -226,8 +226,7 @@ struct TypeFactsGraph: Sendable {
 		let edgeFacts: [TypeFactsEdge]
 		let buildsInsideSendableFunction: [Bool]
 		let cycleFacts: TypeFactsCycleFacts?
-		let bindings: [TypeFactsWorldBinding]
-		let bindingOffsets: [Int32]
+		var bindingRows: TypeFactsWorldBindings
 		let twins: [Int32]
 		let buildsInSendableFunction: [Bool]
 		let receives: TypeFactsReceives
@@ -364,8 +363,7 @@ struct TypeFactsGraph: Sendable {
 			self.edgeFacts = edgeFacts
 			self.buildsInsideSendableFunction = buildsInsideSendableFunction
 			cycleFacts = TypeFactsCycleFacts(graph: graph, twins: twins)
-			self.bindings = bindings
-			self.bindingOffsets = bindingOffsets
+			bindingRows = TypeFactsWorldBindings(bindings: bindings, offsets: bindingOffsets)
 			self.twins = twins
 			buildsInSendableFunction = sendability.nodeBuildsInSendableFunction
 			self.receives = receives
@@ -871,14 +869,15 @@ struct TypeFactsGraph: Sendable {
 		init(graph: TypeFactsGraph, inputs: SeedInputs) {
 			copy = graph
 			self.inputs = inputs
+			let everyRow = graph.storage.fields.bindingRows.everyRow
 			answers = AnswerTable(
 				of: graph.graph,
 				reads: graph.reads,
 				readTable: graph.readTable,
 				inputs: inputs,
 				nodeProperties: graph.nodeProperties,
-				bindings: graph.bindings,
-				bindingOffsets: graph.bindingOffsets,
+				bindings: everyRow.bindings,
+				bindingOffsets: everyRow.offsets,
 				propertyFacts: graph.propertyFacts,
 				madeAgain: graph.madeAgain,
 				fills: graph.fills,
@@ -1926,15 +1925,6 @@ struct TypeFactsGraph: Sendable {
 		storage.fields.cycleFacts
 	}
 
-	/// Every node's bindings, each node's in a run starting at its offset; the last offset is the count.
-	var bindings: [TypeFactsWorldBinding] {
-		storage.fields.bindings
-	}
-
-	var bindingOffsets: [Int32] {
-		storage.fields.bindingOffsets
-	}
-
 	/// Each node's twin, the first other node of its cycle identity, or -1.
 	var twins: [Int32] {
 		storage.fields.twins
@@ -2345,8 +2335,18 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// The node's bindings, in the order its scope binds them.
-	func worldBindings(of index: Int) -> ArraySlice<TypeFactsWorldBinding> {
-		bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])]
+	func worldBindings(of index: Int) -> TypeFactsBindingRow {
+		storage.fields.bindingRows.row(of: index, declaringType: builtTypes[index])
+	}
+
+	/// The graph, its bindings read from the module's rows wherever `column` holds one of a clean node
+	/// (`TypeFactsWorldBindings.serving(from:moduleIDs:isCleanNode:)`), by the module's IDs `moduleIDs` gives its own.
+	func servingBindings(from column: TypeFactsModuleBindings, moduleIDs: TypeFactsWorldModuleIDs) -> TypeFactsGraph {
+		var graph = self
+		graph.changeFields { fields in
+			fields.bindingRows = fields.bindingRows.serving(from: column, moduleIDs: moduleIDs, isCleanNode: fields.isCleanNode)
+		}
+		return graph
 	}
 
 	/// The holes the call at the node passes up, in the order of the called signature's holes: empty for any other node.
@@ -2416,7 +2416,7 @@ struct TypeFactsGraph: Sendable {
 
 	/// The 32-bit elements the graph holds of its declarations' bindings: each binding's eleven, and each node's offset.
 	var bindingElementCount: Int {
-		11 * bindings.count + bindingOffsets.count
+		storage.fields.bindingRows.elementCount
 	}
 
 	/// The graph as text, a line per node: its position, its declaration, `cycle` where it is on one, what its subtree reads

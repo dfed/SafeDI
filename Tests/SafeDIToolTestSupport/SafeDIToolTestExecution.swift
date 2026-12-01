@@ -616,6 +616,13 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	// Every clean declaration's bindings must be the module's row in each world that reaches it
+	// (`TypeFactsModuleBindingsChecks`).
+	observers.append { generate in
+		try await TypeFactsModuleBindingsChecks.comparing(handingOn: TypeFactsModuleBindingsObservation.observer) {
+			try await generate()
+		}
+	}
 	observers.append { generate in
 		try await LabelsReadFromAboveChecks.comparing(handingOn: LabelsReadFromAboveObservation.observer) {
 			try await generate()

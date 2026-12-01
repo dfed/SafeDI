@@ -47,9 +47,8 @@ extension TypeFactsGraph {
 			recordFactsByRecord.facts(of: scope)
 		}
 
-		// The bindings of each node, in the order its scope binds them: the forwarded properties, the dependencies a mock is
-		// passed, then each child as it is built. A seam's own parameters are read from above its root, as its caller
-		// hands them, and are no binding yet.
+		// The bindings of each node, in the order its scope binds them (`forEachBinding(of:…)`). A seam's own parameters are
+		// read from above its root, as its caller hands them, and are no binding yet.
 		var bindings = [TypeFactsWorldBinding]()
 		var bindingOffsets = [Int32]()
 		bindingOffsets.reserveCapacity(nodes.count + 1)
@@ -57,55 +56,94 @@ extension TypeFactsGraph {
 		for (index, node) in nodes.enumerated() {
 			bindingOffsets.append(Int32(bindings.count))
 			guard node.key.leaf == .none else { continue }
-			let instantiable = node.scope.instantiable
-			let recordIDs = recordFacts(of: node.scope)
+			let nodeRecordFacts = recordFacts(of: node.scope)
 			let declaringType = builtTypes[index]
-			let module = instantiable.moduleName.map { ids.moduleID(ofName: $0) } ?? -1
-			// Each binding names the location of the first dependency of its label (`TypeFactsRecordFacts`), then gives its
-			// property's label and the property their IDs, in that order.
-			func append(_ propertyIDs: (inout TypeFactsWorldIDs) -> (label: Int32, property: Int32), location: Dependency.DeclarationLocation?, isSeamParameter: Bool = false, isForwarded: Bool = false, isReceivedOnlyIfAvailable: Bool = false, isRebound: Bool = false) {
-				let location = location.map { ids.id(of: $0) } ?? -1
-				let (label, property) = propertyIDs(&ids)
-				bindings.append(TypeFactsWorldBinding(
-					label: label,
-					property: property,
-					declaringType: declaringType,
-					declarationLocation: location,
-					parameterTakingType: -1,
-					declaringModule: module,
-					isReceivedOnlyIfAvailable: isReceivedOnlyIfAvailable,
-					isSeamParameter: isSeamParameter,
-					isCycleParameter: false,
-					isReboundByBuilderFunction: isRebound,
-					isForwarded: isForwarded,
-				))
-			}
-			for (dependencyIndex, dependency) in instantiable.dependencies.enumerated() where dependency.source == .forwarded {
-				append({ ($0.labelID(of: dependency.property), $0.id(of: dependency.property)) }, location: recordIDs.dependencyLocations[dependencyIndex], isForwarded: true)
-			}
-			for (dependency, location) in zip(node.scope.instantiatedDependenciesNotGenerated, recordIDs.notGeneratedLocations) {
-				append({ ($0.labelID(of: dependency.property), $0.id(of: dependency.property)) }, location: location)
-			}
+			let module = node.scope.instantiable.moduleName.map { ids.moduleID(ofName: $0) } ?? -1
 			let edges = graph.edgeIndices(from: index)
 			var childEdgesByPosition = [Int](repeating: 0, count: edges.count(where: followsEdge))
 			for edge in edges where followsEdge(edge) {
 				childEdgesByPosition[Int(positions[edge])] = edge
 			}
-			for edge in childEdgesByPosition {
-				bindingsBefore[edge] = Int32(bindings.count) - bindingOffsets[index]
-				let target = Int(graph.edgeTargets[edge])
-				let child = nodes[target]
-				if let propertyID = child.propertyID {
-					append({ ($0.labelID(of: propertyID), $0.id(of: propertyID)) }, location: recordIDs.entryLocations[Int(edgeEntries[edge])], isReceivedOnlyIfAvailable: child.isOnlyIfAvailableAlias, isRebound: loops[edge] >= 0)
-				} else if let property = child.property {
-					append({ ($0.labelID(of: property), $0.id(of: property)) }, location: recordIDs.entryLocations[Int(edgeEntries[edge])], isReceivedOnlyIfAvailable: child.isOnlyIfAvailableAlias, isRebound: loops[edge] >= 0)
-				}
-			}
+			TypeFactsGraph.forEachBinding(
+				of: node,
+				recordFacts: nodeRecordFacts,
+				children: childEdgesByPosition.lazy.map { edge in (child: nodes[Int(graph.edgeTargets[edge])], entry: Int(edgeEntries[edge]), isRebound: loops[edge] >= 0) },
+				beforeChild: { position in
+					bindingsBefore[childEdgesByPosition[position]] = Int32(bindings.count) - bindingOffsets[index]
+				},
+				bind: { binding in
+					// Each binding names the location of the first dependency of its label (`TypeFactsRecordFacts`), then gives
+					// its property's label and the property their IDs, in that order.
+					let location = binding.location.map { ids.id(of: $0) } ?? -1
+					let (label, property) = switch binding.property {
+					case let .id(propertyID):
+						(ids.labelID(of: propertyID), ids.id(of: propertyID))
+					case let .value(property):
+						(ids.labelID(of: property), ids.id(of: property))
+					}
+					bindings.append(TypeFactsWorldBinding(
+						label: label,
+						property: property,
+						declaringType: declaringType,
+						declarationLocation: location,
+						parameterTakingType: -1,
+						declaringModule: module,
+						isReceivedOnlyIfAvailable: binding.isReceivedOnlyIfAvailable,
+						isSeamParameter: false,
+						isCycleParameter: false,
+						isReboundByBuilderFunction: binding.isRebound,
+						isForwarded: binding.isForwarded,
+					))
+				},
+			)
 			for edge in edges where !followsEdge(edge) {
 				bindingsBefore[edge] = Int32(bindings.count) - bindingOffsets[index]
 			}
 		}
 		bindingOffsets.append(Int32(bindings.count))
 		return WorldBindings(bindings: bindings, bindingOffsets: bindingOffsets, bindingsBefore: bindingsBefore)
+	}
+
+	/// One binding a node's scope makes, before any ID is given: the property it binds, by the generator's ID where its
+	/// record holds one, where the first dependency of its label is declared, and how it is bound.
+	struct BindingInput {
+		enum BoundProperty {
+			case id(PropertyID)
+			case value(Property)
+		}
+
+		let property: BoundProperty
+		let location: Dependency.DeclarationLocation?
+		let isForwarded: Bool
+		let isReceivedOnlyIfAvailable: Bool
+		let isRebound: Bool
+	}
+
+	/// Calls `bind` with each binding `node`'s scope makes, in the order it binds them: the forwarded properties, the
+	/// dependencies a mock is passed, then each child as it is built. `children` are the node's declared children in the
+	/// order its scope builds them, each with its record's entry and whether its scope's builder functions make it again;
+	/// `beforeChild` is called with each child's position before its binding. A world and the module's bindings column
+	/// (`TypeFactsModuleBindings`) both read a node's bindings from here, each giving them IDs of its own.
+	static func forEachBinding(
+		of node: TypeFactsDeclaration,
+		recordFacts: TypeFactsRecordFacts,
+		children: some Sequence<(child: TypeFactsDeclaration, entry: Int, isRebound: Bool)>,
+		beforeChild: (Int) -> Void,
+		bind: (BindingInput) -> Void,
+	) {
+		for (dependencyIndex, dependency) in node.scope.instantiable.dependencies.enumerated() where dependency.source == .forwarded {
+			bind(BindingInput(property: .value(dependency.property), location: recordFacts.dependencyLocations[dependencyIndex], isForwarded: true, isReceivedOnlyIfAvailable: false, isRebound: false))
+		}
+		for (dependency, location) in zip(node.scope.instantiatedDependenciesNotGenerated, recordFacts.notGeneratedLocations) {
+			bind(BindingInput(property: .value(dependency.property), location: location, isForwarded: false, isReceivedOnlyIfAvailable: false, isRebound: false))
+		}
+		for (position, (child, entry, isRebound)) in children.enumerated() {
+			beforeChild(position)
+			if let propertyID = child.propertyID {
+				bind(BindingInput(property: .id(propertyID), location: recordFacts.entryLocations[entry], isForwarded: false, isReceivedOnlyIfAvailable: child.isOnlyIfAvailableAlias, isRebound: isRebound))
+			} else if let property = child.property {
+				bind(BindingInput(property: .value(property), location: recordFacts.entryLocations[entry], isForwarded: false, isReceivedOnlyIfAvailable: child.isOnlyIfAvailableAlias, isRebound: isRebound))
+			}
+		}
 	}
 }
