@@ -26,7 +26,9 @@ edit() {
   local file=$root/$1 pattern=$2 replacement=$3 count
   count=$(grep -cE "$pattern" "$file")
   if [ "$count" != 1 ]; then echo "lay-out-mocks.sh: $1 has $count lines matching $pattern, not one" >&2; exit 1; fi
-  sed -E -i "s/$pattern/$replacement/" "$file"
+  # Through a file of its own, not `sed -i`: GNU sed takes `-i` alone and BSD sed (macOS) needs `-i ''`, so neither
+  # spelling runs on both.
+  sed -E "s/$pattern/$replacement/" "$file" > "$file.lay-out-mocks" && mv "$file.lay-out-mocks" "$file" || { echo "lay-out-mocks.sh: could not edit $1" >&2; exit 1; }
 }
 # turn_on FILE DECLARATION: DECLARATION's default becomes `true`, where it is `false`; one already `true` is kept, so
 # that a checkout someone turned a switch on in by hand gets the other switches instead of an error.
