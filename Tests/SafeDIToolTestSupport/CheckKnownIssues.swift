@@ -69,14 +69,6 @@ enum CheckKnownIssues {
 			kind: "body",
 			reason: "The plan/facts body comparison runs on roots refused as declaresLoopOfBuilders, where the facts give a loop member’s rebuilt erased builder a second variant.",
 		),
-		// Owner: the cycle fold, which deletes this entry.
-		Entry(
-			seed: 1_201,
-			check: .unpassableCycleLabels,
-			kind: "CYCLE-FUNCTION-PARAMETERS",
-			judged: ["mock of S1201_T1", "mock of Z1201_T1"],
-			reason: "2.4.5’s: a mock of S1201_T1 with no fill. T1 is built for anyT1Builder, an ErasedInstantiator of T2? to AnyT1 that T0 declares, and forwards t2: T2?; the facts find that T3, beneath it through t3Builder, takes anyT1Builder and t2, both beneath T1 and beneath nothing. TypeFactsUnpassableCycleLabels skips calls only inside a fill.",
-		),
 		// Owner: seam calls, whose seam call record fix deletes this entry on the next train.
 		Entry(
 			seed: 1_902,
