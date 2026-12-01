@@ -309,6 +309,10 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.matchingMockWorldsRows: Unit(of: .world, asserting: .noInteraction),
 		.askingMockWorldsRowQuestions: Unit(of: .world, asserting: .noInteraction),
 		.makingRecordFacts: Unit(of: .record, asserting: .flatInRoots),
+		// Confirmed by the growth fuzzer (12-01 22:12Z): the module holds each declaration's rows
+		// and edges once, however many worlds reach it, as it makes each record's facts once.
+		.holdingModuleReadColumns: Unit(of: .record, asserting: .flatInRoots),
+		.holdingModuleGraphColumns: Unit(of: .record, asserting: .flatInRoots),
 		.makingRecordFactsMissingFromModule: Unit(of: .world, asserting: .noInteraction),
 		.makingFillSendabilityDispatchers: Unit(of: .record, asserting: .flatInRoots),
 		.buildingMockWorldTopGraphInTask: Unit(of: .world, asserting: .noInteraction),
