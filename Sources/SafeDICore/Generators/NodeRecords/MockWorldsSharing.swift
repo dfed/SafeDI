@@ -59,7 +59,7 @@ struct MockWorldsSharing: Sendable {
 	/// - Parameter namingLater: The roots made before their names (`UnbuiltMockRoot.isNamed`), each named in the round that
 	///   lays its world out, and never where its world takes no rows.
 	/// - Parameter isDeclaredInModule: Whether a type is declared in the module's own files, which the homes read.
-	init(graphs: MockWorldsGraph, worlds: [World], actorScan: TypeFactsActorFold, isCandidate: [Bool]? = nil, candidacyOracle: CandidacyOracle? = nil, namingLater: NamingLater? = nil, isDeclaredInModule: (Instantiable) -> Bool = { _ in true }) {
+	init(graphs: MockWorldsGraph, worlds: [World], actorScan: TypeFactsActorFold, isCandidate: [Bool]? = nil, candidacyOracle: CandidacyOracle? = nil, namingLater: NamingLater? = nil, isDeclaredInModule: (Instantiable) -> Bool = { _ in true }) async {
 		self.candidacyOracle = candidacyOracle
 		self.namingLater = namingLater
 		let table = graphs.table
@@ -68,15 +68,14 @@ struct MockWorldsSharing: Sendable {
 		rootTableDeclarations = (0..<table.worldCount).map(table.rootDeclaration(ofWorld:))
 		var indexByMockedType = [TypeDescription: Int]()
 		var namesByMockedType = [TypeDescription: UnbuiltMockRootNames]()
-		var outerDeclarationsByWorld = [[Property]?]()
-		var rootBindingsByWorld = [[Property]]()
 		for (index, world) in worlds.enumerated() {
 			indexByMockedType[world.mockedType] = index
 			namesByMockedType[world.mockedType] = world.names
-			let level = Self.levelFacts(of: world, topGraph: sharedBeforeRounds.standInWorld(ofWorld: index).topGraph)
-			outerDeclarationsByWorld.append(level.outerDeclarations)
-			rootBindingsByWorld.append(level.rootBindings)
 		}
+		// Each world's level facts are read from its top graph in the round that adds it, so a world left out of the rows
+		// has none and reads no top graph (`outerDeclarations(ofWorld:)`).
+		let outerDeclarationsByWorld = [[Property]?](repeating: nil, count: worlds.count)
+		let rootBindingsByWorld = [[Property]](repeating: [], count: worlds.count)
 		var state = LayoutState(
 			builder: MockWorldsRows.Builder(shared: sharedBeforeRounds, namesByWorld: worlds.map { $0.names?.names }, rootBindingsByWorld: rootBindingsByWorld),
 			worlds: worlds,
@@ -87,17 +86,25 @@ struct MockWorldsSharing: Sendable {
 		// The one site that decides which worlds take rows: each round walks only the worlds it adds into one set of rows,
 		// naming each root made before its names as its world is added.
 		let isCandidate = isCandidate ?? [Bool](repeating: false, count: worlds.count)
-		isLaidOut = Self.worldsLaidOut(startingFrom: isCandidate.map { !$0 }, isCandidate: isCandidate, state: &state, adding: { state, added in
+		isLaidOut = await Self.worldsLaidOut(startingFrom: isCandidate.map { !$0 }, isCandidate: isCandidate, state: &state, adding: { state, added in
+			// The round's worlds are added to the shared graph first, which makes the top graph of each that no reader made,
+			// the round's batch at once, so that a root named here reads its world's top graph from its slot.
+			await state.builder.addWorldsToSharedGraph(added)
 			for index in added {
-				guard let named = namingLater?.named(ofWorld: index) else { continue }
-				let mockedType = state.worlds[index].mockedType
-				state.worlds[index] = World(mockedType: mockedType, root: state.worlds[index].root, names: named.names, level: World.Level(instantiable: named.instantiable, signature: named.root.signature))
-				let level = Self.levelFacts(of: state.worlds[index], topGraph: sharedBeforeRounds.standInWorld(ofWorld: index).topGraph)
+				guard let world = state.builder.shared.worldSlots[index] else { continue }
+				if let named = namingLater?.named(ofWorld: index, world: world) {
+					let mockedType = state.worlds[index].mockedType
+					state.worlds[index] = World(mockedType: mockedType, root: state.worlds[index].root, names: named.names, level: World.Level(instantiable: named.instantiable, signature: named.root.signature))
+					state.namesByMockedType[mockedType] = named.names
+					state.rootsNamedInLayout[mockedType] = named.root
+				}
+				guard state.worlds[index].level != nil else { continue }
+				let level = Self.levelFacts(of: state.worlds[index], topGraph: world.topGraph)
 				state.outerDeclarationsByWorld[index] = level.outerDeclarations
 				state.rootBindingsByWorld[index] = level.rootBindings
-				state.namesByMockedType[mockedType] = named.names
-				state.rootsNamedInLayout[mockedType] = named.root
-				state.builder.setNames(named.names.names, rootBindings: level.rootBindings, ofWorld: index)
+				if let names = state.worlds[index].names?.names {
+					state.builder.setNames(names, rootBindings: level.rootBindings, ofWorld: index)
+				}
 			}
 			state.builder.addWorlds(added)
 			state.rounds.append(added)
@@ -174,10 +181,16 @@ struct MockWorldsSharing: Sendable {
 		/// root up in at once, rather than scanning every world for each root.
 		private let worldByMockedType: [TypeDescription: Int]
 
-		/// The root of the world at `index` named from its top graph with its complete names, or `nil` for a world whose root
-		/// was named before.
+		/// The root of the world at `index` named from its top graph, that of `world`, the world a round added, with its
+		/// complete names, or `nil` for a world whose root was named before.
+		func named(ofWorld index: Int, world: MockWorldsSharedGraph.World) -> (instantiable: Instantiable, root: UnbuiltMockRoot, names: UnbuiltMockRootNames)? {
+			rootsByWorld[index].flatMap { named($0.root, of: $0.instantiable, topGraph: world.topGraph) }
+		}
+
+		/// The same, of a world no round may have added, whose top graph is stood in for where no one made it
+		/// (`MockWorldsSharedGraph.standInWorld(ofWorld:)`): only a test's oracle names a root so.
 		func named(ofWorld index: Int) -> (instantiable: Instantiable, root: UnbuiltMockRoot, names: UnbuiltMockRootNames)? {
-			rootsByWorld[index].flatMap { named($0.root, of: $0.instantiable, inWorld: index) }
+			rootsByWorld[index].flatMap { named($0.root, of: $0.instantiable, topGraph: shared.standInWorld(ofWorld: index).topGraph) }
 		}
 
 		/// `root`, the root of `instantiable` made before its names, whose world takes no rows, named for the oracle of its
@@ -185,21 +198,21 @@ struct MockWorldsSharing: Sendable {
 		/// records: it names no such root.
 		func named(ofRootLeftOutOfRows instantiable: Instantiable, root: UnbuiltMockRoot) -> (instantiable: Instantiable, root: UnbuiltMockRoot, names: UnbuiltMockRootNames)? {
 			GenerationWork.record(1, by: .namingMockRootsLeftOutOfRows)
-			return worldByMockedType[instantiable.concreteInstantiable].flatMap { named(root, of: instantiable, inWorld: $0) }
+			return worldByMockedType[instantiable.concreteInstantiable].flatMap { named(root, of: instantiable, topGraph: shared.standInWorld(ofWorld: $0).topGraph) }
 		}
 
-		/// `root`, made before its names from the rows graph, named from its world's top graph, the world at `index`, with its
-		/// complete names. A root made before its names receives nothing, so it is spelled by no promotion. `nil` where the
+		/// `root`, made before its names from the rows graph, named from its world's top graph, `topGraph`, with its complete
+		/// names. A root made before its names receives nothing, so it is spelled by no promotion. `nil` where the
 		/// graph refuses its names, which a root whose reach refuses nothing and whose tree instantiates nothing it does not
 		/// build cannot meet.
-		private func named(_ root: UnbuiltMockRoot, of instantiable: Instantiable, inWorld index: Int) -> (instantiable: Instantiable, root: UnbuiltMockRoot, names: UnbuiltMockRootNames)? {
+		private func named(_ root: UnbuiltMockRoot, of instantiable: Instantiable, topGraph: TypeFactsGraph) -> (instantiable: Instantiable, root: UnbuiltMockRoot, names: UnbuiltMockRootNames)? {
 			var declarationVisits = 0
 			var nameListReader: MockWorldsTreeNameListReader? = MockWorldsTreeNameListReader(lists: shared.treeNameLists)
 			return UnbuiltMockRoot.named(
 				instantiable,
 				worldRoot: root.worldRoot,
 				spelledAs: [],
-				from: .topGraph(shared.standInWorld(ofWorld: index).topGraph),
+				from: .topGraph(topGraph),
 				flatParameterMockDefaults: flatParameterMockDefaults,
 				foreignPublicMockTypesBuiltInline: root.foreignPublicMockTypesBuiltInline,
 				declarationVisits: &declarationVisits,
@@ -521,12 +534,25 @@ struct MockWorldsSharing: Sendable {
 	/// again (`MockLowering.rootLevelDeclarations(of:signature:rootLevelNodes:)`), read from its world's top graph with no
 	/// world built whole; `nil` where its world does not name its root. A clean world's records are declared inside it
 	/// (`CleanWorld.outerDeclarations`).
+	///
+	/// A world left out of the rows has none from the rounds; only a test's oracle asks it of one (`cleanWorld(ofMockedType:homes:)`
+	/// of a root the oracle names), which stands in for its top graph (`MockWorldsSharedGraph.standInWorld(ofWorld:)`).
 	func outerDeclarations(ofMockedType mockedType: TypeDescription) -> [Property]? {
-		indexByMockedType[mockedType].flatMap { outerDeclarationsByWorld[$0] }
+		indexByMockedType[mockedType].flatMap(outerDeclarations(ofWorld:))
 	}
 
-	/// Each world's outer declarations (`outerDeclarations(ofMockedType:)`), in the order of `worlds`.
-	let outerDeclarationsByWorld: [[Property]?]
+	/// The same, of the world at `index` in `worlds`.
+	func outerDeclarations(ofWorld index: Int) -> [Property]? {
+		if let outerDeclarations = outerDeclarationsByWorld[index] {
+			outerDeclarations
+		} else {
+			isLaidOut[index] || worlds[index].level == nil ? nil : Self.levelFacts(of: worlds[index], topGraph: shared.standInWorld(ofWorld: index).topGraph).outerDeclarations
+		}
+	}
+
+	/// Each world's outer declarations from the round that added it (`outerDeclarations(ofMockedType:)`), in the order of
+	/// `worlds`, `nil` for a world no round added.
+	private let outerDeclarationsByWorld: [[Property]?]
 
 	private let namesByMockedType: [TypeDescription: UnbuiltMockRootNames]
 	/// The roots made before their names that the layout named as it laid their worlds out, by mocked type, which their
@@ -568,7 +594,7 @@ extension DependencyTreeGenerator {
 		actorScan: TypeFactsActorFold?,
 		sendableConfigurations: MockRootNamesFromFactsReport.SendableConfigurations,
 		isDeclaredInModule: (Instantiable) -> Bool,
-	) -> MockWorldsSharing? {
+	) async -> MockWorldsSharing? {
 		guard let graphs, let actorScan else { return nil }
 		var unbuiltByType = [TypeDescription: (instantiable: Instantiable, unbuilt: UnbuiltMockRoot)]()
 		for root in unbuiltMockRoots {
@@ -614,7 +640,7 @@ extension DependencyTreeGenerator {
 		}
 		let namingLater = MockWorldsSharing.NamingLater(rootsByWorld: unnamedRootsByWorld, shared: graphs.shared, flatParameterMockDefaults: flatParameterMockDefaults, cycleEdges: cycleEdges, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 		// Where a test observes the layout, today's predicate from the roots' names, which its report compares with the facts'.
-		let isCandidateFromNames: [Bool]? = candidacies == nil || MockWorldsLayoutObservation.observer == nil ? nil : {
+		let isCandidateFromNames: [Bool]? = candidacies == nil || MockWorldsLayoutObservation.observer == nil ? nil : MockWorldsSharedGraph.$standsInForTests.withValue(true) {
 			let sharedGraph = graphs.shared.graph
 			let typesBuiltByShared = Set((0..<Int32(sharedGraph.declarationCount)).map { sharedGraph.scope(of: $0).instantiable.concreteInstantiable })
 			// Only under `MockWorldsLayoutObservation`: it seeds every world into a copy of the rounds, no work of generation's.
@@ -626,11 +652,11 @@ extension DependencyTreeGenerator {
 				guard let (instantiable, unbuilt) = unbuiltByType[world.mockedType], let names = named?.names ?? world.names, typesBuiltByShared.contains(world.mockedType), MockWorldsSharing.reasonOwnGraphIsBuiltWhole(of: sharedWorld) == nil, sharedWorld.builtWholeReason == nil, !actorScan.readsSendableFieldBeneathActor(ofWorldRootedAt: world.root) else { return false }
 				return MockLowering.mayBeOneCallOfOwnHome(named?.root ?? unbuilt, of: instantiable, names: names, sendableConfigurationTypeNames: sendableConfigurationTypeNames)
 			}
-		}()
-		let sharing = MockWorldsSharing(graphs: graphs, worlds: worlds, actorScan: actorScan, isCandidate: isCandidate, candidacyOracle: isCandidateFromNames.map { MockWorldsSharing.CandidacyOracle(fromFacts: candidacies ?? [], fromNames: $0, fromTopGraphs: candidaciesFromTopGraphs.map(folded) ?? []) }, namingLater: namingLater, isDeclaredInModule: isDeclaredInModule)
+		}
+		let sharing = await MockWorldsSharing(graphs: graphs, worlds: worlds, actorScan: actorScan, isCandidate: isCandidate, candidacyOracle: isCandidateFromNames.map { MockWorldsSharing.CandidacyOracle(fromFacts: candidacies ?? [], fromNames: $0, fromTopGraphs: candidaciesFromTopGraphs.map(folded) ?? []) }, namingLater: namingLater, isDeclaredInModule: isDeclaredInModule)
 		// Where a test compares the roots' names with those read from per-type facts, every root left unbuilt is named here.
 		if let observer = MockRootNamesFromFactsObservation.observer {
-			observer(MockRootNamesFromFactsReport(
+			observer(MockWorldsSharedGraph.$standsInForTests.withValue(true) { MockRootNamesFromFactsReport(
 				sharing: sharing,
 				unbuiltMockRoots: unbuiltMockRoots.map { ($0.instantiable, sharing.rootNamedInLayout(ofMockedType: $0.instantiable.concreteInstantiable) ?? $0.unbuilt) },
 				treeRootRefusals: treeRootRefusals,
@@ -641,7 +667,7 @@ extension DependencyTreeGenerator {
 					sendableConfigurationTypeNames: sendableConfigurationTypeNames,
 				),
 				sendableConfigurations: sendableConfigurations,
-			))
+			) })
 		}
 		return sharing
 	}
@@ -650,8 +676,10 @@ extension DependencyTreeGenerator {
 /// The mock worlds' table and shared graph of a module (`MockWorldsTable`, `MockWorldsSharedGraph`), built once from the
 /// world of every promoted mock root, in type order, before any root decides whether it keeps its tree, where
 /// `NodeRecordsObservation.sharesMockWorlds` is on and two mock roots or more were promoted. The mock worlds' pre-pass
-/// (`MockWorldsSharing`) takes them rather than building them again. Immutable and `Sendable`: built on one task, it holds
-/// the shared graph and every world's top graph for as long as `generateMockCode` keeps it.
+/// (`MockWorldsSharing`) takes them rather than building them again. `Sendable`: built on one task and changed only in the
+/// driver's serial phase, where a reader before the rounds makes the top graph of a world it reads
+/// (`makingJoin(ofMockedType:)`, `madeWorld(ofWorld:)`, `makeCallParts(callerModule:compilesGeneratedMocks:recordFacts:)`),
+/// it holds the shared graph and those top graphs for as long as `generateMockCode` keeps it.
 struct MockWorldsGraph: Sendable {
 	/// - Parameters:
 	///   - worlds: The mocked type and world root of each promoted mock root, in any order.
@@ -675,7 +703,27 @@ struct MockWorldsGraph: Sendable {
 			indexByMockedType[world.mockedType] = index
 		}
 		self.indexByMockedType = indexByMockedType
-		holdsErasedInstantiatorForwardingOtherProperties = worlds.indices.contains { MockWorldJoin(world: shared.standInWorld(ofWorld: $0), columns: columns).holdsErasedInstantiatorForwardingOtherProperties }
+		holdsErasedInstantiatorForwardingOtherProperties = Self.holdsErasedInstantiatorForwardingOtherProperties(table: table, shared: shared.graph, columns: columns)
+	}
+
+	/// Whether any world of `table` holds an erased instantiator whose first generic argument is not the forwarded
+	/// properties of the type it builds, read with no top graph: each world's own declarations scanned
+	/// (`MockWorldsSharedColumns.isErasedInstantiatorForwardingOtherProperties(_:declaredTypeNames:)`) and each frontier's
+	/// column read, as each world's join reads its top graph's (`MockWorldJoin`), each declaration counted in
+	/// `GenerationWork.Step.scanningMockWorldForErased`.
+	private static func holdsErasedInstantiatorForwardingOtherProperties(table: MockWorldsTable, shared: TypeFactsGraph, columns: MockWorldsSharedColumns) -> Bool {
+		var declarationsScanned = 0
+		defer { GenerationWork.record(declarationsScanned, by: .scanningMockWorldForErased) }
+		return (0..<table.worldCount).contains { world in
+			table.topDeclarations(ofWorld: world).contains { id in
+				declarationsScanned += 1
+				return MockWorldsSharedColumns.isErasedInstantiatorForwardingOtherProperties(table.declaration(ofID: id), declaredTypeNames: columns.declaredTypeNames)
+			} || table.frontierDeclarations(ofWorld: world).contains { id in
+				declarationsScanned += 1
+				// The shared graph is walked from every world's frontier declarations, so each is one of its nodes.
+				return shared.graph.index(of: table.declaration(ofID: id)).map { columns.holdsErased[$0] } ?? false
+			}
+		}
 	}
 
 	/// The world at `index` in `worlds` as the readers before the layout's rounds read it: its slot where a round added it,
@@ -697,15 +745,34 @@ struct MockWorldsGraph: Sendable {
 	}
 
 	/// The join of the world of `mockedType`'s root, from which a root its world does not decide clean reads its
-	/// erased instantiators (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`).
+	/// erased instantiators (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`),
+	/// and a root named answering its filled calls reads its calls' answers
+	/// (`MockWorldsTopGraphNaming.namedAnsweringFilledCalls(_:join:answeredByCall:flatParameterMockDefaults:foreignPublicMockTypes:graphs:)`),
+	/// its world's top graph made where no reader made it before (`madeWorld(ofWorld:)`): a root that reads it is named
+	/// before the rounds, so its world is laid out, and the round that adds it takes that top graph.
+	mutating func makingJoin(ofMockedType mockedType: TypeDescription) async -> MockWorldJoin? {
+		guard let index = indexByMockedType[mockedType] else { return nil }
+		return await MockWorldJoin(world: madeWorld(ofWorld: index), columns: columns)
+	}
+
+	/// The same, with no top graph made: a test's report reads it (`MockWorldColumnsObservation`), which stands in for the
+	/// top graph of a world no reader made one for.
 	func join(ofMockedType mockedType: TypeDescription) -> MockWorldJoin? {
 		indexByMockedType[mockedType].map { MockWorldJoin(world: shared.standInWorld(ofWorld: $0), columns: columns) }
 	}
 
-	/// The top graph of the world at `index` in `worlds`, the world's own declarations with a frontier for each call into
-	/// the shared graph (`MockWorldsSharedGraph.World.topGraph`); `nil` where the module built none for it.
-	func topGraph(ofWorld index: Int) -> TypeFactsGraph? {
-		shared.standInWorld(ofWorld: index).topGraph
+	/// The world at `index` in `worlds` as a reader before the rounds reads it, its top graph made where no reader made it
+	/// before, in a task of its own (`makeTopGraphs(ofWorlds:)`).
+	mutating func madeWorld(ofWorld index: Int) async -> MockWorldsSharedGraph.World {
+		await makeTopGraphs(ofWorlds: [index])
+		return shared.standInWorld(ofWorld: index)
+	}
+
+	/// Makes the top graph of each world of `indexes`, by its index in `worlds`, that no reader made before, the batch at
+	/// once (`MockWorldsSharedGraph.makeTopGraphs(ofWorlds:)`), for a reader before the rounds; the round that lays the
+	/// world out takes it.
+	mutating func makeTopGraphs(ofWorlds indexes: [Int]) async {
+		await shared.makeTopGraphs(ofWorlds: indexes)
 	}
 
 	/// Whether any world holds an erased instantiator whose first generic argument is not the forwarded properties of the
@@ -717,7 +784,7 @@ struct MockWorldsGraph: Sendable {
 	/// Each world's mocked type and root, in type order, the table's order of worlds.
 	let worlds: [(mockedType: TypeDescription, root: ConstructionScope)]
 	let table: MockWorldsTable
-	let shared: MockWorldsSharedGraph
+	private(set) var shared: MockWorldsSharedGraph
 	/// What each shared declaration's subtree answers of a root's decision, folded once (`MockWorldsSharedColumns`).
 	let columns: MockWorldsSharedColumns
 	private let indexByMockedType: [TypeDescription: Int]

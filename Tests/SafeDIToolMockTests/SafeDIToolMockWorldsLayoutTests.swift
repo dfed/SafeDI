@@ -50,11 +50,11 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 	/// arbitrary larger start, a world laid out early can give a candidate whose rows are otherwise refused its only home
 	/// row, and that candidate is then left out.
 	@Test
-	func worldsLaidOut_leavesOutOnlyHomedCandidatesAndFollowsNoOrder_whenRelationsAreGenerated() {
+	func worldsLaidOut_leavesOutOnlyHomedCandidatesAndFollowsNoOrder_whenRelationsAreGenerated() async {
 		var generator = SplitMix(seed: 20_261_129)
 		for _ in 0..<500 {
 			let relation = Relation(using: &generator)
-			let (laidOut, walked) = relation.laidOut(startingFrom: relation.mustLayOut, order: Array(relation.worlds))
+			let (laidOut, walked) = await relation.laidOut(startingFrom: relation.mustLayOut, order: Array(relation.worlds))
 			for world in relation.worlds where !laidOut[world] {
 				#expect(relation.isCandidate[world])
 				#expect(relation.hasOwnHome(world, under: laidOut), "\(relation): \(world) is left out with no home")
@@ -63,7 +63,8 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 			for _ in 0..<6 {
 				var order = Array(relation.worlds)
 				order.shuffle(using: &generator)
-				#expect(relation.laidOut(startingFrom: relation.mustLayOut, order: order).laidOut == laidOut, "\(relation) in order \(order)")
+				let laidOutInOrder = await relation.laidOut(startingFrom: relation.mustLayOut, order: order).laidOut
+				#expect(laidOutInOrder == laidOut, "\(relation) in order \(order)")
 			}
 		}
 	}
@@ -71,17 +72,17 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 	/// Property (1) over the starts the loop passes through from the must-lay-out worlds: each round's set leads to the
 	/// least final set.
 	@Test
-	func worldsLaidOut_endsAtLeastFinalSet_whenStartingFromEachSetTheLoopPassesThrough() {
+	func worldsLaidOut_endsAtLeastFinalSet_whenStartingFromEachSetTheLoopPassesThrough() async {
 		var generator = SplitMix(seed: 1_544)
 		for _ in 0..<500 {
 			let relation = Relation(using: &generator)
-			let least = relation.laidOut(startingFrom: relation.mustLayOut, order: Array(relation.worlds)).laidOut
+			let least = await relation.laidOut(startingFrom: relation.mustLayOut, order: Array(relation.worlds)).laidOut
 			var start = relation.mustLayOut
 			for world in relation.worlds where !relation.isCandidate[world] {
 				start[world] = true
 			}
 			while true {
-				let final = relation.laidOut(startingFrom: start, order: Array(relation.worlds)).laidOut
+				let final = await relation.laidOut(startingFrom: start, order: Array(relation.worlds)).laidOut
 				#expect(final == least, "\(relation) from \(start)")
 				let next = relation.worlds.map { start[$0] || !relation.hasOwnHome($0, under: start) }
 				guard next != start else { break }
@@ -2013,9 +2014,9 @@ private struct Relation: CustomStringConvertible {
 
 	/// The loop's result from `start`, its worlds handed to it in `order`, and the worlds it walked, in `order`'s terms
 	/// mapped back.
-	func laidOut(startingFrom start: [Bool], order: [Int]) -> (laidOut: [Bool], walked: [Int]) {
+	func laidOut(startingFrom start: [Bool], order: [Int]) async -> (laidOut: [Bool], walked: [Int]) {
 		var walked = [Int]()
-		let isLaidOut = MockWorldsSharing.worldsLaidOut(
+		let isLaidOut = await MockWorldsSharing.worldsLaidOut(
 			startingFrom: order.map { start[$0] },
 			isCandidate: order.map { isCandidate[$0] },
 			state: &walked,

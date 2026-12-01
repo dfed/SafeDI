@@ -32,11 +32,11 @@ extension MockWorldsSharing {
 	/// row); a type's first row can give one, but a candidate that is left out always has a row, else it was added, so a
 	/// first row never lands on a candidate left out. So a candidate with no home under S(n) has none under any set
 	/// that holds S(n), and every such set that is final holds every S(n).
-	static func worldsLaidOut<State>(startingFrom start: [Bool], isCandidate: [Bool], state: inout State, adding: (inout State, [Int]) -> Void, ownHomes: (inout State, [Int]) -> [Bool]) -> [Bool] {
+	static func worldsLaidOut<State>(startingFrom start: [Bool], isCandidate: [Bool], state: inout State, adding: (inout State, [Int]) async -> Void, ownHomes: (inout State, [Int]) -> [Bool]) async -> [Bool] {
 		var isLaidOut = zip(start, isCandidate).map { $0 || !$1 }
 		var added = isLaidOut.indices.filter { isLaidOut[$0] }
 		repeat {
-			adding(&state, added)
+			await adding(&state, added)
 			let leftOut = isLaidOut.indices.filter { !isLaidOut[$0] }
 			added = zip(leftOut, leftOut.isEmpty ? [] : ownHomes(&state, leftOut)).filter { !$0.1 }.map(\.0)
 			for world in added {
@@ -153,10 +153,10 @@ extension MockWorldsSharing {
 	/// Where `sharing` leaves some world out of the rows, the pre-pass made with every world laid out and its pass of rows,
 	/// from which the clean lowering's oracle lays out a root left out without homes, as the module did before any world
 	/// was left out: no work of generation's.
-	static func everyWorldLaidOut(of sharing: MockWorldsSharing?, graphs: MockWorldsGraph?, actorScan: TypeFactsActorFold?) -> (sharing: MockWorldsSharing, prelaidRows: PrelaidRows?)? {
+	static func everyWorldLaidOut(of sharing: MockWorldsSharing?, graphs: MockWorldsGraph?, actorScan: TypeFactsActorFold?) async -> (sharing: MockWorldsSharing, prelaidRows: PrelaidRows?)? {
 		guard let sharing, sharing.isLaidOut.contains(false), let graphs, let actorScan else { return nil }
-		return GenerationWork.$observer.withValue(nil) {
-			let everyWorld = MockWorldsSharing(graphs: graphs, worlds: sharing.worlds, actorScan: actorScan, namingLater: sharing.namingLater)
+		return await GenerationWork.$observer.withValue(nil) {
+			let everyWorld = await MockWorldsSharing(graphs: graphs, worlds: sharing.worlds, actorScan: actorScan, namingLater: sharing.namingLater)
 			return (sharing: everyWorld, prelaidRows: TypeKeyBody.modulePassOfRows(everyWorld.prelaidRowInputs()))
 		}
 	}

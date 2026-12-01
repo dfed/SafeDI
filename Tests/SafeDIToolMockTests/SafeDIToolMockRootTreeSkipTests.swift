@@ -1049,14 +1049,24 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_buildsEachWorldsTopGraphInATaskOfItsOwn_whenManyRootsMakeOneCall() async throws {
-		// The worlds' top graphs are built at once, one task per world, each reading the module's record facts frozen, so a
-		// root added adds one top graph built in a task, and no task makes a record's facts the module's store lacks.
+	mutating func mock_buildsOnlyTheWorldsAskedForEachInATaskOfItsOwn_whenManyRootsMakeOneCall() async throws {
+		// A world's top graph is made only where a reader before the rounds or a round asks for it: here each root, named
+		// answering its filled call from its world's join, asks for its own world, which the round that lays it out takes.
+		// Each batch asked for is built at once, one task per world, each reading the module's record facts frozen, so a
+		// root added adds one top graph, built in a task of its own, and no task makes a record's facts the module's store
+		// lacks. Generation stands in for no world; the test's comparison of joins stands in for each world apart.
 		let fewer = try await workOfRootsMakingOneCall(rootCount: 20)
 		let more = try await workOfRootsMakingOneCall(rootCount: 21)
-		#expect(more.topGraphsBuiltInTasks - fewer.topGraphsBuiltInTasks == 1)
-		#expect(more.topGraphsBuiltInTasks >= 21)
+		#expect(fewer.topGraphsMade == 20)
+		#expect(more.topGraphsMade == 21)
+		#expect(fewer.topGraphsBuiltInTasks == fewer.topGraphsMade)
+		#expect(more.topGraphsBuiltInTasks == more.topGraphsMade)
+		#expect(more.standingInForWorldsNotAdded == 0)
 		#expect(more.missing == 0)
+		// The facts and the call's dispatchers are made once, over every declaration of the table, before any task: as many
+		// as before the top graphs were made on request, whatever the roots.
+		#expect(fewer.dispatchersMade == 1)
+		#expect(more.dispatchersMade == 1)
 	}
 
 	@Test
@@ -2523,7 +2533,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	/// What generating a module of `rootCount` mock roots, each calling `Screen`'s public mock with one fill, works: the record
 	/// facts made for the module, those a lowering made that the module's store lacked, the call dispatchers made, the top
 	/// graphs built in tasks of their own, and each root's skip report.
-	private mutating func workOfRootsMakingOneCall(rootCount: Int) async throws -> (made: Int, missing: Int, dispatchersMade: Int, topGraphsBuiltInTasks: Int, reports: [MockRootTreeSkipReport]) {
+	private mutating func workOfRootsMakingOneCall(rootCount: Int) async throws -> (made: Int, missing: Int, dispatchersMade: Int, topGraphsMade: Int, topGraphsBuiltInTasks: Int, standingInForWorldsNotAdded: Int, reports: [MockRootTreeSkipReport]) {
 		let roots = (0..<rootCount).map { index in
 			"""
 			@Instantiable(generateMock: true)
@@ -2593,7 +2603,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		var made = 0
 		var missing = 0
 		var dispatchersMade = 0
+		var topGraphsMade = 0
 		var topGraphsBuiltInTasks = 0
+		var standingInForWorldsNotAdded = 0
 		for await work in workStream {
 			if work.step == .makingRecordFacts {
 				made += work.elementCount
@@ -2601,11 +2613,15 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 				missing += work.elementCount
 			} else if work.step == .makingFillSendabilityDispatchers {
 				dispatchersMade += work.elementCount
+			} else if work.step == .makingMockWorldTopGraphs {
+				topGraphsMade += work.elementCount
 			} else if work.step == .buildingMockWorldTopGraphInTask {
 				topGraphsBuiltInTasks += work.elementCount
+			} else if work.step == .standingInForWorldsNotAdded {
+				standingInForWorldsNotAdded += work.elementCount
 			}
 		}
-		return (made, missing, dispatchersMade, topGraphsBuiltInTasks, reports.filter { $0.root.hasPrefix("Root") })
+		return (made, missing, dispatchersMade, topGraphsMade, topGraphsBuiltInTasks, standingInForWorldsNotAdded, reports.filter { $0.root.hasPrefix("Root") })
 	}
 
 	private mutating func observingSkipReports<Output>(leavesTreesUnbuilt: Bool, sharesMockWorlds: Bool = false, _ body: (inout [URL]) async throws -> Output) async throws -> (Output, [MockRootTreeSkipReport]) {
