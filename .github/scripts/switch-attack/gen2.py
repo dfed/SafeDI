@@ -318,7 +318,7 @@ def gen(seed, reverse=False, mocks=False, autoclosure=False, valid=False):
             cls("ReenterRelay", [("@Instantiated", "reenterLogger", "ReenterLogger"), ("@Instantiated", "reenterOfficeBuilder", f"{builder}<ReenterOffice>")])
         cls("ReenterMiddle", middle)
         root_logger = ("@Instantiated", "reenterLogger", "ReenterLogger")
-        root_office = ("@Instantiated", "reenterOffice", "LazilyInstantiated<ReenterOffice>" if root_office_lazy else "ReenterOffice")
+        root_office = ("@Instantiated", "reenterOffice", (("SendableLazilyInstantiated" if builder == "SendableInstantiator" else "LazilyInstantiated") + "<ReenterOffice>") if root_office_lazy else "ReenterOffice")
         root = [root_office, root_logger] if logger_optional else [root_logger, root_office]
         if root_tag == "before":
             root.insert(0, ("@Instantiated", "reenterTag", "ReenterTag"))
