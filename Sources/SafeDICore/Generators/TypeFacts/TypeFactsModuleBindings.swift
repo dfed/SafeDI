@@ -197,7 +197,9 @@ struct TypeFactsModuleBindings: Sendable {
 			var text = "\(tables.labels.values[Int(binding.label)]): \(moduleIDs.property(binding.property).asSource)"
 			if binding.declarationLocation >= 0 {
 				let location = moduleIDs.declarationLocation(binding.declarationLocation)
-				text += " at \(location.filePath.split(separator: "/").last ?? "") \(location.order)\(location.position.map { " \($0.line):\($0.column)" } ?? "")"
+				let path = location.filePath
+				let fileName = path.utf8.lastIndex(of: UInt8(ascii: "/")).map { String(path[path.utf8.index(after: $0)...]) } ?? path
+				text += " at \(fileName) \(location.order)\(location.position.map { " \($0.line):\($0.column)" } ?? "")"
 			}
 			if binding.isForwarded {
 				text += " forwarded"
