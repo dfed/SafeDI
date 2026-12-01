@@ -3026,6 +3026,63 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func homeClaims_putEveryHomeCallBack_whenWorldReadWithRowsSharesFunctionWithOverridesParameter() async throws {
+		let (withHomes, claims) = try await GraphFuzzerOracle.collectingHomeClaims(if: true) {
+			try await Self.withHomesWritten {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [
+						"""
+						@Instantiable public final class T4: Instantiable {
+						    public init() {}
+						}
+						""",
+						"""
+						@Instantiable(generateMock: true) public final class T3: Instantiable {
+						    public init(t4Builder: Instantiator<T4>, ext: Ext) { self.t4Builder = t4Builder; self.ext = ext }
+						    @Instantiated let t4Builder: Instantiator<T4>
+						    @Instantiated let ext: Ext
+						}
+						""",
+						"""
+						@Instantiable extension Ext: Instantiable {
+						    public static func instantiate(title: String = "default", isEnabled: Bool = false) -> Ext { Ext() }
+						}
+						public final class Ext {
+						    public init() {}
+						}
+						""",
+						"""
+						@Instantiable public final class T2: Instantiable {
+						    public init(t3Builder: Instantiator<T3>, t3: T3) { self.t3Builder = t3Builder; self.t3 = t3 }
+						    @Instantiated let t3Builder: Instantiator<T3>
+						    @Instantiated let t3: T3
+						    #if DEBUG
+						    public static func mock(t3Builder: Instantiator<T3>, t3: T3) -> T2 { T2(t3Builder: t3Builder, t3: t3) }
+						    #endif
+						}
+						""",
+						"""
+						@Instantiable(generateMock: true) public final class T1: Instantiable {
+						    public init(t2: T2, t3BuilderAlias: Instantiator<T3>) { self.t2 = t2; self.t3BuilderAlias = t3BuilderAlias }
+						    @Instantiated let t2: T2
+						    @Received(fulfilledByDependencyNamed: "t3Builder", ofType: Instantiator<T3>.self) let t3BuilderAlias: Instantiator<T3>
+						}
+						""",
+					],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		}
+		// The world read with its rows shares a function that takes overrides, which claims cannot name, so the claims are
+		// those of the world that calls the homes: the `mock()` calls `T3`’s home, and the review puts it back.
+		#expect(withHomes.mockFiles["T1+SafeDIMock.swift"]?.contains("T3.__safeDI_mockBuilder(") == true)
+		let restored = GraphFuzzerRestoredHomes.restoring(withHomes.mockFiles, claimsByType: claims)
+		#expect(restored["T1+SafeDIMock.swift"]?.contains("__safeDI_mockBuilder(") == false)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func homeClaims_restoreMockWithoutHomes_whenRootCallsItsOwnHomeAfterItsPromotedCaptures() async throws {
 		let withoutHomes = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
 			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {

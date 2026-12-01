@@ -680,6 +680,9 @@ extension TypeKeyBody {
 			let claims = MockHomeClaimsObservation.recorded {
 				laidWorldReadingPrelaidRows(ofRootBody: rootBody, leadingStatements: leadingStatements, outerDeclarations: outerDeclarations, prelaid: prelaid)
 					.flatMap { laid in homes.world(laidText: laid.text, references: laid.references, mockAttributes: mockAttributes, texts: prelaid.texts)?.claims }
+					// A world read with its rows that names no claims (one it shares a function with an overrides parameter in)
+					// leaves the claims of the world that calls the homes, so that every home call it writes is put back.
+					?? world.claims
 			}
 			return (world.text, world.calledRows, claims)
 		}
