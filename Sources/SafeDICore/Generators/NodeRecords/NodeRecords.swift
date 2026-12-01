@@ -978,9 +978,10 @@ struct NodeRecords: Sendable {
 					// builds it again. A production world writes the shared place once, building its own variant, where only a
 					// twin's place is above: a constant and a lazily instantiated place of one label and type are laid out by
 					// one function, so the text is the tree's, and the comparison projects the places onto it. Where a place of the declaration
-					// itself is above, or in a mock's world, the world keeps its tree.
+					// itself is above, in a mock's world, or in a seam's own tree, whose closers take the seam's cycle parameters
+					// and whose places are its builders' (seam corpus seeds 35 and 84), the world keeps its tree.
 					let builtAgainBeneathTwin = cycleVariantsBuilt[Int(callee)].filter { twins.holdsPlaceOfItOrItsTwin(world.declaration(of: $0)) }
-					guard builtAgainBeneathTwin.isEmpty || !world.isMockWorld && !builtAgainBeneathTwin.contains(where: { twins.holdsPlace(of: world.declaration(of: $0)) }) else {
+					guard builtAgainBeneathTwin.isEmpty || !world.isMockWorld && seamTree == nil && !builtAgainBeneathTwin.contains(where: { twins.holdsPlace(of: world.declaration(of: $0)) }) else {
 						throw NodeRecordRefusal.cycleVariantsPartitionApart
 					}
 					writesSharedPlaceOnce = writesSharedPlaceOnce || !builtAgainBeneathTwin.isEmpty
