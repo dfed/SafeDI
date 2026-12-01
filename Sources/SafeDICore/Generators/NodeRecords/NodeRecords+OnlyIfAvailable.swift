@@ -304,6 +304,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// it, or by the one it builds, sees none, which it is passed as `nil` (`context(merging:with:…)`).
 					if world.isMockWorld {
 						for (label, bindings) in existingContext where calleeContext[label].map({ Self.isHidden(bindings) != Self.isHidden($0) }) ?? false {
+							// A member of a mock's cycle is one function for every call of its variant, which takes the places entered
+							// above it: a call that sees the declaration and one that sees it hidden would both be handed the answer of
+							// the call walked first, so the world keeps the walk.
+							guard !world.isOnCycle(world.declaration(of: callee)) else { throw .onlyIfAvailableAnsweredApart }
 							labelsOneCallAnswers.insert(label)
 						}
 					}
