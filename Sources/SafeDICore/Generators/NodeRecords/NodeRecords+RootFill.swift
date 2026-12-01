@@ -283,6 +283,7 @@ struct FillFacts: Sendable {
 			}
 			worldMemosByKey[ScopeGenerator.fillKey(of: hole)] = memoByLabel
 		}
+		GenerationWork.record(fillPlaces.count, by: .readingHandedMemosOfFilledCall)
 		let labelsHandedAsMemo = Set(callFills.fills.flatMap(\.fill.labelsHandedAsMemo))
 		var labelsReadOnlyAsPlaceField = [String: Set<String>]()
 		for (fill, _, _) in callFills.fills where fill.emitsCode {

@@ -236,6 +236,34 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		Self.expectKeepsTheTree(reports, root: "OtherRoot")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsHandedMemosInWorkLinearInTheSeamCalls_whenRootMakesManyFilledCalls() async throws {
+		// `Root` makes n calls of the seam `S`, each filling its place `api`: the records of each filled call read the memos
+		// handed each of its fills once, so the work per call stays the same from 10 calls to 20 and 40.
+		var workPerCall = [Double]()
+		for callCount in [10, 20, 40] {
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			var filesMade = [URL]()
+			_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+					try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await executeSafeDIToolMultiModuleTest(modules: Self.modulesOfRootMakingFilledCalls(count: callCount), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+					}
+				}
+			}
+			filesToDelete += filesMade
+			continuation.finish()
+			var work = 0
+			for await counted in stream where counted.step == .readingHandedMemosOfFilledCall {
+				work += counted.elementCount
+			}
+			workPerCall.append(Double(work) / Double(callCount))
+		}
+		#expect(workPerCall.allSatisfy { $0 > 0 })
+		#expect(workPerCall.allSatisfy { $0 <= workPerCall[0] * 1.1 }, "work per call at 10, 20 and 40 calls: \(workPerCall)")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -255,6 +283,24 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		let rootReports = reports.filter { $0.root == root }
 		#expect(rootReports.map(\.refusal) == ["fillHandedSendableMemo"], sourceLocation: sourceLocation)
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [false], sourceLocation: sourceLocation)
+	}
+
+	/// `S`, a seam of module `Feature` whose place `api` the calling module fills, and `Root`, of module `App`, which makes
+	/// `count` calls of it.
+	private static func modulesOfRootMakingFilledCalls(count: Int) -> [ModuleFixture] {
+		let calls = 0..<count
+		let parameters = calls.map { "s\($0): S" }.joined(separator: ", ")
+		let assignments = calls.map { "self.s\($0) = s\($0)" }.joined(separator: "; ")
+		let properties = calls.map { "\n    @Instantiated let s\($0): S" }.joined()
+		return [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Api {}\n\n@Instantiable(generateDependencyTree: true)\npublic final class S: Instantiable {\n    public init(api: any Api) { self.api = api }\n    @Instantiated public let api: any Api\n}",
+			]),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+				"import Feature\n\n@Instantiable(fulfillingAdditionalTypes: [Api.self])\npublic final class LiveApi: Api, Instantiable {\n    public init() {}\n}",
+				"import Feature\n\n@Instantiable(isRoot: true)\npublic final class Root: Instantiable {\n    public init(\(parameters)) { \(assignments) }\(properties)\n}",
+			], dependencies: ["Feature"]),
+		]
 	}
 
 	/// What `generate` writes for `modules` with records of filled calls on, and every root's report.
