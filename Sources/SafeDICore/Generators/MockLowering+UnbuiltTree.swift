@@ -113,13 +113,6 @@ struct UnbuiltMockRoot: Sendable {
 		}
 	}
 
-	/// The world of the mock root whose world's root is `worldRoot`, built whole, outside the driver's serial phase: its
-	/// records' facts are read from `moduleRecordFacts`, and those it lacks made for this world alone.
-	static func worldBuiltWhole(of worldRoot: ConstructionScope, reading moduleRecordFacts: TypeFactsRecordFacts.ByRecord.Frozen) -> TypeFactsGraph {
-		var recordFacts = TypeFactsRecordFacts.ByRecord(reading: moduleRecordFacts)
-		return worldBuiltWhole(of: worldRoot, recordFacts: &recordFacts)
-	}
-
 	/// Why a mock root keeps its generator tree, for the observation that counts the roots left unbuilt.
 	enum Refusal: String, Sendable {
 		/// A check of the tree the root's scopes say can find something there (`MockRootTreeChecks.needingTree`).
