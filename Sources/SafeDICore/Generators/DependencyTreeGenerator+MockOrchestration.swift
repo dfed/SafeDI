@@ -635,8 +635,8 @@ extension DependencyTreeGenerator {
 		for ((instantiable, unbuilt, promoted), lowering) in zip(unbuiltMockRoots, unbuiltLowerings) {
 			if let lowered = lowering.result {
 				laidOutUnbuiltMockRoots.append((instantiable: instantiable, unbuilt: unbuilt, lowered: lowered))
-				// A root that calls homes is compared too: where homes are written, its report carries the claims and the homes
-				// that put its walk's local functions back (`NodeRecordsHomesToRestore`).
+				// A root that calls homes is compared too: its report carries the claims and the homes that put its walk's local
+				// functions back (`NodeRecordsHomesToRestore`).
 				// It owes that comparison: no root left unbuilt is exempt.
 				NodeRecordsOracleObservation.report(.taken(root: instantiable.concreteInstantiable.asSource, path: .mockUnbuilt, exemption: nil))
 				if NodeRecordsObservation.observer != nil {
@@ -926,7 +926,7 @@ extension DependencyTreeGenerator {
 		// Built after every other report and with no observer, so that the comparison changes nothing a test observes. The work
 		// of building and lowering the trees a test compares is no run's, so the tests that count a run's work count none of
 		// it: each is a whole world per root, which the root laid out with no tree never builds.
-		let homeDeclarations = MockBuilderHomesObservation.writesHomes ? homeTextsByHost.sorted { $0.key < $1.key }.flatMap { homeExtensions($0.value) } : []
+		let homeDeclarations = comparedLaidOutRoots.contains { !$0.laidOut.calledHomeRows.isEmpty } ? homeTextsByHost.sorted { $0.key < $1.key }.flatMap { homeExtensions($0.value) } : []
 		try await GenerationWork.$observer.withValue(nil) {
 			for (instantiable, promoted, laidOut) in comparedLaidOutRoots {
 				let scopeGenerator = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold).generator
@@ -935,7 +935,7 @@ extension DependencyTreeGenerator {
 						try await scopeGenerator.lowerMockRoot(context: mockContext, promotion: promotions[instantiable.concreteInstantiable])
 					}
 				}
-				Self.reportMockTextDifferences(of: instantiable.concreteInstantiable.asSource, walked: walked.code, laidOut: ScopeGenerator.codeDeclaringEnteredPlacesInMock(laidOut.code, use: laidOut.moduleEnteredPlacesUse), homesToRestore: !MockBuilderHomesObservation.writesHomes ? nil : NodeRecordsHomesToRestore(claims: laidOut.homeClaims, homeDeclarations: homeDeclarations))
+				Self.reportMockTextDifferences(of: instantiable.concreteInstantiable.asSource, walked: walked.code, laidOut: ScopeGenerator.codeDeclaringEnteredPlacesInMock(laidOut.code, use: laidOut.moduleEnteredPlacesUse), homesToRestore: laidOut.calledHomeRows.isEmpty ? nil : NodeRecordsHomesToRestore(claims: laidOut.homeClaims, homeDeclarations: homeDeclarations))
 			}
 		}
 
@@ -2194,8 +2194,8 @@ extension DependencyTreeGenerator {
 	/// where they are equal. The test approves a difference only where the approved differences rewrite the laid-out
 	/// text into the walk's. The comparison itself is reported to the oracle's observer whatever it finds
 	/// (`NodeRecordsOracleObservation`), so a test can tell a mock compared and equal from one never compared.
-	/// Where the module writes homes, `homesToRestore` puts back those `laidOut` calls, which only a test does: the texts are
-	/// reported whether or not they are equal, since a root that calls homes never writes the walk's text.
+	/// Where `laidOut` calls homes, `homesToRestore` puts them back, which only a test does: the texts are reported whether
+	/// or not they are equal, since a root that calls homes never writes the walk's text.
 	static func reportMockTextDifferences(of mockedType: String, walked: String, laidOut: String, homesToRestore: NodeRecordsHomesToRestore? = nil) {
 		NodeRecordsOracleObservation.report(.compared(root: mockedType, against: .walk))
 		let differences = textDifferences(tree: walked, nodeRecords: laidOut)

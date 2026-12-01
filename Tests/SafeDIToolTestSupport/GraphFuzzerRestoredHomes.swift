@@ -238,11 +238,14 @@ enum GraphFuzzerRestoredHomes {
 			var newBody = items.prefix(prefix).flatMap(\.lines)
 			var statements = items.dropFirst(prefix).filter { $0.functionName == nil }.map(\.lines)[...]
 			var functions = [String: [String]]()
+			var functionNames = [String]()
 			for item in items.dropFirst(prefix) {
 				if let name = item.functionName {
 					functions[name] = item.lines
+					functionNames.append(name)
 				}
 			}
+			var listedFunctionNames = Set<String>()
 			var restoredFunctions = [String: [String]]()
 			for name in homes.keys.sorted() {
 				guard let claim = homes[name], let declaration = declared[HomeKey(type: claim.type, home: claim.home)], declaration.count >= 2 else { throw ClaimsDoNotFit.unexpected }
@@ -271,12 +274,20 @@ enum GraphFuzzerRestoredHomes {
 					guard let statement = statements.popFirst() else { throw ClaimsDoNotFit.unexpected }
 					newBody += statement
 				case "K":
-					guard entry.count == 2, let function = functions[entry[1]] else { throw ClaimsDoNotFit.unexpected }
+					// A function the claims list as kept that only a home the `mock()` calls declares, which declares the
+					// function its row reaches beneath the home, is put back from that home.
+					guard entry.count == 2, let function = functions[entry[1]] ?? restoredFunctions[entry[1]] else { throw ClaimsDoNotFit.unexpected }
+					listedFunctionNames.insert(entry[1])
 					newBody += function
 				default:
 					guard entry.count == 2, let function = restoredFunctions[entry[1]] else { throw ClaimsDoNotFit.unexpected }
 					newBody += function
 				}
+			}
+			// A function of the `mock()`'s own that the claims, read from the world without homes, name otherwise (a copy the
+			// world without homes shares with a row a home now builds) stays, after the items the claims list.
+			for name in functionNames where !listedFunctionNames.contains(name) {
+				newBody += functions[name] ?? []
 			}
 			// The statements after the items the claims list, such as the `return`, stay as they are.
 			newBody += statements.flatMap(\.self)
