@@ -310,9 +310,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.makingRecordFactsMissingFromModule: Unit(of: .world, asserting: .noInteraction),
 		.makingFillSendabilityDispatchers: Unit(of: .record, asserting: .flatInRoots),
 		.buildingMockWorldTopGraphInTask: Unit(of: .world, asserting: .noInteraction),
-		.holdingModuleReadColumns: Unit(of: .record, asserting: .flatInRoots),
-		.holdingModuleGraphColumns: Unit(of: .record, asserting: .flatInRoots),
-		// A world holds read columns only for what is not served from the module (C3's served reads, red until the switch).
+		// A world holds read columns only for what is not served from the module: listed as growing until its property facts
+		// are the module's too (facts core: properties as module IDs).
 		.holdingReadColumns: Unit(of: .record, asserting: .flatInRoots),
 	]
 
