@@ -2563,6 +2563,100 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootAsTheTreeDoes_whenCycleClosedBeforeBodyReceivesItsParametersInAnotherOrder() async throws {
+		// The cycle's function takes p1 to p6, which `Reopener` declares between the function and the call that closes it.
+		// The walk that orders them meets that call before `User`, whose receives order them, and the root declares them in
+		// a third order: the records take the order `User` receives them in, as the tree does, never the root's.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated let p1: P1
+					    @Instantiated let p2: P2
+					    @Instantiated let p3: P3
+					    @Instantiated let p4: P4
+					    @Instantiated let p5: P5
+					    @Instantiated let p6: P6
+					    @Instantiated let cycle: Cycle
+					    public init(p1: P1, p2: P2, p3: P3, p4: P4, p5: P5, p6: P6, cycle: Cycle) { self.p1 = p1; self.p2 = p2; self.p3 = p3; self.p4 = p4; self.p5 = p5; self.p6 = p6; self.cycle = cycle }
+					}
+
+					@Instantiable public final class Cycle: Instantiable {
+					    @Instantiated let reopenerBuilder: Instantiator<Reopener>
+					    @Instantiated let user: User
+					    public init(reopenerBuilder: Instantiator<Reopener>, user: User) { self.reopenerBuilder = reopenerBuilder; self.user = user }
+					}
+
+					@Instantiable public final class Reopener: Instantiable {
+					    @Instantiated let p2: P2
+					    @Instantiated let p4: P4
+					    @Instantiated let p6: P6
+					    @Instantiated let p1: P1
+					    @Instantiated let p3: P3
+					    @Instantiated let p5: P5
+					    @Instantiated let cycle: Cycle
+					    public init(p2: P2, p4: P4, p6: P6, p1: P1, p3: P3, p5: P5, cycle: Cycle) { self.p2 = p2; self.p4 = p4; self.p6 = p6; self.p1 = p1; self.p3 = p3; self.p5 = p5; self.cycle = cycle }
+					}
+
+					@Instantiable public final class User: Instantiable {
+					    @Received let p3: P3
+					    @Received let p1: P1
+					    @Received let p6: P6
+					    @Received let p2: P2
+					    @Received let p5: P5
+					    @Received let p4: P4
+					    public init(p3: P3, p1: P1, p6: P6, p2: P2, p5: P5, p4: P4) { self.p3 = p3; self.p1 = p1; self.p6 = p6; self.p2 = p2; self.p5 = p5; self.p4 = p4 }
+					}
+
+					@Instantiable public final class P1: Instantiable { public init() {} }
+					@Instantiable public final class P2: Instantiable { public init() {} }
+					@Instantiable public final class P3: Instantiable { public init() {} }
+					@Instantiable public final class P4: Instantiable { public init() {} }
+					@Instantiable public final class P5: Instantiable { public init() {} }
+					@Instantiable public final class P6: Instantiable { public init() {} }
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        let p1 = P1()
+			        let p2 = P2()
+			        let p3 = P3()
+			        let p4 = P4()
+			        let p5 = P5()
+			        let p6 = P6()
+			        func __safeDI_cycle(p3: P3, p1: P1, p6: P6, p2: P2, p5: P5, p4: P4) -> Cycle {
+			            let reopenerBuilder = Instantiator<Reopener>(__safeDI_reopenerBuilder)
+			            let user = User(p3: p3, p1: p1, p6: p6, p2: p2, p5: p5, p4: p4)
+			            return Cycle(reopenerBuilder: reopenerBuilder, user: user)
+			        }
+			        func __safeDI_reopenerBuilder() -> Reopener {
+			            let p2 = P2()
+			            let p4 = P4()
+			            let p6 = P6()
+			            let p1 = P1()
+			            let p3 = P3()
+			            let p5 = P5()
+			            let cycle: Cycle = __safeDI_cycle(p3: p3, p1: p1, p6: p6, p2: p2, p5: p5, p4: p4)
+			            return Reopener(p2: p2, p4: p4, p6: p6, p1: p1, p3: p3, p5: p5, cycle: cycle)
+			        }
+			        let cycle: Cycle = __safeDI_cycle(p3: p3, p1: p1, p6: p6, p2: p2, p5: p5, p4: p4)
+			        self.init(p1: p1, p2: p2, p3: p3, p4: p4, p5: p5, p6: p6, cycle: cycle)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
 	private static func layingOutRoots<Output>(
 		filesToDelete: inout [URL],
 		_ body: (inout [URL]) async throws -> Output,
