@@ -2749,6 +2749,18 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_findsBuildersCallPassesUpOnceForTheModule_whenTwentyRootsMakeTheCall() async throws {
+		// Twenty roots claim one call that passes `Screen`'s public mock its builders: the first root finds which builders
+		// the call passes up, and every other root reads them from the module's call parts.
+		let roots = (0..<20).map { Self.rootBuildingScreen(named: "Root\($0)") }
+		let shared = try await placeRecordsMade(roots: roots, sharesMockWorlds: true)
+		let apart = try await placeRecordsMade(roots: roots, sharesMockWorlds: false)
+		#expect(shared.passedUpBuildersFound == 1)
+		#expect(apart.passedUpBuildersFound == 20)
+		#expect(shared.files == apart.files)
+	}
+
+	@Test
 	mutating func mock_readsCallsPlaceRecordOfAnotherRoot_whenRootMakesTheCallBeneathAChild() async throws {
 		// `Root1` makes the call beneath a child of its own, whose configuration its override is read from: the record
 		// reads its override from the configuration the body that places it hands, so both roots read one record.
@@ -2831,7 +2843,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	/// The files `roots`, each a mock root of the module `App` that calls `Screen`'s public mock, of module `Feed`, and fills
 	/// its builders of `Service` and `Logger`, generate, and how many records of a call's place they make
 	/// (`GenerationWork.Step.makingFilledCallPlaceRecord`). Every root is left unbuilt.
-	private mutating func placeRecordsMade(roots: [String], sharesMockWorlds: Bool) async throws -> (files: [String: String], recordsMade: Int) {
+	private mutating func placeRecordsMade(roots: [String], sharesMockWorlds: Bool) async throws -> (files: [String: String], recordsMade: Int, passedUpBuildersFound: Int) {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
 			import SafeDI
@@ -2878,11 +2890,16 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		}
 		continuation.finish()
 		var recordsMade = 0
-		for await counted in stream where counted.step == .makingFilledCallPlaceRecord {
-			recordsMade += counted.elementCount
+		var passedUpBuildersFound = 0
+		for await counted in stream {
+			if counted.step == .makingFilledCallPlaceRecord {
+				recordsMade += counted.elementCount
+			} else if counted.step == .findingBuildersCallPassesUp {
+				passedUpBuildersFound += counted.elementCount
+			}
 		}
 		#expect(reports.filter { $0.outcome == MockRootTreeSkipReport.leftUnbuilt }.count >= roots.count)
-		return (files, recordsMade)
+		return (files, recordsMade, passedUpBuildersFound)
 	}
 
 	private mutating func observingSkipReports<Output>(leavesTreesUnbuilt: Bool, sharesMockWorlds: Bool = false, _ body: (inout [URL]) async throws -> Output) async throws -> (Output, [MockRootTreeSkipReport]) {

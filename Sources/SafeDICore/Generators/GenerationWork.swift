@@ -68,6 +68,12 @@ public struct GenerationWork: Sendable {
 		/// first root that makes it with given inputs stores the record (`MockWorldsCallParts.placeRecord(of:)`), and every
 		/// other root with those inputs reads it, so the step grows with the calls and their inputs, never with the roots.
 		case makingFilledCallPlaceRecord
+		/// Finding the builders a call of another module's public mock passes up (`PublicMockCall.passedUpBuilders`), which
+		/// walks the called mock's routes, in a call's claim (`NodeRecords.publicMockCallClaim(of:in:filledCalls:)`): one
+		/// element each time. Where the module's roots share the call, the first root that claims it stores their labels
+		/// (`MockWorldsCallParts.passedUpBuilderLabels(of:)`) and every other root reads them, so the step grows with the
+		/// calls, never with the roots.
+		case findingBuildersCallPassesUp
 		/// Making the key of a call of another module's public mock from its scope (`PublicMockCallKey(callOf:)`): one
 		/// element per place the call fills or passes up, each spelled and hashed. The driver makes one per call record and
 		/// stores it (`MockWorldsCallParts.key(ofCallOf:)`), so a root that reads the key spells none.

@@ -137,6 +137,20 @@ struct MockWorldsCallParts: Sendable {
 		placeRecordsByKey[key] = record
 	}
 
+	/// The labels of the builders a shared call passes up (`PublicMockCall.passedUpBuilders`), where a root claimed a call of
+	/// `key` already, or `nil` where none did yet. They read only the called mock's builders and routes and the places the
+	/// call fills, which the key holds: the called type, which fixes the called mock's plan, and each argument's site and
+	/// whether the call fills it.
+	func passedUpBuilderLabels(of key: PublicMockCallKey) -> Set<String>? {
+		passedUpBuilderLabelsByKey[key]
+	}
+
+	/// Stores the labels of the builders a call of `key` passes up. Called only in the driver's serial phase. Memory: one
+	/// set of labels per shared call, held as long as the mock worlds' graph.
+	mutating func store(passedUpBuilderLabels labels: Set<String>, for key: PublicMockCallKey) {
+		passedUpBuilderLabelsByKey[key] = labels
+	}
+
 	private struct FilledFamiliesKey: Hashable {
 		let record: ObjectIdentifier
 		let isInsideSendableFunction: Bool
@@ -148,6 +162,7 @@ struct MockWorldsCallParts: Sendable {
 	private var spelledFillsByCall = [SpelledCallKey: [SpelledFillKey: GeneratedCode]]()
 	private var closedStatementsByCall = [ClosedCallKey: [GeneratedCode]]()
 	private var placeRecordsByKey = [FilledCallPlaceKey: AliasPlaceRecord]()
+	private var passedUpBuilderLabelsByKey = [PublicMockCallKey: Set<String>]()
 }
 
 /// Everything the record of a shared call's place reads of the root it is made in
@@ -253,6 +268,7 @@ enum SpelledFillRecording {
 		case fill(call: SpelledCallKey, fill: SpelledFillKey, code: GeneratedCode)
 		case closedCall(ClosedCallKey, statements: [GeneratedCode])
 		case placeRecord(FilledCallPlaceKey, record: AliasPlaceRecord)
+		case passedUpBuilderLabels(PublicMockCallKey, labels: Set<String>)
 	}
 
 	@TaskLocal static var continuation: AsyncStream<Spelling>.Continuation?
@@ -268,6 +284,8 @@ extension MockWorldsCallParts {
 			store(closedStatements: statements, for: call)
 		case let .placeRecord(key, record):
 			store(placeRecord: record, for: key)
+		case let .passedUpBuilderLabels(key, labels):
+			store(passedUpBuilderLabels: labels, for: key)
 		}
 	}
 }

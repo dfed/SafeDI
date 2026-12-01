@@ -62,7 +62,7 @@ extension NodeRecords {
 	/// which no call passes), and a refusal of its own for each shape of a call this stage does not make yet. `nil` for any
 	/// other node. The called type always has an initializer, since a public mock is never `mockOnly`. Every other stage-1
 	/// check still runs on the node, so a call held lazily, erased, `@Sendable` or on a cycle is refused by that check.
-	static func publicMockCallClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordParentFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
+	static func publicMockCallClaim(of declaration: DeclarationID, in world: some NodeRecordSources, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
 		guard world.construction(of: declaration) == .publicMockCall else { return nil }
 		let scope = world.scope(of: declaration)
 		guard let call = scope.publicMockCall else { return nil }
@@ -92,7 +92,19 @@ extension NodeRecords {
 		// called mock's routes, which a call that passes no builder would do once per mock root for nothing.
 		let passedBuilders = call.passedParameters.filter { $0.builder != nil }
 		if !passedBuilders.isEmpty {
-			let passedUpLabels = Set(call.passedUpBuilders.map(\.label))
+			// A call the module's roots share passes up the same builders in every root: the first root to claim it finds
+			// them, and every other root reads them.
+			let sharedCall = world.publicMockCallParts.key(ofCallOf: scope).flatMap { world.publicMockCallParts.isShared($0) ? $0 : nil }
+			let passedUpLabels: Set<String>
+			if let sharedCall, let stored = world.publicMockCallParts.passedUpBuilderLabels(of: sharedCall) {
+				passedUpLabels = stored
+			} else {
+				GenerationWork.record(1, by: .findingBuildersCallPassesUp)
+				passedUpLabels = Set(call.passedUpBuilders.map(\.label))
+				if let sharedCall {
+					SpelledFillRecording.continuation?.yield(.passedUpBuilderLabels(sharedCall, labels: passedUpLabels))
+				}
+			}
 			if passedBuilders.contains(where: { passedUpLabels.contains($0.name) && world.mockRootNames.passedUpBuilderName(of: $0.dependency.property) == nil }) {
 				refusals.append(.publicMockCallPassesUp)
 			}
