@@ -448,7 +448,7 @@ extension DependencyTreeGenerator {
 			let drafts = SeamPlacesDrafts(world: TypeFactsGraph(root: rootScope, forMockGeneration: false))
 			let assembly = drafts.assembledLevels(parameters: parameters, solvesCycleFunctionParameters: NodeRecordsObservation.assemblesPlacesFromFacts)
 			var differences = drafts.levelAndSiteDifferences(from: places)
-			differences += drafts.passedUpCases().passedUpDifferences(from: places)
+			differences += drafts.passedUpCases().map(\.draft).passedUpDifferences(from: places)
 			differences += drafts.closedOnDifferences(from: places)
 			differences += drafts.declarationListDifferences(from: places, parameters: parameters)
 			differences += drafts.levelFieldDifferences(from: places)

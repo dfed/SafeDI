@@ -52,7 +52,7 @@ struct SafeDIToolSeamPlaceCaseOrderTests: ~Copyable {
 			seamFixtureType(named: "Y", declarations: ["@Instantiated public let b_c: X", "@Instantiated public let b: Z"]),
 			seamFixtureType(named: "Hub", isSeam: true, declarations: order.map { hubDeclarations[$0] }),
 		]
-		#expect(try await assembledCasesOfHub(feature: feature) == "report: assembled cases: 3 stored, 3 assembled, 3 alike, 0 unassembled, 0 stored with additions, same order; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap")
+		#expect(try await assembledCasesOfHub(feature: feature) == "report: assembled cases: 3 stored, 3 assembled, 3 alike, 0 stored with additions, same order; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap")
 	}
 
 	@Test(arguments: [false, true])
@@ -66,7 +66,7 @@ struct SafeDIToolSeamPlaceCaseOrderTests: ~Copyable {
 			seamFixtureType(named: "X", declarations: ["@Instantiated public let api: any Api"]),
 			seamFixtureType(named: "Hub", isSeam: true, declarations: sendableRouteFirst ? hubDeclarations.reversed() : hubDeclarations),
 		]
-		#expect(try await assembledCasesOfHub(feature: feature) == "report: assembled cases: 2 stored, 2 assembled, 2 alike, 0 unassembled, 0 stored with additions, same order; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap")
+		#expect(try await assembledCasesOfHub(feature: feature) == "report: assembled cases: 2 stored, 2 assembled, 2 alike, 0 stored with additions, same order; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap")
 	}
 
 	@Test(arguments: [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]])
@@ -81,7 +81,7 @@ struct SafeDIToolSeamPlaceCaseOrderTests: ~Copyable {
 			seamFixtureType(named: "W", declarations: ["@Instantiated public let api: any Api"]),
 			seamFixtureType(named: "Hub", isSeam: true, declarations: order.map { hubDeclarations[$0] }),
 		]
-		#expect(try await assembledCasesOfHub(feature: feature) == "report: assembled cases: 3 stored, 3 assembled, 3 alike, 0 unassembled, 0 stored with additions, same order; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap")
+		#expect(try await assembledCasesOfHub(feature: feature) == "report: assembled cases: 3 stored, 3 assembled, 3 alike, 0 stored with additions, same order; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap")
 	}
 
 	@Test(arguments: [false, true])
@@ -96,7 +96,7 @@ struct SafeDIToolSeamPlaceCaseOrderTests: ~Copyable {
 			seamFixtureType(named: "X", declarations: ["@Instantiated public let k: K"], conformances: ", Sendable"),
 			seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let k: K"]),
 		]
-		#expect(try await assembledCasesOfHub(feature: feature) == "report: assembled cases: 2 stored, 2 assembled, 2 alike, 0 unassembled, 0 stored with additions, same order; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap")
+		#expect(try await assembledCasesOfHub(feature: feature) == "report: assembled cases: 2 stored, 2 assembled, 2 alike, 0 stored with additions, same order; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap")
 	}
 
 	@Test
@@ -124,7 +124,7 @@ struct SafeDIToolSeamPlaceCaseOrderTests: ~Copyable {
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let host: Host"]),
 			].map { "import Feature\nimport Middle\n\n" + $0 }, dependencies: ["Feature", "Middle"]),
 		]
-		#expect(try await assembledCases(ofSeam: "Host", modules: modules) == "report: assembled cases: 1 stored, 1 assembled, 1 alike, 0 unassembled, 1 stored with additions, same order; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap")
+		#expect(try await assembledCases(ofSeam: "Host", modules: modules) == "report: assembled cases: 1 stored, 1 assembled, 1 alike, 1 stored with additions, same order; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap")
 	}
 
 	/// The assembled-cases line of the drafts report of `Hub`, a seam in `Feature` whose `api: any Api` `App` fulfills
