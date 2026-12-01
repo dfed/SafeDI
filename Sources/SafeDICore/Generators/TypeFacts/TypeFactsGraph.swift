@@ -257,6 +257,10 @@ struct TypeFactsGraph: Sendable {
 		let moduleNames: [String]
 		let declarationLocations: [Dependency.DeclarationLocation]
 		let owedFactsByNode: [TypeFactsOwedFacts]
+		let valueGlobalIDs: TypeFactsWorldGlobalIDs
+		let isCleanNode: [Bool]
+		/// The module's columns of the world's mode, once the world's set has frozen (`TypeFactsGraph.attaching(_:)`).
+		var moduleColumns: TypeFactsFrozenModuleColumns?
 
 		init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord, seedInputs: inout SeedInputs) {
 			let graph = walk.graph
@@ -282,8 +286,8 @@ struct TypeFactsGraph: Sendable {
 				case .none:
 					ids.id(of: node.scope.concreteTypeID)
 				case .alias, .hole:
-					// A leaf is built as its own property, never `nil` (`init(leafOf:…)`).
-					node.property.map { ids.id(ofType: $0.typeDescription.asInstantiatedType) } ?? -1
+					// A leaf builds its own property's instantiated type, which its scope's record holds by ID.
+					ids.id(of: node.scope.instantiatedTypeID(at: Int(node.key.leafIndex)))
 				}
 			}
 			let kinds = nodes.map(TypeFactsGraph.kind(of:))
@@ -410,6 +414,14 @@ struct TypeFactsGraph: Sendable {
 			declarationLocations = ids.locations.values
 			let reads = ReadsFromAbove(graph: graph, own: readColumns.own, hidden: readColumns.hidden, hiddenAtEdge: readColumns.hiddenAtEdge, madeAgain: madeAgain)
 			self.reads = reads
+			valueGlobalIDs = TypeFactsWorldGlobalIDs(properties: ids.properties.globalIDs, types: ids.types.globalIDs, labels: ids.labels.globalIDs)
+			// A world folds its declarations once per world; the module folds a clean one once (`TypeFactsModuleReads`). A root,
+			// whose key builds no property, binds what it declares at the root.
+			isCleanNode = seeds != nil ? [Bool](repeating: false, count: nodes.count) : TypeFactsCleanDeclarations.clean(
+				in: graph,
+				isNodeWorldBound: { (nodes[$0].key.property < 0 && nodes[$0].key.leaf == .none) || frontiers[$0] != nil },
+				isEdgeWorldBound: { edgeIsFill[$0] || !buildOrder.madeAgainByEdge[$0].isEmpty },
+			)
 			let labelFolds = TypeFactsGraph.labelFolds(of: graph, frontiers: frontiers, labelCount: ids.labels.values.count, bindings: bindings, bindingOffsets: bindingOffsets, nodeProperties: nodeProperties, propertyFacts: propertyFacts, ownOnlyIfAvailable: ownOnlyIfAvailable, madeAgain: madeAgain, madeAgainByEdge: buildOrder.madeAgainByEdge, formInterner: readColumns.formInterner, ownFormsByNode: readColumns.ownFormsByNode)
 			let formInterner = readColumns.formInterner
 			let formsReadFromAbove = labelFolds.formsReadFromAbove
@@ -518,6 +530,20 @@ struct TypeFactsGraph: Sendable {
 		GenerationWork.record(columnElementCount, by: .holdingWorldFacts)
 	}
 
+	/// The world, reading `columns` as the module's columns of its mode: a new box over the same columns, made once per
+	/// world when its set freezes.
+	func attaching(_ columns: TypeFactsFrozenModuleColumns) -> TypeFactsGraph {
+		var world = self
+		world.changeFields { $0.moduleColumns = columns }
+		return world
+	}
+
+	/// Whether each node is a clean declaration, whose reads the module folds once for every world
+	/// (`TypeFactsCleanDeclarations`): never in a graph without a root.
+	var isCleanNode: [Bool] {
+		storage.fields.isCleanNode
+	}
+
 	/// Each node's cycle identity, dense in first-reach order: the property as cycle validation sees it and the
 	/// concrete type built, by the run's IDs, so two nodes of one identity close cycles on each other. A leaf's is its own.
 	var cycleIDs: [CycleID] {
@@ -540,6 +566,16 @@ struct TypeFactsGraph: Sendable {
 
 	var readOffsets: [Int32] {
 		storage.fields.readOffsets
+	}
+
+	/// What `node`'s subtree reads from above, in increasing read ID: every reader of a node's reads takes them here.
+	func readRow(ofNode node: Int) -> ArraySlice<Int32> {
+		readColumn[Int(readOffsets[node])..<Int(readOffsets[node + 1])]
+	}
+
+	/// The labels `node`'s subtree reads from above, each once, in read order.
+	func labelRow(ofNode node: Int) -> ArraySlice<Int32> {
+		labelColumn[Int(labelOffsets[node])..<Int(labelOffsets[node + 1])]
 	}
 
 	/// Each node's labels read from above, each once, in read order, one run per node at `labelOffsets`.
@@ -620,7 +656,7 @@ struct TypeFactsGraph: Sendable {
 		set { changeFields { $0.variants = newValue } }
 	}
 
-	/// The variants one function serves, twins' bodies of one key (`twinGroups(of:cycleIDs:twins:isOnCycle:readColumn:readOffsets:)`).
+	/// The variants one function serves, twins' bodies of one key (`twinGroups(of:cycleIDs:twins:isOnCycle:readRow:)`).
 	private(set) var oneFunctionGroups: [[Int]] {
 		get { storage.fields.oneFunctionGroups }
 		set { changeFields { $0.oneFunctionGroups = newValue } }
@@ -887,6 +923,7 @@ struct TypeFactsGraph: Sendable {
 			let family = TypeFactsGraph.familyOfCall(forMockGeneration: copy.forMockGeneration, holesArePlaces: copy.holesArePlaces, casesBeneath: copy.casesBeneath, edgeTargets: copy.graph.edgeTargets, edgeOpens: edgeOpens)
 			answers.run(seeds, on: &worklist, ids: ids, family: family)
 			let variants = TypeFactsVariants(roundOf: worklist)
+			let world = copy
 			let seedOutcomes = TypeFactsGraph.seedOutcomes(
 				of: seeds,
 				seedVariants: worklist.seedVariants.suffix(seeds.count),
@@ -894,8 +931,7 @@ struct TypeFactsGraph: Sendable {
 				variants: variants,
 				readTable: copy.readTable,
 				labels: ids.labels.values,
-				readColumn: copy.readColumn,
-				readOffsets: copy.readOffsets,
+				readRow: { world.readRow(ofNode: $0) },
 			)
 			let readTable = copy.readTable
 			let readColumn = copy.readColumn
@@ -905,7 +941,8 @@ struct TypeFactsGraph: Sendable {
 				variants,
 				cellRule: { variant, position in
 					let node = Int(variants.node(of: variant))
-					return .init(channel: readTable[Int(readColumn[Int(readOffsets[node]) + position])].channel)
+					let reads = readColumn[Int(readOffsets[node])..<Int(readOffsets[node + 1])]
+					return .init(channel: readTable[Int(reads[reads.startIndex + position])].channel)
 				},
 				edgeOffset: { graph.edgeOffset(of: $0) },
 				seedOutcomes: seedOutcomes,
@@ -1094,7 +1131,7 @@ struct TypeFactsGraph: Sendable {
 	/// the marks of the closing calls, and the set each node makes again.
 	private static func joinedFacts(of variants: TypeFactsVariants, seeds: [Seed], graph: OrderedGraph<TypeFactsDeclaration>, edgeFacts: [TypeFactsEdge], madeAgain: MadeAgainEdges?, cycleIDs: [CycleID], twins: [Int32], readColumn: [Int32], readOffsets: [Int32]) -> JoinedFacts {
 		let edgeOpens = edgeFacts.map(\.opens)
-		let oneFunctionGroups = twinGroups(of: variants, cycleIDs: cycleIDs, twins: twins, isOnCycle: graph.isOnCycle, readColumn: readColumn, readOffsets: readOffsets)
+		let oneFunctionGroups = twinGroups(of: variants, cycleIDs: cycleIDs, twins: twins, isOnCycle: graph.isOnCycle, readRow: { readColumn[Int(readOffsets[$0])..<Int(readOffsets[$0 + 1])] })
 		var initiallyMarked = [Int]()
 		for (seed, variant) in zip(seeds, variants.seedVariants) where seed.buildsInSendableFunction {
 			initiallyMarked.append(Int(variant))
@@ -1142,7 +1179,7 @@ struct TypeFactsGraph: Sendable {
 			buildsInCallersBody: { _, _ in false },
 			edgeOffset: { graph.edgeOffset(of: $0) },
 			hasRoot: seeds == nil,
-			seedOutcomes: seedOutcomes(of: seeds ?? [], seedVariants: variants.seedVariants, statements: &statements, variants: variants, readTable: readTable, labels: labels, readColumn: readColumn, readOffsets: readOffsets),
+			seedOutcomes: seedOutcomes(of: seeds ?? [], seedVariants: variants.seedVariants, statements: &statements, variants: variants, readTable: readTable, labels: labels, readRow: { readColumn[Int(readOffsets[$0])..<Int(readOffsets[$0 + 1])] }),
 		))
 	}
 
@@ -2168,6 +2205,12 @@ struct TypeFactsGraph: Sendable {
 		storage.fields.owedFactsByNode
 	}
 
+	/// The generator's ID of each property, type and label the world gives an ID, or -1 for one it holds by value, from
+	/// which the module's type facts give each its module-wide ID (`TypeFactsModuleIDs`).
+	var valueGlobalIDs: TypeFactsWorldGlobalIDs {
+		storage.fields.valueGlobalIDs
+	}
+
 	/// The facts producers still owe each node's answers, in one walk down from the fills: a node is beneath a fill where
 	/// a fill reaches it. Each node and each node a walk from a fill reaches counts as one visit of `findingOwedFacts`;
 	/// asked of each declaration with a walk up its parents, a chain of n declarations walked n² parents.
@@ -2866,6 +2909,9 @@ struct TypeFactsGraph: Sendable {
 	static func closingCallSendableMarks(of variants: TypeFactsVariants, graph: OrderedGraph<TypeFactsDeclaration>, edgeOpens: [TypeFactsFunctionOpened], cycleIDs: [CycleID], oneFunctionGroups: [[Int]]) -> (marks: [Bool], dropsClosingOfVariantMetAgain: Bool) {
 		var marks = [Bool](repeating: false, count: variants.count)
 		guard variants.count >= 1 else { return (marks, false) }
+		// A closing is marked only beneath a call that opens a `@Sendable` function, and a dropped closing counts only where
+		// one does, so a world whose every edge opens none marks nothing, with none of the walks below.
+		guard edgeOpens.contains(where: { familyOfCall(opening: $0, callerFamily: .plain) == .sendable }) else { return (marks, false) }
 		var dropsClosingOfVariantMetAgain = false
 		// Without a `@Sendable` function no closing marks anything, in the tree or here, so a dropped closing changes nothing.
 		var someCallOpensSendableFunction = false
@@ -3031,7 +3077,7 @@ struct TypeFactsGraph: Sendable {
 	/// the other is: one function serves each group, in a mock's world as in production's (mocks behave like
 	/// production), so the group ignores family. Twins of an identity no cycle runs through are siblings built apart, a
 	/// function each.
-	static func twinGroups(of variants: TypeFactsVariants, cycleIDs: [CycleID], twins: [Int32], isOnCycle: (Int) -> Bool, readColumn: [Int32], readOffsets: [Int32]) -> [[Int]] {
+	static func twinGroups(of variants: TypeFactsVariants, cycleIDs: [CycleID], twins: [Int32], isOnCycle: (Int) -> Bool, readRow: (_ node: Int) -> ArraySlice<Int32>) -> [[Int]] {
 		var identitiesOnCycles = Set<CycleID>()
 		for (node, identity) in cycleIDs.enumerated() where twins[node] >= 0 && isOnCycle(node) {
 			identitiesOnCycles.insert(identity)
@@ -3040,7 +3086,7 @@ struct TypeFactsGraph: Sendable {
 		var groups = [[Int]]()
 		for variant in 0..<variants.count where identitiesOnCycles.contains(cycleIDs[Int(variants.node(of: variant))]) {
 			let node = Int(variants.node(of: variant))
-			let body = TwinBody(identity: cycleIDs[node], reads: Array(readColumn[Int(readOffsets[node])..<Int(readOffsets[node + 1])]), keys: Array(variants.keys(of: variant)))
+			let body = TwinBody(identity: cycleIDs[node], reads: Array(readRow(node)), keys: Array(variants.keys(of: variant)))
 			if let group = groupByBody[body] {
 				groups[group].append(variant)
 			} else {
