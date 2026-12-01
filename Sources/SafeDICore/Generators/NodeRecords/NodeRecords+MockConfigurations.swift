@@ -224,9 +224,20 @@ extension NodeRecords {
 		in world: some NodeRecordVariantFacts & NodeRecordParentFacts,
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
 	) -> MockLowering.ConfigurationRecord? {
+		guard let childFieldSources = mockChildFieldSources(of: children, requiresSendable: requiresSendable, childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument, in: world) else { return nil }
+		return mockConfigurationRecord(of: declaration, childFieldSources: childFieldSources, in: world, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
+	}
+
+	/// The configuration record of `declaration` whose configuration holds `childFieldSources`, the members its children
+	/// have (`mockConfigurationRecord(of:children:requiresSendable:childrenAreBuiltForActorArgument:in:handWrittenMockDefaultParameters:)`).
+	static func mockConfigurationRecord(
+		of declaration: DeclarationID,
+		childFieldSources: [MockLowering.ConfigurationRecord.ChildFieldSource],
+		in world: some NodeRecordVariantFacts & NodeRecordParentFacts,
+		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
+	) -> MockLowering.ConfigurationRecord {
 		let instantiable = world.scope(of: declaration).instantiable
 		let usesMockInitializer = usesHandWrittenMock(declaration, in: world)
-		guard let childFieldSources = mockChildFieldSources(of: children, requiresSendable: requiresSendable, childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument, in: world) else { return nil }
 		let construction = ScopeGenerator.MockConstruction(instantiable: instantiable, useMockInitializer: usesMockInitializer, builderTypesDeclaredEscaping: [])
 		let handWrittenDefaults = handWrittenMockDefaultParameters[instantiable.concreteInstantiable, default: []]
 		// The configuration's default-valued fields are those its construction reads (`mockConfigurationFieldArguments(of:in:)`).

@@ -138,15 +138,7 @@ extension NodeRecords {
 					guard let field = mockPublicMockCallChildField(of: childDeclaration, in: world) else { return nil }
 					sources.append(.spelled(field))
 				} else {
-					let childInstantiable = world.scope(of: childDeclaration).instantiable
-					sources.append(.built(
-						bindingName: record.property.label,
-						hasConfiguration: isOverriddenByConfiguration,
-						requiresSendable: requiresSendable || record.isSendable || childrenAreBuiltForActorArgument,
-						concreteType: childInstantiable.concreteInstantiable,
-						builderParameters: MockLowering.BuilderParameters(of: childInstantiable, usesMockInitializer: usesHandWrittenMock(childDeclaration, in: world)),
-						propertyType: (world.property(of: childDeclaration) ?? record.property).typeDescription,
-					))
+					sources.append(mockBuiltChildFieldSource(of: childDeclaration, record: record, isOverriddenByConfiguration: isOverriddenByConfiguration, requiresSendable: requiresSendable, childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument, in: world))
 				}
 			case .callNothingConfigures:
 				continue
@@ -158,6 +150,28 @@ extension NodeRecords {
 			}
 		}
 		return sources
+	}
+
+	/// The member of a configuration for `childDeclaration`, a place built by `record` that is no call of another module's
+	/// public mock (`mockChildFieldSources(of:requiresSendable:childrenAreBuiltForActorArgument:in:)`): its configuration
+	/// where it is overridden by one, else the closure that overrides it.
+	static func mockBuiltChildFieldSource(
+		of childDeclaration: DeclarationID,
+		record: BuiltPlaceRecord,
+		isOverriddenByConfiguration: Bool,
+		requiresSendable: Bool,
+		childrenAreBuiltForActorArgument: Bool,
+		in world: some NodeRecordVariantFacts,
+	) -> MockLowering.ConfigurationRecord.ChildFieldSource {
+		let childInstantiable = world.scope(of: childDeclaration).instantiable
+		return .built(
+			bindingName: record.property.label,
+			hasConfiguration: isOverriddenByConfiguration,
+			requiresSendable: requiresSendable || record.isSendable || childrenAreBuiltForActorArgument,
+			concreteType: childInstantiable.concreteInstantiable,
+			builderParameters: MockLowering.BuilderParameters(of: childInstantiable, usesMockInitializer: usesHandWrittenMock(childDeclaration, in: world)),
+			propertyType: (world.property(of: childDeclaration) ?? record.property).typeDescription,
+		)
 	}
 
 	/// Whether a mock builds `declaration`'s node with its type's hand-written mock (`TypeFactsConstruction.handWrittenMock`).
