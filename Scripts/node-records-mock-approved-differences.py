@@ -2659,10 +2659,11 @@ def check_mock_signatures(body,header,extension,structs):
             receiver=re.fullmatch(r'(__safeDI_\w*Entered)<.+>',name_type('__safeDI_entered',k,seen) or '')
             return '%s<%s>'%(receiver.group(1),configuration) if configuration and receiver else None
         call=re.fullmatch(r'([A-Z][\w.]*(?:<.+>)?)(?:\((.*)\)| \{.*)',expression)
-        if call and not re.search(r'\.(?:mock|__safeDI_mock)\b',call.group(1)) and not call.group(1).endswith(('.init',)):
+        # a static function of a type (`mock`, a `customMockName`'s) is no initializer, and is not read here
+        if call and not re.search(r'\.(?:mock|__safeDI_mock)\b|\.[a-z_]\w*$',call.group(1)) and not call.group(1).endswith(('.init',)):
             return signature_type(extension,call.group(1))
         chosen=re.fullmatch(r'if let safeDIBuilder = .* \{ (?:try |await )*safeDIBuilder\(.*\) \} else \{ (?:try |await )*([A-Z][\w.]*(?:<.+>)?)\(.*\) \}',expression)
-        if chosen and not re.search(r'\.(?:mock|__safeDI_mock)\b',chosen.group(1)): return signature_type(extension,chosen.group(1))
+        if chosen and not re.search(r'\.(?:mock|__safeDI_mock)\b|\.[a-z_]\w*$',chosen.group(1)): return signature_type(extension,chosen.group(1))
         path=re.fullmatch(r'`?(\w+)`?((?:\.\w+)*)',expression)
         if not path: return None
         base=name_type(path.group(1),k,seen) if path.group(1)[0].islower() or path.group(1).startswith('_') else None
