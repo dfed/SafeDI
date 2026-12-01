@@ -755,6 +755,11 @@ extension DependencyTreeGenerator {
 			if let difference {
 				var report = NodeRecordsReport(root: mockedType, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [difference], recordCount: 0, treePlaceCount: 0, treeForcers: [])
 				report.isMockRoot = true
+				// Where only the code differs, the report carries both texts, the clean world's as the records' and the world
+				// built whole's as the tree's, so that a test can approve the difference (`NodeRecordsReport.comparedTexts`).
+				if let comparedCode, let whole = oraclesLowering, configurationsExpandedWhole == whole.configurations {
+					report.comparedTexts = NodeRecordsComparedTexts(tree: whole.code, nodeRecords: comparedCode)
+				}
 				NodeRecordsObservation.observer?(report)
 			}
 		}

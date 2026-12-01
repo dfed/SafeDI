@@ -1057,6 +1057,82 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		#expect(runs.valueOracle?.drawnMockFileNamesMatchingOnlyAfterNormalization == [])
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_isNil_whenOneRunCopiesRowFunctionForSecondCallWithMockWorldsShared(copiedInCorpusRun: Bool) async throws {
+		// A mock root's clean world can copy a row's function for a second call where another set of mocked roots lays it
+		// out shared (approved difference 43; base corpus seed 1544, whose corpus run copies it): with the worlds shared,
+		// the rewrite of entry 43 removes the copy and calls the function it copies, which leaves the two runs' mocks alike.
+		let runs = try await Self.valueOracleToolRuns(
+			of: Self.rootOfMockedScreenBuildingDetailThroughInstantiatorFixture,
+			editingDrawnFile: copiedInCorpusRun,
+			editingValueOracleFile: "S1_Screen+SafeDIMock.swift",
+			replacing: Self.detailBuilderCall,
+			with: Self.detailBuilderCopyAndCall,
+			approvingRowCopies: true,
+		)
+
+		#expect(runs.valueOracleFixtureFailure == nil)
+		#expect(runs.valueOracle?.drawnMockFileNamesChanged == [])
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsChangedDrawnMock_whenOneRunCopiesRowFunctionForSecondCallWithMockWorldsNotShared(copiedInCorpusRun: Bool) async throws {
+		// Without shared worlds no clean world copies a row, so a copy is a change of the drawn mock.
+		let runs = try await Self.valueOracleToolRuns(
+			of: Self.rootOfMockedScreenBuildingDetailThroughInstantiatorFixture,
+			editingDrawnFile: copiedInCorpusRun,
+			editingValueOracleFile: "S1_Screen+SafeDIMock.swift",
+			replacing: Self.detailBuilderCall,
+			with: Self.detailBuilderCopyAndCall,
+			approvingRowCopies: false,
+		)
+
+		#expect(runs.valueOracleFixtureFailure?.kind == .valueOracleFixtureChangesDrawnMocks)
+		#expect(runs.valueOracle?.drawnMockFileNamesChanged == ["S1_Screen+SafeDIMock.swift"])
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsChangedDrawnMock_whenCopiedRowFunctionIgnoresOverrideWithMockWorldsShared(copiedInCorpusRun: Bool) async throws {
+		// The second function builds the detail without reading its override, so it copies no function and entry 43 does not
+		// approve it.
+		let runs = try await Self.valueOracleToolRuns(
+			of: Self.rootOfMockedScreenBuildingDetailThroughInstantiatorFixture,
+			editingDrawnFile: copiedInCorpusRun,
+			editingValueOracleFile: "S1_Screen+SafeDIMock.swift",
+			replacing: Self.detailBuilderCall,
+			with: """
+			        func __safeDI_detailBuilder_() -> S1_Detail {
+			            S1_Detail()
+			        }
+			        let detailBuilder = Instantiator<S1_Detail>(__safeDI_detailBuilder_)
+
+			""",
+			approvingRowCopies: true,
+		)
+
+		#expect(runs.valueOracleFixtureFailure?.kind == .valueOracleFixtureChangesDrawnMocks)
+		#expect(runs.valueOracle?.drawnMockFileNamesChanged == ["S1_Screen+SafeDIMock.swift"])
+	}
+
+	/// The line of `S1_Screen`'s mock that wraps the detail's builder function, of
+	/// `rootOfMockedScreenBuildingDetailThroughInstantiatorFixture`.
+	private static let detailBuilderCall = """
+	        let detailBuilder = Instantiator<S1_Detail>(__safeDI_detailBuilder)
+
+	"""
+
+	/// `detailBuilderCall` calling a copy of the detail's builder function, declared after it under another name.
+	private static let detailBuilderCopyAndCall = """
+	        func __safeDI_detailBuilder_() -> S1_Detail {
+	            if let safeDIBuilder = safeDIOverrides.detailBuilder { safeDIBuilder() } else { S1_Detail() }
+	        }
+	        let detailBuilder = Instantiator<S1_Detail>(__safeDI_detailBuilder_)
+
+	"""
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func valueOracleFixtureFailure_reportsRootMockTakesParameter_whenRootsMockTakesParameterBesideItsOverrides() async throws {
@@ -2222,6 +2298,14 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		type("S1_Detail", properties: []),
 	])
 
+	/// A root of a mocked screen that builds its detail through an instantiator, so that the screen's mock declares the
+	/// detail's builder function, which a mock world's clean layout can copy for a second call (approved difference 43).
+	private static let rootOfMockedScreenBuildingDetailThroughInstantiatorFixture = fixture([
+		type("S1_Root", arguments: "isRoot: true", properties: ["@Instantiated let screen: S1_Screen"]),
+		type("S1_Screen", arguments: "generateMock: true", properties: ["@Instantiated let detailBuilder: Instantiator<S1_Detail>"]),
+		type("S1_Detail", properties: []),
+	])
+
 	/// A root whose two children each build a mocked screen, which builds its leaf through an instantiator: the
 	/// value-oracle run mocks the root too, whose world calls the screen's home.
 	private static let rootOfTwoParentsOfMockedScreenWithLeafBuilderFixture = fixture([
@@ -2504,27 +2588,41 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 	}
 
 	/// The runs of `fixture` with its value-oracle run, in which the value-oracle run's generated file `fileName`, when
-	/// given, is edited to replace `original` with `replacement`.
+	/// given, is edited to replace `original` with `replacement`, or, where `editsDrawnFile`, the corpus run's file of that
+	/// name is.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private static func valueOracleToolRuns(of fixture: GraphFuzzerFixture, editingValueOracleFile fileName: String? = nil, replacing original: String = "", with replacement: String = "") async throws -> GraphFuzzerToolRuns {
+	private static func valueOracleToolRuns(
+		of fixture: GraphFuzzerFixture,
+		editingDrawnFile editsDrawnFile: Bool = false,
+		editingValueOracleFile fileName: String? = nil,
+		replacing original: String = "",
+		with replacement: String = "",
+		approvingRowCopies approvesRowCopies: Bool = false,
+	) async throws -> GraphFuzzerToolRuns {
 		let outcome = try await GraphFuzzerOracle.toolOutcome(of: fixture)
 		guard case let .accepted(generatedFiles, _) = outcome else { throw ValueOracleTestError.graphRejected("\(outcome)") }
-		let plan = GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: generatedFiles, storingFixture: fixture)
-		#expect(plan.modelFailures == [])
-		var valueOracleOutcome = try await GraphFuzzerOracle.toolOutcome(of: plan.valueOracleFixture(storingEveryParameter: false))
+		var valueOracleOutcome = try await GraphFuzzerOracle.toolOutcome(of: GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: generatedFiles, storingFixture: fixture).valueOracleFixture(storingEveryParameter: false))
+		var drawnFiles = generatedFiles
 		if let fileName {
 			guard case let .accepted(valueOracleFiles, warnings) = valueOracleOutcome else { throw ValueOracleTestError.graphRejected("\(valueOracleOutcome)") }
-			let file = try #require(valueOracleFiles[fileName])
+			let file = try #require((editsDrawnFile ? generatedFiles : valueOracleFiles)[fileName])
 			try #require(file.contains(original), "\(file)")
-			var editedFiles = valueOracleFiles
-			editedFiles[fileName] = file.replacingOccurrences(of: original, with: replacement)
-			valueOracleOutcome = .accepted(generatedFiles: editedFiles, warnings: warnings)
+			let editedFile = file.replacingOccurrences(of: original, with: replacement)
+			if editsDrawnFile {
+				drawnFiles[fileName] = editedFile
+			} else {
+				var editedFiles = valueOracleFiles
+				editedFiles[fileName] = editedFile
+				valueOracleOutcome = .accepted(generatedFiles: editedFiles, warnings: warnings)
+			}
 		}
+		let plan = GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: drawnFiles, storingFixture: fixture)
+		#expect(plan.modelFailures == [])
 		return GraphFuzzerToolRuns(
 			fixture: fixture,
 			firstOutcome: outcome,
 			secondOutcome: outcome,
-			valueOracle: GraphFuzzerValueOracleRun(plan: plan, outcome: valueOracleOutcome),
+			valueOracle: GraphFuzzerValueOracleRun(plan: plan, outcome: valueOracleOutcome, approvesRowCopies: approvesRowCopies),
 		)
 	}
 

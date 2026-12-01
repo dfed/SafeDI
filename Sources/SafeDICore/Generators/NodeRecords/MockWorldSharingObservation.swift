@@ -72,6 +72,10 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 		case rootKeepsTree
 		/// The world reaches a variant of the shared graph that is no row.
 		case reachesSharedVariantThatIsNoRow
+		/// The world's calls of a shared declaration see declarations of a label the world reads only if available that
+		/// one variant cannot be passed together (`MockWorldParents.answersALabelApart`), which the world built whole
+		/// refuses (`NodeRecordRefusal.onlyIfAvailableAnsweredApart`) at that variant, though no row's record reads there.
+		case answersOnlyIfAvailableLabelApart
 		/// The world reaches two variants of one shared declaration that differ only in the class a read is offered (a
 		/// root statement, a parameter, or nothing): built whole, the world joins their calls into one variant, whose
 		/// outcome neither shared variant has.

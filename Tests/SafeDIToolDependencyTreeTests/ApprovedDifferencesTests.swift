@@ -514,9 +514,293 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: Self.sharedCycleFunctionBesideSendableReaderTreeText) == nil)
 	}
 
+	// MARK: Tests – entry 43, a mock row's function copied for a second call
+
+	@Test
+	func normalized_approvesEntry43_whenCopyIsNamedApartAndDeclaredAfterItsCall() {
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.copyNamedApartText, treeText: Self.copyNamedApartTreeText)?.entries == [43])
+	}
+
+	@Test
+	func normalized_approvesEntry43_whenCopyIsDeclaredForItsOwnLabel() {
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.copyForOwnLabelText, treeText: Self.copyForOwnLabelTreeText)?.entries == [43])
+	}
+
+	@Test
+	func rewrite_returnsNil_whenCopysBodyReadsAnotherBinding() {
+		// The copy reads `otherSession`, so its value is not the function's it would be replaced by.
+		let nodeRecordsText = Self.copyForOwnLabelText.replacingOccurrences(
+			of: "    if let safeDIBuilder = safeDIOverrides { safeDIBuilder(parent, session) } else { Leaf(parent: parent, session: session) }\n}\nfunc __safeDI_card(",
+			with: "    if let safeDIBuilder = safeDIOverrides { safeDIBuilder(parent, otherSession) } else { Leaf(parent: parent, session: otherSession) }\n}\nfunc __safeDI_card(",
+		)
+		#expect(nodeRecordsText != Self.copyForOwnLabelText)
+		#expect(RowCopyRewrite.rewritten(nodeRecordsText, treeText: Self.copyForOwnLabelTreeText) == nil)
+	}
+
+	@Test
+	func normalized_returnsNil_whenACallNamesACopyTheTextDoesNotDeclare() {
+		// The copy's declaration is gone and its call still names it: no function is a copy to remove, so nothing approves
+		// the call of a function the text does not declare.
+		let nodeRecordsText = Self.copyNamedApartText.replacingOccurrences(
+			of: "\nfunc __safeDI_leafBuilder_(safeDIOverrides: ((Session) -> Leaf)?) -> Leaf {\n    if let safeDIBuilder = safeDIOverrides { safeDIBuilder(session) } else { Leaf(session: session) }\n}",
+			with: "",
+		)
+		#expect(nodeRecordsText != Self.copyNamedApartText)
+		#expect(nodeRecordsText.contains("__safeDI_leafBuilder_("))
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: Self.copyNamedApartTreeText) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenTreesTextDeclaresTheCopyToo() {
+		// The world built whole declares `__safeDI_cardLeafBuilder` as well, so the clean world's is no copy of a function
+		// the world built whole shares.
+		let treeText = Self.copyForOwnLabelText.replacingOccurrences(of: "    __safeDI_cardLeafBuilder(parent: $0, safeDIOverrides: safeDIOverrides.cardLeafBuilder)", with: "    __safeDI_panelLeafBuilder(parent: $0, safeDIOverrides: safeDIOverrides.cardLeafBuilder)")
+		#expect(treeText != Self.copyForOwnLabelText)
+		#expect(RowCopyRewrite.rewritten(Self.copyForOwnLabelText, treeText: treeText) == nil)
+	}
+
+	// MARK: Tests – entry 51, a @Sendable function hoisted out of its one @Sendable caller
+
+	@Test
+	func normalized_approvesEntry51_whenOneSendableFunctionIsHoistedBesideItsCaller() {
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.oneHoistedText, treeText: Self.oneHoistedTreeText)?.entries == [51])
+	}
+
+	@Test
+	func normalized_approvesEntry51_whenTwoSendableFunctionsAreHoistedBesideTheirCaller() {
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.twoHoistedText, treeText: Self.twoHoistedTreeText)?.entries == [51])
+	}
+
+	@Test
+	func rewrite_returnsNil_whenHoistedFunctionIsReferencedOutsideItsCaller() {
+		let addedCall = "let m0Builder = SendableInstantiator<M0>(__safeDI_m0Builder)\n"
+		let nodeRecordsText = Self.oneHoistedText.replacingOccurrences(of: addedCall, with: addedCall + "let r0 = __safeDI_r0()\n")
+		let treeText = Self.oneHoistedTreeText.replacingOccurrences(of: addedCall, with: addedCall + "let r0 = __safeDI_r0()\n")
+		#expect(nodeRecordsText != Self.oneHoistedText)
+		#expect(SendableCalleeNestingRewrite.rewritten(nodeRecordsText, treeText: treeText) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenCallerIsNotSendable() {
+		let nodeRecordsText = Self.oneHoistedText.replacingOccurrences(of: "@Sendable nonisolated func __safeDI_m0Builder()", with: "func __safeDI_m0Builder()")
+		let treeText = Self.oneHoistedTreeText.replacingOccurrences(of: "@Sendable nonisolated func __safeDI_m0Builder()", with: "func __safeDI_m0Builder()")
+		#expect(nodeRecordsText != Self.oneHoistedText)
+		#expect(SendableCalleeNestingRewrite.rewritten(nodeRecordsText, treeText: treeText) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenCallerDeclaresANameTheHoistedFunctionReads() {
+		// Nested in its caller, the function would read the caller's `x0`, not the one the mock binds.
+		let callerStart = "@Sendable nonisolated func __safeDI_m0Builder() -> M0 {\n"
+		let nodeRecordsText = Self.oneHoistedText.replacingOccurrences(of: callerStart, with: callerStart + "    let x0 = X0()\n")
+		let treeText = Self.oneHoistedTreeText.replacingOccurrences(of: callerStart, with: callerStart + "    let x0 = X0()\n")
+		#expect(nodeRecordsText != Self.oneHoistedText)
+		#expect(treeText != Self.oneHoistedTreeText)
+		#expect(SendableCalleeNestingRewrite.rewritten(nodeRecordsText, treeText: treeText) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenHoistedFunctionReadsABindingDeclaredAfterItsCaller() {
+		let read = "let r0x0: X0 = x0 // Declared as R0.r0x0"
+		let laterBinding = "let m0Builder = SendableInstantiator<M0>(__safeDI_m0Builder)\n"
+		let nodeRecordsText = Self.oneHoistedText
+			.replacingOccurrences(of: read, with: "let r0x0: X0 = x1 // Declared as R0.r0x0")
+			.replacingOccurrences(of: laterBinding, with: laterBinding + "let x1 = X0()\n")
+		let treeText = Self.oneHoistedTreeText
+			.replacingOccurrences(of: read, with: "let r0x0: X0 = x1 // Declared as R0.r0x0")
+			.replacingOccurrences(of: laterBinding, with: laterBinding + "let x1 = X0()\n")
+		#expect(nodeRecordsText.contains("= x1 //"))
+		#expect(treeText.contains("let x1 = X0()"))
+		#expect(SendableCalleeNestingRewrite.rewritten(nodeRecordsText, treeText: treeText) == nil)
+	}
+
+	@Test
+	func normalized_returnsNil_whenTreesTextDeclaresTheFunctionBesideItsCaller() {
+		// The world built whole declares `__safeDI_r0` in the mock's body too, unmarked: there is nothing nested to restore.
+		let treeText = Self.oneHoistedText.replacingOccurrences(of: "@Sendable nonisolated func __safeDI_r0()", with: "func __safeDI_r0()")
+		#expect(treeText != Self.oneHoistedText)
+		#expect(SendableCalleeNestingRewrite.rewritten(Self.oneHoistedText, treeText: treeText) == nil)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.oneHoistedText, treeText: treeText) == nil)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// A mock root's clean world, shrunk from `P0.mock()` of the graph seed 1010 draws: the row `r0`, which only the
+	/// `@Sendable` function `__safeDI_m0Builder` calls, declared beside it, as the type key lays it out.
+	private static let oneHoistedText = """
+	let x0 = if let safeDIBuilder = safeDIOverrides.x0 { safeDIBuilder() } else { X0() }
+	let __safeDI_m0Builder__overrides = safeDIOverrides.m0Builder
+	@Sendable nonisolated func __safeDI_r0() -> R0 {
+	    let r0x0: X0 = x0 // Declared as R0.r0x0
+	    return if let safeDIBuilder = __safeDI_m0Builder__overrides.r0 { safeDIBuilder(r0x0) } else { R0(r0x0: r0x0) }
+	}
+	@Sendable nonisolated func __safeDI_m0Builder() -> M0 {
+	    let r0 = LazilyInstantiated<R0>(__safeDI_r0)
+	    return if let safeDIBuilder = __safeDI_m0Builder__overrides.safeDIBuilder { safeDIBuilder(r0) } else { M0(r0: r0) }
+	}
+	let m0Builder = SendableInstantiator<M0>(__safeDI_m0Builder)
+	return P0(x0: x0, m0Builder: m0Builder)
+	"""
+
+	/// The world built whole beside `oneHoistedText`, which declares `__safeDI_r0` in its caller's body.
+	private static let oneHoistedTreeText = """
+	let x0 = if let safeDIBuilder = safeDIOverrides.x0 { safeDIBuilder() } else { X0() }
+	let __safeDI_m0Builder__overrides = safeDIOverrides.m0Builder
+	@Sendable nonisolated func __safeDI_m0Builder() -> M0 {
+	    func __safeDI_r0() -> R0 {
+	        let r0x0: X0 = x0 // Declared as R0.r0x0
+	        return if let safeDIBuilder = __safeDI_m0Builder__overrides.r0 { safeDIBuilder(r0x0) } else { R0(r0x0: r0x0) }
+	    }
+	    let r0 = LazilyInstantiated<R0>(__safeDI_r0)
+	    return if let safeDIBuilder = __safeDI_m0Builder__overrides.safeDIBuilder { safeDIBuilder(r0) } else { M0(r0: r0) }
+	}
+	let m0Builder = SendableInstantiator<M0>(__safeDI_m0Builder)
+	return P0(x0: x0, m0Builder: m0Builder)
+	"""
+
+	/// A mock root's clean world, shrunk from `P0.mock()` of the graph seed 3547 draws: the rows `r0` and `r1Builder`,
+	/// which only `__safeDI_m0` calls, both declared before it, where the world built whole declares each before the
+	/// statement that first names it.
+	private static let twoHoistedText = """
+	let x0: Q0 = if let safeDIBuilder = safeDIOverrides.x0 { safeDIBuilder() } else { X0() }
+	let __safeDI_m0__overrides = safeDIOverrides.m0
+	@Sendable nonisolated func __safeDI_r0() -> R0 {
+	    let r0x0: Q0 = x0 // Declared as R0.r0x0
+	    return if let safeDIBuilder = __safeDI_m0__overrides.r0 { safeDIBuilder(r0x0) } else { R0(r0x0: r0x0) }
+	}
+	@Sendable nonisolated func __safeDI_r1Builder() -> R1 {
+	    if let safeDIBuilder = __safeDI_m0__overrides.r1Builder { safeDIBuilder(x0) } else { R1(x0: x0) }
+	}
+	@Sendable nonisolated func __safeDI_m0() -> M0 {
+	    let r0 = LazilyInstantiated<R0>(__safeDI_r0)
+	    let r1Builder = Instantiator<R1>(__safeDI_r1Builder)
+	    let r2 = if let safeDIBuilder = __safeDI_m0__overrides.r2 { safeDIBuilder(x0) } else { R2(x0: x0) }
+	    return if let safeDIBuilder = __safeDI_m0__overrides.safeDIBuilder { safeDIBuilder(r0, r1Builder, r2) } else { M0(r0: r0, r1Builder: r1Builder, r2: r2) }
+	}
+	let m0 = SendableLazilyInstantiated<M0>(__safeDI_m0)
+	return P0(x0: x0, m0: m0)
+	"""
+
+	/// The world built whole beside `twoHoistedText`.
+	private static let twoHoistedTreeText = """
+	let x0: Q0 = if let safeDIBuilder = safeDIOverrides.x0 { safeDIBuilder() } else { X0() }
+	let __safeDI_m0__overrides = safeDIOverrides.m0
+	@Sendable nonisolated func __safeDI_m0() -> M0 {
+	    func __safeDI_r0() -> R0 {
+	        let r0x0: Q0 = x0 // Declared as R0.r0x0
+	        return if let safeDIBuilder = __safeDI_m0__overrides.r0 { safeDIBuilder(r0x0) } else { R0(r0x0: r0x0) }
+	    }
+	    let r0 = LazilyInstantiated<R0>(__safeDI_r0)
+	    func __safeDI_r1Builder() -> R1 {
+	        if let safeDIBuilder = __safeDI_m0__overrides.r1Builder { safeDIBuilder(x0) } else { R1(x0: x0) }
+	    }
+	    let r1Builder = Instantiator<R1>(__safeDI_r1Builder)
+	    let r2 = if let safeDIBuilder = __safeDI_m0__overrides.r2 { safeDIBuilder(x0) } else { R2(x0: x0) }
+	    return if let safeDIBuilder = __safeDI_m0__overrides.safeDIBuilder { safeDIBuilder(r0, r1Builder, r2) } else { M0(r0: r0, r1Builder: r1Builder, r2: r2) }
+	}
+	let m0 = SendableLazilyInstantiated<M0>(__safeDI_m0)
+	return P0(x0: x0, m0: m0)
+	"""
+
+	/// A mock root's clean world, shrunk by hand from the shape seed 2793 draws: the row `leafBuilder`, which `panel`
+	/// reaches, is declared again for the call beneath `cardBuilder`, named apart and after the function that calls it.
+	private static let copyNamedApartText = """
+	let session = Session()
+	func __safeDI_leafBuilder(safeDIOverrides: ((Session) -> Leaf)?) -> Leaf {
+	    if let safeDIBuilder = safeDIOverrides { safeDIBuilder(session) } else { Leaf(session: session) }
+	}
+	func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+	    let leafBuilder = Instantiator<Leaf> {
+	        __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides.leafBuilder)
+	    }
+	    return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder) } else { Panel(leafBuilder: leafBuilder) }
+	}
+	let panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
+	func __safeDI_cardBuilder(safeDIOverrides: Card.SafeDIMockConfiguration) -> Card {
+	    let leafBuilder = Instantiator<Leaf> {
+	        __safeDI_leafBuilder_(safeDIOverrides: safeDIOverrides.leafBuilder)
+	    }
+	    return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder) } else { Card(leafBuilder: leafBuilder) }
+	}
+	func __safeDI_leafBuilder_(safeDIOverrides: ((Session) -> Leaf)?) -> Leaf {
+	    if let safeDIBuilder = safeDIOverrides { safeDIBuilder(session) } else { Leaf(session: session) }
+	}
+	"""
+
+	/// The world built whole beside `copyNamedApartText`, which shares the row's one function.
+	private static let copyNamedApartTreeText = """
+	let session = Session()
+	func __safeDI_leafBuilder(safeDIOverrides: ((Session) -> Leaf)?) -> Leaf {
+	    if let safeDIBuilder = safeDIOverrides { safeDIBuilder(session) } else { Leaf(session: session) }
+	}
+	func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+	    let leafBuilder = Instantiator<Leaf> {
+	        __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides.leafBuilder)
+	    }
+	    return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder) } else { Panel(leafBuilder: leafBuilder) }
+	}
+	let panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
+	func __safeDI_cardBuilder(safeDIOverrides: Card.SafeDIMockConfiguration) -> Card {
+	    let leafBuilder = Instantiator<Leaf> {
+	        __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides.leafBuilder)
+	    }
+	    return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder) } else { Card(leafBuilder: leafBuilder) }
+	}
+	"""
+
+	/// A mock root's clean world, shrunk by hand from the shape seed 1544 draws: two rows of one type under two labels,
+	/// `panelLeafBuilder` and `cardLeafBuilder`, each declared for its own label.
+	private static let copyForOwnLabelText = """
+	let session = Session()
+	func __safeDI_frameBuilder(safeDIOverrides: Frame.SafeDIMockConfiguration) -> Frame {
+	    let panelLeafBuilder = Instantiator<Leaf> {
+	        __safeDI_panelLeafBuilder(parent: $0, safeDIOverrides: safeDIOverrides.panelLeafBuilder)
+	    }
+	    return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(panelLeafBuilder) } else { Frame(panelLeafBuilder: panelLeafBuilder) }
+	}
+	func __safeDI_panelLeafBuilder(parent: Root, safeDIOverrides: ((Root, Session) -> Leaf)?) -> Leaf {
+	    if let safeDIBuilder = safeDIOverrides { safeDIBuilder(parent, session) } else { Leaf(parent: parent, session: session) }
+	}
+	func __safeDI_cardLeafBuilder(parent: Root, safeDIOverrides: ((Root, Session) -> Leaf)?) -> Leaf {
+	    if let safeDIBuilder = safeDIOverrides { safeDIBuilder(parent, session) } else { Leaf(parent: parent, session: session) }
+	}
+	func __safeDI_card(safeDIOverrides: Card.SafeDIMockConfiguration) -> Card {
+	    let frameBuilder = Instantiator<Frame> {
+	        __safeDI_frameBuilder(safeDIOverrides: safeDIOverrides.frameBuilder)
+	    }
+	    let cardLeafBuilder = Instantiator<Leaf> {
+	        __safeDI_cardLeafBuilder(parent: $0, safeDIOverrides: safeDIOverrides.cardLeafBuilder)
+	    }
+	    return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(frameBuilder, cardLeafBuilder) } else { Card(frameBuilder: frameBuilder, cardLeafBuilder: cardLeafBuilder) }
+	}
+	let card: Card = __safeDI_card(safeDIOverrides: safeDIOverrides.card)
+	"""
+
+	/// The world built whole beside `copyForOwnLabelText`, which builds both rows with the first label's function.
+	private static let copyForOwnLabelTreeText = """
+	let session = Session()
+	func __safeDI_frameBuilder(safeDIOverrides: Frame.SafeDIMockConfiguration) -> Frame {
+	    let panelLeafBuilder = Instantiator<Leaf> {
+	        __safeDI_panelLeafBuilder(parent: $0, safeDIOverrides: safeDIOverrides.panelLeafBuilder)
+	    }
+	    return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(panelLeafBuilder) } else { Frame(panelLeafBuilder: panelLeafBuilder) }
+	}
+	func __safeDI_panelLeafBuilder(parent: Root, safeDIOverrides: ((Root, Session) -> Leaf)?) -> Leaf {
+	    if let safeDIBuilder = safeDIOverrides { safeDIBuilder(parent, session) } else { Leaf(parent: parent, session: session) }
+	}
+	func __safeDI_card(safeDIOverrides: Card.SafeDIMockConfiguration) -> Card {
+	    let frameBuilder = Instantiator<Frame> {
+	        __safeDI_frameBuilder(safeDIOverrides: safeDIOverrides.frameBuilder)
+	    }
+	    let cardLeafBuilder = Instantiator<Leaf> {
+	        __safeDI_panelLeafBuilder(parent: $0, safeDIOverrides: safeDIOverrides.cardLeafBuilder)
+	    }
+	    return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(frameBuilder, cardLeafBuilder) } else { Card(frameBuilder: frameBuilder, cardLeafBuilder: cardLeafBuilder) }
+	}
+	let card: Card = __safeDI_card(safeDIOverrides: safeDIOverrides.card)
+	"""
 
 	/// Lays out `Root`, which builds `Shared` through a `first` and a `second` wrapper, and compares its values, compiled,
 	/// with the tree's; returns both outputs.

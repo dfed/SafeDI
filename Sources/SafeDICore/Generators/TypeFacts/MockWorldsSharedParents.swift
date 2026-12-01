@@ -44,6 +44,7 @@ struct MockWorldsSharedParentsFold: Sendable {
 	///   - topByWorld: The declarations each world keeps in its own graph, by the table's IDs, in the table's order.
 	init(rows: TypeFactsGraph, table: MockWorldsTable, topByWorld: [Set<Int32>]) {
 		let nodes = rows.graph.nodes
+		readsALabelOnlyIfAvailable = (0..<Int32(nodes.count)).contains { Self.readsALabelOnlyIfAvailable($0, in: rows) }
 		var tableIDByNode = [Int32]()
 		tableIDByNode.reserveCapacity(nodes.count)
 		var nodeByTableID = [Int32: Int32]()
@@ -110,7 +111,34 @@ struct MockWorldsSharedParentsFold: Sendable {
 				soleSharedParent[node] = source
 			}
 		}
+		// Which declarations some world can build as a child of a node built in a `@Sendable` function of its own, or
+		// beneath such a child: over the table's edges, the union of every world's, so a declaration that is neither is so
+		// in no world. Each declaration's edges are read at most twice: once as a child, once as a node beneath one.
+		var isChildOfSendableNodeByID = [Bool](repeating: false, count: table.declarationCount)
+		var isBeneathChildOfSendableNodeByID = [Bool](repeating: false, count: table.declarationCount)
+		var childrenOfSendableNodes = [Int32]()
+		for id in 0..<Int32(table.declarationCount) where Self.isBuiltInSendableFunction(table.declaration(ofID: id)) {
+			for target in table.edges(of: id) {
+				edgesRead += 1
+				if !isChildOfSendableNodeByID[Int(target)] {
+					isChildOfSendableNodeByID[Int(target)] = true
+					childrenOfSendableNodes.append(target)
+				}
+			}
+		}
+		var pendingBeneath = childrenOfSendableNodes
+		while let id = pendingBeneath.popLast() {
+			for target in table.edges(of: id) {
+				edgesRead += 1
+				if !isBeneathChildOfSendableNodeByID[Int(target)] {
+					isBeneathChildOfSendableNodeByID[Int(target)] = true
+					pendingBeneath.append(target)
+				}
+			}
+		}
 		GenerationWork.record(edgesRead, by: .foldingSharedDeclarationParents)
+		mayBeChildOfSendableNode = tableIDByNode.map { $0 >= 0 && isChildOfSendableNodeByID[Int($0)] }
+		mayBeBeneathChildOfSendableNode = tableIDByNode.map { $0 >= 0 && isBeneathChildOfSendableNodeByID[Int($0)] }
 		self.tableIDByNode = tableIDByNode
 		self.nodeByTableID = nodeByTableID
 		self.parentOffsets = parentOffsets
@@ -164,6 +192,30 @@ struct MockWorldsSharedParentsFold: Sendable {
 		}
 	}
 
+	/// Whether some world can build the shared declaration `node` as a child of a node built in a `@Sendable` function
+	/// of its own; where none can, every world answers that no parent of it is one.
+	func mayBeChildOfSendableNode(_ node: Int32) -> Bool {
+		mayBeChildOfSendableNode[Int(node)]
+	}
+
+	/// Whether some world can build the shared declaration `node` beneath a child of a node built in a `@Sendable`
+	/// function of its own; where none can, every world answers that it is not, and that it reads no override of a local
+	/// such a function captures through a parent.
+	func mayBeBeneathChildOfSendableNode(_ node: Int32) -> Bool {
+		mayBeBeneathChildOfSendableNode[Int(node)]
+	}
+
+	/// Whether `declaration`, a declaration of the table, is built in a `@Sendable` function of its own
+	/// (`NodeRecords.isBuiltInSendableFunction(_:in:)`), as its kind says in every graph that holds it.
+	static func isBuiltInSendableFunction(_ declaration: TypeFactsDeclaration) -> Bool {
+		switch TypeFactsGraph.kind(of: declaration) {
+		case .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy:
+			true
+		case .constant, .instantiator, .erasedInstantiator, .lazy, .alias, .hole:
+			false
+		}
+	}
+
 	/// The table's ID of the shared declaration `node`, `nil` for one no world holds.
 	func tableID(of node: Int32) -> Int32? {
 		let id = tableIDByNode[Int(node)]
@@ -184,6 +236,24 @@ struct MockWorldsSharedParentsFold: Sendable {
 	}
 
 	let actorParents: [ActorParents]
+	/// Whether `declaration` of `graph` reads a label only if available, as a receive or as a rename.
+	static func readsALabelOnlyIfAvailable(_ declaration: DeclarationID, in graph: TypeFactsGraph) -> Bool {
+		guard graph.kind(of: declaration) != .alias, graph.kind(of: declaration) != .hole else { return false }
+		return graph.scope(of: declaration).instantiable.dependencies.contains { dependency in
+			switch dependency.source {
+			case .received(onlyIfAvailable: true), .aliased(_, _, onlyIfAvailable: true):
+				true
+			case .instantiated, .forwarded, .received(onlyIfAvailable: false), .aliased(_, _, onlyIfAvailable: false):
+				false
+			}
+		}
+	}
+
+	/// Whether some declaration of the shared graph reads a label only if available: where none does, and none of a
+	/// world's top graph does, no call of the world answers a label apart (`MockWorldParents.answersALabelApart()`).
+	let readsALabelOnlyIfAvailable: Bool
+	private let mayBeChildOfSendableNode: [Bool]
+	private let mayBeBeneathChildOfSendableNode: [Bool]
 	private let tableIDByNode: [Int32]
 	private let nodeByTableID: [Int32: Int32]
 	private let parentOffsets: [Int32]
@@ -327,6 +397,189 @@ final class MockWorldSharedParents {
 		return first.map { capturesOverridesLocal($0, in: answeredGraph, excludingRoot: true) } ?? false
 	}
 
+	/// Whether some parent the world reaches the shared declaration `node` through, on no cycle, is built in a
+	/// `@Sendable` function of its own: a top declaration as `graph`, the world's top graph, says, a shared one as its kind
+	/// does.
+	func hasParentBuiltInSendableFunction(ofShared node: Int32, in graph: TypeFactsGraph) -> Bool {
+		guard fold.mayBeChildOfSendableNode(node) else { return false }
+		return parents(ofShared: node).contains { isBuiltInSendableFunctionOnNoCycle($0, in: graph) }
+	}
+
+	/// Whether the world reaches the shared declaration `node` through one parent that is a child of a `@Sendable`
+	/// function capturing its local, or a node beneath one so, at any depth, with one parent at each level
+	/// (`NodeRecords.readsOverridesOfChildCapturingLocal(_:in:)`): up through shared parents, each asked as the world
+	/// answers it, to a top parent, which `graph`, the world's top graph, answers. A walk up one parent at a time, which
+	/// ends at the first level with another number of parents, a parent that captures, or a declaration already answered:
+	/// each declaration it passes reads what the one above it reads, so each is answered alike and kept for the world.
+	func readsOverridesOfChildCapturingLocal(ofShared node: Int32, in graph: TypeFactsGraph) -> Bool {
+		guard fold.mayBeBeneathChildOfSendableNode(node) else { return false }
+		var passed = [Int32]()
+		var current = node
+		var answer = false
+		while true {
+			visits += 1
+			if let known = readsOverridesOfChildCapturingLocalByShared[current] {
+				answer = known
+				break
+			}
+			passed.append(current)
+			guard let parent = soleParent(ofShared: current) else { break }
+			switch parent {
+			case let .top(tableID):
+				if let declaration = topDeclarationByTableID[tableID], declaration != graph.rootDeclaration {
+					answer = graph.hasExactlyOneParent(declaration) && (graph.firstParentCapturesOverridesLocal(declaration) || graph.readsOverridesOfChildCapturingLocal(declaration))
+				}
+			case let .shared(sharedParent):
+				if hasExactlyOneParent(ofShared: sharedParent) {
+					if firstParentCapturesOverridesLocal(ofShared: sharedParent, in: graph) {
+						answer = true
+					} else {
+						current = sharedParent
+						continue
+					}
+				}
+			}
+			break
+		}
+		for declaration in passed {
+			readsOverridesOfChildCapturingLocalByShared[declaration] = answer
+		}
+		return answer
+	}
+
+	/// What the shared declaration `node`, which reads its override of a local a `@Sendable` function captures or is beneath
+	/// one so (`readsOverridesOfChildCapturingLocal(ofShared:in:)`, or a child of such a function), hands its children:
+	/// its field of what its one parent hands, up through the shared parents to a top one, whose children's overrides
+	/// `graph`, the world's top graph, says (`NodeRecords.mockOverridesOfChildren(of:in:slots:)`). `nil` where a level
+	/// has another number of parents or no label. A walk up to the nearest declaration already answered, each answer kept
+	/// for the world.
+	func overridesHandedToChildren(ofShared node: Int32, in graph: TypeFactsGraph) -> ValuePath? {
+		var passed = [(node: Int32, label: String)]()
+		var current = node
+		var handed: ValuePath?
+		while true {
+			visits += 1
+			if let known = overridesHandedToChildrenByShared[current] {
+				handed = known
+				break
+			}
+			guard let label = shared.property(of: current)?.label, let parent = soleParent(ofShared: current) else { break }
+			passed.append((current, label))
+			switch parent {
+			case let .top(tableID):
+				handed = topDeclarationByTableID[tableID].map { NodeRecords.mockOverridesOfChildren(of: $0, in: graph, slots: nil) }
+			case let .shared(sharedParent):
+				current = sharedParent
+				continue
+			}
+			break
+		}
+		for (declaration, label) in passed.reversed() {
+			handed = handed.map { .member(label, of: $0) }
+			overridesHandedToChildrenByShared[declaration] = .some(handed)
+		}
+		return handed
+	}
+
+	/// Whether some parent the world reaches the shared declaration `node` through is a child of a node built in a
+	/// `@Sendable` function of its own, or beneath one (`isChildOrBeneathChildOfSendableNode(_:in:)`).
+	func isBeneathChildOfSendableNode(ofShared node: Int32, in graph: TypeFactsGraph) -> Bool {
+		guard fold.mayBeBeneathChildOfSendableNode(node) else { return false }
+		return isBeneathChildOfSendableNode(amongParents: parents(ofShared: node), in: graph)
+	}
+
+	/// Whether some of `parents`, the parents the world reaches a declaration through, is a child of a node built in a
+	/// `@Sendable` function of its own, or beneath one, in the world: what a declaration of the world's top graph that a
+	/// shared declaration builds too answers (`TypeFactsGraph.parentsAcrossSharedGraph`).
+	func isBeneathChildOfSendableNode(amongParents parents: [MockWorldsSharedGraph.Parent], in graph: TypeFactsGraph) -> Bool {
+		parents.contains { isChildOrBeneathChildOfSendableNode($0, in: graph) }
+	}
+
+	/// Whether `start`, a parent the world reaches a declaration through, is a child of a node built in a `@Sendable`
+	/// function of its own on no cycle, or beneath one, through the parents the world reaches each through, kept for the
+	/// world. An explicit stack, since the graphs can be as deep as the module has types. The shared graph holds no cycle;
+	/// a top declaration on one answers that it is, which refuses more than the world built whole does, never less, so a
+	/// walk up meets no declaration it is inside.
+	private func isChildOrBeneathChildOfSendableNode(_ start: MockWorldsSharedGraph.Parent, in graph: TypeFactsGraph) -> Bool {
+		if let known = isChildOrBeneathChildOfSendableNode[start] {
+			return known
+		}
+		var stack: [(parent: MockWorldsSharedGraph.Parent, above: [MockWorldsSharedGraph.Parent], next: Int)] = [(start, parentsAbove(start, in: graph), 0)]
+		while let (current, above, next) = stack.last {
+			var answer: Bool?
+			if next == 0, isOnCycle(current, in: graph) || above.contains(where: { isBuiltInSendableFunctionOnNoCycle($0, in: graph) }) {
+				answer = true
+			}
+			var index = next
+			var pushed: MockWorldsSharedGraph.Parent?
+			while answer == nil, index < above.count {
+				let parent = above[index]
+				visits += 1
+				if let known = isChildOrBeneathChildOfSendableNode[parent] {
+					if known {
+						answer = true
+					} else {
+						index += 1
+					}
+				} else {
+					pushed = parent
+				}
+				if pushed != nil {
+					break
+				}
+			}
+			stack[stack.count - 1].next = index
+			if let pushed {
+				stack.append((pushed, parentsAbove(pushed, in: graph), 0))
+			} else {
+				isChildOrBeneathChildOfSendableNode[current] = answer ?? false
+				stack.removeLast()
+			}
+		}
+		return isChildOrBeneathChildOfSendableNode[start] ?? false
+	}
+
+	/// The parents the world reaches `parent` through: a shared declaration's as `parents(ofShared:)` lists them, none for
+	/// one no world builds beneath a child of a node built in a `@Sendable` function; a top declaration's, the top graph's
+	/// and the shared ones beside them.
+	private func parentsAbove(_ parent: MockWorldsSharedGraph.Parent, in graph: TypeFactsGraph) -> [MockWorldsSharedGraph.Parent] {
+		switch parent {
+		case let .top(tableID):
+			guard let declaration = topDeclarationByTableID[tableID], !isOnCycle(parent, in: graph) else { return [] }
+			return parents(ofTopDeclaration: declaration) ?? topParents(ofTopNode: declaration)
+		case let .shared(node):
+			guard fold.mayBeChildOfSendableNode(node) || fold.mayBeBeneathChildOfSendableNode(node) else { return [] }
+			return parents(ofShared: node)
+		}
+	}
+
+	/// Whether `parent` is a top declaration on a cycle of `graph`, the world's top graph. The shared graph holds none.
+	private func isOnCycle(_ parent: MockWorldsSharedGraph.Parent, in graph: TypeFactsGraph) -> Bool {
+		guard case let .top(tableID) = parent, let declaration = topDeclarationByTableID[tableID] else { return false }
+		return graph.isOnCycle(declaration)
+	}
+
+	/// Whether `parent`, on no cycle, is built in a `@Sendable` function of its own, asked of the graph that holds it.
+	private func isBuiltInSendableFunctionOnNoCycle(_ parent: MockWorldsSharedGraph.Parent, in graph: TypeFactsGraph) -> Bool {
+		switch parent {
+		case let .top(tableID):
+			guard let declaration = topDeclarationByTableID[tableID] else { return false }
+			return !graph.isOnCycle(declaration) && NodeRecords.isBuiltInSendableFunction(declaration, in: graph)
+		case let .shared(node):
+			return NodeRecords.isBuiltInSendableFunction(node, in: shared)
+		}
+	}
+
+	/// The one parent the world reaches the shared declaration `node` through, `nil` where it reaches it through another
+	/// number.
+	private func soleParent(ofShared node: Int32) -> MockWorldsSharedGraph.Parent? {
+		if let sole = fold.soleSharedParent(of: node) {
+			return .shared(sole)
+		}
+		let parents = parents(ofShared: node)
+		return parents.count == 1 ? parents.first : nil
+	}
+
 	/// Whether `parent` is an actor the mock builds with its initializer, asked of the graph that holds it.
 	func isActorBuiltWithInitializer(_ parent: MockWorldsSharedGraph.Parent) -> Bool {
 		switch parent {
@@ -416,6 +669,11 @@ final class MockWorldSharedParents {
 		return isReached[node] ?? false
 	}
 
+	/// Every shared declaration the world reaches, in the order of its walk: the whole reach, walked once for the world.
+	func reachedSharedDeclarations() -> [DeclarationID] {
+		walkOrder().shared.map(\.declaration)
+	}
+
 	/// The world's walk across its top graph and the shared graph, made once where an answer needs the order of parents.
 	private func walkOrder() -> MockWorldsSharedGraph.ParentsInWalkOrder {
 		if let walk {
@@ -439,4 +697,7 @@ final class MockWorldSharedParents {
 	private var parentsByShared = [Int32: [MockWorldsSharedGraph.Parent]]()
 	private var parentsByTopDeclaration = [Int32: [MockWorldsSharedGraph.Parent]?]()
 	private var walk: MockWorldsSharedGraph.ParentsInWalkOrder?
+	private var isChildOrBeneathChildOfSendableNode = [MockWorldsSharedGraph.Parent: Bool]()
+	private var readsOverridesOfChildCapturingLocalByShared = [Int32: Bool]()
+	private var overridesHandedToChildrenByShared = [Int32: ValuePath?]()
 }

@@ -83,7 +83,7 @@ extension NodeRecords {
 		// A node on a cycle is handed the places entered above it, and finds its own among them
 		// (`NodeRecords+MockCycle.swift`).
 		discharges.formUnion(mockCycleDischarges(of: declaration, in: world))
-		var refusals = rename.refusals + mockSendableRefusals(of: declaration, in: world) + mockActorWrapperRefusals(of: declaration, in: world)
+		var refusals = rename.refusals + mockSendableRefusals(of: declaration, in: world) + mockSendableRefusalsBeneathChildOfSendableNode(of: declaration, in: world) + mockActorWrapperRefusals(of: declaration, in: world)
 		let instantiable = world.scope(of: declaration).instantiable
 		// An actor is claimed as any node is. The closure that overrides it takes each argument `sending`
 		// (`MockLowering.BuilderParameters`), and what it is sent is built by functions that are each handed their

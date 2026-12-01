@@ -275,10 +275,38 @@ protocol NodeRecordParentFacts {
 	/// A frontier of a mock world's top graph is a leaf there, so it answers as the mock worlds' shared graph does
 	/// (`TypeFactsGraph.FrontierRows.buildsMockChildWithOverride`); every other world answers from `edges(from:)`.
 	func buildsMockChildWithOverride(_ declaration: DeclarationID) -> Bool
+	/// Whether `declaration` is the one child of a node that has one parent and is a child of a `@Sendable` function that
+	/// captures the local its override is read into, or of a node beneath one so, at any depth
+	/// (`NodeRecords.readsOverridesOfChildCapturingLocal(_:in:)`). A row of the mock worlds' shared graph answers it for
+	/// the world it is made for, whose chain can run through the world's own top declarations.
+	func readsOverridesOfChildCapturingLocal(_ declaration: DeclarationID) -> Bool
+	/// Whether some parent of `declaration`, on no cycle, is built in a `@Sendable` function of its own
+	/// (`NodeRecords.hasParentBuiltInSendableFunction(_:in:)`).
+	func hasParentBuiltInSendableFunction(_ declaration: DeclarationID) -> Bool
+	/// What `declaration`, a node with one parent that reads its override of a local a `@Sendable` function captures, or
+	/// beneath one so, hands its children (`NodeRecords.overridesHandedToChildren(ofCapturingChild:in:slots:)`). A row of the
+	/// mock worlds' shared graph answers it for the world it is made for, as a whole path from the local, since the body
+	/// that places a row's record resolves only the overrides it hands its own children.
+	func overridesHandedToChildren(ofCapturingChild declaration: DeclarationID, slots: MockEnteredSlots?) -> ValuePath?
+	/// Whether `declaration` is beneath a child of a node built in a `@Sendable` function through a parent the world's own
+	/// `edges(from:)` do not walk to it from that node: a row of the mock worlds' shared graph, answered for the world it
+	/// is made for, or a declaration of a mock world's top graph that the world also reaches through the shared graph
+	/// (`TypeFactsGraph.parentsAcrossSharedGraph`). Such a declaration judges itself
+	/// (`NodeRecords.mockSendableRefusalsBeneathChildOfSendableNode(of:in:)`); every other world's walk reaches it.
+	func isBeneathChildOfSendableNodeOutsideOwnGraph(_ declaration: DeclarationID) -> Bool
+	/// Whether the world is a row's of the mock worlds' shared graph (`MockWorldsRowWorld`), whose edges are every world's.
+	/// One decision reads it, at its two sites: who judges a node beneath a child of a node built in a `@Sendable`
+	/// function. The walk down from that node (`NodeRecords.mockSendableRefusals(of:in:)`) judges it in a world whose
+	/// `edges(from:)` are its own; in a row's world they name every world's children, so the walk stops at the child and
+	/// each row beneath judges itself from the world's answers (`NodeRecords.mockSendableRefusalsBeneathChildOfSendableNode(of:in:)`).
+	/// No fact of a declaration can say it: a fact holds alike in every world that reaches the declaration, while this
+	/// says whose edges the world walks, which differs between a row's world and a top graph that holds the same declaration.
+	var isRowOfSharedGraph: Bool { get }
 	/// Whether the world takes rows of the mock worlds' shared graph: a row's world (`MockWorldsRowWorld`), whose parents
-	/// are the shared graph's, or a mock world's top graph with a frontier, whose frontiers hold rows: rows answer parents
-	/// from the shared graph, which no world logs, so such a world keeps refusing the `@Sendable` shapes whose records read
-	/// a node's parents (`NodeRecords.mockSendableRefusals(of:in:)`).
+	/// are the shared graph's, or a mock world's top graph with a frontier, whose frontiers hold rows. Such a world keeps
+	/// refusing a wrapper an actor is sent whose local's name a node takes (`NodeRecords.mockActorWrapperRefusals(of:in:)`),
+	/// and a declaration beneath a child of a `@Sendable` node that it reaches outside its own edges judges itself
+	/// (`isBeneathChildOfSendableNodeOutsideOwnGraph(_:)`).
 	var takesRows: Bool { get }
 	/// Whether the fold of the world's closing calls dropped a closing of a variant met again
 	/// (`TypeFactsGraph.dropsClosingOfVariantMetAgain`).
@@ -338,6 +366,22 @@ extension NodeRecordSources {
 
 	func buildsMockChildWithOverride(_ declaration: DeclarationID) -> Bool {
 		NodeRecords.buildsMockChildWithOverride(amongEdgesOf: declaration, in: self)
+	}
+
+	func readsOverridesOfChildCapturingLocal(_ declaration: DeclarationID) -> Bool {
+		NodeRecords.readsOverridesOfChildCapturingLocal(declaration, in: self)
+	}
+
+	func hasParentBuiltInSendableFunction(_ declaration: DeclarationID) -> Bool {
+		NodeRecords.hasParentBuiltInSendableFunction(declaration, in: self)
+	}
+
+	func overridesHandedToChildren(ofCapturingChild declaration: DeclarationID, slots: MockEnteredSlots?) -> ValuePath? {
+		NodeRecords.overridesHandedToChildren(ofCapturingChild: declaration, in: self, slots: slots)
+	}
+
+	var isRowOfSharedGraph: Bool {
+		false
 	}
 }
 
@@ -447,6 +491,10 @@ extension TypeFactsGraph: NodeRecordSources {
 		} else {
 			NodeRecords.firstParentCapturesOverridesLocal(declaration, in: self)
 		}
+	}
+
+	func isBeneathChildOfSendableNodeOutsideOwnGraph(_ declaration: DeclarationID) -> Bool {
+		parentsAcrossSharedGraph(of: declaration)?.isBeneathChildOfSendableNode ?? false
 	}
 
 	private func parentsAcrossSharedGraph(of declaration: DeclarationID) -> MockWorldsSharedGraph.ParentsAcrossSharedGraph? {
