@@ -1,0 +1,76 @@
+#if DEBUG
+extension Z551_TwinHome {
+    /// Overrides for the mock dependency tree.
+    nonisolated public struct SafeDIOverrides {
+        public init(
+            twinFirstBuilder: __safeDI_FuzzFeature_Z551_TwinFirst_MockConfiguration = .init(),
+            twinSecondBuilder: __safeDI_FuzzFeature_A551_TwinSecond_MockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                twinFirstBuilder: twinFirstBuilder,
+                twinSecondBuilder: twinSecondBuilder
+            )
+        }
+
+        public var twinFirstBuilder: __safeDI_FuzzFeature_Z551_TwinFirst_MockConfiguration { __safeDI_storage.twinFirstBuilder }
+        public var twinSecondBuilder: __safeDI_FuzzFeature_A551_TwinSecond_MockConfiguration { __safeDI_storage.twinSecondBuilder }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                twinFirstBuilder: __safeDI_FuzzFeature_Z551_TwinFirst_MockConfiguration,
+                twinSecondBuilder: __safeDI_FuzzFeature_A551_TwinSecond_MockConfiguration
+            ) {
+                self.twinFirstBuilder = twinFirstBuilder
+                self.twinSecondBuilder = twinSecondBuilder
+            }
+
+            let twinFirstBuilder: __safeDI_FuzzFeature_Z551_TwinFirst_MockConfiguration
+            let twinSecondBuilder: __safeDI_FuzzFeature_A551_TwinSecond_MockConfiguration
+        }
+    }
+
+    public static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> Z551_TwinHome {
+        Z551_TwinHome.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+    }
+
+    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+    public static func __safeDI_mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> Z551_TwinHome {
+        func __safeDI_twinFirstBuilder() -> Z551_TwinFirst {
+            func __safeDI_twinModel() -> Z551_TwinModel {
+                func __safeDI_twinSecondBuilder() -> A551_TwinSecond {
+                    let twinModel: Z551_TwinModel = __safeDI_twinModel()
+                    let twinScreen = Z551_TwinScreen(twinModel: twinModel)
+                    return A551_TwinSecond.__safeDI_init(twinModel: twinModel, twinScreen: twinScreen, safeDIBuilder: nil)
+                }
+                let twinSecondBuilder = Instantiator<A551_TwinSecond>(__safeDI_twinSecondBuilder)
+                return Z551_TwinModel.__safeDI_init(twinSecondBuilder: twinSecondBuilder, safeDIBuilder: safeDIOverrides.twinFirstBuilder.twinModel.safeDIBuilder)
+            }
+            let twinModel = LazilyInstantiated<Z551_TwinModel>(__safeDI_twinModel)
+            let twinScreen = if let safeDIBuilder = safeDIOverrides.twinFirstBuilder.twinScreen { safeDIBuilder(twinModel.instance) } else { Z551_TwinScreen(twinModel: twinModel.instance) }
+            return Z551_TwinFirst.__safeDI_init(twinModel: twinModel, twinScreen: twinScreen, safeDIBuilder: safeDIOverrides.twinFirstBuilder.safeDIBuilder)
+        }
+        let twinFirstBuilder = Instantiator<Z551_TwinFirst>(__safeDI_twinFirstBuilder)
+        func __safeDI_twinSecondBuilder() -> A551_TwinSecond {
+            func __safeDI_twinModel() -> Z551_TwinModel {
+                let twinSecondBuilder = Instantiator<A551_TwinSecond>(__safeDI_twinSecondBuilder)
+                return Z551_TwinModel.__safeDI_init(twinSecondBuilder: twinSecondBuilder, safeDIBuilder: safeDIOverrides.twinSecondBuilder.twinModel.safeDIBuilder)
+            }
+            let twinModel: Z551_TwinModel = __safeDI_twinModel()
+            let twinScreen = if let safeDIBuilder = safeDIOverrides.twinSecondBuilder.twinScreen { safeDIBuilder(twinModel) } else { Z551_TwinScreen(twinModel: twinModel) }
+            return A551_TwinSecond.__safeDI_init(twinModel: twinModel, twinScreen: twinScreen, safeDIBuilder: safeDIOverrides.twinSecondBuilder.safeDIBuilder)
+        }
+        let twinSecondBuilder = Instantiator<A551_TwinSecond>(__safeDI_twinSecondBuilder)
+        return Z551_TwinHome(twinFirstBuilder: twinFirstBuilder, twinSecondBuilder: twinSecondBuilder)
+    }
+}
+
+extension Z551_TwinHome {
+    public enum __safeDI_Z551_TwinHome_mock_51799E6AA5E7B634 {}
+}
+#endif

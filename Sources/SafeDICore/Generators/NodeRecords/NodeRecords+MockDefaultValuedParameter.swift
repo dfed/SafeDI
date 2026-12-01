@@ -47,11 +47,15 @@ extension NodeRecords {
 	/// `mockConfigurationFieldArguments(of:in:)` reads them, from no world: what the module's actor fold reads of a
 	/// declaration (`TypeFactsActorFold`).
 	static func mockConfigurationFieldArguments(of instantiable: Instantiable, builtBy construction: TypeFactsConstruction) -> [(position: Int, argument: Initializer.Argument)] {
-		let dependencies = instantiable.dependencies
+		// Each argument is asked only of the dependencies of its label: asked of every dependency, a type that takes many
+		// compared every argument with every dependency, on every ask of each of its nodes.
+		let dependenciesByLabel = Dictionary(grouping: instantiable.dependencies, by: \.property.label)
 		var fieldArguments = [(position: Int, argument: Initializer.Argument)]()
 		var position = 0
 		for argument in mockConstructionFunction(of: instantiable, builtBy: construction)?.arguments ?? [] {
-			if dependencies.contains(where: argument.isFulfilled(by:)) {
+			let dependenciesOfLabel = dependenciesByLabel[argument.innerLabel] ?? []
+			GenerationWork.record(dependenciesOfLabel.count, by: .askingConfigurationFieldArgument)
+			if dependenciesOfLabel.contains(where: argument.isFulfilled(by:)) {
 				position += 1
 			} else if argument.hasDefaultValue, !argument.isLeftToItsDefault {
 				fieldArguments.append((position: position, argument: argument))
