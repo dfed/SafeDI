@@ -204,7 +204,7 @@ public struct GenerationWork: Sendable {
 		/// Promoting a mock root's received dependencies and checking its promoted scope
 		/// (`DependencyTreeGenerator.promoteMockRootScope`): each scope each walk of the mock root's tree visits there (the
 		/// order of the promoted children, the forwarded-property check, the cycle check, the hand-written mocks' parameters,
-		/// `MockRootTreeChecks` and `canHoldUnpassableCycleLabel(inTreeRootedAt:countingWorkAs:)`), and each construction
+		/// `MockRootTreeChecks`, which also reads what `canHoldUnpassableCycleLabel(inTreeRootedAt:)` reads), and each construction
 		/// its access check collects. The walks memoized across mock roots (the received properties, the children that
 		/// require one another, the promoted scopes' hidden receives) are not counted.
 		case promotingMockRoot

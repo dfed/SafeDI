@@ -81,10 +81,10 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			.foldingMockWorldsSendableNames: t - 3,
 			// The capture check the oracle's comparison asks for scans every declaration and finds no `@Sendable` function.
 			.findingMockSendableCapture: t - 1 + s,
-			// Three walks of the promoted scope's whole tree (`MockRootTreeChecks`, `canHoldUnpassableCycleLabel`, the cycle
-			// check), and the forwarded-property check of the root and its own leaves, the chain's scopes being validated by
-			// the first root.
-			.promotingMockRoot: 3 * (t - 1 + s) + 3,
+			// Two walks of the promoted scope's whole tree (`MockRootTreeChecks`, which reads the labels
+			// `canHoldUnpassableCycleLabel` reads in its own walk, and the cycle check), and the forwarded-property check of the
+			// root and its own leaves, the chain's scopes being validated by the first root.
+			.promotingMockRoot: 2 * (t - 1 + s) + 3,
 			// A clean world's imports are read beneath its frontiers from the shared graph
 			// (`MockWorldsSharing.imports(ofCleanMockedType:sharedDeclarationsVisited:)`), which this step does not count.
 			.collectingTypesOfATree: 0,
@@ -128,9 +128,9 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			.foldingReceivedCycleFacts: t - 2,
 			// The root's scopes hold no `Sendable` wrapper and no call, so they ask its world nothing.
 			.askingMockRootWorld: 0,
-			// Three walks of the promoted scope's whole tree, which grow with the chain, and the forwarded-property check of
+			// Two walks of the promoted scope's whole tree, which grow with the chain, and the forwarded-property check of
 			// the root and its own leaves.
-			.promotingMockRoot: 3 * (t - 1 + s) + 3,
+			.promotingMockRoot: 2 * (t - 1 + s) + 3,
 		])
 	}
 
@@ -168,7 +168,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			// `@Sendable` function, `Chain2`'s `SendableInstantiator` opening one, and visiting its variants: t + 7 + S each.
 			.findingMockSendableCapture: 2 * (t + 7 + s),
 			// As without the features, over the larger world.
-			.promotingMockRoot: 3 * (t + 2 + s) + 3,
+			.promotingMockRoot: 2 * (t + 2 + s) + 3,
 			// The tree built after the records refuse the root reads its imports from the fold over its world, which this
 			// step does not count.
 			.collectingTypesOfATree: 0,

@@ -31,30 +31,48 @@ extension DependencyTreeGenerator {
 	/// need not be built to learn that. An alias receives the property it is fulfilled by, as `ScopeGenerator.receives`
 	/// counts it. The answer may be `true` for a tree that holds none: where no cycle
 	/// closes around the declaration, or the forms are received on different branches.
-	/// The walk counts each scope it visits as `step`'s work (`GenerationWork`), where `step` is not `nil`.
-	static func canHoldUnpassableCycleLabel(inTreeRootedAt rootScope: Scope, countingWorkAs step: GenerationWork.Step? = nil) -> Bool {
-		var declaredLabels = Set<String>()
-		var receivedFormsByLabel = [String: Set<Property>]()
+	/// A walk that already visits each scope of the tree once reads them into an `UnpassableCycleLabelReach` instead
+	/// (`MockRootTreeChecks`), so no tree is walked twice for it.
+	static func canHoldUnpassableCycleLabel(inTreeRootedAt rootScope: Scope) -> Bool {
+		var reach = UnpassableCycleLabelReach()
 		var visitedScopes: Set<Scope> = [rootScope]
 		var scopesToVisit = [rootScope]
 		while let scope = scopesToVisit.popLast() {
-			declaredLabels.formUnion(scope.declaredLabels)
-			for dependency in scope.instantiable.dependencies {
-				switch dependency.source {
-				case .received:
-					receivedFormsByLabel[dependency.property.label, default: []].insert(dependency.property)
-				case let .aliased(fulfillingProperty, _, _):
-					receivedFormsByLabel[fulfillingProperty.label, default: []].insert(fulfillingProperty)
-				case .instantiated,
-				     .forwarded:
-					break
-				}
-			}
+			reach.read(scope)
 			for builtScope in scope.propertiesToGenerate.compactMap(\.builtScope) where visitedScopes.insert(builtScope).inserted {
 				scopesToVisit.append(builtScope)
 			}
 		}
-		GenerationWork.record(visitedScopes.count, by: step)
-		return declaredLabels.contains { (receivedFormsByLabel[$0]?.count ?? 0) > 1 }
+		return reach.canHoldUnpassableCycleLabel
 	}
+}
+
+/// What `DependencyTreeGenerator.canHoldUnpassableCycleLabel(inTreeRootedAt:)` reads of a tree's scopes: the labels they
+/// declare and the forms they receive each label in, read once per scope by the walk that visits it.
+///
+/// Memory: the labels and received forms of one tree, while its walk runs.
+struct UnpassableCycleLabelReach {
+	/// Reads one scope of the tree. The walk reads each scope once; reading one again changes nothing.
+	mutating func read(_ scope: Scope) {
+		declaredLabels.formUnion(scope.declaredLabels)
+		for dependency in scope.instantiable.dependencies {
+			switch dependency.source {
+			case .received:
+				receivedFormsByLabel[dependency.property.label, default: []].insert(dependency.property)
+			case let .aliased(fulfillingProperty, _, _):
+				receivedFormsByLabel[fulfillingProperty.label, default: []].insert(fulfillingProperty)
+			case .instantiated,
+			     .forwarded:
+				break
+			}
+		}
+	}
+
+	/// Whether a label some scope read declares is received in two or more forms by the scopes read.
+	var canHoldUnpassableCycleLabel: Bool {
+		declaredLabels.contains { (receivedFormsByLabel[$0]?.count ?? 0) > 1 }
+	}
+
+	private var declaredLabels = Set<String>()
+	private var receivedFormsByLabel = [String: Set<Property>]()
 }

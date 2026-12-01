@@ -59,7 +59,11 @@ public enum MockRootTreeCheck: String, CaseIterable, Hashable, Sendable {
 /// its scopes, and asking its world, would only add to the walks. The oracle that compares them shows that a check the
 /// scopes leave out finds nothing, so a root whose scopes are read reports what one whose scopes are not reports.
 ///
-/// Memory: the set of scopes visited, while the walk runs; afterwards four flags.
+/// One walk reads every scope of the mock tree once: what the flags below say, and what
+/// `DependencyTreeGenerator.canHoldUnpassableCycleLabel(inTreeRootedAt:)` reads (`UnpassableCycleLabelReach`).
+///
+/// Memory: the set of scopes visited and the labels they declare and receive, while the walk runs; afterwards four
+/// flags.
 struct MockRootTreeChecks: Sendable {
 	init(mockRootScope: Scope, readsScopes: Bool, isPublicMock: Bool) {
 		guard readsScopes else {
@@ -77,9 +81,11 @@ struct MockRootTreeChecks: Sendable {
 		var callsThatNeedTree = false
 		var holdsSendableWrapper = false
 		var holdsFormOnlyItsTreeHolds = false
+		var unpassableCycleLabelReach = UnpassableCycleLabelReach()
 		var visitedScopes: Set<Scope> = [mockRootScope]
 		var scopesToVisit = [mockRootScope]
 		while let scope = scopesToVisit.popLast() {
+			unpassableCycleLabelReach.read(scope)
 			if scope.seamCall != nil || scope.publicMockCall != nil || !scope.holeArguments.isEmpty {
 				holdsCall = true
 			}
@@ -135,11 +141,12 @@ struct MockRootTreeChecks: Sendable {
 			asksWorldForFills = false
 			return
 		}
+		let canHoldUnpassableCycleLabel = unpassableCycleLabelReach.canHoldUnpassableCycleLabel
 		var needingTree = Set<MockRootTreeCheck>()
 		// A call that fills no builder and passes none up is a leaf whose receives its scope declares: the scopes answer for
 		// the cycle labels, no fill is in the tree for the check of fills, and no `@Sendable` function is in it unless a
 		// `Sendable` wrapper is.
-		if holdsFillOrPlace || DependencyTreeGenerator.canHoldUnpassableCycleLabel(inTreeRootedAt: mockRootScope, countingWorkAs: .promotingMockRoot) {
+		if holdsFillOrPlace || canHoldUnpassableCycleLabel {
 			needingTree.insert(.cycleLabels)
 		}
 		if holdsFillOrPlace {
@@ -154,7 +161,7 @@ struct MockRootTreeChecks: Sendable {
 		self.readsScopes = true
 		// What needs the tree once the world answers for the fills: the checks the scopes alone say need it.
 		var needingTreeBesideFills = Set<MockRootTreeCheck>()
-		if DependencyTreeGenerator.canHoldUnpassableCycleLabel(inTreeRootedAt: mockRootScope) {
+		if canHoldUnpassableCycleLabel {
 			needingTreeBesideFills.insert(.cycleLabels)
 		}
 		if holdsSendableWrapper {
