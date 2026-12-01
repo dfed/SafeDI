@@ -12686,7 +12686,18 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				}
 			}
 		}
-		return filledFamilies.sorted { ($0.receivedProperty, $0.family.isSendable ? 1 : 0) < ($1.receivedProperty, $1.family.isSendable ? 1 : 0) }
+		// The order of `(receivedProperty, family.isSendable ? 1 : 0)`, with each property's type spelled once, where `<` on
+		// `Property` spells both types of every comparison.
+		return filledFamilies
+			.map { (filledFamily: $0, type: $0.receivedProperty.typeDescription.asSource) }
+			.sorted {
+				if $0.filledFamily.receivedProperty == $1.filledFamily.receivedProperty {
+					($0.filledFamily.family.isSendable ? 1 : 0) < ($1.filledFamily.family.isSendable ? 1 : 0)
+				} else {
+					($0.filledFamily.receivedProperty.label, $0.type) < ($1.filledFamily.receivedProperty.label, $1.type)
+				}
+			}
+			.map(\.filledFamily)
 	}
 
 	/// The same families, read from a mock root's world (`MockTreeNamesFromWorld`): `calls` are its calls of other
@@ -12713,7 +12724,18 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				}
 			}
 		}
-		return filledFamilies.sorted { ($0.receivedProperty, $0.family.isSendable ? 1 : 0) < ($1.receivedProperty, $1.family.isSendable ? 1 : 0) }
+		// The order of `(receivedProperty, family.isSendable ? 1 : 0)`, with each property's type spelled once, where `<` on
+		// `Property` spells both types of every comparison.
+		return filledFamilies
+			.map { (filledFamily: $0, type: $0.receivedProperty.typeDescription.asSource) }
+			.sorted {
+				if $0.filledFamily.receivedProperty == $1.filledFamily.receivedProperty {
+					($0.filledFamily.family.isSendable ? 1 : 0) < ($1.filledFamily.family.isSendable ? 1 : 0)
+				} else {
+					($0.filledFamily.receivedProperty.label, $0.type) < ($1.filledFamily.receivedProperty.label, $1.type)
+				}
+			}
+			.map(\.filledFamily)
 	}
 
 	/// The stems of the hole types of the builders `mock()` takes optional, each with the property a call would receive its
