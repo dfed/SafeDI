@@ -610,6 +610,12 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	// Every call served from its record's row of fill sendability must give what the world's fold gives (`TypeFactsFillSendabilityChecks`).
+	observers.append { generate in
+		try await TypeFactsFillSendabilityChecks.comparing(handingOn: TypeFactsFillSendabilityObservation.observer) {
+			try await generate()
+		}
+	}
 	// Every declaration's edges must be the module's in each world that reaches it (`TypeFactsModuleGraphChecks`).
 	observers.append { generate in
 		try await TypeFactsModuleGraphChecks.comparing(handingOn: TypeFactsModuleGraphObservation.observer) {

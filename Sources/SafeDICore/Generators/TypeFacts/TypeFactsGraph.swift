@@ -786,19 +786,19 @@ struct TypeFactsGraph: Sendable {
 	/// The key rule 1 gives an answer declared with `kind`.
 	/// The fills and dispatchers of a call that decide which of its fills are `@Sendable` (`TypeFactsFillSendability.Call`):
 	/// each fill edge's place, and the dispatchers its record declares (`TypeFactsFillSendability.recordDispatchers(of:)`),
-	/// their keys interned into the world's.
-	fileprivate static func sendabilityCall(at node: Int32, fillEdges: [(edge: Int32, hole: SeamSignature.Hole)], dispatchers: [TypeFactsFillSendability.RecordDispatcher], keys: inout TypeFactsInterner<String>) -> TypeFactsFillSendability.Call {
+	/// their keys interned into the world's, and the call's row where its record has one.
+	fileprivate static func sendabilityCall(at node: Int32, fillEdges: [(edge: Int32, hole: SeamSignature.Hole)], recordCall: TypeFactsFillSendability.RecordCall, keys: inout TypeFactsInterner<String>) -> TypeFactsFillSendability.Call {
 		let fills = fillEdges.map { edge, hole in
 			TypeFactsFillSendability.Fill(edge: edge, key: keys.id(of: ScopeGenerator.fillKey(of: hole)), holeIsSendable: hole.isSendable)
 		}
-		let interned = dispatchers.map { dispatcher in
+		let interned = recordCall.dispatchers.map { dispatcher in
 			TypeFactsFillSendability.Dispatcher(
 				key: keys.id(of: dispatcher.key),
 				isSendableFamily: dispatcher.isSendableFamily,
 				targets: dispatcher.targets.map { keys.id(of: $0) },
 			)
 		}
-		return TypeFactsFillSendability.Call(node: node, fills: fills, dispatchers: interned)
+		return TypeFactsFillSendability.Call(node: node, fills: fills, dispatchers: interned, row: recordCall.row)
 	}
 
 	static func optionalParameterKey(of kind: Property.PropertyType?) -> Int32 {
@@ -3548,7 +3548,7 @@ struct TypeFactsWalk {
 			if !fillEdges.isEmpty {
 				fillHoles += fillEdges
 				fillsOfCalls.append(FillsOfCall(scope: declaration.scope, fillEdges: fillEdges))
-				sendabilityCalls.append(TypeFactsGraph.sendabilityCall(at: nodeIndex, fillEdges: fillEdges, dispatchers: recordFacts.fillSendabilityDispatchers(of: declaration.scope), keys: &fillKeys))
+				sendabilityCalls.append(TypeFactsGraph.sendabilityCall(at: nodeIndex, fillEdges: fillEdges, recordCall: recordFacts.fillSendabilityCall(of: declaration.scope), keys: &fillKeys))
 			}
 			return edges.map(\.target)
 		}

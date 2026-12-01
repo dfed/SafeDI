@@ -171,21 +171,83 @@ struct TypeFactsRecordFacts {
 			return facts
 		}
 
-		/// The dispatchers of the call `scope`'s record makes (`TypeFactsFillSendability.recordDispatchers(of:)`), made the
-		/// first time a walk reaches the record, as its facts are. `frozen()` leaves them out: a lowering task's store makes
-		/// those of the calls its world reaches, which the serial phase's worlds already decided. The mock worlds' top
-		/// graphs, built in tasks of their own, read them frozen (`frozenWithFillSendabilityDispatchers()`).
-		mutating func fillSendabilityDispatchers(of scope: ConstructionScope) -> [TypeFactsFillSendability.RecordDispatcher] {
-			if let dispatchers = module?.fillSendabilityDispatchers(of: scope) {
-				return dispatchers
+		/// The dispatchers the call `scope`'s record makes (`TypeFactsFillSendability.recordDispatchers(of:)`), and the call's
+		/// row where it has one (`TypeFactsFillSendability.recordRow(of:dispatchers:fillTreeIsInert:)`), made the first time a
+		/// walk reaches the record, as its facts are, from the record and the declarations beneath its fills, never from a
+		/// world's fold. `frozen()` leaves them out: a lowering task's store makes those of the calls its world reaches, which
+		/// the serial phase's worlds already decided. The mock worlds' top graphs, built in tasks of their own, read them
+		/// frozen (`frozenWithFillSendabilityDispatchers()`).
+		mutating func fillSendabilityCall(of scope: ConstructionScope) -> TypeFactsFillSendability.RecordCall {
+			if let call = module?.fillSendabilityCall(of: scope) {
+				return call
 			}
 			let key = ObjectIdentifier(scope.identity)
 			if let entry = dispatchersByRecord[key] {
-				return entry.dispatchers
+				return entry.call
 			}
 			let dispatchers = TypeFactsFillSendability.recordDispatchers(of: scope)
-			dispatchersByRecord[key] = (scope.identity, dispatchers)
-			return dispatchers
+			let row = TypeFactsFillSendability.recordRow(of: scope, dispatchers: dispatchers) { fillTreeIsInert($0) }
+			let call = TypeFactsFillSendability.RecordCall(dispatchers: dispatchers, row: row)
+			dispatchersByRecord[key] = (scope.identity, call)
+			return call
+		}
+
+		/// Whether `declaration`'s tree is inert to the fold of fills' sendability: no declaration in it, `declaration`
+		/// included, passes fills or opens a `@Sendable` function of its own, and no edge in it closes a cycle. One walk of
+		/// the declarations' edges, each declaration finished once for the store (`inertByDeclaration`), counted per
+		/// declaration and edge (`GenerationWork.Step.makingFillSendabilityRows`); what the answer reads is the declarations
+		/// alone, so every world that reaches them agrees.
+		private mutating func fillTreeIsInert(_ declaration: TypeFactsDeclaration) -> Bool {
+			if let entry = inertByDeclaration[declaration.key] {
+				return entry.isInert
+			}
+			struct Frame {
+				let declaration: TypeFactsDeclaration
+				let edges: [TypeFactsDeclaration.Edge]
+				var nextEdge = 0
+				var isInert: Bool
+			}
+			func frame(of declaration: TypeFactsDeclaration) -> Frame {
+				let edges = declaration.edges
+				let opensSendableFunction = switch TypeFactsGraph.opens(declaration) {
+				case .sendableInstantiatorBuilder, .sendableLazyWrapper:
+					true
+				case .none, .instantiatorBuilder, .otherSendableFunction:
+					false
+				}
+				return Frame(declaration: declaration, edges: edges, isInert: !opensSendableFunction && !edges.contains { $0.filledHole != nil })
+			}
+			var work = 1
+			var frames = [frame(of: declaration)]
+			var frameIndexByKey = [declaration.key: 0]
+			while let top = frames.last {
+				if top.nextEdge < top.edges.count {
+					let target = top.edges[top.nextEdge].target
+					frames[frames.count - 1].nextEdge += 1
+					work += 1
+					if let entry = inertByDeclaration[target.key] {
+						frames[frames.count - 1].isInert = frames[frames.count - 1].isInert && entry.isInert
+					} else if let index = frameIndexByKey[target.key] {
+						// A cycle: every declaration from the one closed on to this one has it in its tree.
+						for cycleIndex in index..<frames.count {
+							frames[cycleIndex].isInert = false
+						}
+					} else {
+						work += 1
+						frameIndexByKey[target.key] = frames.count
+						frames.append(frame(of: target))
+					}
+					continue
+				}
+				let finished = frames.removeLast()
+				frameIndexByKey[finished.declaration.key] = nil
+				inertByDeclaration[finished.declaration.key] = (finished.declaration, finished.isInert)
+				if !frames.isEmpty {
+					frames[frames.count - 1].isInert = frames[frames.count - 1].isInert && finished.isInert
+				}
+			}
+			GenerationWork.record(work, by: .makingFillSendabilityRows)
+			return inertByDeclaration[declaration.key]?.isInert ?? false
 		}
 
 		/// The facts this store made, and those of the store it reads, which take no more: read by tasks that run at once.
@@ -211,13 +273,13 @@ struct TypeFactsRecordFacts {
 				factsByRecord[ObjectIdentifier(scope.identity)]?.facts
 			}
 
-			/// The dispatchers of `scope`'s record's call, or `nil` where the store froze none of it.
-			func fillSendabilityDispatchers(of scope: ConstructionScope) -> [TypeFactsFillSendability.RecordDispatcher]? {
-				dispatchersByRecord[ObjectIdentifier(scope.identity)]?.dispatchers
+			/// The dispatchers and row of `scope`'s record's call, or `nil` where the store froze none of it.
+			func fillSendabilityCall(of scope: ConstructionScope) -> TypeFactsFillSendability.RecordCall? {
+				dispatchersByRecord[ObjectIdentifier(scope.identity)]?.call
 			}
 
 			fileprivate let factsByRecord: [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]
-			fileprivate let dispatchersByRecord: [ObjectIdentifier: (record: ScopeRecord, dispatchers: [TypeFactsFillSendability.RecordDispatcher])]
+			fileprivate let dispatchersByRecord: [ObjectIdentifier: (record: ScopeRecord, call: TypeFactsFillSendability.RecordCall)]
 		}
 
 		/// The tables every world this store serves numbers its labels in (`TypeFactsModuleTables`), so that their IDs mean one
@@ -226,8 +288,12 @@ struct TypeFactsRecordFacts {
 
 		private let module: Frozen?
 		private var factsByRecord = [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]()
-		/// The dispatchers of each call record a walk this store served reached, each kept with its record, as the facts are.
-		private var dispatchersByRecord = [ObjectIdentifier: (record: ScopeRecord, dispatchers: [TypeFactsFillSendability.RecordDispatcher])]()
+		/// The dispatchers and row of each call record a walk this store served reached, each kept with its record, as the
+		/// facts are.
+		private var dispatchersByRecord = [ObjectIdentifier: (record: ScopeRecord, call: TypeFactsFillSendability.RecordCall)]()
+		/// Whether each declaration a call's row asked of is inert (`fillTreeIsInert(_:)`), each kept with its declaration,
+		/// which keeps its record alive: for as long as the store.
+		private var inertByDeclaration = [TypeFactsDeclaration.Key: (declaration: TypeFactsDeclaration, isInert: Bool)]()
 	}
 
 	/// The location of the first dependency of each `@Instantiated` dependency no scope builds, in

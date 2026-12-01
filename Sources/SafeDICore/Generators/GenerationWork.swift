@@ -237,6 +237,11 @@ public struct GenerationWork: Sendable {
 		/// edge the one walk of the world's graph visits, each key a call adds or resolves, and each key a summary hands its
 		/// parent. A node stands for every place of its declaration, so the declarations and the keys count, not the paths.
 		case foldingFillSendability
+		/// Making a record's row of fill sendability (`TypeFactsFillSendability.recordRow(of:dispatchers:fillTreeIsInert:)`), once
+		/// per record a module holds: each edge of the record's declaration and each dispatcher target the row's closure
+		/// visits, and each declaration of a fill's tree the inertness walk visits, once per declaration for the module. A
+		/// record is shared by every world that calls it, so this grows with the records, not the roots.
+		case makingFillSendabilityRows
 		/// Finding which fills of a world's calls generate code and lead to a place (`TypeFactsDrawnFills`): each node and
 		/// edge the one walk of the world's graph visits, each fill a call passes, each fill the worklist marks, and each
 		/// re-entry of a key it hands on. Each fill is marked at most once, so the fills and the re-entries count, not the

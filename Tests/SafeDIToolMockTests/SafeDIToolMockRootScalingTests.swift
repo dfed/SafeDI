@@ -85,6 +85,26 @@ struct SafeDIToolMockRootScalingTests: ~Copyable {
 		#expect(interaction == 0, "interaction \(interaction)")
 	}
 
+	/// Each root of the module makes the same call of another module's public mock, of P places the module fills. The call's
+	/// record decides which of its fills build in a `@Sendable` function once for the module (`TypeFactsFillSendability.RecordRow`),
+	/// and each world serves the call from that row rather than folding its fills, so the fold's work is of the form
+	/// a·R + b·P + c, whose interaction over R = 4, 8 and P = 4, 8 is zero.
+	@Test
+	mutating func mock_foldsFillSendabilityOncePerCall_whenRootsMakingTheSameCallGrow() async throws {
+		let (interaction, work) = try await fillWorkInteraction(of: .foldingFillSendability)
+		#expect(work > 0)
+		#expect(interaction <= 0, "interaction \(interaction)")
+	}
+
+	/// As `mock_foldsFillSendabilityOncePerCall_whenRootsMakingTheSameCallGrow`, for making the records' rows, once per
+	/// record for the module.
+	@Test
+	mutating func mock_makesFillSendabilityRowOncePerRecord_whenRootsMakingTheSameCallGrow() async throws {
+		let (interaction, work) = try await fillWorkInteraction(of: .makingFillSendabilityRows)
+		#expect(work > 0)
+		#expect(interaction <= 0, "interaction \(interaction)")
+	}
+
 	/// Each root of the module makes the same call of another module's public mock, of P places the module fills: the module
 	/// answers the call once (`FillFindingsFromFacts`, `MockWorldsSharedColumns`), so its work is of the form a·R + b·P + c,
 	/// whose interaction over R = 4, 8 and P = 4, 8 is zero.

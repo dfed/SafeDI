@@ -79,7 +79,23 @@ extension TypeFactsGraph {
 		// fill key in the place's path.
 		var fillCaseKeys = TypeFactsInterner<String>()
 		var fillCaseKeyIDs = [Int32]()
+		// The call whose fills the loop is at, and the fill's position among them: `fillHoles` holds each call's fills in
+		// the order of `sendabilityCalls`, so a call served from its record's row (`Columns.isServedFromRow`) reads each fill's
+		// entry from the row, which the fold left unset.
+		var callPosition = 0
+		var fillPosition = 0
 		for (edge, hole) in fillHoles {
+			let call = sendabilityCalls[callPosition]
+			let buildsInSendableFunction = if sendability.isServedFromRow[callPosition], let row = call.row {
+				row.fillBuildsInSendableFunction[fillPosition]
+			} else {
+				sendability.fillBuildsInSendableFunction[Int(edge)]
+			}
+			fillPosition += 1
+			if fillPosition == call.fills.count {
+				callPosition += 1
+				fillPosition = 0
+			}
 			fillCaseKeyIDs.append(fillCaseKeys.id(of: hole.enumPlace == nil ? ScopeGenerator.fillKey(of: hole) : ScopeGenerator.fillCaseKey(of: hole)))
 			let source = TypeFactsGraph.source(ofEdge: Int(edge), in: graph)
 			let isPublicMock = nodes[source].scope.publicMockCall != nil
@@ -152,7 +168,7 @@ extension TypeFactsGraph {
 				sitePathStart: sitePathStart,
 				sitePathCount: Int32(fillSitePathLabels.count) - sitePathStart,
 				holeIsSendable: hole.isSendable,
-				buildsInSendableFunction: sendability.fillBuildsInSendableFunction[Int(edge)],
+				buildsInSendableFunction: buildsInSendableFunction,
 				key: fillKeys.id(of: ScopeGenerator.fillKey(of: hole)),
 				handedMemoStart: handedMemoStart,
 				handedMemoCount: Int32(fillHandedMemos.count) - handedMemoStart,
