@@ -20,6 +20,17 @@
 # `approved-production-differences` beside ON_TOOL (a CI run builds it there from the commit under test), else one
 # built here from the checkout this script is in (GATE_REGISTRY_CHECKOUT names another). A reader that is
 # missing or does not build is an error (exit 4, below).
+# With GATE_PREVIOUS_TOOL, the previous cut's off build, every graph is also run through that tool, and the summary
+# counts, by refusal kind, the roots the previous cut refused and how many of them ON lays out now. GATE_LIFTS is then
+# required: a file of the lifts ON's commit makes, one per line, tab-separated: the refusal kind, the draw that reaches
+# it (`production,FLAGS,SEED` or `mocks,FLAGS,SEED`, gen2.py's flags without the mode's own `m`), and the full hash of
+# the commit. Each line's graph, in both orders, is run through both tools, and the gate fails unless some root moves
+# from that kind to laid out; a line whose draw is `unchanged` claims that nothing moves and is not run. A missing file, or
+# a line this cannot run, fails the gate.
+# The last thing it prints is the run's claim block (claim-block.py beside this script), saved as OUTPUT/claim.txt. The
+# head and the base it names are those of the two tools' build records (TOOL.build-record, written by `claim-block.py
+# record` in the command that built the tool); a tool without one is an `unknown build` at head 0000…, which no cut
+# takes. GATE_SWITCHES says which switches ON was built with, for the block's `switches`.
 set -u
 mode=${GATE_MODE:-production}
 case $mode in production) gflag="" ;; mocks) gflag=m ;; *) echo "GATE_MODE is production or mocks" >&2; exit 2 ;; esac
@@ -55,16 +66,29 @@ if [ "$mode" = mocks ]; then
   [ -f "$mock_reader" ] || { printf 'gate.sh: ERROR: there is no %s, the commit under test\x27s reader of approved mock differences (GATE_TESTED_MOCK_READER names it).\nNo graph was judged.\n' "$mock_reader" | tee /dev/stderr; exit 4; }
   echo "approved mock differences read by blob $(git hash-object --no-filters "$mock_reader") ($mock_reader)"
 fi
+previous=${GATE_PREVIOUS_TOOL:-}
+if [ -n "$previous" ]; then
+  [ -x "$previous" ] || { echo "gate.sh: ERROR: GATE_PREVIOUS_TOOL=$previous is not an executable file." | tee /dev/stderr; exit 4; }
+  [ -f "${GATE_LIFTS:-}" ] || { echo "gate.sh: ERROR: GATE_PREVIOUS_TOOL needs GATE_LIFTS, the file of the lifts this commit makes (it may be empty); there is no '${GATE_LIFTS:-}'. No graph was judged." | tee /dev/stderr; exit 4; }
+fi
+# moves PREVIOUS_FORCERS ON_FORCERS NAME: one line per root of both, `previous kind<tab>kind now<tab>NAME`
+moves() {
+  awk -F'\t' -v n="$3" '/^roots that/ { next } FNR == NR { before[$1] = $2; next } ($1 in before) { print before[$1] "\t" $2 "\t" n }' "$1" "$2"
+}
 # entries_of 'equal after rewrite (entries: 13, 52)' PREFIX prints PREFIX13,PREFIX52
 entries_of() { printf '%s' "${1#*entries: }" | tr -d ') ' | sed "s/^/$2/; s/,/,$2/g"; }
 worker() { # worker INDEX
-  d=$out/w$1; mkdir -p "$d"; : > "$d/log"
+  d=$out/w$1; mkdir -p "$d"; : > "$d/log"; : > "$d/moves"
   s=$(( first + $1 ))
   while [ $s -le $last ]; do for o in f r; do
     if [ $o = r ]; then python3 "$here/gen2.py" $s r $gflag > "$d/g.swift"; else python3 "$here/gen2.py" $s $gflag > "$d/g.swift"; fi
     printf '%s' "$d/g.swift" > "$d/in.csv"; rm -f "$d/off.swift" "$d/on.swift" "$d/f.txt"
     "$off" generate "$d/in.csv" --combined-output "$d/off.swift" --compiler-receives-input-paths-unchanged --module-info-output "$d/o.safedi" --module-name M >/dev/null 2>"$d/off.err"; eo=$?
     "$on" generate "$d/in.csv" --combined-output "$d/on.swift" --compiler-receives-input-paths-unchanged --module-info-output "$d/n.safedi" --module-name M --tree-forcers-output "$d/f.txt" >/dev/null 2>"$d/on.err"; en=$?
+    if [ -n "$previous" ]; then
+      rm -f "$d/p.txt"; "$previous" generate "$d/in.csv" --combined-output "$d/previous.swift" --compiler-receives-input-paths-unchanged --module-info-output "$d/p.safedi" --module-name M --tree-forcers-output "$d/p.txt" >/dev/null 2>&1
+      [ -f "$d/p.txt" ] && [ -f "$d/f.txt" ] && moves "$d/p.txt" "$d/f.txt" "$s$o" >> "$d/moves"
+    fi
     forcers=$(grep -v "^roots that" "$d/f.txt" 2>/dev/null | cut -f2- | sort -u | tr '\n' ';')
     if [ $eo != $en ]; then r=EXITDIFF; elif ! cmp -s "$d/off.err" "$d/on.err"; then r=ERRDIFF; elif [ $eo != 0 ]; then r=ERRSAME
     elif cmp -s "$d/off.swift" "$d/on.swift"; then r=SAME; elif [ $mode = mocks ]; then
@@ -112,8 +136,45 @@ grep -o ' entries=[^ ]*' "$out/all.log" | sed 's/ entries=//' | tr ',' '\n' | so
 echo "unexplained: $(( diff + exitdiff + errdiff )) (DIFF $diff, EXITDIFF $exitdiff, ERRDIFF $errdiff)"
 echo "accepted graphs by the kinds that kept a root off records:"
 grep " SAME " "$out/all.log" | sed 's/^[^[]*//' | sort | uniq -c | sort -rn
+lifted=1
+if [ -n "$previous" ]; then
+  cat "$out"/w*/moves > "$out/moves.tsv"
+  echo "roots by the previous cut's refusal kind: roots it refused, laid out now, refused now (first seeds that moved):"
+  awk -F'\t' '$1 != "none" { n[$1]++; if ($2 == "none") { m[$1]++; if (m[$1] <= 3) e[$1] = e[$1] " " $3 } } END { for (k in n) printf "  %s: %d, %d, %d (%s )\n", k, n[k], m[k] + 0, n[k] - m[k], e[k] }' "$out/moves.tsv" | sort
+  awk -F'\t' '$1 == "none" && $2 != "none" { n[$2]++ } END { for (k in n) printf "  laid out by the previous cut, refused now as %s: %d\n", k, n[k] }' "$out/moves.tsv" | sort
+  l=$out/lift; mkdir -p "$l"
+  while IFS=$'\t' read -r kind draw commit rest; do
+    case $kind in "" | "#"*) continue ;; esac
+    case $draw in unchanged*) echo "lift of $kind ($commit): unchanged, not run"; continue ;; esac
+    IFS=, read -r corpus flags seed <<< "$draw"
+    case $corpus in production) extra="" ;; mocks) extra=m ;; *) extra=none ;; esac
+    if [ "$extra" = none ] || ! [[ ${seed:-} =~ ^[0-9]+$ ]] || ! [[ ${flags:-} =~ ^[a-z]*$ ]]; then echo "lift of $kind ($commit): FAILED, its draw '$draw' is not production,FLAGS,SEED or mocks,FLAGS,SEED"; lifted=0; continue; fi
+    : > "$l/moves"
+    for o in f r; do
+      if [ $o = r ]; then python3 "$here/gen2.py" "$seed" r $extra$flags > "$l/g.swift"; else python3 "$here/gen2.py" "$seed" $extra$flags > "$l/g.swift"; fi
+      printf '%s' "$l/g.swift" > "$l/in.csv"; rm -f "$l/p.txt" "$l/f.txt"
+      for t in "$previous:p" "$on:f"; do "${t%:*}" generate "$l/in.csv" --combined-output "$l/o.swift" --module-info-output "$l/o.safedi" --module-name M --tree-forcers-output "$l/${t##*:}.txt" >/dev/null 2>&1; done
+      [ -f "$l/p.txt" ] && [ -f "$l/f.txt" ] && moves "$l/p.txt" "$l/f.txt" "$seed$o" >> "$l/moves"
+    done
+    moved=$(awk -F'\t' -v k="$kind" '($1 == k || $1 == "kind " k) && $2 == "none"' "$l/moves" | wc -l | tr -d ' ')
+    if [ "$moved" -gt 0 ]; then echo "lift of $kind ($commit): $moved roots of $draw move to laid out"
+    else echo "lift of $kind ($commit): FAILED, no root of $draw moves from $kind to laid out"; lifted=0; fi
+  done < "$GATE_LIFTS"
+fi
 # In mocks mode a run in which no graph's mocks differ laid out no mock root: the patch did not take.
 laidout=1; if [ $mode = mocks ] && [ $approved = 0 ] && [ $diff = 0 ]; then laidout=0; echo "no graph's mocks were laid out from records"; fi
 # A DIFF graph makes the run unclean in every mode.
-if [ "$graphs" = "$expected" ] && [ $diff = 0 ] && [ $exitdiff = 0 ] && [ $errdiff = 0 ] && [ $records -gt 0 ] && [ $laidout = 1 ]; then echo "CLEAN"; exit 0
-else echo "NOT CLEAN ($(( diff + exitdiff + errdiff )) unexplained): differing graphs are under $out/keep/"; exit 1; fi
+if [ "$graphs" = "$expected" ] && [ $diff = 0 ] && [ $exitdiff = 0 ] && [ $errdiff = 0 ] && [ $records -gt 0 ] && [ $laidout = 1 ] && [ $lifted = 1 ]; then verdict=CLEAN; status=0
+else verdict="NOT CLEAN ($(( diff + exitdiff + errdiff )) unexplained$( [ $lifted = 1 ] || printf '; a lift no draw reaches' )): differing graphs are under $out/keep/"; status=1; fi
+echo "$verdict"
+# commit_of TOOL: the commit its build record names, where the record is of this binary
+commit_of() { case $(python3 -I "$here/claim-block.py" build "$1") in unknown*) ;; *) sed -n 's/^commit //p' "$1.build-record" ;; esac; }
+head=$(commit_of "$on"); base=$(commit_of "$off")
+[ -n "$head" ] || head=0000000000000000000000000000000000000000
+switches=${GATE_SWITCHES:-}; [ -n "$switches" ] || { [ $mode = mocks ] && switches="not stated (GATE_SWITCHES)" || switches=none; }
+readers="production $( [ -n "$reader" ] && git hash-object --no-filters "$reader" | cut -c1-12 || echo none )"; [ $mode = mocks ] && readers="mocks blob $(git hash-object --no-filters "$mock_reader"), $readers"
+entries=$(grep -o ' entries=[^ ]*' "$out/all.log" | sed 's/ entries=//' | tr ',' '\n' | sort | uniq -c | sort -rn | awk '{ printf " %s=%s", $2, $1 }')
+python3 -I "$here/claim-block.py" write "gate.sh $mode" head="$head" build="$(python3 -I "$here/claim-block.py" build "$on")" base="${base:-unknown build}" switches="$switches" seeds="$first...$last, two orders, draws '${gflag}'" \
+  expected="$expected" judged="$graphs" same="$same" approved="$approved$entries" diff="$diff" err="EXITDIFF $exitdiff, ERRDIFF $errdiff, ERRSAME $errsame" fault=0 reader="$readers" verdict="${verdict%%: differing*}" \
+  note="gate.sh blob $(git hash-object --no-filters "$here/gate.sh"), gen2.py blob $(git hash-object --no-filters "$here/gen2.py")" | tee "$out/claim.txt"
+exit $status
