@@ -467,8 +467,11 @@ enum NodeRecordsChecks {
 	static func comparableWithHomesRestored(_ text: String) -> String {
 		var joined = hoisted(text.components(separatedBy: "\n")[...], indentation: 8).flatMap(\.self).joined(separator: "\n")
 		joined = joined.replacingOccurrences(of: "\n        @Sendable nonisolated func ", with: "\n        func ")
-		while let handed = parameterHandedOneValue(in: joined) {
+		while let handed = parameterHandedOneValue(in: joined) ?? copiedIntoEachCaller(in: joined) {
 			joined = handed
+		}
+		while let moved = movedIntoItsOneCaller(in: joined) {
+			joined = moved
 		}
 		joined = zeroArgumentInstantiator.stringByReplacingMatches(in: joined, range: NSRange(location: 0, length: (joined as NSString).length), withTemplate: "$1($2)")
 		// Each body's local functions, in the order of their text, before its statements.
@@ -488,6 +491,88 @@ enum NodeRecordsChecks {
 		}
 		lines += functions.sorted { $0.joined(separator: "\n") < $1.joined(separator: "\n") }.flatMap(\.self) + statements
 		return lines.joined(separator: "\n")
+	}
+
+	/// `text` with one function of the mock's body whose calls hand it other values copied into each function that calls
+	/// it, `nil` where there is none. Each call is in another function of the body, one call to each, and hands every
+	/// parameter a name or a read of one; the copy, declared first in that function, reads what its call hands in place of
+	/// each parameter, as the walk's copy of one name nested in the function that calls it does, and the call hands
+	/// nothing. A caller that declares a name the function's body reads keeps its call, since the copy would read its own.
+	private static func copiedIntoEachCaller(in text: String) -> String? {
+		let lines = text.components(separatedBy: "\n")
+		let topLevel = functionRanges(in: lines, within: lines.indices).filter { lines[$0.lowerBound].prefix { $0 == " " }.count == 8 }
+		for function in topLevel {
+			let line = lines[function.lowerBound]
+			guard let header = localFunctionWithParameters.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) else { continue }
+			let name = (line as NSString).substring(with: header.range(at: 2))
+			let labels = topLevelParts(of: (line as NSString).substring(with: header.range(at: 3))).map { String($0.prefix { $0 != ":" }) }
+			// Each call, by the function of the body it is in, with the value it hands each label.
+			var handedByCaller = [(caller: ClosedRange<Int>, line: Int, values: [String])]()
+			var fits = true
+			for index in lines.indices where !function.contains(index) && calls(name, in: lines[index]) {
+				let argumentLists = argumentLists(ofCallsOf: name, in: lines[index])
+				guard argumentLists.count == 1, let caller = topLevel.first(where: { $0.contains(index) && $0 != function }), !handedByCaller.contains(where: { $0.caller == caller }) else {
+					fits = false
+					break
+				}
+				let values = labels.map { label in argumentLists[0].first { $0.hasPrefix(label + ": ") }.map { String($0.dropFirst(label.count + 2)) } }
+				guard values.allSatisfy({ $0.map { matches(nameOrRead, $0) } ?? false }), argumentLists[0].count == labels.count else {
+					fits = false
+					break
+				}
+				handedByCaller.append((caller, index, values.compactMap(\.self)))
+			}
+			guard fits, handedByCaller.count > 1, Set(handedByCaller.map(\.values)).count > 1 else { continue }
+			let body = Array(lines[(function.lowerBound + 1)..<function.upperBound])
+			let ownNames = Set(body.compactMap { firstGroup(of: bindingName, in: $0) })
+			let readNames = Set(body.flatMap { line in readName.matches(in: line, range: NSRange(location: 0, length: (line as NSString).length)).map { (line as NSString).substring(with: $0.range) } }).subtracting(ownNames).subtracting(labels)
+			let callerDeclaresRead = handedByCaller.contains { call in
+				let callerLines = lines[call.caller]
+				let declared = callerLines.dropFirst().compactMap { firstGroup(of: bindingName, in: $0) } + topLevelParts(of: firstGroup(of: parameterList, in: lines[call.caller.lowerBound]) ?? "").map { String($0.prefix { $0 != ":" }) }
+				return !readNames.isDisjoint(with: declared)
+			}
+			guard !callerDeclaresRead else { continue }
+			var result = lines
+			// From the last caller up, so that earlier line numbers hold.
+			for call in handedByCaller.sorted(by: { $0.caller.lowerBound > $1.caller.lowerBound }) {
+				result[call.line] = result[call.line].replacingOccurrences(of: name + "(" + labels.enumerated().map { "\($0.element): \(call.values[$0.offset])" }.joined(separator: ", ") + ")", with: name + "()")
+				var copy = ["    " + line.replacingOccurrences(of: (line as NSString).substring(with: header.range(at: 3)), with: "")]
+				for bodyLine in body + [lines[function.upperBound]] {
+					var substituted = bodyLine
+					for (label, value) in zip(labels, call.values) {
+						let parameterName = expression("(?<![\\w.])\(NSRegularExpression.escapedPattern(for: label))(?![\\w:])")
+						substituted = parameterName.stringByReplacingMatches(in: substituted, range: NSRange(location: 0, length: (substituted as NSString).length), withTemplate: NSRegularExpression.escapedTemplate(for: value))
+					}
+					copy.append("    " + substituted)
+				}
+				result.insert(contentsOf: copy, at: call.caller.lowerBound + 1)
+			}
+			result.removeSubrange(function)
+			return result.joined(separator: "\n")
+		}
+		return nil
+	}
+
+	/// `text` with one function of the mock's body that another function of the body declares again moved into the one
+	/// function that calls it, first there, `nil` where there is none: the walk declares the first of one name's copies in
+	/// the body and each later one in the function that calls it, which `copiedIntoEachCaller(in:)` copies into each.
+	private static func movedIntoItsOneCaller(in text: String) -> String? {
+		var lines = text.components(separatedBy: "\n")
+		let ranges = functionRanges(in: lines, within: lines.indices)
+		let topLevel = ranges.filter { lines[$0.lowerBound].prefix { $0 == " " }.count == 8 }
+		for function in topLevel {
+			guard let name = functionName(of: lines[function.lowerBound], indentation: 8) else { continue }
+			// The functions of the body that declare another of the name: a call there calls theirs.
+			let shadowing = topLevel.filter { other in other != function && ranges.contains { other.contains($0.lowerBound) && $0.lowerBound != other.lowerBound && functionName(of: lines[$0.lowerBound], indentation: lines[$0.lowerBound].prefix { $0 == " " }.count) == name } }
+			guard !shadowing.isEmpty else { continue }
+			let callLines = lines.indices.filter { index in !function.contains(index) && !shadowing.contains { $0.contains(index) } && calls(name, in: lines[index]) }
+			guard let caller = topLevel.first(where: { $0.contains(callLines.first ?? -1) }), caller != function, callLines.allSatisfy({ caller.contains($0) }) else { continue }
+			let moved = lines[function].map { "    " + $0 }
+			lines.insert(contentsOf: moved, at: caller.lowerBound + 1)
+			lines.removeSubrange(caller.lowerBound < function.lowerBound ? (function.lowerBound + moved.count)...(function.upperBound + moved.count) : function)
+			return lines.joined(separator: "\n")
+		}
+		return nil
 	}
 
 	/// `text` with one parameter of a local function that every call of it hands one value, a name or a read of one,
@@ -637,6 +722,15 @@ enum NodeRecordsChecks {
 	}
 
 	private static let localFunctionWithParameters = expression(#"^( {8,})(?:@Sendable nonisolated )?func (\w+)\((.+)\) -> .+ \{$"#)
+	private static let bindingName = expression(#"^ *(?:let|var) (\w+)"#)
+	private static let readName = expression(#"(?<![\w.])[A-Za-z_]\w*"#)
+	private static let parameterList = expression(#"\((.*)\) ->"#)
+
+	/// The first group of `expression`'s first match in `text`, `nil` where it does not match.
+	private static func firstGroup(of expression: NSRegularExpression, in text: String) -> String? {
+		expression.firstMatch(in: text, range: NSRange(location: 0, length: (text as NSString).length)).map { (text as NSString).substring(with: $0.range(at: 1)) }
+	}
+
 	private static let nameOrRead = expression(#"^\w+(?:\.\w+)*$"#)
 	private static let zeroArgumentInstantiator = expression(#"(\b(?:Sendable)?(?:(?:Erased)?Instantiator|LazilyInstantiated)<[^\n]*>) \{\n *(__safeDI_\w+)\(\)\n *\}"#)
 
