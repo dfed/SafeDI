@@ -41,7 +41,6 @@ struct TypeFactsVariantKey: Hashable, Sendable {
 		/// The answer that stands for a key rule A gives `nil` in a comparison of what a variant's calls hand (`Expansion`):
 		/// the class is the root's, and is compared apart.
 		static let nilKeyedByRoot = Answer(constant: Int32.min, text: "", kindPosition: -1, isInReadForm: false)
-
 	}
 
 	/// A read by the module's ID of its label: its channel, and the label's module ID, or -1 for a channel that asks about
