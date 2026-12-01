@@ -315,8 +315,6 @@ extension TypeKeyLayout {
 			key: RowTextKey(row: row, isSendable: leafDescendants[descendant].isDecorated, parameters: prelaidClass.parameters),
 			ownName: leafDescendants[descendant].functionName,
 			calleeNames: descendantCallees(ofPassClass: leafDescendants[descendant].passClass).map { $0.map { leafDescendants[$0].functionName } },
-			// No call in a mock world binds a local before it calls (`PassedArgument.bindsBeforeCall`), so a leaf's rows claim none.
-			boundLocals: [:],
 			isLeafDescendant: true,
 		)
 	}
