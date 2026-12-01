@@ -1432,6 +1432,40 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		#expect(output.mockFiles == walkOutput.mockFiles)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesAlike_whenTypeNameOrdersMockRootsTwoFormsOfLabelEitherWay() async throws {
+		// `namesApartSeenApartFixture` with the type of `service` named `Engine`, whose form sorts before `Instantiator`,
+		// and `Service`, whose form sorts after it. Merging what two calls of `Leaf` see
+		// (`OnlyIfAvailableAnswers.bindings(merging:with:mergesDeclarationsOneCallLacks:)`) compares the mock root's two
+		// forms of `service` in the order each call sees them, so it refuses one spelling and not the other: which
+		// refusals a graph meets follows its type names. Fails until that merge compares them in an order of its own.
+		var everyRefusalByTypeName = [String: [[String]]]()
+		for typeName in ["Engine", "Service"] {
+			var fixture = [String: String]()
+			for (file, content) in Self.namesApartSeenApartFixture(
+				forwardingIsBuiltFirst: true,
+				leaf: """
+				@Instantiable
+				public final class Leaf: Instantiable {
+				    public init(service: Engine?) {
+				        self.service = service
+				    }
+
+				    @Received(onlyIfAvailable: true) let service: Engine?
+				}
+				""",
+			) {
+				fixture[file.replacingOccurrences(of: "Engine", with: typeName)] = content.replacingOccurrences(of: "Engine", with: typeName)
+			}
+			let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			}
+			everyRefusalByTypeName[typeName] = reports.filter(\.isMockRoot).map(\.everyRefusal)
+		}
+		#expect(everyRefusalByTypeName["Engine"] == everyRefusalByTypeName["Service"])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
