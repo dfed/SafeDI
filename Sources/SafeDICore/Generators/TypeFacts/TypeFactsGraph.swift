@@ -1526,6 +1526,9 @@ struct TypeFactsGraph: Sendable {
 
 	private var storage: Storage
 
+	/// Changes the graph's columns through one copy of them, in a frame of its own: a caller that sets a column at a time
+	/// would copy every column once per column set, and, inlined, hold a copy of `Fields` in its own frame for each.
+	@inline(never)
 	private mutating func changeFields(_ change: (inout Fields) -> Void) {
 		var fields = Fields(copying: storage)
 		change(&fields)
@@ -1888,38 +1891,32 @@ struct TypeFactsGraph: Sendable {
 			}
 			// Extends the facts by the properties the seeds added, and by any label those name; with none, it leaves them as
 			// they are.
-			if ids.properties.values.count > copy.propertyFacts.labels.count {
-				copy.propertyFacts = TypeFactsGraph.propertyFacts(of: &ids, extending: copy.propertyFacts, comparesForms: inputs.comparesForms)
-				copy.propertyTable = ids.properties.values
-				copy.labelTexts = ids.labels.values
+			let extendedPropertyFacts = ids.properties.values.count > copy.propertyFacts.labels.count
+				? TypeFactsGraph.propertyFacts(of: &ids, extending: copy.propertyFacts, comparesForms: inputs.comparesForms)
+				: nil
+			let labelIDsByText = extendedPropertyFacts.map { _ in
 				var labelIDsByText = TypeFactsInterner<String>()
 				for label in ids.labels.values {
 					_ = labelIDsByText.id(of: label)
 				}
-				copy.labelIDsByText = GenerationWork.Shared(labelIDsByText)
+				return GenerationWork.Shared(labelIDsByText)
 			}
 			inputs.ids = ids
 			self.seeds += seeds
-			// The copy's answer columns and variants are set again below; dropped here, the columns the round appends to are
-			// held once.
-			copy.variants = TypeFactsVariants(roundOf: TypeFactsVariants.Worklist(tracksOffered: true, rootSources: []))
+			// The copy's variants and outcomes are set again below; dropped here, the columns the round appends to are held once.
+			copy.changeFields { fields in
+				if let extendedPropertyFacts, let labelIDsByText {
+					fields.propertyFacts = extendedPropertyFacts
+					fields.propertyTable = ids.properties.values
+					fields.labelTexts = ids.labels.values
+					fields.labelIDsByText = labelIDsByText
+				}
+				fields.variants = TypeFactsVariants(roundOf: TypeFactsVariants.Worklist(tracksOffered: true, rootSources: []))
+				fields.outcomes = TypeFactsOutcomes.Rounds().outcomes
+			}
 			let family = TypeFactsGraph.familyOfCall(forMockGeneration: copy.forMockGeneration, holesArePlaces: copy.holesArePlaces, casesBeneath: copy.casesBeneath, edgeTargets: copy.graph.edgeTargets, edgeOpens: edgeOpens)
 			answers.run(seeds, on: &worklist, ids: ids, family: family)
-			copy.answerIsBeingBuilt = answers.isBeingBuilt
-			copy.answerIsMadeAgain = answers.isMadeAgain
-			copy.answerTexts = answers.texts
-			copy.answerKeys = answers.keys
-			copy.answerProperties = answers.answerProperties
-			copy.answerKindPositions = answers.kinds.map(OnlyIfAvailableForm.position(of:))
-			copy.answerIsInReadForm = answers.isInReadForm
-			copy.variants = TypeFactsVariants(roundOf: worklist)
-			copy.oneFunctionGroups = []
-			copy.variantBuildsInSendableFunction = []
-			copy.variantIsMadeSendableByClosingCall = []
-			copy.dropsClosingOfVariantMetAgain = false
-			// Dropped first, so the columns the fold appends to are held once.
-			copy.outcomes = TypeFactsOutcomes.Rounds().outcomes
-			let variants = copy.variants
+			let variants = TypeFactsVariants(roundOf: worklist)
 			let seedOutcomes = TypeFactsGraph.seedOutcomes(
 				of: seeds,
 				seedVariants: worklist.seedVariants.suffix(seeds.count),
@@ -1944,7 +1941,29 @@ struct TypeFactsGraph: Sendable {
 				seedOutcomes: seedOutcomes,
 			)
 			GenerationWork.record(variantsFolded, by: .findingSharedGraphOutcomes)
-			copy.outcomes = outcomeRounds.outcomes
+			let answerIsBeingBuilt = answers.isBeingBuilt
+			let answerIsMadeAgain = answers.isMadeAgain
+			let answerTexts = answers.texts
+			let answerKeys = answers.keys
+			let answerProperties = answers.answerProperties
+			let answerKindPositions = answers.kinds.map(OnlyIfAvailableForm.position(of:))
+			let answerIsInReadForm = answers.isInReadForm
+			let outcomes = outcomeRounds.outcomes
+			copy.changeFields { fields in
+				fields.answerIsBeingBuilt = answerIsBeingBuilt
+				fields.answerIsMadeAgain = answerIsMadeAgain
+				fields.answerTexts = answerTexts
+				fields.answerKeys = answerKeys
+				fields.answerProperties = answerProperties
+				fields.answerKindPositions = answerKindPositions
+				fields.answerIsInReadForm = answerIsInReadForm
+				fields.variants = variants
+				fields.oneFunctionGroups = []
+				fields.variantBuildsInSendableFunction = []
+				fields.variantIsMadeSendableByClosingCall = []
+				fields.dropsClosingOfVariantMetAgain = false
+				fields.outcomes = outcomes
+			}
 		}
 
 		/// The graph after every round so far, without the facts joined over the final set of seeds: what a round's caller
