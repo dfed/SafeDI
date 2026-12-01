@@ -75,7 +75,7 @@ extension MockWorldsGraph {
 				let callScope = world.scope(of: call)
 				if let publicMockCall = callScope.publicMockCall {
 					for isInsideSendableFunction in [false, true] {
-						callParts.store(filledCallBuilders: ScopeGenerator.SharedFilledCallBuilders(families: ScopeGenerator.filledFamilies(ofCallsFillingEveryBuilder: [(publicMockCall, ObjectIdentifier(callScope.identity), isInsideSendableFunction)])), ofCallWithRecord: callScope.identity, isInsideSendableFunction: isInsideSendableFunction)
+						callParts.store(filledCallBuilders: SharedFilledCallBuilders(families: FilledFamily.families(ofCallsFillingEveryBuilder: [(publicMockCall, ObjectIdentifier(callScope.identity), isInsideSendableFunction)])), ofCallWithRecord: callScope.identity, isInsideSendableFunction: isInsideSendableFunction)
 					}
 				}
 				mockedTypesSpellingCallParts.insert(worlds[firstWorld].mockedType)

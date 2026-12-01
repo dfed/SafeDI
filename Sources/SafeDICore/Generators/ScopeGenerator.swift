@@ -11351,7 +11351,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			/// A builder of a call of another module's public mock whose places the call fills.
 			struct FilledCallBuilder: Sendable {
 				/// The generator of the call, or, where the builders are read from the root's world, which holds no generator,
-				/// the call's scope record (`filledFamilies(ofCallsFillingEveryBuilder:)`), which no reader looks a call up by.
+				/// the call's scope record (`FilledFamily.families(ofCallsFillingEveryBuilder:)`), which no reader looks a call up by.
 				let call: ObjectIdentifier
 				/// The called builder's label.
 				let label: String
@@ -12668,52 +12668,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		return builders
 	}
 
-	/// A family of hole type whose places the calls of other modules' public mocks in a mock's tree fill (`FilledCall`), with
-	/// the calls' builders of it, the properties of the places they reach, and the property a call would receive the builder
-	/// as if it passed it up, the first in sorted order, which orders the family's stem and label among the builders a call
-	/// passes up.
-	struct FilledFamily: Sendable {
-		let family: MockRootParameters.SeamMockBuilder.Family
-		var callBuilders: [MockRootParameters.SeamMockBuilder.FilledCallBuilder]
-		var placeProperties: [Property]
-		var receivedProperty: Property
-	}
-
-	/// The builders a mock root takes for the families its one filled call fills, made once for every root of the module
-	/// that makes the call, as a root with no other builder and no name among their labels makes them
-	/// (`seamMockBuilders`): each optional, labeled from its family alone and called by its label. A root uses them only
-	/// where it is such a root (`mockRootParameters`), since a label another parameter has, or a name its tree binds,
-	/// would name a builder apart. Memory: one builder per family, and one entry of `buildersByFamily` per family, held
-	/// by the module's call parts and shared, not copied, by each root that reads them.
-	struct SharedFilledCallBuilders: Sendable {
-		init(families: [FilledFamily]) {
-			self.families = families
-			builders = ScopeGenerator.seamMockBuilders(
-				of: [],
-				fillPlaces: [],
-				passedUpBuilders: [:],
-				otherParameterLabels: [ReservedName.mockOverridesParameterName],
-				flatReceivedProperties: [],
-				filledFamilies: families,
-				typesDeclaredEscaping: [],
-				builderFunctionNames: [],
-				namesBoundInTheTree: [],
-				namesBoundInTheFills: [],
-			)
-			labels = Set(builders.map(\.label))
-			buildersByFamily = MockLowering.RootSignature.filledCallBuildersByFamily(of: builders)
-		}
-
-		/// The families the call fills (`filledFamilies(ofCallsFillingEveryBuilder:)`).
-		let families: [FilledFamily]
-		/// The builder of each family, in label order.
-		let builders: [MockRootParameters.SeamMockBuilder]
-		/// The builders' labels, which no other name of a root that uses them equals.
-		let labels: Set<String>
-		/// The builder of each family as the records of the call read it.
-		let buildersByFamily: [MockFilledCallBuilder.Family: MockFilledCallBuilder]
-	}
-
 	/// The families `filledCalls` fill places of, in the sorted order of the properties the calls would receive their
 	/// builders as (`FilledFamily.receivedProperty`), as a lifted gate would pass them up.
 	static func filledFamilies(of filledCalls: [FilledCall]) -> [FilledFamily] {
@@ -12749,33 +12703,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				} else {
 					indexByFamily[family] = filledFamilies.count
 					filledFamilies.append(FilledFamily(family: family, callBuilders: [callBuilder], placeProperties: filledFamilies[enclosingIndex].placeProperties, receivedProperty: filledFamilies[enclosingIndex].receivedProperty))
-				}
-			}
-		}
-		return filledFamilies.sorted { ($0.receivedProperty, $0.family.isSendable ? 1 : 0) < ($1.receivedProperty, $1.family.isSendable ? 1 : 0) }
-	}
-
-	/// The same families, read from a mock root's world (`MockTreeNamesFromWorld`): `calls` are its calls of other
-	/// modules' public mocks that fill every builder they take and pass none up, none inside a fill, each with whether it
-	/// is made inside a `@Sendable` function, in the order the tree generates them. Such a call fills each builder the
-	/// called mock takes, so each is of a family, and no call re-enters another.
-	static func filledFamilies(ofCallsFillingEveryBuilder calls: [(call: PublicMockCall, record: ObjectIdentifier, isInsideSendableFunction: Bool)]) -> [FilledFamily] {
-		GenerationWork.record(calls.count, by: .listingFilledFamiliesOfCalls)
-		var filledFamilies = [FilledFamily]()
-		var indexByFamily = [MockRootParameters.SeamMockBuilder.Family: Int]()
-		for (call, record, isInsideSendableFunction) in calls {
-			for builder in call.builders {
-				guard let receivedProperty = call.passedParameters.first(where: { $0.builder?.label == builder.label })?.dependency.property else { continue }
-				let family = MockRootParameters.SeamMockBuilder.Family(holeType: builder.enumKey.holeType, isSendable: builder.enumKey.isSendable || isInsideSendableFunction)
-				let callBuilder = MockRootParameters.SeamMockBuilder.FilledCallBuilder(call: record, label: builder.label)
-				let placeProperties = MockRootParameters.SeamMockBuilder.PassedUpBuilder(family: family, calledBuilders: [(builder, call.calledBuilders)]).placeProperties
-				if let index = indexByFamily[family] {
-					filledFamilies[index].callBuilders.append(callBuilder)
-					filledFamilies[index].placeProperties += placeProperties
-					filledFamilies[index].receivedProperty = min(filledFamilies[index].receivedProperty, receivedProperty)
-				} else {
-					indexByFamily[family] = filledFamilies.count
-					filledFamilies.append(FilledFamily(family: family, callBuilders: [callBuilder], placeProperties: placeProperties, receivedProperty: receivedProperty))
 				}
 			}
 		}
