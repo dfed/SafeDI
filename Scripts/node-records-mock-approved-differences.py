@@ -12,9 +12,8 @@ Each rewrite is one named entry and changes the records' text only. A text that 
 rewrite that applies fails; no rewrite ignores a root. Entries: 1+2 (a function handed its overrides, declared
 once in the root's body: instantiated again at each call, nested, reading safeDIOverrides directly; so is one a
 hoisted function declares in its own body, and a moved function never reads a name a scope between its declaration
-and its place binds again; a public mock's body is its `__safeDI_mock` twin's, read as a mock()'s), 39 homes (a type's
-home, read without the tests' claims: declared in each mock that calls it for 1+2 to place, or written in place where a
-mock returns its own type's home), 4 (a
+and its place binds again), 39 homes (a type's home, read without the tests' claims: declared in each mock that
+calls it for 1+2 to place, or written in place where a mock returns its own type's home), 4 (a
 wrapper's binding states its type), 6 (an unlabeled argument written "_: value"), 8 (a constant's binding
 states its type), 9 (a keyword member in backticks), 10 (a public mock’s guard line once in the root’s body:
 written again before each nested copy of the function it stands before), 48 (1+2 in a public mock's generated-only
@@ -1096,7 +1095,7 @@ def per_mock(rewrite):
         if len(ours)!=len(theirs): return text
         return '\n'.join(rewrite(a,b) for a,b in zip(ours,theirs))
     return whole
-MOCK=re.compile(r'^    (?:public )?(?:@\w+ )*static func (?:mock|__safeDI_mock)\(')
+MOCK=re.compile(r'^    (?:public )?(?:@\w+ )*static func mock\(')
 LOCAL=re.compile(r'^( *)let (__safeDI_(\w+?)__(?:overrides|(?:\w+_)?safeDIBuilder)) = (safeDIOverrides(?:\.\w+)+)$')
 NESTED_FUNCTION=re.compile(r'^( *)(?:@Sendable )?(?:nonisolated )?func (\w+|`[^`]+`)\(.*\{$')
 CLOSURE_OPEN=re.compile(r'(?:[>(=,:]|\bin|^)\s*\{')

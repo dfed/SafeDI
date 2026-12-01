@@ -1065,6 +1065,9 @@ public actor DependencyTreeGenerator {
 		var receivedPropertiesCache = cache
 		defer { cache = receivedPropertiesCache }
 		var roots = [RootScopeInfo]()
+		// The trees a test builds beside the node records of roots that need none, which keep a memo of their own,
+		// so that the trees a plain run builds share what they share without them.
+		var comparisonMemo = ConstructionMemo()
 		// A test that compares a root's plan with today's tree has both built for every root that reaches a cycle,
 		// but a test that sets a limit no tree passes, which counts the work of today's trees alone.
 		let comparesWithTodaysTree = Self.observesPerTypePlan
@@ -1109,11 +1112,22 @@ public actor DependencyTreeGenerator {
 				if let observer = ConstructionMemoOracle.observer {
 					observer((), (), GenerationWork.$observer.withValue(nil) { TypeFactsReport(root: constructionScope, places: TypeFactsPlaces(), forMockGeneration: false, tree: nil) })
 				}
+				// The work of building the tree a test compares is no run's, so the tests that count a run's work count
+				// none of it.
+				let comparisonTree = try NodeRecordsObservation.observer == nil ? nil : GenerationWork.$observer.withValue(nil) {
+					try record.createScopeGenerator(
+						in: table,
+						lazilyInstantiatedInstanceProperties: [],
+						erasedToConcreteExistential: false,
+						declaredTypeNames: declaredTypeNames,
+						constructionMemo: &comparisonMemo,
+					)
+				}
 				roots.append(RootScopeInfo(
 					typeDescription: typeDescription,
 					instantiable: scope.instantiable,
 					sourceFilePath: typeDescriptionToFulfillingInstantiableMap[typeDescription]?.sourceFilePath,
-					built: .nodeRecords(nodeRecordsLayout, comparisonTree: nil),
+					built: .nodeRecords(nodeRecordsLayout, comparisonTree: comparisonTree),
 					fulfillers: rootFulfillers,
 					receivedValueSupplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope),
 					rootScope: RootScopeInfo.kept(constructionScope),

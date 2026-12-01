@@ -374,12 +374,6 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordCycleParameterSources {
 		takesRows ? nil : buildsInSendableFunction(variant)
 	}
 
-	/// The position among `moduleEnteredSlots`' slots of the slot of `declaration`'s cycle identity, `nil` where no path of
-	/// any world of the module closes on one of it, or the module made no slots.
-	func moduleEnteredSlotIndex(of declaration: DeclarationID) -> Int32? {
-		moduleEnteredSlots?.slotIndex(of: graph.nodes[Int(declaration)])
-	}
-
 	func buildsMockChildWithOverride(_ declaration: DeclarationID) -> Bool {
 		if !frontierBuildsMockChildWithOverride.isEmpty, let answer = frontierBuildsMockChildWithOverride[Int(declaration)] {
 			answer
