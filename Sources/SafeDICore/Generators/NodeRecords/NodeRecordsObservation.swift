@@ -312,7 +312,13 @@ public enum NodeRecordsObservation {
 		}
 		compare("property", tree.property, nodeRecords.property)
 		compare("fulfillingProperty", tree.fulfillingProperty, nodeRecords.fulfillingProperty)
-		compare("readsFulfillingPropertyUnwrapped", tree.readsFulfillingPropertyUnwrapped, nodeRecords.readsFulfillingPropertyUnwrapped)
+		// A rename's variant shared by calls that see its fulfilling label declared plain at one and optional at another
+		// reads the optional at every call (`OnlyIfAvailableAnswers.context(merging:with:isMockWorld:renamedLabels:comparesEveryLabel:comparing:)`),
+		// the same value where the tree's path reads it plain. Only a record that reads the value unwrapped where the tree
+		// reads it optional, which requires a value the path may not hold, differs.
+		if nodeRecords.readsFulfillingPropertyUnwrapped, !tree.readsFulfillingPropertyUnwrapped {
+			differences.append("readsFulfillingPropertyUnwrapped is false in the tree, true by node records")
+		}
 		// Node records leave a call's text to the engine, which spells it from the call (`InPlaceCall`).
 		if nodeRecords.call == nil {
 			compare("text", tree.text, nodeRecords.text)

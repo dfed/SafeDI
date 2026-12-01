@@ -701,6 +701,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 	///   is fulfilled by.
 	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]], isMockWorld: Bool, renamedLabels: Set<String>, comparesEveryLabel: Bool, comparing labelsCompared: Set<String>) throws(NodeRecordRefusal) -> [String: [Binding]] {
 		var merged = existing
+		// A label not compared keeps what the first call sees: calls that see a rename's fulfilling label declared plain at
+		// one and optional at another share the variant, whose rename reads the optional at both, which the comparison of
+		// records reads as the same value (`NodeRecordsObservation.fieldDifferences(between:and:)` of a rename).
 		for (label, bindings) in other where labelsCompared.contains(label) {
 			if let existingBindings = existing[label], let bindingsSeenAlike = Self.bindings(seenAlikeBy: existingBindings, and: bindings) {
 				merged[label] = bindingsSeenAlike
