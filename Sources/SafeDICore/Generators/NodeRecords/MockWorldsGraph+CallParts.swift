@@ -30,7 +30,11 @@ extension MockWorldsGraph {
 	/// built whole, since a top graph ends a fill's tree at each frontier, which the judgement of the fill reads through.
 	/// One world is built whole per world a part is first made in, never one per root that makes the call.
 	/// Each world built whole reads and makes its records' facts in `recordFacts`, the driver's store.
-	mutating func makeCallParts(callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
+	///
+	/// The top graph of each world a part is first made in is made here where no reader made it, the batch at once
+	/// (`MockWorldsSharedGraph.makeTopGraphs(ofWorlds:)`), and kept: the round that lays the world out takes it, while a
+	/// world left out of the rows keeps it unread, one per world a part is first made in.
+	mutating func makeCallParts(callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, recordFacts: inout TypeFactsRecordFacts.ByRecord) async {
 		// Each key, with the first world that makes a call of it and how many worlds do. A call of another module's public
 		// mock is never shared, so every world holds its calls among its top declarations (`MockWorldsTable`).
 		var keys = [(key: PublicMockCallKey, firstWorld: Int)]()
@@ -49,14 +53,21 @@ extension MockWorldsGraph {
 				}
 			}
 		}
-		// Each world a part is made in is read from its top graph, which the module already built, with its first call of
-		// each key outside any fill: a world holds its calls of another module's public mock and their fills among its own
-		// declarations, and the frontier rows answer what they read of the shared graph, as for a clean world's records.
+		// Each world a part is made in is read from its top graph, made here for every such world at once, with its first
+		// call of each key outside any fill: a world holds its calls of another module's public mock and their fills among its
+		// own declarations, and the frontier rows answer what they read of the shared graph, as for a clean world's records.
+		let partKeys = keys.filter { worldCountByKey[$0.key, default: 0] >= 2 }
+		await makeTopGraphs(ofWorlds: partKeys.map(\.firstWorld))
 		var callsByWorld = [Int: (world: TypeFactsGraph, callByKey: [PublicMockCallKey: DeclarationID])]()
 		var callsByWorldBuiltWhole = [Int: (world: TypeFactsGraph, callByKey: [PublicMockCallKey: DeclarationID])]()
-		for (key, firstWorld) in keys where worldCountByKey[key, default: 0] >= 2 {
-			guard let made = callsByWorld[firstWorld] ?? topGraph(ofWorld: firstWorld).map(Self.calls(in:)) else { continue }
-			callsByWorld[firstWorld] = made
+		for (key, firstWorld) in partKeys {
+			let made: (world: TypeFactsGraph, callByKey: [PublicMockCallKey: DeclarationID])
+			if let madeBefore = callsByWorld[firstWorld] {
+				made = madeBefore
+			} else {
+				made = Self.calls(in: shared.standInWorld(ofWorld: firstWorld).topGraph)
+				callsByWorld[firstWorld] = made
+			}
 			guard let call = made.callByKey[key] else { continue }
 			let world = made.world
 			let variant = (0..<VariantID(world.variantCount)).first { world.declaration(of: $0) == call } ?? world.rootVariant
@@ -70,11 +81,12 @@ extension MockWorldsGraph {
 			}
 			if case .success = part, !readsCallersScope {
 				callParts.store(part, for: key)
-				// The families the call fills, listed once for every root that makes it, inside a `@Sendable` function or not.
+				// The families the call fills and the builders `mock()` takes for them, made once for every root that makes it,
+				// inside a `@Sendable` function or not.
 				let callScope = world.scope(of: call)
 				if let publicMockCall = callScope.publicMockCall {
 					for isInsideSendableFunction in [false, true] {
-						callParts.store(filledFamilies: ScopeGenerator.filledFamilies(ofCallsFillingEveryBuilder: [(publicMockCall, ObjectIdentifier(callScope.identity), isInsideSendableFunction)]), ofCallWithRecord: callScope.identity, isInsideSendableFunction: isInsideSendableFunction)
+						callParts.store(filledCallBuilders: SharedFilledCallBuilders(families: FilledFamily.families(ofCallsFillingEveryBuilder: [(publicMockCall, ObjectIdentifier(callScope.identity), isInsideSendableFunction)])), ofCallWithRecord: callScope.identity, isInsideSendableFunction: isInsideSendableFunction)
 					}
 				}
 				mockedTypesSpellingCallParts.insert(worlds[firstWorld].mockedType)

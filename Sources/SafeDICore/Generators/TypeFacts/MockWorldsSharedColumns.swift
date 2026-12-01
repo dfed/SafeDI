@@ -95,9 +95,15 @@ struct MockWorldsSharedColumns: Sendable {
 	/// other module's names (`ScopeGenerator.validateForwardedProperties(ofChildBuilding:as:)`); a hole's fill, which the tree
 	/// checks through its hole's modules, is no place of a mock root's world.
 	static func isErasedInstantiatorForwardingOtherProperties(_ declaration: DeclarationID, in world: TypeFactsGraph, declaredTypeNames: DeclaredTypeNames) -> Bool {
-		switch world.kind(of: declaration) {
+		isErasedInstantiatorForwardingOtherProperties(world.graph.nodes[Int(declaration)], declaredTypeNames: declaredTypeNames)
+	}
+
+	/// The same, of `declaration` read by itself, in no graph: what a declaration of the mock worlds' table answers
+	/// (`MockWorldsTable.declaration(ofID:)`).
+	static func isErasedInstantiatorForwardingOtherProperties(_ declaration: TypeFactsDeclaration, declaredTypeNames: DeclaredTypeNames) -> Bool {
+		switch TypeFactsGraph.kind(of: declaration) {
 		case .erasedInstantiator, .sendableErasedInstantiator:
-			!(world.property(of: declaration)?.firstGenericMatchesForwardedProperties(of: world.scope(of: declaration).instantiable, declaringModuleNames: [], declaredTypeNames: declaredTypeNames) ?? true)
+			!(declaration.property?.firstGenericMatchesForwardedProperties(of: declaration.scope.instantiable, declaringModuleNames: [], declaredTypeNames: declaredTypeNames) ?? true)
 		case .constant, .alias, .hole, .instantiator, .sendableInstantiator, .lazy, .sendableLazy:
 			false
 		}

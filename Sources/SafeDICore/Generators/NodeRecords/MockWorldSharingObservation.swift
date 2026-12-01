@@ -79,6 +79,10 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 		/// The records of the world's top graph with its rows (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:expandedRows:outerDeclarations:)`)
 		/// refuse the world, after the pre-pass named its root and its rows were made.
 		case cleanRecordsRefused
+		/// The world lays out a node beneath an edge the module's configurations leave out
+		/// (`ScopeGenerator.MockContext.cycleEdges`), which reads no override where the world is built whole, while a row
+		/// beneath it is laid out as if it read one (`MockWorldsSharing.reasonWorldIsBuiltWhole(ofWorld:)`).
+		case laysOutNodeBeneathEdgeConfigurationsLeaveOut
 	}
 
 	/// One mock root's world.
@@ -139,7 +143,7 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 	/// whose world the pre-pass decides clean, which reads them from the shared graph beneath its frontiers.
 	public let worldsWalkedForImports: Int
 	/// How many rows the clean roots' imports visited, the rows each root's file spells, each once per root that spells
-	/// it, never one beneath a home it calls (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsVisited:)`).
+	/// it, never one beneath a home it calls (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsDeclaration:rowsVisited:)`).
 	public let sharedDeclarationsVisitedForImports: Int
 	/// How many worlds the roots' naming built whole (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`),
 	/// each a graph of a root's whole world.

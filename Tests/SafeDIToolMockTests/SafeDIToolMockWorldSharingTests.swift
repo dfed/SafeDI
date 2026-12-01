@@ -285,7 +285,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			#expect(work.topGraphDeclarationsVisitedForNames == 7 * k)
 			// Known debt, quadratic: each root's names read every shared declaration strictly beneath its frontier again
 			// (`MockWorldsTreeNameListReader`), so they grow with the roots times the shared subtree. Each root's imports
-			// visit the rows its file spells (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsVisited:)`),
+			// visit the rows its file spells (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsDeclaration:rowsVisited:)`),
 			// which with no homes are every row beneath its frontier, as its text is; with homes they are its level alone
 			// (`generate_collectsImportsOfEachRootFromItsOwnLevel_whenEachOfKRootsCallsHomeOfSharedChainOfKLinks`).
 			#expect(work.sharedDeclarationsReadForNames == k * (k - 1))
@@ -1087,6 +1087,192 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		BetaScreen: clean, own 1, shared 1, built whole 2
 		differences:
 		""")
+	}
+
+	/// `ShareService` builds `AnyShareApi` with its initializer and `ShareApi` with its hand-written mock, and its
+	/// initializer's `ShareTicker` builds `ShareApi` again: the edge from `ShareTicker` to `ShareService` is one the
+	/// module's configurations leave out, so `ShareTicker`'s configuration has no field for `shareApi`, and the node
+	/// beneath it reads no override. A clean world lays that node out as if no edge were above it, reading a field the
+	/// configuration lacks, so each root whose world lays out a node beneath such an edge is lowered from its world built
+	/// whole.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_lowersRootFromWorldBuiltWhole_whenNodeItLaysOutIsBeneathEdgeConfigurationsLeaveOut() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public final class ShareHolderA: Instantiable {
+					    public init(anyShareApi: AnyShareApi) {
+					        self.anyShareApi = anyShareApi
+					    }
+
+					    @Instantiated(fulfilledByType: "ShareService", erasedToConcreteExistential: true) let anyShareApi: AnyShareApi
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public final class ShareHolderB: Instantiable {
+					    public init(anyShareApi: AnyShareApi) {
+					        self.anyShareApi = anyShareApi
+					    }
+
+					    @Instantiated(fulfilledByType: "ShareService", erasedToConcreteExistential: true) let anyShareApi: AnyShareApi
+					}
+					""",
+					"""
+					public protocol ShareApi {}
+
+					@Instantiable(fulfillingAdditionalTypes: [ShareApi.self])
+					public final class ShareService: Instantiable, ShareApi {
+					    public init(shareTickerBuilder: Instantiator<ShareTicker>, shareName: String = "share") {
+					        self.shareTickerBuilder = shareTickerBuilder
+					        self.shareName = shareName
+					    }
+
+					    @Instantiated let shareTickerBuilder: Instantiator<ShareTicker>
+					    let shareName: String
+					}
+
+					@Instantiable(fulfillingAdditionalTypes: [ShareApi.self], mockOnly: true)
+					extension ShareService {
+					    public static func mock(shareName: String = "share", shareMood: String? = "calm") -> ShareApi {
+					        ShareStub(shareName: shareName, shareMood: shareMood)
+					    }
+					}
+
+					public struct ShareStub: ShareApi {
+					    let shareName: String
+					    let shareMood: String?
+					}
+
+					public struct AnyShareApi: ShareApi {
+					    public init(_ value: any ShareApi) {
+					        self.value = value
+					    }
+
+					    public let value: any ShareApi
+					}
+					""",
+					"""
+					@Instantiable
+					public final class ShareTicker: Instantiable {
+					    public init(shareApi: ShareApi) {
+					        self.shareApi = shareApi
+					    }
+
+					    @Instantiated let shareApi: ShareApi
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// Both worlds take `ShareService`'s subtree as rows, the second of which `ShareTicker` calls along the edge left out:
+		// each world is built whole, as each lowers the same with sharing off.
+		#expect(report.printed == """
+		rows:
+		0: shareTickerBuilder: Instantiator<ShareTicker>, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): [ShareTicker → ShareService]
+		1: shareApi: ShareApi, reading sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): [ShareTicker → ShareService]
+		worlds:
+		ShareHolderA: built whole (laysOutNodeBeneathEdgeConfigurationsLeaveOut), own 3, shared 0, built whole 3
+		ShareHolderB: built whole (laysOutNodeBeneathEdgeConfigurationsLeaveOut), own 3, shared 0, built whole 3
+		differences:
+		""")
+		#expect(report.cleanWorldsLoweredCount == 0)
+	}
+
+	/// As above, but `TickerHolder` builds `ShareTicker` as its own child, which its world keeps in its top graph: the edge
+	/// the configurations leave out runs from a declaration of the world's own to the frontier beneath it.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_lowersRootFromWorldBuiltWhole_whenItsOwnChildBuildsAlongEdgeConfigurationsLeaveOut() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public final class ShareHolderA: Instantiable {
+					    public init(anyShareApi: AnyShareApi) {
+					        self.anyShareApi = anyShareApi
+					    }
+
+					    @Instantiated(fulfilledByType: "ShareService", erasedToConcreteExistential: true) let anyShareApi: AnyShareApi
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public final class TickerHolder: Instantiable {
+					    public init(shareTicker: ShareTicker) {
+					        self.shareTicker = shareTicker
+					    }
+
+					    @Instantiated let shareTicker: ShareTicker
+					}
+					""",
+					"""
+					public protocol ShareApi {}
+
+					@Instantiable(fulfillingAdditionalTypes: [ShareApi.self])
+					public final class ShareService: Instantiable, ShareApi {
+					    public init(shareTickerBuilder: Instantiator<ShareTicker>, shareName: String = "share") {
+					        self.shareTickerBuilder = shareTickerBuilder
+					        self.shareName = shareName
+					    }
+
+					    @Instantiated let shareTickerBuilder: Instantiator<ShareTicker>
+					    let shareName: String
+					}
+
+					@Instantiable(fulfillingAdditionalTypes: [ShareApi.self], mockOnly: true)
+					extension ShareService {
+					    public static func mock(shareName: String = "share", shareMood: String? = "calm") -> ShareApi {
+					        ShareStub(shareName: shareName, shareMood: shareMood)
+					    }
+					}
+
+					public struct ShareStub: ShareApi {
+					    let shareName: String
+					    let shareMood: String?
+					}
+
+					public struct AnyShareApi: ShareApi {
+					    public init(_ value: any ShareApi) {
+					        self.value = value
+					    }
+
+					    public let value: any ShareApi
+					}
+					""",
+					"""
+					@Instantiable
+					public final class ShareTicker: Instantiable {
+					    public init(shareApi: ShareApi) {
+					        self.shareApi = shareApi
+					    }
+
+					    @Instantiated let shareApi: ShareApi
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `TickerHolder`'s top graph holds `shareTicker` and the edge to the frontier `shareApi`, which `ShareHolderA`'s rows
+		// call along the same edge: each world is built whole.
+		#expect(report.printed == """
+		rows:
+		0: shareTickerBuilder: Instantiator<ShareTicker>, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): [ShareTicker → ShareService]
+		1: shareApi: ShareApi, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): [ShareTicker → ShareService]
+		worlds:
+		ShareHolderA: built whole (laysOutNodeBeneathEdgeConfigurationsLeaveOut), own 3, shared 0, built whole 3
+		TickerHolder: built whole (laysOutNodeBeneathEdgeConfigurationsLeaveOut), own 2, shared 0, built whole 2
+		differences:
+		""")
+		#expect(report.cleanWorldsLoweredCount == 0)
 	}
 
 	@Test
@@ -4688,8 +4874,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		for rootCount in [2, 4, 8] {
 			let work = try await outWorldWork(of: Self.outWorldRootsFixture(rootCount: rootCount))
 			// Every `Root<i>` is laid out and `Feature`, beneath them all, is out: the rounds add the `n` laid-out worlds and
-			// seed one frontier call each, while the stand-in makes a top graph for every world and stands in for `Feature`'s.
-			#expect(work.description == "laid out \(rootCount), round seeds \(rootCount), top graphs \(rootCount + 1), out 1", "n = \(rootCount)")
+			// seed one frontier call each, and a top graph is made only for each of those worlds, none for `Feature`'s, which
+			// nothing stands in for. Before names only the laid-out roots read their top graphs: `Feature`'s candidacy reads
+			// the rows graph.
+			#expect(work.description == "laid out \(rootCount), round seeds \(rootCount), top graphs \(rootCount), out 0, read before names \(rootCount)", "n = \(rootCount)")
 		}
 	}
 
@@ -4698,8 +4886,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	mutating func generate_addsOnlyLaidOutWorldsToSharedGraph_whenRootBuildsChainOfKMockedLinks() async throws {
 		for linkCount in [4, 8, 16] {
 			let work = try await outWorldWork(of: Self.outWorldChainFixture(linkCount: linkCount))
-			// `Root` is laid out and each of the `k` links, beneath it, is out: the rounds add one world, seeded once.
-			#expect(work.description == "laid out 1, round seeds 1, top graphs \(linkCount + 1), out \(linkCount)", "k = \(linkCount)")
+			// `Root` is laid out and each of the `k` links, beneath it, is out: the rounds add one world, seeded once, only
+			// `Root`'s top graph is made, nothing stands in for a link's, and only `Root` reads its top graph before names.
+			#expect(work.description == "laid out 1, round seeds 1, top graphs 1, out 0, read before names 1", "k = \(linkCount)")
 		}
 	}
 
@@ -4709,9 +4898,11 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		var roundSeeds = 0
 		var topGraphs = 0
 		var standingIn = 0
+		/// The top graphs read before the roots are named (`MockWorldsTopGraphNaming`): none for a world left out.
+		var readBeforeNames = 0
 
 		var description: String {
-			"laid out \(laidOut), round seeds \(roundSeeds), top graphs \(topGraphs), out \(standingIn)"
+			"laid out \(laidOut), round seeds \(roundSeeds), top graphs \(topGraphs), out \(standingIn), read before names \(readBeforeNames)"
 		}
 	}
 
@@ -4737,6 +4928,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			case .addingRoundToSharedGraph: work.roundSeeds += counted.elementCount
 			case .makingMockWorldTopGraphs: work.topGraphs += counted.elementCount
 			case .standingInForWorldsNotAdded: work.standingIn += counted.elementCount
+			case .readingTopGraphsBeforeNames: work.readBeforeNames += counted.elementCount
 			default: break
 			}
 		}
