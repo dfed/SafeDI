@@ -283,8 +283,13 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             ALSO_USED.append('16')
             newline=reference(newline,name,hoisted)
             if how:
-                # with entry 20, the call is written in a closure on one line, as a call that closes a cycle is
+                # with entry 20, a wrapper whose closure only calls a function that takes nothing is handed the
+                # function, and one whose call still hands arguments is written on the walk's three lines
                 newline=ONE_LINE_WRAPPER.sub(r'\1(\2)',newline)
+                taking=ONE_LINE_CLOSURE.match(newline)
+                if taking:
+                    lines[i:i+1]=three_lines(taking)
+                    continue
             lines[i]=newline
             mm=re.match(r'^\s*(__safeDI_\w+)\(\)$',newline)
             if mm and out and out[-1].rstrip().endswith('> {') and i+1<len(lines) and lines[i+1].strip()=='}':
@@ -1748,7 +1753,8 @@ def e68(text,walk=None):
                 label,_,spelled=parameter.partition(': ')
                 if not re.match(r'^\w+$',label) or not spelled: continue
                 if e68_reads_moved_capture(original,label): continue
-                binding=re.compile(r'^'+' '*indent+r'let `?'+re.escape(label)+r'`?: '+re.escape(spelled)+r' = ')
+                # typed as the parameter, or untyped and built as it (`let x = Instantiator<T>(…)`, entry 72)
+                binding=re.compile(r'^'+' '*indent+r'let `?'+re.escape(label)+r'`?(?:: '+re.escape(spelled)+r' = | = '+re.escape(spelled)+r'[({ ])')
                 start=None;bound=None
                 for k in range(i-1,-1,-1):
                     if not lines[k].strip(): continue
@@ -3093,6 +3099,83 @@ def e63(text,walk):
     return '\n'.join(e63_one_mock(part) for part in ours),'\n'.join(e63_one_mock(part) for part in theirs)
 
 
+# entry 72 (proposed, lane 3, 12-01): a cycle's functions side by side. The walk declares the member functions of a
+# cycle beside one another, at the level where the cycle is entered, and each reads the others by name; entry 1+2 puts
+# a function the records hand their configuration back inside its one caller, so a member called only from another
+# member comes back nested inside it. Read last, and only where the texts still differ, in both texts alike.
+def e72_reads(name):
+    # a read of the name: not a member, not an argument's label, not a longer identifier
+    return re.compile(r'(?<![\w.`])`?'+re.escape(name)+r'`?(?![\w`:])')
+def e72_children(lines,opener):
+    """the functions declared directly in the block lines[opener] opens: (first line, name, closing line)"""
+    indent=len(lines[opener])-len(lines[opener].lstrip())+4;end=block_end(lines,opener);children=[];k=opener+1
+    while k<end:
+        declared=FUNC.match(lines[k])
+        if declared and len(declared.group(1))==indent:
+            close=block_end(lines,k);children.append((k,declared.group(3),close));k=close+1
+        else: k+=1
+    return children
+def e72_parameter_names(parameters):
+    # a parameter's name, the last word before its colon (its label, or the name after `_`)
+    return [part.partition(':')[0].split()[-1].strip('`') for part in split_top(parameters) if ':' in part]
+def e72_move(lines):
+    """one function moved out of the function that declares it: lines with that move, or None where none applies.
+    A function moves when it reaches the function declaring it through calls of that function's own functions (a
+    member of a cycle through it). It moves only where it reads no name that function binds (a parameter, a binding at
+    its level, or a function of it that stays) without binding it again itself, and where no block around keeps a
+    function of its name, which it would then hide or meet; it then sits right after that function, in its order."""
+    for opener,line in enumerate(lines):
+        declaring=FUNC.match(line)
+        if not declaring: continue
+        name=declaring.group(3);indent=len(declaring.group(1));end=block_end(lines,opener)
+        children=e72_children(lines,opener)
+        if not children: continue
+        names={child for _,child,_ in children}
+        calls={}
+        for first,child,close in children:
+            body=lines[first+1:close]
+            own={FUNC.match(x).group(3) for x in body if FUNC.match(x)}
+            calls[child]={other for other in names|{name} if other!=child and other not in own and any(e72_reads(other).search(x) for x in body)}
+        reaching=set();changed=True
+        while changed:
+            changed=False
+            for child in names-reaching:
+                if name in calls[child] or calls[child]&reaching: reaching.add(child);changed=True
+        if not reaching: continue
+        moved=[child for child in children if child[1] in reaching]
+        inside=set()
+        for first,_,close in moved: inside.update(range(first,close+1))
+        bound=set(e72_parameter_names(declaring.group(4)))|(names-reaching)
+        for k in range(opener+1,end):
+            if k in inside or len(lines[k])-len(lines[k].lstrip())!=indent+4: continue
+            binding=re.match(r'^\s*(?:let|var) `?(\w+)`?\b',lines[k])
+            if binding: bound.add(binding.group(1))
+        refused=False
+        for first,child,close in moved:
+            body=lines[first:close+1]
+            for other in bound:
+                if any(e72_reads(other).search(x) for x in body[1:]) and not any(declared_again(other).search(x) for x in body): refused=True;break
+            if refused: break
+            for around in e63_enclosing(lines,opener):
+                if any(k!=opener and FUNC.match(lines[k]) and FUNC.match(lines[k]).group(3)==child and len(lines[k])-len(lines[k].lstrip())==indent for k in range(around+1,block_end(lines,around))):
+                    refused=True;break
+            if refused: break
+        if refused: continue
+        kept=[x for k,x in enumerate(lines[:end+1]) if k not in inside]
+        out=[x[4:] if x.strip() else x for first,_,close in moved for x in lines[first:close+1]]
+        return kept+out+lines[end+1:]
+    return None
+def e72_one(text):
+    lines=text.split('\n')
+    while True:
+        moved=e72_move(lines)
+        if moved is None: return '\n'.join(lines)
+        lines=moved
+def e72(text,walk):
+    """both texts normalized by entry 72"""
+    return e72_one(text),e72_one(walk)
+
+
 def rewritten(text, walk):
     used = []
     E68_RECORDS[:] = [text]
@@ -3129,6 +3212,12 @@ def compare(records_path, walk_path):
         ours_63, theirs_63 = e63(text, walk)
         if ours_63 == theirs_63:
             used.append('63')
+            text = walk
+    if text != walk:
+        # entry 72 is read after 63, and only where the texts still differ
+        ours_72, theirs_72 = e72(text, walk)
+        if ours_72 == theirs_72:
+            used.append('72')
             text = walk
     if text == walk:
         held = sorted(set(name for name in used if name in AWAITING_CELLS and not AWAITING_CELLS[name]))
@@ -3281,7 +3370,7 @@ def main():
                 failures += 1
                 held += failure.startswith('held: ')
                 print('%s: %s' % (records_path, failure))
-        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30', '57', '61', '63', '70']:
+        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30', '57', '61', '63', '70', '72']:
             print('entry %s: used on %d pairs' % (name, counts[name]))
         print('held for a value cell: %d pairs' % held)
         print('%d of %d pairs equal after rewrite' % (total - failures, total))

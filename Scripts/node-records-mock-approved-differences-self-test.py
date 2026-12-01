@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 5 bound at another point of mock(), 13, 16 with a
-loop at two levels, with a member that takes the places a mock’s cycles entered, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, with a loop member’s `_received` function, with two mocks in one file, with the places a combined file declares at its scope and with the places alone in a module's file, which the walk declares or not, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
+loop at two levels, with a member's call written on three lines, with a member that takes the places a mock’s cycles entered, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, with a loop member’s `_received` function, with two mocks in one file, with the places a combined file declares at its scope and with the places alone in a module's file, which the walk declares or not, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
 function, with one family, and read per mock where two mocks each declare a function of one name, 48 with a hand-written mock's construction function, 49 with the walk taking the instance as optional, 50, 57, 13 where a cycle closes on the copy
-that was handed nil, 63 with its nil argument and a parameter its binding hides, 65 with a fill body each of two places writes in place, 68 with a function whose block binds the label it takes, 70 with a name handed to an optional parameter as the walk hands it, and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
+that was handed nil, 63 with its nil argument and a parameter its binding hides, 65 with a fill body each of two places writes in place, 68 with a function whose block binds the label it takes, typed or built as the parameter's type, 72 with one and with two members a cycle's member is put back in, 70 with a name handed to an optional parameter as the walk hands it, and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
 and hand edits of the records' text after each of which the pair
 must differ, and pairs that must differ as they are (an override read in place, in a function handed to a wrapper, of a configuration that is not Sendable; read so in
 a function the records build in Sendable places, it is approved: 23-sendable-places, the root both actor-on-cycle tests of SafeDIToolNodeRecordsMockActorTests lay out). Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
@@ -45,6 +45,18 @@ def moved(line, after):
             raise SystemExit('the fixture no longer holds one of each: ' + line)
         text = text.replace(line, '', 1)
         return text.replace(after, after + line, 1)
+    return edit
+
+
+def each_present(*pairs):
+    """replaces every occurrence of each old text a text holds, for an edit of both texts that only one holds some of;
+    at least one old text must be present"""
+    def edit(text):
+        if not any(old in text for old, _ in pairs):
+            raise SystemExit('the fixture holds none of: ' + pairs[0][0])
+        for old, new in pairs:
+            text = text.replace(old, new)
+        return text
     return edit
 
 
@@ -729,6 +741,24 @@ CASES = [
            ('                            __safeDI_routerBuilder(filter: filter)', '                            __safeDI_routerBuilder(filter: otherFilter)')), 'walk'),
     ('70', 'the name the records hand is declared another type than the parameter’s',
      once('let filter: any FilterProtocol = if let', 'let filter: AppFilter = if let'), 'both'),
+    # entry 72 (proposed, lane 3, 12-01): a cycle's member that entry 1+2 puts back inside the member that alone calls it
+    # sits beside it, as the walk declares a cycle's members, only where it reads nothing that member binds
+    ('72', 'the member put back inside another reads that member’s parameter, handed it under its own name, which beside it names nothing',
+     each_present(('func __safeDI_t0Builder(safeDIOverrides: S653_T0.SafeDIMockConfiguration, ',
+                   'func __safeDI_t0Builder(lazyValue: LazilyInstantiated<S653_Value>, safeDIOverrides: S653_T0.SafeDIMockConfiguration, '),
+                  ('__safeDI_t0Builder(safeDIOverrides: __safeDI_S653_T4_loopConfiguration.t0Builder,',
+                   '__safeDI_t0Builder(lazyValue: lazyValue, safeDIOverrides: __safeDI_S653_T4_loopConfiguration.t0Builder,'),
+                  ('S653_T5.customMock(t3Builder: t3Builder)', 'S653_T5.customMock(t3Builder: t3Builder, value: lazyValue)')), 'both'),
+    ('72', 'the records’ member reads another configuration’s field than the walk’s',
+     once('safeDIBuilder(t3Builder, t5, t2Builder) } else', 'safeDIBuilder(t3Builder, t5, nil) } else')),
+    ('72-two-members', 'the second member put back reads the parameter of the member it is put back in',
+     once('S3704_AnyT6(S3704_T6(anyT2Builder: anyT2Builder))', 'S3704_AnyT6(S3704_T6(anyT2Builder: anyT2Builder, t1: t1))'), 'both'),
+    # entry 68 with a binding that states no type, built as the parameter's type
+    ('68-untyped', 'the block binds the label built as another type than the function takes',
+     once('let t4Builder = Instantiator<S2514_T4> {', 'let t4Builder = Instantiator<S2514_T5> {')),
+    # entry 16 with entry 20: a wrapper whose call still hands arguments, on the walk's three lines
+    ('16-three-lines', 'the call a member makes of another member hands it another value',
+     once('{ __safeDI_t5Builder(t1: $0, ', '{ __safeDI_t5Builder(t1: t1, ')),
 ]
 
 

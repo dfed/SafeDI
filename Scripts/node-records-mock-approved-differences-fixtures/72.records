@@ -1,0 +1,63 @@
+#if DEBUG
+extension S653_T4 {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            t2Builder: ((LazilyInstantiated<S653_Value>, Instantiator<S653_T0>, Instantiator<S653_T0>) -> S653_T2)? = nil,
+            t0Builder: S653_T0.SafeDIMockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                t2Builder: t2Builder,
+                t0Builder: t0Builder
+            )
+        }
+
+        var t2Builder: ((LazilyInstantiated<S653_Value>, Instantiator<S653_T0>, Instantiator<S653_T0>) -> S653_T2)? { __safeDI_storage.t2Builder }
+        var t0Builder: S653_T0.SafeDIMockConfiguration { __safeDI_storage.t0Builder }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                t2Builder: ((LazilyInstantiated<S653_Value>, Instantiator<S653_T0>, Instantiator<S653_T0>) -> S653_T2)?,
+                t0Builder: S653_T0.SafeDIMockConfiguration
+            ) {
+                self.t2Builder = t2Builder
+                self.t0Builder = t0Builder
+            }
+
+            let t2Builder: ((LazilyInstantiated<S653_Value>, Instantiator<S653_T0>, Instantiator<S653_T0>) -> S653_T2)?
+            let t0Builder: S653_T0.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S653_T4 {
+        func __safeDI_t2Builder(lazyValue: LazilyInstantiated<S653_Value>, __safeDI_S653_T4_loopConfiguration: SafeDIOverrides) -> S653_T2 {
+            let t0Builder = Instantiator<S653_T0> {
+                __safeDI_t0Builder(safeDIOverrides: __safeDI_S653_T4_loopConfiguration.t0Builder, __safeDI_S653_T4_loopConfiguration: __safeDI_S653_T4_loopConfiguration)
+            }
+            let t0BuilderAlias: Instantiator<S653_T0> = t0Builder // Declared as S653_T2.t0BuilderAlias
+            return if let safeDIBuilder = safeDIOverrides.t2Builder { safeDIBuilder(lazyValue, t0BuilderAlias, t0Builder) } else { S653_T2(lazyValue: lazyValue, t0BuilderAlias: t0BuilderAlias, t0Builder: t0Builder) }
+        }
+        func __safeDI_t0Builder(safeDIOverrides: S653_T0.SafeDIMockConfiguration, __safeDI_S653_T4_loopConfiguration: SafeDIOverrides) -> S653_T0 {
+            let t2Builder = Instantiator<S653_T2> {
+                __safeDI_t2Builder(lazyValue: $0, __safeDI_S653_T4_loopConfiguration: __safeDI_S653_T4_loopConfiguration)
+            }
+            let t3Builder = Instantiator<S653_T3> {
+                __safeDI_t3Builder(safeDIOverrides: safeDIOverrides.t3Builder)
+            }
+            let t5 = if let safeDIBuilder = safeDIOverrides.t5 { safeDIBuilder(t3Builder) } else { S653_T5.customMock(t3Builder: t3Builder) }
+            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(t3Builder, t5, t2Builder) } else { S653_T0(t3Builder: t3Builder, t5: t5, t2Builder: t2Builder) }
+        }
+        func __safeDI_t3Builder(safeDIOverrides: (() -> S653_T3)?) -> S653_T3 {
+            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { S653_T3() }
+        }
+        let t2Builder = Instantiator<S653_T2> {
+            __safeDI_t2Builder(lazyValue: $0, __safeDI_S653_T4_loopConfiguration: safeDIOverrides)
+        }
+        return S653_T4(t2Builder: t2Builder)
+    }
+}
+#endif
