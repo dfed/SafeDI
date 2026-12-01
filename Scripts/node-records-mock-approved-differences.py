@@ -1302,6 +1302,7 @@ def e3_moved_out(lines,walk_lines,line,local):
     result.insert(declaring+(at-header),line)
     ALSO_USED.append('3')
     return result
+E11_BEFORE=[]
 def e11(text,walk):
     # entry 11: a function the records name apart with a trailing underscore, where the walk's nested
     # function of the same name hides the outer one. Whether the walk names it apart too is a fact read
@@ -1310,7 +1311,52 @@ def e11(text,walk):
         # a name the walk tells apart by a type suffix stays apart here, for entry 21 to rename as one name
         if re.search(r'func '+re.escape(name.rstrip('_'))+r'_\w+\(',walk): continue
         if not re.search(r'(?<!\w)'+re.escape(name)+r'\(',walk):
+            E11_BEFORE.append((name[:-1],text))
             text=re.sub(r'(?<![\w.])'+re.escape(name)+r'(?=[(),\n])',name[:-1],text)
+    return text
+def e11_nested(text):
+    """entry 11 nested (checks lead, 12-01, 3345_Root0 of the base corpus with every switch on): where entry 11 gives a
+    function named apart the name of another function of mock()'s body, the walk declares that other function first
+    in the one function of the body that calls it, so that its name hides the outer one. Read from the records' text
+    before entry 11 renamed: the body's function of that name, called only inside one other function of the body
+    (a function nested anywhere that declares the name again reads its own), is moved there, first. Its text is
+    unchanged, and the records called it under a name nothing else declared, so the move changes which function no
+    call reaches."""
+    for name,before in E11_BEFORE:
+        lines=before.split('\n')
+        declared=[i for i,l in enumerate(lines) if l.startswith('        func '+name+'(') or l.startswith('        @Sendable nonisolated func '+name+'(')]
+        if len(declared)!=1: continue
+        start=declared[0];end=block_end(lines,start)
+        header=lines[start]
+        call=re.compile(r'(?<![\w.])'+re.escape(name)+r'(?![\w])')
+        # the spans of functions, nested anywhere, that declare the name again: their uses are their own
+        hidden=set()
+        for i,l in enumerate(lines):
+            if i!=start and re.match(r'^ +(?:@Sendable nonisolated )?func '+re.escape(name)+r'\(',l) and not l.startswith('        f') and not l.startswith('        @'):
+                indent=len(l)-len(l.lstrip())
+                k=i-1
+                while k>=0 and not (FUNC.match(lines[k]) and len(FUNC.match(lines[k]).group(1))<indent): k-=1
+                if k>=0: hidden.update(range(k,block_end(lines,k)+1))
+        callers=set()
+        for i,l in enumerate(lines):
+            if start<=i<=end or i in hidden or not call.search(l): continue
+            k=i
+            while k>=0 and not (FUNC.match(lines[k]) and len(FUNC.match(lines[k]).group(1))==8): k-=1
+            callers.add(FUNC.match(lines[k]).group(3) if k>=0 and block_end(lines,k)>=i else None)
+        if len(callers)!=1 or None in callers: continue
+        caller=callers.pop()
+        if caller==name: continue
+        out=text.split('\n')
+        at=[i for i,l in enumerate(out) if l==header]
+        callers_at=[i for i,l in enumerate(out) if FUNC.match(l) and len(FUNC.match(l).group(1))==8 and FUNC.match(l).group(3)==caller]
+        if len(at)!=1 or len(callers_at)!=1: continue
+        f_start=at[0];f_end=block_end(out,f_start)
+        moved=['    '+l if l else l for l in out[f_start:f_end+1]]
+        c=callers_at[0]
+        rest=out[:f_start]+out[f_end+1:]
+        c=c if c<f_start else c-(f_end+1-f_start)
+        text='\n'.join(rest[:c+1]+moved+rest[c+1:])
+        ALSO_USED.append('11 nested')
     return text
 def takes_overrides(lines,i):
     """whether the function at line i, or a function it is nested in, has a parameter named safeDIOverrides:
@@ -3359,6 +3405,7 @@ def compare(records_path, walk_path):
     walk = open(walk_path).read()
     DROPPED_24.clear()
     E23_RECORDS[0] = records
+    del E11_BEFORE[:]
     try:
         SIGNATURE_ENTRIES.clear()
         check_signatures(records, walk)
@@ -3373,6 +3420,13 @@ def compare(records_path, walk_path):
         frame = traceback.extract_tb(error.__traceback__)[-1]
         return used_none, 'rewrite failed at %s line %d (%s): %r' % (os.path.basename(frame.filename), frame.lineno, frame.name, error)
     text = resolve_ambiguous_plain(text, walk, used)
+    if text != walk:
+        # entry 11 nested: read only where the texts still differ
+        del ALSO_USED[:]
+        moved = e11_nested(text)
+        if moved != text:
+            used += sorted(set(ALSO_USED))
+            text = moved
     if text != walk and comparable_as_walk(text) == walk:
         # a rewrite that writes a function nested where the walk, laid out for comparing, has it moved out
         text = walk
@@ -3537,7 +3591,7 @@ def main():
                 failures += 1
                 held += failure.startswith('held: ')
                 print('%s: %s' % (records_path, failure))
-        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30', '57', '61', '63', '70', '73']:
+        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30', '57', '61', '63', '70', '73', '11 nested']:
             print('entry %s: used on %d pairs' % (name, counts[name]))
         print('held for a value cell: %d pairs' % held)
         print('%d of %d pairs equal after rewrite' % (total - failures, total))
