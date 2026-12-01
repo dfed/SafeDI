@@ -410,7 +410,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 						binding = Self.declaration(reading: fulfillingProperty, in: renameContext)
 					}
 					if let binding {
-						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty))
+						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional, fulfillingBindingIsLazyWrapper: binding.property.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty))
 					} else {
 						renameBindingByVariant[Int(callee)] = .boundToNil
 						unavailablePropertiesByVariant[Int(variant)].insert(fulfillingProperty)
@@ -472,9 +472,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 	enum RenameBinding: Equatable {
 		/// To `nil`: no declaration it reads is available.
 		case boundToNil
-		/// From the declaration it reads, which may be optional, and may be a parameter a seam's root holds in a
-		/// `LazilyInstantiated`, whose instance it reads.
-		case bound(fulfillingBindingIsOptional: Bool, readsRootWrappersInstance: Bool)
+		/// From the declaration it reads, which may be optional, may be a lazy wrapper, and may be a parameter a seam's root
+		/// holds in a `LazilyInstantiated`, whose instance it reads.
+		case bound(fulfillingBindingIsOptional: Bool, fulfillingBindingIsLazyWrapper: Bool, readsRootWrappersInstance: Bool)
 	}
 
 	/// How `variant`, a rename, is bound: `nil` for a required rename, bound from its fulfilling property.
