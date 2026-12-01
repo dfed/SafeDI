@@ -320,7 +320,7 @@ struct DeclarationsAnsweringReads: Sendable {
 	/// declaration answers it, it is no read of what the root binds.
 	private static func readsValue(_ channel: ReadChannel) -> Bool {
 		switch channel {
-		case .value, .optional, .optionalValue, .alias, .madeAgain, .carrier, .fill, .family, .override:
+		case .value, .optional, .optionalValue, .alias, .optionalRename, .madeAgain, .carrier, .fill, .family, .override:
 			true
 		case .mock:
 			false
