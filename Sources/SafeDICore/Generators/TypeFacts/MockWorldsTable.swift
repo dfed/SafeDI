@@ -106,6 +106,7 @@ struct MockWorldsTable: Sendable {
 			}
 		}
 		self.isEdgeLeftOut = isEdgeLeftOut
+		hasEdgeLeftOut = isEdgeLeftOut.contains(true)
 
 		var nodesByComponent = [[Int]](repeating: [], count: graph.componentCount)
 		for node in graph.nodes.indices {
@@ -197,31 +198,6 @@ struct MockWorldsTable: Sendable {
 			}
 		}
 
-		// Whether each component's subtree reaches a node on a cycle, and what it reads from above that it does not declare
-		// itself. A component's number is lower than that of every other component that reaches it.
-		var reachesCycleByComponent = [Bool](repeating: false, count: graph.componentCount)
-		var subtreeReadsByComponent = [Set<String>](repeating: [], count: graph.componentCount)
-		for (component, componentNodes) in nodesByComponent.enumerated() {
-			var reachesCycle = false
-			var reads = Set<String>()
-			for node in componentNodes {
-				reachesCycle = reachesCycle || (node > 0 && graph.isOnCycle(node))
-				var childReads = Set<String>()
-				for target in graph.edges(from: node) where Int(graph.componentByNode[Int(target)]) != component {
-					reachesCycle = reachesCycle || reachesCycleByComponent[Int(graph.componentByNode[Int(target)])]
-					childReads.formUnion(subtreeReadsByComponent[Int(graph.componentByNode[Int(target)])])
-				}
-				if let declaration = nodes[node].declaration {
-					reads.formUnion(childReads.subtracting(Self.labelsDeclared(by: declaration)))
-					reads.formUnion(Self.labelsReceived(by: declaration))
-				} else {
-					reads.formUnion(childReads)
-				}
-			}
-			reachesCycleByComponent[component] = reachesCycle
-			subtreeReadsByComponent[component] = reads
-		}
-
 		// Beneath a cycle: every node reached from a node on a cycle, but one whose subtree reaches no node on a cycle and
 		// reads nothing from above. What a cycle decides over a world's paths (its cycle parameters, the labels it passes
 		// `nil` while they are built, its loop's rebindings, the builders its closers carry up) is read from above or by a
@@ -232,11 +208,36 @@ struct MockWorldsTable: Sendable {
 		while let node = pending.popLast() {
 			guard !isBeneath[node] else { continue }
 			isBeneath[node] = true
-			let component = Int(graph.componentByNode[node])
-			if reachesCycleByComponent[component] || !subtreeReadsByComponent[component].isEmpty {
-				isExcluded[node] = true
-			}
 			pending.append(contentsOf: graph.targets(from: node))
+		}
+		// Whether each component beneath a cycle has a subtree that reaches a node on a cycle, and what it reads from above
+		// that it does not declare itself. What is beneath a cycle holds every node its nodes reach, so the pass reads
+		// only components it has passed: a component's number is lower than that of every other component that reaches it.
+		var reachesCycleByComponent = [Bool](repeating: false, count: graph.componentCount)
+		var subtreeReadsByComponent = [Set<String>](repeating: [], count: graph.componentCount)
+		for (component, componentNodes) in nodesByComponent.enumerated() where componentNodes.contains(where: { isBeneath[$0] }) {
+			var reachesCycle = false
+			var reads = Set<String>()
+			for node in componentNodes {
+				reachesCycle = reachesCycle || (node > 0 && graph.isOnCycle(node))
+				var childReads = Set<String>()
+				for target in graph.edges(from: node) where Int(graph.componentByNode[Int(target)]) != component {
+					reachesCycle = reachesCycle || reachesCycleByComponent[Int(graph.componentByNode[Int(target)])]
+					childReads.formUnion(subtreeReadsByComponent[Int(graph.componentByNode[Int(target)])])
+				}
+				// Only the node that stands for the run has no declaration, and nothing reaches it.
+				if let declaration = nodes[node].declaration {
+					reads.formUnion(childReads.subtracting(Self.labelsDeclared(by: declaration)))
+					reads.formUnion(Self.labelsReceived(by: declaration))
+				}
+			}
+			reachesCycleByComponent[component] = reachesCycle
+			subtreeReadsByComponent[component] = reads
+			if reachesCycle || !reads.isEmpty {
+				for node in componentNodes {
+					isExcluded[node] = true
+				}
+			}
 		}
 		// In a world that holds a hole: every node reached from such a world's root.
 		pending = worldRoots.filter { Self.reachesHole(from: $0, in: graph) }
@@ -403,11 +404,14 @@ struct MockWorldsTable: Sendable {
 		// What the world builds beneath an edge its configurations leave out: a row is made for every world alike, with its
 		// parent's configuration field, which such a place lacks, so the world keeps it its own, as it would were it not
 		// shareable.
-		var isBeneathEdgeLeftOut = [Bool](repeating: false, count: shareableByDeclaration.count)
+		// A module whose configurations leave no edge out, which has no cycle, walks nothing here.
+		var isBeneathEdgeLeftOut = [Bool](repeating: false, count: hasEdgeLeftOut ? shareableByDeclaration.count : 0)
 		var pending = [Int32]()
-		var isVisited = [Bool](repeating: false, count: shareableByDeclaration.count)
-		var walk = [root]
-		isVisited[Int(root)] = true
+		var isVisited = [Bool](repeating: false, count: hasEdgeLeftOut ? shareableByDeclaration.count : 0)
+		var walk = hasEdgeLeftOut ? [root] : []
+		if hasEdgeLeftOut {
+			isVisited[Int(root)] = true
+		}
 		while let declaration = walk.popLast() {
 			for edge in Int(edgeOffsets[Int(declaration)])..<Int(edgeOffsets[Int(declaration) + 1]) {
 				let target = edgeTargets[edge]
@@ -441,7 +445,7 @@ struct MockWorldsTable: Sendable {
 			guard !isReached[Int(target)] else { continue }
 			isReached[Int(target)] = true
 			// A child of the root is the root's own wherever the walk first reaches it.
-			if shareableByDeclaration[Int(target)], !rootChildren.contains(target), !isBeneathEdgeLeftOut[Int(target)] {
+			if shareableByDeclaration[Int(target)], !rootChildren.contains(target), !hasEdgeLeftOut || !isBeneathEdgeLeftOut[Int(target)] {
 				frontier.append(target)
 			} else {
 				top.append(target)
@@ -535,6 +539,8 @@ struct MockWorldsTable: Sendable {
 	private let shareableByDeclaration: [Bool]
 	/// Whether each edge, in `edgeTargets`' order, joins two types along a cycle edge the module's configurations leave out.
 	private let isEdgeLeftOut: [Bool]
+	/// Whether any edge is one the configurations leave out.
+	private let hasEdgeLeftOut: Bool
 	private let mockedTypes: [TypeDescription]
 	/// The declaration of each world's root, in the order of `mockedTypes`.
 	private let worldRootDeclarations: [Int32]
