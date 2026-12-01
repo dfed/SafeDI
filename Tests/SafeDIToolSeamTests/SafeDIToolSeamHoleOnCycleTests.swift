@@ -283,6 +283,60 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillBuildsInlineValues_whenSeamCalledInsideCyclePassesUpPlaceOfCallInsideFillOfAnotherSeam() async throws {
+		// `W`, on a cycle in `Shell`'s tree, calls `Deep`, a seam of `Base` whose `widget` `Feature` fills with
+		// `DefaultWidget`, which calls `Hub`. `Shell` cannot fill `Hub`'s `api` and passes it up, along a route through that
+		// fill. `Hub` receives `l`, which `P` declares again, so each `W`'s fill hands its `Hub` the `l` of its own level.
+		let base = [
+			"public protocol Widget {}",
+			seamFixtureType(named: "Deep", isSeam: true, declarations: ["@Instantiated public let widget: any Widget"]),
+		]
+		let feature = [
+			"public protocol Api {}",
+			seamFixtureType(named: "L", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Received public let l: L", "@Instantiated public let api: any Api"]),
+			seamFixtureType(named: "DefaultWidget", declarations: ["@Instantiated public let hub: Hub"], conformances: ", Widget")
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Widget.self])\n"),
+			seamFixtureType(named: "Shell", isSeam: true, declarations: ["@Instantiated public let wBuilder: Instantiator<W>"]),
+			seamFixtureType(named: "W", declarations: ["@Instantiated public let deep: Deep", "@Instantiated public let pBuilder: Instantiator<P>"]),
+			seamFixtureType(named: "P", declarations: ["@Instantiated public let l: L", "@Instantiated public let wBuilder: Instantiator<W>"]),
+		]
+		let fulfiller = Self.liveApi(["@Received public let l: L"])
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let l: L", "@Instantiated public let shell: Shell"])
+		func modules(feature: [String], app: [String]) -> [ModuleFixture] {
+			[
+				ModuleFixture(name: "Base", packageName: "Shop", swiftFileContent: base),
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature.map { "import Base\n\n" + $0 }, dependencies: ["Base"]),
+				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: app.map { "import Base\nimport Feature\n\n" + $0 }, dependencies: ["Base", "Feature"]),
+			]
+		}
+		let seamModules = modules(feature: feature, app: [fulfiller, root])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: seamModules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		guard compileVerificationIsEnabled else { return }
+		let inlineModules = modules(feature: feature + [fulfiller], app: [root])
+		let inlineOutput = try await executeSafeDIToolMultiModuleTest(modules: inlineModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		try await expectDifferentialValuesAgree(
+			feature: SafeDIToolSeamBuilderParameterTests.differentialValuePath(of: output, modules: seamModules),
+			knownRight: SafeDIToolSeamBuilderParameterTests.differentialValuePath(of: inlineOutput, modules: inlineModules),
+			probes: [DifferentialValueProbe(
+				name: "whose l the api of each W's Hub holds",
+				expression: """
+				{ () -> [String] in
+				    let root = Root()
+				    let w = root.shell.wBuilder.instantiate()
+				    let p = w.pBuilder.instantiate()
+				    let wAgain = p.wBuilder.instantiate()
+				    func l(of w: W) -> L { ((w.deep.widget as! DefaultWidget).hub.api as! LiveApi).l }
+				    return ["\\(l(of: w) === root.l)", "\\(l(of: wAgain) === p.l)", "\\(l(of: wAgain) === root.l)"]
+				}()
+				""",
+			)],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsFillReadsValueACycleDeclaresAgain_whenLabelIsParameterOfNestedCycleBetween() async {
 		// `C` builds `B` again, so `B`'s function takes `count`, which `X` passes it first and `C` from then on. `B` receives
 		// `count` from `X`, inside the function `B`'s `aBuilder` closes on, so that function takes no `count` and the scope
@@ -1723,8 +1777,8 @@ struct SafeDIToolSeamHoleOnCycleTests: ~Copyable {
 		// With the places from facts (`SAFEDI_PLACES_FROM_FACTS`), the stored graph is the assembled one, which has no laps.
 		let storesAssembledPlaces = ProcessInfo.processInfo.environment["SAFEDI_PLACES_FROM_FACTS"] == "1"
 		#expect(lines == [storesAssembledPlaces
-				? "report: assembled cases: 3 stored, 3 assembled, 3 alike, 0 unassembled, 0 stored with additions, same order; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap"
-				: "report: assembled cases: 12 stored, 3 assembled, 3 alike, 0 unassembled, 0 stored with additions, same order; laps: 9 of 3 looped places, 3 labels read apart, 0 read otherwise, 0 named by a later lap"])
+				? "report: assembled cases: 3 stored, 3 assembled, 3 alike, 0 stored with additions, same order; laps: 0 of 0 looped places, 0 labels read apart, 0 read otherwise, 0 named by a later lap"
+				: "report: assembled cases: 12 stored, 3 assembled, 3 alike, 0 stored with additions, same order; laps: 9 of 3 looped places, 3 labels read apart, 0 read otherwise, 0 named by a later lap"])
 	}
 
 	@Test

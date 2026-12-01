@@ -989,6 +989,128 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 		}
 	}
 
+	/// How the first screens of `lazyStateFixture(firstScreen:)` read their entry's lazily instantiated `state`.
+	enum LazyStateReader: CaseIterable, Sendable {
+		/// Each first screen receives `state` by value, after building a sibling eagerly.
+		case readLate
+		/// No first screen receives `state`; only the last screens, behind instantiators, do.
+		case neverRead
+		/// Each first screen and its eagerly built sibling both receive `state` by value.
+		case readByTwoReceivers
+	}
+
+	/// Each entry declares its `state` lazily, and its last screen opens the entry again under another label, so the root is
+	/// built two ways and laid out from the per-type plan. Records create `state` where today's tree does: when a receiver
+	/// is built, after the siblings its builder function builds before it, never at the call of its function, and not at all
+	/// while nothing reads it.
+	@Test(arguments: LazyStateReader.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_createsLazyStateWhereTreeDoes_whenEntryOpenedAgainDeclaresStateLazily(reader: LazyStateReader) async throws {
+		let fixtureFiles = Self.lazyStateFixture(firstScreen: reader)
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		// The order in which opening the screens runs the initializers, from the root and from the entry opened again.
+		func creationOrder(of path: String) -> String {
+			"""
+			{ () -> [String] in
+			    let entry = Root().featureBuilder.instantiate()
+			    creationOrder = []
+			    _ = entry\(path)
+			    return creationOrder
+			}()
+			"""
+		}
+		let opened = ".first1Builder.instantiate()"
+		let description = try await DifferentialValueOracle.describe(
+			DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "first screen", expression: creationOrder(of: opened)),
+				DifferentialValueProbe(name: "last screen", expression: creationOrder(of: opened + ".last1Builder.instantiate()")),
+				DifferentialValueProbe(name: "first screen opened again", expression: creationOrder(of: opened + ".last1Builder.instantiate().entryBuilder.instantiate()" + opened)),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is described where compile verification is off. The orders are those 2.4.5's tree builds.
+		guard let description else { return }
+		switch reader {
+		case .readLate:
+			#expect(description == """
+			probe first screen
+			Array<String>
+			  0: String "Sibling"
+			  1: String "State"
+			probe last screen
+			Array<String>
+			  0: String "Sibling"
+			  1: String "State"
+			probe first screen opened again
+			Array<String>
+			  0: String "Sibling"
+			  1: String "State"
+			  2: String "Sibling"
+			  3: String "State"
+
+			""")
+		case .neverRead:
+			#expect(description == """
+			probe first screen
+			Array<String>
+			  0: String "Sibling"
+			probe last screen
+			Array<String>
+			  0: String "Sibling"
+			  1: String "State"
+			probe first screen opened again
+			Array<String>
+			  0: String "Sibling"
+			  1: String "State"
+			  2: String "Sibling"
+
+			""")
+		case .readByTwoReceivers:
+			#expect(description == """
+			probe first screen
+			Array<String>
+			  0: String "State"
+			  1: String "Sibling"
+			probe last screen
+			Array<String>
+			  0: String "State"
+			  1: String "Sibling"
+			probe first screen opened again
+			Array<String>
+			  0: String "State"
+			  1: String "Sibling"
+			  2: String "State"
+			  3: String "Sibling"
+
+			""")
+		}
+	}
+
+	/// Approved difference 64: the tree's copies of each first and last screen's function, one per class of the places that
+	/// call it, are the records' one function per type.
+	@Test(arguments: LazyStateReader.allCases)
+	mutating func normalized_approvesEntry64_whenTreeCopiesFunctionsTheRecordsDeclareOncePerType(reader: LazyStateReader) async throws {
+		let texts = try await lazyStateTexts(reader: reader)
+		#expect(texts.nodeRecords != texts.tree)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: texts.nodeRecords, treeText: texts.tree)?.entries == [64])
+	}
+
+	/// Every call in the records' text that passes another argument than it does (one left out, one added, two values
+	/// swapped, or a wrapper's instance passed in its place, or the other way around) is no longer the tree's text.
+	@Test(arguments: LazyStateReader.allCases)
+	mutating func normalized_returnsNil_whenACallInTheRecordsPassesAnotherArgument(reader: LazyStateReader) async throws {
+		let texts = try await lazyStateTexts(reader: reader)
+		let mutations = Self.argumentMutations(of: texts.nodeRecords)
+		#expect(mutations.count > 50)
+		for mutation in mutations {
+			#expect(ApprovedDifferences.normalized(nodeRecordsText: mutation, treeText: texts.tree) == nil, "\(mutation)")
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -1103,6 +1225,96 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 	}
 
 	/// What `body` returns with every root node records accept laid out from them, and the report of each root of the run.
+	/// A root opening `Entry`, which declares `state` lazily and opens `First0` and `First1`; each reads `state` as
+	/// `firstScreen` says and opens `Last0` and `Last1`, which receive `state`, and `Last1` opens `Entry` again, as the last
+	/// screen of features that open one another does. `State` and `Sibling` log their creation.
+	private static func lazyStateFixture(firstScreen: LazyStateReader) -> [String: String] {
+		let siblingReadsState = firstScreen == .readByTwoReceivers
+		var fixtureFiles = [
+			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let featureBuilder: Instantiator<Entry>"]),
+			"Entry.swift": seamFixtureType(named: "Entry", isFinalClass: true, declarations: ["@Instantiated let state: LazilyInstantiated<State>", "@Instantiated let first0Builder: Instantiator<First0>", "@Instantiated let first1Builder: Instantiator<First1>"]),
+			"Last0.swift": seamFixtureType(named: "Last0", isFinalClass: true, declarations: ["@Received let state: State"]),
+			"Last1.swift": seamFixtureType(named: "Last1", isFinalClass: true, declarations: ["@Received let state: State", "@Instantiated let entryBuilder: Instantiator<Entry>"]),
+			"Sibling.swift": """
+			nonisolated(unsafe) public var creationOrder = [String]()
+
+			@Instantiable
+			public final class Sibling: Instantiable {
+			    public init(\(siblingReadsState ? "state: State" : "")) {
+			        \(siblingReadsState ? "self.state = state" : "")
+			        creationOrder.append("Sibling")
+			    }
+			    \(siblingReadsState ? "@Received let state: State" : "")
+			}
+			""",
+			"State.swift": """
+			@Instantiable
+			public final class State: Instantiable {
+			    public init() { creationOrder.append("State") }
+			}
+			""",
+		]
+		for position in 0..<2 {
+			let readsState = firstScreen != .neverRead
+			fixtureFiles["First\(position).swift"] = seamFixtureType(
+				named: "First\(position)",
+				isFinalClass: true,
+				declarations: ["@Instantiated let sibling: Sibling"] + (readsState ? ["@Received let state: State"] : []) + ["@Instantiated let last0Builder: Instantiator<Last0>", "@Instantiated let last1Builder: Instantiator<Last1>"],
+			)
+		}
+		return fixtureFiles
+	}
+
+	/// The records' and the tree's texts of `lazyStateFixture(firstScreen:)`'s root.
+	private mutating func lazyStateTexts(reader: LazyStateReader) async throws -> NodeRecordsComparedTexts {
+		let fixtureFiles = Self.lazyStateFixture(firstScreen: reader)
+		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		return try #require(reports.first?.comparedTexts)
+	}
+
+	/// `text` with one argument of one call changed, for each argument of each call: left out, a value added beside it,
+	/// its value swapped with the next argument's, and a wrapper's instance passed for the wrapper or the wrapper for its
+	/// instance.
+	private static func argumentMutations(of text: String) -> [String] {
+		let lines = text.components(separatedBy: "\n")
+		var mutations = [String]()
+		for index in lines.indices where !lines[index].contains("func ") {
+			let line = lines[index]
+			guard let open = line.firstIndex(of: "("), let close = line.lastIndex(of: ")"), open < close else { continue }
+			let parts = line[line.index(after: open)..<close].components(separatedBy: ", ")
+			guard parts.allSatisfy({ $0.contains(": ") }) else { continue }
+			func mutated(_ parts: [String]) -> String {
+				var mutatedLines = lines
+				mutatedLines[index] = String(line[...open]) + parts.joined(separator: ", ") + String(line[close...])
+				return mutatedLines.joined(separator: "\n")
+			}
+			for (position, part) in parts.enumerated() {
+				var leftOut = parts
+				leftOut.remove(at: position)
+				mutations.append(mutated(leftOut))
+				var added = parts
+				added.insert("extra: \(part.components(separatedBy: ": ")[1])", at: position + 1)
+				mutations.append(mutated(added))
+				if position + 1 < parts.count {
+					var swapped = parts
+					let (label, value) = (part.components(separatedBy: ": ")[0], part.components(separatedBy: ": ")[1])
+					let (nextLabel, nextValue) = (parts[position + 1].components(separatedBy: ": ")[0], parts[position + 1].components(separatedBy: ": ")[1])
+					swapped[position] = "\(label): \(nextValue)"
+					swapped[position + 1] = "\(nextLabel): \(value)"
+					if swapped != parts {
+						mutations.append(mutated(swapped))
+					}
+				}
+				var otherValue = parts
+				otherValue[position] = part.hasSuffix(".instance") ? String(part.dropLast(".instance".count)) : part + ".instance"
+				mutations.append(mutated(otherValue))
+			}
+		}
+		return mutations
+	}
+
 	private static func layingOutRoots<Output>(
 		filesToDelete: inout [URL],
 		_ body: (inout [URL]) async throws -> Output,

@@ -54,12 +54,12 @@ public enum MockWorldColumnsObservation {
 					joined: ["\(join.holdsErasedInstantiatorForwardingOtherProperties)"],
 					builtWhole: ["\(MockWorldsSharedColumns.holdsErasedInstantiatorForwardingOtherProperties(inWorld: whole, declaredTypeNames: graph.columns.declaredTypeNames))"],
 				)
-				if let joinedAnswer = join.filledCallsNeedNoTree(answeredByCall: graph.filledCallsFindingNothing) {
+				if let joinedAnswer = join.filledCallsNeedNoTree(answeredByCall: graph.filledCallsFindingNothing, callParts: graph.callParts) {
 					differences += difference(
 						of: name,
 						"filled calls need no tree",
 						joined: ["\(joinedAnswer)"],
-						builtWhole: ["\(whole.filledCallsNeedNoTree(answeredByCall: graph.filledCallsFindingNothing, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks))"],
+						builtWhole: ["\(whole.filledCallsNeedNoTree(answeredByCall: graph.filledCallsFindingNothing, callParts: graph.callParts, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks))"],
 					)
 				}
 				differences += difference(of: name, "root level nodes", joined: MockLowering.rootLevelNodes(ofWorld: join.topGraph).map { "\($0)" }, builtWhole: MockLowering.rootLevelNodes(ofWorld: whole).map { "\($0)" })

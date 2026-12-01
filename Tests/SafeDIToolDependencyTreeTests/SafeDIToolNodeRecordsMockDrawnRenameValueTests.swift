@@ -23,9 +23,12 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// A drawn graph of screens that rename `service` only if available, whose mocks node records lay out with a function
+/// A drawn graph of screens that rename `service` only if available, whose mocks node records laid out with a function
 /// that takes the rename as a parameter where the walk's copy of it captures the rename its block binds (approved mock
-/// difference 68): the values match the walk's.
+/// difference 68). The function is a cycle place that a second caller below the root's body enters, and its tree
+/// receives a label only if available, so the records refuse the world (`onlyIfAvailableAnsweredApart`) and the mock
+/// keeps the walk's text: this cell lays nothing out until the entered places carry each call's answers. Its value
+/// oracle stays, to catch the layout coming back wrong when they do.
 struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 	// MARK: Initialization
 
@@ -43,7 +46,7 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenDrawnScreenTakesTheRenameItsBlockBindsAsParameter() async throws {
+	mutating func mock_keepsTheWalksText_whenDrawnScreensCyclePlaceIsEnteredByCallsThatMayAnswerTheRenameApart() async throws {
 		// Seed 94 draws `Screen0`, whose mock builds `Screen3` beneath `Screen2`, which binds `renamedService`.
 		var files = [String: String]()
 		for (index, content) in SafeDIToolReceivedPropertiesByComponentTests.screensWithOnlyIfAvailableAliases(seed: 94).enumerated() {
@@ -65,10 +68,10 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 		for await report in stream where report.root == "Screen0" {
 			screenReports.append(report)
 		}
-		#expect(screenReports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(screenReports.map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
 		let generatedFiles = try #require(output.generatedFiles)
 		let walkGeneratedFiles = try #require(walkOutput.generatedFiles)
-		#expect(generatedFiles["F0+SafeDIMock.swift"] != walkGeneratedFiles["F0+SafeDIMock.swift"])
+		#expect(generatedFiles["F0+SafeDIMock.swift"] == walkGeneratedFiles["F0+SafeDIMock.swift"])
 		let comparison = try await DifferentialValueOracle.compare(
 			feature: DifferentialValuePath(fixtureFiles: files, generatedFiles: generatedFiles),
 			knownRight: DifferentialValuePath(fixtureFiles: files, generatedFiles: walkGeneratedFiles),
