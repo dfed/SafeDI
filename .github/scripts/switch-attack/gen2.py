@@ -132,8 +132,15 @@ def gen(seed, reverse=False, mocks=False, autoclosure=False, valid=False):
     cls("Other", [])
     fam = [("builder" if r.random() < 0.25 else "value") for _ in range(nx)]
     mix = r.random() < 0.12
+    # The macro rejects `fulfilledByType:` on an `Instantiator`, and a protocol is not `Instantiable`, so a label drawn as
+    # a protocol is never built or received through a builder: a builder-family label takes its concrete type, and a
+    # mixed draw reads a builder form of a protocol label as the value. Neither draws from `r`, so every other graph of
+    # a seed is the one it was.
+    for i in range(nx):
+        if base[i].startswith("Q") and fam[i] == "builder" and not mix: base[i] = f"X{i}"
     def inst(i, form):
         B = base[i]; lab = labels[i]
+        if B.startswith("Q") and form in ("builder", "sbuilder"): form = "val"
         m = f'@Instantiated(fulfilledByType: "X{i}")' if B.startswith("Q") else "@Instantiated"
         T = {"val": B, "lazy": f"LazilyInstantiated<{B}>", "slazy": f"SendableLazilyInstantiated<{B}>",
              "builder": f"Instantiator<{B}>", "sbuilder": f"SendableInstantiator<{B}>"}[form]
@@ -147,6 +154,7 @@ def gen(seed, reverse=False, mocks=False, autoclosure=False, valid=False):
             elif fam[i] == "value": pool = ["none", "req", "opt", "opt", "optlazy", "optslazy", "rename", "rename", "optrename", "optrename", "reqlazy"]
             else: pool = ["none", "reqbuilder", "optbuilder", "optbuilder", "optsbuilder"]
             c = r.choice(pool)
+            if B.startswith("Q"): c = {"reqbuilder": "req", "optbuilder": "opt", "optsbuilder": "opt"}.get(c, c)
             O = "@Received(onlyIfAvailable: true)"
             if c == "req": deps.append(("@Received", lab, B))
             elif c == "reqlazy": deps.append(("@Received", lab, f"LazilyInstantiated<{B}>"))
