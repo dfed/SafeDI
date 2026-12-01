@@ -66,8 +66,6 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	case uncoveredDependency
 	/// The node's call passes fills, which no record makes yet.
 	case fill
-	/// The node's call fills a place of another module's public mock.
-	case fillPublicMockCall
 	/// The node's call fills a place, and a fill encloses it.
 	case fillInsideFill
 	/// The node's call fills a place, and is on a cycle.

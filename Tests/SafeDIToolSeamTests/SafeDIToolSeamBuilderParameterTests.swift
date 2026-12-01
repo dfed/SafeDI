@@ -936,6 +936,48 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesTreesCodeFromRecordsOfFilledCalls_whenFillOfWrapperBuilderTakesFieldsBesideItsInnerScopes() async throws {
+		// `Root` fills `ServiceW`'s wrapper places, whose fills take the fields the seam binds before them by themselves
+		// (`FillRecords.Form.wrapperBuilder`). With records of filled calls on, node records make the call's fills, the
+		// check beside every run compares them with the tree's, and the module's code is the tree's byte for byte.
+		let feature = [
+			"""
+			public protocol UserService: Sendable {}
+
+			public struct AnyUserService: UserService {
+			    public init(_ base: any UserService) {
+			        self.base = base
+			    }
+
+			    let base: any UserService
+			}
+			""",
+			seamFixtureType(named: "Analytics", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+			seamFixtureType(named: "ServiceW", isSeam: true, declarations: [
+				"@Received let analytics: Analytics",
+				"@Instantiated let lazyUserService: LazilyInstantiated<any UserService>",
+				"@Instantiated let sendableLazyUserService: SendableLazilyInstantiated<any UserService>",
+				"@Instantiated(fulfilledByType: \"NamedUserService\", erasedToConcreteExistential: true) let erasedUserServiceBuilder: ErasedInstantiator<String, AnyUserService>",
+				"@Instantiated(fulfilledByType: \"NamedUserService\", erasedToConcreteExistential: true) let sendableErasedUserServiceBuilder: SendableErasedInstantiator<String, AnyUserService>",
+			]),
+		]
+		let fulfillers = Self.wrapperFulfillers + [
+			seamFixtureType(named: "NamedUserService", declarations: ["@Forwarded let name: String", "@Received let analytics: Analytics"], conformances: ", UserService"),
+		]
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let analytics: Analytics", "@Instantiated let serviceW: ServiceW"])
+		let modules = Self.modules(feature: feature, app: fulfillers + [root])
+		let fromTree = try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(false) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		let fromRecords = try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(true) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		#expect(fromRecords.modules["App"]?.generatedFiles == fromTree.modules["App"]?.generatedFiles)
+		#expect(fromRecords.modules["Feature"]?.generatedFiles == fromTree.modules["Feature"]?.generatedFiles)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_takesBuilderPerHoleThatIsWrapper_whenSeamItselfOwnsHoles() async throws {
 		// C1.1, C1.11: `ServiceW` instantiates four wrappers no declaration `Feature` sees fulfills. Each builder returns
 		// the plain value and the seam builds the wrapper, its label adds `Builder` to the property's, and each struct
