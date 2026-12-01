@@ -335,10 +335,7 @@ struct SafeDIToolMockSharedCallTests: ~Copyable {
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 			}
 		}
-		let walkText = try #require(walkOutput.modules["App"]).generatedFiles.values.sorted().joined()
-		let recordsText = try #require(recordsOutput.modules["App"]).generatedFiles.values.sorted().joined()
-		#expect(walkText.contains("_Screen_serviceBuilder()(()) } }) }"))
-		#expect(recordsText.contains("_Screen_serviceBuilder()(()) } }) }"))
+		// The texts are `SafeDIToolNodeRecordsPublicMockCallTests`' `…IsHandedErasedPlaceThatForwardsNothing` cell's.
 		func path(of output: MultiModuleTestOutput) throws -> DifferentialValuePath {
 			try DifferentialValuePath(modules: modules.map { module in
 				try DifferentialValueModule(
