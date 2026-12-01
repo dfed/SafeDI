@@ -68,17 +68,18 @@ extension NodeRecords {
 		)
 		// The names a fill's body sees where the call declares it, which a function laid out inside it is named apart from:
 		// the call's function, its level functions and its fills.
-		let namesInScope = Set([ScopeGenerator.functionName(toBuildPropertyNamed: inputs.property.label)] + records.levelFunctions.functionNames + records.fills.map(\.functionName))
-		// The key of a call whose part the module's roots share, whose fills' functions one root spells for every root, and
-		// the statements the store holds for it.
-		let spelledCall = world.publicMockCallParts.key(ofCallOf: scope).flatMap { world.publicMockCallParts.isShared($0) ? SpelledCallKey(call: $0, namesInScope: namesInScope) : nil }
-		let closedCall = spelledCall.map { ClosedCallKey(spelledCall: $0, callRecord: scope.identity) }
+		var functionNames = [ScopeGenerator.functionName(toBuildPropertyNamed: inputs.property.label)]
+		functionNames.append(contentsOf: records.levelFunctions.functionNames)
+		functionNames.append(contentsOf: records.fills.map(\.functionName))
+		// The key of a call whose part the module's roots share, whose fills' functions one root spells for every root.
+		let sharedCall = world.publicMockCallParts.key(ofCallOf: scope).flatMap { world.publicMockCallParts.isShared($0) ? $0 : nil }
 		// The record of the call's place, read whole where the first root of the call's key made it with equal inputs: this
-		// root then makes no record of the call.
-		let placeKey = closedCall.flatMap { closedCall in
+		// root then makes no record of the call, and builds neither the set of names nor the keys of the call's statements.
+		let placeKey = sharedCall.flatMap { sharedCall in
 			inputs.key.map { callKey in
 				FilledCallPlaceKey(
-					closedCall: closedCall,
+					sharedCall: sharedCall,
+					functionNames: functionNames,
 					call: callKey,
 					filledBuilders: records.rootCallsByLabel.reduce(into: [:]) { filledBuilders, entry in
 						let builder = builders[entry.key]
@@ -97,12 +98,21 @@ extension NodeRecords {
 				)
 			}
 		}
+		let namesInScope: Set<String>
+		let spelledCall: SpelledCallKey?
 		if let placeKey, let stored = world.publicMockCallParts.placeRecord(of: placeKey) {
 			if let observer = ClosedCallStatementsObservation.observer {
+				let namesInScope = Set(functionNames)
+				let spelledCall = SpelledCallKey(call: placeKey.sharedCall, namesInScope: namesInScope)
 				try observer.function(ClosedCallStatementsObservation.Reading(stored: stored.call?.statementsBeforeLeadingStatement ?? [], spelledByReader: statementsBeforeGuard(of: records, spelledCall: spelledCall, namesInScope: namesInScope, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, in: world)))
 			}
 			return stored.withPlanNodeOfItsOwn
+		} else {
+			namesInScope = Set(functionNames)
+			spelledCall = sharedCall.map { SpelledCallKey(call: $0, namesInScope: namesInScope) }
 		}
+		// The statements the store holds for the call.
+		let closedCall = spelledCall.map { ClosedCallKey(spelledCall: $0, callRecord: scope.identity) }
 		GenerationWork.record(1, by: .makingFilledCallPlaceRecord)
 		// What the call hands each builder it fills: the struct its root level function returns, unless `mock()` takes a
 		// builder for the places of the builder's family, which a test passes in place of the fills.

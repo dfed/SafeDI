@@ -159,7 +159,12 @@ struct MockWorldsCallParts: Sendable {
 /// function over), and what its function reads of the caller's scope. An explicit projection: each property by its
 /// label and spelling.
 struct FilledCallPlaceKey: Hashable, Sendable {
-	let closedCall: ClosedCallKey
+	/// The key of the call the module's roots share.
+	let sharedCall: PublicMockCallKey
+	/// The names a fill's body sees where the call declares it, in the order the call's records give them: the call's
+	/// function, its level functions and its fills. They decide the call's `SpelledCallKey`, whose set of them a hit need
+	/// not build, and the call's record, in `call`, decides its `ClosedCallKey`.
+	let functionNames: [String]
 	let call: PublicMockCallInputs.Key
 	let filledBuilders: [String: FilledBuilder]
 	let callerReads: [String]
