@@ -402,6 +402,9 @@ struct FillCallerSources {
 	private let callerByVariant: [(caller: VariantID, edge: Int)?]
 
 	/// The declaration that answers a read `source` hands `callee`, built before the read, or `nil` where none does.
+	/// A read nothing above answers (`.none`) is answered by none: no fill these records make reads a caller's value that
+	/// no declaration above the call binds (no test of a filled call reaches one), and the records of filled calls are
+	/// made only where a test turns them on (`NodeRecordsObservation.recordsFilledCalls`).
 	private func declaration(of label: String, answering source: AnswerSource, callee: VariantID) -> Property? {
 		// The call's own edge to the fill answers a read of a field the fill binds with that field (the fill channel): a caller
 		// read is a field no place of the case carries, so the caller's nearest declaration of the label answers it.
@@ -410,24 +413,17 @@ struct FillCallerSources {
 		}
 		var source = source
 		var callee = callee
-		while true {
-			switch source.kind {
-			// `.none`: no declaration before the call answers the read, so the scope that makes the call answers it with a
-			// declaration of its own made after the call, where it makes one. That is the tree's answer: a scope's nearest
-			// declarations hold every label the scope builds, wherever it builds it (`NearestDeclarations`).
-			case .none: return world.edges(from: world.declaration(of: callee)).lazy.filter { world.construction(of: $0) != .fill }.compactMap { world.property(of: $0) }.first { $0.label == label }
-			case .bound:
-				// The declaration that binds the read: a property its scope builds, else one its type receives or forwards.
-				let binder = source.payload
-				return world.edges(from: binder).lazy.filter { world.construction(of: $0) != .fill }.compactMap { world.property(of: $0) }.first { $0.label == label }
-					?? world.scope(of: binder).instantiable.dependencies.lazy.map(\.property).first { $0.label == label }
-			case .passedThrough:
-				// The callee's caller answers its read at the position the source names.
-				guard let (caller, edge) = callerByVariant[Int(callee)] else { return nil }
-				source = world.sources(ofCall: edge, of: caller)[world.sources(ofCall: edge, of: caller).startIndex + Int(source.payload)]
-				callee = caller
-			}
+		// The callee's caller answers its read at the position the source names.
+		while source.kind == .passedThrough {
+			guard let (caller, edge) = callerByVariant[Int(callee)] else { return nil }
+			source = world.sources(ofCall: edge, of: caller)[world.sources(ofCall: edge, of: caller).startIndex + Int(source.payload)]
+			callee = caller
 		}
+		guard source.kind == .bound else { return nil }
+		// The declaration that binds the read: a property its scope builds, else one its type receives or forwards.
+		let binder = source.payload
+		return world.edges(from: binder).lazy.filter { world.construction(of: $0) != .fill }.compactMap { world.property(of: $0) }.first { $0.label == label }
+			?? world.scope(of: binder).instantiable.dependencies.lazy.map(\.property).first { $0.label == label }
 	}
 
 	/// The nearest declaration of `label` in the scopes that enclose `variant`'s declaration: a property one of them builds, else
