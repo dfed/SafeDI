@@ -327,10 +327,7 @@ protocol TypeFactsWorld {
 	/// received, never on their spelling.
 	/// Walked when asked, never while the world is built, and only of a world that holds a cycle (`cycleFacts`).
 	func parameterOrder(of declaration: DeclarationID, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID]
-	/// `parameterOrder(of:in:)` filtered to `labels`, walked only until each of them is met, so that a caller asking about a
-	/// few labels pays for the part of the body that comes before them, not for the whole body each time it asks.
-	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID]
-	/// `parameterOrder(of:among:in:)` with each of `joined` too, where the walk first meets a receive of it: a label the
+	/// `parameterOrder(of:in:)` filtered to `labels`, with each of `joined` too, where the walk first meets a receive of it: a label the
 	/// declaration's subtree receives in a form that no declaration of the label nearer to it provides. `labels(of:)` holds no
 	/// such label, since the facts hide a label behind its nearest declaration, while today's tree takes it as a parameter
 	/// where a place between the function and a call that closes on it declares it (`CycleParameter`), and orders it where
@@ -601,7 +598,10 @@ extension TypeFactsGraph: TypeFactsWorld {
 		parameterOrder(of: declaration, among: nil, walking: [], in: cycleFacts)
 	}
 
-	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
+	/// `parameterOrder(of:in:)` filtered to `labels`, walked only until each of them is met, so that a caller asking about a
+	/// few labels pays for the part of the body that comes before them, not for the whole body each time it asks. Only
+	/// `parameters(of:arrivals:in:)` asks, so it is the graph's own and not the world's.
+	private func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
 		parameterOrder(of: declaration, among: labels, walking: [], in: cycleFacts)
 	}
 
