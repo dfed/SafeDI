@@ -592,7 +592,7 @@ struct NodeRecords: Sendable {
 		} else {
 			nil
 		}
-		var mockNamesReadApart = Self.mockNamesReadApart(in: world)
+		var mockNamesReadApart = try Self.mockNamesReadApart(in: world)
 		let onlyIfAvailableAnswers = try OnlyIfAvailableAnswers(
 			world: world,
 			rootParameters: seamTree?.parameters ?? Self.mockRootBindings(outerDeclarations: outerDeclarations, in: world),
