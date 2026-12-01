@@ -98,24 +98,22 @@ extension NodeRecords {
 		// fills are declared once, at the first.
 		var declaredFillKeys = Set<String>()
 		for child in childPlaces {
-			if let fills = fillsByDeclaration[child.declaration] {
-				for fill in fills where declaredFillKeys.insert(fill.facts.key).inserted {
-					let typesEscaping = typesDeclaredEscapingOf(fill.facts.declaration)
-					if records.decisions.inlinedFillKeys.contains(fill.facts.key),
-					   let inlinedFill = try ScopeGenerator.FillDispatcher.InlinedFill(hole: fill.facts.hole, carrierUse: fill.facts.carrierUse, builtProperty: world.property(of: fill.facts.declaration), code: fill.functionLines(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope).map { indent + $0 }.joined(separator: "\n"), leadingMemberWhitespace: indent)
-					{
-						inlinedFills[fill.facts.key] = inlinedFill
-					} else if records.decisions.rootFunctionFillKeys.contains(fill.facts.key) {
-						// A fill that is a function of what it is handed alone, which the root declares once for every call and the call
-						// leaves out where it is spelled, as the tree's `fillRootFunction(of:code:in:leadingMemberWhitespace:)` records it.
-						let record = try fill.rootFunctionRecord(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, indent: indent)
-						statements.append(.omittingRootFunctions(.rootFunction(record), named: [record.name]))
-					} else {
-						try statements.append(.indented(fill.functionCode(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope), by: indent))
-					}
+			// A seam call is a leaf of its caller's tree, so its only children are its fills; a child that is none keeps the tree.
+			guard let fills = fillsByDeclaration[child.declaration] else { throw NodeRecordRefusal.fill }
+			for fill in fills where declaredFillKeys.insert(fill.facts.key).inserted {
+				let typesEscaping = typesDeclaredEscapingOf(fill.facts.declaration)
+				if records.decisions.inlinedFillKeys.contains(fill.facts.key),
+				   let inlinedFill = try ScopeGenerator.FillDispatcher.InlinedFill(hole: fill.facts.hole, carrierUse: fill.facts.carrierUse, builtProperty: world.property(of: fill.facts.declaration), code: fill.functionLines(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope).map { indent + $0 }.joined(separator: "\n"), leadingMemberWhitespace: indent)
+				{
+					inlinedFills[fill.facts.key] = inlinedFill
+				} else if records.decisions.rootFunctionFillKeys.contains(fill.facts.key) {
+					// A fill that is a function of what it is handed alone, which the root declares once for every call and the call
+					// leaves out where it is spelled, as the tree's `fillRootFunction(of:code:in:leadingMemberWhitespace:)` records it.
+					let record = try fill.rootFunctionRecord(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, indent: indent)
+					statements.append(.omittingRootFunctions(.rootFunction(record), named: [record.name]))
+				} else {
+					try statements.append(.indented(fill.functionCode(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope), by: indent))
 				}
-			} else {
-				statements.append(.indented(child.place, by: indent))
 			}
 		}
 		// A dispatcher the root declares once is left out where the call is spelled, and found there by the root

@@ -64,8 +64,11 @@ public struct GenerationWork: Sendable {
 		/// and its level functions' declarations (`NodeRecords.publicMockFilledCallRecord`): one element each time.
 		case spellingFilledCallStatements
 		/// Listing the families of hole type the calls of a mock root's world fill, with the calls' builders of each
-		/// (`ScopeGenerator.filledFamilies(ofCallsFillingEveryBuilder:)`): one element per call listed.
+		/// (`FilledFamily.families(ofCallsFillingEveryBuilder:)`): one element per call listed.
 		case listingFilledFamiliesOfCalls
+		/// Making the builders `mock()` takes for the families its calls of other modules' public mocks fill
+		/// (`ScopeGenerator.seamMockBuilders`): one element per family each time they are made.
+		case makingBuildersOfFilledFamilies
 		/// Joining the names a seam's tree binds for its builders and its deferred parameters, which every scope of the tree
 		/// takes.
 		case joiningNamesBoundBySeam
