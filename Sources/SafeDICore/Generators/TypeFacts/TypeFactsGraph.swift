@@ -536,6 +536,7 @@ struct TypeFactsGraph: Sendable {
 	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord, seedInputs: inout SeedInputs) {
 		storage = Storage(Fields(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, recordFacts: &recordFactsByRecord, seedInputs: &seedInputs))
 		GenerationWork.record(columnElementCount, by: .holdingWorldFacts)
+		GenerationWork.record(bindingElementCount, by: .holdingWorldBindings)
 	}
 
 	/// The world, reading `columns` as the module's columns of its mode: a new box over the same columns, made once per
@@ -2404,13 +2405,18 @@ struct TypeFactsGraph: Sendable {
 	/// a flag one), which a test counts per node and per edge.
 	var columnElementCount: Int {
 		var count = graph.columnElementCount + kinds.count + constructions.count + nodeProperties.count + builtTypes.count
-		count += 8 * edgeFacts.count + 11 * bindings.count + bindingOffsets.count
+		count += 8 * edgeFacts.count + bindingElementCount
 		count += cycleIDs.count + twins.count + buildsInSendableFunction.count + parentOffsets.count + 3 * parents.count
 		count += 17 * fills.count + 2 * fillPathEntries.count + 3 * fillFields.count + refusedFillDeclarations.count + fillSitePathLabels.count + 3 * fillHandedMemos.count + propertyFacts.columnElementCount + readIDs.count
 		count += readColumn.count + readOffsets.count + labelColumn.count + labelOffsets.count + answerKeys.count + variants.columnElementCount
 		count += 2 * (reads.rows.wordCount + receives.wordCount + (rootLevelReceives?.wordCount ?? 0)) + ownEscapingTypeColumn.count + ownEscapingTypeOffsets.count + frontierTypesBeneath.count
 		count += madeAgain?.columnElementCount ?? 0
 		return count
+	}
+
+	/// The 32-bit elements the graph holds of its declarations' bindings: each binding's eleven, and each node's offset.
+	var bindingElementCount: Int {
+		11 * bindings.count + bindingOffsets.count
 	}
 
 	/// The graph as text, a line per node: its position, its declaration, `cycle` where it is on one, what its subtree reads
