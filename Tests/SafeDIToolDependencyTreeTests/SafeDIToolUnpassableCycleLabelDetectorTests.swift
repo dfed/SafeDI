@@ -107,11 +107,18 @@ struct SafeDIToolUnpassableCycleLabelDetectorTests: ~Copyable {
 	mutating func generate_leavesRootToPlan_whenNoTypeOnCycleReceivesLabel() async throws {
 		// Screens open each other through builders whose labels each screen declares again, and no screen receives
 		// anything: no label is passed around the cycle, so the detector leaves the root to its plan. Each screen is built
-		// along one path, so the root keeps its tree, which the detector is checked against.
+		// along one path, so the root keeps its tree, which the detector is checked against. `Folder`, built by value and
+		// holding an instantiator of its own type, keeps the root from node records (`cycleReentersTypeAsAnotherProperty`).
 		let (_, detections) = try await detections(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
 		    @Instantiated let home: S0
-		    public init(home: S0) { self.home = home }
+		    @Instantiated let folder: Folder
+		    public init(home: S0, folder: Folder) { self.home = home; self.folder = folder }
+		}
+
+		@Instantiable public final class Folder: Instantiable {
+		    @Instantiated let subfolderBuilder: Instantiator<Folder>
+		    public init(subfolderBuilder: Instantiator<Folder>) { self.subfolderBuilder = subfolderBuilder }
 		}
 
 		@Instantiable public final class S0: Instantiable {

@@ -149,7 +149,9 @@ final class ConstructionInterner: Sendable {
 		propertyValidatedForDependencyCycles: ChunkedTable<PropertyID>,
 		propertyLazilyInstantiatedInstance: ChunkedTable<PropertyID>,
 		propertyIsLazilyInstantiated: ChunkedTable<Bool>,
+		values: Values,
 	) {
+		self.values = values
 		self.typeClass = typeClass
 		self.typeAlike = typeAlike
 		self.labelClass = labelClass
@@ -195,6 +197,40 @@ final class ConstructionInterner: Sendable {
 		propertyLazilyInstantiatedInstance[Int(property.id.raw)]
 	}
 
+	/// The type `id` names, exactly as it was interned.
+	func type(_ id: TypeID) -> TypeDescription {
+		values.type[Int(id.raw)]
+	}
+
+	/// The label `id` names, exactly as it was interned.
+	func label(_ id: LabelID) -> String {
+		values.label[Int(id.raw)]
+	}
+
+	/// The property `id` names, exactly as it was interned.
+	func property(_ id: PropertyID) -> Property {
+		values.property[Int(id.raw)]
+	}
+
+	/// The label of `property`.
+	func labelID(of property: PropertyID) -> LabelID {
+		values.propertyLabel[Int(property.raw)]
+	}
+
+	/// `Property.asLazilyInstantiatedInstanceProperty` of `property`.
+	func instanceProperty(of property: PropertyID) -> PropertyID? {
+		lazilyInstantiated(property).map(instance(of:))
+	}
+
+	/// The values each ID names, which a world of per-type facts reads instead of interning the values again.
+	struct Values: Sendable {
+		var type = ChunkedTable<TypeDescription>()
+		var label = ChunkedTable<String>()
+		var property = ChunkedTable<Property>()
+		var propertyLabel = ChunkedTable<LabelID>()
+	}
+
+	private let values: Values
 	private let typeClass: ChunkedTable<TypeClassID>
 	private let typeAlike: ChunkedTable<TypeAlikeID>
 	private let labelClass: ChunkedTable<LabelClassID>
@@ -221,6 +257,7 @@ final class ConstructionInterner: Sendable {
 				typeIDByExactKey[exactKey] = id
 				typeClass.append(classID)
 				typeAlike.append(alikeID)
+				values.type.append(type)
 				return id
 			}
 		}
@@ -236,6 +273,7 @@ final class ConstructionInterner: Sendable {
 				let id = LabelID(labelClass.count)
 				labelIDByBytes[bytes] = id
 				labelClass.append(classID)
+				values.label.append(label)
 				return id
 			}
 		}
@@ -261,6 +299,8 @@ final class ConstructionInterner: Sendable {
 				propertyValidatedForDependencyCycles.append(validatedForDependencyCycles ?? id)
 				propertyLazilyInstantiatedInstance.append(lazilyInstantiatedInstance ?? id)
 				propertyIsLazilyInstantiated.append(lazilyInstantiatedInstance != nil)
+				values.property.append(property)
+				values.propertyLabel.append(label)
 				return id
 			}
 		}
@@ -324,6 +364,7 @@ final class ConstructionInterner: Sendable {
 				propertyValidatedForDependencyCycles: propertyValidatedForDependencyCycles,
 				propertyLazilyInstantiatedInstance: propertyLazilyInstantiatedInstance,
 				propertyIsLazilyInstantiated: propertyIsLazilyInstantiated,
+				values: values,
 			)
 		}
 
@@ -497,6 +538,7 @@ final class ConstructionInterner: Sendable {
 		private var propertyValidatedForDependencyCycles = ChunkedTable<PropertyID>()
 		private var propertyLazilyInstantiatedInstance = ChunkedTable<PropertyID>()
 		private var propertyIsLazilyInstantiated = ChunkedTable<Bool>()
+		private var values = Values()
 	}
 }
 

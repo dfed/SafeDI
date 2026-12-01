@@ -84,6 +84,216 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(ApprovedDifferences.normalized(nodeRecordsText: "let a = A()", treeText: "let a = A()") == nil)
 	}
 
+	// MARK: Tests – entry 24, a filled call's root laid out by the type key
+
+	@Test
+	func rewrite_returnsNil_whenTextDeclaresNoFillsDispatcher() {
+		// The same functions, nested in one text and declared at the top in the other, in a root that fills no place.
+		let nested = """
+		    public init() {
+		        func __safeDI_outer() -> Outer {
+		            func __safeDI_inner() -> Inner {
+		                Inner()
+		            }
+		            let inner: Inner = __safeDI_inner()
+		            return Outer(inner: inner)
+		        }
+		        let outer: Outer = __safeDI_outer()
+		        self.init(outer: outer)
+		    }
+		"""
+		let flat = """
+		    public init() {
+		        func __safeDI_inner() -> Inner {
+		            Inner()
+		        }
+		        func __safeDI_outer() -> Outer {
+		            let inner: Inner = __safeDI_inner()
+		            return Outer(inner: inner)
+		        }
+		        let outer: Outer = __safeDI_outer()
+		        self.init(outer: outer)
+		    }
+		"""
+		#expect(FlattenedFunctionText(flat) == FlattenedFunctionText(nested))
+		#expect(FilledCallFunctionsRewrite.rewritten(flat, treeText: nested) == nil)
+	}
+
+	// MARK: Tests – entry 55, an inner builder declared apart
+
+	@Test
+	func rewrite_writesTheTreesText_whenRecordsNameTheOuterOfTwoNestedBuildersApart() {
+		#expect(ShadowedBuilderRewrite.rewritten(Self.outerBuilderNamedApart, treeText: Self.innerBuilderShadowingTheOuter) == Self.innerBuilderShadowingTheOuter)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.outerBuilderNamedApart, treeText: Self.innerBuilderShadowingTheOuter)?.entries == [55])
+	}
+
+	@Test
+	func rewrite_returnsNil_whenRecordsNameNoBuilderApart() {
+		// The texts declare the same functions, but nothing the entry describes tells them apart.
+		#expect(RenameByTypeRewrite.declaresTheTreesFunctions(Self.innerBuilderShadowingTheOuter, treeText: Self.innerBuilderShadowingTheOuter))
+		#expect(ShadowedBuilderRewrite.rewritten(Self.innerBuilderShadowingTheOuter, treeText: Self.innerBuilderShadowingTheOuter) == nil)
+	}
+
+	// MARK: Tests – entry 56, a function reused where the tree nests a fresh copy
+
+	@Test
+	func rewrite_writesTheTreesText_whenRecordsCallTheEnclosingFunctionWhereTheTreeNestsAFreshCopy() {
+		// The enclosing function and the tree's fresh copy each reach themselves through `__safeDI_anyT8Builder`, so only a
+		// name that starts the same for every function can name the two for their bodies.
+		#expect(ReusedFunctionRewrite.rewritten(Self.reEnteredPropertyCallingTheEnclosingFunction, treeText: Self.reEnteredPropertyNestingAFreshCopy) == Self.reEnteredPropertyNestingAFreshCopy)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.reEnteredPropertyCallingTheEnclosingFunction, treeText: Self.reEnteredPropertyNestingAFreshCopy)?.entries == [56])
+	}
+
+	@Test
+	func rewrite_returnsNil_whenTheTreesFreshCopyBuildsAnotherValueThanTheFunctionTheRecordsCall() {
+		let copyBuildingAnotherValue = Self.reEnteredPropertyNestingAFreshCopy.replacingOccurrences(
+			of: "                    return T2(anyT8Builder: anyT8Builder, service: service)",
+			with: "                    return T2(anyT8Builder: anyT8Builder, service: Service())",
+		)
+		#expect(ReusedFunctionRewrite.leavesOutFunctionsTheTreeDeclares(Self.reEnteredPropertyCallingTheEnclosingFunction, treeText: copyBuildingAnotherValue))
+		#expect(ReusedFunctionRewrite.rewritten(Self.reEnteredPropertyCallingTheEnclosingFunction, treeText: copyBuildingAnotherValue) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenRecordsLeaveOutNoFunctionTheTreeDeclares() {
+		// The texts declare the same functions, but nothing the entry describes tells them apart.
+		#expect(RenameByTypeRewrite.declaresTheTreesFunctions(Self.reEnteredPropertyNestingAFreshCopy, treeText: Self.reEnteredPropertyNestingAFreshCopy))
+		#expect(ReusedFunctionRewrite.rewritten(Self.reEnteredPropertyNestingAFreshCopy, treeText: Self.reEnteredPropertyNestingAFreshCopy) == nil)
+	}
+
+	// MARK: Tests – entry 52, a rename laid out by type
+
+	@Test
+	func rewrite_writesTheTreesText_whenFunctionThatReadsRenameIsHandedTheRenamesRead() {
+		#expect(RenameByTypeRewrite.rewritten(Self.renameHandedItsRead, treeText: Self.renameNestedBesideItsRead) == Self.renameNestedBesideItsRead)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.renameHandedItsRead, treeText: Self.renameNestedBesideItsRead)?.entries == [52])
+	}
+
+	@Test
+	func rewrite_returnsNil_whenNoFunctionBindsARenameFromItsOwnParameter() {
+		// The same functions, nested in one text and declared at the top in the other, in a root that holds no rename.
+		let nested = Self.renameNestedBesideItsRead.replacingOccurrences(of: " // Declared as Reader.token", with: "")
+		let flat = Self.renameHandedItsRead.replacingOccurrences(of: " // Declared as Reader.token", with: "")
+		#expect(RenameByTypeRewrite.declaresTheTreesFunctions(flat, treeText: nested))
+		#expect(RenameByTypeRewrite.rewritten(flat, treeText: nested) == nil)
+	}
+
+	@Test
+	func normalized_returnsNil_whenRenameReadsAnotherValueThanTheTreesRename() {
+		let nested = Self.renameNestedBesideItsRead.replacingOccurrences(of: "let token: (any Auth)? = token // Declared", with: "let token: (any Auth)? = nil // Declared")
+		#expect(RenameByTypeRewrite.rewritten(Self.renameHandedItsRead, treeText: nested) == nil)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.renameHandedItsRead, treeText: nested) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenCallOfAFunctionOfARenameDropsItsArgument() {
+		let dropped = Self.renameHandedItsRead.replacingOccurrences(of: "__safeDI_reader_(token: token)", with: "__safeDI_reader_()")
+		#expect(dropped != Self.renameHandedItsRead)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: dropped, treeText: Self.renameNestedBesideItsRead) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenCallOfAFunctionOfARenameHandsAnExtraArgument() {
+		let extra = Self.renameHandedItsRead.replacingOccurrences(of: "__safeDI_reader_(token: token)", with: "__safeDI_reader_(token: token, reader: reader)")
+		#expect(extra != Self.renameHandedItsRead)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: extra, treeText: Self.renameNestedBesideItsRead) == nil)
+	}
+
+	@Test
+	func rewrite_writesTheTreesText_whenCallOfAFunctionOfARenameHandsTheReadBesideAnotherValueOfItsType() {
+		let (records, tree) = Self.renameBesideABackup(handing: "token: token")
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: records, treeText: tree)?.entries == [52])
+	}
+
+	@Test
+	func rewrite_returnsNil_whenCallOfAFunctionOfARenameHandsAnotherValueOfItsType() {
+		// The tree's copy reads `nil`, `Detail`'s `token`; the records would hand it `backup`, which is not `nil`.
+		let (records, tree) = Self.renameBesideABackup(handing: "token: backup")
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: records, treeText: tree) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenCallOfAFunctionOfARenameSwapsTwoArguments() {
+		let (records, tree) = Self.renameBesideABackup(handing: "token: token, backup: backup", declaring: "token: Secret?, backup: Secret?")
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: records, treeText: tree)?.entries == [52])
+		let (swapped, _) = Self.renameBesideABackup(handing: "token: backup, backup: token", declaring: "token: Secret?, backup: Secret?")
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: swapped, treeText: tree) == nil)
+	}
+
+	@Test
+	func rewrite_writesTheTreesText_whenLazyWrapperAndBuilderOfARenameShareOneFunction() {
+		#expect(RenameByTypeRewrite.rewritten(Self.sharedFunctionHandedItsRead, treeText: Self.functionForEachPropertyNested) == Self.functionForEachPropertyNested)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenSharedFunctionOfARenameReadsAnotherValueThanOneOfTheTreesFunctions() {
+		let nested = Self.functionForEachPropertyNested.replacingOccurrences(of: "                return R0(x0: x0)\n            }\n            let r0 = Lazily", with: "                return R0(x0: nil)\n            }\n            let r0 = Lazily")
+		#expect(nested != Self.functionForEachPropertyNested)
+		#expect(RenameByTypeRewrite.rewritten(Self.sharedFunctionHandedItsRead, treeText: nested) == nil)
+	}
+
+	@Test
+	func rewrite_writesTheTreesText_whenFunctionOfARenameIsHandedNilWhereTheTreeNestsACopyThatReadsNil() {
+		#expect(RenameByTypeRewrite.rewritten(Self.nilHandedToFunctionOfARename, treeText: Self.nilReadNestedBesideARename) == Self.nilReadNestedBesideARename)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenFunctionOfARenameIsHandedNilWhereTheTreesCopyReadsTheValue() {
+		let nested = Self.nilReadNestedBesideARename.replacingOccurrences(of: "= nil // Declared", with: "= x0.instance // Declared")
+		#expect(RenameByTypeRewrite.rewritten(Self.nilHandedToFunctionOfARename, treeText: nested) == nil)
+	}
+
+	@Test
+	func rewrite_writesTheTreesText_whenEveryCallOfASharedFunctionHandsItNilForADifferentRead() {
+		// `P0`'s builder of `M1` hands the shared function `nil` for `x0`, and `P1`'s lazy `M1` hands it `nil` for `x1`: once
+		// each call goes to a copy that reads `nil`, the shared function and the one only it calls have no call left, and the
+		// tree declares neither.
+		#expect(RenameByTypeRewrite.rewritten(Self.sharedFunctionHandedNilByEveryCall, treeText: Self.copyReadingNilNestedInEachBody) == Self.copyReadingNilNestedInEachBody)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenEveryCallOfASharedFunctionHandsItNilWhereTheTreesCopyReadsTheValue() {
+		let nested = Self.copyReadingNilNestedInEachBody.replacingOccurrences(of: "R1(x0: nil, x1: x1)", with: "R1(x0: x0, x1: x1)")
+		#expect(nested != Self.copyReadingNilNestedInEachBody)
+		#expect(RenameByTypeRewrite.rewritten(Self.sharedFunctionHandedNilByEveryCall, treeText: nested) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenBodyCallsTheFunctionTheTreeNestsInAnotherBody() {
+		// `P1`'s call hands `M0`'s function `x0`, which the tree's `M0` beneath `P1` does not read.
+		let crossed = Self.nilHandedToFunctionOfARename.replacingOccurrences(of: "let m0: M0 = __safeDI_m0(x0: nil)", with: "let m0: M0 = __safeDI_m0(x0: x0)")
+		#expect(crossed != Self.nilHandedToFunctionOfARename)
+		#expect(RenameByTypeRewrite.rewritten(crossed, treeText: Self.nilReadNestedBesideARename) == nil)
+	}
+
+	@Test
+	func rewrite_writesTheTreesText_whenFunctionsOfARenameAreSendableWhereTheTreeNestsThemInAnInlineNeverSendableFunction() {
+		#expect(RenameByTypeRewrite.rewritten(Self.renameReadBySendableFunctions, treeText: Self.renameReadNestedInASendableFunction) == Self.renameReadNestedInASendableFunction)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenFunctionsOfARenameAreSendableWhereTheTreeNestsThemInAFunctionThatIsNot() {
+		let nested = Self.renameReadNestedInASendableFunction.replacingOccurrences(of: "@inline(never) @Sendable nonisolated func __safeDI_d0Builder", with: "@inline(never) func __safeDI_d0Builder")
+		#expect(nested != Self.renameReadNestedInASendableFunction)
+		#expect(RenameByTypeRewrite.rewritten(Self.renameReadBySendableFunctions, treeText: nested) == nil)
+	}
+
+	// MARK: Tests – entry 58, a function the tree names apart, under its own name
+
+	@Test
+	func normalized_explainsEntry58_whenRootLevelFunctionTakesTheNameAFunctionNestedInAnotherBodyHas() {
+		#expect(OwnNameRewrite.rewritten(Self.ownNameBesideANestedFunctionOfIt, treeText: Self.nameApartBesideANestedFunctionOfIt) == Self.nameApartBesideANestedFunctionOfIt)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.ownNameBesideANestedFunctionOfIt, treeText: Self.nameApartBesideANestedFunctionOfIt)?.entries == [58])
+	}
+
+	@Test
+	func normalized_returnsNil_whenTreeReadsTheFunctionNamedApartWhereTheRecordsReferenceReadsTheNestedOne() {
+		// Under its own name, the reference inside `T1`'s function reads the function nested there, not the root's.
+		let crossed = Self.nameApartBesideANestedFunctionOfIt.replacingOccurrences(of: "Instantiator<T2>(__safeDI_t2Builder)", with: "Instantiator<T2>(__safeDI_t2Builder_)")
+		#expect(crossed != Self.nameApartBesideANestedFunctionOfIt)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.ownNameBesideANestedFunctionOfIt, treeText: crossed) == nil)
+	}
+
 	// MARK: Tests – entry 28, one function for properties of one type
 
 	@Test(arguments: [Self.shuffledLabels, Self.shuffledLabels.reversed()], [true, false])
@@ -174,81 +384,171 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(output.generatedFiles == treeOutput.generatedFiles)
 	}
 
-	// MARK: Tests – entry 29, a function named apart from another body's
+	@Test
+	func rewrite_writesTheTreesText_whenAnErasedPlaceCallsItsPlainTwinsFunction() {
+		// The tree writes the erased builder's function apart from the value's; the records call the value's function
+		// inside the erased wrapper, which stays the erased place's own, as 2.4.5 ships it.
+		#expect(SharedFunctionRewrite.rewritten(Self.erasedPlaceCallingItsTwinsFunction, treeText: Self.erasedPlaceWithAFunctionOfItsOwn) == Self.erasedPlaceWithAFunctionOfItsOwn)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.erasedPlaceCallingItsTwinsFunction, treeText: Self.erasedPlaceWithAFunctionOfItsOwn)?.entries == [28])
+	}
+
+	@Test
+	func rewrite_returnsNil_whenTheTreesErasedCopyReadsAnotherValue() {
+		let copyReadingAnotherValue = Self.erasedPlaceWithAFunctionOfItsOwn.replacingOccurrences(
+			of: "            func __safeDI_anyT3Builder() -> T3 {\n                T3(t0Alias: t0Alias)",
+			with: "            func __safeDI_anyT3Builder() -> T3 {\n                T3(t0Alias: T0())",
+		)
+		#expect(copyReadingAnotherValue != Self.erasedPlaceWithAFunctionOfItsOwn)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.erasedPlaceCallingItsTwinsFunction, treeText: copyReadingAnotherValue) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenTheRecordsWrapTheSharedCallInAnotherType() {
+		let otherWrapper = Self.erasedPlaceCallingItsTwinsFunction.replacingOccurrences(of: "AnyT3(__safeDI_t3())", with: "OtherAnyT3(__safeDI_t3())")
+		#expect(otherWrapper != Self.erasedPlaceCallingItsTwinsFunction)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: otherWrapper, treeText: Self.erasedPlaceWithAFunctionOfItsOwn) == nil)
+	}
+
+	// MARK: Tests – a function another body nests one of its name beside (entry 29, retired)
 
 	@Test(arguments: [true, false])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutRootWhoseFunctionIsNamedApart_whenAnotherBodyNestsAFunctionOfItsName(nestingBodyIsDeclaredFirst: Bool) async throws {
+	mutating func generate_laysOutRootWithTheTreesNames_whenAnotherBodyNestsAFunctionOfItsName(nestingBodyIsDeclaredFirst: Bool) async throws {
+		// The type key names each function by the body that declares it, as the tree does, so the function another body
+		// nests one of its name beside keeps the tree's name, and the root needs no approved difference.
 		let fixtureFiles = ["Fixture.swift": Self.nameKeptApartFixture(nestingBodyIsDeclaredFirst: nestingBodyIsDeclaredFirst)]
 		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(reports.map { NodeRecordsChecks.outcome(of: $0).approvedEntries } == [[29]])
-		let rootFile = try #require(output.generatedFiles?.values.first { $0.contains("extension Root {") })
-		#expect(rootFile.contains("func __safeDI_t2Builder_("))
-		try await expectDifferentialValuesAgree(
-			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: output.generatedFiles ?? [:]),
-			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: treeOutput.generatedFiles ?? [:]),
-			probes: [DifferentialValueProbe("Root()")],
-			filesToDelete: &filesToDelete,
-		)
+		#expect(reports.map { NodeRecordsChecks.outcome(of: $0).approvedEntries } == [[]])
+		#expect(output.generatedFiles == treeOutput.generatedFiles)
+	}
+
+	// MARK: Tests – entry 24 on one function, a cycle both families open
+
+	@Test
+	func rewrite_writesTheTreesText_whenPlainAndSendableBuildersOpenOneCycle() {
+		#expect(SharedCycleFunctionRewrite.rewritten(Self.sharedCycleFunctionRecordsText, treeText: Self.sharedCycleFunctionTreeText) == Self.sharedCycleFunctionTreeText)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.sharedCycleFunctionRecordsText, treeText: Self.sharedCycleFunctionTreeText)?.entries == [24])
 	}
 
 	@Test
-	func rewrite_returnsNil_whenNestedFunctionNamedApartLiesBesideAReferenceToTheOuterFunction() {
-		// Inside `__safeDI_a`, the call of the root's `__safeDI_b` would read the nested `__safeDI_b_` once it took the
-		// tree's name.
-		let nodeRecordsText = """
-		func __safeDI_b() -> B {
-		    B()
-		}
-		func __safeDI_a() -> A {
-		    func __safeDI_b_() -> B {
-		        B()
-		    }
-		    return A(first: __safeDI_b_(), second: __safeDI_b())
-		}
+	func rewrite_namesSendableFunctionApart_whenAnotherFunctionHasItsBindingsName() {
+		// A function of the root's body already has the `@Sendable` place's name, so the tree names its function apart
+		// (base corpus seed 4860).
+		let besideFunction = """
+		        func __safeDI_sendableBuilder() -> T4 {
+		            return T4()
+		        }
+		        let otherBuilder = Instantiator<T4>(__safeDI_sendableBuilder)
+
 		"""
-		let treeText = nodeRecordsText.replacingOccurrences(of: "__safeDI_b_", with: "__safeDI_b")
-		#expect(NameKeptApartRewrite.rewritten(nodeRecordsText, treeText: treeText) == nil)
+		let nodeRecordsText = Self.sharedCycleFunctionRecordsText.replacingOccurrences(of: "        let plainBuilder = Instantiator<T3>(__safeDI_plainBuilder)\n", with: "        let plainBuilder = Instantiator<T3>(__safeDI_plainBuilder)\n" + besideFunction)
+		let treeText = Self.sharedCycleFunctionTreeText
+			.replacingOccurrences(of: "        let plainBuilder = Instantiator<T3>(__safeDI_plainBuilder)\n", with: "        let plainBuilder = Instantiator<T3>(__safeDI_plainBuilder)\n" + besideFunction)
+			.replacingOccurrences(of: "__safeDI_sendableBuilder() -> T3", with: "__safeDI_sendableBuilder_() -> T3")
+			.replacingOccurrences(of: "Instantiator<T3>(__safeDI_sendableBuilder)", with: "Instantiator<T3>(__safeDI_sendableBuilder_)")
+		#expect(nodeRecordsText != Self.sharedCycleFunctionRecordsText)
+		#expect(treeText.contains("SendableInstantiator<T3>(__safeDI_sendableBuilder_)"))
+		#expect(SharedCycleFunctionRewrite.rewritten(nodeRecordsText, treeText: treeText) == treeText)
 	}
 
 	@Test
-	func rewrite_restoresTheTreesName_whenNestedFunctionNamedApartIsTheNearestDeclarationAtEveryReference() {
-		let nodeRecordsText = """
-		func __safeDI_b() -> B {
-		    B()
-		}
-		func __safeDI_a() -> A {
-		    func __safeDI_b_() -> B {
-		        B()
-		    }
-		    return A(first: __safeDI_b_(), second: __safeDI_b_())
-		}
-		"""
-		let treeText = nodeRecordsText.replacingOccurrences(of: "__safeDI_b_", with: "__safeDI_b")
-		#expect(NameKeptApartRewrite.rewritten(nodeRecordsText, treeText: treeText) == treeText)
+	func rewrite_returnsNil_whenPlainFunctionsBodyIsNotTheSendableFunctions() {
+		// The plain builder's function builds `T3` with another argument, so it is not the shared function's body.
+		let nodeRecordsText = Self.sharedCycleFunctionRecordsText.replacingOccurrences(of: """
+		        func __safeDI_plainBuilder() -> T3 {
+		            let againBuilder = Instantiator<T3>(__safeDI_againBuilder)
+		            return T3(againBuilder: againBuilder)
+		""", with: """
+		        func __safeDI_plainBuilder() -> T3 {
+		            let againBuilder = Instantiator<T3>(__safeDI_againBuilder)
+		            return T3(againBuilder: againBuilder, extra: 1)
+		""")
+		#expect(nodeRecordsText != Self.sharedCycleFunctionRecordsText)
+		#expect(SharedCycleFunctionRewrite.rewritten(nodeRecordsText, treeText: Self.sharedCycleFunctionTreeText) == nil)
 	}
 
 	@Test
-	func rewrite_returnsNil_whenAReferenceLiesInsideABodyThatDeclaresTheTreesName() {
-		// Inside `__safeDI_a`, which nests a `__safeDI_b` of its own, the call of the outer `__safeDI_b_` would read the
-		// nested function under the tree's name.
-		let nodeRecordsText = """
-		func __safeDI_a() -> A {
-		    func __safeDI_b() -> C {
-		        C()
-		    }
-		    return A(b: __safeDI_b_(), c: __safeDI_b())
-		}
-		func __safeDI_b_() -> B {
-		    B()
-		}
+	func normalized_returnsNil_whenSendablePlaceReadsAnotherBinding() {
+		// A second difference, which no entry approves: the root hands its initializer another builder.
+		let nodeRecordsText = Self.sharedCycleFunctionRecordsText.replacingOccurrences(of: "self.init(plainBuilder: plainBuilder, sendableBuilder: sendableBuilder)", with: "self.init(plainBuilder: plainBuilder, sendableBuilder: SendableInstantiator<T3>(__safeDI_againBuilder))")
+		#expect(SharedCycleFunctionRewrite.rewritten(nodeRecordsText, treeText: Self.sharedCycleFunctionTreeText) != nil)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: Self.sharedCycleFunctionTreeText) == nil)
+	}
+
+	// MARK: Tests – entry 42, the functions of a cycle's members side by side
+
+	@Test
+	func rewrite_nestsEachMembersFunction_whenCycleMembersFunctionsSitSideBySide() {
+		#expect(NestedCycleFunctionRewrite.rewritten(Self.flattenedCycleRecordsText, treeText: Self.flattenedCycleTreeText) == Self.flattenedCycleTreeText)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.flattenedCycleRecordsText, treeText: Self.flattenedCycleTreeText)?.entries == [42])
+	}
+
+	@Test
+	func rewrite_returnsNil_whenRecordsAreLongerThanTreeByMoreThanTwoLinesPerValuePassedByClosure() {
+		// Two closures pass the item, so the records' text may be four lines longer than the tree's, and is.
+		let treeLineCount = Self.flattenedCycleTreeText.components(separatedBy: "\n").count
+		let code = NestedFunctionLines(Self.flattenedCycleRecordsText)
+		#expect(code.lines.count == treeLineCount + 4)
+		#expect(code.linesWithinTheTreesAndTwoPerValuePassedByClosure(treeLineCount: treeLineCount))
+		#expect(!code.linesWithinTheTreesAndTwoPerValuePassedByClosure(treeLineCount: treeLineCount - 1))
+	}
+
+	@Test
+	func rewrite_marksHoistedFunctionSendable_whenSendableFunctionThatDoesNotEncloseItCapturesIt() {
+		#expect(NestedCycleFunctionRewrite.rewritten(Self.sendableFlattenedCycleRecordsText, treeText: Self.sendableFlattenedCycleTreeText) == Self.sendableFlattenedCycleTreeText)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.sendableFlattenedCycleRecordsText, treeText: Self.sendableFlattenedCycleTreeText)?.entries == [42])
+	}
+
+	@Test
+	func normalized_returnsNil_whenHoistedFunctionIsSendableWhereNoSendableFunctionCapturesIt() {
+		// No `@Sendable` function refers to the item's function, so the compiler does not require the mark.
+		let nodeRecordsText = Self.flattenedCycleRecordsText.replacingOccurrences(of: "            func __safeDI_itemBuilder(item: Item) -> Item {", with: "            @Sendable nonisolated func __safeDI_itemBuilder(item: Item) -> Item {")
+		#expect(nodeRecordsText != Self.flattenedCycleRecordsText)
+		#expect(NestedCycleFunctionRewrite.rewritten(nodeRecordsText, treeText: Self.flattenedCycleTreeText) == nil)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: Self.flattenedCycleTreeText) == nil)
+	}
+
+	@Test
+	func normalized_returnsNil_whenSideBySideFunctionIsPassedValueOfAnotherScope() {
+		// The screen's function hands the panel's another value than the item it was passed.
+		let nodeRecordsText = Self.flattenedCycleRecordsText.replacingOccurrences(of: "__safeDI_panelBuilder(item: item)", with: "__safeDI_panelBuilder(item: otherItem)")
+		#expect(nodeRecordsText != Self.flattenedCycleRecordsText)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: Self.flattenedCycleTreeText) == nil)
+	}
+
+	@Test
+	func normalized_returnsNil_whenBindingCallsSideBySideFunctionBeforeItIsDeclared() {
+		// Swift rejects a statement that uses a local function declared after it.
+		let binding = """
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screenBuilder(item: $0)
+		            }
+
 		"""
-		let treeText = nodeRecordsText.replacingOccurrences(of: "__safeDI_b_", with: "__safeDI_b")
-		#expect(NameKeptApartRewrite.rewritten(nodeRecordsText, treeText: treeText) == nil)
+		let nodeRecordsText = Self.flattenedCycleRecordsText
+			.replacingOccurrences(of: binding + "            return Holder", with: "            return Holder")
+			.replacingOccurrences(of: "        func __safeDI_lazyHolder() -> Holder {\n", with: "        func __safeDI_lazyHolder() -> Holder {\n" + binding)
+		#expect(nodeRecordsText != Self.flattenedCycleRecordsText)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: Self.flattenedCycleTreeText) == nil)
+	}
+
+	// MARK: Tests – entry 24 beside another `@Sendable` function
+
+	@Test
+	func rewrite_writesTheTreesText_whenPlainAndSendableBuildersOpenOneCycleBesideAnotherSendableFunction() {
+		#expect(SharedCycleFunctionRewrite.rewritten(Self.sharedCycleFunctionBesideSendableReaderRecordsText, treeText: Self.sharedCycleFunctionBesideSendableReaderTreeText) == Self.sharedCycleFunctionBesideSendableReaderTreeText)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.sharedCycleFunctionBesideSendableReaderRecordsText, treeText: Self.sharedCycleFunctionBesideSendableReaderTreeText)?.entries == [24])
+	}
+
+	@Test
+	func normalized_returnsNil_whenSendableFunctionBesideSharedOneBuildsAnotherValue() {
+		let nodeRecordsText = Self.sharedCycleFunctionBesideSendableReaderRecordsText.replacingOccurrences(of: "return Badge(icon: icon)", with: "return Badge(icon: Icon())")
+		#expect(nodeRecordsText != Self.sharedCycleFunctionBesideSendableReaderRecordsText)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: Self.sharedCycleFunctionBesideSendableReaderTreeText) == nil)
 	}
 
 	// MARK: Private
@@ -442,6 +742,647 @@ struct ApprovedDifferencesTests: ~Copyable {
 		return try #require(output.generatedFiles?.values.first { $0.contains("extension Root {") })
 	}
 
+	/// What node records write for a root whose plain and `@Sendable` builders each open a cycle on `T3`
+	/// (`SafeDIToolPerTypePlanShapesTests`' `generate_laysRootOutWithOneSendableFunctionForBothFamilies_…`).
+	private static let sharedCycleFunctionRecordsText = """
+	extension Root {
+	    public convenience init() {
+	        @Sendable nonisolated func __safeDI_againBuilder() -> T3 {
+	            let againBuilder = Instantiator<T3>(__safeDI_againBuilder)
+	            return T3(againBuilder: againBuilder)
+	        }
+	        func __safeDI_plainBuilder() -> T3 {
+	            let againBuilder = Instantiator<T3>(__safeDI_againBuilder)
+	            return T3(againBuilder: againBuilder)
+	        }
+	        let plainBuilder = Instantiator<T3>(__safeDI_plainBuilder)
+	        let sendableBuilder = SendableInstantiator<T3>(__safeDI_againBuilder)
+	        self.init(plainBuilder: plainBuilder, sendableBuilder: sendableBuilder)
+	    }
+	}
+	"""
+
+	/// What the tree writes for the root of `sharedCycleFunctionRecordsText`.
+	private static let sharedCycleFunctionTreeText = """
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_plainBuilder() -> T3 {
+	            let againBuilder = Instantiator<T3>(__safeDI_plainBuilder)
+	            return T3(againBuilder: againBuilder)
+	        }
+	        let plainBuilder = Instantiator<T3>(__safeDI_plainBuilder)
+	        @Sendable nonisolated func __safeDI_sendableBuilder() -> T3 {
+	            let againBuilder = Instantiator<T3>(__safeDI_sendableBuilder)
+	            return T3(againBuilder: againBuilder)
+	        }
+	        let sendableBuilder = SendableInstantiator<T3>(__safeDI_sendableBuilder)
+	        self.init(plainBuilder: plainBuilder, sendableBuilder: sendableBuilder)
+	    }
+	}
+	"""
+
+	/// What node records write for a root whose cycle of screens, panels and items is opened lazily (seed 145 of the base corpus): each member’s function beside the others’, taking the forwarded item.
+	private static let flattenedCycleRecordsText = """
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_lazyHolder() -> Holder {
+	            func __safeDI_screenBuilder(item: Item) -> Screen {
+	                let panelBuilder = Instantiator<Panel> {
+	                    __safeDI_panelBuilder(item: item)
+	                }
+	                return Screen(item: item, panelBuilder: panelBuilder)
+	            }
+	            func __safeDI_panelBuilder(item: Item) -> Panel {
+	                let itemBuilder = Instantiator<Item> {
+	                    __safeDI_itemBuilder(item: item)
+	                }
+	                return Panel(itemBuilder: itemBuilder, item: item)
+	            }
+	            func __safeDI_itemBuilder(item: Item) -> Item {
+	                let screenBuilder = Instantiator<Screen> {
+	                    __safeDI_screenBuilder(item: $0)
+	                }
+	                return Item(screenBuilder: screenBuilder, item: item)
+	            }
+	            let screenBuilder = Instantiator<Screen> {
+	                __safeDI_screenBuilder(item: $0)
+	            }
+	            return Holder(screenBuilder: screenBuilder)
+	        }
+	        let lazyHolder = LazilyInstantiated<Holder>(__safeDI_lazyHolder)
+	        self.init(lazyHolder: lazyHolder)
+	    }
+	}
+	"""
+
+	/// What the tree writes for the root of `flattenedCycleRecordsText`, each member’s function nested in the one that builds it.
+	private static let flattenedCycleTreeText = """
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_lazyHolder() -> Holder {
+	            func __safeDI_screenBuilder(item: Item) -> Screen {
+	                func __safeDI_panelBuilder() -> Panel {
+	                    func __safeDI_itemBuilder() -> Item {
+	                        let screenBuilder = Instantiator<Screen> {
+	                            __safeDI_screenBuilder(item: $0)
+	                        }
+	                        return Item(screenBuilder: screenBuilder, item: item)
+	                    }
+	                    let itemBuilder = Instantiator<Item>(__safeDI_itemBuilder)
+	                    return Panel(itemBuilder: itemBuilder, item: item)
+	                }
+	                let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+	                return Screen(item: item, panelBuilder: panelBuilder)
+	            }
+	            let screenBuilder = Instantiator<Screen> {
+	                __safeDI_screenBuilder(item: $0)
+	            }
+	            return Holder(screenBuilder: screenBuilder)
+	        }
+	        let lazyHolder = LazilyInstantiated<Holder>(__safeDI_lazyHolder)
+	        self.init(lazyHolder: lazyHolder)
+	    }
+	}
+	"""
+
+	/// What node records write for a root whose `@Sendable` builder opens a cycle through a plain one (seed 1594): the plain member’s function, hoisted beside the `@Sendable` one that captures it, is `@Sendable` too.
+	private static let sendableFlattenedCycleRecordsText = """
+	extension Root {
+	    public convenience init() {
+	        @Sendable nonisolated func __safeDI_feedBuilder() -> Feed {
+	            let detailBuilder = Instantiator<Detail> {
+	                __safeDI_detailBuilder(lazyFeed: $0)
+	            }
+	            return Feed(detailBuilder: detailBuilder)
+	        }
+	        @Sendable nonisolated func __safeDI_detailBuilder(lazyFeed: LazilyInstantiated<Feed>) -> Detail {
+	            let feedBuilder = SendableInstantiator<Feed>(__safeDI_feedBuilder)
+	            return Detail(lazyFeed: lazyFeed, feedBuilder: feedBuilder)
+	        }
+	        let feedBuilder = SendableInstantiator<Feed>(__safeDI_feedBuilder)
+	        self.init(feedBuilder: feedBuilder)
+	    }
+	}
+	"""
+
+	/// What the tree writes for the root of `sendableFlattenedCycleRecordsText`.
+	private static let sendableFlattenedCycleTreeText = """
+	extension Root {
+	    public convenience init() {
+	        @Sendable nonisolated func __safeDI_feedBuilder() -> Feed {
+	            func __safeDI_detailBuilder(lazyFeed: LazilyInstantiated<Feed>) -> Detail {
+	                let feedBuilder = SendableInstantiator<Feed>(__safeDI_feedBuilder)
+	                return Detail(lazyFeed: lazyFeed, feedBuilder: feedBuilder)
+	            }
+	            let detailBuilder = Instantiator<Detail> {
+	                __safeDI_detailBuilder(lazyFeed: $0)
+	            }
+	            return Feed(detailBuilder: detailBuilder)
+	        }
+	        let feedBuilder = SendableInstantiator<Feed>(__safeDI_feedBuilder)
+	        self.init(feedBuilder: feedBuilder)
+	    }
+	}
+	"""
+
+	/// What node records write for a root whose plain and `@Sendable` builders open one cycle beside another `@Sendable` function (seed 4441): every `@Sendable` function at the top of the body.
+	private static let sharedCycleFunctionBesideSendableReaderRecordsText = """
+	extension Root {
+	    public convenience init() {
+	        @Sendable nonisolated func __safeDI_badgeBuilder() -> Badge {
+	            let icon = Icon()
+	            return Badge(icon: icon)
+	        }
+	        @Sendable nonisolated func __safeDI_rowBuilder() -> Row {
+	            let label = Label()
+	            let badgeBuilder = SendableErasedInstantiator<(), AnyBadge> {
+	                AnyBadge(__safeDI_badgeBuilder())
+	            }
+	            let rowBuilder = Instantiator<Row>(__safeDI_rowBuilder)
+	            return Row(label: label, badgeBuilder: badgeBuilder, rowBuilder: rowBuilder)
+	        }
+	        func __safeDI_plainRowBuilder() -> Row {
+	            let label = Label()
+	            let badgeBuilder = SendableErasedInstantiator<(), AnyBadge> {
+	                AnyBadge(__safeDI_badgeBuilder())
+	            }
+	            let rowBuilder = Instantiator<Row>(__safeDI_rowBuilder)
+	            return Row(label: label, badgeBuilder: badgeBuilder, rowBuilder: rowBuilder)
+	        }
+	        let plainRowBuilder = Instantiator<Row>(__safeDI_plainRowBuilder)
+	        let rowBuilder = SendableInstantiator<Row>(__safeDI_rowBuilder)
+	        self.init(plainRowBuilder: plainRowBuilder, rowBuilder: rowBuilder)
+	    }
+	}
+	"""
+
+	/// What the tree writes for the root of `sharedCycleFunctionBesideSendableReaderRecordsText`.
+	private static let sharedCycleFunctionBesideSendableReaderTreeText = """
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_plainRowBuilder() -> Row {
+	            let label = Label()
+	            let badgeBuilder = SendableErasedInstantiator<(), AnyBadge> {
+	                AnyBadge(__safeDI_badgeBuilder())
+	            }
+	            let rowBuilder = Instantiator<Row>(__safeDI_plainRowBuilder)
+	            return Row(label: label, badgeBuilder: badgeBuilder, rowBuilder: rowBuilder)
+	        }
+	        @Sendable nonisolated func __safeDI_badgeBuilder() -> Badge {
+	            let icon = Icon()
+	            return Badge(icon: icon)
+	        }
+	        let plainRowBuilder = Instantiator<Row>(__safeDI_plainRowBuilder)
+	        @Sendable nonisolated func __safeDI_rowBuilder() -> Row {
+	            let label = Label()
+	            let badgeBuilder = SendableErasedInstantiator<(), AnyBadge> {
+	                AnyBadge(__safeDI_badgeBuilder())
+	            }
+	            let rowBuilder = Instantiator<Row>(__safeDI_rowBuilder)
+	            return Row(label: label, badgeBuilder: badgeBuilder, rowBuilder: rowBuilder)
+	        }
+	        let rowBuilder = SendableInstantiator<Row>(__safeDI_rowBuilder)
+	        self.init(plainRowBuilder: plainRowBuilder, rowBuilder: rowBuilder)
+	    }
+	}
+	"""
+
+	/// `Reader` renames `token` keeping its label, beneath `Detail` and beside it, laid out by type: the function of
+	/// `Reader` beneath `Detail` is declared at the top, named apart, and handed `Detail`'s `token`.
+	private static let renameHandedItsRead = """
+	    public init() {
+	        let token = Secret()
+	        func __safeDI_reader() -> Reader {
+	            let token: (any Auth)? = token // Declared as Reader.token
+	            return Reader(token: token)
+	        }
+	        let reader: Reader = __safeDI_reader()
+	        func __safeDI_detail() -> Detail {
+	            let token: Secret? = nil // Declared as Detail.token
+	            let reader: Reader = __safeDI_reader_(token: token)
+	            return Detail(token: token, reader: reader)
+	        }
+	        func __safeDI_reader_(token: Secret?) -> Reader {
+	            let token: (any Auth)? = token // Declared as Reader.token
+	            return Reader(token: token)
+	        }
+	        let detail: Detail = __safeDI_detail()
+	        self.init(reader: reader, detail: detail)
+	    }
+	"""
+
+	/// `renameHandedItsRead` and `renameNestedBesideItsRead` where `Detail`'s body also binds `backup`, another `Secret?`,
+	/// which is not `nil`, and the records' call of `Reader`'s function hands `arguments` to one declaring `parameters`.
+	private static func renameBesideABackup(handing arguments: String, declaring parameters: String = "token: Secret?") -> (records: String, tree: String) {
+		func addingBackup(_ text: String) -> String {
+			text.replacingOccurrences(of: "let token: Secret? = nil // Declared as Detail.token\n", with: "let token: Secret? = nil // Declared as Detail.token\n            let backup: Secret? = Secret()\n")
+				.replacingOccurrences(of: "return Detail(token: token, reader: reader)", with: "return Detail(token: token, backup: backup, reader: reader)")
+		}
+		let records = addingBackup(renameHandedItsRead)
+			.replacingOccurrences(of: "__safeDI_reader_(token: token)", with: "__safeDI_reader_(\(arguments))")
+			.replacingOccurrences(of: "func __safeDI_reader_(token: Secret?)", with: "func __safeDI_reader_(\(parameters))")
+		return (records, addingBackup(renameNestedBesideItsRead))
+	}
+
+	/// `renameHandedItsRead` as the tree writes it: the function of `Reader` beneath `Detail` is nested in `Detail`'s and
+	/// captures its `token`.
+	private static let renameNestedBesideItsRead = """
+	    public init() {
+	        let token = Secret()
+	        func __safeDI_reader() -> Reader {
+	            let token: (any Auth)? = token // Declared as Reader.token
+	            return Reader(token: token)
+	        }
+	        let reader: Reader = __safeDI_reader()
+	        func __safeDI_detail() -> Detail {
+	            let token: Secret? = nil // Declared as Detail.token
+	            func __safeDI_reader() -> Reader {
+	                let token: (any Auth)? = token // Declared as Reader.token
+	                return Reader(token: token)
+	            }
+	            let reader: Reader = __safeDI_reader()
+	            return Detail(token: token, reader: reader)
+	        }
+	        let detail: Detail = __safeDI_detail()
+	        self.init(reader: reader, detail: detail)
+	    }
+	"""
+
+	/// `M0` builds `R0` behind a builder and a lazy wrapper, and `R0` renames `x0`: the type key lays `M0` out at the root
+	/// and hands it `x0`, and its wrapper and builder share `R0`'s function.
+	private static let sharedFunctionHandedItsRead = """
+	    public init() {
+	        let x0 = X0()
+	        func __safeDI_m0(x0: X0) -> M0 {
+	            let r0Builder = Instantiator<R0> {
+	                __safeDI_r0Builder(x0: x0)
+	            }
+	            let r0 = LazilyInstantiated<R0> {
+	                __safeDI_r0Builder(x0: x0)
+	            }
+	            return M0(r0Builder: r0Builder, r0: r0)
+	        }
+	        func __safeDI_r0Builder(x0: X0) -> R0 {
+	            let x0: any Q0 = x0 // Declared as R0.x0
+	            return R0(x0: x0)
+	        }
+	        let m0: M0 = __safeDI_m0(x0: x0)
+	        self.init(x0: x0, m0: m0)
+	    }
+	"""
+
+	/// `sharedFunctionHandedItsRead` as the tree writes it: a function for each of `R0`'s properties, nested in `M0`'s.
+	private static let functionForEachPropertyNested = """
+	    public init() {
+	        let x0 = X0()
+	        func __safeDI_m0() -> M0 {
+	            func __safeDI_r0Builder() -> R0 {
+	                let x0: any Q0 = x0 // Declared as R0.x0
+	                return R0(x0: x0)
+	            }
+	            let r0Builder = Instantiator<R0>(__safeDI_r0Builder)
+	            func __safeDI_r0() -> R0 {
+	                let x0: any Q0 = x0 // Declared as R0.x0
+	                return R0(x0: x0)
+	            }
+	            let r0 = LazilyInstantiated<R0>(__safeDI_r0)
+	            return M0(r0Builder: r0Builder, r0: r0)
+	        }
+	        let m0: M0 = __safeDI_m0()
+	        self.init(x0: x0, m0: m0)
+	    }
+	"""
+	/// A root laid out by type whose shared function of `M1` every call hands `nil`, `P0`'s for `x0` and `P1`'s for `x1`.
+	private static let sharedFunctionHandedNilByEveryCall = """
+	    public convenience init() {
+	        @Sendable nonisolated func __safeDI_x1() -> X1 {
+	            X1()
+	        }
+	        func __safeDI_m1Builder(x0: SendableInstantiator<X0>?, x1: SendableLazilyInstantiated<X1>?) -> M1 {
+	            let r1 = LazilyInstantiated<R1> {
+	                __safeDI_r1(x0: x0, x1: x1)
+	            }
+	            return M1(r1: r1)
+	        }
+	        func __safeDI_r1(x0: SendableInstantiator<X0>?, x1: SendableLazilyInstantiated<X1>?) -> R1 {
+	            R1(x0: x0, x1: x1)
+	        }
+	        func __safeDI_x0() -> X0 {
+	            X0()
+	        }
+	        func __safeDI_p0() -> P0 {
+	            let x1 = SendableLazilyInstantiated<X1>(__safeDI_x1)
+	            let m1Builder = Instantiator<M1> {
+	                __safeDI_m1Builder(x0: nil, x1: x1)
+	            }
+	            let x0 = Instantiator<X0>(__safeDI_x0)
+	            return P0(m1Builder: m1Builder, x0: x0, x1: x1)
+	        }
+	        let p0: P0 = __safeDI_p0()
+	        @Sendable nonisolated func __safeDI_x0_() -> X0 {
+	            X0()
+	        }
+	        func __safeDI_x1_() -> X1 {
+	            X1()
+	        }
+	        func __safeDI_m0(x1: LazilyInstantiated<X1>, x0: SendableInstantiator<X0>?) -> M0 {
+	            let r2: R2 = __safeDI_r2(x1: x1)
+	            let r0Builder = SendableInstantiator<R0> {
+	                __safeDI_r0Builder(x0: x0)
+	            }
+	            return M0(r2: r2, r0Builder: r0Builder)
+	        }
+	        func __safeDI_r2(x1: LazilyInstantiated<X1>) -> R2 {
+	            let x1: (any Q1)? = x1.instance // Declared as R2.x1
+	            return R2(x1: x1)
+	        }
+	        @Sendable nonisolated func __safeDI_r0Builder(x0: SendableInstantiator<X0>?) -> R0 {
+	            let s0 = S0(x0: x0)
+	            return R0(x0: x0, s0: s0)
+	        }
+	        func __safeDI_p1() -> P1 {
+	            let x0 = SendableInstantiator<X0>(__safeDI_x0_)
+	            let m1 = LazilyInstantiated<M1> {
+	                __safeDI_m1Builder(x0: x0, x1: nil)
+	            }
+	            let x1 = LazilyInstantiated<X1>(__safeDI_x1_)
+	            let m0: M0 = __safeDI_m0(x1: x1, x0: x0)
+	            return P1(x0: x0, m1: m1, x1: x1, m0: m0)
+	        }
+	        let p1: P1 = __safeDI_p1()
+	        func __safeDI_m0_(x1: SendableLazilyInstantiated<X1>, x0: SendableInstantiator<X0>?) -> M0 {
+	            let r2: R2 = __safeDI_r2_(x1: x1)
+	            let r0Builder = SendableInstantiator<R0> {
+	                __safeDI_r0Builder(x0: x0)
+	            }
+	            return M0(r2: r2, r0Builder: r0Builder)
+	        }
+	        func __safeDI_r2_(x1: SendableLazilyInstantiated<X1>) -> R2 {
+	            let x1: (any Q1)? = x1.instance // Declared as R2.x1
+	            return R2(x1: x1)
+	        }
+	        @Sendable nonisolated func __safeDI_m1Builder_(x0: SendableInstantiator<X0>?, x1: SendableLazilyInstantiated<X1>) -> M1 {
+	            let r1 = LazilyInstantiated<R1> {
+	                __safeDI_r1_(x0: x0, x1: x1)
+	            }
+	            return M1(r1: r1)
+	        }
+	        @Sendable nonisolated func __safeDI_r1_(x0: SendableInstantiator<X0>?, x1: SendableLazilyInstantiated<X1>) -> R1 {
+	            R1(x0: x0, x1: x1)
+	        }
+	        func __safeDI_p2Builder() -> P2 {
+	            let x0 = SendableInstantiator<X0>(__safeDI_x0_)
+	            let x1 = SendableLazilyInstantiated<X1>(__safeDI_x1)
+	            let m0: M0 = __safeDI_m0_(x1: x1, x0: x0)
+	            let m1Builder = SendableInstantiator<M1> {
+	                __safeDI_m1Builder_(x0: x0, x1: x1)
+	            }
+	            return P2(m0: m0, m1Builder: m1Builder, x0: x0, x1: x1)
+	        }
+	        let p2Builder = Instantiator<P2>(__safeDI_p2Builder)
+	        let x0 = Instantiator<X0>(__safeDI_x0)
+	        self.init(p0: p0, p1: p1, p2Builder: p2Builder, x0: x0)
+	    }
+	"""
+
+	/// The tree's text of `sharedFunctionHandedNilByEveryCall`'s root: each body nests a copy of `M1`'s function that reads `nil`.
+	private static let copyReadingNilNestedInEachBody = """
+	    public convenience init() {
+	        func __safeDI_p0() -> P0 {
+	            @Sendable nonisolated func __safeDI_x1() -> X1 {
+	                X1()
+	            }
+	            let x1 = SendableLazilyInstantiated<X1>(__safeDI_x1)
+	            func __safeDI_m1Builder() -> M1 {
+	                func __safeDI_r1() -> R1 {
+	                    R1(x0: nil, x1: x1)
+	                }
+	                let r1 = LazilyInstantiated<R1>(__safeDI_r1)
+	                return M1(r1: r1)
+	            }
+	            let m1Builder = Instantiator<M1>(__safeDI_m1Builder)
+	            func __safeDI_x0() -> X0 {
+	                X0()
+	            }
+	            let x0 = Instantiator<X0>(__safeDI_x0)
+	            return P0(m1Builder: m1Builder, x0: x0, x1: x1)
+	        }
+	        let p0: P0 = __safeDI_p0()
+	        func __safeDI_p1() -> P1 {
+	            @Sendable nonisolated func __safeDI_x0() -> X0 {
+	                X0()
+	            }
+	            let x0 = SendableInstantiator<X0>(__safeDI_x0)
+	            func __safeDI_m1() -> M1 {
+	                func __safeDI_r1() -> R1 {
+	                    R1(x0: x0, x1: nil)
+	                }
+	                let r1 = LazilyInstantiated<R1>(__safeDI_r1)
+	                return M1(r1: r1)
+	            }
+	            let m1 = LazilyInstantiated<M1>(__safeDI_m1)
+	            func __safeDI_x1() -> X1 {
+	                X1()
+	            }
+	            let x1 = LazilyInstantiated<X1>(__safeDI_x1)
+	            func __safeDI_m0() -> M0 {
+	                func __safeDI_r2() -> R2 {
+	                    let x1: (any Q1)? = x1.instance // Declared as R2.x1
+	                    return R2(x1: x1)
+	                }
+	                let r2: R2 = __safeDI_r2()
+	                @Sendable nonisolated func __safeDI_r0Builder() -> R0 {
+	                    let s0 = S0(x0: x0)
+	                    return R0(x0: x0, s0: s0)
+	                }
+	                let r0Builder = SendableInstantiator<R0>(__safeDI_r0Builder)
+	                return M0(r2: r2, r0Builder: r0Builder)
+	            }
+	            let m0: M0 = __safeDI_m0()
+	            return P1(x0: x0, m1: m1, x1: x1, m0: m0)
+	        }
+	        let p1: P1 = __safeDI_p1()
+	        func __safeDI_p2Builder() -> P2 {
+	            @Sendable nonisolated func __safeDI_x0() -> X0 {
+	                X0()
+	            }
+	            let x0 = SendableInstantiator<X0>(__safeDI_x0)
+	            @Sendable nonisolated func __safeDI_x1() -> X1 {
+	                X1()
+	            }
+	            let x1 = SendableLazilyInstantiated<X1>(__safeDI_x1)
+	            func __safeDI_m0() -> M0 {
+	                func __safeDI_r2() -> R2 {
+	                    let x1: (any Q1)? = x1.instance // Declared as R2.x1
+	                    return R2(x1: x1)
+	                }
+	                let r2: R2 = __safeDI_r2()
+	                @Sendable nonisolated func __safeDI_r0Builder() -> R0 {
+	                    let s0 = S0(x0: x0)
+	                    return R0(x0: x0, s0: s0)
+	                }
+	                let r0Builder = SendableInstantiator<R0>(__safeDI_r0Builder)
+	                return M0(r2: r2, r0Builder: r0Builder)
+	            }
+	            let m0: M0 = __safeDI_m0()
+	            @Sendable nonisolated func __safeDI_m1Builder() -> M1 {
+	                func __safeDI_r1() -> R1 {
+	                    R1(x0: x0, x1: x1)
+	                }
+	                let r1 = LazilyInstantiated<R1>(__safeDI_r1)
+	                return M1(r1: r1)
+	            }
+	            let m1Builder = SendableInstantiator<M1>(__safeDI_m1Builder)
+	            return P2(m0: m0, m1Builder: m1Builder, x0: x0, x1: x1)
+	        }
+	        let p2Builder = Instantiator<P2>(__safeDI_p2Builder)
+	        func __safeDI_x0() -> X0 {
+	            X0()
+	        }
+	        let x0 = Instantiator<X0>(__safeDI_x0)
+	        self.init(p0: p0, p1: p1, p2Builder: p2Builder, x0: x0)
+	    }
+	"""
+
+	/// `P0` builds `M0` where `x0` is available and `P1` where it is not: the type key hands `M0`'s function `x0`, and
+	/// `nil` from `P1`, to a function that reads the instance of a lazy wrapper renamed `any Q0`.
+	private static let nilHandedToFunctionOfARename = """
+	    public init() {
+	        let x0 = LazilyInstantiated<X0>(X0.init)
+	        func __safeDI_m0(x0: LazilyInstantiated<X0>?) -> M0 {
+	            let r0: R0 = __safeDI_r0(x0: x0)
+	            return M0(r0: r0)
+	        }
+	        func __safeDI_r0(x0: LazilyInstantiated<X0>?) -> R0 {
+	            let x0: (any Q0)? = x0?.instance // Declared as R0.x0
+	            return R0(x0: x0)
+	        }
+	        func __safeDI_p0() -> P0 {
+	            let m0: M0 = __safeDI_m0(x0: x0)
+	            return P0(m0: m0)
+	        }
+	        let p0: P0 = __safeDI_p0()
+	        func __safeDI_p1() -> P1 {
+	            let m0: M0 = __safeDI_m0(x0: nil)
+	            return P1(m0: m0)
+	        }
+	        let p1: P1 = __safeDI_p1()
+	        self.init(p0: p0, p1: p1)
+	    }
+	"""
+
+	/// `nilHandedToFunctionOfARename` as the tree writes it: `M0`'s and `R0`'s functions nested in each of `P0`'s and
+	/// `P1`'s, and those beneath `P1` reading `nil`.
+	private static let nilReadNestedBesideARename = """
+	    public init() {
+	        let x0 = LazilyInstantiated<X0>(X0.init)
+	        func __safeDI_p0() -> P0 {
+	            func __safeDI_m0() -> M0 {
+	                func __safeDI_r0() -> R0 {
+	                    let x0: (any Q0)? = x0.instance // Declared as R0.x0
+	                    return R0(x0: x0)
+	                }
+	                let r0: R0 = __safeDI_r0()
+	                return M0(r0: r0)
+	            }
+	            let m0: M0 = __safeDI_m0()
+	            return P0(m0: m0)
+	        }
+	        let p0: P0 = __safeDI_p0()
+	        func __safeDI_p1() -> P1 {
+	            func __safeDI_m0() -> M0 {
+	                func __safeDI_r0() -> R0 {
+	                    let x0: (any Q0)? = nil // Declared as R0.x0
+	                    return R0(x0: x0)
+	                }
+	                let r0: R0 = __safeDI_r0()
+	                return M0(r0: r0)
+	            }
+	            let m0: M0 = __safeDI_m0()
+	            return P1(m0: m0)
+	        }
+	        let p1: P1 = __safeDI_p1()
+	        self.init(p0: p0, p1: p1)
+	    }
+	"""
+
+	/// `T0`'s `@Sendable` builder of `D0` binds `a0` to `nil`, and `D0`'s `M0` builds `R0`, which reads `a0` renamed
+	/// `any Q0`: the type key declares `M0`'s and `R0`'s functions beside the builder's, `@Sendable` as it is, and hands
+	/// them `a0`.
+	private static let renameReadBySendableFunctions = """
+	    public init() {
+	        @inline(never) func __safeDI_t0() -> T0 {
+	            let d0Builder = SendableInstantiator<D0>(__safeDI_d0Builder)
+	            return T0(d0Builder: d0Builder)
+	        }
+	        @inline(never) @Sendable nonisolated func __safeDI_d0Builder() -> D0 {
+	            let a0: T0? = nil // Declared as D0.a0
+	            let m0: M0 = __safeDI_m0(a0: a0)
+	            return D0(a0: a0, m0: m0)
+	        }
+	        @inline(never) @Sendable nonisolated func __safeDI_m0(a0: T0?) -> M0 {
+	            let r0: R0 = __safeDI_r0(a0: a0)
+	            return M0(r0: r0)
+	        }
+	        @inline(never) @Sendable nonisolated func __safeDI_r0(a0: T0?) -> R0 {
+	            let a0: (any Q0)? = a0 // Declared as R0.a0
+	            return R0(a0: a0)
+	        }
+	        let t0: T0 = __safeDI_t0()
+	        self.init(t0: t0)
+	    }
+	"""
+
+	/// `renameReadBySendableFunctions` as the tree writes it: `M0`'s and `R0`'s functions nested, unmarked, in the
+	/// builder's `@inline(never) @Sendable` function, whose `a0` they capture.
+	private static let renameReadNestedInASendableFunction = """
+	    public init() {
+	        @inline(never) func __safeDI_t0() -> T0 {
+	            @inline(never) @Sendable nonisolated func __safeDI_d0Builder() -> D0 {
+	                let a0: T0? = nil // Declared as D0.a0
+	                @inline(never) func __safeDI_m0() -> M0 {
+	                    @inline(never) func __safeDI_r0() -> R0 {
+	                        let a0: (any Q0)? = a0 // Declared as R0.a0
+	                        return R0(a0: a0)
+	                    }
+	                    let r0: R0 = __safeDI_r0()
+	                    return M0(r0: r0)
+	                }
+	                let m0: M0 = __safeDI_m0()
+	                return D0(a0: a0, m0: m0)
+	            }
+	            let d0Builder = SendableInstantiator<D0>(__safeDI_d0Builder)
+	            return T0(d0Builder: d0Builder)
+	        }
+	        let t0: T0 = __safeDI_t0()
+	        self.init(t0: t0)
+	    }
+	"""
+
+	/// `T1`'s function nests `T2`'s, `__safeDI_t2Builder`, and the root declares its own builder of `T0` under that name.
+	private static let ownNameBesideANestedFunctionOfIt = """
+	    public init() {
+	        func __safeDI_t1Builder() -> T1 {
+	            func __safeDI_t2Builder() -> T2 {
+	                T2()
+	            }
+	            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+	            return T1(t2Builder: t2Builder)
+	        }
+	        let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
+	        func __safeDI_t2Builder() -> T0 {
+	            T0()
+	        }
+	        let t2Builder = Instantiator<T0>(__safeDI_t2Builder)
+	        self.init(t1Builder: t1Builder, t2Builder: t2Builder)
+	    }
+	"""
+
+	/// `ownNameBesideANestedFunctionOfIt` as the tree writes it: the root's builder of `T0` named apart, `__safeDI_t2Builder_`.
+	private static let nameApartBesideANestedFunctionOfIt = ownNameBesideANestedFunctionOfIt
+		.replacingOccurrences(of: "func __safeDI_t2Builder() -> T0", with: "func __safeDI_t2Builder_() -> T0")
+		.replacingOccurrences(of: "Instantiator<T0>(__safeDI_t2Builder)", with: "Instantiator<T0>(__safeDI_t2Builder_)")
+
 	private static let generatedFilePreamble = generatedFileHeader + """
 	#if canImport(SafeDI)
 	import SafeDI
@@ -618,5 +1559,120 @@ struct ApprovedDifferencesTests: ~Copyable {
 	        self.init(first: first, second: second, third: third, fourth: fourth)
 	    }
 	}
+	"""
+
+	private static let innerBuilderShadowingTheOuter = """
+	    public convenience init() {
+	        func __safeDI_t5Builder(t5: T5?) -> T0 {
+	            func __safeDI_t5Builder() -> T5 {
+	                T5()
+	            }
+	            let t5Builder = Instantiator<T5>(__safeDI_t5Builder)
+	            return T0(t5: t5, t5Builder: t5Builder)
+	        }
+	        let t5Builder = Instantiator<T0> {
+	            __safeDI_t5Builder(t5: $0)
+	        }
+	        self.init(t5Builder: t5Builder)
+	    }
+	"""
+
+	private static let outerBuilderNamedApart = """
+	    public convenience init() {
+	        func __safeDI_t5Builder_(t5: T5?) -> T0 {
+	            func __safeDI_t5Builder() -> T5 {
+	                T5()
+	            }
+	            let t5Builder = Instantiator<T5>(__safeDI_t5Builder)
+	            return T0(t5: t5, t5Builder: t5Builder)
+	        }
+	        let t5Builder = Instantiator<T0> {
+	            __safeDI_t5Builder_(t5: $0)
+	        }
+	        self.init(t5Builder: t5Builder)
+	    }
+	"""
+
+	private static let reEnteredPropertyNestingAFreshCopy = """
+	    public convenience init() {
+	        let service = Service()
+	        func __safeDI_lazyT7() -> T2 {
+	            func __safeDI_anyT8Builder() -> T1 {
+	                func __safeDI_t7Builder() -> T2 {
+	                    let anyT8Builder = ErasedInstantiator<(), AnyT1> {
+	                        AnyT1(__safeDI_anyT8Builder())
+	                    }
+	                    return T2(anyT8Builder: anyT8Builder, service: service)
+	                }
+	                let t7Builder = Instantiator<T2>(__safeDI_t7Builder)
+	                return T1(t7Builder: t7Builder)
+	            }
+	            let anyT8Builder = ErasedInstantiator<(), AnyT1> {
+	                AnyT1(__safeDI_anyT8Builder())
+	            }
+	            return T2(anyT8Builder: anyT8Builder, service: service)
+	        }
+	        let lazyT7 = LazilyInstantiated<T2>(__safeDI_lazyT7)
+	        self.init(lazyT7: lazyT7, service: service)
+	    }
+	"""
+
+	private static let reEnteredPropertyCallingTheEnclosingFunction = """
+	    public convenience init() {
+	        let service = Service()
+	        func __safeDI_lazyT7() -> T2 {
+	            func __safeDI_anyT8Builder() -> T1 {
+	                let t7Builder = Instantiator<T2>(__safeDI_lazyT7)
+	                return T1(t7Builder: t7Builder)
+	            }
+	            let anyT8Builder = ErasedInstantiator<(), AnyT1> {
+	                AnyT1(__safeDI_anyT8Builder())
+	            }
+	            return T2(anyT8Builder: anyT8Builder, service: service)
+	        }
+	        let lazyT7 = LazilyInstantiated<T2>(__safeDI_lazyT7)
+	        self.init(lazyT7: lazyT7, service: service)
+	    }
+	"""
+
+	private static let erasedPlaceWithAFunctionOfItsOwn = """
+	    public convenience init() {
+	        let t0 = T0()
+	        func __safeDI_t1Builder() -> T1 {
+	            let t0Alias: T0 = t0 // Declared as T1.t0Alias
+	            func __safeDI_t3() -> T3 {
+	                T3(t0Alias: t0Alias)
+	            }
+	            let t3: T3 = __safeDI_t3()
+	            func __safeDI_anyT3Builder() -> T3 {
+	                T3(t0Alias: t0Alias)
+	            }
+	            let anyT3Builder = ErasedInstantiator<(), AnyT3> {
+	                AnyT3(__safeDI_anyT3Builder())
+	            }
+	            return T1(t3: t3, anyT3Builder: anyT3Builder)
+	        }
+	        let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
+	        self.init(t0: t0, t1Builder: t1Builder)
+	    }
+	"""
+
+	private static let erasedPlaceCallingItsTwinsFunction = """
+	    public convenience init() {
+	        let t0 = T0()
+	        func __safeDI_t1Builder() -> T1 {
+	            let t0Alias: T0 = t0 // Declared as T1.t0Alias
+	            func __safeDI_t3() -> T3 {
+	                T3(t0Alias: t0Alias)
+	            }
+	            let t3: T3 = __safeDI_t3()
+	            let anyT3Builder = ErasedInstantiator<(), AnyT3> {
+	                AnyT3(__safeDI_t3())
+	            }
+	            return T1(t3: t3, anyT3Builder: anyT3Builder)
+	        }
+	        let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
+	        self.init(t0: t0, t1Builder: t1Builder)
+	    }
 	"""
 }

@@ -25,8 +25,10 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// Which production roots that reach a cycle have their code laid out from their per-type plan, and which shape keeps
-/// each other one on today's tree (`DependencyTreeGenerator.shapeOutsidePerTypePlan(inTreeOf:cache:)`). Each test also
-/// generates its graph with every root kept on today's tree, and expects the same files.
+/// each other one on today's tree (`DependencyTreeGenerator.shapeOutsidePerTypePlan(inTreeOf:cache:)`). A root whose node
+/// records accept its world is laid out from them before any plan is chosen, so no choice is observed for it: a test whose
+/// name says so pins that its root is laid out from its records (`rootsLaidOutFromNodeRecords`). Each test also generates
+/// its graph with every root kept on today's tree, and expects the same files.
 struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 	// MARK: Initialization
 
@@ -44,22 +46,23 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_writesTodaysParameterOrder_whenPlanLaysOutFunctionWhoseTreeFirstReceivesLabelsAtCycleClosingCall() async throws {
+	mutating func generate_writesTodaysParameterOrder_whenNodeRecordsLayOutRootWhoseTreeFirstReceivesLabelsAtCycleClosingCall() async throws {
 		// The base corpus's seed 2185. `PlanScreen1`'s function takes the values its tree receives in the order the tree
 		// first meets them, at the calls that close the cycle as well (`ScopeGenerator.inOrderTheBodyFirstReceives`); a walk
 		// that skips those calls meets `planService0` before `planModel1`. Today's tree is kept within any limit, and every
-		// root of the plan's run is abandoned at once, so each root the plan admits is laid out from its plan.
+		// root of the plan's run is abandoned at once, so the root is laid out from its node records, which write that order.
 		let choices = try await choicesGeneratingTodaysCode(
 			of: GraphFuzzerGenerator.fixture(forSeed: 2_185).swiftFileContent.joined(separator: "\n\n"),
 			comparingWithTreesWithin: .max,
 		)
 
-		#expect(choices["S2185_PlanRoot"] == .some(nil))
+		#expect(choices["S2185_PlanRoot"] == nil)
+		#expect(rootsLaidOutFromNodeRecords.contains("S2185_PlanRoot"))
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenScreensOnCycleReceiveValueTheirCycleDeclares() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenScreensOnCycleReceiveValueTheirCycleDeclares() async throws {
 		// Screens open each other through instantiators, one forwarded a value and instantiating a leaf, the other receiving the leaf.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -83,13 +86,14 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Leaf: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTypeOnCycleReceivesValueRootDeclares() async throws {
-		// A screen receives a value the root declares, which today's function captures, and so does the plan's.
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeOnCycleReceivesValueRootDeclares() async throws {
+		// A screen receives a value the root declares, which today's function captures, and so does the one its node records write.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
 		    @Instantiated let leaf: Leaf
@@ -111,12 +115,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Leaf: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTypeOnCycleHoldsLazilyInstantiatedNothingReads() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeOnCycleHoldsLazilyInstantiatedNothingReads() async throws {
 		// A screen holds a `LazilyInstantiated`.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -138,12 +143,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Leaf: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTypeOnCycleForwardsLabelRootDeclaresInAnotherForm() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeOnCycleForwardsLabelRootDeclaresInAnotherForm() async throws {
 		// The root declares a label as a `LazilyInstantiated`, a screen on a cycle is forwarded it as a value, and the
 		// screen that one opens receives it, so the forwarded form is the one the cycle's functions pass.
 		let choices = try await choicesGeneratingTodaysCode(of: """
@@ -168,7 +174,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Leaf: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
@@ -673,8 +680,9 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTypeOnCycleHoldsBuilderOfSeamForwardedValue() async throws {
-		// A screen on a cycle holds a builder of a seam, which is forwarded a value its call binds inside its function.
+	mutating func generate_keepsRootOnTodaysTree_whenTypeOnCycleHoldsBuilderOfSeamForwardedValue() async throws {
+		// A screen on a cycle holds a builder of a seam, which is forwarded a value its call binds inside its function: the
+		// tree writes no record of such a call yet, so the root keeps today's tree.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
 		    @Instantiated let service: Service
@@ -710,7 +718,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Leaf: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == ["Root": .callsSeamForwardedValues])
 	}
 
 	@Test
@@ -751,7 +759,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsRootOnTodaysTree_whenTypeHoldsSendableLazilyInstantiated() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeHoldsSendableLazilyInstantiated() async throws {
 		// A screen holds a `SendableLazilyInstantiated`.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -773,12 +781,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Leaf: Instantiable, Sendable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": .holdsLazilyInstantiated])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTypeOnCycleReceivesInstanceOfLazilyInstantiatedItsCycleDeclares() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeOnCycleReceivesInstanceOfLazilyInstantiatedItsCycleDeclares() async throws {
 		// A screen declares a `LazilyInstantiated`, and the screen it opens receives its instance.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -801,12 +810,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Leaf: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTypeOnCycleReceivesInstanceOfLazilyInstantiatedRootDeclares() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeOnCycleReceivesInstanceOfLazilyInstantiatedRootDeclares() async throws {
 		// The root declares a `LazilyInstantiated`, and a screen on a cycle receives its instance.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -829,12 +839,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Leaf: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenLazilyInstantiatedClosesCycle() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenLazilyInstantiatedClosesCycle() async throws {
 		// A screen opened through an instantiator holds a `LazilyInstantiated` of the screen that opens it.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -853,12 +864,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenOneParentDeclaresValueAndAnotherItsLazilyInstantiated() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenOneParentDeclaresValueAndAnotherItsLazilyInstantiated() async throws {
 		// A screen receives a value that one screen opening it declares by value and another as a `LazilyInstantiated`.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -893,12 +905,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Leaf: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsRootOnTodaysTree_whenTypeReceivesValueOnlyIfAvailable() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeReceivesValueOnlyIfAvailable() async throws {
 		// A screen receives a value only if available.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -921,12 +934,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Leaf: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": .holdsValueOnlyIfAvailable])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsRootOnTodaysTree_whenTypeForwardsOptionalValue() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeForwardsOptionalValue() async throws {
 		// A screen is forwarded an optional value.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -946,12 +960,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 		""")
 
-		#expect(choices == ["Root": .holdsValueOnlyIfAvailable])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTypeOnCycleRenamesValueRootDeclares() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeOnCycleRenamesValueRootDeclares() async throws {
 		// A screen renames a value the root declares, which every call of its function passes alike.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -974,12 +989,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Leaf: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTypeOnCycleRenamesValueItsCycleDeclares() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeOnCycleRenamesValueItsCycleDeclares() async throws {
 		// A screen renames a value the screen before it on the cycle declares, which each call passes on.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -1008,12 +1024,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Leaf: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTypeOnCycleRenamesValueErasedToConcreteExistential() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeOnCycleRenamesValueErasedToConcreteExistential() async throws {
 		// A screen renames the root's value to an existential it erases to.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		public protocol Clock {}
@@ -1043,12 +1060,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Leaf: Instantiable, Clock { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenAnotherRootOfModuleHoldsSendableWrapper() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenAnotherRootOfModuleHoldsSendableWrapper() async throws {
 		// The module names a `SendableInstantiator` beside the screens' `Instantiator`s, which once kept every root of it on
 		// today's tree; `Root`'s own tree holds no `Sendable` wrapper, so it builds nothing in a `@Sendable` function.
 		let choices = try await choicesGeneratingTodaysCode(of: """
@@ -1075,12 +1093,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Job: Instantiable, Sendable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Worker", "Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTypeHoldsSendableWrapper() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeHoldsSendableWrapper() async throws {
 		// A screen holds a `SendableInstantiator`, whose `@Sendable` builder function captures nothing that is not `Sendable`.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -1099,7 +1118,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test(arguments: [nil, "MainActor"])
@@ -1122,7 +1142,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 		""", defaultIsolation: defaultIsolation)
 
-		#expect(output.choices == ["Root": nil])
+		#expect(output.choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 		#expect(output.files["Root+SafeDI.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -1174,7 +1195,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 		""", defaultIsolation: defaultIsolation)
 
-		#expect(output.choices == ["Root": nil])
+		#expect(output.choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 		#expect(output.files["Root+SafeDI.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -1231,7 +1253,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 		""", defaultIsolation: nil)
 
-		#expect(output.choices == ["Root": nil])
+		#expect(output.choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 		#expect(output.files["Root+SafeDI.swift"] == """
 		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
 		// Any modifications made to this file will be overwritten on subsequent builds.
@@ -1328,7 +1351,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenCycleClosedInsideSendableFunctionReentersPlainOpener() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenCycleClosedInsideSendableFunctionReentersPlainOpener() async throws {
 		// `S1`, built in a `@Sendable` function, closes the cycle on `S0`, which `Root` opens through a plain builder. Today's
 		// tree shares one `@Sendable` function between the two, as the plan does.
 		let choices = try await choicesGeneratingTodaysCode(of: """
@@ -1348,7 +1371,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
@@ -1824,7 +1848,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsRootOnTodaysTree_whenTypeIsForwardedSendableFunction() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeIsForwardedSendableFunction() async throws {
 		// A screen is forwarded a `@Sendable` function.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -1844,12 +1868,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 		""")
 
-		#expect(choices == ["Root": .holdsSendableFunction])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenCycleMemberIsInstantiatedErased() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenCycleMemberIsInstantiatedErased() async throws {
 		// A screen instantiates the screen that opened it as an `ErasedInstantiator`, which wraps a call of that screen's
 		// function.
 		let choices = try await choicesGeneratingTodaysCode(of: """
@@ -1871,12 +1896,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		public protocol Screen {}
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenCycleMemberIsInstantiatedErasedToConcreteExistential() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenCycleMemberIsInstantiatedErasedToConcreteExistential() async throws {
 		// Screens open one another through erased instantiators of a concrete existential, each forwarding an `id`.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -1902,7 +1928,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
@@ -2007,7 +2034,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenErasedCycleMemberReceivesValueItsCycleDeclares() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenErasedCycleMemberReceivesValueItsCycleDeclares() async throws {
 		// A screen declares a model the screen it opens erased receives, and that screen opens the first again by value
 		// of its builder.
 		let choices = try await choicesGeneratingTodaysCode(of: """
@@ -2036,7 +2063,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
@@ -2070,7 +2098,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenInitializerOnCycleDeclaresNameEscaping() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenInitializerOnCycleDeclaresNameEscaping() async throws {
 		// A screen's initializer declares a forwarded typealias of a function `@escaping`, which its function's parameter
 		// spells `@escaping` too.
 		let choices = try await choicesGeneratingTodaysCode(of: """
@@ -2093,12 +2121,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		public typealias OnTap = () -> Void
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTypeOnNoCycleBeneathCycleDeclaresNameEscaping() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeOnNoCycleBeneathCycleDeclaresNameEscaping() async throws {
 		// A screen on the cycle forwards a typealiased closure to a row on no cycle, whose initializer declares it
 		// `@escaping`; the screen only passes it on, so its function takes the parameter `@escaping` from the row.
 		let choices = try await choicesGeneratingTodaysCode(of: """
@@ -2127,12 +2156,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		public typealias OnTap = () -> Void
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTypeOnCycleReceivesNameItsCycleForwardsEscaping() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeOnCycleReceivesNameItsCycleForwardsEscaping() async throws {
 		// The screen that opens the cycle forwards a typealiased closure `@escaping`, and the screen it opens receives it
 		// and declares it `@escaping` too, so every call of the cycle passes the closure on.
 		let choices = try await choicesGeneratingTodaysCode(of: """
@@ -2156,12 +2186,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		public typealias OnTap = @MainActor (Int) -> Void
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTreeDeclaresLabelInTwoForms() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTreeDeclaresLabelInTwoForms() async throws {
 		// The root and a screen declare one label with two types, which nothing receives.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -2184,12 +2215,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Leaf: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenEachCycleReceivesLabelInFormOfItsOwn() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenEachCycleReceivesLabelInFormOfItsOwn() async throws {
 		// Two features, each a cycle, declare `state` with a type of their own, which their screens receive; each screen
 		// declares `model` with a type of its own, which a panel beneath it receives.
 		let choices = try await choicesGeneratingTodaysCode(of: """
@@ -2243,7 +2275,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class F1Model: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
@@ -2296,7 +2329,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTypeOnCycleRenamesInstantiatorAsAnotherType() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeOnCycleRenamesInstantiatorAsAnotherType() async throws {
 		// A screen renames a builder the root declares as a value of another type, which is a receive of the builder, and
 		// the screen before it receives the builder by its own label.
 		let choices = try await choicesGeneratingTodaysCode(of: """
@@ -2321,12 +2354,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Leaf: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTypeOnCycleRenamesLazilyInstantiatedAsAnotherType() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeOnCycleRenamesLazilyInstantiatedAsAnotherType() async throws {
 		// A screen renames a `LazilyInstantiated` the root declares as a value of another type, which is a receive of the wrapper.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -2349,12 +2383,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Leaf: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTypeOnCycleReceivesInstantiatorRootDeclares() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeOnCycleReceivesInstantiatorRootDeclares() async throws {
 		// A screen receives an instantiator the root declares.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -2377,12 +2412,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Leaf: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTypeOnCycleReceivesInstantiatorItsCycleDeclares() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeOnCycleReceivesInstantiatorItsCycleDeclares() async throws {
 		// A screen declares a builder of a row on no cycle, and the screen it opens receives that builder.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -2405,12 +2441,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Row: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTypeOnCycleReceivesErasedInstantiator() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeOnCycleReceivesErasedInstantiator() async throws {
 		// A screen receives an erased builder of a row the root declares.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -2435,14 +2472,15 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		public protocol Rowish {}
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsRootOnTodaysTree_whenTypeOnCycleReceivesBuilderOfItsOwnCycle() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeOnCycleReceivesBuilderOfItsOwnCycle() async throws {
 		// The root declares the builder of the first screen, and the second screen receives it to open the first again, a
-		// loop of builders, whose member the layout does not make again at the call yet.
+		// loop of one builder, which the layout makes again at the call, so the root is laid out from its records.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
 		    @Instantiated let s0Builder: Instantiator<S0>
@@ -2466,7 +2504,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 		""")
 
-		#expect(choices == ["Root": .declaresLoopOfBuilders])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
@@ -2503,7 +2542,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenOneSiblingBuilderReceivesAnotherThatDoesNotReceiveIt() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenOneSiblingBuilderReceivesAnotherThatDoesNotReceiveIt() async throws {
 		// The root declares two builders, and the first one's tree receives the second, whose tree receives nothing: no
 		// loop.
 		let choices = try await choicesGeneratingTodaysCode(of: """
@@ -2527,12 +2566,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTypeOnCycleReceivesLazilyInstantiated() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeOnCycleReceivesLazilyInstantiated() async throws {
 		// A screen receives a `LazilyInstantiated` the root declares.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -2555,12 +2595,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Leaf: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenRootAndScreenOnCycleEachHoldTypeOnNoCycleWithChildOfItsOwn() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenRootAndScreenOnCycleEachHoldTypeOnNoCycleWithChildOfItsOwn() async throws {
 		// The root and a screen each instantiate a type outside every cycle that instantiates a value of its own.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -2588,7 +2629,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
@@ -2603,7 +2645,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsRootOnTodaysTree_whenTypeOnCycleReceivesValueAnotherTypeDeclaresToo() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeOnCycleReceivesValueAnotherTypeDeclaresToo() async throws {
 		// The root and a feature above the cycle each declare `leaf`, which a screen receives from the feature.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -2632,12 +2674,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Leaf: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": .receivesLabelDeclaredOutsideItsCycle])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTypeOnNoCycleIsBuiltBeneathOneCycleAndBuildsAnother() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeOnNoCycleIsBuiltBeneathOneCycleAndBuildsAnother() async throws {
 		// `Between` is on no cycle: a screen of one cycle opens it, and it opens a screen of another, which receives a
 		// value the root declares.
 		let choices = try await choicesGeneratingTodaysCode(of: """
@@ -2667,12 +2710,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Leaf: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenScreenOnCycleOpensScreenOnNoCycleThatReceivesValueRootDeclares() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenScreenOnCycleOpensScreenOnNoCycleThatReceivesValueRootDeclares() async throws {
 		// `Detail` is on no cycle: a screen that opens itself opens it, and its function captures the root's leaf, as the
 		// screen's does.
 		let choices = try await choicesGeneratingTodaysCode(of: """
@@ -2696,12 +2740,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Leaf: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenScreenOnCycleHoldsValueWithChildThatReceivesValueRootDeclares() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenScreenOnCycleHoldsValueWithChildThatReceivesValueRootDeclares() async throws {
 		// `Panel` is a value of the screen with a child of its own, and both receive the root's leaf.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -2730,12 +2775,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Leaf: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTypeNamedWithSendableIsHeld() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeNamedWithSendableIsHeld() async throws {
 		// A type's name holds the word `Sendable`; no type of the tree is a `Sendable` wrapper or a `@Sendable` function.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -2753,13 +2799,16 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class SendableThing: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTypeOnCycleOpensScreenForwardedValueThatReceivesValueRootDeclares() async throws {
-		// `T3` is forwarded a name and receives the root's service, which its function captures, as `T2`'s does.
+	mutating func generate_keepsRootOffNodeRecordsWithTodaysCode_whenTypeOnCycleOpensScreenForwardedValueThatReceivesValueRootDeclares() async throws {
+		// `T3` is forwarded a name and receives the root's service, which its function captures, as `T2`'s does. `T2` is built
+		// by value and holds an instantiator of itself, so node records refuse the world (`cycleReentersTypeAsAnotherProperty`)
+		// and the root keeps the release's code.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
 		    @Instantiated let t2: T2
@@ -2784,6 +2833,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		""")
 
 		#expect(choices == ["Root": nil])
+		#expect(rootsLaidOutFromNodeRecords == [])
 	}
 
 	@Test
@@ -2808,12 +2858,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		#expect(choices == [:])
 	}
 
-	@Test
+	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsRootOnTodaysTree_whenTreePastTheLimitHoldsFewPlacesForEachTypeItReaches() async throws {
+	mutating func generate_keepsRootOnTodaysTree_whenTreePastTheLimitHoldsFewPlacesForEachTypeItReaches(drawingTrees: Bool) async throws {
 		// A root of 4,000 services beside one screen that opens itself: its tree passes the limit the tool ships with
 		// and reaches a cycle, but holds each type once or twice, so it does not grow with its paths. No plan is asked
-		// for, so none is reported.
+		// for, so none is reported. Node records lay the root out without a tree, so only a run that draws the trees,
+		// which builds every root's tree whatever its records accept, asks the limit again past the places it held.
 		let services = 0..<4_000
 		let properties = services.map { "    @Instantiated let service\($0): Service\($0)" }.joined(separator: "\n")
 		let parameters = services.map { "service\($0): Service\($0)" }.joined(separator: ", ")
@@ -2832,7 +2883,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 
 		\(declarations)
-		""", abandoningTodaysTreePast: nil, comparingWithTreesWithin: .max, skipCompileVerification: true)
+		""", abandoningTodaysTreePast: nil, comparingWithTreesWithin: .max, skipCompileVerification: true, drawingTrees: drawingTrees)
 
 		// The generated initializer takes 4,000 arguments, which the compiler takes minutes over; the code is compared
 		// with the code of a run that keeps every tree.
@@ -2916,7 +2967,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysParameterOrder_whenScreenClosesCycleOnItselfBeforeOthers() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysParameterOrder_whenScreenClosesCycleOnItselfBeforeOthers() async throws {
 		// S3 opens itself before S0 and S2, whose functions take `x` and `y`: a function takes them in the order its body
 		// first receives them, never in the order a call of its own function passes them.
 		let choices = try await choicesGeneratingTodaysCode(of: """
@@ -2958,12 +3009,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Y: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysParameterOrder_whenInitializerTakesReceivesInOtherOrderThanDeclared() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysParameterOrder_whenInitializerTakesReceivesInOtherOrderThanDeclared() async throws {
 		// S2 declares `x` before `y` and its initializer takes `y` first: S1's and S2's functions take them in declaration
 		// order, as today's do.
 		let choices = try await choicesGeneratingTodaysCode(of: """
@@ -2996,12 +3048,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Y: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTwoScreensOnCycleEachOpenTypeOnNoCycleWithChildOfItsOwn() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTwoScreensOnCycleEachOpenTypeOnNoCycleWithChildOfItsOwn() async throws {
 		// Two screens of one cycle each hold an instantiator of a type on no cycle that instantiates a value of its own.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -3029,12 +3082,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTypeOnNoCycleBuiltTwiceHoldsChildThatReceivesValueEachPlaceDeclares() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeOnNoCycleBuiltTwiceHoldsChildThatReceivesValueEachPlaceDeclares() async throws {
 		// The root and two screens of a cycle each hold a type on no cycle whose child receives a value the root and a screen declare.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -3070,12 +3124,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTwoTypesOnNoCycleEachHoldTypeWithChildrenBesideCycle() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTwoTypesOnNoCycleEachHoldTypeWithChildrenBesideCycle() async throws {
 		// Two types on no cycle each hold a type that instantiates a chain of its own, beside a cycle of screens.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -3118,12 +3173,13 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTypeOnNoCycleThatOpensCycleIsBuiltTwice() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeOnNoCycleThatOpensCycleIsBuiltTwice() async throws {
 		// The root holds two values of a type on no cycle that opens a cycle of screens.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -3148,12 +3204,16 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+	/// The roots the last run of `choicesAndFilesGeneratingTodaysCode(of:)` or `planCodeDifferingFromTodays(of:defaultIsolation:)`
+	/// laid out from their node records, in report order.
+	private var rootsLaidOutFromNodeRecords = [String]()
 
 	/// `layers` layers of `width` screens: each screen receives the root's service and opens every screen of the next
 	/// layer, and the last layer's open the first's.
@@ -3300,6 +3360,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		sourceLocation: SourceLocation = #_sourceLocation,
 	) async -> [String: RootTreeChoiceObservation.PerPathReason?] {
 		let (stream, continuation) = AsyncStream.makeStream(of: (String, RootTreeChoiceObservation.PerPathReason?).self)
+		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		await RootTreeChoiceObservation.$scopeGeneratorLimitOverride.withValue(0) {
 			await RootTreeChoiceObservation.$observer.withValue(TaskLocalFunction { root, perPathReason in
 				continuation.yield((root, perPathReason))
@@ -3338,30 +3399,52 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		defaultIsolation: String?,
 	) async throws -> (choices: [String: RootTreeChoiceObservation.PerPathReason?], files: [String: String]) {
 		let (stream, continuation) = AsyncStream.makeStream(of: (String, RootTreeChoiceObservation.PerPathReason?).self)
+		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		let output = try await RootTreeChoiceObservation.$scopeGeneratorLimitOverride.withValue(0) {
 			try await RootTreeChoiceObservation.$observer.withValue(TaskLocalFunction { root, perPathReason in
 				continuation.yield((root, perPathReason))
 			}) {
-				try await executeSafeDIToolTest(
-					swiftFileContent: [swiftFileContent],
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-					verificationCompilerSettings: VerificationCompilerSettings(defaultIsolation: defaultIsolation),
-				)
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
+					reportContinuation.yield(report)
+				}) {
+					try await executeSafeDIToolTest(
+						swiftFileContent: [swiftFileContent],
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &filesToDelete,
+						verificationCompilerSettings: VerificationCompilerSettings(defaultIsolation: defaultIsolation),
+					)
+				}
 			}
 		}
 		continuation.finish()
+		reportContinuation.finish()
+		rootsLaidOutFromNodeRecords = []
+		var textsOfRootsLaidOutFromNodeRecords = [NodeRecordsComparedTexts]()
+		for await report in reportStream where report.isLaidOutFromNodeRecords {
+			rootsLaidOutFromNodeRecords.append(report.root)
+			if let texts = report.comparedTexts {
+				textsOfRootsLaidOutFromNodeRecords.append(texts)
+			}
+		}
 		var choices = [String: RootTreeChoiceObservation.PerPathReason?]()
 		for await (root, perPathReason) in stream {
 			choices[root] = perPathReason
 		}
-		let todaysOutput = try await executeSafeDIToolTest(
-			swiftFileContent: [swiftFileContent],
-			buildSwiftOutputDirectory: true,
-			filesToDelete: &filesToDelete,
-			verificationCompilerSettings: VerificationCompilerSettings(defaultIsolation: defaultIsolation),
-		)
-		#expect(output.dependencyTreeFiles != todaysOutput.dependencyTreeFiles)
+		if rootsLaidOutFromNodeRecords.isEmpty {
+			let todaysOutput = try await executeSafeDIToolTest(
+				swiftFileContent: [swiftFileContent],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				verificationCompilerSettings: VerificationCompilerSettings(defaultIsolation: defaultIsolation),
+			)
+			#expect(output.dependencyTreeFiles != todaysOutput.dependencyTreeFiles)
+		} else {
+			// Node records take such a root in every run, so today's tree is the one built beside them for the comparison.
+			#expect(textsOfRootsLaidOutFromNodeRecords.count == rootsLaidOutFromNodeRecords.count)
+			for texts in textsOfRootsLaidOutFromNodeRecords {
+				#expect(texts.nodeRecords != texts.tree)
+			}
+		}
 		return (choices, output.dependencyTreeFiles)
 	}
 
@@ -3394,22 +3477,36 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		drawingTrees: Bool = false,
 	) async throws -> (choices: [String: RootTreeChoiceObservation.PerPathReason?], files: [String: String]) {
 		let (stream, continuation) = AsyncStream.makeStream(of: (String, RootTreeChoiceObservation.PerPathReason?).self)
+		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		// With no place allowed, every root's tree per path is abandoned at once, so each root is laid out from its plan
 		// wherever a root past the limit would be. `nil` leaves the limit the tool ships with.
 		let output = try await RootTreeChoiceObservation.$scopeGeneratorLimitOverride.withValue(scopeGeneratorLimit) {
 			try await RootTreeChoiceObservation.$observer.withValue(TaskLocalFunction { root, perPathReason in
 				continuation.yield((root, perPathReason))
 			}) {
-				try await executeSafeDIToolTest(
-					swiftFileContent: [swiftFileContent],
-					buildSwiftOutputDirectory: true,
-					buildDOTFileOutput: drawingTrees,
-					filesToDelete: &filesToDelete,
-					skipCompileVerification: skipCompileVerification,
-				)
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
+					reportContinuation.yield(report)
+				}) {
+					try await executeSafeDIToolTest(
+						swiftFileContent: [swiftFileContent],
+						buildSwiftOutputDirectory: true,
+						buildDOTFileOutput: drawingTrees,
+						filesToDelete: &filesToDelete,
+						skipCompileVerification: skipCompileVerification,
+					)
+				}
 			}
 		}
 		continuation.finish()
+		reportContinuation.finish()
+		rootsLaidOutFromNodeRecords = []
+		var textsOfRootsLaidOutFromNodeRecords = [NodeRecordsComparedTexts]()
+		for await report in reportStream where report.isLaidOutFromNodeRecords {
+			rootsLaidOutFromNodeRecords.append(report.root)
+			if let texts = report.comparedTexts {
+				textsOfRootsLaidOutFromNodeRecords.append(texts)
+			}
+		}
 		var choices = [String: RootTreeChoiceObservation.PerPathReason?]()
 		for await (root, perPathReason) in stream {
 			choices[root] = perPathReason
