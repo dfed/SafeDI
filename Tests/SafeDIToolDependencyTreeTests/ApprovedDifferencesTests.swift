@@ -876,6 +876,90 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: Self.sharedCycleFunctionBesideSendableReaderTreeText) == nil)
 	}
 
+	// MARK: Tests – entry 69, a re-entered variant’s one function
+
+	@Test
+	func normalized_provesEntry69_whenRecordsWriteOneFunctionForVariantTheTreeCopiesPerPath() {
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.reenteredVariantRecords, treeText: Self.reenteredVariantTree)?.entries == [69])
+	}
+
+	@Test(arguments: [
+		// Middle's builder hands `nil` where the tree hands Middle's `tag`: another argument.
+		(
+			"            let officeBuilder = Instantiator<Office> {\n                __safeDI_office(tag: tag, logger: logger)\n            }\n            let relayBuilder",
+			"            let officeBuilder = Instantiator<Office> {\n                __safeDI_office(tag: nil, logger: logger)\n            }\n            let relayBuilder"
+		),
+		// Office makes its screen builder before its owner builder: another creation order.
+		(
+			"            let ownerBuilder = Instantiator<Owner> {\n                __safeDI_ownerBuilder(tag: tag, logger: logger)\n            }\n            let screenBuilder = Instantiator<Screen> {\n                __safeDI_screenBuilder(tag: $0, logger: logger)\n            }",
+			"            let screenBuilder = Instantiator<Screen> {\n                __safeDI_screenBuilder(tag: $0, logger: logger)\n            }\n            let ownerBuilder = Instantiator<Owner> {\n                __safeDI_ownerBuilder(tag: tag, logger: logger)\n            }"
+		),
+		// A screen builds a second service: another construction.
+		("return Screen(tag: tag, service: service)", "return Screen(tag: tag, service: __safeDI_service(tag: tag, logger: logger))"),
+		// Middle hands its office builder where the tree hands its relay builder: another builder.
+		("relayBuilder: relayBuilder)", "relayBuilder: officeBuilder)"),
+		// The root's office is handed a logger of its own: another instance.
+		("__safeDI_office(tag: nil, logger: logger)", "__safeDI_office(tag: nil, logger: Logger())"),
+	])
+	func normalized_returnsNil_whenRecordsBuildOtherwiseThanTheTree(mutation: (String, String)) {
+		let mutated = Self.reenteredVariantRecords.replacingOccurrences(of: mutation.0, with: mutation.1)
+		#expect(mutated != Self.reenteredVariantRecords)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: mutated, treeText: Self.reenteredVariantTree) == nil)
+	}
+
+	@Test
+	func normalized_returnsNil_whenTreesCopyTwoLapsDeepHandsAnotherValue() {
+		// Only the tree’s copy for the second lap differs, so the proof must compare builders built again to see it.
+		let mutated = Self.reenteredVariantTree.replacingOccurrences(
+			of: "            let officeBuilder = Instantiator<Office> {\n                __safeDI_officeBuilder_(tag: tag, logger: logger)\n            }\n            return Relay",
+			with: "            let officeBuilder = Instantiator<Office> {\n                __safeDI_officeBuilder_(tag: nil, logger: logger)\n            }\n            return Relay",
+		)
+		#expect(mutated != Self.reenteredVariantTree)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.reenteredVariantRecords, treeText: mutated) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenRecordsShareAnInstanceTheTreeBuildsTwice() {
+		// The same constructions in the same order, but the second argument is the first instance again.
+		let treeText = """
+		extension Root {
+		    public convenience init() {
+		        let first = Logger()
+		        let second = Logger()
+		        func __safeDI_pair() -> Pair {
+		            Pair(left: first, right: second)
+		        }
+		        let pair: Pair = __safeDI_pair()
+		        self.init(pair: pair)
+		    }
+		}
+		"""
+		let nodeRecordsText = """
+		extension Root {
+		    public convenience init() {
+		        let first = Logger()
+		        let second = Logger()
+		        let pair = Pair(left: first, right: first)
+		        self.init(pair: pair)
+		    }
+		}
+		"""
+		#expect(ReenteredVariantRewrite.rewritten(nodeRecordsText, treeText: treeText) == nil)
+		#expect(ReenteredVariantRewrite.rewritten(nodeRecordsText.replacingOccurrences(of: "right: first", with: "right: second"), treeText: treeText) == treeText)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenRecordsDeclareAsManyFunctionsAsTheTree() {
+		#expect(ReenteredVariantRewrite.rewritten(Self.reenteredVariantTree.replacingOccurrences(of: "Logger()", with: "Logger( )"), treeText: Self.reenteredVariantTree) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenTextHoldsAStatementTheProofDoesNotRead() {
+		let unread = Self.reenteredVariantRecords.replacingOccurrences(of: "        let logger = Logger()\n        func __safeDI_office", with: "        var logger = Logger()\n        func __safeDI_office")
+		#expect(unread != Self.reenteredVariantRecords)
+		#expect(ReenteredVariantRewrite.rewritten(unread, treeText: Self.reenteredVariantTree) == nil)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -2046,5 +2130,152 @@ struct ApprovedDifferencesTests: ~Copyable {
 	        let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
 	        self.init(t0: t0, t1Builder: t1Builder)
 	    }
+	"""
+
+	/// Node records’ text for a root that builds `Office`, which takes `tag` only if available, and whose cycle builds
+	/// `Office` again beneath `Middle`, under another place: one function a variant.
+	private static let reenteredVariantRecords = """
+	extension Root {
+	    public convenience init() {
+	        let logger = Logger()
+	        func __safeDI_office(tag: Tag?, logger: Logger) -> Office {
+	            let ownerBuilder = Instantiator<Owner> {
+	                __safeDI_ownerBuilder(tag: tag, logger: logger)
+	            }
+	            let screenBuilder = Instantiator<Screen> {
+	                __safeDI_screenBuilder(tag: $0, logger: logger)
+	            }
+	            return Office(ownerBuilder: ownerBuilder, screenBuilder: screenBuilder, tag: tag, logger: logger)
+	        }
+	        func __safeDI_ownerBuilder(tag: Tag?, logger: Logger) -> Owner {
+	            let service: Service = __safeDI_service(tag: tag, logger: logger)
+	            return Owner(service: service)
+	        }
+	        func __safeDI_service(tag: Tag?, logger: Logger) -> Service {
+	            let middle: Middle = __safeDI_middle(tag: tag)
+	            return Service(middle: middle, tag: tag, logger: logger)
+	        }
+	        func __safeDI_middle(tag: Tag?) -> Middle {
+	            let logger = Logger()
+	            let officeBuilder = Instantiator<Office> {
+	                __safeDI_office(tag: tag, logger: logger)
+	            }
+	            let relayBuilder = Instantiator<Relay> {
+	                __safeDI_relayBuilder(tag: tag)
+	            }
+	            return Middle(logger: logger, officeBuilder: officeBuilder, relayBuilder: relayBuilder)
+	        }
+	        func __safeDI_screenBuilder(tag: Tag, logger: Logger) -> Screen {
+	            let service: Service = __safeDI_service(tag: tag, logger: logger)
+	            return Screen(tag: tag, service: service)
+	        }
+	        func __safeDI_relayBuilder(tag: Tag?) -> Relay {
+	            let logger = Logger()
+	            let officeBuilder = Instantiator<Office> {
+	                __safeDI_office(tag: tag, logger: logger)
+	            }
+	            return Relay(logger: logger, officeBuilder: officeBuilder)
+	        }
+	        let office: Office = __safeDI_office(tag: nil, logger: logger)
+	        self.init(logger: logger, office: office)
+	    }
+	}
+	"""
+
+	/// The tree’s text for the same root, 2.4.5’s: the root’s `__safeDI_office()` apart, and the builders’ functions once
+	/// per path.
+	private static let reenteredVariantTree = """
+	extension Root {
+	    public convenience init() {
+	        let logger = Logger()
+	        func __safeDI_ownerBuilder(tag: Tag?, logger: Logger) -> Owner {
+	            let service: Service = __safeDI_service(tag: tag, logger: logger)
+	            return Owner(service: service)
+	        }
+	        func __safeDI_service(tag: Tag?, logger: Logger) -> Service {
+	            let middle: Middle = __safeDI_middle(tag: tag)
+	            return Service(middle: middle, tag: tag, logger: logger)
+	        }
+	        func __safeDI_middle(tag: Tag?) -> Middle {
+	            let logger = Logger()
+	            let officeBuilder = Instantiator<Office> {
+	                __safeDI_officeBuilder(tag: tag, logger: logger)
+	            }
+	            let relayBuilder = Instantiator<Relay> {
+	                __safeDI_relayBuilder(tag: tag)
+	            }
+	            return Middle(logger: logger, officeBuilder: officeBuilder, relayBuilder: relayBuilder)
+	        }
+	        func __safeDI_officeBuilder(tag: Tag?, logger: Logger) -> Office {
+	            let ownerBuilder = Instantiator<Owner> {
+	                __safeDI_ownerBuilder(tag: tag, logger: logger)
+	            }
+	            let screenBuilder = Instantiator<Screen> {
+	                __safeDI_screenBuilder(tag: $0, logger: logger)
+	            }
+	            return Office(ownerBuilder: ownerBuilder, screenBuilder: screenBuilder, tag: tag, logger: logger)
+	        }
+	        func __safeDI_screenBuilder(tag: Tag, logger: Logger) -> Screen {
+	            let service: Service = __safeDI_service(tag: tag, logger: logger)
+	            return Screen(tag: tag, service: service)
+	        }
+	        func __safeDI_relayBuilder(tag: Tag?) -> Relay {
+	            let logger = Logger()
+	            let officeBuilder = Instantiator<Office> {
+	                __safeDI_officeBuilder(tag: tag, logger: logger)
+	            }
+	            return Relay(logger: logger, officeBuilder: officeBuilder)
+	        }
+	        func __safeDI_screenBuilder_(tag: Tag, logger: Logger) -> Screen {
+	            let service: Service = __safeDI_service_(tag: tag, logger: logger)
+	            return Screen(tag: tag, service: service)
+	        }
+	        func __safeDI_service_(tag: Tag?, logger: Logger) -> Service {
+	            let middle: Middle = __safeDI_middle_(tag: tag)
+	            return Service(middle: middle, tag: tag, logger: logger)
+	        }
+	        func __safeDI_middle_(tag: Tag?) -> Middle {
+	            let logger = Logger()
+	            let officeBuilder = Instantiator<Office> {
+	                __safeDI_officeBuilder_(tag: tag, logger: logger)
+	            }
+	            let relayBuilder = Instantiator<Relay> {
+	                __safeDI_relayBuilder_(tag: tag)
+	            }
+	            return Middle(logger: logger, officeBuilder: officeBuilder, relayBuilder: relayBuilder)
+	        }
+	        func __safeDI_officeBuilder_(tag: Tag?, logger: Logger) -> Office {
+	            let ownerBuilder = Instantiator<Owner> {
+	                __safeDI_ownerBuilder_(logger: logger, tag: tag)
+	            }
+	            let screenBuilder = Instantiator<Screen> {
+	                __safeDI_screenBuilder_(tag: $0, logger: logger)
+	            }
+	            return Office(ownerBuilder: ownerBuilder, screenBuilder: screenBuilder, tag: tag, logger: logger)
+	        }
+	        func __safeDI_ownerBuilder_(logger: Logger, tag: Tag?) -> Owner {
+	            let service: Service = __safeDI_service_(tag: tag, logger: logger)
+	            return Owner(service: service)
+	        }
+	        func __safeDI_relayBuilder_(tag: Tag?) -> Relay {
+	            let logger = Logger()
+	            let officeBuilder = Instantiator<Office> {
+	                __safeDI_officeBuilder_(tag: tag, logger: logger)
+	            }
+	            return Relay(logger: logger, officeBuilder: officeBuilder)
+	        }
+	        func __safeDI_office() -> Office {
+	            let ownerBuilder = Instantiator<Owner> {
+	                __safeDI_ownerBuilder(tag: nil, logger: logger)
+	            }
+	            let screenBuilder = Instantiator<Screen> {
+	                __safeDI_screenBuilder_(tag: $0, logger: logger)
+	            }
+	            return Office(ownerBuilder: ownerBuilder, screenBuilder: screenBuilder, tag: nil, logger: logger)
+	        }
+	        let office: Office = __safeDI_office()
+	        self.init(logger: logger, office: office)
+	    }
+	}
 	"""
 }
