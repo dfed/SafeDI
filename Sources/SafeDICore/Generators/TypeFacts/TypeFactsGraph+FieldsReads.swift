@@ -21,7 +21,6 @@
 extension TypeFactsGraph {
 	/// What `readColumns(of:…)` finds of the reads a world’s nodes make and hide.
 	struct ReadColumns {
-		let readInterner: TypeFactsInterner<Read>
 		let formInterner: TypeFactsInterner<OnlyIfAvailableForm>
 		let ownFormsByNode: [[Int32]]
 		let own: BitRows
@@ -52,32 +51,33 @@ extension TypeFactsGraph {
 			recordFactsByRecord.facts(of: scope)
 		}
 
-		// The reads each node makes itself, and those it hides: each read of a label it binds.
-		var readInterner = TypeFactsInterner<Read>()
+		// The reads each node makes itself, and those it hides: each read of a label it binds. A world numbers its reads in
+		// the tables its module's worlds share (`TypeFactsModuleTables`).
 		// The forms each node's own receives only if available declare, by label and kind, as columns of their own.
 		var formInterner = TypeFactsInterner<OnlyIfAvailableForm>()
 		var ownFormsByNode = [[Int32]]()
 		let ownReadsByNode = zip(nodes, frontiers).map { node, frontier in
 			if let frontier {
 				ownFormsByNode.append(frontier.formsRead.map { formInterner.id(of: OnlyIfAvailableForm(label: ids.id(ofLabel: $0.label), kindPosition: $0.kindPosition)) })
-				return frontier.reads.map { read in readInterner.id(of: read.label.map { Read(read.channel, label: ids.id(ofLabel: $0)) } ?? Read(read.channel)) }
+				return frontier.reads.map { read in ids.id(of: read.label.map { Read(read.channel, label: ids.id(ofLabel: $0)) } ?? Read(read.channel)) }
 			}
 			var ownForms = [OnlyIfAvailableForm]()
-			let reads = TypeFactsGraph.ownReads(of: node, forMockGeneration: forMockGeneration, ids: &ids, recordFacts: recordFacts(of:), formsReadOnlyIfAvailable: &ownForms).map { readInterner.id(of: $0) }
+			let reads = TypeFactsGraph.ownReads(of: node, forMockGeneration: forMockGeneration, ids: &ids, recordFacts: recordFacts(of:), formsReadOnlyIfAvailable: &ownForms).map { ids.id(of: $0) }
 			ownFormsByNode.append(ownForms.map { formInterner.id(of: $0) })
 			return reads
 		}
-		let own = BitRows(rowCount: nodes.count, columnCount: readInterner.values.count) { index, insert in
+		let own = BitRows(rowCount: nodes.count, columnCount: ids.readValues.count) { index, insert in
 			ownReadsByNode[index].forEach(insert)
 		}
 		// By the module's label ID: as many entries as the world reads labels.
 		var readsByLabel = [Int32: [Int32]]()
-		for (id, read) in readInterner.values.enumerated() where read.channel.asksAboutLabel {
-			readsByLabel[read.label, default: []].append(Int32(id))
+		let readValues = ids.readValues
+		for id in ids.readsGiven where readValues[Int(id)].channel.asksAboutLabel {
+			readsByLabel[readValues[Int(id)].label, default: []].append(id)
 		}
 		// A fill builds its place's property: its tree beneath it reads that label as still being built, and its own read is
 		// the caller's (`Scope`'s fill, which builds the property past the caller's declarations).
-		let hidden = BitRows(rowCount: nodes.count, columnCount: readInterner.values.count) { index, insert in
+		let hidden = BitRows(rowCount: nodes.count, columnCount: ids.readValues.count) { index, insert in
 			for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] where frontiers[index] == nil {
 				readsByLabel[binding.label]?.forEach(insert)
 			}
@@ -90,7 +90,7 @@ extension TypeFactsGraph {
 		for (index, fill) in fills.enumerated() {
 			fillIndexByEdge[fill.edge] = index
 		}
-		let hiddenAtEdge = BitRows(rowCount: graph.edgeCount, columnCount: readInterner.values.count) { edge, insert in
+		let hiddenAtEdge = BitRows(rowCount: graph.edgeCount, columnCount: ids.readValues.count) { edge, insert in
 			guard let fill = fillIndexByEdge[Int32(edge)].map({ fills[$0] }) else { return }
 			for field in fillFields[Int(fill.fieldStart)..<Int(fill.fieldStart + fill.fieldCount)] {
 				readsByLabel[field.label]?.forEach(insert)
@@ -105,7 +105,7 @@ extension TypeFactsGraph {
 		let madeAgain = hasLoop ? MadeAgainEdges(
 			graph: graph,
 			setsByEdge: madeAgainByEdge.map { $0.map { ($0.node, $0.label, $0.parentEdge, $0.reboundDeclaration, $0.memberLabel) } },
-			readCount: readInterner.values.count,
+			readCount: ids.readValues.count,
 			answeredAtParentEdge: { member, parentEdge in
 				var answeredLabels = [Int32]()
 				for target in madeAgainByEdge[Int(parentEdge)] {
@@ -120,6 +120,6 @@ extension TypeFactsGraph {
 				return answeredLabels.flatMap { readsByLabel[$0] ?? [] }
 			},
 		) : nil
-		return ReadColumns(readInterner: readInterner, formInterner: formInterner, ownFormsByNode: ownFormsByNode, own: own, hidden: hidden, hiddenAtEdge: hiddenAtEdge, madeAgain: madeAgain)
+		return ReadColumns(formInterner: formInterner, ownFormsByNode: ownFormsByNode, own: own, hidden: hidden, hiddenAtEdge: hiddenAtEdge, madeAgain: madeAgain)
 	}
 }
