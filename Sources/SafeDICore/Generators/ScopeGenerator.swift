@@ -12646,6 +12646,21 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		var callBuilders: [MockRootParameters.SeamMockBuilder.FilledCallBuilder]
 		var placeProperties: [Property]
 		var receivedProperty: Property
+
+		/// `families` in the order of `(receivedProperty, family.isSendable ? 1 : 0)`, with each property's type spelled
+		/// once, where `<` on `Property` spells both types of every comparison.
+		static func sortedByReceivedProperty(_ families: [FilledFamily]) -> [FilledFamily] {
+			families
+				.map { (filledFamily: $0, type: $0.receivedProperty.typeDescription.asSource) }
+				.sorted {
+					if $0.filledFamily.receivedProperty == $1.filledFamily.receivedProperty {
+						($0.filledFamily.family.isSendable ? 1 : 0) < ($1.filledFamily.family.isSendable ? 1 : 0)
+					} else {
+						($0.filledFamily.receivedProperty.label, $0.type) < ($1.filledFamily.receivedProperty.label, $1.type)
+					}
+				}
+				.map(\.filledFamily)
+		}
 	}
 
 	/// The families `filledCalls` fill places of, in the sorted order of the properties the calls would receive their
@@ -12686,18 +12701,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				}
 			}
 		}
-		// The order of `(receivedProperty, family.isSendable ? 1 : 0)`, with each property's type spelled once, where `<` on
-		// `Property` spells both types of every comparison.
-		return filledFamilies
-			.map { (filledFamily: $0, type: $0.receivedProperty.typeDescription.asSource) }
-			.sorted {
-				if $0.filledFamily.receivedProperty == $1.filledFamily.receivedProperty {
-					($0.filledFamily.family.isSendable ? 1 : 0) < ($1.filledFamily.family.isSendable ? 1 : 0)
-				} else {
-					($0.filledFamily.receivedProperty.label, $0.type) < ($1.filledFamily.receivedProperty.label, $1.type)
-				}
-			}
-			.map(\.filledFamily)
+		return FilledFamily.sortedByReceivedProperty(filledFamilies)
 	}
 
 	/// The same families, read from a mock root's world (`MockTreeNamesFromWorld`): `calls` are its calls of other
@@ -12724,18 +12728,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				}
 			}
 		}
-		// The order of `(receivedProperty, family.isSendable ? 1 : 0)`, with each property's type spelled once, where `<` on
-		// `Property` spells both types of every comparison.
-		return filledFamilies
-			.map { (filledFamily: $0, type: $0.receivedProperty.typeDescription.asSource) }
-			.sorted {
-				if $0.filledFamily.receivedProperty == $1.filledFamily.receivedProperty {
-					($0.filledFamily.family.isSendable ? 1 : 0) < ($1.filledFamily.family.isSendable ? 1 : 0)
-				} else {
-					($0.filledFamily.receivedProperty.label, $0.type) < ($1.filledFamily.receivedProperty.label, $1.type)
-				}
-			}
-			.map(\.filledFamily)
+		return FilledFamily.sortedByReceivedProperty(filledFamilies)
 	}
 
 	/// The stems of the hole types of the builders `mock()` takes optional, each with the property a call would receive its
