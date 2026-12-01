@@ -3008,8 +3008,10 @@ AWAITING_CELLS = {
         'SafeDIToolLazyCycleNearestDeclarationTests/generate_createsAliasOfParameterLabel_whenDeclaringScopeIsBuiltAsLabel',
     ],
     # a function handed, under its label's own name, the label its block binds, where the walk's copy captures it
-    # (entry 68, proposed by lane 3, 12-01): the drawn graph that shows it, values, identities and creation order
-    '68': ['SafeDIToolNodeRecordsMockDrawnRenameValueTests/mock_buildsTheWalksValues_whenDrawnScreenTakesTheRenameItsBlockBindsAsParameter'],
+    # (entry 68, proposed by lane 3, 12-01): the drawn graph that shows it, values, identities and creation order. Since
+    # 12-01 the records refuse that graph (`onlyIfAvailableAnsweredApart`), so the cell lays nothing out and shows the
+    # entry nowhere until the entered places carry each call's only-if-available answers; its value oracle stays.
+    '68': ['SafeDIToolNodeRecordsMockDrawnRenameValueTests/mock_keepsTheWalksText_whenDrawnScreensCyclePlaceIsEnteredByCallsThatMayAnswerTheRenameApart'],
     '26': ['SafeDIToolMockKindsLazyCycleValueTests/mock_buildsWalksValues_whenCycleClosingCallPassesValueMockTakesUnderNameApartFromItsLabel'],
     '21 per function': [
         'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenTwoBodiesNameOneVariantsFunctionApart',
