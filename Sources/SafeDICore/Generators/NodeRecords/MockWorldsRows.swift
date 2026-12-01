@@ -286,7 +286,7 @@ struct MockWorldsRows: Sendable {
 						walkVisits += 1
 						let calleeRows = top.callees.compactMap { rowOfVariant.row(of: $0) }
 						let log = MockRootNamesLog()
-						let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log), publicMockCallParts: graph.publicMockCallParts, parents: parents)
+						let rowWorld = MockWorldsRowWorld(factsGraph: graph, names: LoggedMockRootNames(names: names, log: log), publicMockCallParts: graph.publicMockCallParts, parents: parents)
 						let childrensEscaping = Set(calleeRows.flatMap { rows[Int($0)].escaping })
 						let escaping = NodeRecords.typesDeclaredEscaping(by: graph.declaration(of: top.variant), in: graph, besideChildrens: childrensEscaping)
 						let (content, reads) = MockWorldsRows.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, childrensEscaping: childrensEscaping, mockLoopLevels: mockLoopLevels, noNamesReadApart: noNamesReadApart, arrivals: arrivals)
@@ -470,7 +470,7 @@ struct MockWorldsRows: Sendable {
 				sitePath: nil,
 				filledCalls: &filledCalls,
 			)
-			return (.success(made.record), reads(of: variant, in: world.graph, arrivals: arrivals, answers: onlyIfAvailableAnswers, rootBindings: world.rootBindings(ofLabel:)))
+			return (.success(made.record), reads(of: variant, in: world.factsGraph, arrivals: arrivals, answers: onlyIfAvailableAnswers, rootBindings: world.rootBindings(ofLabel:)))
 		} catch let refusal as NodeRecordRefusal {
 			return (.failure(NoRowError(reason: .refused(refusal))), [])
 		} catch {
@@ -633,7 +633,7 @@ struct MockWorldsRows: Sendable {
 /// of a declaration's parents as that world does, and logs each answer beside the names'; otherwise it answers from the
 /// shared graph's own parents. Made for one row, on the task that makes it.
 struct MockWorldsRowWorld: NodeRecordSources {
-	let graph: TypeFactsGraph
+	let factsGraph: TypeFactsGraph
 	let names: LoggedMockRootNames
 	/// The shared graph's, which holds none: a row is a declaration the worlds share, and a call of another module's
 	/// public mock is never shared (`MockWorldsTable`), so no row reads a call part.
@@ -646,15 +646,15 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	}
 
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
-		parents.map { logged(.isSentToActor(declaration), in: $0) { $0.isSentToActor(declaration) } } ?? graph.isSentToActor(declaration)
+		parents.map { logged(.isSentToActor(declaration), in: $0) { $0.isSentToActor(declaration) } } ?? factsGraph.isSentToActor(declaration)
 	}
 
 	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool {
-		parents.map { logged(.hasExactlyOneParent(declaration), in: $0) { $0.hasExactlyOneParent(declaration) } } ?? graph.hasExactlyOneParent(declaration)
+		parents.map { logged(.hasExactlyOneParent(declaration), in: $0) { $0.hasExactlyOneParent(declaration) } } ?? factsGraph.hasExactlyOneParent(declaration)
 	}
 
 	func firstParentCapturesOverridesLocal(_ declaration: DeclarationID) -> Bool {
-		parents.map { logged(.firstParentCapturesOverridesLocal(declaration), in: $0) { $0.firstParentCapturesOverridesLocal(declaration) } } ?? graph.firstParentCapturesOverridesLocal(declaration)
+		parents.map { logged(.firstParentCapturesOverridesLocal(declaration), in: $0) { $0.firstParentCapturesOverridesLocal(declaration) } } ?? factsGraph.firstParentCapturesOverridesLocal(declaration)
 	}
 
 	/// The answer `parents` give `question`: a constant of the shared graph's fold, which every world that reaches the
@@ -728,235 +728,231 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	}
 
 	var isMockWorld: Bool {
-		graph.isMockWorld
+		factsGraph.isMockWorld
 	}
 
 	var rootDeclaration: DeclarationID {
-		graph.rootDeclaration
+		factsGraph.rootDeclaration
 	}
 
 	var rootVariant: VariantID {
-		graph.rootVariant
+		factsGraph.rootVariant
 	}
 
 	func isBuiltByRootAlone(_ declaration: DeclarationID) -> Bool {
-		graph.isBuiltByRootAlone(declaration)
+		factsGraph.isBuiltByRootAlone(declaration)
 	}
 
 	var declarationCount: Int {
-		graph.declarationCount
+		factsGraph.declarationCount
 	}
 
 	var loopMembersSharedApart: [Int32] {
-		graph.loopMembersSharedApart
+		factsGraph.loopMembersSharedApart
 	}
 
 	var rootCount: Int {
-		graph.rootCount
+		factsGraph.rootCount
 	}
 
 	var variantCount: Int {
-		graph.variantCount
+		factsGraph.variantCount
 	}
 
 	func kind(of declaration: DeclarationID) -> TypeFactsKind {
-		graph.kind(of: declaration)
+		factsGraph.kind(of: declaration)
 	}
 
 	func construction(of declaration: DeclarationID) -> TypeFactsConstruction {
-		graph.construction(of: declaration)
+		factsGraph.construction(of: declaration)
 	}
 
 	func propertyID(of declaration: DeclarationID) -> Int32 {
-		graph.propertyID(of: declaration)
+		factsGraph.propertyID(of: declaration)
 	}
 
 	func builtType(of declaration: DeclarationID) -> TypeID {
-		graph.builtType(of: declaration)
+		factsGraph.builtType(of: declaration)
 	}
 
 	func cycle(of declaration: DeclarationID) -> CycleID {
-		graph.cycle(of: declaration)
-	}
-
-	func placeCycleParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsVariantCycleParameters {
-		graph.placeCycleParameters(in: cycleFacts)
+		factsGraph.cycle(of: declaration)
 	}
 
 	func component(of declaration: DeclarationID) -> ComponentID {
-		graph.component(of: declaration)
+		factsGraph.component(of: declaration)
 	}
 
 	func isOnCycle(_ declaration: DeclarationID) -> Bool {
-		graph.isOnCycle(declaration)
+		factsGraph.isOnCycle(declaration)
 	}
 
 	func firstRoute(to declaration: DeclarationID) -> [DeclarationID] {
-		graph.firstRoute(to: declaration)
+		factsGraph.firstRoute(to: declaration)
 	}
 
 	/// The shared graph has no root, so the root the records ask of (`TypeFactsGraph.noRoot`) builds nothing.
 	func edges(from declaration: DeclarationID) -> ArraySlice<Int32> {
-		declaration == TypeFactsGraph.noRoot ? [] : graph.edges(from: declaration)
+		declaration == TypeFactsGraph.noRoot ? [] : factsGraph.edges(from: declaration)
 	}
 
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32> {
-		graph.madeAgain(from: declaration)
+		factsGraph.madeAgain(from: declaration)
 	}
 
 	func madeAgain(of variant: VariantID) -> ArraySlice<Int32> {
-		graph.madeAgain(of: variant)
+		factsGraph.madeAgain(of: variant)
 	}
 
 	func madeAgainProperties(of variant: VariantID) -> [Property] {
-		graph.madeAgainProperties(of: variant)
+		factsGraph.madeAgainProperties(of: variant)
 	}
 
 	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID> {
-		graph.madeAgainLabels(from: declaration)
+		factsGraph.madeAgainLabels(from: declaration)
 	}
 
 	func edgeFacts(from declaration: DeclarationID) -> ArraySlice<TypeFactsEdge> {
-		declaration == TypeFactsGraph.noRoot ? [] : graph.edgeFacts(from: declaration)
+		declaration == TypeFactsGraph.noRoot ? [] : factsGraph.edgeFacts(from: declaration)
 	}
 
 	func bindings(of declaration: DeclarationID) -> ArraySlice<TypeFactsBinding> {
-		graph.bindings(of: declaration)
+		factsGraph.bindings(of: declaration)
 	}
 
 	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent> {
-		graph.parents(of: declaration)
+		factsGraph.parents(of: declaration)
 	}
 
 	func hole(_ declaration: DeclarationID) -> TypeFactsHole? {
-		graph.hole(declaration)
+		factsGraph.hole(declaration)
 	}
 
 	func received(by declaration: DeclarationID) -> ArraySlice<TypeFactsReceived> {
-		graph.received(by: declaration)
+		factsGraph.received(by: declaration)
 	}
 
 	func receives(of declaration: DeclarationID) -> ArraySlice<TypeFactsReceive> {
-		graph.receives(of: declaration)
+		factsGraph.receives(of: declaration)
 	}
 
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID> {
-		graph.reads(of: declaration)
+		factsGraph.reads(of: declaration)
 	}
 
 	func read(_ read: ReadID) -> Read {
-		graph.read(read)
+		factsGraph.read(read)
 	}
 
 	func labels(of declaration: DeclarationID) -> ArraySlice<WorldLabelID> {
-		graph.labels(of: declaration)
+		factsGraph.labels(of: declaration)
 	}
 
 	func rootVariant(_ root: Int) -> VariantID {
-		graph.rootVariant(root)
+		factsGraph.rootVariant(root)
 	}
 
 	func declaration(of variant: VariantID) -> DeclarationID {
-		graph.declaration(of: variant)
+		factsGraph.declaration(of: variant)
 	}
 
 	func family(of variant: VariantID) -> VariantFamily {
-		graph.family(of: variant)
+		factsGraph.family(of: variant)
 	}
 
 	func buildsInSendableFunction(_ variant: VariantID) -> Bool {
-		graph.buildsInSendableFunction(variant)
+		factsGraph.buildsInSendableFunction(variant)
 	}
 
 	func keys(of variant: VariantID) -> ArraySlice<AnswerID> {
-		graph.keys(of: variant)
+		factsGraph.keys(of: variant)
 	}
 
 	func answer(_ answer: AnswerID) -> TypeFactsAnswer {
-		graph.answer(answer)
+		factsGraph.answer(answer)
 	}
 
 	func forms(of answer: AnswerID) -> ArraySlice<PropertyID> {
-		graph.forms(of: answer)
+		factsGraph.forms(of: answer)
 	}
 
 	func calls(of variant: VariantID) -> ArraySlice<VariantID> {
-		graph.calls(of: variant)
+		factsGraph.calls(of: variant)
 	}
 
 	func sources(ofCall edgeIndex: Int, of variant: VariantID) -> ArraySlice<AnswerSource> {
-		graph.sources(ofCall: edgeIndex, of: variant)
+		factsGraph.sources(ofCall: edgeIndex, of: variant)
 	}
 
 	func madeAgainCalls(of variant: VariantID) -> ArraySlice<VariantID> {
-		graph.madeAgainCalls(of: variant)
+		factsGraph.madeAgainCalls(of: variant)
 	}
 
 	func sources(ofMadeAgainCall index: Int, of variant: VariantID) -> ArraySlice<AnswerSource> {
-		graph.sources(ofMadeAgainCall: index, of: variant)
+		factsGraph.sources(ofMadeAgainCall: index, of: variant)
 	}
 
 	func isCalledOnce(_ variant: VariantID) -> Bool {
-		graph.isCalledOnce(variant)
+		factsGraph.isCalledOnce(variant)
 	}
 
 	func outcomes(of variant: VariantID) -> ArraySlice<TypeFactsOutcome> {
-		graph.outcomes(of: variant)
+		factsGraph.outcomes(of: variant)
 	}
 
 	func boundBefore(of variant: VariantID) -> ArraySlice<Int32> {
-		graph.boundBefore(of: variant)
+		factsGraph.boundBefore(of: variant)
 	}
 
 	func owedFacts(of declaration: DeclarationID) -> TypeFactsOwedFacts {
-		graph.owedFacts(of: declaration)
+		factsGraph.owedFacts(of: declaration)
 	}
 
 	func providesFormRead(by answer: AnswerID, _ read: ReadID, beneath declaration: DeclarationID) -> Bool {
-		graph.providesFormRead(by: answer, read, beneath: declaration)
+		factsGraph.providesFormRead(by: answer, read, beneath: declaration)
 	}
 
 	func parameterOrder(of declaration: DeclarationID, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
-		graph.parameterOrder(of: declaration, in: cycleFacts)
+		factsGraph.parameterOrder(of: declaration, in: cycleFacts)
 	}
 
 	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
-		graph.parameterOrder(of: declaration, among: labels, in: cycleFacts)
+		factsGraph.parameterOrder(of: declaration, among: labels, in: cycleFacts)
 	}
 
 	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, joining joined: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
-		graph.parameterOrder(of: declaration, among: labels, joining: joined, in: cycleFacts)
+		factsGraph.parameterOrder(of: declaration, among: labels, joining: joined, in: cycleFacts)
 	}
 
 	func labelID(spelled text: String) -> WorldLabelID? {
-		graph.labelID(spelled: text)
+		factsGraph.labelID(spelled: text)
 	}
 
 	func parameters(of variant: VariantID, arrivals: TypeFactsReadArrivals, in cycleFacts: TypeFactsCycleFacts) -> [TypeFactsParameter] {
-		graph.parameters(of: variant, arrivals: arrivals, in: cycleFacts)
+		factsGraph.parameters(of: variant, arrivals: arrivals, in: cycleFacts)
 	}
 
 	/// The shared graph's, which holds no cycle (`MockWorldsTable`): the same for every world.
 	var cycleFacts: TypeFactsCycleFacts? {
-		graph.cycleFacts
+		factsGraph.cycleFacts
 	}
 
 	/// The shared graph's fold of closing calls, which holds no cycle: the same for every world.
 	var dropsClosingOfVariantMetAgain: Bool {
-		graph.dropsClosingOfVariantMetAgain
+		factsGraph.dropsClosingOfVariantMetAgain
 	}
 
 	/// The table shares no fill (`MockWorldsTable`), so the shared graph's fills are none, the same for every world.
 	var fillCount: Int {
-		graph.fillCount
+		factsGraph.fillCount
 	}
 
 	func fill(_ index: Int) -> TypeFactsFill {
-		graph.fill(index)
+		factsGraph.fill(index)
 	}
 
 	func fields(ofFill index: Int) -> ArraySlice<TypeFactsFillField> {
-		graph.fields(ofFill: index)
+		factsGraph.fields(ofFill: index)
 	}
 
 	/// A filled seam call's records read its callers from the world's parents, which differ by world; the table shares
@@ -970,28 +966,24 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		.failure(.publicMockCallFills)
 	}
 
-	var rootReadArrivals: TypeFactsArrivals {
-		graph.rootReadArrivals
-	}
-
 	func declaredProperty(ofKey key: AnswerID) -> Property? {
-		graph.declaredProperty(ofKey: key)
+		factsGraph.declaredProperty(ofKey: key)
 	}
 
 	func scope(of declaration: DeclarationID) -> ConstructionScope {
-		graph.scope(of: declaration)
+		factsGraph.scope(of: declaration)
 	}
 
 	func property(of declaration: DeclarationID) -> Property? {
-		graph.property(of: declaration)
+		factsGraph.property(of: declaration)
 	}
 
 	func isErased(_ declaration: DeclarationID) -> Bool {
-		graph.isErased(declaration)
+		factsGraph.isErased(declaration)
 	}
 
 	func text(ofLabel label: WorldLabelID) -> String {
-		graph.text(ofLabel: label)
+		factsGraph.text(ofLabel: label)
 	}
 }
 

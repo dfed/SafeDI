@@ -301,10 +301,6 @@ protocol NodeRecordLoopFacts {
 /// The cycle identity of a declaration, which the cycle kinds read.
 protocol NodeRecordCycleFacts {
 	func cycle(of declaration: DeclarationID) -> CycleID
-	/// The parameters each variant's function takes at the first place a walk from the root builds it, as today's tree
-	/// solves them, a call that closes a cycle on any declaration being built above it included
-	/// (`TypeFactsGraph.variantCycleParameters(of:)`).
-	func placeCycleParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsVariantCycleParameters
 }
 
 /// The route the root's body first reaches a declaration by.
@@ -329,6 +325,10 @@ protocol NodeRecordSources: TypeFactsWorld, NodeRecordVariantFacts, NodeRecordWo
 	/// The module's call parts of the calls of other modules' public mocks (`MockWorldsCallParts`), which a world's call
 	/// reads where many roots make it.
 	var publicMockCallParts: MockWorldsCallParts { get }
+	/// The graph whose facts the world reads: the world itself, or the shared graph a row world reads. Only a world with a
+	/// cycle reads it, for what its cycles' functions fold (`TypeFactsReadArrivals`, `TypeFactsGraph.placeCycleParameters(in:)`),
+	/// so only a graph's own world does: a row holds no cycle (`MockWorldsTable`).
+	var factsGraph: TypeFactsGraph { get }
 }
 
 extension NodeRecordSources {
@@ -350,6 +350,13 @@ extension NodeRecordSources {
 }
 
 extension TypeFactsGraph: NodeRecordSources {
+	var factsGraph: TypeFactsGraph {
+		self
+	}
+
+	/// The parameters each variant's function takes at the first place a walk from the root builds it, as today's tree
+	/// solves them, a call that closes a cycle on any declaration being built above it included
+	/// (`TypeFactsGraph.variantCycleParameters(of:)`).
 	func placeCycleParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsVariantCycleParameters {
 		variantCycleParameters(of: cycleFunctionParameters(in: cycleFacts))
 	}
@@ -762,7 +769,7 @@ struct NodeRecords: Sendable {
 			if let readArrivals {
 				return readArrivals
 			} else {
-				let folded = TypeFactsReadArrivals(world: world)
+				let folded = TypeFactsReadArrivals(world: world.factsGraph)
 				readArrivals = folded
 				return folded
 			}
@@ -1141,7 +1148,7 @@ struct NodeRecords: Sendable {
 		let closesOnPlacesBuiltAgain = !world.isMockWorld && twinsClosedOn.contains { !$0.isEmpty }
 		var solvedPlaceParameters: TypeFactsVariantCycleParameters?
 		func placeParameters(of variant: VariantID, in cycleFacts: TypeFactsCycleFacts) -> [TypeFactsParameter] {
-			let solved = solvedPlaceParameters ?? world.placeCycleParameters(in: cycleFacts)
+			let solved = solvedPlaceParameters ?? world.factsGraph.placeCycleParameters(in: cycleFacts)
 			solvedPlaceParameters = solved
 			return solved.parameters(of: variant).map { TypeFactsParameter(property: $0.parameter.property, readsInstanceOfWrapper: false) }
 		}
