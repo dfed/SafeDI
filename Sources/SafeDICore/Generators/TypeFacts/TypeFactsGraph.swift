@@ -259,7 +259,7 @@ struct TypeFactsGraph: Sendable {
 		let owedFactsByNode: [TypeFactsOwedFacts]
 		let valueGlobalIDs: TypeFactsWorldGlobalIDs
 		let isCleanNode: [Bool]
-		/// The module's columns of the world's mode, once the world's set has frozen (`TypeFactsGraph.moduleColumns`).
+		/// The module's columns of the world's mode, once the world's set has frozen (`TypeFactsGraph.attaching(_:)`).
 		var moduleColumns: TypeFactsFrozenModuleColumns?
 
 		init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord, seedInputs: inout SeedInputs) {
@@ -526,15 +526,6 @@ struct TypeFactsGraph: Sendable {
 		storage = Storage(Fields(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, recordFacts: &recordFactsByRecord, seedInputs: &seedInputs))
 		GenerationWork.record(columnElementCount, by: .holdingWorldFacts)
 		GenerationWork.record(readColumnsElementCount, by: .holdingReadColumns)
-	}
-
-	/// The module's columns of the world's mode, where the world is one of a module's set that has frozen
-	/// (`TypeFactsModuleSet.Builder.frozen()`); `nil` for a world built alone, and while the set is still being built.
-	/// A node's rows are read through `readRow(ofNode:)` and `labelRow(ofNode:)`, which take a clean declaration's rows
-	/// from here once worlds stop holding them.
-	/// Held with the graph's other fields, so that a copy of the graph stays one word.
-	var moduleColumns: TypeFactsFrozenModuleColumns? {
-		storage.fields.moduleColumns
 	}
 
 	/// The world, reading `columns` as the module's columns of its mode: a new box over the same columns, made once per

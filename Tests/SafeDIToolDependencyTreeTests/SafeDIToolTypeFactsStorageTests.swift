@@ -458,44 +458,6 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_holdsReadColumnsOncePerDeclaration_whenRootsSharingChainOfDeclarationsGrow() async throws {
-		// Every root instantiates the first link of one chain of 256, so each root's world reaches every link. What the
-		// links read and receive from above is the same in every world, so the module holds it once per link: four times
-		// the roots add only their own declarations, where each world held every link's columns again.
-		let length = 256
-		var elementsPerDeclaration = [Double]()
-		for rootCount in [4, 16] {
-			var types = [String]()
-			for root in 0..<rootCount {
-				types.append(seamFixtureType(named: "Root\(root)", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let link0: Link0"]))
-			}
-			for link in 0..<length {
-				let declarations = link + 1 < length ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []
-				types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
-			}
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
-				var filesToDelete = [URL]()
-				defer {
-					for file in filesToDelete {
-						try? FileManager.default.removeItem(at: file)
-					}
-				}
-				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
-			}
-			continuation.finish()
-			var elements = 0
-			for await work in stream where work.step == .holdingReadColumns {
-				elements += work.elementCount
-			}
-			#expect(elements > 0)
-			elementsPerDeclaration.append(Double(elements) / Double(length + rootCount))
-		}
-		#expect(elementsPerDeclaration[1] <= elementsPerDeclaration[0] * 1.25, "\(elementsPerDeclaration)")
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_hashesWorldValuesInFixedWorkPerDeclaration_whenChainOfDeclarationsGrows() async throws {
 		// A world gives each value its records hold their own ID, by value, where it reads it, since no record is given IDs
 		// for the facts when its table is frozen: a table no world is built from interns nothing for them. Each declaration

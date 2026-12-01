@@ -621,11 +621,6 @@ final class ConstructionInternerSpace {
 		builder.classID(of: TypeID(Int(raw)))
 	}
 
-	/// The class of the label whose ID's raw value is `raw`, an ID the space gave.
-	func classID(ofLabelRaw raw: Int32) -> LabelClassID {
-		builder.classID(of: LabelID(Int(raw)))
-	}
-
 	/// The class of the property whose ID's raw value is `raw`, an ID the space gave.
 	func classID(ofPropertyRaw raw: Int32) -> PropertyClassID {
 		builder.classID(of: PropertyID(Int(raw)))

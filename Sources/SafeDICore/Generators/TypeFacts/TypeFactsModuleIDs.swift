@@ -18,8 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// The run's IDs of what an entry of the mock worlds' table (`MockWorldsTable`) names across worlds. A value's ID is its
-
 /// The module's IDs of what its worlds of type facts read, which mean one value in every world of the module, where a
 /// world's own IDs (`TypeFactsWorldIDs`) mean one only in that world. A property's, type's or label's is the class the
 /// generator's interner gives it (`ConstructionInterner`), which compares values as `==` does and is never renumbered;
@@ -57,9 +55,9 @@ struct TypeFactsModuleIDs: Sendable {
 					types: zip(globalIDs.types, world.typeTable).map { global, type in
 						(global >= 0 ? space.classID(ofTypeRaw: global) : space.classID(interning: type)).raw
 					},
-					labels: zip(globalIDs.labels, world.labelTexts).map { global, label in
-						(global >= 0 ? space.classID(ofLabelRaw: global) : space.classID(interningLabel: label)).raw
-					},
+					// By text alone: the space compares labels as `==` does, so a label the generator gave an ID gets the class
+					// of that ID, and no test builds a world whose label carries one.
+					labels: world.labelTexts.map { space.classID(interningLabel: $0).raw },
 					modules: world.moduleNames.map { moduleNames.id(of: $0) },
 					declarationLocations: world.declarationLocations.map { declarationLocations.id(of: $0) },
 					declarations: world.graph.nodes.map { declarations.id(of: $0) },

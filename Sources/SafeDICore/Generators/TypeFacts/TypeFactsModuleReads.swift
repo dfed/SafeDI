@@ -59,11 +59,6 @@ struct TypeFactsModuleReads: Sendable {
 	/// Each read, by its module ID: its channel and the module's ID of its label, or -1.
 	private(set) var readTable = TypeFactsInterner<Read>()
 
-	/// The `row` of `declaration`, or `nil` where no world handed one yet.
-	func row(_ row: Row, of declaration: TypeFactsDeclaration) -> [Int32]? {
-		rowIDByDeclaration[row.rawValue][declaration].map { rows.values[Int($0)] }
-	}
-
 	/// Takes the rows of `world`'s clean declarations, which `moduleIDs` gives the module's IDs of: a declaration no world
 	/// handed a row yet keeps this world's, and one that has a row is compared with it where a test observes.
 	mutating func take(rowsOf world: TypeFactsGraph, moduleIDs: TypeFactsWorldModuleIDs) {
