@@ -129,67 +129,67 @@ struct SafeDIToolNodeRecordsSharedCycleFamiliesTests: ~Copyable {
 
 	private static let twoMembers = Cell(
 		fixtureFiles: [
-		("Root", """
-		@Instantiable(isRoot: true)
-		public final class Root: Instantiable, @unchecked Sendable {
-		    public init(holderBuilder: SendableInstantiator<Holder>, lazySecond: SendableLazilyInstantiated<Second>, otherBuilder: Instantiator<Other>) {
-		        self.holderBuilder = holderBuilder
-		        self.lazySecond = lazySecond
-		        self.otherBuilder = otherBuilder
-		    }
-		
-		    @Instantiated let holderBuilder: SendableInstantiator<Holder>
-		    @Instantiated let lazySecond: SendableLazilyInstantiated<Second>
-		    @Instantiated let otherBuilder: Instantiator<Other>
-		    let differentialValueCreationStamp = Stamps.next()
-		}
+			("Root", """
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(holderBuilder: SendableInstantiator<Holder>, lazySecond: SendableLazilyInstantiated<Second>, otherBuilder: Instantiator<Other>) {
+			        self.holderBuilder = holderBuilder
+			        self.lazySecond = lazySecond
+			        self.otherBuilder = otherBuilder
+			    }
 
-		\(DifferentialValueCreationStamp.counterDeclaration(named: "Stamps"))
-		"""),
-		("Holder", """
-		@Instantiable
-		public final class Holder: Instantiable, @unchecked Sendable {
-		    public init(first: First) {
-		        self.first = first
-		    }
-		
-		    @Instantiated let first: First
-		    let differentialValueCreationStamp = Stamps.next()
-		}
-		"""),
-		("Other", """
-		@Instantiable
-		public final class Other: Instantiable, @unchecked Sendable {
-		    public init(first: First) {
-		        self.first = first
-		    }
-		
-		    @Instantiated let first: First
-		    let differentialValueCreationStamp = Stamps.next()
-		}
-		"""),
-		("First", """
-		@Instantiable
-		public final class First: Instantiable, @unchecked Sendable {
-		    public init(secondBuilder: Instantiator<Second>) {
-		        self.secondBuilder = secondBuilder
-		    }
-		
-		    @Instantiated let secondBuilder: Instantiator<Second>
-		    let differentialValueCreationStamp = Stamps.next()
-		}
-		"""),
-		("Second", """
-		@Instantiable
-		public final class Second: Instantiable, @unchecked Sendable {
-		    public init(firstBuilder: Instantiator<First>) {
-		        self.firstBuilder = firstBuilder
-		    }
-		
-		    @Instantiated let firstBuilder: Instantiator<First>
-		    let differentialValueCreationStamp = Stamps.next()
-		}
-		"""),
+			    @Instantiated let holderBuilder: SendableInstantiator<Holder>
+			    @Instantiated let lazySecond: SendableLazilyInstantiated<Second>
+			    @Instantiated let otherBuilder: Instantiator<Other>
+			    let differentialValueCreationStamp = Stamps.next()
+			}
+
+			\(DifferentialValueCreationStamp.counterDeclaration(named: "Stamps"))
+			"""),
+			("Holder", """
+			@Instantiable
+			public final class Holder: Instantiable, @unchecked Sendable {
+			    public init(first: First) {
+			        self.first = first
+			    }
+
+			    @Instantiated let first: First
+			    let differentialValueCreationStamp = Stamps.next()
+			}
+			"""),
+			("Other", """
+			@Instantiable
+			public final class Other: Instantiable, @unchecked Sendable {
+			    public init(first: First) {
+			        self.first = first
+			    }
+
+			    @Instantiated let first: First
+			    let differentialValueCreationStamp = Stamps.next()
+			}
+			"""),
+			("First", """
+			@Instantiable
+			public final class First: Instantiable, @unchecked Sendable {
+			    public init(secondBuilder: Instantiator<Second>) {
+			        self.secondBuilder = secondBuilder
+			    }
+
+			    @Instantiated let secondBuilder: Instantiator<Second>
+			    let differentialValueCreationStamp = Stamps.next()
+			}
+			"""),
+			("Second", """
+			@Instantiable
+			public final class Second: Instantiable, @unchecked Sendable {
+			    public init(firstBuilder: Instantiator<First>) {
+			        self.firstBuilder = firstBuilder
+			    }
+
+			    @Instantiated let firstBuilder: Instantiator<First>
+			    let differentialValueCreationStamp = Stamps.next()
+			}
+			"""),
 		],
 		recordsText: """
 		extension Root {
@@ -259,78 +259,78 @@ struct SafeDIToolNodeRecordsSharedCycleFamiliesTests: ~Copyable {
 
 	private static let threeMembers = Cell(
 		fixtureFiles: [
-		("Root", """
-		@Instantiable(isRoot: true)
-		public final class Root: Instantiable, @unchecked Sendable {
-		    public init(holderBuilder: SendableInstantiator<Holder>, lazySecond: SendableLazilyInstantiated<Second>, otherBuilder: Instantiator<Other>) {
-		        self.holderBuilder = holderBuilder
-		        self.lazySecond = lazySecond
-		        self.otherBuilder = otherBuilder
-		    }
-		
-		    @Instantiated let holderBuilder: SendableInstantiator<Holder>
-		    @Instantiated let lazySecond: SendableLazilyInstantiated<Second>
-		    @Instantiated let otherBuilder: Instantiator<Other>
-		    let differentialValueCreationStamp = Stamps.next()
-		}
+			("Root", """
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(holderBuilder: SendableInstantiator<Holder>, lazySecond: SendableLazilyInstantiated<Second>, otherBuilder: Instantiator<Other>) {
+			        self.holderBuilder = holderBuilder
+			        self.lazySecond = lazySecond
+			        self.otherBuilder = otherBuilder
+			    }
 
-		\(DifferentialValueCreationStamp.counterDeclaration(named: "Stamps"))
-		"""),
-		("Holder", """
-		@Instantiable
-		public final class Holder: Instantiable, @unchecked Sendable {
-		    public init(first: First) {
-		        self.first = first
-		    }
-		
-		    @Instantiated let first: First
-		    let differentialValueCreationStamp = Stamps.next()
-		}
-		"""),
-		("Other", """
-		@Instantiable
-		public final class Other: Instantiable, @unchecked Sendable {
-		    public init(first: First) {
-		        self.first = first
-		    }
-		
-		    @Instantiated let first: First
-		    let differentialValueCreationStamp = Stamps.next()
-		}
-		"""),
-		("First", """
-		@Instantiable
-		public final class First: Instantiable, @unchecked Sendable {
-		    public init(secondBuilder: Instantiator<Second>) {
-		        self.secondBuilder = secondBuilder
-		    }
-		
-		    @Instantiated let secondBuilder: Instantiator<Second>
-		    let differentialValueCreationStamp = Stamps.next()
-		}
-		"""),
-		("Second", """
-		@Instantiable
-		public final class Second: Instantiable, @unchecked Sendable {
-		    public init(thirdBuilder: Instantiator<Third>) {
-		        self.thirdBuilder = thirdBuilder
-		    }
-		
-		    @Instantiated let thirdBuilder: Instantiator<Third>
-		    let differentialValueCreationStamp = Stamps.next()
-		}
-		"""),
-		("Third", """
-		@Instantiable
-		public final class Third: Instantiable, @unchecked Sendable {
-		    public init(firstBuilder: Instantiator<First>) {
-		        self.firstBuilder = firstBuilder
-		    }
-		
-		    @Instantiated let firstBuilder: Instantiator<First>
-		    let differentialValueCreationStamp = Stamps.next()
-		}
-		"""),
+			    @Instantiated let holderBuilder: SendableInstantiator<Holder>
+			    @Instantiated let lazySecond: SendableLazilyInstantiated<Second>
+			    @Instantiated let otherBuilder: Instantiator<Other>
+			    let differentialValueCreationStamp = Stamps.next()
+			}
+
+			\(DifferentialValueCreationStamp.counterDeclaration(named: "Stamps"))
+			"""),
+			("Holder", """
+			@Instantiable
+			public final class Holder: Instantiable, @unchecked Sendable {
+			    public init(first: First) {
+			        self.first = first
+			    }
+
+			    @Instantiated let first: First
+			    let differentialValueCreationStamp = Stamps.next()
+			}
+			"""),
+			("Other", """
+			@Instantiable
+			public final class Other: Instantiable, @unchecked Sendable {
+			    public init(first: First) {
+			        self.first = first
+			    }
+
+			    @Instantiated let first: First
+			    let differentialValueCreationStamp = Stamps.next()
+			}
+			"""),
+			("First", """
+			@Instantiable
+			public final class First: Instantiable, @unchecked Sendable {
+			    public init(secondBuilder: Instantiator<Second>) {
+			        self.secondBuilder = secondBuilder
+			    }
+
+			    @Instantiated let secondBuilder: Instantiator<Second>
+			    let differentialValueCreationStamp = Stamps.next()
+			}
+			"""),
+			("Second", """
+			@Instantiable
+			public final class Second: Instantiable, @unchecked Sendable {
+			    public init(thirdBuilder: Instantiator<Third>) {
+			        self.thirdBuilder = thirdBuilder
+			    }
+
+			    @Instantiated let thirdBuilder: Instantiator<Third>
+			    let differentialValueCreationStamp = Stamps.next()
+			}
+			"""),
+			("Third", """
+			@Instantiable
+			public final class Third: Instantiable, @unchecked Sendable {
+			    public init(firstBuilder: Instantiator<First>) {
+			        self.firstBuilder = firstBuilder
+			    }
+
+			    @Instantiated let firstBuilder: Instantiator<First>
+			    let differentialValueCreationStamp = Stamps.next()
+			}
+			"""),
 		],
 		recordsText: """
 		extension Root {
@@ -412,78 +412,78 @@ struct SafeDIToolNodeRecordsSharedCycleFamiliesTests: ~Copyable {
 
 	private static let threeMembersOfMainActorRoot = Cell(
 		fixtureFiles: [
-		("Root", """
-		@MainActor @Instantiable(isRoot: true)
-		public final class Root: Instantiable, @unchecked Sendable {
-		    public init(holderBuilder: SendableInstantiator<Holder>, lazySecond: SendableLazilyInstantiated<Second>, otherBuilder: Instantiator<Other>) {
-		        self.holderBuilder = holderBuilder
-		        self.lazySecond = lazySecond
-		        self.otherBuilder = otherBuilder
-		    }
-		
-		    @Instantiated let holderBuilder: SendableInstantiator<Holder>
-		    @Instantiated let lazySecond: SendableLazilyInstantiated<Second>
-		    @Instantiated let otherBuilder: Instantiator<Other>
-		    let differentialValueCreationStamp = Stamps.next()
-		}
+			("Root", """
+			@MainActor @Instantiable(isRoot: true)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(holderBuilder: SendableInstantiator<Holder>, lazySecond: SendableLazilyInstantiated<Second>, otherBuilder: Instantiator<Other>) {
+			        self.holderBuilder = holderBuilder
+			        self.lazySecond = lazySecond
+			        self.otherBuilder = otherBuilder
+			    }
 
-		\(DifferentialValueCreationStamp.counterDeclaration(named: "Stamps"))
-		"""),
-		("Holder", """
-		@Instantiable
-		public final class Holder: Instantiable, @unchecked Sendable {
-		    public init(first: First) {
-		        self.first = first
-		    }
-		
-		    @Instantiated let first: First
-		    let differentialValueCreationStamp = Stamps.next()
-		}
-		"""),
-		("Other", """
-		@Instantiable
-		public final class Other: Instantiable, @unchecked Sendable {
-		    public init(first: First) {
-		        self.first = first
-		    }
-		
-		    @Instantiated let first: First
-		    let differentialValueCreationStamp = Stamps.next()
-		}
-		"""),
-		("First", """
-		@Instantiable
-		public final class First: Instantiable, @unchecked Sendable {
-		    public init(secondBuilder: Instantiator<Second>) {
-		        self.secondBuilder = secondBuilder
-		    }
-		
-		    @Instantiated let secondBuilder: Instantiator<Second>
-		    let differentialValueCreationStamp = Stamps.next()
-		}
-		"""),
-		("Second", """
-		@Instantiable
-		public final class Second: Instantiable, @unchecked Sendable {
-		    public init(thirdBuilder: Instantiator<Third>) {
-		        self.thirdBuilder = thirdBuilder
-		    }
-		
-		    @Instantiated let thirdBuilder: Instantiator<Third>
-		    let differentialValueCreationStamp = Stamps.next()
-		}
-		"""),
-		("Third", """
-		@Instantiable
-		public final class Third: Instantiable, @unchecked Sendable {
-		    public init(firstBuilder: Instantiator<First>) {
-		        self.firstBuilder = firstBuilder
-		    }
-		
-		    @Instantiated let firstBuilder: Instantiator<First>
-		    let differentialValueCreationStamp = Stamps.next()
-		}
-		"""),
+			    @Instantiated let holderBuilder: SendableInstantiator<Holder>
+			    @Instantiated let lazySecond: SendableLazilyInstantiated<Second>
+			    @Instantiated let otherBuilder: Instantiator<Other>
+			    let differentialValueCreationStamp = Stamps.next()
+			}
+
+			\(DifferentialValueCreationStamp.counterDeclaration(named: "Stamps"))
+			"""),
+			("Holder", """
+			@Instantiable
+			public final class Holder: Instantiable, @unchecked Sendable {
+			    public init(first: First) {
+			        self.first = first
+			    }
+
+			    @Instantiated let first: First
+			    let differentialValueCreationStamp = Stamps.next()
+			}
+			"""),
+			("Other", """
+			@Instantiable
+			public final class Other: Instantiable, @unchecked Sendable {
+			    public init(first: First) {
+			        self.first = first
+			    }
+
+			    @Instantiated let first: First
+			    let differentialValueCreationStamp = Stamps.next()
+			}
+			"""),
+			("First", """
+			@Instantiable
+			public final class First: Instantiable, @unchecked Sendable {
+			    public init(secondBuilder: Instantiator<Second>) {
+			        self.secondBuilder = secondBuilder
+			    }
+
+			    @Instantiated let secondBuilder: Instantiator<Second>
+			    let differentialValueCreationStamp = Stamps.next()
+			}
+			"""),
+			("Second", """
+			@Instantiable
+			public final class Second: Instantiable, @unchecked Sendable {
+			    public init(thirdBuilder: Instantiator<Third>) {
+			        self.thirdBuilder = thirdBuilder
+			    }
+
+			    @Instantiated let thirdBuilder: Instantiator<Third>
+			    let differentialValueCreationStamp = Stamps.next()
+			}
+			"""),
+			("Third", """
+			@Instantiable
+			public final class Third: Instantiable, @unchecked Sendable {
+			    public init(firstBuilder: Instantiator<First>) {
+			        self.firstBuilder = firstBuilder
+			    }
+
+			    @Instantiated let firstBuilder: Instantiator<First>
+			    let differentialValueCreationStamp = Stamps.next()
+			}
+			"""),
 		],
 		recordsText: """
 		extension Root {
