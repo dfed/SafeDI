@@ -1,0 +1,127 @@
+import random, sys
+# gen3.py SEED [FLAGS]: the second drawer, two-module graphs. gen2.py draws one module, so no gate run saw a seam's hole
+# filled from another module, or a consumer's mock that calls another module's public mock, the shapes 2.4.6's mock
+# switches change most across a module boundary. Each graph is two modules, printed as one text whose `// module: NAME`
+# lines start each module's file (split-modules.py writes them apart):
+#   Lib  (package shop): `FeatureSeam`, a seam (`generateDependencyTree: true`), whose tree holds a place of `HoleApi`,
+#        a protocol only App fulfills (a hole), on the seam itself or on `FeaturePanel`, built by value, through an
+#        instantiator or lazily; `Widget`, a `.public` mock whose initializer App cannot call, holding `WidgetPart`, a
+#        place of `GadgetApi` now and then, and building itself again through `WidgetStep` now and then; shared values
+#        (`Session`, `Token`) read required or only if available.
+#   App  (package shop, or `other` one graph in four): `HoleImpl` and now and then `GadgetImpl` fill the holes, reading
+#        a value or nothing; `AppRoot` builds the seam; mocked consumers (`AppScreen`, `AppHub`) build `Widget`, the seam
+#        or both, so their mocks call `Widget`'s public mock and fill or pass up its place.
+# Flags: `r` reverses every type's declaration order (as gen2.py's `r`); `m` mocks more types (the seam, the panel, the
+# root), as gen2.py's mock mode. Every draw is from the seed's own streams, so a seed names one graph on every machine.
+WRAP_PLAIN = ("Instantiator", "LazilyInstantiated")
+WRAP_SENDABLE = ("SendableInstantiator", "SendableLazilyInstantiated")
+
+
+def gen(seed, reverse=False, mocks=False):
+    r = random.Random(seed ^ 0x47656E33)
+    sendable = r.random() < 0.3  # every wrapper `Sendable`, so a place can be in the `@Sendable` family
+    wrappers = WRAP_SENDABLE if sendable else WRAP_PLAIN
+    mr = random.Random(seed ^ 0x6D6F636B33)
+
+    def mocked(chance):
+        return mr.random() < (0.7 if mocks else chance)
+
+    modules = {"Lib": ["import SafeDI"], "App": ["import SafeDI", "import Lib"]}
+    drawn = []
+
+    def form(label, type_name, choices):
+        kind = r.choice(choices)
+        if kind == "val": return ("@Instantiated", label, type_name)
+        if kind == "inst": return ("@Instantiated", label + "Builder", f"{wrappers[0]}<{type_name}>")
+        return ("@Instantiated", label, f"{wrappers[1]}<{type_name}>")
+
+    def cls(module, name, deps, attrs="", conformances="", access="public"):
+        if reverse: deps = list(reversed(deps))
+        params = ", ".join(f"{l}: {t}" for _, l, t in deps)
+        body = " ".join(f"self.{l} = {l};" for _, l, t in deps)
+        lines = [f"@Instantiable{attrs}", f"public final class {name}: Instantiable{conformances}, @unchecked Sendable {{",
+                 f"    {access + ' ' if access else ''}init({params}) {{ {body} }}"]
+        lines += [f"    {m} let {l}: {t}" for m, l, t in deps]
+        modules[module] += lines + ["}"]
+
+    lib = modules["Lib"]
+    lib += ["public protocol HoleApi: Sendable {}", "public protocol GadgetApi: Sendable {}"]
+    cls("Lib", "Session", [])
+    cls("Lib", "Token", [])
+
+    # The seam's tree.
+    session_read = r.choice(["required", "optional", "none", "none"])
+    seam = []
+    if session_read == "required": seam.append(("@Received", "session", "Session"))
+    elif session_read == "optional": seam.append(("@Received(onlyIfAvailable: true)", "session", "Session?"))
+    place = r.choice(["seam", "panel", "panel", "both"])
+    panel = []
+    if place in ("panel", "both"):
+        panel.append(("@Instantiated", "holeApi", "any HoleApi"))
+        if r.random() < 0.5:
+            panel.append(("@Received(onlyIfAvailable: true)", "token", "Token?")); drawn.append("panelReadsToken")
+        seam.append(form("featurePanel", "FeaturePanel", ["val", "val", "inst", "lazy"]))
+        drawn.append("placeOnPanel:" + ("value" if seam[-1][2] == "FeaturePanel" else seam[-1][2].split("<")[0]))
+    if place in ("seam", "both"):
+        seam.append(("@Instantiated", "holeApi" if place == "seam" else "seamHoleApi", "any HoleApi")); drawn.append("placeOnSeam")
+    if r.random() < 0.5:
+        seam.insert(r.randrange(len(seam) + 1), ("@Instantiated", "token", "Token")); drawn.append("seamDeclaresToken")
+    if panel: cls("Lib", "FeaturePanel", panel, attrs="(generateMock: true)" if mocked(0.2) else "")
+    cls("Lib", "FeatureSeam", seam, attrs="(generateDependencyTree: true" + (", generateMock: true)" if mocked(0.3) else ")"))
+
+    # The public mock's tree.
+    part = []
+    if r.random() < 0.6: part.append(("@Received(onlyIfAvailable: true)", "token", "Token?")); drawn.append("widgetPartReadsToken")
+    if r.random() < 0.3: part.append(("@Received(onlyIfAvailable: true)", "session", "Session?")); drawn.append("widgetPartReadsSession")
+    cls("Lib", "WidgetPart", part)
+    widget = [form("widgetPart", "WidgetPart", ["val", "val", "inst", "lazy"])]
+    gadget = r.random() < 0.5
+    if gadget:
+        widget.append(("@Instantiated", "gadget", "any GadgetApi")); drawn.append("widgetHoldsPlace")
+    if r.random() < 0.4:
+        widget.insert(r.randrange(len(widget) + 1), ("@Instantiated", "token", "Token")); drawn.append("widgetDeclaresToken")
+    if r.random() < 0.25:
+        widget.append(("@Instantiated", "widgetStep", "WidgetStep")); drawn.append("widgetBuildsItselfAgain")
+        cls("Lib", "WidgetStep", [("@Instantiated", "widgetBuilder", f"{wrappers[0]}<Widget>")])
+    cls("Lib", "Widget", widget, attrs="(generateMock: .public)", access="")
+
+    # App: the fills, the root and the mocked consumers.
+    other_package = r.random() < 0.25
+    if other_package: drawn.append("appInOtherPackage")
+    hole_reads = r.choice(["none", "none", "session", "token"])
+    fill = []
+    if hole_reads == "session": fill.append(("@Received(onlyIfAvailable: true)", "session", "Session?"))
+    elif hole_reads == "token": fill.append(("@Received(onlyIfAvailable: true)", "token", "Token?"))
+    drawn.append("holeFillReads:" + hole_reads)
+    cls("App", "HoleImpl", fill, attrs="(fulfillingAdditionalTypes: [HoleApi.self])", conformances=", HoleApi")
+    gadget_filled = gadget and r.random() < 0.6
+    if gadget_filled:
+        cls("App", "GadgetImpl", [], attrs="(fulfillingAdditionalTypes: [GadgetApi.self])", conformances=", GadgetApi"); drawn.append("gadgetFilled")
+    elif gadget: drawn.append("gadgetPassedUp")
+    root = [("@Instantiated", "session", "Session")] if session_read == "required" or r.random() < 0.5 else []
+    root.append(form("featureSeam", "FeatureSeam", ["val", "val", "inst"]))
+    cls("App", "AppRoot", root, attrs="(isRoot: true" + (", generateMock: true)" if mocked(0.3) else ")"))
+    screen = []
+    if r.random() < 0.6: screen.append(("@Instantiated", "session", "Session"))
+    if r.random() < 0.4: screen.append(("@Instantiated", "token", "Token"))
+    screen.append(form("widget", "Widget", ["val", "val", "inst"]))
+    drawn.append("screenBuildsWidget:" + ("value" if screen[-1][2] == "Widget" else "instantiator"))
+    if r.random() < 0.4 and (session_read != "required" or screen[0][1] == "session"):
+        screen.append(form("featureSeam", "FeatureSeam", ["val", "inst"])); drawn.append("screenBuildsSeam")
+    cls("App", "AppScreen", screen, attrs="(generateMock: true)")
+    if r.random() < 0.3:
+        cls("App", "AppHub", [("@Instantiated", "appScreen", "AppScreen"), form("widget", "Widget", ["val", "inst"])], attrs="(generateMock: true)")
+        drawn.append("hubBuildsScreenAndWidget")
+    if sendable: drawn.append("sendableWrappers")
+    text = []
+    for name in ("Lib", "App"):
+        package = "other" if name == "App" and other_package else "shop"
+        text += [f"// module: {name} package: {package}"] + modules[name]
+    return "\n".join(text) + "\n", drawn
+
+
+if __name__ == "__main__":
+    flags = "".join(sys.argv[2:])
+    text, drawn = gen(int(sys.argv[1]), "r" in flags, "m" in flags)
+    if "d" in flags: print(" ".join(drawn))
+    else: print(text, end="")
