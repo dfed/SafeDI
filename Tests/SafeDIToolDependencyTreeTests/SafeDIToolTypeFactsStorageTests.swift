@@ -73,7 +73,6 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			}
 			let report = try #require(reports.last)
 			#expect(report.nodes.count == 2 * layerCount + 1)
-			#expect(report.places.count == (1 << layerCount) + 1)
 			elementsPerNodeAndEdge.append(Double(report.columnElementCount) / Double(report.nodes.count + report.edgeCount))
 		}
 

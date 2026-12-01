@@ -374,9 +374,10 @@ private struct UnfulfilledLabelWalk {
 			let child = graph.edgeTargets[edge]
 			let node = nodes[Int(child)]
 			switch node.key.leaf {
-			case .alias:
+			case .alias, .hole:
 				// The alias is bound in this scope's code, where its fulfilling property is read. An alias that keeps its
-				// fulfilling property's label is not in scope where that property is read.
+				// fulfilling property's label is not in scope where that property is read. A hole has no alias, and no tree
+				// this walk reads holds one: `QueryGraph` builds its trees with no seam (`generatedSeamTypes` is empty).
 				guard let alias = node.alias, alias.fulfillingProperty.label == label else { continue }
 				let declaringScope = nodes[Int(frame.declaration)].scope.instantiable
 				var state = alias.property.label == label ? frame.body : frame.state(beneath: edge)
@@ -389,8 +390,6 @@ private struct UnfulfilledLabelWalk {
 					labelText: alias.property.label,
 					in: state,
 				)
-			case .hole:
-				continue
 			case .none:
 				if let closedOn = declarationsOnPathByCycle[facts.cycle(of: child)] {
 					// A scope that closes a cycle constructs nothing: it calls the builder function of the declaration it repeats.

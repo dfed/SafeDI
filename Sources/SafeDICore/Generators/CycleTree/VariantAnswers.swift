@@ -18,16 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// Lets a test compare the values two properties of one root's tree build as twins by two rules: the order shadow's
-/// (`CallPlaceShadow.twinValues`) and the plan's (`PerTypePlan.twins`), each by the identity a cycle closes on, and check
-/// that each call of today's tree runs the function the plan's call names. Test only.
-public enum TwinIdentityObservation {
-	/// Called for each production root whose tree holds a twin value (`CallPlaceShadow.twinValues`), with
-	/// the root's type, each rule's twin values, as `<type> as <property>`, sorted, and the places of today's tree, in walk
-	/// order, that a scope closing a cycle calls where the plan's call names another function.
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ root: String, _ shadowsTwinValues: [String], _ plansTwinValues: [String], _ callsOfOtherFunction: [String]) -> Void>?
-}
-
 extension DependencyTreeGenerator {
 	/// The judgements a body's key needs beyond the nearest declaration of each label its tree receives: the order the
 	/// scope that makes a call builds its children in, the `@Sendable` family a call is made in, and which values a path
@@ -127,39 +117,6 @@ extension DependencyTreeGenerator {
 		/// it, which then captures nothing.
 		static func isInSendableFamily(calledInSendableFunction: Bool, property: Property) -> Bool {
 			calledInSendableFunction || property.propertyType.isSendable
-		}
-
-		/// The twin values of a root's tree by the plan's rule (`PerTypePlan.twins`): each declaration on a cycle that shares
-		/// its cycle identity with another declaration of its component, as `<concrete type> as <property as cycle validation
-		/// sees it>`, sorted and without repeats.
-		static func plansTwinValues(of plan: PerTypePlan) -> [String] {
-			var twinValues = Set<String>()
-			for index in plan.twins {
-				if let built = plan.graph.nodes[index].built {
-					twinValues.insert("\(plan.graph.nodes[index].record.instantiable.concreteInstantiable.asSource) as \(built.property.asValidatedForDependencyCycles.asSource)")
-				}
-			}
-			return twinValues.sorted()
-		}
-
-		/// The property whose function the plan's call made at `context`'s place runs, where the place is built as a value two
-		/// properties build: the twin its path is building (`PlaceContext.twinsBeingBuilt`), as `VariantBodies` calls it.
-		/// `nil` where the place builds no twin value, whose call runs its own property's function.
-		static func functionThePlanCalls(at context: PlaceContext, twinValues: Set<TwinValue>) -> Property? {
-			let twinValue = TwinValue(concreteType: context.scope.instantiable.concreteInstantiable, property: context.property.asValidatedForDependencyCycles)
-			guard twinValues.contains(twinValue) else { return nil }
-			return context.twinsBeingBuilt[twinValue]
-		}
-
-		/// `context`'s place, where a scope closing a cycle calls it and runs another function than the plan's call there
-		/// names (`functionThePlanCalls(at:twinValues:)`); else nothing.
-		static func placesCallingOtherFunctionThanPlan(at context: PlaceContext, twinValues: Set<TwinValue>) -> [String] {
-			[functionThePlanCalls(at: context, twinValues: twinValues)].compactMap(\.self).filter { $0 != context.property }.map { _ in context.place }
-		}
-
-		/// `shadow`'s twin values, spelled as `plansTwinValues(of:)` spells them, sorted.
-		static func shadowsTwinValues(of shadow: CallPlaceShadow) -> [String] {
-			shadow.twinValues.map { "\($0.concreteType.asSource) as \($0.property.asSource)" }.sorted()
 		}
 	}
 }

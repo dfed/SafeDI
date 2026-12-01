@@ -48,8 +48,8 @@ extension NodeRecords {
 	/// node: a node is built by its type's initializer, by a hand-written mock that returns its type, or by a call of
 	/// another module's public mock, as a constant, an `Instantiator` or a `LazilyInstantiated`, erased or not, or is a
 	/// rename, and is neither built in a `@Sendable` function, unless it builds no child and no name its locals take is
-	/// taken (`isPublicMockSendableLeaf(_:in:)`), on a cycle or a loop of builders, built for an actor's argument where the
-	/// records make no extraction of it (`NodeRecords+PublicMockActor.swift`), a place nor a property nothing fulfills
+	/// taken (`isPublicMockSendableLeaf(_:in:)`), built for an actor's argument where the records make no extraction of
+	/// it (`NodeRecords+PublicMockActor.swift`), a place nor a property nothing fulfills
 	/// (a default-valued parameter is read from the node's configuration, as its construction function takes it); a child
 	/// the root promotes is a constant built by its initializer or its hand-written mock and overridden by a closure, in place and by no other
 	/// parent, since its record reads the value `mock()` takes wherever it is built; and `mock()` makes no lazy wrapper of
@@ -68,8 +68,6 @@ extension NodeRecords {
 			case .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .lazy, .sendableLazy:
 				isBuiltAsItsTypeOrByInitializer(declaration, in: world)
 					&& (!isBuiltInSendableFunction(declaration, in: world) || isPublicMockSendableLeaf(declaration, in: world))
-					&& !world.isOnCycle(declaration)
-					&& !isMockLoopMember(declaration, in: world)
 					&& !scope.isUnavailableDependency
 					&& !isSharedBesidePublicMockActorArgument(declaration, in: world)
 					&& (publicMockActorExtractionStart(of: declaration, in: world).map { $0 != declaration || publicMockActorExtractionRefusal(startedBy: $0, in: world) == nil } ?? true)
@@ -207,8 +205,8 @@ extension NodeRecords {
 	/// as an internal mock's member is (`mockChildFieldSources(of:requiresSendable:childrenAreBuiltForActorArgument:in:)`);
 	/// a call of another module's public mock has the member an internal mock's configuration has
 	/// (`mockPublicMockCallChildField(of:in:)`), as the walk spells it (`ChildMember.init(of:)`'s `.publicMockCall`); a
-	/// rename and a property nothing fulfills have none. A public mock's records lay out no cycle and no call that fills a
-	/// builder (`publicMockRootRefusal(in:)`), so every child is a place with a record.
+	/// rename and a property nothing fulfills have none. A public mock's records lay out no call that fills a builder
+	/// (`publicMockRootRefusal(in:)`), so every child is a place with a record.
 	static func publicMockChildMembers(
 		of children: [MockConfigurationChild],
 		requiresSendable: Bool,
