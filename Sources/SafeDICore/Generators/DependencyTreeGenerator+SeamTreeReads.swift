@@ -593,8 +593,9 @@ extension DependencyTreeGenerator {
 	private static func drawnFillKeys(of generator: ScopeGenerator, world: TypeFactsGraph) -> (tree: [String], facts: [String]) {
 		let treeFillsByKey = emittingFillsByKey(inTreeRootedAt: generator)
 		let tree = treeFillsByKey.filter { leadsToPlace($0.value, reenteringFills: treeFillsByKey) }.keys.sorted()
-		let drawnFills = world.drawnFills
 		var facts = Set<String>()
+		// The comparison's world is a seam's, which draws its fills; only a mock world holds none.
+		guard let drawnFills = world.drawnFills else { return (tree: tree, facts: []) }
 		for (key, fill) in drawnFills.fillByKey.enumerated() where fill >= 0 && drawnFills.contains(fill: fill) {
 			facts.insert(world.fillKeyTexts[key])
 		}

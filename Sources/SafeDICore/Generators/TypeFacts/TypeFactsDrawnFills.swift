@@ -37,8 +37,9 @@
 /// world.
 ///
 /// Only what a seam's signature reads of its tree reads the set (`DependencyTreeGenerator.drawnFillKeys(of:world:)`), so a
-/// mock world holds the empty set, made with no walk: drawing every mock world's fills grew with the mock roots times the
-/// places of the calls they share (`SafeDIToolMockRootScalingTests`' `mock_drawsNoFills_…`).
+/// mock world holds none (`TypeFactsGraph.drawnFills` is `nil` there) and makes no walk: drawing every mock world's fills
+/// grew with the mock roots times the places of the calls they share (`SafeDIToolMockRootScalingTests`'
+/// `mock_drawsNoFills_…`).
 struct TypeFactsDrawnFills: Sendable {
 	/// The indices into the world's fills (`TypeFactsGraph.fills`) of the fills in the set, in edge order.
 	let fills: [Int32]
@@ -48,18 +49,11 @@ struct TypeFactsDrawnFills: Sendable {
 
 	/// Whether the fill at `fill` among the world's fills is in the set.
 	func contains(fill: Int32) -> Bool {
-		Int(fill) < isDrawn.count && isDrawn[Int(fill)]
+		isDrawn[Int(fill)]
 	}
 
 	/// Each of the world's fills, whether it is in the set.
 	private let isDrawn: [Bool]
-
-	/// The empty set, of a world nothing asks the set of.
-	init() {
-		fills = []
-		fillByKey = []
-		isDrawn = []
-	}
 
 	/// - Parameters:
 	///   - fills: The world's fills, in edge order.

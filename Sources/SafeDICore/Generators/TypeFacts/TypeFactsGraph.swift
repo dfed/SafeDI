@@ -239,7 +239,7 @@ struct TypeFactsGraph: Sendable {
 		let parentOffsets: [Int32]
 		let parents: [TypeFactsParent]
 		let fills: [TypeFactsFill]
-		let drawnFills: TypeFactsDrawnFills
+		let drawnFills: TypeFactsDrawnFills?
 		let fillPathEntries: [TypeFactsFillPathEntry]
 		let fillFields: [TypeFactsFillField]
 		let refusedFillDeclarations: [DeclarationID]
@@ -379,8 +379,8 @@ struct TypeFactsGraph: Sendable {
 			self.fills = fills
 			// A place is a hole a tree builds: in a mock's tree every hole, elsewhere a hole that is not `nil`, an optional one
 			// that nothing fulfills (`ScopeGeneratorUnderConstruction.addHoleGenerator`). A call that passes a place up leads to
-			// it too. Only a seam's signature reads the set, so a mock world, which no seam's signature reads, draws none.
-			drawnFills = forMockGeneration ? TypeFactsDrawnFills() : TypeFactsDrawnFills(
+			// it too. Only a seam's signature reads the set, so a mock world, which no seam's signature reads, holds none.
+			drawnFills = forMockGeneration ? nil : TypeFactsDrawnFills(
 				graph: graph,
 				fills: fills,
 				caseKeys: fillCaseKeyIDs,
@@ -2126,8 +2126,8 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// The fills whose code is generated and whose tree leads to a place, which a call inside a fill of the same call can
-	/// re-enter (`TypeFactsDrawnFills`).
-	var drawnFills: TypeFactsDrawnFills {
+	/// re-enter (`TypeFactsDrawnFills`), or `nil` in a mock world, which draws none: only a seam's signature reads the set.
+	var drawnFills: TypeFactsDrawnFills? {
 		storage.fields.drawnFills
 	}
 
