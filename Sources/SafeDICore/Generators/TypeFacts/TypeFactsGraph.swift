@@ -536,6 +536,7 @@ struct TypeFactsGraph: Sendable {
 	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord, seedInputs: inout SeedInputs) {
 		storage = Storage(Fields(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, recordFacts: &recordFactsByRecord, seedInputs: &seedInputs))
 		GenerationWork.record(columnElementCount, by: .holdingWorldFacts)
+		GenerationWork.record(kinds.count + constructions.count + 3 * edgeFacts.count, by: .holdingEdgeColumns)
 	}
 
 	/// The world, reading `columns` as the module's columns of its mode: a new box over the same columns, made once per

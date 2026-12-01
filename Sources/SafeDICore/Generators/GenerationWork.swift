@@ -354,6 +354,10 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsModuleGraph`): the elements each world's build adds, which a declaration an earlier world reached adds
 		/// nothing to.
 		case holdingModuleGraphColumns
+		/// Holding what each declaration is and how it builds its edges: its kind and construction, and each edge's child,
+		/// build position and opened function. A world counts what it holds itself, once per world, and the module what each
+		/// world's build adds to its rows of clean declarations (`TypeFactsModuleEdges`).
+		case holdingEdgeColumns
 		/// Building a world's graph of per-type facts: each property, type, label, module name or declaration location it
 		/// hashes to give it the world's ID, once per world (`TypeFactsWorldIDs`). A world reads by class the IDs its
 		/// records hold of the properties they build, and the rest by value, which no table interns when it is frozen

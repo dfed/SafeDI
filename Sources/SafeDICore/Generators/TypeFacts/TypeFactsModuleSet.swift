@@ -126,6 +126,7 @@ actor TypeFactsModuleSet {
 			if let entry = viewsByRoot[key] {
 				return entry.view
 			}
+			let heldEdgeRows = recordFacts.tables.columns[forMockGeneration ? 1 : 0].edges.elementCount
 			let world = TypeFactsGraph(
 				walk: walk ?? TypeFactsWalk(root: scope),
 				forMockGeneration: forMockGeneration,
@@ -142,6 +143,9 @@ actor TypeFactsModuleSet {
 			let heldEdges = recordFacts.tables.columns[forMockGeneration ? 1 : 0].graph.elementCount
 			recordFacts.tables.columns[forMockGeneration ? 1 : 0].graph.take(edgesOf: world, moduleIDs: view.moduleIDs)
 			GenerationWork.record(recordFacts.tables.columns[forMockGeneration ? 1 : 0].graph.elementCount - heldEdges, by: .holdingModuleGraphColumns)
+			// The rows of clean declarations' kinds, constructions and declared edges' build order the world's build added
+			// (`TypeFactsModuleEdges`).
+			GenerationWork.record(recordFacts.tables.columns[forMockGeneration ? 1 : 0].edges.elementCount - heldEdgeRows, by: .holdingEdgeColumns)
 			if let observer = TypeFactsModuleIDsObservation.observer {
 				observer(TypeFactsModuleIDsObservation(world: world, moduleIDs: view.moduleIDs))
 			}
