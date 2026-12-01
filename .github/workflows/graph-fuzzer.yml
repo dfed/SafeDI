@@ -128,6 +128,8 @@ jobs:
     timeout-minutes: 90
     permissions:
       contents: read
+      # With `mock_proof`, "Wait for the Shipped Tools" lists the run's artifacts.
+      actions: read
     strategy:
       fail-fast: false
       # One matrix entry per shard; each job reads its index and the count from `strategy`.
@@ -200,10 +202,22 @@ jobs:
       - name: Summarize
         if: ${{ !cancelled() }}
         run: .github/scripts/summarize-graph-fuzzer-report.sh "$REPORT" "$SUMMARY" "$STARTING_SEED" "$ITERATIONS" "$FEATURES"
-      # The shard does not wait for "Build the Shipped Mock Proof's SafeDITool":
+      # The shard does not need "Build the Shipped Mock Proof's SafeDITool":
       # those builds take about 20 minutes, under the shard's own build and
-      # run, so the tools are uploaded before the run ends and the proof adds
-      # no wait. A tool not there yet fails here, after three tries.
+      # run, so the tools are normally uploaded before the run ends and the
+      # proof adds no wait. Where runners were queued and the tool jobs started
+      # late, the shard waits for them here rather than failing after its run.
+      # Its limit is the wait's 25 minutes and the API's time to answer.
+      # The fuzz job's 90 minutes: with every switch on, four shards ended
+      # after 78 and 82 minutes or at the limit (run 46554859971); eight
+      # halve a shard's graphs, which leaves about 55 minutes with its build,
+      # and the proof's steps add about 6. Not yet measured with them.
+      - name: Wait for the Shipped Tools
+        if: ${{ !cancelled() && inputs.mock_proof }}
+        timeout-minutes: 30
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I .github/scripts/mock-proof/wait-for-artifacts.py 25 mock-proof-tool-on mock-proof-tool-off
       - name: Download the Shipped Tools
         if: ${{ !cancelled() && inputs.mock_proof }}
         uses: ./.github/actions/download-artifact
@@ -217,6 +231,9 @@ jobs:
         timeout-minutes: 15
         run: |
           tools="$RUNNER_TEMP/mock-proof/tools"
+          for side in on off; do
+            test -f "$tools/mock-proof-tool-$side/SafeDITool" || { echo "::error::The $side tool was not downloaded."; exit 1; }
+          done
           chmod +x "$tools"/mock-proof-tool-on/SafeDITool "$tools"/mock-proof-tool-off/SafeDITool
           status=0
           python3 -I Scripts/mock-proof-shipped.py "$SAFEDI_GRAPH_FUZZER_ACCEPTED_FIXTURES" "$tools/mock-proof-tool-on/SafeDITool" "$tools/mock-proof-tool-off/SafeDITool" "$MOCK_PROOF" || status=$?
@@ -231,7 +248,8 @@ jobs:
           status=0
           SAFEDI_MOCK_PROOF_PAIRS="$MOCK_PROOF/pairs" \
             swift test -c release -Xswiftc -enable-testing --traits sourceBuild --skip-build --filter MockProofPairsTests || status=$?
-          # The report uploads the pairs as one archive.
+          # The report uploads the pairs as one archive: about 1.5 KB a pair,
+          # so about 10 MB for a shard of eight of the base corpus, whose run writes about 50,000 pairs.
           tar -czf "$MOCK_PROOF/pairs.tar.gz" -C "$MOCK_PROOF" pairs
           rm -rf "$MOCK_PROOF/pairs"
           exit "$status"
@@ -247,14 +265,13 @@ jobs:
   # with: ON with .github/scripts/mock-proof/lay-out-mocks.sh's edits, the
   # mock gate's four switches, and OFF as committed. Both are the commit the
   # run is dispatched on, built as a release is, and nothing reads or saves
-  # a cache. Not yet measured here; ci.yml's "Build Release SafeDITool on
-  # Linux" takes 17 to 18 minutes with one more build of every target.
+  # a cache.
   mock-proof-tools:
     name: Build the Shipped Mock Proof's SafeDITool on Linux (${{ matrix.side }})
     if: ${{ inputs.mock_proof && !inputs.coverage && !inputs.release_acceptance }}
     runs-on: ubuntu-latest
     container: swift:6.2
-    timeout-minutes: 45
+    timeout-minutes: 50
     permissions:
       contents: read
     strategy:
@@ -272,7 +289,12 @@ jobs:
         run: |
           git config --global --add safe.directory "$PWD"
           .github/scripts/mock-proof/lay-out-mocks.sh . all
+      # Not yet measured here; ci.yml's "Build Release SafeDITool on Linux"
+      # takes 17 to 18 minutes with one more build of every target, and a
+      # cold release build of the tool alone took about 20 minutes on 4 cores
+      # in a container. Set this to twice the first run's time.
       - name: Build SafeDITool
+        timeout-minutes: 40
         run: swift build -c release --product SafeDITool --static-swift-stdlib
       - name: Package the Tool
         run: |
