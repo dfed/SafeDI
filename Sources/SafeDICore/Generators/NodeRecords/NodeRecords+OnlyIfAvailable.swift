@@ -167,6 +167,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 		for label in pinnedLabels {
 			pinsByVariant[Int(world.rootVariant)][label] = [[]]
 		}
+		// By variant, the receives only if available of the types above it, by label, that no type between declares again:
+		// what the nearest declaration of a label is where the walk reaches a rename beneath them.
+		var onlyIfAvailableReceivesAboveByVariant = [[String: Set<Property>]](repeating: [:], count: world.variantCount)
 		var variantsToVisit = [world.rootVariant]
 		while let variant = variantsToVisit.popLast() {
 			let declaration = world.declaration(of: variant)
@@ -275,6 +278,19 @@ struct OnlyIfAvailableAnswers: Sendable {
 						}
 					}
 				}
+				var receivesAboveCallee = onlyIfAvailableReceivesAboveByVariant[Int(variant)]
+				for edge in edges {
+					if let property = world.property(of: edge) {
+						receivesAboveCallee[property.label] = nil
+					}
+				}
+				for dependency in scope.instantiable.dependencies where dependency.source == .forwarded {
+					receivesAboveCallee[dependency.property.label] = nil
+				}
+				for dependency in scope.instantiable.dependencies where dependency.source == .received(onlyIfAvailable: true) {
+					receivesAboveCallee[dependency.property.label] = [dependency.property]
+				}
+				onlyIfAvailableReceivesAboveByVariant[Int(callee)].merge(receivesAboveCallee) { $0.union($1) }
 				// A fill's body is a function of its own, which declares what the fill binds, takes and captures around it
 				// (`FilledCallRecords.Fill.outerDeclarations`).
 				if world.construction(of: world.declaration(of: callee)) == .fill, let fill = filledCallRecords?.fills.first(where: { $0.facts.declaration == world.declaration(of: callee) }) {
@@ -350,17 +366,28 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// A rename the mock passes `nil` wherever its type is built, or beneath a required receive above that pins its
 					// fulfilling label to a form it cannot read, binds `nil`, as a receive only if available does (below).
 					let isPassedNilByMock = receivesPassedNil.indices.contains(Int(variant)) && receivesPassedNil[Int(variant)].contains(fulfillingProperty)
-					let isPinnedAtEveryCall = try Self.pins(of: dependency, among: pinsByVariant[Int(callee)][fulfillingProperty.label] ?? []).isPinnedAtEveryCall
-					if scope.createdBinding(of: fulfillingProperty) == nil, isPassedNilByMock || isPinnedAtEveryCall {
+					let pinning = try Self.pins(of: dependency, among: pinsByVariant[Int(callee)][fulfillingProperty.label] ?? [])
+					if scope.createdBinding(of: fulfillingProperty) == nil, isPassedNilByMock || pinning.isPinnedAtEveryCall {
 						binding = nil
 					} else if let createdBinding = scope.createdBinding(of: fulfillingProperty) {
 						binding = Binding(property: createdBinding, state: .available)
 					} else {
+						// The answer of each call decides whether its calls may share one function. One statement binds the
+						// rename for every call of its scope's function, from the declaration the calls read, so where a
+						// required receive pins its fulfilling label at only some calls, which the walk answers `nil` in a
+						// function of their own, no one statement binds what each call answers, and the world is refused.
+						guard pinning.pins.isEmpty else { throw .onlyIfAvailableAnsweredApart }
 						// A rename that keeps its label is no declaration of it where its own value is read.
 						let childBindings = edges.indices.compactMap { siblingEdgeIndex -> Binding? in
 							guard world.kind(of: edges[siblingEdgeIndex]) != .alias, let property = world.property(of: edges[siblingEdgeIndex]), property.label == fulfillingProperty.label else { return nil }
 							return Binding(property: property, state: positionByEdgeIndex[siblingEdgeIndex] < positionByEdgeIndex[edgeIndex] ? .available : .builtLater)
 						}
+						// A receive only if available above of the fulfilling label in no form the rename reads is the nearest
+						// declaration the records hand the rename's type, where the walk reads the mock's own binding: not laid
+						// out here yet.
+						guard !childBindings.isEmpty || !(onlyIfAvailableReceivesAboveByVariant[Int(variant)][fulfillingProperty.label] ?? []).contains(where: {
+							CycleParameter.forms(providedBy: $0).isDisjoint(with: fulfillingProperty.formsReadByOnlyIfAvailableReceive)
+						}) else { throw .onlyIfAvailableAnsweredApart }
 						var renameContext = context
 						if !childBindings.isEmpty {
 							renameContext[fulfillingProperty.label] = childBindings

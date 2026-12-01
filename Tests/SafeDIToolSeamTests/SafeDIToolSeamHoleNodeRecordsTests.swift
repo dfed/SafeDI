@@ -168,6 +168,30 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesOnePlaceOfAHole_whenTheOnlyOtherVariantBuildingItIsInsideACallThatClosesACycle() async throws {
+		// `Head` receives `note`, so the `Head` that `Tail` builds with its own `note` is another variant of it, whose
+		// `Reader` and hole `service` nothing places: that `Head` is a call that closes the cycle on the function of the
+		// first.
+		let (reports, _) = try await reports(ofRoot: "Office", in: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol Service: Sendable {}",
+				seamFixtureType(named: "Note", declarations: [], conformances: ", Sendable"),
+				seamFixtureType(named: "Reader", declarations: ["@Instantiated let service: any Service"], conformances: ", Sendable"),
+				seamFixtureType(named: "Head", declarations: ["@Received let note: Note", "@Instantiated let reader: Reader", "@Instantiated let tailBuilder: SendableInstantiator<Tail>"], conformances: ", Sendable"),
+				seamFixtureType(named: "Tail", declarations: ["@Instantiated let note: Note", "@Instantiated let head: Head"], conformances: ", Sendable"),
+				seamFixtureType(named: "Office", isSeam: true, declarations: ["@Instantiated let head: Head"], conformances: ", Sendable"),
+			],
+			app: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: []),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let note: Note", "@Instantiated let office: Office"]),
+			],
+		))
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_makesAPlaceOfTheHoleForEachPath_whenOnlyTheSecondPathToItIsThroughALazyWrapper() async throws {
 		// `Panel`'s node is built plainly beneath `first`, and beneath `second`'s `LazilyInstantiated`, whose place on that
 		// path binds the wrapper's payloads.

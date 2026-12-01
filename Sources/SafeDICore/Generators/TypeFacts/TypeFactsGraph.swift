@@ -169,12 +169,6 @@ struct TypeFactsGraph: Sendable {
 		self.init(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, recordFacts: &recordFacts)
 	}
 
-	/// - Parameter seedInputs: Set to what `SeededRounds` and a frontier's rows read of this build.
-	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, seedInputs: inout SeedInputs) {
-		var recordFacts = TypeFactsRecordFacts.ByRecord()
-		self.init(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: [], recordFacts: &recordFacts, seedInputs: &seedInputs)
-	}
-
 	/// - Parameters:
 	///   - recordFacts: What each record gives its facts, made once per record however many worlds reach it, where the
 	///     module's type facts hand one to every world they build (`TypeFactsModuleSet.Builder`).
@@ -1035,15 +1029,9 @@ struct TypeFactsGraph: Sendable {
 			}
 
 			// The bindings and fills intern properties no node holds, whose facts an answer's provided forms read, and so do the
-			// root's declarations and a seed's answer, the declaration of a top graph's that answers a read.
+			// root's declarations. No graph is built with seeds that hold an answer: a seed's answer is interned by the round
+			// that adds it (`SeededRounds.add(_:)`).
 			let rootDeclarationIDs = rootDeclarations.map { (property: $0, id: ids.id(of: $0)) }
-			for seed in seeds ?? [] {
-				for entry in seed.keys {
-					if case let .answer(answer) = entry.key, let property = answer.property {
-						_ = ids.id(of: property)
-					}
-				}
-			}
 			let propertyFacts = TypeFactsGraph.propertyFacts(of: &ids, extending: propertyFactsOfNodes, comparesForms: comparesForms)
 
 			// The reads each node makes itself, and those it hides: each read of a label it binds.
@@ -2255,18 +2243,36 @@ struct TypeFactsGraph: Sendable {
 			// Each node's declarations by label, as its scope spells them, with the forms each provides: the world's property
 			// IDs compare two spellings of one type alike, and a body is typed as its parent spells it.
 			// Each declaration keeps the world's ID of its property, or -1 where the world gave it none, which no binding names.
+			// Each distinct scope record of the world's declarations, made once: a world holds a scope at every path that
+			// builds it, and its declarations read the scope and the world's IDs alone, never the node that reached it, so
+			// every node of the scope reads its record's entry. One entry per distinct scope record, held while this
+			// initializer runs; each node's row below shares its record's storage.
+			var distinctScopeByRecord = [ObjectIdentifier: Int]()
+			var distinctScopes = [ConstructionScope]()
+			let distinctScopeOfNode = graph.nodes.map { node -> Int in
+				let record = ObjectIdentifier(node.scope.identity)
+				if let distinctScope = distinctScopeByRecord[record] {
+					return distinctScope
+				} else {
+					distinctScopeByRecord[record] = distinctScopes.count
+					distinctScopes.append(node.scope)
+					return distinctScopes.count - 1
+				}
+			}
+			let declarationsByLabelByDistinctScope = distinctScopes.map { scope in
+				var declarations = [Int32: [(property: Property, worldProperty: Int32, forms: String)]]()
+				for (property, forms) in scope.sortedDeclaredPropertyForms {
+					guard let label = ids.existingID(ofLabel: property.label) else { continue }
+					declarations[label, default: []].append((property, ids.existingID(of: property) ?? -1, forms.spelledInOrder))
+				}
+				return declarations
+			}
 			var declarationsByLabelByNode = [[Int32: [(property: Property, worldProperty: Int32, forms: String)]]]()
 			for index in graph.nodes.indices {
 				for _ in graph.edges(from: index) {
 					sourceByEdge.append(Int32(index))
 				}
-				var declarations = [Int32: [(property: Property, worldProperty: Int32, forms: String)]]()
-				let scope = graph.nodes[index].scope
-				for (property, forms) in scope.sortedDeclaredPropertyForms {
-					guard let label = ids.existingID(ofLabel: property.label) else { continue }
-					declarations[label, default: []].append((property, ids.existingID(of: property) ?? -1, forms.sorted().map(\.asSource).joined(separator: ", ")))
-				}
-				declarationsByLabelByNode.append(declarations)
+				declarationsByLabelByNode.append(declarationsByLabelByDistinctScope[distinctScopeOfNode[index]])
 			}
 			self.sourceByEdge = sourceByEdge
 			self.declarationsByLabelByNode = declarationsByLabelByNode
@@ -2301,7 +2307,7 @@ struct TypeFactsGraph: Sendable {
 						let property = nodeProperties[Int(reboundDeclaration)]
 						guard property >= 0 else { continue }
 						if let declared = parentForms.first(where: { ids.existingID(of: $0.property) == property }) {
-							let forms = declared.forms.sorted().map(\.asSource).joined(separator: ", ")
+							let forms = declared.forms.spelledInOrder
 							reboundByLabel[label] = Rebound(node: target, property: property, forms: forms, kind: declared.property.propertyType, isMembersOwnLabel: false)
 						}
 						// Another member's rename calls that member's function, so the member's own label is answered as made
@@ -2309,7 +2315,7 @@ struct TypeFactsGraph: Sendable {
 						let memberProperty = nodeProperties[Int(target)]
 						guard memberLabel != label, reboundByLabel[memberLabel] == nil, memberProperty >= 0 else { continue }
 						if let declared = parentForms.first(where: { ids.existingID(of: $0.property) == memberProperty }) {
-							let forms = declared.forms.sorted().map(\.asSource).joined(separator: ", ")
+							let forms = declared.forms.spelledInOrder
 							reboundByLabel[memberLabel] = Rebound(node: target, property: memberProperty, forms: forms, kind: declared.property.propertyType, isMembersOwnLabel: true)
 						}
 					}
@@ -2501,7 +2507,7 @@ struct TypeFactsGraph: Sendable {
 
 		/// The forms `property` provides, as an answer's text spells them.
 		private func formsText(of property: Property) -> String {
-			CycleParameter.forms(providedBy: property).sorted().map(\.asSource).joined(separator: ", ")
+			CycleParameter.forms(providedBy: property).spelledInOrder
 		}
 
 		/// The answer the target of `edge` binds at its top for a read of a label it rebinds there, or `nil` for any other
@@ -3826,8 +3832,10 @@ struct TypeFactsGraph: Sendable {
 			let identity: Int
 			let passesSendableFunction: Bool
 		}
-		while true {
-			let marksBeforeWalk = marks
+		// Walks again while a walk or a group adds a mark (see above).
+		var marksBeforeWalk: [Bool]
+		repeat {
+			marksBeforeWalk = marks
 			var state = [UInt8](repeating: 0, count: variants.count)
 			var escapesByVariant = [[Escape]](repeating: [], count: variants.count)
 			// The innermost variant on the stack of each cycle identity, by depth, and for each depth the one it hides.
@@ -3964,8 +3972,8 @@ struct TypeFactsGraph: Sendable {
 					marks[member] = true
 				}
 			}
-			guard marks != marksBeforeWalk else { return (marks, dropsClosingOfVariantMetAgain && someCallOpensSendableFunction) }
-		}
+		} while marks != marksBeforeWalk
+		return (marks, dropsClosingOfVariantMetAgain && someCallOpensSendableFunction)
 	}
 
 	/// The variants of twin declarations, one cycle identity's, that read the same values from above and share a key,
