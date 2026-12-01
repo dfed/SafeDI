@@ -49,7 +49,8 @@ extension NodeRecords {
 	/// another module's public mock, as a constant, an `Instantiator` or a `LazilyInstantiated`, erased or not, or is a
 	/// rename, and is neither built in a `@Sendable` function, unless it builds no child and no name its locals take is
 	/// taken (`isPublicMockSendableLeaf(_:in:)`), built for an actor's argument where the records make no extraction of
-	/// it (`NodeRecords+PublicMockActor.swift`), a place nor a property nothing fulfills
+	/// it (`NodeRecords+PublicMockActor.swift`), nor a property nothing fulfills, and is no place the records write other
+	/// than as the walk does (`isPlaceLaidOutAsWalkWritesIt(_:in:)`)
 	/// (a default-valued parameter is read from the node's configuration, as its construction function takes it); a child
 	/// the root promotes is a constant built by its initializer or its hand-written mock and overridden by a closure, in place and by no other
 	/// parent, since its record reads the value `mock()` takes wherever it is built; and `mock()` makes no lazy wrapper of
@@ -58,7 +59,7 @@ extension NodeRecords {
 		guard let publicMock = world.mockRootNames.publicMock else { return nil }
 		guard world.mockRootNames.wrapperBindingNames.isEmpty else { return .publicMockForm }
 		let rootChildren = Set(world.edges(from: world.rootDeclaration))
-		for declaration in DeclarationID(0)..<DeclarationID(world.declarationCount) where declaration != world.rootDeclaration {
+		for declaration in 0..<DeclarationID(world.declarationCount) where declaration != world.rootDeclaration {
 			let kind = world.kind(of: declaration)
 			let scope = world.scope(of: declaration)
 			let isPromoted = rootChildren.contains(declaration) && world.property(of: declaration).map(publicMock.promotedProperties.contains) == true
@@ -73,11 +74,29 @@ extension NodeRecords {
 					&& (publicMockActorExtractionStart(of: declaration, in: world).map { $0 != declaration || publicMockActorExtractionRefusal(startedBy: $0, in: world) == nil } ?? true)
 					&& (!isPromoted || (kind == .constant && !isOverriddenByConfiguration(declaration, in: world) && world.parents(of: declaration).allSatisfy { $0.parent == world.rootDeclaration }))
 			case .hole:
-				false
+				isPlaceLaidOutAsWalkWritesIt(declaration, in: world)
 			}
 			guard isLaidOut else { return .publicMockForm }
 		}
 		return nil
+	}
+
+	/// Whether the records write `declaration`, a place, as the walk writes it: built by value, where the site's text
+	/// declares no wrapper's function (`HoleSitePlaces.buildSiteCode`), and beneath parents each of which is the root or
+	/// is overridden by its configuration for a reason other than the place. The walk counts a place as no child with an
+	/// override of its own (`mockLoweringBuiltProperty`), while `isOverriddenByConfiguration(_:in:)` counts it as one, so
+	/// a parent configured only because it builds a place keeps the walk, whose override of it is a closure. A parent that
+	/// also builds a lazy wrapper keeps the walk too: the records bind the wrapper's function in the root's body, where
+	/// the walk declares it in the parent's.
+	private static func isPlaceLaidOutAsWalkWritesIt(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+		guard world.property(of: declaration)?.propertyType.isConstant == true else { return false }
+		return world.parents(of: declaration).allSatisfy { parent in
+			guard parent.parent != world.rootDeclaration else { return true }
+			let siblings = world.edges(from: parent.parent)
+			guard siblings.allSatisfy({ world.property(of: $0)?.propertyType.isConstant == true }) else { return false }
+			return siblings.contains { world.kind(of: $0) != .hole && isChildWithOverride(kind: world.kind(of: $0), scope: world.scope(of: $0)) }
+				|| !mockConfigurationFieldArguments(of: parent.parent, in: world).isEmpty
+		}
 	}
 
 	/// Whether `declaration` is built by its type's initializer, by a hand-written mock that returns the concrete type,

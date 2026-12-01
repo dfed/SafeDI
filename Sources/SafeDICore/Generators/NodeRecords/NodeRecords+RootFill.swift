@@ -90,6 +90,16 @@ struct FillFacts: Sendable {
 	enum OfCall {
 		case facts([FillFacts])
 		case refused(NodeRecordRefusal)
+
+		/// The facts of each fill, for a caller that throws the refusal.
+		func facts() throws(NodeRecordRefusal) -> [FillFacts] {
+			switch self {
+			case let .facts(facts):
+				facts
+			case let .refused(refusal):
+				throw refusal
+			}
+		}
 	}
 
 	/// The facts as text, which two makings of them compare by. The stem is left out: the tree's fill keeps the hole of its
