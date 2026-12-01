@@ -985,10 +985,9 @@ extension DependencyTreeGenerator {
 		// present what the seam passes up, and the tree's walk is made only where the facts walked no route to the calls, and
 		// for the calls' frames, which only the tree holds, and the comparison of the tree's presentation with the facts'.
 		// A plain run presents the tree's walk.
+		// The facts are walked only under the place graph's observer (`factsView`), which drafts the place levels too, so the
+		// tree's walk always runs beside the facts' for the calls' frames.
 		let factsPresented = factsCalls.map { presentations(of: $0, seamType: seamType, seamModule: seamModule, ownSitePaths: ownSitePaths, draftsPlaceLevels: draftsPlaceLevels) }
-		if let factsPresented, !draftsPlaceLevels {
-			return (factsPresented.passedUpHoles, factsPresented.ownSiteAdditions, [], factsPresented.presentedPlaces, factsPresented.placesByCall, nil)
-		}
 		let (calls, treeCalls) = callsPassingUpPlaces(inTreeRootedAt: generator, seamType: seamType, hiddenByCall: &hiddenByCall, draftsPlaceLevels: draftsPlaceLevels)
 		// Counted where the tree's walk presents what the seam passes up because the facts, walked, walk no route to a call,
 		// which the tests' comparison of the two presentations reports too.
