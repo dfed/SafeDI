@@ -77,6 +77,7 @@ struct TypeFactsDeclaration: Hashable, Sendable {
 	var alias: Alias? {
 		payload.alias
 	}
+
 	/// For an alias, the property it is fulfilled by.
 	var aliasFulfillingProperty: Property? {
 		alias?.fulfillingProperty
