@@ -405,6 +405,12 @@ enum NodeRecordsChecks {
 			let outcome = outcome(of: report)
 			return (outcome.differences, outcome.approvedEntries.map(String.init))
 		}
+		// A function that takes overrides reads them: a function shared by several bodies that drops the override one of
+		// them hands it builds what that body's override says not to (the lead's rule of 12-01 10:40Z).
+		let unreadOverrides = functionsNotReadingTheirOverrides(in: texts.nodeRecords)
+		guard unreadOverrides.isEmpty else {
+			return (report.differences + unreadOverrides.map { "\($0) declares \(ReservedName.mockOverridesParameterName) and never reads it" }, [])
+		}
 		guard findsPython3 else {
 			return (report.differences + ["python3 not found: Scripts/node-records-mock-approved-differences.py judges a mock’s text, so install python3"], [])
 		}
@@ -438,6 +444,27 @@ enum NodeRecordsChecks {
 		let entries = printed.dropFirst(approvedPrefix.count).dropLast()
 		return ([], entries == "none" ? [] : entries.components(separatedBy: ", "))
 	}
+
+	/// The functions of `text`, a mock's, that declare a parameter of overrides their body never reads, by name, in order.
+	static func functionsNotReadingTheirOverrides(in text: String) -> [String] {
+		let lines = text.components(separatedBy: "\n")
+		let parameter = ReservedName.mockOverridesParameterName
+		var unread = [String]()
+		for (index, line) in lines.enumerated() {
+			guard let match = functionTakingOverrides.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+			      let indentRange = Range(match.range(at: 1), in: line),
+			      let nameRange = Range(match.range(at: 2), in: line),
+			      let end = lines[(index + 1)...].firstIndex(of: line[indentRange] + "}")
+			else { continue }
+			let reads = expression(#"(?<![\w.])"# + parameter + #"(?![\w:])"#)
+			if !lines[(index + 1)..<end].contains(where: { matches(reads, $0) }) {
+				unread.append(String(line[nameRange]))
+			}
+		}
+		return unread
+	}
+
+	private static let functionTakingOverrides = expression(#"^( *)(?:@Sendable )?(?:nonisolated )?func (\w+)\((?:.*, )?"# + ReservedName.mockOverridesParameterName + #": .*\) -> .+ \{$"#)
 
 	/// `texts` of `root`, a mock root whose text laid out from node records calls homes, with each home put back as the local
 	/// function the walk declares (`GraphFuzzerRestoredHomes`), both read as the fuzzer compares two runs' mocks. A text
