@@ -214,28 +214,21 @@ extension DependencyTreeGenerator {
 	static func plannedRootCode(of rootInfo: RootScopeInfo, typeFacts: TypeFactsModuleSet, declaredTypeNames: DeclaredTypeNames) async throws -> GeneratedCode {
 		switch rootInfo.built {
 		case let .perType(code, _):
-			// A root laid out from the per-type plan of its cycles, which node records refuse (`cycle`).
+			// A root laid out from the per-type plan of its cycles, which node records refuse (`cycle`). Its code is
+			// taken from no tree, so the oracle counts it, exempt by the differences from the tree the instructions state.
+			NodeRecordsOracleObservation.report(.taken(root: rootInfo.instantiable.concreteInstantiable.asSource, path: .perTypePlan, exemption: .statedDifferenceFromTree))
 			return code
 		case let .nodeRecords(layout, comparisonTree):
 			// Before the comparison, as for a root laid out from its tree, so that a reader that keeps a root's last report
 			// keeps the comparison.
 			reportPlacesDraft(of: rootInfo)
-			if let observer = NodeRecordsObservation.observer {
-				if let comparisonTree {
-					try await observer(comparison(of: layout, with: comparisonTree, of: rootInfo.instantiable))
-				} else {
-					// No tree is built beside the records of a production root, so its report names only that it is laid out.
-					observer(NodeRecordsReport(
-						root: rootInfo.instantiable.concreteInstantiable.asSource,
-						refusal: nil,
-						everyRefusal: [],
-						isLaidOutFromNodeRecords: true,
-						differences: [],
-						recordCount: layout.recordCount,
-						treePlaceCount: 0,
-						treeForcers: [],
-					))
-				}
+			// A root taken from its records with no tree to compare with is reported taken and never compared, which fails
+			// the test that observes the oracle, where silence would read as no difference.
+			let root = rootInfo.instantiable.concreteInstantiable.asSource
+			NodeRecordsOracleObservation.report(.taken(root: root, path: .productionNodeRecords, exemption: nil))
+			if let comparisonTree, let observer = NodeRecordsObservation.observer {
+				NodeRecordsOracleObservation.report(.compared(root: root, against: .tree))
+				try await observer(comparison(of: layout, with: comparisonTree, of: rootInfo.instantiable))
 			}
 			return layout.code
 		case let .tree(scopeGenerator):
@@ -372,6 +365,10 @@ extension DependencyTreeGenerator {
 		// (`holesReachedOnSeveralRoutes(in:placedPerPath:isPlaced:)`).
 		let holeDifferences = NodeRecords.holesReachedOnSeveralRoutes(in: world, placedPerPath: nodeRecords.holesPlacedPerPath, isPlaced: { nodeRecords.records[Int($0)] != nil }).map { "root: node records accept the hole \($0), which more than one route reaches" }
 		let codeDifferences = (laidOutCode.map { Self.textDifferences(tree: treeCode.spelled(), nodeRecords: $0.spelled()) } ?? []) + fillLevelDifferences + holeDifferences
+		if laidOutCode != nil {
+			NodeRecordsOracleObservation.report(.taken(root: root, path: .productionNodeRecords, exemption: nil))
+			NodeRecordsOracleObservation.report(.compared(root: root, against: .tree))
+		}
 		// A root that keeps its tree's code is still laid out from its records where they differ from the tree's by an
 		// optional parameter's argument, for the comparison alone: a test approves that difference only where the two
 		// texts are equal. A seam's own tree is never laid out here, so the difference fails there.
@@ -453,7 +450,7 @@ extension DependencyTreeGenerator {
 			let drafts = SeamPlacesDrafts(world: TypeFactsGraph(root: rootScope, forMockGeneration: false))
 			let assembly = drafts.assembledLevels(parameters: parameters, solvesCycleFunctionParameters: NodeRecordsObservation.assemblesPlacesFromFacts)
 			var differences = drafts.levelAndSiteDifferences(from: places)
-			differences += drafts.passedUpCases().passedUpDifferences(from: places)
+			differences += drafts.passedUpCases().map(\.draft).passedUpDifferences(from: places)
 			differences += drafts.closedOnDifferences(from: places)
 			differences += drafts.declarationListDifferences(from: places, parameters: parameters)
 			differences += drafts.levelFieldDifferences(from: places)

@@ -145,6 +145,36 @@ struct ApprovedDifferencesTests: ~Copyable {
 	}
 
 	@Test
+	func rewrite_writesTheTreesText_whenRecordsDeclareAtTheRootsTopAFillAndDispatcherTheTreeNestsInTheCall() {
+		#expect(NamesInScope.namesReadOutOfScope(in: Self.fillAndDispatcherInTheCall) == [])
+		#expect(FilledCallFunctionsRewrite.rewritten(Self.fillAndDispatcherAtTheRootsTop, treeText: Self.fillAndDispatcherInTheCall) == Self.fillAndDispatcherInTheCall)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenRecordsFillReadsAParameterItNoLongerTakes() {
+		// Erasing what each function takes, the two texts compare equal; the records' fill reads the stage its dispatcher no
+		// longer hands it, which no scope around it declares, and does not compile.
+		let fillDroppingItsStage = Self.fillAndDispatcherAtTheRootsTop
+			.replacingOccurrences(of: "__safeDI_widgetBuilder_Inner_widget(__safeDI_inner_widgetBuilder: Stage)", with: "__safeDI_widgetBuilder_Inner_widget()")
+			.replacingOccurrences(of: "__safeDI_widgetBuilder_Inner_widget(__safeDI_inner_widgetBuilder: up.widget())", with: "__safeDI_widgetBuilder_Inner_widget()")
+		#expect(FlattenedFunctionText(fillDroppingItsStage) == FlattenedFunctionText(Self.fillAndDispatcherInTheCall))
+		#expect(NamesInScope.namesReadOutOfScope(in: fillDroppingItsStage) == ["__safeDI_inner_widgetBuilder"])
+		#expect(FilledCallFunctionsRewrite.rewritten(fillDroppingItsStage, treeText: Self.fillAndDispatcherInTheCall) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenRecordsHandAFunctionAnotherValueInScope() {
+		// Erasing what each call hands, the two texts compare equal, and every name each function reads is in scope.
+		let dispatcherHandedAnotherValue = Self.fillAndDispatcherAtTheRootsTop.replacingOccurrences(
+			of: "__safeDI_widgetBuilder_Inner(up: __safeDI_gadgetBuilder_inner)",
+			with: "__safeDI_widgetBuilder_Inner(up: __safeDI_gadgetBuilder)",
+		)
+		#expect(FlattenedFunctionText(dispatcherHandedAnotherValue) == FlattenedFunctionText(Self.fillAndDispatcherInTheCall))
+		#expect(NamesInScope.namesReadOutOfScope(in: dispatcherHandedAnotherValue) == [])
+		#expect(FilledCallFunctionsRewrite.rewritten(dispatcherHandedAnotherValue, treeText: Self.fillAndDispatcherInTheCall) == nil)
+	}
+
+	@Test
 	func rewrite_writesTheTreesText_whenRecordsHoistAFillsFunctionHandingEachParameterItsOwnName() {
 		let records = Self.fillsReaderHoisted(handing: "token: token, session: session")
 		#expect(FilledCallFunctionsRewrite.rewritten(records, treeText: Self.fillsReaderNested) == Self.fillsReaderNested)
@@ -167,6 +197,23 @@ struct ApprovedDifferencesTests: ~Copyable {
 		// Flattening empties every argument list, so it alone cannot tell the call apart from one that hands each parameter its own name.
 		#expect(FlattenedFunctionText(records) == FlattenedFunctionText(Self.fillsReaderNested))
 		#expect(FilledCallFunctionsRewrite.rewritten(records, treeText: Self.fillsReaderNested) == nil)
+	}
+
+	@Test
+	func rewrite_writesTheTreesText_whenRecordsHoistAFunctionTakingEveryParameterTheTreesFunctionTakes() {
+		let records = Self.readerTakingSessionHoisted(parameters: "token: Token, session: Token", arguments: "token: token, session: session")
+		#expect(FilledCallFunctionsRewrite.rewritten(records, treeText: Self.readerTakingSessionNested) == Self.readerTakingSessionNested)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenRecordsHoistAFunctionDroppingAParameterTheTreesFunctionTakes() {
+		// The checks lead's mutation of C1-keepsPlaceInPlainEnum-Root: the records' function stops taking `session`, and its body
+		// reads the root's `session` instead of the one its call hands. Every remaining call hands each parameter its own name,
+		// and the name is in scope.
+		let records = Self.readerTakingSessionHoisted(parameters: "token: Token", arguments: "token: token")
+		#expect(FlattenedFunctionText(records) == FlattenedFunctionText(Self.readerTakingSessionNested))
+		#expect(FilledCallFunctionsRewrite.readsOnlyNamesTheTreeReads(records, treeText: Self.readerTakingSessionNested))
+		#expect(FilledCallFunctionsRewrite.rewritten(records, treeText: Self.readerTakingSessionNested) == nil)
 	}
 
 	/// Fuzzer pair 1154's differing extension: a seam's own root whose records declare a rename's two functions at the top of
@@ -274,6 +321,42 @@ struct ApprovedDifferencesTests: ~Copyable {
 		        let backup: Token = Token()
 		        let session: Token = Token()
 		        func __safeDI_reader(token: Token, session: Token) -> Reader {
+		            Reader(token: token, session: session)
+		        }
+		        func __safeDI_fillReader() -> Seam.__safeDI_ReaderCarrier<Reader> {
+		            let reader: Reader = __safeDI_reader(\(arguments))
+		            return .init(reader: reader)
+		        }
+		        self.init(seam: Seam(reader: __safeDI_fillReader()))
+		    }
+		"""
+	}
+
+	/// A root that fills a seam's hole as the tree lays it out: the fill's function nests the reader's function, which
+	/// captures `token` and takes `session` as a parameter, handed by its call.
+	private static let readerTakingSessionNested = """
+	    public init() {
+	        let token: Token = Token()
+	        let session: Token = Token()
+	        func __safeDI_fillReader() -> Seam.__safeDI_ReaderCarrier<Reader> {
+	            func __safeDI_reader(session: Token) -> Reader {
+	                Reader(token: token, session: session)
+	            }
+	            let reader: Reader = __safeDI_reader(session: session)
+	            return .init(reader: reader)
+	        }
+	        self.init(seam: Seam(reader: __safeDI_fillReader()))
+	    }
+	"""
+
+	/// The root of `readerTakingSessionNested` as node records lay it out: the reader's function declared at the top of the
+	/// root's body, declaring `parameters`, called with `arguments`.
+	private static func readerTakingSessionHoisted(parameters: String, arguments: String) -> String {
+		"""
+		    public init() {
+		        let token: Token = Token()
+		        let session: Token = Token()
+		        func __safeDI_reader(\(parameters)) -> Reader {
 		            Reader(token: token, session: session)
 		        }
 		        func __safeDI_fillReader() -> Seam.__safeDI_ReaderCarrier<Reader> {
@@ -1824,6 +1907,45 @@ struct ApprovedDifferencesTests: ~Copyable {
 	            __safeDI_t5Builder(t5: $0)
 	        }
 	        self.init(t5Builder: t5Builder)
+	    }
+	"""
+
+	/// A seam's own root whose call of `Inner` fills its hole, as the tree writes it: the fill and its dispatcher nested in
+	/// the call's function, the fill handed the stage of the builder its seam passes up.
+	private static let fillAndDispatcherInTheCall = """
+	    public init(__safeDI_gadgetBuilder: Builder) {
+	        let __safeDI_gadgetBuilder_inner = __safeDI_gadgetBuilder.inner(Values())
+	        @inline(never) func __safeDI_inner() -> Inner {
+	            @inline(never) func __safeDI_widgetBuilder_Inner_widget(__safeDI_inner_widgetBuilder: Stage) -> any Widget {
+	                let gadget = __safeDI_inner_widgetBuilder.gadget()
+	                return DefaultWidget(gadget: gadget)
+	            }
+	            @inline(never) func __safeDI_widgetBuilder_Inner(up: Carrier) -> Inner.__safeDI_WidgetCarrier<any Widget> {
+	                .init(widget: { __safeDI_widgetBuilder_Inner_widget(__safeDI_inner_widgetBuilder: up.widget()) })
+	            }
+	            return Inner(__safeDI_widgetBuilder: __safeDI_widgetBuilder_Inner(up: __safeDI_gadgetBuilder_inner))
+	        }
+	        let inner: Inner = __safeDI_inner()
+	        self.init(inner: inner)
+	    }
+	"""
+
+	/// `fillAndDispatcherInTheCall` as node records lay it out: the fill and its dispatcher declared at the root's top.
+	private static let fillAndDispatcherAtTheRootsTop = """
+	    public init(__safeDI_gadgetBuilder: Builder) {
+	        let __safeDI_gadgetBuilder_inner = __safeDI_gadgetBuilder.inner(Values())
+	        @inline(never) func __safeDI_widgetBuilder_Inner_widget(__safeDI_inner_widgetBuilder: Stage) -> any Widget {
+	            let gadget = __safeDI_inner_widgetBuilder.gadget()
+	            return DefaultWidget(gadget: gadget)
+	        }
+	        @inline(never) func __safeDI_widgetBuilder_Inner(up: Carrier) -> Inner.__safeDI_WidgetCarrier<any Widget> {
+	            .init(widget: { __safeDI_widgetBuilder_Inner_widget(__safeDI_inner_widgetBuilder: up.widget()) })
+	        }
+	        @inline(never) func __safeDI_inner() -> Inner {
+	            return Inner(__safeDI_widgetBuilder: __safeDI_widgetBuilder_Inner(up: __safeDI_gadgetBuilder_inner))
+	        }
+	        let inner: Inner = __safeDI_inner()
+	        self.init(inner: inner)
 	    }
 	"""
 

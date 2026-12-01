@@ -440,17 +440,11 @@ struct FillLevelsObservation: Sendable {
 		let recordFills = innerScopes.fills.map { fill in
 			fillKeysReadingInnerScopes.contains(fill.fillKey) ? fill : FillInnerScopes.Fill(caseKey: fill.caseKey, fillKey: fill.fillKey, innerScopeParameters: [])
 		}.sorted { $0.caseKey < $1.caseKey }
-		if recordFills != fills.sorted(by: { $0.caseKey < $1.caseKey }) {
-			differences.append("\(path): fills’ inner scope levels \(recordFills) in node records, \(fills) in the tree")
-		}
+		differences += recordFills == fills.sorted(by: { $0.caseKey < $1.caseKey }) ? [] : ["\(path): fills’ inner scope levels \(recordFills) in node records, \(fills) in the tree"]
 		let recordDispatchers = dispatchers.dispatchers.map { Self.projection(of: $0.dispatcher, parameters: $0.parameters) }
-		if recordDispatchers != self.dispatchers {
-			differences.append("\(path): dispatchers\n\(recordDispatchers.joined(separator: "\n--\n"))\nin node records, the tree’s\n\(self.dispatchers.joined(separator: "\n--\n"))")
-		}
+		differences += recordDispatchers == self.dispatchers ? [] : ["\(path): dispatchers\n\(recordDispatchers.joined(separator: "\n--\n"))\nin node records, the tree’s\n\(self.dispatchers.joined(separator: "\n--\n"))"]
 		let recordClosures = dispatchers.builtClosures.map { Closure(label: $0.label, rootDispatcherKey: $0.rootDispatcherKey, carriedStructs: $0.carriedStructs) }
-		if recordClosures != builtClosures {
-			differences.append("\(path): built closures \(recordClosures) in node records, \(builtClosures) in the tree")
-		}
+		differences += recordClosures == builtClosures ? [] : ["\(path): built closures \(recordClosures) in node records, \(builtClosures) in the tree"]
 		return differences
 	}
 }
@@ -473,8 +467,8 @@ extension FillLevelsObservation {
 		var differences = [String]()
 		for observation in observations {
 			let compared = filledCalls.filter { world.property(of: $0) == observation.call }.compactMap { observation.differences(fromRecordsOf: $0, in: world, seamTree: seamTree) }
-			guard !compared.contains(where: \.isEmpty), let first = compared.first else { continue }
-			differences += first
+			// The first node's differences, where no node of the call agrees.
+			differences += compared.contains(where: \.isEmpty) ? [] : compared.first ?? []
 		}
 		return differences
 	}

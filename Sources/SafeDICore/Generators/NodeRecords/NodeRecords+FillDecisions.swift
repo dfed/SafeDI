@@ -127,14 +127,10 @@ struct FillEmissionDecisions: Sendable, Equatable {
 		)
 	}
 
-	/// The keys of `dispatchers` and of each fill or dispatcher their cases lead to. A dispatcher a case leads to is among
-	/// `dispatchers`, whose own cases are read in turn, so no walk is needed.
-	static func keysReached(fromEvery dispatchers: [DispatcherRecord]) -> Set<String> {
-		var keys = Set(dispatchers.map(\.key))
-		for dispatcher in dispatchers {
-			keys.formUnion(dispatcher.dispatcher.cases.compactMap(\.target).map(\.key))
-		}
-		return keys
+	/// The keys of `dispatchers` and of each fill or dispatcher their cases lead to. Every dispatcher is among them, so a
+	/// case that leads to a dispatcher leads to a key already found, and no chain of dispatchers needs following.
+	static func keysReached(from dispatchers: [DispatcherRecord]) -> Set<String> {
+		Set(dispatchers.map(\.key)).union(dispatchers.flatMap { $0.dispatcher.cases.compactMap(\.target?.key) })
 	}
 
 	/// The fills and dispatchers that are `@Sendable`: each a `@Sendable`-family argument of the call reaches – a fill of a
@@ -234,9 +230,7 @@ struct FillEmissionDecisions: Sendable, Equatable {
 					// The case's own payload hands it. No call re-enters a root's call, so no label is hidden from it.
 					continue
 				} else if let ownParameter = ScopeGenerator.FillDispatcher.parameter(handing: parameter, among: record.parameters) {
-					if handsCallersDeclaration(of: ownParameter) {
-						return true
-					}
+					guard !handsCallersDeclaration(of: ownParameter) else { return true }
 				} else if parameter.bindsMemo, parameter.deferral == .deferred(isSendable: true), callerMemoArguments[parameter.memoProperty] != nil {
 					return true
 				} else if handsCallersDeclaration(of: parameter) {
