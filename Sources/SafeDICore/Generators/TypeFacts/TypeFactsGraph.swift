@@ -1521,7 +1521,9 @@ struct TypeFactsGraph: Sendable {
 
 	/// The entered slots of every mock root of the module, which a mock root's lowering sets where the module made them
 	/// (`MockModuleEnteredSlots`), so that the world's slots are numbered and named as every other world's; `nil` where it
-	/// made none. A fact of the module, whose collections every world shares with the module.s copy.
+	/// made none. A fact of the module, whose collections every world shares with the module’s copy. It is stored on the
+	/// graph, outside the immutable `storage` box, because mock lowering sets it after the graph is built
+	/// (`MockLowering+UnbuiltTree.swift`), so it cannot be frozen with a round’s facts.
 	var moduleEnteredSlots: MockModuleEnteredSlots?
 
 	/// What each node's subtree reads from above it, by read ID.
