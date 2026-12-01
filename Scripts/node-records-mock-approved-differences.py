@@ -920,20 +920,26 @@ def e20_places(text):
         for named_apart,plain in (('__safeDI_SendablePlace','__safeDI_Place'),('__safeDI_SendableConfigured','__safeDI_Configured'),('__safeDI_SendableEntered','__safeDI_Entered'),('__safeDI_enteredSendable','__safeDI_entered')):
             text=re.sub(r'(?<![\w])'+named_apart+r'(?![\w])',plain,text)
     lines=text.split('\n');out=[];i=0;inside=None
+    # whether the mock() being read has bound its places' value yet: a file of several mocks binds it once in each
+    bound=False
     while i<len(lines):
         line=lines[i]
-        if line.strip()=='let __safeDI_entered = __safeDI_Entered(configuration: ())' and not PLACES_SEEN[0]:
+        if MOCK.match(line): bound=False
+        if line.strip()=='let __safeDI_entered = __safeDI_Entered(configuration: ())' and not bound:
             # the module declares the plain places' types once, in the classes' text, at file scope, and mock() binds
             # only the value with none entered: its slots are the module's, of a count this text does not show
-            PLACES_FORM[0]='classes'
-            PLACES_SLOT_LIMIT[0]=float('inf')
-            PLACES_SEEN[0]=True
+            if PLACES_SEEN[0] and PLACES_FORM[0]!='classes': return text
+            if not PLACES_SEEN[0]:
+                PLACES_FORM[0]='classes'
+                PLACES_SLOT_LIMIT[0]=float('inf')
+                PLACES_SEEN[0]=True
+            bound=True
             i+=1; continue
         if line.strip() in PLACES_FIRST_LINES:
             indent=line[:len(line)-len(line.lstrip())]
             sendable=line.strip().startswith('nonisolated')
             form=PLACES_FIRST_LINES[line.strip()]
-            found=None
+            found=None;combined=False
             for enters_nearest in (False,True):
                 for passes in (False,True):
                     for leaves_out in (False,True):
@@ -943,11 +949,25 @@ def e20_places(text):
                             else: candidate=places_declaration_classes(sendable,enters_nearest,passes,leaves_out,64*words)
                             candidate=[indent+d if d else d for d in candidate]
                             if lines[i:i+len(candidate)]==candidate: found=candidate;limit=64*words
+                            # a file that holds several modules' mocks (Bazel's and Tuist's combined output) declares
+                            # the classes once at file scope, after its mocks, and each mock() binds the value itself
+                            elif not indent and form=='classes' and candidate[-1]=='let __safeDI_entered = __safeDI_Entered(configuration: ())' and lines[i:i+len(candidate)-1]==candidate[:-1]:
+                                found=candidate[:-1];limit=64*words;combined=True
             if found is None: return text
             PLACES_FORM[0]=form
             PLACES_SLOT_LIMIT[0]=max(limit,PLACES_SLOT_LIMIT[0]) if PLACES_SEEN[0] else limit
             PLACES_SEEN[0]=True
-            i+=len(found); continue
+            i+=len(found)
+            if combined:
+                # the combined file's declaration goes with the blank line before it, and with the #if DEBUG block
+                # it alone fills
+                while out and not out[-1]: out.pop()
+                if out and out[-1]=='#if DEBUG' and i<len(lines) and lines[i]=='#endif':
+                    out.pop();i+=1
+                    while out and not out[-1]: out.pop()
+                    # a block that ends the file ends with a line break the file without it does not have
+                    if lines[i:]==['']: i+=1
+            continue
         f=FUNC.match(line)
         if f:
             parameter=ENTERED_PARAMETER.search(f.group(4))
