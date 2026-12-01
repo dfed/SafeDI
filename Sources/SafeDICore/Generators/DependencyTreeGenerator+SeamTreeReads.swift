@@ -720,8 +720,8 @@ extension DependencyTreeGenerator.ParameterReads {
 	private struct ReadsBeneathFills {
 		init(graph: TypeFactsGraph) {
 			var labelIDs = [String: Int32]()
-			for (index, label) in graph.labelTexts.enumerated() {
-				labelIDs[label] = Int32(index)
+			for label in graph.labelIDs {
+				labelIDs[graph.labelTexts[Int(label)]] = label
 			}
 			let nodes = graph.graph.nodes
 			let labelCount = graph.labelTexts.count
@@ -843,13 +843,14 @@ extension DependencyTreeGenerator.ParameterReads {
 	private static func labelsReadAtSites(in graph: TypeFactsGraph, readsBeneathFills: ReadsBeneathFills) -> Set<String> {
 		var labels = Set<String>()
 		guard graph.unionFacts().holesBeneath.contains(0, inRow: 0) else { return labels }
-		for label in graph.labelTexts.indices {
+		// The labels the world gave an ID: those of other worlds of its module no node of it reads.
+		for label in graph.labelIDs {
 			var visited: Set = [0]
 			var pending = [0]
 			var reachesSite = false
 			while !reachesSite, let node = pending.popLast() {
-				guard !graph.worldBindings(of: node).contains(where: { $0.label == Int32(label) }) else { continue }
-				for (target, edge) in zip(graph.edges(from: Int32(node)).map(Int.init), graph.graph.edgeIndices(from: node)) where !readsBeneathFills.edge(edge, bindsFromScopeStruct: Int32(label)) {
+				guard !graph.worldBindings(of: node).contains(where: { $0.label == label }) else { continue }
+				for (target, edge) in zip(graph.edges(from: Int32(node)).map(Int.init), graph.graph.edgeIndices(from: node)) where !readsBeneathFills.edge(edge, bindsFromScopeStruct: label) {
 					if graph.kind(of: Int32(target)) == .hole {
 						reachesSite = true
 					} else if visited.insert(target).inserted {
@@ -858,7 +859,7 @@ extension DependencyTreeGenerator.ParameterReads {
 				}
 			}
 			if reachesSite {
-				labels.insert(graph.labelTexts[label])
+				labels.insert(graph.labelTexts[Int(label)])
 			}
 		}
 		return labels

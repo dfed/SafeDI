@@ -85,9 +85,10 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_givesSharedDeclarationAndLabelOneModuleID_whenTwoRootsGiveThemDifferentWorldIDs() async throws {
-		// `First` reaches `first` before `shared`, `Second` reaches `shared` first, so the two worlds number `shared`, and
-		// the declaration of `leaf` beneath it, apart. The module's IDs of both are one.
+	mutating func generate_givesSharedDeclarationAndLabelOneModuleID_whenTwoRootsReachThemInDifferentOrders() async throws {
+		// `First` reaches `first` before `shared`, `Second` reaches `shared` first, so the two worlds number the declaration
+		// of `leaf` beneath `shared` apart. The module's IDs of both are one, and a world numbers its labels in the module's
+		// tables, so both worlds' ID of `shared` is the module's.
 		let types = [
 			seamFixtureType(named: "First", isRoot: true, declarations: ["@Instantiated let first: Leaf", "@Instantiated let shared: Shared"]),
 			seamFixtureType(named: "Second", isRoot: true, declarations: ["@Instantiated let shared: Shared"]),
@@ -107,7 +108,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		let second = try #require(observationsByRoot["Second"])
 		let firstShared = try #require(first.labels["shared"])
 		let secondShared = try #require(second.labels["shared"])
-		#expect(firstShared.world != secondShared.world)
+		#expect(firstShared.world == firstShared.module)
+		#expect(secondShared.world == secondShared.module)
 		#expect(firstShared.module == secondShared.module)
 		let firstLeaf = try #require(first.declarations.first { $0.label == "leaf" }?.ids)
 		let secondLeaf = try #require(second.declarations.first { $0.label == "leaf" }?.ids)

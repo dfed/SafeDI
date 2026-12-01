@@ -70,18 +70,19 @@ extension TypeFactsGraph {
 		let own = BitRows(rowCount: nodes.count, columnCount: readInterner.values.count) { index, insert in
 			ownReadsByNode[index].forEach(insert)
 		}
-		var readsByLabel = [[Int32]](repeating: [], count: ids.labels.values.count)
+		// By the module's label ID: as many entries as the world reads labels.
+		var readsByLabel = [Int32: [Int32]]()
 		for (id, read) in readInterner.values.enumerated() where read.channel.asksAboutLabel {
-			readsByLabel[Int(read.label)].append(Int32(id))
+			readsByLabel[read.label, default: []].append(Int32(id))
 		}
 		// A fill builds its place's property: its tree beneath it reads that label as still being built, and its own read is
 		// the caller's (`Scope`'s fill, which builds the property past the caller's declarations).
 		let hidden = BitRows(rowCount: nodes.count, columnCount: readInterner.values.count) { index, insert in
 			for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] where frontiers[index] == nil {
-				readsByLabel[Int(binding.label)].forEach(insert)
+				readsByLabel[binding.label]?.forEach(insert)
 			}
 			if nodes[index].key.isFill, let propertyID = nodes[index].propertyID, let label = ids.existingLabelID(of: propertyID) {
-				readsByLabel[Int(label)].forEach(insert)
+				readsByLabel[label]?.forEach(insert)
 			}
 		}
 		// A call's edge to a fill hides what the fill binds as fields, which the call's other fills do not.
@@ -92,7 +93,7 @@ extension TypeFactsGraph {
 		let hiddenAtEdge = BitRows(rowCount: graph.edgeCount, columnCount: readInterner.values.count) { edge, insert in
 			guard let fill = fillIndexByEdge[Int32(edge)].map({ fills[$0] }) else { return }
 			for field in fillFields[Int(fill.fieldStart)..<Int(fill.fieldStart + fill.fieldCount)] {
-				readsByLabel[Int(field.label)].forEach(insert)
+				readsByLabel[field.label]?.forEach(insert)
 			}
 		}
 		// A member binds each label it rebinds at the top of its body, which its parent's edge answers for every read of the
@@ -116,7 +117,7 @@ extension TypeFactsGraph {
 				if let ownLabel = nodes[Int(member)].propertyID.flatMap({ ids.existingLabelID(of: $0) }) {
 					answeredLabels.append(ownLabel)
 				}
-				return answeredLabels.flatMap { readsByLabel[Int($0)] }
+				return answeredLabels.flatMap { readsByLabel[$0] ?? [] }
 			},
 		) : nil
 		return ReadColumns(readInterner: readInterner, formInterner: formInterner, ownFormsByNode: ownFormsByNode, own: own, hidden: hidden, hiddenAtEdge: hiddenAtEdge, madeAgain: madeAgain)
