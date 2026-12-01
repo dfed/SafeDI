@@ -965,7 +965,7 @@ extension MockWorldsRows {
 	/// `record` as `mutation` changes it for the oracle to compare: a test's alone (`MockWorldsOracleMutation`).
 	private static func record(_ record: PlaceRecord, changedBy mutation: MockWorldsOracleMutation) -> PlaceRecord {
 		switch (mutation, record) {
-		case (.retypesRowsFunction, .built(var built)):
+		case var (.retypesRowsFunction, .built(built)):
 			built.functionReturnType = .simple(name: "Never", generics: [])
 			return .built(built)
 		case (.makesRowsClosers, _):

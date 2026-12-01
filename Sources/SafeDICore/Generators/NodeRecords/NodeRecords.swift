@@ -361,7 +361,7 @@ protocol NodeRecordRootBody {
 
 /// A world whose records are made whole, every world but a row of the mock worlds' shared graph: the facts every track
 /// reads (`TypeFactsWorld`) beside what a record reads (`NodeRecordSources`).
-typealias NodeRecordWholeWorld = NodeRecordSources & NodeRecordWholeWorldFacts & NodeRecordCycleParameterSources & TypeFactsWorld
+typealias NodeRecordWholeWorld = NodeRecordCycleParameterSources & NodeRecordSources & NodeRecordWholeWorldFacts & TypeFactsWorld
 
 extension NodeRecordSources {
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
