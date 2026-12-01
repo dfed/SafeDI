@@ -312,15 +312,17 @@ struct FillFacts: Sendable {
 		return .facts(allFacts)
 	}
 
-	/// Whether the tree of the fill whose node is `node` builds a `@Sendable` builder or wrapper, the node's own included,
-	/// which opens a `@Sendable` function, or receives a `SendableLazilyInstantiated` of one of `labels`, the labels some
+	/// Whether the tree of the fill whose node is `node` builds a `@Sendable` builder or wrapper, the node’s own included,
+	/// or calls a seam that takes a parameter as a `@Sendable` closure, which opens a `@Sendable` function, or receives a `SendableLazilyInstantiated` of one of `labels`, the labels some
 	/// route hands a fill of the call a memo of, which the tree reads of the caller where the memo is a `LazilyInstantiated`
 	/// (`ScopeGenerator.FillDispatcher.sendableWrapperReads(ofLabelsHandedAsMemo:labelsReadOnlyAsPlaceField:among:)`).
 	private static func opensSendableFunction(beneath node: DeclarationID, orReadsSendableWrapperOf labels: Set<String>, in world: TypeFactsGraph) -> Bool {
 		var pending = [node]
 		var visited: Set = [node]
 		while let declaration = pending.popLast() {
-			if world.property(of: declaration)?.propertyType.isSendable == true {
+			// A `Sendable`-typed declaration, or a seam call that takes a parameter as a `@Sendable` closure, opens a `@Sendable`
+			// function, as the tree's `treeHoldsSendableFunction` finds them.
+			if world.property(of: declaration)?.propertyType.isSendable == true || world.scope(of: declaration).seamCall?.parameters.contains(where: { $0.deferral == .deferred(isSendable: true) }) == true {
 				return true
 			}
 			for dependency in world.scope(of: declaration).instantiable.dependencies {
