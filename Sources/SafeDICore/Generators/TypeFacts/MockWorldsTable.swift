@@ -407,6 +407,8 @@ struct MockWorldsTable: Sendable {
 		// frontier, the root's children and what is not shareable, which nothing shareable reaches; an edge left out beneath
 		// a frontier is in a row, whose world is built whole (`MockWorldsSharing.reasonWorldIsBuiltWhole(ofWorld:)`). Only
 		// what is beneath such an edge is walked further. A module whose configurations leave no edge out walks nothing here.
+		// Everything walked is in the world's top graph, so the walk is bounded by the top walk below, which
+		// `GenerationWork.Step.makingMockWorldTopGraphs` counts once per world, and is counted by no step of its own.
 		var isBeneathEdgeLeftOut = [Bool](repeating: false, count: hasEdgeLeftOut ? shareableByDeclaration.count : 0)
 		var pending = [Int32]()
 		var isVisited = [Bool](repeating: false, count: hasEdgeLeftOut ? shareableByDeclaration.count : 0)
