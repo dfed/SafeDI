@@ -2674,13 +2674,21 @@ def e23_reverse(text,walk):
     return '\n'.join(lines)
 
 
-NIL_OVERRIDE=re.compile(r'^(\s*(?:return |let `?\w+`?(?:: [^=]+)? = )?)if let safeDIBuilder = nil \{ .*? \} else \{ (.*) \}$')
+# An override read from a module-level configuration made afresh (`__safeDI_<Module>_<Type>_MockConfiguration()`, a
+# member path of it) is nil too: every override field of a configuration defaults to nil, and every configuration it
+# nests to one made afresh. Entry 48 writes such a read where a body that has no configuration hands the function a
+# new one (`NodeRecords.mockArgumentsHanded(to:labeled:by:in:slots:)`, seeds 551 555 749 818 887 899 956 of the
+# public mock corpus).
+NIL_OVERRIDE=re.compile(r'^(\s*(?:return |let `?\w+`?(?:: [^=]+)? = )?)if let safeDIBuilder = (?:nil|__safeDI_\w+_MockConfiguration\(\)(?:\.`?\w+`?)+) \{ .*? \} else \{ (.*) \}$')
 def e71(text,walk=None):
     """entry 71 (proposed 12-01, the lead's rule "a shared function takes the override if any caller hands one, and a
     caller without one passes nil"): a node's one function, which a body with a configuration hands its override,
     is handed nil by a body that has none, where the walk's own function there reads no override. Written out at
     such a body's copy, its construction reads the override nil, which is the walk's construction alone."""
-    return '\n'.join(NIL_OVERRIDE.sub(lambda match: match.group(1)+match.group(2),line) for line in text.split('\n'))
+    text='\n'.join(NIL_OVERRIDE.sub(lambda match: match.group(1)+match.group(2),line) for line in text.split('\n'))
+    # The override a construction function is handed, read from a configuration made afresh, is nil as well.
+    return FRESH_OVERRIDE_ARGUMENT.sub('safeDIBuilder: nil',text)
+FRESH_OVERRIDE_ARGUMENT=re.compile(r'(?<![\w.])safeDIBuilder: __safeDI_\w+_MockConfiguration\(\)(?:\.`?\w+`?)*\.safeDIBuilder(?=[,)])')
 REWRITES=[('39 homes',e39_homes),('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('71',e71),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11 nested',e11_nested),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('23 reverse',e23_reverse),('21',e21),('18',e18),('26',e26),('68',e68),('25',e25),('36',e36),('11 per scope',e11_scopes)]
 
 MOCK_PARAMETER=re.compile(r'^        (\w+): (.+?),?$')
