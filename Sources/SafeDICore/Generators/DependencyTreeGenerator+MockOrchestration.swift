@@ -427,7 +427,7 @@ extension DependencyTreeGenerator {
 			await Self.compareTreeChecks(of: mockRoots, treeChecksByMockedType: treeChecksByMockedType, worldAnswersByMockedType: worldAnswersByMockedType, handingTo: observer.function)
 		}
 		// Each mock root's fill findings, from its tree and from its world, before the check below throws any.
-		if let observer = FillFindingsObservation.observer {
+		if let observer = FillFindingsObservation.boundObserver {
 			for (instantiable, mockRoot) in mockRoots {
 				guard let world = worldAnswersByMockedType[instantiable.concreteInstantiable]?.worldComparedForFillFindings else { continue }
 				FillFindingsObservation.observe(root: "mock of \(instantiable.concreteInstantiable.asSource)", tree: mockRoot, world: world, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, comparesFindings: true, handingTo: observer.function)

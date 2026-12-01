@@ -803,7 +803,7 @@ extension DependencyTreeGenerator {
 		return MockRootWorldAnswers(
 			findsSendableCapture: asksSendableCapture ? !clearance.clearsSendableCapture && worldFindsSendableCapture == true : nil,
 			mayHoldUnpassableCycleLabel: asksCycleLabel ? !clearance.clearsCycleLabel && worldMayHoldUnpassableCycleLabel == true : nil,
-			worldComparedForFillFindings: FillFindingsObservation.observer == nil ? nil : builtWorld(),
+			worldComparedForFillFindings: FillFindingsObservation.boundObserver == nil ? nil : builtWorld(),
 		)
 	}
 
