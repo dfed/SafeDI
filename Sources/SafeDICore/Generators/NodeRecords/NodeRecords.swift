@@ -627,6 +627,7 @@ struct NodeRecords: Sendable {
 			rootLazilyInstantiatedInstanceProperties: seamTree?.rootLazilyInstantiatedInstanceProperties ?? [],
 			rootNonSendableWrapperLabels: seamTree?.rootNonSendableWrapperLabels ?? [],
 			rootParameterLabels: Set(seamTree?.parameters.map(\.label) ?? []),
+			mockRoot: Self.mockRootOfCaptureCheck(outerDeclarations: outerDeclarations, in: world),
 		)
 		// The tree reports the capture, and a seam call's omission of a value, as errors, which the records cannot.
 		guard !answeringDeclarations.sendableFunctionCapturesWrapper else { throw NodeRecordRefusal.sendableFunctionCapturesWrapper }
@@ -1883,6 +1884,7 @@ struct NodeRecords: Sendable {
 			world: world,
 			rootNonSendableWrapperLabels: seamTree?.rootNonSendableWrapperLabels ?? [],
 			rootParameterLabels: Set(seamTree?.parameters.map(\.label) ?? []),
+			mockRoot: mockRootOfCaptureCheck(outerDeclarations: outerDeclarations, in: world),
 		)
 		if answeringDeclarations.sendableFunctionCapturesWrapper {
 			refusals.insert(.sendableFunctionCapturesWrapper)
@@ -1890,6 +1892,16 @@ struct NodeRecords: Sendable {
 		// A world whose seam call omits a value it holds (`seamCallOmitsProvidedValue`) is no report's: its tree's check
 		// throws before any root is reported (`DependencyTreeGenerator.validateNoSeamTierOmitsProvidedValue(inTreesRootedAt:)`).
 		return NodeRecordRefusal.allCases.filter(refusals.contains)
+	}
+
+	/// What a mock root's `mock()` binds above its tree, for the check of what its `@Sendable` functions capture, which then
+	/// resolves each read by label and type as the mock's tree does (`DeclarationsAnsweringReads.MockRoot`): the labels of
+	/// the root's bindings (`mockRootBindings(outerDeclarations:in:)`). Node records lay out no public mock's root
+	/// (`ScopeGenerator.lowerMockRoot(context:worldRoot:)`), so the root takes no wrapper whose instance a public mock reads.
+	/// `nil` for any other root's world.
+	private static func mockRootOfCaptureCheck(outerDeclarations: [Property], in world: some NodeRecordSources) -> DeclarationsAnsweringReads.MockRoot? {
+		guard world.isMockWorld else { return nil }
+		return DeclarationsAnsweringReads.MockRoot(boundLabels: Set(mockRootBindings(outerDeclarations: outerDeclarations, in: world).map(\.label)), wrapperParameters: [])
 	}
 
 	/// Whether a producer of the facts still owes `declaration`'s answers (`TypeFactsWorld.owedFacts(of:)`), which refuses

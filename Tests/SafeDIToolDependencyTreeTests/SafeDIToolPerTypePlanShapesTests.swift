@@ -554,6 +554,60 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_tellsOracleRootWasTakenFromItsPlanWithStatedDifference_whenRootIsLaidOutFromItsPlan() async throws {
+		// A root laid out from the per-type plan of its cycles takes its code from no tree, so the oracle counts it, exempt
+		// by the differences from the tree the instructions state, never silent. The fixture is the one above's.
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsOracleTally.self)
+		let choices = try await NodeRecordsChecks.$oracleTallyObserver.withValue(TaskLocalFunction { tally in
+			continuation.yield(tally)
+		}) {
+			try await choicesGeneratingTodaysCode(of: """
+			@Instantiable(isRoot: true) public final class Root: Instantiable {
+			    @Instantiated let service: Service
+			    @Instantiated let s0Builder: Instantiator<S0>
+			    public init(service: Service, s0Builder: Instantiator<S0>) { self.service = service; self.s0Builder = s0Builder }
+			}
+
+			@Instantiable public final class S0: Instantiable {
+			    @Instantiated let s1Builder: Instantiator<S1>
+			    public init(s1Builder: Instantiator<S1>) { self.s1Builder = s1Builder }
+			}
+
+			@Instantiable public final class S1: Instantiable {
+			    @Instantiated let feature: Feature
+			    @Instantiated let s0Builder: Instantiator<S0>
+			    public init(feature: Feature, s0Builder: Instantiator<S0>) { self.feature = feature; self.s0Builder = s0Builder }
+			}
+
+			@Instantiable(generateDependencyTree: true) public final class Feature: Instantiable {
+			    @Received let service: Service
+			    @Instantiated let leaf: Leaf
+			    public init(service: Service, leaf: Leaf) { self.service = service; self.leaf = leaf }
+			}
+
+			@Instantiable public final class Service: Instantiable { public init() {} }
+
+			@Instantiable public final class Leaf: Instantiable { public init() {} }
+			""")
+		}
+		continuation.finish()
+		var tallies = [NodeRecordsOracleTally]()
+		for await tally in stream {
+			tallies.append(tally)
+		}
+
+		#expect(choices == ["Root": nil])
+		// The run past the limit lays `Root` out from its plan and the seam's own root from its records; the run within the
+		// limit the tool ships with lays the seam's root out alike and keeps `Root` on its tree.
+		#expect(tallies.map(\.pinLine) == [
+			"taken mockWalk=0 mockUnbuilt=0 mockCleanWorld=0 productionNodeRecords=1 perTypePlan=1; compared walk=0 tree=1 worldBuiltWhole=0; exempt callsHomes=0 pastTreeLimit=0 statedDifferenceFromTree=1",
+			"taken mockWalk=0 mockUnbuilt=0 mockCleanWorld=0 productionNodeRecords=1 perTypePlan=0; compared walk=0 tree=1 worldBuiltWhole=0; exempt callsHomes=0 pastTreeLimit=0 statedDifferenceFromTree=0",
+		])
+		#expect(tallies.map(\.rootsTakenAndNeverCompared) == [[], []])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenSeamOnCycleReceivesValueItsCycleDeclares() async throws {
 		// A screen declares a value, and the screen it opens holds a seam that receives it, so the call of the seam's
 		// initializer passes a parameter of its function.
