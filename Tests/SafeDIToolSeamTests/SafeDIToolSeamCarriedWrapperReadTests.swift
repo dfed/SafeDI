@@ -1850,7 +1850,7 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 	///     wrapper in its place.
 	///   - fillingSeam: Whether `Hub`, a seam of `Feature`, a module of its own beside `GizmoImpl`, builds `Outer` and fills
 	///     the place, under `Root`, which builds `Hub`.
-	private static func carriedWrapperModules(
+	static func carriedWrapperModules(
 		outerWrapper: String = "SendableLazilyInstantiated",
 		innerDefersSendable: Bool = true,
 		gizmoReadsOnlyIfAvailable: Bool = false,

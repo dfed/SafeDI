@@ -528,6 +528,32 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(RenameByTypeRewrite.rewritten(retyped, treeText: Self.functionForEachPropertyNested) == nil)
 	}
 
+	@Test(arguments: [
+		"SendableLazilyInstantiated<X0>(X0.init)",
+		"SendableLazilyInstantiated<X0> {\n            X0()\n        }",
+	])
+	func rewrite_returnsNil_whenFunctionOfARenameDeclaresTheSendableWrapperItIsHandedPlain(construction: String) {
+		// A wrapper built generic, with its arguments or with a trailing closure, is handed as its own type, whose `Sendable`
+		// form the parameter keeps: the records' function would not compile made plain, which flattening does not see.
+		let plainType = "LazilyInstantiated<X0>"
+		let sendableType = "Sendable" + plainType
+		func handingTheWrapper(_ text: String) -> String {
+			text.replacingOccurrences(of: "let x0 = X0()", with: "let x0 = \(construction)")
+				.replacingOccurrences(of: "let x0: any Q0 = x0 //", with: "let x0: any Q0 = x0.instance //")
+		}
+		func declaringEachParameter(_ type: String) -> String {
+			handingTheWrapper(Self.sharedFunctionHandedItsRead)
+				.replacingOccurrences(of: "func __safeDI_m0(x0: X0) -> M0", with: "func __safeDI_m0(x0: \(type)) -> M0")
+				.replacingOccurrences(of: "func __safeDI_r0Builder(x0: X0) -> R0", with: "func __safeDI_r0Builder(x0: \(type)) -> R0")
+		}
+		let tree = handingTheWrapper(Self.functionForEachPropertyNested)
+		#expect(RenameByTypeRewrite.rewritten(declaringEachParameter(sendableType), treeText: tree) == tree)
+		// Each function hands the next its own parameter's type, so only the wrapper's construction tells `x0`'s type.
+		let madePlain = declaringEachParameter(plainType)
+		#expect(madePlain.contains("func __safeDI_m0(x0: \(plainType)) -> M0"))
+		#expect(RenameByTypeRewrite.rewritten(madePlain, treeText: tree) == nil)
+	}
+
 	@Test
 	func rewrite_writesTheTreesText_whenFunctionOfARenameTakesItsReadAsAnOptional() {
 		func readingAnOptional(_ text: String) -> String {
