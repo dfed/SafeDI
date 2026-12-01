@@ -692,41 +692,38 @@ extension TypeFactsGraph: TypeFactsWorld {
 			guard readByLabel[label].map({ isAnsweredByWrapper && !$0.isAnsweredByWrapper }) ?? true else { continue }
 			readByLabel[label] = (read, isAnsweredByWrapper)
 		}
-		let madeAgainParameters = madeAgainParameters(of: declaration)
+		// A loop mate the function takes (`madeAgainParameterLabels(of:)`) is a label its body reads, and the declaration
+		// between that declares it makes that read come to a parameter, so `readByLabel` holds it and types it.
 		// Only the labels the function takes are ordered: the walk stops once each is met, so a declaration that takes none
 		// walks nothing.
-		let takenLabels = Set(readByLabel.keys).union(madeAgainParameters.keys)
+		let takenLabels = Set(readByLabel.keys).union(madeAgainParameterLabels(of: declaration))
 		guard !takenLabels.isEmpty else { return [] }
 		return parameterOrder(of: declaration, among: takenLabels, in: cycleFacts).compactMap { label in
-			if let read = readByLabel[label] {
-				parameterType(of: variant, read.read, arrivals: arrivals)
-			} else {
-				madeAgainParameters[label].map { TypeFactsParameter(property: $0, readsInstanceOfWrapper: false) }
-			}
+			readByLabel[label].flatMap { parameterType(of: variant, $0.read, arrivals: arrivals) }
 		}
 	}
 
-	/// The loop mates the function of `declaration` takes as parameters where it would otherwise make them again at its
-	/// top, by label, each as the property its loop declares it as: a mate whose label a declaration between the
+	/// The labels of the loop mates the function of `declaration` takes as parameters where it would otherwise make them
+	/// again at its top, each read as the property its loop declares it as: a mate whose label a declaration between the
 	/// function and a call that closes a cycle on it declares. The function a cycle closes on then takes the mate, and
 	/// each call rebinds it before the call. A declaration is between where the function reaches it and it reaches the
 	/// function: one of the function's component. The member's own label is never one: a loop of one rebinds itself.
 	///
 	/// Read from the mates a declaration makes again whatever parent builds it (`madeAgain(from:)`), which is every
 	/// variant's set except for the declarations of `loopMembersSharedApart`.
-	private func madeAgainParameters(of declaration: DeclarationID) -> [WorldLabelID: Property] {
+	private func madeAgainParameterLabels(of declaration: DeclarationID) -> Set<WorldLabelID> {
 		let mates = madeAgain(from: declaration)
-		guard !mates.isEmpty, isOnCycle(declaration) else { return [:] }
+		guard !mates.isEmpty, isOnCycle(declaration) else { return [] }
 		let mateLabels = madeAgainLabels(from: declaration)
 		let ownLabel = graph.nodes[Int(declaration)].property.map(\.label)
 		let labelsDeclaredBetween = labelsDeclaredBetweenFunctionAndItsClosers(of: declaration)
-		var parameters = [WorldLabelID: Property]()
+		var labels = Set<WorldLabelID>()
 		// Each mate as the property it is rebound as: a rename of a member is taken as the rename.
 		let reboundProperties = (madeAgainSet(of: declaration).map { madeAgain?.reboundDeclarations(ofSet: $0) ?? [] } ?? []).compactMap { graph.nodes[Int($0)].property }
 		for (label, property) in zip(mateLabels, reboundProperties) where property.label != ownLabel && labelsDeclaredBetween.contains(property.label) {
-			parameters[label] = property
+			labels.insert(label)
 		}
-		return parameters
+		return labels
 	}
 
 	/// The labels a declaration between the function of `declaration` and a call that closes a cycle on it declares: those
@@ -751,7 +748,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 	private func parameterOrder(of declaration: DeclarationID, among wanted: Set<WorldLabelID>?, joining joined: Set<WorldLabelID> = [], walking: Set<DeclarationID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
 		// The declaration's own label is no parameter: every call is made where a declaration of it is being built.
 		let ownLabel = graph.nodes[Int(declaration)].property.map(\.label)
-		var unmet = Set(labels(of: declaration).filter { labelTexts[Int($0)] != ownLabel }).union(madeAgainParameters(of: declaration).keys)
+		var unmet = Set(labels(of: declaration).filter { labelTexts[Int($0)] != ownLabel }).union(madeAgainParameterLabels(of: declaration))
 		if let wanted {
 			unmet.formIntersection(wanted)
 		}
