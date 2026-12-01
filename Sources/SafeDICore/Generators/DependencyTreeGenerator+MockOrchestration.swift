@@ -563,6 +563,7 @@ extension DependencyTreeGenerator {
 			// Where a test observes the layout, each root's candidacy from its world's top graph, which the layout's oracle
 			// compares with the rows graph's.
 			candidaciesFromTopGraphs: MockWorldsLayoutObservation.observer == nil ? nil : candidacies.map { candidacies in
+				// Only under `MockWorldsLayoutObservation`: it seeds every world into a copy of the rounds, no work of generation's.
 				let builtWholeReasons = mockWorldsGraphs?.shared.builtWholeReasonsSeedingEveryWorld() ?? []
 				return Dictionary(unbuiltMockRoots.compactMap { root in candidacies.fromTopGraph(of: root.promoted, builtWholeReasons: builtWholeReasons).map { (root.instantiable.concreteInstantiable, $0) } }, uniquingKeysWith: { first, _ in first })
 			},

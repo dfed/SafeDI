@@ -150,11 +150,29 @@ struct MockWorldsSharing: Sendable {
 	/// by world, with what naming one reads, so that the layout names a root only once its world is laid out. Holds those
 	/// roots for as long as the pre-pass is kept.
 	struct NamingLater: Sendable {
+		init(rootsByWorld: [Int: (instantiable: Instantiable, root: UnbuiltMockRoot)], shared: MockWorldsSharedGraph, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], cycleEdges: Set<ScopeGenerator.CycleEdge>, sendableConfigurationTypeNames: Set<String>) {
+			self.rootsByWorld = rootsByWorld
+			self.shared = shared
+			self.flatParameterMockDefaults = flatParameterMockDefaults
+			self.cycleEdges = cycleEdges
+			self.sendableConfigurationTypeNames = sendableConfigurationTypeNames
+			// One world per mocked type: the driver promotes one mock root per concrete type
+			// (`DependencyTreeGenerator.generateMockCode`'s `seen`), so no two worlds share a key.
+			var worldByMockedType = [TypeDescription: Int]()
+			for (index, root) in rootsByWorld {
+				worldByMockedType[root.instantiable.concreteInstantiable] = index
+			}
+			self.worldByMockedType = worldByMockedType
+		}
+
 		let rootsByWorld: [Int: (instantiable: Instantiable, root: UnbuiltMockRoot)]
 		let shared: MockWorldsSharedGraph
 		let flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault]
 		let cycleEdges: Set<ScopeGenerator.CycleEdge>
 		let sendableConfigurationTypeNames: Set<String>
+		/// The world of each root made before its names, by its mocked type, which `named(ofRootLeftOutOfRows:root:)` looks a
+		/// root up in at once, rather than scanning every world for each root.
+		private let worldByMockedType: [TypeDescription: Int]
 
 		/// The root of the world at `index` named from its top graph with its complete names, or `nil` for a world whose root
 		/// was named before.
@@ -167,7 +185,7 @@ struct MockWorldsSharing: Sendable {
 		/// records: it names no such root.
 		func named(ofRootLeftOutOfRows instantiable: Instantiable, root: UnbuiltMockRoot) -> (instantiable: Instantiable, root: UnbuiltMockRoot, names: UnbuiltMockRootNames)? {
 			GenerationWork.record(1, by: .namingMockRootsLeftOutOfRows)
-			return rootsByWorld.first { $0.value.instantiable.concreteInstantiable == instantiable.concreteInstantiable }.flatMap { named(root, of: instantiable, inWorld: $0.key) }
+			return worldByMockedType[instantiable.concreteInstantiable].flatMap { named(root, of: instantiable, inWorld: $0) }
 		}
 
 		/// `root`, made before its names from the rows graph, named from its world's top graph, the world at `index`, with its
@@ -599,6 +617,7 @@ extension DependencyTreeGenerator {
 		let isCandidateFromNames: [Bool]? = candidacies == nil || MockWorldsLayoutObservation.observer == nil ? nil : {
 			let sharedGraph = graphs.shared.graph
 			let typesBuiltByShared = Set((0..<Int32(sharedGraph.declarationCount)).map { sharedGraph.scope(of: $0).instantiable.concreteInstantiable })
+			// Only under `MockWorldsLayoutObservation`: it seeds every world into a copy of the rounds, no work of generation's.
 			let builtWholeReasons = graphs.shared.builtWholeReasonsSeedingEveryWorld()
 			return worlds.enumerated().map { index, world in
 				let sharedWorld = graphs.standInWorld(ofWorld: index, builtWholeReasons: builtWholeReasons)
