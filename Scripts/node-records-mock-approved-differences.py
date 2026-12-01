@@ -215,6 +215,10 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
                 r=find_call_arg(line,callee) if callee in line else None
                 if not r or r[3]!=loop: continue
                 if callee in known: continue
+                # the call hands nothing but its places, its configuration and the wrapper's own arguments: a value the
+                # calling member binds (its parameter, a local) is no value at the level, so such a member stays nested
+                call=re.search(r'(?<![\w.])'+re.escape(callee)+r'\((.*)',line[:r[0]])
+                if call and any(not re.fullmatch(r'`?\w+`?: \$\d+',argument) for argument in split_top(call.group(1))): continue
                 known.add(callee);level.add(loop_member_key(callee,r[2],r[3],entered));queue.append((callee,r[2],r[3]))
                 start=re.search(r'(?<![\w.])'+re.escape(callee)+r'\(',line).start()
                 extra.append(' '*base_indent+line[start:r[1]+1]+PLACED_ONLY)
