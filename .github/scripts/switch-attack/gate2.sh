@@ -7,6 +7,9 @@
 # gate.sh (GATE_APPROVED_READER, GATE_TESTED_MOCK_READER, GATE_REGISTRY_CHECKOUT); GATE_MODE=mocks draws gen3.py's mock
 # flag (more types mocked). No GATE_PREVIOUS_TOOL or GATE_LIFTS here. gen2.py's graphs, one module, are gate.sh's.
 # The last thing it prints is the run's claim block, as gate.sh's, saved as OUTPUT/claim.txt.
+# In mocks mode, GATE_SURFACE_RELEASE, a release's SafeDITool, has every graph's mock configurations compared with that
+# release's outside every reader (configuration-surface-slice.py): one that differs makes the run unclean. Without it the
+# block's note says the configurations were not checked.
 set -u
 mode=${GATE_MODE:-production}
 case $mode in production) gflag="" ;; mocks) gflag=m ;; *) echo "GATE_MODE is production or mocks" >&2; exit 2 ;; esac
@@ -115,9 +118,17 @@ if [ $mode = mocks ] && [ $approved = 0 ] && [ $diff = 0 ]; then
   if [ -n "$head" ] && [ -n "$base" ] && [ "$head" != "$base" ]; then echo "no graph's mocks differ between two commits ($head and $base): expected where neither changes a mock"
   else laidout=0; whynot="; no graph's mocks differ, so the switches did not take (two tools that both lay mocks out need build records of two commits)"; echo "no graph's mocks were laid out from records"; fi
 fi
+surface=1; surface_note=""
+if [ $mode = mocks ]; then
+  if [ -n "${GATE_SURFACE_RELEASE:-}" ]; then
+    python3 -I "$here/configuration-surface-slice.py" "$GATE_SURFACE_RELEASE" "$on" "$here/gen3.py" "$first" "$last" "$out/surface" --flags "$gflag" --workers "$workers" > "$out/surface.txt" 2>&1 || surface=0
+    echo "mock configurations against $GATE_SURFACE_RELEASE:"; head -12 "$out/surface.txt"; if ! grep -qE "^configuration surfaces against the release: judged [1-9]" "$out/surface.txt"; then surface=0; fi
+    surface_note="; configuration surface $( [ $surface = 1 ] && echo "same as" || echo "DIFFERS from" ) the release's: $(grep -m1 "^configuration surfaces" "$out/surface.txt" || head -1 "$out/surface.txt")"
+  else surface_note="; configuration surface not checked (GATE_SURFACE_RELEASE)"; fi
+fi
 # A DIFF graph makes the run unclean in every mode.
-if [ "$graphs" = "$expected" ] && [ $diff = 0 ] && [ $exitdiff = 0 ] && [ $errdiff = 0 ] && [ $records -gt 0 ] && [ $laidout = 1 ] && [ $lifted = 1 ]; then verdict=CLEAN; status=0
-else verdict="NOT CLEAN ($(( diff + exitdiff + errdiff )) unexplained$( [ $lifted = 1 ] || printf '; a lift no draw reaches' )$whynot$( [ $records -gt 0 ] || printf '; no accepted graph has every root laid out from records' )$( [ "$graphs" = "$expected" ] || printf '; not every graph ran' )): differing graphs are under $out/keep/"; status=1; fi
+if [ "$graphs" = "$expected" ] && [ $diff = 0 ] && [ $exitdiff = 0 ] && [ $errdiff = 0 ] && [ $records -gt 0 ] && [ $laidout = 1 ] && [ $lifted = 1 ] && [ $surface = 1 ]; then verdict=CLEAN; status=0
+else verdict="NOT CLEAN ($(( diff + exitdiff + errdiff )) unexplained$( [ $lifted = 1 ] || printf '; a lift no draw reaches' )$( [ $surface = 1 ] || printf '; mock configurations differ from the release' )$whynot$( [ $records -gt 0 ] || printf '; no accepted graph has every root laid out from records' )$( [ "$graphs" = "$expected" ] || printf '; not every graph ran' )): differing graphs are under $out/keep/"; status=1; fi
 echo "$verdict"
 [ -n "$head" ] || head=0000000000000000000000000000000000000000
 switches=${GATE_SWITCHES:-}; [ -n "$switches" ] || { [ $mode = mocks ] && switches="not stated (GATE_SWITCHES)" || switches=none; }
@@ -125,5 +136,5 @@ readers="production $( [ -n "$reader" ] && git hash-object --no-filters "$reader
 entries=$(grep -o ' entries=[^ ]*' "$out/all.log" | sed 's/ entries=//' | tr ',' '\n' | sort | uniq -c | sort -rn | awk '{ printf " %s=%s", $2, $1 }')
 python3 -I "$here/claim-block.py" write "gate2.sh $mode" head="$head" build="$(python3 -I "$here/claim-block.py" build "$on")" base="${base:-unknown build}" switches="$switches" seeds="$first...$last, two orders, draws '${gflag}'" \
   expected="$expected" judged="$graphs" same="$same" approved="$approved$entries" diff="$diff" err="EXITDIFF $exitdiff, ERRDIFF $errdiff, ERRSAME $errsame" fault=0 reader="$readers" verdict="${verdict%%: differing*}" \
-  note="two modules; gate2.sh blob $(git hash-object --no-filters "$here/gate2.sh"), gen3.py blob $(git hash-object --no-filters "$here/gen3.py"), two-module-generate.sh blob $(git hash-object --no-filters "$here/two-module-generate.sh")" | tee "$out/claim.txt"
+  note="two modules; gate2.sh blob $(git hash-object --no-filters "$here/gate2.sh"), gen3.py blob $(git hash-object --no-filters "$here/gen3.py"), two-module-generate.sh blob $(git hash-object --no-filters "$here/two-module-generate.sh")$surface_note" | tee "$out/claim.txt"
 exit $status
