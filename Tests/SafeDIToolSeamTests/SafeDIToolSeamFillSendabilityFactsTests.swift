@@ -110,7 +110,10 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 		// 13 visits per call: the two graphs that hold every call visit five per call, and three graphs per call that hold
 		// one call visit one each. `Root`'s world passes a fill, so it goes to its tree with no graph of its own while records
 		// of filled calls are off (`DependencyTreeGenerator.seamWorldRootLayout(of:constructionScope:declaredTypeNames:readersOfEveryTree:)`).
-		#expect(work == [120, 480])
+		// Where they are on, records judge that world too, so `Root`'s graph is a third that holds every call: 20 per call.
+		// That third build of `Root`'s world is match-the-tree debt row 39, due at the latest when filled calls turn on: one
+		// world per root, read by both the fill judge and the layout.
+		#expect(work == (NodeRecordsChecks.recordsFilledCalls ? [160, 640] : [120, 480]))
 	}
 
 	@Test

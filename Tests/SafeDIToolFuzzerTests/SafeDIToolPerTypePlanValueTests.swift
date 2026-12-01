@@ -604,23 +604,20 @@ struct SafeDIToolPerTypePlanValueTests: ~Copyable {
 
 	// MARK: Private
 
-	/// Every graph of seeds 0..<23,705 (15,000 laid out from their plans by the long run) whose plan writes other code than
-	/// today's tree and whose probes stay within the batch's limits: 31 graphs, which draw each of `PlanValueGraph.shapes`
-	/// but `renames`, `escapingName`, `erases` and `receivesBuilder` at least four times. Of seeds 0..<3,483, two graphs that draw a rename write other code than today's:
-	/// 1,981, pinned, and 246, which spends the batch's traversals alike on both paths. The other 214 whose code differs
-	/// spend them too, and are left to the long run. Of seeds 0..<1,200, the 12 accepted graphs that forward a closure
-	/// `@escaping` are all laid out from their plans with today's code, so none is pinned; 51 graphs that open a screen
-	/// erased are accepted and 50 laid out from their plans, and two write other code than today's, 190 and 211, both
-	/// pinned. Of seeds 0..<1,500, 65 graphs that receive a builder are accepted; the three whose code differs, 414, 692
-	/// and 1,423, spend the batch's traversals alike on both paths.
 	/// How many of the first graphs that draw `SharedRoot`'s tree its test generates, of which the tool accepts at least
 	/// the ten a draw stands in for unit tests with.
 	private static let sharedPlaceDrawnSeedCount = 16
 
+	/// 34 of the 68 graphs of seeds 0..<8,347 (3,275 laid out from their plans) whose plan writes other code than today's
+	/// tree and whose probes stay within the batch's limits, chosen to draw each of `PlanValueGraph.shapes` that such a graph
+	/// draws at least eight times but `receivesBuilder`, which one graph of them draws. 66 of the 68 draw a `Sendable`
+	/// wrapper, and none draws `renames`, `escapingName` or `erases`: for those the plan writes today's code. Seven more
+	/// graphs whose code differs spend the batch's traversals alike on both paths, as do nine of the 68 in one batch of
+	/// them all (518, 3,500, 3,742, 3,997, 4,470, 4,878, 5,861, 6,416 and 8,198), and are left to the long run.
 	private static let pinnedSeeds: [UInt64] = [
-		190, 211, 335, 576, 1_100, 1_311, 1_321, 1_981, 2_394, 3_074, 3_930, 4_235, 4_574, 4_648, 6_607,
-		6_798, 8_112, 8_776, 9_172, 9_746, 10_419, 10_499, 11_225, 11_856, 13_584, 14_751, 15_247,
-		15_663, 17_599, 17_996, 18_272, 20_050, 20_842, 22_429,
+		48, 475, 481, 553, 801, 838, 1_064, 1_204, 1_281, 1_296, 1_311, 1_408, 1_540, 1_548, 1_921, 2_452, 2_508,
+		2_649, 2_682, 2_758, 2_830, 3_070, 3_417, 3_429, 3_523, 3_558, 3_880, 4_483, 4_593, 6_138, 6_463, 6_966,
+		7_192, 7_719,
 	]
 
 	private var filesToDelete: [URL]
@@ -680,13 +677,16 @@ struct PlanValueGraph {
 	///   (`NodeRecordsObservation.laysOutRoots`), as the driver will once today's tree is gone.
 	static func generated(seed: UInt64, laysOutRoots: Bool = false) async -> Generated? {
 		let graph = PlanValueGraph(seed: seed)
-		guard let code = await generatedCode(ofSource: graph.source, fileName: graph.fileName, laysOutRoots: laysOutRoots) else { return nil }
+		// Node records lay out a root whose world they accept without asking the plan, so a pinned graph draws its trees, which
+		// keeps every root on its tree and asks the plan of each; a graph whose roots node records lay out draws today's alone.
+		guard let code = await generatedCode(ofSource: graph.source, fileName: graph.fileName, laysOutRoots: laysOutRoots, drawingTrees: !laysOutRoots) else { return nil }
 		return Generated(graph: graph, planCode: code.planCode, todaysCode: code.todaysCode, rootsLaidOutFromPlan: code.rootsLaidOutFromPlan)
 	}
 
 	/// The code of one fixture file generated as the driver chooses with the limit at 0 and with every root kept on
-	/// today's tree, and the roots the first laid out from their plans, or `nil` where the tool rejects the fixture.
-	static func generatedCode(ofSource source: String, fileName: String, laysOutRoots: Bool = false) async -> (planCode: String, todaysCode: String, rootsLaidOutFromPlan: Set<String>)? {
+	/// today's tree, and the roots the first laid out from their plans, or `nil` where the tool rejects the fixture. Where
+	/// `drawingTrees`, both runs also draw the DOT graph, so node records lay out no root in place of its plan or its tree.
+	static func generatedCode(ofSource source: String, fileName: String, laysOutRoots: Bool = false, drawingTrees: Bool = false) async -> (planCode: String, todaysCode: String, rootsLaidOutFromPlan: Set<String>)? {
 		let directory = TestTemporaryDirectory.uniquePath(prefix: "plan-value-\(fileName)-")
 		defer { try? FileManager.default.removeItem(at: directory) }
 		do {
@@ -701,7 +701,7 @@ struct PlanValueGraph {
 			}) {
 				try await RootTreeChoiceObservation.$scopeGeneratorLimitOverride.withValue(0) {
 					try await NodeRecordsObservation.$laysOutRoots.withValue(laysOutRoots) {
-						try await generate(csv: csv, output: directory.appendingPathComponent("plan.swift"))
+						try await generate(csv: csv, output: directory.appendingPathComponent("plan.swift"), dotFileOutput: drawingTrees ? directory.appendingPathComponent("plan.dot") : nil)
 					}
 				}
 			}
@@ -714,7 +714,7 @@ struct PlanValueGraph {
 			// which keeps each root on today's tree (`TreeForcer.reader`), since a production run lays out from its records
 			// every root nothing forces.
 			let todaysCode = try await RootTreeChoiceObservation.$scopeGeneratorLimitOverride.withValue(.max) {
-				try await generate(csv: csv, output: directory.appendingPathComponent("today.swift"), dotFileOutput: laysOutRoots ? directory.appendingPathComponent("today.dot") : nil)
+				try await generate(csv: csv, output: directory.appendingPathComponent("today.swift"), dotFileOutput: laysOutRoots || drawingTrees ? directory.appendingPathComponent("today.dot") : nil)
 			}
 			return (planCode, todaysCode, rootsLaidOutFromPlan)
 		} catch {

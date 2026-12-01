@@ -640,6 +640,12 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		true
 	}
 
+	/// A row's world reads the shared graph's mark, folded over every world, so it has none of its own calls; the shared
+	/// graph holds no cycle (`MockWorldsTable`), so no member of one asks.
+	func sendableMarkOfOwnCalls(_: VariantID) -> Bool? {
+		nil
+	}
+
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
 		parents.map { logged(.isSentToActor(declaration), in: $0) { $0.isSentToActor(declaration) } } ?? graph.isSentToActor(declaration)
 	}
@@ -772,6 +778,10 @@ struct MockWorldsRowWorld: NodeRecordSources {
 
 	func cycle(of declaration: DeclarationID) -> CycleID {
 		graph.cycle(of: declaration)
+	}
+
+	func placeCycleParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsVariantCycleParameters {
+		graph.placeCycleParameters(in: cycleFacts)
 	}
 
 	func component(of declaration: DeclarationID) -> ComponentID {
@@ -915,6 +925,14 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.parameterOrder(of: declaration, among: labels, in: cycleFacts)
 	}
 
+	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, joining joined: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
+		graph.parameterOrder(of: declaration, among: labels, joining: joined, in: cycleFacts)
+	}
+
+	func labelID(spelled text: String) -> WorldLabelID? {
+		graph.labelID(spelled: text)
+	}
+
 	func parameterType(of variant: VariantID, _ read: ReadID, arrivals: TypeFactsReadArrivals) -> TypeFactsParameter? {
 		graph.parameterType(of: variant, read, arrivals: arrivals)
 	}
@@ -926,11 +944,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	/// The shared graph's, which holds no cycle (`MockWorldsTable`): the same for every world.
 	var cycleFacts: TypeFactsCycleFacts? {
 		graph.cycleFacts
-	}
-
-	/// The shared graph's fold of closing calls, which holds no cycle: the same for every world.
-	var dropsClosingOfVariantMetAgain: Bool {
-		graph.dropsClosingOfVariantMetAgain
 	}
 
 	/// The table shares no fill (`MockWorldsTable`), so the shared graph's fills are none, the same for every world.

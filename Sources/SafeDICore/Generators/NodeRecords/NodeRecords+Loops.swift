@@ -359,7 +359,7 @@ extension NodeRecords {
 	/// The type of the overrides `level` hands the members of its loops of builders: `mock()`'s own at the root, else the
 	/// level's configuration.
 	private static func mockLoopLevelType(of level: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> TypeDescription {
-		level == world.rootDeclaration ? .simple(name: ReservedName.mockOverridesTypeName) : mockConfigurationType(of: world.scope(of: level).instantiable)
+		level == world.rootDeclaration ? .simple(name: ReservedName.mockOverridesTypeName) : mockConfigurationType(of: world.scope(of: level).instantiable, in: world)
 	}
 
 	/// What a rebinding of `member` inside another member's function hands `member`'s function, where the members take
@@ -371,6 +371,9 @@ extension NodeRecords {
 		var arguments = [PassedArgument]()
 		// A level's configuration is not `Sendable`; the struct a loop of `@Sendable` members is handed is.
 		let staysOutsideSendableFunctions = level.staysOutsideSendableFunctions
+		// Unlike `mockArgumentsHanded`, this asks no `mockConfigurationLeavesOut`: a loop's level is the mock's root or off every
+		// cycle (`mockLoopRefusesNothing` refuses a level on one), so its edge to a member is never a cycle edge an override
+		// leaves out.
 		if let slots, takesMockEnteredPlaces(member, in: slots), let property = world.property(of: member) {
 			let held: ValuePath = takesMockEnteredPlaces(declaration, in: slots)
 				? .passedArgument(ReservedName.mockEnteredPlacesParameterName)
@@ -399,7 +402,7 @@ extension NodeRecords {
 		let instantiable = world.scope(of: member).instantiable
 		let usesHandWrittenMock = world.construction(of: member) == .handWrittenMock && instantiable.mockInitializer != nil
 		return isConfigured(member, in: world)
-			? mockConfigurationType(of: instantiable)
+			? mockConfigurationType(of: instantiable, in: world)
 			: .unknown(text: "(\(property.propertyType.isSendable ? "@Sendable " : "")(\(MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: usesHandWrittenMock).spelled)) -> \(property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource))?")
 	}
 

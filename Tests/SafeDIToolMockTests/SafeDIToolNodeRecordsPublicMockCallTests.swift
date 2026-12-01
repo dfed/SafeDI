@@ -4238,7 +4238,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(reports.map(\.everyRefusal) == [["construction", "publicMockCallFills", "fill", "readAnsweredTwoWays"]])
+		// Where records of filled calls are on, they lay the call's constant fill out, so nothing is refused.
+		#expect(reports.map(\.everyRefusal) == (NodeRecordsChecks.recordsFilledCalls ? [[]] : [["construction", "publicMockCallFills", "fill", "readAnsweredTwoWays"]]))
 	}
 
 	@Test

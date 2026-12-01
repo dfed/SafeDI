@@ -7721,8 +7721,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// call by where it lives: a root function the root declares (`calledRootFunctionNames`), or a function the call's
 	/// builder function declares in place (`keptFunctionNames`). A builder's forwarded values are bound inside its
 	/// text, so a read of one of `forwardedProperties`' labels is no read outside it. Where a test observes it
-	/// (`SeamCallRecordObservation`) and the call forwards nothing, the place's record as the engine is to spell it is handed
-	/// to the test beside its text.
+	/// (`SeamCallRecordObservation`), a filled call's record as the engine is to spell it is handed to the test beside its
+	/// text (`observeFilledCall`), and so is a call's that forwards nothing and fills no place.
 	nonisolated private func seamCallRecord(
 		of property: Property,
 		instantiable: Instantiable,
@@ -7740,7 +7740,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		inPlaceStatements: (before: [GeneratedCode], after: [GeneratedCode])?,
 		lineEnd: String,
 	) throws(Initializer.GenerationError) -> PlaceRecord? {
-		if SeamCallRecordObservation.observer != nil, forwardedProperties.isEmpty {
+		if SeamCallRecordObservation.observer != nil {
 			try observeFilledCall(of: property, instantiable: instantiable, seamCall: seamCall, erasedToConcreteExistential: erasedToConcreteExistential, code: code, unavailableProperties: unavailableProperties, builderFunctionNames: builderFunctionNames, inlinePlaceBuilder: inlinePlaceBuilder)
 		}
 		guard isPlannedByTypeKey(builderFunctionNames: builderFunctionNames, fillPlaceBindings: fillPlaceBindings, separatesValuesBindings: separatesValuesBindings),
@@ -8838,9 +8838,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		FillDispatcher.InlinedFill(hole: fill.fillHole, carrierUse: fill.fillCarrierUse, builtProperty: fill.propertiesToGenerate.first?.property, code: code, leadingMemberWhitespace: leadingMemberWhitespace)
 	}
 
-	/// The facts the tree builds each fill of a seam call no fill encloses with, by the fill's key, as projections
-	/// (`FillFacts.projection`).
-	nonisolated func fillFactsProjectionsOfCallsOutsideFills() -> [String: String] {
+	/// The facts the tree builds each fill of a seam call with, a call inside a fill's tree too, by the fill's key, as
+	/// projections (`FillFacts.projection`).
+	nonisolated func fillFactsProjections() -> [String: String] {
 		var projections = [String: String]()
 		var pending = [self]
 		while let generator = pending.popLast() {
@@ -8877,6 +8877,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 					readsInnerScopes: treeReads.readsInnerScopes,
 					innerScopeParameters: child.fillCallerReads.innerScopeParameters,
 				).projection + "; sources: " + child.fillCallerReads.parameterByLabel.keys.sorted().map { "\($0) \((child.fillCallerReads.argumentByLabel[$0] ?? .nil).spelled)" }.joined(separator: ", ")
+				// A call inside the fill's tree fills places of its own.
+				pending.append(filled)
 			}
 		}
 		return projections

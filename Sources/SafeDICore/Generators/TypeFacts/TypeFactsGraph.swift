@@ -2828,6 +2828,15 @@ struct TypeFactsGraph: Sendable {
 			concreteType = node.scope.concreteTypeID.raw
 		}
 
+		/// The identity a cycle repeats `node` by, `nil` for a leaf: its property and concrete type by class, as
+		/// `ContextStack` compares, so two spellings of one property (`any P` and `P`) close on each other.
+		init?(classOf node: TypeFactsDeclaration) {
+			guard node.key.leaf == .none else { return nil }
+			let interner = node.scope.interner
+			property = node.propertyID.map { interner.classID(of: interner.asValidatedForDependencyCycles($0)).raw } ?? -1
+			concreteType = interner.classID(of: node.scope.concreteTypeID).raw
+		}
+
 		init(property: Int32, concreteType: Int32) {
 			self.property = property
 			self.concreteType = concreteType
@@ -2868,18 +2877,27 @@ struct TypeFactsGraph: Sendable {
 	/// (`DependencyTreeGenerator.internerSpace`), which never renumbers, so a raw `PropertyID` names one property in either,
 	/// as the identity above already reads it.
 	static func cycleIdentitiesAndTwins(count: Int, declaration: (Int) -> TypeFactsDeclaration?) -> (cycleIDs: [CycleID], twins: [Int32]) {
+		// A cycle repeats a declaration by class, as `ContextStack` compares, so two spellings of one property (`any P` and
+		// `P`) close on each other. Twins stay keyed by the exact spelling: two spellings of one declaration are no twins,
+		// and a mock root that holds both is still laid out from its records.
 		var cycleIdentities = TypeFactsInterner<CycleIdentity>()
+		var exactIdentities = TypeFactsInterner<CycleIdentity>()
+		var exactIDs = [Int32]()
+		exactIDs.reserveCapacity(count)
 		let cycleIDs = (0..<count).map { index -> Int32 in
-			guard let node = declaration(index), let identity = CycleIdentity(of: node) else {
-				return cycleIdentities.id(of: CycleIdentity(property: -2 - Int32(index), concreteType: -1))
+			guard let node = declaration(index), let exactIdentity = CycleIdentity(of: node), let identity = CycleIdentity(classOf: node) else {
+				let ownIdentity = CycleIdentity(property: -2 - Int32(index), concreteType: -1)
+				exactIDs.append(exactIdentities.id(of: ownIdentity))
+				return cycleIdentities.id(of: ownIdentity)
 			}
+			exactIDs.append(exactIdentities.id(of: exactIdentity))
 			return cycleIdentities.id(of: identity)
 		}
 		// Each identity's first node, and its first node whose key differs from that one's in more than its record.
-		var firstNodeByIdentity = [Int32](repeating: -1, count: cycleIdentities.values.count)
-		var firstNodeOfOtherDeclarationByIdentity = [Int32](repeating: -1, count: cycleIdentities.values.count)
+		var firstNodeByIdentity = [Int32](repeating: -1, count: exactIdentities.values.count)
+		var firstNodeOfOtherDeclarationByIdentity = [Int32](repeating: -1, count: exactIdentities.values.count)
 		let builtDeclarations = (0..<count).map { declaration($0).map { BuiltDeclaration(of: $0.key) } }
-		for (index, identity) in cycleIDs.enumerated() {
+		for (index, identity) in exactIDs.enumerated() {
 			let first = firstNodeByIdentity[Int(identity)]
 			if first < 0 {
 				firstNodeByIdentity[Int(identity)] = Int32(index)
@@ -2887,7 +2905,7 @@ struct TypeFactsGraph: Sendable {
 				firstNodeOfOtherDeclarationByIdentity[Int(identity)] = Int32(index)
 			}
 		}
-		let twins = cycleIDs.enumerated().map { index, identity -> Int32 in
+		let twins = exactIDs.enumerated().map { index, identity -> Int32 in
 			let first = firstNodeByIdentity[Int(identity)]
 			return builtDeclarations[index] == builtDeclarations[Int(first)] ? firstNodeOfOtherDeclarationByIdentity[Int(identity)] : first
 		}

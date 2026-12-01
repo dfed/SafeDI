@@ -1,0 +1,60 @@
+#if DEBUG
+extension Root {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            session: (() -> Session)? = nil,
+            screenBuilder: Screen.SafeDIMockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                session: session,
+                screenBuilder: screenBuilder
+            )
+        }
+
+        var session: (() -> Session)? { __safeDI_storage.session }
+        var screenBuilder: Screen.SafeDIMockConfiguration { __safeDI_storage.screenBuilder }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                session: (() -> Session)?,
+                screenBuilder: Screen.SafeDIMockConfiguration
+            ) {
+                self.session = session
+                self.screenBuilder = screenBuilder
+            }
+
+            let session: (() -> Session)?
+            let screenBuilder: Screen.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> Root {
+        let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
+        func __safeDI_screenBuilder(session: Session) -> Screen {
+            let screenBuilder = Instantiator<Screen> {
+                __safeDI_screenBuilder(session: session)
+            }
+            func __safeDI_stepBuilder() -> Step {
+                let session = if let safeDIBuilder = safeDIOverrides.screenBuilder.stepBuilder.session { safeDIBuilder() } else { Session() }
+                let screenBuilder = Instantiator<Screen> {
+                    __safeDI_screenBuilder(session: session)
+                }
+                return if let safeDIBuilder = safeDIOverrides.screenBuilder.stepBuilder.safeDIBuilder { safeDIBuilder(session, screenBuilder) } else { Step(session: session, screenBuilder: screenBuilder) }
+            }
+            let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
+            let detail = if let safeDIBuilder = safeDIOverrides.screenBuilder.detail { safeDIBuilder(screenBuilder) } else { Detail(screenBuilder: screenBuilder) }
+            return if let safeDIBuilder = safeDIOverrides.screenBuilder.safeDIBuilder { safeDIBuilder(session, stepBuilder, detail) } else { Screen(session: session, stepBuilder: stepBuilder, detail: detail) }
+        }
+        func __safeDI_screenBuilder_received() -> Screen {
+            __safeDI_screenBuilder(session: session)
+        }
+        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
+        return Root(session: session, screenBuilder: screenBuilder)
+    }
+}
+#endif

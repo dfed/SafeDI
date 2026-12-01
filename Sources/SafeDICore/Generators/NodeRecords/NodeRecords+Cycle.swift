@@ -48,28 +48,6 @@ extension NodeRecords {
 		)
 	}
 
-	/// Refuses `world`, which holds a cycle, where one cycle identity (`cycle(of:)`) is built both as a lazily instantiated
-	/// wrapper and otherwise: a twin. A read only if available of a member of a cycle is one body in the tree as in the
-	/// records, whose function takes the label where a place between it and a call that closes on it declares the label,
-	/// and each call passes it what that call sees: `nil` where nothing above answers it in a form it reads or the answer
-	/// is still being built (`cycleArguments(of:holding:at:inBodyOf:)`). A label today's function takes that the facts do
-	/// not keeps the world's tree (`NodeRecords.init`).
-	static func checkVariantsPartitionAlike(inWorldWithCycle world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts & TypeFactsWorld) throws(NodeRecordRefusal) {
-		var isLazyByIdentity = [CycleID: Bool]()
-		// A mock's function on a cycle reads its configuration from the place it is handed, whatever form built that place
-		// (`mockPlace`), so one cycle identity built lazily and by value lays out alike there.
-		for declaration in 0..<Int32(world.declarationCount) where !world.isMockWorld && world.isOnCycle(declaration) {
-			let isLazy = switch world.kind(of: declaration) {
-			case .lazy, .sendableLazy:
-				true
-			case .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .alias, .hole:
-				false
-			}
-			guard isLazyByIdentity[world.cycle(of: declaration), default: isLazy] == isLazy else { throw .cycleVariantsPartitionApart }
-			isLazyByIdentity[world.cycle(of: declaration)] = isLazy
-		}
-	}
-
 	/// Whether two variants of the world, of two declarations, build one concrete type.
 	static func variantsShareConcreteType(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
 		var declarationByConcreteType = [TypeDescription: DeclarationID]()
@@ -81,6 +59,22 @@ extension NodeRecords {
 			} else {
 				declarationByConcreteType[concreteType] = declaration
 			}
+		}
+		return false
+	}
+
+	/// Whether a cycle of the world builds one cycle identity lazily at one declaration and by value at another.
+	static func cycleBuildsIdentityLazilyAndByValue(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) -> Bool {
+		var isLazyByIdentity = [CycleID: Bool]()
+		for declaration in 0..<Int32(world.declarationCount) where world.isOnCycle(declaration) {
+			let isLazy = switch world.kind(of: declaration) {
+			case .lazy, .sendableLazy:
+				true
+			case .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .alias, .hole:
+				false
+			}
+			guard isLazyByIdentity[world.cycle(of: declaration), default: isLazy] == isLazy else { return true }
+			isLazyByIdentity[world.cycle(of: declaration)] = isLazy
 		}
 		return false
 	}
@@ -198,6 +192,7 @@ extension NodeRecords {
 			guard holdsCycle else { return }
 			guard placesOnPath[Int(declaration), default: 0] == 0 else { throw .cycleVariantsPartitionApart }
 			placesOnPath[Int(declaration), default: 0] += 1
+			placesOnPathByCycleIdentity[world.cycle(of: declaration), default: 0] += 1
 			guard let twin = twinKey(of: declaration) else { return }
 			var counts = countsOnPath[twin.key, default: [0, 0, 0]]
 			guard counts.indices.allSatisfy({ $0 == twin.form || counts[$0] == 0 }) else { throw .cycleVariantsPartitionApart }
@@ -223,10 +218,18 @@ extension NodeRecords {
 			return counts.indices.contains { $0 != twin.form && counts[$0] > 0 }
 		}
 
+		/// Whether a place of a declaration of `declaration`'s cycle identity (`cycle(of:)`: the property as cycle
+		/// validation sees it and the concrete type built) is on the path: its own, a twin's, or another spelling's of one
+		/// property.
+		func holdsPlaceOfItsCycleIdentity(_ declaration: DeclarationID) -> Bool {
+			placesOnPathByCycleIdentity[world.cycle(of: declaration), default: 0] > 0
+		}
+
 		/// Notes that the walk leaves the place of `declaration` it entered.
 		mutating func leave(_ declaration: DeclarationID) {
 			guard holdsCycle else { return }
 			placesOnPath[Int(declaration), default: 0] -= 1
+			placesOnPathByCycleIdentity[world.cycle(of: declaration), default: 0] -= 1
 			guard let twin = twinKey(of: declaration) else { return }
 			countsOnPath[twin.key, default: [0, 0, 0]][twin.form] -= 1
 		}
@@ -243,6 +246,8 @@ extension NodeRecords {
 		private var countsOnPath = [LabelAndType: [Int]]()
 		/// By declaration, how many of its places are on the path.
 		private var placesOnPath = [Int: Int]()
+		/// By cycle identity, how many places of its declarations are on the path.
+		private var placesOnPathByCycleIdentity = [CycleID: Int]()
 
 		/// The label and type `declaration` builds, and its form's index in `countsOnPath`, or `nil` where it is neither a
 		/// constant nor lazily instantiated.
@@ -267,8 +272,9 @@ extension NodeRecords {
 	enum BodyEntry: Equatable {
 		case place(VariantID)
 		/// A call that closes a cycle on `closingOn`'s place, building `building`: the closed-on variant's declaration, or,
-		/// in a mock's world, its twin (`TwinsOnPath.isTwin(_:of:)`), whose call hands its own wrapper the function of the
-		/// twin's place, as today's tree closes a constant and a lazy declaration of one label and type on each other.
+		/// in a mock's world, another declaration of its cycle identity (`TwinsOnPath.holdsPlaceOfItsCycleIdentity(_:)`),
+		/// whose call hands its own wrapper the function of that place, as today's tree closes a constant and a lazy
+		/// declaration of one label and type, or two spellings of one property, on each other.
 		case closer(closingOn: VariantID, building: DeclarationID)
 	}
 

@@ -67,10 +67,11 @@ struct FillInnerScopes: Sendable {
 	/// mock root has no levels, so the call's fills take none, as for a root's seam call.
 	/// - Parameter mockRootHoles: The holes of the mock root, a public mock, by path, made from the builders its tree is
 	///   built with (`ScopeGenerator.mockBuilders`); `nil` where it has none.
-	/// - Throws: `NodeRecordRefusal.fill` where the call is inside a fill, which may re-enter an enclosing call's levels, or is
-	///   reached along several paths from the mock root, each of which may hand its fills other levels.
+	/// - Throws: `NodeRecordRefusal.fill` where the call is inside a fill of an enclosing call that reaches one of its levels
+	///   (`reentersEnclosingCall(_:in:)`), or is reached along several paths from the mock root, each of which may hand its
+	///   fills other levels.
 	static func ofPublicMockCall(_ call: DeclarationID, in world: some NodeRecordSources, mockRootHoles: SeamHoles?) throws(NodeRecordRefusal) -> FillInnerScopes {
-		guard !isInsideFill(call, in: world) else { throw .fill }
+		guard !reentersEnclosingCall(call, in: world) else { throw .fill }
 		guard let mockRootHoles else {
 			return levelsTakingNoStruct(of: world.scope(of: call))
 		}
@@ -81,17 +82,22 @@ struct FillInnerScopes: Sendable {
 	/// The inner scope levels of `call`, a node of `world` whose construction fills a builder of the seam it calls.
 	/// - Parameter seamTree: What `world`'s root, where it is a seam, is handed: its signature, whose holes the fills' places
 	///   are; `nil` for a root that is no seam.
-	/// - Throws: `NodeRecordRefusal.fill` where the call is inside a fill, or is of a public mock, or is reached along several
-	///   paths from the root of a seam's tree, each of which may hand its fills other levels.
+	/// - Throws: `NodeRecordRefusal.fill` where the call is inside a fill of an enclosing call that reaches one of its levels,
+	///   or inside any fill of a seam's own tree, or is of a public mock, or is reached along several paths from the root of a
+	///   seam's tree, each of which may hand its fills other levels.
 	static func of(call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?) throws(NodeRecordRefusal) -> FillInnerScopes {
 		let scope = world.scope(of: call)
-		// A call inside a fill, which may re-enter an enclosing call's dispatchers, is a later step's, and a call of a public
-		// mock, whose caller declares level functions, is `ofPublicMockCall(_:in:mockRootHoles:)`'s.
-		guard scope.publicMockCall == nil, !Self.isInsideFill(call, in: world) else { throw .fill }
+		// A call inside a fill that re-enters an enclosing call's levels, whose dispatchers it is handed, is a later step's,
+		// and a call of a public mock, whose caller declares level functions, is `ofPublicMockCall(_:in:mockRootHoles:)`'s.
+		guard scope.publicMockCall == nil, !Self.reentersEnclosingCall(call, in: world) else { throw .fill }
 		guard let seamTree, !seamTree.signature.holes.isEmpty else {
 			return Self.levelsTakingNoStruct(of: scope)
 		}
-		guard let callPath = Self.onlyPath(to: call, in: world) else { throw .fill }
+		// A call inside a fill of a seam's own tree, whose fills may read the levels of the place the enclosing fill builds, is
+		// the own seam roots' step.
+		guard !Self.isInsideFill(call, in: world),
+		      let callPath = Self.onlyPath(to: call, in: world)
+		else { throw .fill }
 		return Self.levels(of: scope, callPath: callPath, seamHoles: SeamHoles(of: seamTree.seamRoot, seamType: seamTree.seamType))
 	}
 
@@ -134,6 +140,26 @@ struct FillInnerScopes: Sendable {
 		return FillInnerScopes(fills: fills, enums: enums, callingSeam: (callPath, seamHoles))
 	}
 
+	/// Whether `call` is inside a fill of an enclosing call that reaches a level of a seam `call` reaches too
+	/// (`reentersEnclosingCall(_:ancestors:in:)`), read along every path from the root.
+	static func reentersEnclosingCall(_ call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> Bool {
+		reentersEnclosingCall(call, ancestors: ancestors(of: call, in: world), in: world)
+	}
+
+	/// The nodes above `declaration` along every path from the root, read from the world's parents
+	/// (`TypeFactsWorld.parents(of:)`): a map of every node's callers made for each call grew with the calls times the world.
+	private static func ancestors(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> [DeclarationID] {
+		var visited = Set<DeclarationID>()
+		var ancestors = [DeclarationID]()
+		var stack = world.parents(of: declaration).map(\.parent)
+		while let ancestor = stack.popLast() {
+			guard visited.insert(ancestor).inserted else { continue }
+			ancestors.append(ancestor)
+			stack.append(contentsOf: world.parents(of: ancestor).map(\.parent))
+		}
+		return ancestors
+	}
+
 	/// Whether some node above `declaration` along some path from the root is a fill. Read from the world's parents
 	/// (`TypeFactsWorld.parents(of:)`): a map of every node's callers made for each call grew with the calls times the world.
 	static func isInsideFill(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> Bool {
@@ -147,6 +173,24 @@ struct FillInnerScopes: Sendable {
 			stack.append(contentsOf: world.parents(of: ancestor).map(\.parent))
 		}
 		return false
+	}
+
+	/// Whether a call among `ancestors`, the nodes above `call`, reaches a level of a seam `call` reaches too. A seam call's
+	/// edges are its fills, so every call above `call` encloses it in a fill.
+	static func reentersEnclosingCall(_ call: DeclarationID, ancestors: some Sequence<DeclarationID>, in world: some NodeRecordVariantFacts) -> Bool {
+		guard let calledBuilders = world.scope(of: call).calledBuilders else { return false }
+		// A level is reached in either form: a `@Sendable` builder of the call can reuse an enclosing call's plain level.
+		let levels = Set(calledBuilders.scopeEnums.map { ReachedLevel(seamType: $0.key.seamType, holeType: $0.key.holeType, describedType: $0.key.describedType) })
+		return ancestors.contains { ancestor in
+			world.scope(of: ancestor).calledBuilders?.scopeEnums.contains { levels.contains(ReachedLevel(seamType: $0.key.seamType, holeType: $0.key.holeType, describedType: $0.key.describedType)) } ?? false
+		}
+	}
+
+	/// A level of a seam, in either form (`SeamSignature.ScopeEnum.Key` without `isSendable`).
+	private struct ReachedLevel: Hashable {
+		let seamType: TypeDescription
+		let holeType: SeamSignature.HoleType
+		let describedType: TypeDescription?
 	}
 
 	/// The properties on the one path from `world`'s root to `declaration`, or `nil` where several paths reach it.

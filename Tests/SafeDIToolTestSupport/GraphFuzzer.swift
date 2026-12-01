@@ -3064,6 +3064,7 @@ enum GraphFuzzerGenerator {
 			instantiatedOnlyIfAvailableErasureRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.instantiatedOnlyIfAvailableErasureRandomSeedMask)
 			optionalPlaceRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.optionalPlaceRandomSeedMask)
 			nestedCycleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.nestedCycleRandomSeedMask)
+			denseCycleEntryRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.denseCycleEntryRandomSeedMask)
 			perTypePlanRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.perTypePlanRandomSeedMask)
 			perTypePlanJobRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.perTypePlanJobRandomSeedMask)
 			twinRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.twinRandomSeedMask)
@@ -3164,6 +3165,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingRenameFulfilledByValueAndWrapper(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingActorAndClassBuildingSameWrapper(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingMockRootEnteringDenseCycleTwice(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3677,6 +3680,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingTypeBuiltAgainThroughSecondLazyCycle`'s choices: whether a graph gains `NestRoot`'s tree, and
 		/// every shape of that tree.
 		private var nestedCycleRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingMockRootEnteringDenseCycleTwice`'s choices: whether a graph gains `DenseRoot`'s tree, and every
+		/// shape of that tree.
+		private var denseCycleEntryRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingScreensLaidOutFromPerTypePlan`'s choices: whether a graph gains `PlanRoot`'s tree, and every
 		/// shape of that tree.
 		private var perTypePlanRandom: GraphFuzzerRandomNumberGenerator
@@ -8837,6 +8843,68 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let nestedCycleRandomSeedMask: UInt64 = 0x6E657374437963
+
+		/// Adds, to one base corpus graph in twenty-five, `DenseRoot`'s tree: a mocked root that enters one dense cycle at
+		/// two members, at the root and beneath it. `DenseRoot`, declared with `generateMock: true`, opens `Dense0` through an
+		/// instantiator and builds `DenseEntry` by value, which opens another member, `Dense<entered>`, through an instantiator.
+		/// Four or five members each open the next around a ring through instantiators, and `Dense0`, and now and then
+		/// another member, the one after the next too, so every member is on one cycle that chords cross, and a mock root
+		/// lays each member out as built two ways, once from each entry. One graph in three, a member receives `denseLabel`, which `DenseRoot` declares, so the cycle's functions
+		/// take a value from above. Each type's properties are in an order of their own. In a graph of `Sendable` types the
+		/// members open one another through `SendableInstantiator`s. `denseCycleEntryRandom` draws only for this pass, after
+		/// every other, and only in the base corpus.
+		private mutating func addingMockRootEnteringDenseCycleTwice(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, denseCycleEntryRandom.percentChance(4) else { return declarations }
+			var declarations = declarations
+			let instantiator = sendability == .sendable ? "SendableInstantiator" : "Instantiator"
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			func append(_ name: String, arguments: [String] = [], _ properties: [PropertyDeclaration]) {
+				var properties = properties
+				// Each type's properties in an order of their own, so that no order the walk relies on is always drawn.
+				for index in properties.indices.reversed() {
+					properties.swapAt(index, denseCycleEntryRandom.integer(in: 0...index))
+				}
+				declarations.append(TypeDeclaration(
+					name: "\(prefix)\(name)",
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: conformances,
+				))
+			}
+			func builder(of member: Int) -> PropertyDeclaration {
+				PropertyDeclaration(attribute: "@Instantiated", label: "dense\(member)Builder", type: "\(instantiator)<\(prefix)Dense\(member)>")
+			}
+			let memberCount = denseCycleEntryRandom.integer(in: 4...5)
+			let enteredMember = denseCycleEntryRandom.integer(in: 1...(memberCount - 1))
+			let readsLabel = denseCycleEntryRandom.percentChance(33)
+			let readingMember = denseCycleEntryRandom.integer(in: 0...(memberCount - 1))
+			let labelName = "\(prefix)DenseLabel"
+			if readsLabel {
+				append("DenseLabel", [])
+			}
+			for member in 0..<memberCount {
+				// A chord from every member would give the value oracle more paths through the cycle than a probe traverses.
+				var opened = [(member + 1) % memberCount]
+				if member == 0 || denseCycleEntryRandom.percentChance(25) {
+					opened.append((member + 2) % memberCount)
+				}
+				var properties = opened.map(builder(of:))
+				if readsLabel, member == readingMember {
+					properties.append(PropertyDeclaration(attribute: "@Received", label: "denseLabel", type: labelName))
+				}
+				append("Dense\(member)", properties)
+			}
+			append("DenseEntry", [builder(of: enteredMember)])
+			var rootProperties = [builder(of: 0), PropertyDeclaration(attribute: "@Instantiated", label: "denseEntry", type: "\(prefix)DenseEntry")]
+			if readsLabel {
+				rootProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "denseLabel", type: labelName))
+			}
+			append("DenseRoot", arguments: ["isRoot: true", "generateMock: true"], rootProperties)
+			return declarations
+		}
+
+		private static let denseCycleEntryRandomSeedMask: UInt64 = 0x64656E7365456E74
 
 		// MARK: Screens laid out from the per-type plan
 
@@ -19290,12 +19358,27 @@ enum GraphFuzzerOracle {
 		}
 	}
 
+	/// The graphs one invocation compiles together: those of one set of modules without a package, and, apart from every
+	/// other, each graph whose generated code declares a type of its module's own at file scope.
+	private struct CompileGroup: Hashable {
+		let modulesWithoutPackage: Set<GraphFuzzerModule>
+		let apartSeed: UInt64?
+	}
+
+	/// Whether any of `generatedFiles` declares a type at file scope whose name starts `__safeDI_`, which SafeDI declares
+	/// once for the module and no graph's prefix names.
+	static func declaresTypeOfItsModuleAtFileScope(_ generatedFiles: some Sequence<String>) -> Bool {
+		generatedFiles.contains { $0.range(of: #"(?m)^(?:final class|class|struct|enum) __safeDI_"#, options: .regularExpression) != nil }
+	}
+
 	/// Compiles each graph's fixture, with the generated code when the tool accepted it, and returns the failure
 	/// of each graph that does not compile, or whose generated code draws a compiler warning, keyed by seed.
 	///
 	/// Every graph in one module, and the seam's module of every graph split across modules, compile in one `swiftc`
 	/// invocation, as `verifyGeneratedCodeCompiles` compiles one test's fixture and output, as the module
-	/// `GraphFuzzerModule.seamModule` in its package; distinct type-name prefixes keep the graphs apart. The split
+	/// `GraphFuzzerModule.seamModule` in its package; distinct type-name prefixes keep the graphs apart. A graph whose
+	/// generated code declares a type once for its module at file scope, which no prefix names
+	/// (`declaresTypeOfItsModuleAtFileScope(_:)`), compiles in invocations of its own. The split
 	/// graphs' callers then compile by module, in dependency order, each module of every graph in one invocation
 	/// against the modules before it. The graphs whose modules without a package (`modulesOmittingPackageName`)
 	/// differ compile apart, each such module without `-package-name`. When an invocation fails, each error is attributed to a graph by the prefix in
@@ -19331,23 +19414,31 @@ enum GraphFuzzerOracle {
 		try FileManager.default.createDirectory(at: fixtureDirectory, withIntermediateDirectories: true)
 		filesToDelete.append(fixtureDirectory)
 
-		// The graphs compiled together, keyed by their modules without a package, in the order each set is first met.
-		var packageConfigurations = [Set<GraphFuzzerModule>]()
-		var combinedUnitsByConfigurationAndModule = [Set<GraphFuzzerModule>: [GraphFuzzerModule: [CompilationUnit]]]()
+		// The graphs compiled together, keyed by their modules without a package and, for a graph whose generated code
+		// declares a type of the module's own at file scope, by its seed, in the order each key is first met.
+		var packageConfigurations = [CompileGroup]()
+		var combinedUnitsByConfigurationAndModule = [CompileGroup: [GraphFuzzerModule: [CompilationUnit]]]()
 		var inputOnlyUnitsBySeed = [UInt64: [(module: GraphFuzzerModule, unit: CompilationUnit)]]()
 		var modulesWithoutPackageBySeed = [UInt64: Set<GraphFuzzerModule>]()
 		var seedsWithGeneratedCode = Set<UInt64>()
 		for runs in toolRuns {
 			let modulesWithoutPackage = runs.fixture.modulesOmittingPackageName
 			modulesWithoutPackageBySeed[runs.fixture.seed] = modulesWithoutPackage
-			if combinedUnitsByConfigurationAndModule[modulesWithoutPackage] == nil {
-				packageConfigurations.append(modulesWithoutPackage)
-				combinedUnitsByConfigurationAndModule[modulesWithoutPackage] = [:]
-			}
 			let fileModules = runs.fixture.modules ?? Array(repeating: .seamModule, count: runs.fixture.swiftFileContent.count)
 			// The hand-written calls `C` of each seam's readable initializer compile with the generated code; the outcomes the
 			// other oracles compare hold none.
 			let generatedFilesWithCalls = GraphFuzzerBuilderSurface.addingBuilderCalls(to: runs.generatedFiles, seamTypeAccess: runs.fixture.seamTypeAccess, modules: Set(runs.fixture.modules ?? []))
+			// A type a module's generated code declares once for the module at file scope, such as the plain form of the
+			// places a mock's cycles enter (`__safeDI_Place`), carries no graph's prefix, so two such graphs in one
+			// invocation would declare it twice: the graph compiles in an invocation of its own.
+			let compileGroup = CompileGroup(
+				modulesWithoutPackage: modulesWithoutPackage,
+				apartSeed: Self.declaresTypeOfItsModuleAtFileScope(generatedFilesWithCalls.values) ? runs.fixture.seed : nil,
+			)
+			if combinedUnitsByConfigurationAndModule[compileGroup] == nil {
+				packageConfigurations.append(compileGroup)
+				combinedUnitsByConfigurationAndModule[compileGroup] = [:]
+			}
 			for module in GraphFuzzerModule.allCases where fileModules.contains(module) {
 				let moduleDirectory = fixtureDirectory.appendingPathComponent(module.name)
 				try FileManager.default.createDirectory(at: moduleDirectory, withIntermediateDirectories: true)
@@ -19374,7 +19465,7 @@ enum GraphFuzzerOracle {
 					generatedFiles[stagedFileName] = contents
 				}
 				let combined = try stageCompileSources(inputSwiftFiles: fixtureFiles, generatedFiles: generatedFiles, filesToDelete: &filesToDelete)
-				combinedUnitsByConfigurationAndModule[modulesWithoutPackage, default: [:]][module, default: []].append(CompilationUnit(
+				combinedUnitsByConfigurationAndModule[compileGroup, default: [:]][module, default: []].append(CompilationUnit(
 					seed: runs.fixture.seed,
 					inputFiles: combined.inputFiles,
 					generatedFiles: combined.generatedFiles.sorted { $0.path < $1.path },
@@ -19391,8 +19482,9 @@ enum GraphFuzzerOracle {
 		var builderCallFailures = [UInt64: UnitDiagnostics]()
 		var generatedCodeWarningsByModule = [UInt64: [GraphFuzzerModule: [String]]]()
 		var inputWarningMessagesByModule = [UInt64: [GraphFuzzerModule: Set<String>]]()
-		for (configurationIndex, modulesWithoutPackage) in packageConfigurations.enumerated() {
-			let combinedUnitsByModule = combinedUnitsByConfigurationAndModule[modulesWithoutPackage] ?? [:]
+		for (configurationIndex, compileGroup) in packageConfigurations.enumerated() {
+			let modulesWithoutPackage = compileGroup.modulesWithoutPackage
+			let combinedUnitsByModule = combinedUnitsByConfigurationAndModule[compileGroup] ?? [:]
 			var moduleOutputDirectories = [GraphFuzzerModule: URL]()
 			let laterModulesAreCompiled = combinedUnitsByModule.keys.contains { $0 != .seamModule }
 			for module in GraphFuzzerModule.allCases {

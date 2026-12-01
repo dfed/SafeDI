@@ -581,9 +581,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			}
 		}
 		let (mockFiles, reports) = try await generate(leavesTreesUnbuilt: true)
-		// The run of the module the public mock is declared in leaves it unbuilt. `Root` calls it, with no builder to fill or
-		// pass up and every parameter of the mock its tier takes, so no check of calls can find anything in its tree, and it
-		// is left unbuilt, as `Leaf` is, whose world reaches no other module's public mock.
+		// The run of the module the public mock is declared in leaves it unbuilt. `Root` calls it, with no
+		// builder to fill or pass up and every parameter of the mock its tier takes, so no check of calls can find anything
+		// in its tree, and it is left unbuilt, as `Leaf` is, whose world reaches no other module's public mock.
 		#expect(reports == [
 			MockRootTreeSkipReport(root: "Screen", outcome: MockRootTreeSkipReport.leftUnbuilt),
 			MockRootTreeSkipReport(root: "Leaf", outcome: MockRootTreeSkipReport.leftUnbuilt),
