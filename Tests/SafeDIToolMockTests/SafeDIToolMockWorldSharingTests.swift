@@ -2223,6 +2223,100 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_changesNoRecord_whenSelfBuildingScreenReachesLeafEveryWorldBuilds() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct Root: Instantiable {
+					    public init(network: Network, loopScreen: LoopScreen, gallery: Gallery) {
+					        self.network = network
+					        self.loopScreen = loopScreen
+					        self.gallery = gallery
+					    }
+
+					    @Instantiated let network: Network
+					    @Instantiated let loopScreen: LoopScreen
+					    @Instantiated let gallery: Gallery
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct LoopScreen: Instantiable {
+					    public init(store: Store, sameScreenBuilder: Instantiator<LoopScreen>) {
+					        self.store = store
+					        self.sameScreenBuilder = sameScreenBuilder
+					    }
+
+					    @Instantiated let store: Store
+					    @Instantiated let sameScreenBuilder: Instantiator<LoopScreen>
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct Gallery: Instantiable {
+					    public init(store: Store, reader: Reader) {
+					        self.store = store
+					        self.reader = reader
+					    }
+
+					    @Instantiated let store: Store
+					    @Instantiated let reader: Reader
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Store: Instantiable {
+					    public init(cache: Cache) {
+					        self.cache = cache
+					    }
+
+					    @Instantiated let cache: Cache
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Reader: Instantiable {
+					    public init(network: Network, store: Store) {
+					        self.network = network
+					        self.store = store
+					    }
+
+					    @Received let network: Network
+					    @Instantiated let store: Store
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Cache: Instantiable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Network: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `loopScreen` builds itself again, so it is on a cycle, and `store` and `cache` are beneath it. `store`'s subtree
+		// reaches no cycle and reads nothing from above, so it stays shareable, and `Gallery`'s world takes its row beneath
+		// `reader`. `Root`'s world reaches `store` beneath the edge back into `loopScreen` too, which its configurations
+		// leave out, so it is built whole rather than read a row's override path there; `LoopScreen`'s root is on the cycle.
+		// Sharing changes no record.
+		#expect(report.differences == [])
+		#expect(report.rows.contains { $0.label == "store" } && report.rows.contains { $0.label == "cache" }, "\(report.printed)")
+		#expect(report.worlds.map(\.mockedType) == ["Gallery", "LoopScreen", "Root"], "\(report.printed)")
+		#expect(report.worlds.map(\.builtWholeReason) == [nil, .rootOnCycle, .laysOutNodeBeneathEdgeConfigurationsLeaveOut], "\(report.printed)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsWorldWhole_whenCycleRunsThroughItsRoot() async throws {
 		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
