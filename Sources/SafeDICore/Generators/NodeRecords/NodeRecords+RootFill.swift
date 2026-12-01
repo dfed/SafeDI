@@ -697,7 +697,7 @@ extension NodeRecords {
 	/// world, above `seamCallClaim(of:in:)`, which claims a call that passes every builder up. It discharges what that claim
 	/// does but `fill`, and refuses the call with why node records leave it to the tree (`FillFacts.refusal(ofCall:in:routeCount:)`),
 	/// or `fill` where no reason holds, until the call's record is assembled.
-	static func filledSeamCallClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRouteFacts & NodeRecordFillFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
+	static func filledSeamCallClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordWholeWorldFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
 		// A mock root's world builds every seam inline, so it holds no seam call to fill (`seamCallClaim(of:in:)`), and its nodes
 		// are the mock writer's alone (`claim(of:in:)`): the same check guards both seam call claims.
 		guard !world.isMockWorld, world.construction(of: declaration) == .seamCall, fillsAPlace(declaration, in: world) else { return nil }
@@ -718,7 +718,7 @@ extension NodeRecords {
 	/// Why node records leave `declaration`, a filled seam call, to the tree: what `FillFacts.refusal(ofCall:in:routeCount:)`
 	/// says, else `fill` until a test turns on records of filled calls (`NodeRecordsObservation.recordsFilledCalls`), and then
 	/// why the call's records do not assemble.
-	private static func fillRefusals(ofCall declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRouteFacts & NodeRecordFillFacts, routeCount: Int, filledCalls: inout FilledCallRecordsMemo) -> [NodeRecordRefusal] {
+	private static func fillRefusals(ofCall declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordWholeWorldFacts, routeCount: Int, filledCalls: inout FilledCallRecordsMemo) -> [NodeRecordRefusal] {
 		if let refusal = FillFacts.refusal(ofCall: declaration, in: world, routeCount: routeCount) {
 			[refusal]
 		} else if NodeRecordsObservation.recordsFilledCalls {
@@ -753,7 +753,7 @@ extension NodeRecords {
 	}
 
 	/// Whether `declaration`'s call fills a place of the seam it calls.
-	static func fillsAPlace(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRouteFacts & NodeRecordFillFacts) -> Bool {
+	static func fillsAPlace(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
 		world.scope(of: declaration).holeArguments.contains { holeArgument in
 			switch holeArgument {
 			case .fill:

@@ -33,7 +33,7 @@ extension NodeRecords {
 	static func cycleRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
-		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts,
+		in world: some NodeRecordVariantFacts,
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children: [GeneratedCode],
