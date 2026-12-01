@@ -271,7 +271,7 @@ def main():
         sample = maker.build(argument, {}, "sample")
         if sample and "fatalError" in sample and "Instantiat" in argument: sample = None  # a forwarded builder is called by the walk, so it would trap: the walk takes a seen value instead
         if not sample: continue
-        if strip_attributes(argument).rstrip("?") in maker.classes: sample = f"__sample({sample} as {argument})"
+        if sample != "nil" and strip_attributes(argument).rstrip("?") in maker.classes: sample = f"__sample({sample} as {strip_attributes(argument).rstrip('?')})"
         print(f'__constructedSamples["{module}.{argument}"] = {sample} as {argument}')  # a value, a literal or a builder: no sample object
     print("// probes")
     counts = {}
