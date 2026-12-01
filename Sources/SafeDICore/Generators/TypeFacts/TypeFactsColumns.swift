@@ -136,9 +136,9 @@ struct TypeFactsInterner<Value: Hashable & Sendable>: Sendable {
 	/// The ID of `value`, and whether this call gave it.
 	mutating func insertingID(of value: Value) -> (id: Int32, isNew: Bool) {
 		if let id = idByValue[value] {
-			return (id, false)
+			(id, false)
 		} else {
-			return (id(of: value), true)
+			(id(of: value), true)
 		}
 	}
 
