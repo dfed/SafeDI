@@ -196,6 +196,17 @@ CASES = [
     # walk nests it with the overrides its call hands
     ('1+2-nested', 'a function a hoisted function declares is handed another function’s override',
      last('__safeDI_x0(safeDIOverrides: __safeDI_x0__safeDIBuilder)', '__safeDI_x0(safeDIOverrides: __safeDI_r0__safeDIBuilder)')),
+    # a copy 1+2 names for its binding never takes the name of another function it moves (corpus seed 47770, the
+    # records' order that names the shared function after its first place): the line, scanned again, would read the
+    # copy's call as a call of mock()'s own `@Sendable` `__safeDI_m0`
+    ('1+2-copy-name', 'the function the copy is made of builds another value',
+     once('        func __safeDI_m0Builder(safeDIOverrides: M0.SafeDIMockConfiguration) -> M0 {\n            let r1 = if let safeDIBuilder = safeDIOverrides.r1 { safeDIBuilder(x0) } else { R1(x0: x0) }\n            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(r1) } else { M0(r1: r1) }\n        }\n        func __safeDI_m1(',
+          '        func __safeDI_m0Builder(safeDIOverrides: M0.SafeDIMockConfiguration) -> M0 {\n            let r1 = if let safeDIBuilder = safeDIOverrides.r1 { safeDIBuilder(x0) } else { R1(x0: nil) }\n            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(r1) } else { M0(r1: r1) }\n        }\n        func __safeDI_m1(')),
+    ('1+2-copy-name', 'mock()’s own function of the name builds another value',
+     once('            let r1 = if let safeDIBuilder = __safeDI_m0__overrides.r1 { safeDIBuilder(x0) } else { R1(x0: x0) }\n            return if let safeDIBuilder = __safeDI_m0__overrides.safeDIBuilder { safeDIBuilder(r1) } else { M0(r1: r1) }\n        }\n        let m0 = SendableLazilyInstantiated<M0>(__safeDI_m0)\n        return P2(',
+          '            let r1 = if let safeDIBuilder = __safeDI_m0__overrides.r1 { safeDIBuilder(x0) } else { R1(x0: nil) }\n            return if let safeDIBuilder = __safeDI_m0__overrides.safeDIBuilder { safeDIBuilder(r1) } else { M0(r1: r1) }\n        }\n        let m0 = SendableLazilyInstantiated<M0>(__safeDI_m0)\n        return P2(')),
+    ('1+2-copy-name', 'the copy is handed another override',
+     once('let m0: M0 = __safeDI_m0Builder(safeDIOverrides: safeDIOverrides.m0)', 'let m0: M0 = __safeDI_m0Builder(safeDIOverrides: safeDIOverrides.r0Builder)')),
     # every function 1+2 moves: a name its body reads that a scope between binds again is another binding
     ('1+2-capture', 'a hoisted function no longer takes a value an enclosing copy binds again, and reads the root’s',
      lambda text: once('func __safeDI_t4Builder(session: Session?, __safeDI_entered:', 'func __safeDI_t4Builder(__safeDI_entered:')(

@@ -401,7 +401,10 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             # inside it would then read as its own: it is named apart as the records name a function apart,
             # with trailing underscores, and entry 21 gives it the walk's name only as that entry allows
             enclosing=set(value for value in entered.values() if isinstance(value,str))
-            while newname in enclosing: newname+='_'
+            # nor the name of another function this rewrite moves, which the same line, scanned again for more calls,
+            # would then read as a call of that function and instantiate a second time (corpus seed 47770: a copy
+            # named `__safeDI_m0` for its binding beside mock()'s own `@Sendable` `__safeDI_m0`, which entry 30 moves)
+            while newname in enclosing or (newname!=name and newname in hoisted): newname+='_'
             newline=re.sub(r'(?<![\w.])'+re.escape(name)+(r'(?=[()])' if name in NOTHING_HANDED else r'(?=\()'),newname,newline)
         if guard and base_indent>8: ALSO_USED.append('10')
         if name in NOTHING_HANDED and base_indent>8: ALSO_USED.append('30')
