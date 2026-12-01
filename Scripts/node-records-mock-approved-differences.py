@@ -321,8 +321,13 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             ALSO_USED.append('16')
             newline=reference(newline,name,hoisted)
             if how:
-                # with entry 20, the call is written in a closure on one line, as a call that closes a cycle is
+                # with entry 20, a wrapper whose closure only calls a function that takes nothing is handed the
+                # function, and one whose call still hands arguments is written on the walk's three lines
                 newline=ONE_LINE_WRAPPER.sub(r'\1(\2)',newline)
+                taking=ONE_LINE_CLOSURE.match(newline)
+                if taking:
+                    lines[i:i+1]=three_lines(taking)
+                    continue
             lines[i]=newline
             mm=re.match(r'^\s*(__safeDI_\w+)\(\)$',newline)
             if mm and out and out[-1].rstrip().endswith('> {') and i+1<len(lines) and lines[i+1].strip()=='}':
@@ -1977,7 +1982,8 @@ def e68(text,walk=None):
                 label,_,spelled=parameter.partition(': ')
                 if not re.match(r'^\w+$',label) or not spelled: continue
                 if e68_reads_moved_capture(original,label): continue
-                binding=re.compile(r'^'+' '*indent+r'let `?'+re.escape(label)+r'`?: '+re.escape(spelled)+r' = ')
+                # typed as the parameter, or untyped and built as it (`let x = Instantiator<T>(…)`, seed 2514)
+                binding=re.compile(r'^'+' '*indent+r'let `?'+re.escape(label)+r'`?(?:: '+re.escape(spelled)+r' = | = '+re.escape(spelled)+r'[({ ])')
                 start=None;bound=None
                 for k in range(i-1,-1,-1):
                     if not lines[k].strip(): continue
