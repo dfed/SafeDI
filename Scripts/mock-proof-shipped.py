@@ -15,8 +15,9 @@ Each module's combined output is split into its top-level blocks. For each mocke
 differently, OUT/pairs/<seed>-<UUID>-<module>-<type>/ holds:
   records.swift               ON_TOOL's extension blocks of the type
   walk.swift                  OFF_TOOL's extension blocks of the type
-  home<N>.swift               every other block ON_TOOL writes, in any module of the graph, that declares a function,
-                              and no mock(): each distinct block once
+  home<N>.swift               every other block ON_TOOL writes, in any module of the graph, that declares a function
+                              and no mock(): each distinct home once, and where modules write one home (type and
+                              functions) apart, the copy the pair's module resolves to (its own, else a dependency's)
   walk-home<N>.swift          the same of OFF_TOOL's blocks
   module-declarations.swift   ON_TOOL's file-scope type declarations in the pair's module (`__safeDI_Entered`, …)
   meta.tsv                    seed, graph file, module, type
@@ -37,6 +38,7 @@ import shutil
 import subprocess
 import sys
 
+FUNCTION = re.compile(r'\bfunc\s+(\w+)')
 EXTENSION = re.compile(r'^(?:(?:public|internal|package|private|fileprivate) )?extension ([\w.]+)')
 FILE_SCOPE_TYPE = re.compile(r'^(?:(?:public|internal|package|private|fileprivate) )?(?:final )?(?:struct|class|enum|actor) ')
 
@@ -119,10 +121,19 @@ def prove(job):
         return graph['seed'], row + [verdict, on_error or off_error]
     on_blocks = {module: blocks(text) for module, text in on_outputs.items()}
     off_blocks = {module: blocks(text) for module, text in off_outputs.items()}
-    def homes_of(module_blocks):
-        # A block two modules of the graph both write (the same extension text) is one home: written once.
-        return list(dict.fromkeys(block for extensions, _ in module_blocks.values() for type_blocks in extensions.values() for block in type_blocks if 'func ' in block and 'func mock(' not in block))
-    homes, walk_homes = homes_of(on_blocks), homes_of(off_blocks)
+    dependencies_of = {module['name']: module['dependencies'] for module in graph['modules']}
+    def homes_of(module_blocks, module):
+        # The homes a pair in `module` sees: a block two modules write alike is written once, and where modules write one
+        # home (its type and the functions it declares) apart, only the copy a call in `module` resolves to is kept: the
+        # module's own, else that of the first module it depends on that writes one, else the first other module's.
+        order = [module] + [name for name in dependencies_of.get(module, []) if name in module_blocks] + [name for name in module_blocks if name != module and name not in dependencies_of.get(module, [])]
+        homes = {}
+        for name in order:
+            for type_name, type_blocks in module_blocks[name][0].items():
+                for block in type_blocks:
+                    if 'func ' in block and 'func mock(' not in block:
+                        homes.setdefault((type_name, tuple(sorted(FUNCTION.findall(block)))), block)
+        return list(dict.fromkeys(homes.values()))
     pairs = 0
     for module in on_outputs:
         on_extensions, off_extensions = on_blocks[module][0], off_blocks[module][0]
@@ -138,7 +149,7 @@ def prove(job):
             for file_name, text in [('records.swift', records), ('walk.swift', walk), ('module-declarations.swift', '\n\n'.join(declarations))]:
                 with open(os.path.join(pair, file_name), 'w') as file:
                     file.write(text + '\n')
-            for prefix, side_homes, own in [('home', homes, on_extensions), ('walk-home', walk_homes, off_extensions)]:
+            for prefix, side_homes, own in [('home', homes_of(on_blocks, module), on_extensions), ('walk-home', homes_of(off_blocks, module), off_extensions)]:
                 for number, home in enumerate(home for home in side_homes if home not in own.get(name, [])):
                     with open(os.path.join(pair, f'{prefix}{number}.swift'), 'w') as file:
                         file.write(home + '\n')
