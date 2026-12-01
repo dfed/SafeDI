@@ -3011,6 +3011,9 @@ def e77(text,walk=None):
         # handed to an ErasedInstantiator or SendableErasedInstantiator whose last type argument is the existential
         handed_after_arguments=', %s>(%s)' % (existential,match.group(2))
         handed_alone='<%s>(%s)' % (existential,match.group(2))
+        # and the function returns what its body builds: its last line constructs the type it states (Checks, 12-01)
+        returned=lines[block_end(lines,i)-1] if block_end(lines,i)-1>i else ''
+        if not re.search(r'(?<![\w.])'+re.escape(match.group(3))+r'[(.]',returned): continue
         if any('ErasedInstantiator<' in other and (other.endswith(handed_after_arguments) or other.endswith(handed_alone)) for other in lines):
             lines[i]=match.group(1)+existential+' {'
     return '\n'.join(lines)
