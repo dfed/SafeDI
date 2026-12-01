@@ -148,6 +148,12 @@ jobs:
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
+      # Before the build, so that a dispatch with a name the later "Apply
+      # Switches" refuses stops in seconds, not after the build.
+      - name: Check Switches
+        env:
+          SWITCHES: ${{ inputs.switches }}
+        run: .github/scripts/apply-test-switches.sh --check
       # The tests run Scripts/node-records-mock-approved-differences.py, and
       # the image has no Python. Retried for the reason "Install curl for
       # Codecov" in ci.yml gives.
@@ -219,6 +225,12 @@ jobs:
       # nothing.
       - name: Checkout Repo
         uses: actions/checkout@v7
+      # Before the build, so that a dispatch with a name the later "Apply
+      # Switches" refuses stops in seconds, not after the build.
+      - name: Check Switches
+        env:
+          SWITCHES: ${{ inputs.switches }}
+        run: .github/scripts/apply-test-switches.sh --check
       - name: Stamp Source Times
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
