@@ -1,0 +1,120 @@
+#if DEBUG
+extension S2669_Root0 {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            service: (() -> S2669_Service)? = nil,
+            t0Builder: S2669_T0.SafeDIMockConfiguration = .init(),
+            lazyAnyT1: S2669_T1.SafeDIMockConfiguration = .init(),
+            t1Builder: S2669_T1.SafeDIMockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                service: service,
+                t0Builder: t0Builder,
+                lazyAnyT1: lazyAnyT1,
+                t1Builder: t1Builder
+            )
+        }
+
+        var service: (() -> S2669_Service)? { __safeDI_storage.service }
+        var t0Builder: S2669_T0.SafeDIMockConfiguration { __safeDI_storage.t0Builder }
+        var lazyAnyT1: S2669_T1.SafeDIMockConfiguration { __safeDI_storage.lazyAnyT1 }
+        var t1Builder: S2669_T1.SafeDIMockConfiguration { __safeDI_storage.t1Builder }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                service: (() -> S2669_Service)?,
+                t0Builder: S2669_T0.SafeDIMockConfiguration,
+                lazyAnyT1: S2669_T1.SafeDIMockConfiguration,
+                t1Builder: S2669_T1.SafeDIMockConfiguration
+            ) {
+                self.service = service
+                self.t0Builder = t0Builder
+                self.lazyAnyT1 = lazyAnyT1
+                self.t1Builder = t1Builder
+            }
+
+            let service: (() -> S2669_Service)?
+            let t0Builder: S2669_T0.SafeDIMockConfiguration
+            let lazyAnyT1: S2669_T1.SafeDIMockConfiguration
+            let t1Builder: S2669_T1.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S2669_Root0 {
+        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { S2669_Service.mock() }
+        func __safeDI_t0Builder() -> S2669_T0 {
+            func __safeDI_anyT2Builder() -> S2669_AnyT2 {
+                func __safeDI_anyT4Builder() -> S2669_AnyT4 {
+                    let t0Builder = Instantiator<S2669_T0>(__safeDI_t0Builder)
+                    return if let safeDIBuilder = safeDIOverrides.t0Builder.anyT2Builder.anyT4Builder.safeDIBuilder { S2669_AnyT4(safeDIBuilder(t0Builder, service)) } else { S2669_AnyT4(S2669_T4(t0Builder: t0Builder, service: service)) }
+                }
+                let anyT4Builder = ErasedInstantiator<(), S2669_AnyT4>(__safeDI_anyT4Builder)
+                return if let safeDIBuilder = safeDIOverrides.t0Builder.anyT2Builder.safeDIBuilder { S2669_AnyT2(safeDIBuilder(anyT4Builder)) } else { S2669_AnyT2(S2669_T2(anyT4Builder: anyT4Builder)) }
+            }
+            let anyT2Builder = ErasedInstantiator<(), S2669_AnyT2>(__safeDI_anyT2Builder)
+            func __safeDI_ext() -> S2669_Ext {
+                return if let safeDIBuilder = safeDIOverrides.t0Builder.ext.safeDIBuilder { safeDIBuilder(safeDIOverrides.t0Builder.ext.isEnabled, safeDIOverrides.t0Builder.ext.retryCount) } else { S2669_Ext.instantiate(isEnabled: safeDIOverrides.t0Builder.ext.isEnabled, retryCount: safeDIOverrides.t0Builder.ext.retryCount) }
+            }
+            let ext: S2669_Ext = __safeDI_ext()
+            return if let safeDIBuilder = safeDIOverrides.t0Builder.safeDIBuilder { safeDIBuilder(anyT2Builder, ext) } else { S2669_T0(anyT2Builder: anyT2Builder, ext: ext) }
+        }
+        let t0Builder = Instantiator<S2669_T0>(__safeDI_t0Builder)
+        func __safeDI_lazyAnyT1() -> S2669_AnyT1 {
+            func __safeDI_t2() -> S2669_T2 {
+                func __safeDI_anyT4Builder() -> S2669_AnyT4 {
+                    func __safeDI_t0Builder() -> S2669_T0 {
+                        func __safeDI_anyT2Builder() -> S2669_AnyT2 {
+                            let anyT4Builder = ErasedInstantiator<(), S2669_AnyT4>(__safeDI_anyT4Builder)
+                            return if let safeDIBuilder = safeDIOverrides.lazyAnyT1.t2.safeDIBuilder { S2669_AnyT2(safeDIBuilder(anyT4Builder)) } else { S2669_AnyT2(S2669_T2(anyT4Builder: anyT4Builder)) }
+                        }
+                        let anyT2Builder = ErasedInstantiator<(), S2669_AnyT2>(__safeDI_anyT2Builder)
+                        func __safeDI_ext() -> S2669_Ext {
+                            return S2669_Ext.instantiate()
+                        }
+                        let ext: S2669_Ext = __safeDI_ext()
+                        return S2669_T0(anyT2Builder: anyT2Builder, ext: ext)
+                    }
+                    let t0Builder = Instantiator<S2669_T0>(__safeDI_t0Builder)
+                    return if let safeDIBuilder = safeDIOverrides.lazyAnyT1.t2.anyT4Builder.safeDIBuilder { S2669_AnyT4(safeDIBuilder(t0Builder, service)) } else { S2669_AnyT4(S2669_T4(t0Builder: t0Builder, service: service)) }
+                }
+                let anyT4Builder = ErasedInstantiator<(), S2669_AnyT4>(__safeDI_anyT4Builder)
+                return if let safeDIBuilder = safeDIOverrides.lazyAnyT1.t2.safeDIBuilder { safeDIBuilder(anyT4Builder) } else { S2669_T2(anyT4Builder: anyT4Builder) }
+            }
+            let t2: S2669_T2 = __safeDI_t2()
+            return if let safeDIBuilder = safeDIOverrides.lazyAnyT1.safeDIBuilder { S2669_AnyT1(safeDIBuilder(t2, t0Builder, service)) } else { S2669_AnyT1(S2669_T1(t2: t2, t0Builder: t0Builder, service: service)) }
+        }
+        let lazyAnyT1 = LazilyInstantiated<S2669_AnyT1>(__safeDI_lazyAnyT1)
+        func __safeDI_t1Builder() -> S2669_T1 {
+            func __safeDI_t2() -> S2669_T2 {
+                func __safeDI_anyT4Builder() -> S2669_AnyT4 {
+                    func __safeDI_t0Builder() -> S2669_T0 {
+                        func __safeDI_anyT2Builder() -> S2669_AnyT2 {
+                            let anyT4Builder = ErasedInstantiator<(), S2669_AnyT4>(__safeDI_anyT4Builder)
+                            return if let safeDIBuilder = safeDIOverrides.t1Builder.t2.safeDIBuilder { S2669_AnyT2(safeDIBuilder(anyT4Builder)) } else { S2669_AnyT2(S2669_T2(anyT4Builder: anyT4Builder)) }
+                        }
+                        let anyT2Builder = ErasedInstantiator<(), S2669_AnyT2>(__safeDI_anyT2Builder)
+                        func __safeDI_ext() -> S2669_Ext {
+                            return S2669_Ext.instantiate()
+                        }
+                        let ext: S2669_Ext = __safeDI_ext()
+                        return S2669_T0(anyT2Builder: anyT2Builder, ext: ext)
+                    }
+                    let t0Builder = Instantiator<S2669_T0>(__safeDI_t0Builder)
+                    return if let safeDIBuilder = safeDIOverrides.t1Builder.t2.anyT4Builder.safeDIBuilder { S2669_AnyT4(safeDIBuilder(t0Builder, service)) } else { S2669_AnyT4(S2669_T4(t0Builder: t0Builder, service: service)) }
+                }
+                let anyT4Builder = ErasedInstantiator<(), S2669_AnyT4>(__safeDI_anyT4Builder)
+                return if let safeDIBuilder = safeDIOverrides.t1Builder.t2.safeDIBuilder { safeDIBuilder(anyT4Builder) } else { S2669_T2(anyT4Builder: anyT4Builder) }
+            }
+            let t2: S2669_T2 = __safeDI_t2()
+            return if let safeDIBuilder = safeDIOverrides.t1Builder.safeDIBuilder { safeDIBuilder(t2, t0Builder, service) } else { S2669_T1(t2: t2, t0Builder: t0Builder, service: service) }
+        }
+        let t1Builder = Instantiator<S2669_T1>(__safeDI_t1Builder)
+        return S2669_Root0(lazyAnyT1: lazyAnyT1, t0Builder: t0Builder, t1Builder: t1Builder, service: service)
+    }
+}
+#endif

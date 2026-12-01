@@ -492,6 +492,12 @@ CASES = [
      once('@Sendable nonisolated func __safeDI_t4Builder(', 'func __safeDI_t4Builder('), 'both'),
     ('24-named-apart', 'the moved function, named apart, is marked @Sendable only',
      once('@Sendable nonisolated func __safeDI_anyT5Builder_(', '@Sendable func __safeDI_anyT5Builder_(')),
+    # entry 27 weighs every fresh field of a line at once (corpus seed 2669: the walk's copy omits both)
+    ('27-two-fields', 'one copy the walk leaves to its defaults hands one field',
+     once('return S2669_Ext.instantiate()', 'return S2669_Ext.instantiate(retryCount: 3)'), 'walk'),
+    ('27-two-fields', 'one argument reads a field of another name',
+     once('S2669_Ext.instantiate(isEnabled: __safeDI_entered.configuration.isEnabled, retryCount: __safeDI_entered.configuration.retryCount)',
+          'S2669_Ext.instantiate(isEnabled: __safeDI_entered.configuration.isEnabled, retryCount: __safeDI_entered.configuration.isEnabled)')),
     ('27', 'the function is reached only by calls that have no configuration',
      once('__safeDI_entered.entering(1, safeDIOverrides.childBuilder)', '__safeDI_entered.leavingOut.entering(1, safeDIOverrides.childBuilder)')),
     ('27', 'the call with no configuration hands one that is not fresh',

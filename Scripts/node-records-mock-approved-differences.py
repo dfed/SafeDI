@@ -543,23 +543,26 @@ SERVES_BOTH=set()
 # a fresh configuration, or the configuration it holds for a place beneath (as fresh as it is)
 FRESH_CONFIGURATION=re.compile(r'^[\w.]+\.SafeDIMockConfiguration\(\)(?:\.\w+)*$')
 def drop_fresh_fields(line,fresh):
+    # the walk omits the argument of an initializer's default and hands that of a hand-written mock's, so which
+    # arguments are dropped is read from the walk: the line is rewritten only where the walk's mock holds it without
+    # some set of the fresh fields and does not hold it as it is. Every such field is weighed at once (corpus seeds
+    # 2669 and 2426: a copy handed two fresh fields, whose walk omits both, holds neither field dropped alone).
+    if line.strip() in WALK_LINES: return line
     argument=re.compile(r'(, )?(?<![\w.`])(\w+): '+re.escape(fresh)+r'\.(\w+)(?![\w.(\[?!])(, )?')
-    position=0
-    while True:
-        found=argument.search(line,position)
-        if not found: return line
-        before=line[:found.start()]
-        if found.group(2)!=found.group(3) or not (found.group(1) or before.endswith('(')):
-            position=found.end(2); continue
-        dropped=before+(', ' if found.group(1) and found.group(4) else '')+line[found.end():]
-        # the walk omits the argument of an initializer's default and hands that of a hand-written mock's, so
-        # which this is is read from the walk: dropped only where the walk's mock holds the line without the
-        # argument and does not hold the line with it
-        if dropped.strip() not in WALK_LINES or line.strip() in WALK_LINES:
-            position=found.end(2); continue
-        ALSO_USED.append('27')
-        line=dropped
-        position=len(before)
+    def search(text,position):
+        while True:
+            found=argument.search(text,position)
+            if not found: return text if text.strip() in WALK_LINES else None
+            before=text[:found.start()]
+            if found.group(2)==found.group(3) and (found.group(1) or before.endswith('(')): break
+            position=found.end(2)
+        # each field dropped before it is kept, so the walk's line with the most fields dropped is the one found
+        dropped=before+(', ' if found.group(1) and found.group(4) else '')+text[found.end():]
+        return search(dropped,len(before)) or search(text,found.end(2))
+    rewritten=search(line,0)
+    if rewritten is None or rewritten==line: return line
+    ALSO_USED.append('27')
+    return rewritten
 def choose_left_out(line,left_out):
     """entry 20, places entered left out: `__safeDI_entered.isLeftOut ? A : B` in a function's copy is A where the
     copy's place is left out and B where it is not, which the copy's place decides once"""
