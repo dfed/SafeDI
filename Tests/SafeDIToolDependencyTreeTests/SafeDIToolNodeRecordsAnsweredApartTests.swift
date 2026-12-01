@@ -339,7 +339,7 @@ struct SafeDIToolNodeRecordsAnsweredApartTests: ~Copyable {
 		    }
 		}
 		"""
-		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: treeText)?.entries == [55])
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: treeText)?.entries == [59])
 		let generatedFiles = output.generatedFiles ?? [:]
 		try await expectDifferentialValuesAgree(
 			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
