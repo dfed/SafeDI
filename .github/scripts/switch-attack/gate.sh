@@ -161,15 +161,21 @@ if [ -n "$previous" ]; then
     else echo "lift of $kind ($commit): FAILED, no root of $draw moves from $kind to laid out"; lifted=0; fi
   done < "$GATE_LIFTS"
 fi
-# In mocks mode a run in which no graph's mocks differ laid out no mock root: the patch did not take.
-laidout=1; if [ $mode = mocks ] && [ $approved = 0 ] && [ $diff = 0 ]; then laidout=0; echo "no graph's mocks were laid out from records"; fi
-# A DIFF graph makes the run unclean in every mode.
-if [ "$graphs" = "$expected" ] && [ $diff = 0 ] && [ $exitdiff = 0 ] && [ $errdiff = 0 ] && [ $records -gt 0 ] && [ $laidout = 1 ] && [ $lifted = 1 ]; then verdict=CLEAN; status=0
-else verdict="NOT CLEAN ($(( diff + exitdiff + errdiff )) unexplained$( [ $lifted = 1 ] || printf '; a lift no draw reaches' )): differing graphs are under $out/keep/"; status=1; fi
-echo "$verdict"
 # commit_of TOOL: the commit its build record names, where the record is of this binary
 commit_of() { case $(python3 -I "$here/claim-block.py" build "$1") in unknown*) ;; *) sed -n 's/^commit //p' "$1.build-record" ;; esac; }
 head=$(commit_of "$on"); base=$(commit_of "$off")
+# In mocks mode a run in which no graph's mocks differ laid out no mock root: the patch did not take. That holds only
+# where OFF is ON's own commit without the edits; where the records name two commits, both tools lay mocks out and no
+# difference is the aim.
+laidout=1; whynot=""
+if [ $mode = mocks ] && [ $approved = 0 ] && [ $diff = 0 ]; then
+  if [ -n "$head" ] && [ -n "$base" ] && [ "$head" != "$base" ]; then echo "no graph's mocks differ between two commits ($head and $base): expected where neither changes a mock"
+  else laidout=0; whynot="; no graph's mocks differ, so the switches did not take (two tools that both lay mocks out need build records of two commits)"; echo "no graph's mocks were laid out from records"; fi
+fi
+# A DIFF graph makes the run unclean in every mode.
+if [ "$graphs" = "$expected" ] && [ $diff = 0 ] && [ $exitdiff = 0 ] && [ $errdiff = 0 ] && [ $records -gt 0 ] && [ $laidout = 1 ] && [ $lifted = 1 ]; then verdict=CLEAN; status=0
+else verdict="NOT CLEAN ($(( diff + exitdiff + errdiff )) unexplained$( [ $lifted = 1 ] || printf '; a lift no draw reaches' )$whynot$( [ $records -gt 0 ] || printf '; no accepted graph has every root laid out from records' )$( [ "$graphs" = "$expected" ] || printf '; not every graph ran' )): differing graphs are under $out/keep/"; status=1; fi
+echo "$verdict"
 [ -n "$head" ] || head=0000000000000000000000000000000000000000
 switches=${GATE_SWITCHES:-}; [ -n "$switches" ] || { [ $mode = mocks ] && switches="not stated (GATE_SWITCHES)" || switches=none; }
 readers="production $( [ -n "$reader" ] && git hash-object --no-filters "$reader" | cut -c1-12 || echo none )"; [ $mode = mocks ] && readers="mocks blob $(git hash-object --no-filters "$mock_reader"), $readers"
