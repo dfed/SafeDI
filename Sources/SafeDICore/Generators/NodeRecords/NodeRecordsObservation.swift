@@ -316,9 +316,7 @@ public enum NodeRecordsObservation {
 		// reads the optional at every call (`OnlyIfAvailableAnswers.context(merging:with:isMockWorld:renamedLabels:comparesEveryLabel:comparing:)`),
 		// the same value where the tree's path reads it plain. Only a record that reads the value unwrapped where the tree
 		// reads it optional, which requires a value the path may not hold, differs.
-		if nodeRecords.readsFulfillingPropertyUnwrapped, !tree.readsFulfillingPropertyUnwrapped {
-			differences.append("readsFulfillingPropertyUnwrapped is false in the tree, true by node records")
-		}
+		compare("readsFulfillingPropertyUnwrapped where the tree reads it optional", false, nodeRecords.readsFulfillingPropertyUnwrapped && !tree.readsFulfillingPropertyUnwrapped)
 		// Node records leave a call's text to the engine, which spells it from the call (`InPlaceCall`).
 		if nodeRecords.call == nil {
 			compare("text", tree.text, nodeRecords.text)
