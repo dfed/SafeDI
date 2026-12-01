@@ -330,6 +330,14 @@ protocol TypeFactsWorld {
 	/// `parameterOrder(of:in:)` filtered to `labels`, walked only until each of them is met, so that a caller asking about a
 	/// few labels pays for the part of the body that comes before them, not for the whole body each time it asks.
 	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID]
+	/// `parameterOrder(of:among:in:)` with each of `joined` too, where the walk first meets a receive of it: a label the
+	/// declaration's subtree receives in a form that no declaration of the label nearer to it provides. `labels(of:)` holds no
+	/// such label, since the facts hide a label behind its nearest declaration, while today's tree takes it as a parameter
+	/// where a place between the function and a call that closes on it declares it (`CycleParameter`), and orders it where
+	/// its body first receives it (`ScopeGenerator.inOrderTheBodyFirstReceives`).
+	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, joining joined: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID]
+	/// The ID of the label spelled `text`, or `nil` where no declaration or read of the world has it.
+	func labelID(spelled text: String) -> WorldLabelID?
 
 	// The fill channel: the fills each call passes, in edge order.
 	var fillCount: Int { get }
@@ -597,6 +605,14 @@ extension TypeFactsGraph: TypeFactsWorld {
 		parameterOrder(of: declaration, among: labels, walking: [], in: cycleFacts)
 	}
 
+	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, joining joined: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
+		parameterOrder(of: declaration, among: labels, joining: joined, walking: [], in: cycleFacts)
+	}
+
+	func labelID(spelled text: String) -> WorldLabelID? {
+		GenerationWork.taking(labelIDsByText, by: .orderingCycleParameters).existingID(of: text)
+	}
+
 	func parameterType(of variant: VariantID, _ read: ReadID, arrivals: TypeFactsReadArrivals) -> TypeFactsParameter? {
 		let declaration = declaration(of: variant)
 		let reads = reads(of: declaration)
@@ -667,10 +683,12 @@ extension TypeFactsGraph: TypeFactsWorld {
 		let reads = reads(of: declaration)
 		let keys = keys(of: variant)
 		let outcomes = outcomes(of: variant)
-		// One pass over the reads: for each label, its first read that comes to a parameter, or the first of those a
-		// wrapper answers, since a function takes one parameter per label and the wrapper serves every read of it.
+		// One pass over the reads: for each label, its first read of the label's value that comes to a parameter, or the
+		// first of those a wrapper answers, since a function takes one parameter per label and the wrapper serves every
+		// read of it. A read of another channel types no parameter (`parameterType(of:_:arrivals:)`), so choosing one
+		// would drop the label's parameter wherever the graph's walk meets that read first.
 		var readByLabel = [WorldLabelID: (read: ReadID, isAnsweredByWrapper: Bool)]()
-		for offset in 0..<reads.count where outcomes[outcomes.startIndex + offset] == .parameter {
+		for offset in 0..<reads.count where outcomes[outcomes.startIndex + offset] == .parameter && readTable[Int(reads[reads.startIndex + offset])].channel.readsValueOfLabel {
 			let read = reads[reads.startIndex + offset]
 			let isAnsweredByWrapper = switch answer(keys[keys.startIndex + offset]).form {
 			case .optionalLazilyInstantiatedParameter, .optionalSendableLazilyInstantiatedParameter:
@@ -734,17 +752,18 @@ extension TypeFactsGraph: TypeFactsWorld {
 		return labels
 	}
 
-	/// `parameterOrder(of:in:)` filtered to `among` where it is set, inside the walks of `walking`, whose orders a call that
-	/// closes on one of them meets in `labels(of:)` order instead. Filtering keeps the order of the labels it keeps, since
-	/// each comes where the walk first meets it, so a call that closes a cycle asks the closed-on declaration only for the
-	/// labels this walk has yet to meet.
-	private func parameterOrder(of declaration: DeclarationID, among wanted: Set<WorldLabelID>?, walking: Set<DeclarationID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
+	/// `parameterOrder(of:in:)` filtered to `among` where it is set, with `joined` (`parameterOrder(of:among:joining:in:)`),
+	/// inside the walks of `walking`, whose orders a call that closes on one of them meets in `labels(of:)` order instead.
+	/// Filtering keeps the order of the labels it keeps, since each comes where the walk first meets it, so a call that
+	/// closes a cycle asks the closed-on declaration only for the labels this walk has yet to meet.
+	private func parameterOrder(of declaration: DeclarationID, among wanted: Set<WorldLabelID>?, joining joined: Set<WorldLabelID> = [], walking: Set<DeclarationID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
 		// The declaration's own label is no parameter: every call is made where a declaration of it is being built.
 		let ownLabel = graph.nodes[Int(declaration)].property.map(\.label)
 		var unmet = Set(labels(of: declaration).filter { labelTexts[Int($0)] != ownLabel }).union(madeAgainParameters(of: declaration).keys)
 		if let wanted {
 			unmet.formIntersection(wanted)
 		}
+		unmet.formUnion(joined)
 		var order = [WorldLabelID]()
 		func meet(_ label: WorldLabelID) {
 			if unmet.remove(label) != nil {

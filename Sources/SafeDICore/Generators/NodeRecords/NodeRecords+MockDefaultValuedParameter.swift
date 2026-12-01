@@ -65,12 +65,35 @@ extension NodeRecords {
 	/// (`mockConfigurationFieldArguments(of:in:)`): the field, or, where the field is a closure, a call of it, once where
 	/// the node is built. The field is a closure for an `@autoclosure` parameter, and for every value that is no function
 	/// where the configuration takes the `Sendable` form (`storesFieldsAsClosures`), as the mock's walk reads it.
-	static func mockConfigurationFieldValue(of argument: Initializer.Argument, readFrom configuration: ValuePath, storesFieldsAsClosures: Bool) -> ValuePath {
-		let typeDescription = argument.typeDescription.strippingEscaping
-		if typeDescription.autoclosureValueType == nil, !storesFieldsAsClosures || typeDescription.isClosure {
-			return .member(argument.label, of: configuration)
+	/// A public mock's construction function takes an `@autoclosure` field as the optional closure its configuration stores
+	/// and calls it where it builds the type (`isReadByPublicConstructionFunction`), so the field is read, not called,
+	/// unless the configuration's `Sendable` form stores it behind a closure of its own, as the walk reads it.
+	static func mockConfigurationFieldValue(of argument: Initializer.Argument, readFrom configuration: ValuePath, storesFieldsAsClosures: Bool, isReadByPublicConstructionFunction: Bool = false) -> ValuePath {
+		let storesAsClosure = if isReadByPublicConstructionFunction {
+			publicMockConfigurationStoresAsClosure(argument, storesFieldsAsClosures: storesFieldsAsClosures)
 		} else {
-			return .call(argument.label, of: configuration, arguments: [], argumentsWrapper: nil)
+			mockConfigurationStoresAsClosure(argument, storesFieldsAsClosures: storesFieldsAsClosures)
 		}
+		return if storesAsClosure {
+			.call(argument.label, of: configuration, arguments: [], argumentsWrapper: nil)
+		} else {
+			.member(argument.label, of: configuration)
+		}
+	}
+
+	/// Whether a configuration stores the field `argument` as a closure a construction calls
+	/// (`mockConfigurationFieldValue(of:readFrom:storesFieldsAsClosures:)`).
+	static func mockConfigurationStoresAsClosure(_ argument: Initializer.Argument, storesFieldsAsClosures: Bool) -> Bool {
+		let typeDescription = argument.typeDescription.strippingEscaping
+		return typeDescription.autoclosureValueType != nil || storesFieldsAsClosures && !typeDescription.isClosure
+	}
+
+	/// Whether a public mock's configuration stores the field `argument` behind a closure its construction function's
+	/// caller calls: only in the `Sendable` form, which stores every value that is no function, an `@autoclosure` field's
+	/// optional closure included, behind a `@Sendable` closure. The plain form stores an `@autoclosure` field as the
+	/// optional closure the construction function takes.
+	static func publicMockConfigurationStoresAsClosure(_ argument: Initializer.Argument, storesFieldsAsClosures: Bool) -> Bool {
+		let typeDescription = argument.typeDescription.strippingEscaping
+		return storesFieldsAsClosures && (typeDescription.autoclosureValueType != nil || !typeDescription.isClosure)
 	}
 }

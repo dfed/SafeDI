@@ -59,12 +59,13 @@ extension SeamPlacesLevelAssembly {
 		return assembledRoute
 	}
 
-	/// The cases of `drafts`, whose levels these are: its own cases in builder-label order, then the cases its calls pass
-	/// up, in the order of the calls. A passed-up case is owned by the level of the called seam its call encloses. Cases
-	/// that present the same places, those whose references lead to one own case of one seam (`origin(of:through:)`),
-	/// name the first of them, and only that first one has a naming route: the least route to its owner. The cases whose
-	/// levels were not assembled are left out, and named in `unassembled`. With `access`, each case holds the narrowest
-	/// access of its places' builders, with the cause of the first place in site order that has it.
+	/// The cases of `drafts`, whose levels these are: its own cases in the order the walk reaches their sites, then the
+	/// cases its calls pass up, in the order of the calls. A passed-up case is owned by the level of the called seam
+	/// its call encloses. Cases that present the same places, those whose references lead to one own case of one seam
+	/// (`origin(of:through:)`), name the first of them, and only that first one has a naming route: the least route to
+	/// its owner. The cases whose levels were not assembled are left out, and named in `unassembled`. With `access`,
+	/// each case holds the narrowest access of its places' builders, with the cause of the first place in site order
+	/// that has it.
 	func cases(of drafts: SeamPlacesDrafts, access: SeamPlacesFieldAccess? = nil) -> SeamPlacesCaseAssembly {
 		var cases = [SeamSignature.Places.Case]()
 		var unassembled = [String]()
@@ -120,8 +121,14 @@ extension SeamPlacesLevelAssembly {
 			passedUpCaseByKey[SeamPlacesCaseAssembly.PassedUpKey(owner: draftCase.owner, isSendable: draftCase.isBuiltInSendableFunction, calledCase: calledCase)] = cases.count
 			var narrowestAccess: SeamSignature.Places.Case.Access?
 			if let access {
+				// The holes of a called case are its places' sites, which share one place type and one scope, and whose owners
+				// share a few modules: a hole whose builder's access is decided as the one's before it has that one's access.
+				var previous: SeamPlacesFieldAccess.PassedUpBuilder?
 				for (hole, caseIndex) in zip(calledBuilders.holes, calledBuilders.caseIndexByHole) where caseIndex == calledCase.caseIndex {
-					let placeAccess = access.builderAccess(passingUp: hole)
+					let builder = access.passedUpBuilder(of: hole)
+					defer { previous = builder }
+					guard previous != builder else { continue }
+					let placeAccess = access.builderAccess(passingUp: builder)
 					if narrowestAccess.map({ placeAccess.level < $0.level }) ?? true {
 						narrowestAccess = placeAccess
 					}
@@ -241,29 +248,107 @@ extension SeamPlacesLevelAssembly {
 	/// Each case of a graph spelled by its kind, family and owner level's key, its naming route's keys, and the first case
 	/// presenting the same places: what tells cases of two graphs of one seam apart, whatever their levels' indices.
 	static func spellings(of cases: [SeamSignature.Places.Case], levels: [SeamSignature.Places.Level]) -> [String] {
-		func spelledKey(_ key: SeamSignature.Places.LevelKey) -> String {
-			"\(key.builtType?.asSource ?? "fill") before \(key.nextProperty?.label ?? "none")"
-		}
-		func head(of placeCase: SeamSignature.Places.Case) -> String {
-			let kind = placeCase.passedUp.map { "passed up \($0.seamType.asSource)\($0.isPublicMock ? " (public mock)" : "") case \($0.caseIndex)" } ?? "own"
-			let family = "\(placeCase.isBuiltInSendableFunction ? "sendable" : "plain")\(placeCase.siteOpensSendableFunction ? ", site opening" : "")"
-			return "\(kind), \(family), owner \(levels.indices.contains(placeCase.ownerLevel) ? spelledKey(levels[placeCase.ownerLevel].key) : "out of range")"
-		}
-		return cases.map { placeCase in
+		cases.map { placeCase in
 			let route = placeCase.namingRoute.map { levels.indices.contains($0) ? spelledKey(levels[$0].key) : "out of range" }.joined(separator: " / ")
-			let first = placeCase.firstCasePresentingSamePlaces.map { cases.indices.contains($0) ? head(of: cases[$0]) : "out of range" } ?? "none"
-			return "\(head(of: placeCase)); route \(route); first presenting \(first)"
+			let first = placeCase.firstCasePresentingSamePlaces.map { cases.indices.contains($0) ? head(of: cases[$0], levels: levels) : "out of range" } ?? "none"
+			return "\(head(of: placeCase, levels: levels)); route \(route); first presenting \(first)"
 		}
+	}
+
+	/// A case's kind, family and owner level's key: what a case of the facts is keyed by (owner declaration, hole edge and
+	/// family, or the call's level, family and called case), whatever route reaches it.
+	static func head(of placeCase: SeamSignature.Places.Case, levels: [SeamSignature.Places.Level]) -> String {
+		let kind = placeCase.passedUp.map { "passed up \($0.seamType.asSource)\($0.isPublicMock ? " (public mock)" : "") case \($0.caseIndex)" } ?? "own"
+		let family = "\(placeCase.isBuiltInSendableFunction ? "sendable" : "plain")\(placeCase.siteOpensSendableFunction ? ", site opening" : "")"
+		return "\(kind), \(family), owner \(levels.indices.contains(placeCase.ownerLevel) ? spelledKey(levels[placeCase.ownerLevel].key) : "out of range")"
+	}
+
+	private static func spelledKey(_ key: SeamSignature.Places.LevelKey) -> String {
+		"\(key.builtType?.asSource ?? "fill") before \(key.nextProperty?.label ?? "none")"
+	}
+
+	/// The declarations the places of the case at `caseIndex` read of `label`, over every route to the case, each spelled by
+	/// its declaring type and property: what a lap of a looped place reads. A field that is a cycle parameter
+	/// (`Declaration.isCycleParameter`) is spelled by the declaration the cycle passes it (`cycleParameterOrigin`); what each
+	/// closing call passes it, the query answers on that call's route.
+	static func declarationsRead(ofLabel label: String, at caseIndex: Int, of places: SeamSignature.Places, query: SeamSignature.Places.Query) -> [String] {
+		func spelled(_ declaringType: TypeDescription, _ property: Property) -> String {
+			"\(declaringType.asSource).\(property.asSource)"
+		}
+		var read = Set<String>()
+		for answer in query.answers(ofLabel: label, at: caseIndex) {
+			switch answer {
+			case let .field(level, declaration):
+				let graphDeclaration = places.declaration(level: level, declaration: declaration)
+				if graphDeclaration.isCycleParameter, let origin = graphDeclaration.cycleParameterOrigin {
+					read.insert(spelled(origin.declaringType, origin.property))
+				} else {
+					read.insert(spelled(graphDeclaration.field.declaringType, graphDeclaration.field.property))
+				}
+			case .callersOwn, .uncarried, .boundOutsideSendableFunction:
+				// An answer the seam's root leaves to its caller is the one of these that names no declaration.
+				read.insert(query.uncarriedDeclaration(of: answer, at: caseIndex).map { spelled($0.declaringType, $0.property) } ?? "caller’s own")
+			}
+		}
+		return read.sorted()
 	}
 
 	/// How the assembled cases differ from the cases of `places`, a seam's stored graph: each case's kind, family, owner
 	/// level and naming route, spelled by the levels' keys, and the first case presenting the same places by its spelling;
 	/// then whether the order agrees. The first line is a count report. Test only.
+	///
+	/// The walk files the laps of a looped place as cases of their own, where the facts give the place one case keyed by
+	/// owner declaration, hole edge and family, whose fill reads what differs between the laps through the cycle parameter
+	/// of the function they share. So the stored cases are projected onto their heads (`head(of:levels:)`): of a head's
+	/// stored cases, as many as the assembled cases of the head stand for them, those that equal an assembled case first,
+	/// and the rest are laps. A lap is compared by what it reads: every declaration a head's stored cases read of a label,
+	/// an assembled case of the head reads too, through its cycle parameter where the laps read the label apart. The facts
+	/// can tell apart more than the walk: the walk names a lap's field by the declaring type of the parameter the lap reads,
+	/// where the facts name each route's source.
 	func caseDifferences(of drafts: SeamPlacesDrafts, from places: SeamSignature.Places) -> [String] {
 		let caseAssembly = cases(of: drafts)
 		let (assembledCases, unassembled) = (caseAssembly.cases, caseAssembly.unassembled)
-		let stored = Self.spellings(of: places.cases, levels: places.levels)
+		let allStored = Self.spellings(of: places.cases, levels: places.levels)
 		let assembled = Self.spellings(of: assembledCases, levels: levels)
+		let storedHeads = places.cases.map { Self.head(of: $0, levels: places.levels) }
+		let assembledHeads = assembledCases.map { Self.head(of: $0, levels: levels) }
+		var assembledIndicesByHead = [String: [Int]]()
+		for (index, head) in assembledHeads.enumerated() {
+			assembledIndicesByHead[head, default: []].append(index)
+		}
+		var storedIndicesByHead = [String: [Int]]()
+		var headsInOrder = [String]()
+		for (index, head) in storedHeads.enumerated() {
+			if storedIndicesByHead[head] == nil {
+				headsInOrder.append(head)
+			}
+			storedIndicesByHead[head, default: []].append(index)
+		}
+		var standingIndices = Set<Int>()
+		var lapsByHead = [(head: String, cases: [Int])]()
+		var lapsNamedByLaterLap = 0
+		for head in headsInOrder {
+			let storedIndices = storedIndicesByHead[head] ?? []
+			let assembledCount = assembledIndicesByHead[head]?.count ?? 0
+			guard assembledCount > 0, storedIndices.count > assembledCount else {
+				standingIndices.formUnion(storedIndices)
+				continue
+			}
+			var unmatchedAssembled = (assembledIndicesByHead[head] ?? []).map { assembled[$0] }
+			var standing = [Int]()
+			for index in storedIndices {
+				guard let match = unmatchedAssembled.firstIndex(of: allStored[index]) else { continue }
+				unmatchedAssembled.remove(at: match)
+				standing.append(index)
+			}
+			standing += storedIndices.filter { !standing.contains($0) }.prefix(assembledCount - standing.count)
+			if !standing.contains(storedIndices[0]) {
+				lapsNamedByLaterLap += 1
+			}
+			standingIndices.formUnion(standing)
+			lapsByHead.append((head, storedIndices))
+		}
+		let stored = places.cases.indices.filter { standingIndices.contains($0) }.map { allStored[$0] }
 		var storedCounts = [String: Int]()
 		for spelling in stored {
 			storedCounts[spelling, default: 0] += 1
@@ -275,13 +360,33 @@ extension SeamPlacesLevelAssembly {
 		let alike = storedCounts.reduce(0) { $0 + min($1.value, assembledCounts[$1.key] ?? 0) }
 		// What the stored cases carry beyond these fields, which the assembly does not give yet.
 		let withAdditions = places.cases.count { placeCase in
-			placeCase.isPassedOnSendable || !placeCase.calledCopyDeclarations.isEmpty || !placeCase.uncarriedReplacedOnPathsToCalls.isEmpty || !placeCase.reenteringCallDeclarations.isEmpty || !placeCase.reenteringPlaceFields.isEmpty
+			placeCase.isPassedOnSendable || !placeCase.calledCopyDeclarations.isEmpty || !placeCase.reenteringCallDeclarations.isEmpty || !placeCase.reenteringPlaceFields.isEmpty
 		}
 		let order = stored == assembled ? "same order" : Set(stored) == Set(assembled) && stored.count == assembled.count ? "order differs" : "cases differ"
-		var differences = ["report: assembled cases: \(places.cases.count) stored, \(assembledCases.count) assembled, \(alike) alike, \(unassembled.count) unassembled, \(withAdditions) stored with additions, \(order)"]
+		var lapDifferences = [String]()
+		var labelsReadApart = 0
+		if !lapsByHead.isEmpty {
+			let storedQuery = SeamSignature.Places.Query(of: places)
+			let assembledPlaces = SeamSignature.Places(levels: levels, cases: assembledCases, declarationLists: declarationLists)
+			let assembledQuery = SeamSignature.Places.Query(of: assembledPlaces)
+			for (head, storedIndices) in lapsByHead {
+				let assembledIndices = assembledIndicesByHead[head] ?? []
+				let labels = Set(storedIndices.flatMap { storedQuery.labels(reaching: $0) })
+				for label in labels.sorted() {
+					let lapsRead = Set(storedIndices.flatMap { Self.declarationsRead(ofLabel: label, at: $0, of: places, query: storedQuery) })
+					if lapsRead.count > 1 {
+						labelsReadApart += 1
+					}
+					let assembledReads = assembledIndices.map { Self.declarationsRead(ofLabel: label, at: $0, of: assembledPlaces, query: assembledQuery) }
+					lapDifferences += assembledReads.contains { lapsRead.isSubset(of: $0) } ? [] : ["assembled cases: laps of \(head) read \(label) from \(lapsRead.sorted()), the assembled cases from \(assembledReads)"]
+				}
+			}
+		}
+		let lapCount = places.cases.count - stored.count
+		var differences = ["report: assembled cases: \(places.cases.count) stored, \(assembledCases.count) assembled, \(alike) alike, \(unassembled.count) unassembled, \(withAdditions) stored with additions, \(order); laps: \(lapCount) of \(lapsByHead.count) looped places, \(labelsReadApart) labels read apart, \(lapDifferences.count) read otherwise, \(lapsNamedByLaterLap) named by a later lap"]
 		differences += unassembled.map { "assembled cases: unassembled: \($0)" }
 		differences += storedCounts.keys.filter { storedCounts[$0] != assembledCounts[$0] }.sorted().map { "assembled cases: stored \(storedCounts[$0] ?? 0), assembled \(assembledCounts[$0] ?? 0): \($0)" }
 		differences += assembledCounts.keys.filter { storedCounts[$0] == nil }.sorted().map { "assembled cases: only assembled \(assembledCounts[$0] ?? 0): \($0)" }
-		return differences
+		return differences + lapDifferences
 	}
 }

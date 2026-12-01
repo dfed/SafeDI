@@ -457,6 +457,11 @@ def _restored_homes(text, claims):
         if world.get("skip"):
             result += signature + body + ["    }"]
             continue
+        if world.get("callsOwnHome"):
+            body = own_home_written_out(body, claims.declared)
+            if not world["homes"]:
+                result += signature + own_home_calls_written_out(body, claims.declared) + ["    }"]
+                continue
         captured_count = {(claim["type"], claim["home"]): len(claim["captures"]) for claim in world["homes"].values()}
         items = body_items(calls_restored("\n".join(body), iter(world["calls"]), captured_count).split("\n")) if body else []
         prefix = world.get("prefix") or 0
@@ -502,6 +507,59 @@ def _restored_homes(text, claims):
     # An extension that held only homes goes with them, and so does a block that held only such extensions: a mock's
     # file holds the homes it hosts, each in its type's extension, in one block.
     return EMPTIED_HOME_BLOCK.sub(_without_emptied_extensions, text)
+
+
+OWN_HOME_CALL = re.compile(r"^        return ([A-Z][\w.]*)\.(__safeDI_mockBuilder\w*)\((.*)safeDIOverrides: \.init\((.*)\)\)$")
+OWN_HOME_CONSTRUCTION = re.compile(r"^        return if let safeDIBuilder = safeDIOverrides\.safeDIBuilder \{ safeDIBuilder\(.*\) \} else \{ (.*) \}$")
+
+
+def own_home_written_out(body, declared):
+    """The body of a `mock()` that is one call of its own type's home (`callsOwnHome`), handed its overrides' members by
+    their own names, as the home's body: the home reads each member of the configuration it is handed under the name the
+    overrides give it, and the `mock()` has no `safeDIBuilder` of its own, so its last line returns the construction."""
+    match = OWN_HOME_CALL.match(body[0]) if len(body) == 1 else None
+    if match is None:
+        raise ValueError("a mock that calls its own home is one call of it")
+    type_name, home_name, captured, members = match.groups()
+    if CAPTURED_ARGUMENT.sub("", captured) != "":
+        raise ValueError("a mock hands its own home only what it captures")
+    for member in top_level_parts(members):
+        label, _, read = member.partition(": ")
+        if read != "safeDIOverrides." + label:
+            raise ValueError("a mock hands its own home each member of its overrides under its own name")
+    home_body = declared[(type_name, home_name)][1:-1]
+    construction = OWN_HOME_CONSTRUCTION.match(home_body[-1])
+    if construction is None:
+        raise ValueError("a home ends with its construction")
+    return home_body[:-1] + ["        return " + construction.group(1)]
+
+
+OWN_HOME_NESTED_CALL = re.compile(r"^        let (\w+): ([A-Z][\w.]*) = \2\.(__safeDI_mockBuilder\w*)\(safeDIOverrides: safeDIOverrides\.\1\)$")
+
+
+def own_home_calls_written_out(body, declared):
+    """The body of an own home written out (`own_home_written_out`) whose `mock()` claims no world of its own, since a
+    world without its own home calls no other home, with each home its home calls put back as the local function the
+    `mock()` declares in its place: named after the value it builds, before the `mock()`'s statements, in the order the
+    body calls them. The comparison of the restored text with the tree's judges the names."""
+    functions, statements = [], []
+    for line in body:
+        match = OWN_HOME_NESTED_CALL.match(line)
+        if match is None:
+            if HOME_CALL.search(line):
+                raise ValueError("an own home calls another home only to build one value")
+            statements.append(line)
+            continue
+        label, type_name, home_name = match.groups()
+        declaration = declared[(type_name, home_name)]
+        parameters = HOME_HEADER.match(declaration[0]).group(2)
+        if any(HOME_CALL.search(line) for line in declaration[1:-1]):
+            raise ValueError("a home an own home calls calls no other home")
+        function = "__safeDI_" + label
+        functions += ["        func %s(%s) -> %s {" % (function, parameters, type_name)]
+        functions += ["    " + line if line else line for line in declaration[1:-1]] + ["        }"]
+        statements.append("        let %s: %s = %s(safeDIOverrides: safeDIOverrides.%s)" % (label, type_name, function, label))
+    return functions + statements
 
 
 EMPTIED_HOME_BLOCK = re.compile(r"\n\n#if DEBUG\n(.*?)\n#endif(?=\n|$)", re.S)

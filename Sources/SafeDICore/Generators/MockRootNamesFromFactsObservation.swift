@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 /// What a test observes of a mock root's names read from per-type facts beside the names read today from its whole world
-/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:)`,
+/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`,
 /// `UnbuiltMockRoot.completeNames(of:cycleEdges:sendableConfigurationTypeNames:)`), where it sets `observer`: the oracle
 /// that every fact replacing a world read must keep empty.
 ///
@@ -374,7 +374,7 @@ extension MockRootNamesFromFactsReport {
 			// root keeps reports the mismatch as it is built (`ErasedInstantiatorForwardedPropertiesMismatchError`), which ends
 			// the module's mock generation (`generateMockCode`, at `buildMockRootTree`) before its mock worlds' pre-pass. So no
 			// fact names that reason here; a root named from facts before its tree's build is decided needs it.
-			guard let (instantiable, unbuilt) = unbuiltByType[world.mockedType], world.names != nil else {
+			guard let (instantiable, unbuilt) = unbuiltByType[world.mockedType], world.level != nil else {
 				return Root(mockedType: mockedType, keepsTreeReason: treeRootRefusals[world.mockedType]?.rawValue, keepsTree: true, builtWholeReason: nil, today: nil, fromFacts: nil, differences: [], rowsReceivedProperties: nil, rowReadsVisited: 0, declarationsVisitedNamingFromFacts: 0, treeNamesDeclarationVisits: 0, sharedDeclarationsVisited: 0, importsToday: [], importsFromFacts: nil)
 			}
 			// Today's names are those of the root's world built whole: where production named the root from its top graph, the
@@ -395,7 +395,7 @@ extension MockRootNamesFromFactsReport {
 				return Root(mockedType: mockedType, keepsTreeReason: nil, keepsTree: false, builtWholeReason: builtWholeReason?.rawValue, today: today, fromFacts: nil, differences: [], rowsReceivedProperties: nil, rowReadsVisited: 0, declarationsVisitedNamingFromFacts: 0, treeNamesDeclarationVisits: 0, sharedDeclarationsVisited: 0, importsToday: importsToday, importsFromFacts: nil)
 			}
 			let (rowsReceivedProperties, rowReadsVisited) = Self.receivedProperties(ofCleanWorld: index, in: sharing, root: unbuilt)
-			let topGraph = sharing.shared.worlds[index].topGraph
+			let topGraph = sharing.shared.standInWorld(ofWorld: index).topGraph
 			var treeNamesDeclarationVisits = 0
 			let fromFacts = Self.namesFromTopGraph(topGraph, of: instantiable, root: unbuilt, promotedReceived: promotedReceived, naming: topGraphNaming, treeNamesDeclarationVisits: &treeNamesDeclarationVisits, nameListReader: &nameListReader)
 			// The clean root's imports from its top graph and beneath its frontiers, as its one file read them before homes moved rows elsewhere.
@@ -429,16 +429,17 @@ extension MockRootNamesFromFactsReport {
 	}
 
 	/// The root of `instantiable` that production named from its top graph, `root`, named again from its world built whole
-	/// (`UnbuiltMockRoot.worldBuiltWhole(of:)`), as the oracle's today, or `nil` where that world refuses its tree names.
+	/// (`UnbuiltMockRoot.worldBuiltWhole(of:recordFacts:)`), as the oracle's today, or `nil` where that world refuses its tree names.
 	private static func namedFromWorldBuiltWhole(of instantiable: Instantiable, root: UnbuiltMockRoot, promotedReceived: Set<Property>, naming: TopGraphNaming) -> UnbuiltMockRoot? {
 		GenerationWork.$observer.withValue(nil) {
 			var declarationVisits = 0
 			var noNameListReader: MockWorldsTreeNameListReader?
+			var recordFacts = TypeFactsRecordFacts.ByRecord()
 			return UnbuiltMockRoot.named(
 				instantiable,
 				worldRoot: root.worldRoot,
 				spelledAs: promotedReceived,
-				from: .worldBuiltWhole(UnbuiltMockRoot.worldBuiltWhole(of: root.worldRoot.scope)),
+				from: .worldBuiltWhole(UnbuiltMockRoot.worldBuiltWhole(of: root.worldRoot.scope, recordFacts: &recordFacts)),
 				flatParameterMockDefaults: naming.flatParameterMockDefaults,
 				foreignPublicMockTypesBuiltInline: root.foreignPublicMockTypesBuiltInline,
 				declarationVisits: &declarationVisits,
@@ -499,7 +500,7 @@ extension MockRootNamesFromFactsReport {
 	/// parameters and overrides of what the tree receives, so taking them away would leave nothing received. A read nothing
 	/// types is spelled `<label>: <no type>`. Returns the rows read too, each once.
 	private static func receivedProperties(ofCleanWorld index: Int, in sharing: MockWorldsSharing, root: UnbuiltMockRoot) -> (properties: [String], rowReadsVisited: Int) {
-		let sharedWorld = sharing.shared.worlds[index]
+		let sharedWorld = sharing.shared.standInWorld(ofWorld: index)
 		let topGraph = sharedWorld.topGraph
 		var rootLabels = Set(root.childrenInBuildOrder.map(\.label))
 		rootLabels.formUnion(root.signature.forwardedParameters.map(\.property.label))

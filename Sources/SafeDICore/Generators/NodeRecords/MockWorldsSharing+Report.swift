@@ -22,7 +22,7 @@ extension MockWorldsSharing {
 	/// What a test observes of the sharing (`MockWorldSharingObservation`): the rows that hold a record, each world clean
 	/// or built whole with its reason, every way a clean world's records differ from those of the same world built
 	/// whole, and every label whose receives pinned wherever their type is built differ between a world's pins
-	/// (`pinsByWorld`) and the world built whole's, as do the receives of each world's root, pins applied, from its top
+	/// (`pinsByWorld()`) and the world built whole's, as do the receives of each world's root, pins applied, from its top
 	/// graph and from the world built whole. A clean world's records are made here again (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:expandedRows:outerDeclarations:)`),
 	/// as its root's lowering made them, to compare them record by record with the world built whole its oracle made
 	/// (`CleanLoweringOracle`); each root's clean lowering beside its oracle's is a difference too, and the report counts
@@ -49,8 +49,10 @@ extension MockWorldsSharing {
 	func report(worldsBuiltWhole: [MockWorldBuiltWhole?], lowerings: [(mockedType: TypeDescription, lowering: UnbuiltMockRootLowering)], typesBuiltWholeByLowering: Set<TypeDescription>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], moduleConfigurationEntryCount: Int, configurationEntriesExpandedCount: Int, worldsWalkedForImports: Int, sharedDeclarationsVisitedForImports: Int, worldsBuiltWholeForNames: Int, topGraphNaming: MockWorldsTopGraphNaming?) -> MockWorldSharingReport {
 		// Each shared declaration's number, in the order the worlds first meet it.
 		var declarationNumbers = [Int32: Int]()
-		for world in shared.worlds {
-			for (declaration, _) in world.parentsByDeclaration where declarationNumbers[declaration] == nil {
+		// The worlds' walks, which the report alone reads of their whole reach.
+		let parentsInWalkOrder = worlds.indices.map { shared.standInWorld(ofWorld: $0).parentsInWalkOrder(in: shared).shared }
+		for parents in parentsInWalkOrder {
+			for (declaration, _) in parents where declarationNumbers[declaration] == nil {
 				declarationNumbers[declaration] = declarationNumbers.count
 			}
 		}
@@ -65,7 +67,7 @@ extension MockWorldsSharing {
 			let recordCountBuiltWhole = builtWhole?.records?.recordCount ?? TypeFactsGraph(root: world.root, forMockGeneration: true).variantCount - 1
 			switch outcome(ofWorld: index, builtWhole: builtWhole) {
 			case let .clean(records, topGraph: topGraph, builtWhole: comparedWith, wholeRecords: wholeRecords, outerDeclarations: outerDeclarations):
-				let frontierVariants = Set(shared.worlds[index].frontierCalls.map(\.frontierVariant))
+				let frontierVariants = Set(shared.standInWorld(ofWorld: index).frontierCalls.map(\.frontierVariant))
 				let ownRecordCount = (0..<Int32(topGraph.variantCount)).count { variant in
 					variant != topGraph.rootVariant && !frontierVariants.contains(variant) && records.records[Int(variant)] != nil
 				}
@@ -83,14 +85,19 @@ extension MockWorldsSharing {
 		}
 		// What each world pins wherever a type is built, from its top graph and the pin columns, against the world built
 		// whole, whatever the world's outcome: a pin is a fact of the world's declarations, read whether or not it takes rows.
-		for (index, (world, pins)) in zip(worlds, pinsByWorld).enumerated() {
-			let whole = UnbuiltMockRoot.worldBuiltWhole(of: world.root)
+		for (index, (world, pins)) in zip(worlds, pinsByWorld()).enumerated() {
+			// The oracle's world built whole makes its records' facts apart from every other world, counting no step, as the
+			// other oracles' worlds built whole count none.
+			let whole = GenerationWork.$observer.withValue(nil) {
+				var recordFacts = TypeFactsRecordFacts.ByRecord()
+				return UnbuiltMockRoot.worldBuiltWhole(of: world.root, recordFacts: &recordFacts)
+			}
 			let wholePins = TypeFactsMockRootPins(graph: whole.graph, root: 0, edgeIsFill: whole.edgeFacts.map(\.isFill)).pinnedWhereverBuilt
 			let differingLabels = Set(wholePins.keys).union(pins.pinnedWhereverBuilt.keys).filter { wholePins[$0] != pins.pinnedWhereverBuilt[$0] }.sorted()
 			differences += Self.difference(if: !differingLabels.isEmpty, "\(world.mockedType.asSource): the receives pinned wherever their type is built of \(differingLabels) differ from the world built whole’s")
 			// What the root's level receives, its pins applied, from the top graph's rows and the pin columns, against the
 			// world built whole: the top graph's root orders its children by it.
-			let topLevel = Self.rootLevelReceives(of: shared.worlds[index].topGraph)
+			let topLevel = Self.rootLevelReceives(of: shared.standInWorld(ofWorld: index).topGraph)
 			let wholeLevel = Self.rootLevelReceives(of: whole)
 			differences += Self.difference(if: topLevel != wholeLevel, "\(world.mockedType.asSource): the root’s level receives \(topLevel) from its top graph, \(wholeLevel) built whole")
 		}
@@ -122,7 +129,7 @@ extension MockWorldsSharing {
 			let property = graph.property(of: declaration)
 			// Every world that takes the row reaches its declaration only through the world's root.
 			let isEveryParentTheRoot = rows.rowOfVariantByWorld.indices.allSatisfy { world in
-				rows.rowOfVariantByWorld[world].row(of: row.sharedVariant) != Int32(id) || shared.worlds[world].parentsByDeclaration.first { $0.declaration == declaration }?.parents.allSatisfy { $0 == .top(rootTableDeclarations[world]) } == true
+				rows.rowOfVariantByWorld[world].row(of: row.sharedVariant) != Int32(id) || parentsInWalkOrder[world].first { $0.declaration == declaration }?.parents.allSatisfy { $0 == .top(rootTableDeclarations[world]) } == true
 			}
 			return MockWorldSharingReport.Row(
 				declaration: declarationNumbers[declaration] ?? Int(declaration),
@@ -184,7 +191,7 @@ extension MockWorldsSharing {
 			}
 			let name = builtWhole.mockedType
 			var rowByVariant = [Int32?](repeating: nil, count: cleanWorld.topGraph.variantCount)
-			for call in shared.worlds[index].frontierCalls {
+			for call in shared.standInWorld(ofWorld: index).frontierCalls {
 				rowByVariant[Int(call.frontierVariant)] = rows.rowOfVariantByWorld[index].row(of: call.sharedVariant)
 			}
 			guard let surface = cleanWorld.records.mockConfigurationSurface(in: cleanWorld.topGraph, rowByVariant: rowByVariant, configurations: &configurations, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters) else { differences.append("\(name): the clean world’s configuration records are refused"); itemsByWorld.append([]); continue }
@@ -233,7 +240,7 @@ extension MockWorldsSharing {
 	/// records refused built whole, beside which no clean records can be compared, as it did before the pre-pass decided;
 	/// then records refused built whole; and last a refusal of the clean records themselves.
 	private func outcome(ofWorld index: Int, builtWhole: MockWorldBuiltWhole?) -> WorldOutcome {
-		let sharedWorld = shared.worlds[index]
+		let sharedWorld = shared.standInWorld(ofWorld: index)
 		var topGraph = sharedWorld.topGraph
 		let reason = reasonWorldIsBuiltWhole(ofWorld: index)
 		if let reason, reason != .reachesSharedVariantThatIsNoRow {

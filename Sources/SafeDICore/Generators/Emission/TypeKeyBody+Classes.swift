@@ -29,7 +29,7 @@ extension TypeKeyLayout {
 		case let .statement(body, index):
 			property(of: bodies[body].statements[index], label: readLabel)?.typeDescription
 		case let .forwarded(body, label):
-			bodies[body].record?.parameterProperties.first(where: { $0.label == label })?.typeDescription
+			parameterProperties(ofBody: body).first(where: { $0.label == label })?.typeDescription
 		case let .cycleParameter(body, label):
 			bodies[body].cycleParameters.first(where: { $0.label == label })?.typeDescription
 		}
@@ -68,7 +68,12 @@ extension TypeKeyLayout {
 		var groupedClasses = [[Int]: Int]()
 		var classesWithForms = [Int](repeating: 0, count: count)
 		for body in bodies.indices.dropFirst() {
-			let forms: [String?] = reads[body].map { label in type(of: resolution(of: label, atPlace: body), label: label)?.unwrapped.asSource }
+			// A loop, not a closure: a closure in a mutating function copies the whole layout each time it is made.
+			var forms = [String?]()
+			forms.reserveCapacity(reads[body].count)
+			for label in reads[body] {
+				forms.append(type(of: resolution(of: label, atPlace: body), label: label)?.unwrapped.asSource)
+			}
 			var groups = groupsByClass[refined[body], default: []]
 			var groupIndex = groups.firstIndex { group in
 				zip(group, forms).allSatisfy { $0 == nil || $1 == nil || $0 == $1 }
@@ -103,9 +108,23 @@ extension TypeKeyLayout {
 			membersByClass[id].append(body)
 		}
 		// Every lookup in a class's body asks whether its function is handed a label, so each class's labels are kept once.
-		parameterLabelsByClass = membersByClass.map { members in
-			members.first.flatMap { bodies[$0].record }.map { Set($0.parameterProperties.map(\.label)) } ?? []
+		// A loop rather than nested closures, which in this mutating method copied the whole layout for every class.
+		var parameterLabelsByClass = [Set<String>]()
+		parameterLabelsByClass.reserveCapacity(membersByClass.count)
+		for members in membersByClass {
+			if let first = members.first {
+				parameterLabelsByClass.append(Set(parameterProperties(ofBody: first).map(\.label)))
+			} else {
+				parameterLabelsByClass.append([])
+			}
 		}
+		self.parameterLabelsByClass = parameterLabelsByClass
+	}
+
+	/// The properties `body`'s function is handed: a place's (`BuiltPlaceRecord.parameterProperties`), or the parameters of
+	/// a function a place written as text declares; none for the root's.
+	func parameterProperties(ofBody body: Int) -> [Property] {
+		bodies[body].record?.parameterProperties ?? bodies[body].callingFunction?.parameters ?? []
 	}
 
 	/// The id of the first part of `body`'s structural key, what it builds and how, or `nil` for a body with no record.
@@ -131,7 +150,20 @@ extension TypeKeyLayout {
 		if readsSkeleton, let skeleton = skeletonsByBody[body] {
 			return [parts.id(of: .text("row|\(isInSendableFamily)|\(skeleton.structuralKey)"))]
 		}
-		guard let record = bodies[body].record, let header = structuralHeader(of: body, isInSendableFamily: isInSendableFamily, parts: &parts) else { return [] }
+		guard let record = bodies[body].record, let header = structuralHeader(of: body, isInSendableFamily: isInSendableFamily, parts: &parts) else {
+			// A function a place written as text declares is told apart by what its declaration spells and by its statements,
+			// its call the last. It is a local of its place's statement, never a row.
+			guard let function = bodies[body].callingFunction else { return [] }
+			var key = [parts.id(of: .callingFunction(
+				name: function.name,
+				isSendable: isInSendableFamily,
+				parameters: function.parameters.map(\.asSource),
+				typesDeclaredEscaping: function.typesDeclaredEscaping.map(\.asSource).sorted(),
+				returnType: function.returnType.asSource,
+			))]
+			appendStatementParts(ofBody: body, to: &key, parts: &parts)
+			return key
+		}
 		var key = [header]
 		// A function that begins with a statement of its kind's writes other text than one that does not.
 		if let leadingStatement = record.leadingStatement {
@@ -140,9 +172,6 @@ extension TypeKeyLayout {
 		// A function that returns the property's type spells it, and erases in its body.
 		if record.returnsPropertyType {
 			key.append(parts.id(of: .text("returns|\(record.property.typeDescription.asSource)|\(record.isErased)")))
-		} else if keysPlacesByForm, record.isErased {
-			// The path key writes an erased place's function apart from the function of a place that builds the type as it is.
-			key.append(parts.id(of: .text("erased")))
 		}
 		// A function that writes `return` before a lone value is another function's text.
 		if record.functionAlwaysWritesReturn {
@@ -161,12 +190,20 @@ extension TypeKeyLayout {
 		}
 		// A variant of the per-type plan takes a parameter per label its body's answers declare (`CycleVariantRecord.parameters`):
 		// two variants of one declaration answered apart take other parameters, so they are no class of one, whose outcomes
-		// one member decides (`computeOutcomes`).
-		if keysVariantParameters, variantBodies.contains(body) {
+		// one member decides (`computeOutcomes`). So does a place of the plan's root that takes a variant's parameters, where
+		// it enters the cycle as today's tree's function the cycle closes on (`NodeRecords`' `entryParameters`), which is one
+		// class with the variant of its type.
+		if keysVariantParameters, variantBodies.contains(body) || !variants.isEmpty {
 			for parameter in bodies[body].cycleParameters {
 				key.append(parts.id(of: .variantParameter(parameter.asSource)))
 			}
 		}
+		appendStatementParts(ofBody: body, to: &key, parts: &parts)
+		return key
+	}
+
+	/// Appends the parts of `body`'s statements to `key`.
+	func appendStatementParts(ofBody body: Int, to key: inout [Int], parts: inout StructuralKeyParts) {
 		for (index, statement) in bodies[body].statements.enumerated() {
 			key.append(parts.id(of: statementPart(statement, parts: &parts)))
 			let passedArguments = passedArguments(ofStatementAt: index, inBody: body)
@@ -181,21 +218,29 @@ extension TypeKeyLayout {
 				}
 			}
 		}
-		return key
 	}
 
 	func statementPart(_ statement: Statement, parts: inout StructuralKeyParts) -> StructuralKeyParts.Part {
 		switch statement {
 		case let .built(child):
 			guard let record = bodies[child].record else { return .text("") }
-			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, rebindsRenameAs: nil)
+			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, rebindsRenameAs: nil, declaresOnlyItsFunction: record.declaresOnlyItsFunction)
 		case let .closer(record, target):
-			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, rebindsRenameAs: record.rebindsRenameAs?.asSource)
+			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, rebindsRenameAs: record.rebindsRenameAs?.asSource, declaresOnlyItsFunction: false)
+		case let .function(record, function):
+			return .functionStatement(
+				property: record.property.asSource,
+				functionName: bodies[function].callingFunction?.name ?? "",
+				reads: record.listedReads.map { "\($0.label):\($0.property.asSource)" },
+				binding: Self.spelledBinding(ofFunctionOf: record),
+			)
 		case let .inline(record):
 			let arguments = record.arguments.map { "\($0.argumentLabel):\($0.label):\($0.property.asSource)" }.joined(separator: ",")
 			return .text("inline|\(record.property.asSource)|\(record.concreteType.asSource)|\(record.target.callee)|\(record.isErased)|\(record.isExtension)|\(record.lineEnd)|\(arguments)|\(record.constructionShape(shapes: &parts).joined(separator: ";"))")
 		case let .alias(record):
-			let reads = record.listedReads.map { "\($0.label):\($0.property.asSource)" }.joined(separator: ",")
+			// A read the call passes `nil` is another statement than one it passes a value: the path key writes each where its
+			// place is, so two places whose reads differ only there are no class of one.
+			let reads = record.listedReads.map { "\($0.label):\($0.property.asSource)\($0.source == .nil ? ":nil" : "")" }.joined(separator: ",")
 			// Two renames of one text read their value apart where one reads it only if available: the type they read
 			// differs, so the places are no class of one.
 			guard let call = record.call else { return .text("alias|\(record.text)|\(reads)|\(record.readsOnlyIfAvailable)") }
@@ -231,8 +276,11 @@ extension TypeKeyLayout {
 	}
 
 	/// `classes` refined until alike places' bodies call alike places: a place's class joins the classes its body's calls
-	/// reach. Each pass refines the last, since a body's key starts with its class, so the count of classes grows with
-	/// every pass that changes the partition and the passes end within one per body.
+	/// reach, and a function a place written as text declares joins the classes of the declarations its reads resolve to,
+	/// since each member is spelled at its own statement and reads what is visible there: two types that declare one loop
+	/// each declare a `_received` function alike in name and shape, which reads its own type's declarations. Each pass
+	/// refines the last, since a body's key starts with its class, so the count of classes grows with every pass that
+	/// changes the partition and the passes end within one per body.
 	func refine(_ classes: [Int]) -> [Int] {
 		var previousCount = Set(classes.dropFirst()).count
 		var next = refinementPass(of: classes)
@@ -251,12 +299,20 @@ extension TypeKeyLayout {
 			var key = [previous[body]]
 			for statement in bodies[body].statements {
 				switch statement {
-				case let .built(child):
+				case let .built(child),
+				     let .function(_, child):
 					key.append(previous[child])
 				case let .closer(_, target):
 					key.append(previous[target])
 				case .inline, .alias:
 					key.append(0)
+				}
+			}
+			// A read that resolves to a forwarded property or a cycle parameter is left to the outcomes, which refuse a class
+			// whose members' reads resolve otherwise (`computeOutcomes`).
+			for (position, label) in reads[body].enumerated() where bodies[body].callingFunction != nil {
+				if case let .statement(declaringBody, index) = resolution(of: label, atPlace: body) {
+					key.append(contentsOf: [position, previous[declaringBody], index])
 				}
 			}
 			next[body] = interned[key] ?? {

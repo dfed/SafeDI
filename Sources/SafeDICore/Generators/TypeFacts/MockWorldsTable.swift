@@ -296,6 +296,11 @@ struct MockWorldsTable: Sendable {
 		edgeTargets[Int(edgeOffsets[Int(declaration)])..<Int(edgeOffsets[Int(declaration) + 1])]
 	}
 
+	/// How many declarations the table holds, each by its ID, in the order the worlds first reach them.
+	var declarationCount: Int {
+		interning.declarationCount
+	}
+
 	/// How many worlds the table is built over.
 	var worldCount: Int {
 		worldRootDeclarations.count
@@ -375,7 +380,7 @@ struct MockWorldsTable: Sendable {
 					topDeclarationCount: top.count,
 					frontierDeclarationCount: frontier.count,
 					sharedVariantsCalled: shared.worlds[world].frontierCalls.map { Int($0.sharedVariant) },
-					sharedDeclarationParents: shared.worlds[world].parentsByDeclaration.map { declaration, parents in
+					sharedDeclarationParents: shared.worlds[world].parentsInWalkOrder(in: shared).shared.map { declaration, parents in
 						let parentTexts = parents.map { parent in
 							switch parent {
 							case let .top(id):

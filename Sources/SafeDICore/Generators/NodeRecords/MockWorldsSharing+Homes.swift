@@ -89,6 +89,11 @@ extension MockWorldsSharing {
 	/// type declaration, not an `@Instantiable` extension, and is not built erased. Its home sits in the extension of a mocked type that calls it
 	/// (`MockHomes.declarationsByHost(callers:selfHostedTypes:)`), inside the mock condition, so no public API changes.
 	func homes(isDeclaredInModule: (Instantiable) -> Bool) -> [MockBuilderHome.Decision] {
+		Self.homeDecisions(rows: rows, shared: shared, indexByMockedType: indexByMockedType, isDeclaredInModule: isDeclaredInModule)
+	}
+
+	/// The same, of `rows`, rows of `shared`, whose module's mocked types are the keys of `indexByMockedType`.
+	static func homeDecisions(rows: MockWorldsRows, shared: MockWorldsSharedGraph, indexByMockedType: [TypeDescription: Int], isDeclaredInModule: (Instantiable) -> Bool) -> [MockBuilderHome.Decision] {
 		rows.rows.map { row in
 			guard case let .success(.built(record)) = row.content, record.hasFunction else { return .local(.noFunction) }
 			let declaration = shared.graph.declaration(of: row.sharedVariant)

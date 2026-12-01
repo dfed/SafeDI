@@ -40,6 +40,43 @@ public struct SeamPlaceLevels: Sendable, Equatable {
 	/// The place graph's test read, deleted when places come from facts: whether these are a public mock's places rather than
 	/// a seam's, which a type with both computes apart. Left out of `==`.
 	public var isPublicMock = false
+	/// The places the signature stores, the facts drafts' where a test turns the switch on, and the case of each of its holes
+	/// in builder order (`SeamSignature.caseIndexByHole`), which the tests check a reader of the stored form can map every
+	/// case to its hole from. Held on the heap: a run copies the levels into each observer, and a report held inline
+	/// crashed copying them into a test's `AsyncStream` on Linux (Swift 6.2.4: signal 11, a bad pointer dereference in
+	/// `swift_retain`).
+	public var storedPlaces: StoredPlaces? {
+		get {
+			storedPlacesStorage.first
+		}
+		set {
+			storedPlacesStorage = newValue.map { [$0] } ?? []
+		}
+	}
+
+	var storedPlacesStorage = [StoredPlaces]()
+
+	/// The places and calls the seam's builders are shaped from, from the tree beside from its facts, where the seam's facts
+	/// graph is built (`DependencyTreeGenerator.placesAndCallsSpelled(fromFactsOf:)`).
+	public var placesAndCallsFromFacts: SeamPlacesAndCallsComparison?
+	/// The builders the seam's tree shapes beside those its facts shape, where the seam's facts graph is built. Held on the
+	/// heap, as `storedPlaces` is.
+	public var composedFromFacts: SeamComposedBuildersComparison? {
+		get {
+			composedFromFactsStorage.first
+		}
+		set {
+			composedFromFactsStorage = newValue.map { [$0] } ?? []
+		}
+	}
+
+	var composedFromFactsStorage = [SeamComposedBuildersComparison]()
+
+	/// A signature's places and the case of each of its holes (`SeamSignature.places`, `SeamSignature.caseIndexByHole`).
+	public struct StoredPlaces: Sendable {
+		public let places: SeamSignature.Places
+		public let caseIndexByHole: [Int]
+	}
 
 	public static func == (lhs: SeamPlaceLevels, rhs: SeamPlaceLevels) -> Bool {
 		lhs.seamType == rhs.seamType && lhs.places == rhs.places
@@ -136,4 +173,39 @@ public struct SeamPlaceLevels: Sendable, Equatable {
 	/// Called with the levels of every computation of a seam's holes, when set: by the tests and the graph fuzzer, never by
 	/// the tool.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (SeamPlaceLevels) -> Void>?
+}
+
+/// The places and calls a seam's builders are shaped from, each spelled with its kind, site path and steps: from the seam's
+/// tree, and from its facts walk (`SeamSiteWalk`), which the tests compare while the signature is written from the tree.
+public struct SeamPlacesAndCallsComparison: Sendable {
+	public let tree: [String]
+	public let facts: [String]
+}
+
+/// The builders a seam's tree shapes beside those its facts shape (`SeamFactsNode`), part by part, which the tests compare
+/// byte for byte: the composed gate of the signature shaped without the tree.
+public struct SeamComposedBuildersComparison: Sendable {
+	/// What shaping gives of the signature, each in the order the signature holds it.
+	public struct Parts: Sendable {
+		init(of shaped: DependencyTreeGenerator.ShapedBuilders) {
+			holes = shaped.holes
+			builders = shaped.builders
+			scopeEnums = shaped.scopeEnums
+			builderLabelByHole = shaped.holesWithBuilders.map(\.builder.label)
+			callRoutes = shaped.callRoutes
+			routeMembers = shaped.holes.map { shaped.routeMembersBySite[$0.site] }
+		}
+
+		public let holes: [SeamSignature.Hole]
+		public let builders: [SeamSignature.Builder]
+		public let scopeEnums: [SeamSignature.ScopeEnum]
+		/// The label of the builder of each of `holes`, in its order (`ShapedBuilders.holesWithBuilders`).
+		public let builderLabelByHole: [String]
+		public let callRoutes: [SeamSignature.CallRoute]
+		/// The member each step of each hole's route calls, in `holes`' order.
+		public let routeMembers: [[SeamSignature.Hole.RouteStep.Member?]?]
+	}
+
+	public let tree: Parts
+	public let facts: Parts
 }

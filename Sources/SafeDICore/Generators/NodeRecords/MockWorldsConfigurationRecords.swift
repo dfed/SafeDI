@@ -33,7 +33,8 @@
 /// What a record reads of the place it is reached from stays unresolved in an entry: its one-way construction's
 /// `parentConcreteType` where the entry is reached from a world's top (a callee's parent is the entry's own row), its
 /// `walkOrder` (an entry holds each callee's offset from its own), and `isBeneathCycleEdge`, false on every reach since the
-/// table shares nothing a cycle reaches. An expansion resolves them
+/// table shares nothing a cycle reaches and a world that lays out a row beneath an edge the configurations leave out is
+/// built whole (`MockWorldsSharing.reasonWorldIsBuiltWhole(ofWorld:)`). An expansion resolves them
 /// (`records(expanding:expanded:skipsExpanded:)`).
 ///
 /// Made empty with the module's rows in the mock worlds' pre-pass (`MockWorldsSharing.configurations`), read but not
@@ -388,7 +389,7 @@ struct MockWorldsConfigurationRecords: Sendable {
 	/// The shared graph, read with names that answer nothing: a configuration record reads no name of a mock root's but
 	/// the edges the module's configurations leave out, which each row asked as it was made (`MockWorldsRows.Row.calleesLeftOut`).
 	private static func world(of rows: MockWorldsRows) -> MockWorldsRowWorld {
-		MockWorldsRowWorld(graph: rows.shared.graph, names: LoggedMockRootNames(names: MockRootNames(), log: MockRootNamesLog()))
+		MockWorldsRowWorld(graph: rows.shared.graph, names: LoggedMockRootNames(names: MockRootNames(), log: MockRootNamesLog()), publicMockCallParts: rows.shared.graph.publicMockCallParts)
 	}
 
 	/// The record of `row`'s place where it builds a property, the call of another module's public mock included.

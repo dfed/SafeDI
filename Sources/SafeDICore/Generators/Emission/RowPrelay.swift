@@ -117,6 +117,7 @@ extension TypeKeyBody {
 		layout.namesInScope = namesInScope.union(rootPassedArgumentNames)
 		layout.rootPassedArgumentNames = rootPassedArgumentNames
 		layout.isModulePass = true
+		layout.spellsNamesAsSlots = true
 		layout.variants = rows.indices.map { index in
 			CycleVariantRecord(record: rows[index].record, isInSendableFamily: plan.isInSendableFamily(index + 1), labels: plan.labels(of: index + 1), answers: plan.answers(of: index + 1))
 		}
@@ -159,6 +160,7 @@ extension TypeKeyBody {
 		layout.namesInScope = namesInScope.union(rootPassedArgumentNames)
 		layout.rootPassedArgumentNames = rootPassedArgumentNames
 		layout.prelaidRows = prelaid
+		layout.spellsNamesAsSlots = true
 		layout.domainsByNode = prelaid.domains
 		layout.rowsSpelledElsewhere = Set(prelaid.skeletons.keys)
 		layout.rowsReadAsLeaves = rowsReadAsLeaves

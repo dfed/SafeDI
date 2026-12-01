@@ -1,0 +1,61 @@
+#if DEBUG
+extension S209_CycleSeam {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            cycle3Tag: (() -> S209_CycleTag)? = nil,
+            cycle8A: S209_CycleA.SafeDIMockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                cycle3Tag: cycle3Tag,
+                cycle8A: cycle8A
+            )
+        }
+
+        var cycle3Tag: (() -> S209_CycleTag)? { __safeDI_storage.cycle3Tag }
+        var cycle8A: S209_CycleA.SafeDIMockConfiguration { __safeDI_storage.cycle8A }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                cycle3Tag: (() -> S209_CycleTag)?,
+                cycle8A: S209_CycleA.SafeDIMockConfiguration
+            ) {
+                self.cycle3Tag = cycle3Tag
+                self.cycle8A = cycle8A
+            }
+
+            let cycle3Tag: (() -> S209_CycleTag)?
+            let cycle8A: S209_CycleA.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        s209_CycleServiceBuilder: @escaping () -> any S209_CycleService,
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S209_CycleSeam {
+        func __safeDI_cycle3Tag() -> S209_CycleTag {
+            if let safeDIBuilder = safeDIOverrides.cycle3Tag { safeDIBuilder() } else { S209_CycleTag() }
+        }
+        let cycle3Tag = LazilyInstantiated<S209_CycleTag>(__safeDI_cycle3Tag)
+        func __safeDI_cycle8A(cycle3Tag: S209_CycleTag?) -> S209_CycleA {
+            let cycle9Service: any S209_CycleService = s209_CycleServiceBuilder()
+            let cycle5Reader = if let safeDIBuilder = safeDIOverrides.cycle8A.cycle5Reader { safeDIBuilder(cycle3Tag) } else { S209_Cycle5Reader(cycle3Tag: cycle3Tag) }
+            let cycle4Side = if let safeDIBuilder = safeDIOverrides.cycle8A.cycle4Side { safeDIBuilder(cycle3Tag) } else { S209_Cycle4Side(cycle3Tag: cycle3Tag) }
+            func __safeDI_cycle7BBuilder() -> S209_CycleB {
+                func __safeDI_cycle3Tag() -> S209_CycleTag {
+                    if let safeDIBuilder = safeDIOverrides.cycle8A.cycle7BBuilder.cycle3Tag { safeDIBuilder() } else { S209_CycleTag() }
+                }
+                let cycle3Tag = LazilyInstantiated<S209_CycleTag>(__safeDI_cycle3Tag)
+                let cycle8A: S209_CycleA = __safeDI_cycle8A(cycle3Tag: cycle3Tag.instance)
+                return if let safeDIBuilder = safeDIOverrides.cycle8A.cycle7BBuilder.safeDIBuilder { safeDIBuilder(cycle3Tag, cycle8A) } else { S209_CycleB(cycle3Tag: cycle3Tag, cycle8A: cycle8A) }
+            }
+            let cycle7BBuilder = Instantiator<S209_CycleB>(__safeDI_cycle7BBuilder)
+            return if let safeDIBuilder = safeDIOverrides.cycle8A.safeDIBuilder { safeDIBuilder(cycle5Reader, cycle4Side, cycle9Service, cycle7BBuilder) } else { S209_CycleA(cycle5Reader: cycle5Reader, cycle4Side: cycle4Side, cycle9Service: cycle9Service, cycle7BBuilder: cycle7BBuilder) }
+        }
+        let cycle8A: S209_CycleA = __safeDI_cycle8A(cycle3Tag: cycle3Tag.instance)
+        return S209_CycleSeam(cycle3Tag: cycle3Tag, cycle8A: cycle8A)
+    }
+}
+#endif

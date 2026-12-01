@@ -21,6 +21,9 @@ import Foundation
 import SafeDICore
 import Synchronization
 import Testing
+#if canImport(Glibc)
+	import Glibc
+#endif
 
 /// Soundness rule 1 of node records: at every place of every production root they accept, node records' record of the
 /// place's node equals the record the tree's place made (`NodeRecordsObservation`). Where `SAFEDI_NODE_RECORDS_REPORT`
@@ -30,7 +33,8 @@ import Testing
 /// `Scripts/node-records-approved-differences.py` tallies. Where `SAFEDI_NODE_RECORDS_LAY_OUT` is `1`, every production
 /// root node records accept is laid out from them, and where `SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS` is `1`, every internal
 /// mock root, and where `SAFEDI_NODE_RECORDS_SHARE_MOCK_WORLDS` is `1`, a module's mock worlds share the rows of their
-/// shared graph (`NodeRecordsObservation.sharesMockWorlds`): a sweep's switches, under which a test that compares a file with a function fails on the other text, and
+/// shared graph (`NodeRecordsObservation.sharesMockWorlds`), and where `SAFEDI_NODE_RECORDS_WRITES_HOMES` is `1`, those
+/// mocks call their types' homes (`MockBuilderHomesObservation.writesHomes`): a sweep's switches, under which a test that compares a file with a function fails on the other text, and
 /// what is read is what does not compile.
 /// Where `SAFEDI_PLACES_DRAFT_REPORT` names a file, each line of each seam's comparison of its place graph's drafts with
 /// its stored places (`NodeRecordsReport.placesDraftDifferences`) is appended to it, after the test and the seam.
@@ -63,6 +67,13 @@ enum NodeRecordsChecks {
 		pinnedRecordsFilledCalls ?? (NodeRecordsObservation.recordsFilledCalls || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_FILLED_CALLS"] == "1")
 	}
 
+	/// Whether the mocks the worlds' pre-pass lays out call their types' homes (`MockBuilderHomesObservation.writesHomes`): a
+	/// test said so, or `SAFEDI_NODE_RECORDS_WRITES_HOMES` is `1`, as `laysOutRoots` says of laying out. With the other three
+	/// switches it runs a suite with mocks in their end state: laid out, worlds shared, filled calls recorded, homes written.
+	static var writesHomes: Bool {
+		MockBuilderHomesObservation.writesHomes || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_WRITES_HOMES"] == "1"
+	}
+
 	/// Whether the runs inside make the records of filled calls, whatever the sweep's switch says: set by a test whose
 	/// subject is the tree's work on a filled call, which a root laid out from records does not do.
 	@TaskLocal static var pinnedRecordsFilledCalls: Bool?
@@ -72,6 +83,10 @@ enum NodeRecordsChecks {
 	/// value oracle, which generates its fixture again with the tree's mocks. `nil` leaves the mode to
 	/// `NodeRecordsObservation.laysOutMockRoots` and the sweep's switch, which can only turn it on.
 	@TaskLocal static var pinnedLaysOutMockRoots: Bool?
+
+	/// Handed each comparison of a mock's whole text laid out from node records with the walk's, with what the approved
+	/// mock differences judge of it, which no test's report observer is: a test whose subject is that the comparison runs.
+	@TaskLocal static var wholeMockTextObserver: TaskLocalFunction<@Sendable (_ report: NodeRecordsReport, _ approvedEntries: [String], _ differences: [String]) -> Void>?
 
 	/// Whether the runs inside share their module's mock worlds, whatever the sweep's switch says, as
 	/// `pinnedLaysOutMockRoots` says of the layout: set by a test whose fixture is meant for one path of the rows.
@@ -83,6 +98,7 @@ enum NodeRecordsChecks {
 		let laysOutRoots = laysOutRoots
 		let laysOutMockRoots = laysOutMockRoots
 		let sharesMockWorlds = sharesMockWorlds
+		let writesHomes = writesHomes
 		let enclosingObserver = NodeRecordsObservation.observer
 		let enclosingSeamCallObserver = SeamCallRecordObservation.observer
 		// What the tree writes of each filled call's functions and closure arguments, and what node records spell of them,
@@ -186,17 +202,27 @@ enum NodeRecordsChecks {
 		// Where `SAFEDI_PLACES_FROM_FACTS` is `1`, each seam's place graph is the one its facts drafts assemble: the oracle of
 		// the places from facts. The switch is set only then, so a default run sets no more task-local values.
 		let assemblesPlacesFromFacts = ProcessInfo.processInfo.environment["SAFEDI_PLACES_FROM_FACTS"] == "1"
+		// Where `SAFEDI_MOCK_WORLDS_TABLE_ORACLE` is `1` and no test observes the table itself, every module's mock worlds'
+		// table is the oracle (`MockWorldsTableObservation`): each world's facts taken from the shared graph must equal those
+		// of the world built whole, and the shared graph those its worlds make added one per round. A sweep's switch, beside
+		// `SAFEDI_NODE_RECORDS_SHARE_MOCK_WORLDS` and `SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS`, which record the worlds it reads. A
+		// test that counts generation's work (`GenerationWork.observer`) gets no oracle, whose work it would count.
+		let mockWorldsTableObserver = MockWorldsTableObservation.observer ?? (ProcessInfo.processInfo.environment["SAFEDI_MOCK_WORLDS_TABLE_ORACLE"] == "1" && GenerationWork.observer == nil ? TaskLocalFunction { report in
+			for difference in report.differences {
+				Issue.record(Comment(rawValue: "The mock worlds' shared graph differs from its worlds: \(difference)"))
+			}
+		} : nil)
 		let result = try await LevelFunctionRecordsObservation.$observer.withValue(levelFunctionObserver) { try await FilledCallRecordsObservation.$observer.withValue(filledCallObserver) {
 			try await checkingFills(seamCallObserver: seamCallObserver, dispatcherObserver: dispatcherObserver, fillObserver: fillObserver, decisionsObserver: decisionsObserver, fillFactsObserver: fillFactsObserver, namesObserver: namesObserver) {
 				guard assemblesPlacesFromFacts else {
-					return try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
-						try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body)
-					}
+					return try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) { try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
+						try await MockWorldsTableObservation.$observer.withValue(mockWorldsTableObserver) { try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body) }
+					} }
 				}
 				return try await NodeRecordsObservation.$assemblesPlacesFromFacts.withValue(true) {
-					try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
-						try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body)
-					}
+					try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) { try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
+						try await MockWorldsTableObservation.$observer.withValue(mockWorldsTableObserver) { try await checkingNodeRecords(laysOutRoots: laysOutRoots, laysOutMockRoots: laysOutMockRoots, reportPath: reportPath, testName: testName, enclosingObserver: enclosingObserver, body) }
+					} }
 				}
 			}
 		} }
@@ -241,6 +267,7 @@ enum NodeRecordsChecks {
 	}
 
 	private static func checkingNodeRecords<Result>(laysOutRoots: Bool, laysOutMockRoots: Bool, reportPath: String?, testName: String, enclosingObserver: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>?, _ body: () async throws -> Result) async rethrows -> Result {
+		let wholeMockTextObserver = wholeMockTextObserver
 		// The walk of a world's declarations must find a cycle member may be built two ways wherever the records' per-type plan of cycles holds a
 		// variant: where it finds none, a run no test observes keeps a root on its tree that the plan lays out.
 		let enclosingCycleVariantsWalkObserver = NodeRecordsObservation.cycleVariantsWalkObserver
@@ -286,7 +313,14 @@ enum NodeRecordsChecks {
 							}
 							let outcome = Self.outcomeJudgingMockText(of: report)
 							for difference in outcome.differences {
-								Issue.record(Comment(rawValue: "Node records differ from the tree’s records of root \(report.root): \(difference)"))
+								let kind = if difference.contains(": holdsCall is ") {
+									"holdsCall"
+								} else if difference.contains(" is declared in [the root’s body] in the tree, in [] by node records") || difference.hasSuffix(": the code laid out from node records differs from the tree’s") {
+									"reenteredSeamFunction"
+								} else {
+									"other"
+								}
+								CheckKnownIssues.judge(report.root, of: .nodeRecords, kind: kind, fails: true, Comment(rawValue: "Node records differ from the tree’s records of root \(report.root): \(difference)"))
 							}
 							if let reportPath {
 								let state = report.comparesWholeMockText ? "whole text" : report.isLaidOutFromNodeRecords ? "laid out" : report.refusal ?? "accepted"
@@ -295,14 +329,45 @@ enum NodeRecordsChecks {
 							// A test reads its roots' reports, of which the comparison of a mock's whole text is not one.
 							if !report.comparesWholeMockText {
 								enclosingObserver?(report)
+							} else {
+								wholeMockTextObserver?(report, outcome.approvedEntries, outcome.differences)
 							}
 						}) {
-							try await body()
+							try await checkingOracleCoversEveryTakenRoot(body)
 						}
 					}
 				}
 			}
 		}
+	}
+
+	/// Handed the totals of the oracle's events of each run that observes node records (`NodeRecordsOracleTally`), so a
+	/// corpus can pin them: a new path that takes a root's code from records and skips the comparison moves a pin.
+	@TaskLocal static var oracleTallyObserver: TaskLocalFunction<@Sendable (NodeRecordsOracleTally) -> Void>?
+
+	/// Runs `body` counting the oracle's events (`NodeRecordsOracleObservation`), and fails the test for each root taken from
+	/// node records with no exemption that no comparison with the walk or the tree met: a comparison that reports only
+	/// differences cannot tell that root from one compared and equal.
+	private static func checkingOracleCoversEveryTakenRoot<Result>(_ body: () async throws -> Result) async rethrows -> Result {
+		let events = NodeRecordsOracleEvents()
+		let enclosingOracleObserver = NodeRecordsOracleObservation.observer
+		let result = try await NodeRecordsOracleObservation.$observer.withValue(TaskLocalFunction { event in
+			events.add(event)
+			enclosingOracleObserver?(event)
+		}) {
+			try await body()
+		}
+		let tally = events.tally()
+		for root in tally.rootsTakenAndNeverCompared {
+			Issue.record(Comment(rawValue: "Root \(root)’s code was taken from node records with no exemption, and no comparison with the walk or the tree met it"))
+		}
+		oracleTallyObserver?(tally)
+		// A read of many tests' layouts, such as a lift's, takes each test's totals from this file: one line per test, its
+		// name, then the totals, then the roots taken and never compared.
+		if let tallyReportPath = ProcessInfo.processInfo.environment["SAFEDI_ORACLE_TALLY_REPORT"] {
+			append("\(Test.current?.name ?? "unknown test")\t\(tally.pinLine)\t\(tally.rootsTakenAndNeverCompared.joined(separator: ","))\n", toFileAt: tallyReportPath)
+		}
+		return result
 	}
 
 	/// Whether `env` finds python3, asked once a process. Without it `env` exits with its own message for every mock’s
@@ -341,10 +406,13 @@ enum NodeRecordsChecks {
 		let walkFile = directory.appendingPathComponent("walk.swift")
 		let process = Process()
 		let output = Pipe()
+		let compared = report.homesToRestore.map { homesRestored(in: texts, of: report.root, by: $0) } ?? texts
+		// A root whose homes put back read as its walk's text holds no difference to approve.
+		guard compared.nodeRecords != compared.tree else { return ([], []) }
 		do {
 			try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-			try texts.nodeRecords.write(to: recordsFile, atomically: true, encoding: .utf8)
-			try texts.tree.write(to: walkFile, atomically: true, encoding: .utf8)
+			try compared.nodeRecords.write(to: recordsFile, atomically: true, encoding: .utf8)
+			try compared.tree.write(to: walkFile, atomically: true, encoding: .utf8)
 			process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
 			process.arguments = ["python3", mockApprovedDifferencesScript.path, recordsFile.path, walkFile.path]
 			process.standardOutput = output
@@ -361,6 +429,163 @@ enum NodeRecordsChecks {
 		}
 		let entries = printed.dropFirst(approvedPrefix.count).dropLast()
 		return ([], entries == "none" ? [] : entries.components(separatedBy: ", "))
+	}
+
+	/// `texts` of `root`, a mock root whose text laid out from node records calls homes, with each home put back as the local
+	/// function the walk declares (`GraphFuzzerRestoredHomes`), both read as the fuzzer compares two runs' mocks. A text
+	/// whose claims do not fit keeps its home calls, which differ from the walk's text.
+	static func homesRestored(in texts: NodeRecordsComparedTexts, of root: String, by homes: NodeRecordsHomesToRestore) -> NodeRecordsComparedTexts {
+		var files = ["root": texts.nodeRecords]
+		for (index, declaration) in homes.homeDeclarations.enumerated() {
+			files["home\(index)"] = declaration
+		}
+		let restored = GraphFuzzerRestoredHomes.restoring(files, claimsByType: homes.claims.map { [root: $0] } ?? [:])
+		let walk = GraphFuzzerRestoredHomes.restoring(["root": texts.tree], claimsByType: [:])
+		return NodeRecordsComparedTexts(tree: comparableWithHomesRestored(walk["root"] ?? texts.tree), nodeRecords: comparableWithHomesRestored(restored["root"] ?? texts.nodeRecords))
+	}
+
+	/// `text` as a root's text with its homes put back is compared with its walk's: each local function declared inside
+	/// another moved out, at its indentation, and each body's local functions in the order of their names before its statements,
+	/// where a home's functions are put back side by side in the `mock()` that calls it while the walk declares each inside
+	/// the one function that calls it; no function marked `@Sendable nonisolated`, which a home's function is wherever a
+	/// caller needs it; a parameter every call hands one value read in place of that value, as the walk's function
+	/// captures what a home's function is handed; and an instantiator that only calls such a function handed it. Where
+	/// each function is declared, and how it reaches a value, changes no value, which the value oracles compare.
+	static func comparableWithHomesRestored(_ text: String) -> String {
+		var joined = hoisted(text.components(separatedBy: "\n")[...], indentation: 8).flatMap(\.self).joined(separator: "\n")
+		joined = joined.replacingOccurrences(of: "\n        @Sendable nonisolated func ", with: "\n        func ")
+		while let handed = parameterHandedOneValue(in: joined) {
+			joined = handed
+		}
+		joined = zeroArgumentInstantiator.stringByReplacingMatches(in: joined, range: NSRange(location: 0, length: (joined as NSString).length), withTemplate: "$1($2)")
+		// Each body's local functions, in the order of their names, before its statements.
+		var lines = [String]()
+		var functions = [[String]]()
+		var statements = [String]()
+		for part in hoisted(joined.components(separatedBy: "\n")[...], indentation: 8) {
+			if part.count > 1 {
+				functions.append(part)
+			} else if part[0].hasPrefix("        ") {
+				statements += part
+			} else {
+				lines += functions.sorted { $0[0] < $1[0] }.flatMap(\.self) + statements + part
+				functions = []
+				statements = []
+			}
+		}
+		lines += functions.sorted { $0[0] < $1[0] }.flatMap(\.self) + statements
+		return lines.joined(separator: "\n")
+	}
+
+	/// `text` with one parameter of a local function that every call of it hands one value, a name or a read of one,
+	/// removed: its body reads that value in its place, and its calls hand nothing for it. `nil` where there is none.
+	private static func parameterHandedOneValue(in text: String) -> String? {
+		var lines = text.components(separatedBy: "\n")
+		for (start, line) in lines.enumerated() {
+			guard let header = localFunctionWithParameters.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)), let end = lines[(start + 1)...].firstIndex(of: "        }") else { continue }
+			let name = (line as NSString).substring(with: header.range(at: 1))
+			let parameters = topLevelParts(of: (line as NSString).substring(with: header.range(at: 2)))
+			let outside = (lines[..<start] + lines[(end + 1)...]).joined(separator: "\n")
+			for (index, parameter) in parameters.enumerated() {
+				let label = String(parameter.prefix { $0 != ":" })
+				let handed = Set(argumentLists(ofCallsOf: name, in: outside).map { arguments in arguments.first { $0.hasPrefix(label + ": ") } })
+				guard handed.count == 1, let argument = handed.first ?? nil else { continue }
+				let value = String(argument.dropFirst(label.count + 2))
+				guard matches(nameOrRead, value) else { continue }
+				var kept = parameters
+				kept.remove(at: index)
+				lines[start] = (line as NSString).replacingCharacters(in: header.range(at: 2), with: kept.joined(separator: ", "))
+				let parameterName = expression("(?<![\\w.])\(NSRegularExpression.escapedPattern(for: label))(?![\\w:])")
+				for inner in (start + 1)..<end {
+					lines[inner] = parameterName.stringByReplacingMatches(in: lines[inner], range: NSRange(location: 0, length: (lines[inner] as NSString).length), withTemplate: NSRegularExpression.escapedTemplate(for: value))
+				}
+				let escapedName = NSRegularExpression.escapedPattern(for: name)
+				let escapedArgument = NSRegularExpression.escapedPattern(for: argument)
+				let handedArguments = [
+					(expression("(\\b\(escapedName)\\()\(escapedArgument)(?=[,)])(?:, )?"), "$1"),
+					(expression("(\\b\(escapedName)\\((?:[^()]|\\([^()]*\\))*?), \(escapedArgument)(?=[,)])"), "$1"),
+				]
+				for other in lines.indices where other < start || other > end {
+					for (handedArgument, template) in handedArguments {
+						lines[other] = handedArgument.stringByReplacingMatches(in: lines[other], range: NSRange(location: 0, length: (lines[other] as NSString).length), withTemplate: template)
+					}
+				}
+				return lines.joined(separator: "\n")
+			}
+		}
+		return nil
+	}
+
+	/// The arguments of each call of `name` in `text`, split at their top level.
+	private static func argumentLists(ofCallsOf name: String, in text: String) -> [[String]] {
+		let nsText = text as NSString
+		return expression("(?<![\\w.])\(NSRegularExpression.escapedPattern(for: name))\\(").matches(in: text, range: NSRange(location: 0, length: nsText.length)).map { call in
+			var depth = 1
+			var position = call.range.location + call.range.length
+			while position < nsText.length, depth > 0 {
+				depth += nsText.character(at: position) == 40 ? 1 : nsText.character(at: position) == 41 ? -1 : 0
+				position += 1
+			}
+			return topLevelParts(of: nsText.substring(with: NSRange(location: call.range.location + call.range.length, length: position - 1 - call.range.location - call.range.length)))
+		}
+	}
+
+	/// `text` split at each comma outside parentheses.
+	private static func topLevelParts(of text: String) -> [String] {
+		var parts = [String]()
+		var depth = 0
+		var current = ""
+		for character in text {
+			if character == ",", depth == 0 {
+				parts.append(current.trimmingCharacters(in: .whitespaces))
+				current = ""
+				continue
+			}
+			depth += character == "(" ? 1 : character == ")" ? -1 : 0
+			current.append(character)
+		}
+		parts.append(current.trimmingCharacters(in: .whitespaces))
+		return parts
+	}
+
+	private static func matches(_ expression: NSRegularExpression, _ text: String) -> Bool {
+		expression.firstMatch(in: text, range: NSRange(location: 0, length: (text as NSString).length)) != nil
+	}
+
+	private static func expression(_ pattern: String) -> NSRegularExpression {
+		try! NSRegularExpression(pattern: pattern)
+	}
+
+	private static let localFunctionWithParameters = expression(#"^ {8}func (\w+)\((.+)\) -> .+ \{$"#)
+	private static let nameOrRead = expression(#"^\w+(?:\.\w+)*$"#)
+	private static let zeroArgumentInstantiator = expression(#"(\b(?:Sendable)?Instantiator<[^\n]*>) \{\n *(__safeDI_\w+)\(\)\n *\}"#)
+
+	/// `lines`, a block whose statements sit at `indentation`, as its parts in order: each line that is no local function
+	/// at that indentation, and each local function, with the functions declared inside it before it, all at `indentation`.
+	private static func hoisted(_ lines: ArraySlice<String>, indentation: Int) -> [[String]] {
+		let indent = String(repeating: " ", count: indentation)
+		var parts = [[String]]()
+		var index = lines.startIndex
+		while index < lines.endIndex {
+			let line = lines[index]
+			let declaration = line.dropFirst(indentation).replacingOccurrences(of: "@Sendable nonisolated ", with: "")
+			guard line.hasPrefix(indent), declaration.hasPrefix("func "), line.hasSuffix("{"), let end = lines[(index + 1)...].firstIndex(of: indent + "}") else {
+				parts.append([line])
+				index += 1
+				continue
+			}
+			var body = [String]()
+			for part in hoisted(lines[(index + 1)..<end], indentation: indentation + 4) {
+				guard part.count > 1 else {
+					body += part
+					continue
+				}
+				parts.append(part.map { String($0.dropFirst(4)) })
+			}
+			parts.append([line] + body + [lines[end]])
+			index = end + 1
+		}
+		return parts
 	}
 
 	/// The script that rewrites the approved mock differences, in this checkout.
@@ -385,6 +610,11 @@ enum NodeRecordsChecks {
 		// are equal fails (`ApprovedDifferencesTests`).
 		if texts.nodeRecords == texts.tree, report.differences.allSatisfy(NodeRecordsReport.isApprovedWhereTextsAreEqual) {
 			return (report.differencesNoTextShows, [])
+		} else if texts.nodeRecords == texts.tree, report.writesSharedPlaceOnce {
+			// A shared place written once beneath a twin's place above, where one function lays out both twins: the records'
+			// places differ from the tree's, which builds the place again, and the comparison projects them onto the texts,
+			// which are equal. It is counted under no entry.
+			return (report.differencesNoTextShows, [])
 		} else if let normalized = ApprovedDifferences.normalized(nodeRecordsText: texts.nodeRecords, treeText: texts.tree, by: approvedDifferences) {
 			return (report.differencesNoTextShows, normalized.entries)
 		} else {
@@ -392,14 +622,27 @@ enum NodeRecordsChecks {
 		}
 	}
 
+	/// Appends `line` to the file at `path` in one `write` to a descriptor opened for appending, so tests running in
+	/// parallel, in this process or another, never interleave or lose each other's rows. A seek to the end and a write
+	/// apart let two writers land at the same offset. Darwin keeps an appending write whole only up to `PIPE_BUF` (512
+	/// bytes), so there a longer line is written under an exclusive lock of the file.
 	private static func append(_ line: String, toFileAt path: String) {
-		if !FileManager.default.fileExists(atPath: path) {
-			_ = FileManager.default.createFile(atPath: path, contents: nil)
-		}
-		guard let handle = FileHandle(forWritingAtPath: path) else { return }
-		defer { try? handle.close() }
-		_ = try? handle.seekToEnd()
-		try? handle.write(contentsOf: Data(line.utf8))
+		let descriptor = open(path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
+		guard descriptor >= 0 else { return }
+		defer { close(descriptor) }
+		let bytes = Array(line.utf8)
+		#if canImport(Darwin)
+			let locks = bytes.count > 512
+			if locks {
+				flock(descriptor, LOCK_EX)
+			}
+			defer {
+				if locks {
+					flock(descriptor, LOCK_UN)
+				}
+			}
+		#endif
+		_ = bytes.withUnsafeBytes { write(descriptor, $0.baseAddress, $0.count) }
 	}
 }
 
@@ -487,5 +730,65 @@ private final class LevelFunctionTexts: Sendable {
 		lock.withLock {
 			"\(state.records.filter { state.tree.contains($0.projection) }.count)/\(state.records.count)"
 		}
+	}
+}
+
+/// The totals of one run's oracle events (`NodeRecordsOracleObservation`): how often a root's code was taken from node
+/// records, by path, how often it was compared, by what it was compared with, and how often it was exempt, by exemption,
+/// with the roots taken with no exemption that no comparison with the walk or the tree met.
+public struct NodeRecordsOracleTally: Sendable, Equatable {
+	public var takenByPath = [NodeRecordsOracleObservation.TakenPath: Int]()
+	public var comparedByKind = [NodeRecordsOracleObservation.ComparedAgainst: Int]()
+	public var exemptByCase = [NodeRecordsOracleObservation.Exemption: Int]()
+	public var rootsTakenAndNeverCompared = [String]()
+
+	/// The totals of `events`. A root taken with no exemption owes a comparison with the walk or the tree; one with the
+	/// world built whole compares records with records, so it pays nothing.
+	public init(events: [NodeRecordsOracleObservation.Event]) {
+		var rootsOwingComparison = Set<String>()
+		var comparedRoots = Set<String>()
+		for event in events {
+			switch event {
+			case let .taken(root, path, exemption):
+				takenByPath[path, default: 0] += 1
+				if let exemption {
+					exemptByCase[exemption, default: 0] += 1
+				} else {
+					rootsOwingComparison.insert(root)
+				}
+			case let .compared(root, against):
+				comparedByKind[against, default: 0] += 1
+				switch against {
+				case .walk, .tree:
+					comparedRoots.insert(root)
+				case .worldBuiltWhole:
+					break
+				}
+			}
+		}
+		rootsTakenAndNeverCompared = rootsOwingComparison.subtracting(comparedRoots).sorted()
+	}
+
+	/// One line a corpus pins: every path, comparison and exemption with its count, in declaration order.
+	public var pinLine: String {
+		let taken = NodeRecordsOracleObservation.TakenPath.allCases.map { "\($0.rawValue)=\(takenByPath[$0, default: 0])" }
+		let compared = NodeRecordsOracleObservation.ComparedAgainst.allCases.map { "\($0.rawValue)=\(comparedByKind[$0, default: 0])" }
+		let exempt = NodeRecordsOracleObservation.Exemption.allCases.map { "\($0.rawValue)=\(exemptByCase[$0, default: 0])" }
+		return "taken \(taken.joined(separator: " ")); compared \(compared.joined(separator: " ")); exempt \(exempt.joined(separator: " "))"
+	}
+}
+
+/// The oracle's events of one run, in the order they arrived, which only their totals are read in.
+private final class NodeRecordsOracleEvents: Sendable {
+	// An `NSLock` rather than a `Mutex`, which needs macOS 15: this target compiles for the package’s `platforms`.
+	private let lock = NSLock()
+	nonisolated(unsafe) private var events = [NodeRecordsOracleObservation.Event]()
+
+	func add(_ event: NodeRecordsOracleObservation.Event) {
+		lock.withLock { events.append(event) }
+	}
+
+	func tally() -> NodeRecordsOracleTally {
+		lock.withLock { NodeRecordsOracleTally(events: events) }
 	}
 }
