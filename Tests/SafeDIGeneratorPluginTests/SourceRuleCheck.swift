@@ -116,6 +116,11 @@ enum SourceRule: String, CaseIterable {
 	/// holding such sites are listed in `SourceRuleCheck.pendingRootedSites`, each with its count, what its sites grow
 	/// with, and the lane that moves them onto the set; a listed file is held to its count, which only falls.
 	case typeFactsRootedInitializer
+	/// A read of the process's environment in shipped code: `ProcessInfo.processInfo.environment`, or `getenv`. What
+	/// `generate` writes depends on its inputs alone, and a path only an environment variable reaches is code no
+	/// adopter's build runs, which a timing prototype once nearly shipped as. A switch a test or a comparison needs is a
+	/// `@TaskLocal` the test binds.
+	case environmentRead
 
 	/// Whether the rule applies to the file at `path`, relative to the repository root. SafeDI ships its sources and
 	/// plugins, so neither traps; the Tuist plugin's build script prints SafeDI's errors too, so it spells their
@@ -158,6 +163,8 @@ enum SourceRule: String, CaseIterable {
 			path.hasPrefix("Sources/SafeDICore/Generators/NodeRecords/")
 		case .typeFactsRootedInitializer:
 			path.hasPrefix("Sources/") && path != SourceRuleCheck.typeFactsModuleSetPath && SourceRuleCheck.pendingRootedSites[path] == nil
+		case .environmentRead:
+			path.hasPrefix("Sources/") || path.hasPrefix("Plugins/")
 		}
 	}
 }
@@ -244,14 +251,13 @@ enum SourceRuleCheck {
 	/// The files that still build facts, records or a world from a root, by path. Each count only falls: a lane that
 	/// moves a site onto the set lowers it, and removes the file when it reaches zero.
 	static let pendingRootedSites: [String: PendingRootedSites] = [
-		"Sources/SafeDICore/Generators/CycleTree/BodyComparison.swift": PendingRootedSites(count: 1, growsWith: "cycle holders compared", lane: "cycles"),
 		"Sources/SafeDICore/Generators/CycleTree/VariantBodies.swift": PendingRootedSites(count: 6, growsWith: "cycle holders and their copies, each frozen as a root", lane: "cycles"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+FulfillmentValidation.swift": PendingRootedSites(count: 2, growsWith: "validated roots, before any set is frozen", lane: "facts core, after the tree is deleted (validation reads the set)"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockOrchestration.swift": PendingRootedSites(count: 8, growsWith: "mock roots, and mock worlds a round each where a test runs the rounds oracle (two test-only sites)", lane: "scaling"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockRootPromotion.swift": PendingRootedSites(count: 3, growsWith: "mock roots and their promoted dependencies", lane: "scaling"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift": PendingRootedSites(count: 8, growsWith: "seams of the module, and seams times signature passes where a test observes the place graph from facts", lane: "facts core; C1 for the places from facts, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamTreeReads.swift": PendingRootedSites(count: 1, growsWith: "seams of the module, where a test observes their reads", lane: "facts core"),
-		"Sources/SafeDICore/Generators/DependencyTreeGenerator.swift": PendingRootedSites(count: 3, growsWith: "production roots and seam call places", lane: "facts core with the node records integrator"),
+		"Sources/SafeDICore/Generators/DependencyTreeGenerator.swift": PendingRootedSites(count: 2, growsWith: "production roots and seam call places", lane: "facts core with the node records integrator"),
 		"Sources/SafeDICore/Generators/MockLowering+NodeRecords.swift": PendingRootedSites(count: 3, growsWith: "mock roots", lane: "node records integrator"),
 		"Sources/SafeDICore/Generators/MockLowering+UnbuiltTree.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
 		"Sources/SafeDICore/Generators/MockRootNamesFromFactsObservation.swift": PendingRootedSites(count: 1, growsWith: "unbuilt mock roots whose imports a test compares", lane: "diff 46 imports"),
@@ -260,7 +266,7 @@ enum SourceRuleCheck {
 		"Sources/SafeDICore/Generators/NodeRecords/DependencyTreeGenerator+NodeRecords.swift": PendingRootedSites(count: 15, growsWith: "production and seam-world roots the records lay out, and seams a test observes the place drafts of", lane: "node records integrator; C1 for the place drafts, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
 		"Sources/SafeDICore/Generators/NodeRecords/MockWorldsSharing+Report.swift": PendingRootedSites(count: 2, growsWith: "mock worlds a sharing report observes", lane: "scaling"),
 		"Sources/SafeDICore/Generators/NodeRecords/MockWorldsSharing.swift": PendingRootedSites(count: 1, growsWith: "modules with shared mock worlds", lane: "scaling"),
-		"Sources/SafeDICore/Generators/NodeRecords/NodeRecords.swift": PendingRootedSites(count: 1, growsWith: "roots the records refuse", lane: "node records integrator, with the refusal bit"),
+		"Sources/SafeDICore/Generators/NodeRecords/NodeRecords.swift": PendingRootedSites(count: 2, growsWith: "roots the records refuse", lane: "node records integrator, with the refusal bit"),
 		"Sources/SafeDICore/Generators/TypeFacts/MockWorldsSharedGraph.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
 		"Sources/SafeDICore/Generators/TypeFacts/SeamTierOmissionsFromPlaces.swift": PendingRootedSites(count: 1, growsWith: "seams of the module whose place graph a test observes", lane: "C3, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
 		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsGraph.swift": PendingRootedSites(count: 1, growsWith: "callers of its own `init(root:)`", lane: "facts core, with the root-free split"),
@@ -399,6 +405,11 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 		if node.declName.baseName.text == "unsafelyUnwrapped" {
 			record(.forceUnwrap, at: node.declName.baseName, "`unsafelyUnwrapped` traps on `nil` in a debug build and reads an undefined value in a release build")
 		}
+		if node.declName.baseName.text == "environment",
+		   node.base?.as(MemberAccessExprSyntax.self)?.declName.baseName.text == "processInfo"
+		{
+			record(.environmentRead, at: node.declName.baseName, "shipped code reads no environment variable: what it does depends on its inputs alone, so a switch is a `@TaskLocal` a test binds")
+		}
 		return .visitChildren
 	}
 
@@ -410,6 +421,9 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 		{
 			let memberName = memberAccess.declName.baseName
 			record(.stringScan, at: memberName, "`\(memberName.text)` reads every character of its text, and a generator’s code runs per place or per node: go over UTF-8 bytes (`GeneratedCodeText`), or waive a site that runs a bounded number of times with why")
+		}
+		if node.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text == "getenv" {
+			record(.environmentRead, at: node.calledExpression, "shipped code reads no environment variable: what it does depends on its inputs alone, so a switch is a `@TaskLocal` a test binds")
 		}
 		if let calledName = node.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text,
 		   Self.taskGroupFunctionNames.contains(calledName),

@@ -174,7 +174,23 @@ extension TypeKeyLayout {
 				// the root's body, declared before the function, and takes every other one.
 				let capturedPositions = Set(membersByClass[owner].map { rootStatementsCapturedByVariant[$0]?[label] })
 				if !bodies[variant].cycleParameterLabels.contains(label) {
-					outcomes[owner][label] = ReadOutcome.none
+					// A read of a statement of the root's body is of that one declaration at every call, which the function
+					// captures where it is declared after it, and takes otherwise, which `variantsCaptureTheRootStatementsTheyRead`
+					// refuses: no call passes it.
+					let rootPositions = Set(membersByClass[owner].map { member -> Int? in
+						guard case let .statement(body, index) = escapingReads[member][label], body == 0 else { return nil }
+						return index
+					})
+					outcomes[owner][label] = if rootPositions == [nil] {
+						ReadOutcome.none
+					} else if rootPositions.count == 1,
+					          let position = rootPositions.first ?? nil,
+					          typeLookUp(label, inClass: placementOwner[owner], before: placementIndex[owner]) == .statement(owner: 0, index: position)
+					{
+						.captured(.statement(owner: 0, index: position))
+					} else {
+						.passed
+					}
 				} else if capturedPositions.count == 1,
 				          let position = capturedPositions.first ?? nil,
 				          typeLookUp(label, inClass: placementOwner[owner], before: placementIndex[owner]) == .statement(owner: 0, index: position)
@@ -210,6 +226,18 @@ extension TypeKeyLayout {
 					.passed
 				}
 				outcomes[owner][label] = outcome
+			}
+		}
+	}
+
+	/// Whether every variant of the per-type plan captures each statement of the root's body it reads without taking it
+	/// as a cycle parameter (`computeOutcomes`): no call passes it such a value, so a function that would take one reads
+	/// what the path key does not.
+	func variantsCaptureTheRootStatementsTheyRead() -> Bool {
+		membersByClass.indices.dropFirst().allSatisfy { owner in
+			guard let variant = membersByClass[owner].first(where: { variantBodies.contains($0) }) else { return true }
+			return outcomes[owner].allSatisfy { label, outcome in
+				outcome != .passed || bodies[variant].cycleParameterLabels.contains(label)
 			}
 		}
 	}
