@@ -425,6 +425,7 @@ extension DependencyTreeGenerator {
 		}
 		GenerationWork.record(work, by: .foldingPromotionRecordFacts)
 	}
+
 	/// The labels some of `records`, the records of a mock scope map, or some declaration of the module receives in two
 	/// forms or more, as the reach of unpassable cycle labels counts forms (`MockRootCycleSubtrees.CycleLabelReach.receivedForms(of:)`):
 	/// the only labels a tree of the map can receive in two forms, so the only ones the reach keeps. A mock root receives a
