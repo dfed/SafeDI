@@ -562,10 +562,11 @@ extension DependencyTreeGenerator {
 	private static func laidOutCode(of rootInfo: RootScopeInfo, nodeRecords: NodeRecords) throws -> GeneratedCode? {
 		if let ownSeamRoot = rootInfo.ownSeamRoot {
 			try laidOutSeamRootCode(of: rootInfo.instantiable, seamRoot: ownSeamRoot, nodeRecords: nodeRecords)
-		} else if case let .success(code) = NodeRecords.refusingWhatRecordsThrow({ try laidOutRootCode(of: rootInfo.instantiable, body: nodeRecords.rootBody, cycleVariants: nodeRecords.cycleVariants) }) {
-			code
 		} else {
-			nil
+			// Only the root's initializer's argument list throws here, which it never does: the visitor keeps only an
+			// initializer that fulfills the type's dependencies (`InstantiableVisitor`'s `isValid(forFulfilling:)`), so
+			// generation never throws `Initializer.GenerationError` (`ErrorReportingSites`).
+			try laidOutRootCode(of: rootInfo.instantiable, body: nodeRecords.rootBody, cycleVariants: nodeRecords.cycleVariants)
 		}
 	}
 
