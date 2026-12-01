@@ -723,7 +723,9 @@ def e20(text,walk=None):
     # entry 20, cycle kind form c: the places list's declaration and the calls that hand it on are removed.
     # What a function then reads of its configuration, and every other line, stays in the byte comparison.
     PLACES_SEEN[0]=False
-    if 'let __safeDI_entered = __safeDI_Entered(configuration: ())' in text: return e20_places(text)
+    # a module's file that declares the places' classes at file scope and binds no value (its configuration file,
+    # where mocks are on) is read as a combined file's declaration, where the walk's file declares none
+    if 'let __safeDI_entered = __safeDI_Entered(configuration: ())' in text or FILE_SCOPE_PLACES.search(text) and not (walk is not None and FILE_SCOPE_PLACES.search(walk)): return e20_places(text,walk)
     if 'struct __safeDI_EnteredPlaces {' not in text: return text
     lines=text.split('\n');out=[];i=0
     while i<len(lines):
@@ -904,7 +906,8 @@ PLACES_FIRST_LINES={
     'struct __safeDI_Configured<Configuration> {':'classes',
     'nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {':'classes',
 }
-def e20_places(text):
+FILE_SCOPE_PLACES=re.compile(r'^struct __safeDI_Configured<Configuration> \{$',re.M)
+def e20_places(text,walk=None):
     # entry 20, cycle kind form c with the places in an enum: the declaration is removed only where it is,
     # line for line, the text the generator writes; a function handed its configuration with the places takes
     # the configuration alone; a call that enters a place, or hands the places on, hands the configuration
@@ -922,6 +925,8 @@ def e20_places(text):
     lines=text.split('\n');out=[];i=0;inside=None
     # whether the mock() being read has bound its places' value yet: a file of several mocks binds it once in each
     bound=False
+    # whether a declaration removed with the #if DEBUG block it alone fills ended the file
+    ends_file=False
     while i<len(lines):
         line=lines[i]
         if MOCK.match(line): bound=False
@@ -951,7 +956,7 @@ def e20_places(text):
                             if lines[i:i+len(candidate)]==candidate: found=candidate;limit=64*words
                             # a file that holds several modules' mocks (Bazel's and Tuist's combined output) declares
                             # the classes once at file scope, after its mocks, and each mock() binds the value itself
-                            elif not indent and form=='classes' and candidate[-1]=='let __safeDI_entered = __safeDI_Entered(configuration: ())' and lines[i:i+len(candidate)-1]==candidate[:-1]:
+                            elif not indent and form=='classes' and not (walk is not None and FILE_SCOPE_PLACES.search(walk)) and candidate[-1]=='let __safeDI_entered = __safeDI_Entered(configuration: ())' and lines[i:i+len(candidate)-1]==candidate[:-1]:
                                 found=candidate[:-1];limit=64*words;combined=True
             if found is None: return text
             PLACES_FORM[0]=form
@@ -959,14 +964,13 @@ def e20_places(text):
             PLACES_SEEN[0]=True
             i+=len(found)
             if combined:
-                # the combined file's declaration goes with the blank line before it, and with the #if DEBUG block
-                # it alone fills
-                while out and not out[-1]: out.pop()
                 if out and out[-1]=='#if DEBUG' and i<len(lines) and lines[i]=='#endif':
+                    # the declaration goes with the #if DEBUG block it alone fills
                     out.pop();i+=1
+                    ends_file=lines[i:] in ([],[''])
+                else:
+                    # inside another block, it goes with the blank line before it
                     while out and not out[-1]: out.pop()
-                    # a block that ends the file ends with a line break the file without it does not have
-                    if lines[i:]==['']: i+=1
             continue
         f=FUNC.match(line)
         if f:
@@ -1009,6 +1013,12 @@ def e20_places(text):
                 line=line[:same.start(1)]+'safeDIOverrides: '+HANDED+str(len(HANDS)-1)+HANDED+'__safeDI_entered.configuration'+line[same.end(1):]
         if inside: line=line.replace('__safeDI_entered.configuration','safeDIOverrides')
         out.append(line);i+=1
+    if ends_file and walk is not None:
+        # the block that ended the file leaves the blank lines around it, which the walk's file, holding no such
+        # block, ends with as many of as it does: only blank lines at the end are read from the walk
+        while out and not out[-1]: out.pop()
+        walk_lines=walk.split('\n')
+        out+=['']*(len(walk_lines)-len('\n'.join(walk_lines).rstrip('\n').split('\n')))
     return '\n'.join(out)
 SAME_PLACE=re.compile(r'\b__safeDI_\w+\((?:[^()]*, )?(__safeDI_entered: __safeDI_entered)\)')
 NEAREST_LINE=re.compile(r'^( +)let __safeDI_entered = __safeDI_entered\.entering\((__safeDI_nearest\w+): \.init\((.+), above: __safeDI_entered\)\)$')

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 5 bound at another point of mock(), 13, 16 with a
-loop at two levels, with a member that takes the places a mock’s cycles entered, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, with a loop member’s `_received` function, with two mocks in one file and with the places a combined file declares at its scope, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
+loop at two levels, with a member that takes the places a mock’s cycles entered, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, with a loop member’s `_received` function, with two mocks in one file, with the places a combined file declares at its scope and with the places alone in a module's file, which the walk declares or not, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
 function, with one family, and read per mock where two mocks each declare a function of one name, 48 with a hand-written mock's construction function, 49 with the walk taking the instance as optional, 50, 57, 13 where a cycle closes on the copy
 that was handed nil, 63 with its nil argument and a parameter its binding hides, 65 with a fill body each of two places writes in place, and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
 and hand edits of the records' text after each of which the pair
@@ -249,6 +249,14 @@ CASES = [
     ('20-combined', 'the block the combined file’s places fill holds another line',
      once('#if DEBUG\nstruct __safeDI_Configured<Configuration> {', '#if DEBUG\nlet unrelated = 0\nstruct __safeDI_Configured<Configuration> {')),
     ('20-combined-last-block', 'the places declared at the end of the combined file’s last block are not the generator’s text',
+     once('        let bit: UInt64 = 1 << UInt64(slot & 63)\n', '')),
+    ('20-runtime-only', 'the places a module’s file declares in a block of their own are not the generator’s text',
+     once('        let bit: UInt64 = 1 << UInt64(slot & 63)\n', '')),
+    ('20-runtime-only', 'the block the places fill holds another line',
+     once('#if DEBUG\nstruct __safeDI_Configured<Configuration> {', '#if DEBUG\nlet unrelated = 0\nstruct __safeDI_Configured<Configuration> {')),
+    ('20-runtime-only-last-block', 'the places declared at the end of the file’s last block are not the generator’s text',
+     once('        let bit: UInt64 = 1 << UInt64(slot & 63)\n', '')),
+    ('20-runtime-both', 'the places the walk declares too are not the generator’s text in the records',
      once('        let bit: UInt64 = 1 << UInt64(slot & 63)\n', '')),
     ('20', 'a call hands another place’s configuration',
      once('__safeDI_roomBuilder(safeDIOverrides: safeDIOverrides.roomBuilder, __safeDI_entered: __safeDI_entered)',
