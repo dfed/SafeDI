@@ -341,15 +341,12 @@ struct MockHomes: Sendable {
 			}
 		}
 		functionNames[skeleton.passClass] = allocator.claim(classes[skeleton.passClass].functionBaseName)
-		// No mock node binds a passed argument before its call (`PassedArgument.bindsBeforeCall`), so a home names no
-		// bound local, as a world's leaf rows claim none.
 		func reference(ofClass passClass: Int) -> RowReference? {
 			guard let row = classes[passClass].row else { return nil }
 			return RowReference(
 				key: passClass == skeleton.passClass ? home.key : RowTextKey(row: row, isSendable: sendableClasses.contains(passClass), parameters: classes[passClass].parameters),
 				ownName: functionNames[passClass],
 				calleeNames: classes[passClass].calleeClasses.map { $0.flatMap { functionNames[$0] } },
-				boundLocals: [:],
 			)
 		}
 		let indentation = TypeKeyBody.rootStatementIndentation
@@ -657,8 +654,8 @@ struct MockHomes: Sendable {
 }
 
 extension TypeKeyBody {
-	/// `spelledStatementsReadingPrelaidRows(ofRootBody:leadingStatements:outerDeclarations:prelaid:)` for the `mock()` of a
-	/// type whose `mockAttributes` are `mockAttributes`, calling the homes `prelaid` holds where a world that reads its rows
+	/// The text `spelledWorldReadingPrelaidRows(ofRootBody:leadingStatements:outerDeclarations:prelaid:)` spells for the
+	/// `mock()` of a type whose `mockAttributes` are `mockAttributes`, calling the homes `prelaid` holds where a world that reads its rows
 	/// as leaves may (`MockHomes.world(laidText:references:mockAttributes:texts:)`), with the rows of the homes it calls.
 	static func spelledStatementsReadingPrelaidRows(ofRootBody rootBody: [GeneratedCode], leadingStatements: [GeneratedCode], outerDeclarations: [Property], prelaid: PrelaidRows, mockAttributes: String) -> (text: String, calledHomeRows: [Int32], homeClaims: MockHomeClaims?)? {
 		// A world reads each row it may call the home of as that call, never walking it or naming what is beneath it,

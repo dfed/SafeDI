@@ -58,7 +58,9 @@ walk names it apart in one body and under its label in the other) has no rewrite
 (SafeDIToolNodeRecordsMockCycleWalkTests), and a pair that holds it fails until one is written.
 65 (a fill body the walk declares once in the mock's body as `__safeDI_fillBody_<hash>()`, called as the whole
 body of each function that fills the hole, the records write in place in each of those functions) reads the walk's
-declaration, only where the body reads no name it does not declare.
+declaration, only where the body reads no name it does not declare but a parameter of the mock's `mock()` that no
+other declaration of either text names (a builder an internal mock takes for a place inside the fill, which each place
+reads as the mock's body does).
 70 (a call that hands a name spelled `T` to a parameter its function declares `T?`) is accepted where every call of
 that function in the walk hands the label the same name, never `nil`, another name or another spelling of `T` beyond
 `any`; the name must still resolve where the call is (entry 24).
@@ -92,6 +94,8 @@ GUARD_OF=re.compile(r'^\s*_ = ((?:\w+\.)*\w+)\.__safeDI_\w+_mock_\w+\.self //')
 PUBLIC_MOCK_CALL=re.compile(r'(?<![\w.])((?:\w+\.)*\w+)\.__safeDI_mock\(')
 ALSO_USED=[]
 FUNC=re.compile(r'^(\s*)((?:@Sendable nonisolated )?func )(__safeDI_[^\s(`]+|`__safeDI_[^`]+`)\((.*)\)((?: async| throws)* -> .+) \{$')
+# entry 16: the mark of a call written only to place a loop's member that the level calls only through another member
+PLACED_ONLY=' // placed only'
 TOKEN=re.compile(r'(?<![\w.])safeDIOverrides(?![\w:])')
 def block_end(lines,i):
     ind=len(lines[i])-len(lines[i].lstrip())
@@ -182,7 +186,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
     nearest=dict(nearest)
     if referenced is None: referenced=set()
     # entry 16: the members of a loop of builders this level calls, which the walk declares together at the level
-    level=set()
+    level=set();level_calls=[]
     for line in lines:
         if not re.search(r'_loopConfiguration_*: ',line): continue
         for name in hoisted:
@@ -190,7 +194,33 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
                 r=find_call_arg(line,name)
                 # two equal keys are one value only because every configuration in these lines was written out
                 # in terms of the enclosing scope before the level's calls are collected here
-                if r and r[3] is not None: level.add(loop_member_key(name,r[2],r[3],entered))
+                if r and r[3] is not None:
+                    level.add(loop_member_key(name,r[2],r[3],entered))
+                    level_calls.append((name,r[2],r[3]))
+    # entry 16, a member reached only through another (loops, 12-01 19:20Z): a function of the loop that no line of
+    # the level calls, only a member's body, handing on the level's configuration unchanged, is a member of the same
+    # loop, which the walk declares with the others at the level. Each is placed here by a call written after the
+    # level's own lines, which is then dropped: its copy joins the loop's members, and the members' bodies refer to it.
+    extra=[]
+    queue=[call for call in level_calls if loop_member_key(call[0],call[1],call[2],entered) not in visible]
+    # a call of a function the loop already holds (a member that calls itself, or one the level calls) adds no member
+    known=set(key[0] for key in level)|set(key[0] for key in visible if isinstance(key,tuple))
+    while queue:
+        name,expr,loop=queue.pop(0)
+        signature,body,_=hoisted[name]
+        parameter=LOOP_PARAMETER.search(FUNC.match(signature).group(4))
+        if not parameter: continue
+        handed_on=re.compile(r'(?<![\w.])'+re.escape(parameter.group(2))+r'(?![\w:])')
+        for line in body:
+            line=handed_on.sub(lambda _:loop,fold_empty(TOKEN.sub(lambda _:expr,line)) if expr is not None else line)
+            for callee in hoisted:
+                r=find_call_arg(line,callee) if callee in line else None
+                if not r or r[3]!=loop: continue
+                if callee in known: continue
+                known.add(callee);level.add(loop_member_key(callee,r[2],r[3],entered));queue.append((callee,r[2],r[3]))
+                start=re.search(r'(?<![\w.])'+re.escape(callee)+r'\(',line).start()
+                extra.append(' '*base_indent+line[start:r[1]+1]+PLACED_ONLY)
+    lines=list(lines)+extra
     members=[];seen_nothing_handed=set()
     # a function the records declare inside a function hides a function of its name that mock()'s own level
     # declares: a use of the name there, and in what is nested there, is a use of the nearer one
@@ -544,7 +574,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
     for group in members:
         at=out.index(group['marker'])
         out[at:at+1]=[line for _,inst in group['members'] for line in inst]
-    return out
+    return [line for line in out if not line.endswith(PLACED_ONLY)]
 # entry 20, the places enum: the records write a wrapper's closure on one line where the function is handed the
 # places; once the call hands nothing, the walk hands the wrapper the function itself
 LEFT_OUT_CHOICE='__safeDI_entered.isLeftOut ? '
@@ -698,6 +728,23 @@ def unhoist(text,walk=None,mock=None):
             for position,x in enumerate(body):
                 f=FUNC.match(x)
                 if f and len(f.group(1))==8: level_functions.append((f.group(3),position,block_end(body,position)))
+            # entry 30's exception (loops, 12-01 19:10Z): a function handed nothing that is a member of a loop of the
+            # level's functions, whose body names the function itself through functions of the level, stays where
+            # the records declare it, beside the loop's other members, as the walk declares a loop's members together
+            # at the level (entry 16). Only the level's functions are followed: a function that names itself only
+            # through a function declared elsewhere is no member of a loop of the level, and is moved as before.
+            def names_in(start,stop,name):
+                return any(re.search(r'(?<![\w.`])'+re.escape(name)+r'(?![\w`])',x) for x in body[start+1:stop])
+            for nothing_name,(k,e) in list(nothing_handed.items()):
+                called={nothing_name};frontier=[(k,e)];looped=False
+                while frontier and not looped:
+                    start,stop=frontier.pop()
+                    for name,opens,closes in level_functions:
+                        if not names_in(start,stop,name): continue
+                        if name==nothing_name: looped=True;break
+                        if name not in called:
+                            called.add(name);frontier.append((opens,closes))
+                if looped: del nothing_handed[nothing_name]
             for nothing_name,(k,e) in list(nothing_handed.items()):
                 text_of=body[k+1:e]
                 own=set(b.group(1) for b in (re.match(r'\s*let `?(\w+)`?(?::| =)',x) for x in text_of) if b)
@@ -1270,6 +1317,59 @@ def e3(text,walk):
         else:
             lines=e3_moved_out(lines,walk_lines,line,local)
     return '\n'.join(lines)
+def e11_nested(text,walk):
+    """entry 11 widened by scope (lead, 12-01 08:21Z; corpus seed 3207): a type built under the label its own child is built
+    under too (`Root` builds `T2` as `t0Builder`, `T2` builds `T0` as `t0Builder`). The records declare the child's
+    function at mock()'s level named apart, `__safeDI_t0Builder_`, beside the parent's `__safeDI_t0Builder`; the walk
+    nests it, named `__safeDI_t0Builder`, in the parent's function that calls it. The function named apart is moved into
+    that function, first among its nested functions in the order the comparable text sorts them, under the parent's
+    name, and its uses there follow. Only where it takes no parameter; where every use of it is in the one function of
+    mock()'s level named as its stem, the parent's; where that function reads its own name nowhere, which the moved
+    function would then hide; and where the moved function reads no name the parent's body or parameters bind, which
+    it would then read in their place. Where the walk does not nest such a function, the texts still differ."""
+    lines=text.split('\n')
+    changed=True
+    while changed:
+        changed=False
+        top=[]
+        for i,line in enumerate(lines):
+            f=FUNC.match(line)
+            if f and len(f.group(1))==8: top.append((i,block_end(lines,i),f))
+        for start,end,f in top:
+            name=f.group(3)
+            if not name.endswith('_') or name.endswith('__') or f.group(4): continue
+            stem=name[:-1]
+            parents=[(s0,e0,g) for s0,e0,g in top if g.group(3)==stem]
+            if len(parents)!=1: continue
+            p_start,p_end,parent=parents[0]
+            use=re.compile(r'(?<![\w.`])'+re.escape(name)+r'(?![\w`])')
+            uses=[k for k,x in enumerate(lines) if use.search(x) and k!=start]
+            if not uses or any(not (p_start<k<p_end) for k in uses): continue
+            own=re.compile(r'(?<![\w.`])'+re.escape(stem)+r'(?![\w`])')
+            if any(own.search(lines[k]) for k in range(p_start+1,p_end)): continue
+            body=lines[start+1:end]
+            bound=set(part.split(':')[0].split()[-1].strip('`') for part in split_top(parent.group(4)) if part.split(':')[0].split())
+            for k in range(p_start+1,p_end): bound|=names_bound(lines[k])
+            # a name the moved function binds itself is its own there too (`if let safeDIBuilder`)
+            for x in body: bound-=names_bound(x)
+            if any(re.search(r'(?<![\w.$`])`?'+re.escape(label)+r'`?(?![\w`:])',x) for label in bound for x in body): continue
+            moved=[' '*12+lines[start].lstrip().replace(name+'(',stem+'(',1)]+[('    '+x if x else x) for x in body]+[' '*12+'}']
+            inner=[use.sub(stem,x) for x in lines[p_start+1:p_end]]
+            # the parent's nested functions in the comparable text's order, before its statements
+            functions=[moved];k=0
+            while k<len(inner) and FUNC.match(inner[k]) and len(FUNC.match(inner[k]).group(1))==12:
+                e=block_end(inner,k);functions.append(inner[k:e+1]);k=e+1
+            inner=[x for fn in sorted(functions,key='\n'.join) for x in fn]+inner[k:]
+            parent_block=[lines[p_start]]+inner+[lines[p_end]]
+            rest=[]
+            for k,x in enumerate(lines):
+                if start<=k<=end: continue
+                if k==p_start: rest+=parent_block
+                elif p_start<k<=p_end: continue
+                else: rest.append(x)
+            lines=rest;changed=True
+            break
+    return '\n'.join(lines)
 def e3_moved_out(lines,walk_lines,line,local):
     """entry 3 where the texts are laid out for comparing: the walk's local stays in the function that declares it,
     and the functions that read it are moved out of that function, so none follows the local at its indent. The
@@ -1307,6 +1407,7 @@ def e3_moved_out(lines,walk_lines,line,local):
     result.insert(declaring+(at-header),line)
     ALSO_USED.append('3')
     return result
+E11_BEFORE=[]
 def e11(text,walk):
     # entry 11: a function the records name apart with a trailing underscore, where the walk's nested
     # function of the same name hides the outer one. Whether the walk names it apart too is a fact read
@@ -1315,7 +1416,52 @@ def e11(text,walk):
         # a name the walk tells apart by a type suffix stays apart here, for entry 21 to rename as one name
         if re.search(r'func '+re.escape(name.rstrip('_'))+r'_\w+\(',walk): continue
         if not re.search(r'(?<!\w)'+re.escape(name)+r'\(',walk):
+            E11_BEFORE.append((name[:-1],text))
             text=re.sub(r'(?<![\w.])'+re.escape(name)+r'(?=[(),\n])',name[:-1],text)
+    return text
+def e11_into_caller(text):
+    """entry 11 into caller (checks lead, 12-01, 3345_Root0 of the base corpus with every switch on): where entry 11 gives a
+    function named apart the name of another function of mock()'s body, the walk declares that other function first
+    in the one function of the body that calls it, so that its name hides the outer one. Read from the records' text
+    before entry 11 renamed: the body's function of that name, called only inside one other function of the body
+    (a function nested anywhere that declares the name again reads its own), is moved there, first. Its text is
+    unchanged, and the records called it under a name nothing else declared, so the move changes which function no
+    call reaches."""
+    for name,before in E11_BEFORE:
+        lines=before.split('\n')
+        declared=[i for i,l in enumerate(lines) if l.startswith('        func '+name+'(') or l.startswith('        @Sendable nonisolated func '+name+'(')]
+        if len(declared)!=1: continue
+        start=declared[0];end=block_end(lines,start)
+        header=lines[start]
+        call=re.compile(r'(?<![\w.])'+re.escape(name)+r'(?![\w])')
+        # the spans of functions, nested anywhere, that declare the name again: their uses are their own
+        hidden=set()
+        for i,l in enumerate(lines):
+            if i!=start and re.match(r'^ +(?:@Sendable nonisolated )?func '+re.escape(name)+r'\(',l) and not l.startswith('        f') and not l.startswith('        @'):
+                indent=len(l)-len(l.lstrip())
+                k=i-1
+                while k>=0 and not (FUNC.match(lines[k]) and len(FUNC.match(lines[k]).group(1))<indent): k-=1
+                if k>=0: hidden.update(range(k,block_end(lines,k)+1))
+        callers=set()
+        for i,l in enumerate(lines):
+            if start<=i<=end or i in hidden or not call.search(l): continue
+            k=i
+            while k>=0 and not (FUNC.match(lines[k]) and len(FUNC.match(lines[k]).group(1))==8): k-=1
+            callers.add(FUNC.match(lines[k]).group(3) if k>=0 and block_end(lines,k)>=i else None)
+        if len(callers)!=1 or None in callers: continue
+        caller=callers.pop()
+        if caller==name: continue
+        out=text.split('\n')
+        at=[i for i,l in enumerate(out) if l==header]
+        callers_at=[i for i,l in enumerate(out) if FUNC.match(l) and len(FUNC.match(l).group(1))==8 and FUNC.match(l).group(3)==caller]
+        if len(at)!=1 or len(callers_at)!=1: continue
+        f_start=at[0];f_end=block_end(out,f_start)
+        moved=['    '+l if l else l for l in out[f_start:f_end+1]]
+        c=callers_at[0]
+        rest=out[:f_start]+out[f_end+1:]
+        c=c if c<f_start else c-(f_end+1-f_start)
+        text='\n'.join(rest[:c+1]+moved+rest[c+1:])
+        ALSO_USED.append('11 into caller')
     return text
 def takes_overrides(lines,i):
     """whether the function at line i, or a function it is nested in, has a parameter named safeDIOverrides:
@@ -1832,7 +1978,7 @@ def e68(text,walk=None):
                 label,_,spelled=parameter.partition(': ')
                 if not re.match(r'^\w+$',label) or not spelled: continue
                 if e68_reads_moved_capture(original,label): continue
-                # typed as the parameter, or untyped and built as it (`let x = Instantiator<T>(…)`, entry 72)
+                # typed as the parameter, or untyped and built as it (`let x = Instantiator<T>(…)`, seed 2514)
                 binding=re.compile(r'^'+' '*indent+r'let `?'+re.escape(label)+r'`?(?:: '+re.escape(spelled)+r' = | = '+re.escape(spelled)+r'[({ ])')
                 start=None;bound=None
                 for k in range(i-1,-1,-1):
@@ -2273,7 +2419,20 @@ def e11_scopes(text,walk):
     ours=text.split('\n');theirs=walk.split('\n')
     if len(ours)!=len(theirs): return text
     strip=lambda line: APART_REFERENCE.sub(lambda m:m.group(1),line)
-    if any(a!=b and strip(a)!=strip(b) for a,b in zip(ours,theirs)): return text
+    # extended (lead, 12-01 19:02Z): the walk names a builder function apart from one a cycle-closing call beneath
+    # refers to as `<name>_<type>`, the type it builds (`builderFunctionNames`), where the records add underscores.
+    # A local function's name is no part of the program while each use resolves to the declaration on the same line,
+    # so the walk's function so named is read under its name without the type, only where the type is the one its
+    # declaration returns.
+    apart_by_type={}
+    for line in theirs:
+        f=FUNC.match(line)
+        named=re.fullmatch(r'(__safeDI_\w*?[A-Za-z0-9])_([A-Za-z]\w*)',f.group(3)) if f else None
+        if named and re.fullmatch(r' -> '+re.escape(named.group(2))+r'\??',f.group(5)):
+            apart_by_type[f.group(3)]=named.group(1)
+    strip_theirs=lambda line: APART_REFERENCE.sub(lambda m:apart_by_type.get(m.group(1),m.group(1)),line)
+    if any(a!=b and strip(a)!=strip_theirs(b) for a,b in zip(ours,theirs)): return text
+    if any(strip(a)!=strip(b) for a,b in zip(ours,theirs)): ALSO_USED.append('11 apart by type')
     def indent(line): return len(line)-len(line.lstrip()) if line.strip() else 10**6
     def declarations(lines):
         found=[]
@@ -2440,17 +2599,39 @@ e50=per_mock(e50)
 FILL_BODY=re.compile(r'^( *)((?:@Sendable nonisolated )?func )(__safeDI_fillBody_\w+)\(\)( -> .+) \{$')
 FILL_BODY_KEYWORDS=frozenset(('let','var','return','func','if','else','guard','try','await','any','some','self','nil',
     'true','false','in','as','is','switch','case','for','while','do','catch','throw'))
-def e65_reads_only_its_own(body):
-    """whether every name the body reads, beside a type's name, is one the body itself declares: a body that reads a
-    name from around it would read another value written in place than in the mock's body, where the walk declares it"""
+def e65_mock_parameters(lines):
+    """the names of `mock()`'s parameters, as its body reads them, where `lines` are one mock's lines"""
+    names=set()
+    for i,line in enumerate(lines):
+        if not MOCK.match(line): continue
+        for parameter in lines[i+1:]:
+            if parameter.startswith('    )'): break
+            declared=re.match(r'^ +(?:\w+ )?(\w+):',parameter)
+            if declared: names.add(declared.group(1))
+        break
+    return names
+def e65_declares_elsewhere(name,lines):
+    """whether a line of one mock's `lines` other than `mock()`'s signature declares `name`: a binding, a function, a
+    closure's parameter, or a parameter of a function the mock's body declares"""
+    for line in lines:
+        if re.search(r'\b(?:let|var|func) %s\b' % re.escape(name),line) or re.search(r'\b%s in\b' % re.escape(name),line): return True
+        if NESTED_FUNCTION.match(line) and re.search(r'[(,] *(?:\w+ )?%s:' % re.escape(name),line): return True
+    return False
+def e65_reads_only_its_own(body,ours=(),theirs=()):
+    """whether every name the body reads, beside a type's name, is one the body itself declares, or a parameter of
+    `mock()` that no other line of either mock, `ours` or `theirs`, declares: a body that reads another name from around
+    it would read another value written in place than in the mock's body, where the walk declares it"""
     declared=set()
     for line in body:
         declared.update(re.findall(r'\b(?:let|var|func) (\w+)',line))
         declared.update(re.findall(r'(\w+) in\b',line))
+    parameters=e65_mock_parameters(theirs)&e65_mock_parameters(ours)
     for line in body:
         line=re.sub(r'"(?:[^"\\]|\\.)*"','""',line)
         for name in re.findall(r'(?<![\w.$`])([a-z_]\w*)\b(?!\s*:(?!:))',line):
-            if name not in FILL_BODY_KEYWORDS and name not in declared: return False
+            if name in FILL_BODY_KEYWORDS or name in declared: continue
+            if name in parameters and not e65_declares_elsewhere(name,ours) and not e65_declares_elsewhere(name,theirs): continue
+            return False
     return True
 def e65(text,walk):
     # entry 65 (lead, 2026-11-30): a fill body the walk declares once in the mock's body as a function that takes
@@ -2469,7 +2650,7 @@ def e65(text,walk):
         end=block_end(theirs,i)
         if end>=len(theirs) or any(body_line and not body_line.startswith(indent+'    ') for body_line in theirs[i+1:end]): return text
         body=[body_line[len(indent)+4:] for body_line in theirs[i+1:end]]
-        if not body or not e65_reads_only_its_own(body): return text
+        if not body or not e65_reads_only_its_own(body,lines,theirs): return text
         call=re.compile(r'^( *)return %s\(\)$' % re.escape(name))
         callers=set()
         for k in range(len(theirs)):
@@ -2634,7 +2815,7 @@ def e71(text,walk=None):
     is handed nil by a body that has none, where the walk's own function there reads no override. Written out at
     such a body's copy, its construction reads the override nil, which is the walk's construction alone."""
     return '\n'.join(NIL_OVERRIDE.sub(lambda match: match.group(1)+match.group(2),line) for line in text.split('\n'))
-REWRITES=[('39 homes',e39_homes),('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('71',e71),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('23 reverse',e23_reverse),('21',e21),('18',e18),('26',e26),('68',e68),('25',e25),('36',e36),('11 per scope',e11_scopes)]
+REWRITES=[('39 homes',e39_homes),('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('71',e71),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11 nested',e11_nested),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('23 reverse',e23_reverse),('21',e21),('18',e18),('26',e26),('68',e68),('25',e25),('36',e36),('11 per scope',e11_scopes)]
 
 MOCK_PARAMETER=re.compile(r'^        (\w+): (.+?),?$')
 ROOT_CONSTANT_BINDING=re.compile(r'^( *)let (\w+)(?:: ([^=]+))? = (\w+)$')
@@ -3231,83 +3412,6 @@ def e63(text,walk):
     return '\n'.join(e63_one_mock(part) for part in ours),'\n'.join(e63_one_mock(part) for part in theirs)
 
 
-# entry 72 (proposed, lane 3, 12-01): a cycle's functions side by side. The walk declares the member functions of a
-# cycle beside one another, at the level where the cycle is entered, and each reads the others by name; entry 1+2 puts
-# a function the records hand their configuration back inside its one caller, so a member called only from another
-# member comes back nested inside it. Read last, and only where the texts still differ, in both texts alike.
-def e72_reads(name):
-    # a read of the name: not a member, not an argument's label, not a longer identifier
-    return re.compile(r'(?<![\w.`])`?'+re.escape(name)+r'`?(?![\w`:])')
-def e72_children(lines,opener):
-    """the functions declared directly in the block lines[opener] opens: (first line, name, closing line)"""
-    indent=len(lines[opener])-len(lines[opener].lstrip())+4;end=block_end(lines,opener);children=[];k=opener+1
-    while k<end:
-        declared=FUNC.match(lines[k])
-        if declared and len(declared.group(1))==indent:
-            close=block_end(lines,k);children.append((k,declared.group(3),close));k=close+1
-        else: k+=1
-    return children
-def e72_parameter_names(parameters):
-    # a parameter's name, the last word before its colon (its label, or the name after `_`)
-    return [part.partition(':')[0].split()[-1].strip('`') for part in split_top(parameters) if ':' in part]
-def e72_move(lines):
-    """one function moved out of the function that declares it: lines with that move, or None where none applies.
-    A function moves when it reaches the function declaring it through calls of that function's own functions (a
-    member of a cycle through it). It moves only where it reads no name that function binds (a parameter, a binding at
-    its level, or a function of it that stays) without binding it again itself, and where no block around keeps a
-    function of its name, which it would then hide or meet; it then sits right after that function, in its order."""
-    for opener,line in enumerate(lines):
-        declaring=FUNC.match(line)
-        if not declaring: continue
-        name=declaring.group(3);indent=len(declaring.group(1));end=block_end(lines,opener)
-        children=e72_children(lines,opener)
-        if not children: continue
-        names={child for _,child,_ in children}
-        calls={}
-        for first,child,close in children:
-            body=lines[first+1:close]
-            own={FUNC.match(x).group(3) for x in body if FUNC.match(x)}
-            calls[child]={other for other in names|{name} if other!=child and other not in own and any(e72_reads(other).search(x) for x in body)}
-        reaching=set();changed=True
-        while changed:
-            changed=False
-            for child in names-reaching:
-                if name in calls[child] or calls[child]&reaching: reaching.add(child);changed=True
-        if not reaching: continue
-        moved=[child for child in children if child[1] in reaching]
-        inside=set()
-        for first,_,close in moved: inside.update(range(first,close+1))
-        bound=set(e72_parameter_names(declaring.group(4)))|(names-reaching)
-        for k in range(opener+1,end):
-            if k in inside or len(lines[k])-len(lines[k].lstrip())!=indent+4: continue
-            binding=re.match(r'^\s*(?:let|var) `?(\w+)`?\b',lines[k])
-            if binding: bound.add(binding.group(1))
-        refused=False
-        for first,child,close in moved:
-            body=lines[first:close+1]
-            for other in bound:
-                if any(e72_reads(other).search(x) for x in body[1:]) and not any(declared_again(other).search(x) for x in body): refused=True;break
-            if refused: break
-            for around in e63_enclosing(lines,opener):
-                if any(k!=opener and FUNC.match(lines[k]) and FUNC.match(lines[k]).group(3)==child and len(lines[k])-len(lines[k].lstrip())==indent for k in range(around+1,block_end(lines,around))):
-                    refused=True;break
-            if refused: break
-        if refused: continue
-        kept=[x for k,x in enumerate(lines[:end+1]) if k not in inside]
-        out=[x[4:] if x.strip() else x for first,_,close in moved for x in lines[first:close+1]]
-        return kept+out+lines[end+1:]
-    return None
-def e72_one(text):
-    lines=text.split('\n')
-    while True:
-        moved=e72_move(lines)
-        if moved is None: return '\n'.join(lines)
-        lines=moved
-def e72(text,walk):
-    """both texts normalized by entry 72"""
-    return e72_one(text),e72_one(walk)
-
-
 
 def function_name(line, indentation):
     """`NodeRecordsChecks.functionName`: the local function `line` declares at `indentation`, or None"""
@@ -3442,6 +3546,7 @@ def compare(records_path, walk_path):
     walk = open(walk_path).read()
     DROPPED_24.clear()
     E23_RECORDS[0] = records
+    del E11_BEFORE[:]
     try:
         SIGNATURE_ENTRIES.clear()
         check_signatures(records, walk)
@@ -3456,6 +3561,13 @@ def compare(records_path, walk_path):
         frame = traceback.extract_tb(error.__traceback__)[-1]
         return used_none, 'rewrite failed at %s line %d (%s): %r' % (os.path.basename(frame.filename), frame.lineno, frame.name, error)
     text = resolve_ambiguous_plain(text, walk, used)
+    if text != walk:
+        # entry 11 into caller: read only where the texts still differ
+        del ALSO_USED[:]
+        moved = e11_into_caller(text)
+        if moved != text:
+            used += sorted(set(ALSO_USED))
+            text = moved
     if text != walk and comparable_as_walk(text) == walk:
         # a rewrite that writes a function nested where the walk, laid out for comparing, has it moved out
         text = walk
@@ -3468,12 +3580,6 @@ def compare(records_path, walk_path):
         ours_63, theirs_63 = e63(text, walk)
         if ours_63 == theirs_63:
             used.append('63')
-            text = walk
-    if text != walk:
-        # entry 72 is read after 63, and only where the texts still differ
-        ours_72, theirs_72 = e72(text, walk)
-        if ours_72 == theirs_72:
-            used.append('72')
             text = walk
     if text == walk:
         held = sorted(set(name for name in used if name in AWAITING_CELLS and not AWAITING_CELLS[name]))
@@ -3521,6 +3627,9 @@ used_none = []
 # until the tests that compare those values are named. Each entry here lists those tests; an empty list holds
 # every pair the entry is used on, which then prints "held" and not the words a gate reads as equal.
 AWAITING_CELLS = {
+    # entry 11 nested (lead, 12-01 08:21Z; corpus seed 3207): the cell compares values, identities and creation order,
+    # the override of the nested place read there and the other path's read on its own
+    '11 nested': ['SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenFunctionNamedApartAtRootIsCalledOnlyByFunctionOfItsOwnLabel'],
     # entry 70 (checks lead, 12-01): an argument made optional at a call where the walk hands the same name; fills'
     # three tests compile and run the value oracle on the lazy cycle inside a fill
     '70': [
@@ -3534,7 +3643,7 @@ AWAITING_CELLS = {
     ],
     # a fill body written in place where the walk shares `__safeDI_fillBody_` (lead, 11-30): the cell compares values,
     # identities and creation order of the memo test's shape, a call reached beneath two places of one mock root
-    '65': ['SafeDIToolMockSharedCallTests/mock_buildsWalksValuesInWalksOrder_whenRecordsWriteFillBodyInPlaceThatWalkShares'],
+    '65': ['SafeDIToolMockSharedCallTests/mock_buildsWalksValuesInWalksOrder_whenRecordsWriteFillBodyInPlaceThatWalkShares', 'SafeDIToolMockSharedCallTests/mock_buildsWalksValuesInWalksOrder_whenRecordsWriteFillBodyReadingMocksBuilderInPlace'],
     # entry 35 (lead, 11-29 00:08Z): the kinds integrator's cells at 466783634, the values and the creation order
     '35': [
         'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenFunctionReadsInstanceOfNearestLazyWrapperOfLabelItReceivesByValue',
@@ -3626,7 +3735,7 @@ def main():
                 failures += 1
                 held += failure.startswith('held: ')
                 print('%s: %s' % (records_path, failure))
-        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30', '57', '61', '63', '70', '72', '73']:
+        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30', '57', '61', '63', '70', '73', '11 into caller']:
             print('entry %s: used on %d pairs' % (name, counts[name]))
         print('held for a value cell: %d pairs' % held)
         print('%d of %d pairs equal after rewrite' % (total - failures, total))
