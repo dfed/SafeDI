@@ -1,0 +1,9 @@
+3284 equal none
+2610 rejected
+743 equal kind onlyIfAvailableAnsweredApart
+405 equal kind cycleVariantsPartitionApart
+202 equal kind cycle
+196 equal kind notLaidOut
+39 DIFFER none
+20 equal kind cycleTakesParameters
+1 equal kind cycleReentersTypeAsAnotherProperty
