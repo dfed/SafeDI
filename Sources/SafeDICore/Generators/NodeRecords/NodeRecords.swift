@@ -778,8 +778,8 @@ struct NodeRecords: Sendable {
 		var twinsClosedOn = [[VariantID]](repeating: [], count: world.variantCount)
 		var twins = TwinsOnPath(world: world, holdsCycle: holdsCycle)
 		// Whether a shared place is written once where today's tree builds it again beneath a twin's place above
-		// (`writesSharedPlaceOnce`).
-		var writesSharedPlaceOnce = false
+		// (`writesSharedPlaceOnce`). No world does so today: the walk refuses that shape (below).
+		let writesSharedPlaceOnce = false
 		// In a world that holds a cycle, the cycle identities of the places on the path, by type, innermost last.
 		var cycleIdentitiesOnPathByType = [TypeID: [CycleID]]()
 		// Whether a call closes a cycle on a place of a type that a place above it builds as another property.
@@ -970,16 +970,15 @@ struct NodeRecords: Sendable {
 						throw NodeRecordRefusal.cycleMemberBuiltTwoWays
 					}
 					// Today's tree closes the cycle on a place of the declaration, or of its twin, above, where the shared place
-					// builds it again. A production world writes the shared place once, building its own variant, where only a
-					// twin's place is above: a constant and a lazily instantiated place of one label and type are laid out by
-					// one function, so the text is the tree's, and the comparison projects the places onto it. Where a place of the declaration
-					// itself is above, in a mock's world, or in a seam's own tree, whose closers take the seam's cycle parameters
-					// and whose places are its builders' (seam corpus seeds 35 and 84), the world keeps its tree.
-					let builtAgainBeneathTwin = cycleVariantsBuilt[Int(callee)].filter { twins.holdsPlaceOfItOrItsTwin(world.declaration(of: $0)) }
-					guard builtAgainBeneathTwin.isEmpty || !world.isMockWorld && seamTree == nil && !builtAgainBeneathTwin.contains(where: { twins.holdsPlace(of: world.declaration(of: $0)) }) else {
+					// builds it again, and every such world keeps its tree. Writing the shared place once, building its own
+					// variant, gives the tree's text only where both twins' closers take the same parameters: where the twins
+					// hold a label the closers take in two forms (one by value, one lazily, base corpus seeds 4148 and 4923), or
+					// a `@Sendable` and a plain function of the member (seed 1497), the tree lays out a copy for one twin that
+					// the shared place would not, and a seam's own tree closes on the seam's cycle parameters (seam corpus seeds
+					// 35 and 84).
+					guard cycleVariantsBuilt[Int(callee)].allSatisfy({ !twins.holdsPlaceOfItOrItsTwin(world.declaration(of: $0)) }) else {
 						throw NodeRecordRefusal.cycleVariantsPartitionApart
 					}
-					writesSharedPlaceOnce = writesSharedPlaceOnce || !builtAgainBeneathTwin.isEmpty
 					// The shared place's closers close on places above on this path too, so what this path's places between
 					// declare is what those functions take as parameters, as a closer walked on this path registers it.
 					for closedOnVariant in variantsClosedOn[Int(callee)] where isOnPath[Int(closedOnVariant)] {
