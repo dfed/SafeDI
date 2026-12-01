@@ -203,6 +203,8 @@ CASES = [
      once('else { S1(x1: x1) }\n        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(s1) } else { R1(s1: s1) }\n    }\n}\n#endif', 'else { S1(x1: X1()) }\n        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(s1) } else { R1(s1: s1) }\n    }\n}\n#endif')),
     ('39-homes-last', 'a call of a home leaves out a parameter',
      last('R1.__safeDI_mockBuilder(x1: x1, safeDIOverrides: safeDIOverrides.r1)', 'R1.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.r1)')),
+    ('39-homes-last', 'a mock’s call of its own type’s home leaves out a parameter',
+     once('return R1.__safeDI_mockBuilder(x1: x1, safeDIOverrides: .init(s1: safeDIOverrides.s1))', 'return R1.__safeDI_mockBuilder(safeDIOverrides: .init(s1: safeDIOverrides.s1))')),
     ('39-homes-last', 'a home declares its value parameter of another type',
      once('static func __safeDI_mockBuilder(x1: X1, safeDIOverrides: R1.SafeDIMockConfiguration)', 'static func __safeDI_mockBuilder(x1: X0, safeDIOverrides: R1.SafeDIMockConfiguration)')),
     ('39-homes-last', 'a home declares its configuration parameter of another type',

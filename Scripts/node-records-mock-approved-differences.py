@@ -2283,39 +2283,42 @@ def e39_homes(text,walk=None):
     if not homes: return text
     call=lambda t:re.compile(r'(?<![\w.])'+re.escape(t)+r'\.__safeDI_mockBuilder\(')
     function_name=lambda t:'__safeDI_home_'+re.sub(r'\W','_',t)
-    lines=text.split('\n');out=[];i=0
-    while i<len(lines):
-        if not MOCK.match(lines[i]):
-            out.append(lines[i]);i+=1;continue
-        j=i
-        while not lines[j].endswith('{'): j+=1
-        end=j+1
-        while lines[end]!='    }': end+=1
-        body=lines[j+1:end]
-        own=OWN_HOME_RETURN.match(body[-1]) if body else None
-        if own and own.group(1) in homes and MOCK_RETURN.match(lines[j]) and MOCK_RETURN.match(lines[j]).group(1)==own.group(1):
-            # the lines before the call (a value mock() binds and hands on) stay, before the home's body
-            body=body[:-1]+own_home_inlined(own,homes[own.group(1)])
-        # every home the body reaches, directly or through a home it calls, in the order first reached
-        called=[];pending=[body]
-        while pending:
-            reached=pending.pop(0)
-            for t in homes:
-                if t not in called and any(call(t).search(x) for x in reached):
-                    called.append(t);pending.append(homes[t][1])
-        declared=[]
-        for t in called:
-            parameters,home_body=homes[t]
-            declared+=['        func %s(%s) -> %s {'%(function_name(t),parameters,t)]+['    '+x if x else x for x in home_body]+['        }']
-        body=declared+body
-        for t in called:
-            body=[call(t).sub(function_name(t)+'(',x) for x in body]
-        out+=lines[i:j+1]+body
-        i=end
-    result='\n'.join(out)
+    def declared_homes(inline):
+        lines=text.split('\n');out=[];i=0
+        while i<len(lines):
+            if not MOCK.match(lines[i]):
+                out.append(lines[i]);i+=1;continue
+            j=i
+            while not lines[j].endswith('{'): j+=1
+            end=j+1
+            while lines[end]!='    }': end+=1
+            body=lines[j+1:end]
+            own=OWN_HOME_RETURN.match(body[-1]) if body else None
+            if inline and own and own.group(1) in homes and MOCK_RETURN.match(lines[j]) and MOCK_RETURN.match(lines[j]).group(1)==own.group(1):
+                # the lines before the call (a value mock() binds and hands on) stay, before the home's body
+                body=body[:-1]+own_home_inlined(own,homes[own.group(1)])
+            # every home the body reaches, directly or through a home it calls, in the order first reached
+            called=[];pending=[body]
+            while pending:
+                reached=pending.pop(0)
+                for t in homes:
+                    if t not in called and any(call(t).search(x) for x in reached):
+                        called.append(t);pending.append(homes[t][1])
+            declared=[]
+            for t in called:
+                parameters,home_body=homes[t]
+                declared+=['        func %s(%s) -> %s {'%(function_name(t),parameters,t)]+['    '+x if x else x for x in home_body]+['        }']
+            body=declared+body
+            for t in called:
+                body=[call(t).sub(function_name(t)+'(',x) for x in body]
+            out+=lines[i:j+1]+body
+            i=end
+        return '\n'.join(out)
     # each home is now a function of every mock that calls it: each call hands it each parameter by its label, of the
-    # type it declares, as any function's call must (1+2 drops an argument handed under its own name as a capture)
-    check_signatures(result)
+    # type it declares, as any function's call must (1+2 drops an argument handed under its own name as a capture).
+    # A mock that returns its own type's home is checked with the call in place, before it is inlined
+    check_signatures(declared_homes(False))
+    result=declared_homes(True)
     return result
 def own_home_inlined(own,home):
     parameters,home_body=home
