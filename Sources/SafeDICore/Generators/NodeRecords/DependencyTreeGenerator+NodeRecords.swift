@@ -250,12 +250,13 @@ extension DependencyTreeGenerator {
 			return code
 		}
 		// Every root but a seam's own reads the world the driver built (`buildWorldsReadAfterTrees(of:into:)`, which builds one
-		// for each root this guard lets through: a tree, a kept scope, and an observer or `laysOutRoots`), built here only if
-		// the module's set lacks it; a seam's own root is handed its parameters (`SeamTree.rootDeclarations`), which no world
-		// of the module's set holds.
-		let world = rootInfo.ownSeamRoot == nil
-			? typeFacts.facts(of: rootScope, forMockGeneration: false)?.world ?? TypeFactsGraph(root: rootScope, forMockGeneration: false)
+		// for each root this guard lets through: a tree, a kept scope, and an observer or `laysOutRoots`, so the fallback on
+		// the guard's line never runs); a seam's own root is handed its parameters (`SeamTree.rootDeclarations`), which no
+		// world of the module's set holds.
+		let readWorld = rootInfo.ownSeamRoot == nil
+			? typeFacts.facts(of: rootScope, forMockGeneration: false)?.world
 			: TypeFactsGraph(root: rootScope, forMockGeneration: false, rootDeclarations: rootInfo.seamTree?.rootDeclarations ?? [])
+		guard let world = readWorld else { return try await scopeGenerator.generatePlan() }
 		guard let observer = NodeRecordsObservation.observer else {
 			return try await unobservedTreeCode(of: rootInfo, scopeGenerator: scopeGenerator, world: world, declaredTypeNames: declaredTypeNames)
 		}
