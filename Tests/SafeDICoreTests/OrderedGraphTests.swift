@@ -97,7 +97,7 @@ struct OrderedGraphTests {
 		// The even values below 6,000 form a chain whose every node also has an edge back to the root, so the walk looks up
 		// nodes it reached before as well as new ones. Four consecutive values hash alike, so each node shares its hash with
 		// another node and with an absent odd value, and the table grows many times while it is filled.
-		let length = 3000
+		let length = 3_000
 		let graph = OrderedGraph(root: SharedHashNode(value: 0)) { node in
 			node.value / 2 + 1 < length ? [SharedHashNode(value: node.value + 2), SharedHashNode(value: 0)] : [SharedHashNode(value: 0)]
 		}
