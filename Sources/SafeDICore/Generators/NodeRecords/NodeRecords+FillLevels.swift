@@ -95,7 +95,7 @@ struct FillInnerScopes: Sendable {
 		}
 		// A call inside a fill of a seam's own tree, whose fills may read the levels of the place the enclosing fill builds, is
 		// the own seam roots' step.
-		guard !Self.ancestors(of: call, in: world).contains(where: { world.construction(of: $0) == .fill }),
+		guard !Self.isInsideFill(call, in: world),
 		      let callPath = Self.onlyPath(to: call, in: world)
 		else { throw .fill }
 		return Self.levels(of: scope, callPath: callPath, seamHoles: SeamHoles(of: seamTree.seamRoot, seamType: seamTree.seamType))

@@ -779,6 +779,10 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.cycle(of: declaration)
 	}
 
+	func placeCycleParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsVariantCycleParameters {
+		graph.placeCycleParameters(in: cycleFacts)
+	}
+
 	func component(of declaration: DeclarationID) -> ComponentID {
 		graph.component(of: declaration)
 	}
@@ -926,10 +930,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 
 	func labelID(spelled text: String) -> WorldLabelID? {
 		graph.labelID(spelled: text)
-	}
-
-	func placeCycleParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsVariantCycleParameters {
-		graph.placeCycleParameters(in: cycleFacts)
 	}
 
 	func parameterType(of variant: VariantID, _ read: ReadID, arrivals: TypeFactsReadArrivals) -> TypeFactsParameter? {

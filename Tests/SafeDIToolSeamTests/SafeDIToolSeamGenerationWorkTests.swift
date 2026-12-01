@@ -104,6 +104,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Folding the parameters of a cycle member built two ways, and joining to them the labels a variant takes that no call
 		// answers, run only in a production world that holds a lazy cycle, which no shape does: `SafeDIToolNodeRecordsCycleTests`
 		// counts each on a root holding a growing number of such cycles.
+		// Answering filled calls from the facts runs only for the fill findings a test observes, or for a mock root's calls:
+		// `SafeDIToolMockRootTreeSkipTests` counts it.
 		// Placing the nodes on routes to a hole reached along several paths runs where a seam's own root is laid out from
 		// node records, which no run of `generate` here does: only a test that compares the records with the tree makes them,
 		// and it counts none of their work.

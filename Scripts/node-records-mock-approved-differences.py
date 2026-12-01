@@ -1770,7 +1770,8 @@ def e25(text,walk):
     expression. Both texts are brought to one form and compared byte for byte: in the records' text a name
     mock()'s body binds, bound again to nil, is written nil where it is read beneath that binding; in a copy
     of the walk's text the line that binds an optional label to a name mock()'s body binds is folded into the
-    reads of the label, and a function left with only its return, called once on the line after it, is the
+    reads of the label (but not into a function nested in the reader whose first statement binds the label
+    again, which reads its own binding), and a function left with only its return, called once on the line after it, is the
     expression it returns. Nothing else is forgiven: the pair is equal only if the two results are."""
     if text==walk: return text
     ours=text.split('\n');promoted=bound_by_mock(ours);changed=False;i=0
@@ -1792,9 +1793,18 @@ def e25(text,walk):
             bind=PIN_READ.match(theirs[i+1])
             if not bind or len(bind.group(1))!=indent+4 or bind.group(4) not in promoted_by_walk or bind.group(2)==bind.group(4): break
             label=bind.group(2);end=block_end(theirs,i)
-            if any(re.search(r'\b(?:let|var) `?'+re.escape(label)+r'`?\b|\{ *(?:[\w`, ]*, *)?`?'+re.escape(label)+r'`?(?: *,[\w`, ]*)? in\b|\bfunc [^(]+\((?:.*, )?(?:\w+ )?`?'+re.escape(label)+r'`?: ',x) for x in theirs[i+2:end]): return text
+            # a function nested in the reader whose first statement binds the label again reads its own binding
+            # throughout, so the fold leaves that function as it is; a binding anywhere else refuses the fold
+            rebinds=re.compile(r'\b(?:let|var) `?'+re.escape(label)+r'`?\b|\{ *(?:[\w`, ]*, *)?`?'+re.escape(label)+r'`?(?: *,[\w`, ]*)? in\b|\bfunc [^(]+\((?:.*, )?(?:\w+ )?`?'+re.escape(label)+r'`?: ')
+            shadowed=set();k=i+2
+            while k<end:
+                nested=FUNC.match(theirs[k])
+                if nested and k+1<end and re.match(r'^ +(?:let|var) `?'+re.escape(label)+r'`?\b',theirs[k+1]) and len(theirs[k+1])-len(theirs[k+1].lstrip())==len(nested.group(1))+4 and not rebinds.search(nested.group(4)):
+                    shadowed.update(range(k+1,block_end(theirs,k)));k=block_end(theirs,k)+1;continue
+                k+=1
+            if any(rebinds.search(theirs[k]) for k in range(i+2,end) if k not in shadowed): return text
             read=re.compile(r'(?<![\w.`])'+re.escape(label)+r'(?![\w`:])')
-            theirs[i+2:end]=[read.sub(bind.group(4),x) for x in theirs[i+2:end]]
+            theirs[i+2:end]=[x if i+2+n in shadowed else read.sub(bind.group(4),x) for n,x in enumerate(theirs[i+2:end])]
             del theirs[i+1];folded=True;changed=True
         if folded:
             end=block_end(theirs,i)
@@ -1883,7 +1893,8 @@ def e49(text,walk):
     # `label.instance` where the value is read. The rewrite writes the walk's form: the parameter's type in each
     # function that is handed the wrapper along the cycle, the plain label where `.instance` was read, and
     # `.instance` at each call from outside the cycle. Only where some function the walk declares with the name
-    # declares `label: T` and none declares the wrapper; a function joins only where every call of it hands the
+    # declares `label: T`, or every one declares `label: T?` (a node beneath receives the label only if available,
+    # and the rewrite then writes that spelling), and none declares the wrapper; a function joins only where every call of it hands the
     # label under its own name from inside a function that already joined, and every read of the label in a
     # function that joined is `label.instance` or that argument of a call of a function that joined. Anything else,
     # and a function that joined binding the label again, leaves the texts different.
@@ -1915,7 +1926,11 @@ def e49(text,walk):
         if len(found)!=1: continue
         for label,(parameter,of) in lazy_parameters(found[0]).items():
             theirs=walk_parameters.get(name,[])
-            if not theirs or not all(label+': '+of in declared and parameter not in declared for declared in theirs): continue
+            # the walk takes the instance as declared, or optional where a node it builds receives the label only if
+            # available: one spelling in every function the walk declares with the name
+            spellings=[spelling for spelling in (of,of+'?') if theirs and all(label+': '+spelling in declared and parameter not in declared for declared in theirs)]
+            if len(spellings)!=1: continue
+            walk_of=spellings[0]
             joined={name:found[0]}
             grew=True
             while grew:
@@ -1945,7 +1960,7 @@ def e49(text,walk):
             for other,i in joined.items():
                 for k in range(i+1,block_end(lines,i)): lines[k]=instance.sub(label,lines[k])
                 f=FUNC.match(lines[i])
-                parameters=[label+': '+of if p==parameter else p for p in split_top(f.group(4))]
+                parameters=[label+': '+walk_of if p==parameter else p for p in split_top(f.group(4))]
                 lines[i]=f.group(1)+f.group(2)+f.group(3)+'('+', '.join(parameters)+')'+f.group(5)+' {'
     return '\n'.join(lines)
 e49=per_mock(e49)
@@ -2678,7 +2693,9 @@ AWAITING_CELLS = {
     ],
     # the one-function pin form (lead, 11-28 10:58Z): its cells are F5's, this test and its sibling, which
     # passed compiled on Swift 6.4.2 in the whole suite of df8fd3968 (coordinator 17:25Z)
-    '25': ['SafeDIToolNodeRecordsMockOverrideNotParentFieldTests/mock_buildsTheWalksValues_whenRequiredReceiveAbovePlacePinsLabelNamedApart'],
+    '25': ['SafeDIToolNodeRecordsMockOverrideNotParentFieldTests/mock_buildsTheWalksValues_whenRequiredReceiveAbovePlacePinsLabelNamedApart',
+           # the form for a caller whose call sees no sibling declaring the receive, beside a call that sees one
+           'SafeDIToolNodeRecordsMockOverrideNotParentFieldTests/mock_passesNilFromCallerBesideNoDeclaration_whenPinnedReceiveIsBuiltBesidePromotedChildAndBesideNoDeclaration'],
     # one builder function for several properties of one type (lead, 11-28 08:00Z): the cell (20 properties
     # of one type with shuffled labels, compiled and value-compared, plus seed 1080) is not named yet
     '28': [],

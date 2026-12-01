@@ -1276,6 +1276,124 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 		)
 	}
 
+	/// Approved difference 49 where the walk takes the instance as optional: `A`'s function, on the cycle of `A` and `B`,
+	/// takes `tag`, which `Reader` beneath it receives only if available, so the walk's declares `tag: Tag?` and each
+	/// call hands `wrapper.instance`, where the records hand the wrapper along the cycle with the places entered and read
+	/// `.instance` where `Reader` is built. The values are equal; the `Tag` is created at its first read, after `Log`, as
+	/// production creates it, where the walk creates it at each call of `A`'s function.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsInstanceWhereProductionDoes_whenCycleFunctionTakesLazyLabelNodeBeneathReceivesOnlyIfAvailable() async throws {
+		var fixtureFiles = [
+			"Root.swift": """
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class Root: Instantiable, Marked {
+			    public init(tag: LazilyInstantiated<Tag>, a: A) {
+			        self.tag = tag
+			        self.a = a
+			        creationOrder.append("Root")
+			    }
+			    @Instantiated let tag: LazilyInstantiated<Tag>
+			    @Instantiated let a: A
+			    public var marker = ""
+			}
+			""",
+			"A.swift": """
+			@Instantiable
+			public final class A: Instantiable, Marked {
+			    public init(log: Log, reader: Reader, bBuilder: Instantiator<B>) {
+			        self.log = log
+			        self.reader = reader
+			        self.bBuilder = bBuilder
+			        creationOrder.append("A")
+			    }
+			    @Instantiated let log: Log
+			    @Instantiated let reader: Reader
+			    @Instantiated let bBuilder: Instantiator<B>
+			    public var marker = ""
+			}
+			""",
+			"B.swift": """
+			@Instantiable
+			public final class B: Instantiable, Marked {
+			    public init(tag: LazilyInstantiated<Tag>, a: A) {
+			        self.tag = tag
+			        self.a = a
+			        creationOrder.append("B")
+			    }
+			    @Instantiated let tag: LazilyInstantiated<Tag>
+			    @Instantiated let a: A
+			    public var marker = ""
+			}
+			""",
+			"Reader.swift": """
+			@Instantiable
+			public final class Reader: Instantiable, Marked {
+			    public init(tag: Tag?) {
+			        self.tag = tag
+			        creationOrder.append("Reader")
+			    }
+			    @Received(onlyIfAvailable: true) let tag: Tag?
+			    public var marker = ""
+			}
+			""",
+			"Tag.swift": """
+			nonisolated(unsafe) public var creationOrder = [String]()
+
+			@Instantiable
+			public final class Tag: Instantiable, Marked {
+			    public init() { creationOrder.append("Tag") }
+			    public var marker = ""
+			}
+
+			@Instantiable
+			public final class Log: Instantiable, Marked {
+			    public init() { creationOrder.append("Log") }
+			    public var marker = ""
+			}
+			""",
+		]
+		fixtureFiles["Marked.swift"] = Self.markedFile
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		// The order in which building the root, then two laps of the cycle, runs the initializers.
+		let path = "root.a.bBuilder.instantiate().a.bBuilder.instantiate().a"
+		let overrides = #".init(tag: { marked(Tag(), "tag") }, a: .init(bBuilder: .init(tag: { marked(Tag(), "b.tag") })))"#
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().a.bBuilder.instantiate().a.bBuilder.instantiate().a"),
+				DifferentialValueProbe(name: "overridden root", expression: "Root.mock(safeDIOverrides: \(overrides)).a"),
+				DifferentialValueProbe(name: "overridden lap", expression: "Root.mock(safeDIOverrides: \(overrides)).a.bBuilder.instantiate().a.bBuilder.instantiate().a"),
+				DifferentialValueProbe(name: "production creation order", expression: Self.creationOrder(of: "Root()", along: path)),
+				DifferentialValueProbe(name: "mock creation order", expression: Self.creationOrder(of: "Root.mock()", along: path)),
+				DifferentialValueProbe(name: "mock creation order is production's", expression: "\(Self.creationOrder(of: "Root.mock()", along: path)) == \(Self.creationOrder(of: "Root()", along: path))"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		// Production builds `Log` before the `Tag` that `Reader` reads first, on every lap, and so does the laid-out mock;
+		// the walk's creates the `Tag` at each call of `A`'s function, before `Log`.
+		#expect(comparison.differences == [
+			DifferentialValueDifference(probe: "mock creation order", path: ["Array<String>", "0"], feature: #"0: String "Log""#, knownRight: #"0: String "Tag""#),
+			DifferentialValueDifference(probe: "mock creation order", path: ["Array<String>", "1"], feature: #"1: String "Tag""#, knownRight: #"1: String "Log""#),
+			DifferentialValueDifference(probe: "mock creation order", path: ["Array<String>", "5"], feature: #"5: String "Log""#, knownRight: #"5: String "Tag""#),
+			DifferentialValueDifference(probe: "mock creation order", path: ["Array<String>", "6"], feature: #"6: String "Tag""#, knownRight: #"6: String "Log""#),
+			DifferentialValueDifference(probe: "mock creation order", path: ["Array<String>", "10"], feature: #"10: String "Log""#, knownRight: #"10: String "Tag""#),
+			DifferentialValueDifference(probe: "mock creation order", path: ["Array<String>", "11"], feature: #"11: String "Tag""#, knownRight: #"11: String "Log""#),
+			DifferentialValueDifference(probe: "mock creation order is production's", path: ["Bool false"], feature: "Bool true", knownRight: "Bool false"),
+		], "\(comparison.report)")
+		for marker in ["tag", "b.tag"] {
+			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+		}
+	}
+
 	/// Approved difference 35's creation order: where `T3`'s function builds a sibling eagerly before its node, the
 	/// type-key layout reads the wrapper's `.instance` in the statement that builds `T3`, after the sibling, as production
 	/// does, while the walk reads it where it calls the function, before the sibling. The values are equal; only the order

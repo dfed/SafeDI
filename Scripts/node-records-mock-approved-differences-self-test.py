@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 5 bound at another point of mock(), 13, 16 with a
 loop at two levels, with a member that takes the places a mock’s cycles entered, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms and with a loop member’s `_received` function, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
-function, with one family, and read per mock where two mocks each declare a function of one name, 48 with a hand-written mock's construction function, 49, 50, 57, 13 where a cycle closes on the copy
+function, with one family, and read per mock where two mocks each declare a function of one name, 48 with a hand-written mock's construction function, 49 with the walk taking the instance as optional, 50, 57, 13 where a cycle closes on the copy
 that was handed nil, 63 with its nil argument and a parameter its binding hides, 65 with a fill body each of two places writes in place, and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
 and hand edits of the records' text after each of which the pair
 must differ, and pairs that must differ as they are (an override read in place, in a function handed to a wrapper, of a configuration that is not Sendable). Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
@@ -171,6 +171,10 @@ def everywhere(old, new):
 
 
 CASES = [
+    ('49-optional', 'the walk takes the instance in neither spelling the records’ wrapper names',
+     once('func __safeDI_cycle8A(cycle3Tag: S209_CycleTag?)', 'func __safeDI_cycle8A(cycle3Tag: S209_CycleTag??)'), 'walk'),
+    ('49-optional', 'the walk hands the cycle’s function no instance from the closing call',
+     once('let cycle8A: S209_CycleA = __safeDI_cycle8A(cycle3Tag: cycle3Tag.instance)\n                return', 'let cycle8A: S209_CycleA = __safeDI_cycle8A(cycle3Tag: nil)\n                return'), 'walk'),
     ('20-received', 'the walk’s `_received` function calls the loop member with another value',
      once('        func __safeDI_screenBuilder_received() -> Screen {\n            __safeDI_screenBuilder(session: session)',
           '        func __safeDI_screenBuilder_received() -> Screen {\n            __safeDI_screenBuilder(session: Session())'), 'walk'),
@@ -405,6 +409,11 @@ CASES = [
      once('let thing: Instantiator<Thing>? = thing_Instantiator__Thing', 'let thing: Instantiator<Thing>? = thing_Thing'), 'walk'),
     ('25', 'the walk’s reader of the pinned place hands a value',
      once('{ safeDIBuilder(nil) } else { Lower(thing: nil) }', '{ safeDIBuilder(nil) } else { Lower(thing: thing) }'), 'walk'),
+    ('25-nested-rebinding', 'the walk’s function nested in the reader reads the label before it binds it again',
+     once('func __safeDI_first() -> First {\n                let thing: Thing = thing_Thing\n                return if let safeDIBuilder = safeDIOverrides.third.first',
+          'func __safeDI_first() -> First {\n                _ = thing\n                let thing: Thing = thing_Thing\n                return if let safeDIBuilder = safeDIOverrides.third.first'), 'walk'),
+    ('25-nested-rebinding', 'the place beside no declaration hands the reader the promoted name',
+     once('            let thing_Instantiator__Thing: Instantiator<Thing>? = nil\n', '')),
     ('30-bound', 'a function between mock()’s binding and the walk’s nested place binds the name again, in both texts',
      bound_again_in('__safeDI_bBuilder', 'let user_Draft: Draft? = nil'), 'both'),
     ('30-bound', 'the moved function reads another name mock()’s body binds',

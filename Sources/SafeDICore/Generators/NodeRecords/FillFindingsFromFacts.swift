@@ -716,7 +716,7 @@ enum FillFindingsFromFacts {
 		if tracksRouteBuiltScopes {
 			for component in stronglyConnectedComponents(of: scopes, sourcesByScope: sourcesByScope, built: built, work: &work) {
 				let members = Set(component)
-				guard let first = component.first, members.count > 1 || sourcesByScope[first]?.contains(first) == true else { continue }
+				guard members.count > 1 || component.contains(where: { sourcesByScope[$0]?.contains($0) == true }) else { continue }
 				let entries = component.filter { member in
 					member == fill || (sourcesByScope[member] ?? []).contains { !members.contains($0) }
 				}
