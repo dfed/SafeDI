@@ -115,6 +115,10 @@ on:
         description: With `targeted_mocks`, turn on mock layout alone, not filled calls, shared mock worlds and mock homes, to find which of them a difference comes from.
         type: boolean
         default: false
+      targeted_draws:
+        description: With `targeted`, gen2.py flags added to every graph (gate.sh's GATE_DRAWS). `v` repairs each drawn graph so that SafeDI accepts it, where four graphs in five are otherwise refused by both tools and compare nothing; `a` adds the autoclosure draw. Empty draws the graphs as before.
+        required: false
+        default: ''
       targeted_slice:
         description: With `targeted` and `targeted_mocks`, a slice of the mock gate that at most 10 runners finish in about 10 minutes after its builds, for every push. Seeds 0...4999 of the targeted fuzzer and seeds 0..<500 of the base and public mock corpora and 0..<250 of the seam corpus with mocks laid out. It passes with the issues .github/scripts/switch-attack/slice-known-issues.txt lists and only those, and checks no pins. `first_seed`, `last_seed` and `targeted_shards` are ignored.
         type: boolean
@@ -875,6 +879,7 @@ jobs:
       FIRST: ${{ matrix.shard.first }}
       LAST: ${{ matrix.shard.last }}
       GATE_MODE: ${{ inputs.targeted_mocks && 'mocks' || 'production' }}
+      GATE_DRAWS: ${{ inputs.targeted_draws }}
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7

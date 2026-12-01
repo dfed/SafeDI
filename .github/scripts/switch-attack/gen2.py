@@ -1,5 +1,98 @@
 import random, sys
-def gen(seed, reverse=False, mocks=False, autoclosure=False):
+# The valid mode (flag v) repairs a drawn graph so that SafeDI accepts it. Without it about four mock graphs in five are
+# refused by both tools for one of three reasons, each a property of a whole path from a root or a mocked type that the draws above make one type at
+# a time: a type receives a label in a form no type above it declares (`is not @Instantiated or @Forwarded`), the nearest
+# type that declares the label declares it in another form than the reader wants (`is hidden`), or
+# a `Sendable` builder or lazy edge lies between a reader and a declaration that is not `Sendable` (`cannot be received
+# inside a @Sendable function`). The repair reads every path from `Root` and from each mocked type as SafeDI does, and for the first violation
+# takes the first of these that leaves fewer violations: retype the declaration to the form the reader wants, retype the
+# reader to the declared form, declare the label on `Root`, make the declaration or the edge's builder `Sendable` or not;
+# and otherwise drops the receive. It draws nothing, so both declaration orders repair alike.
+WRAPPERS = ("SendableLazilyInstantiated", "LazilyInstantiated", "SendableInstantiator", "Instantiator")
+def unwrap(t):
+    for w in WRAPPERS:
+        if t.startswith(w + "<") and t.endswith(">"): return w, t[len(w) + 1:-1]
+    return "", t
+def bare(t):
+    t = t[:-1] if t.endswith("?") else t
+    return t[1:-1] if t.startswith("(") and t.endswith(")") else t
+def provides(t):
+    # A lazily instantiated declaration gives the types beneath it the instance too.
+    w, inner = unwrap(t)
+    return {t, inner} if "Lazily" in w else {t}
+def is_sendable(t): return unwrap(t)[0] not in ("LazilyInstantiated", "Instantiator")
+def reads(dep):
+    m, l, t = dep
+    if "fulfilledByDependencyNamed" in m: return m.split('"')[1], bare(m.split("ofType: ")[1].split(".self")[0]), "onlyIfAvailable" in m
+    return l, bare(t), "onlyIfAvailable" in m
+def declaration(c, label):
+    for i, (m, l, t) in enumerate(c["deps"]):
+        if l == label and (m.startswith("@Instantiated") or m.startswith("@Forwarded") or "fulfilledByDependencyNamed" in m): return i, bare(t)
+    return None
+def violations(classes):
+    found = []
+    def visit(name, frames, production):
+        c = classes[name]
+        for index, dep in enumerate(c["deps"]):
+            if dep[0].startswith("@Received"):
+                source, wanted, optional = reads(dep)
+                crossed = []; nearer = None; settled = False
+                # A nearer declaration of the label in another form hides a farther one, for an optional receive too.
+                for owner, edge, sendable_edge in reversed(frames):
+                    if sendable_edge: crossed.append((owner, edge))
+                    declared = declaration(classes[owner], source)
+                    if declared is not None:
+                        if wanted not in provides(declared[1]): nearer = (owner, declared[0])
+                        elif crossed and not is_sendable(declared[1]): found.append(("sendable", name, index, owner, declared[0], tuple(crossed)))
+                        settled = True
+                        break
+                if nearer is not None: found.append(("mismatch", name, index, nearer[0], nearer[1], ()))
+                # A mock root takes what nothing above declares as a parameter.
+                elif not settled and not optional and production: found.append(("missing", name, index, None, None, ()))
+            elif dep[0].startswith("@Instantiated"):
+                w, inner = unwrap(dep[2])
+                if inner in classes and inner != name and all(inner != f[0] for f in frames):
+                    visit(inner, frames + [(name, index, w.startswith("Sendable"))], production)
+    visit("Root", [], True)
+    for name, c in classes.items():
+        if "generateMock: true" in c["attrs"] and name != "Root": visit(name, [], False)
+    return found
+def repair(classes, labels, base):
+    if "Root" not in classes: return
+    for _ in range(400):
+        found = violations(classes)
+        if not found: return
+        kind, name, index, owner, declared_index, crossed = found[0]
+        dep = classes[name]["deps"][index]
+        source, wanted, optional = reads(dep)
+        renamed = "fulfilledByDependencyNamed" in dep[0]
+        candidates = []   # each a list of (class name, dependency index or None to append, new dependency)
+        if kind == "mismatch":
+            declared = classes[owner]["deps"][declared_index]
+            if declared[0].startswith("@Instantiated") and source in labels and unwrap(wanted)[1] == base[labels.index(source)] and unwrap(declared[2])[1] == base[labels.index(source)]:
+                candidates.append([(owner, declared_index, [declared[0], declared[1], wanted])])
+            if not renamed and " " not in declared[2]:
+                candidates.append([(name, index, [dep[0], dep[1], declared[2] + ("?" if optional else "")])])
+        elif kind == "missing":
+            if source in labels and unwrap(wanted)[1] == base[labels.index(source)] and declaration(classes["Root"], source) is None:
+                b = base[labels.index(source)]
+                candidates.append([("Root", None, ['@Instantiated(fulfilledByType: "X' + b[1:] + '")' if b.startswith("Q") else "@Instantiated", source, wanted])])
+        else:
+            declared = classes[owner]["deps"][declared_index]
+            if declared[0].startswith("@Instantiated") and not renamed and bare(dep[2]) == declared[2]:
+                candidates.append([(owner, declared_index, [declared[0], declared[1], "Sendable" + declared[2]]), (name, index, [dep[0], dep[1], "Sendable" + dep[2]])])
+            candidates.append([(o, e, [classes[o]["deps"][e][0], classes[o]["deps"][e][1], classes[o]["deps"][e][2][len("Sendable"):]]) for o, e in crossed])
+        count = len(found)
+        for candidate in candidates:
+            before = {n: [list(d) for d in classes[n]["deps"]] for n, _, _ in candidate}
+            for n, i, new in candidate:
+                if i is None: classes[n]["deps"].append(new)
+                else: classes[n]["deps"][i] = new
+            if len(violations(classes)) < count: break
+            for n in before: classes[n]["deps"] = before[n]
+        else:
+            del classes[name]["deps"][index]
+def gen(seed, reverse=False, mocks=False, autoclosure=False, valid=False):
     r = random.Random(seed)
     # The autoclosure mode (flag a) gives half the X types, from a stream of its own so every other draw is as without
     # it, a default-valued `@Sendable` `@autoclosure` parameter, which a mock reads from its configuration.
@@ -17,14 +110,18 @@ def gen(seed, reverse=False, mocks=False, autoclosure=False):
         return "(generateMock: true)" if drawn else ""
     L = ["import SafeDI"]
     def cls(name, deps, attrs="", conf=", Sendable", order=True, polls=False):
-        if reverse and order: deps = list(reversed(deps))
+        # A class is kept as its parts until the whole graph is drawn, so that the valid mode can repair its
+        # dependencies first; `render` writes the text every mode wrote before.
+        L.append({"name": name, "deps": [list(d) for d in deps], "attrs": attrs, "conf": conf, "order": order, "polls": polls})
+    def render(c):
+        name, deps, attrs, conf, polls = c["name"], c["deps"], c["attrs"], c["conf"], c["polls"]
+        if reverse and c["order"]: deps = list(reversed(deps))
         params = ", ".join([f"{l}: {t}" for _, l, t in deps] + (["pollInterval: @autoclosure @escaping @Sendable () -> Int = 3"] if polls else []))
         body = " ".join([f"self.{l} = {l};" for _, l, t in deps] + (["self.pollInterval = pollInterval();"] if polls else []))
-        L.append(f"@Instantiable{attrs} public final class {name}: Instantiable{conf} {{")
-        L.append(f"    public init({params}) {{ {body} }}")
-        for m, l, t in deps: L.append(f"    {m} let {l}: {t}")
-        if polls: L.append("    let pollInterval: Int")
-        L.append("}")
+        lines = [f"@Instantiable{attrs} public final class {name}: Instantiable{conf} {{", f"    public init({params}) {{ {body} }}"]
+        for m, l, t in deps: lines.append(f"    {m} let {l}: {t}")
+        if polls: lines.append("    let pollInterval: Int")
+        return lines + ["}"]
     nx = r.randint(1, 2)
     labels = [f"x{i}" for i in range(nx)]
     base = []   # per label: ("X", type) or ("P", protocol)
@@ -181,7 +278,8 @@ def gen(seed, reverse=False, mocks=False, autoclosure=False):
             cls("HiddenChild", [alias, shadow])
             cls("HiddenPromoted", [("@Instantiated", "hiddenChild", "HiddenChild")])
         cls("HiddenScreen", [(held, "hidden", "HiddenLeaf"), ("@Received", "hiddenPromoted", "HiddenPromoted")], "(generateMock: true)")
-    return "\n".join(L) + "\n"
+    if valid: repair({c["name"]: c for c in L if isinstance(c, dict)}, labels, base)
+    return "\n".join(line for c in L for line in (render(c) if isinstance(c, dict) else [c])) + "\n"
 if __name__ == "__main__":
     flags = "".join(sys.argv[2:])
-    print(gen(int(sys.argv[1]), "r" in flags, "m" in flags, "a" in flags), end="")
+    print(gen(int(sys.argv[1]), "r" in flags, "m" in flags, "a" in flags, "v" in flags), end="")

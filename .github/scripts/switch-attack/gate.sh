@@ -23,7 +23,9 @@
 set -u
 mode=${GATE_MODE:-production}
 case $mode in production) gflag="" ;; mocks) gflag=m ;; *) echo "GATE_MODE is production or mocks" >&2; exit 2 ;; esac
-# GATE_DRAWS adds gen2.py flags to every graph, such as `a` for its autoclosure draw; empty draws the graphs as before.
+# GATE_DRAWS adds gen2.py flags to every graph, such as `a` for its autoclosure draw or `v`, which repairs a drawn graph
+# so that SafeDI accepts it (without it both tools refuse about four graphs in five, which compares only their
+# errors); empty draws the graphs as before.
 gflag="$gflag${GATE_DRAWS:-}"
 if [ $# -lt 5 ]; then echo "usage: gate.sh ON_TOOL OFF_TOOL FIRST_SEED LAST_SEED WORKERS [OUTPUT_DIRECTORY]" >&2; exit 2; fi
 on=$1; off=$2; first=$3; last=$4; workers=$5
