@@ -321,7 +321,7 @@ struct MockWorldsTopGraphNaming {
 		guard let graphs, !scansForErasedInstantiators else { return nil }
 		self.graphs = graphs
 		candidacies = MockWorldsCandidacies(graphs: graphs, scansForErasedInstantiators: scansForErasedInstantiators)
-		nameListReader = MockWorldsTreeNameListReader(lists: graphs.shared.treeNameLists, labelsDeclaredInFillsByCall: graphs.labelsDeclaredInFillsByCall)
+		nameListReader = MockWorldsTreeNameListReader(lists: graphs.shared.treeNameLists, labelsDeclaredInFillsByCall: graphs.labelsDeclaredInFillsByCall, callParts: graphs.callParts)
 		var indexByMockedType = [TypeDescription: Int]()
 		for (index, world) in graphs.worlds.enumerated() {
 			indexByMockedType[world.mockedType] = index

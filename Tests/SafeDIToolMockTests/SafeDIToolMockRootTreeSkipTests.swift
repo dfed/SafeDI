@@ -708,7 +708,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		// first root's lowering spells what the call declares before its guard, its fills' functions and its level
 		// functions, and every other root reads those statements whole from the module's call parts. A root that reads them
 		// spells, for the observer, what it would have written from the fills' own entries, which is the same text.
-		func generate(rootCount: Int, sharesMockWorlds: Bool, comparesReaders: Bool) async throws -> (files: [String: String], statementsSpelled: Int, readings: [ClosedCallStatementsObservation.Reading]) {
+		func generate(rootCount: Int, sharesMockWorlds: Bool, comparesReaders: Bool) async throws -> (files: [String: String], statementsSpelled: Int, familiesListed: Int, readings: [ClosedCallStatementsObservation.Reading]) {
 			let roots = (0..<rootCount).map { index in
 				"""
 
@@ -772,24 +772,33 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			continuation.finish()
 			readingContinuation.finish()
 			var statementsSpelled = 0
-			for await counted in stream where counted.step == .spellingFilledCallStatements {
-				statementsSpelled += counted.elementCount
+			var familiesListed = 0
+			for await counted in stream {
+				if counted.step == .spellingFilledCallStatements {
+					statementsSpelled += counted.elementCount
+				} else if counted.step == .listingFilledFamiliesOfCalls {
+					familiesListed += counted.elementCount
+				}
 			}
 			var readings = [ClosedCallStatementsObservation.Reading]()
 			for await reading in readingStream {
 				readings.append(reading)
 			}
 			#expect(reports.filter { $0.outcome == MockRootTreeSkipReport.leftUnbuilt }.count == rootCount)
-			return (files, statementsSpelled, readings)
+			return (files, statementsSpelled, familiesListed, readings)
 		}
 		let shared = try await generate(rootCount: 20, sharesMockWorlds: true, comparesReaders: false)
 		let sharedWithRootAdded = try await generate(rootCount: 21, sharesMockWorlds: true, comparesReaders: false)
 		// One root spells the call's statements, whatever the roots.
 		#expect(shared.statementsSpelled == 1)
 		#expect(sharedWithRootAdded.statementsSpelled == 1)
+		// The families the call fills are listed for the call, never for a root: a root added lists none.
+		#expect(shared.familiesListed > 0)
+		#expect(sharedWithRootAdded.familiesListed == shared.familiesListed)
 		// A module that shares no worlds has no store, and each root spells its own; the files are the same.
 		let apart = try await generate(rootCount: 20, sharesMockWorlds: false, comparesReaders: false)
 		#expect(apart.statementsSpelled == 20)
+		#expect(apart.familiesListed >= 20)
 		#expect(shared.files == apart.files)
 		// Every root but the first reads the stored statements, which are what it spells from the fills' own entries.
 		let compared = try await generate(rootCount: 20, sharesMockWorlds: true, comparesReaders: true)
