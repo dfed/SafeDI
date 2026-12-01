@@ -278,6 +278,33 @@ def gen(seed, reverse=False, mocks=False, autoclosure=False, valid=False):
             cls("HiddenChild", [alias, shadow])
             cls("HiddenPromoted", [("@Instantiated", "hiddenChild", "HiddenChild")])
         cls("HiddenScreen", [(held, "hidden", "HiddenLeaf"), ("@Received", "hiddenPromoted", "HiddenPromoted")], "(generateMock: true)")
+    # One graph in sixteen, from a stream of its own, so that every other draw stays as it was: difference 69's shape. A
+    # root builds `ReenterOffice`, which a twin of it built again beneath `ReenterMiddle`'s builder re-enters on two paths,
+    # one through `ReenterOwner` and one through `ReenterScreen`, which forwards `reenterTag`; the twin takes another value
+    # for a label the first place takes: `reenterTag`, `nil` at the root, and `reenterLogger` where `ReenterMiddle`
+    # declares it again. The tree declares the root's place apart and a family of functions per path (`__safeDI_…_`), and
+    # node records one function a variant, called from every path (the cycleVariantsPartitionApart guard lets the call close
+    # on the place above). A second re-entry through `ReenterRelay` puts the twin two laps deep.
+    er = random.Random(seed ^ 0x5265656E746572)
+    if er.random() < 1 / 16:
+        builder = er.choice(["Instantiator", "Instantiator", "SendableInstantiator"])
+        redeclares = er.random() < 0.75
+        relay = er.random() < 0.5
+        owner_lazy = er.random() < 0.25
+        cls("ReenterLogger", [])
+        cls("ReenterTag", [])
+        office = [("@Instantiated", "reenterOwnerBuilder", f"{builder}<ReenterOwner>"), ("@Instantiated", "reenterScreenBuilder", f"{builder}<ReenterScreen>"),
+                  ("@Received(onlyIfAvailable: true)", "reenterTag", "ReenterTag?"), ("@Received", "reenterLogger", "ReenterLogger")]
+        cls("ReenterOffice", office)
+        cls("ReenterOwner", [("@Instantiated", "reenterService", "LazilyInstantiated<ReenterService>" if owner_lazy else "ReenterService")])
+        cls("ReenterScreen", [("@Forwarded", "reenterTag", "ReenterTag"), ("@Instantiated", "reenterService", "ReenterService")])
+        cls("ReenterService", [("@Instantiated", "reenterMiddle", "ReenterMiddle"), ("@Received(onlyIfAvailable: true)", "reenterTag", "ReenterTag?"), ("@Received", "reenterLogger", "ReenterLogger")])
+        middle = ([("@Instantiated", "reenterLogger", "ReenterLogger")] if redeclares else []) + [("@Instantiated", "reenterOfficeBuilder", f"{builder}<ReenterOffice>")]
+        if relay:
+            middle.append(("@Instantiated", "reenterRelayBuilder", f"{builder}<ReenterRelay>"))
+            cls("ReenterRelay", [("@Instantiated", "reenterLogger", "ReenterLogger"), ("@Instantiated", "reenterOfficeBuilder", f"{builder}<ReenterOffice>")])
+        cls("ReenterMiddle", middle)
+        cls("ReenterRoot", [("@Instantiated", "reenterLogger", "ReenterLogger"), ("@Instantiated", "reenterOffice", "ReenterOffice")], "(isRoot: true)")
     if valid: repair({c["name"]: c for c in L if isinstance(c, dict)}, labels, base)
     return "\n".join(line for c in L for line in (render(c) if isinstance(c, dict) else [c])) + "\n"
 if __name__ == "__main__":
