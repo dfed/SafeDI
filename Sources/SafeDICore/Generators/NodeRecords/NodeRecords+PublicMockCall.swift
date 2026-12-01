@@ -89,7 +89,7 @@ extension NodeRecords {
 		// only a builder whose routes reach a place the call does not fill is passed up (`PublicMockCall.passedUpBuilders`),
 		// whether or not the records make the call's fills.
 		let passedUpLabels = Set(call.passedUpBuilders.map(\.label))
-		if call.passedParameters.contains(where: { $0.builder != nil && passedUpLabels.contains($0.name) && world.mockRootNames.passedUpBuilderName(of: $0.dependency.property) == nil }) {
+		if call.passedParameters.contains(where: { $0.builder != nil && passedUpLabels.contains($0.name) && world.rootLevelNames.passedUpBuilderName(of: $0.dependency.property) == nil }) {
 			refusals.append(.publicMockCallPassesUp)
 		}
 		// One record makes the call under every parent, and reads its overrides one way: a call whose overrides one
@@ -283,7 +283,7 @@ extension NodeRecords {
 			// mock takes the builder's struct (`MockLowering.Walk.publicMockCallNode` matches it by label too).
 			if let dependency = instantiable.dependencies.first(where: { $0.property.label == calledArgument.innerLabel }),
 			   call.passesUpBuilder(receivedAs: dependency.property),
-			   world.mockRootNames.passedUpBuilderName(of: dependency.property) != nil
+			   world.rootLevelNames.passedUpBuilderName(of: dependency.property) != nil
 			{
 				// The called mock takes the builder's struct, made of the builder alone.
 				builderStructValues[arguments.count] = .implicitMemberCall("init", arguments: [PlaceRead(
