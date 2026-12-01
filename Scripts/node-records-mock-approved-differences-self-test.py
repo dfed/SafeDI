@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 5 bound at another point of mock(), 13, 16 with a
+"""Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 48's annotation of a child bound first from mock()'s value, 5 bound at another point of mock(), 13, 16 with a
 loop at two levels, with a member that takes the places a mock’s cycles entered, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
 function, with one family, and read per mock where two mocks each declare a function of one name, 49, 50, and 13 where
 a cycle closes on the copy that was handed nil), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
@@ -173,6 +173,16 @@ CASES = [
     ('16-two-loops', 'the walk declares both loops’ members before the first loop’s first member',
      moved('            let aBuilder = SendableInstantiator<A>(__safeDI_aBuilder)\n            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)\n',
            after='                return if let safeDIBuilder = safeDIOverrides.holder.dBuilder { safeDIBuilder(cBuilder) } else { D(cBuilder: cBuilder) }\n            }\n'), 'walk'),
+    ('48-annotation', 'the annotated binding also builds another value',
+     once('else { Session.mock() }\n        let title', 'else { Session() }\n        let title')),
+    ('48-annotation', 'the annotated binding reads another label first',
+     once('let session: Session = if let session { session }', 'let session: Session = if let mainSession { mainSession }')),
+    ('48-annotation', 'a binding not bound first from mock()’s value states its type',
+     once('let title = Session.title', 'let title: String = Session.title')),
+    ('48-annotation', 'the annotation goes on a binding whose value differs only in its optionality',
+     once('let session: Session = if let session { session }', 'let session: Session? = if let session { session }')),
+    ('48-annotation', 'the walk states another type than the records state',
+     once('let session = if let session', 'let session: any SessionProtocol = if let session'), 'walk'),
     ('4-stated', 'a binding whose type the walk states leaves it out',
      once('let otherBuilder: Instantiator<A> = Instantiator<A> {', 'let otherBuilder = Instantiator<A> {')),
     ('16', 'a member hands another member its own configuration under the wrong label',
