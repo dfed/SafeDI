@@ -288,48 +288,48 @@ enum NodeRecordsChecks {
 		return try await NodeRecordsObservation.$laysOutRoots.withValue(laysOutRoots) {
 			try await NodeRecordsObservation.$laysOutMockRoots.withValue(laysOutMockRoots) {
 				try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
-				try await NodeRecordsObservation.$recordsFilledCallsInSeamTrees.withValue(recordsFilledCallsInSeamTrees) {
-					// Node records never accept a root whose fills `validateFills` reports: that root's tree is built only for the check,
-					// until records refuse every such fill.
-					try await NodeRecordsObservation.$judgesRootFillsOnTree.withValue(TaskLocalFunction { rootFills in
-						do {
-							try await rootFills.check()
-						} catch {
-							Issue.record(Comment(rawValue: "Node records laid out root \(rootFills.root), whose fills the checks of fills report on its tree: \(error)"))
-							if let reportPath {
-								append("\(testName)\t\(rootFills.root)\tfill findings accepted\t1\t\t\t\n", toFileAt: reportPath)
-							}
-						}
-					}) {
-						try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
-							// A seam's place graph drafted from its facts world is compared with its stored places only in a report until
-							// the drafts are assembled into the places (`SAFEDI_PLACES_DRAFT_REPORT`), and an enclosing observer, a growth
-							// row's, which reads the report's lines.
-							if let placesDraftDifferences = report.placesDraftDifferences {
-								if let placesDraftReportPath {
-									append(placesDraftDifferences.map { "\(testName)\t\(report.root)\t\($0)\n" }.joined(), toFileAt: placesDraftReportPath)
+					try await NodeRecordsObservation.$recordsFilledCallsInSeamTrees.withValue(recordsFilledCallsInSeamTrees) {
+						// Node records never accept a root whose fills `validateFills` reports: that root's tree is built only for the check,
+						// until records refuse every such fill.
+						try await NodeRecordsObservation.$judgesRootFillsOnTree.withValue(TaskLocalFunction { rootFills in
+							do {
+								try await rootFills.check()
+							} catch {
+								Issue.record(Comment(rawValue: "Node records laid out root \(rootFills.root), whose fills the checks of fills report on its tree: \(error)"))
+								if let reportPath {
+									append("\(testName)\t\(rootFills.root)\tfill findings accepted\t1\t\t\t\n", toFileAt: reportPath)
 								}
-								enclosingObserver?(report)
-								return
-							}
-							let outcome = Self.outcomeJudgingMockText(of: report)
-							for difference in outcome.differences {
-								let kind = difference.contains(": holdsCall is ") ? "holdsCall" : "other"
-								CheckKnownIssues.judge(report.root, of: .nodeRecords, kind: kind, fails: true, Comment(rawValue: "Node records differ from the tree’s records of root \(report.root): \(difference)"))
-							}
-							if let reportPath {
-								let state = report.comparesWholeMockText ? "whole text" : report.isLaidOutFromNodeRecords ? "laid out" : report.refusal ?? "accepted"
-								append("\(testName)\t\(report.root)\t\(state)\t\(outcome.differences.count)\t\(report.everyRefusal.joined(separator: ","))\t\(report.isMockRoot ? "mock" : "")\t\(outcome.approvedEntries.joined(separator: ","))\n", toFileAt: reportPath)
-							}
-							// A test reads its roots' reports, of which the comparison of a mock's whole text is not one.
-							if !report.comparesWholeMockText {
-								enclosingObserver?(report)
 							}
 						}) {
-							try await body()
+							try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
+								// A seam's place graph drafted from its facts world is compared with its stored places only in a report until
+								// the drafts are assembled into the places (`SAFEDI_PLACES_DRAFT_REPORT`), and an enclosing observer, a growth
+								// row's, which reads the report's lines.
+								if let placesDraftDifferences = report.placesDraftDifferences {
+									if let placesDraftReportPath {
+										append(placesDraftDifferences.map { "\(testName)\t\(report.root)\t\($0)\n" }.joined(), toFileAt: placesDraftReportPath)
+									}
+									enclosingObserver?(report)
+									return
+								}
+								let outcome = Self.outcomeJudgingMockText(of: report)
+								for difference in outcome.differences {
+									let kind = difference.contains(": holdsCall is ") ? "holdsCall" : "other"
+									CheckKnownIssues.judge(report.root, of: .nodeRecords, kind: kind, fails: true, Comment(rawValue: "Node records differ from the tree’s records of root \(report.root): \(difference)"))
+								}
+								if let reportPath {
+									let state = report.comparesWholeMockText ? "whole text" : report.isLaidOutFromNodeRecords ? "laid out" : report.refusal ?? "accepted"
+									append("\(testName)\t\(report.root)\t\(state)\t\(outcome.differences.count)\t\(report.everyRefusal.joined(separator: ","))\t\(report.isMockRoot ? "mock" : "")\t\(outcome.approvedEntries.joined(separator: ","))\n", toFileAt: reportPath)
+								}
+								// A test reads its roots' reports, of which the comparison of a mock's whole text is not one.
+								if !report.comparesWholeMockText {
+									enclosingObserver?(report)
+								}
+							}) {
+								try await body()
+							}
 						}
 					}
-				}
 				}
 			}
 		}

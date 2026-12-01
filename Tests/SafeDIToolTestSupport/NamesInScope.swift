@@ -221,7 +221,9 @@ enum NamesInScope {
 				// The arrow of a function type is no bracket.
 			} else if "([<".contains(character) {
 				depth += 1
-				if depth == 1 { continue }
+				if depth == 1 {
+					continue
+				}
 			} else if ")]>".contains(character) {
 				depth -= 1
 				if depth == 0 {

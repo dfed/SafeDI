@@ -2001,7 +2001,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 	/// `DefaultWidget`, the fill of `Host`'s place, holds a place of `Gadget` beneath `Holder`, which a
 	/// `SendableInstantiator` builds.
 	private static var fixtureOfPlaceBeneathSendableBuilderFunctionInsidePlainFill: ThreeModules {
-		Self.fixture(
+		fixture(
 			route: .plain,
 			middleTypes: [seamFixtureType(named: "Holder", declarations: ["@Instantiated let analytics: Analytics", "@Instantiated let gadget: any Gadget"], conformances: ", Sendable")],
 			widgetDeclarations: ["@Received let analytics: Analytics", "@Instantiated let holderBuilder: SendableInstantiator<Holder>"],
