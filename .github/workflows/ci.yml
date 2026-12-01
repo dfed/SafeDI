@@ -2698,6 +2698,50 @@ jobs:
           "$RUNNER_TEMP/main/Scripts/release-checks/written-calls.sh" --keep-going \
             --tool "$products/SafeDITool" --output "$RUNNER_TEMP/written-calls"
 
+  # Holds every generator function's stack frame in the test bundle to
+  # 64 KB, and the deepest path of direct calls beneath the lowering of a
+  # mock root to half of a task thread's 512 KB stack
+  # (Scripts/async-frame-check.py with
+  # Scripts/stack-frame-ceilings-coverage.txt). The bundle is the release
+  # build with coverage, where a frame is about three times its size in the
+  # plain release build: a 280 KB frame there killed the test process with
+  # signal 11 on a task group's thread while the plain tool ran. It reuses
+  # the bundle "Build Tests on Linux" uploads, so it builds nothing, and it
+  # is a job of its own so that a frame that grew does not keep the tests
+  # from running.
+  stack-frames:
+    name: Check Stack Frame Sizes of the Tests on Linux
+    needs: [changes, linux-build, stack-position]
+    if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && needs.changes.outputs.source != 'false' && needs.linux-build.result == 'success' }}
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+      # Retried for the reason "Install curl for Codecov" gives.
+      - name: Install Python
+        uses: ./.github/actions/retry
+        with:
+          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+      - name: Download Test Bundle
+        uses: ./.github/actions/download-artifact
+        with:
+          name: graph-fuzzer-test-bundle
+      - name: Unpack Test Bundle
+        run: tar -xzf graph-fuzzer-test-bundle.tar.gz
+      # Reading 72,554 functions' frames and the bundle's direct calls took
+      # 83 seconds on a 4-core Linux machine; the limit is three times that.
+      - name: Check Stack Frame Sizes
+        timeout-minutes: 4
+        run: |
+          python3 -I Scripts/async-frame-check.py --summary "$GITHUB_STEP_SUMMARY" \
+            .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest Scripts/stack-frame-ceilings-coverage.txt
+
   linux-repeat-pass:
     name: Repeat Tests on Linux (pass ${{ matrix.pass }})
     # On main it skips when a pull request's run passed the four passes on the same tree ("Find Builds a Pull
@@ -3022,13 +3066,18 @@ jobs:
       # 1,200 seams, and a byte-identical change passes every other check.
       # Its `stack ` lines hold the stack frames of mock lowering, which runs
       # on a task group's smaller stacks: one of 192 KB crashed a 150-root
-      # mock module. It reads symbols and a few prologues, about 2 seconds
-      # here, so it needs no limit of more than a minute.
+      # mock module. It also holds every generator function's stack frame to
+      # 64 KB and the deepest path of direct calls beneath the lowering of a
+      # mock root to half of a task thread's stack, which reads every
+      # function's prologue and the tool's direct calls: about 13 seconds on
+      # a 4-core Linux machine, so the self-test, which compiles a small
+      # program, is a step of its own and neither needs more than a minute.
+      - name: Test the Frame Size Check
+        timeout-minutes: 1
+        run: python3 -I Scripts/async-frame-check.py --self-test "$RUNNER_TEMP/async-frame-self-test"
       - name: Check Async Frame Sizes
         timeout-minutes: 1
-        run: |
-          python3 -I Scripts/async-frame-check.py --self-test "$RUNNER_TEMP/async-frame-self-test"
-          python3 -I Scripts/async-frame-check.py --summary "$GITHUB_STEP_SUMMARY" .generate-time/head/SafeDITool
+        run: python3 -I Scripts/async-frame-check.py --summary "$GITHUB_STEP_SUMMARY" .generate-time/head/SafeDITool
       # The comparison of every shape took 5.6 minutes in this container
       # (run 44968921336, comparing a tool with itself). Before the four
       # large-memory shapes it took 3.9 minutes for eight shapes (probe run
