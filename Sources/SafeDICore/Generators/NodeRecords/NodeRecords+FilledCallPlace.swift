@@ -29,8 +29,8 @@ extension NodeRecords {
 
 	/// The claim of `declaration` where it fills a place of the seam its parent calls (`fillClaim(of:in:)`) and its type
 	/// receives a property only if available or declares a rename: of kind `receivesOnlyIfAvailable`, whose record reads each
-	/// such receive's answer in the fill's variant (`receivesOnlyIfAvailableClaim(of:in:)`), built as its type's initializer
-	/// builds it.
+	/// such receive's answer from what the fill declares (`fillDeclarations(of:in:filledCalls:)`), built as its type's
+	/// initializer builds it. The record refuses a rename only if available inside a fill.
 	static func fillReceivingOnlyIfAvailableClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts) -> NodeRecordClaim? {
 		guard let fill = fillClaim(of: declaration, in: world), let claim = receivesOnlyIfAvailableClaim(of: declaration, in: world) else { return nil }
 		return NodeRecordClaim(kind: claim.kind, discharges: claim.discharges.union(fill.discharges), refusals: claim.refusals)

@@ -59,12 +59,23 @@ extension NodeRecords {
 			// A fill's tree is handed what its function binds, takes and captures, and nothing else of the world above it:
 			// each receive only if available reads the declaration of its label there, in the form it reads, or is passed
 			// `nil`.
+			// A rename only if available inside a fill is not answered here yet: the tree's fill keeps it.
+			guard !world.scope(of: declaration).instantiable.dependencies.contains(where: { dependency in
+				if case .aliased(fulfillingProperty: _, erasedToConcreteExistential: _, onlyIfAvailable: true) = dependency.source { true } else { false }
+			}) else { throw NodeRecordRefusal.onlyIfAvailable }
 			var unavailableInFill = Set<Property>()
 			for dependency in world.scope(of: declaration).instantiable.dependencies where dependency.source == .received(onlyIfAvailable: true) {
 				if let declared = fillDeclarations.first(where: { $0.label == dependency.property.label }) {
-					// A value held in a `LazilyInstantiated` is read through its instance.
 					if declared.propertyType.isLazilyInstantiated, !dependency.property.propertyType.isLazilyInstantiated {
-						instanceProperties.insert(declared.typeDescription.isOptional ? dependency.property : dependency.property.asUnwrappedProperty)
+						// A value held in an optional `LazilyInstantiated` is read through its instance, which the root's layout
+						// spells as `nil` where the label is declared with several types (`TypeKeyLayout.servesNoRead`): not laid
+						// out here yet.
+						guard !declared.typeDescription.isOptional else { throw NodeRecordRefusal.onlyIfAvailable }
+						instanceProperties.insert(dependency.property.asUnwrappedProperty)
+					} else {
+						// A declaration of the label in no form the receive reads, which the tree answers by what else is in
+						// scope where the fill runs, is not answered here yet.
+						guard !CycleParameter.forms(providedBy: declared).isDisjoint(with: dependency.property.formsReadByOnlyIfAvailableReceive) else { throw NodeRecordRefusal.onlyIfAvailable }
 					}
 				} else {
 					// A value the world answers above the fill that the fill is not handed, such as a wrapper that rebinds
@@ -104,23 +115,19 @@ extension NodeRecords {
 		var declarationsOfEachFill = [[Property]]()
 		for parent in world.parents(of: declaration).map(\.parent) {
 			guard case let .success(records) = filledCalls.records(of: parent, in: world) else { continue }
-			// A value the call's own parent builds after the call (`TypeFactsEdge.buildPosition`) that a fill of the call reads
-			// is passed `nil` to a fill that reads it only if available, where the caller's declarations still name it.
-			let labelsReadByFills = Set(records.fills.flatMap(\.facts.readLabels))
-			let labelsBeingBuilt = labelsOfDeclarations(enclosing: parent, in: world)
-			for caller in world.parents(of: parent).map(\.parent) {
-				let siblings = zip(world.edges(from: caller), world.edgeFacts(from: caller).map(\.buildPosition))
-				guard let callPosition = siblings.first(where: { $0.0 == parent })?.1 else { continue }
-				guard !siblings.contains(where: { sibling, position in position > callPosition && (world.property(of: sibling).map { labelsReadByFills.contains($0.label) } ?? false) }) else { throw .fill }
-			}
+			// Once for each call, however many of its fills receive a value only if available.
+			let surroundings = filledCalls.surroundings(of: parent, records: records, in: world)
+			guard !surroundings.fillReadsValueBuiltAfterCall else { throw .fill }
+			let labelsBeingBuilt = surroundings.labelsBeingBuilt
 			for fill in records.fills where fill.facts.declaration == declaration {
 				let facts = fill.facts
 				let boundLabels = Set(facts.bound)
 				let fields = facts.takesPayloadFields
 					? facts.memberParameters
 					: (facts.hole.enumPlace?.values ?? facts.hole.fields).filter { boundLabels.contains($0.property.label) } + facts.parametersTaken
-				// A caller's declaration the call is built inside of is still being built where the fill runs: the tree hands
-				// the fill no value of it, as the world answers.
+				// A caller's declaration the call is built inside of is still being built where the fill runs: the tree hands a
+				// receive of it only if available a rebinding, which this record does not make.
+				guard !fill.callerDeclarations.contains(where: { labelsBeingBuilt.contains($0.label) && labelsRead.contains($0.label) }) else { throw .onlyIfAvailable }
 				declarationsOfEachFill.append(fields.map(\.property) + fill.callerDeclarations.filter { !labelsBeingBuilt.contains($0.label) })
 			}
 		}
@@ -128,22 +135,6 @@ extension NodeRecords {
 		let firstRead = Set(first.filter { labelsRead.contains($0.label) })
 		guard declarationsOfEachFill.allSatisfy({ Set($0.filter { labelsRead.contains($0.label) }) == firstRead }) else { throw .onlyIfAvailable }
 		return first
-	}
-
-	/// The labels of `declaration` and of every declaration on a route above it, which are being built where it is.
-	private static func labelsOfDeclarations(enclosing declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Set<String> {
-		var labels = Set<String>()
-		var visited: Set<DeclarationID> = [declaration]
-		var pending = [declaration]
-		while let next = pending.popLast() {
-			if let property = world.property(of: next) {
-				labels.insert(property.label)
-			}
-			for parent in world.parents(of: next).map(\.parent) where visited.insert(parent).inserted {
-				pending.append(parent)
-			}
-		}
-		return labels
 	}
 }
 
