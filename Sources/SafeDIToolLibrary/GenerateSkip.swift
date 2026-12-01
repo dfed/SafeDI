@@ -56,6 +56,7 @@ enum GenerateSkip {
 
 		/// What tells this build of the tool from every other, so that a record another build wrote is never read, or
 		/// `nil`, which turns the skip off, where the build cannot be described.
+		@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 		var toolIdentity: String? {
 			switch source {
 			case let .given(toolIdentity):
@@ -83,6 +84,7 @@ enum GenerateSkip {
 	/// What tells the executable at `path` from any other build, by its version, path, size and modification time, or
 	/// `nil`, which turns the skip off, where the file cannot be described. One `stat`, which costs far less than
 	/// `FileManager`'s attributes.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	static func toolIdentity(ofExecutableAt path: String?) -> String? {
 		guard let path else {
 			return nil
