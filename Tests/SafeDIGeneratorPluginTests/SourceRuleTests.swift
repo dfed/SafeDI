@@ -135,10 +135,9 @@ struct SourceRuleTests {
 
 	@Test(arguments: [
 		("_ = FileManager.default.contents(atPath: path)", "FileManager"),
-		("_ = ProcessInfo.processInfo.environment", "ProcessInfo"),
+		("_ = ProcessInfo.processInfo.activeProcessorCount", "ProcessInfo"),
 		("FileHandle.standardError.write(data)", "FileHandle"),
 		("_ = realpath(path, nil)", "realpath"),
-		("_ = getenv(name)", "getenv"),
 		("_ = Date()", "Date()"),
 		("_ = try Data(contentsOf: url)", "Data(contentsOf:)"),
 		("_ = try String(contentsOfFile: path, encoding: .utf8)", "String(contentsOfFile:)"),
@@ -286,9 +285,10 @@ struct SourceRuleTests {
 		#expect(try findings(of: [.environmentRead]) == [])
 	}
 
+	// Each source is under `Sources` outside `SafeDICore` and `SafeDIToolLibrary`, where `outsideRead` reports the same read too.
 	@Test(arguments: [
-		("let isOn = ProcessInfo.processInfo.environment[\"SAFEDI_SWITCH\"] == \"1\"", "Sources/SafeDICore/Models/Fixture.swift"),
-		("let value = getenv(\"SAFEDI_SWITCH\")", "Sources/SafeDICore/Models/Fixture.swift"),
+		("let isOn = ProcessInfo.processInfo.environment[\"SAFEDI_SWITCH\"] == \"1\"", "Sources/SafeDITool/Fixture.swift"),
+		("let value = getenv(\"SAFEDI_SWITCH\")", "Sources/SafeDITool/Fixture.swift"),
 		("let isOn = ProcessInfo.processInfo.environment[\"SAFEDI_SWITCH\"] != nil", "Plugins/Shared.swift"),
 	])
 	func sourceRuleCheck_findsEnvironmentRead_whenShippedCodeReadsTheEnvironment(source: String, path: String) {
@@ -302,7 +302,7 @@ struct SourceRuleTests {
 		#expect(findings(in: """
 		let width = ProcessInfo.processInfo.activeProcessorCount
 		try process.run(environment: [:])
-		""") == [])
+		""", at: "Sources/SafeDITool/Fixture.swift") == [])
 		#expect(findings(in: "let isOn = ProcessInfo.processInfo.environment[\"SAFEDI_SWITCH\"] == \"1\"", at: "Tests/SafeDIToolTestSupport/Fixture.swift") == [])
 	}
 
