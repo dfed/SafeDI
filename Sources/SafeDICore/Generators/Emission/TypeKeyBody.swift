@@ -63,12 +63,14 @@ enum TypeKeyBody {
 		nestsFunctionsWhereNoLoopIs: Bool = false,
 		hoisting: RootFunctionHoisting.Hoisting? = nil,
 		indentation: String = rootStatementIndentation,
+		variants: [CycleVariantRecord] = [],
 	) -> [GeneratedCode]? {
 		var layout = TypeKeyLayout()
 		layout.hidesDeclarationsAboveLaterOnes = hidesDeclarationsAboveLaterOnes
 		layout.declareOuter(outerDeclarations)
 		layout.namesInScope = namesInScope.union(rootPassedArgumentNames)
 		layout.rootPassedArgumentNames = rootPassedArgumentNames
+		layout.variants = variants
 		let result = layOut(rootBody, in: &layout, laysOutEveryLoop: laysOutEveryLoop, declaresLoopMembersAsThePathKeyDoes: declaresLoopMembersAsThePathKeyDoes, nestsFunctionsWhereNoLoopIs: nestsFunctionsWhereNoLoopIs, hoisting: hoisting, indentation: indentation)
 		guard case let .success(statements) = result else { return nil }
 		return statements
@@ -160,6 +162,7 @@ enum TypeKeyBody {
 		guard layout.computePlacement() else { return .failure(.functionNotPlaced) }
 		layout.placeLeafDescendants()
 		layout.computeOutcomes()
+		guard layout.variantsCaptureTheRootStatementsTheyRead() else { return .failure(.variantReadsLabelItTakesNoParameterOf) }
 		guard layout.keepsCapturesOfLoopMembersDeclaredAsThePathKeyDoes() else { return .failure(.loopMemberCapturesLaterBinding) }
 		guard layout.callingFunctionsTakeNoParameters() else { return .failure(.callingFunctionTakesParameter) }
 		guard layout.computeParameterTypes() else { return .failure(.parameterHasNoType) }

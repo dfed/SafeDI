@@ -63,6 +63,22 @@ extension NodeRecords {
 		return false
 	}
 
+	/// Whether a cycle of the world builds one cycle identity lazily at one declaration and by value at another.
+	static func cycleBuildsIdentityLazilyAndByValue(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) -> Bool {
+		var isLazyByIdentity = [CycleID: Bool]()
+		for declaration in 0..<Int32(world.declarationCount) where world.isOnCycle(declaration) {
+			let isLazy = switch world.kind(of: declaration) {
+			case .lazy, .sendableLazy:
+				true
+			case .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .alias, .hole:
+				false
+			}
+			guard isLazyByIdentity[world.cycle(of: declaration), default: isLazy] == isLazy else { return true }
+			isLazyByIdentity[world.cycle(of: declaration)] = isLazy
+		}
+		return false
+	}
+
 	/// Whether `declaration` is built in a `@Sendable` function of its own.
 	static func buildsInSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) -> Bool {
 		switch world.kind(of: declaration) {

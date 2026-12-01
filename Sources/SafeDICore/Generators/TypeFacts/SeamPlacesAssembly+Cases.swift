@@ -39,19 +39,17 @@ struct SeamPlacesCaseAssembly {
 	}
 
 	let cases: [SeamSignature.Places.Case]
-	let unassembled: [String]
 	let ownCaseByKey: [OwnKey: Int]
 	let passedUpCaseByKey: [PassedUpKey: Int]
 }
 
 extension SeamPlacesLevelAssembly {
-	/// The assembled levels of a drafted route, root first: each drafted level as it is built in line, and after a call
-	/// whose next edge is a fill, the fill's entry level. `nil` where a level of the route was not assembled.
-	func assembledRoute(_ route: [SeamPlacesLevelID]) -> [Int]? {
+	/// The assembled levels of a drafted route of `drafts`, root first: each drafted level as it is built in line, and after
+	/// a call whose next edge is a fill, the fill's entry level. Every level of a naming route is among the drafts' `levels`.
+	func assembledRoute(_ route: [SeamPlacesLevelID], of drafts: SeamPlacesDrafts) -> [Int] {
 		var assembledRoute = [Int]()
 		for level in route {
-			guard let index = inLineLevelByDraft[level] else { return nil }
-			assembledRoute.append(index)
+			assembledRoute.append(inLineLevelByLevelIndex[drafts.levelIndex(of: level)])
 			if let entryLevel = entryLevelByCall[level] {
 				assembledRoute.append(entryLevel)
 			}
@@ -63,19 +61,17 @@ extension SeamPlacesLevelAssembly {
 	/// cases its calls pass up, in the order of the calls. A passed-up case is owned by the level of the called seam
 	/// its call encloses. Cases that present the same places, those whose references lead to one own case of one seam
 	/// (`origin(of:through:)`), name the first of them, and only that first one has a naming route: the least route to
-	/// its owner. The cases whose levels were not assembled are left out, and named in `unassembled`. With `access`,
+	/// its owner. With `access`,
 	/// each case holds the narrowest access of its places' builders, with the cause of the first place in site order
 	/// that has it.
 	func cases(of drafts: SeamPlacesDrafts, access: SeamPlacesFieldAccess? = nil) -> SeamPlacesCaseAssembly {
 		var cases = [SeamSignature.Places.Case]()
-		var unassembled = [String]()
 		var ownCaseByKey = [SeamPlacesCaseAssembly.OwnKey: Int]()
 		var passedUpCaseByKey = [SeamPlacesCaseAssembly.PassedUpKey: Int]()
 		for draftCase in drafts.cases {
-			guard let owner = inLineLevelByDraft[draftCase.owner], let namingRoute = assembledRoute(draftCase.namingRoute) else {
-				unassembled.append("own case of level \(draftCase.owner.variant).\(draftCase.owner.edge)")
-				continue
-			}
+			// A case's owner is the level before its site's hole, which a route builds in line: one of the drafts' `levels`.
+			let owner = inLineLevelByLevelIndex[drafts.levelIndex(of: draftCase.owner)]
+			let namingRoute = assembledRoute(draftCase.namingRoute, of: drafts)
 			var narrowestAccess: SeamSignature.Places.Case.Access?
 			for site in draftCase.sites {
 				let declaration = drafts.world.declaration(of: site.owner.variant)
@@ -101,7 +97,7 @@ extension SeamPlacesLevelAssembly {
 		let passedUp = drafts.passedUpCases()
 		let naming = SeamPlacesDrafts.namingRoutes(
 			// A case a `@Sendable` fill's root passes up is in that function on every route to the call, as one whose site opens one.
-			to: passedUp.map { draftCase in ([draftCase.owner], draftCase.siteOpensSendableFunction || SeamPlacesDrafts.edgeFillsInSendableFunction(draftCase.owner, in: drafts.world) ? .either : draftCase.isBuiltInSendableFunction ? .opensSendableFunction : .plain) },
+			to: passedUp.map(\.draft).map { draftCase in ([draftCase.owner], draftCase.siteOpensSendableFunction || SeamPlacesDrafts.edgeFillsInSendableFunction(draftCase.owner, in: drafts.world) ? .either : draftCase.isBuiltInSendableFunction ? .opensSendableFunction : .plain) },
 			in: drafts.world,
 			buildsInLine: drafts.buildsInLine,
 			holdsPlace: drafts.holdsPlace,
@@ -110,13 +106,12 @@ extension SeamPlacesLevelAssembly {
 		let seamType = world.graph.nodes[Int(world.declaration(of: world.rootVariant(0)))].scope.instantiable.concreteInstantiable
 		// The builders each passed-up case's call passes, by the case's index: where its reference leads.
 		var calledBuildersByCase = [Int: CalledBuilders]()
-		for (draftCase, route) in zip(passedUp, naming.routes) {
-			let targets = world.edges(from: world.declaration(of: draftCase.owner.variant))
-			let call = world.graph.nodes[Int(targets[targets.startIndex + Int(draftCase.owner.edge)])]
-			guard let owner = passingUpLevelByCall[draftCase.owner], let callRoute = assembledRoute(route), let calledCase = draftCase.passedUp, let calledBuilders = call.scope.calledBuilders else {
-				unassembled.append("passed-up case of level \(draftCase.owner.variant).\(draftCase.owner.edge)")
-				continue
-			}
+		for (passedUpCase, route) in zip(passedUp, naming.routes) {
+			let (draftCase, calledCase, calledBuilders) = (passedUpCase.draft, passedUpCase.calledCase, passedUpCase.calledBuilders)
+			// The owner is a level whose next edge is a call that passes places up (`passedUpCases()`), which has a level of the
+			// called seam.
+			let owner = passingUpLevelByLevelIndex[drafts.levelIndex(of: draftCase.owner)]
+			let callRoute = assembledRoute(route, of: drafts)
 			calledBuildersByCase[cases.count] = calledBuilders
 			passedUpCaseByKey[SeamPlacesCaseAssembly.PassedUpKey(owner: draftCase.owner, isSendable: draftCase.isBuiltInSendableFunction, calledCase: calledCase)] = cases.count
 			var narrowestAccess: SeamSignature.Places.Case.Access?
@@ -162,12 +157,10 @@ extension SeamPlacesLevelAssembly {
 		}
 		for index in cases.indices {
 			var keys = [PlaceKey]()
+			// A passed-up case refers to the case of a hole its call passes up (`passedUpCases()`), so it has a key.
 			if let calledCase = cases[index].passedUp, let calledBuilders = calledBuildersByCase[index] {
 				for (hole, caseIndex) in zip(calledBuilders.holes, calledBuilders.caseIndexByHole) where caseIndex == calledCase.caseIndex {
 					keys.append(hole.scopeSeamType == seamType ? .own(Self.origin(ofCaseAt: index, in: cases, calledBuildersByCase: calledBuildersByCase, seamType: seamType).caseIndex) : .site(hole.site))
-				}
-				if keys.isEmpty {
-					keys.append(.own(Self.origin(ofCaseAt: index, in: cases, calledBuildersByCase: calledBuildersByCase, seamType: seamType).caseIndex))
 				}
 			} else {
 				keys.append(.own(index))
@@ -210,7 +203,7 @@ extension SeamPlacesLevelAssembly {
 				narrowestAccess: placeCase.narrowestAccess,
 			)
 		}
-		return SeamPlacesCaseAssembly(cases: cases, unassembled: unassembled, ownCaseByKey: ownCaseByKey, passedUpCaseByKey: passedUpCaseByKey)
+		return SeamPlacesCaseAssembly(cases: cases, ownCaseByKey: ownCaseByKey, passedUpCaseByKey: passedUpCaseByKey)
 	}
 
 	/// The own case of the seam that holds the places the case at `index` of `cases`, a seam's graph, presents: the case
@@ -307,7 +300,7 @@ extension SeamPlacesLevelAssembly {
 	/// where the facts name each route's source.
 	func caseDifferences(of drafts: SeamPlacesDrafts, from places: SeamSignature.Places) -> [String] {
 		let caseAssembly = cases(of: drafts)
-		let (assembledCases, unassembled) = (caseAssembly.cases, caseAssembly.unassembled)
+		let assembledCases = caseAssembly.cases
 		let allStored = Self.spellings(of: places.cases, levels: places.levels)
 		let assembled = Self.spellings(of: assembledCases, levels: levels)
 		let storedHeads = places.cases.map { Self.head(of: $0, levels: places.levels) }
@@ -383,8 +376,7 @@ extension SeamPlacesLevelAssembly {
 			}
 		}
 		let lapCount = places.cases.count - stored.count
-		var differences = ["report: assembled cases: \(places.cases.count) stored, \(assembledCases.count) assembled, \(alike) alike, \(unassembled.count) unassembled, \(withAdditions) stored with additions, \(order); laps: \(lapCount) of \(lapsByHead.count) looped places, \(labelsReadApart) labels read apart, \(lapDifferences.count) read otherwise, \(lapsNamedByLaterLap) named by a later lap"]
-		differences += unassembled.map { "assembled cases: unassembled: \($0)" }
+		var differences = ["report: assembled cases: \(places.cases.count) stored, \(assembledCases.count) assembled, \(alike) alike, \(withAdditions) stored with additions, \(order); laps: \(lapCount) of \(lapsByHead.count) looped places, \(labelsReadApart) labels read apart, \(lapDifferences.count) read otherwise, \(lapsNamedByLaterLap) named by a later lap"]
 		differences += storedCounts.keys.filter { storedCounts[$0] != assembledCounts[$0] }.sorted().map { "assembled cases: stored \(storedCounts[$0] ?? 0), assembled \(assembledCounts[$0] ?? 0): \($0)" }
 		differences += assembledCounts.keys.filter { storedCounts[$0] == nil }.sorted().map { "assembled cases: only assembled \(assembledCounts[$0] ?? 0): \($0)" }
 		return differences + lapDifferences

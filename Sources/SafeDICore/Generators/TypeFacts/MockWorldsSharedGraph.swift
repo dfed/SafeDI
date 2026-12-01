@@ -172,7 +172,7 @@ extension TypeFactsGraph {
 		/// (`NodeRecords.buildsMockChildWithOverride(_:in:)`): a fact of the shared graph, which every world's top graph,
 		/// holding the declaration as a leaf, reads rather than its own empty edges.
 		let buildsMockChildWithOverride: Bool
-		/// What a mock root's tree names (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:)`) read of the
+		/// What a mock root's tree names (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:nameListReader:answersPublicMockRoot:)`) read of the
 		/// declaration's subtree, the declaration itself included, which the shared graph computes once for every world
 		/// (`MockTreeNamesFromWorld.treeNamesBeneath(eachDeclarationOf:declarationVisits:)`): empty in the shared graph's own
 		/// rows, which are made before it, and set on the rows each top graph takes (`MockWorldsSharedGraph`).
