@@ -36,30 +36,18 @@ import Testing
 /// `generate`, outside the suite's checks, and its code is not compiled: the counts read no compile. The lines go to the file
 /// `SAFEDI_MOCK_WORLDS_EXIT_REPORT` names, or to standard output: each world's line as `MockWorldsBuiltChecks` writes it,
 /// with the module's name in place of the test's, then one line of totals.
-struct SafeDIToolMockWorldsExitCountTests: ~Copyable {
-	// MARK: Initialization
-
-	init() {
-		filesToDelete = [URL]()
-	}
-
-	deinit {
-		for fileToDelete in filesToDelete {
-			try! FileManager.default.removeItem(at: fileToDelete)
-		}
-	}
-
+/// The run's inputs lists and module info files go in the fixture's `.exit-count-work` directory, which the test removes.
+struct SafeDIToolMockWorldsExitCountTests {
 	// MARK: Tests
 
 	@Test(.enabled(if: ProcessInfo.processInfo.environment["SAFEDI_MOCK_WORLDS_EXIT_FIXTURE"] != nil, "Set SAFEDI_MOCK_WORLDS_EXIT_FIXTURE to a fixture directory to run"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_writesHowEachMockWorldIsBuilt_whenFixtureDirectoryIsNamed() async throws {
+	func generate_writesHowEachMockWorldIsBuilt_whenFixtureDirectoryIsNamed() async throws {
 		let environment = ProcessInfo.processInfo.environment
 		let fixture = URL(fileURLWithPath: try #require(environment["SAFEDI_MOCK_WORLDS_EXIT_FIXTURE"]))
 		let workDirectory = fixture.appendingPathComponent(".exit-count-work")
 		try? FileManager.default.removeItem(at: workDirectory)
 		try FileManager.default.createDirectory(at: workDirectory, withIntermediateDirectories: true)
-		filesToDelete.append(workDirectory)
 		let (stream, continuation) = AsyncStream.makeStream(of: MockWorldSharingReport.self)
 		try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
 			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
@@ -75,6 +63,7 @@ struct SafeDIToolMockWorldsExitCountTests: ~Copyable {
 			}
 		}
 		continuation.finish()
+		try FileManager.default.removeItem(at: workDirectory)
 		var text = ""
 		var counts = (worlds: 0, topGraph: 0, builtTwice: 0, builtWhole: 0, cleanWorldFallbacks: 0, laidOutAgainWhole: 0)
 		for await report in stream {
@@ -100,8 +89,6 @@ struct SafeDIToolMockWorldsExitCountTests: ~Copyable {
 	}
 
 	// MARK: Private
-
-	private var filesToDelete: [URL]
 
 	/// Runs `generate` on `module` as Bazel runs it, outside the suite's observers, which would compare each root's
 	/// records with its tree: the module's Swift files in name order, the module info of the modules it depends on, and its
