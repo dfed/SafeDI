@@ -1432,6 +1432,61 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		#expect(output.mockFiles == walkOutput.mockFiles)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsBuilderTheBindingTheMockRootPromotes_whenBuilderBeforeTheRequiringChildReceivesItsFormOnlyIfAvailable() async throws {
+		// `Screen`'s mock promotes the `LazilyInstantiated<Session>` `Panel` requires, and `Card`, built by the builder declared
+		// before `Panel`, receives that form only if available: the mock root binds the session before its first reader, the
+		// builder, so the records hand `Card` the session, as the walk does. (Where `Card` reads another form, the binding
+		// is made before `Panel` alone and `Card` is handed `nil`, which is right: no declaration provides its form.)
+		let fixture = [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(cardBuilder: Instantiator<Card>, panel: Panel) {
+			        self.cardBuilder = cardBuilder
+			        self.panel = panel
+			    }
+
+			    @Instantiated let cardBuilder: Instantiator<Card>
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Card: Instantiable {
+			    public init(session: LazilyInstantiated<Session>?) {
+			        self.session = session
+			    }
+
+			    @Received(onlyIfAvailable: true) let session: LazilyInstantiated<Session>?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(session: LazilyInstantiated<Session>) {
+			        self.session = session
+			    }
+
+			    @Received let session: LazilyInstantiated<Session>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Session: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles == walkOutput.mockFiles)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
