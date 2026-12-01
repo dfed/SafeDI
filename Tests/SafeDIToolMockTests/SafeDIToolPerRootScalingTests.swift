@@ -265,6 +265,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.standingInForTests: Unit(of: .testOracle, asserting: .zeroWithoutSeams),
 		.makingMockWorldTopGraphBatches: Unit(of: .module, asserting: .flatInRoots),
 		.rebuildingTopGraphInputs: Unit(of: .world, asserting: .noInteraction),
+		.readingParameterLabelsOfFacts: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.collectingImportsOfLaidOutRoots: Unit(of: .world, asserting: .noInteraction),
 		.collectingImportsOfHostedRows: Unit(of: .record, asserting: .flatInRoots),
 		.buildingTypeFactsGraphs: Unit(of: .world, asserting: .noInteraction),
