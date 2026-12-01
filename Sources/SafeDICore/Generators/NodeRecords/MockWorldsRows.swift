@@ -640,6 +640,12 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		true
 	}
 
+	/// A row's world reads the shared graph's mark, folded over every world, so it has none of its own calls; the shared
+	/// graph holds no cycle (`MockWorldsTable`), so no member of one asks.
+	func sendableMarkOfOwnCalls(_: VariantID) -> Bool? {
+		nil
+	}
+
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
 		parents.map { logged(.isSentToActor(declaration), in: $0) { $0.isSentToActor(declaration) } } ?? graph.isSentToActor(declaration)
 	}

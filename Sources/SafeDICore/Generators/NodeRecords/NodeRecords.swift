@@ -276,6 +276,10 @@ protocol NodeRecordParentFacts {
 	/// from the shared graph, which no world logs, so such a world keeps refusing the `@Sendable` shapes whose records read
 	/// a node's parents (`NodeRecords.mockSendableRefusals(of:in:)`).
 	var takesRows: Bool { get }
+	/// Whether a call builds `variant`'s body inside a `@Sendable` function, folded over this world's own calls only, or
+	/// `nil` where the world takes rows (`takesRows`): there the mark is the shared graph's, folded over every world
+	/// (`MockWorldsSharedGraph.finishJoinedFacts()`), which no record reads, so the cycle members it would mark keep the walk.
+	func sendableMarkOfOwnCalls(_ variant: VariantID) -> Bool?
 }
 
 /// The members a declaration of a loop of builders makes again, and the calls each makes: what the loop kinds read.
@@ -342,6 +346,12 @@ extension TypeFactsGraph: NodeRecordSources {
 	/// A mock world's top graph has a frontier where any node holds rows (`frontierBuildsMockChildWithOverride`).
 	var takesRows: Bool {
 		!frontierBuildsMockChildWithOverride.isEmpty
+	}
+
+	/// A world that takes no rows folds the mark over its own calls alone; a top graph with a frontier takes its frontiers'
+	/// marks from the shared graph, joined over every world.
+	func sendableMarkOfOwnCalls(_ variant: VariantID) -> Bool? {
+		takesRows ? nil : buildsInSendableFunction(variant)
 	}
 
 	/// The position among `moduleEnteredSlots`' slots of the slot of `declaration`'s cycle identity, `nil` where no path of
@@ -1566,15 +1576,21 @@ struct NodeRecords: Sendable {
 		// built as a property no `@Sendable` caller's is, is two bodies there, one of each family, where the plan holds one
 		// function, so the world keeps its tree. A mock's walk serves every family from one place of a member, so a mock
 		// world lays the member out as one function.
+		// A member's family is its `@Sendable` mark over this world's own calls; a world whose mark is joined over every mock
+		// world (`NodeRecordParentFacts.sendableMarkOfOwnCalls(_:)`) keeps the walk.
+		func ownSendableMark(of variant: VariantID) throws(NodeRecordRefusal) -> Bool {
+			guard let mark = world.sendableMarkOfOwnCalls(variant) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+			return mark
+		}
 		if sharedAcrossFamilies == nil, !cycleVariants.isEmpty, !world.isMockWorld {
 			var callerLabelsByVariant = [[Bool: Set<String>]](repeating: [:], count: world.variantCount)
 			for caller in 0..<Int32(world.variantCount) {
 				let label = world.property(of: world.declaration(of: VariantID(caller)))?.label ?? ""
 				for callee in world.calls(of: VariantID(caller)) where cycleVariantIndex[Int(callee)] != nil {
-					callerLabelsByVariant[Int(callee)][world.buildsInSendableFunction(VariantID(caller)), default: []].insert(label)
+					callerLabelsByVariant[Int(callee)][try ownSendableMark(of: VariantID(caller)), default: []].insert(label)
 				}
 			}
-			for variant in cycleVariants where world.buildsInSendableFunction(variant) {
+			for variant in cycleVariants where try ownSendableMark(of: variant) {
 				guard let plainLabels = callerLabelsByVariant[Int(variant)][false], let sendableLabels = callerLabelsByVariant[Int(variant)][true] else { continue }
 				guard plainLabels.isSubset(of: sendableLabels) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 			}
@@ -1589,7 +1605,7 @@ struct NodeRecords: Sendable {
 				// A member reached from a `@Sendable` function and from one that is not is one function, `@Sendable` once any call
 				// builds it inside one, as the facts fold it over every call (`TypeFactsGraph.sendableMarks(of:graph:edgeOpens:oneFunctionGroups:initiallyMarked:)`)
 				// and today's tree's plan marks its body (`WrittenVariantPlan.sendableFamily(of:callsByBody:)`).
-				return CycleVariantRecord(record: built, isInSendableFamily: world.buildsInSendableFunction(variant), parameters: twoWaysParameters(of: variant).map(\.property))
+				return CycleVariantRecord(record: built, isInSendableFamily: try ownSendableMark(of: variant), parameters: twoWaysParameters(of: variant).map(\.property))
 			}
 		}
 		// Last, so that a world refused for a kind reports that kind first.

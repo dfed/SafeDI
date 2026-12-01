@@ -460,113 +460,41 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesCycleMemberBuiltTwoWays_whenCycleIsEnteredFromRootAndFromBeneathIt() async throws {
-		// `Root` enters the cycle at `T0` and its `Entry` at `T2`. The records walk `T2` once, beneath `T1` inside `T0`'s
-		// function, where its builder closes on `T0` above it; beneath `Entry` nothing of the cycle is above, so the one
-		// place of `T2` would call a function no body there declares. The world keeps the walk until mocks have a per-type
-		// plan of their cycles.
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(
-				swiftFileContent: [
-					"""
-					@Instantiable(generateMock: true)
-					public final class Root: Instantiable {
-					    public init(t0Builder: Instantiator<T0>, entry: Entry) {
-					        self.t0Builder = t0Builder
-					        self.entry = entry
-					    }
-
-					    @Instantiated let t0Builder: Instantiator<T0>
-					    @Instantiated let entry: Entry
-					}
-					""",
-					"""
-					@Instantiable
-					public final class T0: Instantiable {
-					    public init(t1Builder: Instantiator<T1>, t2Builder: Instantiator<T2>, t3Builder: Instantiator<T3>) {
-					        self.t1Builder = t1Builder
-					        self.t2Builder = t2Builder
-					        self.t3Builder = t3Builder
-					    }
-
-					    @Instantiated let t1Builder: Instantiator<T1>
-					    @Instantiated let t2Builder: Instantiator<T2>
-					    @Instantiated let t3Builder: Instantiator<T3>
-					}
-					""",
-					"""
-					@Instantiable
-					public final class T1: Instantiable {
-					    public init(t2Builder: Instantiator<T2>, t3Builder: Instantiator<T3>, t4Builder: Instantiator<T4>) {
-					        self.t2Builder = t2Builder
-					        self.t3Builder = t3Builder
-					        self.t4Builder = t4Builder
-					    }
-
-					    @Instantiated let t2Builder: Instantiator<T2>
-					    @Instantiated let t3Builder: Instantiator<T3>
-					    @Instantiated let t4Builder: Instantiator<T4>
-					}
-					""",
-					"""
-					@Instantiable
-					public final class T2: Instantiable {
-					    public init(t3Builder: Instantiator<T3>, t4Builder: Instantiator<T4>, t0Builder: Instantiator<T0>) {
-					        self.t3Builder = t3Builder
-					        self.t4Builder = t4Builder
-					        self.t0Builder = t0Builder
-					    }
-
-					    @Instantiated let t3Builder: Instantiator<T3>
-					    @Instantiated let t4Builder: Instantiator<T4>
-					    @Instantiated let t0Builder: Instantiator<T0>
-					}
-					""",
-					"""
-					@Instantiable
-					public final class T3: Instantiable {
-					    public init(t4Builder: Instantiator<T4>, t0Builder: Instantiator<T0>, t1Builder: Instantiator<T1>) {
-					        self.t4Builder = t4Builder
-					        self.t0Builder = t0Builder
-					        self.t1Builder = t1Builder
-					    }
-
-					    @Instantiated let t4Builder: Instantiator<T4>
-					    @Instantiated let t0Builder: Instantiator<T0>
-					    @Instantiated let t1Builder: Instantiator<T1>
-					}
-					""",
-					"""
-					@Instantiable
-					public final class T4: Instantiable {
-					    public init(t0Builder: Instantiator<T0>, t1Builder: Instantiator<T1>, t2Builder: Instantiator<T2>) {
-					        self.t0Builder = t0Builder
-					        self.t1Builder = t1Builder
-					        self.t2Builder = t2Builder
-					    }
-
-					    @Instantiated let t0Builder: Instantiator<T0>
-					    @Instantiated let t1Builder: Instantiator<T1>
-					    @Instantiated let t2Builder: Instantiator<T2>
-					}
-					""",
-					"""
-					@Instantiable
-					public final class Entry: Instantiable {
-					    public init(t2Builder: Instantiator<T2>) {
-					        self.t2Builder = t2Builder
-					    }
-
-					    @Instantiated let t2Builder: Instantiator<T2>
-					}
-					""",
-				],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
+	mutating func mock_buildsTheWalksValues_whenCycleIsEnteredFromRootAndFromBeneathIt() async throws {
+		// `Root` enters the cycle at `T0` and its `Entry` at `T2`. The per-type plan lays each member out as one function
+		// of its own, which a place beneath `Entry` calls with nothing of the cycle above it, as one beneath `T0` does.
+		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.ringEnteredTwiceFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(output.mockFiles["Root+SafeDIMock.swift"] != nil)
-		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["cycleMemberBuiltTwoWays"])
+		// The harness compares the records' text with the walk's, after the approved mock differences, for every test.
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		// A probe of that ring follows each member's three builders at every step, more than any probe's traversals reach,
+		// so the values are compared on a ring of three, each member building the next, entered from the root and from
+		// beneath it alike.
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.smallRingEnteredTwiceFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, smallRingReports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.smallRingEnteredTwiceFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(smallRingReports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		// The two write other text, so the comparison is of two programs.
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
+		var paths = [String]()
+		for entry in [(path: ".t0Builder.instantiate()", member: 0), (path: ".entry.t2Builder.instantiate()", member: 2)] {
+			var path = entry.path
+			for step in 0..<4 {
+				paths.append(path)
+				path += ".t\((entry.member + step + 1) % 3)Builder.instantiate()"
+			}
+		}
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: Self.smallRingEnteredTwiceFixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: Self.smallRingEnteredTwiceFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: paths.enumerated().map { index, path in DifferentialValueProbe(name: "path \(index)", expression: "Root.mock()\(path)") },
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
 	@Test
@@ -2395,6 +2323,240 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 
 	/// The paths around the cycle of a home's rooms from the home that `entry` builds: the home, its room, the room's
 	/// home, and so on for three laps.
+	/// `Root` enters a ring of three types at `T0`, each building the next, and its `Entry` enters it at `T2`.
+	/// Two mock roots that share `Panel`, so that, where the module shares its mock worlds, each root's world is its top
+	/// graph taking `Panel`'s row, and both build the ring of `smallRingEnteredTwiceFixture`, entered from the root and from
+	/// beneath it: `BetaScreen` builds `T0` in a `@Sendable` function and `AlphaScreen` does not, so the two worlds disagree on
+	/// the members' `@Sendable` mark. A member's family is its mark over its own world's calls
+	/// (`NodeRecordParentFacts.sendableMarkOfOwnCalls(_:)`); a top graph that takes rows answers none, since its mark is
+	/// joined over every world, so its records refuse the world and it is built whole, where it answers from its own calls
+	/// and lays the ring out. The sharing report's comparison of the clean worlds with the worlds built whole is not read
+	/// here: `BetaScreen`'s clean world numbers the ring's entered slots otherwise than its world built whole, as both
+	/// worlds' did before this rule.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWorldWhole_whenWorldTakingRowsHoldsCycleMemberWhoseMarkTwoWorldsDisagreeOn() async throws {
+		let (sharingReports, sharingContinuation) = AsyncStream.makeStream(of: MockWorldSharingReport.self)
+		let (_, reports) = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await MockWorldSharingObservation.$observer.withValue(TaskLocalFunction { sharingContinuation.yield($0) }) {
+				try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+					try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.twoWorldsDisagreeingOnRingMarkFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+				}
+			}
+		}
+		sharingContinuation.finish()
+		var worldReasons = [String: String]()
+		for await report in sharingReports {
+			for world in report.worlds {
+				worldReasons[world.mockedType] = world.builtWholeReason?.rawValue ?? "clean"
+			}
+		}
+		// `AlphaScreen`'s top graph takes `Panel`'s row and holds the ring: it reads no joined mark, so it is built whole.
+		// A world that read the mark joined over every world would stay clean.
+		#expect(worldReasons["AlphaScreen"] == "cleanRecordsRefused")
+		// Built whole, each world lays the ring out from the records of its own calls.
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil, nil])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true])
+	}
+
+	private static let twoWorldsDisagreeingOnRingMarkFixture: [String: String] = smallRingEnteredTwiceFixture.filter { $0.key != "Root.swift" }.merging([
+		"AlphaScreen.swift": """
+		@Instantiable(generateMock: true)
+		public final class AlphaScreen: Instantiable {
+		    public init(t0Builder: Instantiator<T0>, entry: Entry, panel: Panel) {
+		        self.t0Builder = t0Builder
+		        self.entry = entry
+		        self.panel = panel
+		    }
+
+		    @Instantiated let t0Builder: Instantiator<T0>
+		    @Instantiated let entry: Entry
+		    @Instantiated let panel: Panel
+		}
+		""",
+		"BetaScreen.swift": """
+		@Instantiable(generateMock: true)
+		public final class BetaScreen: Instantiable {
+		    public init(t0Builder: SendableInstantiator<T0>, entry: Entry, panel: Panel) {
+		        self.t0Builder = t0Builder
+		        self.entry = entry
+		        self.panel = panel
+		    }
+
+		    @Instantiated let t0Builder: SendableInstantiator<T0>
+		    @Instantiated let entry: Entry
+		    @Instantiated let panel: Panel
+		}
+		""",
+		"Panel.swift": """
+		@Instantiable
+		public final class Panel: Instantiable {
+		    public init(leaf: Leaf) {
+		        self.leaf = leaf
+		    }
+
+		    @Instantiated let leaf: Leaf
+		}
+		""",
+		"Leaf.swift": """
+		@Instantiable
+		public final class Leaf: Instantiable {
+		    public init() {}
+		}
+		""",
+	]) { first, _ in first }
+
+	private static let smallRingEnteredTwiceFixture: [String: String] = [
+		"Root.swift": """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(t0Builder: Instantiator<T0>, entry: Entry) {
+		        self.t0Builder = t0Builder
+		        self.entry = entry
+		    }
+
+		    @Instantiated let t0Builder: Instantiator<T0>
+		    @Instantiated let entry: Entry
+		}
+		""",
+		"T0.swift": """
+		@Instantiable
+		public final class T0: Instantiable {
+		    public init(t1Builder: Instantiator<T1>) {
+		        self.t1Builder = t1Builder
+		    }
+
+		    @Instantiated let t1Builder: Instantiator<T1>
+		}
+		""",
+		"T1.swift": """
+		@Instantiable
+		public final class T1: Instantiable {
+		    public init(t2Builder: Instantiator<T2>) {
+		        self.t2Builder = t2Builder
+		    }
+
+		    @Instantiated let t2Builder: Instantiator<T2>
+		}
+		""",
+		"T2.swift": """
+		@Instantiable
+		public final class T2: Instantiable {
+		    public init(t0Builder: Instantiator<T0>) {
+		        self.t0Builder = t0Builder
+		    }
+
+		    @Instantiated let t0Builder: Instantiator<T0>
+		}
+		""",
+		"Entry.swift": """
+		@Instantiable
+		public final class Entry: Instantiable {
+		    public init(t2Builder: Instantiator<T2>) {
+		        self.t2Builder = t2Builder
+		    }
+
+		    @Instantiated let t2Builder: Instantiator<T2>
+		}
+		""",
+	]
+
+	/// `Root` enters a ring of five types at `T0`, and its `Entry` enters it at `T2`, so the ring's members are built two ways.
+	private static let ringEnteredTwiceFixture: [String: String] = [
+		"Root.swift": """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(t0Builder: Instantiator<T0>, entry: Entry) {
+		        self.t0Builder = t0Builder
+		        self.entry = entry
+		    }
+
+		    @Instantiated let t0Builder: Instantiator<T0>
+		    @Instantiated let entry: Entry
+		}
+		""",
+		"T0.swift": """
+		@Instantiable
+		public final class T0: Instantiable {
+		    public init(t1Builder: Instantiator<T1>, t2Builder: Instantiator<T2>, t3Builder: Instantiator<T3>) {
+		        self.t1Builder = t1Builder
+		        self.t2Builder = t2Builder
+		        self.t3Builder = t3Builder
+		    }
+
+		    @Instantiated let t1Builder: Instantiator<T1>
+		    @Instantiated let t2Builder: Instantiator<T2>
+		    @Instantiated let t3Builder: Instantiator<T3>
+		}
+		""",
+		"T1.swift": """
+		@Instantiable
+		public final class T1: Instantiable {
+		    public init(t2Builder: Instantiator<T2>, t3Builder: Instantiator<T3>, t4Builder: Instantiator<T4>) {
+		        self.t2Builder = t2Builder
+		        self.t3Builder = t3Builder
+		        self.t4Builder = t4Builder
+		    }
+
+		    @Instantiated let t2Builder: Instantiator<T2>
+		    @Instantiated let t3Builder: Instantiator<T3>
+		    @Instantiated let t4Builder: Instantiator<T4>
+		}
+		""",
+		"T2.swift": """
+		@Instantiable
+		public final class T2: Instantiable {
+		    public init(t3Builder: Instantiator<T3>, t4Builder: Instantiator<T4>, t0Builder: Instantiator<T0>) {
+		        self.t3Builder = t3Builder
+		        self.t4Builder = t4Builder
+		        self.t0Builder = t0Builder
+		    }
+
+		    @Instantiated let t3Builder: Instantiator<T3>
+		    @Instantiated let t4Builder: Instantiator<T4>
+		    @Instantiated let t0Builder: Instantiator<T0>
+		}
+		""",
+		"T3.swift": """
+		@Instantiable
+		public final class T3: Instantiable {
+		    public init(t4Builder: Instantiator<T4>, t0Builder: Instantiator<T0>, t1Builder: Instantiator<T1>) {
+		        self.t4Builder = t4Builder
+		        self.t0Builder = t0Builder
+		        self.t1Builder = t1Builder
+		    }
+
+		    @Instantiated let t4Builder: Instantiator<T4>
+		    @Instantiated let t0Builder: Instantiator<T0>
+		    @Instantiated let t1Builder: Instantiator<T1>
+		}
+		""",
+		"T4.swift": """
+		@Instantiable
+		public final class T4: Instantiable {
+		    public init(t0Builder: Instantiator<T0>, t1Builder: Instantiator<T1>, t2Builder: Instantiator<T2>) {
+		        self.t0Builder = t0Builder
+		        self.t1Builder = t1Builder
+		        self.t2Builder = t2Builder
+		    }
+
+		    @Instantiated let t0Builder: Instantiator<T0>
+		    @Instantiated let t1Builder: Instantiator<T1>
+		    @Instantiated let t2Builder: Instantiator<T2>
+		}
+		""",
+		"Entry.swift": """
+		@Instantiable
+		public final class Entry: Instantiable {
+		    public init(t2Builder: Instantiator<T2>) {
+		        self.t2Builder = t2Builder
+		    }
+
+		    @Instantiated let t2Builder: Instantiator<T2>
+		}
+		""",
+	]
+
 	private static func laps(from entry: String) -> [String] {
 		var path = entry
 		var paths = [path]
