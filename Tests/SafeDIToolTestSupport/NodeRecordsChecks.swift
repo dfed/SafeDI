@@ -308,7 +308,13 @@ enum NodeRecordsChecks {
 							}
 							let outcome = Self.outcomeJudgingMockText(of: report)
 							for difference in outcome.differences {
-								let kind = difference.contains(": holdsCall is ") ? "holdsCall" : "other"
+								let kind = if difference.contains(": holdsCall is ") {
+									"holdsCall"
+								} else if difference.contains(" is declared in [the root’s body] in the tree, in [] by node records") || difference.hasSuffix(": the code laid out from node records differs from the tree’s") {
+									"reenteredSeamFunction"
+								} else {
+									"other"
+								}
 								CheckKnownIssues.judge(report.root, of: .nodeRecords, kind: kind, fails: true, Comment(rawValue: "Node records differ from the tree’s records of root \(report.root): \(difference)"))
 							}
 							if let reportPath {
