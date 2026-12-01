@@ -31,7 +31,9 @@
 /// of the reads it takes from above, which a world hands it at its call. So it is not shareable where any declaration
 /// it reaches, itself included:
 /// - lies on a cycle of the union of the worlds, or beneath one: a cycle's entered slots and twins are decided over the
-///   world's paths, so nothing a cycle reaches is shared either, decided over every world at once;
+///   world's paths, so nothing a cycle reaches is shared either, decided over every world at once. A subtree beneath a
+///   cycle that reaches no node on a cycle and reads nothing from above is the exception: nothing a path decides reaches
+///   it, so it stays shareable, and a leaf every world builds is not kept out of every world by one world's cycle;
 /// - has a twin in the union of the worlds, one label held as a value and as a lazy wrapper of it with no cycle between
 ///   them (`TypeFactsGraph.cycleIdentitiesAndTwins(count:declaration:)`): a root's tree closes a cycle on the other twin,
 ///   so its world's names refuse it (`MockTreeNamesFromWorld.Refusal.twin`), which a top graph sees only where both twins
@@ -180,20 +182,76 @@ struct MockWorldsTable: Sendable {
 			}
 		}
 
-		// Beneath a cycle, and in a world that holds a hole: every node reached from a node on a cycle or from such a
-		// world's root.
-		var pending = nodes.indices.filter { $0 > 0 && graph.isOnCycle($0) }
-		for root in worldRoots where Self.reachesHole(from: root, in: graph) {
-			pending.append(root)
+		// Whether each component's subtree reaches a node on a cycle, and what it reads from above that it does not declare
+		// itself. A component's number is lower than that of every other component that reaches it.
+		var reachesCycleByComponent = [Bool](repeating: false, count: graph.componentCount)
+		var subtreeReadsByComponent = [Set<String>](repeating: [], count: graph.componentCount)
+		for (component, componentNodes) in nodesByComponent.enumerated() {
+			var reachesCycle = false
+			var reads = Set<String>()
+			for node in componentNodes {
+				reachesCycle = reachesCycle || (node > 0 && graph.isOnCycle(node))
+				var childReads = Set<String>()
+				for target in graph.edges(from: node) where Int(graph.componentByNode[Int(target)]) != component {
+					reachesCycle = reachesCycle || reachesCycleByComponent[Int(graph.componentByNode[Int(target)])]
+					childReads.formUnion(subtreeReadsByComponent[Int(graph.componentByNode[Int(target)])])
+				}
+				if let declaration = nodes[node].declaration {
+					reads.formUnion(childReads.subtracting(Self.labelsDeclared(by: declaration)))
+					reads.formUnion(Self.labelsReceived(by: declaration))
+				} else {
+					reads.formUnion(childReads)
+				}
+			}
+			reachesCycleByComponent[component] = reachesCycle
+			subtreeReadsByComponent[component] = reads
 		}
+
+		// Beneath a cycle: every node reached from a node on a cycle, but one whose subtree reaches no node on a cycle and
+		// reads nothing from above. What a cycle decides over a world's paths (its cycle parameters, the labels it passes
+		// `nil` while they are built, its loop's rebindings, the builders its closers carry up) is read from above or by a
+		// closer beneath, so such a subtree's row is the same on every path, and a leaf every world builds, which a cycle
+		// in one world also reaches, keeps the worlds that reach it sharing.
+		var pending = nodes.indices.filter { $0 > 0 && graph.isOnCycle($0) }
 		var isBeneath = [Bool](repeating: false, count: nodes.count)
 		while let node = pending.popLast() {
 			guard !isBeneath[node] else { continue }
 			isBeneath[node] = true
+			let component = Int(graph.componentByNode[node])
+			if reachesCycleByComponent[component] || !subtreeReadsByComponent[component].isEmpty {
+				isExcluded[node] = true
+			}
+			pending.append(contentsOf: graph.targets(from: node))
+		}
+		// In a world that holds a hole: every node reached from such a world's root.
+		pending = worldRoots.filter { Self.reachesHole(from: $0, in: graph) }
+		var isInHoleWorld = [Bool](repeating: false, count: nodes.count)
+		while let node = pending.popLast() {
+			guard !isInHoleWorld[node] else { continue }
+			isInHoleWorld[node] = true
 			isExcluded[node] = true
 			pending.append(contentsOf: graph.targets(from: node))
 		}
 		return isExcluded
+	}
+
+	/// The labels `declaration` declares for its children: what it instantiates and what it is forwarded.
+	private static func labelsDeclared(by declaration: TypeFactsDeclaration) -> Set<String> {
+		switch declaration.key.leaf {
+		case .none:
+			var labels = Set<String>()
+			for dependency in declaration.scope.instantiable.dependencies {
+				switch dependency.source {
+				case .instantiated, .forwarded:
+					labels.insert(dependency.property.label)
+				case .received, .aliased:
+					break
+				}
+			}
+			return labels
+		case .alias, .hole:
+			return []
+		}
 	}
 
 	/// Whether the world rooted at the run graph's node `root` holds a hole.

@@ -162,7 +162,7 @@ struct SafeDIToolMockWorldsTableTests: ~Copyable {
 					Self.type("Editor", instantiating: [("previewBuilder", "Instantiator<Preview>"), ("chart", "Chart")]),
 					Self.type("Preview", instantiating: [("editor", "Editor")]),
 					Self.type("Chart", instantiating: [("legend", "Legend")]),
-					Self.type("Legend"),
+					Self.type("Legend", receiving: [("banner", "Banner")]),
 					Self.type("Banner", instantiating: [("icon", "Icon")]),
 					Self.type("Icon", instantiating: [("badge", "Badge")]),
 					Self.type("Badge"),
@@ -171,8 +171,8 @@ struct SafeDIToolMockWorldsTableTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		// `editor` and `previewBuilder` form the cycle, which `holder` reaches; `chart` and `legend` are beneath it. Only
-		// `banner`'s subtree is shareable, and the world calls `icon` from `banner`, which its root builds.
+		// `editor` and `previewBuilder` form the cycle, which `holder` reaches; `chart` and `legend` are beneath it, and
+		// `legend` reads `banner` from above. Only `banner`'s subtree is shareable, and the world calls `icon` from `banner`, which its root builds.
 		#expect(reports == [
 			MockWorldsTableReport(
 				declarationCount: 9,
@@ -183,6 +183,117 @@ struct SafeDIToolMockWorldsTableTests: ~Copyable {
 				differences: [],
 				worlds: [
 					.init(mockedType: "Dashboard", rootDeclaration: 0, declarationCount: 9, shareableDeclarationCount: 3, topDeclarationCount: 7, frontierDeclarationCount: 1, sharedVariantsCalled: [0], sharedDeclarationParents: ["0 ← top 6", "1 ← shared 0"]),
+				],
+			),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_sharesLeafBeneathCycle_whenItsSubtreeReachesNoCycleAndReadsNothingFromAbove() async throws {
+		let reports = try await Self.tableReports(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					Self.type("Dashboard", mocked: true, instantiating: [("network", "Network"), ("loop", "Loop"), ("gallery", "Gallery")]),
+					Self.type("Network"),
+					Self.type("Loop", instantiating: [("sameLoopBuilder", "Instantiator<Loop>"), ("store", "Store"), ("reader", "Reader")]),
+					Self.type("Gallery", instantiating: [("store", "Store")]),
+					Self.type("Store", instantiating: [("cache", "Cache")]),
+					Self.type("Cache"),
+					Self.type("Reader", receiving: [("network", "Network")]),
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `loop` builds itself again, so it is on a cycle, and `store`, `cache` and `reader` are beneath it. `store`'s
+		// subtree reaches no cycle and reads nothing from above, so it stays shareable, and `gallery`, which builds it too,
+		// stays shareable with it; `reader` reads `network` from above, so it stays out.
+		#expect(reports == [
+			MockWorldsTableReport(
+				declarationCount: 8,
+				sharedDeclarationCount: 2,
+				sharedVariantCount: 2,
+				sharedVariantCounts: [1, 1],
+				shareableDeclarations: ["1: network: Network", "4: store: Store", "5: cache: Cache", "7: gallery: Gallery"],
+				differences: [],
+				worlds: [
+					.init(mockedType: "Dashboard", rootDeclaration: 0, declarationCount: 8, shareableDeclarationCount: 4, topDeclarationCount: 6, frontierDeclarationCount: 1, sharedVariantsCalled: [0, 0, 0], sharedDeclarationParents: ["0 ← top 2, top 3, top 7", "1 ← shared 0"]),
+				],
+			),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsLeafBeneathCycleUnshareable_whenItReceivesOnlyIfAvailableLabelTheCycleDeclares() async throws {
+		let reports = try await Self.tableReports(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					Self.type("Dashboard", mocked: true, instantiating: [("loop", "Loop")]),
+					Self.type("Loop", instantiating: [("sameLoopBuilder", "Instantiator<Loop>"), ("token", "Token"), ("store", "Store"), ("cache", "Cache")]),
+					Self.type("Token"),
+					Self.type("Store", receivingOnlyIfAvailable: [("token", "Token")]),
+					Self.type("Cache"),
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `store` reads `token`, which the cycle's `loop` declares, only if available: it stays out, while `token` and
+		// `cache`, which read nothing, are shared.
+		#expect(reports == [
+			MockWorldsTableReport(
+				declarationCount: 6,
+				sharedDeclarationCount: 2,
+				sharedVariantCount: 2,
+				sharedVariantCounts: [1, 1],
+				shareableDeclarations: ["3: token: Token", "5: cache: Cache"],
+				differences: [],
+				worlds: [
+					.init(mockedType: "Dashboard", rootDeclaration: 0, declarationCount: 6, shareableDeclarationCount: 2, topDeclarationCount: 4, frontierDeclarationCount: 2, sharedVariantsCalled: [0, 1, 0, 1], sharedDeclarationParents: ["0 ← top 1, top 2", "1 ← top 1, top 2"]),
+				],
+			),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsSubtreeBeneathCycleUnshareable_whenItReachesTheCycleThroughErasedBuilder() async throws {
+		let reports = try await Self.tableReports(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					Self.type("Dashboard", mocked: true, instantiating: [("loop", "Loop")]),
+					Self.type("Loop", instantiating: [("panel", "Panel"), ("cache", "Cache")]).replacingOccurrences(of: ": Instantiable {", with: ": Instantiable, LoopProtocol {"),
+					"""
+					public protocol LoopProtocol {}
+
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(loopBuilder: ErasedInstantiator<(), any LoopProtocol>) {
+					        self.loopBuilder = loopBuilder
+					    }
+
+					    @Instantiated(fulfilledByType: "Loop") let loopBuilder: ErasedInstantiator<(), any LoopProtocol>
+					}
+					""",
+					Self.type("Cache"),
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `loop` and `panel` form a cycle through an erased builder; `cache` beneath it reaches none and reads nothing.
+		#expect(reports == [
+			MockWorldsTableReport(
+				declarationCount: 5,
+				sharedDeclarationCount: 1,
+				sharedVariantCount: 1,
+				sharedVariantCounts: [1],
+				shareableDeclarations: ["4: cache: Cache"],
+				differences: [],
+				worlds: [
+					.init(mockedType: "Dashboard", rootDeclaration: 0, declarationCount: 5, shareableDeclarationCount: 1, topDeclarationCount: 4, frontierDeclarationCount: 1, sharedVariantsCalled: [0, 0], sharedDeclarationParents: ["0 ← top 1, top 3"]),
 				],
 			),
 		])
