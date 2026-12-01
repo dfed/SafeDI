@@ -2920,7 +2920,31 @@ def e42(text,walk=None):
     for name in dropped: lines=wrapper_of_function_taking_nothing(lines,name)
     return '\n'.join(lines)
 e42=per_mock(e42)
-REWRITES=[('39 homes',e39_homes),('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('71',e71),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11 nested',e11_nested),('11',e11),('5',e5),('3',e3),('8',e8),('75',e75),('9',e9),('6',e6),('4',e4),('23 reverse',e23_reverse),('21',e21),('18',e18),('26',e26),('42',e42),('68',e68),('25',e25),('36',e36),('11 per scope',e11_scopes)]
+E77_FUNCTION=re.compile(r'^( *(?:@\w+ )*(?:nonisolated )?func (__safeDI_\w+)\([^)]*\) -> )(.+) \{$')
+def e77(text,walk=None):
+    """entry 77 (the lead's ruling of 12-01 18:45Z and 19:24Z, "a home returns the concrete type it's declared in, and
+    each erased place converts where it hands the value on"): a shared row returns the type it builds where the walk's
+    function at an erased instantiator returns the existential the instantiator hands on. The records hand the
+    function to that instantiator, which converts its result; written back as the walk's return type, nothing else
+    on the line differs. A function the walk also declares with the records' return type is left alone."""
+    walk_returns={}
+    for line in walk.split('\n'):
+        match=E77_FUNCTION.match(line)
+        if match: walk_returns.setdefault(match.group(1),set()).add(match.group(3))
+    lines=text.split('\n')
+    for i,line in enumerate(lines):
+        match=E77_FUNCTION.match(line)
+        if not match: continue
+        returns=walk_returns.get(match.group(1),set())
+        if len(returns)!=1 or match.group(3) in returns: continue
+        existential=next(iter(returns))
+        # handed to an ErasedInstantiator or SendableErasedInstantiator whose last type argument is the existential
+        handed_after_arguments=', %s>(%s)' % (existential,match.group(2))
+        handed_alone='<%s>(%s)' % (existential,match.group(2))
+        if any('ErasedInstantiator<' in other and (other.endswith(handed_after_arguments) or other.endswith(handed_alone)) for other in lines):
+            lines[i]=match.group(1)+existential+' {'
+    return '\n'.join(lines)
+REWRITES=[('39 homes',e39_homes),('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('71',e71),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11 nested',e11_nested),('11',e11),('5',e5),('3',e3),('8',e8),('75',e75),('9',e9),('6',e6),('4',e4),('23 reverse',e23_reverse),('21',e21),('18',e18),('26',e26),('42',e42),('68',e68),('25',e25),('36',e36),('11 per scope',e11_scopes),('77',e77)]
 
 MOCK_PARAMETER=re.compile(r'^        (\w+): (.+?),?$')
 ROOT_CONSTANT_BINDING=re.compile(r'^( *)let (\w+)(?:: ([^=]+))? = (\w+)$')
