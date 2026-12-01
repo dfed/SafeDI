@@ -2491,13 +2491,13 @@ def own_home_inlined(own,home):
         result.append(re.sub(r'(?<![\w.])safeDIOverrides\.(\w+)',read,line))
     return result
 NIL_OVERRIDE=re.compile(r'^(\s*(?:return |let `?\w+`?(?:: [^=]+)? = )?)if let safeDIBuilder = nil \{ .*? \} else \{ (.*) \}$')
-def e70(text,walk=None):
-    """entry 70 (proposed 12-01, the lead's rule "a shared function takes the override if any caller hands one, and a
+def e71(text,walk=None):
+    """entry 71 (proposed 12-01, the lead's rule "a shared function takes the override if any caller hands one, and a
     caller without one passes nil"): a node's one function, which a body with a configuration hands its override,
     is handed nil by a body that has none, where the walk's own function there reads no override. Written out at
     such a body's copy, its construction reads the override nil, which is the walk's construction alone."""
     return '\n'.join(NIL_OVERRIDE.sub(lambda match: match.group(1)+match.group(2),line) for line in text.split('\n'))
-REWRITES=[('39 homes',e39_homes),('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('70',e70),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('68',e68),('25',e25),('36',e36),('11 per scope',e11_scopes)]
+REWRITES=[('39 homes',e39_homes),('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('71',e71),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('68',e68),('25',e25),('36',e36),('11 per scope',e11_scopes)]
 
 MOCK_PARAMETER=re.compile(r'^        (\w+): (.+?),?$')
 ROOT_CONSTANT_BINDING=re.compile(r'^( *)let (\w+)(?:: ([^=]+))? = (\w+)$')
