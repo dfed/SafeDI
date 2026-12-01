@@ -924,6 +924,7 @@ enum UnobservedRun {
 		let sharesMockWorlds = NodeRecordsChecks.sharesMockWorlds
 		let writesHomes = NodeRecordsChecks.writesHomes
 		let recordsFilledCalls = NodeRecordsChecks.recordsFilledCalls
+		let recordsFilledCallsInSeamTrees = NodeRecordsChecks.recordsFilledCallsInSeamTrees
 		let unobservedRun: Result<Generate.Output, any Error> = await Task.detached {
 			do {
 				// One observer at a time, so Swift 6.2.4 cannot inline the stack (`generateUnderTestObservers`).
@@ -950,6 +951,11 @@ enum UnobservedRun {
 				}
 				observers.append { generate in
 					try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
+						try await generate()
+					}
+				}
+				observers.append { generate in
+					try await NodeRecordsObservation.$recordsFilledCallsInSeamTrees.withValue(recordsFilledCallsInSeamTrees) {
 						try await generate()
 					}
 				}

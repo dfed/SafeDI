@@ -63,12 +63,14 @@ enum TypeKeyBody {
 		nestsFunctionsWhereNoLoopIs: Bool = false,
 		hoisting: RootFunctionHoisting.Hoisting? = nil,
 		indentation: String = rootStatementIndentation,
+		variants: [CycleVariantRecord] = [],
 	) -> [GeneratedCode]? {
 		var layout = TypeKeyLayout()
 		layout.hidesDeclarationsAboveLaterOnes = hidesDeclarationsAboveLaterOnes
 		layout.declareOuter(outerDeclarations)
 		layout.namesInScope = namesInScope.union(rootPassedArgumentNames)
 		layout.rootPassedArgumentNames = rootPassedArgumentNames
+		layout.variants = variants
 		let result = layOut(rootBody, in: &layout, laysOutEveryLoop: laysOutEveryLoop, declaresLoopMembersAsThePathKeyDoes: declaresLoopMembersAsThePathKeyDoes, nestsFunctionsWhereNoLoopIs: nestsFunctionsWhereNoLoopIs, hoisting: hoisting, indentation: indentation)
 		guard case let .success(statements) = result else { return nil }
 		return statements
@@ -117,6 +119,7 @@ enum TypeKeyBody {
 		// The root functions the plan's places call are declared once, before every statement, as the path key declares
 		// them (`RootFunctionHoisting`). A statement of the root's body that holds one the path key keeps in place keeps the
 		// path key's code, which declares it where its call does, and every other statement is laid out by type.
+		let given = layout
 		let hoisting = hoisting ?? RootFunctionHoisting.hoisting(rootBody, indentation: rootStatementIndentation)
 		let rootFunctionDeclarations = hoisting.declarations
 		layout.rootFunctionNames = hoisting.declaredNames
@@ -126,8 +129,14 @@ enum TypeKeyBody {
 		guard layout.read(rootBody) else { return .failure(.placeNotRead) }
 		// A layout that does not lay out every loop keeps the path key's code for each statement of the root's body whose tree
 		// binds a seam's loop payloads before the loop, as it did while those payloads were text the type key could not read,
-		// and lays the root's other statements out by type: production text stays the path key's there.
-		if !laysOutEveryLoop, !layout.rootStatementsBindingLoopPayloads.isEmpty {
+		// and lays the root's other statements out by type: production text stays the path key's there. Only where the
+		// layout of every loop refuses the body too, as a seam's own root laid out from its records does
+		// (`laidOutSeamRootCode`): where that layout takes the body, its text is production's, and this one, which an
+		// observed run returns, reads the same.
+		if !laysOutEveryLoop, !layout.rootStatementsBindingLoopPayloads.isEmpty, case .failure = { () -> Result<[GeneratedCode], TypeKeyRefusal> in
+			var everyLoop = given
+			return layOut(rootBody, in: &everyLoop, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, hoisting: hoisting)
+		}() {
 			let kept = layout.rootStatementsBindingLoopPayloads
 			layout = unread
 			layout.rootStatementsKeptAsPathKeyCode = kept
@@ -153,6 +162,7 @@ enum TypeKeyBody {
 		guard layout.computePlacement() else { return .failure(.functionNotPlaced) }
 		layout.placeLeafDescendants()
 		layout.computeOutcomes()
+		guard layout.variantsCaptureTheRootStatementsTheyRead() else { return .failure(.variantReadsLabelItTakesNoParameterOf) }
 		guard layout.keepsCapturesOfLoopMembersDeclaredAsThePathKeyDoes() else { return .failure(.loopMemberCapturesLaterBinding) }
 		guard layout.callingFunctionsTakeNoParameters() else { return .failure(.callingFunctionTakesParameter) }
 		guard layout.computeParameterTypes() else { return .failure(.parameterHasNoType) }
@@ -449,8 +459,6 @@ struct TypeKeyLayout {
 	var functionNames = [String]()
 	/// The names the layout claims, by slot.
 	var slotNames = [String]()
-	/// What each slot names, by slot (`SlotRole`).
-	var slotRoles = [SlotRole]()
 	/// The rows whose functions another layout spells: a class whose representative is one is spelled as a reference
 	/// (`RowReference`), its text put in its place once every layout is done (`NameSlots.replacingRowReferences`).
 	var rowsSpelledElsewhere = Set<Int32>()
@@ -493,8 +501,6 @@ struct TypeKeyLayout {
 	var rowTexts = [RowTextKey: PrelaidFunctionText]()
 	/// The slot of each class's function name, and -1 for a class with no representative.
 	var functionNameSlots = [Int]()
-	/// The slot of each local in `boundArgumentNames`.
-	var boundArgumentSlots = [CallSite: [String: Int]]()
 	/// The variants of the per-type plan, which call places name by index; empty where the layout reads the path key's plan
 	/// alone.
 	var variants = [CycleVariantRecord]()
@@ -505,9 +511,6 @@ struct TypeKeyLayout {
 	/// The passed arguments each call of a place's function hands it, keyed by the body and index of the call: the places
 	/// of one view can each hand their own.
 	var passedArgumentsByCall = [[Int]: [PassedArgument]]()
-	/// The local each call binds a passed argument to before it calls (`PassedArgument.bindsBeforeCall`), by the call's
-	/// site and the parameter's name.
-	var boundArgumentNames = [CallSite: [String: String]]()
 	/// The declaration each label a view reads outside it resolves to at each of its places, keyed by the body and index of
 	/// the place's statement: what the walk looked up for the view's key, which `resolution(of:atPlace:edge:)` reads rather
 	/// than walking up again.

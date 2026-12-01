@@ -612,7 +612,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		}
 		// `panel` is each root's own child, which the table keeps in the world's graph. `tileBuilder`, the declaration the
 		// worlds call first, is built in a `@Sendable` function of its own, a record only where exactly one body builds it
-		// (`NodeRecords.mockSendableRefusals(of:in:)`): the shared graph gives it no parent, so each world answers from the
+		// (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`): the shared graph gives it no parent, so each world answers from the
 		// parents it reaches it through, and the row logs the answer.
 		#expect(report.printed == """
 		rows:
@@ -3906,7 +3906,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 
 	/// `Tile` is a frontier of each world, built by `Worker`, which a `@Sendable` function builds, and by `Frame`, which the
 	/// shared graph builds: the world built whole lays out `Worker`'s function, whose child has two parents (approved mock
-	/// difference 41), and the clean world, which takes rows, keeps refusing it (`NodeRecords.mockSendableRefusals(of:in:)`,
+	/// difference 41), and the clean world, which takes rows, keeps refusing it (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`,
 	/// a deliberate gap: rows answer parents from the shared graph, which no world logs), so it falls back.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -3971,7 +3971,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 
 	/// `workerBuilder` is each root's own child, which the world keeps in its top graph, and a child of `Frame`, which the
 	/// shared graph builds: the world built whole refuses its `@Sendable` function, built by two parents
-	/// (`NodeRecords.mockSendableRefusals(of:in:)`), and so does the row of the shared variant beneath `frame`, which asks
+	/// (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`), and so does the row of the shared variant beneath `frame`, which asks
 	/// every parent the world reaches it through (`MockWorldParents`), so no world is decided clean.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -4729,12 +4729,27 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsTopGraphInputsAgainForEachStandIn_whenLastRoundDroppedThem() async throws {
+		// What a top graph is built from is dropped after the last round, so the stand-ins the test's oracles make after it,
+		// for the worlds no round added, each build it again; generation makes none.
+		let work = try await outWorldWork(of: Self.outWorldRootsFixture(rootCount: 4))
+		#expect(work.standingIn == 0)
+		#expect(work.standingInForTests > 0)
+		#expect(work.rebuiltInputs == work.standingInForTests)
+	}
+
 	/// What the shared graph of mock worlds counts for worlds laid out and worlds left out.
 	private struct OutWorldWork: CustomStringConvertible {
 		var laidOut = 0
 		var roundSeeds = 0
 		var topGraphs = 0
 		var standingIn = 0
+		/// The top graphs a test's oracle or report stood in for (`MockWorldsSharedGraph.standsInForTests`).
+		var standingInForTests = 0
+		/// The times what top graphs are built from was made again for a stand-in, after the last round dropped it.
+		var rebuiltInputs = 0
 		/// The top graphs read before the roots are named (`MockWorldsTopGraphNaming`): none for a world left out.
 		var readBeforeNames = 0
 
@@ -4765,6 +4780,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			case .addingRoundToSharedGraph: work.roundSeeds += counted.elementCount
 			case .makingMockWorldTopGraphs: work.topGraphs += counted.elementCount
 			case .standingInForWorldsNotAdded: work.standingIn += counted.elementCount
+			case .standingInForTests: work.standingInForTests += counted.elementCount
+			case .rebuildingTopGraphInputs: work.rebuiltInputs += counted.elementCount
 			case .readingTopGraphsBeforeNames: work.readBeforeNames += counted.elementCount
 			default: break
 			}

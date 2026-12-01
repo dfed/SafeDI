@@ -430,9 +430,7 @@ extension NodeRecords {
 			alternatives = []
 			passedArguments = callsField
 				? slot.passedArguments.map { argument in
-					var handed = PassedArgument(parameterName: argument.parameterName, type: argument.type, value: made(by: argument.value), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
-					handed.bindsBeforeCall = argument.bindsBeforeCall
-					return handed
+					PassedArgument(parameterName: argument.parameterName, type: argument.type, value: made(by: argument.value), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 				}
 				: slot.passedArguments
 		} else if let slot = inputs.slot {

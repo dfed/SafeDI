@@ -76,9 +76,7 @@ extension PassedArgument {
 	/// The argument with `.handedToChildrenByPlacingBody` resolved to `handed`
 	/// (`ValuePath.resolvingHandedToChildrenByPlacingBody(to:)`).
 	func resolvingHandedToChildrenByPlacingBody(to handed: ValuePath) -> PassedArgument {
-		var argument = PassedArgument(parameterName: parameterName, type: type, value: value.resolvingHandedToChildrenByPlacingBody(to: handed), staysOutsideSendableFunctions: staysOutsideSendableFunctions)
-		argument.bindsBeforeCall = bindsBeforeCall
-		return argument
+		PassedArgument(parameterName: parameterName, type: type, value: value.resolvingHandedToChildrenByPlacingBody(to: handed), staysOutsideSendableFunctions: staysOutsideSendableFunctions)
 	}
 }
 

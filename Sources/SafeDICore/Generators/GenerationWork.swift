@@ -57,6 +57,10 @@ public struct GenerationWork: Sendable {
 		/// Making the node records of a filled call (`FilledCallRecords.of`, `PublicMockFilledCallRecords.of`): one element
 		/// each time.
 		case makingRecordsOfAFilledCall
+		/// Reading the memos the world found each fill of a filled call takes (`TypeFactsGraph.fillHandedMemos`), for the
+		/// facts of the call's fills (`FillFacts.of(call:in:levelsOfCallingTree:)`): one element per fill of the call, each
+		/// time the facts are made.
+		case readingHandedMemosOfFilledCall
 		/// Spelling the function of a fill of a call of another module's public mock
 		/// (`FilledCallRecords.Fill.functionCode(place:typesDeclaredEscaping:namesInScope:)`): one element each time.
 		case spellingFillFunction
@@ -135,6 +139,11 @@ public struct GenerationWork: Sendable {
 		/// at every place, a tree of n layers of screens that each build every screen of the next layer was visited once per
 		/// path.
 		case collectingTypesOfATree
+		/// Asking whether a declaration's file is one of the module's own files (`ProjectFileSet.answeringOnceEach(of:)`):
+		/// one ask for each distinct file the run's declarations record, made once for the run. Asked for each
+		/// construction of each tree, a module of mock roots that each call another module's public mock with a fill for
+		/// each of its places asked about every fill's declaration once for every root.
+		case askingWhetherFileIsOwn
 		/// Finding the value each receive in a root's tree is handed (`TypeFactsReceivedValueSupplies`), for `query graph`:
 		/// each edge into a node, in each pass over its component, for each label a receive reads, and each declaration a
 		/// receive can read. A node stands for every place of its declaration, so a tree of n layers of screens that each
@@ -358,6 +367,15 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsRecordFacts`), so it hashes a fixed number of values per declaration. Not counted: the map
 		/// from its labels' text to their IDs, which the order of a lazy cycle's parameters looks labels up in.
 		case hashingWorldValues
+		/// Sharing the fields a call's fills bind as prefixes (`PublicMockCall.FilledPlaceFieldRuns`): each field a run holds,
+		/// once per called type per module, so the fields every mock world interns for a call are flat in the mock roots and
+		/// linear in the call's places, where each fill's own list held the fields bound before its place.
+		case sharingFillFieldsAsPrefixes
+		/// Building a world's graph of per-type facts: each world ID it gives a property, type, label, module name or
+		/// declaration location, by class or by value, once per world (`TypeFactsWorldIDs`). Every world gives its own IDs,
+		/// so a value many worlds read is given an ID in each: counted so that a module's mock roots' interning shows in the
+		/// counts that double the roots.
+		case givingWorldIDs
 		/// Folding the module's `Sendable` configuration names over its mock worlds
 		/// (`TypeFactsSendableConfigurations.typeNames(ofWorldsRootedAt:folds:)`): each fold of a declaration on no cycle of
 		/// keys, of a component of keys as one, or of a component laid out per path, each at most once per context for the
@@ -457,6 +475,20 @@ public struct GenerationWork: Sendable {
 		/// world asked for, each batch of worlds asked for built at once rather than one after another in the mock driver's
 		/// serial phase.
 		case buildingMockWorldTopGraphInTask
+		/// Making a batch of mock worlds' top graphs at once (`MockWorldsSharedGraph.makeTopGraphs(ofWorlds:)`): one element
+		/// per batch that makes a top graph. The roots that read their world's join while they are named have theirs made in
+		/// one batch before any is named (`MockWorldsGraph.makeTopGraphs(ofMockedTypes:)`), not a batch each.
+		case makingMockWorldTopGraphBatches
+		/// Making again what the mock worlds' top graphs are built from, for a top graph stood in for after the last round
+		/// dropped it (`MockWorldsSharedGraph.standInWorld(ofWorld:)`): one element per stand-in made so, which only a
+		/// test's oracle or report, or a reader of a world left out of the rows, asks.
+		case rebuildingTopGraphInputs
+		/// Reading which of a seam's parameters its tree's facts read (`DependencyTreeGenerator.ParameterReads(facts:)`):
+		/// each label the world's nodes read or bind, and each node a walk for a site's reads visits, one walk for every
+		/// label nothing binds and one per label something binds. None of it reads the graph's label table, so it stays
+		/// flat in the module's other declarations once the table's IDs are the module's. Counted only where a signature
+		/// pass proceeds with the facts' reads (`SeamTreeReadsObservation.Producer.facts`).
+		case readingParameterLabelsOfFacts
 	}
 
 	/// The step that did the work.
@@ -531,4 +563,14 @@ struct NamesConsultedInTurn: Sendable {
 
 	private let sets: [Set<String>]
 	private let exception: String?
+}
+
+/// Whether a test binds the observers a run reads on its production path. Each such observer's task-local holds its
+/// own function type, so the first read of it makes that generic type's metadata, which every module's run paid at
+/// start-up although no build binds one; behind this flag, whose task-local type the tool's command already makes, a
+/// run no test observes reads none of them. Gated so: `ConstructionMemoOracle.boundObserver`,
+/// `FillFindingsObservation.boundObserver` and `NodeRecordsOracleObservation.report(_:)`. A test that binds one of
+/// them binds this too, which the test support does around every run it makes.
+public enum TestObservation {
+	@TaskLocal public static var bindsObservers = false
 }

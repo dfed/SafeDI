@@ -23,11 +23,11 @@ extension NodeRecords {
 	/// record production makes of the node decorated with its override (`mockDecoratedRecord`), for every node no term
 	/// before it claims (`NodeRecords.claim(of:in:)`), discharging what the override makes and what production's marks of
 	/// the node discharge (`joiningProductionMarks(_:to:of:in:)`). A refusal neither discharges is the node's.
-	static func mockConstructionClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> NodeRecordClaim? {
+	static func mockConstructionClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
 		guard world.isMockWorld else { return nil }
 		// A property nothing fulfills builds nothing, so it is no construction (`NodeRecords+MockUnavailableDependency.swift`).
 		guard !world.scope(of: declaration).isUnavailableDependency else { return mockUnavailableDependencyClaim(of: declaration, in: world) }
-		let override = mockOverrideDischargesAndRefusals(of: declaration, in: world)
+		let override = mockOverrideDischargesAndRefusals(of: declaration, in: world, filledCalls: &filledCalls)
 		return joiningProductionMarks([.erased, .lazy], to: NodeRecordClaim(kind: .mockConstruction, discharges: override.discharges, refusals: override.refusals), of: declaration, in: world)
 	}
 
@@ -123,7 +123,10 @@ extension NodeRecords {
 		// no override, and passes only the defaults it reads from a configuration built afresh
 		// (`mockFieldArgumentsReadAfresh(of:among:in:)`); the others it leaves to the initializer's own.
 		let hasConfiguration = hasConfigurationByDeclaration?[Int(declaration)] ?? true
-		let fieldArgumentsPassed = hasConfiguration ? fieldArguments : mockFieldArgumentsReadAfresh(of: declaration, among: fieldArguments, in: world)
+		// A public mock builds a configured type's node with its construction function wherever it is, so a node with no
+		// configuration passes the function every argument, as the walk does (`MockLowering.publicConstructionArguments`).
+		let isPublicConstructionWithoutConfiguration = !hasConfiguration && world.mockRootNames.publicMock != nil && isOverriddenByConfiguration(declaration, in: world)
+		let fieldArgumentsPassed = hasConfiguration || isPublicConstructionWithoutConfiguration ? fieldArguments : mockFieldArgumentsReadAfresh(of: declaration, among: fieldArguments, in: world)
 		// A node the mock builds for an optional property it promotes, a constant or an instantiator, is bound as the unwrapped
 		// type it makes, as every node the mock builds is bound non-optional; the optional receiver takes it through optional
 		// promotion.
@@ -184,8 +187,17 @@ extension NodeRecords {
 		// is no longer than the walk's, whose wrapper is handed the function itself.
 		record.wrapsCallOnOneLine = enteredSlots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false
 		let storesFieldsAsClosures = world.mockRootNames.sendableConfigurationTypeNames.contains(instantiable.concreteInstantiable.asSource)
+		guard !isPublicConstructionWithoutConfiguration else {
+			let construction = ScopeGenerator.MockConstruction(instantiable: instantiable, useMockInitializer: handWrittenMock != nil, builderTypesDeclaredEscaping: [])
+			for (position, argument) in fieldArguments {
+				let hasProvider = construction.defaultParameters.first { $0.label == argument.label }
+					.map { MockLowering.DefaultField(of: $0, handWrittenMockDefaultParameters: []).hasPublicProvider } ?? false
+				record.argumentValues[position] = .spliced([.text(hasProvider ? MockLowering.publicProviderRead(of: instantiable.concreteInstantiable, label: argument.label) : "nil")])
+			}
+			return publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: .spliced([.text("nil")]))
+		}
 		guard hasConfiguration, let slot else {
-			let configuredAfresh = ValuePath.emptyInitialization(mockConfigurationType(of: instantiable))
+			let configuredAfresh = ValuePath.emptyInitialization(mockConfigurationType(of: instantiable, in: world))
 			for (position, argument) in fieldArgumentsPassed {
 				record.argumentValues[position] = mockConfigurationFieldValue(of: argument, readFrom: configuredAfresh, storesFieldsAsClosures: storesFieldsAsClosures)
 			}

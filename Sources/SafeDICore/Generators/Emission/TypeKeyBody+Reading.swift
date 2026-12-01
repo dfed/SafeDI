@@ -53,7 +53,7 @@ extension TypeKeyLayout {
 			// which reads only the root's declarations before it, as the type key's code declares them: functions are all
 			// declared in the root's body, so no function beneath it could keep reads it does not list. A closer is never one:
 			// it lays out, and its code holds no root function.
-			let keepsPathKeyCode = body == 0 && (!Self.laysOut(frame.children[frame.next]) || holdsKeptRootFunction(frame.children[frame.next]))
+			let keepsPathKeyCode = body == 0 && (!Self.laysOut(frame.children[frame.next]) || holdsKeptRootFunction(frame.children[frame.next]) || rootStatementsKeptAsPathKeyCode.contains(frame.next))
 			let position = bodies[body].statements.count
 			let statement: Statement
 			switch record {
@@ -77,8 +77,9 @@ extension TypeKeyLayout {
 					// A view whose closers call a function declared outside it keeps the declarations themselves, but for a member of
 					// a loop of builders whose closers call only its siblings (`KeyedDeclaration`).
 					// A view inside a variant's body is keyed by kind too: a variant reads only its cycle parameters, at which
-					// `lookUp` stops, so no look-up from a view inside it resolves past the variant's body to the first call
-					// that gives the body its parent; `variantsReadOnlyTheirCycleParameters` gives up on the layout otherwise.
+					// `lookUp` stops, and statements of the root's body, which a view keys as themselves, so no look-up from a
+					// view inside it resolves past the variant's body to a declaration of the first call that gives the body its
+					// parent; `variantsReadOnlyTheirCycleParameters` gives up on the layout otherwise.
 					let keysByKind = closed.keysByKind
 					var outerView = [String: KeyedDeclaration]()
 					var resolvedOuterView = [String: PathValue]()
@@ -139,11 +140,11 @@ extension TypeKeyLayout {
 					statement = .inline(built)
 				}
 			case let .closer(closer):
-				// A seam call that makes its own member again counts for no loop: 2.4.5 wrote such a call as text, which the
-				// type key never read, so a root whose only other loop places stand for one place each was laid out by type
-				// around it. A call that makes other members again keeps its loop, which the root lays out only where the path
-				// key would write it more than once.
-				if closer.rebindsLoopMember, bodies[body].record?.leadingStatement == nil || bodies[body].record?.functionName != closer.closedOnFunctionName {
+				// A call that makes a member of a loop again keeps its loop, which the root lays out only where the path key would
+				// write it more than once. A seam call that makes its own member again is no closer here: it rebinds the member
+				// in its alias's call written where its place is (`InPlaceCall`), so it counts for no loop, as 2.4.5 wrote it as
+				// text the type key never read.
+				if closer.rebindsLoopMember {
 					loopRebindingBodies.insert(body)
 				}
 				if let index = closer.targetVariant {
@@ -212,6 +213,11 @@ extension TypeKeyLayout {
 				// no read tells apart. The labels it binds besides its own are declarations of its position, as its own is
 				// (`declareChildren`).
 				guard alias.listsItsReads, alias.calledFunctionNames.isEmpty else { return false }
+				holdsLoopPayloadBindings = holdsLoopPayloadBindings || alias.bindsLoopPayloads
+				if alias.bindsLoopPayloads {
+					// The statement of the root's body the walk is beneath, which the root's frame has moved past.
+					rootStatementsBindingLoopPayloads.insert(frames[0].next - 1)
+				}
 				namesInScope.formUnion(alias.declaredFunctionNames)
 				for name in alias.declaredFunctionNames {
 					bodies[body].positionsByDeclaredFunction[name, default: []].append(position)

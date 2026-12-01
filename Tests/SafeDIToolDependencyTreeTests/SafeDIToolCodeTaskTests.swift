@@ -199,6 +199,9 @@ struct SafeDIToolCodeTaskTests: ~Copyable {
 			try await executeSafeDIToolTest(
 				swiftFileContent: Self.sixChildrenDeclaredLargestFirst,
 				buildSwiftOutputDirectory: true,
+				// A root laid out from its node records plans no code task; the DOT graph reads every root's tree, which
+				// then writes the code.
+				buildDOTFileOutput: true,
 				filesToDelete: &filesToDelete,
 				// `generate_writesChildrenInTheirDeclarationOrder_whenTheirCodeIsPlannedAtOnce` compiles this tree's code.
 				skipCompileVerification: true,
@@ -267,6 +270,9 @@ struct SafeDIToolCodeTaskTests: ~Copyable {
 			try await executeSafeDIToolTest(
 				swiftFileContent: Self.twentyChildren,
 				buildSwiftOutputDirectory: true,
+				// A root laid out from its node records plans no code task; the DOT graph reads every root's tree, which
+				// then writes the code.
+				buildDOTFileOutput: true,
 				filesToDelete: &filesToDelete,
 			)
 		}

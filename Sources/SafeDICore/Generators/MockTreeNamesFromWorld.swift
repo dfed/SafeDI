@@ -187,19 +187,11 @@ enum MockTreeNamesFromWorld {
 		return result
 	}
 
-	/// The names of `instantiable`'s mock's tree, read from `world`, the mock root's world
-	/// (`TypeFactsGraph(root:forMockGeneration:)`), which holds no frontier.
-	/// - Parameters:
-	///   - declarationVisits: Incremented once for each declaration a walk visits, which a test reads to show the work
-	///     grows with the world rather than with the tree's paths.
-	static func treeNames(of instantiable: Instantiable, world: TypeFactsGraph, declarationVisits: inout Int) -> Answer {
-		var noNameListReader: MockWorldsTreeNameListReader?
-		return treeNames(of: instantiable, world: world, declarationVisits: &declarationVisits, nameListReader: &noNameListReader)
-	}
-
-	/// The same, read from `world`, a mock root's world or its world's top graph, whose frontiers' builder function names
-	/// and declared labels `nameListReader` reads beneath each frontier from the mock worlds' shared graph
-	/// (`MockWorldsTreeNameListReader`), starting the root's reads; `nil` for a world with no frontier.
+	/// The names of `instantiable`'s mock's tree, read from `world`, a mock root's world or its world's top graph, whose
+	/// frontiers' builder function names and declared labels `nameListReader` reads beneath each frontier from the mock
+	/// worlds' shared graph (`MockWorldsTreeNameListReader`), starting the root's reads; `nil` for a world with no frontier.
+	/// - Parameter declarationVisits: Incremented once for each declaration a walk visits, which a test reads to show the
+	///   work grows with the world rather than with the tree's paths.
 	/// - Parameter answersPublicMockRoot: Whether a public mock's root is answered rather than refused: only the tree names
 	///   comparison reads one (`MockTreeNamesObservation`), since a public mock keeps its tree for its plan and its body.
 	static func treeNames(of instantiable: Instantiable, world: TypeFactsGraph, declarationVisits: inout Int, nameListReader: inout MockWorldsTreeNameListReader?, answersPublicMockRoot: Bool = false) -> Answer {
@@ -663,7 +655,7 @@ extension MockTreeNamesFromWorld {
 	/// What a mock root's tree names read beneath each declaration of `graph`, the mock worlds' shared graph built for its
 	/// rows, by its position there (`TypeFactsGraph.FrontierRows.TreeNames`), so that a world's top graph, which holds a
 	/// shared declaration as a leaf, names its root's tree as the world built whole does
-	/// (`treeNames(of:world:declarationVisits:)`).
+	/// (`treeNames(of:world:declarationVisits:nameListReader:answersPublicMockRoot:)`).
 	///
 	/// One pass over the built edges, each declaration after every declaration it builds: the table shares nothing on or
 	/// beneath a cycle (`MockWorldsTable`), so each declaration is a component of its own, and its walk from it is its own
@@ -796,7 +788,7 @@ extension MockTreeNamesFromWorld {
 		return (treeNamesByDeclaration, lists)
 	}
 
-	/// The inputs the world whose root is `worldRoot` holds for its root: what the root's subtree receives from above it,
+	/// The inputs `world`, a mock root's world, holds for its root: what the root's subtree receives from above it,
 	/// the names it declares `@escaping`, and its children in the order the world builds them.
 	/// What the subtree receives is the world's rows, each received property spelled as `bound` spells it, or as the world
 	/// spells it where `bound` holds no spelling of it: the properties
@@ -806,11 +798,6 @@ extension MockTreeNamesFromWorld {
 	/// `Property`'s `==` reads without `any`, so they keep the world's spellings.
 	/// A root the world answers calls no public mock and is none, so it receives nothing only such a call does and takes no
 	/// builder.
-	static func rootInputs(of worldRoot: ConstructionScope, spelledAs bound: Set<Property>) -> (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property]) {
-		rootInputs(ofWorld: TypeFactsGraph(root: worldRoot, forMockGeneration: true), spelledAs: bound)
-	}
-
-	/// The same, read from `world`, the mock root's world, which a caller that reads the world again builds once.
 	/// `declaration` is the root's declaration in `world`: its root, or, in the mock worlds' rows graph, a declaration of the
 	/// root's type that builds the root's children, whose root declares `propertiesToDeclare` (its scope's in a world).
 	static func rootInputs(ofWorld world: TypeFactsGraph, spelledAs bound: Set<Property>, at declaration: DeclarationID = 0, declaring propertiesToDeclare: Set<Property>? = nil) -> (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property]) {

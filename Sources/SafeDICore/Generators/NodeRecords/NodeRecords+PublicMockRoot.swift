@@ -45,9 +45,12 @@ struct PublicMockRootNames: Sendable {
 
 extension NodeRecords {
 	/// Why the records of `world`, a public mock root's, leave its body to the walk, or `nil` where they lay out every
-	/// node: a node is built by its type's initializer or by a hand-written mock that returns its type, as a constant,
-	/// an `Instantiator` or a `LazilyInstantiated`, erased or not, or is a rename, and is neither built in a `@Sendable`
-	/// function, unless it builds no child and no name its locals take is taken (`isPublicMockSendableLeaf(_:in:)`), on a cycle or a loop of builders, built for an actor's argument where the records make no extraction of it (`NodeRecords+PublicMockActor.swift`), a place, a call nor a property nothing fulfills
+	/// node: a node is built by its type's initializer, by a hand-written mock that returns its type, or by a call of
+	/// another module's public mock, as a constant, an `Instantiator` or a `LazilyInstantiated`, erased or not, or is a
+	/// rename, and is neither built in a `@Sendable` function, unless it builds no child and no name its locals take is
+	/// taken (`isPublicMockSendableLeaf(_:in:takenNames:)`), built for an actor's argument where the records make no extraction of
+	/// it (`NodeRecords+PublicMockActor.swift`), nor a property nothing fulfills, and is no place the records write other
+	/// than as the walk does (`isPlaceLaidOutAsWalkWritesIt(_:in:)`)
 	/// (a default-valued parameter is read from the node's configuration, as its construction function takes it); a child
 	/// the root promotes is a constant built by its initializer or its hand-written mock and overridden by a closure, in place and by no other
 	/// parent, since its record reads the value `mock()` takes wherever it is built; and `mock()` makes no lazy wrapper of
@@ -56,7 +59,9 @@ extension NodeRecords {
 		guard let publicMock = world.mockRootNames.publicMock else { return nil }
 		guard world.mockRootNames.wrapperBindingNames.isEmpty else { return .publicMockForm }
 		let rootChildren = Set(world.edges(from: world.rootDeclaration))
-		for declaration in DeclarationID(0)..<DeclarationID(world.declarationCount) where declaration != world.rootDeclaration {
+		// The names the world's nodes take, found once, the first time a node built in a `@Sendable` function asks.
+		var takenNames: Set<String>?
+		for declaration in 0..<DeclarationID(world.declarationCount) where declaration != world.rootDeclaration {
 			let kind = world.kind(of: declaration)
 			let scope = world.scope(of: declaration)
 			let isPromoted = rootChildren.contains(declaration) && world.property(of: declaration).map(publicMock.promotedProperties.contains) == true
@@ -65,31 +70,49 @@ extension NodeRecords {
 				true
 			case .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .lazy, .sendableLazy:
 				isBuiltAsItsTypeOrByInitializer(declaration, in: world)
-					&& (!isBuiltInSendableFunction(declaration, in: world) || isPublicMockSendableLeaf(declaration, in: world))
-					&& !world.isOnCycle(declaration)
-					&& !isMockLoopMember(declaration, in: world)
+					&& (!isBuiltInSendableFunction(declaration, in: world) || isPublicMockSendableLeaf(declaration, in: world, takenNames: &takenNames))
 					&& !scope.isUnavailableDependency
 					&& !isSharedBesidePublicMockActorArgument(declaration, in: world)
 					&& (publicMockActorExtractionStart(of: declaration, in: world).map { $0 != declaration || publicMockActorExtractionRefusal(startedBy: $0, in: world) == nil } ?? true)
 					&& (!isPromoted || (kind == .constant && !isOverriddenByConfiguration(declaration, in: world) && world.parents(of: declaration).allSatisfy { $0.parent == world.rootDeclaration }))
 			case .hole:
-				false
+				isPlaceLaidOutAsWalkWritesIt(declaration, in: world)
 			}
 			guard isLaidOut else { return .publicMockForm }
 		}
 		return nil
 	}
 
-	/// Whether `declaration` is built by its type's initializer, or by a hand-written mock that returns the concrete type,
-	/// which its construction function returns as it is; a mock that returns another type is converted at each node.
+	/// Whether the records write `declaration`, a place, as the walk writes it: built by value, where the site's text
+	/// declares no wrapper's function (`HoleSitePlaces.buildSiteCode`), and beneath parents each of which is the root or
+	/// is overridden by its configuration for a reason other than the place. The walk counts a place as no child with an
+	/// override of its own (`mockLoweringBuiltProperty`), while `isOverriddenByConfiguration(_:in:)` counts it as one, so
+	/// a parent configured only because it builds a place keeps the walk, whose override of it is a closure. A parent that
+	/// also builds a lazy wrapper keeps the walk too: the records bind the wrapper's function in the root's body, where
+	/// the walk declares it in the parent's.
+	private static func isPlaceLaidOutAsWalkWritesIt(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+		guard world.property(of: declaration)?.propertyType.isConstant == true else { return false }
+		return world.parents(of: declaration).allSatisfy { parent in
+			guard parent.parent != world.rootDeclaration else { return true }
+			let siblings = world.edges(from: parent.parent)
+			guard siblings.allSatisfy({ world.property(of: $0)?.propertyType.isConstant == true }) else { return false }
+			return siblings.contains { world.kind(of: $0) != .hole && isChildWithOverride(kind: world.kind(of: $0), scope: world.scope(of: $0)) }
+				|| !mockConfigurationFieldArguments(of: parent.parent, in: world).isEmpty
+		}
+	}
+
+	/// Whether `declaration` is built by its type's initializer, by a hand-written mock that returns the concrete type,
+	/// which its construction function returns as it is, or by a call of another module's public mock, whose member of
+	/// the configuration that holds it is the walk's (`publicMockChildMembers(of:requiresSendable:childrenAreBuiltForActorArgument:in:)`);
+	/// a mock that returns another type is converted at each node.
 	private static func isBuiltAsItsTypeOrByInitializer(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
 		switch world.construction(of: declaration) {
-		case .initializer:
+		case .initializer, .publicMockCall:
 			return true
 		case .handWrittenMock:
 			let instantiable = world.scope(of: declaration).instantiable
 			return ScopeGenerator.MockConstruction(instantiable: instantiable, useMockInitializer: true, builderTypesDeclaredEscaping: []).constructionReturnType == instantiable.concreteInstantiable
-		case .seamCall, .publicMockCall, .constructionFunction, .fill:
+		case .seamCall, .constructionFunction, .fill:
 			return false
 		}
 	}
@@ -132,16 +155,16 @@ extension NodeRecords {
 	/// are never `Sendable`. A configured node is built by the root alone, whose body declares the function beside the
 	/// locals it captures; a node overridden by a closure is handed the one local, its override, by any parent, as an
 	/// internal mock's node is handed its configuration's (`mockSendableOverrideSlot(of:labeled:typed:in:)`).
-	static func isPublicMockSendableLeaf(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+	/// - Parameter takenNames: The world's `takenNames(in:)`, found the first time a node asks and kept for the next.
+	static func isPublicMockSendableLeaf(_ declaration: DeclarationID, in world: some NodeRecordSources, takenNames: inout Set<String>?) -> Bool {
 		guard world.edges(from: declaration).isEmpty, capturesOverridesLocal(declaration, in: world) || !isOverriddenByConfiguration(declaration, in: world), let label = world.property(of: declaration)?.label else { return false }
-		let localNames = Set(publicMockSendableLocals(of: declaration, labeled: label, in: world).map(\.local.label))
-		// Every node but the root is built as a property.
-		let labels = (1..<Int32(world.declarationCount)).compactMap { world.property(of: $0)?.label }
-		return !labels.contains { localNames.contains($0) || localNames.contains(ScopeGenerator.functionName(toBuildPropertyNamed: $0)) }
+		let names = takenNames ?? Self.takenNames(in: world)
+		takenNames = names
+		return publicMockSendableLocals(of: declaration, labeled: label, in: world).allSatisfy { !names.contains($0.local.label) }
 	}
 
 	/// The locals the `@Sendable` function of `declaration`, a configured node of a public mock's world built as the
-	/// property labeled `label` (`isPublicMockSendableLeaf(_:in:)`), reads in place of its configuration, each with the
+	/// property labeled `label` (`isPublicMockSendableLeaf(_:in:takenNames:)`), reads in place of its configuration, each with the
 	/// member of the configuration its parent's body binds it to before the function, as the walk names and binds them:
 	/// each field its construction takes, `<function>__<label>_<field>`, then the configuration's builder,
 	/// `<function>__safeDIBuilder`.
@@ -201,8 +224,10 @@ extension NodeRecords {
 	/// body of a public mock's world holds, in order, as the walk spells it (`MockLowering.PublicConstructionRecord.ChildMember.init(of:)`):
 	/// a node it builds has its configuration where it is overridden by one, else the closure that overrides it, `@Sendable`
 	/// as an internal mock's member is (`mockChildFieldSources(of:requiresSendable:childrenAreBuiltForActorArgument:in:)`);
-	/// a rename and a property nothing fulfills have none. A public mock's records lay out no call and no cycle
-	/// (`publicMockRootRefusal(in:)`), so every child is a place.
+	/// a call of another module's public mock has the member an internal mock's configuration has
+	/// (`mockPublicMockCallChildField(of:in:)`), as the walk spells it (`ChildMember.init(of:)`'s `.publicMockCall`); a
+	/// place that closes a cycle has the configuration of the type it repeats; a rename and a property nothing fulfills
+	/// have none. A public mock's records lay out no call that fills a builder (`publicMockRootRefusal(in:)`).
 	static func publicMockChildMembers(
 		of children: [MockConfigurationChild],
 		requiresSendable: Bool,
@@ -210,7 +235,27 @@ extension NodeRecords {
 		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts,
 	) -> [MockLowering.PublicConstructionRecord.ChildMember] {
 		var members = [MockLowering.PublicConstructionRecord.ChildMember]()
-		for case let .place(childDeclaration, record?, isOverriddenByConfiguration) in children {
+		for child in children {
+			// A place that closes a cycle on a place of its type is configured by that type's configuration, as the walk's
+			// member of a cycle-closing node is (`ChildMember.init(of:)`).
+			if case let .closer(building: closedOn) = child, let property = world.property(of: closedOn) {
+				members.append(MockLowering.PublicConstructionRecord.ChildMember(
+					name: property.label,
+					concreteType: world.scope(of: closedOn).instantiable.concreteInstantiable,
+					source: .built(isConfigured: true, builderClosureType: "", requiresSendable: false, accessTypes: []),
+				))
+			}
+			guard case let .place(childDeclaration, record?, isOverriddenByConfiguration) = child else { continue }
+			if record.target.isPublicMockCall {
+				if let field = mockPublicMockCallChildField(of: childDeclaration, in: world) {
+					members.append(MockLowering.PublicConstructionRecord.ChildMember(
+						name: field.name,
+						concreteType: world.scope(of: childDeclaration).instantiable.concreteInstantiable,
+						source: .calledMockOverrides(typeSource: field.typeSource, defaultValue: field.defaultValue),
+					))
+				}
+				continue
+			}
 			let childInstantiable = world.scope(of: childDeclaration).instantiable
 			let propertyType = (world.property(of: childDeclaration) ?? record.property).typeDescription
 			let builderParameters = MockLowering.BuilderParameters(of: childInstantiable, usesMockInitializer: usesHandWrittenMock(childDeclaration, in: world))

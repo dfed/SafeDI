@@ -577,7 +577,7 @@ struct MockWorldsRows: Sendable {
 				if case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) = dependency.source {
 					renameBinding = try world.renameBinding(of: declaration, fulfilledBy: fulfillingProperty).map {
 						// Only a seam's root holds a wrapper whose instance a rename reads, and no mock world is one: a constant.
-						.bound(fulfillingBindingIsOptional: $0.typeDescription.isOptional, readsRootWrappersInstance: false)
+						.bound(fulfillingBindingIsOptional: $0.typeDescription.isOptional, fulfillingBindingIsLazyWrapper: $0.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: false)
 					} ?? .boundToNil
 				}
 			}
@@ -652,23 +652,29 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		true
 	}
 
+	/// A row's world reads the shared graph's mark, folded over every world, so it has none of its own calls; the shared
+	/// graph holds no cycle (`MockWorldsTable`), so no member of one asks.
+	func sendableMarkOfOwnCalls(_: VariantID) -> Bool? {
+		nil
+	}
+
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
-		parents.map { logged(.isSentToActor(declaration), in: $0) { $0.isSentToActor(declaration) } } ?? graph.isSentToActor(declaration)
+		parents.map { logged(.isSentToActor(declaration), constant: $0.fold.constantIsSentToActor(of: declaration), in: $0) { $0.isSentToActor(declaration) } } ?? graph.isSentToActor(declaration)
 	}
 
 	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool {
-		parents.map { logged(.hasExactlyOneParent(declaration), in: $0) { $0.hasExactlyOneParent(declaration) } } ?? graph.hasExactlyOneParent(declaration)
+		parents.map { logged(.hasExactlyOneParent(declaration), constant: $0.fold.constantHasExactlyOneParent(of: declaration), in: $0) { $0.hasExactlyOneParent(declaration) } } ?? graph.hasExactlyOneParent(declaration)
 	}
 
 	func firstParentCapturesOverridesLocal(_ declaration: DeclarationID) -> Bool {
-		parents.map { logged(.firstParentCapturesOverridesLocal(declaration), in: $0) { $0.firstParentCapturesOverridesLocal(declaration) } } ?? graph.firstParentCapturesOverridesLocal(declaration)
+		parents.map { logged(.firstParentCapturesOverridesLocal(declaration), constant: $0.fold.constantFirstParentCapturesOverridesLocal(of: declaration), in: $0) { $0.firstParentCapturesOverridesLocal(declaration) } } ?? graph.firstParentCapturesOverridesLocal(declaration)
 	}
 
-	/// The answer `parents` give `question`: a constant of the shared graph's fold, which every world that reaches the
-	/// declaration gives, so it is asked of no world and logged in no row (`MockWorldParents.constantAnswer(of:)`), or the
-	/// world's own, logged.
-	private func logged(_ question: MockWorldParentsQuestion, in parents: MockWorldParents, answer: (MockWorldParents) -> Bool) -> Bool {
-		if let constant = parents.constantAnswer(of: question) {
+	/// The answer `parents` give `question`: `constant`, the shared graph's fold's answer, which every world that reaches
+	/// the declaration gives, so it is asked of no world and logged in no row (`MockWorldParents.fold`), or, where the
+	/// fold holds none, the world's own, logged.
+	private func logged(_ question: MockWorldParentsQuestion, constant: Bool?, in parents: MockWorldParents, answer: (MockWorldParents) -> Bool) -> Bool {
+		if let constant {
 			return constant
 		}
 		let answer = answer(parents)
@@ -710,9 +716,13 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	/// The declaration a read of `property` is handed among `answers`, what it finds on each path: the first a nearer
 	/// declaration provides, else, where a path reaches the mock root's level, the first of the root's bindings of the
 	/// label that provides a form it reads, asked of the world and logged; `nil` where none does.
-	/// - Throws: `onlyIfAvailableAnsweredApart` where the answers say the world's calls answer the label apart.
+	/// - Throws: `onlyIfAvailableAnsweredApart` where the answers say the world's calls answer the label apart, or where the
+	///   world's parents find no path above the declaration: one the world keeps top, whose shared reads find no parent
+	///   (`MockWorldsSharedParents.parents(ofShared:)`), is built both by the world's root, which may see none of the label,
+	///   and beneath the shared declaration the row is made for, which may see one (corpus seed 29887: `M0`'s home built
+	///   `R0(x0: nil)` while it handed its own `x0` to `R1` and `R2`).
 	private func binding(readBy property: Property, among answers: [MockWorldAnswerAbove]) throws(NodeRecordRefusal) -> Property? {
-		guard !answers.contains(.answeredApart) else { throw .onlyIfAvailableAnsweredApart }
+		guard !answers.contains(.answeredApart), parents == nil || !answers.isEmpty else { throw .onlyIfAvailableAnsweredApart }
 		for answer in answers {
 			if case let .value(declared) = answer {
 				return declared
@@ -931,10 +941,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.parameterOrder(of: declaration, in: cycleFacts)
 	}
 
-	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
-		graph.parameterOrder(of: declaration, among: labels, in: cycleFacts)
-	}
-
 	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, joining joined: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
 		graph.parameterOrder(of: declaration, among: labels, joining: joined, in: cycleFacts)
 	}
@@ -954,11 +960,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	/// The shared graph's, which holds no cycle (`MockWorldsTable`): the same for every world.
 	var cycleFacts: TypeFactsCycleFacts? {
 		graph.cycleFacts
-	}
-
-	/// The shared graph's fold of closing calls, which holds no cycle: the same for every world.
-	var dropsClosingOfVariantMetAgain: Bool {
-		graph.dropsClosingOfVariantMetAgain
 	}
 
 	/// The table shares no fill (`MockWorldsTable`), so the shared graph's fills are none, the same for every world.

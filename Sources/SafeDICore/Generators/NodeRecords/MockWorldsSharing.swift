@@ -228,10 +228,23 @@ struct MockWorldsSharing: Sendable {
 	/// variant, the module's rows with their children placed, and the module's configuration records as the pre-pass made them, which the lowering reads without
 	/// filling (`MockWorldsConfigurationRecords.frontier(rowByVariant:)`). It holds the top graph and refers to the
 	/// module's rows and records, for as long as the root's lowering keeps it.
-	/// A class, so that each copy of a clean world is a reference: its graph and rows are held inline at about 16 KB,
-	/// which a debug build's frame holds once for every copy it makes, past the half-megabyte stack of a secondary thread
-	/// (Swift 6.2, Linux: signal 11 in `nodeRecordsMockStatements(of:world:levelNames:…)`).
+	///
+	/// A class, so that a function that reads it holds one reference: as a struct it is about 16 KB, and a debug build
+	/// gives each binding and optional of it a stack slot of its own, which took `ScopeGenerator.nodeRecordsMockStatements(of:world:levelNames:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:outerDeclarations:handWrittenMockDefaultParameters:reportsRefusal:cleanWorld:prelaidRows:ownHome:declaresEnteredPlacesInModule:mockRootHoles:)`
+	/// past a stack of half a megabyte (`SafeDIToolPublicMockDeepHoleTests`).
 	final class CleanWorld: Sendable {
+		init(topGraph: TypeFactsGraph, frontierCalls: [MockWorldsSharedGraph.FrontierCall], rows: MockWorldsRows, rowOfVariant: MockWorldsRows.WorldRows, expandedRows: MockWorldsExpandedRows, configurations: MockWorldsConfigurationRecords, outerDeclarations: [Property], readsSendableFieldBeneathActor: Bool, isLeftOutOfRows: Bool) {
+			self.topGraph = topGraph
+			self.frontierCalls = frontierCalls
+			self.rows = rows
+			self.rowOfVariant = rowOfVariant
+			self.expandedRows = expandedRows
+			self.configurations = configurations
+			self.outerDeclarations = outerDeclarations
+			self.readsSendableFieldBeneathActor = readsSendableFieldBeneathActor
+			self.isLeftOutOfRows = isLeftOutOfRows
+		}
+
 		/// The world's top graph (`MockWorldsSharedGraph.World.topGraph`), its names those of no root yet: the lowering
 		/// gives it the root's.
 		let topGraph: TypeFactsGraph
@@ -250,18 +263,6 @@ struct MockWorldsSharing: Sendable {
 		let readsSendableFieldBeneathActor: Bool
 		/// Whether the world takes no rows (`MockWorldsSharing.isLaidOut`), so that its root is one call of its own type's home.
 		let isLeftOutOfRows: Bool
-
-		init(topGraph: TypeFactsGraph, frontierCalls: [MockWorldsSharedGraph.FrontierCall], rows: MockWorldsRows, rowOfVariant: MockWorldsRows.WorldRows, expandedRows: MockWorldsExpandedRows, configurations: MockWorldsConfigurationRecords, outerDeclarations: [Property], readsSendableFieldBeneathActor: Bool, isLeftOutOfRows: Bool) {
-			self.topGraph = topGraph
-			self.frontierCalls = frontierCalls
-			self.rows = rows
-			self.rowOfVariant = rowOfVariant
-			self.expandedRows = expandedRows
-			self.configurations = configurations
-			self.outerDeclarations = outerDeclarations
-			self.readsSendableFieldBeneathActor = readsSendableFieldBeneathActor
-			self.isLeftOutOfRows = isLeftOutOfRows
-		}
 
 		/// What a call of the root's own type's home reads of this world (`OwnHomeCallWorld`).
 		var ownHomeCallWorld: OwnHomeCallWorld {
@@ -805,6 +806,13 @@ struct MockWorldsGraph: Sendable {
 	/// world out takes it.
 	mutating func makeTopGraphs(ofWorlds indexes: [Int]) async {
 		await shared.makeTopGraphs(ofWorlds: indexes)
+	}
+
+	/// Makes the top graph of the world of each of `mockedTypes`, the batch at once (`makeTopGraphs(ofWorlds:)`): the worlds
+	/// whose roots read their join while they are named, which the mock driver makes before its serial loop names any root,
+	/// so that the loop makes none one after another. Each is kept by world, so the order of `mockedTypes` reaches nothing.
+	mutating func makeTopGraphs(ofMockedTypes mockedTypes: [TypeDescription]) async {
+		await makeTopGraphs(ofWorlds: mockedTypes.compactMap { indexByMockedType[$0] })
 	}
 
 	/// Whether any world holds an erased instantiator whose first generic argument is not the forwarded properties of the
