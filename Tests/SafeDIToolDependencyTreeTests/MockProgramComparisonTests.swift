@@ -82,6 +82,14 @@ struct MockProgramComparisonTests {
 		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.ifAvailableRecords, []), walk: (walk, []))))
 	}
 
+	@Test
+	func compare_isDifferent_whenAFunctionIsUsedBeforeALetItCapturesIsDeclared() {
+		let token = "let ifAvailableToken = if let safeDIBuilder = safeDIOverrides.ifAvailableScreen.ifAvailableToken { safeDIBuilder() } else { S3201_AnyIfAvailableToken(S3201_IfAvailableToken()) }"
+		let moved = Self.edited(Self.ifAvailableWalk, replacing: "            \(token)\n", with: "")
+		let walk = Self.edited(moved, replacing: "        let ifAvailableScreen: S3201_IfAvailableScreen = __safeDI_ifAvailableScreen()", with: "        let ifAvailableScreenBuilder = Instantiator<S3201_IfAvailableScreen>(__safeDI_ifAvailableScreen)\n        \(token)\n        let ifAvailableScreen: S3201_IfAvailableScreen = ifAvailableScreenBuilder.instantiate()")
+		#expect(MockProgramComparison.compare(records: (Self.ifAvailableRecords, []), walk: (walk, [])) == .different("walk’s text: run at line 35: __safeDI_ifAvailableScreen captures ifAvailableToken before it is declared"))
+	}
+
 	// MARK: Harness fault
 
 	@Test

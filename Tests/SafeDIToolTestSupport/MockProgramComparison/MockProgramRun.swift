@@ -94,6 +94,9 @@ final class MockProgramScope {
 	let identifier: Int
 	let parent: MockProgramScope?
 	var bindings = [String: Binding]()
+	/// The names a `let` of this scope's body binds that the run has not reached yet: Swift reads none of them before its
+	/// declaration, so a read of one is never of an outer binding of the name.
+	var declaredLater = Set<String>()
 
 	init(identifier: Int, parent: MockProgramScope?) {
 		self.identifier = identifier
@@ -102,6 +105,17 @@ final class MockProgramScope {
 
 	func resolve(_ name: String) -> Binding? {
 		bindings[name] ?? parent?.resolve(name)
+	}
+
+	/// Whether `name`, read here, names a `let` not declared yet.
+	func isDeclaredLater(_ name: String) -> Bool {
+		if bindings[name] != nil {
+			return false
+		} else if declaredLater.contains(name) {
+			return true
+		} else {
+			return parent?.isDeclaredLater(name) ?? false
+		}
 	}
 }
 
@@ -233,6 +247,9 @@ struct MockProgramRun {
 		for case let .function(function) in statements {
 			scope.bindings[function.name] = .function(function, scope)
 		}
+		for case let .binding(name, _, _, _) in statements {
+			scope.declaredLater.insert(name)
+		}
 		for (index, statement) in statements.enumerated() {
 			switch statement {
 			case .function:
@@ -245,6 +262,7 @@ struct MockProgramRun {
 				try check(value, declaredType: type, line: line)
 				declare(value, type: type, line: line)
 				scope.bindings[name] = .value(value)
+				scope.declaredLater.remove(name)
 			case let .returning(expression):
 				return try evaluate(expression, in: scope)
 			case let .expression(expression):
@@ -280,10 +298,12 @@ struct MockProgramRun {
 			guard name == "init" else { return .literal("." + name) }
 			return .defaultConfiguration
 		case let .name(name, line):
+			guard !scope.isDeclaredLater(name) else { throw defect(line, "\(name) is read before it is declared") }
 			switch scope.resolve(name) {
 			case let .value(value):
 				return value
 			case let .function(function, definingScope):
+				try checkCaptures(function.freeNames, of: name, in: definingScope, line: line)
 				builders.append(MockProgramBuilder(code: .function(function), scope: definingScope, decided: decided))
 				return .builder(builders.count - 1)
 			case nil:
@@ -292,6 +312,7 @@ struct MockProgramRun {
 				return .literal(name)
 			}
 		case let .closure(closure):
+			try checkCaptures(closure.freeNames, of: "a closure", in: scope, line: closure.line)
 			builders.append(MockProgramBuilder(code: .closure(closure), scope: scope, decided: decided))
 			return .builder(builders.count - 1)
 		case let .optionalMember(base, member, line):
@@ -368,6 +389,20 @@ struct MockProgramRun {
 				return try evaluate(otherwise, in: scope)
 			case .instance, .symbol, .literal, .none, .defaultConfiguration, .configuration, .builder, .entered, .wrapper, .lazy:
 				throw fault(line, "a condition whose value the run does not know")
+			}
+		}
+	}
+
+	/// Swift refuses a use of a local function or a closure that captures a `let` before its declaration, through the
+	/// local functions it calls as well.
+	func checkCaptures(_ freeNames: [String], of user: String, in scope: MockProgramScope, line: Int) throws {
+		var visited = Set<String>()
+		var pending = freeNames.map { ($0, scope) }
+		while let (name, nameScope) = pending.popLast() {
+			guard visited.insert(name).inserted else { continue }
+			guard !nameScope.isDeclaredLater(name) else { throw defect(line, "\(user) captures \(name) before it is declared") }
+			if case let .function(function, definingScope)? = nameScope.resolve(name) {
+				pending += function.freeNames.map { ($0, definingScope) }
 			}
 		}
 	}
