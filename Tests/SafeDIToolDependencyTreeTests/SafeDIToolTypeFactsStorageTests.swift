@@ -118,6 +118,55 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_writesEachRootsCodeAlike_whenRootsSharingCycleAreReadInEitherFileOrderOrJoinedByAnother() async throws {
+		// Each root reaches the shared lazy cycle, whose function takes `beta` and `alpha` as parameters in the order its
+		// body receives them, after declaring them in an order of its own, so the module numbers the labels in whichever
+		// order the first root file read reaches them. A world orders what it reaches in its own first-reach order, never
+		// by the module's IDs, so a root's code is the same bytes whichever root's file is read first, and a third root
+		// read before both changes neither. The roots' files sort before the shared types', so that they are read first.
+		func root(named name: String, declaring labels: [String]) -> String {
+			seamFixtureType(named: name, isRoot: true, isFinalClass: true, declarations: labels.map { "@Instantiated let \($0): \($0.prefix(1).uppercased() + $0.dropFirst())" } + ["@Instantiated let cycle: Cycle"])
+		}
+		let shared = [
+			seamFixtureType(named: "Alpha", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Beta", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Gamma", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Cycle", isFinalClass: true, declarations: ["@Instantiated let user: User", "@Instantiated let reopenerBuilder: Instantiator<Reopener>"]),
+			seamFixtureType(named: "User", isFinalClass: true, declarations: ["@Received let beta: Beta", "@Received let alpha: Alpha"]),
+			seamFixtureType(named: "Reopener", isFinalClass: true, declarations: ["@Instantiated let alpha: Alpha", "@Instantiated let beta: Beta", "@Instantiated let cycle: Cycle"]),
+		]
+		let betaFirst = root(named: "BetaFirst", declaring: ["beta", "alpha"])
+		let alphaFirst = root(named: "AlphaFirst", declaring: ["alpha", "beta"])
+		let joining = root(named: "Joining", declaring: ["gamma", "beta", "alpha"])
+		var codeByFileOrder = [[String: String]]()
+		for rootsByFilePath in [
+			["0B.swift": betaFirst, "0C.swift": alphaFirst],
+			["0B.swift": alphaFirst, "0C.swift": betaFirst],
+			["0A.swift": joining, "0B.swift": alphaFirst, "0C.swift": betaFirst],
+		] {
+			var filesToDelete = [URL]()
+			defer {
+				for file in filesToDelete {
+					try? FileManager.default.removeItem(at: file)
+				}
+			}
+			let output = try await executeSafeDIToolTest(swiftFileContent: shared, swiftFileContentByFilePath: rootsByFilePath, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			// A root's code is written to the file named after the fixture file that declares it, which the order moves.
+			var codeByRoot = [String: String]()
+			for code in try #require(output.generatedFiles).values {
+				for root in ["BetaFirst", "AlphaFirst"] where code.contains("extension \(root) {") {
+					codeByRoot[root] = code
+				}
+			}
+			codeByFileOrder.append(codeByRoot)
+		}
+		#expect(codeByFileOrder[0].count == 2)
+		#expect(codeByFileOrder[1] == codeByFileOrder[0])
+		#expect(codeByFileOrder[2] == codeByFileOrder[0])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generate_hidesEachAliasOncePerDeclarationOfItsLabel_whenOneLabelIsDeclaredByManyTypes() async throws {
 		// Every `Feature` declares `m`, each of another type, and one tree beneath the first reads `m` through an alias
 		// received only if available. A declaration hides the alias of its label, one column, however many properties
