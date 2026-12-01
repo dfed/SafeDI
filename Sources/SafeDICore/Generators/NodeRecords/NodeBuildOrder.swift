@@ -78,7 +78,8 @@ struct NodeBuildOrder: Sendable {
 		var edgeIndicesByDeclaration = [[Int]](repeating: [], count: declarationCount)
 		for declaration in 0..<Int32(declarationCount) {
 			// A loop of builders step 0 finds among the children, with optional receives too, is rebound in each member's
-			// function (`NodeRecords+Loops.swift`). One the sibling rule finds where step 0 finds none is refused.
+			// function (`NodeRecords+Loops.swift`). Where it finds none, a child whose tree receives the child's own property
+			// is refused.
 			let edgeFacts = world.edgeFacts(from: declaration)
 			if edgeFacts.allSatisfy({ $0.loop < 0 }) {
 				let children = world.edges(from: declaration).map { child in
@@ -107,56 +108,20 @@ struct NodeBuildOrder: Sendable {
 		case ordered
 	}
 
-	/// Refuses `children` where two wait on each other, or a child's tree receives the child's own property.
+	/// Refuses `children` where a child's tree receives the child's own property. Siblings that wait on each other through
+	/// their trees' required receives, where step 0 finds no loop of builders among them, are never checked here: such a
+	/// cycle holds a sibling that is no builder, which the plugin rejects as a dependency cycle before node records are
+	/// made (`DependencyTreeGeneratorError.dependencyReceivedInSameChainItIsInstantiated`, which
+	/// `validateNoCycleInReceivedProperties` throws for a received chain and `validatePropertiesAreFulfillable` for a rename
+	/// of a sibling still being built), as
+	/// `run_throwsDependencyCycleError_whenScreenReceivesRouterBuiltAsValueThatRequiresScreensBuilder`,
+	/// `…whenScreenReceivesLazilyInstantiatedRouterThatRequiresScreensBuilder` and
+	/// `…whenTypeReceivesErasingRenameOfBuilderThatBuildsIt` show; and one of builders only is a loop step 0 finds.
 	private static func checkNoBuilderLoop(among children: [(property: Property?, received: Set<Property>)]) throws(NodeRecordRefusal) {
 		// A child's tree that receives the child's own property receives the declaration being built, which the child's
 		// builder function rebinds: a loop of builders, however many siblings it has.
 		for case let (property?, received) in children where received.contains(property) || received.contains(property.asOptionalProperty) {
 			throw .builderLoop
-		}
-		guard children.count > 1 else { return }
-		var indexByProperty = [Property: Int]()
-		for (index, child) in children.enumerated() {
-			if let property = child.property {
-				indexByProperty[property] = index
-			}
-		}
-		var dependencies = [[Int]]()
-		for (index, child) in children.enumerated() {
-			var childDependencies = Set<Int>()
-			for property in child.received {
-				// A required optional receive reads a sibling of its non-optional form.
-				let siblingIndex = indexByProperty[property] ?? (property.typeDescription.isOptional ? indexByProperty[property.asUnwrappedProperty] : nil)
-				if let siblingIndex {
-					childDependencies.insert(siblingIndex)
-				}
-			}
-			childDependencies.remove(index)
-			dependencies.append(childDependencies.sorted())
-		}
-		// A sibling met again on the path of a depth-first walk of the siblings each child depends on is a loop.
-		var state = [VisitState](repeating: .unvisited, count: children.count)
-		for startIndex in children.indices where state[startIndex] == .unvisited {
-			state[startIndex] = .onPath
-			var path = [(index: startIndex, nextDependencyPosition: 0)]
-			while let (index, dependencyPosition) = path.last {
-				if dependencyPosition < dependencies[index].count {
-					path[path.count - 1].nextDependencyPosition += 1
-					let dependencyIndex = dependencies[index][dependencyPosition]
-					switch state[dependencyIndex] {
-					case .unvisited:
-						state[dependencyIndex] = .onPath
-						path.append((index: dependencyIndex, nextDependencyPosition: 0))
-					case .onPath:
-						throw .builderLoop
-					case .ordered:
-						break
-					}
-				} else {
-					state[index] = .ordered
-					path.removeLast()
-				}
-			}
 		}
 	}
 }

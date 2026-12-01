@@ -153,7 +153,7 @@ struct PublicMockFilledCallRecords: Sendable {
 	/// store's part was made for, since the part's world met the call outside any fill.
 	static func ofStoredCallPart(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph) -> PublicMockFilledCallRecords? {
 		let scope = world.scope(of: call)
-		guard let key = PublicMockCallKey(callOf: scope), case let .success(storedPart)? = world.publicMockCallParts.part(for: key), !FillInnerScopes.isInsideFill(call, in: world), let callPart = storedPart.at(call: call, holeArguments: scope.holeArguments, in: world) else { return nil }
+		guard let key = world.publicMockCallParts.key(ofCallOf: scope), case let .success(storedPart)? = world.publicMockCallParts.part(for: key), !FillInnerScopes.isInsideFill(call, in: world), let callPart = storedPart.at(call: call, holeArguments: scope.holeArguments, in: world) else { return nil }
 		let callerSources = FillCallerSources(world: world)
 		// A stored part's fills read nothing of the caller's scope (`MockWorldsGraph.callParts`), so it reads no declaration of it.
 		return joining(callPart, PublicMockCallerFillRecords.of(callPart, call: call, variant: variant, sources: callerSources, callerReadDeclarations: []))
@@ -209,6 +209,10 @@ struct PublicMockCallFillRecords: Sendable {
 		/// The labels of the values the fill takes, each of which the function hands it what the call passes the called
 		/// mock's parameter of that label.
 		let parameterLabels: [String]
+		/// Whether the fill returns its place's wrapper's builder rather than the value (`FillFacts.takesPayloadFields`).
+		let returnsWrapperBuilder: Bool
+		/// Whether the fill's place forwards nothing, so that the called `mock()` takes a builder that takes nothing.
+		let forwardsNothing: Bool
 	}
 
 	let levelFunctions: LevelFunctionRecords
@@ -243,13 +247,7 @@ struct PublicMockCallFillRecords: Sendable {
 	static func of(call: DeclarationID, in world: TypeFactsGraph, mockRootHoles: SeamHoles?, callerSourcesOf: (FillFacts) -> [ArgumentSource]) throws(NodeRecordRefusal) -> PublicMockCallFillRecords {
 		GenerationWork.record(1, by: .makingRecordsOfAFilledCall)
 		let innerScopes = try FillInnerScopes.ofPublicMockCall(call, in: world, mockRootHoles: mockRootHoles)
-		let allFacts: [FillFacts]
-		switch FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree) {
-		case let .facts(facts):
-			allFacts = facts
-		case let .refused(refusal):
-			throw refusal
-		}
+		let allFacts = try FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree).facts()
 		guard !LevelFunctionRecordsObservation.readsCallersOwnValue(call, places: allFacts.map(\.hole), in: world) else { throw .fillReadsCallersOwnValue }
 		guard !LevelFunctionRecordsObservation.fillsHoldPlace(call, in: world, mockRootHoles: mockRootHoles) else { throw .fillHoldsPlace }
 		guard !LevelFunctionRecordsObservation.fillsCallCalledTypeAgain(call, in: world) else { throw .fillHoldsCall }
@@ -376,10 +374,12 @@ struct PublicMockCallFillRecords: Sendable {
 		}
 		var overrideFillsByLabel = [String: OverrideFill]()
 		for closure in levels.builtClosures where !overrideFillKeys.isEmpty {
-			if let target = levelFunctions.rootMembers(ofDispatcherKeyed: closure.rootDispatcherKey)?.first?.fillTakingOnlyItsPayload {
+			if let target = levelFunctions.rootMembers(ofDispatcherKeyed: closure.rootDispatcherKey)?.first?.fillTakingOnlyItsPayload, let facts = allFacts.first(where: { $0.key == target.key }) {
 				overrideFillsByLabel[label(ofBuilderTakenAs: closure.label)] = OverrideFill(
 					functionName: target.name,
 					parameterLabels: (memberParameterFieldsByKey[target.key] ?? []).map(\.property.label),
+					returnsWrapperBuilder: facts.takesPayloadFields,
+					forwardsNothing: facts.hole.forwardedType == nil,
 				)
 			}
 		}

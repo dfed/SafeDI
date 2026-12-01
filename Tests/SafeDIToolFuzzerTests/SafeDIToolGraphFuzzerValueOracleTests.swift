@@ -907,6 +907,147 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 	}
 
 	@Test
+	func matchOnceHomesMerge_matches_whenOneFileBuildsATypeThroughTwoIdenticalHomes() {
+		#expect(GraphFuzzerMockOverrides.matchOnceHomesMerge(Self.mockWithOneHome(calledAs: "__safeDI_aBuilder"), Self.mockWithTwoIdenticalHomes))
+	}
+
+	@Test
+	func matchOnceHomesMerge_doesNotMatch_whenBothFilesHaveAsManyHomes() {
+		#expect(!GraphFuzzerMockOverrides.matchOnceHomesMerge(Self.mockWithTwoIdenticalHomes.replacingOccurrences(of: "__safeDI_bBuilder", with: "__safeDI_cBuilder"), Self.mockWithTwoIdenticalHomes))
+	}
+
+	@Test
+	func matchOnceHomesMerge_doesNotMatch_whenTheSecondHomeBuildsOtherwise() {
+		let secondHomeBuildingOtherwise = Self.mockWithTwoIdenticalHomes.replacingOccurrences(
+			of: "func __safeDI_bBuilder(parent: S1_Root) -> S1_Leaf {\n            S1_Leaf(parent: parent)",
+			with: "func __safeDI_bBuilder(parent: S1_Root) -> S1_Leaf {\n            S1_Leaf(parent: S1_Root())",
+		)
+		#expect(secondHomeBuildingOtherwise != Self.mockWithTwoIdenticalHomes)
+		#expect(!GraphFuzzerMockOverrides.matchOnceHomesMerge(Self.mockWithOneHome(calledAs: "__safeDI_aBuilder"), secondHomeBuildingOtherwise))
+	}
+
+	@Test
+	func matchOnceHomesMerge_doesNotMatch_whenTheMergedHomeIsCalledWithAnotherArgument() {
+		let secondCallHandingAnotherValue = Self.mockWithTwoIdenticalHomes.replacingOccurrences(of: "__safeDI_bBuilder(parent: $0)", with: "__safeDI_bBuilder(parent: S1_Root())")
+		#expect(secondCallHandingAnotherValue != Self.mockWithTwoIdenticalHomes)
+		#expect(!GraphFuzzerMockOverrides.matchOnceHomesMerge(Self.mockWithOneHome(calledAs: "__safeDI_aBuilder"), secondCallHandingAnotherValue))
+	}
+
+	@Test
+	func matchOnceHomesMerge_matches_whenCorpusSeed1544sValueOracleRunBuildsATypeThroughOneHomeOfTwo() {
+		// Base corpus seed 1544 with node records laying out mocks and writing homes: the `mock()` of `S1544_T0` as each run
+		// generates it, with its homes restored, read as `comparableWithAnotherRunsMocks` reads it.
+		#expect(Self.seed1544ValueOracleMock != Self.seed1544DrawnMock)
+		#expect(GraphFuzzerMockOverrides.matchOnceHomesMerge(Self.seed1544ValueOracleMock, Self.seed1544DrawnMock))
+	}
+
+	@Test
+	func matchOnceHomesMerge_matches_whenADeeperFunctionDeclaresAHomeOfTheMergedName() {
+		// The deeper `__safeDI_bBuilder` is another function, and keeps its name and its calls in both texts.
+		let deeperHome = "        func __safeDI_inner() -> S1_Leaf {\n            func __safeDI_bBuilder(parent: S1_Root) -> S1_Leaf {\n                S1_Leaf(parent: S1_Root())\n            }\n            return __safeDI_bBuilder(parent: S1_Root())\n        }\n        let b = "
+		let oneHome = Self.mockWithOneHome(calledAs: "__safeDI_aBuilder").replacingOccurrences(of: "        let b = ", with: deeperHome)
+		let twoHomes = Self.mockWithTwoIdenticalHomes.replacingOccurrences(of: "        let b = ", with: deeperHome)
+		#expect(oneHome.contains("__safeDI_inner") && twoHomes.contains("__safeDI_inner"))
+		#expect(GraphFuzzerMockOverrides.matchOnceHomesMerge(oneHome, twoHomes))
+	}
+
+	private static let seed1544DrawnMock = """
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S1544_T0 {
+	        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { S1544_Service.mock() }
+	        func __safeDI_t5Builder() -> S1544_T5 {
+	            let t3Builder = Instantiator<S1544_T3> {
+	                __safeDI_t3Builder(t0: $0, safeDIOverrides: safeDIOverrides.t2.t5Builder.t3Builder)
+	            }
+	            return if let safeDIBuilder = safeDIOverrides.t2.t5Builder.safeDIBuilder { safeDIBuilder(t3Builder) } else { S1544_T5(t3Builder: t3Builder) }
+	        }
+	        func __safeDI_t3Builder(t0: S1544_T0, safeDIOverrides: ((S1544_T0, S1544_Service) -> S1544_T3)?) -> S1544_T3 {
+	            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(t0, service) } else { S1544_T3(t0: t0, service: service) }
+	        }
+	        func __safeDI_t2() -> S1544_T2 {
+	            let t5Builder = Instantiator<S1544_T5>(__safeDI_t5Builder)
+	            let t2Builder = Instantiator<S1544_T3> {
+	                __safeDI_t2Builder(t0: $0, safeDIOverrides: safeDIOverrides.t2.t2Builder)
+	            }
+	            return if let safeDIBuilder = safeDIOverrides.t2.safeDIBuilder { safeDIBuilder(t5Builder, t2Builder) } else { S1544_T2(t5Builder: t5Builder, t2Builder: t2Builder) }
+	        }
+	        let t2: S1544_T2 = __safeDI_t2()
+	        let t2Protocol: S1544_T2Protocol = t2 // Declared as S1544_T0.t2Protocol
+	        func __safeDI_t2Builder(t0: S1544_T0, safeDIOverrides: ((S1544_T0, S1544_Service) -> S1544_T3)?) -> S1544_T3 {
+	            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(t0, service) } else { S1544_T3(t0: t0, service: service) }
+	        }
+	        return S1544_T0(t2Protocol: t2Protocol)
+	    }
+	"""
+
+	private static let seed1544ValueOracleMock = """
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S1544_T0 {
+	        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { S1544_Service.mock() }
+	        func __safeDI_t5Builder() -> S1544_T5 {
+	            let t3Builder = Instantiator<S1544_T3> {
+	                __safeDI_t3Builder(t0: $0, safeDIOverrides: safeDIOverrides.t2.t5Builder.t3Builder)
+	            }
+	            return if let safeDIBuilder = safeDIOverrides.t2.t5Builder.safeDIBuilder { safeDIBuilder(t3Builder) } else { S1544_T5(t3Builder: t3Builder) }
+	        }
+	        func __safeDI_t3Builder(t0: S1544_T0, safeDIOverrides: ((S1544_T0, S1544_Service) -> S1544_T3)?) -> S1544_T3 {
+	            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(t0, service) } else { S1544_T3(t0: t0, service: service) }
+	        }
+	        func __safeDI_t2() -> S1544_T2 {
+	            let t5Builder = Instantiator<S1544_T5>(__safeDI_t5Builder)
+	            let t2Builder = Instantiator<S1544_T3> {
+	                __safeDI_t3Builder(t0: $0, safeDIOverrides: safeDIOverrides.t2.t2Builder)
+	            }
+	            return if let safeDIBuilder = safeDIOverrides.t2.safeDIBuilder { safeDIBuilder(t5Builder, t2Builder) } else { S1544_T2(t5Builder: t5Builder, t2Builder: t2Builder) }
+	        }
+	        let t2: S1544_T2 = __safeDI_t2()
+	        let t2Protocol: S1544_T2Protocol = t2 // Declared as S1544_T0.t2Protocol
+	        return S1544_T0(t2Protocol: t2Protocol)
+	    }
+	"""
+
+	private static func mockWithOneHome(calledAs name: String) -> String {
+		"""
+		extension S1_Root {
+		    static func mock() -> S1_Root {
+		        let a = Instantiator<S1_Leaf> {
+		            \(name)(parent: $0)
+		        }
+		        func __safeDI_aBuilder(parent: S1_Root) -> S1_Leaf {
+		            S1_Leaf(parent: parent)
+		        }
+		        let b = Instantiator<S1_Leaf> {
+		            \(name)(parent: $0)
+		        }
+		        return S1_Root(a: a, b: b)
+		    }
+		}
+		"""
+	}
+
+	private static let mockWithTwoIdenticalHomes = """
+	extension S1_Root {
+	    static func mock() -> S1_Root {
+	        let a = Instantiator<S1_Leaf> {
+	            __safeDI_aBuilder(parent: $0)
+	        }
+	        func __safeDI_aBuilder(parent: S1_Root) -> S1_Leaf {
+	            S1_Leaf(parent: parent)
+	        }
+	        let b = Instantiator<S1_Leaf> {
+	            __safeDI_bBuilder(parent: $0)
+	        }
+	        return S1_Root(a: a, b: b)
+	        func __safeDI_bBuilder(parent: S1_Root) -> S1_Leaf {
+	            S1_Leaf(parent: parent)
+	        }
+	    }
+	}
+	"""
+
+	@Test
 	func comparableWithAnotherRunsMocks_dropsHome_whenCorpusRunDeclaresNeitherItNorItsConfiguration() {
 		// Base corpus seed 0 with mock worlds shared and homes written: a root's mock builds `S0_Ext`, so the value-oracle
 		// run declares `S0_Ext`'s configuration and the home that takes it, neither of which the corpus run needs.

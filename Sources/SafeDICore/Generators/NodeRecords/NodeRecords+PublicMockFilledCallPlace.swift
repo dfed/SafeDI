@@ -68,14 +68,14 @@ extension NodeRecords {
 		let namesInScope = Set([record.functionName] + records.levelFunctions.functionNames + records.fills.map(\.functionName))
 		// The key of a call whose part the module's roots share, whose fills' functions one root spells for every root, and
 		// the statements the store holds for it.
-		let spelledCall = PublicMockCallKey(callOf: scope).flatMap { world.publicMockCallParts.isShared($0) ? SpelledCallKey(call: $0, namesInScope: namesInScope) : nil }
+		let spelledCall = world.publicMockCallParts.key(ofCallOf: scope).flatMap { world.publicMockCallParts.isShared($0) ? SpelledCallKey(call: $0, namesInScope: namesInScope) : nil }
 		// The statements the call declares before its guard, read whole where the first root of the call's key stored them:
 		// this root then lays out no fill and spells no level function.
 		let closedCall = spelledCall.map { ClosedCallKey(spelledCall: $0, callRecord: scope.identity) }
 		let statements: [GeneratedCode]
 		if let closedCall, let stored = world.publicMockCallParts.closedStatements(of: closedCall) {
 			if let observer = ClosedCallStatementsObservation.observer {
-				try observer.function(ClosedCallStatementsObservation.Reading(stored: stored.map { $0.spelled() }, spelledByReader: statementsBeforeGuard(of: records, spelledCall: spelledCall, namesInScope: namesInScope, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, in: world).map { $0.spelled() }))
+				try observer.function(ClosedCallStatementsObservation.Reading(stored: stored, spelledByReader: statementsBeforeGuard(of: records, spelledCall: spelledCall, namesInScope: namesInScope, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, in: world)))
 			}
 			statements = stored
 		} else {
