@@ -27,9 +27,9 @@ import Testing
 /// The per-root scaling gate. Each counted step (`GenerationWork.Step`) declares the unit it grows with, and each shape is
 /// generated at four points: R mock roots and T shared declarations, each alone doubled. The interaction
 /// I = W(2R, 2T) − W(2R, T) − W(R, 2T) + W(R, T) of a step's count is zero for work of the form a·R + b·T + c and d·R·T
-/// for work that grows with a product, the per-root duplication the content split removes. Every switch
-/// is set as it will ship: mock roots laid out from records, mock worlds shared, homes written, and production roots
-/// still from the tree (`laysOutRoots` off), so that the gate measures what ships.
+/// for work that grows with a product, the per-root duplication the content split removes. Every switch is set as it
+/// will ship: mock roots laid out from records, filled calls recorded, mock worlds shared, homes written, and production
+/// roots still from the tree (`laysOutRoots` off), so that the gate measures what ships.
 ///
 /// - A step of a module or a record has no interaction. It is not flat in R here, because each root is a declaration.
 /// - A step of a world (one per mock root, over its own level and frontier) has no interaction: its slope in R does not
@@ -69,28 +69,19 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		#expect(verdict.broken == [
 			"answeringFilledCalls": 9,
 			"answeringWorldParents": 9,
-			"buildingTypeFactsGraphs": 36,
-			"drawingFills": 72,
-			"findingFillThatStandsForPlace": 9,
-			"findingMockSendableCapture": 9,
-			"findingOwedFacts": 72,
-			"findingRootEnumOfAFamily": 144,
-			"foldingFillSendability": 144,
-			"gatheringFillsOfACall": 36,
-			"hashingWorldValues": 1_512,
-			"holdingWorldFacts": 3_996,
-			"makingBuildersOfFilledFamilies": 9,
-			"makingRecordFacts": 27,
-			"reservingNamesOfACall": 18,
+			"buildingTypeFactsGraphs": 9,
+			"collectingImportsOfLaidOutRoots": 9,
+			"drawingFills": 18,
+			"findingOwedFacts": 18,
+			"foldingFillSendability": 36,
+			"hashingWorldValues": 378,
+			"holdingWorldFacts": 999,
 			"scanningMockWorldForErased": 9,
 		])
 		#expect(verdict.debt == [
-			"buildingMockRootWorld": 9,
 			"promotingMockRoot": 9,
-			"readingFormsWhereAvailable": 18,
 		])
-		// Its levels grow with R·T as the lines App writes do: each root's file writes the fill functions of F's T holes.
-		#expect(verdict.besideOutput == ["findingRootFunctions": [63, 72]])
+		#expect(verdict.besideOutput == [:])
 	}
 
 	@Test
@@ -336,17 +327,19 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		defer { filesToDelete += filesMade }
 		var outputLines = 0
 		try await NodeRecordsObservation.$laysOutRoots.withValue(false) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-					try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-						try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
-							let output = try await executeSafeDIToolMultiModuleTest(
-								modules: modules,
-								integration: .moduleInfo,
-								compileVerification: .skipped,
-								filesToDelete: &filesMade,
-							)
-							outputLines = output.modules["App"]?.generatedFiles.values.reduce(0) { $0 + $1.split(separator: "\n", omittingEmptySubsequences: false).count } ?? 0
+			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+					try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+						try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+							try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+								let output = try await executeSafeDIToolMultiModuleTest(
+									modules: modules,
+									integration: .moduleInfo,
+									compileVerification: .skipped,
+									filesToDelete: &filesMade,
+								)
+								outputLines = output.modules["App"]?.generatedFiles.values.reduce(0) { $0 + $1.split(separator: "\n", omittingEmptySubsequences: false).count } ?? 0
+							}
 						}
 					}
 				}
