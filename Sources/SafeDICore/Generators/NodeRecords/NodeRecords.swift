@@ -1123,7 +1123,7 @@ struct NodeRecords: Sendable {
 			let declaration = world.declaration(of: variant)
 			var parameterByLabel = [WorldLabelID: TypeFactsParameter]()
 			for parameter in parameters {
-				guard let label = world.labelID(spelled: parameter.property.label) else { return parameters }
+				guard let label = world.factsGraph.labelID(spelled: parameter.property.label) else { return parameters }
 				parameterByLabel[label] = parameter
 			}
 			let taken = parameterByLabel.count
@@ -1131,13 +1131,13 @@ struct NodeRecords: Sendable {
 			// The labels joined: the facts hide a label behind its nearest declaration, so they order one only where told to.
 			var joined = Set<WorldLabelID>()
 			for label in labelsTodaysFunctionTakesOnlyIfAvailable(of: variant) {
-				guard let labelID = world.labelID(spelled: label), parameterByLabel[labelID] == nil else { continue }
+				guard let labelID = world.factsGraph.labelID(spelled: label), parameterByLabel[labelID] == nil else { continue }
 				guard let forms = received[label], let (property, _) = CycleParameter.property(passing: forms, requiredForms: []) else { return parameters }
 				parameterByLabel[labelID] = TypeFactsParameter(property: property, readsInstanceOfWrapper: false)
 				joined.insert(labelID)
 			}
 			guard parameterByLabel.count > taken else { return parameters }
-			let order = world.parameterOrder(of: declaration, among: Set(parameterByLabel.keys), joining: joined, in: cycleFacts)
+			let order = world.factsGraph.parameterOrder(of: declaration, among: Set(parameterByLabel.keys), joining: joined, in: cycleFacts)
 			guard order.count == parameterByLabel.count else { return parameters }
 			return order.compactMap { parameterByLabel[$0] }
 		}
