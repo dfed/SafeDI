@@ -807,6 +807,13 @@ struct MockWorldsGraph: Sendable {
 		await shared.makeTopGraphs(ofWorlds: indexes)
 	}
 
+	/// Makes the top graph of the world of each of `mockedTypes`, the batch at once (`makeTopGraphs(ofWorlds:)`): the worlds
+	/// whose roots read their join while they are named, which the mock driver makes before its serial loop names any root,
+	/// so that the loop makes none one after another. Each is kept by world, so the order of `mockedTypes` reaches nothing.
+	mutating func makeTopGraphs(ofMockedTypes mockedTypes: [TypeDescription]) async {
+		await makeTopGraphs(ofWorlds: mockedTypes.compactMap { indexByMockedType[$0] })
+	}
+
 	/// Whether any world holds an erased instantiator whose first generic argument is not the forwarded properties of the
 	/// type it builds: each world's join read once, its own declarations scanned and each frontier's column read
 	/// (`MockWorldJoin`), so the module's one pass is bounded by the worlds' own declarations and the columns' fold. Where

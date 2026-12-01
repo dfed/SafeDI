@@ -456,6 +456,7 @@ struct MockWorldsSharedGraph: Sendable {
 			topGraphsBeforeRounds[topGraph.world] = topGraph.graph
 		}
 		GenerationWork.record(worldsToMake.count, by: .makingMockWorldTopGraphs)
+		GenerationWork.record(1, by: .makingMockWorldTopGraphBatches)
 	}
 
 	/// Adds the worlds of `indexes`, by their index in the table, as one round: builds each one's top graph, seeds the

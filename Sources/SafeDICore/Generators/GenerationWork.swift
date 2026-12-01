@@ -438,6 +438,10 @@ public struct GenerationWork: Sendable {
 		/// world asked for, each batch of worlds asked for built at once rather than one after another in the mock driver's
 		/// serial phase.
 		case buildingMockWorldTopGraphInTask
+		/// Making a batch of mock worlds' top graphs at once (`MockWorldsSharedGraph.makeTopGraphs(ofWorlds:)`): one element
+		/// per batch that makes a top graph. The roots that read their world's join while they are named have theirs made in
+		/// one batch before any is named (`MockWorldsGraph.makeTopGraphs(ofMockedTypes:)`), not a batch each.
+		case makingMockWorldTopGraphBatches
 	}
 
 	/// The step that did the work.

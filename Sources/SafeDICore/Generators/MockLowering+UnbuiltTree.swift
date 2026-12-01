@@ -137,6 +137,25 @@ struct UnbuiltMockRoot: Sendable {
 		case erasedInstantiator
 	}
 
+	/// Whether `promoted`'s root reads its world's join while it is named
+	/// (`leavingTreeUnbuilt(_:worldAnswers:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:graphs:topGraphNaming:worldsBuiltWhole:recordFacts:)`),
+	/// decided before any root is named, so the mock driver makes those worlds' top graphs in one batch: where some world
+	/// holds an erased instantiator that forwards other properties (`scansForErasedInstantiators`), every root whose world
+	/// the module shares (`sharesMockWorlds`), whether it is left unbuilt or keeps its tree; otherwise a root whose tree
+	/// checks ask its world for its fills and then need no tree, where roots are named from their worlds' top graphs
+	/// (`namesFromTopGraphs`): its checks read no answer of its world (`worldAnswers` is `nil` for such a root), so they are
+	/// decided here as the naming decides them.
+	static func readsJoinWhileNamed(_ promoted: DependencyTreeGenerator.PromotedMockRoot, scansForErasedInstantiators: Bool, sharesMockWorlds: Bool, namesFromTopGraphs: Bool) -> Bool {
+		if scansForErasedInstantiators {
+			return sharesMockWorlds
+		} else {
+			let checks = promoted.scopeTreeChecks
+			guard namesFromTopGraphs, checks.asksWorldForFills else { return false }
+			let treeChecks = promoted.instantiable.generateMock == .public ? checks : checks.leavingFilledCallsToWorld()
+			return treeChecks.needingTree.isEmpty && !treeChecks.callsThatNeedTree
+		}
+	}
+
 	/// Whether a mock root is left unbuilt (`leavingTreeUnbuilt(_:worldAnswers:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:graphs:topGraphNaming:worldsBuiltWhole:recordFacts:)`).
 	enum Outcome {
 		case leftUnbuilt(UnbuiltMockRoot)
