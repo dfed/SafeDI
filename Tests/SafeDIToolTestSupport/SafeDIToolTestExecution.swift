@@ -75,6 +75,7 @@ func executeSafeDIToolTest(
 	buildSettingArguments: [String] = [],
 	moduleMembershipArguments: [String] = [],
 	treeForcersOutput: URL? = nil,
+	generatesAsRunNoTestObserves: Bool = false,
 	pluginTargetGraph: ((_ inputSwiftFilePaths: [String]) -> PluginTargetGraph)? = nil,
 	verificationCompilationConditions: [String]? = nil,
 	verificationCompilerSettings: VerificationCompilerSettings = VerificationCompilerSettings(),
@@ -389,7 +390,11 @@ func executeSafeDIToolTest(
 																											try await MockTreeNamesChecks.sweeping {
 																												// Every call of a plan the per-type facts key must take the body, and its function the parameter order, the plan’s own rules give (`PlanFactsKeyChecks`).
 																												try await PlanFactsKeyChecks.comparing(handingOn: PlanFactsKeyObservation.observer) {
-																													try await tool.generate()
+																													// A run no test observes reads no node records observer and lays out no root a test asks for
+																													// (`NodeRecordsObservation`), as a build does: the checks around it see no report of it.
+																													try await generatesAsRunNoTestObserves
+																														? NodeRecordsObservation.$observer.withValue(nil) { try await NodeRecordsObservation.$laysOutRoots.withValue(false) { try await tool.generate() } }
+																														: tool.generate()
 																												}
 																											}
 																										}
