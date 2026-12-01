@@ -1385,19 +1385,24 @@ jobs:
   # to 27 minutes of a macOS runner, and ends the run as many minutes sooner
   # as its part's tests take.
   #
-  # When few checks have passed, the three parts are every test of the two
-  # targets whose tests compile the most (`seams-and-mocks`), the
-  # differential value comparator's suite (`value-comparator`), and every
-  # other test (`the-rest`). With every check compiling, Verify's Linux
+  # When few checks have passed, the four parts are the seam tests
+  # (`seams`), the mock tests (`mocks`), the differential value
+  # comparator's suite (`value-comparator`), and every other test
+  # (`the-rest`). With every check compiling, Verify's Linux
   # groups took 5.5 minutes for the seams and 5.0 for the mocks, 10.5 of the
   # 19.6 that all seven took (run 43766692766, which verify.yml describes).
   # The comparator's suite has its own part because, with every check
   # compiling, `the-rest` held it and ran past its 65-minute limit twice on
   # the same tree (runs 46282738294 and 46310627157, cut off at 65.2 and
-  # 65.3 minutes), while `seams-and-mocks` took 37.9; each of the
-  # comparator's tests ended about 49 minutes into the step, the last of the
-  # part's tests to end. The same part, with the first attempt's checks
-  # passed, took 43.4 (run 46282738294's fourth attempt).
+  # 65.3 minutes), while the seams and mocks, then one part, took 37.9;
+  # each of the comparator's tests ended about 49 minutes into the step, the
+  # last of the part's tests to end. The same part, with the first attempt's
+  # checks passed, took 43.4 (run 46282738294's fourth attempt). The seams
+  # and the mocks became two parts when, together, they held about two
+  # thirds of the 6,595 checks a full run of a later stack made: about 75
+  # minutes at the rate macOS compiled checks in that stack's cold run (job
+  # 141676687914), against their 65-minute limit. Each part builds on a
+  # runner of its own, so a cold run holds four macOS runners.
   #
   # When most have passed, the time is in the graph fuzzer's test target,
   # so the cut goes through it: the target without the seam smoke seeds
@@ -1438,7 +1443,7 @@ jobs:
       # A part that fails says nothing about the other's tests.
       fail-fast: false
       matrix:
-        # `seams-and-mocks`, `value-comparator` and `the-rest`, or
+        # `seams`, `mocks`, `value-comparator` and `the-rest`, or
         # `fuzzer-without-seam-smoke` and `seam-smoke-and-other-targets`;
         # `all` only when no choice was made.
         part: ${{ fromJSON(needs.spm-plan.outputs.parts || '["all"]') }}
@@ -1449,12 +1454,54 @@ jobs:
       # What the build step passes `swift build --build-tests` and the test
       # step passes `swift test --skip-build`, which the compile check
       # identity below hashes too.
-      SWIFT_TEST_ARGUMENTS: -c release --enable-code-coverage -Xswiftc -enable-testing -Xswiftc -Xllvm -Xswiftc -instrprof-atomic-counter-update-all --traits sourceBuild
+      # The anchor gives the same words to "Choose How the Xcode 26 Tests Run"
+      # and "Build and Test on Xcode 26", which compute this identity on Linux.
+      SWIFT_TEST_ARGUMENTS: &xcode-test-arguments -c release --enable-code-coverage -Xswiftc -enable-testing -Xswiftc -Xllvm -Xswiftc -instrprof-atomic-counter-update-all --traits sourceBuild
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
       - name: Select Xcode Version
         run: sudo xcode-select --switch /Applications/Xcode_26.0.app/Contents/Developer
+      # What "Choose How the Xcode 26 Tests Run" needs to compute this job's
+      # compile check identity on Linux (.github/scripts/
+      # xcode-compile-check-identity.sh): Xcode's answers about its compiler
+      # and SDK. Saved once per distinct set of answers, by the first part of
+      # either cut, as "Save Build Directory" is, so that two parts do not
+      # race on one key. A run on main saves where every branch can read it,
+      # and main runs this job on every push.
+      - name: Record Xcode's Compiler and SDK
+        id: xcode-toolchain
+        run: |
+          .github/scripts/record-xcode-toolchain.sh .xcode-toolchain
+          echo "hash=$(cat .xcode-toolchain/*.txt | shasum -a 256 | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Look Up the Saved Answers
+        id: xcode-toolchain-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .xcode-toolchain
+          key: xcode-toolchain-v1-${{ steps.xcode-toolchain.outputs.hash }}
+          lookup-only: true
+      - name: Save Xcode's Compiler and SDK
+        if: ${{ steps.xcode-toolchain-cache.outputs.cache-hit != 'true' && matrix.part != 'mocks' && matrix.part != 'value-comparator' && matrix.part != 'the-rest' && matrix.part != 'seam-smoke-and-other-targets' }}
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: .xcode-toolchain
+          key: xcode-toolchain-v1-${{ steps.xcode-toolchain.outputs.hash }}
+      # For "Check Linux Computes the Xcode 26 Tests' Compile Check Identity"
+      # in "Build and Test on Xcode 26", which reads this run's own answers,
+      # so that it can check the computation on a run before any is saved.
+      - name: Upload Xcode's Compiler and SDK
+        if: ${{ matrix.part != 'mocks' && matrix.part != 'value-comparator' && matrix.part != 'the-rest' && matrix.part != 'seam-smoke-and-other-targets' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: xcode-toolchain
+          path: .xcode-toolchain/
+          retention-days: 1
+          include-hidden-files: true
+          # A re-run of the job replaces what an earlier attempt uploaded.
+          overwrite: true
       # Before anything reads a source's modification time: SwiftPM rebuilds
       # a target whose sources' times differ from the ones it built with,
       # and a checkout gives every file the time of the checkout, so without
@@ -1477,18 +1524,22 @@ jobs:
               selection=''
               report_part='1 of 1'
               ;;
-            seams-and-mocks)
-              selection='--filter ^SafeDIToolSeamTests\. --filter ^SafeDIToolMockTests\.'
-              report_part='1 of 3'
+            seams)
+              selection='--filter ^SafeDIToolSeamTests\.'
+              report_part='1 of 4'
+              ;;
+            mocks)
+              selection='--filter ^SafeDIToolMockTests\.'
+              report_part='2 of 4'
               ;;
             value-comparator)
               selection='--filter ^SafeDIToolFuzzerTests\.DifferentialValueComparatorTests(/|$)'
-              report_part='2 of 3'
+              report_part='3 of 4'
               ;;
-            # Skips what the two parts before it select.
+            # Skips what the three parts before it select.
             the-rest)
               selection='--skip ^SafeDIToolSeamTests\. --skip ^SafeDIToolMockTests\. --skip ^SafeDIToolFuzzerTests\.DifferentialValueComparatorTests(/|$)'
-              report_part='3 of 3'
+              report_part='4 of 4'
               ;;
             fuzzer-without-seam-smoke)
               selection='--filter ^SafeDIToolFuzzerTests\. --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/seamSmokeSeeds'
@@ -1615,6 +1666,24 @@ jobs:
         uses: ./.github/actions/restore-shared-compile-checks
         with:
           identity: ${{ steps.compile-check-identity.outputs.identity }}
+      # The cut was chosen from the list of the identity "Choose How the
+      # Xcode 26 Tests Run" computed from the newest answers a macOS job
+      # saved. After a new Xcode or runner image that identity is the old
+      # image's, and the list this job reads can be emptier than the one the
+      # chooser counted, so a warm part may run to its limit. Only warns:
+      # the first part has saved this runner's answers above, so the next
+      # run's chooser computes this identity, counts its list and cuts by
+      # what compiles. Within one run the cut cannot change, since the
+      # chooser ran before any macOS job.
+      - name: Check the Cut Was Chosen for This Compiler
+        if: ${{ needs.spm-plan.outputs.xcode-identity != '' && (matrix.part == 'fuzzer-without-seam-smoke' || matrix.part == 'seam-smoke-and-other-targets') }}
+        env:
+          PLANNED: ${{ needs.spm-plan.outputs.xcode-identity }}
+          OWN: ${{ steps.compile-check-identity.outputs.identity }}
+        run: |
+          if [ "$PLANNED" != "$OWN" ]; then
+            echo "::warning::The Xcode 26 tests were cut for compile check identity $PLANNED, and this runner computes $OWN: a new Xcode or runner image, or the chooser no longer spells this job's SWIFT_TEST_ARGUMENTS. The next run's chooser reads this runner's answers."
+          fi
       # One pass, with compile verification. The passes that catch output
       # differing between processes (per-process hash seeds) run on Linux,
       # in "Repeat Tests on Linux", where runners are plentiful: on this
@@ -1663,21 +1732,23 @@ jobs:
       # One part saves it, the first of either cut: the parts build the same
       # sources, under one key.
       - name: Save Build Directory
-        if: ${{ github.ref == 'refs/heads/main' && steps.build-cache.outputs.cache-hit != 'true' && matrix.part != 'value-comparator' && matrix.part != 'the-rest' && matrix.part != 'seam-smoke-and-other-targets' }}
+        if: ${{ github.ref == 'refs/heads/main' && steps.build-cache.outputs.cache-hit != 'true' && matrix.part != 'mocks' && matrix.part != 'value-comparator' && matrix.part != 'the-rest' && matrix.part != 'seam-smoke-and-other-targets' }}
         uses: actions/cache/save@v6
         with:
           path: .build
           key: ${{ steps.build-cache.outputs.cache-primary-key }}
       # A part's limit is twice the longer part's test step in the one run
       # that has measured the two with every check compiling, rounded up to
-      # 5 minutes: 32.1 minutes for seams-and-mocks and 30.8 for the-rest
+      # 5 minutes: 32.1 minutes for the seams and mocks, then one part, and
+      # 30.8 for the-rest
       # (run 45034492743), half each of the 62.7 the one job took then (run
       # 44843308363). The suite has grown since: the-rest ran past it twice
       # (the comment on "Build and Test on Xcode 26 (…)" has the runs), and
       # the comparator's suite left it for a part of its own rather than the
       # limit growing, since each further minute is one a stalled test holds
-      # a macOS runner. Set it again from the step lists once eight runs of
-      # the three parts exist. The parts of the other cut, which runs
+      # a macOS runner, as the seams and the mocks later left each other's
+      # part. Set it again from the step lists once eight runs of
+      # the four parts exist. The parts of the other cut, which runs
       # when most checks are skipped, take the same limit until a run has
       # measured them on macOS: the one job tested for 26.5 to 34.6 minutes
       # then, and neither part can take longer than the whole.
@@ -1701,6 +1772,18 @@ jobs:
           # for the shell to match against file names.
           set -f
           xcrun swift test --skip-build $SWIFT_TEST_ARGUMENTS $SELECTION
+      # A test step stopped at its limit leaves its processes writing the
+      # directory the next steps save, and the save then fails with "file
+      # changed as we read it", losing every check the part compiled
+      # (.github/scripts/stop-test-processes.sh names the run). Runs after a
+      # passing step too, where it finds nothing and returns after five quiet
+      # seconds. Three minutes is about twice the longest it can take: a
+      # minute of waiting for quiet and a few seconds of stopping.
+      - name: Stop What the Tests Left Running
+        if: ${{ always() && steps.tests.outcome != 'skipped' }}
+        continue-on-error: true
+        timeout-minutes: 3
+        run: .github/scripts/stop-test-processes.sh .compile-check-cache
       # A run keeps in its branch's cache only the value comparison outputs it
       # read or printed and those the newest artifacts of its identity hold,
       # since the restore adds other runs' outputs to the directory, and keeps
@@ -1818,6 +1901,34 @@ jobs:
       - name: Checkout Repo
         if: ${{ !cancelled() && needs.spm-plan.outputs.split == 'true' }}
         uses: actions/checkout@v7
+      # This run's own answers of Xcode, which the first part uploaded.
+      - name: Download Xcode's Compiler and SDK
+        if: ${{ !cancelled() && needs.spm-plan.outputs.split == 'true' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/download-artifact@v8
+        with:
+          name: xcode-toolchain
+          path: .xcode-toolchain
+      # What "Choose How the Xcode 26 Tests Run" computes on Linux must be
+      # what a macOS runner computes. This checks it on every run, including
+      # a pull request's first, before any answers are saved.
+      - name: Check Linux Computes the Xcode 26 Tests' Compile Check Identity
+        if: ${{ !cancelled() && needs.spm-plan.outputs.split == 'true' && needs.spm-tests.outputs.compile-check-identity != '' }}
+        continue-on-error: true
+        env:
+          XCODE_TEST_ARGUMENTS: *xcode-test-arguments
+          OWN: ${{ needs.spm-tests.outputs.compile-check-identity }}
+          PLANNED: ${{ needs.spm-plan.outputs.xcode-identity }}
+        run: |
+          # shellcheck disable=SC2086 # The arguments are words to split.
+          computed=$(.github/scripts/xcode-compile-check-identity.sh .xcode-toolchain $XCODE_TEST_ARGUMENTS)
+          if [ "$computed" = "$OWN" ]; then
+            echo "Linux computes the macOS identity: $computed."
+          else
+            echo "::warning::Linux computes $computed from this run's own answers of Xcode, and the macOS parts computed $OWN: the chooser is counting another list than the parts read."
+          fi
+          echo "The chooser cut the tests for ${PLANNED:-no identity}."
       # The limits only stop a stalled transfer, as in "Save Passed Compile
       # Checks of Verify", whose steps these are.
       - name: Download the Parts' Passed Compile Checks
@@ -2238,6 +2349,15 @@ jobs:
           SAFEDI_COMPILE_CHECK_PASSED_CACHE: ${{ github.workspace }}/.compile-check-cache/passed.txt
           LLVM_PROFILE_FILE: ${{ runner.temp }}/unit-suite-profiles/unit-suite-%p.profraw
         run: .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest --testing-library swift-testing
+      # As in "Build and Test on Xcode 26": a test step stopped at its limit
+      # leaves its processes writing the directory the next steps save
+      # (.github/scripts/stop-test-processes.sh names the run that lost its
+      # checks to that). Three minutes is about twice the longest it can take.
+      - name: Stop What the Tests Left Running
+        if: ${{ always() && steps.tests.outcome != 'skipped' }}
+        continue-on-error: true
+        timeout-minutes: 3
+        run: .github/scripts/stop-test-processes.sh .compile-check-cache
       # A run keeps in its branch's cache only the value comparison outputs it
       # read or printed and those the newest artifacts of its identity hold,
       # since the restore adds other runs' outputs to the directory, and keeps
@@ -2353,13 +2473,18 @@ jobs:
   # and by how long the tests run otherwise.
   #
   # The macOS jobs' own list of passed checks is keyed on an identity that
-  # hashes Xcode's compiler and SDK, so only a macOS runner can look it up,
-  # and a macOS job that only chose would queue for the runner the choice is
-  # meant to save. This job reads Linux's list instead, as "Build and Test on
-  # Linux" restores it: the two identities hash the same sources, manifest
-  # and verifier, so a change that empties one empties the other. They differ
-  # after a new Xcode or runner image, which empties only macOS's, and such a
-  # run is cut by how long the tests run although every check compiles.
+  # hashes Xcode's compiler and SDK, which only a macOS runner can ask, and a
+  # macOS job that only chose would queue for the runner the choice is meant
+  # to save. So the first macOS part saves Xcode's answers, and this job
+  # computes the macOS identity from the newest it can read, with the
+  # identity script itself (xcode-compile-check-identity.sh), and counts
+  # macOS's own list. It counted Linux's list until a stack whose Linux list
+  # was warm and whose macOS list was not took the warm cut and ran its part
+  # to the limit. After a new Xcode or runner image the answers are the old
+  # image's for one run, which each warm part reports. It cuts by what
+  # compiles whenever it has no answers or cannot compute the identity.
+  # Without a container, since the macOS lists are saved compressed with
+  # zstd, which the test jobs' container does not restore.
   #
   # The macOS parts and the line coverage check read this one answer, so
   # they cannot disagree about how many reports there are. A failure here
@@ -2369,67 +2494,130 @@ jobs:
     needs: [changes, stack-position]
     if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && (needs.changes.outputs.source != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
     runs-on: ubuntu-latest
-    container: swift:6.2
-    # About twice what its steps take: the checkout, the two restores, of
-    # which the second stops itself after three minutes, and a count.
+    # About twice what its steps take: the checkout, the restores, of which
+    # the last stops itself after three minutes, and a count.
     timeout-minutes: 10
     permissions:
       contents: read
       # To read the passed compile checks other runs uploaded.
       actions: read
-    env: *linux-test-environment
+    env:
+      # The macOS parts' SWIFT_TEST_ARGUMENTS, which their identity hashes.
+      XCODE_TEST_ARGUMENTS: *xcode-test-arguments
     outputs:
       parts: ${{ steps.choose.outputs.parts }}
       split: ${{ steps.choose.outputs.split }}
       # How many parts `parts` names, which the line coverage check needs
       # before it can index the list.
       count: ${{ steps.choose.outputs.count }}
+      # The macOS identity the cut was chosen for, which each warm part
+      # compares with its own.
+      xcode-identity: ${{ steps.compile-check-identity.outputs.identity }}
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
-      - name: Compute Compile Check Identity
+      # The newest answers a macOS job saved that this run can read: this
+      # branch's, else its base's, else main's.
+      - name: Restore Xcode's Compiler and SDK
+        continue-on-error: true
+        uses: actions/cache/restore@v6
+        with:
+          path: .xcode-toolchain
+          key: xcode-toolchain-v1-none
+          restore-keys: |
+            xcode-toolchain-v1-
+      - name: Compute the Xcode 26 Tests' Compile Check Identity
         id: compile-check-identity
+        continue-on-error: true
         run: |
-          # Assign first, so a failing script fails this step, as in "Build
-          # and Test on Linux".
-          # shellcheck disable=SC2086 # The arguments are words to split.
-          identity=$(.github/scripts/compile-check-identity.sh $SWIFT_TEST_ARGUMENTS)
-          test "${#identity}" -eq 64
-          echo "identity=$identity" >> "$GITHUB_OUTPUT"
-      - name: Restore Passed Compile Checks
+          if [ -d .xcode-toolchain ]; then
+            # Assign first, so a failing script fails this step and leaves no
+            # identity, as in "Build and Test on Linux".
+            # shellcheck disable=SC2086 # The arguments are words to split.
+            identity=$(.github/scripts/xcode-compile-check-identity.sh .xcode-toolchain $XCODE_TEST_ARGUMENTS)
+            test "${#identity}" -eq 64
+            echo "identity=$identity" >> "$GITHUB_OUTPUT"
+          else
+            echo "No macOS job has saved Xcode's answers yet: the tests are cut by what compiles."
+          fi
+      # The steps of the restore-shared-compile-checks action, with macOS
+      # written where the action spells this runner's system: the action is
+      # one of the files the identity hashes, so it is not changed for this.
+      - name: Restore the Xcode 26 Tests' Passed Compile Checks
+        if: ${{ steps.compile-check-identity.outputs.identity != '' }}
+        continue-on-error: true
         uses: actions/cache/restore@v6
         with:
           path: .compile-check-cache
-          key: compile-checks-v1-${{ runner.os }}-${{ steps.compile-check-identity.outputs.identity }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: compile-checks-v1-macOS-${{ steps.compile-check-identity.outputs.identity }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            compile-checks-v1-${{ runner.os }}-${{ steps.compile-check-identity.outputs.identity }}-
-      - name: Restore Shared Passed Compile Checks
+            compile-checks-v1-macOS-${{ steps.compile-check-identity.outputs.identity }}-
+      - name: Restore the Shared List of the Xcode 26 Tests' Passed Compile Checks
+        if: ${{ steps.compile-check-identity.outputs.identity != '' }}
+        continue-on-error: true
+        uses: actions/cache/restore@v6
+        with:
+          path: .shared-compile-check-cache
+          key: shared-compile-checks-v1-macOS-${{ steps.compile-check-identity.outputs.identity }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            shared-compile-checks-v1-macOS-${{ steps.compile-check-identity.outputs.identity }}-
+      - name: Join the Lists
+        if: ${{ steps.compile-check-identity.outputs.identity != '' }}
+        continue-on-error: true
+        run: |
+          mkdir -p .compile-check-cache
+          touch .compile-check-cache/passed.txt
+          if [ -s .shared-compile-check-cache/passed.txt ]; then
+            LC_ALL=C sort -u .compile-check-cache/passed.txt .shared-compile-check-cache/passed.txt > .compile-check-cache/merged.txt
+            mv .compile-check-cache/merged.txt .compile-check-cache/passed.txt
+          fi
+      # The lists other runs uploaded under macOS's name, as the macOS parts
+      # read them. Its script stops reading after 90 seconds.
+      - name: Read Other Runs' Passed Compile Checks
+        if: ${{ steps.compile-check-identity.outputs.identity != '' }}
         continue-on-error: true
         timeout-minutes: 3
-        uses: ./.github/actions/restore-shared-compile-checks
+        uses: actions/github-script@v8
+        env:
+          IDENTITY: ${{ steps.compile-check-identity.outputs.identity }}
         with:
-          identity: ${{ steps.compile-check-identity.outputs.identity }}
-      # Cut by what compiles below half of what a run skips when every check
-      # has passed: main's run 44839883136 skipped 4,260 on macOS, and the
-      # first run of a change to the macro plugin's sources skipped none (run
-      # 44843308363). A list between the two is a run that was cancelled part
-      # way. The first name of either list is the part that saves the build,
-      # and the line coverage check reads the parts by their place in it.
+          script: |
+            const path = require('path')
+            const restore = require(path.join(process.env.GITHUB_WORKSPACE, '.github/actions/restore-shared-compile-checks/restore-from-artifacts.js'))
+            await restore({
+              github,
+              context,
+              core,
+              identity: process.env.IDENTITY,
+              os: 'macOS',
+              directory: path.join(process.env.GITHUB_WORKSPACE, '.compile-check-cache'),
+            })
+      # Cut by how long the tests run only when at most about 1,000 checks
+      # are missing: a full run of a later stack made 6,595, the warm cut
+      # puts nearly all of them in one part, which has about 20 minutes of
+      # its 65 to spare over a warm 42 to 46, and macOS compiled about 50
+      # check-bearing tests a minute in that stack's cold run (job
+      # 141676687914). A list that started near 3,000 took the warm cut under
+      # the old limit, 2,000, and ran to its limit. Set it again when a full
+      # run's count moves by a tenth. With no identity nothing was restored,
+      # so the count is 0. The first name of either list is the part that
+      # saves the build, and the line coverage check reads the parts by their
+      # place in it.
       - name: Choose Where to Cut the Tests
         id: choose
         env:
-          FEWEST_PASSED_CHECKS_TO_CUT_BY_TEST_TIME: 2000
+          FEWEST_PASSED_CHECKS_TO_CUT_BY_TEST_TIME: 5500
         run: |
           passed=0
           if [ -f .compile-check-cache/passed.txt ]; then
             passed=$(wc -l < .compile-check-cache/passed.txt)
           fi
           if [ "$passed" -lt "$FEWEST_PASSED_CHECKS_TO_CUT_BY_TEST_TIME" ]; then
-            echo "$passed compile checks have passed under this identity, fewer than $FEWEST_PASSED_CHECKS_TO_CUT_BY_TEST_TIME: the Xcode 26 tests are cut by what compiles."
-            echo 'parts=["seams-and-mocks","value-comparator","the-rest"]' >> "$GITHUB_OUTPUT"
-            echo 'count=3' >> "$GITHUB_OUTPUT"
+            echo "$passed compile checks have passed under macOS's identity, fewer than $FEWEST_PASSED_CHECKS_TO_CUT_BY_TEST_TIME: the Xcode 26 tests are cut by what compiles."
+            echo 'parts=["seams","mocks","value-comparator","the-rest"]' >> "$GITHUB_OUTPUT"
+            echo 'count=4' >> "$GITHUB_OUTPUT"
           else
-            echo "$passed compile checks have passed under this identity: the Xcode 26 tests are cut by how long the tests run."
+            echo "$passed compile checks have passed under macOS's identity: the Xcode 26 tests are cut by how long the tests run."
             echo 'parts=["fuzzer-without-seam-smoke","seam-smoke-and-other-targets"]' >> "$GITHUB_OUTPUT"
             echo 'count=2' >> "$GITHUB_OUTPUT"
           fi
@@ -3584,12 +3772,19 @@ jobs:
           name: line-coverage-macos-${{ fromJSON(needs.spm-plan.outputs.parts)[1] }}
           path: ${{ runner.temp }}/line-coverage/line-coverage-macos-second-part
       - name: Download the Xcode 26 Coverage Report of the Third Part
-        if: ${{ needs.spm-plan.outputs.split == 'true' && needs.spm-plan.outputs.count == '3' }}
+        if: ${{ needs.spm-plan.outputs.split == 'true' && needs.spm-plan.outputs.count == '4' }}
         continue-on-error: true
         uses: ./.github/actions/download-artifact
         with:
           name: line-coverage-macos-${{ fromJSON(needs.spm-plan.outputs.parts)[2] }}
           path: ${{ runner.temp }}/line-coverage/line-coverage-macos-third-part
+      - name: Download the Xcode 26 Coverage Report of the Fourth Part
+        if: ${{ needs.spm-plan.outputs.split == 'true' && needs.spm-plan.outputs.count == '4' }}
+        continue-on-error: true
+        uses: ./.github/actions/download-artifact
+        with:
+          name: line-coverage-macos-${{ fromJSON(needs.spm-plan.outputs.parts)[3] }}
+          path: ${{ runner.temp }}/line-coverage/line-coverage-macos-fourth-part
       # When the Xcode 26 tests ran as several jobs, each uploaded the report
       # of its part, and the script sums them. It refuses a part without the
       # others, whichever directories this step names, since each report says
@@ -3602,8 +3797,8 @@ jobs:
           reports="$RUNNER_TEMP/line-coverage"
           if [ "$XCODE_TESTS_SPLIT" = true ]; then
             macos=(macos="$reports/line-coverage-macos-first-part" macos="$reports/line-coverage-macos-second-part")
-            if [ "$XCODE_TESTS_PARTS" = 3 ]; then
-              macos+=(macos="$reports/line-coverage-macos-third-part")
+            if [ "$XCODE_TESTS_PARTS" = 4 ]; then
+              macos+=(macos="$reports/line-coverage-macos-third-part" macos="$reports/line-coverage-macos-fourth-part")
             fi
           else
             macos=(macos="$reports/line-coverage-macos")
