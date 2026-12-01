@@ -116,6 +116,11 @@ enum SourceRule: String, CaseIterable {
 	/// holding such sites are listed in `SourceRuleCheck.pendingRootedSites`, each with its count, what its sites grow
 	/// with, and the lane that moves them onto the set; a listed file is held to its count, which only falls.
 	case typeFactsRootedInitializer
+	/// A read of the process's environment in shipped code: `ProcessInfo.processInfo.environment`, or `getenv`. What
+	/// `generate` writes depends on its inputs alone, and a path only an environment variable reaches is code no
+	/// adopter's build runs, which a timing prototype once nearly shipped as. A switch a test or a comparison needs is a
+	/// `@TaskLocal` the test binds.
+	case environmentRead
 
 	/// Whether the rule applies to the file at `path`, relative to the repository root. SafeDI ships its sources and
 	/// plugins, so neither traps; the Tuist plugin's build script prints SafeDI's errors too, so it spells their
@@ -158,6 +163,8 @@ enum SourceRule: String, CaseIterable {
 			path.hasPrefix("Sources/SafeDICore/Generators/NodeRecords/")
 		case .typeFactsRootedInitializer:
 			path.hasPrefix("Sources/") && path != SourceRuleCheck.typeFactsModuleSetPath && SourceRuleCheck.pendingRootedSites[path] == nil
+		case .environmentRead:
+			path.hasPrefix("Sources/") || path.hasPrefix("Plugins/")
 		}
 	}
 }
@@ -250,7 +257,7 @@ enum SourceRuleCheck {
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockRootPromotion.swift": PendingRootedSites(count: 3, growsWith: "mock roots and their promoted dependencies", lane: "scaling"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift": PendingRootedSites(count: 8, growsWith: "seams of the module, and seams times signature passes where a test observes the place graph from facts", lane: "facts core; C1 for the places from facts, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
 		"Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamTreeReads.swift": PendingRootedSites(count: 1, growsWith: "seams of the module, where a test observes their reads", lane: "facts core"),
-		"Sources/SafeDICore/Generators/DependencyTreeGenerator.swift": PendingRootedSites(count: 3, growsWith: "production roots and seam call places", lane: "facts core with the node records integrator"),
+		"Sources/SafeDICore/Generators/DependencyTreeGenerator.swift": PendingRootedSites(count: 2, growsWith: "production roots and seam call places", lane: "facts core with the node records integrator"),
 		"Sources/SafeDICore/Generators/MockLowering+NodeRecords.swift": PendingRootedSites(count: 3, growsWith: "mock roots", lane: "node records integrator"),
 		"Sources/SafeDICore/Generators/MockLowering+UnbuiltTree.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
 		"Sources/SafeDICore/Generators/MockRootNamesFromFactsObservation.swift": PendingRootedSites(count: 1, growsWith: "unbuilt mock roots whose imports a test compares", lane: "diff 46 imports"),
@@ -276,11 +283,16 @@ enum SourceRuleCheck {
 		"freezing(rootScope:", "scopesOfWorld",
 	]
 
-	/// The lines of `source` that hold a rooted site and are no comment, in order, each once.
+	/// The lines of `source` that hold a rooted site and are no comment, in order, each once. An initializer that hands on
+	/// to another initializer of its own type builds nothing its caller's site does not, so the call it hands on with is
+	/// no site, whether spelled `self.init(` (which no spelling matches) or `self = Type(` (`OwnInitializerCalls`), as
+	/// `rooted-sites.sh` counts neither.
 	static func rootedSiteLines(in source: String) -> [Int] {
+		let ownInitializerCalls = OwnInitializerCalls(source: source)
 		var lines = [Int]()
 		for (index, line) in source.split(separator: "\n", omittingEmptySubsequences: false).enumerated()
-			where !line.drop(while: { $0 == " " || $0 == "\t" }).hasPrefix("//") && rootedSiteSpellings.contains(where: { line.contains($0) })
+			where !line.drop(while: { $0 == " " || $0 == "\t" }).hasPrefix("//")
+			&& rootedSiteSpellings.contains(where: { line.contains($0) && !$0.hasPrefix((ownInitializerCalls.typeNameByLine[index + 1] ?? "\0") + "(") })
 		{
 			lines.append(index + 1)
 		}
@@ -398,6 +410,11 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 		if node.declName.baseName.text == "unsafelyUnwrapped" {
 			record(.forceUnwrap, at: node.declName.baseName, "`unsafelyUnwrapped` traps on `nil` in a debug build and reads an undefined value in a release build")
 		}
+		if node.declName.baseName.text == "environment",
+		   node.base?.as(MemberAccessExprSyntax.self)?.declName.baseName.text == "processInfo"
+		{
+			record(.environmentRead, at: node.declName.baseName, "shipped code reads no environment variable: what it does depends on its inputs alone, so a switch is a `@TaskLocal` a test binds")
+		}
 		return .visitChildren
 	}
 
@@ -409,6 +426,9 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 		{
 			let memberName = memberAccess.declName.baseName
 			record(.stringScan, at: memberName, "`\(memberName.text)` reads every character of its text, and a generator’s code runs per place or per node: go over UTF-8 bytes (`GeneratedCodeText`), or waive a site that runs a bounded number of times with why")
+		}
+		if node.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text == "getenv" {
+			record(.environmentRead, at: node.calledExpression, "shipped code reads no environment variable: what it does depends on its inputs alone, so a switch is a `@TaskLocal` a test binds")
 		}
 		if let calledName = node.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text,
 		   Self.taskGroupFunctionNames.contains(calledName),
@@ -813,4 +833,95 @@ extension DeclReferenceExprSyntax {
 		guard let memberAccess = parent?.as(MemberAccessExprSyntax.self), memberAccess.declName == self else { return true }
 		return memberAccess.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == "Swift"
 	}
+}
+
+/// The lines of the calls by which an initializer hands on to another initializer of its own type, assigning `self` the
+/// value it builds: `self = Type(…)` or `self = Self(…)`, through a `try` or a closure the assignment's value runs. Only
+/// a spelling of that type's own initializer on such a line is no site; another type's on it still is.
+private final class OwnInitializerCalls: SyntaxVisitor {
+	init(source: String) {
+		let tree = Parser.parse(source: source)
+		converter = SourceLocationConverter(fileName: "", tree: tree)
+		super.init(viewMode: .sourceAccurate)
+		walk(tree)
+	}
+
+	/// The type whose own initializer each line calls to hand on.
+	private(set) var typeNameByLine = [Int: String]()
+
+	override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
+		typeNames.append(node.name.text)
+		return .visitChildren
+	}
+
+	override func visitPost(_: StructDeclSyntax) {
+		typeNames.removeLast()
+	}
+
+	override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind {
+		typeNames.append(node.name.text)
+		return .visitChildren
+	}
+
+	override func visitPost(_: ClassDeclSyntax) {
+		typeNames.removeLast()
+	}
+
+	override func visit(_ node: EnumDeclSyntax) -> SyntaxVisitorContinueKind {
+		typeNames.append(node.name.text)
+		return .visitChildren
+	}
+
+	override func visitPost(_: EnumDeclSyntax) {
+		typeNames.removeLast()
+	}
+
+	override func visit(_ node: ExtensionDeclSyntax) -> SyntaxVisitorContinueKind {
+		typeNames.append(node.extendedType.trimmedDescription)
+		return .visitChildren
+	}
+
+	override func visitPost(_: ExtensionDeclSyntax) {
+		typeNames.removeLast()
+	}
+
+	override func visit(_ node: InitializerDeclSyntax) -> SyntaxVisitorContinueKind {
+		guard let typeName = typeNames.last, let body = node.body else { return .skipChildren }
+		for statement in body.statements {
+			guard let sequence = statement.item.as(SequenceExprSyntax.self) else { continue }
+			let elements = Array(sequence.elements)
+			guard elements.count == 3,
+			      elements[0].as(DeclReferenceExprSyntax.self)?.baseName.tokenKind == .keyword(.self),
+			      elements[1].is(AssignmentExprSyntax.self)
+			else { continue }
+			let calls = OwnTypeCalls(typeName: typeName)
+			calls.walk(elements[2])
+			for call in calls.calls {
+				typeNameByLine[converter.location(for: call.positionAfterSkippingLeadingTrivia).line] = typeName
+			}
+		}
+		return .skipChildren
+	}
+
+	private let converter: SourceLocationConverter
+	private var typeNames = [String]()
+}
+
+/// The calls of `typeName`'s own initializer in a syntax tree: `typeName(…)` or `Self(…)`.
+private final class OwnTypeCalls: SyntaxVisitor {
+	init(typeName: String) {
+		self.typeName = typeName
+		super.init(viewMode: .sourceAccurate)
+	}
+
+	private(set) var calls = [FunctionCallExprSyntax]()
+
+	override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
+		if let reference = node.calledExpression.as(DeclReferenceExprSyntax.self), reference.baseName.text == typeName || reference.baseName.tokenKind == .keyword(.Self) {
+			calls.append(node)
+		}
+		return .visitChildren
+	}
+
+	private let typeName: String
 }

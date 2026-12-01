@@ -71,8 +71,10 @@ public enum NodeRecordsOracleObservation {
 		case worldBuiltWhole
 	}
 
-	/// Hands `event` to the observer, where a test set one.
+	/// Hands `event` to the observer, where a test set one (read only where a test binds observers, `TestObservation`).
 	static func report(_ event: Event) {
-		observer?(event)
+		if TestObservation.bindsObservers {
+			observer?(event)
+		}
 	}
 }

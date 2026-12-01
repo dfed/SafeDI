@@ -65,6 +65,28 @@ struct SafeDIToolNodeRecordsFillBeingBuiltTests: ~Copyable {
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutFillFromNodeRecords_whenFillsTreeReceivesOnlyIfAvailableValueTheFillBinds() async throws {
+		// `Host` builds `token` before its hole `part`, so the fill of `part` binds `token` from the place's values, and
+		// `Kid`, built in the fill's tree, receives it only if available: the fill's own declaration answers the read.
+		let reports = try await reports(of: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol Gadget: Sendable {}",
+				seamFixtureType(named: "Token", declarations: [], conformances: ", Sendable"),
+				seamFixtureType(named: "Host", isSeam: true, declarations: ["@Instantiated let token: Token", "@Instantiated let part: any Gadget"]),
+			],
+			app: [
+				seamFixtureType(named: "Kid", declarations: ["@Received(onlyIfAvailable: true) let token: Token?"], conformances: ", @unchecked Sendable"),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultGadget", fulfilling: "Gadget", declarations: ["@Instantiated let kid: Kid"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let host: Host"]),
+			],
+		))
+		#expect(reports.filter { $0.root == "Root" }.map(\.everyRefusal) == [[]])
+		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

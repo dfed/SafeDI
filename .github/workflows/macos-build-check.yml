@@ -102,7 +102,17 @@ jobs:
       - name: Build Framework and Tests
         timeout-minutes: 55
         run: |
-          xcrun swift build --build-tests $SWIFT_TEST_ARGUMENTS
+          echo "memory: $(( $(sysctl -n hw.memsize) / 1048576 )) MB, $(sysctl -n hw.ncpu) cores"
+          (
+            while sleep 60; do
+              echo "memory: $(memory_pressure -Q | tail -n 1); swap: $(sysctl -n vm.swapusage); largest process: $(ps -axo rss=,comm= | sort -rn | head -n 1 | awk '{ printf "%d MB %s", $1 / 1024, $2 }')"
+            done
+          ) &
+          sampler=$!
+          status=0
+          xcrun swift build --build-tests $SWIFT_TEST_ARGUMENTS || status=$?
+          kill "$sampler" 2>/dev/null || true
+          exit "$status"
 
   # On macOS because it builds the example package with Xcode 26's SwiftPM and its Swift Build backend, which is where
   # the plugin is handed build settings as an adopter's Xcode hands them.

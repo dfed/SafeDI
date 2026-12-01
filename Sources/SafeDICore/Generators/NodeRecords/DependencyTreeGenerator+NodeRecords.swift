@@ -450,7 +450,7 @@ extension DependencyTreeGenerator {
 			let drafts = SeamPlacesDrafts(world: TypeFactsGraph(root: rootScope, forMockGeneration: false))
 			let assembly = drafts.assembledLevels(parameters: parameters, solvesCycleFunctionParameters: NodeRecordsObservation.assemblesPlacesFromFacts)
 			var differences = drafts.levelAndSiteDifferences(from: places)
-			differences += drafts.passedUpCases().passedUpDifferences(from: places)
+			differences += drafts.passedUpCases().map(\.draft).passedUpDifferences(from: places)
 			differences += drafts.closedOnDifferences(from: places)
 			differences += drafts.declarationListDifferences(from: places, parameters: parameters)
 			differences += drafts.levelFieldDifferences(from: places)
@@ -649,7 +649,7 @@ extension DependencyTreeGenerator {
 			if RootScopeInfo.keepsRootScopes, root.treeForcers.contains(.seamWorld) {
 				typeFacts.read(rootedAt: rootScope, forMockGeneration: false, by: .refusalReport)
 			}
-			if FillFindingsObservation.observer != nil, root.scopeGenerator != nil, root.ownSeamRoot == nil {
+			if FillFindingsObservation.boundObserver != nil, root.scopeGenerator != nil, root.ownSeamRoot == nil {
 				typeFacts.readIfHeld(rootedAt: rootScope, forMockGeneration: false, by: .fillFindings)
 			}
 		}

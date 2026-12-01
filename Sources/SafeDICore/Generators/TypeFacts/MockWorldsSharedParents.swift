@@ -24,7 +24,7 @@
 /// no order or grouping of rounds changes an answer.
 ///
 /// Two answers are constants of a declaration, the same in every world that reaches it, and so are asked of no world and
-/// logged in no row (`MockWorldParents.constantAnswer(of:)`):
+/// logged in no row (`MockWorldParents.fold`):
 /// - A declaration no world keeps top, that one edge of the shared graph builds, from a declaration no world keeps top,
 ///   and that no world's top declaration builds, is reached in every world through that one parent alone: it has exactly one parent, which is
 ///   shared, so it captures no local of the world's.
