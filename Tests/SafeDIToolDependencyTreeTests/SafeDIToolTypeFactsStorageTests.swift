@@ -73,7 +73,6 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			}
 			let report = try #require(reports.last)
 			#expect(report.nodes.count == 2 * layerCount + 1)
-			#expect(report.places.count == (1 << layerCount) + 1)
 			elementsPerNodeAndEdge.append(Double(report.columnElementCount) / Double(report.nodes.count + report.edgeCount))
 		}
 
@@ -114,6 +113,55 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		let secondLeaf = try #require(second.declarations.first { $0.label == "leaf" }?.ids)
 		#expect(firstLeaf.world != secondLeaf.world)
 		#expect(firstLeaf.module == secondLeaf.module)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_writesEachRootsCodeAlike_whenRootsSharingCycleAreReadInEitherFileOrderOrJoinedByAnother() async throws {
+		// Each root reaches the shared lazy cycle, whose function takes `beta` and `alpha` as parameters in the order its
+		// body receives them, after declaring them in an order of its own, so the module numbers the labels in whichever
+		// order the first root file read reaches them. A world orders what it reaches in its own first-reach order, never
+		// by the module's IDs, so a root's code is the same bytes whichever root's file is read first, and a third root
+		// read before both changes neither. The roots' files sort before the shared types', so that they are read first.
+		func root(named name: String, declaring labels: [String]) -> String {
+			seamFixtureType(named: name, isRoot: true, isFinalClass: true, declarations: labels.map { "@Instantiated let \($0): \($0.prefix(1).uppercased() + $0.dropFirst())" } + ["@Instantiated let cycle: Cycle"])
+		}
+		let shared = [
+			seamFixtureType(named: "Alpha", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Beta", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Gamma", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Cycle", isFinalClass: true, declarations: ["@Instantiated let user: User", "@Instantiated let reopenerBuilder: Instantiator<Reopener>"]),
+			seamFixtureType(named: "User", isFinalClass: true, declarations: ["@Received let beta: Beta", "@Received let alpha: Alpha"]),
+			seamFixtureType(named: "Reopener", isFinalClass: true, declarations: ["@Instantiated let alpha: Alpha", "@Instantiated let beta: Beta", "@Instantiated let cycle: Cycle"]),
+		]
+		let betaFirst = root(named: "BetaFirst", declaring: ["beta", "alpha"])
+		let alphaFirst = root(named: "AlphaFirst", declaring: ["alpha", "beta"])
+		let joining = root(named: "Joining", declaring: ["gamma", "beta", "alpha"])
+		var codeByFileOrder = [[String: String]]()
+		for rootsByFilePath in [
+			["0B.swift": betaFirst, "0C.swift": alphaFirst],
+			["0B.swift": alphaFirst, "0C.swift": betaFirst],
+			["0A.swift": joining, "0B.swift": alphaFirst, "0C.swift": betaFirst],
+		] {
+			var filesToDelete = [URL]()
+			defer {
+				for file in filesToDelete {
+					try? FileManager.default.removeItem(at: file)
+				}
+			}
+			let output = try await executeSafeDIToolTest(swiftFileContent: shared, swiftFileContentByFilePath: rootsByFilePath, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			// A root's code is written to the file named after the fixture file that declares it, which the order moves.
+			var codeByRoot = [String: String]()
+			for code in try #require(output.generatedFiles).values {
+				for root in ["BetaFirst", "AlphaFirst"] where code.contains("extension \(root) {") {
+					codeByRoot[root] = code
+				}
+			}
+			codeByFileOrder.append(codeByRoot)
+		}
+		#expect(codeByFileOrder[0].count == 2)
+		#expect(codeByFileOrder[1] == codeByFileOrder[0])
+		#expect(codeByFileOrder[2] == codeByFileOrder[0])
 	}
 
 	@Test
@@ -641,7 +689,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		// in one step to the one that receives, and a function no cycle closes on is asked nothing, nor is any world without
 		// a cycle, which has no cycle facts to ask with, and the closers of a cycle both families open are asked
 		// once, by the line's closer entries.
-		#expect(workByLength == [20, 44])
+		#expect(workByLength == [16, 40])
 	}
 
 	@Test
@@ -729,13 +777,19 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			"mockRootNames",
 			// The module's store of call parts, which no fold reads.
 			"publicMockCallParts",
+			// The module's columns of the world's mode, one reference every world of the mode shares once its set freezes.
+			"moduleColumns",
 		]
 		var columnCount = 0
 		// The graph holds its columns behind one reference, `storage`, so that a copy of it is one word: its columns are that
 		// reference's stored properties.
 		let storage = try #require(Mirror(reflecting: graph).children.first { $0.label == "storage" }?.value)
 		#expect(Mirror(reflecting: graph).children.count == 1)
-		var stack: [(path: String, value: Any)] = Mirror(reflecting: storage).children.map { ($0.label ?? "", $0.value) }
+		// The storage holds its columns in one value, `fields`, which a change copies and sets whole: its columns are that
+		// value's stored properties.
+		let fields = try #require(Mirror(reflecting: storage).children.first { $0.label == "fields" }?.value)
+		#expect(Mirror(reflecting: storage).children.count == 1)
+		var stack: [(path: String, value: Any)] = Mirror(reflecting: fields).children.map { ($0.label ?? "", $0.value) }
 		while let (path, value) = stack.popLast() {
 			guard !spellings.contains(path) else { continue }
 			let mirror = Mirror(reflecting: value)

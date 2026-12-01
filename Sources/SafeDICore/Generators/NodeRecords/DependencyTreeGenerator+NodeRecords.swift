@@ -214,7 +214,9 @@ extension DependencyTreeGenerator {
 	static func plannedRootCode(of rootInfo: RootScopeInfo, typeFacts: TypeFactsModuleSet, declaredTypeNames: DeclaredTypeNames) async throws -> GeneratedCode {
 		switch rootInfo.built {
 		case let .perType(code, _):
-			// A root laid out from the per-type plan of its cycles, which node records refuse (`cycle`).
+			// A root laid out from the per-type plan of its cycles, which node records refuse (`cycle`). Its code is
+			// taken from no tree, so the oracle counts it, exempt by the differences from the tree the instructions state.
+			NodeRecordsOracleObservation.report(.taken(root: rootInfo.instantiable.concreteInstantiable.asSource, path: .perTypePlan, exemption: .statedDifferenceFromTree))
 			return code
 		case let .nodeRecords(layout, comparisonTree):
 			// Before the comparison, as for a root laid out from its tree, so that a reader that keeps a root's last report
@@ -448,7 +450,7 @@ extension DependencyTreeGenerator {
 			let drafts = SeamPlacesDrafts(world: TypeFactsGraph(root: rootScope, forMockGeneration: false))
 			let assembly = drafts.assembledLevels(parameters: parameters, solvesCycleFunctionParameters: NodeRecordsObservation.assemblesPlacesFromFacts)
 			var differences = drafts.levelAndSiteDifferences(from: places)
-			differences += drafts.passedUpCases().passedUpDifferences(from: places)
+			differences += drafts.passedUpCases().map(\.draft).passedUpDifferences(from: places)
 			differences += drafts.closedOnDifferences(from: places)
 			differences += drafts.declarationListDifferences(from: places, parameters: parameters)
 			differences += drafts.levelFieldDifferences(from: places)

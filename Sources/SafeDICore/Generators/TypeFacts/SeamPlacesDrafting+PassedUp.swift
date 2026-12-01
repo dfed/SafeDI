@@ -21,18 +21,27 @@
 // The cases a seam's place graph holds for the places its calls pass up, read off its facts world: one per call edge of a
 // variant and case of the called signature, a reference to that case, never a copy of its levels.
 
+/// A case a call of a seam's drafts passes up, with the called case it refers to and the builders the call passes.
+struct SeamPlacesPassedUpCaseDraft {
+	let draft: SeamPlacesCaseDraft
+	let calledCase: SeamSignature.Places.CalledCase
+	let calledBuilders: CalledBuilders
+}
+
 extension SeamPlacesDrafts {
 	/// One case per (call level, family, called case) the seam's drafts pass up, in the order of the levels, each call's
 	/// cases in the order of the called signature's holes, a called case once per call. The owner is the level before
 	/// the call's edge. The case is built in each family the caller's body is built in, or only in the `@Sendable` one
 	/// where the call's edge opens a `@Sendable` function or is a fill whose function is `@Sendable`, the fill's root being
 	/// the call, as a call made there captures the builder; its site opens one where the call's edge does.
-	func passedUpCases() -> [SeamPlacesCaseDraft] {
-		var drafts = [SeamPlacesCaseDraft]()
+	func passedUpCases() -> [SeamPlacesPassedUpCaseDraft] {
+		var drafts = [SeamPlacesPassedUpCaseDraft]()
 		var firstDraftByCalledCase = [SeamSignature.Places.CalledCase: Int]()
 		for level in levels {
 			let targets = world.edges(from: world.declaration(of: level.id.variant))
 			let call = Int(targets[targets.startIndex + Int(level.id.edge)])
+			// Only a call of a seam's builders passes places up (`TypeFactsGraph.passUps(of:)`).
+			guard let calledBuilders = world.graph.nodes[call].scope.calledBuilders else { continue }
 			let opensSendableFunction = level.opens.opensSendableFunction
 			let callFamilies = opensSendableFunction || Self.edgeFillsInSendableFunction(level.id, in: world) ? .sendable : families[Int(level.id.variant)]
 			var casesOfCall = Set<Int32>()
@@ -47,14 +56,18 @@ extension SeamPlacesDrafts {
 					if first == nil {
 						firstDraftByCalledCase[calledCase] = drafts.count
 					}
-					drafts.append(SeamPlacesCaseDraft(
-						owner: level.id,
-						isBuiltInSendableFunction: isSendable,
-						siteOpensSendableFunction: opensSendableFunction,
-						sites: [],
-						passedUp: calledCase,
-						firstCasePresentingSamePlaces: first,
-						namingRoute: [],
+					drafts.append(SeamPlacesPassedUpCaseDraft(
+						draft: SeamPlacesCaseDraft(
+							owner: level.id,
+							isBuiltInSendableFunction: isSendable,
+							siteOpensSendableFunction: opensSendableFunction,
+							sites: [],
+							passedUp: calledCase,
+							firstCasePresentingSamePlaces: first,
+							namingRoute: [],
+						),
+						calledCase: calledCase,
+						calledBuilders: calledBuilders,
 					))
 				}
 			}

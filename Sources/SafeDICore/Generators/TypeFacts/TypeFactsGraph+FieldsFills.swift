@@ -1,0 +1,133 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+extension TypeFactsGraph {
+	/// What `fillColumns(of:…)` finds of a world’s fills.
+	struct FillColumns {
+		let sendability: TypeFactsFillSendability.Columns
+		let fills: [TypeFactsFill]
+		let fillPathEntries: [TypeFactsFillPathEntry]
+		let fillFields: [TypeFactsFillField]
+		let fillSitePathLabels: [Int32]
+		let fillHandedMemos: [TypeFactsHandedMemo]
+		let fillCaseKeys: TypeFactsInterner<String>
+		let fillCaseKeyIDs: [Int32]
+	}
+
+	/// The fills each call of a world passes, with their fill paths, fields, refusals and handed memos, and whether each
+	/// fill and each node builds in a `@Sendable` function.
+	static func fillColumns(
+		of walk: TypeFactsWalk,
+		forMockGeneration: Bool,
+		builtTypes: [Int32],
+		handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]],
+		fillKeys: inout TypeFactsInterner<String>,
+		ids: inout TypeFactsWorldIDs,
+	) -> FillColumns {
+		let graph = walk.graph
+		let nodes = graph.nodes
+		let edgeEntries = walk.edgeEntries
+		let edgeIsFill = walk.edgeIsFill
+		let fillHoles = walk.fillHoles
+		let sendabilityCalls = walk.sendabilityCalls
+
+		// The fills each call passes, with their fill paths and whether each builds in a `@Sendable` function, and whether
+		// each node does.
+		let sendability = TypeFactsFillSendability.buildsInSendableFunction(
+			in: graph,
+			edgeIsFill: edgeIsFill,
+			opensSendableFunction: nodes.map { node in
+				switch TypeFactsGraph.opens(node) {
+				case .sendableInstantiatorBuilder, .sendableLazyWrapper:
+					true
+				case .none, .instantiatorBuilder, .otherSendableFunction:
+					false
+				}
+			},
+			calls: sendabilityCalls,
+			keyCount: fillKeys.values.count,
+		)
+		var fills = [TypeFactsFill]()
+		var fillPathEntries = [TypeFactsFillPathEntry]()
+		var fillFields = [TypeFactsFillField]()
+		var fillSitePathLabels = [Int32]()
+		var fillHandedMemos = [TypeFactsHandedMemo]()
+		// Each fill's case nested by type, which one fill of a call generates the code of (`TypeFactsDrawnFills`); a place with
+		// no such case is a case of its own, named by its fill key, which names no case: a case's key ends in its name, a
+		// fill key in the place's path.
+		var fillCaseKeys = TypeFactsInterner<String>()
+		var fillCaseKeyIDs = [Int32]()
+		for (edge, hole) in fillHoles {
+			fillCaseKeyIDs.append(fillCaseKeys.id(of: hole.enumPlace == nil ? ScopeGenerator.fillKey(of: hole) : ScopeGenerator.fillCaseKey(of: hole)))
+			let source = TypeFactsGraph.source(ofEdge: Int(edge), in: graph)
+			let isPublicMock = nodes[source].scope.publicMockCall != nil
+			let stackStart = Int32(fillPathEntries.count)
+			for (property, concreteType) in zip(hole.fillPropertyStack, hole.fillConcreteTypeStack) {
+				fillPathEntries.append(TypeFactsFillPathEntry(property: ids.id(of: property), concreteType: ids.id(ofType: concreteType)))
+			}
+			// A fill binds each field of its place but one bound from a parameter the seam defers, which it reads from the
+			// caller's scope as inline does, unless the place is passed up from a seam the seam calls, whose memo it reads
+			// from the struct (`ScopeGeneratorUnderConstruction.fillUnderConstruction`).
+			let bindsDeferredFields = hole.innerSeamType != nil && !isPublicMock
+			let fieldStart = Int32(fillFields.count)
+			for field in hole.fields where !field.isDeferredParameter || bindsDeferredFields {
+				fillFields.append(TypeFactsFillField(label: ids.id(ofLabel: field.property.label), property: ids.id(of: field.property), declaringType: ids.id(ofType: field.declaringType)))
+			}
+			let refusal: TypeFactsFillRefusal? = if forMockGeneration {
+				.mockWorld
+			} else if TypeFactsGraph.closesCycleOnItsPath(fillAt: Int(edge), hole: hole, in: graph) {
+				.closer
+			} else if !hole.cycleReentryDeclarations.isEmpty || !hole.reenteringCallDeclarations.isEmpty || !hole.reenteringPlaceFields.isEmpty || TypeFactsGraph.callsItsSeamAgain(fillAt: Int(edge), calledType: builtTypes[source], builtTypes: builtTypes, in: graph) {
+				.cycleReentry
+			} else {
+				nil
+			}
+			let sitePathStart = Int32(fillSitePathLabels.count)
+			for property in hole.pathBeforePropertyInItsFill {
+				fillSitePathLabels.append(ids.id(ofLabel: property.label))
+			}
+			// By label, so no dictionary's order reaches the column.
+			let handedMemoStart = Int32(fillHandedMemos.count)
+			for (label, memo) in (handedMemoByLabelByEdge[edge] ?? [:]).sorted(by: { $0.key < $1.key }) {
+				fillHandedMemos.append(TypeFactsHandedMemo(label: ids.id(ofLabel: label), property: ids.id(of: memo.property), deferral: memo.deferral))
+			}
+			fills.append(TypeFactsFill(
+				edge: edge,
+				calledType: builtTypes[source],
+				isPublicMock: isPublicMock,
+				holeIndex: edgeEntries[Int(edge)],
+				filledHoleOwnerType: ids.id(ofType: hole.ownerType),
+				stackStart: stackStart,
+				stackCount: Int32(fillPathEntries.count) - stackStart,
+				fieldStart: fieldStart,
+				fieldCount: Int32(fillFields.count) - fieldStart,
+				refusal: refusal,
+				sitePathStart: sitePathStart,
+				sitePathCount: Int32(fillSitePathLabels.count) - sitePathStart,
+				holeIsSendable: hole.isSendable,
+				buildsInSendableFunction: sendability.fillBuildsInSendableFunction[Int(edge)],
+				key: fillKeys.id(of: ScopeGenerator.fillKey(of: hole)),
+				handedMemoStart: handedMemoStart,
+				handedMemoCount: Int32(fillHandedMemos.count) - handedMemoStart,
+			))
+		}
+		return FillColumns(sendability: sendability, fills: fills, fillPathEntries: fillPathEntries, fillFields: fillFields, fillSitePathLabels: fillSitePathLabels, fillHandedMemos: fillHandedMemos, fillCaseKeys: fillCaseKeys, fillCaseKeyIDs: fillCaseKeyIDs)
+	}
+}

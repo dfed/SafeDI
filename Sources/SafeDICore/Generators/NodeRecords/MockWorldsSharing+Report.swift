@@ -103,7 +103,7 @@ extension MockWorldsSharing {
 		}
 		// The module's pass of rows, and each clean world read from what it read of its rows, against the world built whole.
 		let prelaidWorlds = worlds.indices.compactMap { index -> PrelaidRowsWorld? in
-			guard let records = cleanWorlds[index]?.records, let wholeRecords = cleanWorldsBuiltWhole[index]?.records, let outerDeclarations = outerDeclarationsByWorld[index] else { return nil }
+			guard let records = cleanWorlds[index]?.records, let wholeRecords = cleanWorldsBuiltWhole[index]?.records, let outerDeclarations = outerDeclarations(ofWorld: index) else { return nil }
 			return PrelaidRowsWorld(mockedType: worlds[index].mockedType.asSource, rootBody: records.rootBody, wholeRootBody: wholeRecords.rootBody, outerDeclarations: outerDeclarations)
 		}
 		let prelaidInputs = prelaidRowInputs()
@@ -248,7 +248,7 @@ extension MockWorldsSharing {
 		}
 		guard let builtWhole, let wholeRecords = builtWhole.records else { return .builtWhole(.recordsRefused) }
 		// A world the pre-pass decides clean names its root, so its outer declarations are read from its top graph.
-		guard reason == nil, let outerDeclarations = outerDeclarationsByWorld[index] else { return .builtWhole(reason ?? .rootKeepsTree) }
+		guard reason == nil, let outerDeclarations = outerDeclarations(ofWorld: index) else { return .builtWhole(reason ?? .rootKeepsTree) }
 		let rowOfVariant = rows.rowOfVariantByWorld[index]
 		topGraph.mockRootNames = builtWhole.world.mockRootNames
 		let cleanWorld = topGraph

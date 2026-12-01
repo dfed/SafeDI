@@ -157,8 +157,9 @@ struct TypeKeyBodyCycleVariantTests {
 	}
 
 	@Test
-	func statements_keepsThePathKeysBody_whenAVariantReadsALabelItTakesNoCycleParameterOf() {
-		#expect(TypeKeyBody.statements(
+	func statements_capturesStatementOfRootsBody_whenAVariantReadsALabelItTakesNoCycleParameterOf() throws {
+		// The root's body is on no cycle, so every call of the variant reads its `q`, which the function captures.
+		let statements = try #require(TypeKeyBody.statements(
 			ofRootBody: [
 				Self.alias("q", "Q"),
 				Self.call("aBuilder", building: "A", variant: 0, reading: []),
@@ -169,7 +170,16 @@ struct TypeKeyBodyCycleVariantTests {
 					Self.inline("k", "K", reading: "q", "Q"),
 				]),
 			],
-		) == nil)
+		))
+		#expect(GeneratedCode.lines(statements).spelled() == """
+		        let q = Q()
+		        func __safeDI_aBuilder() -> A {
+		            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+		            let k = K(q: q)
+		            return A(aBuilder: aBuilder, k: k)
+		        }
+		        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+		""")
 	}
 
 	@Test
@@ -574,13 +584,15 @@ struct TypeKeyBodyCycleVariantTests {
 	}
 
 	@Test
-	func statementsOfPlan_throwsVariantReadsLabelItTakesNoParameterOf_whenAVariantReadsALabelItTakesNoParameterOf() {
+	func statementsOfPlan_throwsVariantReadsLabelItTakesNoParameterOf_whenAVariantReadsADeclarationOfABodyOtherThanTheRoots() {
+		// The variant's first call is made in `C`'s function, whose `q` it reads: a call made elsewhere could read another
+		// `q`, which no parameter passes it.
 		let plan = FakePlan(
-			rootStatements: [Self.alias("q", "Q"), Self.leaf("aBuilder", building: "A")],
+			rootStatements: [Self.built("cBuilder", "C", children: [Self.alias("q", "Q"), Self.leaf("aBuilder", building: "A")])],
 			records: [1: Self.variant("aBuilder", building: "A", reading: [], children: [Self.leaf("aBuilder", building: "A"), Self.inline("k", "K", reading: "q", "Q")]).record],
-			childIndices: [0: [[]: [0, 1]], 1: [[]: [0, 1]]],
+			childIndices: [0: [[]: [0], [0]: [0, 1]], 1: [[]: [0, 1]]],
 			calls: [
-				0: [Self.variantCall("aBuilder", building: "A", at: [1], calling: 1, reading: [])],
+				0: [Self.variantCall("aBuilder", building: "A", at: [0, 1], calling: 1, reading: [])],
 				1: [Self.variantCall("aBuilder", building: "A", at: [0], calling: 1, reading: [])],
 			],
 			labels: [1: []],
