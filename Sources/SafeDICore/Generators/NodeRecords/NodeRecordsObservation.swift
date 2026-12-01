@@ -45,7 +45,7 @@ public enum NodeRecordsObservation {
 	/// Whether node records make the record of a root's seam call that fills places of the seam it calls
 	/// (`NodeRecords.filledSeamCallRecord`) where its records assemble, rather than refusing it as `fill`. Off until the
 	/// engine lays every such call out as the tree writes it: only a test turns it on.
-	@TaskLocal public static var recordsFilledCalls = false
+	@TaskLocal public static var recordsFilledCalls = true
 
 	/// Whether, where `recordsFilledCalls` holds, node records make the record of a filled call in a seam's own tree too,
 	/// rather than refusing it as `fill`. Off until the records of every such call write code that compiles and builds the
@@ -64,7 +64,7 @@ public enum NodeRecordsObservation {
 	/// rather than written by the mock's walk, whether or not `observer` is set, which only records. Off unless a test turns
 	/// it on: the two write other text for a node beneath a function, which is handed its override where the walk's
 	/// captures the root's.
-	@TaskLocal public static var laysOutMockRoots = false
+	@TaskLocal public static var laysOutMockRoots = true
 
 	/// Whether a module's mock generation runs the mock worlds' pre-pass (`MockWorldsSharing`) before it lowers any mock
 	/// root, where it has two mock roots or more: the worlds' table, their shared graph and its rows, once per module, and
@@ -76,7 +76,7 @@ public enum NodeRecordsObservation {
 
 	/// Whether a run no test sets `sharesMockWorlds` in shares its mock worlds: the one switch of production's sharing, off
 	/// so that no run's output can move until the sharing path is proven byte-equal on every test and corpus graph.
-	static let sharesMockWorldsInProduction = false
+	static let sharesMockWorldsInProduction = true
 
 	/// Whether a mock root's world joins the terms that claim a node in the reverse of their order
 	/// (`NodeRecords.joiningProductionMarks(_:to:of:in:)`), so that a test shows the order cannot matter. Only a test sets it.

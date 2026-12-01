@@ -170,5 +170,5 @@ public enum MockBuilderHomesObservation {
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (MockBuilderHomesReport) -> Void>?
 	/// Whether the mocks the worlds' pre-pass lays out call their types' homes (`MockHomes`), which the module then
 	/// declares in each homed type's extension. Off unless a test turns it on, until the switch flips.
-	@TaskLocal public static var writesHomes = false
+	@TaskLocal public static var writesHomes = true
 }
