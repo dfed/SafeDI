@@ -317,6 +317,14 @@ struct TypeFactsGraph: Sendable {
 			let constructions = nodes.map { TypeFactsGraph.construction(of: $0, forMockGeneration: forMockGeneration) }
 
 			let receiveColumns = TypeFactsGraph.receiveColumns(of: walk, forMockGeneration: forMockGeneration, seeds: seeds, nodeProperties: nodeProperties, builtTypes: builtTypes, ids: &ids, recordFacts: &recordFactsByRecord)
+			// The texts of the declarations' forms of each record whose facts the world reads, which the answers read.
+			var declaredPropertyFormsTextsByRecord = [ObjectIdentifier: [String]]()
+			for (index, node) in nodes.enumerated() where node.key.leaf == .none && walk.frontiers[index] == nil {
+				let record = ObjectIdentifier(node.scope.identity)
+				if declaredPropertyFormsTextsByRecord[record] == nil {
+					declaredPropertyFormsTextsByRecord[record] = recordFactsByRecord.facts(of: node.scope).declaredPropertyFormsTexts
+				}
+			}
 			let ownOnlyIfAvailable = receiveColumns.ownOnlyIfAvailable
 			let comparesForms = receiveColumns.comparesForms
 			let propertyFactsOfNodes = receiveColumns.propertyFactsOfNodes
@@ -476,6 +484,7 @@ struct TypeFactsGraph: Sendable {
 					onlyIfAvailable: onlyIfAvailableRows,
 					onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired,
 					firstFieldPositionByLabelByRunStart: fillColumns.firstFieldPositionByLabelByRunStart,
+					declaredPropertyFormsTextsByRecord: declaredPropertyFormsTextsByRecord,
 				),
 				reads: reads,
 				readTable: readInterner.values,
@@ -1020,6 +1029,11 @@ struct TypeFactsGraph: Sendable {
 		/// The first position of each label in each run of fill fields a call's fills share, by where the world lays the run
 		/// out in its fill fields: the module's, made once (`PublicMockCall.FilledPlaceFieldRuns`).
 		var firstFieldPositionByLabelByRunStart = [Int32: [String: Int32]]()
+		/// The texts of each declaration's forms (`TypeFactsRecordFacts.declaredPropertyFormsTexts`), by the identity of the
+		/// record of each node the world's facts read its record's facts of: a node of no other record, a leaf or a
+		/// frontier, has its record's texts spelled where the answers are made. Each key's record is alive while a node
+		/// of the graph holds it.
+		var declaredPropertyFormsTextsByRecord = [ObjectIdentifier: [String]]()
 	}
 
 	/// The facts joined over every call into a variant, which only the final set of seeds decides.
@@ -1280,9 +1294,11 @@ struct TypeFactsGraph: Sendable {
 			}
 			let declarationsByLabelByDistinctScope = distinctScopes.map { scope in
 				var declarations = [Int32: [(property: Property, worldProperty: Int32, forms: String)]]()
-				for (property, forms) in scope.sortedDeclaredPropertyForms {
+				let declaredForms = scope.sortedDeclaredPropertyForms
+				let formsTexts = inputs.declaredPropertyFormsTextsByRecord[ObjectIdentifier(scope.identity)] ?? declaredForms.map(\.forms.spelledInOrder)
+				for ((property, _), formsText) in zip(declaredForms, formsTexts) {
 					guard let label = ids.existingID(ofLabel: property.label) else { continue }
-					declarations[label, default: []].append((property, ids.existingID(of: property) ?? -1, forms.spelledInOrder))
+					declarations[label, default: []].append((property, ids.existingID(of: property) ?? -1, formsText))
 				}
 				return declarations
 			}
