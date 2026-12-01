@@ -1,0 +1,76 @@
+#if DEBUG
+extension A10_TwinHome {
+    /// Overrides for the mock dependency tree.
+    nonisolated public struct SafeDIOverrides {
+        public init(
+            twinFirst: __safeDI_FuzzFeature_Z10_TwinFirst_MockConfiguration = .init(),
+            twinSecondBuilder: __safeDI_FuzzFeature_Z10_TwinSecond_MockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                twinFirst: twinFirst,
+                twinSecondBuilder: twinSecondBuilder
+            )
+        }
+
+        public var twinFirst: __safeDI_FuzzFeature_Z10_TwinFirst_MockConfiguration { __safeDI_storage.twinFirst }
+        public var twinSecondBuilder: __safeDI_FuzzFeature_Z10_TwinSecond_MockConfiguration { __safeDI_storage.twinSecondBuilder }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                twinFirst: __safeDI_FuzzFeature_Z10_TwinFirst_MockConfiguration,
+                twinSecondBuilder: __safeDI_FuzzFeature_Z10_TwinSecond_MockConfiguration
+            ) {
+                self.twinFirst = twinFirst
+                self.twinSecondBuilder = twinSecondBuilder
+            }
+
+            let twinFirst: __safeDI_FuzzFeature_Z10_TwinFirst_MockConfiguration
+            let twinSecondBuilder: __safeDI_FuzzFeature_Z10_TwinSecond_MockConfiguration
+        }
+    }
+
+    public static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> A10_TwinHome {
+        A10_TwinHome.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+    }
+
+    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+    public static func __safeDI_mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> A10_TwinHome {
+        func __safeDI_twinFirst() -> Z10_TwinFirst {
+            func __safeDI_twinModel() -> Z10_TwinModel {
+                func __safeDI_twinSecondBuilder() -> Z10_TwinSecond {
+                    let twinModel: Z10_TwinModel = __safeDI_twinModel()
+                    let twinScreen = if let safeDIBuilder = safeDIOverrides.twinFirst.twinModel.twinSecondBuilder.twinScreen { safeDIBuilder(twinModel) } else { A10_TwinScreen(twinModel: twinModel) }
+                    return Z10_TwinSecond.__safeDI_init(twinModel: twinModel, twinScreen: twinScreen, safeDIBuilder: safeDIOverrides.twinFirst.twinModel.twinSecondBuilder.safeDIBuilder)
+                }
+                let twinSecondBuilder = Instantiator<Z10_TwinSecond>(__safeDI_twinSecondBuilder)
+                return Z10_TwinModel.__safeDI_init(twinSecondBuilder: twinSecondBuilder, safeDIBuilder: safeDIOverrides.twinFirst.twinModel.safeDIBuilder)
+            }
+            let twinModel = LazilyInstantiated<Z10_TwinModel>(__safeDI_twinModel)
+            let twinScreen = if let safeDIBuilder = safeDIOverrides.twinFirst.twinScreen { safeDIBuilder(twinModel.instance) } else { A10_TwinScreen(twinModel: twinModel.instance) }
+            return Z10_TwinFirst.__safeDI_init(twinScreen: twinScreen, twinModel: twinModel, safeDIBuilder: safeDIOverrides.twinFirst.safeDIBuilder)
+        }
+        let twinFirst: Z10_TwinFirst = __safeDI_twinFirst()
+        func __safeDI_twinSecondBuilder() -> Z10_TwinSecond {
+            func __safeDI_twinModel() -> Z10_TwinModel {
+                let twinSecondBuilder = Instantiator<Z10_TwinSecond>(__safeDI_twinSecondBuilder)
+                return Z10_TwinModel.__safeDI_init(twinSecondBuilder: twinSecondBuilder, safeDIBuilder: nil)
+            }
+            let twinModel: Z10_TwinModel = __safeDI_twinModel()
+            let twinScreen = if let safeDIBuilder = safeDIOverrides.twinSecondBuilder.twinScreen { safeDIBuilder(twinModel) } else { A10_TwinScreen(twinModel: twinModel) }
+            return Z10_TwinSecond.__safeDI_init(twinModel: twinModel, twinScreen: twinScreen, safeDIBuilder: safeDIOverrides.twinSecondBuilder.safeDIBuilder)
+        }
+        let twinSecondBuilder = Instantiator<Z10_TwinSecond>(__safeDI_twinSecondBuilder)
+        return A10_TwinHome(twinFirst: twinFirst, twinSecondBuilder: twinSecondBuilder)
+    }
+}
+
+extension A10_TwinHome {
+    public enum __safeDI_A10_TwinHome_mock_51799E6AA5E7B634 {}
+}
+#endif

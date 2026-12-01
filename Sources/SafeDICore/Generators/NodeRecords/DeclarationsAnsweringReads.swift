@@ -202,7 +202,7 @@ struct DeclarationsAnsweringReads: Sendable {
 						}
 						seamCallOmitsProvidedValue = seamCallOmitsProvidedValue || isAnswered
 					}
-					guard opensSendableFunction || sendableDeferredLabels.contains(label) else { continue }
+					guard opensSendableFunction || sendableDeferredLabels.contains(label), Self.readsValue(read.channel) else { continue }
 					let readsNonSendableWrapper: Bool
 					if let mockRoot {
 						// The root's declarations of the label replace what `mock()` declares above the tree, as any scope's
@@ -311,6 +311,18 @@ struct DeclarationsAnsweringReads: Sendable {
 		case .optional, .optionalValue:
 			true
 		case .value, .alias, .madeAgain, .mock, .optionalRename, .carrier, .fill, .family, .override:
+			false
+		}
+	}
+
+	/// Whether a read of `channel` reads a value a `@Sendable` function would capture. What a mock root binds or pins for a
+	/// label (`.mock`) only asks whether a receive only if available is passed `nil`, and captures nothing: where no
+	/// declaration answers it, it is no read of what the root binds.
+	private static func readsValue(_ channel: ReadChannel) -> Bool {
+		switch channel {
+		case .value, .optional, .optionalValue, .alias, .madeAgain, .carrier, .fill, .family, .override:
+			true
+		case .mock:
 			false
 		}
 	}

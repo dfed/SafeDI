@@ -153,6 +153,13 @@ extension NodeRecords {
 		var labelsSeenApartByVariant = [Set<String>](repeating: [], count: world.variantCount)
 		var labelsHiddenByVariant = [Set<String>](repeating: [], count: world.variantCount)
 		visibleNames[Int(world.rootVariant)] = (namesBoundAgain, wrapperBindingNames)
+		// Whether each variant's node is built inside a `@Sendable` function, where a read of a lazy wrapper's instance takes
+		// the `SendableLazilyInstantiated` the mock binds of its label first, as the walk reads it.
+		var isInsideSendableFunction = [Bool](repeating: false, count: world.variantCount)
+		// What the mocked type forwards, which `mock()` binds under its label: a receive by value of such a property reads
+		// it, never the instance of a lazy wrapper of its label the mock names apart beside it, as the walk reads it
+		// (`lazilyInstantiatedPropertyByInstanceBesideForwardedProperty`).
+		let rootForwardedProperties = Set(world.scope(of: world.rootDeclaration).instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property))
 		// The root's calls come first and every variant is reached from the root, so a variant's names are set before its calls.
 		var variantsToVisit = [world.rootVariant]
 		while let variant = variantsToVisit.popLast() {
@@ -160,6 +167,8 @@ extension NodeRecords {
 			let calls = world.calls(of: variant)
 			// The names a node's builder function sees: those above it, less those its own declarations hide.
 			let functionNames: (namesApart: [String: [TypeDescription: String]], wrapperNames: [String: [TypeDescription: String]])
+			// Whether the node's builder function is, or is inside, a `@Sendable` function.
+			let requiresSendable = variant != world.rootVariant && (isInsideSendableFunction[Int(variant)] || Self.buildsInSendableFunction(declaration, in: world))
 			if variant == world.rootVariant {
 				functionNames = (namesBoundAgain, wrapperBindingNames)
 			} else if world.kind(of: declaration) == .alias {
@@ -238,7 +247,7 @@ extension NodeRecords {
 						} else {
 							namesRead.receivesBoundAgain[Int(variant)].append(MockReceiveBoundAgain(property: dependency.property, nameApart: nameApart))
 						}
-					} else if let wrapper = Self.lazyWrapperNamedApart(providingInstanceReadBy: dependency.property, among: names) {
+					} else if !rootForwardedProperties.contains(dependency.property), !rootForwardedProperties.contains(dependency.property.asUnwrappedProperty), let wrapper = Self.lazyWrapperNamedApart(providingInstanceReadBy: dependency.property, among: names, insideSendableFunction: requiresSendable) {
 						// A receive by value of a lazy wrapper's instance binds the wrapper named apart again under its label,
 						// whose instance its construction reads, as the walk binds it.
 						namesRead.receivesBoundAgain[Int(variant)].append(MockReceiveBoundAgain(property: Property(label: dependency.property.label, typeDescription: wrapper.typeDescription), nameApart: wrapper))
@@ -254,6 +263,7 @@ extension NodeRecords {
 					labelsSeenApartByVariant[Int(callee)].formUnion(Self.labelsNamedApart(differentlyIn: calleeNames.wrapperNames, and: functionNames.wrapperNames))
 				} else {
 					visibleNames[Int(callee)] = functionNames
+					isInsideSendableFunction[Int(callee)] = requiresSendable
 					variantsToVisit.append(callee)
 				}
 			}
@@ -357,11 +367,11 @@ extension NodeRecords {
 	}
 
 	/// The lazy wrapper among `names`, the names apart of one label by type, whose instance a receive of `property` by value
-	/// reads, a `LazilyInstantiated` before a `SendableLazilyInstantiated`, as the walk looks it up, and `nil` where none is
-	/// named apart.
-	private static func lazyWrapperNamedApart(providingInstanceReadBy property: Property, among names: [TypeDescription: String]) -> Property? {
+	/// reads, in the order the walk looks it up (`MockLowering.lazyWrapperTypeNames(insideSendableFunction:)`), and `nil`
+	/// where none is named apart.
+	private static func lazyWrapperNamedApart(providingInstanceReadBy property: Property, among names: [TypeDescription: String], insideSendableFunction: Bool) -> Property? {
 		let instanceType = property.typeDescription.unwrapped
-		return [Dependency.lazilyInstantiatedType, Dependency.sendableLazilyInstantiatedType]
+		return MockLowering.lazyWrapperTypeNames(insideSendableFunction: insideSendableFunction)
 			.lazy
 			.map { TypeDescription.simple(name: $0, generics: [instanceType]) }
 			.compactMap { wrapper in names[wrapper].map { Property(label: $0, typeDescription: wrapper) } }

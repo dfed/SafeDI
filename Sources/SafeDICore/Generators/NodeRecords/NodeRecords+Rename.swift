@@ -105,13 +105,16 @@ extension NodeRecords {
 			// A rename only if available is still declared, so that the type declaring it reads it, `nil` included.
 			let text = ScopeGenerator.referencingDeclaration(of: "let \(property.asSource) = nil", by: declarationReference)
 			return AliasPlaceRecord(property: property, fulfillingProperty: nil, text: text, reads: [])
-		case let .bound(fulfillingDeclarationIsOptional, readsRootWrappersInstance):
+		case let .bound(fulfillingDeclarationIsOptional, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance):
 			let fulfillingBindingIsOptional = enclosingFunctionParameters.first { $0.label == renamedProperty.label }.map(\.typeDescription.isOptional) ?? fulfillingDeclarationIsOptional
 			// A seam's root is handed a deferred parameter as a `LazilyInstantiated` of its declared form, optional or not,
 			// whose instance the tree reads (`DependencyTreeGenerator.seamRootDeclarations(of:seamRoot:)`); rule 1 keys that
 			// read as it keys `nil`, so the answers say which declaration binds it.
 			// Any other wrapper's instance is read from a non-optional wrapper, which the tree binds the rename from as itself.
-			guard readsRootWrappersInstance || !(readsWrappersInstance && fulfillingBindingIsOptional) else { throw .lazy }
+			// A read rule 1 keys as `nil` takes a wrapper's key from the receives beneath (`TypeFactsGraph`'s `nilKey`), where a
+			// mock root's own value of the label, which it takes as a parameter, answers it: the walk reads that value, which
+			// has no instance, and the records keep the walk.
+			guard readsRootWrappersInstance || !(readsWrappersInstance && (fulfillingBindingIsOptional || !fulfillingBindingIsLazyWrapper)) else { throw .lazy }
 			// A rename `ofType: X?.self` of a plain `x: X` reads the value the declaration binds, which is not optional there,
 			// so it requires it, as the tree's record says (`AliasPlaceRecord.readsFulfillingPropertyUnwrapped`).
 			let bindsOptionalValue = fulfillingBindingIsOptional || world.isMockWorld

@@ -117,6 +117,7 @@ enum TypeKeyBody {
 		// The root functions the plan's places call are declared once, before every statement, as the path key declares
 		// them (`RootFunctionHoisting`). A statement of the root's body that holds one the path key keeps in place keeps the
 		// path key's code, which declares it where its call does, and every other statement is laid out by type.
+		let given = layout
 		let hoisting = hoisting ?? RootFunctionHoisting.hoisting(rootBody, indentation: rootStatementIndentation)
 		let rootFunctionDeclarations = hoisting.declarations
 		layout.rootFunctionNames = hoisting.declaredNames
@@ -126,8 +127,14 @@ enum TypeKeyBody {
 		guard layout.read(rootBody) else { return .failure(.placeNotRead) }
 		// A layout that does not lay out every loop keeps the path key's code for each statement of the root's body whose tree
 		// binds a seam's loop payloads before the loop, as it did while those payloads were text the type key could not read,
-		// and lays the root's other statements out by type: production text stays the path key's there.
-		if !laysOutEveryLoop, !layout.rootStatementsBindingLoopPayloads.isEmpty {
+		// and lays the root's other statements out by type: production text stays the path key's there. Only where the
+		// layout of every loop refuses the body too, as a seam's own root laid out from its records does
+		// (`laidOutSeamRootCode`): where that layout takes the body, its text is production's, and this one, which an
+		// observed run returns, reads the same.
+		if !laysOutEveryLoop, !layout.rootStatementsBindingLoopPayloads.isEmpty, case .failure = { () -> Result<[GeneratedCode], TypeKeyRefusal> in
+			var everyLoop = given
+			return layOut(rootBody, in: &everyLoop, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, hoisting: hoisting)
+		}() {
 			let kept = layout.rootStatementsBindingLoopPayloads
 			layout = unread
 			layout.rootStatementsKeptAsPathKeyCode = kept

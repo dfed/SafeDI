@@ -327,9 +327,6 @@ protocol TypeFactsWorld {
 	/// received, never on their spelling.
 	/// Walked when asked, never while the world is built, and only of a world that holds a cycle (`cycleFacts`).
 	func parameterOrder(of declaration: DeclarationID, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID]
-	/// `parameterOrder(of:in:)` filtered to `labels`, walked only until each of them is met, so that a caller asking about a
-	/// few labels pays for the part of the body that comes before them, not for the whole body each time it asks.
-	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID]
 
 	// The fill channel: the fills each call passes, in edge order.
 	var fillCount: Int { get }
@@ -593,6 +590,9 @@ extension TypeFactsGraph: TypeFactsWorld {
 		parameterOrder(of: declaration, among: nil, walking: [], in: cycleFacts)
 	}
 
+	/// `parameterOrder(of:in:)` filtered to `labels`, walked only until each of them is met, so that a caller asking about a
+	/// few labels pays for the part of the body that comes before them, not for the whole body each time it asks. Only the
+	/// graph's own callers ask, so it is the graph's and not the world's.
 	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
 		parameterOrder(of: declaration, among: labels, walking: [], in: cycleFacts)
 	}

@@ -54,13 +54,7 @@ struct FilledCallRecords: Sendable {
 	///   one whose inner scope levels they do not make.
 	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, reservedNames: [String]) throws(NodeRecordRefusal) -> FilledCallRecords {
 		GenerationWork.record(1, by: .makingRecordsOfAFilledCall)
-		let allFacts: [FillFacts]
-		switch FillFacts.of(call: call, in: world) {
-		case let .facts(facts):
-			allFacts = facts
-		case let .refused(refusal):
-			throw refusal
-		}
+		let allFacts = try FillFacts.of(call: call, in: world).facts()
 		guard !FillFindingFacts.mayBeReported(allFacts, in: world) else { throw .fillFinding }
 		guard !allFacts.contains(where: { $0.mayCaptureBoundWrapperInSendableFunction(in: world) }) else { throw .sendableFunctionCapturesWrapper }
 		let innerScopes = try FillInnerScopes.of(call: call, in: world, seamTree: nil)

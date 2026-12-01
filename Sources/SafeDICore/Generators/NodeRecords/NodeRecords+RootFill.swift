@@ -90,6 +90,16 @@ struct FillFacts: Sendable {
 	enum OfCall {
 		case facts([FillFacts])
 		case refused(NodeRecordRefusal)
+
+		/// The facts of each fill, for a caller that throws the refusal.
+		func facts() throws(NodeRecordRefusal) -> [FillFacts] {
+			switch self {
+			case let .facts(facts):
+				facts
+			case let .refused(refusal):
+				throw refusal
+			}
+		}
 	}
 
 	/// The facts as text, which two makings of them compare by. The stem is left out: the tree's fill keeps the hole of its
@@ -240,23 +250,65 @@ struct FillFacts: Sendable {
 		// reading it for each of a call's fills grew with the square of the call's places.
 		let holeArguments = scope.holeArguments
 		var log = ConstructionLog(recording: false)
-		let callFills = ScopeGeneratorUnderConstruction.callFills(
-			of: scope,
-			holeArguments: holeArguments,
-			callPath: levelsOfCallingTree?.callPath ?? [],
-			enclosingFills: [:],
-			enclosingFillNames: .init([]),
-			enclosingCarriedInnerScopes: [:],
-			seamHoles: levelsOfCallingTree?.seamHoles ?? SeamHoles(),
-			childNearestDeclarations: NearestDeclarations(),
-			fillLabelsReadOnlyAsPlaceField: [:],
-			fillSendableWrapperReads: [:],
-			log: &log,
-		)
-		let handsMemo = callFills.dispatchers.contains { dispatcher in
+		func makeCallFills(labelsReadOnlyAsPlaceField: [String: Set<String>]) -> ScopeGeneratorUnderConstruction.CallFills {
+			ScopeGeneratorUnderConstruction.callFills(
+				of: scope,
+				holeArguments: holeArguments,
+				callPath: levelsOfCallingTree?.callPath ?? [],
+				enclosingFills: [:],
+				enclosingFillNames: .init([]),
+				enclosingCarriedInnerScopes: [:],
+				seamHoles: levelsOfCallingTree?.seamHoles ?? SeamHoles(),
+				childNearestDeclarations: NearestDeclarations(),
+				fillLabelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField,
+				fillSendableWrapperReads: [:],
+				log: &log,
+			)
+		}
+		var callFills = makeCallFills(labelsReadOnlyAsPlaceField: [:])
+		let edges = world.edges(from: call)
+		// The memos the world found each fill takes (`TypeFactsGraph.fillHandedMemos`), by the key of the place it fills,
+		// which leave out a label the fill's tree reads only as its place's own field of it, as the tree's pass before does
+		// (`ScopeGenerator.fillLabelsReadOnlyAsPlaceField`): the levels then hand that field on past the deferring seam.
+		var worldMemosByKey = [String: [String: ScopeGenerator.FillDispatcher.HandedMemo]]()
+		var fillPlaces = [(hole: SeamSignature.Hole, node: DeclarationID)]()
+		for index in world.fillIndices(ofEdgesIn: edges.indices) {
+			let worldFill = world.fill(index)
+			guard case let .fill(hole, _, _) = holeArguments[Int(worldFill.holeIndex)] else { continue }
+			fillPlaces.append((hole, edges[Int(worldFill.edge)]))
+			guard worldFill.handedMemoCount > 0 else { continue }
+			var memoByLabel = [String: ScopeGenerator.FillDispatcher.HandedMemo]()
+			for memo in world.fillHandedMemos[Int(worldFill.handedMemoStart)..<Int(worldFill.handedMemoStart + worldFill.handedMemoCount)] {
+				memoByLabel[world.labelTexts[Int(memo.label)]] = ScopeGenerator.FillDispatcher.HandedMemo(property: world.propertyTable[Int(memo.property)], deferral: memo.deferral)
+			}
+			worldMemosByKey[ScopeGenerator.fillKey(of: hole)] = memoByLabel
+		}
+		GenerationWork.record(fillPlaces.count, by: .readingHandedMemosOfFilledCall)
+		let labelsHandedAsMemo = Set(callFills.fills.flatMap(\.fill.labelsHandedAsMemo))
+		var labelsReadOnlyAsPlaceField = [String: Set<String>]()
+		for (fill, _, _) in callFills.fills where fill.emitsCode {
+			for label in fill.labelsHandedAsMemo where worldMemosByKey[fill.key]?[label] == nil {
+				labelsReadOnlyAsPlaceField[fill.key, default: []].insert(label)
+			}
+		}
+		if !labelsReadOnlyAsPlaceField.isEmpty {
+			callFills = makeCallFills(labelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField)
+		}
+		// A fill handed a memo where a `@Sendable` function is involved keeps its tree (`NodeRecordRefusal.fillHandedSendableMemo`).
+		let carriesDeferredFields = callFills.dispatchers.contains { dispatcher in
 			dispatcher.cases.contains { $0.carriesDeferredFields && $0.values?.contains(where: \.isDeferredParameter) == true }
 		}
-		guard !handsMemo else { return .refused(.fillHandedMemo) }
+		if carriesDeferredFields || !worldMemosByKey.isEmpty {
+			let carriesSendableMemo = callFills.dispatchers.contains { dispatcher in
+				dispatcher.cases.contains { $0.values?.contains { $0.deferral == .deferred(isSendable: true) } == true }
+			}
+			let takesSendableMemo = worldMemosByKey.values.contains { $0.values.contains { $0.deferral == .deferred(isSendable: true) } }
+			// Walked only for a call that hands a memo, each fill's tree once.
+			let opensSendableFunction = fillPlaces.contains { $0.hole.enumPlace?.isBuiltBySendableBuilder == true || Self.opensSendableFunction(beneath: $0.node, orReadsSendableWrapperOf: labelsHandedAsMemo, in: world) }
+			guard !carriesSendableMemo, !takesSendableMemo, !opensSendableFunction else {
+				return .refused(.fillHandedSendableMemo)
+			}
+		}
 		// A key is a place's (its site path), so two fills of one key, or a fill with no node, is a world node records do not
 		// model, which keeps its tree.
 		guard let fillNodeByKey = fillNodesByKey(of: call, holeArguments: holeArguments, in: world) else { return .refused(.fill) }
@@ -269,6 +321,39 @@ struct FillFacts: Sendable {
 			allFacts.append(facts(of: fill, node: fillNode, call: call, readingForms: formsRead, in: world, readsInnerScopes: levelsOfCallingTree != nil && readsInnerScopes(fillNode, in: world), log: &log))
 		}
 		return .facts(allFacts)
+	}
+
+	/// Whether the tree of the fill whose node is `node` builds a `@Sendable` builder or wrapper, the node’s own included,
+	/// or calls a seam that takes a parameter as a `@Sendable` closure, which opens a `@Sendable` function, or receives a `SendableLazilyInstantiated` of one of `labels`, the labels some
+	/// route hands a fill of the call a memo of, which the tree reads of the caller where the memo is a `LazilyInstantiated`
+	/// (`ScopeGenerator.FillDispatcher.sendableWrapperReads(ofLabelsHandedAsMemo:labelsReadOnlyAsPlaceField:among:)`).
+	private static func opensSendableFunction(beneath node: DeclarationID, orReadsSendableWrapperOf labels: Set<String>, in world: TypeFactsGraph) -> Bool {
+		var pending = [node]
+		var visited: Set = [node]
+		while let declaration = pending.popLast() {
+			// A `Sendable`-typed declaration, or a seam call that takes a parameter as a `@Sendable` closure, opens a `@Sendable`
+			// function, as the tree's `treeHoldsSendableFunction` finds them.
+			if world.property(of: declaration)?.propertyType.isSendable == true || world.scope(of: declaration).seamCall?.parameters.contains(where: { $0.deferral == .deferred(isSendable: true) }) == true {
+				return true
+			}
+			for dependency in world.scope(of: declaration).instantiable.dependencies {
+				let read: Property? = switch dependency.source {
+				case .received:
+					dependency.property
+				case let .aliased(fulfillingProperty, _, _):
+					fulfillingProperty
+				case .instantiated, .forwarded:
+					nil
+				}
+				if let read, labels.contains(read.label), read.propertyType.isSendable {
+					return true
+				}
+			}
+			for child in world.edges(from: declaration) where visited.insert(child).inserted {
+				pending.append(child)
+			}
+		}
+		return false
 	}
 
 	/// Whether the fill whose node is `node` is handed the structs of its own level (`ScopeGenerator.readsFillInnerScopes`):
@@ -530,6 +615,9 @@ struct FillCallerSources {
 	private let rootDeclarations: [Property]
 
 	/// The declaration that answers a read `source` hands `callee`, built before the read, or `nil` where none does.
+	/// A read nothing above answers (`.none`) is answered by none: no fill these records make reads a caller's value that
+	/// no declaration above the call binds (no test of a filled call reaches one), and the records of filled calls are
+	/// made only where a test turns them on (`NodeRecordsObservation.recordsFilledCalls`).
 	private func declaration(of label: String, answering source: AnswerSource, callee: VariantID) -> Property? {
 		// The call's own edge to the fill answers a read of a field the fill binds with that field (the fill channel): a caller
 		// read is a field no place of the case carries, so the caller's nearest declaration of the label answers it.
@@ -538,25 +626,18 @@ struct FillCallerSources {
 		}
 		var source = source
 		var callee = callee
-		while true {
-			switch source.kind {
-			// `.none`: no declaration before the call answers the read, so the scope that makes the call answers it with a
-			// declaration of its own made after the call, where it makes one. That is the tree's answer: a scope's nearest
-			// declarations hold every label the scope builds, wherever it builds it (`NearestDeclarations`).
-			case .none: return world.edges(from: world.declaration(of: callee)).lazy.filter { world.construction(of: $0) != .fill }.compactMap { world.property(of: $0) }.first { $0.label == label }
-			case .bound:
-				// The declaration that binds the read: a property its scope builds, else one its type receives or forwards.
-				let binder = source.payload
-				return world.edges(from: binder).lazy.filter { world.construction(of: $0) != .fill }.compactMap { world.property(of: $0) }.first { $0.label == label }
-					?? world.scope(of: binder).instantiable.dependencies.lazy.map(\.property).first { $0.label == label }
-			case .passedThrough:
-				// The callee's caller answers its read at the position the source names; the root's caller is what the mock's
-				// body is declared inside.
-				guard let (caller, edge) = callerByVariant[Int(callee)] else { return rootDeclarations.first { $0.label == label } }
-				source = world.sources(ofCall: edge, of: caller)[world.sources(ofCall: edge, of: caller).startIndex + Int(source.payload)]
-				callee = caller
-			}
+		// The callee's caller answers its read at the position the source names; the root's caller is what the mock's body
+		// is declared inside.
+		while source.kind == .passedThrough {
+			guard let (caller, edge) = callerByVariant[Int(callee)] else { return rootDeclarations.first { $0.label == label } }
+			source = world.sources(ofCall: edge, of: caller)[world.sources(ofCall: edge, of: caller).startIndex + Int(source.payload)]
+			callee = caller
 		}
+		guard source.kind == .bound else { return nil }
+		// The declaration that binds the read: a property its scope builds, else one its type receives or forwards.
+		let binder = source.payload
+		return world.edges(from: binder).lazy.filter { world.construction(of: $0) != .fill }.compactMap { world.property(of: $0) }.first { $0.label == label }
+			?? world.scope(of: binder).instantiable.dependencies.lazy.map(\.property).first { $0.label == label }
 	}
 
 	/// Whether the read `source` hands `callee` of `parameter`'s label is answered by no declaration from `callee` up to the
@@ -603,23 +684,42 @@ struct FillCallerSources {
 		return edgeFacts[declarationIndex].buildPosition > edgeFacts[routeIndex].buildPosition
 	}
 
+	/// The parameter the function of `fill`, a fill's node, takes of `label` it reads of its caller, or `nil` where `fill` is
+	/// none, its call's facts are refused, or it takes no parameter of the label.
+	private func fillParameter(ofLabel label: String, fill: DeclarationID) -> Property? {
+		guard world.construction(of: fill) == .fill else { return nil }
+		let facts = world.parents(of: fill).lazy.compactMap { parent -> FillFacts? in
+			guard case let .facts(allFacts) = FillFacts.of(call: parent.parent, in: world) else { return nil }
+			return allFacts.first { $0.declaration == fill }
+		}.first
+		return facts?.parametersTakenOfCallerReads.first { $0.label == label }
+	}
+
 	/// Whether what the mock's body is declared inside declares `parameter`'s label in a form that provides it.
 	private func isDeclaredAroundMockBody(providing parameter: Property) -> Bool {
 		rootDeclarations.first { $0.label == parameter.label }.map { CycleParameter.forms(providedBy: $0).contains(parameter) } ?? false
 	}
 
 	/// The nearest declaration of `label` in the scopes that enclose `variant`'s declaration: a property one of them builds, else
-	/// one its type receives or forwards, else what a mock's body is declared inside.
+	/// one its type receives or forwards, else what a mock's body is declared inside. A type that receives the label by value
+	/// where a `LazilyInstantiated` or a `SendableLazilyInstantiated` above it answers the read binds nothing of its own: its
+	/// body reads the wrapper's instance, and the label names the wrapper there
+	/// (`NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf:of:variant:in:)`). A fill's node is one variant for every
+	/// route to it, keyed by the route met first, while its function takes the wrapper where any route hands it one: what
+	/// the fill takes of the label is its function's parameter (`fillParameter(ofLabel:fill:)`).
 	private func nearestDeclaration(of label: String, above variant: VariantID) -> Property? {
 		var variant = variant
 		while let (caller, _) = callerByVariant[Int(variant)] {
 			let binder = world.declaration(of: caller)
-			if let declared = world.edges(from: binder).lazy.filter({ world.construction(of: $0) != .fill }).compactMap({ world.property(of: $0) }).first(where: { $0.label == label })
-				?? world.scope(of: binder).instantiable.dependencies.lazy.map(\.property).first(where: { $0.label == label })
-			{
+			if let declared = world.edges(from: binder).lazy.filter({ world.construction(of: $0) != .fill }).compactMap({ world.property(of: $0) }).first(where: { $0.label == label }) {
 				return declared
+			} else if let declared = world.scope(of: binder).instantiable.dependencies.lazy.map(\.property).first(where: { $0.label == label }) {
+				return fillParameter(ofLabel: label, fill: binder)
+					?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world)
+					?? declared
+			} else {
+				variant = caller
 			}
-			variant = caller
 		}
 		return rootDeclarations.first { $0.label == label }
 	}

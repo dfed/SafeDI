@@ -20,7 +20,7 @@
 
 /// What a test observes of the imports of a module's laid-out mock roots, where it sets `observer`: each clean root's file
 /// imports what its own text uses, and the file that hosts a home imports what the home's text uses
-/// (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsVisited:)`, `importsOfHostedRows(_:homes:)`),
+/// (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsDeclaration:rowsVisited:)`, `importsOfHostedRows(_:homes:)`),
 /// where it once imported every shared declaration beneath its frontiers (`importsBeneathFrontiers(ofCleanMockedType:)`).
 /// The test's oracle checks that no file gains an import its walk lacked, and that a caller's file with the files of the
 /// homes it reaches imports at least what its walk did. Only a test sets it.

@@ -273,6 +273,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 		let labelsReadByValueByVariant = (0..<Int32(world.variantCount)).map { Self.labelsReadByValue(of: $0, among: labels, in: world) }
 		// By variant, the followed labels some read of its tree from above takes through a rename only if available.
 		let labelsReadThroughRenameByVariant = (0..<Int32(world.variantCount)).map { Self.labelsReadThroughRename(of: $0, among: labels, in: world) }
+		// By variant, in a mock's world, for each followed label, the callers whose calls see it only hidden (`true`) and
+		// those whose calls see it (`false`) (`isHidden(atOneCallOf:_:)`).
+		var callersByHiddenByVariant = [[String: [Bool: Set<VariantID>]]](repeating: [:], count: world.isMockWorld ? world.variantCount : 0)
 		var variantsToVisit = [world.rootVariant]
 		while let variant = variantsToVisit.popLast() {
 			let declaration = world.declaration(of: variant)
@@ -401,6 +404,18 @@ struct OnlyIfAvailableAnswers: Sendable {
 						calleeContext[property.label] = [Binding(property: property, state: .available)]
 					}
 				}
+				// Two variants of one type the type key lays out as one function, which makes one call of the callee for both: where
+				// one sees the label only hidden and the other sees it, that call cannot answer each apart.
+				if world.isMockWorld, !world.isOnCycle(declaration), !world.isOnCycle(world.declaration(of: callee)) {
+					let callerType = scope.instantiable.concreteInstantiable
+					for (label, bindings) in calleeContext {
+						let isHidden = Self.isHidden(bindings)
+						callersByHiddenByVariant[Int(callee)][label, default: [:]][isHidden, default: []].insert(variant)
+						guard !(callersByHiddenByVariant[Int(callee)][label]?[!isHidden] ?? []).contains(where: { $0 != variant && world.scope(of: world.declaration(of: $0)).instantiable.concreteInstantiable == callerType }) else {
+							throw .onlyIfAvailableAnsweredApart
+						}
+					}
+				}
 				if let existingContext = contextByVariant[Int(callee)] {
 					// The labels the calls hand the variant apart: those some read takes a value of, and those a receive only if
 					// available finds another declaration of at one call than at the other.
@@ -519,7 +534,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 						binding = Self.declaration(reading: fulfillingProperty, in: renameContext)
 					}
 					if let binding {
-						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty))
+						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional, fulfillingBindingIsLazyWrapper: binding.property.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty))
 					} else {
 						renameBindingByVariant[Int(callee)] = .boundToNil
 						unavailablePropertiesByVariant[Int(variant)].insert(fulfillingProperty)
@@ -581,9 +596,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 	enum RenameBinding: Equatable {
 		/// To `nil`: no declaration it reads is available.
 		case boundToNil
-		/// From the declaration it reads, which may be optional, and may be a parameter a seam's root holds in a
-		/// `LazilyInstantiated`, whose instance it reads.
-		case bound(fulfillingBindingIsOptional: Bool, readsRootWrappersInstance: Bool)
+		/// From the declaration it reads, which may be optional, may be a lazy wrapper, and may be a parameter a seam's root
+		/// holds in a `LazilyInstantiated`, whose instance it reads.
+		case bound(fulfillingBindingIsOptional: Bool, fulfillingBindingIsLazyWrapper: Bool, readsRootWrappersInstance: Bool)
 	}
 
 	/// How `variant`, a rename, is bound: `nil` for a required rename, bound from its fulfilling property.
@@ -737,6 +752,18 @@ struct OnlyIfAvailableAnswers: Sendable {
 		} else {
 			try bindings(merging: existing, with: other, mergesDeclarationsOneCallLacks: isMockWorld)
 		}
+	}
+
+	/// Whether one of two calls of a variant sees a label only hidden by a child of its caller, where the other sees a
+	/// declaration of it. Each call answers the variant apart, `nil` beneath the hiding child, where the two calls are
+	/// written in two functions. Where two variants of one type make them, off a cycle, the type key lays both out as one
+	/// function, which makes one call for both: declared where the declaration the other call sees is in scope, it hands
+	/// that declaration to the call beneath the hiding child too, where the walk's copy there passes `nil` (corpus seeds
+	/// 2288 and 4746). Until that function takes the label from each of its callers, such a world is refused
+	/// (`onlyIfAvailableAnsweredApart`) and keeps the walk, in the world built whole and in a row of the shared mock worlds
+	/// (`MockWorldParents`) alike.
+	static func isHidden(atOneCallOf bindings: [Binding], _ otherBindings: [Binding]) -> Bool {
+		isHidden(bindings) != isHidden(otherBindings)
 	}
 
 	/// Whether a call that sees `bindings` of a label sees only a declaration children of its caller hide

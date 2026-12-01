@@ -66,6 +66,20 @@ extension NodeRecords {
 		return properties
 	}
 
+	/// The `LazilyInstantiated` or `SendableLazilyInstantiated` declared above `declaration` that answers, in `variant`, its
+	/// type's receive of `label` by value, spelled with that label, or `nil` where a by-value declaration answers it: the
+	/// declaration a fill beneath the type captures of the label, as the type binds nothing of its own and reads the
+	/// wrapper's instance (`lazilyInstantiatedInstanceProperties(of:variant:in:)`).
+	static func lazilyInstantiatedWrapper(answeringReceiveOf label: String, of declaration: DeclarationID, variant: VariantID, in world: some NodeRecordVariantFacts) -> Property? {
+		// A later read of one label and channel answers for both, so the last read's key stands.
+		var valueKey: AnswerID?
+		for (read, key) in zip(world.reads(of: declaration).lazy.map(world.read), world.keys(of: variant)) where read.channel == .value && world.text(ofLabel: read.label) == label {
+			valueKey = key
+		}
+		guard let valueKey, let declared = world.declaredProperty(ofKey: valueKey), !declared.typeDescription.isOptional, declared.asLazilyInstantiatedInstanceProperty != nil else { return nil }
+		return Property(label: label, typeDescription: declared.typeDescription)
+	}
+
 	/// Whether `key`, a read's key that rule 1 projected, is a lazy wrapper answering a read of its value.
 	static func isLazyWrapperOfAValueRead(_ key: AnswerID) -> Bool {
 		key == TypeFactsGraph.optionalLazilyInstantiatedParameterKey || key == TypeFactsGraph.optionalSendableLazilyInstantiatedParameterKey
