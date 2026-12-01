@@ -227,6 +227,7 @@ extension NodeRecords {
 		var pending = [VariantPosition(variant: variant, position: position - reads.startIndex)]
 		var followed = Set(pending)
 		var readsMockRootsReceive = false
+		var readsOverrideTheRootDoesNotReceive = false
 		while let next = pending.popLast() {
 			let callee = next.variant
 			var isCalled = false
@@ -248,13 +249,18 @@ extension NodeRecords {
 			}
 			// The mock root's own receive of the value only if available is an override `mock()` binds under its label, or
 			// under the name the root gives it apart, which every call that passes its caller's answer through reads, as the
-			// walk hands it the call (`MockLowering`).
-			guard isCalled || (world.isMockWorld && callee == world.rootVariant && world.scope(of: world.rootDeclaration).instantiable.dependencies.contains(where: { $0.source == .received(onlyIfAvailable: true) && $0.property == dependency.property })) else { throw .onlyIfAvailable }
+			// walk hands it the call (`MockLowering`). A value nothing in the mock's tree provides is an override field of its
+			// own, which `mock()` binds under its label too.
+			guard isCalled || (world.isMockWorld && callee == world.rootVariant) else { throw .onlyIfAvailable }
 			readsMockRootsReceive = readsMockRootsReceive || !isCalled
+			readsOverrideTheRootDoesNotReceive = readsOverrideTheRootDoesNotReceive || (!isCalled && !world.scope(of: world.rootDeclaration).instantiable.dependencies.contains(where: { $0.source == .received(onlyIfAvailable: true) && $0.property == dependency.property }))
 		}
 		// A call the root's body makes reads the override by the name the root binds it under; a call inside a function reads
 		// the parameter its function takes under the label.
 		let isMadeInRootsBody = readsMockRootsReceive && world.calls(of: world.rootVariant).contains(variant)
+		// An override field of its own reaches only a call the root's body makes: the walk passes it to a function that
+		// makes the call as a parameter of its own (`passesOverrideWhereClosedOnFunctionIsDeclared`), which no record takes.
+		guard !readsOverrideTheRootDoesNotReceive || isMadeInRootsBody else { throw .onlyIfAvailable }
 		return .binding(label: isMadeInRootsBody ? world.mockRootNames.nameApart(of: dependency.property) ?? dependency.property.label : dependency.property.label)
 	}
 
