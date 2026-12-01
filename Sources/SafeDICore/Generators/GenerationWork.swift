@@ -204,7 +204,8 @@ public struct GenerationWork: Sendable {
 		/// Promoting a mock root's received dependencies and checking its promoted scope
 		/// (`DependencyTreeGenerator.promoteMockRootScope`): each scope each walk of the mock root's tree visits there (the
 		/// order of the promoted children, the forwarded-property check, the cycle check, the hand-written mocks' parameters,
-		/// `MockRootTreeChecks`, which also reads what `canHoldUnpassableCycleLabel(inTreeRootedAt:)` reads), and each construction
+		/// and `MockRootTreeChecks`, which reads the root and the scopes it builds whose trees `MockTreeCheckFacts` answers
+		/// for), and each construction
 		/// its access check collects. The walks memoized across mock roots (the received properties, the children that
 		/// require one another, the promoted scopes' hidden receives) are not counted.
 		case promotingMockRoot
@@ -352,6 +353,9 @@ public struct GenerationWork: Sendable {
 		/// `ReceivedCycleFacts`), for a mock root's promotion: each scope folded, once per mock scope map, and each scope of a
 		/// promotion's validation the map does not hold.
 		case foldingReceivedCycleFacts
+		/// Folding what the checks of a mock root's tree read of the tree each scope of a mock scope map builds
+		/// (`MockTreeCheckFacts`): each scope folded, once per mock scope map.
+		case foldingMockTreeCheckFacts
 		/// Asking a mock root's world a question of its promotion its scopes leave to it
 		/// (`MockRootTreeChecks.asksWorldForSendableCaptures`, `asksWorldForCycleLabels`): each question asked, one per
 		/// question and root. A test's comparison of the tree's checks with the world's asks nothing.

@@ -81,10 +81,12 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			.foldingMockWorldsSendableNames: t - 3,
 			// The capture check the oracle's comparison asks for scans every declaration and finds no `@Sendable` function.
 			.findingMockSendableCapture: t - 1 + s,
-			// Two walks of the promoted scope's whole tree (`MockRootTreeChecks`, which reads the labels
-			// `canHoldUnpassableCycleLabel` reads in its own walk, and the cycle check), and the forwarded-property check of the
-			// root and its own leaves, the chain's scopes being validated by the first root.
-			.promotingMockRoot: 2 * (t - 1 + s) + 3,
+			// The tree checks read the root and each scope it builds, `Shared` and its own leaves, whose trees the map's fold
+			// answers for (t − 1); one walk of the promoted scope's whole tree, the cycle check; and the forwarded-property
+			// check of the root and its own leaves, the chain's scopes being validated by the first root.
+			.promotingMockRoot: (t - 1) + (t - 1 + s) + 3,
+			// The map's fold of what the tree checks read folds the added root and its own leaves.
+			.foldingMockTreeCheckFacts: t - 2,
 			// A clean world's imports are read beneath its frontiers from the shared graph
 			// (`MockWorldsSharing.imports(ofCleanMockedType:sharedDeclarationsVisited:)`), which this step does not count.
 			.collectingTypesOfATree: 0,
@@ -120,7 +122,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		let t = Self.ownLeafCount + 3
 		let s = chainLength
 		var added = [GenerationWork.Step: Int]()
-		for step in [GenerationWork.Step.foldingReceivedCycleFacts, .askingMockRootWorld, .promotingMockRoot] {
+		for step in [GenerationWork.Step.foldingReceivedCycleFacts, .askingMockRootWorld, .promotingMockRoot, .foldingMockTreeCheckFacts] {
 			added[step] = workAfter[step, default: 0] - workBefore[step, default: 0]
 		}
 		#expect(added == [
@@ -128,9 +130,11 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			.foldingReceivedCycleFacts: t - 2,
 			// The root's scopes hold no `Sendable` wrapper and no call, so they ask its world nothing.
 			.askingMockRootWorld: 0,
-			// Two walks of the promoted scope's whole tree, which grow with the chain, and the forwarded-property check of
-			// the root and its own leaves.
-			.promotingMockRoot: 2 * (t - 1 + s) + 3,
+			// The tree checks' read of the root and the scopes it builds, which does not grow with the chain, one walk of the
+			// promoted scope's whole tree, which does, and the forwarded-property check of the root and its own leaves.
+			.promotingMockRoot: (t - 1) + (t - 1 + s) + 3,
+			// The map's fold of what the tree checks read folds the added root and its own leaves.
+			.foldingMockTreeCheckFacts: t - 2,
 		])
 	}
 
@@ -168,7 +172,8 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			// `@Sendable` function, `Chain2`'s `SendableInstantiator` opening one, and visiting its variants: t + 7 + S each.
 			.findingMockSendableCapture: 2 * (t + 7 + s),
 			// As without the features, over the larger world.
-			.promotingMockRoot: 2 * (t + 2 + s) + 3,
+			.promotingMockRoot: (t - 1) + (t + 2 + s) + 3,
+			.foldingMockTreeCheckFacts: t - 2,
 			// The tree built after the records refuse the root reads its imports from the fold over its world, which this
 			// step does not count.
 			.collectingTypesOfATree: 0,
@@ -405,6 +410,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		.foldingMockWorldsSendableNames,
 		.findingMockSendableCapture,
 		.promotingMockRoot,
+		.foldingMockTreeCheckFacts,
 		.collectingTypesOfATree,
 		.foldingMockRootPinColumns,
 		.findingMockRootPins,

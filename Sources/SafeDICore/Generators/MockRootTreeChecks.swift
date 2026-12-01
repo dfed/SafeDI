@@ -59,13 +59,13 @@ public enum MockRootTreeCheck: String, CaseIterable, Hashable, Sendable {
 /// its scopes, and asking its world, would only add to the walks. The oracle that compares them shows that a check the
 /// scopes leave out finds nothing, so a root whose scopes are read reports what one whose scopes are not reports.
 ///
-/// One walk reads every scope of the mock tree once: what the flags below say, and what
+/// The root's scope is read here, and each scope it builds answers for its whole tree from the facts its map folded once
+/// (`MockTreeCheckFacts`): what the flags below say, and what
 /// `DependencyTreeGenerator.canHoldUnpassableCycleLabel(inTreeRootedAt:)` reads (`UnpassableCycleLabelReach`).
 ///
-/// Memory: the set of scopes visited and the labels they declare and receive, while the walk runs; afterwards four
-/// flags.
+/// Memory: the scopes visited and what their trees hold, while the root is read; afterwards four flags.
 struct MockRootTreeChecks: Sendable {
-	init(mockRootScope: Scope, readsScopes: Bool, isPublicMock: Bool) {
+	init(mockRootScope: Scope, mapFacts: MockTreeCheckFacts, readsScopes: Bool, isPublicMock: Bool) {
 		guard readsScopes else {
 			needingTree = Set(MockRootTreeCheck.allCases)
 			holdsCall = true
@@ -75,64 +75,25 @@ struct MockRootTreeChecks: Sendable {
 			asksWorldForFills = false
 			return
 		}
-		var holdsCall = false
-		var holdsFillOrPlace = false
-		var holdsPlaceOrFillBesidePublicMockCalls = false
-		var callsThatNeedTree = false
-		var holdsSendableWrapper = false
-		var holdsFormOnlyItsTreeHolds = false
-		var unpassableCycleLabelReach = UnpassableCycleLabelReach()
+		// The root's scope and each scope it builds that the map's fold did not meet are read here; every other scope it
+		// builds answers for its whole tree from the fold.
+		var facts = SubtreeFacts()
 		var visitedScopes: Set<Scope> = [mockRootScope]
 		var scopesToVisit = [mockRootScope]
 		while let scope = scopesToVisit.popLast() {
-			unpassableCycleLabelReach.read(scope)
-			if scope.seamCall != nil || scope.publicMockCall != nil || !scope.holeArguments.isEmpty {
-				holdsCall = true
-			}
-			if scope.seamCall != nil || !scope.holeArguments.isEmpty {
-				holdsFillOrPlace = true
-			}
-			let passesBuilderUp = scope.holeArguments.contains { argument in
-				switch argument {
-				case .fill: false
-				case .passUp: true
+			if let subtreeFacts = mapFacts.subtreeFacts(of: scope) {
+				facts.formUnion(subtreeFacts)
+			} else {
+				facts.formUnion(SubtreeFacts(ownFactsOf: scope))
+				for builtScope in scope.propertiesToGenerate.compactMap(\.builtScope) where visitedScopes.insert(builtScope).inserted {
+					scopesToVisit.append(builtScope)
 				}
-			}
-			if scope.seamCall != nil || (scope.publicMockCall == nil && !scope.holeArguments.isEmpty) || passesBuilderUp {
-				holdsPlaceOrFillBesidePublicMockCalls = true
-			}
-			// The call's leaf receives only if available each parameter its tier omits and each `T? = nil` parameter it takes.
-			if let publicMockCall = scope.publicMockCall,
-			   !publicMockCall.mockConditionsAgree || scope.instantiable.dependencies.contains(where: { $0.source == .received(onlyIfAvailable: true) })
-			{
-				callsThatNeedTree = true
-			}
-			// A public mock's holes and the wrappers it takes as parameters are its tree's alone.
-			if isPublicMock,
-			   scope.propertiesToGenerate.contains(where: {
-			   	if case .hole = $0 {
-			   		true
-			   	} else {
-			   		false
-			   	}
-			   })
-			   || scope.instantiable.dependencies.contains(where: { $0.source.isReceived && $0.property.propertyType.isLazilyInstantiated })
-			{
-				holdsFormOnlyItsTreeHolds = true
-			}
-			if scope.instantiable.dependencies.contains(where: \.property.propertyType.isSendable)
-				|| scope.propertiesToGenerate.contains(where: \.property.propertyType.isSendable)
-			{
-				holdsSendableWrapper = true
-			}
-			for builtScope in scope.propertiesToGenerate.compactMap(\.builtScope) where visitedScopes.insert(builtScope).inserted {
-				scopesToVisit.append(builtScope)
 			}
 		}
 		GenerationWork.record(visitedScopes.count, by: .promotingMockRoot)
 		// A public mock that holds a hole or takes a wrapper, which its world does not hold yet: every check walks its tree,
 		// as where the scopes are not read.
-		guard !holdsFormOnlyItsTreeHolds else {
+		guard !(isPublicMock && facts.holdsHoleOrReceivedLazyWrapper) else {
 			needingTree = Set(MockRootTreeCheck.allCases)
 			self.holdsCall = true
 			self.callsThatNeedTree = true
@@ -141,7 +102,9 @@ struct MockRootTreeChecks: Sendable {
 			asksWorldForFills = false
 			return
 		}
-		let canHoldUnpassableCycleLabel = unpassableCycleLabelReach.canHoldUnpassableCycleLabel
+		let holdsFillOrPlace = facts.holdsFillOrPlace
+		let holdsSendableWrapper = facts.holdsSendableWrapper
+		let canHoldUnpassableCycleLabel = facts.unpassableCycleLabelReach.canHoldUnpassableCycleLabel
 		var needingTree = Set<MockRootTreeCheck>()
 		// A call that fills no builder and passes none up is a leaf whose receives its scope declares: the scopes answer for
 		// the cycle labels, no fill is in the tree for the check of fills, and no `@Sendable` function is in it unless a
@@ -156,8 +119,8 @@ struct MockRootTreeChecks: Sendable {
 			needingTree.insert(.sendableCaptures)
 		}
 		self.needingTree = needingTree
-		self.holdsCall = holdsCall
-		self.callsThatNeedTree = callsThatNeedTree || holdsFillOrPlace
+		holdsCall = facts.holdsCall
+		callsThatNeedTree = facts.callsThatNeedTree || holdsFillOrPlace
 		self.readsScopes = true
 		// What needs the tree once the world answers for the fills: the checks the scopes alone say need it.
 		var needingTreeBesideFills = Set<MockRootTreeCheck>()
@@ -168,7 +131,7 @@ struct MockRootTreeChecks: Sendable {
 			needingTreeBesideFills.insert(.sendableCaptures)
 		}
 		self.needingTreeBesideFills = needingTreeBesideFills
-		asksWorldForFills = holdsFillOrPlace && !holdsPlaceOrFillBesidePublicMockCalls && !callsThatNeedTree
+		asksWorldForFills = holdsFillOrPlace && !facts.holdsPlaceOrFillBesidePublicMockCalls && !facts.callsThatNeedTree
 	}
 
 	/// The checks that need the root's generator tree.
@@ -241,6 +204,74 @@ struct MockRootTreeChecks: Sendable {
 	/// Whether `check` needs the root's generator tree.
 	func needsTree(_ check: MockRootTreeCheck) -> Bool {
 		needingTree.contains(check)
+	}
+}
+
+extension MockRootTreeChecks {
+	/// What the scopes of a tree hold that the checks read: a scope's own, or, joined, every scope's of a tree.
+	struct SubtreeFacts {
+		/// Nothing: the facts of no scope.
+		init() {}
+
+		/// What `scope` itself holds.
+		/// - Parameters:
+		///   - scope: The scope.
+		///   - candidateLabels: The only labels whose declarations and forms are kept (`MockTreeCheckFacts.candidateLabels`);
+		///     `nil` keeps every label.
+		init(ownFactsOf scope: Scope, keepingLabelsIn candidateLabels: Set<String>? = nil) {
+			holdsCall = scope.seamCall != nil || scope.publicMockCall != nil || !scope.holeArguments.isEmpty
+			holdsFillOrPlace = scope.seamCall != nil || !scope.holeArguments.isEmpty
+			let passesBuilderUp = scope.holeArguments.contains { argument in
+				switch argument {
+				case .fill: false
+				case .passUp: true
+				}
+			}
+			holdsPlaceOrFillBesidePublicMockCalls = scope.seamCall != nil || (scope.publicMockCall == nil && !scope.holeArguments.isEmpty) || passesBuilderUp
+			// The call's leaf receives only if available each parameter its tier omits and each `T? = nil` parameter it takes.
+			if let publicMockCall = scope.publicMockCall {
+				callsThatNeedTree = !publicMockCall.mockConditionsAgree || scope.instantiable.dependencies.contains(where: { $0.source == .received(onlyIfAvailable: true) })
+			}
+			// A public mock's holes and the wrappers it takes as parameters are its tree's alone.
+			holdsHoleOrReceivedLazyWrapper = scope.propertiesToGenerate.contains(where: {
+				if case .hole = $0 {
+					true
+				} else {
+					false
+				}
+			})
+				|| scope.instantiable.dependencies.contains(where: { $0.source.isReceived && $0.property.propertyType.isLazilyInstantiated })
+			holdsSendableWrapper = scope.instantiable.dependencies.contains(where: \.property.propertyType.isSendable)
+				|| scope.propertiesToGenerate.contains(where: \.property.propertyType.isSendable)
+			unpassableCycleLabelReach.read(scope, keepingLabelsIn: candidateLabels)
+		}
+
+		/// Joins what `other` holds.
+		mutating func formUnion(_ other: SubtreeFacts) {
+			holdsCall = holdsCall || other.holdsCall
+			holdsFillOrPlace = holdsFillOrPlace || other.holdsFillOrPlace
+			holdsPlaceOrFillBesidePublicMockCalls = holdsPlaceOrFillBesidePublicMockCalls || other.holdsPlaceOrFillBesidePublicMockCalls
+			callsThatNeedTree = callsThatNeedTree || other.callsThatNeedTree
+			holdsHoleOrReceivedLazyWrapper = holdsHoleOrReceivedLazyWrapper || other.holdsHoleOrReceivedLazyWrapper
+			holdsSendableWrapper = holdsSendableWrapper || other.holdsSendableWrapper
+			unpassableCycleLabelReach.formUnion(other.unpassableCycleLabelReach)
+		}
+
+		/// Whether a scope calls a seam or another module's public mock, or holds a fill.
+		private(set) var holdsCall = false
+		/// Whether a scope calls a seam or holds a fill or a hole's site.
+		private(set) var holdsFillOrPlace = false
+		/// Whether a scope calls a seam, holds a hole's site, or passes a builder up.
+		private(set) var holdsPlaceOrFillBesidePublicMockCalls = false
+		/// Whether a call of another module's public mock receives a value only if available or is under another mock
+		/// condition.
+		private(set) var callsThatNeedTree = false
+		/// Whether a scope holds a hole or receives a `LazilyInstantiated` wrapper, which only a public mock's tree holds.
+		private(set) var holdsHoleOrReceivedLazyWrapper = false
+		/// Whether a scope declares, receives or builds a `Sendable` wrapper.
+		private(set) var holdsSendableWrapper = false
+		/// The labels the scopes declare and the forms they receive them in.
+		private(set) var unpassableCycleLabelReach = UnpassableCycleLabelReach()
 	}
 }
 

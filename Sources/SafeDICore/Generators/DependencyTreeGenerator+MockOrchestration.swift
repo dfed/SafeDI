@@ -1131,11 +1131,12 @@ extension DependencyTreeGenerator {
 	struct MockScopes {
 		/// These scopes, with the tree of a public mock built from `publicMockTypeDescriptionToScopeMap`.
 		func forMockRoot(_ instantiable: Instantiable) -> MockScopes {
-			guard instantiable.generateMock == .public, let publicMockTypeDescriptionToScopeMap, let frozenPublicMockScopeMap, let publicMockReceivedCycleFacts else { return self }
+			guard instantiable.generateMock == .public, let publicMockTypeDescriptionToScopeMap, let frozenPublicMockScopeMap, let publicMockReceivedCycleFacts, let publicMockTreeCheckFacts else { return self }
 			var mockScopes = self
 			mockScopes.typeDescriptionToScopeMap = publicMockTypeDescriptionToScopeMap
 			mockScopes.frozenScopeMap = frozenPublicMockScopeMap
 			mockScopes.receivedCycleFacts = publicMockReceivedCycleFacts
+			mockScopes.treeCheckFacts = publicMockTreeCheckFacts
 			return mockScopes
 		}
 
@@ -1160,6 +1161,11 @@ extension DependencyTreeGenerator {
 		var receivedCycleFacts: FulfillmentFold.ReceivedCycleFacts
 		/// The facts of `publicMockTypeDescriptionToScopeMap`'s scopes, folded once.
 		let publicMockReceivedCycleFacts: FulfillmentFold.ReceivedCycleFacts?
+		/// What the checks of a mock root's tree read of the tree each of `typeDescriptionToScopeMap`'s scopes builds, folded
+		/// once for every mock root's promotion (`MockTreeCheckFacts`).
+		var treeCheckFacts: MockTreeCheckFacts
+		/// The same of `publicMockTypeDescriptionToScopeMap`'s scopes.
+		let publicMockTreeCheckFacts: MockTreeCheckFacts?
 		/// The hand-written mock a flat parameter of `mock()` of each type defaults to
 		/// (`flatParameterMockDefaults(in:emittingModule:)`).
 		var flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault]
@@ -1307,6 +1313,8 @@ extension DependencyTreeGenerator {
 			frozenPublicMockScopeMap: publicMockTypeDescriptionToScopeMap.map { map in FrozenScopeMap(freezing: map.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace) },
 			receivedCycleFacts: Self.receivedCycleFacts(of: typeDescriptionToScopeMap),
 			publicMockReceivedCycleFacts: publicMockTypeDescriptionToScopeMap.map(Self.receivedCycleFacts(of:)),
+			treeCheckFacts: treeCheckFacts(of: typeDescriptionToScopeMap),
+			publicMockTreeCheckFacts: publicMockTypeDescriptionToScopeMap.map(treeCheckFacts(of:)),
 			flatParameterMockDefaults: flatParameterMockDefaults(in: typeDescriptionToScopeMap, emittingModule: mockEmittingModule),
 			handWrittenMockLocationsByConcreteType: handWrittenMockLocationsByConcreteType,
 		)
@@ -1326,6 +1334,17 @@ extension DependencyTreeGenerator {
 		let facts = FulfillmentFold.ReceivedCycleFacts(folding: typeDescriptionToScopeMap.values)
 		GenerationWork.record(facts.foldedScopes.count, by: .foldingReceivedCycleFacts)
 		return facts
+	}
+
+	/// What the checks of a mock root's tree read of the tree each of `typeDescriptionToScopeMap`'s scopes builds, folded
+	/// once for every mock root's promotion: only where the roots read their scopes (`MockRootTreeChecks`' `readsScopes`),
+	/// since no other root's checks read them.
+	private func treeCheckFacts(of typeDescriptionToScopeMap: [TypeDescription: Scope]) -> MockTreeCheckFacts {
+		let readsScopes = NodeRecordsObservation.laysOutMockRoots || MockRootTreeChecksObservation.comparesTree != nil
+		return MockTreeCheckFacts(
+			folding: readsScopes ? Array(typeDescriptionToScopeMap.values) : [],
+			declarations: readsScopes ? Array(typeDescriptionToFulfillingInstantiableMap.values) : [],
+		)
 	}
 
 	/// The scopes in `typeDescriptionToScopeMap` of the types named `typeNames`, as `additionalMocksToGenerate` names them.
@@ -1463,6 +1482,7 @@ extension DependencyTreeGenerator {
 			scope: scope,
 			typeDescriptionToScopeMap: mockScopes.typeDescriptionToScopeMap,
 			receivedCycleFacts: mockScopes.receivedCycleFacts,
+			treeCheckFacts: mockScopes.treeCheckFacts,
 			frozenScopeMap: mockScopes.frozenScopeMap,
 			flatParameterMockDefaults: mockScopes.flatParameterMockDefaults,
 			erasedToConcreteTypeMap: mockScopes.erasedToConcreteTypeMap,
@@ -1498,6 +1518,7 @@ extension DependencyTreeGenerator {
 			scope: scope,
 			typeDescriptionToScopeMap: mockScopes.typeDescriptionToScopeMap,
 			receivedCycleFacts: mockScopes.receivedCycleFacts,
+			treeCheckFacts: mockScopes.treeCheckFacts,
 			frozenScopeMap: mockScopes.frozenScopeMap,
 			flatParameterMockDefaults: mockScopes.flatParameterMockDefaults,
 			erasedToConcreteTypeMap: mockScopes.erasedToConcreteTypeMap,

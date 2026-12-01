@@ -50,20 +50,41 @@ extension DependencyTreeGenerator {
 /// What `DependencyTreeGenerator.canHoldUnpassableCycleLabel(inTreeRootedAt:)` reads of a tree's scopes: the labels they
 /// declare and the forms they receive each label in, read once per scope by the walk that visits it.
 ///
-/// Memory: the labels and received forms of one tree, while its walk runs.
+/// Memory: the labels and received forms of one tree, while its walk runs; in `MockTreeCheckFacts`, only those of the
+/// candidate labels, for as long as those facts live.
 struct UnpassableCycleLabelReach {
 	/// Reads one scope of the tree. The walk reads each scope once; reading one again changes nothing.
-	mutating func read(_ scope: Scope) {
-		declaredLabels.formUnion(scope.declaredLabels)
-		for dependency in scope.instantiable.dependencies {
+	/// - Parameters:
+	///   - scope: The scope.
+	///   - candidateLabels: The only labels to keep, where a fold keeps no other (`MockTreeCheckFacts.candidateLabels`);
+	///     `nil` keeps every label.
+	mutating func read(_ scope: Scope, keepingLabelsIn candidateLabels: Set<String>? = nil) {
+		for label in scope.declaredLabels where candidateLabels?.contains(label) ?? true {
+			declaredLabels.insert(label)
+		}
+		for (label, form) in Self.receivedForms(of: scope.instantiable) where candidateLabels?.contains(label) ?? true {
+			receivedFormsByLabel[label, default: []].insert(form)
+		}
+	}
+
+	/// Reads what `other` read.
+	mutating func formUnion(_ other: UnpassableCycleLabelReach) {
+		declaredLabels.formUnion(other.declaredLabels)
+		receivedFormsByLabel.merge(other.receivedFormsByLabel) { $0.union($1) }
+	}
+
+	/// Each label `instantiable` receives with the form it receives it in: a receive's own property, and the property an
+	/// alias is fulfilled by, as `ScopeGenerator.receives` counts it.
+	static func receivedForms(of instantiable: Instantiable) -> [(label: String, form: Property)] {
+		instantiable.dependencies.compactMap { dependency in
 			switch dependency.source {
 			case .received:
-				receivedFormsByLabel[dependency.property.label, default: []].insert(dependency.property)
+				(label: dependency.property.label, form: dependency.property)
 			case let .aliased(fulfillingProperty, _, _):
-				receivedFormsByLabel[fulfillingProperty.label, default: []].insert(fulfillingProperty)
+				(label: fulfillingProperty.label, form: fulfillingProperty)
 			case .instantiated,
 			     .forwarded:
-				break
+				nil
 			}
 		}
 	}

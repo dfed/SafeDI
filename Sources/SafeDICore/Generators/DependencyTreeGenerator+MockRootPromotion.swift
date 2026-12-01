@@ -40,6 +40,8 @@ extension DependencyTreeGenerator {
 	///   tree build when passed `nil` is promoted only where the module can construct it.
 	/// - Parameter receivedCycleFacts: The facts of `typeDescriptionToScopeMap`'s scopes the fold of received properties
 	///   reads, folded once for every mock root (`MockScopes.receivedCycleFacts`).
+	/// - Parameter treeCheckFacts: What the checks of a mock root's tree read of the tree each of
+	///   `typeDescriptionToScopeMap`'s scopes builds, folded once for every mock root (`MockScopes.treeCheckFacts`).
 	/// - Parameter checksConstructions: Whether an inaccessible construction is an error. A module that computes the plan
 	///   of another module's public mock passes `false` with that module: the declaring module's own run checked its
 	///   constructions, and the plan must promote what that run promoted.
@@ -48,6 +50,7 @@ extension DependencyTreeGenerator {
 		scope: Scope,
 		typeDescriptionToScopeMap: [TypeDescription: Scope],
 		receivedCycleFacts: FulfillmentFold.ReceivedCycleFacts,
+		treeCheckFacts: MockTreeCheckFacts,
 		frozenScopeMap: FrozenScopeMap,
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		erasedToConcreteTypeMap: [TypeDescription: TypeDescription],
@@ -65,6 +68,7 @@ extension DependencyTreeGenerator {
 			scope: scope,
 			typeDescriptionToScopeMap: typeDescriptionToScopeMap,
 			receivedCycleFacts: receivedCycleFacts,
+			treeCheckFacts: treeCheckFacts,
 			frozenScopeMap: frozenScopeMap,
 			flatParameterMockDefaults: flatParameterMockDefaults,
 			erasedToConcreteTypeMap: erasedToConcreteTypeMap,
@@ -89,6 +93,7 @@ extension DependencyTreeGenerator {
 		scope: Scope,
 		typeDescriptionToScopeMap: [TypeDescription: Scope],
 		receivedCycleFacts: FulfillmentFold.ReceivedCycleFacts,
+		treeCheckFacts: MockTreeCheckFacts,
 		frozenScopeMap: FrozenScopeMap,
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		erasedToConcreteTypeMap: [TypeDescription: TypeDescription],
@@ -328,6 +333,7 @@ extension DependencyTreeGenerator {
 		// where node records may leave the root with no tree or a test compares the two; every check otherwise.
 		let scopeTreeChecks = MockRootTreeChecks(
 			mockRootScope: mockRootScope,
+			mapFacts: treeCheckFacts,
 			readsScopes: NodeRecordsObservation.laysOutMockRoots || MockRootTreeChecksObservation.comparesTree != nil,
 			isPublicMock: instantiable.generateMock == .public,
 		)
