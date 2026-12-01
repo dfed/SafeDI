@@ -268,6 +268,11 @@ extension FilledCallRecords {
 			)
 			guard asRootFunction else { return .text(text) }
 			let targetKeys = dispatcher.dispatcher.cases.compactMap(\.target?.key)
+			// The functions the dispatcher's cases call, which its key holds as the tree's does: two calls of one level can hand a
+			// case to fills of two names.
+			let calledFunctionNames = dispatcher.dispatcher.cases.compactMap { dispatcherCase in
+				dispatcherCase.target.flatMap { inlinedFills[$0.key] == nil ? $0.name : nil }
+			}
 			return .rootFunction(RootFunctionRecord(
 				key: RootFunctionKey(
 					calledSeam: dispatcher.dispatcher.seamType,
@@ -277,15 +282,14 @@ extension FilledCallRecords {
 					fillsTakingPayloadFields: fillsTakingPayloadFields.intersection(targetKeys),
 					typesDeclaredEscaping: typesDeclaredEscaping,
 					labelsHiddenByReenteringCalls: [],
+					calledFunctionNames: calledFunctionNames,
 					indentation: indent,
 				),
 				name: dispatcherNames[dispatcher.key] ?? "",
 				// The declaration after its indentation and the attributes it is spelled with (`RootFunctionRecord.spelled`).
 				declaration: .text(String(text.dropFirst(indent.count + LocalFunctionInlining.attribute.count))),
 				isSendable: dispatcher.isSendable,
-				calls: dispatcher.dispatcher.cases.compactMap { dispatcherCase in
-					dispatcherCase.target.flatMap { inlinedFills[$0.key] == nil ? $0.name : nil }
-				},
+				calls: calledFunctionNames,
 			))
 		}
 	}

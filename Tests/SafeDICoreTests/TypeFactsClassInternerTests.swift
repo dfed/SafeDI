@@ -47,4 +47,26 @@ struct TypeFactsClassInternerTests {
 		#expect(interner.values == ["session", "token"])
 		#expect(interner.globalIDs == [-1, 3])
 	}
+
+	@Test
+	func existingID_findsValueMetByValueAndRemembersItsClass_whenWorldAsksByClass() {
+		var interner = TypeFactsClassInterner<String>()
+		var hashed = 0
+		let byValue = interner.id(ofValue: "session", hashed: &hashed)
+		#expect(interner.existingID(ofClass: 7) == nil)
+		#expect(interner.existingID(ofClass: 7, hashed: &hashed) { "session" } == byValue)
+		#expect(interner.existingID(ofClass: 7) == byValue)
+		#expect(interner.values == ["session"])
+	}
+
+	@Test
+	func existingID_findsNone_whenWorldMetNoValueOfTheClass() {
+		var interner = TypeFactsClassInterner<String>()
+		var hashed = 0
+		#expect(interner.existingID(ofClass: 7, hashed: &hashed) { "session" } == nil)
+		_ = interner.id(ofValue: "session", hashed: &hashed)
+		#expect(interner.existingID(ofClass: 8, hashed: &hashed) { "token" } == nil)
+		#expect(interner.existingID(ofClass: 8) == nil)
+		#expect(interner.values == ["session"])
+	}
 }

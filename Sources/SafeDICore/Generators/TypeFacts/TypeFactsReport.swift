@@ -150,15 +150,20 @@ struct TypeFactsGeneratorFacts: Sendable {
 /// and the reads its subtree made of the context above it, as `Read`s and with their answers. Made only where a test
 /// observes trees, never by the tool.
 public struct TypeFactsReport: Sendable {
-	init(root: ConstructionScope, places: TypeFactsPlaces, forMockGeneration: Bool, tree: ScopeGenerator) {
+	/// `tree` is `nil` for a root laid out from its node records, which builds none: its DOT and places are then empty.
+	init(root: ConstructionScope, places: TypeFactsPlaces, forMockGeneration: Bool, tree: ScopeGenerator?) {
 		let graph = TypeFactsGraph(root: root, forMockGeneration: forMockGeneration)
 		let unionFacts = graph.unionFacts()
-		let unfolding = TypeFactsDOT(graph: graph, tree: tree)
-		dot = DOT(
-			drawnByTree: ScopeGenerator.drawnTree(of: tree),
-			unfolded: unfolding.unfolded,
-			declarationsDrawnPerPath: unfolding.declarationsDrawnPerPath,
-		)
+		if let tree {
+			let unfolding = TypeFactsDOT(graph: graph, tree: tree)
+			dot = DOT(
+				drawnByTree: ScopeGenerator.drawnTree(of: tree),
+				unfolded: unfolding.unfolded,
+				declarationsDrawnPerPath: unfolding.declarationsDrawnPerPath,
+			)
+		} else {
+			dot = DOT(drawnByTree: "", unfolded: "", declarationsDrawnPerPath: [])
+		}
 		self.graph = graph
 		self.root = root.instantiable.concreteInstantiable.asSource
 		self.forMockGeneration = forMockGeneration
@@ -261,6 +266,7 @@ public struct TypeFactsReport: Sendable {
 			let edgeFacts = graph.edgeFacts(from: index)
 			return Node(
 				description: graph.description(ofNode: index),
+				declaration: graph.graph.nodes[index].scope.instantiable.concreteInstantiable.asSource + (graph.graph.nodes[index].property.map { " as \($0.asSource)" } ?? ""),
 				kind: "\(graph.kinds[index])",
 				construction: "\(graph.constructions[index])",
 				label: graph.graph.nodes[index].property?.label ?? "",
@@ -417,6 +423,8 @@ public struct TypeFactsReport: Sendable {
 
 	public struct Node: Sendable {
 		public let description: String
+		/// The node's declaration, spelled as a place spells it (`Place.declaration`): its type, then ` as ` and its property.
+		public let declaration: String
 		/// The node's kind (`TypeFactsKind`).
 		public let kind: String
 		/// How the node's type comes to exist (`TypeFactsConstruction`).

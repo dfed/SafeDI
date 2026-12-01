@@ -68,11 +68,21 @@ extension TypeKeyLayout {
 		return dependents
 	}
 
-	/// Whether no variant of the per-type plan reads a declaration from above that it does not take as a cycle parameter: a
-	/// variant has no place of its own, so every read it makes from above is one each call passes, or one no declaration
-	/// answers, which its body is built with `nil` for.
+	/// Whether no variant of the per-type plan reads a declaration from above that it does not take as a cycle parameter,
+	/// but a statement of the root's body: a variant has no place of its own, so every read it makes from above is one each
+	/// call passes, one no declaration answers, which its body is built with `nil` for, or a statement of the root's body,
+	/// which is on no cycle, so every call of the variant sees that one declaration. Its function captures such a statement
+	/// where it is declared after it (`variantsCaptureTheRootStatementsTheyRead`).
 	func variantsReadOnlyTheirCycleParameters() -> Bool {
-		variantBodies.allSatisfy { escapingReads[$0].values.allSatisfy { $0 == PathValue.none } }
+		variantBodies.allSatisfy { variant in
+			escapingReads[variant].values.allSatisfy { value in
+				if case let .statement(body, _) = value {
+					body == 0
+				} else {
+					value == PathValue.none
+				}
+			}
+		}
 	}
 
 	/// The views other than the root's, each after every view its body builds or, for a variant of the per-type plan, first
