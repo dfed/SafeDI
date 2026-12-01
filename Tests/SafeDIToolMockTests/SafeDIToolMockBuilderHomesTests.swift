@@ -4096,6 +4096,92 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		""", "Unexpected output \(output.mockFiles["M2+SafeDIMock.swift"] ?? "")")
 	}
 
+	@Test(arguments: [
+		(wrapper: "ErasedInstantiator", erasedCallerFirst: true, concreteCaller: true),
+		(wrapper: "ErasedInstantiator", erasedCallerFirst: false, concreteCaller: true),
+		(wrapper: "ErasedInstantiator", erasedCallerFirst: true, concreteCaller: false),
+		(wrapper: "SendableErasedInstantiator", erasedCallerFirst: true, concreteCaller: true),
+		(wrapper: "SendableErasedInstantiator", erasedCallerFirst: false, concreteCaller: true),
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_declaresHomeReturningItsOwnType_whenErasedInstantiatorBuildsMockedType(wrapper: String, erasedCallerFirst: Bool, concreteCaller: Bool) async throws {
+		// `Outer`'s world reaches `Feature`'s row through `Hub`'s erased instantiator, so the row is laid out for that place
+		// first. `Feature`'s own `mock()` calls the home, which returns `Feature` all the same, and the erased place converts
+		// the value it is handed. The generated mocks compile in every order of the callers.
+		let isSendable = wrapper.hasPrefix("Sendable")
+		let sendableConformance = isSendable ? ", Sendable" : ""
+		let erasedCaller = """
+		@Instantiable(generateMock: true)
+		public final class Hub: Instantiable\(sendableConformance) {
+		    public init(featureBuilder: \(wrapper)<(), any ScreenProtocol>) {
+		        self.featureBuilder = featureBuilder
+		    }
+
+		    @Instantiated(fulfilledByType: "Feature") let featureBuilder: \(wrapper)<(), any ScreenProtocol>
+		}
+		"""
+		let concrete = """
+		@Instantiable(generateMock: true)
+		public final class Shelf: Instantiable {
+		    public init(feature: Feature) {
+		        self.feature = feature
+		    }
+
+		    @Instantiated let feature: Feature
+		}
+		"""
+		let callers = concreteCaller ? (erasedCallerFirst ? [erasedCaller, concrete] : [concrete, erasedCaller]) : [erasedCaller]
+		let output = try await Self.withHomesWritten {
+			try await executeSafeDIToolTest(
+				swiftFileContent: callers + [
+					"""
+					@Instantiable(generateMock: true)
+					public final class Outer: Instantiable {
+					    public init(hubBuilder: \(isSendable ? "SendableInstantiator" : "Instantiator")<Hub>) {
+					        self.hubBuilder = hubBuilder
+					    }
+
+					    @Instantiated let hubBuilder: \(isSendable ? "SendableInstantiator" : "Instantiator")<Hub>
+					}
+					""",
+					"""
+					public protocol ScreenProtocol\(isSendable ? ": Sendable" : "") {}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public final class Feature: Instantiable, ScreenProtocol\(sendableConformance) {
+					    public init(part: Part) {
+					        self.part = part
+					    }
+
+					    @Instantiated let part: Part
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public final class Part: Instantiable\(sendableConformance) {
+					    public init(token: Token) {
+					        self.token = token
+					    }
+
+					    @Received let token: Token
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Token: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		let homeDeclarations = output.mockFiles.values.flatMap { $0.split(separator: "\n") }.filter { $0.contains("static func __safeDI_mockBuilder(") }.map(String.init).sorted()
+		#expect(homeDeclarations == (isSendable ? [] : ["    static func __safeDI_mockBuilder(token: Token, safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {"]), "\(output.mockFiles)")
+	}
+
 	private static func withHomesWritten<T>(_ body: () async throws -> T) async throws -> T {
 		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
 			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
