@@ -41,6 +41,11 @@ struct ConstructionScope: Sendable {
 		record.concreteTypeID
 	}
 
+	/// The ID of the instantiated type of the property at `index` of `propertiesToGenerate` (`ScopeRecord.instantiatedTypeIDs`).
+	func instantiatedTypeID(at index: Int) -> TypeID {
+		record.instantiatedTypeIDs[index]
+	}
+
 	/// The IDs this scope's record holds, and what each projects.
 	var interner: ConstructionInterner {
 		table.interner
