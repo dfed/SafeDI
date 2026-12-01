@@ -321,7 +321,7 @@ struct ConstructionParser {
 			attributes: attributes,
 			parameters: parameters,
 			returnType: (effects + [returnType]).joined(separator: " "),
-			body: body
+			body: body,
 		)
 	}
 
