@@ -287,11 +287,21 @@ struct MockProgramText {
 		var overridesFieldTypes = [String: String]()
 		var mocks = [FunctionDeclSyntax]()
 		var homes = [String: MockProgramFunction]()
+		var homeDeclarationTexts = [String: String]()
 		// A home is found by its name and, where a type declares several of one name (a public mock's tiers), by the labels
-		// of the call too.
-		func addHome(_ home: MockProgramFunction, of type: String) {
+		// of the call too. A home the files declare twice is read once, and only where both declarations are the same text:
+		// otherwise which one a call reads would decide the verdict.
+		func addHome(_ declaration: FunctionDeclSyntax, of type: String) throws {
+			let home = try reader.function(declaration, homeType: type)
+			let labeledKey = type + "." + home.name + "(" + home.parameters.map { ($0.label ?? "_") + ":" }.joined() + ")"
+			let text = declaration.trimmedDescription
+			if let earlier = homeDeclarationTexts[labeledKey] {
+				guard earlier == text else { throw MockProgramFault(stage: "parse", line: nil, reason: "two declarations of \(labeledKey) differ") }
+				return
+			}
+			homeDeclarationTexts[labeledKey] = text
 			homes[type + "." + home.name] = home
-			homes[type + "." + home.name + "(" + home.parameters.map { ($0.label ?? "_") + ":" }.joined() + ")"] = home
+			homes[labeledKey] = home
 		}
 		for extensionDeclaration in Self.extensions(in: root) {
 			let extendedType = extensionDeclaration.extendedType.trimmedDescription
@@ -301,7 +311,7 @@ struct MockProgramText {
 						mocks.append(function)
 						declarationTexts.append(Self.signatureText(of: function))
 					} else {
-						try addHome(reader.function(function, homeType: extendedType), of: extendedType)
+						try addHome(function, of: extendedType)
 					}
 				} else {
 					declarationTexts.append(member.decl.trimmedDescription)
@@ -329,7 +339,7 @@ struct MockProgramText {
 				// `__safeDI_mock`, `__safeDI_mockDefault`) are read as any other, so each side's must be among its homes.
 				for member in extensionDeclaration.memberBlock.members {
 					guard let function = member.decl.as(FunctionDeclSyntax.self), function.name.text.hasPrefix("__safeDI_") else { continue }
-					try addHome(reader.function(function, homeType: extendedType), of: extendedType)
+					try addHome(function, of: extendedType)
 				}
 			}
 		}
