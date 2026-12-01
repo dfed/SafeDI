@@ -564,8 +564,9 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalksBody_whenPublicMockHoldsHole() async throws {
-		// A hole is a form the records of a public mock do not lay out yet, so the root keeps the walk's body.
+	mutating func mock_laysOutPublicMockAsTheWalkWritesIt_whenPublicMocksRootBuildsPlaceByValue() async throws {
+		// A place is its builder's site, which the records write as a seam's tree writes it, so a root that builds one by value
+		// is laid out, in the walk's text.
 		let fixture = [
 			"""
 			public protocol Service {}
@@ -586,7 +587,210 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_comparesWholePublicMockTextWithWalks_whenPlaceIsBeneathNodeConfiguredForAnotherChild() async throws {
+		// `Row` is configured for `token`, so the walk builds it with its construction function, as the records do, and the
+		// texts differ only where `Row`'s function is handed its configuration (numbered difference 48).
+		let fixture = [
+			"""
+			public protocol Service {}
+			""",
+			"""
+			@Instantiable(generateMock: .public)
+			public struct Panel: Instantiable {
+			    public init(row: Row) {
+			        self.row = row
+			    }
+
+			    @Instantiated let row: Row
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Row: Instantiable {
+			    public init(token: Token, service: any Service) {
+			        self.token = token
+			        self.service = service
+			    }
+
+			    @Instantiated let token: Token
+			    @Instantiated let service: any Service
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Token: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: (root: String, approvedEntries: [String], differences: [String]).self)
+		let (_, reports) = try await NodeRecordsChecks.$wholeMockTextObserver.withValue(TaskLocalFunction { report, approvedEntries, differences in
+			continuation.yield((root: report.root, approvedEntries: approvedEntries, differences: differences))
+		}) {
+			try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			}
+		}
+		continuation.finish()
+		var comparisons = [(root: String, approvedEntries: [String], differences: [String])]()
+		for await comparison in stream {
+			comparisons.append(comparison)
+		}
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+		#expect(comparisons.map(\.root) == ["Panel"])
+		#expect(comparisons.map(\.approvedEntries) == [["48"]])
+		#expect(comparisons.map(\.differences) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsWalksBody_whenPublicMocksPlaceIsTheOnlyChildOfItsParent() async throws {
+		// The walk counts a place as no child with an override, so `Row`, which builds only the place, takes an override
+		// closure in the walk, where the records would configure it: the root keeps the walk's body.
+		let fixture = [
+			"""
+			public protocol Service {}
+			""",
+			"""
+			@Instantiable(generateMock: .public)
+			public struct Panel: Instantiable {
+			    public init(row: Row) {
+			        self.row = row
+			    }
+
+			    @Instantiated let row: Row
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Row: Instantiable {
+			    public init(service: any Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: any Service
+			}
+			""",
+		]
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles == walkOutput.mockFiles)
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsWalksBody_whenPublicMocksPlaceIsBuiltThroughAWrapper() async throws {
+		// A place held by an `ErasedInstantiator` is built in a function its site declares, which the records do not write yet.
+		let fixture = [
+			"""
+			public protocol Service {}
+			""",
+			"""
+			@Instantiable(generateMock: .public)
+			public struct Panel: Instantiable {
+			    public init(serviceBuilder: ErasedInstantiator<(), any Service>) {
+			        self.serviceBuilder = serviceBuilder
+			    }
+
+			    @Instantiated(fulfilledByType: "LiveService") let serviceBuilder: ErasedInstantiator<(), any Service>
+			}
+			""",
+		]
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsWalksBody_whenPublicMocksPlaceIsBesideALazyWrapper() async throws {
+		// The records bind `Row`'s `LazilyInstantiated` in the root's body, where the walk declares it in `Row`'s, so the root
+		// keeps the walk's body.
+		let fixture = [
+			"""
+			public protocol Service {}
+			""",
+			"""
+			@Instantiable(generateMock: .public)
+			public struct Panel: Instantiable {
+			    public init(row: Row) {
+			        self.row = row
+			    }
+
+			    @Instantiated let row: Row
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Row: Instantiable {
+			    public init(token: LazilyInstantiated<Token>, service: any Service) {
+			        self.token = token
+			        self.service = service
+			    }
+
+			    @Instantiated let token: LazilyInstantiated<Token>
+			    @Instantiated let service: any Service
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Token: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+		]
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutPublicMock_whenPlacesParentIsConfiguredForADefaultValuedParameter() async throws {
+		// `Row`'s configuration holds its default-valued `size`, so the walk configures `Row` though its only child is the place.
+		let fixture = [
+			"""
+			public protocol Service {}
+			""",
+			"""
+			@Instantiable(generateMock: .public)
+			public struct Panel: Instantiable {
+			    public init(row: Row) {
+			        self.row = row
+			    }
+
+			    @Instantiated let row: Row
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Row: Instantiable {
+			    public init(service: any Service, size: Int = 2) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: any Service
+			}
+			""",
+		]
+		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
 	@Test
@@ -1566,6 +1770,93 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsInstantiatorsFieldsBeforeItsBuilderIntoLocals_whenPublicMockOfActorTakesInstantiatorAsArgument() async throws {
+		// The actor's argument is an `Instantiator`, a wrapper, so the extraction it starts reads its fields, then its
+		// builder, into locals before its function, as the walk writes them.
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.actorInstantiatorArgumentFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.actorInstantiatorArgumentFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles["Store+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Store {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            childBuilder: __safeDI_Child_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                childBuilder: childBuilder
+		            )
+		        }
+
+		        public var childBuilder: __safeDI_Child_MockConfiguration { __safeDI_storage.childBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                childBuilder: __safeDI_Child_MockConfiguration
+		            ) {
+		                self.childBuilder = childBuilder
+		            }
+
+		            let childBuilder: __safeDI_Child_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Store {
+		        Store.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Store {
+		        let __safeDI_childBuilder__childBuilder_name = safeDIOverrides.childBuilder.name
+		        let __safeDI_childBuilder__safeDIBuilder = safeDIOverrides.childBuilder.safeDIBuilder
+		        func __safeDI_childBuilder() -> Child {
+		            Child.__safeDI_init(name: __safeDI_childBuilder__childBuilder_name(), safeDIBuilder: __safeDI_childBuilder__safeDIBuilder)
+		        }
+		        let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
+		        return Store(childBuilder: childBuilder)
+		    }
+		}
+
+		extension Store {
+		    public enum __safeDI_Store_mock_51799E6AA5E7B634 {}
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Store+SafeDIMock.swift"] ?? "")")
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let overridden = "Store.mock(safeDIOverrides: .init(childBuilder: .init(name: \"overridden child\", { Child(name: \"built \\($0)\") })))"
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: Self.actorInstantiatorArgumentFixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: Self.actorInstantiatorArgumentFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Store.mock()"),
+				DifferentialValueProbe(name: "overridden", expression: overridden),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		#expect(comparison.featureDescription.contains("\"built overridden child\""), "\(comparison.featureDescription)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_keepsWalksBody_whenTypeBuiltForActorsArgumentIsBuiltBesideTheActorToo() async throws {
 		// The walk builds the client in a function for each parent: the one beneath the actor reads its locals, the other
 		// its configuration, so the two calls answer apart and may not share a function, which the records' one declaration
@@ -1697,6 +1988,34 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		    }
 
 		    @Received let tracker: Tracker
+		    let name: String
+		}
+		""",
+	]
+
+	/// A public mock of an actor whose argument is an `Instantiator` of a type that takes a default-valued parameter.
+	private static let actorInstantiatorArgumentFixture = [
+		"Store.swift": """
+		import SafeDI
+
+		@Instantiable(generateMock: .public)
+		public actor Store: Instantiable {
+		    public init(childBuilder: Instantiator<Child>) {
+		        self.childBuilder = childBuilder
+		    }
+
+		    @Instantiated let childBuilder: Instantiator<Child>
+		}
+		""",
+		"Child.swift": """
+		import SafeDI
+
+		@Instantiable
+		public final class Child: Instantiable {
+		    public init(name: String = "child") {
+		        self.name = name
+		    }
+
 		    let name: String
 		}
 		""",

@@ -84,30 +84,6 @@ enum CheckKnownIssues {
 			kind: "holdsCall",
 			reason: "Seam corpus: node records hold a seam call at root.t1Builder of S1902_Root0 and S1902_Root1 where the tree’s records hold none. Only the observer sees it: the generated text equals the tree’s and 2.4.5’s. The record comes back in line with loops’ redo of the seam call layout.",
 		),
-		// Owner: seam signatures (debt entry 69, the re-entered seam’s construction), which deletes this entry with the tree.
-		Entry(
-			seed: 590,
-			check: .nodeRecords,
-			kind: "reenteredSeamFunction",
-			judged: ["S590_Root0"],
-			reason: "Seam corpus, inline variant: a seam’s variants built inside a root that is no seam, once from the root and once again beneath the seam’s own re-entry: the tree declares a copy of each variant’s function per path (`__safeDI_…_`) in the root’s body, and node records declare one function a variant, called from both paths (difference 68 for 2.4.7). Only the observer sees it: a module with no seams lays its roots out from the tree, whose text equals 2.4.5’s. The entry goes with the tree’s deletion.",
-		),
-		// Owner: seam signatures (debt entry 69, the re-entered seam’s construction), which deletes this entry with the tree.
-		Entry(
-			seed: 1_284,
-			check: .nodeRecords,
-			kind: "reenteredSeamFunction",
-			judged: ["S1284_HoleOtherRoot"],
-			reason: "Seam corpus, inline variant: a seam’s variants built inside a root that is no seam, once from the root and once again beneath the seam’s own re-entry: the tree declares a copy of each variant’s function per path (`__safeDI_…_`) in the root’s body, and node records declare one function a variant, called from both paths (difference 68 for 2.4.7). Only the observer sees it: a module with no seams lays its roots out from the tree, whose text equals 2.4.5’s. The entry goes with the tree’s deletion.",
-		),
-		// Owner: seam signatures (debt entry 69, the re-entered seam’s construction), which deletes this entry with the tree.
-		Entry(
-			seed: 1_843,
-			check: .nodeRecords,
-			kind: "reenteredSeamFunction",
-			judged: ["S1843_HoleOtherRoot"],
-			reason: "Seam corpus, inline variant: a seam’s variants built inside a root that is no seam, once from the root and once again beneath the seam’s own re-entry: the tree declares a copy of each variant’s function per path (`__safeDI_…_`) in the root’s body, and node records declare one function a variant, called from both paths (difference 68 for 2.4.7). Only the observer sees it: a module with no seams lays its roots out from the tree, whose text equals 2.4.5’s. The entry goes with the tree’s deletion.",
-		),
 	]
 
 	/// Judges one root, or one call, of `check`, described by `judged`: records `comment` when `fails`, as a known issue
