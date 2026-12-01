@@ -1,0 +1,70 @@
+#if DEBUG
+extension S3207_Root0 {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            anyT0Builder: (() -> S3207_AnyT0)? = nil,
+            lazyT1: S3207_T1.SafeDIMockConfiguration = .init(),
+            t0Builder: S3207_T2.SafeDIMockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                anyT0Builder: anyT0Builder,
+                lazyT1: lazyT1,
+                t0Builder: t0Builder
+            )
+        }
+
+        var anyT0Builder: (() -> S3207_AnyT0)? { __safeDI_storage.anyT0Builder }
+        var lazyT1: S3207_T1.SafeDIMockConfiguration { __safeDI_storage.lazyT1 }
+        var t0Builder: S3207_T2.SafeDIMockConfiguration { __safeDI_storage.t0Builder }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                anyT0Builder: (() -> S3207_AnyT0)?,
+                lazyT1: S3207_T1.SafeDIMockConfiguration,
+                t0Builder: S3207_T2.SafeDIMockConfiguration
+            ) {
+                self.anyT0Builder = anyT0Builder
+                self.lazyT1 = lazyT1
+                self.t0Builder = t0Builder
+            }
+
+            let anyT0Builder: (() -> S3207_AnyT0)?
+            let lazyT1: S3207_T1.SafeDIMockConfiguration
+            let t0Builder: S3207_T2.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S3207_Root0 {
+        func __safeDI_anyT0Builder() -> S3207_AnyT0 {
+            if let safeDIBuilder = safeDIOverrides.anyT0Builder { safeDIBuilder() } else { S3207_AnyT0(S3207_T0()) }
+        }
+        func __safeDI_lazyT1() -> S3207_T1 {
+            let t2Builder = Instantiator<S3207_T2>(__safeDI_t2Builder)
+            return if let safeDIBuilder = safeDIOverrides.lazyT1.safeDIBuilder { safeDIBuilder(t2Builder, anyT0Builder) } else { S3207_T1(t2Builder: t2Builder, anyT0Builder: anyT0Builder) }
+        }
+        func __safeDI_t0Builder() -> S3207_T2 {
+            let t0Builder = Instantiator<S3207_T0>(__safeDI_t0Builder_)
+            return if let safeDIBuilder = safeDIOverrides.t0Builder.safeDIBuilder { safeDIBuilder(t0Builder) } else { S3207_T2(t0Builder: t0Builder) }
+        }
+        func __safeDI_t0Builder_() -> S3207_T0 {
+            if let safeDIBuilder = safeDIOverrides.t0Builder.t0Builder { safeDIBuilder() } else { S3207_T0() }
+        }
+        func __safeDI_t2Builder() -> S3207_T2 {
+            func __safeDI_t0Builder() -> S3207_T0 {
+                if let safeDIBuilder = safeDIOverrides.lazyT1.t2Builder.t0Builder { safeDIBuilder() } else { S3207_T0() }
+            }
+            let t0Builder = Instantiator<S3207_T0>(__safeDI_t0Builder)
+            return if let safeDIBuilder = safeDIOverrides.lazyT1.t2Builder.safeDIBuilder { safeDIBuilder(t0Builder) } else { S3207_T2(t0Builder: t0Builder) }
+        }
+        let anyT0Builder = ErasedInstantiator<(), S3207_AnyT0>(__safeDI_anyT0Builder)
+        let lazyT1 = LazilyInstantiated<S3207_T1>(__safeDI_lazyT1)
+        let t0Builder = Instantiator<S3207_T2>(__safeDI_t0Builder)
+        return S3207_Root0(anyT0Builder: anyT0Builder, lazyT1: lazyT1, t0Builder: t0Builder)
+    }
+}
+#endif

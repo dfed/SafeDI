@@ -51,7 +51,7 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 		}
 		edgeOffsets.append(Int32(edgeTargets.count))
 		nodes = walk.nodes
-		indexByNode = walk.indexByNode
+		slotsByHash = Self.slotsByHash(of: walk.nodes)
 		self.edgeOffsets = edgeOffsets
 		self.edgeTargets = edgeTargets
 		parentByNode = walk.parentByNode
@@ -173,7 +173,39 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 	}
 
 	func index(of node: Node) -> Int? {
-		indexByNode[node].map(Int.init)
+		let mask = slotsByHash.count - 1
+		var slot = node.hashValue & mask
+		while slotsByHash[slot] >= 0 {
+			let index = Int(slotsByHash[slot])
+			if nodes[index] == node {
+				return index
+			} else {
+				slot = (slot + 1) & mask
+			}
+		}
+		return nil
+	}
+
+	/// An open-addressed table of the index of each node of `nodes`, placed by its hash and probed linearly, at least twice
+	/// as many slots as nodes so that a probe ends at an empty slot (-1). It answers `index(of:)` as a dictionary from node
+	/// to index would, holding four bytes a slot where a dictionary would hold a copy of each node: a world's graph keeps
+	/// it as long as the graph lives, and a module holds every mock world's graph through its roots' naming. The hash is
+	/// seeded per process, so only where a node sits in the table follows it, never an answer.
+	private static func slotsByHash(of nodes: [Node]) -> [Int32] {
+		var slotCount = 2
+		while slotCount < nodes.count * 2 {
+			slotCount *= 2
+		}
+		let mask = slotCount - 1
+		var slots = [Int32](repeating: -1, count: slotCount)
+		for (index, node) in nodes.enumerated() {
+			var slot = node.hashValue & mask
+			while slots[slot] >= 0 {
+				slot = (slot + 1) & mask
+			}
+			slots[slot] = Int32(index)
+		}
+		return slots
 	}
 
 	/// The targets of the node's edges, in the order its edges were given.
@@ -258,7 +290,8 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 		var nextEdge = 0
 	}
 
-	private let indexByNode: [Node: Int32]
+	/// Each node's index, by the node's hash (`slotsByHash(of:)`).
+	private let slotsByHash: [Int32]
 	/// Where each node's targets start in `edgeTargets`; the last entry is the number of edges.
 	private let edgeOffsets: [Int32]
 	/// The target of every edge, each node's in a run starting at its offset.

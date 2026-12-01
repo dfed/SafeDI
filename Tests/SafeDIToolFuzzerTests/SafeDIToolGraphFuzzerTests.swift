@@ -10176,7 +10176,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// `lazyCycleConfigurationFieldReason` too, which the run without layout shows alone.
 	static let publicMockCycleEdgeChosenByNameSeeds: [UInt64] = [
 		6, 171, 212, 219, 241, 265, 296, 319, 343, 362, 372, 406, 425, 440, 498, 516, 562, 571, 646, 674, 681, 786, 814, 823,
-		917,
+		887, 917,
 	]
 
 	/// `issues` with `cycleEdgeChosenByNameReason`'s shape, combined with its seeds' other shapes, where the run lays out

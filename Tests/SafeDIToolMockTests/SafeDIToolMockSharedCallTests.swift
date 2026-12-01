@@ -255,6 +255,131 @@ struct SafeDIToolMockSharedCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValuesInWalksOrder_whenRecordsWriteFillBodyReadingMocksBuilderInPlace() async throws {
+		// Entry 65 where the fill body reads a builder `mock()` takes: `Root` reaches `F` beneath `A` and beneath `B`, and
+		// each call fills `F`'s `api` with `Live`, which instantiates `logger: any Logger`, which nothing fulfills, so
+		// `mock()` takes `loggerBuilder`. The walk declares the fill's body once in `mock()`'s body, where it calls the
+		// builder; the records write the body in place in each place's function, which calls the same builder. Every class
+		// is stamped when it is built (`DifferentialValueCreationStamp`), the logger the probes' builder makes included.
+		let stamp = DifferentialValueCreationStamp.property(counterNamed: "FillStamp")
+		let feat = """
+		import SafeDI
+
+		\(DifferentialValueCreationStamp.counterDeclaration(named: "FillStamp"))
+
+		public protocol Api: AnyObject {}
+
+		@Instantiable(generateMock: .public)
+		public final class F: Instantiable {
+		    init(api: any Api) {
+		        self.api = api
+		    }
+
+		    @Instantiated let api: any Api
+		    \(stamp)
+		}
+		"""
+		let app = """
+		import Feat
+		import SafeDI
+
+		public protocol Logger: AnyObject {}
+
+		public final class StampedLogger: Logger {
+		    public init() {}
+		    \(stamp)
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [Api.self])
+		public final class Live: Instantiable, Api {
+		    public init(logger: any Logger) {
+		        self.logger = logger
+		    }
+
+		    @Instantiated let logger: any Logger
+		    \(stamp)
+		}
+
+		@Instantiable
+		public final class A: Instantiable {
+		    public init(f: F) {
+		        self.f = f
+		    }
+
+		    @Instantiated let f: F
+		    \(stamp)
+		}
+
+		@Instantiable
+		public final class B: Instantiable {
+		    public init(f: F) {
+		        self.f = f
+		    }
+
+		    @Instantiated let f: F
+		    \(stamp)
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(a: A, b: B) {
+		        self.a = a
+		        self.b = b
+		    }
+
+		    @Instantiated let a: A
+		    @Instantiated let b: B
+		    \(stamp)
+		}
+		"""
+		let modules = [
+			ModuleFixture(name: "Feat", packageName: "Feat", swiftFileContentByFilePath: ["FeatTypes.swift": feat]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["AppTypes.swift": app], dependencies: ["Feat"]),
+		]
+		// Each mode is pinned, so that the cell compares the walk with the records whatever the sweep's switches say.
+		let walkOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) { [modules] in
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		let recordsOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(true) { [modules] in
+			try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(true) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+			}
+		}
+		let walkText = try #require(walkOutput.modules["App"]).generatedFiles.values.sorted().joined()
+		let recordsText = try #require(recordsOutput.modules["App"]).generatedFiles.values.sorted().joined()
+		// The shape under test, as counts: the walk declares the fill's body once and calls the builder there; the
+		// records declare no body and call the builder in each place's function.
+		func count(of text: String, in generated: String) -> Int {
+			generated.components(separatedBy: text).count - 1
+		}
+		#expect(count(of: "func __safeDI_fillBody_", in: walkText) == 1)
+		#expect(count(of: "loggerBuilder()", in: walkText) == 1)
+		#expect(count(of: "__safeDI_fillBody_", in: recordsText) == 0)
+		#expect(count(of: "loggerBuilder()", in: recordsText) == 2)
+		func path(of output: MultiModuleTestOutput) throws -> DifferentialValuePath {
+			try DifferentialValuePath(modules: modules.map { module in
+				try DifferentialValueModule(
+					name: module.name,
+					packageName: module.packageName,
+					dependencyModuleNames: module.dependencies,
+					fixtureFiles: module.swiftFileContentByFilePath,
+					generatedFiles: #require(output.modules[module.name]).generatedFiles,
+				)
+			})
+		}
+		try await expectDifferentialValuesAgree(
+			feature: path(of: recordsOutput),
+			knownRight: path(of: walkOutput),
+			probes: [
+				DifferentialValueProbe("Root.mock(loggerBuilder: { StampedLogger() })"),
+				DifferentialValueProbe("(Root.mock(loggerBuilder: { StampedLogger() }), Root.mock(loggerBuilder: { StampedLogger() }))"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsWalksValues_whenOverrideClosureIsHandedFunctionOverFillOfErasedPlaceThatForwardsNothing() async throws {
 		// `Screen`'s mock takes no overrides, so `Root`'s hold a closure that builds `Screen`. The call hands it a function
 		// over the fill of `serviceBuilder`, an erased instantiator that forwards nothing, whose fill returns the wrapper's

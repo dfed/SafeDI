@@ -94,6 +94,7 @@ struct TypeFactsRecordFacts {
 		self.aliasIsDeclaredAtRoot = aliasIsDeclaredAtRoot
 		self.aliasIsDeclaredBeneathRoot = aliasIsDeclaredBeneathRoot
 		ownTypesDeclaredEscaping = Self.ownTypesDeclaredEscaping(of: scope)
+		declaredPropertyFormsTexts = scope.sortedDeclaredPropertyForms.map(\.forms.spelledInOrder)
 		var entryLocations = [Dependency.DeclarationLocation?]()
 		for propertyToGenerate in scope.identity.propertiesToGenerate {
 			switch propertyToGenerate {
@@ -128,6 +129,10 @@ struct TypeFactsRecordFacts {
 	let aliasIsDeclaredBeneathRoot: [Bool]
 	/// The names the scope's own construction declares `@escaping`, sorted.
 	let ownTypesDeclaredEscaping: [TypeDescription]
+	/// The forms each of the scope's declarations provides, as an answer's text spells them, in the order of
+	/// `ConstructionScope.sortedDeclaredPropertyForms`: spelled once per record, where each world's answers spelled them
+	/// again (`TypeFactsGraph.AnswerTable`).
+	let declaredPropertyFormsTexts: [String]
 	/// The location of the first dependency of each property to generate's label, in their order.
 	let entryLocations: [Dependency.DeclarationLocation?]
 	/// For a call of another module's public mock, what each of its fills binds from its site's scope struct, in the order
