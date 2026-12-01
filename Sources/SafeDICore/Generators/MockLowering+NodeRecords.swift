@@ -127,7 +127,8 @@ extension ScopeGenerator {
 		// Beneath an actor's argument, the walk reads a configuration of the `Sendable` form whole into a local before the
 		// function that builds its node (`MockLowering.Walk.isInsideActorArgument`), where the records read the overrides
 		// the function was handed. The values are the same, but the text is not, so such a root keeps the walk's statements.
-		guard !(cleanWorld?.readsSendableFieldBeneathActor ?? TypeFactsActorFold.readsSendableFieldBeneathActor(inWorldBuiltWhole: world, sendableConfigurationTypeNames: sendableConfigurationTypeNames)) else {
+		// A public mock's records read each field into a local as the walk does (`NodeRecords+PublicMockActor.swift`).
+		guard world.mockRootNames.publicMock != nil || !(cleanWorld?.readsSendableFieldBeneathActor ?? TypeFactsActorFold.readsSendableFieldBeneathActor(inWorldBuiltWhole: world, sendableConfigurationTypeNames: sendableConfigurationTypeNames)) else {
 			report(refusal: .mockDefaultValuedParameter, everyRefusal: { [.mockDefaultValuedParameter] }, isLaidOut: false, recordCount: 0)
 			return nil
 		}
@@ -182,7 +183,7 @@ extension ScopeGenerator {
 		}
 		MockOneCallObservation.observed(callsOwnHome: homeCall != nil, root: instantiable.concreteInstantiable)
 		guard let homeCall, let layout else { return layout }
-		return (statements: homeCall, surface: layout.surface, bindings: bindings, calledHomeRows: layout.calledHomeRows + [ownHome.home.row], homeClaims: MockHomeClaimsObservation.observer == nil ? nil : MockHomeClaims(order: [], calls: [], homes: [:], callsOwnHome: true), callsOwnHome: true, moduleEnteredPlacesUse: nil)
+		return (statements: homeCall, surface: layout.surface, bindings: bindings, calledHomeRows: layout.calledHomeRows + [ownHome.home.row], homeClaims: !MockHomeClaimsObservation.recordsClaims ? nil : MockHomeClaims(order: [], calls: [], homes: [:], callsOwnHome: true), callsOwnHome: true, moduleEnteredPlacesUse: nil)
 	}
 }
 
@@ -203,7 +204,7 @@ extension MockLowering {
 		guard ownHome.promotedCaptures.isEmpty, bindsOnlyNodes, !homeWorld.readsSendableFieldBeneathActor, bindings.receiverBindingLines.isEmpty, let surface = homeWorld.configurations.ownHomeSurface(ofRow: ownHome.home.row) else { return nil }
 		// A test that observes the homes a `mock()` calls is told it calls its own, whose body a review writes out as the
 		// `mock()`'s.
-		let homeClaims = MockHomeClaimsObservation.observer == nil ? nil : MockHomeClaims(order: [], calls: [], homes: [:], callsOwnHome: true)
+		let homeClaims = !MockHomeClaimsObservation.recordsClaims ? nil : MockHomeClaims(order: [], calls: [], homes: [:], callsOwnHome: true)
 		return (statements: MockHomes.ownHomeCall(of: ownHome, fields: surface.overridesFields, indent: TypeKeyBody.rootStatementIndentation), surface: surface, bindings: bindings, calledHomeRows: [ownHome.home.row], homeClaims: homeClaims, callsOwnHome: true, moduleEnteredPlacesUse: nil)
 	}
 }

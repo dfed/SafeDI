@@ -536,7 +536,7 @@ extension ScopeGenerator {
 		typesDeclaredEscaping: Set<TypeDescription>,
 		receiverModulesByLabel: [String: Set<String?>],
 		// D1 lane hook (lane C): and the families its calls fill, with the names the narrowest tier's body declares.
-		filledFamilies givenFilledFamilies: (families: [ScopeGenerator.FilledFamily], namesInBody: Set<String>)? = nil,
+		filledFamilies givenFilledFamilies: (families: [FilledFamily], namesInBody: Set<String>)? = nil,
 		context: PublicMockContext,
 	) -> PublicMockPlan {
 		let typeName = instantiable.concreteInstantiable.asSource

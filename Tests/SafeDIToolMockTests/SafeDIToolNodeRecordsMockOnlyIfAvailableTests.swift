@@ -1305,6 +1305,133 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
+	@Test(arguments: [true, false])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsTheWalk_whenOnlyOneCallerOfSharedReceiverForwardsLabelMockRootNamesApart(forwardingIsBuiltFirst: Bool) async throws {
+		// `Middle` builds `Leaf`, which receives `service` only if available. `Root` builds `Middle` beneath `Forwarding`,
+		// which is forwarded `service`, and beneath `Plain`, which declares none, so the mock root binds an override of it.
+		// `Gauge`, beside them, receives an `Instantiator` of it only if available, so `mock()` names both overrides
+		// apart. `Leaf` beneath `Forwarding` reads the forwarded `service`, and beneath `Plain` the override, yet both calls
+		// reach one variant of `Middle`, since the read is keyed alike whichever answers it. Node records refuse the mock
+		// root, whose walk writes a function for each call, whichever caller `Root` builds first.
+		let fixture = Self.namesApartSeenApartFixture(
+			forwardingIsBuiltFirst: forwardingIsBuiltFirst,
+			leaf: """
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(service: Engine?) {
+			        self.service = service
+			    }
+
+			    @Received(onlyIfAvailable: true) let service: Engine?
+			}
+			""",
+		)
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe("{ let service = Engine(); return Root.mock().forwardingBuilder.instantiate(service).middle.leaf.service === service }()"),
+				DifferentialValueProbe("{ let service = Engine(); return Root.mock(safeDIOverrides: .init(service_Engine: service)).plain.middle.leaf.service === service }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	@Test(arguments: [true, false])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsTheWalk_whenOnlyOneCallerOfSharedRenamerForwardsLabelMockRootNamesApart(forwardingIsBuiltFirst: Bool) async throws {
+		// As above, with `Leaf` renaming `service` only if available instead of receiving it.
+		let fixture = Self.namesApartSeenApartFixture(
+			forwardingIsBuiltFirst: forwardingIsBuiltFirst,
+			leaf: """
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(other: Engine?) {
+			        self.other = other
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "service", ofType: Engine.self, onlyIfAvailable: true) let other: Engine?
+			}
+			""",
+		)
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
+		#expect(output.mockFiles == walkOutput.mockFiles)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsTheWalk_whenTwoVariantsOfOneTypeCallOneRenameOfLabelMockRootNamesApart() async throws {
+		// `Middle` renames `service` only if available and receives `flag`, which `Forwarding` builds by value and `Plain`
+		// lazily: `Middle` takes two variants, each called once, which call one variant of the rename. Beneath
+		// `Forwarding` the rename reads the forwarded `service`, beneath `Plain` the mock root's override.
+		var fixture = Self.namesApartSeenApartFixture(forwardingIsBuiltFirst: true, leaf: nil)
+		fixture["Forwarding.swift"] = """
+		@Instantiable
+		public final class Forwarding: Instantiable {
+		    public init(flag: Flag, middle: Middle, service: Engine) {
+		        self.flag = flag
+		        self.middle = middle
+		        self.service = service
+		    }
+
+		    @Instantiated let flag: Flag
+		    @Instantiated let middle: Middle
+		    @Forwarded let service: Engine
+		}
+		"""
+		fixture["Plain.swift"] = """
+		@Instantiable
+		public final class Plain: Instantiable {
+		    public init(flag: LazilyInstantiated<Flag>, middle: Middle) {
+		        self.flag = flag
+		        self.middle = middle
+		    }
+
+		    @Instantiated let flag: LazilyInstantiated<Flag>
+		    @Instantiated let middle: Middle
+		}
+		"""
+		fixture["Middle.swift"] = """
+		@Instantiable
+		public final class Middle: Instantiable {
+		    public init(flag: Flag, renamedService: Engine?) {
+		        self.flag = flag
+		        self.renamedService = renamedService
+		    }
+
+		    @Received let flag: Flag
+		    @Received(fulfilledByDependencyNamed: "service", ofType: Engine.self, onlyIfAvailable: true) let renamedService: Engine?
+		}
+		"""
+		fixture["Flag.swift"] = """
+		@Instantiable
+		public final class Flag: Instantiable {
+		    public init() {}
+		}
+		"""
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
+		#expect(output.mockFiles == walkOutput.mockFiles)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -2066,6 +2193,77 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		// Nothing is compared where compile verification is off.
 		guard let comparison else { return }
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	/// A mock root that builds `Middle` beneath `Forwarding`, which is forwarded `service`, and beneath `Plain`, which
+	/// declares none, beside `Gauge`, which receives an `Instantiator` of `service` only if available, so `mock()` names
+	/// its two overrides of `service` apart. `Middle` builds `leaf`'s type where one is given.
+	private static func namesApartSeenApartFixture(forwardingIsBuiltFirst: Bool, leaf: String?) -> [String: String] {
+		let rootProperties = forwardingIsBuiltFirst ? ["forwardingBuilder: Instantiator<Forwarding>", "gauge: Gauge", "plain: Plain"] : ["plain: Plain", "gauge: Gauge", "forwardingBuilder: Instantiator<Forwarding>"]
+		var fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(\(rootProperties.joined(separator: ", "))) {
+			\(rootProperties.map { "        self.\($0.prefix { $0 != ":" }) = \($0.prefix { $0 != ":" })" }.joined(separator: "\n"))
+			    }
+
+			\(rootProperties.map { "    @Instantiated let \($0)" }.joined(separator: "\n"))
+			}
+			""",
+			"Forwarding.swift": """
+			@Instantiable
+			public final class Forwarding: Instantiable {
+			    public init(middle: Middle, service: Engine) {
+			        self.middle = middle
+			        self.service = service
+			    }
+
+			    @Instantiated let middle: Middle
+			    @Forwarded let service: Engine
+			}
+			""",
+			"Plain.swift": """
+			@Instantiable
+			public final class Plain: Instantiable {
+			    public init(middle: Middle) {
+			        self.middle = middle
+			    }
+
+			    @Instantiated let middle: Middle
+			}
+			""",
+			"Gauge.swift": """
+			@Instantiable
+			public final class Gauge: Instantiable {
+			    public init(service: Instantiator<Engine>?) {
+			        self.service = service
+			    }
+
+			    @Received(onlyIfAvailable: true) let service: Instantiator<Engine>?
+			}
+			""",
+			"Engine.swift": """
+			@Instantiable
+			public final class Engine: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		if let leaf {
+			fixture["Middle.swift"] = """
+			@Instantiable
+			public final class Middle: Instantiable {
+			    public init(leaf: Leaf) {
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let leaf: Leaf
+			}
+			"""
+			fixture["Leaf.swift"] = leaf
+		}
+		return fixture
 	}
 
 	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each

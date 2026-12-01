@@ -269,12 +269,13 @@ extension NodeRecords {
 		}
 		return (0..<VariantID(world.variantCount)).filter { variant in
 			guard world.kind(of: world.declaration(of: variant)) == .hole, !placedPerPath.contains(world.declaration(of: variant)) else { return false }
-			// At most one step a variant: a cycle of variants each called once is reached from no root.
+			// At most one step a variant: a cycle of variants each called once is reached from no root. A variant no placed
+			// variant calls is on no route: a call that closes a cycle builds no place of it, and nothing writes its hole.
 			var node = variant
 			for _ in 0..<world.variantCount where node != root && node >= 0 && callCounts[Int(node)] == 1 {
 				node = callers[Int(node)]
 			}
-			return node != root
+			return node != root && callCounts[Int(node)] != 0
 		}.compactMap { world.property(of: world.declaration(of: $0))?.label }.sorted()
 	}
 }

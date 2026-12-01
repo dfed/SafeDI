@@ -79,6 +79,10 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 		/// The records of the world's top graph with its rows (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:expandedRows:outerDeclarations:)`)
 		/// refuse the world, after the pre-pass named its root and its rows were made.
 		case cleanRecordsRefused
+		/// The world lays out a node beneath an edge the module's configurations leave out
+		/// (`ScopeGenerator.MockContext.cycleEdges`), which reads no override where the world is built whole, while a row
+		/// beneath it is laid out as if it read one (`MockWorldsSharing.reasonWorldIsBuiltWhole(ofWorld:)`).
+		case laysOutNodeBeneathEdgeConfigurationsLeaveOut
 	}
 
 	/// One mock root's world.
