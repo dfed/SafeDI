@@ -50,11 +50,11 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 	/// arbitrary larger start, a world laid out early can give a candidate whose rows are otherwise refused its only home
 	/// row, and that candidate is then left out.
 	@Test
-	func worldsLaidOut_leavesOutOnlyHomedCandidatesAndFollowsNoOrder_whenRelationsAreGenerated() {
+	func worldsLaidOut_leavesOutOnlyHomedCandidatesAndFollowsNoOrder_whenRelationsAreGenerated() async {
 		var generator = SplitMix(seed: 20_261_129)
 		for _ in 0..<500 {
 			let relation = Relation(using: &generator)
-			let (laidOut, walked) = relation.laidOut(startingFrom: relation.mustLayOut, order: Array(relation.worlds))
+			let (laidOut, walked) = await relation.laidOut(startingFrom: relation.mustLayOut, order: Array(relation.worlds))
 			for world in relation.worlds where !laidOut[world] {
 				#expect(relation.isCandidate[world])
 				#expect(relation.hasOwnHome(world, under: laidOut), "\(relation): \(world) is left out with no home")
@@ -63,7 +63,8 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 			for _ in 0..<6 {
 				var order = Array(relation.worlds)
 				order.shuffle(using: &generator)
-				#expect(relation.laidOut(startingFrom: relation.mustLayOut, order: order).laidOut == laidOut, "\(relation) in order \(order)")
+				let laidOutInOrder = await relation.laidOut(startingFrom: relation.mustLayOut, order: order).laidOut
+				#expect(laidOutInOrder == laidOut, "\(relation) in order \(order)")
 			}
 		}
 	}
@@ -71,17 +72,17 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 	/// Property (1) over the starts the loop passes through from the must-lay-out worlds: each round's set leads to the
 	/// least final set.
 	@Test
-	func worldsLaidOut_endsAtLeastFinalSet_whenStartingFromEachSetTheLoopPassesThrough() {
+	func worldsLaidOut_endsAtLeastFinalSet_whenStartingFromEachSetTheLoopPassesThrough() async {
 		var generator = SplitMix(seed: 1_544)
 		for _ in 0..<500 {
 			let relation = Relation(using: &generator)
-			let least = relation.laidOut(startingFrom: relation.mustLayOut, order: Array(relation.worlds)).laidOut
+			let least = await relation.laidOut(startingFrom: relation.mustLayOut, order: Array(relation.worlds)).laidOut
 			var start = relation.mustLayOut
 			for world in relation.worlds where !relation.isCandidate[world] {
 				start[world] = true
 			}
 			while true {
-				let final = relation.laidOut(startingFrom: start, order: Array(relation.worlds)).laidOut
+				let final = await relation.laidOut(startingFrom: start, order: Array(relation.worlds)).laidOut
 				#expect(final == least, "\(relation) from \(start)")
 				let next = relation.worlds.map { start[$0] || !relation.hasOwnHome($0, under: start) }
 				guard next != start else { break }
@@ -157,6 +158,19 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 			try await counts.append(work(of: [.namingMockRoots, .walkingMockWorldsForRows, .namingMockRootsLeftOutOfRows], in: fixture))
 		}
 		#expect(counts == [[2, 2, 0], [4, 4, 0], [8, 8, 0], [1, 1, 0], [1, 1, 0], [1, 1, 0]])
+	}
+
+	/// A world left out reads no top graph before its root is named: its candidacy and its root are read from its type's
+	/// declaration in the rows graph. Only the roots laid out read theirs, each a root whose type the rows graph does not
+	/// build, refused for want of that fact; the rows graph is folded once for the module.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsNoTopGraphForWorldLeftOut_whenRootsOrChainsGrow() async throws {
+		var counts = [[Int]]()
+		for fixture in [2, 4, 8].map({ Self.rootsFixture(rootCount: $0) }) + [4, 8, 16].map({ Self.chainFixture(linkCount: $0) }) {
+			try await counts.append(work(of: [.readingTopGraphsBeforeNames, .refusingMockWorldCandidatesForWantOfFact, .foldingRowsGraphForCandidacy, .namingMockRootsLeftOutOfRows], in: fixture))
+		}
+		#expect(counts == [[2, 2, 2, 0], [4, 4, 2, 0], [8, 8, 2, 0], [1, 1, 5, 0], [1, 1, 9, 0], [1, 1, 17, 0]])
 	}
 
 	/// A module that writes no home, as a life-like one measured with layout, sharing and homes on does: its one type built
@@ -473,6 +487,41 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		#expect(output.mockFiles == everyWorld.mockFiles)
 	}
 
+	/// `Feature` is laid out for want of a fact: every other world builds it as a `FeatureProtocol`, with its hand-written
+	/// `fake()`, which returns that type and is passed none of `Feature`'s dependencies, so the rows graph builds the type
+	/// only with other children than its root's (`MockWorldsCandidacy.Reason.rootsDeclarationNotShared`).
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutWorldForWantOfFact_whenOtherWorldsBuildRootsTypeWithHandWrittenMockPassedNoDependency() async throws {
+		let fixture = Self.homedFeatureFixture(screenProperty: "feature: any FeatureProtocol", feature: """
+		@Instantiable(fulfillingAdditionalTypes: [FeatureProtocol.self], generateMock: true)
+		public struct Feature: Instantiable, FeatureProtocol {
+		    public init(mark: Mark) {
+		        self.mark = mark
+		    }
+
+		    @Instantiated let mark: Mark
+		}
+		""", extra: [
+			"""
+			public protocol FeatureProtocol {}
+			""",
+			"""
+			@Instantiable(fulfillingAdditionalTypes: [FeatureProtocol.self], mockOnly: true, customMockName: "fake")
+			extension Feature {
+			    public static func fake() -> any FeatureProtocol {
+			        Feature(mark: Mark())
+			    }
+			}
+			""",
+		])
+		let (output, report) = try await layout(of: fixture)
+		#expect(report == MockWorldsLayoutReport(worldsLeftOut: [], rounds: [["Feature", "Root"]], differences: []))
+		let everyWorld = try await layout(of: fixture, laysOutEveryWorld: true).output
+		#expect(output.mockFiles == everyWorld.mockFiles)
+		#expect(try await work(of: .refusingMockWorldCandidatesForWantOfFact, in: fixture) == 2)
+	}
+
 	// MARK: Roots lowered with no names
 
 	/// `Feature`'s world is left out of the rows, so its root is never named: its `mock()` is one call of its own type's
@@ -571,6 +620,338 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		""")
 		let everyWorld = try await layout(of: Self.homedFeatureFixture, laysOutEveryWorld: true).output
 		#expect(output.mockFiles == everyWorld.mockFiles)
+	}
+
+	/// `Feature`'s world is left out of the rows, as in a module of its own, while `Feed`, a module `App` depends on, declares
+	/// `Gadget`'s public mock and `Feature` builds `Gadget` inline: the candidate reads the types its declaration builds in the
+	/// rows graph for another module's public mock types, and its `mock()` is still one call of its own type's home.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_callsOwnHomeWithNoNames_whenWorldLeftOutOfRowsBuildsTypeWithAnotherModulesPublicMockInline() async throws {
+		let modules = Self.homedFeatureBuildingFeedGadgetModules
+		let (output, reports) = try await layout(ofModules: modules)
+		#expect(reports == [MockWorldsLayoutReport(worldsLeftOut: ["Feature"], rounds: [["AlphaRoot", "BetaRoot", "Screen"]], differences: [])])
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension AlphaRoot {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            screen: Screen.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen
+		            )
+		        }
+
+		        var screen: Screen.SafeDIMockConfiguration { __safeDI_storage.screen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: Screen.SafeDIMockConfiguration
+		            ) {
+		                self.screen = screen
+		            }
+
+		            let screen: Screen.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> AlphaRoot {
+		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+		            let feature: Feature = Feature.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.feature)
+		            let mark = if let safeDIBuilder = safeDIOverrides.mark { safeDIBuilder() } else { Mark() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(feature, mark) } else { Screen(feature: feature, mark: mark) }
+		        }
+		        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
+		        return AlphaRoot(screen: screen)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension BetaRoot {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            screen: Screen.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen
+		            )
+		        }
+
+		        var screen: Screen.SafeDIMockConfiguration { __safeDI_storage.screen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: Screen.SafeDIMockConfiguration
+		            ) {
+		                self.screen = screen
+		            }
+
+		            let screen: Screen.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> BetaRoot {
+		        func __safeDI_screen(safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+		            let feature: Feature = Feature.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.feature)
+		            let mark = if let safeDIBuilder = safeDIOverrides.mark { safeDIBuilder() } else { Mark() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(feature, mark) } else { Screen(feature: feature, mark: mark) }
+		        }
+		        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
+		        return BetaRoot(screen: screen)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Feature {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            mark: (() -> Mark)? = nil,
+		            gadget: (() -> Gadget)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                mark: mark,
+		                gadget: gadget
+		            )
+		        }
+
+		        var mark: (() -> Mark)? { __safeDI_storage.mark }
+		        var gadget: (() -> Gadget)? { __safeDI_storage.gadget }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                mark: (() -> Mark)?,
+		                gadget: (() -> Gadget)?
+		            ) {
+		                self.mark = mark
+		                self.gadget = gadget
+		            }
+
+		            let mark: (() -> Mark)?
+		            let gadget: (() -> Gadget)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Feature {
+		        return Feature.__safeDI_mockBuilder(safeDIOverrides: .init(mark: safeDIOverrides.mark, gadget: safeDIOverrides.gadget))
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Feature {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            mark: (() -> Mark)? = nil,
+		            gadget: (() -> Gadget)? = nil,
+		            _ safeDIBuilder: ((Mark, Gadget) -> Feature)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                mark: mark,
+		                gadget: gadget,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var mark: (() -> Mark)? { __safeDI_storage.mark }
+		        var gadget: (() -> Gadget)? { __safeDI_storage.gadget }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Mark, Gadget) -> Feature)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                mark: (() -> Mark)?,
+		                gadget: (() -> Gadget)?,
+		                safeDIBuilder: ((Mark, Gadget) -> Feature)?
+		            ) {
+		                self.mark = mark
+		                self.gadget = gadget
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let mark: (() -> Mark)?
+		            let gadget: (() -> Gadget)?
+		            let safeDIBuilder: ((Mark, Gadget) -> Feature)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Feature {
+		    static func __safeDI_mockBuilder(safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {
+		        let mark = if let safeDIBuilder = safeDIOverrides.mark { safeDIBuilder() } else { Mark() }
+		        let gadget = if let safeDIBuilder = safeDIOverrides.gadget { safeDIBuilder() } else { Gadget() }
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(mark, gadget) } else { Feature(mark: mark, gadget: gadget) }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            feature: Feature.SafeDIMockConfiguration = .init(),
+		            mark: (() -> Mark)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                feature: feature,
+		                mark: mark
+		            )
+		        }
+
+		        var feature: Feature.SafeDIMockConfiguration { __safeDI_storage.feature }
+		        var mark: (() -> Mark)? { __safeDI_storage.mark }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                feature: Feature.SafeDIMockConfiguration,
+		                mark: (() -> Mark)?
+		            ) {
+		                self.feature = feature
+		                self.mark = mark
+		            }
+
+		            let feature: Feature.SafeDIMockConfiguration
+		            let mark: (() -> Mark)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        func __safeDI_feature(safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {
+		            let mark = if let safeDIBuilder = safeDIOverrides.mark { safeDIBuilder() } else { Mark() }
+		            let gadget = if let safeDIBuilder = safeDIOverrides.gadget { safeDIBuilder() } else { Gadget() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(mark, gadget) } else { Feature(mark: mark, gadget: gadget) }
+		        }
+		        let feature: Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.feature)
+		        let mark = if let safeDIBuilder = safeDIOverrides.mark { safeDIBuilder() } else { Mark() }
+		        return Screen(feature: feature, mark: mark)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            feature: Feature.SafeDIMockConfiguration = .init(),
+		            mark: (() -> Mark)? = nil,
+		            _ safeDIBuilder: ((Feature, Mark) -> Screen)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                feature: feature,
+		                mark: mark,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var feature: Feature.SafeDIMockConfiguration { __safeDI_storage.feature }
+		        var mark: (() -> Mark)? { __safeDI_storage.mark }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Feature, Mark) -> Screen)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                feature: Feature.SafeDIMockConfiguration,
+		                mark: (() -> Mark)?,
+		                safeDIBuilder: ((Feature, Mark) -> Screen)?
+		            ) {
+		                self.feature = feature
+		                self.mark = mark
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let feature: Feature.SafeDIMockConfiguration
+		            let mark: (() -> Mark)?
+		            let safeDIBuilder: ((Feature, Mark) -> Screen)?
+		        }
+		    }
+		}
+		#endif
+		"""])
+		let everyWorld = try await layout(ofModules: modules, laysOutEveryWorld: true).output
+		#expect(output.modules["App"]?.generatedFiles == everyWorld.modules["App"]?.generatedFiles)
+	}
+
+	/// `Feature`, whose world would be left out of the rows, holds an erased instantiator of `NamedService` whose first generic
+	/// argument is not the `String` `NamedService` forwards: its root keeps its tree, whose build reports the mismatch, as
+	/// without sharing, before the layout reads any root's candidacy, so a candidacy never asks whether the module holds one.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_reportsMismatchBeforeLayingOutWorlds_whenWorldHoldsErasedInstantiatorForwardingOtherProperties() async {
+		var fixture = Self.homedFeatureFixture
+		fixture[3] = """
+		@Instantiable(generateMock: true)
+		public struct Feature: Instantiable {
+		    public init(mark: Mark, serviceBuilder: ErasedInstantiator<Void, any Service>) {
+		        self.mark = mark
+		        self.serviceBuilder = serviceBuilder
+		    }
+
+		    @Instantiated let mark: Mark
+		    @Instantiated(fulfilledByType: "NamedService") let serviceBuilder: ErasedInstantiator<Void, any Service>
+		}
+		"""
+		fixture += [
+			"""
+			public protocol Service {}
+			""",
+			"""
+			@Instantiable
+			public struct NamedService: Service, Instantiable {
+			    public init(name: String) {
+			        self.name = name
+			    }
+
+			    @Forwarded let name: String
+			}
+			""",
+		]
+		let reports = await layoutReports(ofFixtureThatThrows: fixture) { fixtures in
+			"""
+			\(fixtures["Feature.swift"]):9:5: error: The first generic argument of `serviceBuilder: ErasedInstantiator<Void, any Service>` on `Feature` must be the @Forwarded properties of `NamedService`, which it builds. Declare it as `ErasedInstantiator<String, any Service>`.
+			"""
+		}
+		#expect(reports == [])
 	}
 
 	/// `Feature`'s type takes the `Sendable` form of configuration, so its world is laid out and its root named, as before.
@@ -785,6 +1166,81 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		}
 		#endif
 		""")
+	}
+
+	/// `Store`, an actor, is sent its configuration: the walk reads it into `__safeDI_worker__overrides`, a local the
+	/// functions declared inside read, where the records hand each function its configuration's path. Read with the homes
+	/// put back, the two texts are one, for `Host`'s root and for `Store`'s.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_comparesEqualToWalk_whenWalkReadsActorsConfigurationIntoLocal() async throws {
+		let (stream, continuation) = AsyncStream.makeStream(of: (root: String, differences: [String]).self)
+		_ = try await NodeRecordsChecks.$wholeMockTextObserver.withValue(TaskLocalFunction { report, _, differences in
+			continuation.yield((root: report.root, differences: differences))
+		}) {
+			try await layout(of: [
+				"""
+				@Instantiable(generateMock: true)
+				public final class Host: Instantiable {
+				    public init(store: Store, other: Other) {
+				        self.store = store
+				        self.other = other
+				    }
+
+				    @Instantiated let store: Store
+				    @Instantiated let other: Other
+				}
+				""",
+				"""
+				@Instantiable(generateMock: true)
+				public actor Store: Instantiable {
+				    public init(worker: Worker) {
+				        self.worker = worker
+				    }
+
+				    @Instantiated let worker: Worker
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Worker: Instantiable {
+				    public init(helper: Helper) {
+				        self.helper = helper
+				    }
+
+				    @Instantiated let helper: Helper
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Helper: Instantiable {
+				    public init(childBuilder: Instantiator<Child>) {
+				        self.childBuilder = childBuilder
+				    }
+
+				    @Instantiated let childBuilder: Instantiator<Child>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Child: Instantiable {
+				    public init() {}
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Other: Instantiable {
+				    public init() {}
+				}
+				""",
+			])
+		}
+		continuation.finish()
+		var outcomes = [String: [String]]()
+		for await comparison in stream {
+			outcomes[comparison.root, default: []] += comparison.differences
+		}
+		#expect(outcomes == ["Host": [], "Store": []])
 	}
 
 	/// `Panel`'s promotion binds the `Token` it receives, so its world is laid out in the first round and its root named.
@@ -1058,6 +1514,58 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		return (output, report)
 	}
 
+	/// Each module's generated files and the layout reports of the modules that lay worlds out, as
+	/// `layout(of:laysOutEveryWorld:skipsCompileVerification:)` makes them, with `.safedi` files between the modules.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func layout(ofModules modules: [ModuleFixture], laysOutEveryWorld: Bool = false) async throws -> (output: MultiModuleTestOutput, reports: [MockWorldsLayoutReport]) {
+		let (stream, continuation) = AsyncStream.makeStream(of: MockWorldsLayoutReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+					try await MockWorldsLayoutObservation.$laysOutEveryWorld.withValue(laysOutEveryWorld) {
+						try await MockWorldsLayoutObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+							try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+						}
+					}
+				}
+			}
+		}
+		continuation.finish()
+		var reports = [MockWorldsLayoutReport]()
+		for await report in stream {
+			reports.append(report)
+		}
+		return (output, reports)
+	}
+
+	/// The layout reports of one generation of `fixture`, laid out as `layout(of:laysOutEveryWorld:skipsCompileVerification:)`
+	/// lays it out, whose run throws the error `diagnostics` gives.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func layoutReports(ofFixtureThatThrows fixture: [String], diagnostics: (_ fixtures: FixturePaths) -> String) async -> [MockWorldsLayoutReport] {
+		let (stream, continuation) = AsyncStream.makeStream(of: MockWorldsLayoutReport.self)
+		var filesMade = [URL]()
+		await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+					await MockWorldsLayoutObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						await assertThrowsError(diagnostics: diagnostics) {
+							try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+						}
+					}
+				}
+			}
+		}
+		filesToDelete += filesMade
+		continuation.finish()
+		var reports = [MockWorldsLayoutReport]()
+		for await report in stream {
+			reports.append(report)
+		}
+		return reports
+	}
+
 	/// The module's mocks and its layout report, as `layout(of:laysOutEveryWorld:skipsCompileVerification:)` makes them,
 	/// with every difference the node records' oracle reports, which lowers each clean root from its world built whole too.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -1211,6 +1719,67 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		    public init() {}
 		}
 		""",
+	]
+
+	/// `homedFeatureFixture`'s module, `App`, where `Feature` also builds `Gadget`, whose public mock `Feed` declares.
+	private static let homedFeatureBuildingFeedGadgetModules = [
+		ModuleFixture(name: "Feed", packageName: "Feed", swiftFileContentByFilePath: ["Gadget.swift": """
+		import SafeDI
+
+		@Instantiable(generateMock: .public)
+		public struct Gadget: Instantiable {
+		    public init() {}
+		}
+		"""]),
+		ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["AppTypes.swift": """
+		import Feed
+		import SafeDI
+
+		@Instantiable(generateMock: true)
+		public struct AlphaRoot: Instantiable {
+		    public init(screen: Screen) {
+		        self.screen = screen
+		    }
+
+		    @Instantiated let screen: Screen
+		}
+
+		@Instantiable(generateMock: true)
+		public struct BetaRoot: Instantiable {
+		    public init(screen: Screen) {
+		        self.screen = screen
+		    }
+
+		    @Instantiated let screen: Screen
+		}
+
+		@Instantiable(generateMock: true)
+		public struct Screen: Instantiable {
+		    public init(feature: Feature, mark: Mark) {
+		        self.feature = feature
+		        self.mark = mark
+		    }
+
+		    @Instantiated let feature: Feature
+		    @Instantiated let mark: Mark
+		}
+
+		@Instantiable(generateMock: true)
+		public struct Feature: Instantiable {
+		    public init(mark: Mark, gadget: Gadget) {
+		        self.mark = mark
+		        self.gadget = gadget
+		    }
+
+		    @Instantiated let mark: Mark
+		    @Instantiated let gadget: Gadget
+		}
+
+		@Instantiable
+		public struct Mark: Instantiable {
+		    public init() {}
+		}
+		"""], dependencies: ["Feed"], activeCompilationConditions: ["DEBUG"]),
 	]
 
 	/// The roles of the six mocked types of `sixRootFixture(names:)`, in the order its names are given.
@@ -1520,9 +2089,9 @@ private struct Relation: CustomStringConvertible {
 
 	/// The loop's result from `start`, its worlds handed to it in `order`, and the worlds it walked, in `order`'s terms
 	/// mapped back.
-	func laidOut(startingFrom start: [Bool], order: [Int]) -> (laidOut: [Bool], walked: [Int]) {
+	func laidOut(startingFrom start: [Bool], order: [Int]) async -> (laidOut: [Bool], walked: [Int]) {
 		var walked = [Int]()
-		let isLaidOut = MockWorldsSharing.worldsLaidOut(
+		let isLaidOut = await MockWorldsSharing.worldsLaidOut(
 			startingFrom: order.map { start[$0] },
 			isCandidate: order.map { isCandidate[$0] },
 			state: &walked,

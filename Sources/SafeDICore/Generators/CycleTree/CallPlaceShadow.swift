@@ -18,16 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// The test hook that compares the order a scope builds its children in today with the order it would build them in if
-/// each child on a cycle were a call place: test only.
-public enum CallPlaceOrderObservation {
-	/// Called, when set, for each place of a production root's tree that reaches a cycle, where the place builds two or
-	/// more children: the place's root type or property, the order today's tree builds its children in there, and the
-	/// order the place's scope builds them in where each child on a cycle is a call place, each as indices among the
-	/// scope's children.
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ scope: String, _ todaysOrder: [Int], _ callPlaceOrder: [Int]) -> Void>?
-}
-
 extension DependencyTreeGenerator {
 	/// A place of today's tree that builds a scope as a property, with the declarations its path gives it, as the scopes
 	/// above it declare them: each scope's declarations hide those above of their labels, and the property a place is
@@ -228,7 +218,7 @@ extension DependencyTreeGenerator {
 			// The members of each child's loop of builders, which a `_received` function passes the child's function. Where
 			// the walk is of a body with call places, the loops are that body's own generator's: no check compares them
 			// with the loops today's tree finds at the place, only the bodies and answers that follow from them
-			// (`PlanBodiesChecks`).
+			// (`MockVariantBodyChecks`).
 			let loopMembersByChildIndex = generator.loopMembersPassedByReceivedFunctions(of: orderedChildren, includingChildrenWithoutCycleParameters: true)
 			for child in orderedChildren where scope.propertiesToGenerate.indices.contains(child.index) {
 				let loopMembers = loopMembersByChildIndex[child.index, default: []]
@@ -544,25 +534,5 @@ extension DependencyTreeGenerator {
 		)
 		callPlace.sourceFilePath = instantiable.sourceFilePath
 		return callPlace
-	}
-
-	/// Each place of `todaysTree` that builds two or more children: what the place is, the scope it builds, and the order
-	/// it builds the scope's children in. `rootScope` is the scope `todaysTree` was built from; a place's children are
-	/// its scope's, index by index.
-	static func siblingOrders(ofTodaysTree todaysTree: ScopeGenerator, builtFrom rootScope: Scope) -> [(place: String, scope: Scope, order: [Int])] {
-		var orders = [(place: String, scope: Scope, order: [Int])]()
-		var places = [(generator: todaysTree, scope: rootScope)]
-		while let (generator, scope) = places.popLast() {
-			let children = generator.orderedChildrenComputedAfresh(propertiesGeneratedLater: [])
-			if children.count > 1 {
-				orders.append((place: generator.scopeData.asDOTNode, scope: scope, order: children.map(\.index)))
-			}
-			for child in children where scope.propertiesToGenerate.indices.contains(child.index) {
-				if case let .instantiated(_, childScope, _) = scope.propertiesToGenerate[child.index] {
-					places.append((generator: child.generator, scope: childScope))
-				}
-			}
-		}
-		return orders
 	}
 }

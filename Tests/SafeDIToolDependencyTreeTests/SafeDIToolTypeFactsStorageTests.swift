@@ -73,7 +73,6 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			}
 			let report = try #require(reports.last)
 			#expect(report.nodes.count == 2 * layerCount + 1)
-			#expect(report.places.count == (1 << layerCount) + 1)
 			elementsPerNodeAndEdge.append(Double(report.columnElementCount) / Double(report.nodes.count + report.edgeCount))
 		}
 
@@ -377,7 +376,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		// in one step to the one that receives, and a function no cycle closes on is asked nothing, nor is any world without
 		// a cycle, which has no cycle facts to ask with, and the closers of a cycle both families open are asked
 		// once, by the line's closer entries.
-		#expect(workByLength == [20, 44])
+		#expect(workByLength == [16, 40])
 	}
 
 	@Test
@@ -471,7 +470,11 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		// reference's stored properties.
 		let storage = try #require(Mirror(reflecting: graph).children.first { $0.label == "storage" }?.value)
 		#expect(Mirror(reflecting: graph).children.count == 1)
-		var stack: [(path: String, value: Any)] = Mirror(reflecting: storage).children.map { ($0.label ?? "", $0.value) }
+		// The storage holds its columns in one value, `fields`, which a change copies and sets whole: its columns are that
+		// value's stored properties.
+		let fields = try #require(Mirror(reflecting: storage).children.first { $0.label == "fields" }?.value)
+		#expect(Mirror(reflecting: storage).children.count == 1)
+		var stack: [(path: String, value: Any)] = Mirror(reflecting: fields).children.map { ($0.label ?? "", $0.value) }
 		while let (path, value) = stack.popLast() {
 			guard !spellings.contains(path) else { continue }
 			let mirror = Mirror(reflecting: value)

@@ -19,27 +19,15 @@
 // SOFTWARE.
 
 import SafeDICore
-import Testing
 
-/// Checks, for every production root that reaches a cycle, that the bodies its plan marks `@Sendable` are the bodies
-/// the type key lays out as `@Sendable`: the two are computed apart until one of them is removed.
-enum PlanSendableChecks {
-	/// Runs `operation` while comparing the two, handing each comparison to `enclosingObserver` too, and records an issue
-	/// for each root whose plan and layout mark other bodies.
-	static func comparing<Result>(
-		handingOn enclosingObserver: TaskLocalFunction<@Sendable (_ root: String, _ marksOfPlan: [Bool], _ familyOfLayout: [Bool]) -> Void>?,
-		_ operation: () async throws -> Result,
-	) async throws -> Result {
-		try await PlanSendableObservation.$observer.withValue(TaskLocalFunction { root, marksOfPlan, familyOfLayout in
-			if marksOfPlan != familyOfLayout {
-				Issue.record(Comment(rawValue: """
-				The plan of \(root) marks other bodies `@Sendable` than the type key lays out so:
-				plan: \(marksOfPlan)
-				layout: \(familyOfLayout)
-				"""))
-			}
-			enclosingObserver?(root, marksOfPlan, familyOfLayout)
-		}) {
+/// Has the comparisons of a production root's per-type plan with today's tree run only for the roots whose shape the plan
+/// admits (`RootTreeChoiceObservation.comparesOnlyRootsThePlanAdmits`), except in a test that observes a comparison.
+enum PlanComparisonRoots {
+	/// Runs `operation` comparing only the roots whose shape the plan admits, unless a test observes a comparison.
+	static func comparingOnlyThoseThePlanAdmits<Result>(_ operation: () async throws -> Result) async throws -> Result {
+		let observesNoComparison = MockVariantBodyObservation.observer == nil
+			&& MockVariantBodyObservation.planObserver == nil
+		return try await RootTreeChoiceObservation.$comparesOnlyRootsThePlanAdmits.withValue(observesNoComparison || RootTreeChoiceObservation.comparesOnlyRootsThePlanAdmits) {
 			try await operation()
 		}
 	}

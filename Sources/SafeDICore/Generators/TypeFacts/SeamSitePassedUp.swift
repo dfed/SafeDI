@@ -164,10 +164,10 @@ extension SeamSiteWalk {
 							continue
 						}
 					}
-				case .fill:
+				// A `.filled` step is a fill's one child (`SeamSiteWalk.children(of:)`), so it always follows the `.fill` that
+				// ends the walk here.
+				case .fill, .filled:
 					return nil
-				case .filled:
-					break
 				}
 			}
 			return declarations
