@@ -14,18 +14,25 @@ import random, sys
 # Flags: `r` reverses every type's declaration order (as gen2.py's `r`); `m` mocks more types (the seam, the panel, the
 # root), as gen2.py's mock mode; `w` widens the public mock's draws from a stream of its own (so a graph without `w`
 # is unchanged): `Widget` is `.public` or a plain mock with a public initializer, its token is held by value or lazily,
-# and `WidgetStep` builds it again through either instantiator, held by value or lazily. Every draw is from the seed's own streams, so a
-# seed names one graph on every machine.
+# and `WidgetStep` builds it again through either instantiator, held by value or lazily; `e` adds, from a stream of its
+# own, to Lib or App: `Gizmo`, a mocked type (`generateMock: true`, or `.public` in Lib) reading a value from above,
+# itself or through an unmocked `GizmoPart`; `GizmoHost`, a mock that builds it erased (`fulfilledByType: "Gizmo"`, as
+# `any GizmoApi`, or with `erasedToConcreteExistential: true` as `AnyGizmo`), by value or through an erased instantiator
+# (taking a forwarded `label` now and then), and now and then also as itself; and `GizmoShelf`, a mock that builds the
+# host, so one module's mock worlds share `Gizmo`'s row with `Gizmo`'s own mock (life-like 5's F0 failed to compile
+# there: a shared builder returned the existential where `Gizmo.mock()` returns `Gizmo`). Every draw is from the
+# seed's own streams, so a seed names one graph on every machine.
 WRAP_PLAIN = ("Instantiator", "LazilyInstantiated")
 WRAP_SENDABLE = ("SendableInstantiator", "SendableLazilyInstantiated")
 
 
-def gen(seed, reverse=False, mocks=False, wide=False):
+def gen(seed, reverse=False, mocks=False, wide=False, erased=False):
     r = random.Random(seed ^ 0x47656E33)
     sendable = r.random() < 0.3  # every wrapper `Sendable`, so a place can be in the `@Sendable` family
     wrappers = WRAP_SENDABLE if sendable else WRAP_PLAIN
     mr = random.Random(seed ^ 0x6D6F636B33)
     wr = random.Random(seed ^ 0x57696465)  # `w` only
+    er = random.Random(seed ^ 0x45726173)  # `e` only
 
     def mocked(chance):
         return mr.random() < (0.7 if mocks else chance)
@@ -48,6 +55,45 @@ def gen(seed, reverse=False, mocks=False, wide=False):
         lines += [f"    {m} let {l}: {t}" for m, l, t in deps]
         modules[module] += lines + ["}"]
 
+    def gizmo(module):
+        """Declares in module `Gizmo` (mocked), built erased by `GizmoHost` (mocked), which `GizmoShelf` (mocked) builds
+        now and then, so the row of `Gizmo` is reached from several of the module's mock worlds."""
+        reads = er.choice(["none", "session", "token", "tokenIfAvailable"])
+        read = {"session": ("@Received", "session", "Session"), "token": ("@Received", "token", "Token"),
+                "tokenIfAvailable": ("@Received(onlyIfAvailable: true)", "token", "Token?")}.get(reads)
+        deps = []
+        part = read is not None and er.random() < 0.5  # the read on an unmocked part of Gizmo's, as a view model's
+        if part:
+            cls(module, "GizmoPart", [read]); deps.append(("@Instantiated", "gizmoPart", "GizmoPart"))
+        elif read: deps.append(read)
+        public_mock = module == "Lib" and er.random() < 0.3
+        forwards = er.random() < 0.25  # only a builder can hand a forwarded value
+        if forwards: deps.insert(er.randrange(len(deps) + 1), ("@Forwarded", "label", "String"))
+        existential = er.random() < 0.6  # `any GizmoApi` in place of the concrete `AnyGizmo`
+        modules[module] += ["public protocol GizmoApi: Sendable {}"]
+        cls(module, "Gizmo", deps, attrs="(generateMock: .public)" if public_mock else "(generateMock: true)", conformances=", GizmoApi", access="" if public_mock else "public")
+        if not existential:
+            modules[module] += ["public final class AnyGizmo: @unchecked Sendable {",
+                                "    public init(_ value: Gizmo) { self.value = value }", "    public let value: Gizmo", "}"]
+        kind = "builder" if forwards else er.choice(["value", "builder", "builder"])
+        erased = "any GizmoApi" if existential else "AnyGizmo"
+        argument = "String" if forwards else "()"
+        erased_type = erased if kind == "value" else ("SendableErasedInstantiator" if sendable else "ErasedInstantiator") + f"<{argument}, {erased}>"
+        attribute = '@Instantiated(fulfilledByType: "Gizmo")' if existential else '@Instantiated(fulfilledByType: "Gizmo", erasedToConcreteExistential: true)'
+        host = [(attribute, "anyGizmo" if kind == "value" else "anyGizmoBuilder", erased_type)]
+        drawn.extend([f"gizmoIn:{module}", "gizmoReads:" + reads, "gizmoErased:" + kind] + (["gizmoReadByPart"] if part else [])
+                     + (["gizmoPublicMock"] if public_mock else []) + (["gizmoForwards"] if forwards else []) + (["gizmoExistential"] if existential else []))
+        if er.random() < 0.3:  # the concrete place too, before or after the erased one
+            host.insert(er.randrange(2), ("@Instantiated", "gizmoBuilder" if forwards else "gizmo", f"{wrappers[0]}<Gizmo>" if forwards else "Gizmo")); drawn.append("gizmoAlsoConcrete")
+        if read and er.random() < 0.25:  # the host declares what Gizmo reads, so the row reads it from the host
+            host.insert(er.randrange(len(host) + 1), ("@Instantiated", read[1], read[2].rstrip("?"))); drawn.append("gizmoHostDeclaresRead")
+        cls(module, "GizmoHost", host, attrs="(generateMock: true)")
+        if er.random() < 0.8:
+            shelf = er.choice(["val", "inst"])
+            cls(module, "GizmoShelf", [("@Instantiated", "gizmoHost", "GizmoHost") if shelf == "val" else ("@Instantiated", "gizmoHostBuilder", f"{wrappers[0]}<GizmoHost>")], attrs="(generateMock: true)")
+            drawn.append("gizmoShelf:" + shelf)
+
+    gizmo_module = er.choice(["Lib", "App"]) if erased else None
     lib = modules["Lib"]
     lib += ["public protocol HoleApi: Sendable {}", "public protocol GadgetApi: Sendable {}"]
     cls("Lib", "Session", [])
@@ -94,6 +140,7 @@ def gen(seed, reverse=False, mocks=False, wide=False):
             if wr.random() < 0.4:
                 widget[-1] = ("@Instantiated", "widgetStep", wr.choice((WRAP_PLAIN[1], WRAP_SENDABLE[1])) + "<WidgetStep>"); drawn.append("widgetStepLazy")
         cls("Lib", "WidgetStep", [("@Instantiated", "widgetBuilder", f"{step_wrapper}<Widget>")])
+    if gizmo_module == "Lib": gizmo("Lib")
     plain_mock = wide and wr.random() < 0.5
     if plain_mock: drawn.append("widgetPlainMock")
     cls("Lib", "Widget", widget, attrs="(generateMock: true)" if plain_mock else "(generateMock: .public)", access="public" if plain_mock else "")
@@ -121,6 +168,7 @@ def gen(seed, reverse=False, mocks=False, wide=False):
     drawn.append("screenBuildsWidget:" + ("value" if screen[-1][2] == "Widget" else "instantiator"))
     if r.random() < 0.4 and (session_read != "required" or screen[0][1] == "session"):
         screen.append(form("featureSeam", "FeatureSeam", ["val", "inst"])); drawn.append("screenBuildsSeam")
+    if gizmo_module == "App": gizmo("App")
     cls("App", "AppScreen", screen, attrs="(generateMock: true)")
     if r.random() < 0.3:
         cls("App", "AppHub", [("@Instantiated", "appScreen", "AppScreen"), form("widget", "Widget", ["val", "inst"])], attrs="(generateMock: true)")
@@ -135,6 +183,6 @@ def gen(seed, reverse=False, mocks=False, wide=False):
 
 if __name__ == "__main__":
     flags = "".join(sys.argv[2:])
-    text, drawn = gen(int(sys.argv[1]), "r" in flags, "m" in flags, "w" in flags)
+    text, drawn = gen(int(sys.argv[1]), "r" in flags, "m" in flags, "w" in flags, "e" in flags)
     if "d" in flags: print(" ".join(drawn))
     else: print(text, end="")
