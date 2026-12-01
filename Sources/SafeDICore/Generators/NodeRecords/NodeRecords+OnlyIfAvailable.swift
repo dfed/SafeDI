@@ -61,7 +61,11 @@ extension NodeRecords {
 			// `nil`.
 			// A rename only if available inside a fill is not answered here yet: the tree's fill keeps it.
 			guard !world.scope(of: declaration).instantiable.dependencies.contains(where: { dependency in
-				if case .aliased(fulfillingProperty: _, erasedToConcreteExistential: _, onlyIfAvailable: true) = dependency.source { true } else { false }
+				if case .aliased(fulfillingProperty: _, erasedToConcreteExistential: _, onlyIfAvailable: true) = dependency.source {
+					true
+				} else {
+					false
+				}
 			}) else { throw NodeRecordRefusal.onlyIfAvailable }
 			var unavailableInFill = Set<Property>()
 			for dependency in world.scope(of: declaration).instantiable.dependencies where dependency.source == .received(onlyIfAvailable: true) {
