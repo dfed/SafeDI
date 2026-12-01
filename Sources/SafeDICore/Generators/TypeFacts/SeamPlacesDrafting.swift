@@ -547,11 +547,11 @@ struct SeamPlacesDrafts: Sendable {
 			return route.reversed()
 		}
 		/// Whether `lhs`, a route whose labels are those of `rhs`, precedes it in source order: at the first step they part.
+		/// Two routes that arrive at one slot always part at some step: each route node is its parent's and one step, kept
+		/// once per arrival, so one route a step-prefix of the other would lead along followed calls from a variant back to
+		/// itself, which the cut calls this walk does not follow forbid.
 		func precedesInSourceOrder(_ lhs: Int32, _ rhs: Int32) -> Bool {
-			for (lhsStep, rhsStep) in zip(route(endingAt: lhs), route(endingAt: rhs)) where lhsStep != rhsStep {
-				return Dependency.DeclarationLocation.precedesInSourceOrder(declarationLocation(of: lhsStep, in: world), declarationLocation(of: rhsStep, in: world))
-			}
-			return false
+			zip(route(endingAt: lhs), route(endingAt: rhs)).first(where: { $0 != $1 }).map { Dependency.DeclarationLocation.precedesInSourceOrder(declarationLocation(of: $0.0, in: world), declarationLocation(of: $0.1, in: world)) } ?? false
 		}
 		// The trie of the routes' label pieces; a route reaching a variant arrives at the node of its last piece, a slot
 		// per variant and whether the route opened a `@Sendable` function.
