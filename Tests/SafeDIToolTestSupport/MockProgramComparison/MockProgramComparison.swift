@@ -394,7 +394,8 @@ public enum MockProgramComparison {
 				switch value {
 				case .builder, .wrapper: "b"
 				case let .lazy(cell): "l\(run.lazyInstances[cell] == nil ? "" : "!")"
-				case let .entered(index): "e" + enteredShape(run.entered[index])
+				// One side's own numbering of its places, so that builders capturing different places key apart.
+				case let .entered(index): "e\(run.entered[index].top.map(String.init) ?? "-")\(run.entered[index].isLeftOut ? "l" : "")"
 				case .instance, .symbol, .literal, .none, .defaultConfiguration, .configuration: "v"
 				}
 			}
