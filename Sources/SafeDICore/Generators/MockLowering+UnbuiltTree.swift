@@ -533,7 +533,8 @@ extension ScopeGenerator {
 			cleanWorld: cleanWorld,
 			prelaidRows: cleanWorld == nil ? nil : prelaidRows,
 			ownHome: ownHome,
-			declaresEnteredPlacesInModule: true,
+			// A public mock declares its entered places itself: its body is emitted per tier.
+			declaresEnteredPlacesInModule: publicMockRoot == nil,
 			requiresOwnHomeCall: names == nil,
 		) else { return nil }
 		var bindingLines = overridesBoundBeforeNodes.map { override in
@@ -561,7 +562,7 @@ extension ScopeGenerator {
 		if let publicMockRoot {
 			// A public mock's tiers, overrides and guard, as the walk of a tree writes them (`MockLowering+PublicMocks.swift`).
 			let lowered = publicMock(of: instantiable, plan: publicMockRoot.plan, publicMockContext: publicMockRoot.context, signature: signature, surface: layout.surface, bindingLines: bindingLines, rootRenames: layout.bindings.renames, unavailableProperties: unavailableProperties, instancesReadByValue: instancesReadByValue, context: context)
-			return (MockLowering.Result(code: lowered.code, configurations: lowered.configurations, calledHomeRows: layout.calledHomeRows, homeClaims: homeClaims), nil)
+			return (MockLowering.Result(code: lowered.code, configurations: lowered.configurations, calledHomeRows: layout.calledHomeRows, homeClaims: homeClaims, moduleEnteredPlacesUse: layout.moduleEnteredPlacesUse), nil)
 		}
 		return (
 			MockLowering.Result(

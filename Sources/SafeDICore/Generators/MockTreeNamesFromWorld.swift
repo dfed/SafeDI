@@ -187,19 +187,11 @@ enum MockTreeNamesFromWorld {
 		return result
 	}
 
-	/// The names of `instantiable`'s mock's tree, read from `world`, the mock root's world
-	/// (`TypeFactsGraph(root:forMockGeneration:)`), which holds no frontier.
-	/// - Parameters:
-	///   - declarationVisits: Incremented once for each declaration a walk visits, which a test reads to show the work
-	///     grows with the world rather than with the tree's paths.
-	static func treeNames(of instantiable: Instantiable, world: TypeFactsGraph, declarationVisits: inout Int) -> Answer {
-		var noNameListReader: MockWorldsTreeNameListReader?
-		return treeNames(of: instantiable, world: world, declarationVisits: &declarationVisits, nameListReader: &noNameListReader)
-	}
-
-	/// The same, read from `world`, a mock root's world or its world's top graph, whose frontiers' builder function names
-	/// and declared labels `nameListReader` reads beneath each frontier from the mock worlds' shared graph
-	/// (`MockWorldsTreeNameListReader`), starting the root's reads; `nil` for a world with no frontier.
+	/// The names of `instantiable`'s mock's tree, read from `world`, a mock root's world or its world's top graph, whose
+	/// frontiers' builder function names and declared labels `nameListReader` reads beneath each frontier from the mock
+	/// worlds' shared graph (`MockWorldsTreeNameListReader`), starting the root's reads; `nil` for a world with no frontier.
+	/// - Parameter declarationVisits: Incremented once for each declaration a walk visits, which a test reads to show the
+	///   work grows with the world rather than with the tree's paths.
 	/// - Parameter answersPublicMockRoot: Whether a public mock's root is answered rather than refused: only the tree names
 	///   comparison reads one (`MockTreeNamesObservation`), since a public mock keeps its tree for its plan and its body.
 	static func treeNames(of instantiable: Instantiable, world: TypeFactsGraph, declarationVisits: inout Int, nameListReader: inout MockWorldsTreeNameListReader?, answersPublicMockRoot: Bool = false) -> Answer {
@@ -660,7 +652,7 @@ extension MockTreeNamesFromWorld {
 	/// What a mock root's tree names read beneath each declaration of `graph`, the mock worlds' shared graph built for its
 	/// rows, by its position there (`TypeFactsGraph.FrontierRows.TreeNames`), so that a world's top graph, which holds a
 	/// shared declaration as a leaf, names its root's tree as the world built whole does
-	/// (`treeNames(of:world:declarationVisits:)`).
+	/// (`treeNames(of:world:declarationVisits:nameListReader:answersPublicMockRoot:)`).
 	///
 	/// One pass over the built edges, each declaration after every declaration it builds: the table shares nothing on or
 	/// beneath a cycle (`MockWorldsTable`), so each declaration is a component of its own, and its walk from it is its own
@@ -1077,7 +1069,7 @@ public enum MockTreeNamesObservation {
 		context: PublicMockContext,
 	) -> MockTreeNamesReport {
 		func diagnostics(_ findings: [PublicMockFinding]) -> String {
-			findings.map(\.sourceDiagnostics).map(\.description).joined(separator: "; ")
+			findings.flatMap(\.sourceDiagnostics).map(\.description).joined(separator: "; ")
 		}
 		let world = TypeFactsGraph(root: worldRoot, forMockGeneration: true)
 		var declarationVisits = 0
@@ -1141,7 +1133,7 @@ public enum MockTreeNamesObservation {
 				))
 				func findings(_ parameters: ScopeGenerator.MockRootParameters, builtFrom instantiables: [Instantiable]) -> String {
 					ScopeGenerator.publicMockParameterFindings(of: instantiable, parameters: parameters, builtInstantiables: instantiables, context: publicMockContext)
-						.map(\.sourceDiagnostics)
+						.flatMap(\.sourceDiagnostics)
 						.map(\.description)
 						.joined(separator: "; ")
 				}
