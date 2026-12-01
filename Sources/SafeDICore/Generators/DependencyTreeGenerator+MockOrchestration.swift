@@ -216,24 +216,26 @@ extension DependencyTreeGenerator {
 		// graph is read only from then on.
 		var graphsMakingCallParts = MockWorldsGraph(worlds: promotedMockRoots.map { (mockedType: $0.instantiable.concreteInstantiable, root: $0.promoted.worldRoot) }, declaredTypeNames: declaredTypeNames)
 		graphsMakingCallParts?.makeCallParts(callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks)
-		let mockWorldsGraphs = graphsMakingCallParts
-		let scansWorldsForErasedInstantiators = mockWorldsGraphs?.holdsErasedInstantiatorForwardingOtherProperties ?? true
+		// Changed only in this serial phase, where a root named before the rounds makes its world's top graph, and read only
+		// from then on.
+		var graphsNamingRoots = graphsMakingCallParts
+		let scansWorldsForErasedInstantiators = graphsNamingRoots?.holdsErasedInstantiatorForwardingOtherProperties ?? true
 		// Where a test compares the worlds' joined answers with the worlds built whole, before any root is named, so that an
 		// error a root's tree reports does not end the run before the comparison.
-		if let observer = MockWorldColumnsObservation.comparesWorldBuiltWhole, let mockWorldsGraphs {
+		if let observer = MockWorldColumnsObservation.comparesWorldBuiltWhole, let graphsNamingRoots {
 			var comparedRoots = [TypeDescription: MockWorldColumnsObservation.ComparedRoot]()
 			for (instantiable, promoted, _) in promotedMockRoots {
 				comparedRoots[instantiable.concreteInstantiable] = MockWorldColumnsObservation.ComparedRoot(instantiable: instantiable, received: promoted.allReceived)
 			}
-			observer(MockWorldColumnsObservation.report(of: mockWorldsGraphs, comparedRoots: comparedRoots))
+			observer(MockWorldsSharedGraph.$standsInForTests.withValue(true) { MockWorldColumnsObservation.report(of: graphsNamingRoots, comparedRoots: comparedRoots) })
 		}
 		// How many worlds the roots' naming built whole, which the sharing report counts.
 		var worldsBuiltWholeForNames = 0
 		// Each root's candidacy to take no rows, from its type's declaration in the rows graph, decided once for the module.
-		let candidacies = MockWorldsCandidacies(graphs: mockWorldsGraphs)
+		let candidacies = MockWorldsCandidacies(graphs: graphsNamingRoots)
 		// The roots whose worlds the pre-pass can decide clean before they are named are named from their top graphs, but the
 		// candidates, made from the rows graph.
-		var topGraphNaming = MockWorldsTopGraphNaming(graphs: mockWorldsGraphs, candidacies: candidacies, scansForErasedInstantiators: scansWorldsForErasedInstantiators)
+		var topGraphNaming = MockWorldsTopGraphNaming(graphs: graphsNamingRoots, candidacies: candidacies, scansForErasedInstantiators: scansWorldsForErasedInstantiators)
 		for (instantiable, promoted, isDeclaredInCurrentModule) in promotedMockRoots {
 			do {
 				if let observer = MockHomeObservation.observer, let typesMockedByThisRun {
@@ -253,12 +255,12 @@ extension DependencyTreeGenerator {
 						// (`MockRootTreeChecks.leavingFilledCallsToWorld()`), so no world is built to answer: the one it is named from
 						// answers for its fills.
 						worldAnswers: promoted.scopeTreeChecks.asksWorldForFills ? nil : Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold),
-						filledCalls: (answeredByCall: mockWorldsGraphs?.filledCallsFindingNothing ?? [:], callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks),
+						filledCalls: (answeredByCall: graphsNamingRoots?.filledCallsFindingNothing ?? [:], callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks),
 						flatParameterMockDefaults: flatParameterMockDefaults,
 						declaredTypeNames: declaredTypeNames,
 						scansForErasedInstantiators: scansWorldsForErasedInstantiators,
 						foreignPublicMockTypes: foreignPublicMockTypes,
-						join: mockWorldsGraphs?.join(ofMockedType: instantiable.concreteInstantiable),
+						graphs: &graphsNamingRoots,
 						topGraphNaming: &topGraphNaming,
 						worldsBuiltWhole: &worldsBuiltWholeForNames,
 					) {
@@ -331,7 +333,7 @@ extension DependencyTreeGenerator {
 				}
 				treeFactsByMockedType[instantiable.concreteInstantiable] = MockRootTreeFacts(worldRoot: mockRootTree.worldRoot, of: instantiable, foldsWorld: foldsMockRootWorlds)
 				mockRoots.append((instantiable: instantiable, scopeGenerator: mockRoot))
-				if NodeRecordsObservation.sharesMockWorlds, case let .leftUnbuilt(named) = UnbuiltMockRoot.namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, scansForErasedInstantiators: scansWorldsForErasedInstantiators, foreignPublicMockTypes: foreignPublicMockTypes, join: mockWorldsGraphs?.join(ofMockedType: instantiable.concreteInstantiable), worldsBuiltWhole: &worldsBuiltWholeForNames) {
+				if NodeRecordsObservation.sharesMockWorlds, case let .leftUnbuilt(named) = UnbuiltMockRoot.namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, scansForErasedInstantiators: scansWorldsForErasedInstantiators, foreignPublicMockTypes: foreignPublicMockTypes, join: scansWorldsForErasedInstantiators ? graphsNamingRoots?.makingJoin(ofMockedType: instantiable.concreteInstantiable) : nil, worldsBuiltWhole: &worldsBuiltWholeForNames) {
 					treeMockRootsNamedFromWorld[instantiable.concreteInstantiable] = (instantiable: instantiable, named: named)
 				}
 				treeChecksByMockedType[instantiable.concreteInstantiable] = mockRootTree.treeChecks
@@ -340,6 +342,8 @@ extension DependencyTreeGenerator {
 				mockRootErrors.append(error)
 			}
 		}
+		// The graphs with the top graphs the roots' naming made, read only from here on.
+		let mockWorldsGraphs = graphsNamingRoots
 		if ConstructionMemoOracle.buildsMockRootsInReverseOrder {
 			mockRoots.reverse()
 		}
@@ -826,7 +830,7 @@ extension DependencyTreeGenerator {
 		// Where a test observes the sharing, each world is judged clean or built whole once the roots are lowered, and a
 		// clean world's records are made and compared with the world built whole.
 		if let sharingObserver, let sharing {
-			sharingObserver(sharing.report(
+			sharingObserver(MockWorldsSharedGraph.$standsInForTests.withValue(true) { sharing.report(
 				worldsBuiltWhole: sharing.worlds.map { builtWholeByType[$0.mockedType] },
 				lowerings: unbuiltMockRootLowerings,
 				typesBuiltWholeByLowering: typesBuiltWholeByLowering,
@@ -837,7 +841,7 @@ extension DependencyTreeGenerator {
 				sharedDeclarationsVisitedForImports: sharedDeclarationsVisitedForImports,
 				worldsBuiltWholeForNames: worldsBuiltWholeForNames,
 				topGraphNaming: topGraphNaming,
-			))
+			) })
 		}
 
 		// The second whole-module gate, not run by `requirements(of:)`: a type whose constructions read its configuration
@@ -911,7 +915,9 @@ extension DependencyTreeGenerator {
 			}
 			return GeneratedRoot(typeDescription: root.typeDescription, sourceFilePath: root.sourceFilePath, code: code, fulfillers: fulfillers)
 		}
-		MockFileImportsObservation.report(sharing: sharing, homes: prelaidRows?.homes, laidOutRoots: laidOutUnbuiltMockRoots, homeTextsByHost: homeTextsByHost, generatedRoots: generatedRoots, mockDefaults: flatParameterMockDefaults)
+		MockWorldsSharedGraph.$standsInForTests.withValue(true) {
+			MockFileImportsObservation.report(sharing: sharing, homes: prelaidRows?.homes, laidOutRoots: laidOutUnbuiltMockRoots, homeTextsByHost: homeTextsByHost, generatedRoots: generatedRoots, mockDefaults: flatParameterMockDefaults)
+		}
 
 		// The plan of each of the module's own public mocks, as a module that calls the mock reads it, made from the mock
 		// root this run built once every check has passed, so that no module above builds the mock's tree to compute it

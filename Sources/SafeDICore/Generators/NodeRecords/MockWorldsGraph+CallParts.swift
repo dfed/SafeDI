@@ -54,8 +54,15 @@ extension MockWorldsGraph {
 		var callsByWorld = [Int: (world: TypeFactsGraph, callByKey: [PublicMockCallKey: DeclarationID])]()
 		var callsByWorldBuiltWhole = [Int: (world: TypeFactsGraph, callByKey: [PublicMockCallKey: DeclarationID])]()
 		for (key, firstWorld) in keys where worldCountByKey[key, default: 0] >= 2 {
-			guard let made = callsByWorld[firstWorld] ?? topGraph(ofWorld: firstWorld).map(Self.calls(in:)) else { continue }
-			callsByWorld[firstWorld] = made
+			let made: (world: TypeFactsGraph, callByKey: [PublicMockCallKey: DeclarationID])
+			if let madeBefore = callsByWorld[firstWorld] {
+				made = madeBefore
+			} else {
+				// The world's top graph is made here where no reader made it, and kept: the round that lays the world out
+				// takes it, while a world left out of the rows keeps it unread, one per world a part is first made in.
+				made = Self.calls(in: madeTopGraph(ofWorld: firstWorld))
+				callsByWorld[firstWorld] = made
+			}
 			guard let call = made.callByKey[key] else { continue }
 			let world = made.world
 			let variant = (0..<VariantID(world.variantCount)).first { world.declaration(of: $0) == call } ?? world.rootVariant

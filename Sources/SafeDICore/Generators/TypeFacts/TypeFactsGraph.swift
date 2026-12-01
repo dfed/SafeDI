@@ -2944,7 +2944,7 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// The property's form: a leaf's as its leaf, the root's `constant`.
-	private static func kind(of node: TypeFactsDeclaration) -> TypeFactsKind {
+	static func kind(of node: TypeFactsDeclaration) -> TypeFactsKind {
 		switch node.key.leaf {
 		case .alias:
 			return .alias

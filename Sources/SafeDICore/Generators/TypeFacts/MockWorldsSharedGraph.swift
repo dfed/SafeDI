@@ -288,12 +288,18 @@ extension TypeFactsGraph {
 /// the world reaches it through, in the world's order: a top declaration by its table ID, a shared one by its position
 /// in the shared graph.
 ///
-/// Built only where a test observes the mock worlds' sharing. It holds the shared graph, each world's top graph, and the
-/// worlds' calls and parents for as long as `generateMockCode` keeps it: one run's mock generation. Every world's top graph
-/// is made with the build (`init(table:)`), before any round, so what a frontier's rows read of the build with no seed
-/// dies there; until parts A and B of the out-root work, the readers before the rounds read it
-/// (`standInWorld(ofWorld:)`), and a round takes it rather than making it again.
+/// Built only where a module shares its mock worlds. It holds the shared graph, each frontier's rows, the top graph of
+/// each world a reader before the rounds or a round asked for, and the added worlds' calls and parents for as long as
+/// `generateMockCode` keeps it: one run's mock generation. Each frontier's rows are made with the build (`init(table:)`),
+/// so what they read of the build with no seed dies there; a world's top graph is made only where a reader before the
+/// rounds asks for it (`makeTopGraph(ofWorld:)`), which it asks only of a world the rounds lay out, or where a round adds
+/// the world, which takes the one made before rather than making it again. No top graph is made for a world left out of
+/// the rows, but where a test's oracle or report stands in for one (`standInWorld(ofWorld:)`).
 struct MockWorldsSharedGraph: Sendable {
+	/// Whether a test's oracle or report is reading the worlds (`standInWorld(ofWorld:)`), so that a top graph it stands in
+	/// for is counted apart from generation's (`GenerationWork.Step.standingInForTests`). Set only around those readers.
+	@TaskLocal static var standsInForTests = false
+
 	/// The shared graph of every world of `table`, added in one round, with the facts joined over them.
 	/// - Parameter table: The module's mock worlds' table.
 	init(everyWorldOf table: MockWorldsTable) {
@@ -337,20 +343,22 @@ struct MockWorldsSharedGraph: Sendable {
 		graph = rowsGraph
 		ownImports = MockWorldsOwnImports(graph: rowsGraph.graph)
 		worldSlots = [World?](repeating: nil, count: table.worldCount)
-		// Every world's top graph, made before any round, each frontier's rows made when a top graph first holds the
-		// frontier: the stand-in until parts A and B of the out-root work, after which only a round makes a top graph, of a
-		// world it adds. What the frontiers' rows read dies here.
+		topGraphsBeforeRounds = [TypeFactsGraph?](repeating: nil, count: table.worldCount)
+		// Each frontier's rows, made once for every frontier of every world, which each top graph that holds the frontier
+		// takes by value: no world's top graph is made here, only where a reader before the rounds or a round asks for it
+		// (`makeTopGraph(ofWorld:)`, `addWorlds(_:)`). What the rows read dies here.
 		var frontierRowsByNode = [TypeFactsGraph.FrontierRows?](repeating: nil, count: rowsGraph.graph.nodes.count)
-		var topGraphsBeforeRounds = [TypeFactsGraph]()
 		for world in 0..<table.worldCount {
-			let topGraph = Self.topGraph(ofWorld: world, table: table, top: topByWorld[world], unseeded: rowsGraph, seedInputs: seedInputs, unionFacts: unionFacts, treeNamesBeneath: treeNamesBeneath, pinColumns: pinColumns, frontierRowsByNode: &frontierRowsByNode)
-			topGraphsBeforeRounds.append(topGraph)
+			for frontier in table.frontierDeclarations(ofWorld: world) {
+				guard let node = rowsGraph.graph.index(of: table.declaration(ofID: frontier)), frontierRowsByNode[node] == nil else { continue }
+				var rows = rowsGraph.frontierRows(ofNode: node, inputs: seedInputs, unionFacts: unionFacts)
+				rows.treeNames = treeNamesBeneath[node]
+				rows.treeNames.sharedDeclaration = DeclarationID(node)
+				rows.requiredSetsBeneath = pinColumns.requiredSetsBeneath(sharedNode: node)
+				frontierRowsByNode[node] = rows
+			}
 		}
-		self.topGraphsBeforeRounds = topGraphsBeforeRounds
-		for world in 0..<table.worldCount {
-			self.topGraphsBeforeRounds[world] = answeringParents(of: topGraphsBeforeRounds[world], ofWorld: world)
-		}
-		GenerationWork.record(table.worldCount, by: .makingMockWorldTopGraphs)
+		self.frontierRowsByNode = frontierRowsByNode
 	}
 
 	/// Adds the worlds of `indexes`, by their index in the table, as one round: builds each one's top graph, seeds the
@@ -365,9 +373,18 @@ struct MockWorldsSharedGraph: Sendable {
 		var added = [(world: Int, topGraph: TypeFactsGraph)]()
 		var inRound = Set<Int>()
 		for world in indexes where worldSlots[world] == nil && inRound.insert(world).inserted {
-			// The top graph made before the rounds, its parents answered, is the one the round takes.
-			added.append((world, topGraphsBeforeRounds[world]))
+			// The top graph a reader before the rounds made, its parents answered, is the one the round takes; a world no
+			// reader asked for has its top graph made here.
+			if let made = topGraphsBeforeRounds[world] {
+				added.append((world, made))
+				topGraphsBeforeRounds[world] = nil
+			} else {
+				added.append((world, topGraph(ofWorld: world)))
+				GenerationWork.record(1, by: .makingMockWorldTopGraphs)
+			}
 		}
+		// A round that adds no world leaves the rounds as they are.
+		guard !added.isEmpty else { return }
 		// Each top graph's node is a frontier where the table does not keep it in the world's own graph.
 		let isFrontierByWorld = added.map { world, topGraph in
 			topGraph.graph.nodes.map { declaration in table.declarationID(of: declaration).map { !topByWorld[world].contains($0) } ?? false }
@@ -411,19 +428,31 @@ struct MockWorldsSharedGraph: Sendable {
 		}
 	}
 
+	/// Makes the top graph of the world at `index` where neither a round nor a reader before the rounds made it, its parents
+	/// answered (`topGraph(ofWorld:)`), which the round that adds the world takes: counted in
+	/// `GenerationWork.Step.makingMockWorldTopGraphs`, one per world, each made once. A reader before the rounds asks it of a
+	/// root named before the rounds, whose world the rounds lay out, and of the first world that makes a call a call part is
+	/// made for (`MockWorldsGraph.makeCallParts(callerModule:compilesGeneratedMocks:)`), so no top graph is made for a world
+	/// left out of the rows but for such a call.
+	mutating func makeTopGraph(ofWorld index: Int) {
+		guard worldSlots[index] == nil, topGraphsBeforeRounds[index] == nil else { return }
+		topGraphsBeforeRounds[index] = topGraph(ofWorld: index)
+		GenerationWork.record(1, by: .makingMockWorldTopGraphs)
+	}
+
 	/// The top graph of the world at `index`, its own declarations and its frontier as leaves whose rows the build with no
-	/// seed gives (`TypeFactsGraph.init(topOf:forMockGeneration:frontierRows:)`), with no seed and no parent answered, made
-	/// with the frontier rows each frontier's first top graph made.
-	private static func topGraph(ofWorld world: Int, table: MockWorldsTable, top: Set<Int32>, unseeded: TypeFactsGraph, seedInputs: TypeFactsGraph.SeedInputs, unionFacts: TypeFactsGraph.UnionFacts, treeNamesBeneath: [TypeFactsGraph.FrontierRows.TreeNames], pinColumns: MockWorldsPinColumns, frontierRowsByNode: inout [TypeFactsGraph.FrontierRows?]) -> TypeFactsGraph {
-		TypeFactsGraph(topOf: table.declaration(ofID: table.rootDeclaration(ofWorld: world)).scope, forMockGeneration: true) { declaration in
+	/// seed gives (`TypeFactsGraph.init(topOf:forMockGeneration:frontierRows:)`), with no seed, made with the rows made
+	/// once for each frontier, its parents answered.
+	private func topGraph(ofWorld index: Int) -> TypeFactsGraph {
+		let table = table
+		let top = topByWorld[index]
+		let unseeded = unseeded
+		let frontierRowsByNode = frontierRowsByNode
+		let topGraph = TypeFactsGraph(topOf: table.declaration(ofID: table.rootDeclaration(ofWorld: index)).scope, forMockGeneration: true) { declaration in
 			guard let id = table.declarationID(of: declaration), !top.contains(id), let node = unseeded.graph.index(of: declaration) else { return nil }
-			var rows = frontierRowsByNode[node] ?? unseeded.frontierRows(ofNode: node, inputs: seedInputs, unionFacts: unionFacts)
-			frontierRowsByNode[node] = rows
-			rows.treeNames = treeNamesBeneath[node]
-			rows.treeNames.sharedDeclaration = DeclarationID(node)
-			rows.requiredSetsBeneath = pinColumns.requiredSetsBeneath(sharedNode: node)
-			return rows
+			return frontierRowsByNode[node]
 		}
+		return answeringParents(of: topGraph, ofWorld: index)
 	}
 
 	/// Each frontier of `topGraph`, a node `isFrontier` marks, with its node in `shared`, in the top graph's node order.
@@ -456,16 +485,25 @@ struct MockWorldsSharedGraph: Sendable {
 	}
 
 	/// The world at `index` as the readers before the rounds, and the readers of a world no round added, read it: its slot
-	/// where a round added it; otherwise the top graph made before the rounds (`init(table:)`), with its
-	/// frontiers' nodes in the build with no seed and its parents answered, no call into the shared graph and no reason it is
-	/// built whole, since a world no round adds is one call of its own type's home and takes no row.
+	/// where a round added it; otherwise its top graph made before the rounds (`makeTopGraph(ofWorld:)`), or else made now
+	/// and kept by no one, counted in `GenerationWork.Step.standingInForWorldsNotAdded`, with its frontiers' nodes in the
+	/// build with no seed and its parents answered, no call into the shared graph and no reason it is built whole, since a
+	/// world no round adds is one call of its own type's home and takes no row.
 	///
-	/// The stand-in until parts A and B of the out-root work, which move those readers off an out world's top graph.
+	/// Generation reads it only of a world the rounds lay out, whose top graph a reader before the rounds made or a round
+	/// added; only the oracles and the reports of a test that observes the sharing read a world left out of the rows, and
+	/// stand in for its top graph.
 	func standInWorld(ofWorld index: Int) -> World {
 		if let slot = worldSlots[index] {
 			return slot
 		}
-		let topGraph = topGraphsBeforeRounds[index]
+		let topGraph: TypeFactsGraph
+		if let made = topGraphsBeforeRounds[index] {
+			topGraph = made
+		} else {
+			GenerationWork.record(1, by: Self.standsInForTests ? .standingInForTests : .standingInForWorldsNotAdded)
+			topGraph = self.topGraph(ofWorld: index)
+		}
 		let top = topByWorld[index]
 		let isFrontier = isFrontier(ofNodesOf: topGraph, ofWorld: index)
 		let frontiers = Self.frontiers(of: topGraph, isFrontier: isFrontier, in: unseeded)
@@ -499,8 +537,6 @@ struct MockWorldsSharedGraph: Sendable {
 		guard let rounds else { return }
 		graph = rounds.finishingJoinedFacts()
 		worlds = worldSlots.contains(where: { $0 == nil }) ? [] : worldSlots.compactMap(\.self)
-		// The worlds no round added, whose top graphs only the stand-in made (`init(table:)`).
-		GenerationWork.record(worldSlots.count { $0 == nil }, by: .standingInForWorldsNotAdded)
 		// What only a later round would read dies here.
 		self.rounds = nil
 	}
@@ -725,9 +761,13 @@ struct MockWorldsSharedGraph: Sendable {
 	private(set) var worlds = [World]()
 	/// Each world's top graph, calls and parents, by its index in the table: `nil` for a world no round added.
 	private(set) var worldSlots: [World?]
-	/// Each world's top graph made before the rounds (`init(table:)`), its parents answered, by its index in the table,
-	/// which a round that adds the world takes into its slot, sharing its storage.
-	private var topGraphsBeforeRounds: [TypeFactsGraph]
+	/// Each world's top graph a reader before the rounds made (`makeTopGraph(ofWorld:)`), its parents answered, by its index
+	/// in the table, `nil` for a world no reader asked for and for a world a round took it into the slot of.
+	private var topGraphsBeforeRounds: [TypeFactsGraph?]
+	/// Each frontier's rows by its node in `unseeded`, made once for the frontiers of every world (`init(table:)`), `nil`
+	/// for a node that is no world's frontier: what each top graph takes for its frontiers, held for as long as the shared
+	/// graph, so that a top graph is made only for a world a reader or a round asks for.
+	private let frontierRowsByNode: [TypeFactsGraph.FrontierRows?]
 	/// The table the worlds are of.
 	let table: MockWorldsTable
 	/// The declarations each world keeps in its own graph, by the table's IDs, in the table's order of worlds.

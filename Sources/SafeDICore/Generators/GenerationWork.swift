@@ -352,13 +352,17 @@ public struct GenerationWork: Sendable {
 		/// and each shared declaration the world's reach is walked above where a parent's answer is not a constant of the
 		/// fold. A world whose every shared declaration answers by the fold walks nothing beneath its own level.
 		case answeringWorldParents
-		/// Making a mock world's top graph before the rounds of the mock worlds' shared graph
-		/// (`MockWorldsSharedGraph.makeTopGraphsBeforeRounds()`): one element per world, each made once, which a round that
-		/// adds the world takes. The stand-in until parts A and B of the out-root work.
+		/// Making a mock world's top graph for a reader before the rounds of the mock worlds' shared graph or for the round
+		/// that adds the world (`MockWorldsSharedGraph.makeTopGraph(ofWorld:)`): one element per world, each made once, and
+		/// none for a world left out of the rows.
 		case makingMockWorldTopGraphs
-		/// The worlds no round of the mock worlds' shared graph added, whose top graphs only the stand-in made
-		/// (`MockWorldsSharedGraph.finishJoinedFacts()`): one element per such world, which parts A and B take to 0.
+		/// Making a top graph that no one keeps, for a world neither a reader before the rounds nor a round asked for
+		/// (`MockWorldsSharedGraph.standInWorld(ofWorld:)`): one element per top graph made, which only a test's oracle or
+		/// report makes, and generation never.
 		case standingInForWorldsNotAdded
+		/// The same, made for a test's oracle or report (`MockWorldsSharedGraph.standsInForTests`): one element per top graph
+		/// made, counted apart from generation's.
+		case standingInForTests
 		/// Finding where each read arrives in the mock worlds' shared graph after a round of worlds
 		/// (`MockWorldsRows.Builder.addWorlds(_:)`, `TypeFactsReadArrivals`): one element per shared variant, each round.
 		case findingMockWorldsRowArrivals

@@ -4525,9 +4525,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		for rootCount in [2, 4, 8] {
 			let work = try await outWorldWork(of: Self.outWorldRootsFixture(rootCount: rootCount))
 			// Every `Root<i>` is laid out and `Feature`, beneath them all, is out: the rounds add the `n` laid-out worlds and
-			// seed one frontier call each, while the stand-in makes a top graph for every world and stands in for `Feature`'s.
-			// Before names only the laid-out roots read their top graphs: `Feature`'s candidacy reads the rows graph.
-			#expect(work.description == "laid out \(rootCount), round seeds \(rootCount), top graphs \(rootCount + 1), out 1, read before names \(rootCount)", "n = \(rootCount)")
+			// seed one frontier call each, and a top graph is made only for each of those worlds, none for `Feature`'s, which
+			// nothing stands in for. Before names only the laid-out roots read their top graphs: `Feature`'s candidacy reads
+			// the rows graph.
+			#expect(work.description == "laid out \(rootCount), round seeds \(rootCount), top graphs \(rootCount), out 0, read before names \(rootCount)", "n = \(rootCount)")
 		}
 	}
 
@@ -4536,9 +4537,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	mutating func generate_addsOnlyLaidOutWorldsToSharedGraph_whenRootBuildsChainOfKMockedLinks() async throws {
 		for linkCount in [4, 8, 16] {
 			let work = try await outWorldWork(of: Self.outWorldChainFixture(linkCount: linkCount))
-			// `Root` is laid out and each of the `k` links, beneath it, is out: the rounds add one world, seeded once, and only
-			// `Root` reads its top graph before names.
-			#expect(work.description == "laid out 1, round seeds 1, top graphs \(linkCount + 1), out \(linkCount), read before names 1", "k = \(linkCount)")
+			// `Root` is laid out and each of the `k` links, beneath it, is out: the rounds add one world, seeded once, only
+			// `Root`'s top graph is made, nothing stands in for a link's, and only `Root` reads its top graph before names.
+			#expect(work.description == "laid out 1, round seeds 1, top graphs 1, out 0, read before names 1", "k = \(linkCount)")
 		}
 	}
 

@@ -175,9 +175,16 @@ struct MockWorldsRows: Sendable {
 			GenerationWork.record(variantCount, by: .findingMockWorldsRowArrivals)
 		}
 
-		/// Adds each of `worlds`, indices of the table's worlds not added yet, to the shared graph as one round
-		/// (`MockWorldsSharedGraph.addWorlds(_:)`), then walks each in the order given, making the rows each takes that no
-		/// world added before made: one walk per world, counted in `GenerationWork.Step.walkingMockWorldsForRows`.
+		/// Adds the worlds of `worlds` to the shared graph alone, as one round (`MockWorldsSharedGraph.addWorlds(_:)`), before
+		/// their roots are named from their top graphs; `addWorlds(_:)` then walks them to their rows, adding none again.
+		mutating func addWorldsToSharedGraph(_ worlds: [Int]) {
+			shared.addWorlds(worlds)
+		}
+
+		/// Adds each of `worlds`, indices of the table's worlds, to the shared graph as one round where no call of
+		/// `addWorldsToSharedGraph(_:)` added them (`MockWorldsSharedGraph.addWorlds(_:)`), then walks each in the order given,
+		/// making the rows each takes that no world added before made: one walk per world, counted in
+		/// `GenerationWork.Step.walkingMockWorldsForRows`.
 		mutating func addWorlds(_ worlds: [Int]) {
 			shared.addWorlds(worlds)
 			extendVariantColumns()
