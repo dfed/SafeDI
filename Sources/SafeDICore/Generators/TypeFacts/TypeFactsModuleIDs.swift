@@ -71,7 +71,6 @@ struct TypeFactsModuleIDs: Sendable {
 				properties: properties,
 				types: types,
 				// By text: a label the generator gave an ID and one held by value are one label where their texts are equal.
-				labels: world.labelTexts.map { labels.id(of: $0) },
 				modules: world.moduleNames.map { moduleNames.id(of: $0) },
 				declarationLocations: world.declarationLocations.map { declarationLocations.id(of: $0) },
 				declarations: world.graph.nodes.map { declarations.id(of: $0) },
@@ -86,7 +85,6 @@ struct TypeFactsModuleIDs: Sendable {
 		private let internerSpace: ConstructionInternerSpace
 		private var properties = TypeFactsClassInterner<Property>()
 		private var types = TypeFactsClassInterner<TypeDescription>()
-		private var labels = TypeFactsInterner<String>()
 		/// How many values the module's tables hashed, which only lookups by value do.
 		private var valuesHashed = 0
 		private var moduleNames = TypeFactsInterner<String>()
@@ -100,7 +98,6 @@ struct TypeFactsModuleIDs: Sendable {
 struct TypeFactsWorldGlobalIDs: Sendable {
 	let properties: [Int32]
 	let types: [Int32]
-	let labels: [Int32]
 }
 
 /// The module ID (`TypeFactsModuleIDs`) of each value and declaration a world gives an ID, by the world's ID: one map per
@@ -108,7 +105,6 @@ struct TypeFactsWorldGlobalIDs: Sendable {
 struct TypeFactsWorldModuleIDs: Sendable {
 	let properties: [Int32]
 	let types: [Int32]
-	let labels: [Int32]
 	let modules: [Int32]
 	let declarationLocations: [Int32]
 	/// By the world's node index.
@@ -134,8 +130,9 @@ public struct TypeFactsModuleIDsObservation: Sendable {
 	init(world: TypeFactsGraph, moduleIDs: TypeFactsWorldModuleIDs) {
 		root = world.graph.nodes.first?.scope.instantiable.concreteInstantiable.asSource ?? ""
 		var labels = [String: IDs]()
-		for (worldID, text) in world.labelTexts.enumerated() {
-			labels[text] = IDs(world: Int32(worldID), module: moduleIDs.labels[worldID])
+		// A world numbers its labels in the module's tables (`TypeFactsModuleTables`), so its ID of each is the module's.
+		for label in world.labelIDs {
+			labels[world.labelTexts[Int(label)]] = IDs(world: label, module: label)
 		}
 		self.labels = labels
 		var declarations = [(label: String, ids: IDs)]()

@@ -249,8 +249,9 @@ struct TypeFactsGraph: Sendable {
 		let fillHandedMemos: [TypeFactsHandedMemo]
 		var propertyFacts: TypeFactsPropertyFacts
 		let readTable: [Read]
-		var labelTexts: [String]
-		var labelIDsByText: GenerationWork.Shared<TypeFactsInterner<String>>
+		var labelTexts: TypeFactsSharedValues<String>
+		let labelIDs: [Int32]
+		var labelIDsByText: GenerationWork.Shared<TypeFactsLabelIDsByText>
 		let fillKeyTexts: [String]
 		var propertyTable: [Property]
 		let typeTable: [TypeDescription]
@@ -275,7 +276,10 @@ struct TypeFactsGraph: Sendable {
 			// worlds' shared graph where every world is built whole, holds no
 			// record, and asks an empty table nothing.
 			let interner = graph.nodes.first?.scope.interner ?? ConstructionInternerSpace(declarationsOf: [Instantiable]()).snapshot()
-			var ids = TypeFactsWorldIDs(interner: interner)
+			// The world numbers its labels in the tables of its store of record facts, which every world of the store numbers
+			// them in, and gives them back once built.
+			var ids = TypeFactsWorldIDs(interner: interner, tables: recordFactsByRecord.tables)
+			recordFactsByRecord.tables = TypeFactsModuleTables()
 			// Each node's frontier rows, from the walk's one call of the frontier closure per node.
 			let frontiers = walk.frontiers
 
@@ -414,7 +418,7 @@ struct TypeFactsGraph: Sendable {
 			declarationLocations = ids.locations.values
 			let reads = ReadsFromAbove(graph: graph, own: readColumns.own, hidden: readColumns.hidden, hiddenAtEdge: readColumns.hiddenAtEdge, madeAgain: madeAgain)
 			self.reads = reads
-			valueGlobalIDs = TypeFactsWorldGlobalIDs(properties: ids.properties.globalIDs, types: ids.types.globalIDs, labels: ids.labels.globalIDs)
+			valueGlobalIDs = TypeFactsWorldGlobalIDs(properties: ids.properties.globalIDs, types: ids.types.globalIDs)
 			// A world folds its declarations once per world; the module folds a clean one once (`TypeFactsModuleReads`). A root,
 			// whose key builds no property, binds what it declares at the root.
 			isCleanNode = seeds != nil ? [Bool](repeating: false, count: nodes.count) : TypeFactsCleanDeclarations.clean(
@@ -422,22 +426,19 @@ struct TypeFactsGraph: Sendable {
 				isNodeWorldBound: { (nodes[$0].key.property < 0 && nodes[$0].key.leaf == .none) || frontiers[$0] != nil },
 				isEdgeWorldBound: { edgeIsFill[$0] || !buildOrder.madeAgainByEdge[$0].isEmpty },
 			)
-			let labelFolds = TypeFactsGraph.labelFolds(of: graph, frontiers: frontiers, labelCount: ids.labels.values.count, bindings: bindings, bindingOffsets: bindingOffsets, nodeProperties: nodeProperties, propertyFacts: propertyFacts, ownOnlyIfAvailable: ownOnlyIfAvailable, madeAgain: madeAgain, madeAgainByEdge: buildOrder.madeAgainByEdge, formInterner: readColumns.formInterner, ownFormsByNode: readColumns.ownFormsByNode)
+			let labelFolds = TypeFactsGraph.labelFolds(of: graph, frontiers: frontiers, bindings: bindings, bindingOffsets: bindingOffsets, nodeProperties: nodeProperties, propertyFacts: propertyFacts, ownOnlyIfAvailable: ownOnlyIfAvailable, madeAgain: madeAgain, madeAgainByEdge: buildOrder.madeAgainByEdge, formInterner: readColumns.formInterner, ownFormsByNode: readColumns.ownFormsByNode)
 			let formInterner = readColumns.formInterner
 			let formsReadFromAbove = labelFolds.formsReadFromAbove
 			let onlyIfAvailableReceivesByLabel = labelFolds.onlyIfAvailableReceivesByLabel
 			readTable = readInterner.values
-			labelTexts = ids.labels.values
 			// The lookup of a label's text, which the cycle parameters' order asks: the one map of the world's values.
-			var labelIDsByText = TypeFactsInterner<String>()
-			for label in ids.labels.values {
-				_ = labelIDsByText.id(of: label)
-			}
-			self.labelIDsByText = GenerationWork.Shared(labelIDsByText)
+			let labelValues = ids.labelValues
+			labelIDs = ids.labelsGiven
+			labelIDsByText = GenerationWork.Shared(TypeFactsLabelIDsByText(labels: ids.labelsGiven) { labelValues[Int($0)] })
 			let valuesHashed = ids.valuesHashed
-			let worldIDsGiven = ids.properties.values.count + ids.types.values.count + ids.labels.values.count + ids.modules.values.count + ids.locations.values.count
+			let worldIDsGiven = ids.properties.values.count + ids.types.values.count + ids.labelsGiven.count + ids.modules.values.count + ids.locations.values.count
 			fillKeyTexts = fillKeys.values
-			let readAndLabelColumns = TypeFactsGraph.readAndLabelColumns(of: graph, reads: reads, readTable: readInterner.values, labelCount: ids.labels.values.count)
+			let readAndLabelColumns = TypeFactsGraph.readAndLabelColumns(of: graph, reads: reads, readTable: readInterner.values)
 			let readColumn = readAndLabelColumns.readColumn
 			let readOffsets = readAndLabelColumns.readOffsets
 			self.readColumn = readColumn
@@ -499,6 +500,10 @@ struct TypeFactsGraph: Sendable {
 			outcomes = seedAnswers.outcomes
 			GenerationWork.record(valuesHashed, by: .hashingWorldValues)
 			GenerationWork.record(worldIDsGiven, by: .givingWorldIDs)
+			// The labels go back to the store with what this world added, and the world keeps their texts as published.
+			var tables = ids.returningTables()
+			labelTexts = tables.publishedLabelTexts()
+			recordFactsByRecord.tables = tables
 		}
 	}
 
@@ -901,12 +906,9 @@ struct TypeFactsGraph: Sendable {
 			let extendedPropertyFacts = ids.properties.values.count > copy.propertyFacts.labels.count
 				? TypeFactsGraph.propertyFacts(of: &ids, extending: copy.propertyFacts, comparesForms: inputs.comparesForms)
 				: nil
+			let labelValues = ids.labelValues
 			let labelIDsByText = extendedPropertyFacts.map { _ in
-				var labelIDsByText = TypeFactsInterner<String>()
-				for label in ids.labels.values {
-					_ = labelIDsByText.id(of: label)
-				}
-				return GenerationWork.Shared(labelIDsByText)
+				GenerationWork.Shared(TypeFactsLabelIDsByText(labels: ids.labelsGiven) { labelValues[Int($0)] })
 			}
 			inputs.ids = ids
 			self.seeds += seeds
@@ -915,7 +917,7 @@ struct TypeFactsGraph: Sendable {
 				if let extendedPropertyFacts, let labelIDsByText {
 					fields.propertyFacts = extendedPropertyFacts
 					fields.propertyTable = ids.properties.values
-					fields.labelTexts = ids.labels.values
+					fields.labelTexts = TypeFactsSharedValues(labelValues)
 					fields.labelIDsByText = labelIDsByText
 				}
 				fields.variants = TypeFactsVariants(roundOf: TypeFactsVariants.Worklist(tracksOffered: true, rootSources: []))
@@ -931,7 +933,7 @@ struct TypeFactsGraph: Sendable {
 				statements: &statements,
 				variants: variants,
 				readTable: copy.readTable,
-				labels: ids.labels.values,
+				labels: labelValues,
 				readRow: { world.readRow(ofNode: $0) },
 			)
 			let readTable = copy.readTable
@@ -1111,7 +1113,7 @@ struct TypeFactsGraph: Sendable {
 			seeds: seeds,
 		)
 		let joined = Self.joinedFacts(of: variants, seeds: seeds ?? [], graph: graph, edgeFacts: edgeFacts, madeAgain: madeAgain, cycleIDs: cycleIDs, twins: twins, readColumn: readColumn, readOffsets: readOffsets)
-		let outcomes = Self.outcomes(of: variants, seeds: seeds, isBeingBuilt: answers.isBeingBuilt, graph: graph, readTable: readTable, labels: inputs.ids.labels.values, readColumn: readColumn, readOffsets: readOffsets)
+		let outcomes = Self.outcomes(of: variants, seeds: seeds, isBeingBuilt: answers.isBeingBuilt, graph: graph, readTable: readTable, labels: inputs.ids.labelValues, readColumn: readColumn, readOffsets: readOffsets)
 		return SeedAnswers(
 			inputs: inputs,
 			variants: variants,
@@ -1323,7 +1325,7 @@ struct TypeFactsGraph: Sendable {
 			}
 			self.fillFields = fillFields
 			firstFieldPositionByLabelByRunStart = inputs.firstFieldPositionByLabelByRunStart
-			fillFieldLabelTexts = ids.labels.values
+			fillFieldLabelTexts = ids.labelValues
 			fillFieldPropertyTable = ids.properties.values
 			var fieldsByLabelByStart = [Int32: [Int32: (property: Property, id: Int32, position: Int32)]]()
 			for (start, count) in longestFieldCountByStart {
@@ -1502,7 +1504,7 @@ struct TypeFactsGraph: Sendable {
 				let read = readTable[Int(readID)]
 				// A seed carries a key and an outcome for every read of its declaration from above, since its frontier's reads
 				// are this graph's; a read it carried none for would take none, and no class.
-				let seedRead = Seed.Read(channel: read.channel, label: read.label >= 0 ? ids.labels.values[Int(read.label)] : nil)
+				let seedRead = Seed.Read(channel: read.channel, label: read.label >= 0 ? ids.labelValues[Int(read.label)] : nil)
 				offered.append((offeredByRead[seedRead]?.outcome.offeredClass ?? .unclassed).rawValue)
 				switch offeredByRead[seedRead]?.key ?? .parameter(-1) {
 				case let .parameter(key):
@@ -2161,13 +2163,19 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// Each label ID's text, which only text reads.
-	var labelTexts: [String] {
+	var labelTexts: TypeFactsSharedValues<String> {
 		storage.fields.labelTexts
+	}
+
+	/// Each label the world gave an ID, in the order it first gave each: `labelTexts` holds those of every world of its
+	/// module before it too.
+	var labelIDs: [Int32] {
+		storage.fields.labelIDs
 	}
 
 	/// Each label's ID by its text, built once with the graph, so a lookup by a declaration's label costs no pass over
 	/// the module's labels. It lives as long as the graph.
-	var labelIDsByText: GenerationWork.Shared<TypeFactsInterner<String>> {
+	var labelIDsByText: GenerationWork.Shared<TypeFactsLabelIDsByText> {
 		storage.fields.labelIDsByText
 	}
 

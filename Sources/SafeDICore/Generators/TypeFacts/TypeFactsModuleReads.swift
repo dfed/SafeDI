@@ -68,7 +68,8 @@ struct TypeFactsModuleReads: Sendable {
 		func moduleRead(_ worldRead: Int32) -> Int32 {
 			if moduleReadByWorldRead[Int(worldRead)] < 0 {
 				let read = world.readTable[Int(worldRead)]
-				let moduleLabel = read.label < 0 ? -1 : moduleIDs.labels[Int(read.label)]
+				// The world's label IDs are the module's (`TypeFactsModuleTables`).
+				let moduleLabel = read.label
 				if moduleLabel >= 0, textByModuleLabel[moduleLabel] == nil {
 					textByModuleLabel[moduleLabel] = world.labelTexts[Int(read.label)]
 				}
