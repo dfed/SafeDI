@@ -50,12 +50,16 @@
 /// each subtree that holds one, held for as long as the map's `PromotionRecordFacts`.
 struct MockRootCycleSubtrees: Sendable {
 	/// No record's subtree, which a map's facts hold until its records are folded.
-	init() {}
+	init() {
+		candidateLabels = []
+	}
 
 	/// Folds the subtree of each of `records`, the records of `table` in `ScopeID` order, each strongly connected component
 	/// of them after the components it reaches, as Tarjan's algorithm finds them, on a stack of its own so that a deep
-	/// chain cannot overflow the thread's.
-	init(folding records: [ScopeRecord], table: ScopeTable) {
+	/// chain cannot overflow the thread's. The reach of each subtree keeps only `candidateLabels`
+	/// (`DependencyTreeGenerator.candidateCycleLabels(of:)`).
+	init(folding records: [ScopeRecord], table: ScopeTable, candidateLabels: Set<String>) {
+		self.candidateLabels = candidateLabels
 		var labelsInserted = 0
 		var reachInserted = 0
 		var childrenByRecord = [ObjectIdentifier: [(property: Property, record: ScopeRecord)]]()
@@ -168,8 +172,10 @@ struct MockRootCycleSubtrees: Sendable {
 		/// The reach of a tree whose root declares `ownDeclaredLabels` and receives `ownReceivedForms`, and builds the trees
 		/// whose reaches are `children`: the largest child's sets, shared, with the other children's and the root's own
 		/// inserted, each insert counted in `inserted`. A label wholly in the largest child is judged there, so only a label
-		/// an insert touches is judged again.
-		init(ownDeclaredLabels: some Sequence<String>, ownReceivedForms: [Property], children: [CycleLabelReach], inserted: inout Int) {
+		/// an insert touches is judged again. Only the root's labels among `candidateLabels` are kept, as the children kept
+		/// only theirs: a label received in one form across the map and its module's declarations is received in one form in
+		/// every tree, so it is never unpassable.
+		init(ownDeclaredLabels: some Sequence<String>, ownReceivedForms: [Property], children: [CycleLabelReach], keepingLabelsIn candidateLabels: Set<String>, inserted: inout Int) {
 			let largestChildIndex = children.indices.max {
 				let lhsSize = children[$0].declaredLabels.count + children[$0].receivedForms.count
 				let rhsSize = children[$1].declaredLabels.count + children[$1].receivedForms.count
@@ -202,10 +208,10 @@ struct MockRootCycleSubtrees: Sendable {
 					}
 				}
 			}
-			for label in ownDeclaredLabels {
+			for label in ownDeclaredLabels where candidateLabels.contains(label) {
 				insert(declaredLabel: label)
 			}
-			for form in ownReceivedForms {
+			for form in ownReceivedForms where candidateLabels.contains(form.label) {
 				insert(receivedForm: form)
 			}
 			if !holdsUnpassableCycleLabel {
@@ -291,6 +297,7 @@ struct MockRootCycleSubtrees: Sendable {
 			ownDeclaredLabels: ownDeclaredLabels,
 			ownReceivedForms: ownReceivedForms,
 			children: childSubtrees.map(\.reach),
+			keepingLabelsIn: candidateLabels,
 			inserted: &reachInserted,
 		)
 		let subtree = Subtree(labels: labels, reach: reach)
@@ -308,6 +315,12 @@ struct MockRootCycleSubtrees: Sendable {
 	}
 
 	private var subtrees = [ObjectIdentifier: Subtree]()
+
+	/// The labels some record of the map or some declaration of its module receives in two forms or more, the only labels
+	/// whose forms the reaches keep (`DependencyTreeGenerator.candidateCycleLabels(of:)`). A mock root's own receives are a
+	/// declaration's (`mockRootInstantiable(for:scope:)` keeps a subset of its dependencies), so the reach of its tree keeps
+	/// these too. Memory: one string per label received in two forms, for as long as the map's facts.
+	let candidateLabels: Set<String>
 	private var firstErrorsInside = [ObjectIdentifier: FirstErrorInside]()
 }
 

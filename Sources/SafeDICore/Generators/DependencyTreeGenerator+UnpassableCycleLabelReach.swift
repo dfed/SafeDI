@@ -62,7 +62,8 @@ extension DependencyTreeGenerator {
 	/// from its own declarations and the subtrees of the children it builds, folded once per map
 	/// (`MockRootCycleSubtrees.CycleLabelReach`): the mock root's own labels and forms are inserted into its children's
 	/// largest sets; the records of a lazy cycle share one subtree, the union of theirs. Each child read and each insert
-	/// counts as `.promotingMockRoot`'s work.
+	/// counts as `.promotingMockRoot`'s work. Only the map's candidate labels are inserted
+	/// (`MockRootCycleSubtrees.candidateLabels`), so a root whose module receives no label in two forms inserts nothing.
 	static func canHoldUnpassableCycleLabel(inMockTreeOf plan: MockRootPromotionPlan, rows: some PromotionRows) -> Bool {
 		let children = plan.rootChildren(rows: rows)
 		var ownDeclaredLabels = plan.rootRecord.declaredLabels
@@ -74,7 +75,7 @@ extension DependencyTreeGenerator {
 		let childReaches = children.compactMap { rows.cycleSubtrees.subtree(of: $0.record)?.reach }
 		GenerationWork.record(children.count, by: .promotingMockRoot)
 		var inserted = 0
-		let reach = MockRootCycleSubtrees.CycleLabelReach(ownDeclaredLabels: ownDeclaredLabels.sorted(), ownReceivedForms: ownReceivedForms, children: childReaches, inserted: &inserted)
+		let reach = MockRootCycleSubtrees.CycleLabelReach(ownDeclaredLabels: ownDeclaredLabels.sorted(), ownReceivedForms: ownReceivedForms, children: childReaches, keepingLabelsIn: rows.cycleSubtrees.candidateLabels, inserted: &inserted)
 		GenerationWork.record(inserted, by: .promotingMockRoot)
 		return reach.holdsUnpassableCycleLabel
 	}

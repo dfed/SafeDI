@@ -166,7 +166,7 @@ extension DependencyTreeGenerator {
 			facts.receivedPropertiesByRecord[ObjectIdentifier(record)] = Self.collectReceivedProperties(from: scope, cache: &cache)
 		}
 		Self.foldTreeOrders(of: records, table: frozenScopeMap.table, into: &facts)
-		facts.cycleSubtrees = MockRootCycleSubtrees(folding: records, table: frozenScopeMap.table)
+		facts.cycleSubtrees = MockRootCycleSubtrees(folding: records, table: frozenScopeMap.table, candidateLabels: candidateCycleLabels(of: records))
 		// What the walk of each subtree on no cycle finds from its own record, each after the subtrees beneath it, whose
 		// walks it reads.
 		var recordsWalked = 0
@@ -424,5 +424,24 @@ extension DependencyTreeGenerator {
 			facts.treeHoldingsByRecord[ObjectIdentifier(record)] = holdingsByIndex[index]
 		}
 		GenerationWork.record(work, by: .foldingPromotionRecordFacts)
+	}
+	/// The labels some of `records`, the records of a mock scope map, or some declaration of the module receives in two
+	/// forms or more, as the reach of unpassable cycle labels counts forms (`MockRootCycleSubtrees.CycleLabelReach.receivedForms(of:)`):
+	/// the only labels a tree of the map can receive in two forms, so the only ones the reach keeps. A mock root receives a
+	/// subset of its type's declaration's dependencies (`mockRootInstantiable(for:scope:)`), so its own forms are among
+	/// these. Read once per map, in one pass over the records and the declarations; only membership is read, so no order
+	/// reaches output. Memory: each label's forms until the map's labels are found.
+	func candidateCycleLabels(of records: [ScopeRecord]) -> Set<String> {
+		var formsByLabel = [String: Set<Property>]()
+		for instantiable in records.map(\.instantiable) + typeDescriptionToFulfillingInstantiableMap.values {
+			for form in MockRootCycleSubtrees.CycleLabelReach.receivedForms(of: instantiable) {
+				formsByLabel[form.label, default: []].insert(form)
+			}
+		}
+		var candidateLabels = Set<String>()
+		for (label, forms) in formsByLabel where forms.count > 1 {
+			candidateLabels.insert(label)
+		}
+		return candidateLabels
 	}
 }
