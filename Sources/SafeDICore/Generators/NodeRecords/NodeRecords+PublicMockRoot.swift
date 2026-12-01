@@ -47,7 +47,7 @@ extension NodeRecords {
 	/// Why the records of `world`, a public mock root's, leave its body to the walk, or `nil` where they lay out every
 	/// node: a node is built by its type's initializer or by a hand-written mock that returns its type, as a constant,
 	/// an `Instantiator` or a `LazilyInstantiated`, erased or not, or is a rename, and is neither built in a `@Sendable`
-	/// function, unless it builds no child and no name its locals take is taken (`isPublicMockSendableLeaf(_:in:)`), on a cycle or a loop of builders, an actor or sent to one, a place, a call nor a property nothing fulfills
+	/// function, unless it builds no child and no name its locals take is taken (`isPublicMockSendableLeaf(_:in:)`), on a cycle or a loop of builders, an actor or sent to one, a call nor a property nothing fulfills, or is a place the records write as the walk does (`isPlaceLaidOutAsWalkWritesIt(_:in:)`)
 	/// (a default-valued parameter is read from the node's configuration, as its construction function takes it); a child
 	/// the root promotes is a constant built by its initializer or its hand-written mock and overridden by a closure, in place and by no other
 	/// parent, since its record reads the value `mock()` takes wherever it is built; and `mock()` makes no lazy wrapper of
@@ -73,11 +73,29 @@ extension NodeRecords {
 					&& !world.isSentToActor(declaration)
 					&& (!isPromoted || (kind == .constant && !isOverriddenByConfiguration(declaration, in: world) && world.parents(of: declaration).allSatisfy { $0.parent == world.rootDeclaration }))
 			case .hole:
-				false
+				isPlaceLaidOutAsWalkWritesIt(declaration, in: world)
 			}
 			guard isLaidOut else { return .publicMockForm }
 		}
 		return nil
+	}
+
+	/// Whether the records write `declaration`, a place, as the walk writes it: built by value, where the site's text
+	/// declares no wrapper's function (`HoleSitePlaces.buildSiteCode`), and beneath parents each of which is the root or
+	/// is overridden by its configuration for a reason other than the place. The walk counts a place as no child with an
+	/// override of its own (`mockLoweringBuiltProperty`), while `isOverriddenByConfiguration(_:in:)` counts it as one, so
+	/// a parent configured only because it builds a place keeps the walk, whose override of it is a closure. A parent that
+	/// also builds a lazy wrapper keeps the walk too: the records bind the wrapper's function in the root's body, where
+	/// the walk declares it in the parent's.
+	private static func isPlaceLaidOutAsWalkWritesIt(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+		guard world.property(of: declaration)?.propertyType.isConstant == true else { return false }
+		return world.parents(of: declaration).allSatisfy { parent in
+			guard parent.parent != world.rootDeclaration else { return true }
+			let siblings = world.edges(from: parent.parent)
+			guard siblings.allSatisfy({ world.property(of: $0)?.propertyType.isConstant == true }) else { return false }
+			return siblings.contains { world.kind(of: $0) != .hole && isChildWithOverride(kind: world.kind(of: $0), scope: world.scope(of: $0)) }
+				|| !mockConfigurationFieldArguments(of: parent.parent, in: world).isEmpty
+		}
 	}
 
 	/// Whether `declaration` is built by its type's initializer, or by a hand-written mock that returns the concrete type,

@@ -1563,6 +1563,9 @@ struct NodeRecords: Sendable {
 			// One term makes the record, and production's marks join it (`joiningProductionMarks(_:to:of:in:)`).
 			return publicMockCallClaim(of: declaration, in: world, filledCalls: &filledCalls).map { joiningProductionMarks([.erased], to: $0, of: declaration, in: world) }
 				?? testClaim(of: declaration, in: world)
+				// A public mock's place is its builder's site, as a seam's is (`seamHoleClaim(of:in:)`); an internal mock's
+				// world holds no place, only values `mock()` takes that its tree cannot build.
+				?? (world.mockRootNames.publicMock != nil ? seamHoleClaim(of: declaration, in: world) : nil)
 				?? renameClaim(of: declaration, in: world)
 				// A fill of a call is built as its type's initializer builds it, reading no override (`fillClaim(of:in:)`).
 				?? fillClaim(of: declaration, in: world)
