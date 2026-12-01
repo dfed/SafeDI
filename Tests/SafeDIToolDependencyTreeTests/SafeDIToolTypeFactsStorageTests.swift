@@ -601,6 +601,110 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_holdsSameEdgeRowsAndCode_whenRenameTwinAsksRootsInReverseOrder() async throws {
+		// Six roots each declare their own value and reach `Middle`, whose children's build order follows what they receive,
+		// not their declaration order. Naming the roots so that they sort the other way round makes another root the first
+		// to reach `Middle` and hand the module its row: the rows are the same, and so is each root's code once its name is
+		// mapped back.
+		let names = ["Ka", "Kb", "Kc", "Kd", "Ke", "Kf"]
+		let reversedNames = Dictionary(uniqueKeysWithValues: zip(names, ["Zf", "Ze", "Zd", "Zc", "Zb", "Za"]))
+		let forward = try await Self.heldEdgeRows(of: Self.rootsSharingOrderedMiddle(rootNames: names))
+		let reversed = try await Self.heldEdgeRows(of: Self.rootsSharingOrderedMiddle(rootNames: names.map { reversedNames[$0]! }))
+		#expect(forward.rows["Middle as middle: Middle"] == [
+			"constant initializer",
+			"Consumer as consumer: Consumer at 1 opens none",
+			"Provider as provider: Provider at 0 opens none",
+			"Leaf as leaf: Leaf at 2 opens none",
+		])
+		let namesBack = Dictionary(uniqueKeysWithValues: reversedNames.map { ($0.value, $0.key) })
+		func mappedBack(_ text: String) -> String {
+			namesBack.reduce(text) { text, rename in text.replacingOccurrences(of: rename.key, with: rename.value) }
+		}
+		#expect(forward.rows == Dictionary(uniqueKeysWithValues: reversed.rows.map { (mappedBack($0.key), $0.value.map(mappedBack)) }))
+		let reversedFiles = Dictionary(uniqueKeysWithValues: (reversed.files ?? [:]).map { (mappedBack($0.key), mappedBack($0.value)) })
+		#expect(forward.files?.isEmpty == false)
+		#expect(forward.files == reversedFiles)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_holdsSameEdgeRowsOfOtherRoots_whenRootThatSortsFirstIsAdded() async throws {
+		// `Aa` sorts before the other roots, so its world is built first and hands the module the rows of what the others
+		// reach: the rows are the same with it and without it, and so is the other roots' code.
+		let without = try await Self.heldEdgeRows(of: Self.rootsSharingOrderedMiddle(rootNames: ["Kb", "Kc"]))
+		let with = try await Self.heldEdgeRows(of: Self.rootsSharingOrderedMiddle(rootNames: ["Aa", "Kb", "Kc"]))
+		#expect(without.rows["Middle as middle: Middle"]?.count == 4)
+		#expect(with.rows.filter { without.rows[$0.key] != nil } == without.rows)
+		#expect(with.files?.filter { without.files?[$0.key] != nil } == without.files)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_takesEdgeRowsOfCleanDeclarationsAlone_whenRootsShareThem() async throws {
+		// Every root reaches `Middle` and the four declarations beneath it, and declares one of its own, all clean: the
+		// module takes rows of those alone, never of a root, which binds what it declares at the root. Each store of record
+		// facts holds tables of its own (a world built outside the module's set too), so the rows are counted by
+		// declaration, and every row taken of one declaration is the same.
+		let held = try await Self.heldEdgeRows(of: Self.rootsSharingOrderedMiddle(rootNames: ["Ka", "Kb", "Kc"]))
+		#expect(held.builtCount >= 4 + 3)
+		#expect(held.differingRows.isEmpty, "\(held.differingRows)")
+		#expect(held.rows.keys.sorted() == [
+			"Consumer as consumer: Consumer",
+			"Leaf as leaf: Leaf",
+			"Middle as middle: Middle",
+			"OwnKa as own: OwnKa",
+			"OwnKb as own: OwnKb",
+			"OwnKc as own: OwnKc",
+			"Provider as provider: Provider",
+		])
+	}
+
+	/// Roots named `rootNames`, each of which declares a value of its own and reaches `Middle`, which declares `consumer`
+	/// before the `provider` it receives, and `leaf`, which receives it too.
+	private static func rootsSharingOrderedMiddle(rootNames: [String]) -> [String] {
+		let roots = rootNames.flatMap { name in
+			[
+				seamFixtureType(named: name, isRoot: true, isFinalClass: true, declarations: ["@Instantiated let own: Own\(name)", "@Instantiated let middle: Middle"]),
+				seamFixtureType(named: "Own\(name)", isFinalClass: true, declarations: []),
+			]
+		}
+		return roots + [
+			seamFixtureType(named: "Middle", isFinalClass: true, declarations: ["@Instantiated let consumer: Consumer", "@Instantiated let provider: Provider", "@Instantiated let leaf: Leaf"]),
+			seamFixtureType(named: "Consumer", isFinalClass: true, declarations: ["@Received let provider: Provider"]),
+			seamFixtureType(named: "Provider", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received let provider: Provider"]),
+		]
+	}
+
+	/// The edge rows the module takes when `types` generate, by declaration, spelled by value; how many it took; and the
+	/// generated files.
+	private static func heldEdgeRows(of types: [String]) async throws -> (rows: [String: [String]], builtCount: Int, differingRows: [String], files: [String: String]?) {
+		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsModuleEdgesObservation.self)
+		let output = try await TypeFactsModuleEdgesObservation.$heldObserver.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			var filesToDelete = [URL]()
+			defer {
+				for file in filesToDelete {
+					try? FileManager.default.removeItem(at: file)
+				}
+			}
+			return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		continuation.finish()
+		var rows = [String: [String]]()
+		var builtCount = 0
+		var differingRows = [String]()
+		for await observation in stream {
+			if let held = rows[observation.declaration], held != observation.held {
+				differingRows.append(observation.declaration)
+			}
+			rows[observation.declaration] = observation.held
+			builtCount += 1
+		}
+		return (rows, builtCount, differingRows, output.generatedFiles)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesRecordTheSameDeclaredEdgesInEveryWorld_whenOneRootInstantiatesAnother() async throws {
 		// `Outer` instantiates the root `Inner`, so `Inner`'s record is a world's root and another world's child, and the
 		// shared `Shared` a declaration both worlds reach.
@@ -841,6 +945,9 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			"publicMockCallParts",
 			// The module's columns of the world's mode, one reference every world of the mode shares once its set freezes.
 			"moduleColumns",
+			// The runs of rows of what each node is and how it builds its edges: the world's own, and the module's it reads,
+			// each held by one reference every world that reads it shares (`TypeFactsWorldEdgeRows`).
+			"edgeRows.runs",
 		]
 		var columnCount = 0
 		// The graph holds its columns behind one reference, `storage`, so that a copy of it is one word: its columns are that

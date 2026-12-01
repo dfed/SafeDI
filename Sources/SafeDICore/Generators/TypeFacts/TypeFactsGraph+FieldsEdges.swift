@@ -108,3 +108,320 @@ extension TypeFactsGraph {
 		return EdgeColumns(cycleIDs: cycleIDs, twins: twins, edgeFacts: edgeFacts, buildsInsideSendableFunction: buildsInsideSendableFunction, parentOffsets: parentOffsets, parents: parents)
 	}
 }
+
+/// What a world holds itself of each edge, whatever the module serves: the loop of builders it is a member of, whether
+/// it is a fill, the bindings before it, whether it is a call of a cycle and whether its child is a carrier. Its child,
+/// build position and opened function are in the world's rows (`TypeFactsWorldEdgeRows`).
+struct TypeFactsEdgeFlags: Sendable {
+	let loop: Int32
+	let isFill: Bool
+	let bindingsBefore: Int32
+	let isCallEdge: Bool
+	let isCarrier: Bool
+
+	/// The 32-bit elements one holds.
+	static let elementCount = 5
+}
+
+/// What each node of a world is and how it builds its edges, by node: a node the module holds a row of reads it
+/// (`TypeFactsModuleEdges`), and the world holds a row only of a node that is not clean or that the module held no row
+/// of when the world reached it. The world's own rows are its first run; each run of the module's it reads one of is
+/// held by reference. Lives as long as the world.
+struct TypeFactsWorldEdgeRows: Sendable {
+	/// The world's own rows first, then the module's runs it reads.
+	let runs: [TypeFactsEdgeRows]
+	/// Where each node's row is, its run by its index in `runs`.
+	let addressByNode: [TypeFactsModuleEdges.Address]
+
+	func header(of node: Int) -> TypeFactsEdgeRows.Header {
+		let address = addressByNode[node]
+		return runs[Int(address.run)].headers[Int(address.row)]
+	}
+
+	/// The edge at `ordinal` among `node`'s edges.
+	func edge(_ ordinal: Int, of node: Int) -> TypeFactsModuleEdges.Edge {
+		let address = addressByNode[node]
+		let run = runs[Int(address.run)]
+		return run.edges[Int(run.headers[Int(address.row)].edgeStart) + ordinal]
+	}
+
+	/// The 32-bit elements of the rows the world holds itself.
+	var ownElementCount: Int {
+		runs.first?.elementCount ?? 0
+	}
+}
+
+/// Each edge's facts, by edge, parallel to the graph's edge targets: what the world holds of each edge
+/// (`TypeFactsEdgeFlags`) joined with its child and its row's build position and opened function, read from the world's
+/// row of the edge's source or the module's (`TypeFactsWorldEdgeRows`). Reading an edge by its index alone finds its
+/// source by a binary search; `edgeFacts(from:)` reads a node's edges with none, and iterating reads each edge once.
+struct TypeFactsEdgeColumn: RandomAccessCollection, Sendable {
+	init(graph: OrderedGraph<TypeFactsDeclaration>, rows: TypeFactsWorldEdgeRows, flags: [TypeFactsEdgeFlags]) {
+		self.graph = graph
+		self.rows = rows
+		self.flags = flags
+	}
+
+	var startIndex: Int {
+		0
+	}
+
+	var endIndex: Int {
+		flags.count
+	}
+
+	subscript(edge: Int) -> TypeFactsEdge {
+		fact(edge, from: graph.source(ofEdge: edge))
+	}
+
+	/// The facts of `node`'s edges, by edge index.
+	func from(_ node: Int) -> TypeFactsNodeEdges {
+		TypeFactsNodeEdges(column: self, node: node, edges: graph.edgeIndices(from: node))
+	}
+
+	/// No edges: the facts of the edges from no node.
+	var noEdges: TypeFactsNodeEdges {
+		TypeFactsNodeEdges(column: self, node: 0, edges: 0..<0)
+	}
+
+	func makeIterator() -> Iterator {
+		Iterator(column: self)
+	}
+
+	struct Iterator: IteratorProtocol {
+		fileprivate init(column: TypeFactsEdgeColumn) {
+			self.column = column
+		}
+
+		mutating func next() -> TypeFactsEdge? {
+			guard edge < column.flags.count else { return nil }
+			while column.graph.edgeIndices(from: node).upperBound <= edge {
+				node += 1
+			}
+			let fact = column.fact(edge, from: node)
+			edge += 1
+			return fact
+		}
+
+		private let column: TypeFactsEdgeColumn
+		private var node = 0
+		private var edge = 0
+	}
+
+	fileprivate func fact(_ edge: Int, from node: Int) -> TypeFactsEdge {
+		let flags = flags[edge]
+		let served = rows.edge(edge - graph.edgeOffset(of: node), of: node)
+		return TypeFactsEdge(
+			child: graph.edgeTargets[edge],
+			buildPosition: served.buildPosition,
+			loop: flags.loop,
+			opens: served.opens,
+			isFill: flags.isFill,
+			bindingsBefore: flags.bindingsBefore,
+			isCallEdge: flags.isCallEdge,
+			isCarrier: flags.isCarrier,
+		)
+	}
+
+	fileprivate let graph: OrderedGraph<TypeFactsDeclaration>
+	fileprivate let rows: TypeFactsWorldEdgeRows
+	private let flags: [TypeFactsEdgeFlags]
+}
+
+/// One node's edges' facts (`TypeFactsEdgeColumn.from(_:)`), indexed by edge as the whole column is.
+struct TypeFactsNodeEdges: RandomAccessCollection, Sendable {
+	fileprivate init(column: TypeFactsEdgeColumn, node: Int, edges: Range<Int>) {
+		self.column = column
+		self.node = node
+		startIndex = edges.lowerBound
+		endIndex = edges.upperBound
+	}
+
+	let startIndex: Int
+	let endIndex: Int
+
+	subscript(edge: Int) -> TypeFactsEdge {
+		column.fact(edge, from: node)
+	}
+
+	private let column: TypeFactsEdgeColumn
+	private let node: Int
+}
+
+/// Each node's kind, by node, read from the world's row of the node or the module's (`TypeFactsWorldEdgeRows`).
+struct TypeFactsNodeKinds: RandomAccessCollection, Sendable {
+	let rows: TypeFactsWorldEdgeRows
+
+	var startIndex: Int {
+		0
+	}
+
+	var endIndex: Int {
+		rows.addressByNode.count
+	}
+
+	subscript(node: Int) -> TypeFactsKind {
+		rows.header(of: node).kind
+	}
+}
+
+/// Each node's construction, by node, read from the world's row of the node or the module's (`TypeFactsWorldEdgeRows`).
+struct TypeFactsNodeConstructions: RandomAccessCollection, Sendable {
+	let rows: TypeFactsWorldEdgeRows
+
+	var startIndex: Int {
+		0
+	}
+
+	var endIndex: Int {
+		rows.addressByNode.count
+	}
+
+	subscript(node: Int) -> TypeFactsConstruction {
+		rows.header(of: node).construction
+	}
+}
+
+extension TypeFactsGraph {
+	/// The world's rows of what each node is and how it builds its edges (`TypeFactsWorldEdgeRows`), from what the world
+	/// folded of every node: a clean node the module holds a row of reads it, and stores nothing; a clean node the module
+	/// holds none of gives the module its row, in one run with the other such nodes', in the serial phase; every other node
+	/// keeps its own row. Under a test (`TypeFactsModuleEdgesObservation`), a node that reads the module's row has its own
+	/// compared with it, and a node that gives one has its subtree walked again to show it clean.
+	static func servedEdgeRows(
+		of graph: OrderedGraph<TypeFactsDeclaration>,
+		kinds: [TypeFactsKind],
+		constructions: [TypeFactsConstruction],
+		edgeFacts: [TypeFactsEdge],
+		isCleanNode: [Bool],
+		isNodeWorldBound: (_ node: Int) -> Bool,
+		isEdgeWorldBound: (_ edge: Int) -> Bool,
+		forMockGeneration: Bool,
+		holesArePlaces: Bool,
+		ids: inout TypeFactsWorldIDs,
+	) -> TypeFactsWorldEdgeRows {
+		let nodes = graph.nodes
+		let observer = TypeFactsModuleEdgesObservation.observer
+		let heldObserver = TypeFactsModuleEdgesObservation.heldObserver
+		enum Pending {
+			case own(Int32)
+			case module(TypeFactsModuleEdges.Address)
+			case given(Int32)
+		}
+		var own = TypeFactsEdgeRows.Builder()
+		var given = TypeFactsEdgeRows.Builder()
+		var givenDeclarations = [Int32]()
+		var pending = [Pending]()
+		pending.reserveCapacity(nodes.count)
+		// The row of `node` as this world folded it, its children by the module's declaration IDs.
+		func moduleRow(of node: Int) -> [TypeFactsModuleEdges.Edge] {
+			graph.edgeIndices(from: node).map { edge in
+				// A marked seam (`TypeFactsModuleEdges`): the position is this world's sibling order.
+				TypeFactsModuleEdges.Edge(child: ids.moduleDeclarationID(of: nodes[Int(graph.edgeTargets[edge])]), buildPosition: edgeFacts[edge].buildPosition, opens: edgeFacts[edge].opens)
+			}
+		}
+		for node in nodes.indices {
+			if isCleanNode[node] {
+				let declaration = ids.moduleDeclarationID(of: nodes[node])
+				if let address = ids.changeModuleEdges(forMockGeneration: forMockGeneration, { $0.address(of: declaration, holesArePlaces: holesArePlaces) }) {
+					pending.append(.module(address))
+					if let observer {
+						let held = ids.changeModuleEdges(forMockGeneration: forMockGeneration) { $0.row(of: declaration, holesArePlaces: holesArePlaces) }
+						observer(TypeFactsModuleEdgesObservation(
+							declaration: description(of: nodes[node]),
+							comparison: .laterWorld,
+							held: held.map { describing(kind: $0.kind, construction: $0.construction, edges: Array($0.edges)) } ?? [],
+							folded: describing(kind: kinds[node], construction: constructions[node], edges: moduleRow(of: node)),
+						))
+					}
+				} else {
+					let edges = moduleRow(of: node)
+					pending.append(.given(given.append(kind: kinds[node], construction: constructions[node], edges: edges)))
+					givenDeclarations.append(declaration)
+					if let observer {
+						let held = describing(kind: kinds[node], construction: constructions[node], edges: edges)
+						observer(TypeFactsModuleEdgesObservation(
+							declaration: description(of: nodes[node]),
+							comparison: .firstReacher,
+							held: held,
+							folded: subtreeIsClean(of: node, in: graph, isNodeWorldBound: isNodeWorldBound, isEdgeWorldBound: isEdgeWorldBound) ? held : [],
+						))
+					}
+					if let heldObserver {
+						let held = [describing(kind: kinds[node], construction: constructions[node])] + graph.edgeIndices(from: node).map { edge in
+							"\(description(of: nodes[Int(graph.edgeTargets[edge])])) at \(edgeFacts[edge].buildPosition) opens \(edgeFacts[edge].opens)"
+						}
+						heldObserver(TypeFactsModuleEdgesObservation(declaration: description(of: nodes[node]), comparison: .firstReacher, held: held, folded: held))
+					}
+				}
+			} else {
+				pending.append(.own(own.append(kind: kinds[node], construction: constructions[node], edges: graph.edgeIndices(from: node).map { edge in
+					TypeFactsModuleEdges.Edge(child: graph.edgeTargets[edge], buildPosition: edgeFacts[edge].buildPosition, opens: edgeFacts[edge].opens)
+				})))
+			}
+		}
+		var runs = [own.built()]
+		let givenRun: Int32
+		if given.isEmpty {
+			givenRun = -1
+		} else {
+			let rows = given.built()
+			givenRun = Int32(runs.count)
+			runs.append(rows)
+			let heldElementCount = ids.changeModuleEdges(forMockGeneration: forMockGeneration) { $0.elementCount }
+			_ = ids.changeModuleEdges(forMockGeneration: forMockGeneration) { $0.insert(rows, of: givenDeclarations, holesArePlaces: holesArePlaces) }
+			GenerationWork.record(ids.changeModuleEdges(forMockGeneration: forMockGeneration) { $0.elementCount } - heldElementCount, by: .holdingEdgeColumns)
+		}
+		// Each run of the module's the world reads, in the order its nodes first read one.
+		var runByModuleRun = [Int32: Int32]()
+		var addressByNode = [TypeFactsModuleEdges.Address]()
+		addressByNode.reserveCapacity(nodes.count)
+		for entry in pending {
+			switch entry {
+			case let .own(row):
+				addressByNode.append(TypeFactsModuleEdges.Address(run: 0, row: row))
+			case let .given(row):
+				addressByNode.append(TypeFactsModuleEdges.Address(run: givenRun, row: row))
+			case let .module(address):
+				let run: Int32
+				if let held = runByModuleRun[address.run] {
+					run = held
+				} else {
+					run = Int32(runs.count)
+					runs.append(ids.changeModuleEdges(forMockGeneration: forMockGeneration) { $0.rows(inRun: address.run) })
+					runByModuleRun[address.run] = run
+				}
+				addressByNode.append(TypeFactsModuleEdges.Address(run: run, row: address.row))
+			}
+		}
+		return TypeFactsWorldEdgeRows(runs: runs, addressByNode: addressByNode)
+	}
+
+	private static func describing(kind: TypeFactsKind, construction: TypeFactsConstruction) -> String {
+		"\(kind) \(construction)"
+	}
+
+	private static func describing(kind: TypeFactsKind, construction: TypeFactsConstruction, edges: [TypeFactsModuleEdges.Edge]) -> [String] {
+		[describing(kind: kind, construction: construction)] + edges.map { "\($0.child) at \($0.buildPosition) opens \($0.opens)" }
+	}
+
+	/// Whether nothing world-bound is beneath `node`, by a walk of its subtree: for a test's check of the rows the module
+	/// takes, apart from the fold of components that decides which nodes are clean (`TypeFactsCleanDeclarations`).
+	private static func subtreeIsClean(of node: Int, in graph: OrderedGraph<TypeFactsDeclaration>, isNodeWorldBound: (Int) -> Bool, isEdgeWorldBound: (Int) -> Bool) -> Bool {
+		var isVisited = [Bool](repeating: false, count: graph.nodes.count)
+		var toVisit = [node]
+		isVisited[node] = true
+		while let visited = toVisit.popLast() {
+			guard !isNodeWorldBound(visited) else { return false }
+			for edge in graph.edgeIndices(from: visited) {
+				guard !isEdgeWorldBound(edge) else { return false }
+				let target = Int(graph.edgeTargets[edge])
+				if !isVisited[target] {
+					isVisited[target] = true
+					toVisit.append(target)
+				}
+			}
+		}
+		return true
+	}
+}

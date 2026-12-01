@@ -188,7 +188,7 @@ protocol NodeRecordVariantFacts {
 	func construction(of declaration: DeclarationID) -> TypeFactsConstruction
 	func isOnCycle(_ declaration: DeclarationID) -> Bool
 	func edges(from declaration: DeclarationID) -> ArraySlice<Int32>
-	func edgeFacts(from declaration: DeclarationID) -> ArraySlice<TypeFactsEdge>
+	func edgeFacts(from declaration: DeclarationID) -> TypeFactsNodeEdges
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID>
 	func read(_ read: ReadID) -> Read
 	func owedFacts(of declaration: DeclarationID) -> TypeFactsOwedFacts

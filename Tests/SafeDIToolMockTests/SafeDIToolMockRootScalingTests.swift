@@ -88,6 +88,7 @@ struct SafeDIToolMockRootScalingTests: ~Copyable {
 		.foldingFillSendability: "fills: folded per world until the 2.4.7 content split",
 		.givingWorldIDs: "facts core: module-wide IDs, the 2.4.7 content split",
 		.hashingWorldValues: "facts core: the 2.4.7 content split",
+		.holdingEdgeColumns: "facts core: mock rooted sites build off the module set",
 		.holdingWorldFacts: "facts core: the 2.4.7 content split, step 3 (C1)",
 		.matchingMockWorldsRows: "facts core: the 2.4.7 content split",
 		.promotingMockRoot: "lane 7: promotion per mock root",

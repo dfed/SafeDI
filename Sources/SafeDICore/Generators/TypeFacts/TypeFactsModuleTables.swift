@@ -34,6 +34,14 @@ struct TypeFactsModuleTables: Sendable {
 	/// it gave, as it holds their labels and reads. A world is only ever in one mode.
 	var columns = [TypeFactsModuleColumns(), TypeFactsModuleColumns()]
 
+	/// The module's ID of `declaration`, by its value, which every world of the tables gives alike: the one accessor the
+	/// rows of clean declarations' edges are keyed by (`TypeFactsModuleEdges`). Interim: it numbers the declarations here,
+	/// until the module's declaration IDs (`TypeFactsModuleIDs`) are given in the tables while a world is built, which
+	/// this then returns.
+	mutating func moduleDeclarationID(of declaration: TypeFactsDeclaration) -> Int32 {
+		declarations.id(of: declaration)
+	}
+
 	/// The text of each label the tables hold, published as each world is built.
 	mutating func publishedLabelTexts() -> TypeFactsSharedValues<String> {
 		labelTexts.append(contentsOf: labels.values[labelTexts.count...])
@@ -46,6 +54,7 @@ struct TypeFactsModuleTables: Sendable {
 		return publishedReadTable
 	}
 
+	private var declarations = TypeFactsInterner<TypeFactsDeclaration>()
 	private var labelTexts = TypeFactsSharedValues<String>()
 	private var publishedReadTable = TypeFactsSharedValues<Read>()
 }
