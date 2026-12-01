@@ -575,9 +575,11 @@ extension DependencyTreeGenerator {
 		// fills spell are stored with the parts (`SpelledFillRecording`), so every other root that makes a call reads them
 		// and a call many roots make spells each fill once for the module. Both batches keep the roots' order.
 		let spellingMockedTypes = mockWorldsGraphs?.mockedTypesSpellingCallParts ?? []
+		// Each batch lays its roots out at once, as many as their worlds' declarations fit in the budget
+		// (`BoundedConcurrency.mockRootDeclarationBudget`), each root's result kept by its index.
 		let lowerings = { (roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)], context: ScopeGenerator.MockContext) in
 			try await MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(recordsWorldBuiltWhole) {
-				try await BoundedConcurrency.map(roots, width: BoundedConcurrency.mockRootWidth) { instantiableAndUnbuilt, _ in
+				try await BoundedConcurrency.map(roots, width: BoundedConcurrency.mockRootDeclarationBudget, cost: { $0.unbuilt.loweringCost }) { instantiableAndUnbuilt, _ in
 					let (instantiable, unbuilt) = instantiableAndUnbuilt
 					let names = unbuilt.isNamed ? sharing?.names(ofMockedType: instantiable.concreteInstantiable) ?? unbuilt.completeNames(of: instantiable, cycleEdges: context.cycleEdges, sendableConfigurationTypeNames: context.sendableConfigurationTypeNames) : nil
 					return Self.lowering(of: unbuilt, of: instantiable, names: names, nameRoot: { sharing?.namingLater?.named(ofRootLeftOutOfRows: instantiable, root: unbuilt) }, cleanWorld: sharing?.cleanWorld(ofMockedType: instantiable.concreteInstantiable, homes: prelaidRows?.homes), prelaidRows: prelaidRows, enteredSlots: mockWorldsGraphs?.enteredSlots, context: context, oracle: cleanLoweringOracle)

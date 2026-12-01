@@ -48,6 +48,13 @@ enum BoundedConcurrency {
 	/// 8.4 s, 6.6 s and 5.6 s of wall time, at 275, 304 and 326 MB of peak memory.
 	static let mockRootWidth = 4
 
+	/// How many declarations of their worlds the mock roots `generateMockCode` lays out from node records hold at once,
+	/// each root costing its world's declarations as it was named (`UnbuiltMockRoot.loweringCost`), so that many small
+	/// roots are laid out together and a few large ones are not: what a root holds while it is laid out (its named graph,
+	/// its layout, its records and its text) grows with its world, not with the count of roots. A root larger than the
+	/// budget runs alone. A measured constant, not the processor count, as `mockRootWidth` is.
+	static let mockRootDeclarationBudget = 800
+
 	/// What became of one job.
 	enum Outcome<Transformed: Sendable>: Sendable {
 		/// The job returned this value.
@@ -143,6 +150,7 @@ enum BoundedConcurrency {
 					}
 					jobsRunning += 1
 					BoundedTaskStart.record(jobsRunning: jobsRunning)
+					BoundedTaskStart.record(costRunning: runningCost, width: width)
 				}
 			}
 			admitWhatFits()
@@ -198,10 +206,21 @@ public enum BoundedTaskStart {
 	/// Called each time a job starts, with the jobs then running, when set: by the tests, never by the tool.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ jobsRunning: Int) -> Void>?
 
+	/// Called each time a job starts in a task of its own, with the cost of the jobs then running, its own included, and
+	/// the width they share, when set: by the tests, never by the tool.
+	@TaskLocal public static var costObserver: TaskLocalFunction<@Sendable (_ costRunning: Int, _ width: Int) -> Void>?
+
 	/// Tells `observer`, when set, that a job started with `jobsRunning` running.
 	static func record(jobsRunning: Int) {
 		if let observer {
 			observer(jobsRunning)
+		}
+	}
+
+	/// Tells `costObserver`, when set, that a job started with `costRunning` of `width` running.
+	static func record(costRunning: Int, width: Int) {
+		if let costObserver {
+			costObserver(costRunning, width)
 		}
 	}
 }

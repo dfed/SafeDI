@@ -74,6 +74,44 @@ struct SafeDIToolMockRootTaskBoundTests: ~Copyable {
 		#expect(mostJobsRunning <= BoundedConcurrency.mockRootWidth, "\(mostJobsRunning) mock roots read at once, over the bound of \(BoundedConcurrency.mockRootWidth)")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutMockRootsWhoseWorldsFitTheBudgetAtOnce_whenModuleLaysOutManySmallMocks() async throws {
+		let mockRootCount = 4 * BoundedConcurrency.mockRootWidth
+		let (stream, continuation) = AsyncStream.makeStream(of: (costRunning: Int, width: Int).self)
+		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await BoundedTaskStart.$costObserver.withValue(TaskLocalFunction { continuation.yield(($0, $1)) }) {
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: (0..<mockRootCount).map { index in
+						"""
+						@Instantiable(generateMock: true)
+						public struct Screen\(index): Instantiable {
+						    public init() {}
+						}
+						"""
+					},
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					activeCompilationConditions: ["DEBUG"],
+				)
+			}
+		}
+		continuation.finish()
+		var mostRootsLaidOutAtOnce = 0
+		var costOverBudget = [Int]()
+		for await (costRunning, width) in stream where width == BoundedConcurrency.mockRootDeclarationBudget {
+			// Each root's world is its own declaration alone, so the cost running is the roots running.
+			mostRootsLaidOutAtOnce = max(mostRootsLaidOutAtOnce, costRunning)
+			if costRunning > width {
+				costOverBudget.append(costRunning)
+			}
+		}
+		#expect(costOverBudget.isEmpty, "roots laid out at once over the budget: \(costOverBudget)")
+		// Admitted by their worlds' declarations, not by a fixed count, so more small roots run together than the width the
+		// roots that keep their trees are read at.
+		#expect(mostRootsLaidOutAtOnce > BoundedConcurrency.mockRootWidth, "at most \(mostRootsLaidOutAtOnce) small mock roots laid out at once")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

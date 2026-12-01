@@ -55,6 +55,12 @@ struct UnbuiltMockRoot: Sendable {
 	/// and its signature takes nothing beside its overrides, until its world is laid out and it is named.
 	let isNamed: Bool
 
+	/// What the root's lowering costs of the declarations laid out at once (`BoundedConcurrency.mockRootDeclarationBudget`):
+	/// the declarations of the graph it was named from, its world's top graph or its world built whole.
+	var loweringCost: Int {
+		namedFrom.graph.declarationCount
+	}
+
 	/// The graph a root left unbuilt is named from.
 	enum NamingGraph: Sendable {
 		/// Its world built whole, which its node records are made from too where its world is not clean.
