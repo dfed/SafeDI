@@ -1,0 +1,473 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import Synchronization
+
+/// One definition of "these two mocks are the same program" (the harness audit of 2026-12-01, section 6.1), computed from
+/// parsed Swift. Both `mock()`s run on symbols with every local function and home inlined, so where a function is declared,
+/// and whether it captures a value or is handed it, is not seen; each run records its constructions, member calls and
+/// reads, calls of the overrides its caller supplies and `if let`s on them, in Swift's order; the two runs must record
+/// the same events one by one, their instances paired one to one, and every pair of builders they hand on must do so
+/// again when invoked with the same fresh arguments, compared once per pattern of what they capture. Generated names are
+/// never compared as strings. A text the comparator cannot read, or a proof past its limits, is a harness fault, never a
+/// difference.
+public enum MockProgramComparison {
+	public enum Verdict: Equatable, Sendable, CustomStringConvertible {
+		case equal
+		case different(String)
+		case harnessFault(String)
+
+		public var description: String {
+			switch self {
+			case .equal: "EQUAL"
+			case let .different(reason): "DIFFERENT: \(reason)"
+			case let .harnessFault(reason): "HARNESS FAULT: \(reason)"
+			}
+		}
+	}
+
+	/// The most builder pairs a comparison compares before it gives up.
+	static let builderPairLimit = 20000
+
+	/// Compares the records' mock with the walk's: each a root's mock file and the files of the homes it calls.
+	/// - Parameter acceptsEnteredPlaces: The form whose declaration of the entered places is exactly `lines`, or `nil`.
+	public static func compare(
+		records: (root: String, homes: [String]),
+		walk: (root: String, homes: [String]),
+		acceptsEnteredPlaces: @escaping @Sendable ([String]) -> MockProgramEnteredFormName? = MockProgramEnteredPlaces.form(declaredBy:),
+	) -> Verdict {
+		// The run inlines every call, so a cycle's builders called eagerly nest as deep as `MockProgramRun.callDepthLimit`
+		// before it gives up: deeper than a test thread's stack holds. The comparison runs on a thread of its own with room.
+		let verdict = Mutex<Verdict?>(nil)
+		let finished = DispatchSemaphore(value: 0)
+		let thread = Thread {
+			verdict.withLock { $0 = comparing(records: records, walk: walk, acceptsEnteredPlaces: acceptsEnteredPlaces) }
+			finished.signal()
+		}
+		thread.stackSize = 1 << 30
+		thread.start()
+		finished.wait()
+		return verdict.withLock { $0 } ?? .harnessFault("the comparison gave no verdict")
+	}
+
+	private static func comparing(
+		records: (root: String, homes: [String]),
+		walk: (root: String, homes: [String]),
+		acceptsEnteredPlaces: @escaping ([String]) -> MockProgramEnteredFormName?,
+	) -> Verdict {
+		let accepts: ([String]) -> MockProgramEnteredForm? = { lines in
+			acceptsEnteredPlaces(lines).map { $0 == .plain ? .plain : .sendableBesidePlain }
+		}
+		let firstRead = Result { try MockProgramText(rootText: records.root, homeTexts: records.homes, acceptsEnteredPlaces: accepts) }
+		let secondRead = Result { try MockProgramText(rootText: walk.root, homeTexts: walk.homes, acceptsEnteredPlaces: accepts) }
+		let first: MockProgramText
+		let second: MockProgramText
+		switch (firstRead, secondRead) {
+		case let (.success(firstText), .success(secondText)):
+			first = firstText
+			second = secondText
+		case let (.failure(error), .success):
+			return (error as? MockProgramFault)?.isTextDefect == true ? .different("records’ text: \(error)") : .harnessFault("records: \(error)")
+		case let (.success, .failure(error)):
+			return (error as? MockProgramFault)?.isTextDefect == true ? .different("walk’s text: \(error)") : .harnessFault("walk: \(error)")
+		case let (.failure(error), .failure):
+			return .harnessFault("records: \(error)")
+		}
+		for (firstText, secondText) in zip(first.declarationTexts, second.declarationTexts) where firstText != secondText {
+			return .different("the extensions declare \(firstText.prefix(80)) against \(secondText.prefix(80))")
+		}
+		guard first.declarationTexts.count == second.declarationTexts.count else {
+			return .different("the extensions declare \(first.declarationTexts.count) members against \(second.declarationTexts.count)")
+		}
+		var proof = Proof(first: MockProgramRun(homes: first.homes), second: MockProgramRun(homes: second.homes))
+		do {
+			return try proof.run(first, second)
+		} catch let fault as MockProgramFault {
+			return .harnessFault(fault.description)
+		} catch {
+			return .harnessFault("\(error)")
+		}
+	}
+
+	private struct Difference: Error {
+		let reason: String
+	}
+
+	private struct Proof {
+		var first: MockProgramRun
+		var second: MockProgramRun
+		var firstToSecond = [Int: Int]()
+		var secondToFirst = [Int: Int]()
+		var firstLazyToSecond = [Int: Int]()
+		var secondLazyToFirst = [Int: Int]()
+		var pendingBuilders = [(Int, Int)]()
+		var comparedKeys = Set<String>()
+		var invocations = 0
+
+		init(first: MockProgramRun, second: MockProgramRun) {
+			self.first = first
+			self.second = second
+		}
+
+		mutating func run(_ firstText: MockProgramText, _ secondText: MockProgramText) throws -> Verdict {
+			let firstScope = first.newScope(parent: nil)
+			let secondScope = second.newScope(parent: nil)
+			for parameter in firstText.mockParameters {
+				firstScope.bindings[parameter.name] = .value(.symbol(parameter.name))
+			}
+			for parameter in secondText.mockParameters {
+				secondScope.bindings[parameter.name] = .value(.symbol(parameter.name))
+			}
+			for (field, type) in firstText.overridesFieldTypes {
+				first.declaredTypes[.symbol("safeDIOverrides." + field)] = [type]
+			}
+			for (field, type) in secondText.overridesFieldTypes {
+				second.declaredTypes[.symbol("safeDIOverrides." + field)] = [type]
+			}
+			do {
+				let (firstResult, secondResult) = try both(
+					{ try $0.run(firstText.mockBody, in: firstScope, implicitlyReturningLastExpression: firstText.mockBody.count == 1) },
+					{ try $0.run(secondText.mockBody, in: secondScope, implicitlyReturningLastExpression: secondText.mockBody.count == 1) },
+				)
+				if let conflict = first.typeConflicts.first, second.typeConflicts.isEmpty {
+					throw Difference(reason: "records " + conflict)
+				}
+				if let conflict = second.typeConflicts.first, first.typeConflicts.isEmpty {
+					throw Difference(reason: "walk " + conflict)
+				}
+				try matchEvents(first.events[...], second.events[...])
+				guard let firstResult, let secondResult else { throw Difference(reason: "a mock() returns no value") }
+				try relate(firstResult, secondResult, at: "the value mock() returns")
+				while let (firstBuilder, secondBuilder) = pendingBuilders.popLast() {
+					try compareBuilders(firstBuilder, secondBuilder)
+				}
+			} catch let difference as Difference {
+				return .different(difference.reason)
+			}
+			return .equal
+		}
+
+		/// Runs `firstWork` on the records' run and `secondWork` on the walk's. Where only one side's text is wrong
+		/// (`MockProgramFault.isTextDefect`), the two differ; any other fault is the harness's.
+		private mutating func both<Result>(
+			_ firstWork: (inout MockProgramRun) throws -> Result,
+			_ secondWork: (inout MockProgramRun) throws -> Result,
+		) throws -> (Result, Result) {
+			let firstResult = Swift.Result { try firstWork(&first) }
+			let secondResult = Swift.Result { try secondWork(&second) }
+			switch (firstResult, secondResult) {
+			case let (.success(firstValue), .success(secondValue)):
+				return (firstValue, secondValue)
+			case let (.failure(error), .success):
+				guard let fault = error as? MockProgramFault, fault.isTextDefect else { throw error }
+				throw Difference(reason: "records’ text: \(fault)")
+			case let (.success, .failure(error)):
+				guard let fault = error as? MockProgramFault, fault.isTextDefect else { throw error }
+				throw Difference(reason: "walk’s text: \(fault)")
+			case let (.failure(error), .failure):
+				throw error
+			}
+		}
+
+		private func describe(_ event: MockProgramEvent) -> String {
+			switch event {
+			case let .construct(type, labels, _, _, line): "line \(line): \(type)(\(labels.map { ($0 ?? "_") + ":" }.joined()))"
+			case let .callMember(_, member, labels, _, _, line): "line \(line): .\(member)(\(labels.map { ($0 ?? "_") + ":" }.joined()))"
+			case let .readMember(_, member, _, line): "line \(line): .\(member)"
+			case let .callInput(input, labels, _, _, line): "line \(line): \(input)(\(labels.map { ($0 ?? "_") + ":" }.joined()))"
+			case let .branch(input, _, _, _, _, _, line): "line \(line): if let … = \(input)"
+			}
+		}
+
+		/// Matches two runs' events one by one, pairing the instances they make.
+		mutating func matchEvents(_ firstEvents: ArraySlice<MockProgramEvent>, _ secondEvents: ArraySlice<MockProgramEvent>) throws {
+			for (firstEvent, secondEvent) in zip(firstEvents, secondEvents) {
+				let place = "records \(describe(firstEvent)) against walk \(describe(secondEvent))"
+				switch (firstEvent, secondEvent) {
+				case let (.construct(firstType, firstLabels, firstArguments, firstInstance, _), .construct(secondType, secondLabels, secondArguments, secondInstance, _)):
+					guard firstType == secondType, firstLabels == secondLabels else { throw Difference(reason: place) }
+					try relate(firstArguments, secondArguments, at: place)
+					try pair(firstInstance, secondInstance, at: place)
+				case let (.callMember(firstBase, firstMember, firstLabels, firstArguments, firstInstance, _), .callMember(secondBase, secondMember, secondLabels, secondArguments, secondInstance, _)):
+					guard firstMember == secondMember, firstLabels == secondLabels else { throw Difference(reason: place) }
+					try relate(firstBase, secondBase, at: place)
+					try relate(firstArguments, secondArguments, at: place)
+					try pair(firstInstance, secondInstance, at: place)
+				case let (.readMember(firstBase, firstMember, firstInstance, _), .readMember(secondBase, secondMember, secondInstance, _)):
+					guard firstMember == secondMember else { throw Difference(reason: place) }
+					try relate(firstBase, secondBase, at: place)
+					try pair(firstInstance, secondInstance, at: place)
+				case let (.callInput(firstInput, firstLabels, firstArguments, firstInstance, _), .callInput(secondInput, secondLabels, secondArguments, secondInstance, _)):
+					guard firstInput == secondInput, firstLabels == secondLabels else { throw Difference(reason: place) }
+					try relate(firstArguments, secondArguments, at: place)
+					try pair(firstInstance, secondInstance, at: place)
+				case let (.branch(firstInput, firstThen, firstThenResult, firstElse, firstElseResult, firstInstance, _), .branch(secondInput, secondThen, secondThenResult, secondElse, secondElseResult, secondInstance, _)):
+					guard firstInput == secondInput else { throw Difference(reason: place) }
+					try matchEvents(firstThen[...], secondThen[...])
+					try relate(firstThenResult, secondThenResult, at: place + ", where it is present")
+					try matchEvents(firstElse[...], secondElse[...])
+					try relate(firstElseResult, secondElseResult, at: place + ", where it is not")
+					try pair(firstInstance, secondInstance, at: place)
+				case (.construct, _), (.callMember, _), (.readMember, _), (.callInput, _), (.branch, _):
+					throw Difference(reason: place)
+				}
+			}
+			guard firstEvents.count == secondEvents.count else {
+				let extra = firstEvents.count > secondEvents.count
+					? "records \(describe(firstEvents[firstEvents.startIndex + secondEvents.count])), which the walk does not do"
+					: "walk \(describe(secondEvents[secondEvents.startIndex + firstEvents.count])), which the records do not do"
+				throw Difference(reason: extra)
+			}
+		}
+
+		mutating func pair(_ firstInstance: Int, _ secondInstance: Int, at place: String) throws {
+			guard firstToSecond[firstInstance] == nil, secondToFirst[secondInstance] == nil else { throw Difference(reason: place + " pairs an instance twice") }
+			let firstFunction = first.functionOfInstance[firstInstance]
+			let secondFunction = second.functionOfInstance[secondInstance]
+			guard Self.functionAttributesAgree(firstFunction, secondFunction) else {
+				throw Difference(reason: place + ", made in a function that is \(firstFunction?.attributes ?? []) against \(secondFunction?.attributes ?? [])")
+			}
+			firstToSecond[firstInstance] = secondInstance
+			secondToFirst[secondInstance] = firstInstance
+		}
+
+		mutating func relate(_ firstValues: [MockProgramValue], _ secondValues: [MockProgramValue], at place: String) throws {
+			guard firstValues.count == secondValues.count else { throw Difference(reason: place) }
+			for (firstValue, secondValue) in zip(firstValues, secondValues) {
+				try relate(firstValue, secondValue, at: place)
+			}
+		}
+
+		mutating func relate(_ firstValue: MockProgramValue?, _ secondValue: MockProgramValue?, at place: String) throws {
+			switch (firstValue, secondValue) {
+			case (nil, nil):
+				return
+			case let (firstValue?, secondValue?):
+				try relate(firstValue, secondValue, at: place)
+			case (nil, _?), (_?, nil):
+				throw Difference(reason: place + ": one side has no value")
+			}
+		}
+
+		/// Whether two values stand for the same value, queuing two builders to compare.
+		mutating func relate(_ firstValue: MockProgramValue, _ secondValue: MockProgramValue, at place: String) throws {
+			switch (firstValue, secondValue) {
+			case let (.instance(firstInstance), .instance(secondInstance)):
+				guard firstToSecond[firstInstance] == secondInstance else { throw Difference(reason: place + ": another instance") }
+				try checkDeclaredTypes(firstValue, secondValue, at: place)
+			case let (.builder(firstBuilder), .builder(secondBuilder)):
+				pendingBuilders.append((firstBuilder, secondBuilder))
+			case let (.configuration(firstFields), .configuration(secondFields)):
+				guard Set(firstFields.keys) == Set(secondFields.keys) else { throw Difference(reason: place + ": configurations of other fields") }
+				for key in firstFields.keys.sorted() {
+					try relate(firstFields[key], secondFields[key], at: place + ", field \(key)")
+				}
+			case let (.symbol(firstSymbol), .symbol(secondSymbol)):
+				guard firstSymbol == secondSymbol else { throw Difference(reason: place + ": \(firstSymbol) against \(secondSymbol)") }
+				try checkDeclaredTypes(firstValue, secondValue, at: place)
+			case let (.literal(firstLiteral), .literal(secondLiteral)):
+				guard firstLiteral == secondLiteral else { throw Difference(reason: place + ": \(firstLiteral) against \(secondLiteral)") }
+			case (.none, .none), (.defaultConfiguration, .defaultConfiguration):
+				return
+			case let (.wrapper(firstType, firstArguments), .wrapper(secondType, secondArguments)):
+				guard firstType == secondType else { throw Difference(reason: place + ": \(firstType) against \(secondType)") }
+				try relate(firstArguments, secondArguments, at: place + ", in \(firstType)")
+			case let (.lazy(firstCell), .lazy(secondCell)):
+				// A lazy cell is one object on each side: the first relation pairs the two, and every later one must agree.
+				if firstLazyToSecond[firstCell] == nil, secondLazyToFirst[secondCell] == nil {
+					let firstType = first.lazyCells[firstCell].type
+					let secondType = second.lazyCells[secondCell].type
+					guard firstType == secondType else { throw Difference(reason: place + ": \(firstType) against \(secondType)") }
+					firstLazyToSecond[firstCell] = secondCell
+					secondLazyToFirst[secondCell] = firstCell
+					try relate(first.lazyCells[firstCell].builder, second.lazyCells[secondCell].builder, at: place + ", in \(firstType)")
+				} else {
+					guard firstLazyToSecond[firstCell] == secondCell else { throw Difference(reason: place + ": a lazy instance shared on one side and not the other") }
+				}
+			case (.lazy, _), (.instance, _), (.builder, _), (.configuration, _), (.symbol, _), (.literal, _), (.none, _), (.defaultConfiguration, _), (.entered, _), (.wrapper, _):
+				throw Difference(reason: place + ": \(firstValue) against \(secondValue)")
+			}
+		}
+
+		/// Where both sides declare one value with a type, they must declare it with one type they share.
+		func checkDeclaredTypes(_ firstValue: MockProgramValue, _ secondValue: MockProgramValue, at place: String) throws {
+			guard let firstTypes = first.declaredTypes[firstValue], let secondTypes = second.declaredTypes[secondValue], firstTypes.isDisjoint(with: secondTypes) else { return }
+			throw Difference(reason: place + ": declared \(firstTypes.sorted()) against \(secondTypes.sorted())")
+		}
+
+		/// Whether the functions two paired instances were made in carry attributes that agree, as two builders handed on do
+		/// (`attributesAgree`); `mock()`'s own body carries none.
+		static func functionAttributesAgree(_ firstFunction: MockProgramFunction?, _ secondFunction: MockProgramFunction?) -> Bool {
+			let firstAttributes = firstFunction?.attributes ?? []
+			let secondAttributes = secondFunction?.attributes ?? []
+			guard firstAttributes != secondAttributes else { return true }
+			let homeAttributes = ["@Sendable", "nonisolated"]
+			if firstFunction?.homeType != nil, secondFunction?.homeType == nil {
+				return firstAttributes == homeAttributes && Set(secondAttributes).isSubset(of: homeAttributes)
+			}
+			if secondFunction?.homeType != nil, firstFunction?.homeType == nil {
+				return secondAttributes == homeAttributes && Set(firstAttributes).isSubset(of: homeAttributes)
+			}
+			return false
+		}
+
+		/// How two captured values pair, for a key: without queuing builders.
+		func pairing(_ firstValue: MockProgramValue, _ secondValue: MockProgramValue, depth: Int) -> String {
+			switch (firstValue, secondValue) {
+			case let (.instance(firstInstance), .instance(secondInstance)):
+				firstToSecond[firstInstance] == secondInstance ? "=" : "≠"
+			case let (.builder(firstBuilder), .builder(secondBuilder)):
+				"(" + key(firstBuilder, secondBuilder, depth: depth + 1) + ")"
+			case let (.wrapper(firstType, firstArguments), .wrapper(secondType, secondArguments)):
+				firstType == secondType && firstArguments.count == secondArguments.count
+					? zip(firstArguments, secondArguments).map { pairing($0, $1, depth: depth) }.joined()
+					: "≠"
+			case let (.lazy(firstCell), .lazy(secondCell)):
+				firstLazyToSecond[firstCell] == secondCell ? "=" : firstLazyToSecond[firstCell] == nil && secondLazyToFirst[secondCell] == nil ? "?" : "≠"
+			case (.lazy, _), (.instance, _), (.builder, _), (.configuration, _), (.symbol, _), (.literal, _), (.none, _), (.defaultConfiguration, _), (.entered, _), (.wrapper, _):
+				firstValue == secondValue ? "=" : "≠"
+			}
+		}
+
+		/// What `builder` of `run` captures: each name its code reads that a scope binds, with the value bound, and through
+		/// each local function it reads, what that function reads in turn. A function is named by its declaration, and its
+		/// scope followed, never named, so the key stays the same each time a cycle builds the builder again.
+		static func captures(of builder: MockProgramBuilder, in run: MockProgramRun) -> [(path: String, value: MockProgramValue?, shape: String)] {
+			var captures = [(path: String, value: MockProgramValue?, shape: String)]()
+			var visited = Set<[Int]>()
+			func visit(_ names: [String], in scope: MockProgramScope, path: String) {
+				for name in names {
+					switch scope.resolve(name) {
+					case let .value(value):
+						captures.append((path + name, value, shape(of: value)))
+					case let .function(function, definingScope):
+						captures.append((path + name, nil, "f\(function.identifier)"))
+						guard visited.insert([function.identifier, definingScope.identifier]).inserted else { continue }
+						visit(function.freeNames, in: definingScope, path: path + name + ".")
+					case nil:
+						captures.append((path + name, nil, "u"))
+					}
+				}
+			}
+			func shape(of value: MockProgramValue) -> String {
+				switch value {
+				case .builder, .wrapper: "b"
+				case let .lazy(cell): "l\(run.lazyInstances[cell] == nil ? "" : "!")"
+				case let .entered(index): "e\(run.entered[index].top.map(String.init) ?? "-")\(run.entered[index].isLeftOut ? "l" : "")"
+				case .instance, .symbol, .literal, .none, .defaultConfiguration, .configuration: "v"
+				}
+			}
+			switch builder.code {
+			case let .function(function):
+				captures.append(("", nil, "f\(function.identifier)"))
+				visit(function.freeNames, in: builder.scope, path: "")
+			case let .closure(closure):
+				visit(closure.freeNames, in: builder.scope, path: "")
+			case .enteredMethod:
+				break
+			}
+			let decided = builder.decided.keys.sorted().map { "\($0)=\(builder.decided[$0] == true)" }.joined(separator: ",")
+			captures.append(("decided", nil, decided))
+			return captures
+		}
+
+		/// A pair of builders' key: their code, what each captures, and how every capture of one pairs with every capture
+		/// of the other.
+		func key(_ firstBuilder: Int, _ secondBuilder: Int, depth: Int) -> String {
+			let firstCaptures = Self.captures(of: first.builders[firstBuilder], in: first)
+			let secondCaptures = Self.captures(of: second.builders[secondBuilder], in: second)
+			var key = "\(first.builders[firstBuilder].codeIdentifier)|\(second.builders[secondBuilder].codeIdentifier)|"
+			key += firstCaptures.map { $0.path + ":" + $0.shape }.joined(separator: ",") + "|"
+			key += secondCaptures.map { $0.path + ":" + $0.shape }.joined(separator: ",") + "|"
+			guard depth < 8 else { return key + "…" }
+			for case let (_, firstValue?, _) in firstCaptures {
+				for case let (_, secondValue?, _) in secondCaptures {
+					key += pairing(firstValue, secondValue, depth: depth)
+				}
+				key += ";"
+			}
+			return key
+		}
+
+		mutating func compareBuilders(_ firstBuilder: Int, _ secondBuilder: Int) throws {
+			let builderKey = key(firstBuilder, secondBuilder, depth: 0)
+			guard comparedKeys.insert(builderKey).inserted else { return }
+			invocations += 1
+			guard invocations <= MockProgramComparison.builderPairLimit else {
+				throw MockProgramFault(stage: "compare", line: nil, reason: "more than \(MockProgramComparison.builderPairLimit) pairs of builders")
+			}
+			let firstCode = first.builders[firstBuilder]
+			let secondCode = second.builders[secondBuilder]
+			let place = "a builder handed on (records line \(Self.line(of: firstCode)), walk line \(Self.line(of: secondCode)))"
+			guard firstCode.arity == secondCode.arity else { throw Difference(reason: place + " takes another number of arguments") }
+			guard Self.attributesAgree(firstCode, secondCode) else {
+				throw Difference(reason: place + " is \(firstCode.attributes) against \(secondCode.attributes)")
+			}
+			let symbols = (0..<firstCode.arity).map { MockProgramValue.symbol("builder\(invocations).\($0)") }
+			let firstStart = first.events.count
+			let secondStart = second.events.count
+			let (firstResult, secondResult) = try both(
+				{ try $0.invoke(firstBuilder, labels: nil, with: symbols, line: 0) },
+				{ try $0.invoke(secondBuilder, labels: nil, with: symbols, line: 0) },
+			)
+			try matchEvents(first.events[firstStart...], second.events[secondStart...])
+			try relate(firstResult, secondResult, at: place)
+		}
+
+		static func line(of builder: MockProgramBuilder) -> Int {
+			switch builder.code {
+			case let .function(function): function.line
+			case let .closure(closure): closure.line
+			case .enteredMethod: 0
+			}
+		}
+
+		/// Whether two builders' attributes agree: exactly, except that a home, which is always `@Sendable nonisolated`, agrees
+		/// with a local function that carries no attribute against those.
+		static func attributesAgree(_ firstCode: MockProgramBuilder, _ secondCode: MockProgramBuilder) -> Bool {
+			guard firstCode.attributes != secondCode.attributes else { return true }
+			// A closure that states no attribute takes them from where it is handed, as the other side's builder must.
+			for builder in [firstCode, secondCode] {
+				if case let .closure(closure) = builder.code, closure.attributes.isEmpty {
+					return true
+				}
+			}
+			let homeAttributes = ["@Sendable", "nonisolated"]
+			func isHome(_ builder: MockProgramBuilder) -> Bool {
+				if case let .function(function) = builder.code { function.homeType != nil } else { false }
+			}
+			if isHome(firstCode), !isHome(secondCode) {
+				return firstCode.attributes == homeAttributes && Set(secondCode.attributes).isSubset(of: homeAttributes)
+			}
+			if isHome(secondCode), !isHome(firstCode) {
+				return secondCode.attributes == homeAttributes && Set(firstCode.attributes).isSubset(of: homeAttributes)
+			}
+			return false
+		}
+	}
+}
+
+/// The two forms of entered places a mock declares (`MockEnteredPlacesDeclarationForm`): `.sendable` declares the plain
+/// names.
+public enum MockProgramEnteredFormName: Sendable {
+	case plain
+	case sendableBesidePlain
+}

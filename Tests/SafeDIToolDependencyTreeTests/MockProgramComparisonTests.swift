@@ -1,0 +1,337 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDIToolTestSupport
+import Testing
+@testable import SafeDICore
+
+/// The comparator of a root's two mock texts (`MockProgramComparison`), on texts the graph fuzzer's corpora generated:
+/// the records' mock and the walk's of one root, then each with one edit of the kinds the oracles must catch.
+struct MockProgramComparisonTests {
+	// MARK: Equal
+
+	@Test
+	func compare_isEqual_whenRecordsHandTheConfigurationTheWalkCaptures() {
+		#expect(MockProgramComparison.compare(records: (Self.ifAvailableRecords, []), walk: (Self.ifAvailableWalk, [])) == .equal)
+	}
+
+	@Test
+	func compare_isEqual_whenRecordsCallHomesTheWalkNests() {
+		#expect(MockProgramComparison.compare(records: (Self.actorStoreRecords, Self.actorStoreHomes), walk: (Self.actorStoreWalk, [])) == .equal)
+	}
+
+	@Test
+	func compare_isEqual_whenABindingOfAValueToItselfIsDropped() {
+		let walk = Self.edited(Self.ifAvailableWalk, replacing: "        let ifAvailableScreen: S3201_IfAvailableScreen = __safeDI_ifAvailableScreen()\n        return S3201_IfAvailableRoot(ifAvailableScreen: ifAvailableScreen)", with: "        return S3201_IfAvailableRoot(ifAvailableScreen: __safeDI_ifAvailableScreen())")
+		#expect(MockProgramComparison.compare(records: (Self.ifAvailableRecords, []), walk: (walk, [])) == .equal)
+	}
+
+	// MARK: Different
+
+	@Test
+	func compare_isDifferent_whenAnOverrideIsHandedSwappedArguments() {
+		let walk = Self.edited(Self.ifAvailableWalk, replacing: "safeDIBuilder(ifAvailableLeaf, ifAvailableToken)", with: "safeDIBuilder(ifAvailableToken, ifAvailableLeaf)")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.ifAvailableRecords, []), walk: (walk, []))))
+	}
+
+	@Test
+	func compare_isDifferent_whenAFreshConfigurationReplacesAHandedOne() {
+		let records = Self.edited(Self.ifAvailableRecords, replacing: "__safeDI_ifAvailableScreen(safeDIOverrides: safeDIOverrides.ifAvailableScreen)", with: "__safeDI_ifAvailableScreen(safeDIOverrides: .init())")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (records, []), walk: (Self.ifAvailableWalk, []))))
+	}
+
+	@Test
+	func compare_isDifferent_whenASharedInstanceIsBuiltTwice() {
+		let walk = Self.edited(Self.ifAvailableWalk, replacing: "S3201_IfAvailableLeaf(ifAvailableToken: ifAvailableToken)", with: "S3201_IfAvailableLeaf(ifAvailableToken: S3201_AnyIfAvailableToken(S3201_IfAvailableToken()))")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.ifAvailableRecords, []), walk: (walk, []))))
+	}
+
+	@Test
+	func compare_isDifferent_whenALazyValueIsBuiltEagerly() {
+		let walk = Self.edited(Self.actorStoreWalk, replacing: "S3169_ActorHelper(actorChild: actorChild)", with: "S3169_ActorHelper(actorChild: LazilyInstantiated(actorChild.instance))")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.actorStoreRecords, Self.actorStoreHomes), walk: (walk, []))))
+	}
+
+	@Test
+	func compare_isDifferent_whenAFunctionAnInstanceIsMadeInGainsAnActor() {
+		let walk = Self.edited(Self.actorStoreWalk, replacing: "            func __safeDI_actorHelper() -> S3169_ActorHelper {", with: "            @MainActor func __safeDI_actorHelper() -> S3169_ActorHelper {")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.actorStoreRecords, Self.actorStoreHomes), walk: (walk, []))))
+	}
+
+	@Test
+	func compare_isDifferent_whenOneTextReadsANameBoundNowhere() {
+		let walk = Self.edited(Self.ifAvailableWalk, replacing: "S3201_IfAvailableLeaf(ifAvailableToken: ifAvailableToken)", with: "S3201_IfAvailableLeaf(ifAvailableToken: ifAvailableTokenElsewhere)")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.ifAvailableRecords, []), walk: (walk, []))))
+	}
+
+	// MARK: Harness fault
+
+	@Test
+	func compare_isHarnessFault_whenATextHoldsAStatementGeneratedMocksNeverWrite() {
+		let walk = Self.edited(Self.ifAvailableWalk, replacing: "        return S3201_IfAvailableRoot(", with: "        while false {}\n        return S3201_IfAvailableRoot(")
+		#expect(Self.isHarnessFault(MockProgramComparison.compare(records: (Self.ifAvailableRecords, []), walk: (walk, []))))
+	}
+
+	@Test
+	func compare_isHarnessFault_whenBothTextsHoldTheSameDefect() {
+		let records = Self.edited(Self.ifAvailableRecords, replacing: "S3201_IfAvailableLeaf(ifAvailableToken: ifAvailableToken)", with: "S3201_IfAvailableLeaf(ifAvailableToken: elsewhere)")
+		let walk = Self.edited(Self.ifAvailableWalk, replacing: "S3201_IfAvailableLeaf(ifAvailableToken: ifAvailableToken)", with: "S3201_IfAvailableLeaf(ifAvailableToken: elsewhere)")
+		#expect(Self.isHarnessFault(MockProgramComparison.compare(records: (records, []), walk: (walk, []))))
+	}
+
+	// MARK: Entered places
+
+	@Test
+	func enteredPlaces_matchTheGeneratorsDeclaration_forEveryArgument() {
+		let forms: [(MockProgramEnteredPlaces.Form, MockEnteredPlacesDeclarationForm)] = [(.plain, .plain), (.sendable, .sendable), (.sendableBesidePlain, .sendableBesidePlain)]
+		for (form, generatorForm) in forms {
+			for entersNearest in [false, true] {
+				for passes in [false, true] {
+					for leavesOut in [false, true] {
+						for slotCount in [1, 64, 65, 130] {
+							#expect(MockProgramEnteredPlaces.lines(form: form, entersNearest: entersNearest, passes: passes, leavesOut: leavesOut, slotCount: slotCount) == MockEnteredSlot.mockEnteredPlacesDeclaration(form: generatorForm, entersNearest: entersNearest, passes: passes, leavesOut: leavesOut, slotCount: slotCount))
+						}
+					}
+				}
+			}
+		}
+	}
+
+	// MARK: Texts
+
+	private static func edited(_ text: String, replacing old: String, with new: String) -> String {
+		#expect(text.components(separatedBy: old).count == 2, "the edit names one place: \(old)")
+		return text.replacingOccurrences(of: old, with: new)
+	}
+
+	private static func isDifferent(_ verdict: MockProgramComparison.Verdict) -> Bool {
+		guard case .different = verdict else { return false }
+		return true
+	}
+
+	private static func isHarnessFault(_ verdict: MockProgramComparison.Verdict) -> Bool {
+		guard case .harnessFault = verdict else { return false }
+		return true
+	}
+
+	/// Seed 3201's `IfAvailableRoot`, laid out from records: a configuration handed to the screen's function.
+	private static let ifAvailableRecords = """
+		#if DEBUG
+		extension S3201_IfAvailableRoot {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            ifAvailableScreen: S3201_IfAvailableScreen.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                ifAvailableScreen: ifAvailableScreen
+		            )
+		        }
+
+		        var ifAvailableScreen: S3201_IfAvailableScreen.SafeDIMockConfiguration { __safeDI_storage.ifAvailableScreen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                ifAvailableScreen: S3201_IfAvailableScreen.SafeDIMockConfiguration
+		            ) {
+		                self.ifAvailableScreen = ifAvailableScreen
+		            }
+
+		            let ifAvailableScreen: S3201_IfAvailableScreen.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> S3201_IfAvailableRoot {
+		        func __safeDI_ifAvailableScreen(safeDIOverrides: S3201_IfAvailableScreen.SafeDIMockConfiguration) -> S3201_IfAvailableScreen {
+		            let ifAvailableToken = if let safeDIBuilder = safeDIOverrides.ifAvailableToken { safeDIBuilder() } else { S3201_AnyIfAvailableToken(S3201_IfAvailableToken()) }
+		            let ifAvailableLeaf = if let safeDIBuilder = safeDIOverrides.ifAvailableLeaf { safeDIBuilder(ifAvailableToken) } else { S3201_IfAvailableLeaf(ifAvailableToken: ifAvailableToken) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(ifAvailableLeaf, ifAvailableToken) } else { S3201_IfAvailableScreen(ifAvailableLeaf: ifAvailableLeaf, ifAvailableToken: ifAvailableToken) }
+		        }
+		        let ifAvailableScreen: S3201_IfAvailableScreen = __safeDI_ifAvailableScreen(safeDIOverrides: safeDIOverrides.ifAvailableScreen)
+		        return S3201_IfAvailableRoot(ifAvailableScreen: ifAvailableScreen)
+		    }
+		}
+		#endif
+		"""
+
+	/// The same root's walk, whose function captures the configuration.
+	private static let ifAvailableWalk = """
+		#if DEBUG
+		extension S3201_IfAvailableRoot {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            ifAvailableScreen: S3201_IfAvailableScreen.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                ifAvailableScreen: ifAvailableScreen
+		            )
+		        }
+
+		        var ifAvailableScreen: S3201_IfAvailableScreen.SafeDIMockConfiguration { __safeDI_storage.ifAvailableScreen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                ifAvailableScreen: S3201_IfAvailableScreen.SafeDIMockConfiguration
+		            ) {
+		                self.ifAvailableScreen = ifAvailableScreen
+		            }
+
+		            let ifAvailableScreen: S3201_IfAvailableScreen.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> S3201_IfAvailableRoot {
+		        func __safeDI_ifAvailableScreen() -> S3201_IfAvailableScreen {
+		            let ifAvailableToken = if let safeDIBuilder = safeDIOverrides.ifAvailableScreen.ifAvailableToken { safeDIBuilder() } else { S3201_AnyIfAvailableToken(S3201_IfAvailableToken()) }
+		            let ifAvailableLeaf = if let safeDIBuilder = safeDIOverrides.ifAvailableScreen.ifAvailableLeaf { safeDIBuilder(ifAvailableToken) } else { S3201_IfAvailableLeaf(ifAvailableToken: ifAvailableToken) }
+		            return if let safeDIBuilder = safeDIOverrides.ifAvailableScreen.safeDIBuilder { safeDIBuilder(ifAvailableLeaf, ifAvailableToken) } else { S3201_IfAvailableScreen(ifAvailableLeaf: ifAvailableLeaf, ifAvailableToken: ifAvailableToken) }
+		        }
+		        let ifAvailableScreen: S3201_IfAvailableScreen = __safeDI_ifAvailableScreen()
+		        return S3201_IfAvailableRoot(ifAvailableScreen: ifAvailableScreen)
+		    }
+		}
+		#endif
+		"""
+
+	/// Seed 3169's `ActorStore`, laid out from records, whose worker and helper are built by their homes.
+	private static let actorStoreRecords = """
+		#if DEBUG
+		extension S3169_ActorStore {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            actorWorker: S3169_ActorWorker.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                actorWorker: actorWorker
+		            )
+		        }
+
+		        var actorWorker: S3169_ActorWorker.SafeDIMockConfiguration { __safeDI_storage.actorWorker }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                actorWorker: S3169_ActorWorker.SafeDIMockConfiguration
+		            ) {
+		                self.actorWorker = actorWorker
+		            }
+
+		            let actorWorker: S3169_ActorWorker.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> S3169_ActorStore {
+		        func __safeDI_actorWorker(safeDIOverrides: S3169_ActorWorker.SafeDIMockConfiguration) -> S3169_ActorWorker {
+		            let actorHelper: S3169_ActorHelper = S3169_ActorHelper.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.actorHelper)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(actorHelper) } else { S3169_ActorWorker(actorHelper: actorHelper) }
+		        }
+		        let actorWorker: S3169_ActorWorker = __safeDI_actorWorker(safeDIOverrides: safeDIOverrides.actorWorker)
+		        return S3169_ActorStore(actorWorker: actorWorker)
+		    }
+		}
+		#endif
+		"""
+
+	private static let actorStoreHomes = ["""
+			extension S3169_ActorWorker {
+			    static func __safeDI_mockBuilder(safeDIOverrides: S3169_ActorWorker.SafeDIMockConfiguration) -> S3169_ActorWorker {
+			        let actorHelper: S3169_ActorHelper = S3169_ActorHelper.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.actorHelper)
+			        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(actorHelper) } else { S3169_ActorWorker(actorHelper: actorHelper) }
+			    }
+			}
+			""", """
+			extension S3169_ActorHelper {
+			    static func __safeDI_mockBuilder(safeDIOverrides: S3169_ActorHelper.SafeDIMockConfiguration) -> S3169_ActorHelper {
+			        func __safeDI_actorChild(safeDIOverrides: (() -> S3169_ActorChild)?) -> S3169_ActorChild {
+			            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { S3169_ActorChild() }
+			        }
+			        let actorChild = LazilyInstantiated<S3169_ActorChild> {
+			            __safeDI_actorChild(safeDIOverrides: safeDIOverrides.actorChild)
+			        }
+			        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(actorChild) } else { S3169_ActorHelper(actorChild: actorChild) }
+			    }
+			}
+			"""]
+
+	/// The same root's walk, whose functions nest.
+	private static let actorStoreWalk = """
+		#if DEBUG
+		extension S3169_ActorStore {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            actorWorker: S3169_ActorWorker.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                actorWorker: actorWorker
+		            )
+		        }
+
+		        var actorWorker: S3169_ActorWorker.SafeDIMockConfiguration { __safeDI_storage.actorWorker }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                actorWorker: S3169_ActorWorker.SafeDIMockConfiguration
+		            ) {
+		                self.actorWorker = actorWorker
+		            }
+
+		            let actorWorker: S3169_ActorWorker.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> S3169_ActorStore {
+		        let __safeDI_actorWorker__overrides = safeDIOverrides.actorWorker
+		        func __safeDI_actorWorker() -> S3169_ActorWorker {
+		            func __safeDI_actorHelper() -> S3169_ActorHelper {
+		                func __safeDI_actorChild() -> S3169_ActorChild {
+		                    if let safeDIBuilder = __safeDI_actorWorker__overrides.actorHelper.actorChild { safeDIBuilder() } else { S3169_ActorChild() }
+		                }
+		                let actorChild = LazilyInstantiated<S3169_ActorChild>(__safeDI_actorChild)
+		                return if let safeDIBuilder = __safeDI_actorWorker__overrides.actorHelper.safeDIBuilder { safeDIBuilder(actorChild) } else { S3169_ActorHelper(actorChild: actorChild) }
+		            }
+		            let actorHelper: S3169_ActorHelper = __safeDI_actorHelper()
+		            return if let safeDIBuilder = __safeDI_actorWorker__overrides.safeDIBuilder { safeDIBuilder(actorHelper) } else { S3169_ActorWorker(actorHelper: actorHelper) }
+		        }
+		        let actorWorker: S3169_ActorWorker = __safeDI_actorWorker()
+		        return S3169_ActorStore(actorWorker: actorWorker)
+		    }
+		}
+		#endif
+		"""
+}

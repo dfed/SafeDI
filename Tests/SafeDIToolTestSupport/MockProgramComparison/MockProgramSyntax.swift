@@ -1,0 +1,547 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SwiftParser
+import SwiftSyntax
+
+// The comparator reads only Foundation, SwiftParser and SwiftSyntax, so that a package under `Scripts/` can compile these
+// files into a binary of its own (`MockProgramComparison`).
+
+/// A function a mock's text declares: a local function of `mock()` or of another function, or a home, a static function
+/// another type's extension declares for mocks to call. Each is its own object, so that a run tells declarations apart by
+/// identity.
+final class MockProgramFunction {
+	let identifier: Int
+	let name: String
+	/// `@Sendable`, `nonisolated`, a global actor: the attributes and modifiers that say how the function may be called,
+	/// sorted.
+	let attributes: [String]
+	let parameters: [MockProgramParameter]
+	let body: [MockProgramStatement]
+	/// The line the declaration starts on, for a verdict to name.
+	let line: Int
+	/// The type whose extension declares the function, for a home.
+	let homeType: String?
+	let freeNames: [String]
+
+	init(identifier: Int, name: String, attributes: [String], parameters: [MockProgramParameter], body: [MockProgramStatement], line: Int, homeType: String?) {
+		self.identifier = identifier
+		self.name = name
+		self.attributes = attributes
+		self.parameters = parameters
+		self.body = body
+		self.line = line
+		self.homeType = homeType
+		freeNames = MockProgramStatement.freeNames(of: body, binding: Set(parameters.map(\.name)))
+	}
+}
+
+struct MockProgramParameter {
+	/// The argument label, `nil` for `_`.
+	let label: String?
+	let name: String
+	/// The declared type, spelled without spaces around its punctuation.
+	let type: String?
+}
+
+/// A closure a mock's text writes, such as an instantiator's trailing closure.
+final class MockProgramClosure {
+	let identifier: Int
+	let attributes: [String]
+	/// The closure's named parameters, or `nil` for one that reads `$0`, `$1`, ….
+	let parameterNames: [String]?
+	let body: [MockProgramStatement]
+	let line: Int
+	let freeNames: [String]
+	let anonymousParameterCount: Int
+
+	init(identifier: Int, attributes: [String], parameterNames: [String]?, body: [MockProgramStatement], line: Int) {
+		self.identifier = identifier
+		self.attributes = attributes
+		self.parameterNames = parameterNames
+		self.body = body
+		self.line = line
+		var read = Set<String>()
+		MockProgramStatement.collectNames(in: body, into: &read)
+		anonymousParameterCount = read.compactMap { $0.hasPrefix("$") ? Int($0.dropFirst()) : nil }.map { $0 + 1 }.max() ?? 0
+		let bound = Set(parameterNames ?? (0..<anonymousParameterCount).map { "$\($0)" })
+		freeNames = MockProgramStatement.freeNames(of: body, binding: bound)
+	}
+
+	var arity: Int {
+		parameterNames?.count ?? anonymousParameterCount
+	}
+}
+
+struct MockProgramArgument {
+	let label: String?
+	let value: MockProgramExpression
+}
+
+indirect enum MockProgramExpression {
+	case name(String, line: Int)
+	case literal(String)
+	case nilLiteral
+	case member(MockProgramExpression, String, line: Int)
+	/// `base?.member`: `nil` where the base is.
+	case optionalMember(MockProgramExpression, String, line: Int)
+	/// `.init(…)` and other members of a type the context names.
+	case implicitMember(String)
+	case call(MockProgramExpression, [MockProgramArgument], line: Int)
+	/// A type spelled with its generic arguments, such as `Instantiator<Owner>`.
+	case typeName(String)
+	case closure(MockProgramClosure)
+	/// `if let name = value { … } else { … }`, as a statement or as the value of a body.
+	case ifLet(name: String, value: MockProgramExpression, then: [MockProgramStatement], else: [MockProgramStatement], line: Int)
+}
+
+enum MockProgramStatement {
+	case function(MockProgramFunction)
+	case binding(name: String, type: String?, value: MockProgramExpression, line: Int)
+	case returning(MockProgramExpression)
+	case expression(MockProgramExpression)
+	/// The declarations of the places a mock's cycles enter (`MockEnteredSlot.mockEnteredPlacesDeclaration`), read as the
+	/// comparator's own model of them (`MockProgramEntered`), never run.
+	case enteredPlaces(MockProgramEnteredForm)
+
+	static func collectNames(in statements: [MockProgramStatement], into names: inout Set<String>) {
+		for statement in statements {
+			switch statement {
+			case let .function(function):
+				names.formUnion(function.freeNames)
+			case let .binding(_, _, expression, _), let .returning(expression), let .expression(expression):
+				collectNames(in: expression, into: &names)
+			case .enteredPlaces:
+				break
+			}
+		}
+	}
+
+	static func collectNames(in expression: MockProgramExpression, into names: inout Set<String>) {
+		switch expression {
+		case let .name(name, _):
+			names.insert(name)
+		case .literal, .nilLiteral, .typeName, .implicitMember:
+			break
+		case let .member(base, _, _), let .optionalMember(base, _, _):
+			collectNames(in: base, into: &names)
+		case let .call(callee, arguments, _):
+			collectNames(in: callee, into: &names)
+			for argument in arguments {
+				collectNames(in: argument.value, into: &names)
+			}
+		case let .closure(closure):
+			names.formUnion(closure.freeNames)
+		case let .ifLet(name, value, then, otherwise, _):
+			collectNames(in: value, into: &names)
+			names.formUnion(freeNames(of: then, binding: [name]))
+			collectNames(in: otherwise, into: &names)
+		}
+	}
+
+	/// The names `statements` read that neither they nor `bound` declare, sorted.
+	static func freeNames(of statements: [MockProgramStatement], binding bound: Set<String>) -> [String] {
+		var declared = bound
+		for statement in statements {
+			switch statement {
+			case let .function(function):
+				declared.insert(function.name)
+			case let .binding(name, _, _, _):
+				declared.insert(name)
+			case let .enteredPlaces(form):
+				declared.formUnion(form.declaredNames)
+			case .returning, .expression:
+				break
+			}
+		}
+		var read = Set<String>()
+		collectNames(in: statements, into: &read)
+		return read.subtracting(declared).sorted()
+	}
+}
+
+/// The names one form of the entered places declares (`MockEnteredPlacesDeclarationForm`).
+struct MockProgramEnteredForm: Hashable {
+	let configuredTypeName: String
+	let placeTypeName: String
+	let enteredTypeName: String
+	let noneEnteredName: String
+
+	var declaredNames: Set<String> {
+		[configuredTypeName, placeTypeName, enteredTypeName, noneEnteredName]
+	}
+
+	static let plain = MockProgramEnteredForm(configuredTypeName: "__safeDI_Configured", placeTypeName: "__safeDI_Place", enteredTypeName: "__safeDI_Entered", noneEnteredName: "__safeDI_entered")
+	static let sendableBesidePlain = MockProgramEnteredForm(configuredTypeName: "__safeDI_SendableConfigured", placeTypeName: "__safeDI_SendablePlace", enteredTypeName: "__safeDI_SendableEntered", noneEnteredName: "__safeDI_enteredSendable")
+}
+
+/// Why a text is not one the comparator reads: a harness fault, never a difference.
+struct MockProgramFault: Error, CustomStringConvertible {
+	let stage: String
+	let line: Int?
+	let reason: String
+	/// The text itself is wrong where the generator writes it right: a name bound nowhere, a call that does not fit, the
+	/// entered places in a form the generator never writes. Where only one side's text is, the two differ; any other fault
+	/// is the comparator's own gap.
+	var isTextDefect = false
+
+	var description: String {
+		"\(stage)\(line.map { " at line \($0)" } ?? ""): \(reason)"
+	}
+}
+
+/// One side's text, read: the `mock()` it compares and the homes it can call, keyed `Type.name`.
+struct MockProgramText {
+	/// Every declaration of the root's extension other than `mock()`, and `mock()`'s own declaration, as written: these
+	/// are compared as text.
+	let declarationTexts: [String]
+	let mockParameters: [MockProgramParameter]
+	let mockBody: [MockProgramStatement]
+	let homes: [String: MockProgramFunction]
+	let functionCount: Int
+	/// The type of each field of the root's `SafeDIOverrides`, as its initializer declares it.
+	let overridesFieldTypes: [String: String]
+
+	/// Reads `rootText`, the root's mock file, and `homeTexts`, the files that declare the homes it calls.
+	/// - Parameter acceptsEnteredPlaces: Whether lines are the declaration of the entered places a mock's cycles use,
+	///   exactly as the generator writes it for some arguments.
+	init(rootText: String, homeTexts: [String], acceptsEnteredPlaces: @escaping ([String]) -> MockProgramEnteredForm?) throws {
+		var reader = MockProgramSyntaxReader(acceptsEnteredPlaces: acceptsEnteredPlaces)
+		let root = Parser.parse(source: rootText)
+		guard !root.hasError else { throw MockProgramFault(stage: "parse", line: nil, reason: "the root’s text does not parse") }
+		reader.converter = SourceLocationConverter(fileName: "root", tree: root)
+		var declarationTexts = [String]()
+		var overridesFieldTypes = [String: String]()
+		var mock: FunctionDeclSyntax?
+		var homes = [String: MockProgramFunction]()
+		for extensionDeclaration in Self.extensions(in: root) {
+			let extendedType = extensionDeclaration.extendedType.trimmedDescription
+			for member in extensionDeclaration.memberBlock.members {
+				if let function = member.decl.as(FunctionDeclSyntax.self), function.name.text == "mock" || function.name.text.hasPrefix("__safeDI_") {
+					if function.name.text == "mock" {
+						guard mock == nil else { throw MockProgramFault(stage: "parse", line: reader.line(of: function), reason: "two mock() declarations") }
+						mock = function
+						declarationTexts.append(Self.signatureText(of: function))
+					} else {
+						let home = try reader.function(function, homeType: extendedType)
+						homes[extendedType + "." + home.name] = home
+					}
+				} else {
+					declarationTexts.append(member.decl.trimmedDescription)
+					if let structure = member.decl.as(StructDeclSyntax.self), structure.name.text == "SafeDIOverrides" {
+						for case let initializer? in structure.memberBlock.members.map({ $0.decl.as(InitializerDeclSyntax.self) }) {
+							for parameter in initializer.signature.parameterClause.parameters {
+								overridesFieldTypes[(parameter.secondName ?? parameter.firstName).text] = MockProgramSyntaxReader.spelled(parameter.type)
+							}
+						}
+					}
+				}
+			}
+		}
+		for homeText in homeTexts {
+			let file = Parser.parse(source: homeText)
+			guard !file.hasError else { throw MockProgramFault(stage: "parse", line: nil, reason: "a home’s text does not parse") }
+			reader.converter = SourceLocationConverter(fileName: "home", tree: file)
+			for extensionDeclaration in Self.extensions(in: file) {
+				let extendedType = extensionDeclaration.extendedType.trimmedDescription
+				for member in extensionDeclaration.memberBlock.members {
+					guard let function = member.decl.as(FunctionDeclSyntax.self), function.name.text.hasPrefix("__safeDI_") else {
+						throw MockProgramFault(stage: "parse", line: nil, reason: "a home’s file declares \(member.decl.trimmedDescription.prefix(60))")
+					}
+					let home = try reader.function(function, homeType: extendedType)
+					homes[extendedType + "." + home.name] = home
+				}
+			}
+		}
+		guard let mock, let body = mock.body else { throw MockProgramFault(stage: "parse", line: nil, reason: "no mock() with a body") }
+		reader.converter = SourceLocationConverter(fileName: "root", tree: root)
+		self.declarationTexts = declarationTexts
+		mockParameters = try mock.signature.parameterClause.parameters.map { try reader.parameter($0) }
+		mockBody = try reader.statements(body.statements)
+		self.homes = homes
+		self.overridesFieldTypes = overridesFieldTypes
+		functionCount = reader.functionCount
+	}
+
+	/// The extensions of `file`, also inside `#if` clauses.
+	private static func extensions(in file: SourceFileSyntax) -> [ExtensionDeclSyntax] {
+		var found = [ExtensionDeclSyntax]()
+		func visit(_ items: CodeBlockItemListSyntax) {
+			for item in items {
+				if let extensionDeclaration = item.item.as(ExtensionDeclSyntax.self) {
+					found.append(extensionDeclaration)
+				} else if let conditional = item.item.as(IfConfigDeclSyntax.self) {
+					for clause in conditional.clauses {
+						if case let .statements(statements) = clause.elements {
+							visit(statements)
+						}
+					}
+				}
+			}
+		}
+		visit(file.statements)
+		return found
+	}
+
+	private static func signatureText(of function: FunctionDeclSyntax) -> String {
+		var signature = function
+		signature.body = nil
+		return signature.trimmedDescription
+	}
+}
+
+/// Lowers the syntax of a mock's text to `MockProgramStatement`s, failing on anything generated mock code does not write.
+struct MockProgramSyntaxReader {
+	let acceptsEnteredPlaces: ([String]) -> MockProgramEnteredForm?
+	private(set) var functionCount = 0
+	private var nextIdentifier = 0
+
+	init(acceptsEnteredPlaces: @escaping ([String]) -> MockProgramEnteredForm?) {
+		self.acceptsEnteredPlaces = acceptsEnteredPlaces
+	}
+
+	/// The converter of the file being read, which gives each line a verdict names.
+	var converter: SourceLocationConverter?
+
+	func line(of node: some SyntaxProtocol) -> Int {
+		converter.map { node.startLocation(converter: $0).line } ?? 0
+	}
+
+	private func defect(_ node: some SyntaxProtocol, _ reason: String) -> MockProgramFault {
+		var fault = fault(node, reason)
+		fault.isTextDefect = true
+		return fault
+	}
+
+	private func fault(_ node: some SyntaxProtocol, _ reason: String) -> MockProgramFault {
+		MockProgramFault(stage: "read", line: line(of: node), reason: reason)
+	}
+
+	private mutating func identifier() -> Int {
+		nextIdentifier += 1
+		return nextIdentifier
+	}
+
+	mutating func function(_ declaration: FunctionDeclSyntax, homeType: String?) throws -> MockProgramFunction {
+		guard declaration.genericParameterClause == nil, declaration.genericWhereClause == nil, declaration.signature.effectSpecifiers == nil, let body = declaration.body else {
+			throw fault(declaration, "a function \(declaration.name.text) that is generic, effectful or has no body")
+		}
+		functionCount += 1
+		var attributes = declaration.attributes.map(\.trimmedDescription)
+		for modifier in declaration.modifiers {
+			switch modifier.name.tokenKind {
+			case .keyword(.static), .keyword(.private), .keyword(.fileprivate), .keyword(.internal), .keyword(.public):
+				// Where a home is declared and who may call it change no value the comparison sees.
+				break
+			default:
+				attributes.append(modifier.trimmedDescription)
+			}
+		}
+		return try MockProgramFunction(
+			identifier: identifier(),
+			name: declaration.name.text,
+			attributes: attributes.sorted(),
+			parameters: declaration.signature.parameterClause.parameters.map { try parameter($0) },
+			body: statements(body.statements),
+			line: line(of: declaration),
+			homeType: homeType,
+		)
+	}
+
+	func parameter(_ parameter: FunctionParameterSyntax) throws -> MockProgramParameter {
+		guard parameter.ellipsis == nil else { throw fault(parameter, "a variadic parameter") }
+		let firstName = parameter.firstName.text
+		let name = parameter.secondName?.text ?? firstName
+		return MockProgramParameter(label: firstName == "_" ? nil : firstName, name: name, type: Self.spelled(parameter.type))
+	}
+
+	/// A type as one string with no space but the one after a comma or colon, so that two texts that spell one type alike
+	/// compare equal.
+	static func spelled(_ type: some SyntaxProtocol) -> String {
+		var spelled = ""
+		for token in type.tokens(viewMode: .sourceAccurate) {
+			if !spelled.isEmpty, token.leadingTrivia.contains(where: \.isWhitespace) || spelled.last == "," || spelled.last == ":" {
+				spelled += " "
+			}
+			spelled += token.text
+		}
+		return spelled
+	}
+
+	mutating func statements(_ items: CodeBlockItemListSyntax) throws -> [MockProgramStatement] {
+		var statements = [MockProgramStatement]()
+		var pendingEnteredLines = [String]()
+		var pendingEnteredStart: Syntax?
+		for item in items {
+			// The entered places' declarations are read whole: the types, then the `let` of the value with none entered.
+			if let lines = Self.enteredPlacesLines(of: item.item) {
+				pendingEnteredStart = pendingEnteredStart ?? Syntax(item.item)
+				pendingEnteredLines += lines
+				if item.item.is(VariableDeclSyntax.self) {
+					guard let form = acceptsEnteredPlaces(pendingEnteredLines) else {
+						throw defect(pendingEnteredStart ?? Syntax(item.item), "the entered places are declared in a form the generator never writes")
+					}
+					statements.append(.enteredPlaces(form))
+					pendingEnteredLines = []
+					pendingEnteredStart = nil
+				}
+				continue
+			}
+			guard pendingEnteredLines.isEmpty else { throw defect(item, "the entered places are declared without the value with none entered") }
+			try statements.append(statement(item.item))
+		}
+		guard pendingEnteredLines.isEmpty else { throw defect(items, "the entered places are declared without the value with none entered") }
+		return statements
+	}
+
+	/// The lines of an entered places' declaration, unindented: a struct or class named `__safeDI_…Configured`, `…Place` or
+	/// `…Entered`, or the `let` of `__safeDI_entered` or `__safeDI_sendableEntered`.
+	private static func enteredPlacesLines(of item: CodeBlockItemSyntax.Item) -> [String]? {
+		let names = MockProgramEnteredForm.plain.declaredNames.union(MockProgramEnteredForm.sendableBesidePlain.declaredNames)
+		let name: String? = if let structure = item.as(StructDeclSyntax.self) {
+			structure.name.text
+		} else if let classDeclaration = item.as(ClassDeclSyntax.self) {
+			classDeclaration.name.text
+		} else if let variable = item.as(VariableDeclSyntax.self), variable.bindings.count == 1, let pattern = variable.bindings.first?.pattern.as(IdentifierPatternSyntax.self) {
+			pattern.identifier.text
+		} else {
+			nil
+		}
+		guard let name, names.contains(name) else { return nil }
+		let lines = item.trimmedDescription.components(separatedBy: "\n")
+		// Every line after the first is indented as the first line's statement is; take that indentation off.
+		guard let indentation = lines.dropFirst().map({ $0.prefix(while: { $0 == " " }).count }).min() else { return lines }
+		let outer = lines.dropFirst().last.map { $0.prefix(while: { $0 == " " }).count } ?? indentation
+		return [lines[0]] + lines.dropFirst().map { String($0.dropFirst(min(outer, $0.prefix(while: { $0 == " " }).count))) }
+	}
+
+	mutating func statement(_ item: CodeBlockItemSyntax.Item) throws -> MockProgramStatement {
+		if let function = item.as(FunctionDeclSyntax.self) {
+			return try .function(self.function(function, homeType: nil))
+		}
+		if let variable = item.as(VariableDeclSyntax.self) {
+			guard variable.bindingSpecifier.tokenKind == .keyword(.let), variable.attributes.isEmpty, variable.modifiers.isEmpty, variable.bindings.count == 1,
+			      let binding = variable.bindings.first, let pattern = binding.pattern.as(IdentifierPatternSyntax.self), let initializer = binding.initializer
+			else { throw fault(variable, "a declaration other than one `let` with a value") }
+			return try .binding(name: pattern.identifier.text, type: binding.typeAnnotation.map { Self.spelled($0.type) }, value: expression(initializer.value), line: line(of: variable))
+		}
+		if let returning = item.as(ReturnStmtSyntax.self) {
+			guard let value = returning.expression else { throw fault(returning, "a `return` without a value") }
+			return try .returning(expression(value))
+		}
+		if let expressionStatement = item.as(ExpressionStmtSyntax.self) {
+			return try .expression(expression(expressionStatement.expression))
+		}
+		// `_ = value`: the value is evaluated, for what reading it does, and dropped.
+		if let sequence = item.as(SequenceExprSyntax.self), sequence.elements.count == 3,
+		   sequence.elements.first?.is(DiscardAssignmentExprSyntax.self) == true,
+		   sequence.elements.dropFirst().first?.is(AssignmentExprSyntax.self) == true,
+		   let value = sequence.elements.last
+		{
+			return try .expression(expression(value))
+		}
+		if let value = item.as(ExprSyntax.self) {
+			return try .expression(expression(value))
+		}
+		throw fault(item, "a statement generated mock code does not write: \(item.trimmedDescription.prefix(60))")
+	}
+
+	mutating func expression(_ node: ExprSyntax) throws -> MockProgramExpression {
+		if let reference = node.as(DeclReferenceExprSyntax.self) {
+			guard reference.argumentNames == nil else { throw fault(node, "a reference with argument names") }
+			return .name(reference.baseName.text, line: line(of: node))
+		}
+		if let member = node.as(MemberAccessExprSyntax.self) {
+			let name = member.declName.baseName.text
+			guard let base = member.base else { return .implicitMember(name) }
+			if let chained = base.as(OptionalChainingExprSyntax.self) {
+				return try .optionalMember(expression(chained.expression), name, line: line(of: node))
+			}
+			return try .member(expression(base), name, line: line(of: node))
+		}
+		if let call = node.as(FunctionCallExprSyntax.self) {
+			var arguments = try call.arguments.map { try MockProgramArgument(label: $0.label?.text, value: expression($0.expression)) }
+			if let trailing = call.trailingClosure {
+				try arguments.append(MockProgramArgument(label: nil, value: .closure(closure(trailing))))
+			}
+			guard call.additionalTrailingClosures.isEmpty else { throw fault(node, "a call with more than one trailing closure") }
+			return try .call(expression(call.calledExpression), arguments, line: line(of: node))
+		}
+		if let specialized = node.as(GenericSpecializationExprSyntax.self) {
+			return .typeName(Self.spelled(specialized))
+		}
+		if let closure = node.as(ClosureExprSyntax.self) {
+			return try .closure(self.closure(closure))
+		}
+		if let conditional = node.as(IfExprSyntax.self) {
+			guard conditional.conditions.count == 1, let binding = conditional.conditions.first?.condition.as(OptionalBindingConditionSyntax.self),
+			      binding.bindingSpecifier.tokenKind == .keyword(.let), binding.typeAnnotation == nil,
+			      let pattern = binding.pattern.as(IdentifierPatternSyntax.self), let elseBody = conditional.elseBody, case let .codeBlock(otherwise) = elseBody
+			else { throw fault(node, "an `if` other than `if let name = value { … } else { … }`") }
+			let value: MockProgramExpression = if let initializer = binding.initializer {
+				try expression(initializer.value)
+			} else {
+				.name(pattern.identifier.text, line: line(of: node))
+			}
+			return try .ifLet(name: pattern.identifier.text, value: value, then: statements(conditional.body.statements), else: statements(otherwise.statements), line: line(of: node))
+		}
+		if node.is(NilLiteralExprSyntax.self) {
+			return .nilLiteral
+		}
+		if node.is(IntegerLiteralExprSyntax.self) || node.is(BooleanLiteralExprSyntax.self) || node.is(StringLiteralExprSyntax.self) || node.is(FloatLiteralExprSyntax.self) {
+			return .literal(node.trimmedDescription)
+		}
+		if let tuple = node.as(TupleExprSyntax.self) {
+			if tuple.elements.isEmpty {
+				return .literal("()")
+			}
+			guard tuple.elements.count == 1, let only = tuple.elements.first, only.label == nil else { throw fault(node, "a tuple") }
+			return try expression(only.expression)
+		}
+		if let type = node.as(TypeExprSyntax.self) {
+			return .typeName(Self.spelled(type.type))
+		}
+		if node.is(OptionalChainingExprSyntax.self) {
+			throw defect(node, "an optional chain that reads no member, which does not compile")
+		}
+		throw fault(node, "an expression generated mock code does not write: \(node.trimmedDescription.prefix(60))")
+	}
+
+	mutating func closure(_ node: ClosureExprSyntax) throws -> MockProgramClosure {
+		var attributes = [String]()
+		var parameterNames: [String]?
+		if let signature = node.signature {
+			attributes = signature.attributes.map(\.trimmedDescription)
+			guard signature.capture == nil, signature.effectSpecifiers == nil, signature.returnClause == nil else {
+				throw fault(node, "a closure with a capture list, effects or a return type")
+			}
+			switch signature.parameterClause {
+			case let .simpleInput(names):
+				parameterNames = names.map(\.name.text)
+			case let .parameterClause(clause):
+				parameterNames = clause.parameters.map { ($0.secondName ?? $0.firstName).text }
+			case nil:
+				parameterNames = attributes.isEmpty ? nil : []
+			}
+		}
+		return try MockProgramClosure(identifier: identifier(), attributes: attributes.sorted(), parameterNames: parameterNames, body: statements(node.statements), line: line(of: node))
+	}
+}
