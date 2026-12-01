@@ -421,7 +421,14 @@ extension NodeRecords {
 			children: receivesBoundAgain.map(\.place),
 			node: PlanNode(),
 		)
-		record.sharingFields = PlaceSharingFields(passedArguments: passedArguments, constructionValue: nil, alternatives: alternatives, argumentValues: argumentValues, functionReturnType: nil)
+		// A call a public mock's root promotes reads the value `mock()` takes for it first, as every node the root promotes
+		// does (`mockConstructionRecord`), and as the walk passes it (`ScopeGenerator.passing(_:orBuilding:)`).
+		let promotedAlternatives = world.mockRootNames.publicMock.flatMap { publicMock in
+			publicMock.promotedProperties.contains(property) && world.edges(from: world.rootDeclaration).contains(declaration)
+				? [publicMockPromotedAlternative(named: publicMock.promotedParameterNames[property] ?? property.label, of: property.typeDescription.unwrapped)]
+				: nil
+		} ?? []
+		record.sharingFields = PlaceSharingFields(passedArguments: passedArguments, constructionValue: nil, alternatives: promotedAlternatives + alternatives, argumentValues: argumentValues, functionReturnType: nil)
 		// An erased call's function returns the property's type, as an erased construction's does.
 		return isMockErased(declaration, in: world) ? mockErasedDecoration(of: record) : record
 	}
