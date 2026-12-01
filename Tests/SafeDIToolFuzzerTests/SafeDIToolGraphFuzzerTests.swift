@@ -7773,6 +7773,8 @@ struct SafeDIToolGraphFuzzerTests {
 			.onlyIfAvailableReceiveInMockedTypesTreeLeftUnbuilt: 723,
 		],
 		drawnMocksMatchingOnlyAfterNormalizationCount: 954,
+		// No corpus run writes homes (`SAFEDI_GRAPH_FUZZER_WRITES_HOMES` is a dispatched run's switch), so this zero says
+		// nothing was judged, not that nothing matched only once homes merge; a homes-on run counts seed 1544 here.
 		drawnMocksMatchingOnlyAfterMergingHomesCount: 0,
 		mirroredPairsTakingSamplesCount: 972,
 		forwardedPropertiesSampleCount: 2_818,
