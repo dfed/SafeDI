@@ -122,6 +122,21 @@ struct MockWorldsCallParts: Sendable {
 		filledFamiliesByCall[FilledFamiliesKey(record: ObjectIdentifier(record), isInsideSendableFunction: isInsideSendableFunction)] = (record, builders)
 	}
 
+	/// The record of a shared call's place where a root made it with `key`'s inputs, or `nil` where no root did yet
+	/// (`NodeRecords.publicMockFilledCallRecord`). A root that reads it makes no record of the call: its work for the call's
+	/// place is its key and one look-up.
+	func placeRecord(of key: FilledCallPlaceKey) -> AliasPlaceRecord? {
+		placeRecordsByKey[key]
+	}
+
+	/// Stores the record of a shared call's place that a root made with `key`'s inputs, which every other root that makes
+	/// the call with those inputs reads. Called only in the driver's serial phase. Memory: one record per shared call and
+	/// set of inputs, which holds the statements `closedStatements(of:)` holds for it, held as long as the mock worlds'
+	/// graph.
+	mutating func store(placeRecord record: AliasPlaceRecord, for key: FilledCallPlaceKey) {
+		placeRecordsByKey[key] = record
+	}
+
 	private struct FilledFamiliesKey: Hashable {
 		let record: ObjectIdentifier
 		let isInsideSendableFunction: Bool
@@ -132,6 +147,37 @@ struct MockWorldsCallParts: Sendable {
 	private var partsByKey = [PublicMockCallKey: Part]()
 	private var spelledFillsByCall = [SpelledCallKey: [SpelledFillKey: GeneratedCode]]()
 	private var closedStatementsByCall = [ClosedCallKey: [GeneratedCode]]()
+	private var placeRecordsByKey = [FilledCallPlaceKey: AliasPlaceRecord]()
+}
+
+/// Everything the record of a shared call's place reads of the root it is made in
+/// (`NodeRecords.publicMockFilledCallRecord`): the statements' key (`ClosedCallKey`: the call's key, the names in scope
+/// where the call declares its fills, the call's record), what the call's own record reads of the root
+/// (`PublicMockCallInputs.Key`: its property, the override it reads and its `@Sendable` form, the builders it passes up,
+/// its erasure and the types it declares `@escaping`), and what the call hands each builder it fills (the call of the
+/// root level function, the builder `mock()` takes for the places, and the fill the override closure is handed a
+/// function over), and what its function reads of the caller's scope. An explicit projection: each property by its
+/// label and spelling.
+struct FilledCallPlaceKey: Hashable, Sendable {
+	let closedCall: ClosedCallKey
+	let call: PublicMockCallInputs.Key
+	let filledBuilders: [String: FilledBuilder]
+	let callerReads: [String]
+
+	/// What a call hands one builder it fills.
+	struct FilledBuilder: Hashable, Sendable {
+		/// The call of the root level function the fills make.
+		let rootCall: String
+		/// The name and optionality of the builder `mock()` takes for the places, where it takes one.
+		let builderName: String?
+		let builderIsOptional: Bool?
+		/// The fill an override closure is handed a function over, where the call has one: its function's name, the
+		/// labels it takes, and whether it returns a wrapper's builder and forwards nothing.
+		let overrideFillFunctionName: String?
+		let overrideFillParameterLabels: [String]?
+		let overrideFillReturnsWrapperBuilder: Bool?
+		let overrideFillForwardsNothing: Bool?
+	}
 }
 
 /// What the statements a shared call declares before its guard read when a root spells them: the call's `SpelledCallKey`
@@ -196,10 +242,12 @@ struct SpelledFillKey: Hashable, Sendable {
 /// The functions the fills of the first root of each shared call spell, which the driver collects in its serial phase
 /// and stores (`MockWorldsCallParts.store(fillFunctionCode:for:of:)`): set only while those roots are lowered.
 enum SpelledFillRecording {
-	/// One thing a first root spelled: a fill's function, or every statement its call declares before its guard.
+	/// One thing a first root spelled: a fill's function, every statement its call declares before its guard, or the record
+	/// of its call's place.
 	enum Spelling: Sendable {
 		case fill(call: SpelledCallKey, fill: SpelledFillKey, code: GeneratedCode)
 		case closedCall(ClosedCallKey, statements: [GeneratedCode])
+		case placeRecord(FilledCallPlaceKey, record: AliasPlaceRecord)
 	}
 
 	@TaskLocal static var continuation: AsyncStream<Spelling>.Continuation?
@@ -213,6 +261,8 @@ extension MockWorldsCallParts {
 			store(fillFunctionCode: code, for: fill, of: call)
 		case let .closedCall(call, statements):
 			store(closedStatements: statements, for: call)
+		case let .placeRecord(key, record):
+			store(placeRecord: record, for: key)
 		}
 	}
 }

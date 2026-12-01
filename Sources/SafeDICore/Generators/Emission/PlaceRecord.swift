@@ -93,7 +93,7 @@ struct BuiltPlaceRecord: Sendable {
 	var children: [GeneratedCode]
 	/// The place's code as one node of the plan: made once each time a generator writes its code for a context, and
 	/// shared by every place that reads that code from the generator's cache.
-	let node: PlanNode
+	var node: PlanNode
 	/// What a place records beyond a call of its target, held in one box that most places leave `nil`, so a record stays
 	/// as small to copy as one that holds none of it.
 	var sharingFields: PlaceSharingFields?
