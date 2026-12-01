@@ -137,6 +137,18 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(FilledCallFunctionsRewrite.rewritten(fillDroppingItsStage, treeText: Self.fillAndDispatcherInTheCall) == nil)
 	}
 
+	@Test
+	func rewrite_returnsNil_whenRecordsHandAFunctionAnotherValueInScope() {
+		// Erasing what each call hands, the two texts compare equal, and every name each function reads is in scope.
+		let dispatcherHandedAnotherValue = Self.fillAndDispatcherAtTheRootsTop.replacingOccurrences(
+			of: "__safeDI_widgetBuilder_Inner(up: __safeDI_gadgetBuilder_inner)",
+			with: "__safeDI_widgetBuilder_Inner(up: __safeDI_gadgetBuilder)",
+		)
+		#expect(FlattenedFunctionText(dispatcherHandedAnotherValue) == FlattenedFunctionText(Self.fillAndDispatcherInTheCall))
+		#expect(NamesInScope.namesReadOutOfScope(in: dispatcherHandedAnotherValue) == [])
+		#expect(FilledCallFunctionsRewrite.rewritten(dispatcherHandedAnotherValue, treeText: Self.fillAndDispatcherInTheCall) == nil)
+	}
+
 	// MARK: Tests – entry 55, an inner builder declared apart
 
 	@Test
