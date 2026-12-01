@@ -71,9 +71,9 @@ struct ApprovedDifferencesTests: ~Copyable {
 	}
 
 	@Test(arguments: [
-		// A read dropped, `nil` passed, another value passed, and two arguments swapped.
+		// A read dropped, another value passed, and two arguments swapped. `nil` passed for `theme` is no mutation: the
+		// function's one call passes `nil`, so it builds the same values, which entry 59 approves.
 		["let twig = Twig(theme: theme)", "let twig = Twig()"],
-		["let twig = Twig(theme: theme)", "let twig = Twig(theme: nil)"],
 		["return Leaf(theme: theme, twig: twig)", "return Leaf(theme: other, twig: twig)"],
 		["return Leaf(theme: theme, twig: twig)", "return Leaf(theme: twig, twig: theme)"],
 	])
