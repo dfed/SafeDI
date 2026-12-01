@@ -1,0 +1,161 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import Testing
+@testable import SafeDIToolTestSupport
+
+/// The node records oracle's restore of a mock's homes, which makes a mock laid out from its node records comparable with
+/// the mock its tree's walk writes (`NodeRecordsChecks.outcomeJudgingMockText`). Each text is the shape of a base corpus
+/// seed whose restored text the approved-differences reader could not read: a call still handing overrides to a function
+/// that no longer took them (seed 3136), a parameter whose type holds a comma inside generic arguments (seed 3609), and
+/// an erased instantiator or a `LazilyInstantiated` around a closure that only calls a function (seeds 3136 and 3360),
+/// and overrides of a function type whose parameters are a tuple's (seed 4401).
+struct GraphFuzzerRestoredHomesTests {
+	@Test
+	func passingOverridesInPlace_leavesFunctionTakingOverrides_whenAnotherFunctionTakingOverridesCallsItWithAnotherRead() {
+		let text = """
+		extension Root {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {
+		        func __safeDI_t2(safeDIOverrides: T2.SafeDIMockConfiguration) -> T2 {
+		            T2(x: safeDIOverrides.x)
+		        }
+		        func __safeDI_t5(safeDIOverrides: T5.SafeDIMockConfiguration) -> T5 {
+		            let t2 = __safeDI_t2(safeDIOverrides: safeDIOverrides.t2)
+		            return T5(t2: t2)
+		        }
+		        let t2 = __safeDI_t2(safeDIOverrides: safeDIOverrides.t2)
+		        let t5 = __safeDI_t5(safeDIOverrides: safeDIOverrides.t5)
+		        return Root(t2: t2, t5: t5)
+		    }
+		}
+		"""
+
+		#expect(GraphFuzzerRestoredHomes.passingOverridesInPlace(text) == """
+		extension Root {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {
+		        func __safeDI_t2(safeDIOverrides: T2.SafeDIMockConfiguration) -> T2 {
+		            T2(x: safeDIOverrides.x)
+		        }
+		        func __safeDI_t5() -> T5 {
+		            let t2 = __safeDI_t2(safeDIOverrides: safeDIOverrides.t5.t2)
+		            return T5(t2: t2)
+		        }
+		        let t2 = __safeDI_t2(safeDIOverrides: safeDIOverrides.t2)
+		        let t5 = __safeDI_t5()
+		        return Root(t2: t2, t5: t5)
+		    }
+		}
+		""")
+	}
+
+	@Test
+	func comparableWithHomesRestored_keepsGenericArgumentsWhole_whenParameterTypeHoldsComma() {
+		let text = """
+		extension Root {
+		    static func mock() -> Root {
+		        func __safeDI_t2(anyT3Builder: ErasedInstantiator<LazilyInstantiated<Value>, AnyT3>?, onTap: (Int, Int) -> Void) -> T2 {
+		            T2(anyT3Builder: anyT3Builder, onTap: onTap)
+		        }
+		        let t2 = __safeDI_t2(anyT3Builder: anyT3Builder, onTap: handler)
+		        return Root(t2: t2)
+		    }
+		}
+		"""
+
+		#expect(NodeRecordsChecks.comparableWithHomesRestored(text) == """
+		extension Root {
+		    static func mock() -> Root {
+		        func __safeDI_t2() -> T2 {
+		            T2(anyT3Builder: anyT3Builder, onTap: handler)
+		        }
+		        let t2 = __safeDI_t2()
+		        return Root(t2: t2)
+		    }
+		}
+		""")
+	}
+
+	@Test
+	func comparableWithHomesRestored_handsFunctionToWrapper_whenErasedOrLazyWrapperClosureOnlyCallsIt() {
+		let text = """
+		extension Root {
+		    static func mock() -> Root {
+		        func __safeDI_lazyT0() -> AnyT9 {
+		            AnyT9(T9())
+		        }
+		        func __safeDI_t5() -> AnyT5 {
+		            AnyT5(T5())
+		        }
+		        let lazyT0 = LazilyInstantiated<AnyT9> {
+		            __safeDI_lazyT0()
+		        }
+		        let t5Builder = ErasedInstantiator<(), AnyT5> {
+		            __safeDI_t5()
+		        }
+		        return Root(lazyT0: lazyT0, t5Builder: t5Builder)
+		    }
+		}
+		"""
+
+		#expect(NodeRecordsChecks.comparableWithHomesRestored(text) == """
+		extension Root {
+		    static func mock() -> Root {
+		        func __safeDI_lazyT0() -> AnyT9 {
+		            AnyT9(T9())
+		        }
+		        func __safeDI_t5() -> AnyT5 {
+		            AnyT5(T5())
+		        }
+		        let lazyT0 = LazilyInstantiated<AnyT9>(__safeDI_lazyT0)
+		        let t5Builder = ErasedInstantiator<(), AnyT5>(__safeDI_t5)
+		        return Root(lazyT0: lazyT0, t5Builder: t5Builder)
+		    }
+		}
+		""")
+	}
+
+	@Test
+	func passingOverridesInPlace_removesWholeOverridesParameter_whenItsTypeIsFunctionTakingSeveralValues() {
+		let text = """
+		extension Root {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {
+		        func __safeDI_child(first: Int, safeDIOverrides: ((Int, (x: Int?, y: String)) -> Child)?) -> Child {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(first, (x: nil, y: "")) } else { Child(first: first) }
+		        }
+		        let child = __safeDI_child(first: 1, safeDIOverrides: safeDIOverrides.child)
+		        return Root(child: child)
+		    }
+		}
+		"""
+
+		#expect(GraphFuzzerRestoredHomes.passingOverridesInPlace(text) == """
+		extension Root {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {
+		        func __safeDI_child(first: Int) -> Child {
+		            if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(first, (x: nil, y: "")) } else { Child(first: first) }
+		        }
+		        let child = __safeDI_child(first: 1)
+		        return Root(child: child)
+		    }
+		}
+		""")
+	}
+}

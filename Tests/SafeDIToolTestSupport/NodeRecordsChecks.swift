@@ -449,8 +449,9 @@ enum NodeRecordsChecks {
 	/// where a home's functions are put back side by side in the `mock()` that calls it while the walk declares each inside
 	/// the one function that calls it; no function marked `@Sendable nonisolated`, which a home's function is wherever a
 	/// caller needs it; a parameter every call hands one value read in place of that value, as the walk's function
-	/// captures what a home's function is handed; and an instantiator that only calls such a function handed it. Where
-	/// each function is declared, and how it reaches a value, changes no value, which the value oracles compare.
+	/// captures what a home's function is handed; and a wrapper (an instantiator, erased or not, or a
+	/// `LazilyInstantiated`) that only calls such a function handed it. Where each function is declared, and how it
+	/// reaches a value, changes no value, which the value oracles compare.
 	static func comparableWithHomesRestored(_ text: String) -> String {
 		var joined = hoisted(text.components(separatedBy: "\n")[...], indentation: 8).flatMap(\.self).joined(separator: "\n")
 		joined = joined.replacingOccurrences(of: "\n        @Sendable nonisolated func ", with: "\n        func ")
@@ -530,7 +531,7 @@ enum NodeRecordsChecks {
 		}
 	}
 
-	/// `text` split at each comma outside parentheses.
+	/// `text` split at each comma outside parentheses, brackets and generic arguments.
 	private static func topLevelParts(of text: String) -> [String] {
 		var parts = [String]()
 		var depth = 0
@@ -541,7 +542,12 @@ enum NodeRecordsChecks {
 				current = ""
 				continue
 			}
-			depth += character == "(" ? 1 : character == ")" ? -1 : 0
+			if "(<[".contains(character) {
+				depth += 1
+			} else if ")]".contains(character) || character == ">" && current.last != "-" {
+				// The `>` of a function type's `->` closes nothing.
+				depth -= 1
+			}
 			current.append(character)
 		}
 		parts.append(current.trimmingCharacters(in: .whitespaces))
@@ -558,7 +564,7 @@ enum NodeRecordsChecks {
 
 	private static let localFunctionWithParameters = expression(#"^ {8}func (\w+)\((.+)\) -> .+ \{$"#)
 	private static let nameOrRead = expression(#"^\w+(?:\.\w+)*$"#)
-	private static let zeroArgumentInstantiator = expression(#"(\b(?:Sendable)?Instantiator<[^\n]*>) \{\n *(__safeDI_\w+)\(\)\n *\}"#)
+	private static let zeroArgumentInstantiator = expression(#"(\b(?:Sendable)?(?:(?:Erased)?Instantiator|LazilyInstantiated)<[^\n]*>) \{\n *(__safeDI_\w+)\(\)\n *\}"#)
 
 	/// `lines`, a block whose statements sit at `indentation`, as its parts in order: each line that is no local function
 	/// at that indentation, and each local function, with the functions declared inside it before it, all at `indentation`.

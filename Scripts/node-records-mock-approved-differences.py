@@ -59,9 +59,11 @@ body of each function that fills the hole, the records write in place in each of
 declaration, only where the body reads no name it does not declare.
 """
 import collections
+import os
 import re
 import sys
 import threading
+import traceback
 MEMBERS='\x00members'
 WALK_PARAMETERS={}
 WALK_PLAIN=set()
@@ -2877,7 +2879,7 @@ def check_mock_signatures(body,header,extension,structs):
             labels=[a.partition(': ')[0].strip('`') for a in arguments]
             required=[label for label,_,defaulted in declared if not defaulted]
             if [label for label in labels if label not in [d[0] for d in declared]] or any(label not in labels for label in required) or labels!=[d[0] for d in declared if d[0] in labels]:
-                raise SystemExit('a call of %s hands the labels (%s), and the function declares (%s)'%(name,', '.join(labels),', '.join(d[0] for d in declared)))
+                raise SystemExit('a call of %s hands the labels (%s), and the function declares (%s), at: %s'%(name,', '.join(labels),', '.join(d[0] for d in declared),line.strip()))
             for label,spelled,_ in declared:
                 if label not in handed: continue
                 spelled=signature_type(extension,spelled)
@@ -2909,7 +2911,9 @@ def compare(records_path, walk_path):
         check_signatures(records)
         text, used = rewritten(records, walk)
     except (Exception, SystemExit) as error:  # a shape no rewrite expects, or one a rewrite refuses, fails closed
-        return used_none, 'rewrite failed: ' + repr(error)
+        # names the line of this script that failed, so a reader that exits is a finding with a place, never a verdict
+        frame = traceback.extract_tb(error.__traceback__)[-1]
+        return used_none, 'rewrite failed at %s line %d (%s): %r' % (os.path.basename(frame.filename), frame.lineno, frame.name, error)
     text = resolve_ambiguous_plain(text, walk, used)
     if text != walk and e20_received(text) == e20_received(walk):
         # entry 20 with a loop member's `_received` function, read only where the texts still differ
