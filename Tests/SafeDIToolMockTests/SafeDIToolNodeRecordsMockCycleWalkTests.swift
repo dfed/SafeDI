@@ -2800,6 +2800,69 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 	/// Overrides of `Host`'s `node`, which every lap's `Node` reads, its `Loop`, the `Other` `Peer` receives, and `token`.
 	private static let namedApartOverrides = #".init(node_Node: .init(loopBuilder: .init({ marked(Loop(node: $0), "loop") }), { marked(Node(loopBuilder: $0, token: $1), "node") }), node_Other: { marked(Other(), "other") }, token: marked(Token(), "token"))"#
 
+	/// The value cell of approved difference 11 nested (corpus seed 3207): `Root` builds `T2` under the label `t0Builder`, and
+	/// `T2` builds `T0` under the same label, so the records declare `T2`'s function of `T0` at `mock()`'s level named
+	/// apart, `__safeDI_t0Builder_`, where the walk nests it, named `__safeDI_t0Builder`, in the function of `T2` that
+	/// calls it. `T1` builds `T2` again beneath its own path. Every class is stamped when it is built, so the probes
+	/// compare each value, which values are one instance, and the order they are built in; the override of `T2`'s
+	/// `T0` reaches the nested place only, and `T1`'s path reads its own.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenFunctionNamedApartAtRootIsCalledOnlyByFunctionOfItsOwnLabel() async throws {
+		let stamp = DifferentialValueCreationStamp.property(counterNamed: "ApartStamp")
+		try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+				try await expectWalksValues(
+					fixture: [
+						"Stamp.swift": DifferentialValueCreationStamp.counterDeclaration(named: "ApartStamp"),
+						"Root.swift": """
+						@Instantiable(generateMock: true)
+						public final class Root: Instantiable, Marked {
+						    public init(t1: LazilyInstantiated<T1>, t0Builder: Instantiator<T2>) { self.t1 = t1; self.t0Builder = t0Builder }
+						    @Instantiated let t1: LazilyInstantiated<T1>
+						    @Instantiated let t0Builder: Instantiator<T2>
+						    public var marker = ""
+						    \(stamp)
+						}
+						""",
+						"T1.swift": """
+						@Instantiable
+						public final class T1: Instantiable, Marked {
+						    public init(t2Builder: Instantiator<T2>) { self.t2Builder = t2Builder }
+						    @Instantiated let t2Builder: Instantiator<T2>
+						    public var marker = ""
+						    \(stamp)
+						}
+						""",
+						"T2.swift": """
+						@Instantiable(generateMock: true)
+						public final class T2: Instantiable, Marked {
+						    public init(t0Builder: Instantiator<T0>) { self.t0Builder = t0Builder }
+						    @Instantiated let t0Builder: Instantiator<T0>
+						    public var marker = ""
+						    \(stamp)
+						}
+						""",
+						"T0.swift": """
+						@Instantiable
+						public final class T0: Instantiable, Marked {
+						    public init() {}
+						    public var marker = ""
+						    \(stamp)
+						}
+						""",
+					],
+					probes: [
+						DifferentialValueProbe(name: "plain", expression: "{ let root = Root.mock(); let t2 = root.t0Builder.instantiate(); return (root, t2, t2.t0Builder.instantiate(), root.t1.instance.t2Builder.instantiate().t0Builder.instantiate(), root.t0Builder.instantiate()) }()"),
+						DifferentialValueProbe(name: "overridden", expression: "{ let root = Root.mock(safeDIOverrides: .init(t0Builder: .init(t0Builder: { marked(T0(), \"t0Builder.t0Builder\") }, { marked(T2(t0Builder: $0), \"t0Builder\") }))); return (root.t0Builder.instantiate(), root.t0Builder.instantiate().t0Builder.instantiate(), root.t1.instance.t2Builder.instantiate(), root.t1.instance.t2Builder.instantiate().t0Builder.instantiate()) }()"),
+					],
+					markers: ["t0Builder", "t0Builder.t0Builder"],
+					mockRootCount: 2,
+				)
+			}
+		}
+	}
+
 	private static let markedFile = """
 	public protocol Marked: AnyObject {
 	    var marker: String { get set }
@@ -2814,15 +2877,15 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 	/// Generates `fixture` with the walk and with the mock roots laid out from node records, expects the mock root to be
 	/// laid out from them, and compares what each probe builds in the two.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func expectWalksValues(fixture: [String: String], probes: [DifferentialValueProbe], markers: [String]) async throws {
+	private mutating func expectWalksValues(fixture: [String: String], probes: [DifferentialValueProbe], markers: [String], mockRootCount: Int = 1) async throws {
 		var fixtureFiles = fixture
 		fixtureFiles["Marked.swift"] = Self.markedFile
 		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == Array(repeating: [], count: mockRootCount))
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == Array(repeating: true, count: mockRootCount))
 		let comparison = try await DifferentialValueOracle.compare(
 			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
 			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(walkOutput.generatedFiles)),

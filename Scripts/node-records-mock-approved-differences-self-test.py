@@ -502,6 +502,17 @@ CASES = [
      once('@Sendable nonisolated func __safeDI_t4Builder(', 'func __safeDI_t4Builder('), 'both'),
     ('24-named-apart', 'the moved function, named apart, is marked @Sendable only',
      once('@Sendable nonisolated func __safeDI_anyT5Builder_(', '@Sendable func __safeDI_anyT5Builder_(')),
+    # entry 11 nested (corpus seed 3207): a function named apart at mock()'s level moved into its one caller, the
+    # function of its stem, where the walk nests it
+    ('11-nested', 'the moved function reads the override of the function it is moved into',
+     once('if let safeDIBuilder = safeDIOverrides.t0Builder.t0Builder { safeDIBuilder() } else { S3207_T0() }',
+          'if let safeDIBuilder = safeDIOverrides.t0Builder.safeDIBuilder { safeDIBuilder(Instantiator<S3207_T0>(S3207_T0.init)).t0Builder.instantiate() } else { S3207_T0() }')),
+    ('11-nested', 'the function named apart is also used by another function',
+     once('            let t0Builder = Instantiator<S3207_T0>(__safeDI_t0Builder)\n            return if let safeDIBuilder = safeDIOverrides.lazyT1.t2Builder.safeDIBuilder',
+          '            let t0Builder = Instantiator<S3207_T0>(__safeDI_t0Builder_)\n            return if let safeDIBuilder = safeDIOverrides.lazyT1.t2Builder.safeDIBuilder')),
+    ('11-nested', 'the moved function reads a name the function it is moved into binds, in both texts',
+     every(('if let safeDIBuilder = safeDIOverrides.t0Builder.t0Builder { safeDIBuilder() } else { S3207_T0() }',
+            'if let safeDIBuilder = safeDIOverrides.t0Builder.t0Builder { safeDIBuilder() } else { t0Builder.instantiate().t0Builder.instantiate() }')), 'both'),
     ('27', 'the function is reached only by calls that have no configuration',
      once('__safeDI_entered.entering(1, safeDIOverrides.childBuilder)', '__safeDI_entered.leavingOut.entering(1, safeDIOverrides.childBuilder)')),
     ('27', 'the call with no configuration hands one that is not fresh',
