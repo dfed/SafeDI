@@ -260,83 +260,6 @@ struct TypeFactsGraph: Sendable {
 		let valueGlobalIDs: TypeFactsWorldGlobalIDs
 		let isCleanNode: [Bool]
 
-		init(copying storage: Storage) {
-			cycleIDs = storage.cycleIDs
-			aliasHiddenColumnCount = storage.aliasHiddenColumnCount
-			readColumn = storage.readColumn
-			readOffsets = storage.readOffsets
-			labelColumn = storage.labelColumn
-			labelOffsets = storage.labelOffsets
-			answerKeys = storage.answerKeys
-			answerProperties = storage.answerProperties
-			answerKindPositions = storage.answerKindPositions
-			answerIsInReadForm = storage.answerIsInReadForm
-			frontierBuildsMockChildWithOverride = storage.frontierBuildsMockChildWithOverride
-			frontierTreeNames = storage.frontierTreeNames
-			frontierRequiredSetsBeneath = storage.frontierRequiredSetsBeneath
-			parentsAcrossSharedGraph = storage.parentsAcrossSharedGraph
-			variants = storage.variants
-			oneFunctionGroups = storage.oneFunctionGroups
-			variantBuildsInSendableFunction = storage.variantBuildsInSendableFunction
-			variantIsMadeSendableByClosingCall = storage.variantIsMadeSendableByClosingCall
-			dropsClosingOfVariantMetAgain = storage.dropsClosingOfVariantMetAgain
-			outcomes = storage.outcomes
-			answerIsBeingBuilt = storage.answerIsBeingBuilt
-			answerIsMadeAgain = storage.answerIsMadeAgain
-			madeAgain = storage.madeAgain
-			loopMembersSharedApart = storage.loopMembersSharedApart
-			madeAgainSetByNode = storage.madeAgainSetByNode
-			rootLoopMembersReadOutsideTheirLoop = storage.rootLoopMembersReadOutsideTheirLoop
-			answerTexts = storage.answerTexts
-			graph = storage.graph
-			forMockGeneration = storage.forMockGeneration
-			hasRoot = storage.hasRoot
-			holesArePlaces = storage.holesArePlaces
-			mockRootNames = storage.mockRootNames
-			publicMockCallParts = storage.publicMockCallParts
-			reads = storage.reads
-			kinds = storage.kinds
-			constructions = storage.constructions
-			nodeProperties = storage.nodeProperties
-			builtTypes = storage.builtTypes
-			edgeFacts = storage.edgeFacts
-			buildsInsideSendableFunction = storage.buildsInsideSendableFunction
-			cycleFacts = storage.cycleFacts
-			bindings = storage.bindings
-			bindingOffsets = storage.bindingOffsets
-			twins = storage.twins
-			buildsInSendableFunction = storage.buildsInSendableFunction
-			receives = storage.receives
-			ownEscapingTypeColumn = storage.ownEscapingTypeColumn
-			ownEscapingTypeOffsets = storage.ownEscapingTypeOffsets
-			frontierTypesBeneath = storage.frontierTypesBeneath
-			rootLevelReceives = storage.rootLevelReceives
-			casesBeneath = storage.casesBeneath
-			parentOffsets = storage.parentOffsets
-			parents = storage.parents
-			fills = storage.fills
-			drawnFills = storage.drawnFills
-			fillPathEntries = storage.fillPathEntries
-			fillFields = storage.fillFields
-			refusedFillDeclarations = storage.refusedFillDeclarations
-			fillSitePathLabels = storage.fillSitePathLabels
-			passUpOffsets = storage.passUpOffsets
-			passUps = storage.passUps
-			fillHandedMemos = storage.fillHandedMemos
-			propertyFacts = storage.propertyFacts
-			readTable = storage.readTable
-			labelTexts = storage.labelTexts
-			labelIDsByText = storage.labelIDsByText
-			fillKeyTexts = storage.fillKeyTexts
-			propertyTable = storage.propertyTable
-			typeTable = storage.typeTable
-			moduleNames = storage.moduleNames
-			declarationLocations = storage.declarationLocations
-			owedFactsByNode = storage.owedFactsByNode
-			valueGlobalIDs = storage.valueGlobalIDs
-			isCleanNode = storage.isCleanNode
-		}
-
 		init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord, seedInputs: inout SeedInputs) {
 			let graph = walk.graph
 			GenerationWork.record(graph.nodes.count, by: .buildingTypeFactsGraphs)
@@ -574,168 +497,28 @@ struct TypeFactsGraph: Sendable {
 		}
 	}
 
-	/// The graph’s values behind one reference; holds them as long as some copy of the graph does.
+	/// The graph’s values behind one reference; holds them as long as some copy of the graph does. It holds `Fields` as
+	/// one value: copied into or out of stored properties of their own one at a time, the fields of an `-Osize` build go
+	/// through their types’ metadata, which the runtime builds at start-up for about thirty more generic types, at about
+	/// 5 million instructions on every run of `generate`.
 	private final class Storage: Sendable {
-		let cycleIDs: [CycleID]
-		let aliasHiddenColumnCount: Int
-		let readColumn: [Int32]
-		let readOffsets: [Int32]
-		let labelColumn: [Int32]
-		let labelOffsets: [Int32]
-		let answerKeys: [Int32]
-		let answerProperties: [Int32]
-		let answerKindPositions: [Int]
-		let answerIsInReadForm: [Bool]
-		let frontierBuildsMockChildWithOverride: [Bool?]
-		let frontierTreeNames: [FrontierRows.TreeNames?]
-		let frontierRequiredSetsBeneath: [[MockWorldsPinColumns.RequiredSet]]
-		let parentsAcrossSharedGraph: [MockWorldsSharedGraph.ParentsAcrossSharedGraph?]
-		let variants: TypeFactsVariants
-		let oneFunctionGroups: [[Int]]
-		let variantBuildsInSendableFunction: [Bool]
-		let variantIsMadeSendableByClosingCall: [Bool]
-		let dropsClosingOfVariantMetAgain: Bool
-		let outcomes: TypeFactsOutcomes
-		let answerIsBeingBuilt: [Bool]
-		let answerIsMadeAgain: [Bool]
-		let madeAgain: MadeAgainEdges?
-		let loopMembersSharedApart: [Int32]
-		let madeAgainSetByNode: [Int32]
-		let rootLoopMembersReadOutsideTheirLoop: [DeclarationID]
-		let answerTexts: [String]
-		let graph: OrderedGraph<TypeFactsDeclaration>
-		let forMockGeneration: Bool
-		let hasRoot: Bool
-		let holesArePlaces: Bool
-		let mockRootNames: MockRootNames
-		let publicMockCallParts: MockWorldsCallParts
-		let reads: ReadsFromAbove
-		let kinds: [TypeFactsKind]
-		let constructions: [TypeFactsConstruction]
-		let nodeProperties: [Int32]
-		let builtTypes: [Int32]
-		let edgeFacts: [TypeFactsEdge]
-		let buildsInsideSendableFunction: [Bool]
-		let cycleFacts: TypeFactsCycleFacts?
-		let bindings: [TypeFactsWorldBinding]
-		let bindingOffsets: [Int32]
-		let twins: [Int32]
-		let buildsInSendableFunction: [Bool]
-		let receives: TypeFactsReceives
-		let ownEscapingTypeColumn: [Int32]
-		let ownEscapingTypeOffsets: [Int32]
-		let frontierTypesBeneath: FrontierTypesBeneath
-		let rootLevelReceives: TypeFactsReceives?
-		let casesBeneath: BitRows
-		let parentOffsets: [Int32]
-		let parents: [TypeFactsParent]
-		let fills: [TypeFactsFill]
-		let drawnFills: TypeFactsDrawnFills
-		let fillPathEntries: [TypeFactsFillPathEntry]
-		let fillFields: [TypeFactsFillField]
-		let refusedFillDeclarations: [DeclarationID]
-		let fillSitePathLabels: [Int32]
-		let passUpOffsets: [Int32]
-		let passUps: [TypeFactsPassUp]
-		let fillHandedMemos: [TypeFactsHandedMemo]
-		let propertyFacts: TypeFactsPropertyFacts
-		let readTable: [Read]
-		let labelTexts: [String]
-		let labelIDsByText: GenerationWork.Shared<TypeFactsInterner<String>>
-		let fillKeyTexts: [String]
-		let propertyTable: [Property]
-		let typeTable: [TypeDescription]
-		let moduleNames: [String]
-		let declarationLocations: [Dependency.DeclarationLocation]
-		let owedFactsByNode: [TypeFactsOwedFacts]
-		let valueGlobalIDs: TypeFactsWorldGlobalIDs
-		let isCleanNode: [Bool]
+		let fields: Fields
 		/// The module's columns of the world's mode, once the world's set has frozen (`TypeFactsGraph.moduleColumns`).
 		let moduleColumns: TypeFactsFrozenModuleColumns?
 
 		init(_ fields: Fields, moduleColumns: TypeFactsFrozenModuleColumns?) {
+			self.fields = fields
 			self.moduleColumns = moduleColumns
-			cycleIDs = fields.cycleIDs
-			aliasHiddenColumnCount = fields.aliasHiddenColumnCount
-			readColumn = fields.readColumn
-			readOffsets = fields.readOffsets
-			labelColumn = fields.labelColumn
-			labelOffsets = fields.labelOffsets
-			answerKeys = fields.answerKeys
-			answerProperties = fields.answerProperties
-			answerKindPositions = fields.answerKindPositions
-			answerIsInReadForm = fields.answerIsInReadForm
-			frontierBuildsMockChildWithOverride = fields.frontierBuildsMockChildWithOverride
-			frontierTreeNames = fields.frontierTreeNames
-			frontierRequiredSetsBeneath = fields.frontierRequiredSetsBeneath
-			parentsAcrossSharedGraph = fields.parentsAcrossSharedGraph
-			variants = fields.variants
-			oneFunctionGroups = fields.oneFunctionGroups
-			variantBuildsInSendableFunction = fields.variantBuildsInSendableFunction
-			variantIsMadeSendableByClosingCall = fields.variantIsMadeSendableByClosingCall
-			dropsClosingOfVariantMetAgain = fields.dropsClosingOfVariantMetAgain
-			outcomes = fields.outcomes
-			answerIsBeingBuilt = fields.answerIsBeingBuilt
-			answerIsMadeAgain = fields.answerIsMadeAgain
-			madeAgain = fields.madeAgain
-			loopMembersSharedApart = fields.loopMembersSharedApart
-			madeAgainSetByNode = fields.madeAgainSetByNode
-			rootLoopMembersReadOutsideTheirLoop = fields.rootLoopMembersReadOutsideTheirLoop
-			answerTexts = fields.answerTexts
-			graph = fields.graph
-			forMockGeneration = fields.forMockGeneration
-			hasRoot = fields.hasRoot
-			holesArePlaces = fields.holesArePlaces
-			mockRootNames = fields.mockRootNames
-			publicMockCallParts = fields.publicMockCallParts
-			reads = fields.reads
-			kinds = fields.kinds
-			constructions = fields.constructions
-			nodeProperties = fields.nodeProperties
-			builtTypes = fields.builtTypes
-			edgeFacts = fields.edgeFacts
-			buildsInsideSendableFunction = fields.buildsInsideSendableFunction
-			cycleFacts = fields.cycleFacts
-			bindings = fields.bindings
-			bindingOffsets = fields.bindingOffsets
-			twins = fields.twins
-			buildsInSendableFunction = fields.buildsInSendableFunction
-			receives = fields.receives
-			ownEscapingTypeColumn = fields.ownEscapingTypeColumn
-			ownEscapingTypeOffsets = fields.ownEscapingTypeOffsets
-			frontierTypesBeneath = fields.frontierTypesBeneath
-			rootLevelReceives = fields.rootLevelReceives
-			casesBeneath = fields.casesBeneath
-			parentOffsets = fields.parentOffsets
-			parents = fields.parents
-			fills = fields.fills
-			drawnFills = fields.drawnFills
-			fillPathEntries = fields.fillPathEntries
-			fillFields = fields.fillFields
-			refusedFillDeclarations = fields.refusedFillDeclarations
-			fillSitePathLabels = fields.fillSitePathLabels
-			passUpOffsets = fields.passUpOffsets
-			passUps = fields.passUps
-			fillHandedMemos = fields.fillHandedMemos
-			propertyFacts = fields.propertyFacts
-			readTable = fields.readTable
-			labelTexts = fields.labelTexts
-			labelIDsByText = fields.labelIDsByText
-			fillKeyTexts = fields.fillKeyTexts
-			propertyTable = fields.propertyTable
-			typeTable = fields.typeTable
-			moduleNames = fields.moduleNames
-			declarationLocations = fields.declarationLocations
-			owedFactsByNode = fields.owedFactsByNode
-			valueGlobalIDs = fields.valueGlobalIDs
-			isCleanNode = fields.isCleanNode
 		}
 	}
 
 	private var storage: Storage
 
+	/// Changes the graph's columns through one copy of them, in a frame of its own: a caller that sets a column at a time
+	/// would copy every column once per column set, and, inlined, hold a copy of `Fields` in its own frame for each.
+	@inline(never)
 	private mutating func changeFields(_ change: (inout Fields) -> Void) {
-		var fields = Fields(copying: storage)
+		var fields = storage.fields
 		change(&fields)
 		storage = Storage(fields, moduleColumns: storage.moduleColumns)
 	}
@@ -759,20 +542,20 @@ struct TypeFactsGraph: Sendable {
 	/// world when its set freezes.
 	func attaching(_ columns: TypeFactsFrozenModuleColumns) -> TypeFactsGraph {
 		var world = self
-		world.storage = Storage(Fields(copying: storage), moduleColumns: columns)
+		world.storage = Storage(storage.fields, moduleColumns: columns)
 		return world
 	}
 
 	/// Whether each node is a clean declaration, whose reads the module folds once for every world
 	/// (`TypeFactsCleanDeclarations`): never in a graph without a root.
 	var isCleanNode: [Bool] {
-		storage.isCleanNode
+		storage.fields.isCleanNode
 	}
 
 	/// Each node's cycle identity, dense in first-reach order: the property as cycle validation sees it and the
 	/// concrete type built, by the run's IDs, so two nodes of one identity close cycles on each other. A leaf's is its own.
 	var cycleIDs: [CycleID] {
-		storage.cycleIDs
+		storage.fields.cycleIDs
 	}
 
 	/// How many columns the declarations hide from the rows of what is required through an alias, over every node: a
@@ -781,16 +564,16 @@ struct TypeFactsGraph: Sendable {
 	/// `init`, so the count a test needs exists only there, and a stored `Int` on the graph a generation already hands
 	/// tests costs less than a hook threaded through `GenerationWork` for one number.
 	var aliasHiddenColumnCount: Int {
-		storage.aliasHiddenColumnCount
+		storage.fields.aliasHiddenColumnCount
 	}
 
 	/// Each node's reads from above, in increasing read ID, one run per node at `readOffsets`: what `reads(of:)` slices.
 	var readColumn: [Int32] {
-		storage.readColumn
+		storage.fields.readColumn
 	}
 
 	var readOffsets: [Int32] {
-		storage.readOffsets
+		storage.fields.readOffsets
 	}
 
 	/// What `node`'s subtree reads from above, in increasing read ID: every reader of a node's reads takes them here.
@@ -805,23 +588,23 @@ struct TypeFactsGraph: Sendable {
 
 	/// Each node's labels read from above, each once, in read order, one run per node at `labelOffsets`.
 	var labelColumn: [Int32] {
-		storage.labelColumn
+		storage.fields.labelColumn
 	}
 
 	var labelOffsets: [Int32] {
-		storage.labelOffsets
+		storage.fields.labelOffsets
 	}
 
 	/// Each answer ID's key: the answer without what a parameter carries.
 	private(set) var answerKeys: [Int32] {
-		get { storage.answerKeys }
+		get { storage.fields.answerKeys }
 		set { changeFields { $0.answerKeys = newValue } }
 	}
 
 	/// Each answer ID's declaration, by the world's property ID: what `providesFormRead(by:_:beneath:)` compares. -1 for
 	/// the key of a twin being built, which stands for every twin of its cycle identity.
 	private(set) var answerProperties: [Int32] {
-		get { storage.answerProperties }
+		get { storage.fields.answerProperties }
 		set { changeFields { $0.answerProperties = newValue } }
 	}
 
@@ -829,12 +612,12 @@ struct TypeFactsGraph: Sendable {
 	/// and whether a wrapper answering a read only if available is in the form the callee's subtree reads: what a seed of
 	/// the shared graph carries of a key by value (`MockWorldsSharedGraph`).
 	private(set) var answerKindPositions: [Int] {
-		get { storage.answerKindPositions }
+		get { storage.fields.answerKindPositions }
 		set { changeFields { $0.answerKindPositions = newValue } }
 	}
 
 	private(set) var answerIsInReadForm: [Bool] {
-		get { storage.answerIsInReadForm }
+		get { storage.fields.answerIsInReadForm }
 		set { changeFields { $0.answerIsInReadForm = newValue } }
 	}
 
@@ -842,13 +625,13 @@ struct TypeFactsGraph: Sendable {
 	/// rows say (`FrontierRows.buildsMockChildWithOverride`), `nil` for a node of the world's own; empty for a graph with no
 	/// frontier.
 	var frontierBuildsMockChildWithOverride: [Bool?] {
-		storage.frontierBuildsMockChildWithOverride
+		storage.fields.frontierBuildsMockChildWithOverride
 	}
 
 	/// What a mock root's tree names read beneath each frontier of a mock world's top graph, as the shared graph computed it
 	/// (`FrontierRows.treeNames`), `nil` for a node of the world's own; empty for a graph with no frontier.
 	var frontierTreeNames: [FrontierRows.TreeNames?] {
-		storage.frontierTreeNames
+		storage.fields.frontierTreeNames
 	}
 
 	/// What a mock root's tree names read beneath `declaration` where it is a frontier of a mock world's top graph, a leaf
@@ -860,7 +643,7 @@ struct TypeFactsGraph: Sendable {
 	/// The required receives' sets beneath each frontier of a mock world's top graph, as the mock worlds' pin columns fold
 	/// them (`FrontierRows.requiredSetsBeneath`), empty for a node of the world's own; empty for a graph with no frontier.
 	private var frontierRequiredSetsBeneath: [[MockWorldsPinColumns.RequiredSet]] {
-		storage.frontierRequiredSetsBeneath
+		storage.fields.frontierRequiredSetsBeneath
 	}
 
 	/// The required receives' sets beneath the node at `node` where it is a frontier of a mock world's top graph, which a
@@ -875,32 +658,32 @@ struct TypeFactsGraph: Sendable {
 	/// one builds. `nil` for every other declaration; empty for any other graph. Set once, when the shared graph makes the
 	/// world, from the parents it found the world reaches each shared declaration through.
 	var parentsAcrossSharedGraph: [MockWorldsSharedGraph.ParentsAcrossSharedGraph?] {
-		get { storage.parentsAcrossSharedGraph }
+		get { storage.fields.parentsAcrossSharedGraph }
 		set { changeFields { $0.parentsAcrossSharedGraph = newValue } }
 	}
 
 	/// The variants of the world's bodies, answered by what each node binds at its edges (`answers(of:reads:…)`).
 	private(set) var variants: TypeFactsVariants {
-		get { storage.variants }
+		get { storage.fields.variants }
 		set { changeFields { $0.variants = newValue } }
 	}
 
 	/// The variants one function serves, twins' bodies of one key (`twinGroups(of:cycleIDs:twins:isOnCycle:readRow:)`).
 	private(set) var oneFunctionGroups: [[Int]] {
-		get { storage.oneFunctionGroups }
+		get { storage.fields.oneFunctionGroups }
 		set { changeFields { $0.oneFunctionGroups = newValue } }
 	}
 
 	/// Per variant, whether a call builds its body inside a `@Sendable` function (`sendableMarks(of:graph:edgeOpens:oneFunctionGroups:)`).
 	private(set) var variantBuildsInSendableFunction: [Bool] {
-		get { storage.variantBuildsInSendableFunction }
+		get { storage.fields.variantBuildsInSendableFunction }
 		set { changeFields { $0.variantBuildsInSendableFunction = newValue } }
 	}
 
 	/// Per variant, whether a call that closes a cycle on it makes its function `@Sendable`
 	/// (`closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:)`).
 	private(set) var variantIsMadeSendableByClosingCall: [Bool] {
-		get { storage.variantIsMadeSendableByClosingCall }
+		get { storage.fields.variantIsMadeSendableByClosingCall }
 		set { changeFields { $0.variantIsMadeSendableByClosingCall = newValue } }
 	}
 
@@ -909,44 +692,44 @@ struct TypeFactsGraph: Sendable {
 	/// builds again a node it closed on where first walked, whose own closings no shared variant can say. The records
 	/// refuse such a world (`NodeRecordRefusal.closingOfVariantMetAgainDropped`), so no mark of it is read.
 	private(set) var dropsClosingOfVariantMetAgain: Bool {
-		get { storage.dropsClosingOfVariantMetAgain }
+		get { storage.fields.dropsClosingOfVariantMetAgain }
 		set { changeFields { $0.dropsClosingOfVariantMetAgain = newValue } }
 	}
 
 	/// What each read of each variant comes to in its body.
 	private(set) var outcomes: TypeFactsOutcomes {
-		get { storage.outcomes }
+		get { storage.fields.outcomes }
 		set { changeFields { $0.outcomes = newValue } }
 	}
 
 	/// Whether each answer ID's declaration is still being built where it answers.
 	private(set) var answerIsBeingBuilt: [Bool] {
-		get { storage.answerIsBeingBuilt }
+		get { storage.fields.answerIsBeingBuilt }
 		set { changeFields { $0.answerIsBeingBuilt = newValue } }
 	}
 
 	/// Whether each answer ID is a member of a loop of builders that the node answering makes again at its top.
 	private(set) var answerIsMadeAgain: [Bool] {
-		get { storage.answerIsMadeAgain }
+		get { storage.fields.answerIsMadeAgain }
 		set { changeFields { $0.answerIsMadeAgain = newValue } }
 	}
 
 	/// The world's made-again calls, `nil` where it has no loop of builders.
 	var madeAgain: MadeAgainEdges? {
-		storage.madeAgain
+		storage.fields.madeAgain
 	}
 
 	/// The members of loops of builders whose variants make different sets again, in node order: by node they make
 	/// nothing again (`madeAgain(from:)`), and a stage that writes from nodes refuses the world.
 	private(set) var loopMembersSharedApart: [Int32] {
-		get { storage.loopMembersSharedApart }
+		get { storage.fields.loopMembersSharedApart }
 		set { changeFields { $0.loopMembersSharedApart = newValue } }
 	}
 
 	/// Per node, the set every variant of it makes again, 0 for none or for a member shared apart, -1 for a node with no
 	/// variant; empty in a world with no loop of builders.
 	private(set) var madeAgainSetByNode: [Int32] {
-		get { storage.madeAgainSetByNode }
+		get { storage.fields.madeAgainSetByNode }
 		set { changeFields { $0.madeAgainSetByNode = newValue } }
 	}
 
@@ -954,7 +737,7 @@ struct TypeFactsGraph: Sendable {
 	/// (`SiblingOrder.Result.readOutsideTheirLoop`): a mock root binds a wrapper of each, and of no other member its
 	/// construction does not read. Sorted.
 	var rootLoopMembersReadOutsideTheirLoop: [DeclarationID] {
-		storage.rootLoopMembersReadOutsideTheirLoop
+		storage.fields.rootLoopMembersReadOutsideTheirLoop
 	}
 
 	/// The position at which the body of `member`'s builder function first receives each of `labels`: its own type's
@@ -991,7 +774,7 @@ struct TypeFactsGraph: Sendable {
 
 	/// Each answer ID's text, which only a report reads.
 	private(set) var answerTexts: [String] {
-		get { storage.answerTexts }
+		get { storage.fields.answerTexts }
 		set { changeFields { $0.answerTexts = newValue } }
 	}
 
@@ -1130,38 +913,32 @@ struct TypeFactsGraph: Sendable {
 			}
 			// Extends the facts by the properties the seeds added, and by any label those name; with none, it leaves them as
 			// they are.
-			if ids.properties.values.count > copy.propertyFacts.labels.count {
-				copy.propertyFacts = TypeFactsGraph.propertyFacts(of: &ids, extending: copy.propertyFacts, comparesForms: inputs.comparesForms)
-				copy.propertyTable = ids.properties.values
-				copy.labelTexts = ids.labels.values
+			let extendedPropertyFacts = ids.properties.values.count > copy.propertyFacts.labels.count
+				? TypeFactsGraph.propertyFacts(of: &ids, extending: copy.propertyFacts, comparesForms: inputs.comparesForms)
+				: nil
+			let labelIDsByText = extendedPropertyFacts.map { _ in
 				var labelIDsByText = TypeFactsInterner<String>()
 				for label in ids.labels.values {
 					_ = labelIDsByText.id(of: label)
 				}
-				copy.labelIDsByText = GenerationWork.Shared(labelIDsByText)
+				return GenerationWork.Shared(labelIDsByText)
 			}
 			inputs.ids = ids
 			self.seeds += seeds
-			// The copy's answer columns and variants are set again below; dropped here, the columns the round appends to are
-			// held once.
-			copy.variants = TypeFactsVariants(roundOf: TypeFactsVariants.Worklist(tracksOffered: true, rootSources: []))
+			// The copy's variants and outcomes are set again below; dropped here, the columns the round appends to are held once.
+			copy.changeFields { fields in
+				if let extendedPropertyFacts, let labelIDsByText {
+					fields.propertyFacts = extendedPropertyFacts
+					fields.propertyTable = ids.properties.values
+					fields.labelTexts = ids.labels.values
+					fields.labelIDsByText = labelIDsByText
+				}
+				fields.variants = TypeFactsVariants(roundOf: TypeFactsVariants.Worklist(tracksOffered: true, rootSources: []))
+				fields.outcomes = TypeFactsOutcomes.Rounds().outcomes
+			}
 			let family = TypeFactsGraph.familyOfCall(forMockGeneration: copy.forMockGeneration, holesArePlaces: copy.holesArePlaces, casesBeneath: copy.casesBeneath, edgeTargets: copy.graph.edgeTargets, edgeOpens: edgeOpens)
 			answers.run(seeds, on: &worklist, ids: ids, family: family)
-			copy.answerIsBeingBuilt = answers.isBeingBuilt
-			copy.answerIsMadeAgain = answers.isMadeAgain
-			copy.answerTexts = answers.texts
-			copy.answerKeys = answers.keys
-			copy.answerProperties = answers.answerProperties
-			copy.answerKindPositions = answers.kinds.map(OnlyIfAvailableForm.position(of:))
-			copy.answerIsInReadForm = answers.isInReadForm
-			copy.variants = TypeFactsVariants(roundOf: worklist)
-			copy.oneFunctionGroups = []
-			copy.variantBuildsInSendableFunction = []
-			copy.variantIsMadeSendableByClosingCall = []
-			copy.dropsClosingOfVariantMetAgain = false
-			// Dropped first, so the columns the fold appends to are held once.
-			copy.outcomes = TypeFactsOutcomes.Rounds().outcomes
-			let variants = copy.variants
+			let variants = TypeFactsVariants(roundOf: worklist)
 			let world = copy
 			let seedOutcomes = TypeFactsGraph.seedOutcomes(
 				of: seeds,
@@ -1187,7 +964,29 @@ struct TypeFactsGraph: Sendable {
 				seedOutcomes: seedOutcomes,
 			)
 			GenerationWork.record(variantsFolded, by: .findingSharedGraphOutcomes)
-			copy.outcomes = outcomeRounds.outcomes
+			let answerIsBeingBuilt = answers.isBeingBuilt
+			let answerIsMadeAgain = answers.isMadeAgain
+			let answerTexts = answers.texts
+			let answerKeys = answers.keys
+			let answerProperties = answers.answerProperties
+			let answerKindPositions = answers.kinds.map(OnlyIfAvailableForm.position(of:))
+			let answerIsInReadForm = answers.isInReadForm
+			let outcomes = outcomeRounds.outcomes
+			copy.changeFields { fields in
+				fields.answerIsBeingBuilt = answerIsBeingBuilt
+				fields.answerIsMadeAgain = answerIsMadeAgain
+				fields.answerTexts = answerTexts
+				fields.answerKeys = answerKeys
+				fields.answerProperties = answerProperties
+				fields.answerKindPositions = answerKindPositions
+				fields.answerIsInReadForm = answerIsInReadForm
+				fields.variants = variants
+				fields.oneFunctionGroups = []
+				fields.variantBuildsInSendableFunction = []
+				fields.variantIsMadeSendableByClosingCall = []
+				fields.dropsClosingOfVariantMetAgain = false
+				fields.outcomes = outcomes
+			}
 		}
 
 		/// The graph after every round so far, without the facts joined over the final set of seeds: what a round's caller
@@ -2005,47 +1804,47 @@ struct TypeFactsGraph: Sendable {
 	/// The declarations in the order a walk of the root's edges, depth first, first reaches each. A node keeps its scope
 	/// and property only for the graph's build and for text: the folds read its position.
 	var graph: OrderedGraph<TypeFactsDeclaration> {
-		storage.graph
+		storage.fields.graph
 	}
 
 	/// Whether the world is a mock root's.
 	var forMockGeneration: Bool {
-		storage.forMockGeneration
+		storage.fields.forMockGeneration
 	}
 
 	/// Whether the graph has a root, declaration 0 with variant 0: every world's graph but the mock worlds' shared graph,
 	/// whose variants start from seeds (`MockWorldsSharedGraph`).
 	var hasRoot: Bool {
-		storage.hasRoot
+		storage.fields.hasRoot
 	}
 
 	/// Whether the world's holes are places: a seam's own tree, or a public mock's.
 	var holesArePlaces: Bool {
-		storage.holesArePlaces
+		storage.fields.holesArePlaces
 	}
 
 	/// What a mock root’s lowering names that the node records of its world read (`NodeRecordSources`). Its names apart
 	/// are set once the world is made, from the world’s edges from the root (`NodeRecords.mockRootLevelNames(in:besideNamesTaken:renamesAbove:)`).
 	var mockRootNames: MockRootNames {
-		get { storage.mockRootNames }
+		get { storage.fields.mockRootNames }
 		set { changeFields { $0.mockRootNames = newValue } }
 	}
 
 	/// The call parts of the module's filled calls of other modules' public mocks that a mock root's world reads rather
 	/// than makes (`MockWorldsGraph.callParts`): set by the root's lowering, empty in every other world.
 	var publicMockCallParts: MockWorldsCallParts {
-		get { storage.publicMockCallParts }
+		get { storage.fields.publicMockCallParts }
 		set { changeFields { $0.publicMockCallParts = newValue } }
 	}
 
 	/// What each node's subtree reads from above it, by read ID.
 	var reads: ReadsFromAbove {
-		storage.reads
+		storage.fields.reads
 	}
 
 	/// Each node's kind: the form of the property it is built as.
 	var kinds: [TypeFactsKind] {
-		storage.kinds
+		storage.fields.kinds
 	}
 
 	/// Whether the world is a mock root's (`forMockGeneration`).
@@ -2055,69 +1854,69 @@ struct TypeFactsGraph: Sendable {
 
 	/// How each node's type comes to exist.
 	var constructions: [TypeFactsConstruction] {
-		storage.constructions
+		storage.fields.constructions
 	}
 
 	/// The world's ID of the property each node is built as, or -1 for the root.
 	var nodeProperties: [Int32] {
-		storage.nodeProperties
+		storage.fields.nodeProperties
 	}
 
 	/// The world's ID of the type each node builds: a leaf's, the type its property instantiates.
 	var builtTypes: [Int32] {
-		storage.builtTypes
+		storage.fields.builtTypes
 	}
 
 	/// Each edge's facts, parallel to `graph.edgeTargets`.
 	var edgeFacts: [TypeFactsEdge] {
-		storage.edgeFacts
+		storage.fields.edgeFacts
 	}
 
 	/// Whether some route builds each node inside a `@Sendable` function.
 	private var buildsInsideSendableFunction: [Bool] {
-		storage.buildsInsideSendableFunction
+		storage.fields.buildsInsideSendableFunction
 	}
 
 	/// What only a world that holds a cycle has (`TypeFactsCycleFacts`): `nil` where no declaration is on a cycle and
 	/// none has a twin, so no caller can ask such a world a cycle's facts.
 	var cycleFacts: TypeFactsCycleFacts? {
-		storage.cycleFacts
+		storage.fields.cycleFacts
 	}
 
 	/// Every node's bindings, each node's in a run starting at its offset; the last offset is the count.
 	var bindings: [TypeFactsWorldBinding] {
-		storage.bindings
+		storage.fields.bindings
 	}
 
 	var bindingOffsets: [Int32] {
-		storage.bindingOffsets
+		storage.fields.bindingOffsets
 	}
 
 	/// Each node's twin, the first other node of its cycle identity, or -1.
 	var twins: [Int32] {
-		storage.twins
+		storage.fields.twins
 	}
 
 	/// Whether each node's builder function is `@Sendable` (`ScopeGenerator.buildsInSendableFunction`): its property is a
 	/// `Sendable` wrapper's, or a cycle-closing scope beneath it refers to it from inside a `@Sendable` builder function
 	/// that does not enclose it (`TypeFactsFillSendability.Columns.nodeBuildsInSendableFunction`).
 	var buildsInSendableFunction: [Bool] {
-		storage.buildsInSendableFunction
+		storage.fields.buildsInSendableFunction
 	}
 
 	/// What each node's subtree receives from above it.
 	var receives: TypeFactsReceives {
-		storage.receives
+		storage.fields.receives
 	}
 
 	/// The names each node's own scope declares `@escaping`, by the world's type ID, each node's in a run starting at its
 	/// offset (the last offset is the count), which only `unionFacts()` folds.
 	private var ownEscapingTypeColumn: [Int32] {
-		storage.ownEscapingTypeColumn
+		storage.fields.ownEscapingTypeColumn
 	}
 
 	private var ownEscapingTypeOffsets: [Int32] {
-		storage.ownEscapingTypeOffsets
+		storage.fields.ownEscapingTypeOffsets
 	}
 
 	/// The union facts no generation reads, which only a report compares with the tree, folded when it asks: on a cycle
@@ -2248,13 +2047,13 @@ struct TypeFactsGraph: Sendable {
 
 	/// The types of each top graph frontier's shared subtree, which only the union facts fold.
 	private var frontierTypesBeneath: FrontierTypesBeneath {
-		storage.frontierTypesBeneath
+		storage.fields.frontierTypesBeneath
 	}
 
 	/// In a mock root's world whose pins pin a receive, what the root and each of its children receive from above it with
 	/// the pins applied (`rootLevelReceives(of:…)`); `nil` elsewhere.
 	var rootLevelReceives: TypeFactsReceives? {
-		storage.rootLevelReceives
+		storage.fields.rootLevelReceives
 	}
 
 	/// What the root and each of its children receive from above it, as the root's level orders and binds them.
@@ -2265,124 +2064,124 @@ struct TypeFactsGraph: Sendable {
 	/// In a seam's own tree, whether a hole is beneath each node along every edge, fills included: column 0. Empty in any
 	/// other world.
 	var casesBeneath: BitRows {
-		storage.casesBeneath
+		storage.fields.casesBeneath
 	}
 
 	/// Every node's parents, each node's in a run starting at its offset; the last offset is the count.
 	var parentOffsets: [Int32] {
-		storage.parentOffsets
+		storage.fields.parentOffsets
 	}
 
 	var parents: [TypeFactsParent] {
-		storage.parents
+		storage.fields.parents
 	}
 
 	/// The fills of every call, in edge order.
 	var fills: [TypeFactsFill] {
-		storage.fills
+		storage.fields.fills
 	}
 
 	/// The fills whose code is generated and whose tree leads to a place, which a call inside a fill of the same call can
 	/// re-enter (`TypeFactsDrawnFills`).
 	var drawnFills: TypeFactsDrawnFills {
-		storage.drawnFills
+		storage.fields.drawnFills
 	}
 
 	/// Every fill's path, each fill's in a run.
 	var fillPathEntries: [TypeFactsFillPathEntry] {
-		storage.fillPathEntries
+		storage.fields.fillPathEntries
 	}
 
 	/// The fields every fill binds, each fill's in a run, in their declared order.
 	var fillFields: [TypeFactsFillField] {
-		storage.fillFields
+		storage.fields.fillFields
 	}
 
 	/// The fill declarations an edge the fill channel refuses leads to (`TypeFactsFill.refusal`), whose trees' answers stay
 	/// owed, sorted.
 	var refusedFillDeclarations: [DeclarationID] {
-		storage.refusedFillDeclarations
+		storage.fields.refusedFillDeclarations
 	}
 
 	/// The labels of every fill's site path before the hole's property, by label ID, each fill's in a run.
 	var fillSitePathLabels: [Int32] {
-		storage.fillSitePathLabels
+		storage.fields.fillSitePathLabels
 	}
 
 	/// Every call's passed-up holes, each node's in a run starting at its offset; the last offset is the count.
 	var passUpOffsets: [Int32] {
-		storage.passUpOffsets
+		storage.fields.passUpOffsets
 	}
 
 	var passUps: [TypeFactsPassUp] {
-		storage.passUps
+		storage.fields.passUps
 	}
 
 	/// The memos the fills take of labels some route hands them a memo of (`TypeFactsFill.handedMemoStart`), each fill's
 	/// run by label.
 	var fillHandedMemos: [TypeFactsHandedMemo] {
-		storage.fillHandedMemos
+		storage.fields.fillHandedMemos
 	}
 
 	private(set) var propertyFacts: TypeFactsPropertyFacts {
-		get { storage.propertyFacts }
+		get { storage.fields.propertyFacts }
 		set { changeFields { $0.propertyFacts = newValue } }
 	}
 
 	/// Each read ID's read.
 	var readTable: [Read] {
-		storage.readTable
+		storage.fields.readTable
 	}
 
 	/// Each label ID's text, which only text reads.
 	private(set) var labelTexts: [String] {
-		get { storage.labelTexts }
+		get { storage.fields.labelTexts }
 		set { changeFields { $0.labelTexts = newValue } }
 	}
 
 	/// Each label's ID by its text, built once with the graph, so a lookup by a declaration's label costs no pass over
 	/// the module's labels. It lives as long as the graph.
 	private(set) var labelIDsByText: GenerationWork.Shared<TypeFactsInterner<String>> {
-		get { storage.labelIDsByText }
+		get { storage.fields.labelIDsByText }
 		set { changeFields { $0.labelIDsByText = newValue } }
 	}
 
 	/// The keys of the calls' fills and dispatchers (`ScopeGenerator.fillKey(of:)`, `ScopeGenerator.FillDispatcher.key(of:returnsBuilderStruct:)`),
 	/// by their IDs, which only text reads.
 	var fillKeyTexts: [String] {
-		storage.fillKeyTexts
+		storage.fields.fillKeyTexts
 	}
 
 	/// Each property ID's property, which only text and a spelling lookup read.
 	private(set) var propertyTable: [Property] {
-		get { storage.propertyTable }
+		get { storage.fields.propertyTable }
 		set { changeFields { $0.propertyTable = newValue } }
 	}
 
 	/// Each type ID's type, which only text and a spelling lookup read.
 	var typeTable: [TypeDescription] {
-		storage.typeTable
+		storage.fields.typeTable
 	}
 
 	/// Each module ID's name.
 	var moduleNames: [String] {
-		storage.moduleNames
+		storage.fields.moduleNames
 	}
 
 	/// Each declaration location ID's location.
 	var declarationLocations: [Dependency.DeclarationLocation] {
-		storage.declarationLocations
+		storage.fields.declarationLocations
 	}
 
 	/// The facts producers still owe each node's answers (`TypeFactsOwedFacts`), found once for the whole world.
 	var owedFactsByNode: [TypeFactsOwedFacts] {
-		storage.owedFactsByNode
+		storage.fields.owedFactsByNode
 	}
 
 	/// The generator's ID of each property, type and label the world gives an ID, or -1 for one it holds by value, from
 	/// which the module's type facts give each its module-wide ID (`TypeFactsModuleIDs`).
 	var valueGlobalIDs: TypeFactsWorldGlobalIDs {
-		storage.valueGlobalIDs
+		storage.fields.valueGlobalIDs
 	}
 
 	/// The facts producers still owe each node's answers, in one walk down from the fills: a node is beneath a fill where

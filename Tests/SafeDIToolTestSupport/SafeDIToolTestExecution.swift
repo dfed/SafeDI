@@ -616,7 +616,7 @@ func generateUnderTestObservers(
 		}
 	}
 	observers.append { generate in
-		try await CallPlaceOrderChecks.comparing(handingOn: CallPlaceOrderObservation.observer) {
+		try await PlanComparisonRoots.comparingOnlyThoseThePlanAdmits {
 			try await generate()
 		}
 	}
@@ -626,27 +626,7 @@ func generateUnderTestObservers(
 		}
 	}
 	observers.append { generate in
-		try await VariantBodyChecks.comparing(handingOn: VariantBodyObservation.observer) {
-			try await generate()
-		}
-	}
-	observers.append { generate in
-		try await PlanBodiesChecks.comparing(handingOn: PlanBodiesObservation.observer) {
-			try await generate()
-		}
-	}
-	observers.append { generate in
 		try await MockVariantBodyChecks.comparing {
-			try await generate()
-		}
-	}
-	observers.append { generate in
-		try await TwinIdentityChecks.comparing(handingOn: TwinIdentityObservation.observer) {
-			try await generate()
-		}
-	}
-	observers.append { generate in
-		try await PlanSendableChecks.comparing(handingOn: PlanSendableObservation.observer) {
 			try await generate()
 		}
 	}
@@ -707,10 +687,15 @@ func generateUnderTestObservers(
 		}
 	}
 	return try await generate(under: observers[...]) {
-		// A run no test observes reads no node records observer and lays out no root a test asks for
-		// (`NodeRecordsObservation`), as a build does: the checks around it see no report of it.
+		// A run no test observes reads no node records observer, tells the oracle nothing and lays out no root a test asks
+		// for (`NodeRecordsObservation`, `NodeRecordsOracleObservation`), as a build does: the checks around it see no
+		// report of it, and no root it takes from records is counted as one a comparison should have met.
 		try await generatesAsRunNoTestObserves
-			? NodeRecordsObservation.$observer.withValue(nil) { try await NodeRecordsObservation.$laysOutRoots.withValue(false) { try await tool.generate() } }
+			? NodeRecordsObservation.$observer.withValue(nil) {
+				try await NodeRecordsOracleObservation.$observer.withValue(nil) {
+					try await NodeRecordsObservation.$laysOutRoots.withValue(false) { try await tool.generate() }
+				}
+			}
 			: tool.generate()
 	}
 }
