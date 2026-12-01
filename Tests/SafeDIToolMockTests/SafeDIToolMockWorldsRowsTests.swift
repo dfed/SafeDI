@@ -2525,10 +2525,10 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 	mutating func generate_reportsFieldApart_whenOracleRetypesRowsFunction() async throws {
 		let differences = try await oracleDifferences(under: .retypesRowsFunction)
 		#expect(differences == [
-			"AlphaScreen: row 0 (v0): functionReturnType is Optional(Never) in the row, nil built whole",
-			"AlphaScreen: row 1 (v1): functionReturnType is Optional(Never) in the row, nil built whole",
-			"BetaScreen: row 0 (v0): functionReturnType is Optional(Never) in the row, nil built whole",
-			"BetaScreen: row 1 (v1): functionReturnType is Optional(Never) in the row, nil built whole",
+			"AlphaScreen: row 0 (v0): functionReturnType is Never in the row, nil built whole",
+			"AlphaScreen: row 1 (v1): functionReturnType is Never in the row, nil built whole",
+			"BetaScreen: row 0 (v0): functionReturnType is Never in the row, nil built whole",
+			"BetaScreen: row 1 (v1): functionReturnType is Never in the row, nil built whole",
 		])
 	}
 

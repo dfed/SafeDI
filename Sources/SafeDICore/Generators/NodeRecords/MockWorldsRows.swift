@@ -990,7 +990,7 @@ extension MockWorldsRows {
 			compare("constructionValue", "\(String(describing: rowResolved.constructionValue))", "\(String(describing: wholeResolved.constructionValue))")
 			compare("alternatives", "\(rowResolved.alternatives)", "\(wholeResolved.alternatives)")
 			compare("argumentValues", "\(rowResolved.argumentValues.sorted { $0.key < $1.key })", "\(wholeResolved.argumentValues.sorted { $0.key < $1.key })")
-			compare("functionReturnType", "\(String(describing: rowResolved.functionReturnType))", "\(String(describing: wholeResolved.functionReturnType))")
+			compare("functionReturnType", rowResolved.functionReturnType?.asSource ?? "nil", wholeResolved.functionReturnType?.asSource ?? "nil")
 			compare("returnsPropertyType", "\(rowResolved.returnsPropertyType)", "\(wholeResolved.returnsPropertyType)")
 			compare("functionAlwaysWritesReturn", "\(rowResolved.functionAlwaysWritesReturn)", "\(wholeResolved.functionAlwaysWritesReturn)")
 			compare("wrapsCallOnOneLine", "\(rowResolved.wrapsCallOnOneLine)", "\(wholeResolved.wrapsCallOnOneLine)")
