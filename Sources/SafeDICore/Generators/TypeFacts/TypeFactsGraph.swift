@@ -1360,29 +1360,25 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// Each answer ID's key: the answer without what a parameter carries.
-	private(set) var answerKeys: [Int32] {
-		get { storage.fields.answerKeys }
-		set { changeFields { $0.answerKeys = newValue } }
+	var answerKeys: [Int32] {
+		storage.fields.answerKeys
 	}
 
 	/// Each answer ID's declaration, by the world's property ID: what `providesFormRead(by:_:beneath:)` compares. -1 for
 	/// the key of a twin being built, which stands for every twin of its cycle identity.
-	private(set) var answerProperties: [Int32] {
-		get { storage.fields.answerProperties }
-		set { changeFields { $0.answerProperties = newValue } }
+	var answerProperties: [Int32] {
+		storage.fields.answerProperties
 	}
 
 	/// Each answer ID's declared kind, by its position among `Property.PropertyType.allCases`, which is not `Sendable`,
 	/// and whether a wrapper answering a read only if available is in the form the callee's subtree reads: what a seed of
 	/// the shared graph carries of a key by value (`MockWorldsSharedGraph`).
-	private(set) var answerKindPositions: [Int] {
-		get { storage.fields.answerKindPositions }
-		set { changeFields { $0.answerKindPositions = newValue } }
+	var answerKindPositions: [Int] {
+		storage.fields.answerKindPositions
 	}
 
-	private(set) var answerIsInReadForm: [Bool] {
-		get { storage.fields.answerIsInReadForm }
-		set { changeFields { $0.answerIsInReadForm = newValue } }
+	var answerIsInReadForm: [Bool] {
+		storage.fields.answerIsInReadForm
 	}
 
 	/// Whether each frontier of a mock world's top graph builds a child with an override of its own, as the shared graph's
@@ -1461,21 +1457,18 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// What each read of each variant comes to in its body.
-	private(set) var outcomes: TypeFactsOutcomes {
-		get { storage.fields.outcomes }
-		set { changeFields { $0.outcomes = newValue } }
+	var outcomes: TypeFactsOutcomes {
+		storage.fields.outcomes
 	}
 
 	/// Whether each answer ID's declaration is still being built where it answers.
-	private(set) var answerIsBeingBuilt: [Bool] {
-		get { storage.fields.answerIsBeingBuilt }
-		set { changeFields { $0.answerIsBeingBuilt = newValue } }
+	var answerIsBeingBuilt: [Bool] {
+		storage.fields.answerIsBeingBuilt
 	}
 
 	/// Whether each answer ID is a member of a loop of builders that the node answering makes again at its top.
-	private(set) var answerIsMadeAgain: [Bool] {
-		get { storage.fields.answerIsMadeAgain }
-		set { changeFields { $0.answerIsMadeAgain = newValue } }
+	var answerIsMadeAgain: [Bool] {
+		storage.fields.answerIsMadeAgain
 	}
 
 	/// The world's made-again calls, `nil` where it has no loop of builders.
@@ -1537,9 +1530,8 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// Each answer ID's text, which only a report reads.
-	private(set) var answerTexts: [String] {
-		get { storage.fields.answerTexts }
-		set { changeFields { $0.answerTexts = newValue } }
+	var answerTexts: [String] {
+		storage.fields.answerTexts
 	}
 
 	/// The key that keeps a parameter's difference out of the variant: rule 1, a read only if available, whose `nil` or
@@ -2886,9 +2878,8 @@ struct TypeFactsGraph: Sendable {
 		storage.fields.fillHandedMemos
 	}
 
-	private(set) var propertyFacts: TypeFactsPropertyFacts {
-		get { storage.fields.propertyFacts }
-		set { changeFields { $0.propertyFacts = newValue } }
+	var propertyFacts: TypeFactsPropertyFacts {
+		storage.fields.propertyFacts
 	}
 
 	/// Each read ID's read.
@@ -2897,16 +2888,14 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// Each label ID's text, which only text reads.
-	private(set) var labelTexts: [String] {
-		get { storage.fields.labelTexts }
-		set { changeFields { $0.labelTexts = newValue } }
+	var labelTexts: [String] {
+		storage.fields.labelTexts
 	}
 
 	/// Each label's ID by its text, built once with the graph, so a lookup by a declaration's label costs no pass over
 	/// the module's labels. It lives as long as the graph.
-	private(set) var labelIDsByText: GenerationWork.Shared<TypeFactsInterner<String>> {
-		get { storage.fields.labelIDsByText }
-		set { changeFields { $0.labelIDsByText = newValue } }
+	var labelIDsByText: GenerationWork.Shared<TypeFactsInterner<String>> {
+		storage.fields.labelIDsByText
 	}
 
 	/// The keys of the calls' fills and dispatchers (`ScopeGenerator.fillKey(of:)`, `ScopeGenerator.FillDispatcher.key(of:returnsBuilderStruct:)`),
@@ -2916,9 +2905,8 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// Each property ID's property, which only text and a spelling lookup read.
-	private(set) var propertyTable: [Property] {
-		get { storage.fields.propertyTable }
-		set { changeFields { $0.propertyTable = newValue } }
+	var propertyTable: [Property] {
+		storage.fields.propertyTable
 	}
 
 	/// Each type ID's type, which only text and a spelling lookup read.
