@@ -63,16 +63,16 @@ def parse_graph(text):
     for line in text.splitlines():
         m = re.match(r"// module: (\w+)", line)
         if m: module = m.group(1)
-        m = re.match(r"\s*(?:@Instantiable(?:\([^)]*\))? )?(?:public |package |internal |open )?(?:final )?class (\w+)\b", line)
+        m = re.match(r"\s*(?:@Instantiable(?:\([^)]*\))? )?(?:public |package |internal |open )?(?:final )?(?:class|struct|actor) (\w+)\b", line)
         if m: owner = m.group(1); owners_module[owner] = module
-        m = re.match(r"\s*@Forwarded (?:public |package )?let \w+: (\w+)$", line.rstrip())
+        m = re.match(r"\s*@Forwarded (?:public |package )?let \w+: (\S.*?)$", line.rstrip())
         if m and owner: forwarded.setdefault(owner, []).append(m.group(1))
     for line in text.splitlines():
         m = re.match(r"public protocol (\w+)", line)
         if m: protocols.append(m.group(1))
     current = None  # the class whose initializer is next: the first `init(` after its declaration
     for line in text.splitlines():
-        m = re.match(r"\s*(?:@Instantiable(?:\([^)]*\))? )?(?:public |package |internal |open )?(?:final )?class (\w+)\b", line)
+        m = re.match(r"\s*(?:@Instantiable(?:\([^)]*\))? )?(?:public |package |internal |open )?(?:final )?(?:class|struct|actor) (\w+)\b", line)
         if m:
             current = m.group(1)
             if line.rstrip().endswith("{}"): classes.setdefault(current, []); current = None  # an empty class: init()
@@ -85,7 +85,7 @@ def parse_graph(text):
                 names = label.split()  # the argument label is the first name: `_ value` is unlabeled
                 params.append(("_" if names[0] == "_" else names[-1], type_text.strip().rsplit(" = ", 1)[0]))
             classes[current] = params; current = None
-    single = {owner: (owners_module.get(types[0], "Shop"), types[0]) for owner, types in forwarded.items() if len(types) == 1 and types[0] in owners_module}
+    single = {owner: (owners_module.get(types[0].rstrip("?"), owners_module.get(owner, "Shop")), types[0]) for owner, types in forwarded.items() if len(types) == 1}
     return classes, protocols, single
 
 
