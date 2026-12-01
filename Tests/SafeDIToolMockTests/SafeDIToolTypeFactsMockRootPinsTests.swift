@@ -372,16 +372,20 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 			)
 		}
 		continuation.finish()
-		var worldsByDebt = [String: Int]()
-		var worlds = 0
+		// A root laid out from its node records is reported from its records, and again from a tree built beside them
+		// where one is: each world counts once.
+		var reportByWorld = [String: TypeFactsReport]()
 		for await report in stream {
-			worlds += 1
+			reportByWorld["\(report.root) \(report.forMockGeneration)"] = report
+		}
+		var worldsByDebt = [String: Int]()
+		for report in reportByWorld.values {
 			for debt in report.formDebts {
 				worldsByDebt[debt, default: 0] += 1
 			}
 		}
-		#expect(worlds > 0)
-		#expect(worldsByDebt == ["wrapperKind": 1], "\(worlds) worlds")
+		#expect(!reportByWorld.isEmpty)
+		#expect(worldsByDebt == ["wrapperKind": 1], "\(reportByWorld.count) worlds")
 	}
 
 	// MARK: Private
