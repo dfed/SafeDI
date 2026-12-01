@@ -30,8 +30,9 @@
 /// builder `mock()` takes for the fill's places, which it takes for every hole type and family its calls fill
 /// (`calling-mock-hole-builders.md`), so that a builder a test passes is never ignored, or else a function over the call's
 /// fill (`PublicMockCallFillRecords.OverrideFill`; `ScopeGenerator.FillPlaceBindings.HoleBuilder`, whose text this
-/// spells piece by piece, since the engine spells each value the fill is handed). The fill is of a plain place, the only
-/// one `filledCallRefusal(of:in:filledCalls:)` admits, so the function takes nothing and returns the value.
+/// spells piece by piece, since the engine spells each value the fill is handed). The function takes nothing and returns
+/// the value, as `ScopeGenerator.PublicMockOverrideBuilder.fill` spells it: a fill that returns its place's wrapper's
+/// builder is called with `()` where the place forwards nothing, and is handed as that builder where it forwards a value.
 struct MockOverrideFill: Sendable {
 	let fill: PublicMockCallFillRecords.OverrideFill
 	let builder: MockFilledCallBuilder
@@ -39,13 +40,18 @@ struct MockOverrideFill: Sendable {
 	/// The pieces of the function, given the position of the argument the call passes each parameter of the called mock,
 	/// by the parameter's name: a value the fill takes that the call passes none of is read by its label.
 	func pieces(positionByParameterName: [String: Int]) -> [CalledArgumentPiece] {
-		guard builder.isOptional else { return [.text("{ \(builder.name)() }")] }
-		var pieces = [CalledArgumentPiece.text("{ if let \(builder.name) { \(builder.name)() } else { \(fill.functionName)(")]
+		let handsWrapperBuilder = fill.returnsWrapperBuilder && !fill.forwardsNothing
+		guard builder.isOptional else { return [.text(handsWrapperBuilder ? builder.name : "{ \(builder.name)() }")] }
+		var pieces = [CalledArgumentPiece.text(handsWrapperBuilder ? "\(builder.name) ?? \(fill.functionName)(" : "{ if let \(builder.name) { \(builder.name)() } else { \(fill.functionName)(")]
 		for (index, label) in fill.parameterLabels.enumerated() {
 			pieces.append(.text("\(index == 0 ? "" : ", ")\(label.spelledAsArgumentLabel): "))
 			pieces.append(positionByParameterName[label].map { .argument(at: $0) } ?? .text(label))
 		}
-		pieces.append(.text(") } }"))
+		if handsWrapperBuilder {
+			pieces.append(.text(")"))
+		} else {
+			pieces.append(.text(fill.returnsWrapperBuilder ? ")(()) } }" : ") } }"))
+		}
 		return pieces
 	}
 }
