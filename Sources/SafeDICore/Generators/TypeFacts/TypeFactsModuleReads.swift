@@ -122,6 +122,10 @@ struct TypeFactsModuleReads: Sendable {
 						))
 					}
 				} else {
+					if let observer = TypeFactsModuleReadsObservation.heldObserver {
+						let held = folded.map { description(of: $0, in: row) }
+						observer(TypeFactsModuleReadsObservation(declaration: world.description(ofNode: index), row: row.name, held: held, folded: held))
+					}
 					let (id, isNew) = rows.insertingID(of: folded)
 					rowIDByDeclaration[row.rawValue][declaration] = id
 					heldElementCount += 1 + (isNew ? folded.count : 0)
@@ -167,4 +171,7 @@ public struct TypeFactsModuleReadsObservation: Sendable {
 
 	/// Called with each row of a clean declaration a later world folds, when set: by the tests, never by the tool.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (TypeFactsModuleReadsObservation) -> Void>?
+	/// Called with each row the module holds, once per declaration and row, as the first world to reach the declaration
+	/// gives it (`held` and `folded` are then the same): by the tests, never by the tool.
+	@TaskLocal public static var heldObserver: TaskLocalFunction<@Sendable (TypeFactsModuleReadsObservation) -> Void>?
 }
