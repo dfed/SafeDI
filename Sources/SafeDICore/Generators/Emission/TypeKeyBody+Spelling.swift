@@ -415,7 +415,7 @@ extension TypeKeyLayout {
 			// that argument; one of a place built in line is not spelled, so its body is not laid out.
 			guard let value = spelledConstruction(of: record, call: call, argumentValues: argumentValues, argumentValuesAsRead: { _ in nil }, inClass: owner, before: index) else { return nil }
 			let leadingLine = record.target.leadingLine.map { "\($0)\n" } ?? ""
-			return "\(leadingLine)\(declaration.spelled) = \(Self.bindingFirst(owner == 0 ? record.valueRootBindsFirst : nil, orBuilding: value))\(record.lineEnd)"
+			return "\(leadingLine)\(declaration.spelled) = \(value)\(record.lineEnd)"
 		case let .built(child):
 			guard let record = bodies[child].record else { return nil }
 			// A place that declares only its function binds nothing: a later statement hands its wrapper the function.
@@ -423,7 +423,7 @@ extension TypeKeyLayout {
 			guard !record.returnsInsteadOfBindingItsWrapper else {
 				return spelledReturnInsteadOfWrapper(calling: classByBody[child], record: record, inClass: owner, at: index)
 			}
-			return spelledCall(of: classByBody[child], binding: record.property, bindingFirst: owner == 0 ? record.valueRootBindsFirst : nil, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, inClass: owner, at: index)
+			return spelledCall(of: classByBody[child], binding: record.property, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .closer(record, target):
 			return spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: record.rebindsRenameAs, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .alias(record):
@@ -545,20 +545,14 @@ extension TypeKeyLayout {
 
 	/// The binding of `property` to a call of `callee`'s function, made before the statement at `index` of `owner`'s body;
 	/// where `rename` is set, of that rename of `property`, a member of a loop of builders, to the wrapper `property` makes.
-	/// Where `valueBoundFirst` is set, the binding is of that optional value where it holds one, and of the call otherwise.
-	func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property? = nil, bindingFirst valueBoundFirst: String? = nil, isErased placeIsErased: Bool, isExtension: Bool, inClass owner: Int, at index: Int) -> String? {
+	func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property? = nil, isErased placeIsErased: Bool, isExtension: Bool, inClass owner: Int, at index: Int) -> String? {
 		guard let representative = representative(of: callee),
 		      let call = spelledArguments(toCallOf: callee, inClass: owner, at: index)
 		else { return nil }
 		// A function that returns a type of its own erased the value already (`spelledRootStatements`).
 		let isErased = placeIsErased && representative.functionReturnType == nil
 		let forwardedProperties = representative.forwardedProperties
-		return call.bindings + spelledCall(of: callee, binding: property, rebindingRenameAs: rename, bindingFirst: valueBoundFirst, isErased: isErased, isExtension: isExtension, handing: call.arguments, forwarding: forwardedProperties, onOneLine: representative.wrapsCallOnOneLine)
-	}
-
-	/// `value`, made only where `valueBoundFirst`, an optional value, holds none: `if let <name> { <name> } else …`.
-	static func bindingFirst(_ valueBoundFirst: String?, orBuilding value: String) -> String {
-		valueBoundFirst.map { ScopeGenerator.passing($0, orBuilding: value) } ?? value
+		return call.bindings + spelledCall(of: callee, binding: property, rebindingRenameAs: rename, isErased: isErased, isExtension: isExtension, handing: call.arguments, forwarding: forwardedProperties, onOneLine: representative.wrapsCallOnOneLine)
 	}
 
 	/// The arguments a call of `callee`'s function made at `index` of `owner`'s body hands it, after what it passes for
@@ -620,7 +614,7 @@ extension TypeKeyLayout {
 
 	/// The binding of `property`, or of its rename `rename` where set, to a call of `callee`'s function that hands it
 	/// `arguments` after what it is forwarded, `forwardedProperties`.
-	private func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property?, bindingFirst valueBoundFirst: String?, isErased: Bool, isExtension: Bool, handing arguments: [String], forwarding forwardedProperties: [Property], onOneLine: Bool) -> String {
+	private func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property?, isErased: Bool, isExtension: Bool, handing arguments: [String], forwarding forwardedProperties: [Property], onOneLine: Bool) -> String {
 		let functionName = functionNames[callee]
 		switch property.propertyType {
 		case .instantiator,
@@ -636,14 +630,13 @@ extension TypeKeyLayout {
 				forwardedArguments: (forwardedArguments + arguments).joined(separator: ", "),
 				onOneLine: onOneLine,
 				declaringRename: rename,
-				bindingFirst: valueBoundFirst,
 			)
 		case .lazilyInstantiated,
 		     .sendableLazilyInstantiated:
 			// `rename` is always `nil` here: the tree makes a rename closer only for a loop of builders, whose members are
 			// instantiators (`ScopeGenerator.loopRebindingDeclaration(ofRenameOf:)` builds `instantiatorDeclaration`). A lazy
 			// member that closed a loop would be a refusal, never a dropped rename.
-			return "\(BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled) = \(Self.bindingFirst(valueBoundFirst, orBuilding: ScopeGenerator.lazilyInstantiatedInstantiation(of: property, callingFunctionNamed: functionName, cycleArguments: arguments.joined(separator: ", "), erasedToConcreteExistential: isErased, onOneLine: onOneLine)))"
+			return "\(BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled) = \(ScopeGenerator.lazilyInstantiatedInstantiation(of: property, callingFunctionNamed: functionName, cycleArguments: arguments.joined(separator: ", "), erasedToConcreteExistential: isErased, onOneLine: onOneLine))"
 		case .constant:
 			// `rename` is always `nil` here, as for a lazy wrapper above: only a loop of builders makes a rename closer.
 			// A binding to a builder function's call is annotated unless its value is erased, whatever type the function
@@ -657,7 +650,7 @@ extension TypeKeyLayout {
 					isExtension: isExtension,
 				),
 			)
-			return "\(declaration.spelled) = \(Self.bindingFirst(valueBoundFirst, orBuilding: Expression.call(function: functionName, arguments: arguments.joined(separator: ", ")).erased(to: property.typeDescription.unwrapped, where: isErased).spelled))"
+			return "\(declaration.spelled) = \(Expression.call(function: functionName, arguments: arguments.joined(separator: ", ")).erased(to: property.typeDescription.unwrapped, where: isErased).spelled)"
 		}
 	}
 

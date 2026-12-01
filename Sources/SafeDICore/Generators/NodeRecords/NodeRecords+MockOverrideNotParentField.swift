@@ -115,6 +115,10 @@ struct MockRootNames: Sendable {
 	/// The members of the root's loops of builders whose wrapper the root binds nowhere (`init`'s `loopMembersBoundNowhere`).
 	let loopMembersBoundNowhere: Set<Property>
 
+	/// What a public mock's root names that an internal mock's does not (`PublicMockRootNames`); `nil` for an internal
+	/// mock's root.
+	var publicMock: PublicMockRootNames?
+
 	/// The builder `mock()` takes for the places of a hole type and family its calls fill (`init`'s `filledCallBuilders`).
 	let filledCallBuilders: [MockFilledCallBuilder.Family: MockFilledCallBuilder]
 
@@ -122,10 +126,6 @@ struct MockRootNames: Sendable {
 	func filledCallBuilder(of family: MockFilledCallBuilder.Family) -> MockFilledCallBuilder? {
 		filledCallBuilders[family]
 	}
-
-	/// What a public mock's root names that an internal mock's does not (`PublicMockRootNames`); `nil` for an internal
-	/// mock's root.
-	var publicMock: PublicMockRootNames?
 
 	/// The name the mock root binds `property` under where it names it apart from a sibling of its label, and `nil`
 	/// where the root binds the property under its label or does not bind it.
@@ -192,6 +192,12 @@ struct MockRootNames: Sendable {
 	/// `@Sendable` closure a construction calls (`ScopeGenerator.MockContext.sendableConfigurationTypeNames`). A fact of
 	/// every mock root of the module together, which no root's world holds.
 	var sendableConfigurationTypeNames: Set<String> = []
+
+	/// What the mock's body is declared inside, the nearest declarations of their labels where no declaration of the world
+	/// is (`MockLowering.nodeRecordsMockStatements`): `mock()`'s parameters and what the root binds before its nodes. A fill
+	/// of a call of another module's public mock, declared in the body, captures one it reads, as the walk's fill does
+	/// (`FillCallerSources`). A fact of the root's lowering, which its world does not hold.
+	var outerDeclarations: [Property] = []
 
 	/// The name of the parameter `mock()` takes as a plain value for `property`, a dependency a type of the tree instantiates
 	/// that the mock cannot build, and `nil` where it takes none so.

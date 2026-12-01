@@ -502,3 +502,21 @@ extension DependencyTreeGenerator.EmittingModule {
 		)
 	}
 }
+
+// MARK: - ProjectFileSet
+
+extension ProjectFileSet {
+	/// Whether a recorded path names one of the files, with each of `recordedFilePaths` answered once, here: a run asks
+	/// about the file of each declaration it constructs, once for each tree that constructs it, and an answer can spell
+	/// the path for comparison, which a module whose files share a name pays on every ask. A path not among
+	/// `recordedFilePaths` is answered when it is asked. Holds one answer for each distinct path, for as long as the
+	/// function is held.
+	public func answeringOnceEach(of recordedFilePaths: some Sequence<String>) -> @Sendable (String) -> Bool {
+		var answers = [String: Bool]()
+		for filePath in recordedFilePaths where answers[filePath] == nil {
+			GenerationWork.record(1, by: .askingWhetherFileIsOwn)
+			answers[filePath] = contains(filePathAsRecorded: filePath)
+		}
+		return { [answers, self] filePath in answers[filePath] ?? contains(filePathAsRecorded: filePath) }
+	}
+}

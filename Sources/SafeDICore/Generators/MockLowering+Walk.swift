@@ -254,7 +254,7 @@ extension ScopeGenerator {
 			let unavailableDependencyOverrides = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] != nil }
 			outerDeclarations += unavailableDependencyOverrides.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
 			// A public mock's root takes each child it promotes as an optional parameter, which the child reads first
-			// where the root binds it (`BuiltPlaceRecord.valueRootBindsFirst`).
+			// (`NodeRecords.publicMockPromotedAlternative(named:of:)`).
 			if publicMockRoot != nil {
 				outerDeclarations += walk.promotedProperties.sorted().map { property in
 					Property(label: walk.promotedParameterNames[property] ?? property.label, typeDescription: .optional(property.typeDescription))

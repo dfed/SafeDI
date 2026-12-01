@@ -108,9 +108,17 @@ extension TypeKeyLayout {
 			membersByClass[id].append(body)
 		}
 		// Every lookup in a class's body asks whether its function is handed a label, so each class's labels are kept once.
-		parameterLabelsByClass = membersByClass.map { members in
-			members.first.map { Set(parameterProperties(ofBody: $0).map(\.label)) } ?? []
+		// A loop rather than nested closures, which in this mutating method copied the whole layout for every class.
+		var parameterLabelsByClass = [Set<String>]()
+		parameterLabelsByClass.reserveCapacity(membersByClass.count)
+		for members in membersByClass {
+			if let first = members.first {
+				parameterLabelsByClass.append(Set(parameterProperties(ofBody: first).map(\.label)))
+			} else {
+				parameterLabelsByClass.append([])
+			}
 		}
+		self.parameterLabelsByClass = parameterLabelsByClass
 	}
 
 	/// The properties `body`'s function is handed: a place's (`BuiltPlaceRecord.parameterProperties`), or the parameters of
@@ -182,8 +190,10 @@ extension TypeKeyLayout {
 		}
 		// A variant of the per-type plan takes a parameter per label its body's answers declare (`CycleVariantRecord.parameters`):
 		// two variants of one declaration answered apart take other parameters, so they are no class of one, whose outcomes
-		// one member decides (`computeOutcomes`).
-		if keysVariantParameters, variantBodies.contains(body) {
+		// one member decides (`computeOutcomes`). So does a place of the plan's root that takes a variant's parameters, where
+		// it enters the cycle as today's tree's function the cycle closes on (`NodeRecords`' `entryParameters`), which is one
+		// class with the variant of its type.
+		if keysVariantParameters, variantBodies.contains(body) || !variants.isEmpty {
 			for parameter in bodies[body].cycleParameters {
 				key.append(parts.id(of: .variantParameter(parameter.asSource)))
 			}

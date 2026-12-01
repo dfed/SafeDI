@@ -53,7 +53,7 @@ extension TypeKeyLayout {
 			// which reads only the root's declarations before it, as the type key's code declares them: functions are all
 			// declared in the root's body, so no function beneath it could keep reads it does not list. A closer is never one:
 			// it lays out, and its code holds no root function.
-			let keepsPathKeyCode = body == 0 && (!Self.laysOut(frame.children[frame.next]) || holdsKeptRootFunction(frame.children[frame.next]))
+			let keepsPathKeyCode = body == 0 && (!Self.laysOut(frame.children[frame.next]) || holdsKeptRootFunction(frame.children[frame.next]) || rootStatementsKeptAsPathKeyCode.contains(frame.next))
 			let position = bodies[body].statements.count
 			let statement: Statement
 			switch record {
@@ -77,8 +77,9 @@ extension TypeKeyLayout {
 					// A view whose closers call a function declared outside it keeps the declarations themselves, but for a member of
 					// a loop of builders whose closers call only its siblings (`KeyedDeclaration`).
 					// A view inside a variant's body is keyed by kind too: a variant reads only its cycle parameters, at which
-					// `lookUp` stops, so no look-up from a view inside it resolves past the variant's body to the first call
-					// that gives the body its parent; `variantsReadOnlyTheirCycleParameters` gives up on the layout otherwise.
+					// `lookUp` stops, and statements of the root's body, which a view keys as themselves, so no look-up from a
+					// view inside it resolves past the variant's body to a declaration of the first call that gives the body its
+					// parent; `variantsReadOnlyTheirCycleParameters` gives up on the layout otherwise.
 					let keysByKind = closed.keysByKind
 					var outerView = [String: KeyedDeclaration]()
 					var resolvedOuterView = [String: PathValue]()
@@ -212,6 +213,11 @@ extension TypeKeyLayout {
 				// no read tells apart. The labels it binds besides its own are declarations of its position, as its own is
 				// (`declareChildren`).
 				guard alias.listsItsReads, alias.calledFunctionNames.isEmpty else { return false }
+				holdsLoopPayloadBindings = holdsLoopPayloadBindings || alias.bindsLoopPayloads
+				if alias.bindsLoopPayloads {
+					// The statement of the root's body the walk is beneath, which the root's frame has moved past.
+					rootStatementsBindingLoopPayloads.insert(frames[0].next - 1)
+				}
 				namesInScope.formUnion(alias.declaredFunctionNames)
 				for name in alias.declaredFunctionNames {
 					bodies[body].positionsByDeclaredFunction[name, default: []].append(position)
@@ -501,17 +507,12 @@ extension TypeKeyLayout {
 			}
 			// A function a place of the body declares is resolved inside it (`resolvedFunction(named:from:)`), as its own is.
 			var declaredNames = Set<String>()
-			for child in children {
-				switch child {
-				case let .built(childBuilt) where childBuilt.hasFunction:
-					declaredNames.insert(childBuilt.functionName)
-				case let .alias(alias) where alias.function != nil:
-					declaredNames.formUnion(alias.declaredFunctionNames)
-				case .built,
-				     .closer,
-				     .alias:
-					break
-				}
+			// Two pattern loops rather than one `switch`, whose binding copied each child's record.
+			for case let .built(childBuilt) in children where childBuilt.hasFunction {
+				declaredNames.insert(childBuilt.functionName)
+			}
+			for case let .alias(alias) in children where alias.function != nil {
+				declaredNames.formUnion(alias.declaredFunctionNames)
 			}
 			func close(_ name: String, beneathTheBody: Bool, rebindsLoopMember: Bool) {
 				if name != current.functionName, !declaredNames.contains(name) {

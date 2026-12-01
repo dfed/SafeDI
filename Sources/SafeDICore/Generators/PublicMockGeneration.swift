@@ -536,7 +536,7 @@ extension ScopeGenerator {
 		typesDeclaredEscaping: Set<TypeDescription>,
 		receiverModulesByLabel: [String: Set<String?>],
 		// D1 lane hook (lane C): and the families its calls fill, with the names the narrowest tier's body declares.
-		filledFamilies givenFilledFamilies: (families: [ScopeGenerator.FilledFamily], namesInBody: Set<String>)? = nil,
+		filledFamilies givenFilledFamilies: (families: [FilledFamily], namesInBody: Set<String>)? = nil,
 		context: PublicMockContext,
 	) -> PublicMockPlan {
 		let typeName = instantiable.concreteInstantiable.asSource
@@ -1549,6 +1549,11 @@ struct PublicMockCall: Sendable {
 	/// or none, and its builders reach a called mock's places only where it passes them up; its `builders` the builders the
 	/// mock takes (`PublicMockPlan.builders`); and its `scopeEnums` every enum they reach (`PublicMockPlan.scopeEnums`).
 	let calledBuilders: CalledBuilders
+	/// The parameter types of the closure that overrides the call where the mock takes no overrides and the call is made
+	/// through the leaf's mock method (`NodeRecords.publicMockCallOverrideClosureType(of:instantiable:calledFunction:builtAs:)`), spelled from
+	/// the arguments that method takes (`DependencyTreeGenerator.publicMockLeafMockArguments(of:)`) once for the module's
+	/// calls of the type, never once per mock root that makes one. Memory: one string per called type, held with the call.
+	let leafMockOverrideClosureParameterTypes: String
 
 	/// Every place the mock's builders reach (see `calledBuilders`).
 	var holes: [SeamSignature.Hole] {

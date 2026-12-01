@@ -346,6 +346,32 @@ struct SafeDIToolVariantBodyTests: ~Copyable {
 		""")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootAsTreeWritesIt_whenCycleFunctionTakesByValueLabelsItsMembersDeclareLazily() async throws {
+		// Each of the hub's members declares its label lazily, and the leaf in the hub's body receives each only if
+		// available. The facts take each label as an optional wrapper whose instance the leaf reads; today's function
+		// takes the value: the records take the value too, and the leaf reads its enclosing function's parameter, not the
+		// wrapper its own key names.
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: Self.hubOpeningMembers(count: 3, declaringLabelsLazily: true),
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream {
+			reports.append(report)
+		}
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
 	// MARK: Private
 
 	/// A root that opens a hub, which opens `count` members and builds a leaf that receives each member's label only if

@@ -48,28 +48,6 @@ extension NodeRecords {
 		)
 	}
 
-	/// Refuses `world`, which holds a cycle, where one cycle identity (`cycle(of:)`) is built both as a lazily instantiated
-	/// wrapper and otherwise: a twin. A read only if available of a member of a cycle is one body in the tree as in the
-	/// records, whose function takes the label where a place between it and a call that closes on it declares the label,
-	/// and each call passes it what that call sees: `nil` where nothing above answers it in a form it reads or the answer
-	/// is still being built (`cycleArguments(of:holding:at:inBodyOf:)`). A label today's function takes that the facts do
-	/// not keeps the world's tree (`NodeRecords.init`).
-	static func checkVariantsPartitionAlike(inWorldWithCycle world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts & TypeFactsWorld) throws(NodeRecordRefusal) {
-		var isLazyByIdentity = [CycleID: Bool]()
-		// A mock's function on a cycle reads its configuration from the place it is handed, whatever form built that place
-		// (`mockPlace`), so one cycle identity built lazily and by value lays out alike there.
-		for declaration in 0..<Int32(world.declarationCount) where !world.isMockWorld && world.isOnCycle(declaration) {
-			let isLazy = switch world.kind(of: declaration) {
-			case .lazy, .sendableLazy:
-				true
-			case .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .alias, .hole:
-				false
-			}
-			guard isLazyByIdentity[world.cycle(of: declaration), default: isLazy] == isLazy else { throw .cycleVariantsPartitionApart }
-			isLazyByIdentity[world.cycle(of: declaration)] = isLazy
-		}
-	}
-
 	/// Whether two variants of the world, of two declarations, build one concrete type.
 	static func variantsShareConcreteType(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
 		var declarationByConcreteType = [TypeDescription: DeclarationID]()
@@ -85,8 +63,24 @@ extension NodeRecords {
 		return false
 	}
 
+	/// Whether a cycle of the world builds one cycle identity lazily at one declaration and by value at another.
+	static func cycleBuildsIdentityLazilyAndByValue(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) -> Bool {
+		var isLazyByIdentity = [CycleID: Bool]()
+		for declaration in 0..<Int32(world.declarationCount) where world.isOnCycle(declaration) {
+			let isLazy = switch world.kind(of: declaration) {
+			case .lazy, .sendableLazy:
+				true
+			case .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .alias, .hole:
+				false
+			}
+			guard isLazyByIdentity[world.cycle(of: declaration), default: isLazy] == isLazy else { return true }
+			isLazyByIdentity[world.cycle(of: declaration)] = isLazy
+		}
+		return false
+	}
+
 	/// Whether `declaration` is built in a `@Sendable` function of its own.
-	static func buildsInSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) -> Bool {
+	static func buildsInSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
 		switch world.kind(of: declaration) {
 		case .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy:
 			true

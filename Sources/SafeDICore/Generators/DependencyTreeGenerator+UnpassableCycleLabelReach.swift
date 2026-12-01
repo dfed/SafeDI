@@ -31,7 +31,8 @@ extension DependencyTreeGenerator {
 	/// need not be built to learn that. An alias receives the property it is fulfilled by, as `ScopeGenerator.receives`
 	/// counts it. The answer may be `true` for a tree that holds none: where no cycle
 	/// closes around the declaration, or the forms are received on different branches.
-	static func canHoldUnpassableCycleLabel(inTreeRootedAt rootScope: Scope) -> Bool {
+	/// The walk counts each scope it visits as `step`'s work (`GenerationWork`), where `step` is not `nil`.
+	static func canHoldUnpassableCycleLabel(inTreeRootedAt rootScope: Scope, countingWorkAs step: GenerationWork.Step? = nil) -> Bool {
 		var declaredLabels = Set<String>()
 		var receivedFormsByLabel = [String: Set<Property>]()
 		var visitedScopes: Set<Scope> = [rootScope]
@@ -53,6 +54,7 @@ extension DependencyTreeGenerator {
 				scopesToVisit.append(builtScope)
 			}
 		}
+		GenerationWork.record(visitedScopes.count, by: step)
 		return declaredLabels.contains { (receivedFormsByLabel[$0]?.count ?? 0) > 1 }
 	}
 

@@ -190,33 +190,36 @@ extension DependencyTreeGenerator {
 			// The narrowest tier the module reaches: every module reaches the `public` one.
 			let tier = plan.tiers.last { $0.satisfies(requirement) } ?? .public
 			let tierParameters = plan.parameters(ofTier: tier)
+			let passedParameters: [PublicMockCall.PassedParameter] = tierParameters.compactMap { parameter in
+				switch parameter.role {
+				case let .forwarded(property):
+					PublicMockCall.PassedParameter(name: parameter.name, type: parameter.type, dependency: Dependency(property: property, source: .forwarded, declarationLocation: declarationLocation), isBuiltWhenNil: false, builder: nil)
+				case let .received(property, isRequired):
+					// A required parameter the declaring module named apart from another of its label – a dependency it cannot
+					// build – has no default to leave it to, so the leaf receives it under the parameter's name, which the
+					// calling mock then takes it by.
+					PublicMockCall.PassedParameter(
+						name: parameter.name,
+						type: parameter.type,
+						dependency: Dependency(
+							property: isRequired && parameter.name != property.label ? Property(label: parameter.name, typeDescription: property.typeDescription) : property,
+							source: .received(onlyIfAvailable: !isRequired),
+							declarationLocation: declarationLocation,
+						),
+						isBuiltWhenNil: parameter.isBuiltWhenNil,
+						builtWrapper: parameter.builtWrapper,
+						builder: parameter.builder,
+					)
+				case .constructionDefault, .overrides, .optionalBuilder:
+					nil
+				}
+			}
+			// A builder's `Builder` type, which a calling internal mock that passes its places up takes, is a function too.
+			let typesDeclaredEscaping = Set(plan.typesDeclaredEscaping).intersection(tierParameters.map(\.type)).union(tierParameters.compactMap { $0.builder?.readableParameterType.nameDeclaredEscaping })
 			publicMockCalls[type] = PublicMockCall(
 				type: type,
 				tier: tier,
-				passedParameters: tierParameters.compactMap { parameter in
-					switch parameter.role {
-					case let .forwarded(property):
-						PublicMockCall.PassedParameter(name: parameter.name, type: parameter.type, dependency: Dependency(property: property, source: .forwarded, declarationLocation: declarationLocation), isBuiltWhenNil: false, builder: nil)
-					case let .received(property, isRequired):
-						// A required parameter the declaring module named apart from another of its label – a dependency it cannot
-						// build – has no default to leave it to, so the leaf receives it under the parameter's name, which the
-						// calling mock then takes it by.
-						PublicMockCall.PassedParameter(
-							name: parameter.name,
-							type: parameter.type,
-							dependency: Dependency(
-								property: isRequired && parameter.name != property.label ? Property(label: parameter.name, typeDescription: property.typeDescription) : property,
-								source: .received(onlyIfAvailable: !isRequired),
-								declarationLocation: declarationLocation,
-							),
-							isBuiltWhenNil: parameter.isBuiltWhenNil,
-							builtWrapper: parameter.builtWrapper,
-							builder: parameter.builder,
-						)
-					case .constructionDefault, .overrides, .optionalBuilder:
-						nil
-					}
-				},
+				passedParameters: passedParameters,
 				// Every parameter a narrower tier takes is a received dependency or a default-valued parameter: a narrower
 				// required one keeps the public tier from being generated.
 				omittedParameters: plan.parameters.filter { parameter in
@@ -238,8 +241,7 @@ extension DependencyTreeGenerator {
 				declaringModuleMockCondition: foreignPublicMock.declaringModuleMockCondition,
 				callerModuleMockCondition: seams.currentModuleMockCondition,
 				receiversByLabel: plan.receiversByLabel,
-				// A builder's `Builder` type, which a calling internal mock that passes its places up takes, is a function too.
-				typesDeclaredEscaping: Set(plan.typesDeclaredEscaping).intersection(tierParameters.map(\.type)).union(tierParameters.compactMap { $0.builder?.readableParameterType.nameDeclaredEscaping }),
+				typesDeclaredEscaping: typesDeclaredEscaping,
 				calledBuilders: CalledBuilders(
 					holes: plan.holes.map { $0.atTier(tier) },
 					builders: plan.builders.map { $0.atTier(tier) },
@@ -248,6 +250,7 @@ extension DependencyTreeGenerator {
 					caseIndexByHole: plan.caseIndexByHole,
 					placesOfSeamsBeneath: { plansOfCalledMocks.called(of: $0.seamType) },
 				),
+				leafMockOverrideClosureParameterTypes: NodeRecords.publicMockCallOverrideClosureParameterTypes(of: Self.publicMockLeafMockArguments(of: passedParameters), typesDeclaredEscaping: typesDeclaredEscaping),
 			)
 		}
 		return publicMockCalls
@@ -496,8 +499,9 @@ extension DependencyTreeGenerator {
 		unbuilt: UnbuiltMockRoot,
 		mockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		publicMockContext: PublicMockContext,
+		recordFacts: inout TypeFactsRecordFacts.ByRecord,
 	) -> (findings: [PublicMockFinding], ownPlan: OwnPublicMockPlan) {
-		let world = unbuilt.worldBuiltWhole()
+		let world = unbuilt.worldBuiltWhole(recordFacts: &recordFacts)
 		let parameters = ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults, treeNames: unbuilt.treeNames.names, inputs: unbuilt.inputs)
 		let builtInstantiables = MockTreeNamesFromWorld.builtInstantiables(ofWorld: world)
 		let findings = ScopeGenerator.publicMockEnclosingTypeFindings(of: instantiable, context: publicMockContext)
@@ -557,7 +561,6 @@ extension DependencyTreeGenerator {
 	///   receives each builder that reaches a place the call does not fill, which the mock takes as a parameter.
 	static func publicMockLeafInstantiable(of instantiable: Instantiable, calling publicMockCall: PublicMockCall, takesBuildersFromOwnEnums: Bool) -> Instantiable {
 		var dependencies = [Dependency]()
-		var arguments = [Initializer.Argument]()
 		var labels = Set<String>()
 		let passedUpBuilderLabels = takesBuildersFromOwnEnums ? [] : Set(publicMockCall.passedUpBuilders.map(\.label))
 		for parameter in publicMockCall.passedParameters where labels.insert(parameter.dependency.property.label).inserted {
@@ -566,8 +569,8 @@ extension DependencyTreeGenerator {
 			if parameter.builder.map({ passedUpBuilderLabels.contains($0.label) }) ?? true {
 				dependencies.append(parameter.dependency)
 			}
-			arguments.append(Initializer.Argument(outerLabel: parameter.name, innerLabel: parameter.dependency.property.label, typeDescription: parameter.type))
 		}
+		let arguments = publicMockLeafMockArguments(of: publicMockCall.passedParameters)
 		for parameter in publicMockCall.omittedParameters {
 			guard case let .received(property, _) = parameter.role, labels.insert(property.label).inserted else { continue }
 			dependencies.append(Dependency(
@@ -598,6 +601,18 @@ extension DependencyTreeGenerator {
 		)
 		leaf.sourceFilePath = instantiable.sourceFilePath
 		return leaf
+	}
+
+	/// The arguments of the mock method of the leaf through which a mock tree calls a public mock that takes
+	/// `passedParameters` (`publicMockLeafInstantiable(of:calling:takesBuildersFromOwnEnums:)`): one per label, the first
+	/// parameter of each.
+	static func publicMockLeafMockArguments(of passedParameters: [PublicMockCall.PassedParameter]) -> [Initializer.Argument] {
+		var arguments = [Initializer.Argument]()
+		var labels = Set<String>()
+		for parameter in passedParameters where labels.insert(parameter.dependency.property.label).inserted {
+			arguments.append(Initializer.Argument(outerLabel: parameter.name, innerLabel: parameter.dependency.property.label, typeDescription: parameter.type))
+		}
+		return arguments
 	}
 
 	/// An error for each declaration that keeps one of `constructions` from compiling in `emittingModule`.

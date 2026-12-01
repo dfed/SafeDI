@@ -2625,6 +2625,11 @@ enum GraphFuzzerSpelling: CaseIterable {
 /// share their properties, or by a type that dominates the receiver – and not by a property whose own subtree
 /// holds the receiver. So many graphs are accepted, while the rest exercise SafeDI's validation.
 enum GraphFuzzerGenerator {
+	/// Whether a graph may gain `DenseRoot`'s tree (`addingMockRootEnteringDenseCycleTwice`). Off in the corpora, whose
+	/// graphs drew no `DenseRoot` until its mock's override fields no longer follow type names and its cycle fits the value
+	/// oracle's traversals; on in the draw's own rolls, which lay `DenseRoot`'s mock out and compare its values.
+	@TaskLocal static var drawsMockRootEnteringDenseCycleTwice = false
+
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
 	///   default-valued parameters of a type's initializer, and the parameters of an extension's `instantiate(…)`,
@@ -3064,6 +3069,7 @@ enum GraphFuzzerGenerator {
 			instantiatedOnlyIfAvailableErasureRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.instantiatedOnlyIfAvailableErasureRandomSeedMask)
 			optionalPlaceRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.optionalPlaceRandomSeedMask)
 			nestedCycleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.nestedCycleRandomSeedMask)
+			denseCycleEntryRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.denseCycleEntryRandomSeedMask)
 			perTypePlanRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.perTypePlanRandomSeedMask)
 			perTypePlanJobRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.perTypePlanJobRandomSeedMask)
 			twinRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.twinRandomSeedMask)
@@ -3164,6 +3170,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingRenameFulfilledByValueAndWrapper(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingActorAndClassBuildingSameWrapper(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingMockRootEnteringDenseCycleTwice(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3677,6 +3685,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingTypeBuiltAgainThroughSecondLazyCycle`'s choices: whether a graph gains `NestRoot`'s tree, and
 		/// every shape of that tree.
 		private var nestedCycleRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingMockRootEnteringDenseCycleTwice`'s choices: whether a graph gains `DenseRoot`'s tree, and every
+		/// shape of that tree.
+		private var denseCycleEntryRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingScreensLaidOutFromPerTypePlan`'s choices: whether a graph gains `PlanRoot`'s tree, and every
 		/// shape of that tree.
 		private var perTypePlanRandom: GraphFuzzerRandomNumberGenerator
@@ -8837,6 +8848,68 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let nestedCycleRandomSeedMask: UInt64 = 0x6E657374437963
+
+		/// Adds, to one base corpus graph in twenty-five, `DenseRoot`'s tree: a mocked root that enters one dense cycle at
+		/// two members, at the root and beneath it. `DenseRoot`, declared with `generateMock: true`, opens `Dense0` through an
+		/// instantiator and builds `DenseEntry` by value, which opens another member, `Dense<entered>`, through an instantiator.
+		/// Four or five members each open the next around a ring through instantiators, and `Dense0`, and now and then
+		/// another member, the one after the next too, so every member is on one cycle that chords cross, and a mock root
+		/// lays each member out as built two ways, once from each entry. One graph in three, a member receives `denseLabel`, which `DenseRoot` declares, so the cycle's functions
+		/// take a value from above. Each type's properties are in an order of their own. In a graph of `Sendable` types the
+		/// members open one another through `SendableInstantiator`s. `denseCycleEntryRandom` draws only for this pass, after
+		/// every other, and only in the base corpus.
+		private mutating func addingMockRootEnteringDenseCycleTwice(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, denseCycleEntryRandom.percentChance(4), GraphFuzzerGenerator.drawsMockRootEnteringDenseCycleTwice else { return declarations }
+			var declarations = declarations
+			let instantiator = sendability == .sendable ? "SendableInstantiator" : "Instantiator"
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			func append(_ name: String, arguments: [String] = [], _ properties: [PropertyDeclaration]) {
+				var properties = properties
+				// Each type's properties in an order of their own, so that no order the walk relies on is always drawn.
+				for index in properties.indices.reversed() {
+					properties.swapAt(index, denseCycleEntryRandom.integer(in: 0...index))
+				}
+				declarations.append(TypeDeclaration(
+					name: "\(prefix)\(name)",
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: conformances,
+				))
+			}
+			func builder(of member: Int) -> PropertyDeclaration {
+				PropertyDeclaration(attribute: "@Instantiated", label: "dense\(member)Builder", type: "\(instantiator)<\(prefix)Dense\(member)>")
+			}
+			let memberCount = denseCycleEntryRandom.integer(in: 4...5)
+			let enteredMember = denseCycleEntryRandom.integer(in: 1...(memberCount - 1))
+			let readsLabel = denseCycleEntryRandom.percentChance(33)
+			let readingMember = denseCycleEntryRandom.integer(in: 0...(memberCount - 1))
+			let labelName = "\(prefix)DenseLabel"
+			if readsLabel {
+				append("DenseLabel", [])
+			}
+			for member in 0..<memberCount {
+				// A chord from every member would give the value oracle more paths through the cycle than a probe traverses.
+				var opened = [(member + 1) % memberCount]
+				if member == 0 || denseCycleEntryRandom.percentChance(25) {
+					opened.append((member + 2) % memberCount)
+				}
+				var properties = opened.map(builder(of:))
+				if readsLabel, member == readingMember {
+					properties.append(PropertyDeclaration(attribute: "@Received", label: "denseLabel", type: labelName))
+				}
+				append("Dense\(member)", properties)
+			}
+			append("DenseEntry", [builder(of: enteredMember)])
+			var rootProperties = [builder(of: 0), PropertyDeclaration(attribute: "@Instantiated", label: "denseEntry", type: "\(prefix)DenseEntry")]
+			if readsLabel {
+				rootProperties.append(PropertyDeclaration(attribute: "@Instantiated", label: "denseLabel", type: labelName))
+			}
+			append("DenseRoot", arguments: ["isRoot: true", "generateMock: true"], rootProperties)
+			return declarations
+		}
+
+		private static let denseCycleEntryRandomSeedMask: UInt64 = 0x64656E7365456E74
 
 		// MARK: Screens laid out from the per-type plan
 
@@ -18611,9 +18684,16 @@ enum GraphFuzzerOracle {
 		func beginsBlock(at index: Int) -> Bool {
 			lines[index].hasPrefix("extension ")
 				|| beginsPublicConfigurationDeclaration(at: index)
+				|| declaresTypeOfItsModule(lines[index])
 				|| lines[index].hasPrefix("#if ") && lines[(index + 1)...].first { !$0.isEmpty }.map { firstLine in
-					firstLine.hasPrefix("extension ") || firstLine.hasPrefix("/// Configuration for how ")
+					firstLine.hasPrefix("extension ") || firstLine.hasPrefix("/// Configuration for how ") || declaresTypeOfItsModule(firstLine)
 				} == true
+		}
+		/// Whether `line` declares a type SafeDI declares once for the module at file scope, after the mock configurations,
+		/// such as the plain form of the places a mock's cycles enter (`__safeDI_Place`): it belongs to the configurations'
+		/// file, whether or not the module has a configuration of its own to declare before it.
+		func declaresTypeOfItsModule(_ line: Substring) -> Bool {
+			line.range(of: #"^(?:final class|class|struct|enum) __safeDI_"#, options: .regularExpression) != nil
 		}
 		/// Whether an unconditional public mock's module-level configuration, or a forwarder of a default, begins at `index`.
 		func beginsPublicConfigurationDeclaration(at index: Int) -> Bool {
@@ -18633,7 +18713,7 @@ enum GraphFuzzerOracle {
 			let end = isForwarder ? index : lines[(index + 1)...].firstIndex { isConditional ? $0.hasPrefix("#endif") : $0.hasPrefix("}") } ?? (lines.count - 1)
 			let block = lines[index...end]
 			let extendedType = block.first { $0.hasPrefix("extension ") }.map { String($0.dropFirst("extension ".count).prefix { $0 != " " && $0 != ":" }) } ?? "Combined"
-			let fileName = if beginsPublicConfigurationDeclaration(at: index) {
+			let fileName = if beginsPublicConfigurationDeclaration(at: index) || declaresTypeOfItsModule(lines[index]) {
 				"SafeDIMockConfiguration.swift"
 			} else if !isConditional {
 				"\(extendedType)+SafeDI.swift"

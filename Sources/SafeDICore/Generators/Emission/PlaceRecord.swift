@@ -120,10 +120,6 @@ struct BuiltPlaceRecord: Sendable {
 	/// wrapper's function builds, or the builder an instantiator keeps, a closure that hands the function what it is
 	/// forwarded. A fill of a wrapper's place is such a place (`NodeRecordsObservation.recordsFilledCalls`).
 	var returnsInsteadOfBindingItsWrapper = false
-	/// The name of an optional value the root's own body binds the place to where it holds one, before the place's
-	/// construction or its function's call: `if let <name> { <name> } else { … }`. Only a statement of the root's body reads
-	/// it, so a place a body beneath the root builds from the same record binds its construction alone.
-	var valueRootBindsFirst: String?
 	/// The row of the module's shared subtrees the place is built from, or `nil` for a place its world makes of its own.
 	/// Every place built from one row records the same, so a layout can spell the row's function once and replay it in
 	/// another world with that world's names.

@@ -40,9 +40,9 @@ public enum NodeRecordsOracleObservation {
 	public enum TakenPath: String, Sendable, Hashable, CaseIterable {
 		/// A mock root laid out from its records inside the walk's lowering (`MockLowering+Walk.swift`).
 		case mockWalk
-		/// A mock root left unbuilt, laid out from the records of its world built whole (`MockLowering+UnbuiltTree.swift`).
+		/// A mock root left unbuilt, laid out from its records (`MockLowering+UnbuiltTree.swift`).
 		case mockUnbuilt
-		/// A mock root left unbuilt, laid out from its clean world's records (`UnbuiltMockRootLowering.Path.cleanWorld`).
+		/// A mock root laid out in a clean world (`MockLowering+NodeRecords.swift`).
 		case mockCleanWorld
 		/// A production root laid out from its records (`plannedRootCode`'s `.nodeRecords`).
 		case productionNodeRecords

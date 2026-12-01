@@ -222,11 +222,6 @@ final class ConstructionInterner: Sendable {
 		lazilyInstantiated(property).map(instance(of:))
 	}
 
-	/// The property whose ID's raw value is `raw`, which an ID this interner gave holds.
-	func propertyID(raw: Int32) -> PropertyID {
-		PropertyID(Int(raw))
-	}
-
 	/// The values each ID names, which a world of per-type facts reads instead of interning the values again.
 	struct Values: Sendable {
 		var type = ChunkedTable<TypeDescription>()

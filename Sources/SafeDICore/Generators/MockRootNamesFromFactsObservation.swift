@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 /// What a test observes of a mock root's names read from per-type facts beside the names read today from its whole world
-/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:)`,
+/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`,
 /// `UnbuiltMockRoot.completeNames(of:cycleEdges:sendableConfigurationTypeNames:)`), where it sets `observer`: the oracle
 /// that every fact replacing a world read must keep empty.
 ///
@@ -155,7 +155,7 @@ public struct MockRootNamesFromFactsReport: Equatable, Sendable {
 		/// own declarations and its frontier's leaves, never a declaration beneath a frontier. 0 where no fact names the root.
 		public let declarationsVisitedNamingFromFacts: Int
 		/// How many declarations the walks of the root's tree names from facts visited
-		/// (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:)` over its top graph), a frontier once for its
+		/// (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:nameListReader:answersPublicMockRoot:)` over its top graph), a frontier once for its
 		/// whole subtree. 0 where no fact names the root.
 		public let treeNamesDeclarationVisits: Int
 		/// How many shared declarations the root's tree names from facts read the builder function names and declared labels
@@ -383,9 +383,9 @@ extension MockRootNamesFromFactsReport {
 			// `nil` where that world refuses the tree names its top graph gave production.
 			let namedWhole: UnbuiltMockRoot? = switch unbuilt.namedFrom {
 			case .worldBuiltWhole: unbuilt
-			case .topGraph: Self.namedFromWorldBuiltWhole(of: instantiable, root: unbuilt, promotedReceived: promotedReceived, naming: topGraphNaming)
+			case .topGraph, nil: Self.namedFromWorldBuiltWhole(of: instantiable, root: unbuilt, promotedReceived: promotedReceived, naming: topGraphNaming)
 			}
-			let today = namedWhole.map { MockRootNamesProjection(namesOf: $0, names: $0.completeNames(of: instantiable, cycleEdges: topGraphNaming.cycleEdges, sendableConfigurationTypeNames: topGraphNaming.sendableConfigurationTypeNames)) }
+			let today = namedWhole.flatMap { root in root.completeNames(of: instantiable, cycleEdges: topGraphNaming.cycleEdges, sendableConfigurationTypeNames: topGraphNaming.sendableConfigurationTypeNames).map { MockRootNamesProjection(namesOf: root, names: $0) } }
 			let importsToday = GenerationWork.$observer.withValue(nil) {
 				TypeFactsImports(root: unbuilt.worldRoot.scope, buildingMock: true).fulfillers.map(\.line).sorted()
 			}
@@ -429,16 +429,17 @@ extension MockRootNamesFromFactsReport {
 	}
 
 	/// The root of `instantiable` that production named from its top graph, `root`, named again from its world built whole
-	/// (`UnbuiltMockRoot.worldBuiltWhole(of:)`), as the oracle's today, or `nil` where that world refuses its tree names.
+	/// (`UnbuiltMockRoot.worldBuiltWhole(of:recordFacts:)`), as the oracle's today, or `nil` where that world refuses its tree names.
 	private static func namedFromWorldBuiltWhole(of instantiable: Instantiable, root: UnbuiltMockRoot, promotedReceived: Set<Property>, naming: TopGraphNaming) -> UnbuiltMockRoot? {
 		GenerationWork.$observer.withValue(nil) {
 			var declarationVisits = 0
 			var noNameListReader: MockWorldsTreeNameListReader?
+			var recordFacts = TypeFactsRecordFacts.ByRecord()
 			return UnbuiltMockRoot.named(
 				instantiable,
 				worldRoot: root.worldRoot,
 				spelledAs: promotedReceived,
-				from: .worldBuiltWhole(UnbuiltMockRoot.worldBuiltWhole(of: root.worldRoot.scope)),
+				from: .worldBuiltWhole(UnbuiltMockRoot.worldBuiltWhole(of: root.worldRoot.scope, recordFacts: &recordFacts)),
 				flatParameterMockDefaults: naming.flatParameterMockDefaults,
 				foreignPublicMockTypesBuiltInline: root.foreignPublicMockTypesBuiltInline,
 				declarationVisits: &declarationVisits,
@@ -449,12 +450,12 @@ extension MockRootNamesFromFactsReport {
 
 	/// The projection of the names of `root`, the mock root of `instantiable` left unbuilt, read from `topGraph`, its clean
 	/// world's top graph, with no world built whole: what its tree receives and its level builds
-	/// (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:)`, spelled by `promotedReceived`), the signature those inputs
+	/// (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:at:declaring:)`, spelled by `promotedReceived`), the signature those inputs
 	/// lower, the level's nodes, the complete names, and the loop members bound nowhere, each by the rule today's names are
 	/// read by from the world built whole. A frontier of the top graph is a leaf that holds its shared subtree's rows by value
 	/// (`TypeFactsGraph.FrontierRows`), and every reader here reads the root's record and its edges, whose children are the
 	/// root's own (`MockWorldsTable.topDeclarations(ofWorld:)`), and row 0, which folds the frontier's rows. The signature's
-	/// tree names are the top graph's too (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:)`), in which a
+	/// tree names are the top graph's too (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:nameListReader:answersPublicMockRoot:)`), in which a
 	/// frontier answers for its subtree from the shared graph's one pass (`TypeFactsGraph.FrontierRows.TreeNames`), so no
 	/// input is read from the world built whole. `treeNamesDeclarationVisits` counts the declarations those names' walks
 	/// visit, and `nameListReader`, the module's one, reads the names beneath the frontiers. `nil` where the top graph refuses the root's tree names.

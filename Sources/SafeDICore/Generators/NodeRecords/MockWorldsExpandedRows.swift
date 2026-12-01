@@ -87,8 +87,8 @@ struct MockWorldsExpandedRows: Sendable {
 				continue
 			}
 			let log = MockRootNamesLog()
-			let world = MockWorldsRowWorld(graph: rows.shared.graph, names: LoggedMockRootNames(names: mockRootNames, log: log))
-			let overrides = row.overridesHandedToChildren
+			let world = MockWorldsRowWorld(graph: rows.shared.graph, names: LoggedMockRootNames(names: mockRootNames, log: log), publicMockCallParts: rows.shared.graph.publicMockCallParts)
+			let overrides = NodeRecords.mockOverridesOfChildren(of: world.declaration(of: row.sharedVariant), in: world, slots: nil)
 			// Each callee placed as the walk places a child (`makePlace`): a built record resolved with the overrides its
 			// placing body hands it, after the place that binds its override to a local where it is built in a `@Sendable`
 			// function, and a rename or a place written as text as written, or no place where `mock()` binds it before its

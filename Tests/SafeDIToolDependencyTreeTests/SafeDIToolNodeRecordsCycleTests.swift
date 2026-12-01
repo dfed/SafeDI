@@ -379,8 +379,8 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesValueBuiltAboveCall_whenCycleMemberBuiltTwoWaysReceivesItOnlyIfAvailable() async throws {
 		// `T1` receives `t2` only if available, beneath `Root`’s `t2`, where it is still being built, and beneath `t1Builder`,
-		// where it is built: one function per variant would hand `nil` at both calls, so the root keeps its tree, which
-		// passes `t2` down to the second call.
+		// where it is built: the per-type plan's functions take `t2` as an optional parameter, which the first call passes
+		// `nil` and the second `t2`, as the tree does.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -444,7 +444,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -1177,9 +1177,10 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsTheTreesLayout_whenCallReachesAnotherVariantOfDeclarationOnThePath() async throws {
+	mutating func generate_closesOnPlaceAbove_whenCallReachesAnotherVariantOfDeclarationOnThePath() async throws {
 		// `Root` declares `x` lazily and `Mid` declares it by value, so `Mid`'s call of `A` reaches another variant of `A`'s
-		// declaration than `Root`'s, where today's tree closes the cycle on `Root`'s place of it.
+		// declaration than `Root`'s, where node records close the cycle on `Root`'s place of it, as today's tree does, and
+		// `A`'s function takes `x`, which `Mid` declares between.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -1258,7 +1259,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(reports.map(\.refusal) == ["cycleVariantsPartitionApart"])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
@@ -1368,7 +1369,8 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_keepsTheTreesLayout_whenSharedPlaceBuildsTwinOfPlaceOnThePath() async throws {
 		// `Root` builds `Second` first, whose `model` is on the cycle through `secondBuilder`. `First`'s lazy `model`, its
-		// twin, then reaches `secondBuilder`'s shared place, where today's tree closes the cycle on the lazy `model`.
+		// twin, then reaches `secondBuilder`'s shared place, where today's tree closes the cycle on the lazy `model`, so the
+		// world keeps its tree.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -1446,6 +1448,171 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			""",
 		])
 		#expect(reports.map(\.refusal) == ["cycleVariantsPartitionApart"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsTheTreesLayout_whenTwinsHoldLabelTheirSharedPlaceReadsInTwoForms() async throws {
+		// The shape above, with `Second` holding `theme` lazily where `First` holds it by value (base corpus seeds 4148 and
+		// 4923): the tree lays out `model` again for the lazy `theme`, which one shared place would not, so the world keeps
+		// its tree and the root's text is 2.4.5's.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated let secondBuilder: Instantiator<Second>
+					    @Instantiated let firstBuilder: Instantiator<First>
+					    public init(secondBuilder: Instantiator<Second>, firstBuilder: Instantiator<First>) {
+					        self.secondBuilder = secondBuilder
+					        self.firstBuilder = firstBuilder
+					    }
+					}
+
+					@Instantiable public final class First: Instantiable {
+					    @Instantiated let theme: Theme
+					    @Instantiated let model: Model
+					    public init(theme: Theme, model: Model) {
+					        self.theme = theme
+					        self.model = model
+					    }
+					}
+
+					@Instantiable public final class Second: Instantiable {
+					    @Instantiated let theme: LazilyInstantiated<Theme>
+					    @Instantiated let model: LazilyInstantiated<Model>
+					    public init(theme: LazilyInstantiated<Theme>, model: LazilyInstantiated<Model>) {
+					        self.theme = theme
+					        self.model = model
+					    }
+					}
+
+					@Instantiable public final class Model: Instantiable {
+					    @Received let theme: Theme
+					    @Instantiated let secondBuilder: Instantiator<Second>
+					    public init(theme: Theme, secondBuilder: Instantiator<Second>) {
+					        self.theme = theme
+					        self.secondBuilder = secondBuilder
+					    }
+					}
+
+					@Instantiable public final class Theme: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_secondBuilder() -> Second {
+			            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
+			            let model = LazilyInstantiated<Model> {
+			                __safeDI_model(theme: theme)
+			            }
+			            return Second(theme: theme, model: model)
+			        }
+			        func __safeDI_model(theme: LazilyInstantiated<Theme>) -> Model {
+			            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
+			            return Model(theme: theme.instance, secondBuilder: secondBuilder)
+			        }
+			        func __safeDI_theme() -> Theme {
+			            Theme()
+			        }
+			        let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
+			        func __safeDI_model_(theme: LazilyInstantiated<Theme>) -> Model {
+			            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder_)
+			            return Model(theme: theme.instance, secondBuilder: secondBuilder)
+			        }
+			        func __safeDI_secondBuilder_() -> Second {
+			            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
+			            let model = LazilyInstantiated<Model> {
+			                __safeDI_model_(theme: theme)
+			            }
+			            return Second(theme: theme, model: model)
+			        }
+			        func __safeDI_firstBuilder() -> First {
+			            let theme = Theme()
+			            let model: Model = __safeDI_model_(theme: LazilyInstantiated<Theme> { theme })
+			            return First(theme: theme, model: model)
+			        }
+			        let firstBuilder = Instantiator<First>(__safeDI_firstBuilder)
+			        self.init(secondBuilder: secondBuilder, firstBuilder: firstBuilder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.refusal) == ["cycleVariantsPartitionApart"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsTheSeamsTree_whenSharedPlaceInSeamsOwnTreeBuildsTwinOfPlaceOnThePath() async throws {
+		// The shape above inside a seam's own tree: `Seam`'s records would write the shared place once, but there the
+		// function `secondBuilder`'s closer calls takes `theme`, which the records leave out, and the place beneath the twin
+		// is another kind (seam corpus seeds 35 and 84), so the seam's own world keeps its tree.
+		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated let seam: Seam
+					    public init(seam: Seam) {
+					        self.seam = seam
+					    }
+					}
+
+					@Instantiable(generateDependencyTree: true) public final class Seam: Instantiable {
+					    @Instantiated let secondBuilder: Instantiator<Second>
+					    @Instantiated let firstBuilder: Instantiator<First>
+					    public init(secondBuilder: Instantiator<Second>, firstBuilder: Instantiator<First>) {
+					        self.secondBuilder = secondBuilder
+					        self.firstBuilder = firstBuilder
+					    }
+					}
+
+					@Instantiable public final class First: Instantiable {
+					    @Instantiated let theme: Theme
+					    @Instantiated let model: LazilyInstantiated<Model>
+					    public init(theme: Theme, model: LazilyInstantiated<Model>) {
+					        self.theme = theme
+					        self.model = model
+					    }
+					}
+
+					@Instantiable public final class Second: Instantiable {
+					    @Instantiated let theme: Theme
+					    @Instantiated let model: Model
+					    public init(theme: Theme, model: Model) {
+					        self.theme = theme
+					        self.model = model
+					    }
+					}
+
+					@Instantiable public final class Model: Instantiable {
+					    @Received let theme: Theme
+					    @Instantiated let secondBuilder: Instantiator<Second>
+					    public init(theme: Theme, secondBuilder: Instantiator<Second>) {
+					        self.theme = theme
+					        self.secondBuilder = secondBuilder
+					    }
+					}
+
+					@Instantiable public final class Theme: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(reports.filter { $0.root == "Seam" }.map(\.refusal) == [nil, "cycleVariantsPartitionApart"])
+		#expect(reports.flatMap(\.differences) == [])
 	}
 
 	@Test
@@ -1773,11 +1940,11 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsTreeThatPassesNilAtCloser_whenCycleMemberReceivesOnlyIfAvailableWhatCloserIsBuilding() async throws {
+	mutating func generate_laysOutRoot_whenCloserPassesNilToCycleMemberReceivingOnlyIfAvailableWhatCloserIsBuilding() async throws {
 		// `A`, on the cycle `Theme` closes on `aBuilder`, receives `theme` only if available. `Root` declares none, so its
 		// call passes `nil`; `Theme`’s call that closes the cycle is inside the `theme` `Mid` is still building, so it
 		// passes `nil` too. The tree's place takes `theme` as a cycle parameter that every call passes `nil`, which the
-		// facts answer as no parameter, so the world keeps its tree.
+		// facts answer as no parameter: the records take it as today's tree does, and lay the root out.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -1830,7 +1997,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(reports.map(\.refusal) == ["cycleVariantsPartitionApart"])
+		#expect(reports.map(\.refusal) == [nil])
 	}
 
 	@Test
@@ -1988,6 +2155,165 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
+	/// A root opening `L0`, each `Li` opening `Li+1` through an `Instantiator`, and the last opening a `Flow` that holds
+	/// `Screen`'s loop of one, whose function takes `session`.
+	private static func chainAboveLoopMembersReceivedFunction(chainLength: Int) -> [String] {
+		var files = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let l0Builder: Instantiator<L0>"])]
+		for index in 0..<chainLength {
+			let next = index + 1 < chainLength ? "@Instantiated let l\(index + 1)Builder: Instantiator<L\(index + 1)>" : "@Instantiated let flowBuilder: Instantiator<Flow>"
+			files.append(seamFixtureType(named: "L\(index)", isFinalClass: true, declarations: [next]))
+		}
+		files.append(seamFixtureType(named: "Flow", isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"]))
+		files.append(seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Received let session: Session", "@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"]))
+		files.append(seamFixtureType(named: "Detail", isFinalClass: true, declarations: ["@Received let screenBuilder: Instantiator<Screen>"]))
+		files.append(seamFixtureType(named: "Session", isFinalClass: true, declarations: []))
+		files.append(seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"]))
+		return files
+	}
+
+	@Test
+	mutating func generate_foldsEachVariantsParametersOnce_whenRootHoldsGrowingNumberOfCyclesWhoseMemberIsBuiltTwoWays() async throws {
+		// Each family is the shape of `generate_passesValueBuiltAboveCall_whenCycleMemberBuiltTwoWaysReceivesItOnlyIfAvailable`:
+		// the root builds a member of a cycle both outside it and through it, and a member reads it only if available.
+		var workByFamilyCount = [Int]()
+		var laidOutByFamilyCount = [[Bool]]()
+		for familyCount in [50, 100, 200, 400] {
+			let (work, reports) = try await Self.countingWork(of: .foldingTwoWaysParameters, filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.twoWaysFamilies(count: familyCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			workByFamilyCount.append(work)
+			laidOutByFamilyCount.append(reports.map(\.isLaidOutFromNodeRecords))
+		}
+		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
+		// Linear in the families: each variant's parameters are folded once, however many calls and places ask for them.
+		#expect(workByFamilyCount == [950, 1_900, 3_800, 7_600])
+	}
+
+	@Test
+	mutating func generate_joinsEachVariantsUnansweredLabelsOnce_whenRootHoldsGrowingNumberOfCyclesWhoseBetweenDeclarationIsOfAnotherForm() async throws {
+		// Each family is the shape of `generate_passesNilToOptionalParameter_whenNearestDeclarationOfLabelIsOfAnotherForm`:
+		// `Detail` closes the cycle on `Screen`'s place, and `Screen`'s function takes `mark`, which `Flow` declares between
+		// in another form, so every call passes `nil`. The facts hide `mark` from `Screen` behind `Flow`'s declaration, so
+		// the label is ordered among the function's parameters by where the walk of its body first meets a receive of it.
+		var workByFamilyCount = [Int]()
+		var laidOutByFamilyCount = [[Bool]]()
+		for familyCount in [50, 100, 200, 400] {
+			let (work, reports) = try await Self.countingWork(of: .joiningCycleLabelsNoCallAnswers, filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.otherFormBetweenFamilies(count: familyCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+				)
+			}
+			workByFamilyCount.append(work)
+			laidOutByFamilyCount.append(reports.map(\.isLaidOutFromNodeRecords))
+		}
+		#expect(laidOutByFamilyCount == [[true], [true], [true], [true]])
+		// Linear in the families: each variant's labels are joined once, however many calls and places ask for them.
+		#expect(workByFamilyCount == [100, 200, 400, 800])
+	}
+
+	/// A root that builds `count` families of a cycle `Screen -> Flow -> Detail -> Screen`, whose `Flow` forwards
+	/// `mark: Mark?` and whose `Detail` receives `mark: Stamp?` only if available. Each `Detail` builds its `Screen` as the
+	/// root's property of it, so its call closes the cycle on the root's place.
+	private static func otherFormBetweenFamilies(count: Int) -> String {
+		var rootProperties = [(label: String, type: String)]()
+		var families = ""
+		for family in 0..<count {
+			rootProperties.append((label: "screenBuilderx\(family)", type: "Instantiator<Screenx\(family)>"))
+			families += """
+			@Instantiable public final class Screenx\(family): Instantiable {
+			    @Instantiated let flowBuilder: Instantiator<Flowx\(family)>
+			    public init(flowBuilder: Instantiator<Flowx\(family)>) { self.flowBuilder = flowBuilder }
+			}
+			@Instantiable public final class Flowx\(family): Instantiable {
+			    @Forwarded let mark: Markx\(family)?
+			    @Instantiated let detailBuilder: Instantiator<Detailx\(family)>
+			    public init(mark: Markx\(family)?, detailBuilder: Instantiator<Detailx\(family)>) { self.mark = mark; self.detailBuilder = detailBuilder }
+			}
+			@Instantiable public final class Detailx\(family): Instantiable {
+			    @Received(onlyIfAvailable: true) let mark: Stampx\(family)?
+			    @Instantiated let screenBuilderx\(family): Instantiator<Screenx\(family)>
+			    public init(mark: Stampx\(family)?, screenBuilderx\(family): Instantiator<Screenx\(family)>) { self.mark = mark; self.screenBuilderx\(family) = screenBuilderx\(family) }
+			}
+			public final class Markx\(family) {}
+			public final class Stampx\(family) {}
+
+			"""
+		}
+		let declarations = rootProperties.map { "    @Instantiated let \($0.label): \($0.type)\n" }.joined()
+		let parameters = rootProperties.map { "\($0.label): \($0.type)" }.joined(separator: ", ")
+		let assignments = rootProperties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")
+		return """
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		\(declarations)    public init(\(parameters)) { \(assignments) }
+		}
+
+		""" + families
+	}
+
+	/// A root that builds `count` families of a cycle `T0 -> T2 -> T1 -> T0`, each holding its `T2` outside the cycle and
+	/// its `T0` through it, whose `T1` receives that `T2` only if available.
+	private static func twoWaysFamilies(count: Int) -> String {
+		var rootProperties = [(label: String, type: String)]()
+		var families = ""
+		for family in 0..<count {
+			rootProperties += [(label: "t2x\(family)", type: "T2x\(family)"), (label: "t1Builderx\(family)", type: "Instantiator<T0x\(family)>")]
+			families += """
+			@Instantiable public final class T0x\(family): Instantiable {
+			    @Instantiated let t2Builder: Instantiator<T2x\(family)>
+			    public init(t2Builder: Instantiator<T2x\(family)>) { self.t2Builder = t2Builder }
+			}
+			@Instantiable public final class T2x\(family): Instantiable {
+			    @Instantiated(fulfilledByType: "T1x\(family)", erasedToConcreteExistential: true) let anyT1Builder: ErasedInstantiator<(), AnyT1x\(family)>
+			    public init(anyT1Builder: ErasedInstantiator<(), AnyT1x\(family)>) { self.anyT1Builder = anyT1Builder }
+			}
+			@Instantiable public final class T1x\(family): Instantiable {
+			    @Received(onlyIfAvailable: true) let t2x\(family): T2x\(family)?
+			    @Instantiated let t0Builder: Instantiator<T0x\(family)>
+			    public init(t2x\(family): T2x\(family)?, t0Builder: Instantiator<T0x\(family)>) { self.t2x\(family) = t2x\(family); self.t0Builder = t0Builder }
+			}
+			public final class AnyT1x\(family) {
+			    public init(_ value: T1x\(family)) { self.value = value }
+			    public let value: T1x\(family)
+			}
+
+			"""
+		}
+		let declarations = rootProperties.map { "    @Instantiated let \($0.label): \($0.type)\n" }.joined()
+		let parameters = rootProperties.map { "\($0.label): \($0.type)" }.joined(separator: ", ")
+		let assignments = rootProperties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")
+		return """
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		\(declarations)    public init(\(parameters)) { \(assignments) }
+		}
+
+		""" + families
+	}
+
+	private static func countingWork(
+		of step: GenerationWork.Step,
+		filesToDelete: inout [URL],
+		_ body: (inout [URL]) async throws -> some Any,
+	) async throws -> (Int, [NodeRecordsReport]) {
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let (_, reports) = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await layingOutRoots(filesToDelete: &filesToDelete, body)
+		}
+		continuation.finish()
+		var work = 0
+		for await counted in stream where counted.step == step {
+			work += counted.elementCount
+		}
+		return (work, reports)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootAsTheTreeDoes_whenPlaceReachedOnSecondPathClosesCycleBehindLazyHopThatDeclaresLabel() async throws {
@@ -2065,20 +2391,176 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
-	/// A root opening `L0`, each `Li` opening `Li+1` through an `Instantiator`, and the last opening a `Flow` that holds
-	/// `Screen`'s loop of one, whose function takes `session`.
-	private static func chainAboveLoopMembersReceivedFunction(chainLength: Int) -> [String] {
-		var files = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let l0Builder: Instantiator<L0>"])]
-		for index in 0..<chainLength {
-			let next = index + 1 < chainLength ? "@Instantiated let l\(index + 1)Builder: Instantiator<L\(index + 1)>" : "@Instantiated let flowBuilder: Instantiator<Flow>"
-			files.append(seamFixtureType(named: "L\(index)", isFinalClass: true, declarations: [next]))
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootAsTheTreeDoes_whenLabelDeclaredBetweenFunctionAndItsCloserIsOfAnotherForm() async throws {
+		// `Detail` receives `mark: Stamp?` only if available beneath `Flow`, which forwards `mark: Mark?`, and closes the
+		// cycle on `Screen`'s place. The facts hide `mark` from `Screen` behind `Flow`'s declaration, while today's tree
+		// takes it as a parameter of `Screen`'s function, which a call passes `nil`: the records join it, in the order the
+		// walk of `Screen`'s body first meets a receive of it, and the root is laid out as the tree writes it.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated let screenBuilder: Instantiator<Screen>
+					    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+					}
+
+					@Instantiable public final class Screen: Instantiable {
+					    @Instantiated let flowBuilder: Instantiator<Flow>
+					    public init(flowBuilder: Instantiator<Flow>) { self.flowBuilder = flowBuilder }
+					}
+
+					@Instantiable public final class Flow: Instantiable {
+					    @Forwarded let mark: Mark?
+					    @Instantiated let detailBuilder: Instantiator<Detail>
+					    public init(mark: Mark?, detailBuilder: Instantiator<Detail>) { self.mark = mark; self.detailBuilder = detailBuilder }
+					}
+
+					@Instantiable public final class Detail: Instantiable {
+					    @Received(onlyIfAvailable: true) let mark: Stamp?
+					    @Instantiated let screenBuilder: Instantiator<Screen>
+					    public init(mark: Stamp?, screenBuilder: Instantiator<Screen>) { self.mark = mark; self.screenBuilder = screenBuilder }
+					}
+
+					public final class Mark {}
+
+					public final class Stamp {}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
 		}
-		files.append(seamFixtureType(named: "Flow", isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"]))
-		files.append(seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Received let session: Session", "@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"]))
-		files.append(seamFixtureType(named: "Detail", isFinalClass: true, declarations: ["@Received let screenBuilder: Instantiator<Screen>"]))
-		files.append(seamFixtureType(named: "Session", isFinalClass: true, declarations: []))
-		files.append(seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"]))
-		return files
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_screenBuilder() -> Screen {
+			            let flowBuilder = Instantiator<Flow> {
+			                __safeDI_flowBuilder(mark: $0)
+			            }
+			            return Screen(flowBuilder: flowBuilder)
+			        }
+			        func __safeDI_flowBuilder(mark: Mark?) -> Flow {
+			            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+			            return Flow(mark: mark, detailBuilder: detailBuilder)
+			        }
+			        func __safeDI_detailBuilder() -> Detail {
+			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			            return Detail(mark: nil, screenBuilder: screenBuilder)
+			        }
+			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        self.init(screenBuilder: screenBuilder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootAsTheTreeDoes_whenCycleFunctionTakesLazyWrapperThatReceiveOnlyIfAvailableReadsInstanceOf() async throws {
+		// Each member declares its label lazily and builds the hub again, whose leaf receives every label only if available:
+		// the hub's function takes each label as an optional wrapper, the leaf reads its instance through the optional, and
+		// each member's call passes its own wrapper and the parameter it took. The tree records those reads in the value's
+		// form, which the records' comparison names as an optional parameter's arguments, and the texts are equal.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated let hubBuilder: Instantiator<Hub>
+					    public init(hubBuilder: Instantiator<Hub>) { self.hubBuilder = hubBuilder }
+					}
+
+					@Instantiable public final class Hub: Instantiable {
+					    @Instantiated let member0Builder: Instantiator<Member0>
+					    @Instantiated let member1Builder: Instantiator<Member1>
+					    @Instantiated let leaf: Leaf
+					    public init(member0Builder: Instantiator<Member0>, member1Builder: Instantiator<Member1>, leaf: Leaf) {
+					        self.member0Builder = member0Builder
+					        self.member1Builder = member1Builder
+					        self.leaf = leaf
+					    }
+					}
+
+					@Instantiable public final class Leaf: Instantiable {
+					    @Received(onlyIfAvailable: true) let label0: Label0?
+					    @Received(onlyIfAvailable: true) let label1: Label1?
+					    public init(label0: Label0?, label1: Label1?) { self.label0 = label0; self.label1 = label1 }
+					}
+
+					@Instantiable public final class Member0: Instantiable {
+					    @Instantiated let label0: LazilyInstantiated<Label0>
+					    @Instantiated let hubBuilder: Instantiator<Hub>
+					    public init(label0: LazilyInstantiated<Label0>, hubBuilder: Instantiator<Hub>) { self.label0 = label0; self.hubBuilder = hubBuilder }
+					}
+
+					@Instantiable public final class Member1: Instantiable {
+					    @Instantiated let label1: LazilyInstantiated<Label1>
+					    @Instantiated let hubBuilder: Instantiator<Hub>
+					    public init(label1: LazilyInstantiated<Label1>, hubBuilder: Instantiator<Hub>) { self.label1 = label1; self.hubBuilder = hubBuilder }
+					}
+
+					@Instantiable public final class Label0: Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable public final class Label1: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_hubBuilder(label1: LazilyInstantiated<Label1>?, label0: LazilyInstantiated<Label0>?) -> Hub {
+			            let member0Builder = Instantiator<Member0> {
+			                __safeDI_member0Builder(label1: label1)
+			            }
+			            let member1Builder = Instantiator<Member1> {
+			                __safeDI_member1Builder(label0: label0)
+			            }
+			            let leaf = Leaf(label0: label0?.instance, label1: label1?.instance)
+			            return Hub(member0Builder: member0Builder, member1Builder: member1Builder, leaf: leaf)
+			        }
+			        func __safeDI_member0Builder(label1: LazilyInstantiated<Label1>?) -> Member0 {
+			            let label0 = LazilyInstantiated<Label0>(__safeDI_label0)
+			            let hubBuilder = Instantiator<Hub> {
+			                __safeDI_hubBuilder(label1: label1, label0: label0)
+			            }
+			            return Member0(label0: label0, hubBuilder: hubBuilder)
+			        }
+			        func __safeDI_member1Builder(label0: LazilyInstantiated<Label0>?) -> Member1 {
+			            let label1 = LazilyInstantiated<Label1>(__safeDI_label1)
+			            let hubBuilder = Instantiator<Hub> {
+			                __safeDI_hubBuilder(label1: label1, label0: label0)
+			            }
+			            return Member1(label1: label1, hubBuilder: hubBuilder)
+			        }
+			        func __safeDI_label0() -> Label0 {
+			            Label0()
+			        }
+			        func __safeDI_label1() -> Label1 {
+			            Label1()
+			        }
+			        let hubBuilder = Instantiator<Hub> {
+			            __safeDI_hubBuilder(label1: nil, label0: nil)
+			        }
+			        self.init(hubBuilder: hubBuilder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	private static func layingOutRoots<Output>(
