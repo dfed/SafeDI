@@ -197,7 +197,9 @@ struct ConstructionParser {
 		var characters = Array(text)[...]
 		while let character = characters.first {
 			if character == "\n" {
-				if tokens.last != .newline { tokens.append(.newline) }
+				if tokens.last != .newline {
+					tokens.append(.newline)
+				}
 				characters = characters.dropFirst()
 			} else if character == " " || character == "\t" {
 				characters = characters.dropFirst()
@@ -304,7 +306,9 @@ struct ConstructionParser {
 	private mutating func parameterList() -> [(label: String?, name: String)]? {
 		guard take(.symbol("(")) else { return nil }
 		var parameters = [(label: String?, name: String)]()
-		if take(.symbol(")")) { return parameters }
+		if take(.symbol(")")) {
+			return parameters
+		}
 		while true {
 			guard case let .word(first) = tokens[safe: position] else { return nil }
 			position += 1
@@ -315,7 +319,9 @@ struct ConstructionParser {
 				parameters.append((first, first))
 			}
 			guard take(.symbol(":")), skipType(until: [",", ")"]) else { return nil }
-			if take(.symbol(")")) { return parameters }
+			if take(.symbol(")")) {
+				return parameters
+			}
 			guard take(.symbol(",")) else { return nil }
 		}
 	}
@@ -371,7 +377,9 @@ struct ConstructionParser {
 			return .name(word)
 		case .symbol("("):
 			position += 1
-			if take(.symbol(")")) { return .literal("()") }
+			if take(.symbol(")")) {
+				return .literal("()")
+			}
 			guard let inner = expression(), take(.symbol(")")) else { return nil }
 			return inner
 		case .symbol, .newline:
@@ -382,7 +390,9 @@ struct ConstructionParser {
 	private mutating func argumentList() -> [(label: String?, value: ConstructionExpression)]? {
 		var arguments = [(label: String?, value: ConstructionExpression)]()
 		skipNewlines()
-		if take(.symbol(")")) { return arguments }
+		if take(.symbol(")")) {
+			return arguments
+		}
 		while true {
 			skipNewlines()
 			var label: String?
@@ -393,7 +403,9 @@ struct ConstructionParser {
 			guard let value = expression() else { return nil }
 			arguments.append((label, value))
 			skipNewlines()
-			if take(.symbol(")")) { return arguments }
+			if take(.symbol(")")) {
+				return arguments
+			}
 			guard take(.symbol(",")) else { return nil }
 		}
 	}
@@ -406,7 +418,9 @@ struct ConstructionParser {
 		while case let .word(word) = tokens[safe: scan], word != "in" {
 			names.append(word)
 			scan += 1
-			if tokens[safe: scan] == .symbol(",") { scan += 1 }
+			if tokens[safe: scan] == .symbol(",") {
+				scan += 1
+			}
 		}
 		if tokens[safe: scan] == .word("in"), !names.isEmpty {
 			parameterNames = names
@@ -427,8 +441,12 @@ struct ConstructionParser {
 			case let .word(word):
 				text += word
 			case let .symbol(symbol):
-				if symbol == "<" { depth += 1 }
-				if symbol == ">" { depth -= 1 }
+				if symbol == "<" {
+					depth += 1
+				}
+				if symbol == ">" {
+					depth -= 1
+				}
 				text += symbol == "," ? ", " : symbol
 			case .newline:
 				return nil
@@ -445,8 +463,12 @@ struct ConstructionParser {
 			case .newline:
 				return false
 			case let .symbol(symbol):
-				if depth == 0, terminators.contains(symbol) { return true }
-				if ["(", "<", "["].contains(symbol) { depth += 1 }
+				if depth == 0, terminators.contains(symbol) {
+					return true
+				}
+				if ["(", "<", "["].contains(symbol) {
+					depth += 1
+				}
 				if [")", ">", "]"].contains(symbol) {
 					guard depth > 0 else { return false }
 					depth -= 1
@@ -466,8 +488,12 @@ struct ConstructionParser {
 				if tokens[safe: position] == .symbol("(") {
 					var depth = 0
 					repeat {
-						if tokens[safe: position] == .symbol("(") { depth += 1 }
-						if tokens[safe: position] == .symbol(")") { depth -= 1 }
+						if tokens[safe: position] == .symbol("(") {
+							depth += 1
+						}
+						if tokens[safe: position] == .symbol(")") {
+							depth -= 1
+						}
 						position += 1
 					} while depth > 0 && position < tokens.count
 				}
@@ -518,10 +544,10 @@ enum ConstructionBisimulation {
 	}
 
 	/// The most builder pairs a proof compares, and the deepest it inlines calls, before it gives up and proves nothing.
-	static let builderPairLimit = 20000
+	static let builderPairLimit = 20_000
 	static let callDepthLimit = 400
 
-	fileprivate indirect enum Value: Hashable {
+	indirect fileprivate enum Value: Hashable {
 		case instance(Int)
 		case symbol(String)
 		case literal(String)
@@ -820,17 +846,17 @@ enum ConstructionBisimulation {
 		func pairing(_ firstValue: Value, _ secondValue: Value, depth: Int) -> String {
 			switch (firstValue, secondValue) {
 			case let (.instance(firstInstance), .instance(secondInstance)):
-				return firstToSecond[firstInstance] == secondInstance ? "=" : "≠"
+				firstToSecond[firstInstance] == secondInstance ? "=" : "≠"
 			case let (.symbol(firstSymbol), .symbol(secondSymbol)):
-				return firstSymbol == secondSymbol ? "=" : "≠"
+				firstSymbol == secondSymbol ? "=" : "≠"
 			case let (.literal(firstLiteral), .literal(secondLiteral)):
-				return firstLiteral == secondLiteral ? "=" : "≠"
+				firstLiteral == secondLiteral ? "=" : "≠"
 			case let (.member(firstBase, firstMember), .member(secondBase, secondMember)):
-				return firstMember == secondMember ? pairing(firstBase, secondBase, depth: depth) : "≠"
+				firstMember == secondMember ? pairing(firstBase, secondBase, depth: depth) : "≠"
 			case let (.builder(firstBuilder), .builder(secondBuilder)):
-				return "(" + key(firstBuilder, secondBuilder, depth: depth + 1) + ")"
+				"(" + key(firstBuilder, secondBuilder, depth: depth + 1) + ")"
 			case (.instance, _), (.symbol, _), (.literal, _), (.member, _), (.builder, _):
-				return "≠"
+				"≠"
 			}
 		}
 

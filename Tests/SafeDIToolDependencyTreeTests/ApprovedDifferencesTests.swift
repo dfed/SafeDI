@@ -887,12 +887,12 @@ struct ApprovedDifferencesTests: ~Copyable {
 		// Middle's builder hands `nil` where the tree hands Middle's `tag`: another argument.
 		(
 			"            let officeBuilder = Instantiator<Office> {\n                __safeDI_office(tag: tag, logger: logger)\n            }\n            let relayBuilder",
-			"            let officeBuilder = Instantiator<Office> {\n                __safeDI_office(tag: nil, logger: logger)\n            }\n            let relayBuilder"
+			"            let officeBuilder = Instantiator<Office> {\n                __safeDI_office(tag: nil, logger: logger)\n            }\n            let relayBuilder",
 		),
 		// Office makes its screen builder before its owner builder: another creation order.
 		(
 			"            let ownerBuilder = Instantiator<Owner> {\n                __safeDI_ownerBuilder(tag: tag, logger: logger)\n            }\n            let screenBuilder = Instantiator<Screen> {\n                __safeDI_screenBuilder(tag: $0, logger: logger)\n            }",
-			"            let screenBuilder = Instantiator<Screen> {\n                __safeDI_screenBuilder(tag: $0, logger: logger)\n            }\n            let ownerBuilder = Instantiator<Owner> {\n                __safeDI_ownerBuilder(tag: tag, logger: logger)\n            }"
+			"            let screenBuilder = Instantiator<Screen> {\n                __safeDI_screenBuilder(tag: $0, logger: logger)\n            }\n            let ownerBuilder = Instantiator<Owner> {\n                __safeDI_ownerBuilder(tag: tag, logger: logger)\n            }",
 		),
 		// A screen builds a second service: another construction.
 		("return Screen(tag: tag, service: service)", "return Screen(tag: tag, service: __safeDI_service(tag: tag, logger: logger))"),
