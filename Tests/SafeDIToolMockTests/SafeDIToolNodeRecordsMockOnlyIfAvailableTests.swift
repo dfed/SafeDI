@@ -1432,6 +1432,72 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		#expect(output.mockFiles == walkOutput.mockFiles)
 	}
 
+	/// `R0` renames `x0` only if available beneath `P1`'s mock root, which takes `x0` by value, since `R2` requires it and
+	/// the mock builds no `Q0`, and beneath `M0`, which binds it in a `SendableLazilyInstantiated`. Rule 1 keys the read the
+	/// root's parameter answers as `nil`, which takes the wrapper's key from `M0`'s binding beneath, while the walk reads the
+	/// parameter, which has no instance: the records keep the walk.
+	@Test
+	mutating func mock_keepsTheWalk_whenRenameOnlyIfAvailableReadsMockRootsParameterLabelBoundLazilyBeneath() async throws {
+		let fixture = [
+			"Types.swift": """
+			public protocol Q0: Sendable {}
+
+			@Instantiable
+			public final class X0: Instantiable, Q0 {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class R0: Instantiable, Sendable {
+			    public init(r0x0: Q0?) {
+			        self.r0x0 = r0x0
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "x0", ofType: Q0.self, onlyIfAvailable: true) let r0x0: Q0?
+			}
+
+			@Instantiable
+			public final class R2: Instantiable {
+			    public init(x0: Q0) {
+			        self.x0 = x0
+			    }
+
+			    @Received let x0: Q0
+			}
+
+			@Instantiable
+			public final class M0: Instantiable, Sendable {
+			    public init(x0: SendableLazilyInstantiated<Q0>, r0Builder: SendableInstantiator<R0>) {
+			        self.x0 = x0
+			        self.r0Builder = r0Builder
+			    }
+
+			    @Instantiated(fulfilledByType: "X0") let x0: SendableLazilyInstantiated<Q0>
+			    @Instantiated let r0Builder: SendableInstantiator<R0>
+			}
+
+			@Instantiable(generateMock: true)
+			public final class P1: Instantiable {
+			    public init(r0: R0, r2: R2, m0: M0) {
+			        self.r0 = r0
+			        self.r2 = r2
+			        self.m0 = m0
+			    }
+
+			    @Instantiated let r0: R0
+			    @Instantiated let r2: R2
+			    @Instantiated let m0: M0
+			}
+			""",
+		]
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["lazy"])
+		#expect(output.mockFiles == walkOutput.mockFiles)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

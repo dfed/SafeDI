@@ -97,6 +97,56 @@ struct SafeDIToolNodeRecordsFilledCallForwardingTests: ~Copyable {
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
+	/// `Mid` receives `token` by value, which `Root` declares in a lazy wrapper: `Mid` binds nothing of its own and reads
+	/// the wrapper's instance, so the fill of `Panel`'s place beneath it captures the wrapper and reads its instance
+	/// (`FillCallerSources.visibleDeclarations(facts:call:variant:)`), as the tree does.
+	@Test(arguments: ["LazilyInstantiated", "SendableLazilyInstantiated"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutFilledCallFromNodeRecords_whenFillReadsValueTypeAboveReceivesFromLazyWrapper(wrapper: String) async throws {
+		let reports = try await reports(of: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol Gadget {}",
+				seamFixtureType(named: "Token", declarations: [], conformances: ", Sendable"),
+				seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let gadget: any Gadget"]),
+			],
+			app: [
+				seamFixtureType(named: "Mid", declarations: ["@Received let token: Token", "@Instantiated let panel: Panel"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultGadget", fulfilling: "Gadget", declarations: ["@Received let token: Token"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let token: \(wrapper)<Token>", "@Instantiated let mid: Mid"]),
+			],
+		))
+		#expect(reports.filter { $0.root == "Root" }.map(\.everyRefusal) == [[]])
+		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	/// `Screen`'s fill of `Model`'s place, `DefaultService`, receives `token`, which `Desk` binds in a
+	/// `SendableLazilyInstantiated` and `Root` by value, so the fill takes the wrapper; `DefaultService` builds `Panel`, whose
+	/// fill reads `token` of `DefaultService`'s fill: it captures the fill's wrapper and reads its instance, as the tree does.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutFilledCallFromNodeRecords_whenFillInsideFillReadsValueOuterFillTakesAsSendableWrapper() async throws {
+		let reports = try await reports(of: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol Service {}",
+				"public protocol Gadget {}",
+				seamFixtureType(named: "Token", declarations: [], conformances: ", Sendable"),
+				seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let gadget: any Gadget"]),
+				seamFixtureType(named: "Model", declarations: ["@Instantiated let service: any Service"]),
+				seamFixtureType(named: "Desk", declarations: ["@Instantiated let token: SendableLazilyInstantiated<Token>", "@Instantiated let model: Model"]),
+				seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let desk: Desk", "@Instantiated let model: Model"]),
+			],
+			app: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Received let token: Token", "@Instantiated let panel: Panel"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultGadget", fulfilling: "Gadget", declarations: ["@Received let token: Token"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let token: Token", "@Instantiated let screen: Screen"]),
+			],
+		))
+		#expect(reports.filter { $0.root == "Root" }.map(\.everyRefusal) == [[]])
+		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

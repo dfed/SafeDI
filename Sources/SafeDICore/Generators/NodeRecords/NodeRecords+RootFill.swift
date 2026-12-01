@@ -609,17 +609,21 @@ struct FillCallerSources {
 	}
 
 	/// The nearest declaration of `label` in the scopes that enclose `variant`'s declaration: a property one of them builds, else
-	/// one its type receives or forwards, else what a mock's body is declared inside.
+	/// one its type receives or forwards, else what a mock's body is declared inside. A type that receives the label by value
+	/// where a `LazilyInstantiated` or a `SendableLazilyInstantiated` above it answers the read binds nothing of its own: its
+	/// body reads the wrapper's instance, and the label names the wrapper there
+	/// (`NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf:of:variant:in:)`).
 	private func nearestDeclaration(of label: String, above variant: VariantID) -> Property? {
 		var variant = variant
 		while let (caller, _) = callerByVariant[Int(variant)] {
 			let binder = world.declaration(of: caller)
-			if let declared = world.edges(from: binder).lazy.filter({ world.construction(of: $0) != .fill }).compactMap({ world.property(of: $0) }).first(where: { $0.label == label })
-				?? world.scope(of: binder).instantiable.dependencies.lazy.map(\.property).first(where: { $0.label == label })
-			{
+			if let declared = world.edges(from: binder).lazy.filter({ world.construction(of: $0) != .fill }).compactMap({ world.property(of: $0) }).first(where: { $0.label == label }) {
 				return declared
+			} else if let declared = world.scope(of: binder).instantiable.dependencies.lazy.map(\.property).first(where: { $0.label == label }) {
+				return NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world) ?? declared
+			} else {
+				variant = caller
 			}
-			variant = caller
 		}
 		return rootDeclarations.first { $0.label == label }
 	}
