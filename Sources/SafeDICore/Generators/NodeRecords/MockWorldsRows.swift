@@ -478,10 +478,8 @@ struct MockWorldsRows: Sendable {
 				filledCalls: &filledCalls,
 			)
 			return (.success(made.record), reads(of: variant, in: world.graph, arrivals: arrivals, answers: onlyIfAvailableAnswers, rootBindings: world.rootBindings(ofLabel:)))
-		} catch let refusal as NodeRecordRefusal {
-			return (.failure(NoRowError(reason: .refused(refusal))), [])
 		} catch {
-			return (.failure(NoRowError(reason: .refused(.recordsThrew))), [])
+			return (.failure(NoRowError(reason: .refused(error))), [])
 		}
 	}
 

@@ -37,7 +37,7 @@ extension NodeRecords {
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children: [GeneratedCode],
-	) throws -> BuiltPlaceRecord {
+	) throws(NodeRecordRefusal) -> BuiltPlaceRecord {
 		try builtByInitializerRecord(
 			of: declaration,
 			variant: variant,

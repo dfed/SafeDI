@@ -124,7 +124,7 @@ extension NodeRecords {
 		wrapperArgumentNames: [Property: String],
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children: [GeneratedCode],
-	) throws -> BuiltPlaceRecord {
+	) throws(NodeRecordRefusal) -> BuiltPlaceRecord {
 		let record = try mockConstructionRecord(
 			of: declaration,
 			variant: variant,

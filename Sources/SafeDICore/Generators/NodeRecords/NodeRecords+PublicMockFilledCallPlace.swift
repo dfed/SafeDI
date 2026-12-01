@@ -42,7 +42,7 @@ extension NodeRecords {
 		typesDeclaredEscaping: Set<TypeDescription>,
 		childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
-	) throws -> AliasPlaceRecord {
+	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		let scope = world.scope(of: declaration)
 		guard let call = scope.publicMockCall, case let .success(records) = records else { throw NodeRecordRefusal.publicMockCallFills }
 		// A receive the call binds again under its label is declared in the call's function, which a call spelled in place
@@ -111,7 +111,7 @@ extension NodeRecords {
 		childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 		in world: some NodeRecordSources,
-	) throws -> [GeneratedCode] {
+	) throws(NodeRecordRefusal) -> [GeneratedCode] {
 		GenerationWork.record(1, by: .spellingFilledCallStatements)
 		let indent = ScopeGenerator.standardIndent
 		let fillsByDeclaration = Dictionary(grouping: records.fills, by: \.facts.declaration)

@@ -51,7 +51,7 @@ extension NodeRecords {
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children: [GeneratedCode],
-	) throws -> BuiltPlaceRecord {
+	) throws(NodeRecordRefusal) -> BuiltPlaceRecord {
 		// A member of a cycle reads a label its function takes as a cycle parameter from that parameter, which each call
 		// passes as it sees it.
 		try builtByInitializerRecord(

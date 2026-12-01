@@ -268,7 +268,7 @@ extension NodeRecords {
 		filledBuilderValues: [String: String] = [:],
 		overrideFills: [String: MockOverrideFill] = [:],
 		isSpelledInPlace: Bool = false,
-	) throws -> BuiltPlaceRecord {
+	) throws(NodeRecordRefusal) -> BuiltPlaceRecord {
 		let scope = world.scope(of: declaration)
 		let instantiable = scope.instantiable
 		// A call is a node built as a property, whose leaf takes the called tier's parameters as its mock's
