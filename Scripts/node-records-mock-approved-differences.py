@@ -448,6 +448,9 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
                 raise SystemExit('%s reads %s, which a scope between its declaration and this place binds again' % (name,label))
         sub=[ (ind+'    '+b if b else b) for b in (fold_empty(TOKEN.sub(lambda _:expr,x)) if expr is not None else x for x in body)]
         if handed: sub=[handed.sub(lambda _:loop,x) for x in sub]
+        # a fresh configuration holds no override: its `safeDIBuilder` read where it was handed is `nil`, as the walk
+        # writes (an override closure defaults to `nil`; a nested configuration's field to `.init()`, never read so)
+        sub=[FRESH_OVERRIDE_READ.sub('nil',x) for x in sub]
         if how: sub=[choose_left_out(x,left_out) for x in sub]
         if how:
             # a copy has no configuration where its place is left out, or where what it is handed is a fresh
@@ -549,6 +552,7 @@ WALK_LINES=set()
 SERVES_BOTH=set()
 # a fresh configuration, or the configuration it holds for a place beneath (as fresh as it is)
 FRESH_CONFIGURATION=re.compile(r'^[\w.]+\.SafeDIMockConfiguration\(\)(?:\.\w+)*$')
+FRESH_OVERRIDE_READ=re.compile(r'(?<![\w.])(?:[\w.]+\.SafeDIMockConfiguration|__safeDI_\w+_MockConfiguration)\(\)\.safeDIBuilder(?![\w(])')
 def drop_fresh_fields(line,fresh):
     argument=re.compile(r'(, )?(?<![\w.`])(\w+): '+re.escape(fresh)+r'\.(\w+)(?![\w.(\[?!])(, )?')
     position=0

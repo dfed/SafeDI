@@ -424,6 +424,10 @@ CASES = [
           '            let token: Token? = nil\n            let api: any Api = if let safeDIBuilder = safeDIOverrides.api { safeDIBuilder(token) }')),
     ('13', 'the function writes nil where it read its parameter',
      once('LiveApi(token: token)', 'LiveApi(token: nil)')),
+    # entry 20: a fresh public configuration's override read where it was handed is `nil` (cycles' twins, 12-01)
+    ('20-fresh-override', 'a cut child is handed a configuration the caller holds instead of a fresh one',
+     once('__safeDI_entered.entering(0, __safeDI_FuzzFeature_Z10_TwinModel_MockConfiguration()))',
+          '__safeDI_entered.entering(0, safeDIOverrides.twinFirstBuilder.twinModel))')),
     ('3-moved-out', 'a moved-out function reads another configuration’s field in place',
      once('safeDIOverrides.actorStore.actorWorker.actorHelper.actorChild {', 'safeDIOverrides.actorOther.actorHelper.actorChild {')),
     ('3-moved-out', 'a moved-out function reads the mock’s own overrides where the walk reads the local',
