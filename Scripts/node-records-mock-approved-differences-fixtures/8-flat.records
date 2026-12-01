@@ -1,0 +1,93 @@
+extension S21_T0 {
+    /// Overrides for the mock dependency tree.
+    nonisolated public struct SafeDIOverrides {
+        public init(
+            t3: __safeDI_FuzzFeature_S21_T3_MockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                clock: nil,
+                t3: t3,
+                shelf: nil
+            )
+        }
+
+        package init(
+            clock: (() -> S21_Clock)? = nil,
+            t3: __safeDI_FuzzFeature_S21_T3_MockConfiguration = .init(),
+            shelf: (() -> S21_Space.S21_Shelf)? = nil
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                clock: clock,
+                t3: t3,
+                shelf: shelf
+            )
+        }
+
+        package var clock: (() -> S21_Clock)? { __safeDI_storage.clock }
+        public var t3: __safeDI_FuzzFeature_S21_T3_MockConfiguration { __safeDI_storage.t3 }
+        package var shelf: (() -> S21_Space.S21_Shelf)? { __safeDI_storage.shelf }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                clock: (() -> S21_Clock)?,
+                t3: __safeDI_FuzzFeature_S21_T3_MockConfiguration,
+                shelf: (() -> S21_Space.S21_Shelf)?
+            ) {
+                self.clock = clock
+                self.t3 = t3
+                self.shelf = shelf
+            }
+
+            let clock: (() -> S21_Clock)?
+            let t3: __safeDI_FuzzFeature_S21_T3_MockConfiguration
+            let shelf: (() -> S21_Space.S21_Shelf)?
+        }
+    }
+
+    public static func mock(
+        retries: Int? = nil,
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S21_T0 {
+        S21_T0.__safeDI_mock(retries: retries, safeDIOverrides: safeDIOverrides)
+    }
+
+    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+    public static func __safeDI_mock(
+        retries: Int? = nil,
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S21_T0 {
+        S21_T0.__safeDI_mock(retries: retries, clock: nil, shelf: nil, safeDIOverrides: safeDIOverrides)
+    }
+
+    package static func mock(
+        retries: Int? = nil,
+        clock: S21_Clock? = nil,
+        shelf: S21_Space.S21_Shelf? = nil,
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S21_T0 {
+        S21_T0.__safeDI_mock(retries: retries, clock: clock, shelf: shelf, safeDIOverrides: safeDIOverrides)
+    }
+
+    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+    package static func __safeDI_mock(
+        retries: Int? = nil,
+        clock: S21_Clock? = nil,
+        shelf: S21_Space.S21_Shelf? = nil,
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S21_T0 {
+        let retries = retries ?? (3)
+        let clock: S21_Clock = if let clock { clock } else if let safeDIBuilder = safeDIOverrides.clock { safeDIBuilder() } else { S21_Clock.instantiate() }
+        func __safeDI_t3() -> S21_T3 {
+            return S21_T3.__safeDI_init(clock: clock, capacity: safeDIOverrides.t3.capacity, spelled0: safeDIOverrides.t3.spelled0, safeDIBuilder: safeDIOverrides.t3.safeDIBuilder)
+        }
+        let t3: S21_T3 = __safeDI_t3()
+        let shelf = if let shelf { shelf } else if let safeDIBuilder = safeDIOverrides.shelf { safeDIBuilder() } else { S21_Space.S21_Shelf() }
+        return S21_T0(t3: t3, shelf: shelf, retries: retries)
+    }
+}
+
+extension S21_T0 {
+    public enum __safeDI_S21_T0_mock_3089BFB5F40D5799 {}
+}
