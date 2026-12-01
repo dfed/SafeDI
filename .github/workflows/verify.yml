@@ -231,7 +231,7 @@ jobs:
         if: ${{ inputs.mode == 'release' }}
         continue-on-error: true
         timeout-minutes: 2
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         env:
           ARTIFACT_NAME: ${{ steps.build-artifact.outputs.name }}
         with:
