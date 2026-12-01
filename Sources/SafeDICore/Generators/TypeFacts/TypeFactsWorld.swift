@@ -752,7 +752,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 	/// in a row's order: a row holds a node's labels by module ID, or by value where it is served.
 	/// Filtering keeps the order of the labels it keeps, since each comes where the walk first meets it, so a call that
 	/// closes a cycle asks the closed-on declaration only for the labels this walk has yet to meet.
-	private func parameterOrder(of declaration: DeclarationID, among wanted: Set<WorldLabelID>?, joining joined: Set<WorldLabelID> = [], walking: Set<DeclarationID>, closersOnWalkedMeetNothing: Bool = false, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
+	private func parameterOrder(of declaration: DeclarationID, among wanted: Set<WorldLabelID>?, joining joined: Set<WorldLabelID> = [], walking: Set<DeclarationID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
 		// The declaration's own label is no parameter: every call is made where a declaration of it is being built.
 		let ownLabel = graph.nodes[Int(declaration)].property.map(\.label)
 		var unmet = Set(labels(of: declaration).filter { labelTexts[Int($0)] != ownLabel }).union(madeAgainParameterLabels(of: declaration))
@@ -790,14 +790,11 @@ extension TypeFactsGraph: TypeFactsWorld {
 					let closedOn = Int32(node)
 					if closedOn == declaration {
 						ownClosingCallPosition = ownClosingCallPosition ?? order.count
-					} else if closersOnWalkedMeetNothing, walking.contains(closedOn) {
-						// Inside the walk of a declaration a call further in closes on, a call that closes on a walk further
-						// out meets nothing, as the tree's first pass finds it.
-					} else {
-						// A call that closes on a walk further out meets that declaration's order, which its walk, still going,
-						// has not settled: its walk with every such call meeting nothing, as the tree's first pass finds it.
-						parameterOrder(of: closedOn, among: unmet, walking: walking, closersOnWalkedMeetNothing: closersOnWalkedMeetNothing || walking.contains(closedOn), in: cycleFacts).forEach(meet)
+					} else if !walking.contains(closedOn) {
+						parameterOrder(of: closedOn, among: unmet, walking: walking, in: cycleFacts).forEach(meet)
 					}
+					// A call that closes on a walk further out meets nothing here: that walk goes on and meets the labels where
+					// its body reads them, as for a call on this walk's own declaration, never in a row's order.
 				}
 				continue
 			}
