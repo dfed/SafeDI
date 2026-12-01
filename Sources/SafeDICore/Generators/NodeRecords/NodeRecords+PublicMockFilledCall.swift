@@ -153,7 +153,7 @@ struct PublicMockFilledCallRecords: Sendable {
 	/// store's part was made for, since the part's world met the call outside any fill.
 	static func ofStoredCallPart(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph) -> PublicMockFilledCallRecords? {
 		let scope = world.scope(of: call)
-		guard let key = world.publicMockCallParts.key(ofCallOf: scope), case let .success(storedPart)? = world.publicMockCallParts.part(for: key), !FillInnerScopes.isInsideFill(call, in: world), let callPart = storedPart.at(call: call, holeArguments: scope.holeArguments, in: world) else { return nil }
+		guard let key = world.publicMockCallParts.key(ofCallOf: scope), case let .success(storedPart)? = world.publicMockCallParts.part(for: key), !FillInnerScopes.isInsideFill(call, in: world), let callPart = storedPart.at(call: call, in: world) else { return nil }
 		let callerSources = FillCallerSources(world: world)
 		// A stored part's fills read nothing of the caller's scope (`MockWorldsGraph.callParts`), so it reads no declaration of it.
 		return joining(callPart, PublicMockCallerFillRecords.of(callPart, call: call, variant: variant, sources: callerSources, callerReadDeclarations: []))
@@ -201,6 +201,10 @@ struct PublicMockCallFillRecords: Sendable {
 		let signature: FillSignature
 		let functionName: String
 		let scopeParameterName: String
+		/// The index of the fill's argument among the call's hole arguments, which a call of the same key
+		/// (`PublicMockCallKey`, which lists the arguments in order) passes for the same place: `at(call:in:)` finds the
+		/// fill's node in another world by it, spelling no fill key.
+		let holeIndex: Int32
 	}
 
 	/// A fill an override closure is handed a function over, as `ScopeGenerator.PublicMockOverrideBuilder.fill` holds it.
@@ -230,12 +234,18 @@ struct PublicMockCallFillRecords: Sendable {
 	/// This part where its call is `call` of `world`, a call of the same key (`PublicMockCallKey`) as the one it was made
 	/// for in another world: each fill's facts at the node `call` passes for the same place, the part's only declarations
 	/// of a world. `nil` where `call` passes no node for a fill's place.
-	func at(call: DeclarationID, holeArguments: [ConstructionScope.HoleArgument], in world: TypeFactsGraph) -> PublicMockCallFillRecords? {
-		guard let fillNodeByKey = FillFacts.fillNodesByKey(of: call, holeArguments: holeArguments, in: world) else { return nil }
+	func at(call: DeclarationID, in world: TypeFactsGraph) -> PublicMockCallFillRecords? {
+		// The node the call passes for each fill argument, by its index among the call's hole arguments.
+		let edges = world.edges(from: call)
+		var fillNodeByHoleIndex = [Int32: DeclarationID]()
+		for index in world.fillIndices(ofEdgesIn: edges.indices) {
+			let worldFill = world.fill(index)
+			fillNodeByHoleIndex[worldFill.holeIndex] = edges[Int(worldFill.edge)]
+		}
 		var fillsAtCall = [Fill]()
 		for fill in fills {
-			guard let node = fillNodeByKey[fill.facts.key] else { return nil }
-			fillsAtCall.append(Fill(facts: fill.facts.at(node), signature: fill.signature, functionName: fill.functionName, scopeParameterName: fill.scopeParameterName))
+			guard let node = fillNodeByHoleIndex[fill.holeIndex] else { return nil }
+			fillsAtCall.append(Fill(facts: fill.facts.at(node), signature: fill.signature, functionName: fill.functionName, scopeParameterName: fill.scopeParameterName, holeIndex: fill.holeIndex))
 		}
 		return PublicMockCallFillRecords(levelFunctions: levelFunctions, fills: fillsAtCall, inlinedFillKeys: inlinedFillKeys, rootCallsByLabel: rootCallsByLabel, overrideFillsByLabel: overrideFillsByLabel)
 	}
@@ -352,17 +362,23 @@ struct PublicMockCallFillRecords: Sendable {
 			fillMemberParameterFieldsByKey: memberParameterFieldsByKey,
 			typesDeclaredEscaping: Self.typesDeclaredEscaping(beneath: call, in: world),
 		)
+		// Each fill's argument by its key, which a world built for another root of the call's key finds by index.
+		var holeIndexByFillKey = [String: Int32]()
+		for case let (index, .fill(hole, _, _)) in world.scope(of: call).holeArguments.enumerated() {
+			holeIndexByFillKey[ScopeGenerator.fillKey(of: hole)] = Int32(index)
+		}
 		// Each fill one case's place makes, named as the call names it.
 		var fills = [Fill]()
 		var seenCaseKeys = Set<String>()
 		for facts in allFacts where seenCaseKeys.insert(ScopeGenerator.fillCaseKey(of: facts.hole)).inserted {
 			let caseKey = ScopeGenerator.fillCaseKey(of: facts.hole)
-			if let functionName = names.functionName(ofFill: caseKey), let scopeParameterName = names.scopeParameterName(ofFill: caseKey) {
+			if let functionName = names.functionName(ofFill: caseKey), let scopeParameterName = names.scopeParameterName(ofFill: caseKey), let holeIndex = holeIndexByFillKey[facts.key] {
 				fills.append(Fill(
 					facts: facts,
 					signature: FilledCallRecords.signature(of: facts, isSendable: decisions.sendableKeys.contains(facts.key), isCalledByOverrideClosure: overrideFillKeys.contains(facts.key)),
 					functionName: functionName,
 					scopeParameterName: scopeParameterName,
+					holeIndex: holeIndex,
 				))
 			}
 		}
