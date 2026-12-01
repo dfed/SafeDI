@@ -47,22 +47,98 @@ extension NodeRecords {
 		variant: VariantID,
 		in world: some NodeRecordVariantFacts,
 		answers: OnlyIfAvailableAnswers,
+		fillDeclarations: [Property]? = nil,
 		cycleParameterLabels: Set<String> = [],
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children: [GeneratedCode],
 	) throws -> BuiltPlaceRecord {
-		// A member of a cycle reads a label its function takes as a cycle parameter from that parameter, which each call
-		// passes as it sees it.
-		try builtByInitializerRecord(
+		let unavailableProperties: Set<Property>
+		var instanceProperties = lazilyInstantiatedInstanceProperties.union(answers.rootWrappersInstancesRead(by: variant))
+		if let fillDeclarations {
+			// A fill's tree is handed what its function binds, takes and captures, and nothing else of the world above it:
+			// each receive only if available reads the declaration of its label there, in the form it reads, or is passed
+			// `nil`.
+			// A rename only if available inside a fill is not answered here yet: the tree's fill keeps it.
+			guard !world.scope(of: declaration).instantiable.dependencies.contains(where: { dependency in
+				if case .aliased(fulfillingProperty: _, erasedToConcreteExistential: _, onlyIfAvailable: true) = dependency.source {
+					true
+				} else {
+					false
+				}
+			}) else { throw NodeRecordRefusal.onlyIfAvailable }
+			var unavailableInFill = Set<Property>()
+			for dependency in world.scope(of: declaration).instantiable.dependencies where dependency.source == .received(onlyIfAvailable: true) {
+				if let declared = fillDeclarations.first(where: { $0.label == dependency.property.label }) {
+					if declared.propertyType.isLazilyInstantiated, !dependency.property.propertyType.isLazilyInstantiated {
+						// A value held in an optional `LazilyInstantiated` is read through its instance, which the root's layout
+						// spells as `nil` where the label is declared with several types (`TypeKeyLayout.servesNoRead`): not laid
+						// out here yet.
+						guard !declared.typeDescription.isOptional else { throw NodeRecordRefusal.onlyIfAvailable }
+						instanceProperties.insert(dependency.property.asUnwrappedProperty)
+					} else {
+						// A declaration of the label in no form the receive reads, which the tree answers by what else is in
+						// scope where the fill runs, is not answered here yet.
+						guard !CycleParameter.forms(providedBy: declared).isDisjoint(with: dependency.property.formsReadByOnlyIfAvailableReceive) else { throw NodeRecordRefusal.onlyIfAvailable }
+					}
+				} else {
+					// A value the world answers above the fill that the fill is not handed, such as a wrapper that rebinds
+					// itself around the call, is one the tree's fill captures where it is in scope: a shape this record does
+					// not make.
+					guard answers.unavailableProperties(of: variant).contains(dependency.property) else { throw NodeRecordRefusal.onlyIfAvailable }
+					unavailableInFill.insert(dependency.property)
+				}
+			}
+			unavailableProperties = unavailableInFill
+		} else {
+			// A member of a cycle reads a label its function takes as a cycle parameter from that parameter, which each call
+			// passes as it sees it.
+			unavailableProperties = answers.unavailableProperties(of: variant).filter { !cycleParameterLabels.contains($0.label) }
+		}
+		return try builtByInitializerRecord(
 			of: declaration,
 			variant: variant,
 			in: world,
-			unavailableProperties: answers.unavailableProperties(of: variant).filter { !cycleParameterLabels.contains($0.label) },
-			lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties.union(answers.rootWrappersInstancesRead(by: variant)),
+			unavailableProperties: unavailableProperties,
+			lazilyInstantiatedInstanceProperties: instanceProperties,
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			children: children,
 		)
+	}
+
+	/// What the function of the fill `declaration` builds declares for its tree, where `declaration` fills a place of a seam
+	/// its parent calls whose records are made (`FilledCallRecords`): the values of its case it binds, what it takes after
+	/// them, and the caller's declarations its tree reads; `nil` for any other node.
+	/// - Throws: `NodeRecordRefusal.onlyIfAvailable` where the fills of two cases the node fills declare a label a receive
+	///   only if available of its type reads in different forms, or one does and the other does not: the call lays the node
+	///   out once for all of them (`filledSeamCallRecord`), where the tree writes each fill's own. `NodeRecordRefusal.fill`
+	///   where a fill of the call reads a value the call's parent builds after the call.
+	static func fillDeclarations(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts, filledCalls: inout FilledCallRecordsMemo) throws(NodeRecordRefusal) -> [Property]? {
+		guard world.construction(of: declaration) == .fill else { return nil }
+		let labelsRead = Set(world.scope(of: declaration).instantiable.dependencies.filter { $0.source == .received(onlyIfAvailable: true) }.map(\.property.label))
+		var declarationsOfEachFill = [[Property]]()
+		for parent in world.parents(of: declaration).map(\.parent) {
+			guard case let .success(records) = filledCalls.records(of: parent, in: world) else { continue }
+			// Once for each call, however many of its fills receive a value only if available.
+			let surroundings = filledCalls.surroundings(of: parent, records: records, in: world)
+			guard !surroundings.fillReadsValueBuiltAfterCall else { throw .fill }
+			let labelsBeingBuilt = surroundings.labelsBeingBuilt
+			for fill in records.fills where fill.facts.declaration == declaration {
+				let facts = fill.facts
+				let boundLabels = Set(facts.bound)
+				let fields = facts.takesPayloadFields
+					? facts.memberParameters
+					: (facts.hole.enumPlace?.values ?? facts.hole.fields).filter { boundLabels.contains($0.property.label) } + facts.parametersTaken
+				// A caller's declaration the call is built inside of is still being built where the fill runs: the tree hands a
+				// receive of it only if available a rebinding, which this record does not make.
+				guard !fill.callerDeclarations.contains(where: { labelsBeingBuilt.contains($0.label) && labelsRead.contains($0.label) }) else { throw .onlyIfAvailable }
+				declarationsOfEachFill.append(fields.map(\.property) + fill.callerDeclarations.filter { !labelsBeingBuilt.contains($0.label) })
+			}
+		}
+		guard let first = declarationsOfEachFill.first else { return nil }
+		let firstRead = Set(first.filter { labelsRead.contains($0.label) })
+		guard declarationsOfEachFill.allSatisfy({ Set($0.filter { labelsRead.contains($0.label) }) == firstRead }) else { throw .onlyIfAvailable }
+		return first
 	}
 }
 
@@ -172,6 +248,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 		for label in pinnedLabels {
 			pinsByVariant[Int(world.rootVariant)][label] = [[]]
 		}
+		// By variant, the receives only if available of the types above it, by label, that no type between declares again:
+		// what the nearest declaration of a label is where the walk reaches a rename beneath them.
+		var onlyIfAvailableReceivesAboveByVariant = [[String: Set<Property>]](repeating: [:], count: world.variantCount)
 		var variantsToVisit = [world.rootVariant]
 		while let variant = variantsToVisit.popLast() {
 			let declaration = world.declaration(of: variant)
@@ -275,6 +354,19 @@ struct OnlyIfAvailableAnswers: Sendable {
 						}
 					}
 				}
+				var receivesAboveCallee = onlyIfAvailableReceivesAboveByVariant[Int(variant)]
+				for edge in edges {
+					if let property = world.property(of: edge) {
+						receivesAboveCallee[property.label] = nil
+					}
+				}
+				for dependency in scope.instantiable.dependencies where dependency.source == .forwarded {
+					receivesAboveCallee[dependency.property.label] = nil
+				}
+				for dependency in scope.instantiable.dependencies where dependency.source == .received(onlyIfAvailable: true) {
+					receivesAboveCallee[dependency.property.label] = [dependency.property]
+				}
+				onlyIfAvailableReceivesAboveByVariant[Int(callee)].merge(receivesAboveCallee) { $0.union($1) }
 				// A fill's body is a function of its own, which declares what the fill binds, takes and captures around it
 				// (`FilledCallRecords.Fill.outerDeclarations`).
 				if world.construction(of: world.declaration(of: callee)) == .fill, let fill = filledCallRecords?.fills.first(where: { $0.facts.declaration == world.declaration(of: callee) }) {
@@ -368,6 +460,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 							guard world.kind(of: edges[siblingEdgeIndex]) != .alias, let property = world.property(of: edges[siblingEdgeIndex]), property.label == fulfillingProperty.label else { return nil }
 							return Binding(property: property, state: positionByEdgeIndex[siblingEdgeIndex] < positionByEdgeIndex[edgeIndex] ? .available : .builtLater)
 						}
+						// A receive only if available above of the fulfilling label in no form the rename reads is the nearest
+						// declaration the records hand the rename's type, where the walk reads the mock's own binding: not laid
+						// out here yet.
+						guard !childBindings.isEmpty || !(onlyIfAvailableReceivesAboveByVariant[Int(variant)][fulfillingProperty.label] ?? []).contains(where: {
+							CycleParameter.forms(providedBy: $0).isDisjoint(with: fulfillingProperty.formsReadByOnlyIfAvailableReceive)
+						}) else { throw .onlyIfAvailableAnsweredApart }
 						var renameContext = context
 						if !childBindings.isEmpty {
 							renameContext[fulfillingProperty.label] = childBindings

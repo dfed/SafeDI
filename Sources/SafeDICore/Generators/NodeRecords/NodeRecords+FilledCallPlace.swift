@@ -27,6 +27,15 @@ extension NodeRecords {
 		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union([.construction]))
 	}
 
+	/// The claim of `declaration` where it fills a place of the seam its parent calls (`fillClaim(of:in:)`) and its type
+	/// receives a property only if available or declares a rename: of kind `receivesOnlyIfAvailable`, whose record reads each
+	/// such receive's answer from what the fill declares (`fillDeclarations(of:in:filledCalls:)`), built as its type's
+	/// initializer builds it. The record refuses a rename only if available inside a fill.
+	static func fillReceivingOnlyIfAvailableClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts) -> NodeRecordClaim? {
+		guard let fill = fillClaim(of: declaration, in: world), let claim = receivesOnlyIfAvailableClaim(of: declaration, in: world) else { return nil }
+		return NodeRecordClaim(kind: claim.kind, discharges: claim.discharges.union(fill.discharges), refusals: claim.refusals)
+	}
+
 	/// The claim of `declaration` as `builtByInitializer` where only the trees of fills build it in a mock root's world,
 	/// once a test turns on records of filled calls: no override reaches a fill's tree, so the node is built as its type's
 	/// initializer builds it, as the fill above it is (`fillClaim(of:in:)`). Only a fill whose whole tree is so built has

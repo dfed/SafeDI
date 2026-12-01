@@ -355,6 +355,19 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
+	/// What surrounds `call`, a filled seam call whose records are `records`, made the first time it is asked for: a walk of
+	/// every declaration above the call and a look at each caller's children, so it grows with the declarations above the
+	/// call and the callers' children, once for each call rather than for each of its fills.
+	mutating func surroundings(of call: DeclarationID, records: FilledCallRecords, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> FilledCallSurroundings {
+		if let surroundings = surroundingsByCall[call] {
+			return surroundings
+		} else {
+			let surroundings = FilledCallSurroundings(of: call, records: records, in: world)
+			surroundingsByCall[call] = surroundings
+			return surroundings
+		}
+	}
+
 	/// The records of `call`, a call of another module's public mock in `world` that fills places, made the first time they
 	/// are asked for: the call's claim (`NodeRecords.publicMockCallClaim(of:in:filledCalls:)`) and its place
 	/// (`NodeRecords.publicMockFilledCallRecord`) both read them.
@@ -410,5 +423,38 @@ struct FilledCallRecordsMemo {
 	private var fillCountByType: [TypeDescription: Int]?
 	private var isBeneathFillByDeclaration: [Bool]?
 	private var recordsByCall = [DeclarationID: Result<FilledCallRecords, NodeRecordRefusal>]()
+	private var surroundingsByCall = [DeclarationID: FilledCallSurroundings]()
 	private var publicMockRecordsByCall = [DeclarationID: Result<PublicMockFilledCallRecords, NodeRecordRefusal>]()
+}
+
+/// What a filled seam call's fills read around the call that its records do not order (`NodeRecords.fillDeclarations(of:in:filledCalls:)`).
+struct FilledCallSurroundings {
+	/// The labels of the call and of every declaration on a route above it, which are still being built where a fill of
+	/// the call runs: the tree hands a fill no value of them.
+	let labelsBeingBuilt: Set<String>
+	/// Whether a caller builds, after the call (`TypeFactsEdge.buildPosition`), a value of a label a fill of the call
+	/// reads, which the tree passes as `nil` to a fill that reads it only if available, where the caller's declarations
+	/// still name it.
+	let fillReadsValueBuiltAfterCall: Bool
+
+	init(of call: DeclarationID, records: FilledCallRecords, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) {
+		var labels = Set<String>()
+		var visited: Set<DeclarationID> = [call]
+		var pending = [call]
+		while let next = pending.popLast() {
+			if let property = world.property(of: next) {
+				labels.insert(property.label)
+			}
+			for parent in world.parents(of: next).map(\.parent) where visited.insert(parent).inserted {
+				pending.append(parent)
+			}
+		}
+		labelsBeingBuilt = labels
+		let labelsReadByFills = Set(records.fills.flatMap(\.facts.readLabels))
+		fillReadsValueBuiltAfterCall = world.parents(of: call).map(\.parent).contains { caller in
+			let siblings = zip(world.edges(from: caller), world.edgeFacts(from: caller).map(\.buildPosition))
+			guard let callPosition = siblings.first(where: { $0.0 == call })?.1 else { return false }
+			return siblings.contains { sibling, position in position > callPosition && (world.property(of: sibling).map { labelsReadByFills.contains($0.label) } ?? false) }
+		}
+	}
 }

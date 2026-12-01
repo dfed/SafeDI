@@ -1568,6 +1568,7 @@ struct NodeRecords: Sendable {
 				?? filledSeamCallClaim(of: declaration, in: world, filledCalls: &filledCalls)
 				?? seamCallClaim(of: declaration, in: world)
 			let answerReadingClaim = seamClaim
+				?? fillReceivingOnlyIfAvailableClaim(of: declaration, in: world)
 				?? fillClaim(of: declaration, in: world)
 				?? unavailableDependencyClaim(of: declaration, in: world)
 				?? receivesOnlyIfAvailableClaim(of: declaration, in: world)
@@ -1734,6 +1735,7 @@ extension NodeRecords {
 						variant: variant,
 						in: world,
 						answers: onlyIfAvailableAnswers,
+						fillDeclarations: try NodeRecords.fillDeclarations(of: declaration, in: world, filledCalls: &filledCalls),
 						cycleParameterLabels: Set(cycleParameters.map(\.label)),
 						lazilyInstantiatedInstanceProperties: instanceProperties,
 						typesDeclaredEscaping: escaping,
