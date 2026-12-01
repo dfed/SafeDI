@@ -324,8 +324,6 @@ enum NodeRecordsChecks {
 								for difference in outcome.differences {
 									let kind = if difference.contains(": holdsCall is ") {
 										"holdsCall"
-									} else if difference.contains(" is declared in [the root’s body] in the tree, in [] by node records") || difference.hasSuffix(": the code laid out from node records differs from the tree’s") {
-										"reenteredSeamFunction"
 									} else {
 										"other"
 									}

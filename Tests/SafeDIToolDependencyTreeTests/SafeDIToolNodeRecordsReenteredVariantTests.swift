@@ -91,15 +91,10 @@ struct SafeDIToolNodeRecordsReenteredVariantTests: ~Copyable {
 		for (index, file) in ordered.enumerated() {
 			fixtureFiles["F\(index)_\(file.name).swift"] = file.content
 		}
-		var output: TestOutput?
-		// The observer compares the records with the tree, whose text is 2.4.5's, and reports each function the tree
-		// declares that the records do not: the difference this test proves.
-		try await withKnownIssue("Numbered difference 69: the tree declares a family of functions per path, node records one function a variant") {
-			output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		} matching: { issue in
-			issue.comments.contains { $0.rawValue.hasPrefix("Node records differ from the tree’s records of root Root: root: ") }
-		}
-		let generatedFiles = try #require(output?.generatedFiles, sourceLocation: sourceLocation)
+		// The observer compares the records with the tree, whose text is 2.4.5's, and approves the root under entry 69,
+		// whose proof this test's values back (`BuildsAlikeRewrite`).
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let generatedFiles = try #require(output.generatedFiles, sourceLocation: sourceLocation)
 		let rootFile = "F\(ordered.firstIndex { $0.name == "Root" }!)_Root+SafeDI.swift"
 		#expect(generatedFiles[rootFile] == generatedFileHeader + Self.recordsText, sourceLocation: sourceLocation)
 		let comparison = try await DifferentialValueOracle.compare(
