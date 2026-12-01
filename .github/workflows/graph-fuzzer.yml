@@ -108,7 +108,11 @@ on:
         required: false
         default: '30'
       targeted_mocks:
-        description: With `targeted`, compare mocks instead of production roots. `on_commit` is built with .github/scripts/switch-attack/lay-out-mocks.sh's two edits, gen2.py draws its mock-heavy graphs, approved differences are normalized by number and counted (normalize-mocks.py), a mock still differing is compared again after the rewrite of the approved mock differences (approved-differences.py) and counted by entry, and the base and public mock corpora's long runs run on the patched commit for the value oracles.
+        description: With `targeted`, compare mocks instead of production roots. `on_commit` is built with .github/scripts/switch-attack/lay-out-mocks.sh's edits, which turn on mock layout, filled calls, shared mock worlds and mock homes, gen2.py draws its mock-heavy graphs, a mock that differs is compared again after the commit under test's own rewrite of the approved mock differences and counted by entry, and the base and public mock corpora's long runs run on the patched commit for the value oracles.
+        type: boolean
+        default: false
+      targeted_layout_only:
+        description: With `targeted_mocks`, turn on mock layout alone, not filled calls, shared mock worlds and mock homes, to find which of them a difference comes from.
         type: boolean
         default: false
       targeted_slice:
@@ -753,9 +757,9 @@ jobs:
       - name: Lay Mocks Out From Node Records
         if: ${{ inputs.targeted_mocks && matrix.side == 'on' }}
         run: |
-          dispatch/.github/scripts/switch-attack/lay-out-mocks.sh .
+          dispatch/.github/scripts/switch-attack/lay-out-mocks.sh . ${{ inputs.targeted_layout_only && 'layout' || 'all' }}
           rm -rf dispatch
-          echo "with lay-out-mocks.sh" >> commit.txt
+          echo "with lay-out-mocks.sh ${{ inputs.targeted_layout_only && 'layout' || 'all' }}" >> commit.txt
       - name: Build SafeDITool
         if: ${{ steps.off-tool.outputs.cache-hit != 'true' }}
         run: swift build -c release --product SafeDITool --static-swift-stdlib
@@ -958,7 +962,7 @@ jobs:
       - name: Lay Mocks Out From Node Records
         run: |
           git config --global --add safe.directory "$PWD"
-          dispatch/.github/scripts/switch-attack/lay-out-mocks.sh .
+          dispatch/.github/scripts/switch-attack/lay-out-mocks.sh . ${{ inputs.targeted_layout_only && 'layout' || 'all' }}
           # The summary's script is the dispatched commit's too, kept outside the commit under test.
           cp -R dispatch/.github/scripts/switch-attack "$RUNNER_TEMP/switch-attack"
           rm -rf dispatch
@@ -1035,7 +1039,7 @@ jobs:
           if grep -rqF SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS Tests; then
             echo "The long run reads SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS: no patch."
           else
-            dispatch/.github/scripts/switch-attack/lay-out-mocks.sh .
+            dispatch/.github/scripts/switch-attack/lay-out-mocks.sh . ${{ inputs.targeted_layout_only && 'layout' || 'all' }}
           fi
           git rev-parse HEAD
       # The release build verify.yml saves: the commit under test's own
@@ -1144,7 +1148,7 @@ jobs:
           if grep -rqF SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS Tests; then
             echo "The long run reads SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS: no patch."
           else
-            dispatch/.github/scripts/switch-attack/lay-out-mocks.sh .
+            dispatch/.github/scripts/switch-attack/lay-out-mocks.sh . ${{ inputs.targeted_layout_only && 'layout' || 'all' }}
           fi
           git rev-parse HEAD
       - name: Download Test Bundle
@@ -1172,9 +1176,11 @@ jobs:
           PLACE: values-${{ matrix.corpus }}
           # Read by the long run of a commit that is built without the patch.
           SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS: '1'
+          LAYOUT_ONLY: ${{ inputs.targeted_layout_only }}
           # The bundle counts coverage, which this job does not read.
           LLVM_PROFILE_FILE: /dev/null
         run: |
+          if [ "$LAYOUT_ONLY" != true ]; then export SAFEDI_GRAPH_FUZZER_SHARES_MOCK_WORLDS=1 SAFEDI_GRAPH_FUZZER_WRITES_HOMES=1 SAFEDI_NODE_RECORDS_FILLED_CALLS=1; fi
           scripts="$RUNNER_TEMP/switch-attack"
           mkdir -p "$RUNNER_TEMP/swifttmp" "$RUNNER_TEMP/slice-counts"
           status=0
