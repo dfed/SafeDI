@@ -1401,8 +1401,9 @@ jobs:
   # and the mocks became two parts when, together, they held about two
   # thirds of the 6,595 checks a full run of a later stack made: about 75
   # minutes at the rate macOS compiled checks in that stack's cold run (job
-  # 141676687914), against their 65-minute limit. Each part builds on a
-  # runner of its own, so a cold run holds four macOS runners.
+  # 141676687914), against their 65-minute limit. Each part tests on a
+  # runner of its own, so a cold run holds four macOS runners, after the one
+  # "Build Tests on Xcode 26" built on.
   #
   # When most have passed, the time is in the graph fuzzer's test target,
   # so the cut goes through it: the target without the seam smoke seeds
@@ -1421,14 +1422,204 @@ jobs:
   #
   # In each cut the last part skips what the others select, so no test
   # runs in none.
+  # Builds the Xcode 26 tests once for the run, and hands the build to every
+  # part of "Build and Test on Xcode 26 (…)", as "Build Tests on Linux" hands
+  # its bundle to the Linux test jobs. While each part built for itself, a run
+  # whose sources main's saved build did not hold built SafeDICore once per
+  # part: 18 to 22 minutes of each of four macOS runners, and 41 on a slow
+  # one, before a part's first test.
+  spm-build:
+    name: Build Tests on Xcode 26
+    needs: [changes, stack-position]
+    # Runs whenever the parts do.
+    if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && (needs.changes.outputs.source != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
+    # Runs on macOS because it builds SafeDI and its tests with Xcode's
+    # Swift, the compiler the parts test with and adopters use.
+    runs-on: macos-26
+    permissions:
+      contents: read
+    env:
+      # What the build step passes `swift build --build-tests` and each
+      # part's test step passes `swift test --skip-build`, which the compile
+      # check identity hashes too.
+      # The anchor gives the same words to the parts, and to "Choose How the
+      # Xcode 26 Tests Run" and "Build and Test on Xcode 26", which compute
+      # that identity on Linux.
+      SWIFT_TEST_ARGUMENTS: &xcode-test-arguments -c release --enable-code-coverage -Xswiftc -enable-testing -Xswiftc -Xllvm -Xswiftc -instrprof-atomic-counter-update-all --traits sourceBuild
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+      - name: Select Xcode Version
+        run: sudo xcode-select --switch /Applications/Xcode_26.0.app/Contents/Developer
+      # Before anything reads a source's modification time: SwiftPM rebuilds
+      # a target whose sources' times differ from the ones it built with,
+      # and a checkout gives every file the time of the checkout, so without
+      # this a restored build rebuilt every SafeDI target (17.1 minutes in
+      # runs 44144477988 and 44153760541, which changed no Swift file and
+      # restored the build of their own key).
+      - name: Stamp Source Times
+        run: .github/scripts/stamp-source-times.sh
+      # GitHub's macOS images export ImageVersion (for example
+      # 20261102.0473.1) from ~/.bashrc; it is not in the `env` context, so
+      # a step reads it for the cache key below. The OS build stands in if
+      # an image ever stops exporting it.
+      - name: Read Runner Image Version
+        id: runner-image
+        run: echo "version=${ImageVersion:-$(sw_vers -buildVersion)}" >> "$GITHUB_OUTPUT"
+      # The compiler is hashed with the arguments, since a build is no start
+      # for another compiler's. Assigned first, so that a compiler that
+      # fails to report its version fails this step.
+      - name: Hash Build Arguments
+        id: build-arguments
+        run: |
+          compiler=$(xcrun swift --version 2>&1)
+          arguments=$(printf '%s\n%s' "$SWIFT_TEST_ARGUMENTS" "$compiler" | shasum -a 256 | cut -c1-16)
+          test "${#arguments}" -eq 16
+          echo "hash=$arguments" >> "$GITHUB_OUTPUT"
+      # Restoring `.build` carries the build of main's newest commit over:
+      # with the sources' times stamped above, SwiftPM rebuilds only the
+      # targets whose files differ from that commit's, and what depends on
+      # them. The key ends in the commit, so each push to main saves its own
+      # build ("Save Build Directory" below) and "Delete Older Build
+      # Directories" then removes main's older ones; a key without the
+      # commit was never saved again once hit, so the build it held fell
+      # further behind main with every landing. The key pins the Xcode
+      # version because build products aren't portable across toolchains.
+      # The restore-keys prefixes reuse the most recent build of the same
+      # arguments, then of other arguments or another Package.resolved,
+      # and the incremental build takes it from there. The key holds a
+      # hash of the arguments and the compiler's version rather than of
+      # this workflow, because every change to the workflow then saved
+      # another 580 MB copy. `v2` keeps a build made before the sources
+      # were stamped from being restored: SwiftPM would rebuild all of it.
+      #
+      # The key names the runner image: when runner image 20261102.0473
+      # rolled out, every run restored the previous image's cache and
+      # rebuilt swift-syntax (~8 min). The first run on a new image
+      # restores an older image's cache, builds incrementally, and saves
+      # under its own key.
+      #
+      # Only a run on main saves. A pull request can restore main's caches
+      # and its own, never another pull request's, so a copy it saved
+      # served only its own later runs, and the repository's caches are
+      # evicted, least recently used first, above 10 GB: on 2026-11-17
+      # they stood at 9.98 GB, two pull requests each held a 582 MB copy
+      # of this build, and PR #765's run 44067580141, on image
+      # 20261102.0473.1, found only image 20261112.0504.1's build to
+      # restore and built for 23.5 minutes where main's run 44032976346
+      # built for 14.1. A pull request builds from main's newest build on
+      # every run until it lands.
+      - name: Restore Build Directory
+        id: build-cache
+        if: ${{ needs.stack-position.outputs.clean-build != 'true' }}
+        uses: actions/cache/restore@v6
+        with:
+          path: .build
+          key: spm-release-v2-${{ runner.os }}-xcode-26.0-${{ steps.runner-image.outputs.version }}-${{ hashFiles('Package.resolved') }}-${{ steps.build-arguments.outputs.hash }}-${{ github.sha }}
+          restore-keys: |
+            spm-release-v2-${{ runner.os }}-xcode-26.0-${{ steps.runner-image.outputs.version }}-${{ hashFiles('Package.resolved') }}-${{ steps.build-arguments.outputs.hash }}-
+            spm-release-v2-${{ runner.os }}-xcode-26.0-${{ steps.runner-image.outputs.version }}-${{ hashFiles('Package.resolved') }}-
+            spm-release-v2-${{ runner.os }}-xcode-26.0-${{ steps.runner-image.outputs.version }}-
+            spm-release-v2-${{ runner.os }}-xcode-26.0-
+      - name: Resolve Package Dependencies
+        uses: ./.github/actions/retry
+        with:
+          command: xcrun swift package resolve
+      # Coverage counters are plain loads and stores, and Swift Testing
+      # runs tests in parallel, so a counter that many tests increment
+      # loses the occasional increment. llvm-cov does not count an
+      # `else` branch directly: it subtracts the `then` branch's counter
+      # from the enclosing block's. A rarely taken `else` under an `if`
+      # that runs a thousand times therefore reads zero whenever the
+      # block's counter lost a few more increments than the branch's,
+      # and Codecov reports a line that tests do run as missed (#507 saw
+      # GenerateCommand.swift lose one such line on both platforms).
+      # `-instrprof-atomic-counter-update-all` makes every update atomic,
+      # so the counts are exact. SwiftPM's native build system passes the
+      # flag through; the swiftbuild build system drops it.
+      #
+      # Each time limit stops a step that hangs rather than letting it
+      # hold the runner for GitHub's six-hour default, and is about twice
+      # the longest duration measured, rounded up to 5 minutes. Two runs
+      # measured the steps apart, read from their logs while they were
+      # one step: PR #765's run 44067580141 built for 23.5 minutes and
+      # tested for 18.6, and main's run 44032976346 for 14.1 and 16.8.
+      # That is thin, so the limits also allow for the one step these
+      # were: on 2026-11-15, eight successful runs of that combined step
+      # took 17.1 to 55.1 minutes (median 32.2): 26.4 (run 43712596551),
+      # 45.2 (43692820935), 55.1 (43687996075), 17.1 (43685323713), 23.9
+      # (43682711345), 21.9 (43676467330), 38.0 (43671437925) and 54.9
+      # (main's run 43721724778). The build's limit is twice 23.5, rounded
+      # up to 55. The tests' longest is not measured: at most the combined
+      # step's 55.1 less the shortest build, 14.1, so 41.0, when no compile
+      # check had passed before; the limit was twice that, 85, until the
+      # step lists gave the durations beside "Test Framework" in the parts.
+      #
+      # Beside the build, once a minute, the log gets the runner's free
+      # memory, its swap and the largest process: SafeDICore compiled in 16.0
+      # to 22.9 minutes on three runners of one commit, and its one compiler
+      # process is large beside a runner's memory, so a line here says
+      # whether a slow build was swapping.
+      - name: Build Framework and Tests
+        timeout-minutes: 55
+        run: |
+          echo "memory: $(( $(sysctl -n hw.memsize) / 1048576 )) MB, $(sysctl -n hw.ncpu) cores"
+          (
+            while sleep 60; do
+              echo "memory: $(memory_pressure -Q | tail -n 1); swap: $(sysctl -n vm.swapusage); largest process: $(ps -axo rss=,comm= | sort -rn | head -n 1 | awk '{ printf "%d MB %s", $1 / 1024, $2 }')"
+            done
+          ) &
+          sampler=$!
+          status=0
+          # shellcheck disable=SC2086 # The arguments are words to split.
+          xcrun swift build --build-tests $SWIFT_TEST_ARGUMENTS || status=$?
+          kill "$sampler" 2>/dev/null || true
+          exit "$status"
+      # After the build, so the cache holds the build alone. Only a run on
+      # main saves ("Restore Build Directory" above says why).
+      - name: Save Build Directory
+        if: ${{ github.ref == 'refs/heads/main' && steps.build-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6
+        with:
+          path: .build
+          key: ${{ steps.build-cache.outputs.cache-primary-key }}
+      # The whole build directory, as the cache above holds it, so that a
+      # part's `swift test --skip-build` finds what it finds after a build of
+      # its own: the bundle, SafeDITool and the macro plugin, SafeDI's
+      # module, the resolved dependencies. With it goes the compiler's own
+      # description of itself, which a part compares with its runner's.
+      # Already compressed, so the upload does not compress it again.
+      # Packing took 14 seconds and the upload 11 in the first run, so each
+      # limit is the least a step that started slowly still fits in.
+      - name: Package Test Build
+        timeout-minutes: 2
+        run: |
+          xcrun swift --version > .build/built-with-compiler.txt 2>&1
+          tar -cf - .build | zstd -T0 -3 -q -o xcode-test-build.tar.zst
+          ls -l xcode-test-build.tar.zst
+      # Kept three days, as the Linux bundle is: a part re-run after the
+      # build expired needs "Re-run all jobs".
+      - name: Upload Test Build
+        timeout-minutes: 2
+        uses: actions/upload-artifact@v7
+        with:
+          name: xcode-test-build
+          path: xcode-test-build.tar.zst
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error
+          # A re-run of the job replaces what an earlier attempt uploaded.
+          overwrite: true
+
   spm-tests:
     name: Build and Test on Xcode 26 (${{ matrix.part }})
-    needs: [changes, spm-plan, stack-position]
+    needs: [changes, spm-build, spm-plan, stack-position]
     # Also runs on every push to main, Markdown-only or not, so the
     # Codecov report behind the README badge always comes from a real
     # test run. It runs when "Choose How the Xcode 26 Tests Run" failed too,
     # as one job, `all`.
-    if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && (needs.changes.outputs.source != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
+    # Only after "Build Tests on Xcode 26" built what it tests.
+    if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && (needs.changes.outputs.source != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && needs.spm-build.result == 'success' }}
     # Runs on macOS because it builds and tests SafeDI with Xcode's Swift,
     # the compiler adopters use, and compiles every test's generated code
     # with it: Xcode's Swift 6.2 and Linux's have disagreed about the same
@@ -1451,12 +1642,10 @@ jobs:
       # The same from every part: they build one commit with one compiler.
       compile-check-identity: ${{ steps.compile-check-identity.outputs.identity }}
     env:
-      # What the build step passes `swift build --build-tests` and the test
-      # step passes `swift test --skip-build`, which the compile check
-      # identity below hashes too.
-      # The anchor gives the same words to "Choose How the Xcode 26 Tests Run"
-      # and "Build and Test on Xcode 26", which compute this identity on Linux.
-      SWIFT_TEST_ARGUMENTS: &xcode-test-arguments -c release --enable-code-coverage -Xswiftc -enable-testing -Xswiftc -Xllvm -Xswiftc -instrprof-atomic-counter-update-all --traits sourceBuild
+      # What "Build Tests on Xcode 26" passed `swift build --build-tests`,
+      # which the test step passes `swift test --skip-build` and the compile
+      # check identity below hashes.
+      SWIFT_TEST_ARGUMENTS: *xcode-test-arguments
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
@@ -1466,8 +1655,7 @@ jobs:
       # compile check identity on Linux (.github/scripts/
       # xcode-compile-check-identity.sh): Xcode's answers about its compiler
       # and SDK. Saved once per distinct set of answers, by the first part of
-      # either cut, as "Save Build Directory" is, so that two parts do not
-      # race on one key. A run on main saves where every branch can read it,
+      # either cut, so that two parts do not race on one key. A run on main saves where every branch can read it,
       # and main runs this job on every push.
       - name: Record Xcode's Compiler and SDK
         id: xcode-toolchain
@@ -1560,68 +1748,31 @@ jobs:
           esac
           echo "selection=$selection" >> "$GITHUB_OUTPUT"
           echo "report-part=$report_part" >> "$GITHUB_OUTPUT"
-      # GitHub's macOS images export ImageVersion (for example
-      # 20261102.0473.1) from ~/.bashrc; it is not in the `env` context, so
-      # a step reads it for the cache key below. The OS build stands in if
-      # an image ever stops exporting it.
-      - name: Read Runner Image Version
-        id: runner-image
-        run: echo "version=${ImageVersion:-$(sw_vers -buildVersion)}" >> "$GITHUB_OUTPUT"
-      # The compiler is hashed with the arguments, since a build is no start
-      # for another compiler's. Assigned first, so that a compiler that
-      # fails to report its version fails this step.
-      - name: Hash Build Arguments
-        id: build-arguments
-        run: |
-          compiler=$(xcrun swift --version 2>&1)
-          arguments=$(printf '%s\n%s' "$SWIFT_TEST_ARGUMENTS" "$compiler" | shasum -a 256 | cut -c1-16)
-          test "${#arguments}" -eq 16
-          echo "hash=$arguments" >> "$GITHUB_OUTPUT"
-      # Restoring `.build` carries the build of main's newest commit over:
-      # with the sources' times stamped above, SwiftPM rebuilds only the
-      # targets whose files differ from that commit's, and what depends on
-      # them. The key ends in the commit, so each push to main saves its own
-      # build ("Save Build Directory" below) and "Delete Older Build
-      # Directories" then removes main's older ones; a key without the
-      # commit was never saved again once hit, so the build it held fell
-      # further behind main with every landing. The key pins the Xcode
-      # version because build products aren't portable across toolchains.
-      # The restore-keys prefixes reuse the most recent build of the same
-      # arguments, then of other arguments or another Package.resolved,
-      # and the incremental build takes it from there. The key holds a
-      # hash of the arguments and the compiler's version rather than of
-      # this workflow, because every change to the workflow then saved
-      # another 580 MB copy. `v2` keeps a build made before the sources
-      # were stamped from being restored: SwiftPM would rebuild all of it.
-      #
-      # The key names the runner image: when runner image 20261102.0473
-      # rolled out, every run restored the previous image's cache and
-      # rebuilt swift-syntax (~8 min). The first run on a new image
-      # restores an older image's cache, builds incrementally, and saves
-      # under its own key.
-      #
-      # Only a run on main saves. A pull request can restore main's caches
-      # and its own, never another pull request's, so a copy it saved
-      # served only its own later runs, and the repository's caches are
-      # evicted, least recently used first, above 10 GB: on 2026-11-17
-      # they stood at 9.98 GB, two pull requests each held a 582 MB copy
-      # of this build, and PR #765's run 44067580141, on image
-      # 20261102.0473.1, found only image 20261112.0504.1's build to
-      # restore and built for 23.5 minutes where main's run 44032976346
-      # built for 14.1. A pull request builds from main's newest build on
-      # every run until it lands.
-      - name: Restore Build Directory
-        id: build-cache
-        if: ${{ needs.stack-position.outputs.clean-build != 'true' }}
-        uses: actions/cache/restore@v6
+      # The build "Build Tests on Xcode 26" made of this commit, into the
+      # place a build of this job's own would be: every runner checks the
+      # repository out at one path, which the build's files name. The
+      # download took 11 to 59 seconds over the first run's four parts and
+      # unpacking 9 to 14.
+      - name: Download Test Build
+        timeout-minutes: 3
+        uses: actions/download-artifact@v8
         with:
-          path: .build
-          key: spm-release-v2-${{ runner.os }}-xcode-26.0-${{ steps.runner-image.outputs.version }}-${{ hashFiles('Package.resolved') }}-${{ steps.build-arguments.outputs.hash }}-${{ github.sha }}
-          restore-keys: |
-            spm-release-v2-${{ runner.os }}-xcode-26.0-${{ steps.runner-image.outputs.version }}-${{ hashFiles('Package.resolved') }}-${{ steps.build-arguments.outputs.hash }}-
-            spm-release-v2-${{ runner.os }}-xcode-26.0-${{ steps.runner-image.outputs.version }}-${{ hashFiles('Package.resolved') }}-
-            spm-release-v2-${{ runner.os }}-xcode-26.0-${{ steps.runner-image.outputs.version }}-
-            spm-release-v2-${{ runner.os }}-xcode-26.0-
+          name: xcode-test-build
+      - name: Unpack Test Build
+        timeout-minutes: 2
+        run: |
+          zstd -dc xcode-test-build.tar.zst | tar -xf -
+          rm xcode-test-build.tar.zst
+      # A module one compiler wrote is not for another to read: the tests
+      # compile generated code against the build's SafeDI module. Both jobs
+      # select one Xcode, so this fails only if two runner images ship
+      # different compilers under that Xcode's name.
+      - name: Check the Build Is of This Runner's Compiler
+        run: |
+          if ! xcrun swift --version 2>&1 | diff - .build/built-with-compiler.txt; then
+            echo "::error::\"Build Tests on Xcode 26\" built with another compiler than this runner's (the lines above). Re-run all jobs, so that the build and the parts take runners of one image."
+            exit 1
+          fi
       - name: Resolve Package Dependencies
         uses: ./.github/actions/retry
         with:
@@ -1689,54 +1840,6 @@ jobs:
       # in "Repeat Tests on Linux", where runners are plentiful: on this
       # macOS runner the four of them took 9 minutes of every run.
       #
-      # Coverage counters are plain loads and stores, and Swift Testing
-      # runs tests in parallel, so a counter that many tests increment
-      # loses the occasional increment. llvm-cov does not count an
-      # `else` branch directly: it subtracts the `then` branch's counter
-      # from the enclosing block's. A rarely taken `else` under an `if`
-      # that runs a thousand times therefore reads zero whenever the
-      # block's counter lost a few more increments than the branch's,
-      # and Codecov reports a line that tests do run as missed (#507 saw
-      # GenerateCommand.swift lose one such line on both platforms).
-      # `-instrprof-atomic-counter-update-all` makes every update atomic,
-      # so the counts are exact. SwiftPM's native build system passes the
-      # flag through; the swiftbuild build system drops it.
-      #
-      # The build and the tests are two steps, as "Build Tests on Linux"
-      # and the Linux test jobs are, so that a run's step list shows how
-      # its time divides.
-      #
-      # Each time limit stops a step that hangs rather than letting it
-      # hold the runner for GitHub's six-hour default, and is about twice
-      # the longest duration measured, rounded up to 5 minutes. Two runs
-      # measured the steps apart, read from their logs while they were
-      # one step: PR #765's run 44067580141 built for 23.5 minutes and
-      # tested for 18.6, and main's run 44032976346 for 14.1 and 16.8.
-      # That is thin, so the limits also allow for the one step these
-      # were: on 2026-11-15, eight successful runs of that combined step
-      # took 17.1 to 55.1 minutes (median 32.2): 26.4 (run 43712596551),
-      # 45.2 (43692820935), 55.1 (43687996075), 17.1 (43685323713), 23.9
-      # (43682711345), 21.9 (43676467330), 38.0 (43671437925) and 54.9
-      # (main's run 43721724778). The build's limit is twice 23.5, rounded
-      # up to 55. The tests' longest is not measured: at most the combined
-      # step's 55.1 less the shortest build, 14.1, so 41.0, when no compile
-      # check had passed before; the limit was twice that, 85, until the
-      # step lists gave the durations beside "Test Framework" below.
-      - name: Build Framework and Tests
-        timeout-minutes: 55
-        run: |
-          # shellcheck disable=SC2086 # The arguments are words to split.
-          xcrun swift build --build-tests $SWIFT_TEST_ARGUMENTS
-      # After the build rather than at the job's end, so the cache holds
-      # the build alone and a failing test does not lose it.
-      # One part saves it, the first of either cut: the parts build the same
-      # sources, under one key.
-      - name: Save Build Directory
-        if: ${{ github.ref == 'refs/heads/main' && steps.build-cache.outputs.cache-hit != 'true' && matrix.part != 'mocks' && matrix.part != 'value-comparator' && matrix.part != 'the-rest' && matrix.part != 'seam-smoke-and-other-targets' }}
-        uses: actions/cache/save@v6
-        with:
-          path: .build
-          key: ${{ steps.build-cache.outputs.cache-primary-key }}
       # A part's limit is twice the longer part's test step in the one run
       # that has measured the two with every check compiling, rounded up to
       # 5 minutes: 32.1 minutes for the seams and mocks, then one part, and
@@ -2608,7 +2711,7 @@ jobs:
       # the old limit, 2,000, and ran to its limit. Set it again when a full
       # run's count moves by a tenth. With no identity nothing was restored,
       # so the count is 0. The first name of either list is the part that
-      # saves the build, and the line coverage check reads the parts by their
+      # saves Xcode's answers, and the line coverage check reads the parts by their
       # place in it.
       - name: Choose Where to Cut the Tests
         id: choose
