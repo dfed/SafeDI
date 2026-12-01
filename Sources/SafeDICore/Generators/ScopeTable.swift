@@ -107,6 +107,10 @@ final class ScopeRecord: Sendable {
 	let publicMockCall: PublicMockCall?
 	/// See `Scope.propertiesToGenerate`.
 	let propertiesToGenerate: [PropertyToGenerate]
+	/// The ID of each property's instantiated type (`TypeDescription.asInstantiatedType`), by its position in
+	/// `propertiesToGenerate`. Interned once, when the record is made, so that a world reads the type an alias or a hole
+	/// builds by its ID and hashes no value for it.
+	let instantiatedTypeIDs: [TypeID]
 	/// See `Scope.holeArguments`.
 	let holeArguments: [HoleArgument]
 	/// The labels a fill of each place the call fills reads of the caller's scope on some route of an inner seam's enum
@@ -162,11 +166,11 @@ final class ScopeRecord: Sendable {
 		return nil
 	}
 
-	/// The record of a mock root made from its promotion plan, as `init(freezing:concreteTypeID:propertiesToGenerate:holeArguments:)`
+	/// The record of a mock root made from its promotion plan, as `init(freezing:concreteTypeID:propertiesToGenerate:instantiatedTypeIDs:holeArguments:)`
 	/// makes it from the mock root's `Scope`: a mock root calls no other tree, stands for no call place and is built, so
 	/// every field a call or a production tree sets is empty, and every field `Scope` computes on first read is computed
 	/// here from `instantiable` and `propertiesToGenerate`, as `Scope` computes it.
-	fileprivate init(mockRootOf instantiable: Instantiable, concreteTypeID: TypeID, propertiesToGenerate: [PropertyToGenerate]) {
+	fileprivate init(mockRootOf instantiable: Instantiable, concreteTypeID: TypeID, propertiesToGenerate: [PropertyToGenerate], instantiatedTypeIDs: [TypeID]) {
 		self.instantiable = instantiable
 		self.concreteTypeID = concreteTypeID
 		builtInlineSeamComment = nil
@@ -176,6 +180,7 @@ final class ScopeRecord: Sendable {
 		seamCall = nil
 		publicMockCall = nil
 		self.propertiesToGenerate = propertiesToGenerate
+		self.instantiatedTypeIDs = instantiatedTypeIDs
 		holeArguments = []
 		labelsSomeInnerRouteLacksBySite = [:]
 		caseFieldsByCaseKey = [:]
@@ -231,7 +236,7 @@ final class ScopeRecord: Sendable {
 			|| propertiesToGenerate.contains(where: \.property.propertyType.isSendable)
 	}
 
-	fileprivate init(freezing scope: Scope, concreteTypeID: TypeID, propertiesToGenerate: [PropertyToGenerate], holeArguments: [HoleArgument]) {
+	fileprivate init(freezing scope: Scope, concreteTypeID: TypeID, propertiesToGenerate: [PropertyToGenerate], instantiatedTypeIDs: [TypeID], holeArguments: [HoleArgument]) {
 		instantiable = scope.instantiable
 		self.concreteTypeID = concreteTypeID
 		builtInlineSeamComment = scope.builtInlineSeamComment
@@ -241,6 +246,7 @@ final class ScopeRecord: Sendable {
 		seamCall = scope.seamCall
 		publicMockCall = scope.publicMockCall
 		self.propertiesToGenerate = propertiesToGenerate
+		self.instantiatedTypeIDs = instantiatedTypeIDs
 		self.holeArguments = holeArguments
 		// Only a call that passes a fill reads either column, so only its record finds them: every other record makes neither
 		// the inner seams' readers nor the called seam's place query.
@@ -647,18 +653,23 @@ struct FrozenScopeMap {
 			// The mocked type's own children, each as the mock root builds it: an own `x: X` its tree receives as a
 			// `LazilyInstantiated` is built as that wrapper (`MockRootPromotionPlan.ownChildProperties`).
 			var propertiesToGenerate = [ScopeRecord.PropertyToGenerate]()
-			for (propertyToGenerate, builtProperty) in zip(ownRecord.propertiesToGenerate, ownChildProperties) {
+			// Each child's instantiated type, interned as `record(freezing:holeArguments:)` interns it.
+			var instantiatedTypeIDs = [TypeID]()
+			for (index, (propertyToGenerate, builtProperty)) in zip(ownRecord.propertiesToGenerate, ownChildProperties).enumerated() {
 				switch propertyToGenerate {
 				case let .instantiated(_, id, erasedToConcreteExistential, _):
 					propertiesToGenerate.append(.instantiated(builtProperty, id, erasedToConcreteExistential: erasedToConcreteExistential, id: internerSpace.intern(builtProperty)))
+					instantiatedTypeIDs.append(internerSpace.intern(builtProperty.typeDescription.asInstantiatedType))
 				case .hole, .aliased:
 					propertiesToGenerate.append(propertyToGenerate)
+					instantiatedTypeIDs.append(ownRecord.instantiatedTypeIDs[index])
 				}
 			}
 			for (property, id, erasedToConcreteExistential) in promoted {
 				propertiesToGenerate.append(.instantiated(property, id, erasedToConcreteExistential: erasedToConcreteExistential, id: internerSpace.intern(property)))
+				instantiatedTypeIDs.append(internerSpace.intern(property.typeDescription.asInstantiatedType))
 			}
-			return ScopeRecord(mockRootOf: instantiable, concreteTypeID: internerSpace.intern(instantiable.concreteInstantiable), propertiesToGenerate: propertiesToGenerate)
+			return ScopeRecord(mockRootOf: instantiable, concreteTypeID: internerSpace.intern(instantiable.concreteInstantiable), propertiesToGenerate: propertiesToGenerate, instantiatedTypeIDs: instantiatedTypeIDs)
 		}
 		frozenScopeMap.publishInterner()
 		return (frozenScopeMap.table, record)
@@ -735,15 +746,20 @@ struct FrozenScopeMap {
 	/// The record of `scope`, giving a position to each scope it refers to: with `holeArguments` where they are given.
 	private mutating func record(freezing scope: Scope, holeArguments givenHoleArguments: [ScopeRecord.HoleArgument]? = nil) -> ScopeRecord {
 		var propertiesToGenerate = [ScopeRecord.PropertyToGenerate]()
+		var instantiatedTypeIDs = [TypeID]()
 		propertiesToGenerate.reserveCapacity(scope.propertiesToGenerate.count)
+		instantiatedTypeIDs.reserveCapacity(scope.propertiesToGenerate.count)
 		for propertyToGenerate in scope.propertiesToGenerate {
 			switch propertyToGenerate {
 			case let .instantiated(property, childScope, erasedToConcreteExistential):
 				propertiesToGenerate.append(.instantiated(property, id(of: childScope), erasedToConcreteExistential: erasedToConcreteExistential, id: internerSpace.intern(property)))
+				instantiatedTypeIDs.append(internerSpace.intern(property.typeDescription.asInstantiatedType))
 			case let .hole(property, erasedToConcreteExistential, _):
 				propertiesToGenerate.append(.hole(property, erasedToConcreteExistential: erasedToConcreteExistential))
+				instantiatedTypeIDs.append(internerSpace.intern(property.typeDescription.asInstantiatedType))
 			case let .aliased(property, fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable, declarationReference):
 				propertiesToGenerate.append(.aliased(property, fulfilledBy: fulfillingProperty, erasedToConcreteExistential: erasedToConcreteExistential, onlyIfAvailable: onlyIfAvailable, declarationReference: declarationReference))
+				instantiatedTypeIDs.append(internerSpace.intern(property.typeDescription.asInstantiatedType))
 			}
 		}
 		let holeArguments = givenHoleArguments ?? scope.holeArguments.map { holeArgument -> ScopeRecord.HoleArgument in
@@ -754,7 +770,7 @@ struct FrozenScopeMap {
 				.passUp(hole)
 			}
 		}
-		return ScopeRecord(freezing: scope, concreteTypeID: internerSpace.intern(scope.instantiable.concreteInstantiable), propertiesToGenerate: propertiesToGenerate, holeArguments: holeArguments)
+		return ScopeRecord(freezing: scope, concreteTypeID: internerSpace.intern(scope.instantiable.concreteInstantiable), propertiesToGenerate: propertiesToGenerate, instantiatedTypeIDs: instantiatedTypeIDs, holeArguments: holeArguments)
 	}
 
 	/// The record of `scope`, as `record(freezing:holeArguments:)` makes it, counting what a leaf that calls a seam or

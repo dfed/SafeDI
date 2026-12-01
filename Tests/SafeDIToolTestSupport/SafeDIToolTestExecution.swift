@@ -604,6 +604,18 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	// Every clean declaration must read in each later world what the module took from the first (`TypeFactsModuleReadsChecks`).
+	observers.append { generate in
+		try await TypeFactsModuleReadsChecks.comparing(handingOn: TypeFactsModuleReadsObservation.observer) {
+			try await generate()
+		}
+	}
+	// Every declaration's edges must be the module's in each world that reaches it (`TypeFactsModuleGraphChecks`).
+	observers.append { generate in
+		try await TypeFactsModuleGraphChecks.comparing(handingOn: TypeFactsModuleGraphObservation.observer) {
+			try await generate()
+		}
+	}
 	observers.append { generate in
 		try await LabelsReadFromAboveChecks.comparing(handingOn: LabelsReadFromAboveObservation.observer) {
 			try await generate()
