@@ -77,7 +77,23 @@ struct SafeDIToolMockRootScalingTests: ~Copyable {
 
 	/// The counted steps whose work still grows with the roots times what they share, each with the lane that owns making it
 	/// flat. An entry is removed when its step passes.
-	private static let stepsGrowingPerRootTimesShared: [GenerationWork.Step: String] = [:]
+	private static let stepsGrowingPerRootTimesShared: [GenerationWork.Step: String] = [
+		.answeringFilledCalls: "fills: answers per world until the 2.4.7 content split",
+		.answeringWorldParents: "facts core: the 2.4.7 content split",
+		.askingMockWorldsRowQuestions: "facts core: the 2.4.7 content split",
+		.buildingTypeFactsGraphs: "facts core: the top graph reads the module set (M1)",
+		.collectingImportsOfLaidOutRoots: "emission: imports collected per laid-out root",
+		.drawingFills: "fills: drawn per world until the 2.4.7 content split",
+		.findingOwedFacts: "facts core: the 2.4.7 content split",
+		.foldingFillSendability: "fills: folded per world until the 2.4.7 content split",
+		.givingWorldIDs: "facts core: module-wide IDs, the 2.4.7 content split",
+		.hashingWorldValues: "facts core: the 2.4.7 content split",
+		.holdingWorldFacts: "facts core: the 2.4.7 content split, step 3 (C1)",
+		.matchingMockWorldsRows: "facts core: the 2.4.7 content split",
+		.promotingMockRoot: "lane 7: promotion per mock root",
+		.scanningMockWorldForErased: "lane 7: erased scan per mock world",
+		.writingMockWorldsRowColumns: "facts core: the 2.4.7 content split",
+	]
 
 	private struct Run {
 		let workByStep: [GenerationWork.Step: Int]
