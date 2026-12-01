@@ -1864,7 +1864,7 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// Whether a declaration of this kind is a twin of a cycle identity: a value or a lazy wrapper of its label.
-	private static func isTwin(_ kind: Property.PropertyType) -> Bool {
+	static func isTwin(_ kind: Property.PropertyType) -> Bool {
 		switch kind {
 		case .constant, .lazilyInstantiated, .sendableLazilyInstantiated:
 			true

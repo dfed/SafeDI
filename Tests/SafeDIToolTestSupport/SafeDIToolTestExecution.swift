@@ -604,6 +604,13 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	// Every variant two worlds key alike must hand its callees the same in both, but for rule A's classes
+	// (`TypeFactsVariantKeyChecks`).
+	observers.append { generate in
+		try await TypeFactsVariantKeyChecks.comparing(handingOn: TypeFactsVariantKeyObservation.observer) {
+			try await generate()
+		}
+	}
 	// Every declaration's edges must be the module's in each world that reaches it (`TypeFactsModuleGraphChecks`).
 	observers.append { generate in
 		try await TypeFactsModuleGraphChecks.comparing(handingOn: TypeFactsModuleGraphObservation.observer) {

@@ -348,6 +348,72 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keysSharedDeclarationsAlikeInEveryWorld_whenTwoRootsHandThemTheSameAnswers() async throws {
+		// Both roots reach `Shared` and its child through a parent of their own, and hand the child a `Session` of their own:
+		// the second world keys each declaration it shares with the first by value as the first did, and its calls of each
+		// hand their callees what the first world's did.
+		let types = [
+			seamFixtureType(named: "First", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let firstParent: FirstParent"]),
+			seamFixtureType(named: "Second", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let secondParent: SecondParent"]),
+			seamFixtureType(named: "FirstParent", isFinalClass: true, declarations: ["@Instantiated let shared: Shared"]),
+			seamFixtureType(named: "SecondParent", isFinalClass: true, declarations: ["@Instantiated let shared: Shared"]),
+			seamFixtureType(named: "Shared", isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf"]),
+			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received let session: Session"]),
+			seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsVariantKeyObservation.self)
+		_ = try await TypeFactsVariantKeyObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		continuation.finish()
+		var keyedAgain = [String]()
+		for await observation in stream {
+			#expect(observation.agrees, "\(observation.declaration)")
+			#expect(!observation.isHeldTwiceInWorld, "\(observation.declaration)")
+			keyedAgain.append(observation.declaration)
+		}
+		#expect(keyedAgain.sorted() == [])
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keysSharedDeclarationAlikeButNilApart_whenOneRootAlsoHandsTheReadALazyWrapper(lazyRootFirst: Bool) async throws {
+		// `Hub` binds `mark` after it calls `First`, so `Leaf`'s read of `mark` only if available is handed `nil` at `Hub`'s
+		// call. Rule A keys that `nil` by what reaches the read anywhere in the root's world: beneath `WithOther`, `Other` also
+		// hands it a lazy wrapper, so `nil` keys with the wrapper there, and with the value beneath `HubOnly`. `Hub`'s own key
+		// is the same in both worlds; what its call of `First` hands differs only in that class.
+		let roots = [
+			seamFixtureType(named: "WithOther", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let hub: Hub", "@Instantiated let other: Other"]),
+			seamFixtureType(named: "HubOnly", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let hub: Hub"]),
+		]
+		let types = (lazyRootFirst ? roots : roots.reversed()) + [
+			seamFixtureType(named: "Hub", isFinalClass: true, declarations: ["@Instantiated let first: First", "@Instantiated let mark: Mark"]),
+			seamFixtureType(named: "Other", isFinalClass: true, declarations: ["@Instantiated let mark: LazilyInstantiated<Mark>", "@Instantiated let first: First"]),
+			seamFixtureType(named: "First", isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf"]),
+			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let mark: Mark?"]),
+			seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsVariantKeyObservation.self)
+		_ = try await TypeFactsVariantKeyObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		continuation.finish()
+		var keyedAgain = [String]()
+		var nilApart = [String]()
+		for await observation in stream {
+			#expect(observation.agrees, "\(observation.declaration)")
+			#expect(!observation.isHeldTwiceInWorld, "\(observation.declaration)")
+			keyedAgain.append(observation.declaration)
+			if observation.nilClassesDiffer {
+				nilApart.append(observation.declaration)
+			}
+		}
+		#expect(keyedAgain.sorted() == [])
+		#expect(nilApart == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_holdsDeclaredEdgesOncePerDeclaration_whenRootsSharingChainOfDeclarationsGrow() async throws {
 		// Every root instantiates the first link of one chain of 256, so each root's world reaches every link: the module
 		// holds each link's declared edges once, so four times the roots add only their own declarations.

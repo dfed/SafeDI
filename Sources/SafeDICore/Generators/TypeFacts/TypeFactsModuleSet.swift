@@ -145,6 +145,11 @@ actor TypeFactsModuleSet {
 			if let observer = TypeFactsModuleIDsObservation.observer {
 				observer(TypeFactsModuleIDsObservation(world: world, moduleIDs: view.moduleIDs))
 			}
+			// Each variant's key by value (`TypeFactsVariantKey`), and what its calls hand, compared with the first world's that
+			// held the key: only where a test observes, since no step of the tool reads a key yet.
+			if let observer = TypeFactsVariantKeyObservation.observer {
+				compareVariantKeys(of: world, moduleIDs: view.moduleIDs, observer: observer)
+			}
 			if holds {
 				viewsByRoot[key] = Entry(record: scope.identity, view: view, readers: [])
 				TypeFactsModuleSetObservation.heldWorldsObserver?(viewsByRoot.count)
@@ -182,7 +187,31 @@ actor TypeFactsModuleSet {
 			)
 		}
 
+		/// Compares each variant `world` keys alike with an earlier world's (`TypeFactsVariantKeyObservation`), and holds the
+		/// expansion of each key no earlier world held.
+		private mutating func compareVariantKeys(of world: TypeFactsGraph, moduleIDs: TypeFactsWorldModuleIDs, observer: TaskLocalFunction<@Sendable (TypeFactsVariantKeyObservation) -> Void>) {
+			let keys = TypeFactsVariantKeys(of: world, moduleIDs: moduleIDs)
+			var variantByKey = [TypeFactsVariantKey: Int]()
+			for (variant, key) in keys.keys.enumerated() {
+				let declaration = world.description(ofNode: Int(world.variants.node(of: variant)))
+				if variantByKey.updateValue(variant, forKey: key) != nil {
+					observer(TypeFactsVariantKeyObservation(declaration: declaration, agrees: false, nilClassesDiffer: false, isHeldTwiceInWorld: true))
+				} else if !world.hasRoot || variant != 0 {
+					// The root's body is its world's own: what the root is handed answers its reads.
+					let expansion = keys.expansion(of: variant)
+					if let held = expansionByVariantKey[key] {
+						observer(TypeFactsVariantKeyObservation(declaration: declaration, agrees: held.agrees(with: expansion), nilClassesDiffer: held.nilClasses != expansion.nilClasses, isHeldTwiceInWorld: false))
+					} else {
+						expansionByVariantKey[key] = expansion
+					}
+				}
+			}
+		}
+
 		private var viewsByRoot = [Key: Entry]()
+		/// What the calls of each variant key a world built here held hand their callees, as the first world to hold the key
+		/// found it (`compareVariantKeys(of:moduleIDs:observer:)`): held only where a test observes.
+		private var expansionByVariantKey = [TypeFactsVariantKey: TypeFactsVariantKeyExpansion]()
 		/// The module IDs of every world built here, given as each is built.
 		private var moduleIDs: TypeFactsModuleIDs.Builder
 		/// The module's columns of the worlds built here, production's and then mocks' (`TypeFactsModuleColumns`): a world is
