@@ -1824,6 +1824,7 @@ struct TypeFactsGraph: Sendable {
 				readTable[read].channel == .optional || readTable[read].channel == .optionalValue
 			}
 		}
+
 		/// Each node's optional reads from above, by slot: `slotByRank` holds a node's slots by the rank of each of its reads
 		/// from above, from `rankOffsets`, -1 for a read of another channel.
 		private let rankOffsets: [Int32]
