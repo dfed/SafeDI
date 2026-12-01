@@ -1161,6 +1161,21 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_sharesFillFieldsAsPrefixesOncePerModule_whenRootsCallMockOfManyPlaces() async throws {
+		// Each root calls `Screen`'s mock, whose places are its `@Instantiated` services, each bound after the ones before
+		// it: the fill of place i binds the i places before it, so the fills' own lists hold the places squared. The module
+		// shares them as one run per call, each fill a prefix of it, so the fields interned are flat in the roots and linear
+		// in the places.
+		let fewerRoots = try await workOfRootsFillingPlaces(rootCount: 2, placeCount: 4)
+		let moreRoots = try await workOfRootsFillingPlaces(rootCount: 4, placeCount: 4)
+		let morePlaces = try await workOfRootsFillingPlaces(rootCount: 2, placeCount: 8)
+		let fewerRootsFields = fewerRoots[.sharingFillFieldsAsPrefixes, default: 0]
+		#expect(fewerRootsFields > 0)
+		#expect(moreRoots[.sharingFillFieldsAsPrefixes, default: 0] == fewerRootsFields)
+		#expect(morePlaces[.sharingFillFieldsAsPrefixes, default: 0] <= 2 * fewerRootsFields + 2)
+	}
+
+	@Test
 	mutating func mock_buildsOnlyTheWorldsAskedForInOneBatchEachInATaskOfItsOwn_whenManyRootsMakeOneCall() async throws {
 		// A world's top graph is made only where a reader before the rounds or a round asks for it: here each root, named
 		// answering its filled call from its world's join, asks for its own world, which the round that lays it out takes.
@@ -2645,6 +2660,73 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		try await observingSkipReports(leavesTreesUnbuilt: leavesTreesUnbuilt, sharesMockWorlds: sharesMockWorlds) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
+	}
+
+	/// The work by step of generating an app module of `rootCount` mock roots, each of which calls another module's public mock
+	/// `Screen`, whose `placeCount` places, one service each, the app fills.
+	private mutating func workOfRootsFillingPlaces(rootCount: Int, placeCount: Int) async throws -> [GenerationWork.Step: Int] {
+		let roots = (0..<rootCount).map { index in
+			"""
+			@Instantiable(generateMock: true)
+			public final class Root\(index): Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+			"""
+		}.joined(separator: "\n\n")
+		let protocols = (0..<placeCount).map { "public protocol Service\($0) {}" }.joined(separator: "\n")
+		let initializerParameters = (0..<placeCount).map { "service\($0): Service\($0)" }.joined(separator: ", ")
+		let assignments = (0..<placeCount).map { "        self.service\($0) = service\($0)" }.joined(separator: "\n")
+		let properties = (0..<placeCount).map { "    @Instantiated let service\($0): Service\($0)" }.joined(separator: "\n")
+		let fulfillers = (0..<placeCount).map { index in
+			"""
+			@Instantiable(fulfillingAdditionalTypes: [Service\(index).self])
+			public final class DefaultService\(index): Service\(index), Instantiable {
+			    public init() {}
+			}
+			"""
+		}.joined(separator: "\n\n")
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
+			import SafeDI
+
+			\(protocols)
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(\(initializerParameters)) {
+			\(assignments)
+			    }
+
+			\(properties)
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Feed
+			import SafeDI
+
+			\(roots)
+
+			\(fulfillers)
+			"""], dependencies: ["Feed"]),
+		]
+		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+				try await observingSkipReports(leavesTreesUnbuilt: true, sharesMockWorlds: true) { filesToDelete in
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
+				}
+			}
+		}
+		workContinuation.finish()
+		var workByStep = [GenerationWork.Step: Int]()
+		for await work in workStream {
+			workByStep[work.step, default: 0] += work.elementCount
+		}
+		return workByStep
 	}
 
 	/// What generating a module of `rootCount` mock roots, each calling `Screen`'s public mock with one fill, works: the record
