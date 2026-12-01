@@ -2790,8 +2790,8 @@ AWAITING_CELLS = {
         'SafeDIToolLazyCycleNearestDeclarationTests/generate_createsAliasOfParameterLabel_whenDeclaringScopeIsBuiltAsLabel',
     ],
     # a function handed, under its label's own name, the label its block binds, where the walk's copy captures it
-    # (entry 68, proposed by lane 3, 12-01): held until its value cell is named
-    '68': [],
+    # (entry 68, proposed by lane 3, 12-01): the drawn graph that shows it, values, identities and creation order
+    '68': ['SafeDIToolNodeRecordsMockDrawnRenameValueTests/mock_buildsTheWalksValues_whenDrawnScreenTakesTheRenameItsBlockBindsAsParameter'],
     '26': ['SafeDIToolMockKindsLazyCycleValueTests/mock_buildsWalksValues_whenCycleClosingCallPassesValueMockTakesUnderNameApartFromItsLabel'],
     '21 per function': [
         'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenTwoBodiesNameOneVariantsFunctionApart',
