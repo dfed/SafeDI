@@ -24,8 +24,8 @@ import SafeDIToolLibrary
 import Testing
 
 /// The check of a seam's own root laid out from node records where its tree holds a filled call
-/// (`NodeRecordsObservation.recordsFilledCallsInSeamTrees`): the approved differences such a root holds compare its
-/// functions with their arguments erased (`FlattenedFunctionText`), so a test compares what the two texts build too.
+/// (`NodeRecordsObservation.recordsFilledCallsInSeamTrees`): an approved difference such a root holds is judged on its
+/// text alone (`ApprovedDifferences`), so a test compares what the two texts build too.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum FilledCallRecordsValueChecks {
 	/// Generates `modules` once from their trees and once laying out every root node records accept, the records of filled
