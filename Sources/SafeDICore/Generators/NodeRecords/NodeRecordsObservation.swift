@@ -457,5 +457,5 @@ struct MockWorldRoot: Sendable {
 	let receivesPassedNil: MockReceivesPassedNil
 	/// The world a public mock's root was built whole to be named from before it kept its tree, which its walk lays it out
 	/// from (`UnbuiltMockRoot.Outcome.keepsTree`); `nil` for every other root.
-	var worldBuiltWhole: TypeFactsGraph? = nil
+	var worldBuiltWhole: TypeFactsGraph?
 }
