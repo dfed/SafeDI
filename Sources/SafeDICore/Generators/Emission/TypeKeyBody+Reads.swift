@@ -48,7 +48,7 @@ extension TypeKeyLayout {
 			return true
 		}) else { return false }
 		readTypes = Array(repeating: [:], count: bodies.count)
-		// Only a label declared with two types has a declaration of another type than a read of it reads, so a root
+		// Only a label declared with two types or forms has a declaration of another than a read of it reads, so a root
 		// without one, as nearly every root is, reads no types.
 		let labelsDeclaredWithSeveralTypes = labelsDeclaredWithSeveralTypes()
 		if !labelsDeclaredWithSeveralTypes.isEmpty {
@@ -100,32 +100,38 @@ extension TypeKeyLayout {
 	/// label inside the view: a rename bound as an optional lazy wrapper, where every read inside reads the instance. The
 	/// tree passes each such read `nil`, so the place resolves the label to no declaration.
 	///
-	/// So does a declaration of another type than every read of the label inside the view, none of which requires a
-	/// value: it hides every declaration above it and provides no form a read reads
-	/// (`ScopeGenerator.provides(_:aFormReadBy:)`).
+	/// So does a declaration of another type or form than every read of the label inside the view, none of which
+	/// requires a value: it hides every declaration above it and provides no form a read reads
+	/// (`ScopeGenerator.provides(_:aFormReadBy:)`), as a `LazilyInstantiated` does a read of a
+	/// `SendableLazilyInstantiated`, whether the view reads the label itself or hands it on to a view it calls.
 	func servesNoRead(_ value: PathValue, of label: String, readInBody body: Int) -> Bool {
 		if valueReads[body].contains(label), !lazyWrapperReads[body].contains(label), bindsOptionalLazyWrapperRename(value, labeled: label) {
 			return true
 		} else {
-			// A lazy wrapper is left to the rule above: a seam's memo of an optional value is read through its storage, which
-			// no form of a declaration says.
+			// A lazy wrapper a body builds provides the forms its type says. Any other is left to the rule above: a seam's
+			// memo of an optional value is read through its storage, which no form of a declaration says.
 			guard !requiredReads[body].contains(label), let types = readTypes[body][label], let declaredType = type(of: value, label: label),
-			      declaredType.unwrapped.lazilyInstantiatedInstanceType == nil
+			      declaredType.unwrapped.lazilyInstantiatedInstanceType == nil || isBuiltStatement(value)
 			else { return false }
 			let declared = Property(label: label, typeDescription: declaredType)
 			return !types.contains { ScopeGenerator.provides(declared, aFormReadBy: Property(label: label, typeDescription: $0)) }
 		}
 	}
 
-	/// The labels some two declarations of the root's bodies declare with different types: statements, forwarded
-	/// properties and cycle parameters. One pass over the declarations.
+	/// Whether `value` is a statement that builds its property in a function of its own.
+	func isBuiltStatement(_ value: PathValue) -> Bool {
+		guard case let .statement(body, index) = value, case .built = bodies[body].statements[index] else { return false }
+		return true
+	}
+
+	/// The labels some two declarations of the root's bodies declare with different types or forms: statements,
+	/// forwarded properties and cycle parameters. One pass over the declarations.
 	func labelsDeclaredWithSeveralTypes() -> Set<String> {
 		var typeByLabel = [String: TypeDescription]()
 		var labels = Set<String>()
 		func note(_ label: String, _ type: TypeDescription?) {
-			// A lazy wrapper and its instance are one value's two forms, not two types.
-			guard let unwrapped = type?.unwrapped else { return }
-			let type = (unwrapped.lazilyInstantiatedInstanceType ?? unwrapped).unwrapped
+			// A lazy wrapper and its instance are two forms: a read of one wrapper reads no other wrapper.
+			guard let type = type?.unwrapped else { return }
 			if let known = typeByLabel[label] {
 				if known != type {
 					labels.insert(label)
