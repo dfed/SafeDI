@@ -21,8 +21,10 @@
 /// What the clean declarations of a module's worlds read from above (`TypeFactsCleanDeclarations`), once per declaration
 /// for the module, in one mode: a world's fold of a clean declaration's subtree finds the same reads in every world that
 /// reaches it, so the first world to reach it hands its row here, by the module's IDs, and every later world's row of it
-/// is that row. Reads are by the module's IDs of their labels (`TypeFactsModuleIDs`), and a row's reads are in increasing
-/// module ID, which orders nothing that reaches output. Equal rows are held once.
+/// is that row. Reads are by the module's IDs of their labels (`TypeFactsModuleIDs`). A row is held in the order of its
+/// values (reads by channel and then label text, properties by `Property`'s order), never of their IDs: module IDs are
+/// given in the order worlds are built, so a row in ID order would follow whichever root is built first. Equal rows are
+/// held once.
 ///
 /// Built only in the driver's serial phase (`TypeFactsModuleSet.Builder`), in the order it builds worlds, so no ID
 /// depends on which of several tasks finished first.
@@ -81,22 +83,34 @@ struct TypeFactsModuleReads: Sendable {
 			}
 			return moduleProperty
 		}
+		// In the order of their values, which is the same in every world (see the type's comment).
+		func inValueOrder(reads worldReads: some Sequence<Int32>) -> [Int32] {
+			worldReads.sorted { lhs, rhs in
+				let lhsRead = world.readTable[Int(lhs)]
+				let rhsRead = world.readTable[Int(rhs)]
+				guard lhsRead.channel == rhsRead.channel else { return lhsRead.channel.rawValue < rhsRead.channel.rawValue }
+				return (lhsRead.label < 0 ? "" : world.labelTexts[Int(lhsRead.label)]) < (rhsRead.label < 0 ? "" : world.labelTexts[Int(rhsRead.label)])
+			}.map(moduleRead)
+		}
+		func inValueOrder(properties worldProperties: some Sequence<Int32>) -> [Int32] {
+			worldProperties.sorted { world.propertyTable[Int($0)] < world.propertyTable[Int($1)] }.map(moduleProperty)
+		}
 		let receives = world.receives
 		for (index, declaration) in world.graph.nodes.enumerated() where world.isCleanNode[index] {
 			for row in Row.allCases {
 				let folded = switch row {
 				case .reads:
-					world.reads.reads(of: index).map(moduleRead).sorted()
+					inValueOrder(reads: world.reads.reads(of: index))
 				case .received:
-					receives.received.columns(inRow: index).map(moduleProperty).sorted()
+					inValueOrder(properties: receives.received.columns(inRow: index))
 				case .required:
-					receives.required.columns(inRow: index).map(moduleProperty).sorted()
+					inValueOrder(properties: receives.required.columns(inRow: index))
 				case .requiredIncludingFills:
-					receives.requiredIncludingFills.columns(inRow: index).map(moduleProperty).sorted()
+					inValueOrder(properties: receives.requiredIncludingFills.columns(inRow: index))
 				case .onlyIfAvailableUnwrapped:
-					receives.onlyIfAvailableUnwrapped.columns(inRow: index).map(moduleProperty).sorted()
+					inValueOrder(properties: receives.onlyIfAvailableUnwrapped.columns(inRow: index))
 				case .requiredAliasFulfilling:
-					receives.requiredAliasFulfilling.columns(inRow: index).map(moduleProperty).sorted()
+					inValueOrder(properties: receives.requiredAliasFulfilling.columns(inRow: index))
 				}
 				if let held = rowIDByDeclaration[row.rawValue][declaration] {
 					if let observer = TypeFactsModuleReadsObservation.observer {

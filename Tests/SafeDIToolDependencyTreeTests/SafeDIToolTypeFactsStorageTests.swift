@@ -396,6 +396,44 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_holdsSharedDeclarationsRowsInOneOrder_whenRenamingRootChangesWhichWorldIsBuiltFirst() async throws {
+		// Two roots reach `Middle` and its `Leaf`, which receives six values. One root declares the values first to last,
+		// the other last to first, so each world meets them in its own order. Renaming the second root from `Alpha` to
+		// `Zeta` makes it sort after `Beta`, so a different world is built first, and the rows the module holds read the
+		// same either way.
+		var heldRowsByName = [String: [String: [String]]]()
+		for name in ["Alpha", "Zeta"] {
+			let labels = ["a", "b", "c", "d", "e", "f"]
+			let values = labels.map { "@Instantiated let \($0): Value\($0.uppercased())" }
+			let types = [
+				seamFixtureType(named: name, isRoot: true, isFinalClass: true, declarations: values.reversed() + ["@Instantiated let middle: Middle"]),
+				seamFixtureType(named: "Beta", isRoot: true, isFinalClass: true, declarations: values + ["@Instantiated let middle: Middle"]),
+				seamFixtureType(named: "Middle", isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf"]),
+				seamFixtureType(named: "Leaf", isFinalClass: true, declarations: labels.map { "@Received let \($0): Value\($0.uppercased())" }),
+			] + labels.map { seamFixtureType(named: "Value\($0.uppercased())", isFinalClass: true, declarations: []) }
+			let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsModuleReadsObservation.self)
+			_ = try await TypeFactsModuleReadsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+				var filesToDelete = [URL]()
+				defer {
+					for file in filesToDelete {
+						try? FileManager.default.removeItem(at: file)
+					}
+				}
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			}
+			continuation.finish()
+			var heldRows = [String: [String]]()
+			for await observation in stream where observation.declaration.hasPrefix("Middle") || observation.declaration.hasPrefix("Leaf") {
+				heldRows["\(observation.declaration) \(observation.row)"] = observation.held
+			}
+			heldRowsByName[name] = heldRows
+		}
+		#expect(heldRowsByName["Alpha"]?["Leaf as leaf: Leaf received"]?.count == 6)
+		#expect(heldRowsByName["Alpha"] == heldRowsByName["Zeta"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_holdsDeclaredEdgesOncePerDeclaration_whenRootsSharingChainOfDeclarationsGrow() async throws {
 		// Every root instantiates the first link of one chain of 256, so each root's world reaches every link: the module
 		// holds each link's declared edges once, so four times the roots add only their own declarations.
