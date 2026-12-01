@@ -2027,6 +2027,9 @@ def e25(text,walk):
     return text
 LAZY_PARAMETER=re.compile(r'^(`?\w+`?): (?:SafeDI\.)?(?:Sendable)?LazilyInstantiated<(.+)>$')
 BUILDS_NODE=re.compile(r'^\s*(?:return |let `?\w+`?(?:: [^=]+)? = )?(?:if let safeDIBuilder = [\w.`]+ \{ safeDIBuilder\((.*)\) \} else \{ [\w.<>, ]+\((.*)\) \}|[\w.<>, ]+\((.*)\))$')
+def of_wrapper(parameter):
+    # the wrapper type a parameter declares: `label: LazilyInstantiated<T>` gives `LazilyInstantiated<T>`
+    return parameter.split(': ',1)[1]
 def e35(text,walk):
     # entry 35 (lead, 2026-11-29 00:08Z): a value received from a wrapper above is handed as the wrapper, and
     # `.instance` is read inside, as production writes it. The records' function declares `label:
@@ -2075,16 +2078,25 @@ def e35(text,walk):
             if not fits: continue
             calls=[]
             handed=re.compile(r'(?<![\w.])'+re.escape(name)+r'\((?:.*, )?'+re.escape(label)+r': (`?\w+`?)(?=[,)])')
+            # entry 35 widened (proposed 12-01, seeds 3224 and 735): a call that holds the value, not a wrapper, hands a wrapper made of
+            # it, `LazilyInstantiated<T> { value }`, whose `.instance` is that value; the walk hands the value
+            fresh=re.compile(r'(?<![\w.])'+re.escape(name)+r'\((?:.*, )?'+re.escape(label)+r': ('+re.escape(of_wrapper(parameter))+r' \{ (`?\w+`?) \})(?=[,)])')
             for k in range(len(lines)):
                 if k==i: continue
                 if re.search(r'(?<![\w.])'+re.escape(name)+r'(?![\w(])',lines[k]): fits=False
                 for m in re.finditer(r'(?<![\w.])'+re.escape(name)+r'\(',lines[k]):
                     found=handed.match(lines[k],m.start())
-                    if not found: fits=False
-                    else: calls.append((k,found.end(1)))
+                    wrapped=None if found else fresh.match(lines[k],m.start())
+                    if found: calls.append((k,found.end(1),None))
+                    elif wrapped: calls.append((k,wrapped.start(1),wrapped))
+                    else: fits=False
             if not fits or not calls: continue
-            for k,position in sorted(calls,reverse=True):
-                lines[k]=lines[k][:position]+'.instance'+lines[k][position:]
+            for k,position,wrapped in sorted(calls,key=lambda c:(c[0],c[1]),reverse=True):
+                if wrapped:
+                    ALSO_USED.append('35 fresh wrapper')
+                    lines[k]=lines[k][:wrapped.start(1)]+wrapped.group(2)+lines[k][wrapped.end(1):]
+                else:
+                    lines[k]=lines[k][:position]+'.instance'+lines[k][position:]
             for k in reads: lines[k]=instance.sub(label,lines[k])
             f=FUNC.match(lines[i])
             parameters=[label+': '+of if p==parameter else p for p in split_top(f.group(4))]
@@ -2503,7 +2515,41 @@ def own_home_inlined(own,home):
             return fields[match.group(1)]
         result.append(re.sub(r'(?<![\w.])safeDIOverrides\.(\w+)',read,line))
     return result
-REWRITES=[('39 homes',e39_homes),('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('68',e68),('25',e25),('36',e36),('11 per scope',e11_scopes)]
+E23_REVERSE_LOCAL=re.compile(r'^( *)let (__safeDI_(\w+?)__safeDIBuilder) = ((?:safeDIOverrides|__safeDI_\w+__overrides)(?:\.\w+)+)$')
+def e23_reverse(text,walk):
+    # entry 23 read the other way (proposed 12-01, seed 3225 and family B of the everything-on base corpus): the records read a node's override closure into a local bound
+    # just before the node's @Sendable function, which the function's body reads, where the walk's function reads
+    # the same path in its body and declares no such local. The path's head is a `let` (mock()'s overrides or a
+    # node's overrides local), so reading it before the function or inside it reads one value.
+    lines=text.split('\n')
+    walk_local_lines=set(l.strip() for l in walk.split('\n') if E23_REVERSE_LOCAL.match(l))
+    i=0
+    while i<len(lines)-1:
+        local=E23_REVERSE_LOCAL.match(lines[i])
+        f=FUNC.match(lines[i+1]) if local else None
+        if not (local and f and f.group(1)==local.group(1) and f.group(3).rstrip('_')=='__safeDI_'+local.group(3)):
+            i+=1;continue
+        name=re.compile(r'(?<![\w.])'+re.escape(local.group(2))+r'(?!\w)')
+        # the walk declares no such local here: its line is none of the walk's lines
+        if lines[i].strip() in walk_local_lines: i+=1;continue
+        e=block_end(lines,i+1)
+        # the path's head must be the one the local read: a function whose parameters, or a statement in its body,
+        # declare that name again would read another value at the path inside it
+        head=local.group(4).split('.')[0]
+        declares_head=re.compile(r'(?:^|[(,]\s*)'+re.escape(head)+r':|\blet '+re.escape(head)+r'\b')
+        if declares_head.search(f.group(4)) or any(declares_head.search(b) for b in lines[i+2:e]): i+=1;continue
+        # the local is visible only after it, in the block that declares it
+        indent=len(local.group(1))
+        k=e+1
+        while k<len(lines) and (not lines[k].strip() or len(lines[k])-len(lines[k].lstrip())>=indent): k+=1
+        outside=lines[e+1:k]
+        if any(name.search(b) for b in outside) or not any(name.search(b) for b in lines[i+2:e]): i+=1;continue
+        lines[i+2:e]=[name.sub(local.group(4),b) for b in lines[i+2:e]]
+        del lines[i]
+    return '\n'.join(lines)
+
+
+REWRITES=[('39 homes',e39_homes),('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('23 reverse',e23_reverse),('21',e21),('18',e18),('26',e26),('68',e68),('25',e25),('36',e36),('11 per scope',e11_scopes)]
 
 MOCK_PARAMETER=re.compile(r'^        (\w+): (.+?),?$')
 ROOT_CONSTANT_BINDING=re.compile(r'^( *)let (\w+)(?:: ([^=]+))? = (\w+)$')

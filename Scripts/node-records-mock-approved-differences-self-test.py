@@ -2,7 +2,7 @@
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 5 bound at another point of mock(), 13, 16 with a
 loop at two levels, with a member that takes the places a mock’s cycles entered, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, with a loop member’s `_received` function, with two mocks in one file, with the places a combined file declares at its scope and with the places alone in a module's file, which the walk declares or not, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
 function, with one family, and read per mock where two mocks each declare a function of one name, 48 with a hand-written mock's construction function, 49 with the walk taking the instance as optional, 50, 57, 13 where a cycle closes on the copy
-that was handed nil, 63 with its nil argument and a parameter its binding hides, 65 with a fill body each of two places writes in place, 68 with a function whose block binds the label it takes, and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
+that was handed nil, 63 with its nil argument and a parameter its binding hides, 65 with a fill body each of two places writes in place, 68 with a function whose block binds the label it takes, 23 read the other way (a local the records bind before a @Sendable function), 35 with a call that hands a wrapper made of its value, and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
 and hand edits of the records' text after each of which the pair
 must differ, and pairs that must differ as they are (an override read in place, in a function handed to a wrapper, of a configuration that is not Sendable; read so in
 a function the records build in Sendable places, it is approved: 23-sendable-places, the root both actor-on-cycle tests of SafeDIToolNodeRecordsMockActorTests lay out). Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
@@ -189,6 +189,20 @@ def each_everywhere(*pairs):
             text = everywhere(old, new)(text)
         return text
     return edit
+
+
+def rebinds_overrides_local_in_reader(text):
+    """entry 23 read the other way: the reader's function of the fixture binds `__safeDI_nestOuterBuilder__overrides`
+    again before the statement that builds the reader, in the records' text and in the walk's"""
+    for statement in ('if let safeDIBuilder = safeDIOverrides { safeDIBuilder(nestLabel) }',
+                      'if let safeDIBuilder = __safeDI_nestOuterBuilder__overrides.nestReaderBuilder { safeDIBuilder(nestLabel) }'):
+        at = text.find(statement)
+        if at < 0:
+            continue
+        line_start = text.rfind('\n', 0, at) + 1
+        indentation = text[line_start:at]
+        return text[:line_start] + indentation + 'let __safeDI_nestOuterBuilder__overrides = S3225_NestOuter.SafeDIMockConfiguration()\n' + text[line_start:]
+    raise SystemExit('the fixture no longer holds the reader’s statement')
 
 
 CASES = [
@@ -541,6 +555,27 @@ CASES = [
     ('35', 'a closure’s parameter binds the label again before the call that closes on the function, in both texts',
      closure_parameter_rebinds, 'both'),
     # the pair is equal only because entry 35 leaves alone a function whose walk's form captures the wrapper
+    # entry 23 read the other way: the records read a node's override closure into a local before its @Sendable
+    # function, where the walk's function reads the path in place (seed 3225 of the everything-on base corpus)
+    ('23-reverse', 'the local reads another override than the walk’s function',
+     once('let __safeDI_nestReaderBuilder__safeDIBuilder = __safeDI_entered.configuration.nestReaderBuilder',
+          'let __safeDI_nestReaderBuilder__safeDIBuilder = __safeDI_entered.configuration.nestInnerBuilder')),
+    ('23-reverse', 'the function is handed no override',
+     once('safeDIOverrides: __safeDI_nestReaderBuilder__safeDIBuilder)', 'safeDIOverrides: nil)')),
+    ('23-reverse', 'the local is read again after the function',
+     once('            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(nestInnerBuilder, nestReaderBuilder) }',
+          '            _ = __safeDI_nestReaderBuilder__safeDIBuilder\n            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(nestInnerBuilder, nestReaderBuilder) }')),
+    # with the path's head bound again inside the function in both texts, the walk's read is of the new binding, so
+    # the records' local, read from the outer one, is another value
+    ('23-reverse', 'the function binds the path’s head again before it reads the local, in both texts',
+     rebinds_overrides_local_in_reader, 'both'),
+    # entry 35 widened: a call that holds the value hands a wrapper made of it (seed 3224)
+    ('35-fresh-wrapper', 'the wrapper made at the call builds a value of its own',
+     once('LazilyInstantiated<S3224_TwinTheme> { twinTheme }', 'LazilyInstantiated<S3224_TwinTheme> { S3224_TwinTheme() }')),
+    ('35-fresh-wrapper', 'the wrapper made at the call wraps another value',
+     once('LazilyInstantiated<S3224_TwinTheme> { twinTheme }', 'LazilyInstantiated<S3224_TwinTheme> { twinTheme_ }')),
+    ('35-fresh-wrapper', 'the call hands the value without a wrapper',
+     once('__safeDI_twinModel(twinTheme: LazilyInstantiated<S3224_TwinTheme> { twinTheme },', '__safeDI_twinModel(twinTheme: twinTheme,')),
     ('35-captured', 'a call hands the function another wrapper than the one the walk’s function captures',
      once('__safeDI_r0Builder(x0: x0, safeDIOverrides: safeDIOverrides.r0Builder)',
           '__safeDI_r0Builder(x0: x0_, safeDIOverrides: safeDIOverrides.r0Builder)')),
