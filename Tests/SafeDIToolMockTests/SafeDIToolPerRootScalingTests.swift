@@ -46,9 +46,8 @@ import Testing
 /// is pinned the same way, with its count at 4R. What no step counts (the uncounted residual) is measured outside the
 /// suite, by profile, at the same points.
 ///
-/// The units are the growth fuzzer's: an author never changes the unit of a step that grades its own work, and the lead or
-/// the systems reviewer rules on any change. Fact steps hold no interaction; only a step that writes a root's output is
-/// judged beside the output.
+/// A change to a unit needs the maintainer's approval, and is never made in the change whose work the step grades. Fact
+/// steps hold no interaction; only a step that writes a root's output is judged beside the output.
 struct SafeDIToolPerRootScalingTests: ~Copyable {
 	// MARK: Initialization
 
@@ -72,23 +71,23 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	@Test
 	mutating func generate_holdsEveryStepToItsUnit_whenMockRootsCallPublicMockFillingItsHoles() async throws {
 		let verdict = try await verdict(of: Self.callingPublicMock)
-		// What breaks its unit today, each with its owner: a per-root step whose work grows with the shared declarations
-		// too, to be removed by its owner's step, never raised.
+		// What breaks its unit today, each with the work that removes it: a per-root step whose work grows with the shared
+		// declarations too, to be removed by that work, never raised.
 		#expect(verdict.broken == [
-			"answeringFilledCalls": 9, // fills: answers per world until the 2.4.7 content split
-			"answeringWorldParents": 9, // facts core: the 2.4.7 content split
-			"buildingTypeFactsGraphs": 9, // facts core: the top graph reads the module set (M1)
-			"collectingImportsOfLaidOutRoots": 9, // emission: imports collected per laid-out root
-			"drawingFills": 18, // fills: drawn per world until the 2.4.7 content split
-			"findingOwedFacts": 18, // facts core: the 2.4.7 content split
-			"foldingFillSendability": 36, // fills: folded per world until the 2.4.7 content split
-			"givingWorldIDs": 36, // facts core: module-wide IDs, the 2.4.7 content split
-			"hashingWorldValues": 234, // facts core: the 2.4.7 content split
-			"holdingWorldFacts": 918, // facts core: the 2.4.7 content split, step 3 (C1)
-			"scanningMockWorldForErased": 9, // lane 7: erased scan per mock world
+			"answeringFilledCalls": 9, // filled calls answered per world, until the content split
+			"answeringWorldParents": 9, // world parents answered per world, until the content split
+			"buildingTypeFactsGraphs": 9, // the top graph built per world, until it reads the module's fact set
+			"collectingImportsOfLaidOutRoots": 9, // imports collected per laid-out root
+			"drawingFills": 18, // fills drawn per world, until the content split
+			"findingOwedFacts": 18, // owed facts found per world, until the content split
+			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
+			"givingWorldIDs": 36, // IDs given per world, until module-wide IDs
+			"hashingWorldValues": 234, // world values hashed per world, until the content split
+			"holdingWorldFacts": 918, // variants, outcomes and answers held per world, until they are made once per module
+			"scanningMockWorldForErased": 9, // the erased scan per mock world
 		])
 		#expect(verdict.debt == [
-			"promotingMockRoot": 9, // lane 7: promotion per mock root
+			"promotingMockRoot": 9, // promotion per mock root
 		])
 		#expect(verdict.besideOutput == [:])
 		#expect(verdict.superlinearInRoots == [:])
@@ -97,20 +96,20 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	@Test
 	mutating func generate_holdsEveryStepToItsUnit_whenMockRootsShareChain() async throws {
 		let verdict = try await verdict(of: Self.rootsSharingChain)
-		// What breaks its unit today, each with its owner: a per-root step whose work grows with the shared declarations
-		// too, to be removed by its owner's step, never raised.
+		// What breaks its unit today, each with the work that removes it: a per-root step whose work grows with the shared
+		// declarations too, to be removed by that work, never raised.
 		#expect(verdict.broken == [
-			"askingMockWorldsRowQuestions": 18, // facts core: the 2.4.7 content split
-			"findingMockSendableCapture": 9, // k1i7tt: the 2.4.7 content split
-			"givingWorldIDs": 9, // facts core: module-wide IDs, the 2.4.7 content split
-			"hashingWorldValues": 9, // facts core: the 2.4.7 content split
-			"holdingWorldFacts": 9, // facts core: the 2.4.7 content split, step 3 (C1)
-			"matchingMockWorldsRows": 9, // facts core: the 2.4.7 content split
-			"writingMockWorldsRowColumns": 18, // facts core: the 2.4.7 content split
+			"askingMockWorldsRowQuestions": 18, // row questions asked per world, until the content split
+			"findingMockSendableCapture": 9, // sendable captures found per mock world
+			"givingWorldIDs": 9, // IDs given per world, until module-wide IDs
+			"hashingWorldValues": 9, // world values hashed per world, until the content split
+			"holdingWorldFacts": 9, // variants, outcomes and answers held per world, until they are made once per module
+			"matchingMockWorldsRows": 9, // rows matched per world, until the content split
+			"writingMockWorldsRowColumns": 18, // row columns written per world, until the content split
 		])
 		#expect(verdict.debt == [
-			"buildingMockRootWorld": 9, // listed debt: a world built whole
-			"promotingMockRoot": 27, // lane 7: promotion per mock root
+			"buildingMockRootWorld": 9, // a world built whole
+			"promotingMockRoot": 27, // promotion per mock root
 		])
 		#expect(verdict.besideOutput == [:])
 		#expect(verdict.superlinearInRoots == [:])
@@ -119,26 +118,26 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	@Test
 	mutating func generate_holdsEveryStepToItsUnit_whenMockRootsShareChainAndCallPublicMockFillingItsPlaces() async throws {
 		let verdict = try await verdict(of: Self.rootsSharingChainAndCallingPublicMock)
-		// What breaks its unit today, each with its owner: a per-root step whose work grows with the shared declarations
-		// too, to be removed by its owner's step, never raised.
+		// What breaks its unit today, each with the work that removes it: a per-root step whose work grows with the shared
+		// declarations too, to be removed by that work, never raised.
 		#expect(verdict.broken == [
-			"answeringFilledCalls": 9, // fills: answers per world until the 2.4.7 content split
-			"answeringWorldParents": 9, // facts core: the 2.4.7 content split
-			"askingMockWorldsRowQuestions": 18, // facts core: the 2.4.7 content split
-			"buildingTypeFactsGraphs": 9, // facts core: the top graph reads the module set (M1)
-			"collectingImportsOfLaidOutRoots": 9, // emission: imports collected per laid-out root
-			"drawingFills": 18, // fills: drawn per world until the 2.4.7 content split
-			"findingOwedFacts": 18, // facts core: the 2.4.7 content split
-			"foldingFillSendability": 36, // fills: folded per world until the 2.4.7 content split
-			"givingWorldIDs": 45, // facts core: module-wide IDs, the 2.4.7 content split
-			"hashingWorldValues": 243, // facts core: the 2.4.7 content split
-			"holdingWorldFacts": 927, // facts core: the 2.4.7 content split, step 3 (C1)
-			"matchingMockWorldsRows": 9, // facts core: the 2.4.7 content split
-			"scanningMockWorldForErased": 9, // lane 7: erased scan per mock world
-			"writingMockWorldsRowColumns": 18, // facts core: the 2.4.7 content split
+			"answeringFilledCalls": 9, // filled calls answered per world, until the content split
+			"answeringWorldParents": 9, // world parents answered per world, until the content split
+			"askingMockWorldsRowQuestions": 18, // row questions asked per world, until the content split
+			"buildingTypeFactsGraphs": 9, // the top graph built per world, until it reads the module's fact set
+			"collectingImportsOfLaidOutRoots": 9, // imports collected per laid-out root
+			"drawingFills": 18, // fills drawn per world, until the content split
+			"findingOwedFacts": 18, // owed facts found per world, until the content split
+			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
+			"givingWorldIDs": 45, // IDs given per world, until module-wide IDs
+			"hashingWorldValues": 243, // world values hashed per world, until the content split
+			"holdingWorldFacts": 927, // variants, outcomes and answers held per world, until they are made once per module
+			"matchingMockWorldsRows": 9, // rows matched per world, until the content split
+			"scanningMockWorldForErased": 9, // the erased scan per mock world
+			"writingMockWorldsRowColumns": 18, // row columns written per world, until the content split
 		])
 		#expect(verdict.debt == [
-			"promotingMockRoot": 36, // lane 7: promotion per mock root
+			"promotingMockRoot": 36, // promotion per mock root
 		])
 		#expect(verdict.besideOutput == [:])
 		#expect(verdict.superlinearInRoots == [:])
@@ -194,8 +193,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		let assertion: Assertion
 	}
 
-	/// Each step's unit. The growth fuzzer owns this table; a change to a unit is ruled on by the lead or the systems reviewer,
-	/// never made by the author of the work the step grades.
+	/// Each step's unit. A change to a unit needs the maintainer's approval.
 	private static let units: [GenerationWork.Step: Unit] = [
 		.namingEntriesApart: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.namingSeamBuilders: Unit(of: .seam, asserting: .noInteraction),
