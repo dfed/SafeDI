@@ -933,6 +933,89 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_makesCallsKeyOnceForTheModule_whenTwentyRootsMakeTheCall() async throws {
+		// Twenty roots, each left unbuilt, call `Screen`'s public mock and fill its two builders. Each root's lowering asks
+		// for the call's key where it claims the call, reads its stored part, spells the call in place and answers its
+		// fills; the driver makes the key once for the call's record, and every root reads it.
+		func keyPlacesSpelled(rootCount: Int, sharesMockWorlds: Bool) async throws -> (files: [String: String], keyPlacesSpelled: Int) {
+			let roots = (0..<rootCount).map { index in
+				"""
+
+				@Instantiable(generateMock: true)
+				public final class Root\(index): Instantiable {
+				    public init(screen: Screen) {
+				        self.screen = screen
+				    }
+
+				    @Instantiated let screen: Screen
+				}
+				"""
+			}.joined()
+			let modules = [
+				ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
+				import SafeDI
+
+				public protocol Service {}
+
+				public protocol Logger {}
+
+				@Instantiable(generateMock: .public)
+				public final class Screen: Instantiable {
+				    init(service: Service, logger: Logger) {
+				        self.service = service
+				        self.logger = logger
+				    }
+
+				    @Instantiated let service: Service
+				    @Instantiated let logger: Logger
+				}
+				"""]),
+				ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+				import Feed
+				import SafeDI
+
+				@Instantiable(fulfillingAdditionalTypes: [Service.self])
+				public final class DefaultService: Service, Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable(fulfillingAdditionalTypes: [Logger.self])
+				public final class DefaultLogger: Logger, Instantiable {
+				    public init() {}
+				}
+				""" + roots], dependencies: ["Feed"]),
+			]
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let (files, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(sharesMockWorlds) {
+					try await observingSkipReports(leavesTreesUnbuilt: true, sharesMockWorlds: sharesMockWorlds) { filesToDelete in
+						try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+							try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
+						}
+					}
+				}
+			}
+			continuation.finish()
+			var keyPlacesSpelled = 0
+			for await counted in stream where counted.step == .makingPublicMockCallKey {
+				keyPlacesSpelled += counted.elementCount
+			}
+			#expect(reports.filter { $0.outcome == MockRootTreeSkipReport.leftUnbuilt }.count >= rootCount)
+			return (files, keyPlacesSpelled)
+		}
+		let shared = try await keyPlacesSpelled(rootCount: 20, sharesMockWorlds: true)
+		let sharedWithRootAdded = try await keyPlacesSpelled(rootCount: 21, sharesMockWorlds: true)
+		// A root added spells no place of the call's key: it reads the key the driver made for the call's record.
+		#expect(shared.keyPlacesSpelled > 0)
+		#expect(sharedWithRootAdded.keyPlacesSpelled == shared.keyPlacesSpelled)
+		// A module that shares no worlds has no store, and each root makes its own keys, of two places each, at each site
+		// that asks; the files are the same.
+		let apart = try await keyPlacesSpelled(rootCount: 20, sharesMockWorlds: false)
+		#expect(apart.keyPlacesSpelled >= 20 * 2 * 2)
+		#expect(shared.files == apart.files)
+	}
+
+	@Test
 	mutating func mock_leavesRootUnbuilt_whenFillOfItsCallBuildsConstantOfItsOwn() async throws {
 		// The fill's tree holds a second type, which the world's names read where they read the fill's.
 		try await expectFilledCallReport(ofRoot: MockRootTreeSkipReport.leftUnbuilt, whenAppDeclares: """

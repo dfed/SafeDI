@@ -42,7 +42,14 @@ extension MockWorldsGraph {
 		for world in 0..<table.worldCount {
 			var keysOfWorld = Set<PublicMockCallKey>()
 			let callKeys = table.topDeclarations(ofWorld: world).compactMap { declaration in
-				Self.keyOfFilledCall(table.declaration(ofID: declaration))
+				let declaration = table.declaration(ofID: declaration)
+				// Worlds that make one call share its record, whose key is made once.
+				if Self.isFilledCall(declaration), let key = callParts.key(ofCallOf: declaration.scope) {
+					callParts.store(key: key, ofCallWithRecord: declaration.scope.identity)
+					return key
+				} else {
+					return nil
+				}
 			}
 			for key in callKeys where keysOfWorld.insert(key).inserted {
 				if let count = worldCountByKey[key] {
@@ -115,10 +122,9 @@ extension MockWorldsGraph {
 		}
 	}
 
-	/// The key of `declaration`'s call where it calls another module's public mock and fills a place of it, else `nil`.
-	private static func keyOfFilledCall(_ declaration: TypeFactsDeclaration) -> PublicMockCallKey? {
-		guard declaration.key.leaf == .none, !declaration.key.isFill, declaration.scope.publicMockCall != nil, fillsAPlace(declaration.scope) else { return nil }
-		return PublicMockCallKey(callOf: declaration.scope)
+	/// Whether `declaration` calls another module's public mock and fills a place of it.
+	private static func isFilledCall(_ declaration: TypeFactsDeclaration) -> Bool {
+		declaration.key.leaf == .none && !declaration.key.isFill && declaration.scope.publicMockCall != nil && fillsAPlace(declaration.scope)
 	}
 
 	/// `world`, with its first call of each key outside any fill, in the order of its declarations.
