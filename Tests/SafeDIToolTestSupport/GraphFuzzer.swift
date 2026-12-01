@@ -2625,6 +2625,11 @@ enum GraphFuzzerSpelling: CaseIterable {
 /// share their properties, or by a type that dominates the receiver – and not by a property whose own subtree
 /// holds the receiver. So many graphs are accepted, while the rest exercise SafeDI's validation.
 enum GraphFuzzerGenerator {
+	/// Whether a graph may gain `DenseRoot`'s tree (`addingMockRootEnteringDenseCycleTwice`). Off in the corpora, whose
+	/// graphs drew no `DenseRoot` until its mock's override fields no longer follow type names and its cycle fits the value
+	/// oracle's traversals; on in the draw's own rolls, which lay `DenseRoot`'s mock out and compare its values.
+	@TaskLocal static var drawsMockRootEnteringDenseCycleTwice = false
+
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
 	///   default-valued parameters of a type's initializer, and the parameters of an extension's `instantiate(…)`,
@@ -8854,7 +8859,7 @@ enum GraphFuzzerGenerator {
 		/// members open one another through `SendableInstantiator`s. `denseCycleEntryRandom` draws only for this pass, after
 		/// every other, and only in the base corpus.
 		private mutating func addingMockRootEnteringDenseCycleTwice(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
-			guard features.isEmpty, denseCycleEntryRandom.percentChance(4) else { return declarations }
+			guard features.isEmpty, denseCycleEntryRandom.percentChance(4), GraphFuzzerGenerator.drawsMockRootEnteringDenseCycleTwice else { return declarations }
 			var declarations = declarations
 			let instantiator = sendability == .sendable ? "SendableInstantiator" : "Instantiator"
 			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
