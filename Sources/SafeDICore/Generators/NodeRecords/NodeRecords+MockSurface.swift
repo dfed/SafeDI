@@ -27,7 +27,37 @@ extension NodeRecords {
 		guard let fieldSources = mockChildFieldSources(of: bodyEntries[Int(world.rootVariant)], requiresSendable: false, childrenAreBuiltForActorArgument: Self.childrenAreBuiltForActorArgument(of: world.rootDeclaration, isBuiltForActorArgument: false, in: world), in: world),
 		      let configurations = mockConfigurationRecords(in: world, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 		else { return nil }
-		return MockLowering.RootSurface(
+		var surface = mockRootSurface(in: world, overridesFields: fieldSources.map(\.overridesField), configurations: configurations)
+		// A public mock's overrides hold a public member for each, as a public configuration does.
+		if world.mockRootNames.publicMock != nil {
+			surface.publicOverridesMembers = Self.publicMockChildMembers(
+				of: mockConfigurationChildren(of: bodyEntries[Int(world.rootVariant)], in: world, frontier: nil),
+				requiresSendable: false,
+				childrenAreBuiltForActorArgument: Self.childrenAreBuiltForActorArgument(of: world.rootDeclaration, isBuiltForActorArgument: false, in: world),
+				in: world,
+			)
+		}
+		return surface
+	}
+
+	/// What a mock root whose world the pre-pass decided clean declares of its nodes beside their statements, from the
+	/// records of `topGraph`, the clean world's top graph read with the root's names, with no configuration record: its
+	/// walk of its configured nodes (`mockConfigurationWalk(in:frontier:handWrittenMockDefaultParameters:)`), whose frontier
+	/// positions name rows and pairs, which the module takes the entries of once every root is lowered, serially and in
+	/// mocked type order, and expands once for the module (`MockWorldsConfigurationRecords`): `nil` where a record does not
+	/// say it yet.
+	func mockRootSurface(inCleanWorld topGraph: TypeFactsGraph, _ cleanWorld: MockWorldsSharing.CleanWorld, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]]) -> MockLowering.RootSurface? {
+		guard let walk = mockConfigurationWalk(in: topGraph, frontier: cleanWorld.configurations.frontier(rowByVariant: cleanWorld.rowByVariant), handWrittenMockDefaultParameters: handWrittenMockDefaultParameters) else { return nil }
+		var surface = mockRootSurface(in: topGraph, overridesFields: walk.overridesFields, configurations: [])
+		surface.cleanConfigurationWalk = walk
+		return surface
+	}
+
+	/// The surface of a mock root whose world is `world`, its `SafeDIOverrides` members `overridesFields` and its
+	/// configuration records `configurations`: whether its root's body builds anything, and whether a place of it builds a
+	/// property.
+	private func mockRootSurface(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, overridesFields: [MockLowering.OverridesField], configurations: [MockLowering.ConfigurationRecord]) -> MockLowering.RootSurface {
+		MockLowering.RootSurface(
 			hasNodes: !bodyEntries[Int(world.rootVariant)].isEmpty,
 			buildsPropertyNode: bodyEntries[Int(world.rootVariant)].contains { entry in
 				switch entry {
@@ -36,7 +66,7 @@ extension NodeRecords {
 				case .closer: true
 				}
 			},
-			overridesFields: fieldSources.map(\.overridesField),
+			overridesFields: overridesFields,
 			configurations: configurations,
 		)
 	}
@@ -80,7 +110,7 @@ extension NodeRecords {
 		childrenAreBuiltForActorArgument: Bool,
 		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts,
 	) -> [MockLowering.ConfigurationRecord.ChildFieldSource]? {
-		Self.mockChildFieldSources(of: mockConfigurationChildren(of: children, in: world), requiresSendable: requiresSendable, childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument, in: world)
+		Self.mockChildFieldSources(of: mockConfigurationChildren(of: children, in: world, frontier: nil), requiresSendable: requiresSendable, childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument, in: world)
 	}
 
 	/// The members `mockChildFieldSources(of:requiresSendable:childrenAreBuiltForActorArgument:in:)` makes, of children read

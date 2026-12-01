@@ -34,8 +34,13 @@ extension NodeRecords {
 	/// The function that builds `declaration`'s node in a mock: its type's hand-written mock where the world says so
 	/// (`TypeFactsConstruction.handWrittenMock`), else its initializer or `instantiate(…)`.
 	static func mockConstructionFunction(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Initializer? {
-		let instantiable = world.scope(of: declaration).instantiable
-		return (world.construction(of: declaration) == .handWrittenMock ? instantiable.mockInitializer : nil) ?? instantiable.initializer
+		mockConstructionFunction(of: world.scope(of: declaration).instantiable, builtBy: world.construction(of: declaration))
+	}
+
+	/// The function that builds a node of `instantiable` built by `construction` in a mock, as
+	/// `mockConstructionFunction(of:in:)` finds it.
+	static func mockConstructionFunction(of instantiable: Instantiable, builtBy construction: TypeFactsConstruction) -> Initializer? {
+		(construction == .handWrittenMock ? instantiable.mockInitializer : nil) ?? instantiable.initializer
 	}
 
 	/// Whether `declaration`, a node of a mock root's world, is handed its overrides for its children: it builds a child
@@ -49,8 +54,21 @@ extension NodeRecords {
 	/// rename nor a property nothing fulfills has. Such a child makes the node's override a configuration, as a field its
 	/// construction takes does (`mockConfigurationFieldArguments(of:in:)`); a node with neither is overridden by a
 	/// closure. Each record, and each local that names a node's override, asks here, so that they agree.
-	static func buildsMockChildWithOverride(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
-		world.edges(from: declaration).contains { world.kind(of: $0) != .alias && !world.scope(of: $0).isUnavailableDependency }
+	/// A frontier of a mock world's top graph, a leaf there, answers as the mock worlds' shared graph does
+	/// (`NodeRecordSources.buildsMockChildWithOverride(_:)`).
+	static func buildsMockChildWithOverride(_ declaration: DeclarationID, in world: some NodeRecordParentFacts) -> Bool {
+		world.buildsMockChildWithOverride(declaration)
+	}
+
+	/// Whether one of the children `world`'s edges give `declaration` has an override of its own.
+	static func buildsMockChildWithOverride(amongEdgesOf declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
+		world.edges(from: declaration).contains { isChildWithOverride(kind: world.kind(of: $0), scope: world.scope(of: $0)) }
+	}
+
+	/// Whether a child of `kind`, built for `scope`, has an override of its own: neither a rename nor a property nothing
+	/// fulfills.
+	static func isChildWithOverride(kind: TypeFactsKind, scope: ConstructionScope) -> Bool {
+		kind != .alias && !scope.isUnavailableDependency
 	}
 
 	/// Whether `declaration`, a node of a mock root's world, is overridden by its configuration rather than by a closure:
@@ -136,7 +154,10 @@ extension NodeRecords {
 		record.functionAlwaysWritesReturn = !fieldArguments.isEmpty && record.property.propertyType.isConstant
 		let isConfiguredForChildren = isConfiguredMockNode(declaration, in: world)
 		let isConfigured = isOverriddenByConfiguration(declaration, in: world)
-		let slotType = mockOverrideType(of: record, usesHandWrittenMock: handWrittenMock != nil, isConfigured: isConfigured, isSendable: record.isSendable, instantiable: instantiable)
+		// A public mock's configured node takes its type's module-level configuration (`NodeRecords+PublicMockRoot.swift`).
+		let publicMock = world.mockRootNames.publicMock
+		let slotType = publicMock.flatMap { isConfigured ? $0.configurationType(of: instantiable.concreteInstantiable) : nil }
+			?? mockOverrideType(of: record, usesHandWrittenMock: handWrittenMock != nil, isConfigured: isConfigured, isSendable: record.isSendable, instantiable: instantiable)
 		// A function that takes the places its world's cycles enter is handed its configuration with them, in one argument,
 		// by every call, a call that closes a cycle on it included (`NodeRecords+MockCycle.swift`).
 		let slot: (value: ValuePath, passedArguments: [PassedArgument])? = if let enteredSlots, takesMockEnteredPlaces(declaration, in: enteredSlots) {
@@ -180,6 +201,20 @@ extension NodeRecords {
 			use: .calledWithConstructionArguments,
 			resultWrapper: nil,
 		)]
+		guard let publicMock else { return record }
+		if isConfigured {
+			// A public mock's configurations are not `Sendable`, so a `@Sendable` function reads a local of each member it
+			// reads, which its parent's body binds before it (`publicMockSendableBindingPlaces(of:record:in:)`).
+			let sendableLocals = record.isSendable ? publicMockSendableLocals(of: declaration, labeled: record.property.label, in: world) : []
+			for ((position, argument), (local, _)) in zip(fieldArguments, sendableLocals) {
+				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: local, storesFieldsAsClosures: storesFieldsAsClosures)
+			}
+			let builderValue = sendableLocals.last.map { ValuePath.read($0.local) } ?? .member(ReservedName.configurationBuilderPropertyName, of: slot.value)
+			record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: builderValue)
+		}
+		if let property = world.property(of: declaration), publicMock.promotedProperties.contains(property), world.edges(from: world.rootDeclaration).contains(declaration) {
+			record.alternatives.insert(publicMockPromotedAlternative(named: publicMock.promotedParameterNames[property] ?? record.property.label, of: record.property.typeDescription), at: 0)
+		}
 		return record
 	}
 
@@ -254,10 +289,11 @@ extension NodeRecords {
 			return (.member(label, of: .rootDeclaration(ReservedName.mockOverridesParameterName)), [])
 		} else {
 			// The overrides are not `Sendable`: no call inside a `@Sendable` function hands them on, but those of the `Sendable`
-			// form a function that takes the places was handed with them.
+			// form a function that takes the places was handed with them, and those a child of a `@Sendable` function with
+			// another parent is handed (`isSharedChildOfSendableFunction(_:in:)`).
 			return (
 				.passedArgument(ReservedName.mockOverridesParameterName),
-				[PassedArgument(parameterName: ReservedName.mockOverridesParameterName, type: type, value: field, staysOutsideSendableFunctions: mockOverridesStayOutsideSendableFunctions(of: declaration, in: slots))],
+				[PassedArgument(parameterName: ReservedName.mockOverridesParameterName, type: type, value: field, staysOutsideSendableFunctions: mockOverridesStayOutsideSendableFunctions(of: declaration, in: slots) && !isSharedChildOfSendableFunction(declaration, in: world))],
 			)
 		}
 	}

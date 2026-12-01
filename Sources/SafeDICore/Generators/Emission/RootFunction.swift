@@ -341,7 +341,10 @@ public enum RootFunctionHoisting {
 	}
 
 	/// The names of the root functions `codes` hold, once each, in the order they are reached, as `recordsAndConflicts(in:)`
-	/// lists their records, by the same walk, which keys no record, so a place's text without its root functions costs no record or key per root function.
+	/// lists their records, by the same walk, which keys no record, so a place's text without its root functions costs no
+	/// record or key per root function. A place whose record lists the root functions of its plan
+	/// (`AliasPlaceRecord.listsEveryRootFunctionOfPlan`) is not read again: a seam call's place lists those of the calls
+	/// nested in it, so reading every nested call's plan at each call read the calls nested k deep k times.
 	static func names(in codes: [GeneratedCode]) -> [String] {
 		var names = [String]()
 		var seenNames = Set<String>()
@@ -359,7 +362,13 @@ public enum RootFunctionHoisting {
 			     let .sendableFunction(inner):
 				work.append(inner)
 			case let .place(plan) where plan.code.holdsRootFunction:
-				work.append(plan.code)
+				if case let .alias(record)? = plan.record, record.listsEveryRootFunctionOfPlan {
+					for name in record.calledRootFunctionNames where seenNames.insert(name).inserted {
+						names.append(name)
+					}
+				} else {
+					work.append(plan.code)
+				}
 			case .place:
 				break
 			case let .rootFunction(record, inPlace):
@@ -373,6 +382,36 @@ public enum RootFunctionHoisting {
 		}
 		GenerationWork.record(levelsRead, by: .findingRootFunctions)
 		return names
+	}
+
+	/// The root functions `codes` hold outside every other root function, once per name, in the order `names(in:)` reaches
+	/// them, each as the code that holds it, with the root functions its own plan holds.
+	static func outermostRootFunctions(in codes: [GeneratedCode]) -> [GeneratedCode] {
+		var rootFunctions = [GeneratedCode]()
+		var seenNames = Set<String>()
+		var work = Array(codes.reversed())
+		var levelsRead = 0
+		while let code = work.popLast() {
+			levelsRead += 1
+			switch code.node {
+			case let .sequence(pieces), let .lines(pieces):
+				work.append(contentsOf: pieces.reversed())
+			case let .indented(inner, _),
+			     let .omittingRootFunctions(inner, _),
+			     let .sendableFunction(inner):
+				work.append(inner)
+			case let .place(plan) where plan.code.holdsRootFunction:
+				work.append(plan.code)
+			case .text, .place:
+				break
+			case let .rootFunction(record, _):
+				if seenNames.insert(record.name).inserted {
+					rootFunctions.append(code)
+				}
+			}
+		}
+		GenerationWork.record(levelsRead, by: .findingRootFunctions)
+		return rootFunctions
 	}
 
 	/// The root functions `codes` hold that can be declared once wherever they are reached, as `names(in:)` lists them:

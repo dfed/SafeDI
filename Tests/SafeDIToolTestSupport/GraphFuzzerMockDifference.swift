@@ -736,8 +736,11 @@ private struct Rendering {
 		return (arguments[0].expression.trimmedDescription, field, entersNearestOfType)
 	}
 
-	/// Whether the mock method around `position` may leave a place out: its places entered declare `leavingOut`
-	/// (`MockEnteredPlacesDeclaration`). A mock that leaves none out enters every place with `entering`.
+	/// Whether the mock method around `position` may leave a place out: its own places entered declare `leavingOut`
+	/// (`MockEnteredPlacesDeclaration`, the `@Sendable` form a mock declares in its body), or, where the mock enters its
+	/// places with the module's one declaration at file scope, which declares `leavingOut` when any mock of the module
+	/// may leave a place out, the mock itself reads whether a place is left out or enters one left out. A mock that leaves
+	/// none out enters every place with `entering`.
 	private static func mayLeavePlacesOut(around position: Syntax) -> Bool {
 		var outermostFunction: FunctionDeclSyntax?
 		var ancestor = position.parent
@@ -747,13 +750,24 @@ private struct Rendering {
 			}
 			ancestor = current.parent
 		}
-		return outermostFunction?.body?.statements.contains { item in
+		guard let body = outermostFunction?.body else {
+			return false
+		}
+		let declaresLeavingOut = body.statements.contains { item in
 			item.item.as(StructDeclSyntax.self).map { declaration in
 				declaration.name.text == enteredTypeName && declaration.memberBlock.members.contains { member in
 					member.decl.as(VariableDeclSyntax.self)?.bindings.contains { $0.pattern.trimmedDescription == leavingOutMemberName } ?? false
 				}
 			} ?? false
-		} ?? false
+		}
+		return declaresLeavingOut || body.tokens(viewMode: .sourceAccurate).contains { token in
+			guard token.tokenKind == .identifier(isLeftOutMemberName) || token.tokenKind == .identifier(leavingOutMemberName),
+			      let access = token.parent?.parent?.as(MemberAccessExprSyntax.self)
+			else {
+				return false
+			}
+			return access.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == enteredPlacesParameterName
+		}
 	}
 
 	/// The dropped field `expression` hands a place entered by name, as `leftOutEntryOfDroppedField(_:)` describes.

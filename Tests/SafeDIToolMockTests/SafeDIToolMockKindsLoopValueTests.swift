@@ -185,12 +185,141 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: Self.probesOfLoopWhoseMemberBuildsItself(levelIsRoot: levelIsRoot, closesThroughChild: true), filesToDelete: &filesToDelete)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValues_whenErasedLoopMemberTakesPlacesItsCycleEnters() async throws {
+		// Graph fuzzer seed 742: `Root`'s `anyT2Builder` and `t0Builder` receive each other, and `T2` builds `T3`, which builds
+		// `T1`, which builds `T2` again: `T2`'s function takes the places its cycle enters, so `t0Builder`'s rebinding of
+		// `anyT2Builder` hands them too.
+		let fixtureFiles = [
+			"Root.swift": Self.type("Root", generateMock: true, properties: [
+				#"@Instantiated(fulfilledByType: "T2", erasedToConcreteExistential: true) let anyT2Builder: ErasedInstantiator<(), AnyT2>"#,
+				"@Instantiated let t0Builder: Instantiator<T0>",
+			]),
+			"T0.swift": Self.type("T0", properties: ["@Received(onlyIfAvailable: true) let anyT2Builder: ErasedInstantiator<(), AnyT2>?"]),
+			"T1.swift": Self.type("T1", properties: ["@Instantiated let t2Builder: Instantiator<T2>"]),
+			"T2.swift": Self.type("T2", properties: ["@Instantiated let t3: T3", "@Instantiated let leaf: Leaf", "@Received(onlyIfAvailable: true) let t0Builder: Instantiator<T0>?"]),
+			"T3.swift": Self.type("T3", properties: ["@Instantiated let t1Builder: Instantiator<T1>", "@Received(onlyIfAvailable: true) let t0Builder: Instantiator<T0>?"]),
+			"AnyT2.swift": Self.eraser(of: "T2"),
+			"Leaf.swift": Self.leaf,
+		]
+		let root = "Root.mock(safeDIOverrides: .init(anyT2Builder: .init(leaf: .init(value: 7))))"
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+			DifferentialValueProbe("\(root).anyT2Builder.instantiate().value.leaf.value"),
+			DifferentialValueProbe("\(root).t0Builder.instantiate().anyT2Builder?.instantiate().value.leaf.value"),
+			DifferentialValueProbe("\(root).anyT2Builder.instantiate().value.t0Builder?.instantiate().anyT2Builder?.instantiate().value.leaf.value"),
+			DifferentialValueProbe("\(root).t0Builder.instantiate().anyT2Builder?.instantiate().value.t3.t1Builder.instantiate().t2Builder.instantiate().leaf.value"),
+			DifferentialValueProbe("\(root).anyT2Builder.instantiate().value.t3.t1Builder.instantiate().t2Builder.instantiate().t0Builder?.instantiate().anyT2Builder?.instantiate().value.leaf.value"),
+		], filesToDelete: &filesToDelete)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValues_whenLoopMemberTakesPlacesItsCycleEntersThroughErasedTwinOfAnotherMember() async throws {
+		// Graph fuzzer seed 4450: `Root`'s `t0Builder`, `anyT0Builder` and `t5Builder` receive one another, and `T5` builds `T3`,
+		// which builds `T5` again behind `anyT5Builder`: `T5`'s function takes the places its cycle enters, so both `T0`
+		// members' rebindings of `t5Builder` hand them too.
+		let fixtureFiles = [
+			"Root.swift": Self.type("Root", generateMock: true, properties: [
+				"@Instantiated let t0Builder: Instantiator<T0>",
+				"@Instantiated let t5Builder: Instantiator<T5>",
+				#"@Instantiated(fulfilledByType: "T0", erasedToConcreteExistential: true) let anyT0Builder: ErasedInstantiator<(), AnyT0>"#,
+			]),
+			"T0.swift": Self.type("T0", properties: ["@Received(onlyIfAvailable: true) let t5Builder: Instantiator<T5>?"]),
+			"T3.swift": Self.type("T3", properties: [
+				#"@Instantiated(fulfilledByType: "T5", erasedToConcreteExistential: true) let anyT5Builder: ErasedInstantiator<(), AnyT5>"#,
+				"@Received(onlyIfAvailable: true) let t0Builder: Instantiator<T0>?",
+				"@Received(onlyIfAvailable: true) let anyT0Builder: ErasedInstantiator<(), AnyT0>?",
+			]),
+			"T5.swift": Self.type("T5", properties: [
+				"@Instantiated let t3Builder: Instantiator<T3>",
+				"@Received let anyT0Builder: ErasedInstantiator<(), AnyT0>",
+				"@Received let t0Builder: Instantiator<T0>",
+				"@Instantiated let leaf: Leaf",
+			]),
+			"AnyT0.swift": Self.eraser(of: "T0"),
+			"AnyT5.swift": Self.eraser(of: "T5"),
+			"Leaf.swift": Self.leaf,
+		]
+		let root = "Root.mock(safeDIOverrides: .init(t5Builder: .init(leaf: .init(value: 7))))"
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+			DifferentialValueProbe("\(root).t5Builder.instantiate().leaf.value"),
+			DifferentialValueProbe("\(root).t0Builder.instantiate().t5Builder?.instantiate().leaf.value"),
+			DifferentialValueProbe("\(root).anyT0Builder.instantiate().value.t5Builder?.instantiate().leaf.value"),
+			DifferentialValueProbe("\(root).t5Builder.instantiate().t3Builder.instantiate().anyT5Builder.instantiate().value.leaf.value"),
+			DifferentialValueProbe("\(root).t0Builder.instantiate().t5Builder?.instantiate().t3Builder.instantiate().anyT5Builder.instantiate().value.anyT0Builder.instantiate().value.t5Builder?.instantiate().leaf.value"),
+		], filesToDelete: &filesToDelete)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValues_whenForwardingLoopMemberRebindsRenameOfMemberThatBuildsItself() async throws {
+		// Graph fuzzer seed 1785: `Root`'s `t5Builder` and `anyT0Builder`, which forwards a `T3?`, receive each other, `T0`
+		// through a rename, and `T5` builds itself again behind `t2Builder`: `T5`'s function takes the places its cycle
+		// enters, so `anyT0Builder`'s rebinding of `t5Builder` hands them too, under the rename.
+		let fixtureFiles = [
+			"Root.swift": Self.type("Root", generateMock: true, properties: [
+				"@Instantiated let t5Builder: Instantiator<T5>",
+				#"@Instantiated(fulfilledByType: "T0", erasedToConcreteExistential: true) let anyT0Builder: ErasedInstantiator<T3?, AnyT0>"#,
+			]),
+			"T0.swift": Self.type("T0", properties: [
+				"@Forwarded let t3: T3?",
+				#"@Received(fulfilledByDependencyNamed: "t5Builder", ofType: Instantiator<T5>.self, onlyIfAvailable: true) let t5BuilderAlias: Instantiator<T5>?"#,
+			]),
+			"T3.swift": """
+			public final class T3 {
+			    public init() {}
+			}
+			""",
+			"T5.swift": Self.type("T5", properties: [
+				"@Instantiated let t2Builder: Instantiator<T5>",
+				"@Received(onlyIfAvailable: true) let anyT0Builder: ErasedInstantiator<T3?, AnyT0>?",
+				"@Instantiated let leaf: Leaf",
+			]),
+			"AnyT0.swift": Self.eraser(of: "T0"),
+			"Leaf.swift": Self.leaf,
+		]
+		let root = "Root.mock(safeDIOverrides: .init(t5Builder: .init(leaf: .init(value: 7))))"
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+			DifferentialValueProbe("\(root).t5Builder.instantiate().leaf.value"),
+			DifferentialValueProbe("\(root).anyT0Builder.instantiate(nil).value.t5BuilderAlias?.instantiate().leaf.value"),
+			DifferentialValueProbe("\(root).anyT0Builder.instantiate(T3()).value.t3 != nil"),
+			DifferentialValueProbe("\(root).t5Builder.instantiate().t2Builder.instantiate().leaf.value"),
+			DifferentialValueProbe("\(root).t5Builder.instantiate().anyT0Builder?.instantiate(nil).value.t5BuilderAlias?.instantiate().t2Builder.instantiate().leaf.value"),
+		], filesToDelete: &filesToDelete)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
 
 	/// `Root.mock()` with an override of the `Leaf` beneath each `Flow`'s `aBuilder`, other at each parent.
 	private static let overridingLeaves = "Root.mock(safeDIOverrides: .init(p1: .init(flow: .init(aBuilder: .init(leaf: .init(value: 7)))), p2: .init(flow: .init(aBuilder: .init(leaf: .init(value: 9))))))"
+
+	/// A `Leaf` whose `value` defaults to 3, a field of its configuration.
+	private static let leaf = """
+	@Instantiable
+	public final class Leaf: Instantiable {
+	    public init(value: Int = 3) {
+	        self.value = value
+	    }
+
+	    let value: Int
+	}
+	"""
+
+	/// The class `Any<name>` that erases `name`.
+	private static func eraser(of name: String) -> String {
+		"""
+		public final class Any\(name) {
+		    public init(_ value: \(name)) {
+		        self.value = value
+		    }
+
+		    public let value: \(name)
+		}
+		"""
+	}
 
 	/// A `Theme` whose `value` defaults to 3, a field of its configuration.
 	private static let theme = """

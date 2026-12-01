@@ -412,7 +412,7 @@ struct SafeDIToolConstructionMemoTests: ~Copyable {
 			let (stream, continuation) = AsyncStream.makeStream(of: (type: String, isReuse: Bool).self)
 			_ = try await ConstructionMemoOracle.$reusedPlaceObserver.withValue(TaskLocalFunction { concreteType, _ in continuation.yield((concreteType, true)) }) {
 				try await ConstructionMemoOracle.$keyedPlaceObserver.withValue(TaskLocalFunction { continuation.yield(($0, false)) }) { [fixture] in
-					try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+					try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete)
 				}
 			}
 			continuation.finish()
@@ -428,8 +428,8 @@ struct SafeDIToolConstructionMemoTests: ~Copyable {
 			reusedTreeCounts.append(reusedTrees)
 			treeBuildCounts.append(treeBuilds)
 		}
-		// `A`, built by value under each label, holds an instantiator of its own type, so node records refuse the root's world
-		// (`cycleReentersTypeAsAnotherProperty`) and the root takes its plan. The tests' comparison builds today's tree
+		// The run draws trees, which keeps the root off its node records, so the root takes its plan. The tests' comparison
+		// builds today's tree
 		// beside the plan, which reuses `T0` as often again: half of each count. With a memo per body the plan reuses
 		// nothing, and the counts are [2, 4].
 		#expect(reusedTreeCounts == [4, 8])

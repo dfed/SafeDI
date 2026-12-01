@@ -133,6 +133,24 @@ extension MockLowering {
 			}
 		}
 
+		/// The builder `mock()` takes for the places of each hole type and family its calls of other modules' public mocks
+		/// fill, which the records of those calls read (`MockRootNames.filledCallBuilder(of:)`).
+		var filledCallBuildersByFamily: [MockFilledCallBuilder.Family: MockFilledCallBuilder] {
+			Dictionary(
+				seamMockBuilders.filter { !$0.filledCallBuilders.isEmpty }.map { (MockFilledCallBuilder.Family(holeType: $0.family.holeType, isSendable: $0.family.isSendable), MockFilledCallBuilder(name: $0.internalName, isOptional: $0.isOptional)) },
+				uniquingKeysWith: { first, _ in first },
+			)
+		}
+
+		/// The declarations of the builders `mock()` takes only for the places its calls fill, which a root left unbuilt
+		/// declares as the walk does (`ScopeGenerator.filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`):
+		/// each is optional, since no place is its own and no call passes it up.
+		var filledCallBuilderDeclarations: [(label: String, declaration: String)] {
+			seamMockBuilders.filter { $0.places.isEmpty && $0.passedUpProperties.isEmpty && $0.isOptional }.map { builder in
+				(builder.label, "\(builder.label): \(TypeDescription.optional(builder.parameterType.strippingEscaping).asSource) = nil")
+			}
+		}
+
 		// The properties of the places the builders build, which `mock()` takes no parameter of.
 		var placeProperties: [Property] {
 			passedUpBuilders.flatMap { $0.places.map(\.property) }
@@ -722,7 +740,7 @@ extension ScopeGenerator {
 /// What the classification of a mock's parameters (`ScopeGenerator.mockRootParameters(instantiable:mockDefaults:treeNames:inputs:)`)
 /// reads of its mock root beside its tree's names. A mock root's generator fills it from itself
 /// (`ScopeGenerator.mockRootParameterInputs(of:)`); a mock root's world fills it before any tree is built, where it can
-/// (`MockTreeNamesFromWorld.rootInputs(of:)`). Each field is a plain value, so another reader can fill it.
+/// (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:)`). Each field is a plain value, so another reader can fill it.
 struct MockRootParameterInputs {
 	/// What the root's tree receives from above it, each in the most explicit spelling its receivers give.
 	let receivedProperties: Set<Property>

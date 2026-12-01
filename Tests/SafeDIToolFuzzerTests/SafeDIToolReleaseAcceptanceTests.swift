@@ -52,6 +52,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 		"2.3.0": [
 			ListedSeed(corpus: .base, seed: 8, kind: .exemption, verdictClass: .valuesDiffer, reason: nearestDeclarationInNestedCycleReason),
 			ListedSeed(corpus: .base, seed: 9, kind: .knownBreak, verdictClass: .valuesDiffer, reason: mockPassesNilAsProductionDoesReason),
+			ListedSeed(corpus: .base, seed: 16, kind: .knownBreak, verdictClass: .valuesDiffer, reason: lazyValueCreatedAtFirstReadInSharedBuilderReason),
 			ListedSeed(corpus: .base, seed: 91, kind: .exemption, verdictClass: .valuesDiffer, reason: nearestDeclarationInNestedCycleReason),
 			ListedSeed(corpus: .base, seed: 116, kind: .exemption, verdictClass: .valuesDiffer, reason: nearestDeclarationInNestedCycleReason),
 			ListedSeed(corpus: .base, seed: 133, kind: .exemption, verdictClass: .valuesDiffer, reason: nearestDeclarationInNestedCycleReason),
@@ -93,6 +94,7 @@ struct SafeDIToolReleaseAcceptanceTests {
 			ListedSeed(corpus: .base, seed: 1_401, kind: .knownBreak, verdictClass: .valuesDiffer, reason: mockPassesNilAsProductionDoesReason),
 			ListedSeed(corpus: .base, seed: 1_602, kind: .exemption, verdictClass: .valuesDiffer, reason: nearestDeclarationInNestedCycleReason),
 			ListedSeed(corpus: .base, seed: 1_678, kind: .exemption, verdictClass: .valuesDiffer, reason: nearestDeclarationInNestedCycleReason),
+			ListedSeed(corpus: .base, seed: 1_738, kind: .knownBreak, verdictClass: .valuesDiffer, reason: lazyValueCreatedAtFirstReadInSharedBuilderReason),
 			ListedSeed(corpus: .base, seed: 1_746, kind: .exemption, verdictClass: .valuesDiffer, reason: nearestDeclarationInNestedCycleReason),
 			ListedSeed(corpus: .base, seed: 1_938, kind: .exemption, verdictClass: .valuesDiffer, reason: nearestDeclarationInNestedCycleReason),
 			ListedSeed(corpus: .base, seed: 2_013, kind: .exemption, verdictClass: .valuesDiffer, reason: nearestDeclarationInNestedCycleReason),
@@ -226,6 +228,12 @@ struct SafeDIToolReleaseAcceptanceTests {
 	/// 2.4.1 declared a seam call's root dispatcher, which hands a fill the caller's value, once at the root's top, so a
 	/// fill beneath a type that declares the value again read the root's declaration; this tree reads the nearest, as the
 	/// inline build and 2.3.0 do (`HolePaneScreenA` and `HolePaneScreenB`).
+	/// Since #945 (2.3.4) a builder function that several places share is handed a `LazilyInstantiated` value and reads its
+	/// instance inside, so the value is created at its first read there, where 2.3.0 read the instance at each call and
+	/// created it before the call. Each seed's values are equal and only their creation order differs; the generated code of
+	/// 2.3.4 through 2.4.5 and this tree is the same. Whether the call or the first read is the contract is not decided yet.
+	static let lazyValueCreatedAtFirstReadInSharedBuilderReason = "#945 (2.3.4), not release-noted: a lazy value a shared builder function reads is created at its first read there, where 2.3.0 created it at the call; values equal, creation order only"
+
 	static let callersNearestDeclarationReason = "a 2.4.1 defect fixed: a seam call’s fill read the root’s declaration of a value the caller declares again"
 
 	@Test(arguments: GraphFuzzerReleaseAcceptanceCorpus.allCases)
