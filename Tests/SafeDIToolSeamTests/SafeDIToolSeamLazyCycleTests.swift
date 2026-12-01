@@ -792,6 +792,43 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_judgesSeamsOwnTreeByWalk_whenFunctionCycleClosesOnTakesDifferentParametersAtPlacesOfLevelReachedAlongSeveralRoutes() async {
+		// The seam `Root` builds a ring of three members, each declaring a mark of its own, receiving the other two's,
+		// building the other two and calling `Service`'s `public` tier, which omits `theme`. Where a member's function is
+		// entered decides which members above a call closes the cycle on, and so where its body ends: each member's function
+		// takes different marks at different places, while its level, reached along several routes, holds one list of them.
+		// The place graph hands the judgement to the walk
+		// (`SeamTierOmissionsFromPlaces.Fallback.cycleParameterReachedAlongSeveralRoutes`), and no other fallback.
+		let members = ["M0", "M1", "M2"]
+		var appFiles = [seamFixtureType(named: "Root", isSeam: true, declarations: members.map { "@Instantiated let mark\($0): Mark\($0)" } + members.map { "@Instantiated let \($0.lowercased())Builder: Instantiator<\($0)>" })]
+		for member in members {
+			let others = members.filter { $0 != member }
+			appFiles.append(seamFixtureType(named: "Mark\(member)", isFinalClass: true, declarations: []))
+			appFiles.append(seamFixtureType(named: member, declarations: ["@Instantiated let mark\(member): Mark\(member)"] + others.map { "@Received let mark\($0): Mark\($0)" } + others.map { "@Instantiated let \($0.lowercased())Builder: Instantiator<\($0)>" } + ["@Instantiated let service: Service"]))
+		}
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			_ = try? await executeSafeDIToolMultiModuleTest(modules: Self.tierOmissionModules(appPackage: "Other", appFiles: appFiles), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		continuation.finish()
+		let fallbackSteps: [GenerationWork.Step] = [
+			.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes,
+			.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter,
+			.judgingSeamTierOmissionsByWalkForProviderInUnreadableFile,
+		]
+		var fallbacks = Dictionary(uniqueKeysWithValues: fallbackSteps.map { ($0, 0) })
+		for await work in stream where fallbackSteps.contains(work.step) {
+			fallbacks[work.step, default: 0] += work.elementCount
+		}
+		#expect(fallbacks == [
+			.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes: 1,
+			.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter: 0,
+			.judgingSeamTierOmissionsByWalkForProviderInUnreadableFile: 0,
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsErrorAtScopeBetween_whenConstantClosingCycleOnLazilyInstantiatedDeclarationPassesValueThatTierCalledInClosedOnFunctionOmits() async {
 		// As above, with `Root` declaring `a` lazily instantiated and `Mid`'s constant `a` closing the cycle on it: the
 		// function the cycle closes on is the wrapper's, which `Mid`'s `a` calls with its own `theme`.

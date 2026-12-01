@@ -39,6 +39,59 @@ struct SeamAssembledPlaces {
 	/// The key of the fill each fill edge passes (`ScopeGenerator.fillKey(of:)`), by the edge's position among the graph's
 	/// edges.
 	let fillKeyByEdge: [Int32: String]
+	/// The level each drafted level is built in line as, and each fill call's entry level (`SeamPlacesLevelAssembly`),
+	/// which place a route of the facts walk (`SeamSiteWalk`) in the graph.
+	let inLineLevelByDraft: [SeamPlacesLevelID: Int]
+	let entryLevelByCall: [SeamPlacesLevelID: Int]
+	/// The cycle parameters each variant's and each place's function takes (`SeamPlacesLevelAssembly.variantCycleParameters`).
+	let variantCycleParameters: TypeFactsVariantCycleParameters?
+
+	/// The route in the graph of the hole a `.place` event of `walk` hands, with the route the walk holds at that event:
+	/// each scope's level before its next edge, root first, a fill's call's level followed by the fill's entry level, the
+	/// hole's owner level last; `nil` where a level was not assembled.
+	func route(of walk: SeamSiteWalk, to hole: SeamSiteWalkStep) -> SeamSignature.Places.Route? {
+		guard let levels = levels(of: walk.route), let owner = inLineLevelByDraft[hole.level] else { return nil }
+		return SeamSignature.Places.Route(levels: levels + [owner])
+	}
+
+	/// The levels of the scopes `route` steps from, root first: each scope's level before the step's edge, a fill's call's
+	/// level followed by the fill's entry level; `nil` where a level was not assembled.
+	func levels(of route: [SeamSiteWalkStep]) -> [Int]? {
+		var levels = [Int]()
+		for step in route {
+			switch step.kind {
+			case .property:
+				guard let level = inLineLevelByDraft[step.level] else { return nil }
+				levels.append(level)
+			case .fill:
+				guard let level = inLineLevelByDraft[step.level], let entry = entryLevelByCall[step.level] else { return nil }
+				levels += [level, entry]
+			case .filled:
+				break
+			}
+		}
+		return levels
+	}
+
+	/// For each level of the route `route(of:to:)` gives the same hole, the labels its variant's function takes as cycle
+	/// parameters at the place the route builds it, in the order it takes them, for `SeamSignature.Places.RouteAnswers` to
+	/// read only those of its level's cycle parameters; empty for a fill's entry level. `nil` where no variant's function
+	/// takes a cycle parameter.
+	func cycleParameterLabelsAtPosition(of walk: SeamSiteWalk, to hole: SeamSiteWalkStep) -> [[String]]? {
+		guard let variantCycleParameters, !variantCycleParameters.parametersByVariant.isEmpty else { return nil }
+		var declarations = [DeclarationID?]()
+		for step in walk.route {
+			switch step.kind {
+			case .property:
+				declarations.append(drafts.world.declaration(of: step.level.variant))
+			case .fill:
+				declarations += [drafts.world.declaration(of: step.level.variant), nil]
+			case .filled:
+				break
+			}
+		}
+		return variantCycleParameters.parameterLabelsAtEachPlace(along: declarations + [drafts.world.declaration(of: hole.level.variant)], in: drafts.world)
+	}
 
 	/// The case of the place `calledCase` names, which the call `callRoute` reaches presents in the family
 	/// `isBuiltInSendableFunction` names, or `nil` where the drafts place no such call or its case was not assembled.
@@ -60,12 +113,13 @@ struct SeamAssembledPlaces {
 	/// one call share.
 	private func ownerLevel(ofRoute route: [SeamPlacesRouteStep]) -> SeamPlacesLevelID? {
 		var variant = drafts.world.rootVariant(0)
-		for (index, step) in route.enumerated() {
+		var owner: SeamPlacesLevelID?
+		for step in route {
 			guard let (level, callee) = level(of: step, from: variant) else { return nil }
-			guard index + 1 < route.count else { return level }
+			owner = level
 			variant = callee
 		}
-		return nil
+		return owner
 	}
 
 	/// The level of the edge `step` takes from the scope at `variant`, and the variant the edge's scope is at: one O(1) step
@@ -90,22 +144,19 @@ struct SeamAssembledPlaces {
 	}
 
 	/// What the places of a case are presented with beyond what the facts give, the union over its places in site order:
-	/// the declarations the calls on their paths copy in, the uncarried declarations those replace, and what re-enters them.
+	/// the declarations the calls on their paths copy in, and what re-enters them.
 	struct CasePresentation {
 		var calledCopyDeclarations = UnionOfDistinct<SeamSignature.Hole.UncarriedDeclaration>()
-		var uncarriedReplacedOnPathsToCalls = UnionOfDistinct<SeamSignature.Hole.UncarriedDeclaration>()
 		var reenteringCallDeclarations = UnionOfDistinct<SeamSignature.Hole.ReenteringCallDeclaration>()
 		var reenteringPlaceFields = UnionOfDistinct<SeamSignature.Hole.ReenteringPlaceField>()
 
 		/// Adds one place's presentation.
 		mutating func add(
 			calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration],
-			uncarriedReplacedOnPathsToCalls: [SeamSignature.Hole.UncarriedDeclaration],
 			reenteringCallDeclarations: [SeamSignature.Hole.ReenteringCallDeclaration],
 			reenteringPlaceFields: [SeamSignature.Hole.ReenteringPlaceField],
 		) {
 			self.calledCopyDeclarations.add(calledCopyDeclarations)
-			self.uncarriedReplacedOnPathsToCalls.add(uncarriedReplacedOnPathsToCalls)
 			self.reenteringCallDeclarations.add(reenteringCallDeclarations)
 			self.reenteringPlaceFields.add(reenteringPlaceFields)
 		}
@@ -123,7 +174,6 @@ struct SeamAssembledPlaces {
 				firstCasePresentingSamePlaces: placeCase.firstCasePresentingSamePlaces,
 				isPassedOnSendable: placeCase.isPassedOnSendable,
 				calledCopyDeclarations: presentation.calledCopyDeclarations.elements,
-				uncarriedReplacedOnPathsToCalls: presentation.uncarriedReplacedOnPathsToCalls.elements,
 				reenteringCallDeclarations: presentation.reenteringCallDeclarations.elements,
 				reenteringPlaceFields: presentation.reenteringPlaceFields.elements,
 				namingRoute: placeCase.namingRoute,
@@ -174,6 +224,9 @@ extension SeamPlacesDrafts {
 			ownCaseByKey: caseAssembly.ownCaseByKey,
 			passedUpCaseByKey: caseAssembly.passedUpCaseByKey,
 			fillKeyByEdge: Dictionary(world.fills.map { ($0.edge, world.fillKeyTexts[Int($0.key)]) }, uniquingKeysWith: { first, _ in first }),
+			inLineLevelByDraft: assembly.inLineLevelByDraft,
+			entryLevelByCall: assembly.entryLevelByCall,
+			variantCycleParameters: assembly.variantCycleParameters,
 		)
 	}
 }

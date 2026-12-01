@@ -740,7 +740,7 @@ extension ScopeGenerator {
 /// What the classification of a mock's parameters (`ScopeGenerator.mockRootParameters(instantiable:mockDefaults:treeNames:inputs:)`)
 /// reads of its mock root beside its tree's names. A mock root's generator fills it from itself
 /// (`ScopeGenerator.mockRootParameterInputs(of:)`); a mock root's world fills it before any tree is built, where it can
-/// (`MockTreeNamesFromWorld.rootInputs(of:)`). Each field is a plain value, so another reader can fill it.
+/// (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:)`). Each field is a plain value, so another reader can fill it.
 struct MockRootParameterInputs {
 	/// What the root's tree receives from above it, each in the most explicit spelling its receivers give.
 	let receivedProperties: Set<Property>

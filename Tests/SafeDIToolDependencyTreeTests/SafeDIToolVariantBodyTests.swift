@@ -251,11 +251,10 @@ struct SafeDIToolVariantBodyTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_callsFunctionOfTwinPathIsBuilding_whenLazilyInstantiatedDependencyClosesCycleOnConstant() async throws {
+	mutating func generate_plansNoBodies_whenNodeRecordsLayOutLazilyInstantiatedDependencyClosingCycleOnConstant() async throws {
 		// `Root` and `Detail` build `home: Home` and `Panel` builds `home: LazilyInstantiated<Home>`, twins: `Panel`'s
-		// closes the cycle on the function of `Root`'s constant, the twin its path is building. The plan's call there is
-		// of that property, beneath `Panel`'s declarations, as today's place for the call is: a second body of `Home`,
-		// since the nearest declaration of `home` there is `Panel`'s. `Detail`'s call is answered as `Root`'s is.
+		// closes the cycle on the function of `Root`'s constant, the twin its path is building. The records' walk closes
+		// it there too, so the root is laid out from its records before any plan is made.
 		var plans = [Plan]()
 		let (stream, continuation) = AsyncStream.makeStream(of: Plan.self)
 		try await PlanBodiesObservation.$observer.withValue(TaskLocalFunction { root, bodiesOfPlan, todaysBodiesPlanLacks, twinValues in
@@ -294,19 +293,7 @@ struct SafeDIToolVariantBodyTests: ~Copyable {
 		for await plan in stream {
 			plans.append(plan)
 		}
-		#expect(plans == [
-			Plan(
-				root: "Root",
-				bodiesOfPlan: [
-					"Home as home: Home [home = home: Home, being built] [building home: Home]",
-					"Detail as detailBuilder: Instantiator<Detail> [detailBuilder = detailBuilder: Instantiator<Detail>, being built] [building home: Home]",
-					"Panel as panelBuilder: Instantiator<Panel> [panelBuilder = panelBuilder: Instantiator<Panel>, being built] [building home: Home]",
-					"Home as home: Home [home = home: LazilyInstantiated<Home>, being built] [building home: Home]",
-				],
-				todaysBodiesPlanLacks: [],
-				twinValues: ["Home as home: Home"],
-			),
-		])
+		#expect(plans == [])
 	}
 
 	@Test
@@ -457,7 +444,8 @@ struct SafeDIToolVariantBodyTests: ~Copyable {
 	mutating func generate_keepsRootPerPath_whenBodiesOfOneDeclarationPassTheirBound() async throws {
 		// The hub's members declare their labels lazily, which a receive only if available reads through the wrapper's
 		// instance, so no optional parameter takes them and the hub's bodies double with each member: 8 at three members,
-		// which the plan builds, and 16 at four, past the bound, where the root keeps today's tree and builds no plan.
+		// which the plan builds, and 16 at four, past the bound, where the root keeps today's tree and builds no plan. Node
+		// records lay these roots out, so the runs draw their trees to compare the plan with today's tree.
 		var hubBodyCounts = [Int?]()
 		for memberCount in [3, 4] {
 			let (stream, continuation) = AsyncStream.makeStream(of: Plan.self)
@@ -467,6 +455,7 @@ struct SafeDIToolVariantBodyTests: ~Copyable {
 				_ = try await executeSafeDIToolTest(
 					swiftFileContent: Self.hubOpeningMembers(count: memberCount, declaringLabelsLazily: true),
 					buildSwiftOutputDirectory: true,
+					buildDOTFileOutput: true,
 					filesToDelete: &filesToDelete,
 					// This test counts the bodies of the plan; the code is today's.
 					skipCompileVerification: true,
@@ -487,6 +476,7 @@ struct SafeDIToolVariantBodyTests: ~Copyable {
 	mutating func generate_buildsBodyForEachPath_whenTypeReachedLaterBuildsTypeReachedEarlierAboveCycle() async throws {
 		// The root reaches `Flow` before `Detail`, which builds `Flow` again beneath a forwarded `mark`: the plan walks the
 		// path through `Detail` too, so `Screen`'s cycle gets a body that reads `Detail`'s `mark` beside the one that reads `nil`.
+		// Node records lay this root out, so the run draws its trees to compare the plan with today's tree.
 		let (stream, continuation) = AsyncStream.makeStream(of: Plan.self)
 		try await PlanBodiesObservation.$observer.withValue(TaskLocalFunction { root, bodiesOfPlan, todaysBodiesPlanLacks, twinValues in
 			continuation.yield(Plan(root: root, bodiesOfPlan: bodiesOfPlan, todaysBodiesPlanLacks: todaysBodiesPlanLacks, twinValues: twinValues))
@@ -521,6 +511,7 @@ struct SafeDIToolVariantBodyTests: ~Copyable {
 					""",
 				],
 				buildSwiftOutputDirectory: true,
+				buildDOTFileOutput: true,
 				filesToDelete: &filesToDelete,
 			)
 		}
@@ -549,7 +540,8 @@ struct SafeDIToolVariantBodyTests: ~Copyable {
 	mutating func generate_buildsPlan_whenBodyCalledBeneathOptionalParameterDeclaresLabelInAnotherForm() async throws {
 		// `Flow` forwards `mark: Mark?` on the cycle, above `Detail`'s receive of `mark: Stamp?` only if available. Hiding is
 		// by label, so `Detail` reads `Flow`'s declaration, which provides no `Stamp?`, and nothing above `Flow` answers a
-		// read: neither `Screen` nor `Flow` is keyed by `mark`, and only `Detail` takes it, optionally.
+		// read: neither `Screen` nor `Flow` is keyed by `mark`, and only `Detail` takes it, optionally. Node records lay this
+		// root out, so the run draws its trees to compare the plan with today's tree.
 		let (stream, continuation) = AsyncStream.makeStream(of: Plan.self)
 		try await PlanBodiesObservation.$observer.withValue(TaskLocalFunction { root, bodiesOfPlan, todaysBodiesPlanLacks, twinValues in
 			continuation.yield(Plan(root: root, bodiesOfPlan: bodiesOfPlan, todaysBodiesPlanLacks: todaysBodiesPlanLacks, twinValues: twinValues))
@@ -585,6 +577,7 @@ struct SafeDIToolVariantBodyTests: ~Copyable {
 					""",
 				],
 				buildSwiftOutputDirectory: true,
+				buildDOTFileOutput: true,
 				filesToDelete: &filesToDelete,
 			)
 		}

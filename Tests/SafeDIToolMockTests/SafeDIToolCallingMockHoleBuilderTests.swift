@@ -364,6 +364,26 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_spellsEachFillFunctionOncePerModule_whenTwentyRootsMakeCallOfOneKey() async throws {
+		// Twenty mock roots each call `F`'s public mock and fill its three places with the same types: the first root's
+		// lowering spells each fill's function, and every other root reads it from the module's call part.
+		let modules = Self.modulesOfRootsCallingMockFillingEveryHoleType(rootCount: 20, holeTypeCount: 3)
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		_ = try await Self.withMockSwitches(sharesMockWorlds: true) { [modules] in
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+		}
+		continuation.finish()
+		var functionsSpelled = 0
+		for await counted in stream where counted.step == .spellingFillFunction {
+			functionsSpelled += counted.elementCount
+		}
+		#expect(functionsSpelled == 3)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_writesEachRootsCallAsItsOwnWorldMakesIt_whenTwentyRootsDeclareFillsNamesInPermutedOrders() async throws {
 		// The roots differ in everything outside the call's key: each declares, in its own order, values labeled as the
 		// call's fills and builders are. The part one root's world makes, which every root's call reads, writes what each
