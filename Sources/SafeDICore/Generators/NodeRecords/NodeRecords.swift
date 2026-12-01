@@ -1926,7 +1926,7 @@ struct NodeRecords: Sendable {
 	/// the root's bindings (`mockRootBindings(outerDeclarations:in:)`). Node records lay out no public mock's root
 	/// (`ScopeGenerator.lowerMockRoot(context:worldRoot:)`), so the root takes no wrapper whose instance a public mock reads.
 	/// `nil` for any other root's world.
-	private static func mockRootOfCaptureCheck(outerDeclarations: [Property], in world: some NodeRecordSources) -> DeclarationsAnsweringReads.MockRoot? {
+	private static func mockRootOfCaptureCheck(outerDeclarations: [Property], in world: some NodeRecordWholeWorld) -> DeclarationsAnsweringReads.MockRoot? {
 		guard world.isMockWorld else { return nil }
 		return DeclarationsAnsweringReads.MockRoot(boundLabels: Set(mockRootBindings(outerDeclarations: outerDeclarations, in: world).map(\.label)), wrapperParameters: [])
 	}
