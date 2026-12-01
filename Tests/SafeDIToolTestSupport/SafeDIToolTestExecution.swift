@@ -75,6 +75,7 @@ func executeSafeDIToolTest(
 	buildSettingArguments: [String] = [],
 	moduleMembershipArguments: [String] = [],
 	treeForcersOutput: URL? = nil,
+	generatesAsRunNoTestObserves: Bool = false,
 	pluginTargetGraph: ((_ inputSwiftFilePaths: [String]) -> PluginTargetGraph)? = nil,
 	verificationCompilationConditions: [String]? = nil,
 	verificationCompilerSettings: VerificationCompilerSettings = VerificationCompilerSettings(),
@@ -348,7 +349,7 @@ func executeSafeDIToolTest(
 		// Each seam's place graph is compared after the run, for its last settling pass only (`LastSettlingPassPlaces`).
 		let lastSettlingPassPlaces = LastSettlingPassPlaces()
 		do {
-			generateOutput = try await generateUnderTestObservers(tool: tool, placeGraphComparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces, sweepsMockTreeNames: true, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
+			generateOutput = try await generateUnderTestObservers(tool: tool, placeGraphComparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces, sweepsMockTreeNames: true, generatesAsRunNoTestObserves: generatesAsRunNoTestObserves, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
 			await lastSettlingPassPlaces.recordMismatches()
 		} catch {
 			await lastSettlingPassPlaces.recordMismatches()
@@ -532,6 +533,7 @@ func generateUnderTestObservers(
 	placeGraphComparison: PlaceGraphComparison,
 	lastSettlingPassPlaces: LastSettlingPassPlaces,
 	sweepsMockTreeNames: Bool,
+	generatesAsRunNoTestObserves: Bool = false,
 	homeClaimsObserver: TaskLocalFunction<@Sendable ([TypeDescription: MockHomeClaims]) -> Void>?,
 ) async throws -> Generate.Output {
 	var observers = [ObserverOfGenerate]()
@@ -673,7 +675,11 @@ func generateUnderTestObservers(
 		}
 	}
 	return try await generate(under: observers[...]) {
-		try await tool.generate()
+		// A run no test observes reads no node records observer and lays out no root a test asks for
+		// (`NodeRecordsObservation`), as a build does: the checks around it see no report of it.
+		try await generatesAsRunNoTestObserves
+			? NodeRecordsObservation.$observer.withValue(nil) { try await NodeRecordsObservation.$laysOutRoots.withValue(false) { try await tool.generate() } }
+			: tool.generate()
 	}
 }
 

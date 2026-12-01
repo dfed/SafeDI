@@ -146,20 +146,6 @@ struct FillInnerScopes: Sendable {
 		reentersEnclosingCall(call, ancestors: ancestors(of: call, in: world), in: world)
 	}
 
-	/// The nodes above `declaration` along every path from the root, read from the world's parents
-	/// (`TypeFactsWorld.parents(of:)`): a map of every node's callers made for each call grew with the calls times the world.
-	private static func ancestors(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> [DeclarationID] {
-		var visited = Set<DeclarationID>()
-		var ancestors = [DeclarationID]()
-		var stack = world.parents(of: declaration).map(\.parent)
-		while let ancestor = stack.popLast() {
-			guard visited.insert(ancestor).inserted else { continue }
-			ancestors.append(ancestor)
-			stack.append(contentsOf: world.parents(of: ancestor).map(\.parent))
-		}
-		return ancestors
-	}
-
 	/// Whether some node above `declaration` along some path from the root is a fill. Read from the world's parents
 	/// (`TypeFactsWorld.parents(of:)`): a map of every node's callers made for each call grew with the calls times the world.
 	static func isInsideFill(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> Bool {
@@ -173,6 +159,20 @@ struct FillInnerScopes: Sendable {
 			stack.append(contentsOf: world.parents(of: ancestor).map(\.parent))
 		}
 		return false
+	}
+
+	/// The nodes above `declaration` along every path from the root, read from the world's parents
+	/// (`TypeFactsWorld.parents(of:)`): a map of every node's callers made for each call grew with the calls times the world.
+	private static func ancestors(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> [DeclarationID] {
+		var visited = Set<DeclarationID>()
+		var ancestors = [DeclarationID]()
+		var stack = world.parents(of: declaration).map(\.parent)
+		while let ancestor = stack.popLast() {
+			guard visited.insert(ancestor).inserted else { continue }
+			ancestors.append(ancestor)
+			stack.append(contentsOf: world.parents(of: ancestor).map(\.parent))
+		}
+		return ancestors
 	}
 
 	/// Whether a call among `ancestors`, the nodes above `call`, reaches a level of a seam `call` reaches too. A seam call's
@@ -440,17 +440,11 @@ struct FillLevelsObservation: Sendable {
 		let recordFills = innerScopes.fills.map { fill in
 			fillKeysReadingInnerScopes.contains(fill.fillKey) ? fill : FillInnerScopes.Fill(caseKey: fill.caseKey, fillKey: fill.fillKey, innerScopeParameters: [])
 		}.sorted { $0.caseKey < $1.caseKey }
-		if recordFills != fills.sorted(by: { $0.caseKey < $1.caseKey }) {
-			differences.append("\(path): fills’ inner scope levels \(recordFills) in node records, \(fills) in the tree")
-		}
+		differences += recordFills == fills.sorted(by: { $0.caseKey < $1.caseKey }) ? [] : ["\(path): fills’ inner scope levels \(recordFills) in node records, \(fills) in the tree"]
 		let recordDispatchers = dispatchers.dispatchers.map { Self.projection(of: $0.dispatcher, parameters: $0.parameters) }
-		if recordDispatchers != self.dispatchers {
-			differences.append("\(path): dispatchers\n\(recordDispatchers.joined(separator: "\n--\n"))\nin node records, the tree’s\n\(self.dispatchers.joined(separator: "\n--\n"))")
-		}
+		differences += recordDispatchers == self.dispatchers ? [] : ["\(path): dispatchers\n\(recordDispatchers.joined(separator: "\n--\n"))\nin node records, the tree’s\n\(self.dispatchers.joined(separator: "\n--\n"))"]
 		let recordClosures = dispatchers.builtClosures.map { Closure(label: $0.label, rootDispatcherKey: $0.rootDispatcherKey, carriedStructs: $0.carriedStructs) }
-		if recordClosures != builtClosures {
-			differences.append("\(path): built closures \(recordClosures) in node records, \(builtClosures) in the tree")
-		}
+		differences += recordClosures == builtClosures ? [] : ["\(path): built closures \(recordClosures) in node records, \(builtClosures) in the tree"]
 		return differences
 	}
 }
@@ -473,8 +467,8 @@ extension FillLevelsObservation {
 		var differences = [String]()
 		for observation in observations {
 			let compared = filledCalls.filter { world.property(of: $0) == observation.call }.compactMap { observation.differences(fromRecordsOf: $0, in: world, seamTree: seamTree) }
-			guard !compared.contains(where: \.isEmpty), let first = compared.first else { continue }
-			differences += first
+			// The first node's differences, where no node of the call agrees.
+			differences += compared.contains(where: \.isEmpty) ? [] : compared.first ?? []
 		}
 		return differences
 	}

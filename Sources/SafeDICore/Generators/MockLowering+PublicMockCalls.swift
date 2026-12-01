@@ -696,7 +696,7 @@ extension MockLowering {
 		/// (`RootSignature.passedUpBuilders`).
 		var passedUpBuilderNames: [Property: String] = [:]
 		/// The families of hole type the calls fill, in the order `filledFamilies(of:)` gives, which a public mock's plan names.
-		var families = [ScopeGenerator.FilledFamily]()
+		var families = [FilledFamily]()
 		/// The labels the calls' fills declare, which a public mock's optional builders are named apart from.
 		var namesFillsDeclare = Set<String>()
 		/// The lines that bind each builder `mock()` takes for the calls' places under its internal name where that is not

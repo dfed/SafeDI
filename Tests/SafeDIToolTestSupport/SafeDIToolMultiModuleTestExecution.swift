@@ -918,11 +918,11 @@ enum UnobservedRun {
 		// Whether node records lay a root out, whether they record filled calls, and whether mocks write homes, is no
 		// observer but the mode the observed run generated in, a test's or the sweep's switch's
 		// (`NodeRecordsChecks.laysOutMockRoots`, `NodeRecordsChecks.recordsFilledCalls`,
-		// `MockBuilderHomesObservation.writesHomes`), so the unobserved run takes it again.
+		// `NodeRecordsChecks.writesHomes`), so the unobserved run takes it again.
 		let laysOutRoots = NodeRecordsChecks.laysOutRoots
 		let laysOutMockRoots = NodeRecordsChecks.laysOutMockRoots
 		let sharesMockWorlds = NodeRecordsChecks.sharesMockWorlds
-		let writesHomes = MockBuilderHomesObservation.writesHomes
+		let writesHomes = NodeRecordsChecks.writesHomes
 		let recordsFilledCalls = NodeRecordsChecks.recordsFilledCalls
 		let recordsFilledCallsInSeamTrees = NodeRecordsChecks.recordsFilledCallsInSeamTrees
 		let unobservedRun: Result<Generate.Output, any Error> = await Task.detached {

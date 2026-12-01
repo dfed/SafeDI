@@ -42,6 +42,24 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	// MARK: Tests
 
 	@Test
+	func oracleTally_listsRootTakenWithoutExemption_whenNoComparisonWithWalkOrTreeMetIt() {
+		// `Compared` met only `Compared`; `Exempt` owes nothing; `Whole` was compared only with its world built whole, which
+		// compares records with records; `Silent` was never compared, as a public mock laid out from records once was.
+		let tally = NodeRecordsOracleTally(events: [
+			.taken(root: "Compared", path: .mockWalk, exemption: nil),
+			.compared(root: "Compared", against: .walk),
+			.taken(root: "Exempt", path: .mockUnbuilt, exemption: .callsHomes),
+			.taken(root: "Whole", path: .mockCleanWorld, exemption: nil),
+			.compared(root: "Whole", against: .worldBuiltWhole),
+			.taken(root: "Tree", path: .productionNodeRecords, exemption: nil),
+			.compared(root: "Tree", against: .tree),
+			.taken(root: "Silent", path: .productionNodeRecords, exemption: nil),
+		])
+		#expect(tally.rootsTakenAndNeverCompared == ["Silent", "Whole"])
+		#expect(tally.pinLine == "taken mockWalk=1 mockUnbuilt=1 mockCleanWorld=1 productionNodeRecords=2 perTypePlan=0; compared walk=1 tree=1 worldBuiltWhole=1; exempt callsHomes=1 pastTreeLimit=0 statedDifferenceFromTree=0")
+	}
+
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_keepsNoFinishedRootsTypeFactsWorld_whenNoTestObservesTheRun() async throws {
 		// Twenty roots over one shared tree, each laid out from its node records. A run no test observes reads each root's
@@ -1541,9 +1559,9 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsTheTreeOfASeamCall_whenTwoPathsToOneNodePassUpTwoCases() async throws {
+	mutating func generate_laysOutSeamCallOncePerPath_whenTwoPathsToOneNodePassUpTwoCases() async throws {
 		// `Home` builds `Screen` beneath `Left` and beneath `Right`, one node with one variant, and each path passes up the
-		// member of `Home`'s builder struct for its own case: no one read stands for the node, so its call keeps the tree.
+		// member of `Home`'s builder struct for its own case: the call is placed once for each path, with that path's read.
 		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(
 				modules: [
@@ -1601,7 +1619,204 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			)
 		}
 		#expect(reports.map(\.root) == ["Screen", "Home"])
-		#expect(reports.map(\.refusal) == [nil, "fill"])
+		#expect(reports.map(\.refusal) == [nil, nil])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutSeamCall_whenCallsCaseIsNestedInCaseOfTypeOnOnePathToIt() async throws {
+		// `Home` builds `Screen` beneath `Left` alone: the call's case is nested in `Left`'s, whose payload `Left`'s record
+		// binds before building `Screen`, and the call passes up the member that payload's struct returns.
+		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Feature", packageName: "App", swiftFileContent: [
+						"""
+						public protocol Api {}
+
+						@Instantiable(generateDependencyTree: true)
+						public struct Screen: Instantiable {
+						    public init(api: any Api) {
+						        self.api = api
+						    }
+
+						    @Instantiated let api: any Api
+						}
+						""",
+					], dependencies: []),
+					ModuleFixture(name: "Middle", packageName: "App", swiftFileContent: [
+						"""
+						import Feature
+
+						@Instantiable(generateDependencyTree: true)
+						public struct Home: Instantiable {
+						    public init(left: Left) {
+						        self.left = left
+						    }
+
+						    @Instantiated let left: Left
+						}
+
+						@Instantiable
+						public struct Left: Instantiable {
+						    public init(screen: Screen) {
+						        self.screen = screen
+						    }
+
+						    @Instantiated let screen: Screen
+						}
+						""",
+					], dependencies: ["Feature"]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(reports.map(\.root) == ["Screen", "Home"])
+		#expect(reports.map(\.refusal) == [nil, nil])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutSeamCallOncePerPath_whenCallsCaseIsNestedInCaseOfTypeTwoPathsReach() async throws {
+		// `Home` builds `Mid` beneath `Left` and beneath `Right`, and `Mid` builds `Screen`: the call's case is nested in
+		// `Mid`'s, whose payload each path binds from its own case of `Home`'s builder struct, so `Mid` and the call are
+		// placed once for each path, each binding and reading that path's payload.
+		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Feature", packageName: "App", swiftFileContent: [
+						"""
+						public protocol Api {}
+
+						@Instantiable(generateDependencyTree: true)
+						public struct Screen: Instantiable {
+						    public init(api: any Api) {
+						        self.api = api
+						    }
+
+						    @Instantiated let api: any Api
+						}
+						""",
+					], dependencies: []),
+					ModuleFixture(name: "Middle", packageName: "App", swiftFileContent: [
+						"""
+						import Feature
+
+						@Instantiable(generateDependencyTree: true)
+						public struct Home: Instantiable {
+						    public init(left: Left, right: Right) {
+						        self.left = left
+						        self.right = right
+						    }
+
+						    @Instantiated let left: Left
+						    @Instantiated let right: Right
+						}
+
+						@Instantiable
+						public struct Left: Instantiable {
+						    public init(mid: Mid) {
+						        self.mid = mid
+						    }
+
+						    @Instantiated let mid: Mid
+						}
+
+						@Instantiable
+						public struct Right: Instantiable {
+						    public init(mid: Mid) {
+						        self.mid = mid
+						    }
+
+						    @Instantiated let mid: Mid
+						}
+
+						@Instantiable
+						public struct Mid: Instantiable {
+						    public init(screen: Screen) {
+						        self.screen = screen
+						    }
+
+						    @Instantiated let screen: Screen
+						}
+						""",
+					], dependencies: ["Feature"]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(reports.map(\.root) == ["Screen", "Home"])
+		#expect(reports.map(\.refusal) == [nil, nil])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutSeamCall_whenCallsCaseIsNestedInCaseOfTypeOnCycle() async throws {
+		// `W` builds `Screen` and `P`, which builds `W` again: the call that closes the cycle calls `W`'s function, whose
+		// call of `Screen` every level of the cycle shares, and the tree hands each level's call the same struct.
+		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Feature", packageName: "App", swiftFileContent: [
+						"""
+						public protocol Api {}
+
+						@Instantiable(generateDependencyTree: true)
+						public struct Screen: Instantiable {
+						    public init(api: any Api) {
+						        self.api = api
+						    }
+
+						    @Instantiated let api: any Api
+						}
+						""",
+					], dependencies: []),
+					ModuleFixture(name: "Middle", packageName: "App", swiftFileContent: [
+						"""
+						import Feature
+
+						@Instantiable(generateDependencyTree: true)
+						public struct Home: Instantiable {
+						    public init(wBuilder: Instantiator<W>) {
+						        self.wBuilder = wBuilder
+						    }
+
+						    @Instantiated let wBuilder: Instantiator<W>
+						}
+
+						@Instantiable
+						public struct W: Instantiable {
+						    public init(screen: Screen, pBuilder: Instantiator<P>) {
+						        self.screen = screen
+						        self.pBuilder = pBuilder
+						    }
+
+						    @Instantiated let screen: Screen
+						    @Instantiated let pBuilder: Instantiator<P>
+						}
+
+						@Instantiable
+						public struct P: Instantiable {
+						    public init(wBuilder: Instantiator<W>) {
+						        self.wBuilder = wBuilder
+						    }
+
+						    @Instantiated let wBuilder: Instantiator<W>
+						}
+						""",
+					], dependencies: ["Feature"]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(reports.map(\.root) == ["Screen", "Home"])
+		#expect(reports.map(\.refusal) == [nil, nil])
 		#expect(reports.flatMap(\.differences) == [])
 	}
 

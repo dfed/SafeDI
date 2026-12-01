@@ -263,6 +263,110 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_comparesWholePublicMockTextWithWalks_whenPublicMockIsLaidOutFromRecords() async throws {
+		// `Holder`'s records hand `__safeDI_child` its configuration where the walk reads `safeDIOverrides.child` in place
+		// (numbered difference 48), so the texts differ; the check of node records must be handed both whole texts and
+		// judge them, as it judges an internal mock's, or no public mock's layout reaches the approved differences.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: .public)
+			public struct Holder: Instantiable {
+			    public init(child: Child) {
+			        self.child = child
+			    }
+
+			    @Instantiated let child: Child
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Child: Instantiable {
+			    public init(grand: Grand) {
+			        self.grand = grand
+			    }
+
+			    @Instantiated let grand: Grand
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Grand: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: (root: String, texts: NodeRecordsComparedTexts?, approvedEntries: [String], differences: [String]).self)
+		_ = try await NodeRecordsChecks.$wholeMockTextObserver.withValue(TaskLocalFunction { report, approvedEntries, differences in
+			continuation.yield((root: report.root, texts: report.comparedTexts, approvedEntries: approvedEntries, differences: differences))
+		}) {
+			try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			}
+		}
+		continuation.finish()
+		var comparisons = [(root: String, texts: NodeRecordsComparedTexts?, approvedEntries: [String], differences: [String])]()
+		for await comparison in stream {
+			comparisons.append(comparison)
+		}
+		#expect(comparisons.map(\.root) == ["Holder"])
+		#expect(comparisons.map(\.approvedEntries) == [["48"]])
+		#expect(comparisons.map(\.differences) == [[]])
+		let texts = try #require(comparisons.first?.texts)
+		#expect(texts.tree != texts.nodeRecords)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_countsLayoutTakenAndItsComparison_whenPublicMockIsLaidOutFromRecords() async throws {
+		// The oracle's events count `Holder`'s layout from records, left unbuilt, and its comparison with the walk, which a
+		// report of differences alone cannot tell from no comparison at all.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: .public)
+			public struct Holder: Instantiable {
+			    public init(child: Child) {
+			        self.child = child
+			    }
+
+			    @Instantiated let child: Child
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Child: Instantiable {
+			    public init(grand: Grand) {
+			        self.grand = grand
+			    }
+
+			    @Instantiated let grand: Grand
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Grand: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsOracleTally.self)
+		_ = try await NodeRecordsChecks.$oracleTallyObserver.withValue(TaskLocalFunction { tally in
+			continuation.yield(tally)
+		}) {
+			try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			}
+		}
+		continuation.finish()
+		var tallies = [NodeRecordsOracleTally]()
+		for await tally in stream {
+			tallies.append(tally)
+		}
+		#expect(tallies.map(\.pinLine) == ["taken mockWalk=0 mockUnbuilt=1 mockCleanWorld=0 productionNodeRecords=0 perTypePlan=0; compared walk=1 tree=0 worldBuiltWhole=0; exempt callsHomes=0 pastTreeLimit=0 statedDifferenceFromTree=0"])
+		#expect(tallies.map(\.rootsTakenAndNeverCompared) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsPromotedChildFromItsHandWrittenMock_whenPublicMocksPromotedChildHasHandWrittenMock() async throws {
 		// `token`, which the root promotes, is built by its hand-written mock, handed `seed`, which the root promotes too,
 		// as the walk binds it; `Child`'s function reads both.
@@ -1648,6 +1752,74 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		}
 		""",
 	]
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsConstructionFunctionOptionalClosure_whenPublicMocksConfiguredNodeHasDefaultValuedAutoclosureParameter() async throws {
+		// `Child`'s construction function takes its `@autoclosure` default as the optional closure the configuration
+		// stores, and calls it where it builds `Child`: the records hand it the field as the walk does, so the default (or
+		// the closure a test passes) is evaluated once per `Child` built, at each `instantiate()`.
+		let fixtureFiles = [
+			"Log.swift": """
+			nonisolated(unsafe) public var log = [String]()
+
+			public func logged(_ value: Int, _ entry: String) -> Int {
+			    log.append(entry)
+			    return value
+			}
+			""",
+			"Child.swift": """
+			@Instantiable
+			public final class Child: Instantiable {
+			    init(capacity: @autoclosure () -> Int = logged(10, "default capacity")) {
+			        self.capacity = capacity()
+			        log.append("Child")
+			    }
+
+			    let capacity: Int
+			}
+			""",
+			"Service.swift": """
+			@Instantiable(generateMock: .public)
+			public final class Service: Instantiable {
+			    init(childBuilder: Instantiator<Child>, retries: @autoclosure () -> Int = logged(3, "default retries")) {
+			        self.childBuilder = childBuilder
+			        self.retries = retries()
+			    }
+
+			    @Instantiated let childBuilder: Instantiator<Child>
+			    let retries: Int
+			}
+			""",
+		]
+		let walkOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.generatedFiles == walkOutput.generatedFiles)
+		// When each closure is evaluated, against when the mock and each `Child` are built.
+		func evaluationOrder(of service: String) -> String {
+			"{ () -> [String] in log = []; let service = \(service); log.append(\"built\"); _ = service.childBuilder.instantiate(); _ = service.childBuilder.instantiate(); return log }()"
+		}
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "defaults", expression: evaluationOrder(of: "Service.mock()")),
+				DifferentialValueProbe(name: "passed", expression: evaluationOrder(of: #"Service.mock(retries: { logged(4, "passed retries") }, safeDIOverrides: .init(childBuilder: .init(capacity: { logged(7, "passed capacity") })))"#)),
+				DifferentialValueProbe(name: "passed capacity", expression: #"Service.mock(safeDIOverrides: .init(childBuilder: .init(capacity: { logged(7, "passed capacity") }))).childBuilder.instantiate().capacity"#),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		#expect(comparison.featureDescription.contains("passed capacity"), "\(comparison.featureDescription)")
+		#expect(comparison.featureDescription.contains("Int 7"), "\(comparison.featureDescription)")
+	}
 
 	private var filesToDelete: [URL]
 

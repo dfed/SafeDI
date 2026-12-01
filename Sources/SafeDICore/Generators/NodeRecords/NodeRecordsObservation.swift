@@ -435,6 +435,9 @@ public struct NodeRecordsReport: Sendable {
 	/// The root's code as its tree spells it and as it is laid out from node records, where both were laid out: what a
 	/// test rewrites by the approved differences before it reports the root as differing.
 	public var comparedTexts: NodeRecordsComparedTexts?
+	/// Where the root's text laid out from node records calls homes: what puts them back as the local functions the walk
+	/// declares, which a test does before it compares the two texts.
+	public var homesToRestore: NodeRecordsHomesToRestore?
 	/// The differences among `differences` that no text shows, a capture or a label only the tree's checks see: no
 	/// approved difference of the texts accounts for one.
 	public var differencesNoTextShows = [String]()
@@ -443,15 +446,24 @@ public struct NodeRecordsReport: Sendable {
 	/// both twins, so a test compares the two through their texts, and the place differences fail nothing where those are
 	/// equal. No approved difference is counted for it.
 	public var writesSharedPlaceOnce = false
-	/// Whether one of those shared places is reached beneath a place of another variant of the declaration it builds
-	/// (approved difference 62, `NodeRecords.closesSharedPlaceOnItsOwnVariant`): the records close its cycle on its own
-	/// variant, where the tree builds it again closing on the variant above, so the texts differ and a test approves
-	/// the difference by the values the two build.
-	public var closesSharedPlaceOnItsOwnVariant = false
 }
 
 /// One root's code, spelled from its tree and laid out from its node records (`NodeRecordsReport.comparedTexts`).
+/// The homes a mock root's text laid out from node records calls, for a test to put back before it compares the text with
+/// the walk's: the root's claims (`MockHomeClaims`) and the module's homes as its files declare them.
+public struct NodeRecordsHomesToRestore: Sendable {
+	/// The claims of the root's `mock()`, `nil` where it recorded none, which leaves its homes in place.
+	public let claims: MockHomeClaims?
+	/// Each extension of the module that declares homes, as a file writes it.
+	public let homeDeclarations: [String]
+}
+
 public struct NodeRecordsComparedTexts: Sendable {
+	public init(tree: String, nodeRecords: String) {
+		self.tree = tree
+		self.nodeRecords = nodeRecords
+	}
+
 	/// The code the tree's places spell.
 	public let tree: String
 	/// The code laid out from node records.

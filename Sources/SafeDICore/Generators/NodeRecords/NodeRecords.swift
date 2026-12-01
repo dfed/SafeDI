@@ -66,8 +66,6 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	case uncoveredDependency
 	/// The node's call passes fills, which no record makes yet.
 	case fill
-	/// The node's call fills a place of another module's public mock.
-	case fillPublicMockCall
 	/// The node's call fills a place, and a fill encloses it.
 	case fillInsideFill
 	/// The node's call fills a place, and is on a cycle.
@@ -336,7 +334,11 @@ protocol NodeRecordFillFacts {
 /// A kind's files take the world as only the protocols above whose asks they make, so a kind that would read more of it
 /// fails to compile rather than reaching past its facts; what takes the whole world (making the records, the cycle
 /// parameters the facts compute) takes this.
-protocol NodeRecordSources: TypeFactsWorld, NodeRecordVariantFacts, NodeRecordWorldCounts, NodeRecordCallSources, NodeRecordParentFacts, NodeRecordLoopFacts, NodeRecordCycleFacts, NodeRecordRouteFacts, NodeRecordFillFacts {}
+protocol NodeRecordSources: TypeFactsWorld, NodeRecordVariantFacts, NodeRecordWorldCounts, NodeRecordCallSources, NodeRecordParentFacts, NodeRecordLoopFacts, NodeRecordCycleFacts, NodeRecordRouteFacts, NodeRecordFillFacts {
+	/// The module's call parts of the calls of other modules' public mocks (`MockWorldsCallParts`), which a world's call
+	/// reads where many roots make it.
+	var publicMockCallParts: MockWorldsCallParts { get }
+}
 
 extension NodeRecordSources {
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
@@ -372,12 +374,6 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordCycleParameterSources {
 		takesRows ? nil : buildsInSendableFunction(variant)
 	}
 
-	/// The position among `moduleEnteredSlots`' slots of the slot of `declaration`'s cycle identity, `nil` where no path of
-	/// any world of the module closes on one of it, or the module made no slots.
-	func moduleEnteredSlotIndex(of declaration: DeclarationID) -> Int32? {
-		moduleEnteredSlots?.slotIndex(of: graph.nodes[Int(declaration)])
-	}
-
 	func buildsMockChildWithOverride(_ declaration: DeclarationID) -> Bool {
 		if !frontierBuildsMockChildWithOverride.isEmpty, let answer = frontierBuildsMockChildWithOverride[Int(declaration)] {
 			answer
@@ -410,7 +406,7 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordCycleParameterSources {
 
 	func publicMockFilledCallRecords(of call: DeclarationID) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
 		// A call the records make is a child of the root alone, reached on one route.
-		let variant = (0..<Int32(variantCount)).first { declaration(of: $0) == call } ?? 0
+		let variant = (0..<Int32(variantCount)).first { declaration(of: $0) == call } ?? rootVariant
 		// Only an internal mock's root is laid out from records, which takes no builders of its own places.
 		// A call of a key the module's store holds is made of its part (`MockWorldsCallParts`), once for the module.
 		if let records = PublicMockFilledCallRecords.ofStoredCallPart(call: call, variant: variant, in: self) {
@@ -577,8 +573,9 @@ struct NodeRecords: Sendable {
 		// Which members of a mock's loops of builders take their level's overrides, and under which names.
 		let mockLoopLevels = Self.mockLoopLevels(in: world)
 		let rootLazilyInstantiatedInstanceProperties = seamTree?.rootLazilyInstantiatedInstanceProperties ?? []
-		// A seam's tree binds the payloads of its holes before the scopes on their routes (`placeOnRouteToHole`).
-		let bindsHolesPayloads = seamHoles != nil && kinds.contains(.seamHole)
+		// A seam's tree binds the payloads of its holes, and of the cases its calls' cases are nested in, before the scopes on
+		// their routes (`placeOnRouteToHole`).
+		let bindsHolesPayloads = seamHoles.map { kinds.contains(.seamHole) || $0.bindsPayloads } ?? false
 		let holdsCycle = (0..<Int32(declarationCount)).contains(where: world.isOnCycle)
 		// A world with a cycle makes a record per variant, each read of its own calls; any other world, one per variant, each
 		// read of its key.
@@ -614,10 +611,12 @@ struct NodeRecords: Sendable {
 		} else {
 			nil
 		}
-		var mockNamesReadApart = Self.mockNamesReadApart(in: world)
+		var mockNamesReadApart = try Self.mockNamesReadApart(in: world)
+		// What the root is handed: a seam's parameters, or what a mock root binds before its nodes.
+		let rootParameters = seamTree?.parameters ?? Self.mockRootBindings(outerDeclarations: outerDeclarations, in: world)
 		let onlyIfAvailableAnswers = try OnlyIfAvailableAnswers(
 			world: world,
-			rootParameters: seamTree?.parameters ?? Self.mockRootBindings(outerDeclarations: outerDeclarations, in: world),
+			rootParameters: rootParameters,
 			rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties,
 			receivesPassedNil: mockNamesReadApart.receivesPassedNil,
 		)
@@ -697,6 +696,7 @@ struct NodeRecords: Sendable {
 				instanceProperties: instanceProperties,
 				childPlaces: childPlaces,
 				typesDeclaredEscapingOf: { typesDeclaredEscaping[Int(variantByDeclaration[Int($0)])] },
+				sitePath: path?.sitePath,
 				filledCalls: &filledCalls,
 			)
 			// A member wrapped through a `_received` function declares only its builder function: the statement after it, which
@@ -803,11 +803,8 @@ struct NodeRecords: Sendable {
 		var twinsClosedOn = [[VariantID]](repeating: [], count: world.variantCount)
 		var twins = TwinsOnPath(world: world, holdsCycle: holdsCycle)
 		// Whether a shared place is written once where today's tree builds it again beneath a twin's place above
-		// (`writesSharedPlaceOnce`).
-		var writesSharedPlaceOnce = false
-		// Whether one of those shared places is reached beneath another variant of the declaration it builds
-		// (`closesSharedPlaceOnItsOwnVariant`).
-		var closesSharedPlaceOnItsOwnVariant = false
+		// (`writesSharedPlaceOnce`). No world does so today: the walk refuses that shape (below).
+		let writesSharedPlaceOnce = false
 		// In a world that holds a cycle, the cycle identities of the places on the path, by type, innermost last.
 		var cycleIdentitiesOnPathByType = [TypeID: [CycleID]]()
 		// Whether a call closes a cycle on a place of a type that a place above it builds as another property.
@@ -913,7 +910,7 @@ struct NodeRecords: Sendable {
 			world.property(of: declaration).flatMap { followedLabels.contains($0.label) ? $0 : nil }
 		}
 		var rootNearest = [String: NearestDeclaration]()
-		for parameter in seamTree?.parameters ?? [] where followedLabels.contains(parameter.label) {
+		for parameter in rootParameters where followedLabels.contains(parameter.label) {
 			rootNearest[parameter.label] = NearestDeclaration(depth: 0, property: parameter)
 		}
 		var stack = [PlaceFrame(variant: world.rootVariant, edgeIndices: edgeIndices(of: world.rootDeclaration), nearestFollowedDeclarations: followedLabels.isEmpty ? [:] : nearestFollowedDeclarations(inBodyOf: world.rootVariant, at: 0, seenByCall: rootNearest), followedLabelsReceived: followedLabels.isEmpty ? [:] : followedLabelsReceivedByOwnScope(of: world.rootVariant))]
@@ -946,14 +943,10 @@ struct NodeRecords: Sendable {
 				// So, too, does a call of another declaration of the declaration's cycle identity (`cycle(of:)`): two spellings
 				// of one property, such as `ErasedInstantiator<Void, any Ring>` and `ErasedInstantiator<Void, Ring>`, built for
 				// one concrete type, which today's tree closes on each other as it closes a twin.
-				// A production call closes only on its twin's place, as today's tree does (`enteredSlots` is `nil`).
-				let mayCloseOnPlaceAbove = calleeDeclaration == world.rootDeclaration || (enteredSlots == nil ? twins.holdsPlaceOfItOrItsTwin(calleeDeclaration) : twins.holdsPlaceOfItsCycleIdentity(calleeDeclaration))
+				let mayCloseOnPlaceAbove = calleeDeclaration == world.rootDeclaration || twins.holdsPlaceOfItsCycleIdentity(calleeDeclaration)
 				let closedOnTwin = isOnPath[Int(callee)] || !mayCloseOnPlaceAbove ? nil : stack.last(where: { frame in
 					let declaration = world.declaration(of: frame.variant)
-					guard enteredSlots != nil else {
-						return twins.isTwin(declaration, of: calleeDeclaration) || declaration == calleeDeclaration
-					}
-					return declaration == calleeDeclaration ? world.keys(of: frame.variant) == world.keys(of: callee) : world.cycle(of: declaration) == world.cycle(of: calleeDeclaration)
+					return declaration == calleeDeclaration ? enteredSlots == nil || world.keys(of: frame.variant) == world.keys(of: callee) : world.cycle(of: declaration) == world.cycle(of: calleeDeclaration)
 				})?.variant
 				if let closedOnVariant = isOnPath[Int(callee)] ? callee : closedOnTwin {
 					if closedOnVariant != callee, !twinsClosedOn[Int(closedOnVariant)].contains(callee) {
@@ -1002,22 +995,15 @@ struct NodeRecords: Sendable {
 						throw NodeRecordRefusal.cycleMemberBuiltTwoWays
 					}
 					// Today's tree closes the cycle on a place of the declaration, or of its twin, above, where the shared place
-					// builds it again. A production world writes the shared place once, closing its cycle on its own variant,
-					// where a place of the declaration itself is above: the text differs from the tree's, which builds the
-					// shared place again closing on that place's variant (approved difference 62), and each builds the same
-					// values. Where only a twin's place is above, the world keeps its tree: one shared place gives the tree's
-					// text only where both twins' closers take the same parameters, and where the twins hold a label the
-					// closers read in two forms (one by value, one lazily, base corpus seeds 4148 and 4923), or one twin's
-					// function is `@Sendable` and the other's plain (seed 1497), the tree lays out a copy for one twin that
-					// the shared place would not. A mock's world, and a seam's own tree, whose closers take the seam's cycle
-					// parameters and whose places are its builders' (seam corpus seeds 35 and 84), keep their tree too.
-					let builtAgainBeneathTwin = cycleVariantsBuilt[Int(callee)].filter { twins.holdsPlaceOfItOrItsTwin(world.declaration(of: $0)) }
-					let closesOnItsOwnVariant = builtAgainBeneathTwin.contains(where: { twins.holdsPlace(of: world.declaration(of: $0)) })
-					guard builtAgainBeneathTwin.isEmpty || !world.isMockWorld && seamTree == nil && closesOnItsOwnVariant else {
+					// builds it again, and every such world keeps its tree. Writing the shared place once, building its own
+					// variant, gives the tree's text only where both twins' closers take the same parameters: where the twins
+					// hold a label the closers take in two forms (one by value, one lazily, base corpus seeds 4148 and 4923), or
+					// a `@Sendable` and a plain function of the member (seed 1497), the tree lays out a copy for one twin that
+					// the shared place would not, and a seam's own tree closes on the seam's cycle parameters (seam corpus seeds
+					// 35 and 84).
+					guard cycleVariantsBuilt[Int(callee)].allSatisfy({ !twins.holdsPlaceOfItOrItsTwin(world.declaration(of: $0)) }) else {
 						throw NodeRecordRefusal.cycleVariantsPartitionApart
 					}
-					writesSharedPlaceOnce = writesSharedPlaceOnce || !builtAgainBeneathTwin.isEmpty
-					closesSharedPlaceOnItsOwnVariant = closesSharedPlaceOnItsOwnVariant || closesOnItsOwnVariant
 					// The shared place's closers close on places above on this path too, so what this path's places between
 					// declare is what those functions take as parameters, as a closer walked on this path registers it.
 					for closedOnVariant in variantsClosedOn[Int(callee)] where isOnPath[Int(closedOnVariant)] {
@@ -1569,9 +1555,9 @@ struct NodeRecords: Sendable {
 			guard members.dropFirst().allSatisfy({ twoWaysParameters(of: $0).map(\.property) == parameters.map(\.property) }) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 			return parameters
 		}
-		// The variants on a route to a hole the tree reaches along several paths are placed once for each path, after the
-		// rest (`placesOfHolesOnSeveralPaths`).
-		let holesOnSeveralPaths = Self.holesPlacedOnSeveralPaths(entries: entries, postOrder: postOrder, kinds: kinds, in: world)
+		// The variants on a route to a hole, or to a seam call that reads each path's struct, the tree reaches along several
+		// paths are placed once for each path, after the rest (`placesOfHolesOnSeveralPaths`).
+		let holesOnSeveralPaths = Self.holesPlacedOnSeveralPaths(entries: entries, postOrder: postOrder, kinds: kinds, seamCallsPlacedPerPath: seamCallRoutes.callsPlacedPerPath, in: world)
 		let isPlacedPerPath = Self.variantsPlacedPerPath(holesOnSeveralPaths: holesOnSeveralPaths, entries: entries, postOrder: postOrder, in: world)
 		// The place of `variant` from its body, in its function where it has one, or on the path given, where it is placed per path.
 		func place(of variant: VariantID, body: (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>), path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: GeneratedCode?) {
@@ -1695,9 +1681,8 @@ struct NodeRecords: Sendable {
 		// The root's declaration spells its own, as the tree's root does, then every place's.
 		rootTypesDeclaredEscaping = world.scope(of: world.rootDeclaration).instantiable.typesDeclaredEscapingByItsDeclaration.union(root.escaping)
 		holdsSeamCall = kinds.contains(.seamCall)
-		holesPlacedPerPath = holesOnSeveralPaths
+		holesPlacedPerPath = holesOnSeveralPaths.filter { kinds[Int($0)] == .seamHole }
 		self.writesSharedPlaceOnce = writesSharedPlaceOnce
-		self.closesSharedPlaceOnItsOwnVariant = closesSharedPlaceOnItsOwnVariant
 		self.records = records
 		loopLevelsTypesInTree = seamLoops.loopLevelsTypes
 		mockLoopSendableStructDeclarations = mockLoopLevels.sendableStructByLevel.sorted(by: { $0.key < $1.key }).flatMap(\.value.declaration)
@@ -1741,10 +1726,6 @@ struct NodeRecords: Sendable {
 	/// Whether the walk wrote a shared place once where today's tree builds the place again beneath a twin's place above,
 	/// closing the cycle on that twin, while the records build their own variant, so the text alone tells the two apart.
 	let writesSharedPlaceOnce: Bool
-	/// Whether one of the shared places written once is reached beneath a place of another variant of the declaration it
-	/// builds, where today's tree builds the shared place again closing on that variant and the records close on the
-	/// shared place's own (approved difference 62).
-	let closesSharedPlaceOnItsOwnVariant: Bool
 	/// The bodies of the per-type plan's variants, each a variant on a cycle, which the root's body and theirs call by index
 	/// (`ClosingPlaceRecord.targetVariant`): the variant `VariantSharedAcrossFamilies` lays out, or the variants of a world
 	/// whose cycle members are built two ways, or none where the root's body holds each place as today's tree builds it.
@@ -2125,6 +2106,7 @@ extension NodeRecords {
 			instanceProperties: Set<Property>,
 			childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
 			typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
+			sitePath: [Property]?,
 			filledCalls: inout FilledCallRecordsMemo,
 		) throws -> (record: PlaceRecord, escaping: Set<TypeDescription>) {
 			let escaping = NodeRecords.typesDeclaredEscaping(by: declaration, in: world, besideChildrens: childrensEscaping)
@@ -2152,7 +2134,7 @@ extension NodeRecords {
 				// A hole's place is made above, from no record.
 				case .builtByInitializer, .erased, .lazy, .sendable, .seamHole:
 					// One record serves the four: what tells them apart, it reads of the node.
-					try .built(NodeRecords.builtByInitializerRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, children: children))
+					try .built(NodeRecords.builtByInitializerRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: instanceProperties, construction: NodeRecords.fillTreeHandWrittenMock(of: declaration, in: world), typesDeclaredEscaping: escaping, children: children))
 				case .inlineSeam:
 					try .built(NodeRecords.inlineSeamRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, children: children))
 				case .seamCall:
@@ -2162,7 +2144,7 @@ extension NodeRecords {
 					// filled call's tree.
 					try .alias(NodeRecords.fillsAPlace(declaration, in: world)
 						? NodeRecords.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledCalls.records(of: declaration, in: world), isInSeamTree: refusesFilledCalls, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf)
-						: NodeRecords.seamCallRecord(of: declaration, variant: variant, in: world, routes: seamCallRoutes, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, loopRebindings: Array(children.dropLast(builtChildren.count)), children: builtChildren))
+						: NodeRecords.seamCallRecord(of: declaration, variant: variant, in: world, routes: seamCallRoutes, sitePath: sitePath, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, loopRebindings: Array(children.dropLast(builtChildren.count)), children: builtChildren))
 				case .receivesOnlyIfAvailable:
 					try .built(NodeRecords.receivesOnlyIfAvailableRecord(
 						of: declaration,
