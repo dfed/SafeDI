@@ -397,4 +397,110 @@ struct GraphFuzzerRestoredHomesTests {
 		}
 		""")
 	}
+
+	@Test
+	func comparableWithHomesRestored_readsAsWalk_whenOneFunctionIsHandedEachCallersConfigurationWhereWalkNestsCopyOfItsName() {
+		// A home's function, put back once beside its callers, is handed each caller's configuration; the walk declares
+		// the first copy in the body and nests the second, of the same name, in the function that calls it.
+		let nodeRecords = """
+		extension Root {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {
+		        func __safeDI_feature(safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {
+		            let mark = if let safeDIBuilder = safeDIOverrides.mark { safeDIBuilder() } else { Mark() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(mark) } else { Feature(mark: mark) }
+		        }
+		        func __safeDI_holder() -> Holder {
+		            let feature: Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.screen.holder.feature)
+		            return if let safeDIBuilder = safeDIOverrides.screen.holder.safeDIBuilder { safeDIBuilder(feature) } else { Holder(feature: feature) }
+		        }
+		        func __safeDI_screen() -> Screen {
+		            let feature: Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.screen.feature)
+		            let holder: Holder = __safeDI_holder()
+		            return if let safeDIBuilder = safeDIOverrides.screen.safeDIBuilder { safeDIBuilder(feature, holder) } else { Screen(feature: feature, holder: holder) }
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        return Root(screen: screen)
+		    }
+		}
+		"""
+		let walk = """
+		extension Root {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {
+		        func __safeDI_feature() -> Feature {
+		            let mark = if let safeDIBuilder = safeDIOverrides.screen.feature.mark { safeDIBuilder() } else { Mark() }
+		            return if let safeDIBuilder = safeDIOverrides.screen.feature.safeDIBuilder { safeDIBuilder(mark) } else { Feature(mark: mark) }
+		        }
+		        func __safeDI_holder() -> Holder {
+		            func __safeDI_feature() -> Feature {
+		                let mark = if let safeDIBuilder = safeDIOverrides.screen.holder.feature.mark { safeDIBuilder() } else { Mark() }
+		                return if let safeDIBuilder = safeDIOverrides.screen.holder.feature.safeDIBuilder { safeDIBuilder(mark) } else { Feature(mark: mark) }
+		            }
+		            let feature: Feature = __safeDI_feature()
+		            return if let safeDIBuilder = safeDIOverrides.screen.holder.safeDIBuilder { safeDIBuilder(feature) } else { Holder(feature: feature) }
+		        }
+		        func __safeDI_screen() -> Screen {
+		            let feature: Feature = __safeDI_feature()
+		            let holder: Holder = __safeDI_holder()
+		            return if let safeDIBuilder = safeDIOverrides.screen.safeDIBuilder { safeDIBuilder(feature, holder) } else { Screen(feature: feature, holder: holder) }
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        return Root(screen: screen)
+		    }
+		}
+		"""
+
+		#expect(NodeRecordsChecks.comparableWithHomesRestored(nodeRecords) == NodeRecordsChecks.comparableWithHomesRestored(walk))
+	}
+
+	@Test
+	func comparableWithHomesRestored_differsFromWalk_whenCallerHandsSharedFunctionAnotherCallersConfiguration() {
+		let nodeRecords = """
+		extension Root {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {
+		        func __safeDI_feature(safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {
+		            let mark = if let safeDIBuilder = safeDIOverrides.mark { safeDIBuilder() } else { Mark() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(mark) } else { Feature(mark: mark) }
+		        }
+		        func __safeDI_holder() -> Holder {
+		            let feature: Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.screen.feature)
+		            return if let safeDIBuilder = safeDIOverrides.screen.holder.safeDIBuilder { safeDIBuilder(feature) } else { Holder(feature: feature) }
+		        }
+		        func __safeDI_screen() -> Screen {
+		            let feature: Feature = __safeDI_feature(safeDIOverrides: safeDIOverrides.screen.feature)
+		            let holder: Holder = __safeDI_holder()
+		            return if let safeDIBuilder = safeDIOverrides.screen.safeDIBuilder { safeDIBuilder(feature, holder) } else { Screen(feature: feature, holder: holder) }
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        return Root(screen: screen)
+		    }
+		}
+		"""
+		let walk = """
+		extension Root {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {
+		        func __safeDI_feature() -> Feature {
+		            let mark = if let safeDIBuilder = safeDIOverrides.screen.feature.mark { safeDIBuilder() } else { Mark() }
+		            return if let safeDIBuilder = safeDIOverrides.screen.feature.safeDIBuilder { safeDIBuilder(mark) } else { Feature(mark: mark) }
+		        }
+		        func __safeDI_holder() -> Holder {
+		            func __safeDI_feature() -> Feature {
+		                let mark = if let safeDIBuilder = safeDIOverrides.screen.holder.feature.mark { safeDIBuilder() } else { Mark() }
+		                return if let safeDIBuilder = safeDIOverrides.screen.holder.feature.safeDIBuilder { safeDIBuilder(mark) } else { Feature(mark: mark) }
+		            }
+		            let feature: Feature = __safeDI_feature()
+		            return if let safeDIBuilder = safeDIOverrides.screen.holder.safeDIBuilder { safeDIBuilder(feature) } else { Holder(feature: feature) }
+		        }
+		        func __safeDI_screen() -> Screen {
+		            let feature: Feature = __safeDI_feature()
+		            let holder: Holder = __safeDI_holder()
+		            return if let safeDIBuilder = safeDIOverrides.screen.safeDIBuilder { safeDIBuilder(feature, holder) } else { Screen(feature: feature, holder: holder) }
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        return Root(screen: screen)
+		    }
+		}
+		"""
+
+		#expect(NodeRecordsChecks.comparableWithHomesRestored(nodeRecords) != NodeRecordsChecks.comparableWithHomesRestored(walk))
+	}
 }

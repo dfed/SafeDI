@@ -48,23 +48,24 @@ extension NodeRecords {
 		)
 	}
 
-	/// Whether two variants of the world, of two declarations, build one concrete type.
-	static func variantsShareConcreteType(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
-		var declarationByConcreteType = [TypeDescription: DeclarationID]()
-		for variant in 0..<VariantID(world.variantCount) {
-			let declaration = world.declaration(of: variant)
-			let concreteType = world.scope(of: declaration).instantiable.concreteInstantiable
-			if let seen = declarationByConcreteType[concreteType], seen != declaration {
-				return true
-			} else {
-				declarationByConcreteType[concreteType] = declaration
+	/// Whether a cycle of the world builds one cycle identity lazily at one declaration and by value at another.
+	static func cycleBuildsIdentityLazilyAndByValue(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) -> Bool {
+		var isLazyByIdentity = [CycleID: Bool]()
+		for declaration in 0..<Int32(world.declarationCount) where world.isOnCycle(declaration) {
+			let isLazy = switch world.kind(of: declaration) {
+			case .lazy, .sendableLazy:
+				true
+			case .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .alias, .hole:
+				false
 			}
+			guard isLazyByIdentity[world.cycle(of: declaration), default: isLazy] == isLazy else { return true }
+			isLazyByIdentity[world.cycle(of: declaration)] = isLazy
 		}
 		return false
 	}
 
 	/// Whether `declaration` is built in a `@Sendable` function of its own.
-	static func buildsInSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) -> Bool {
+	static func buildsInSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
 		switch world.kind(of: declaration) {
 		case .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy:
 			true

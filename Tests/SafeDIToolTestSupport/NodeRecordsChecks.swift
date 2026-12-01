@@ -64,7 +64,14 @@ enum NodeRecordsChecks {
 	/// or `SAFEDI_NODE_RECORDS_FILLED_CALLS` is `1`, as `laysOutRoots` says of laying out. A mode the test pins
 	/// (`pinnedRecordsFilledCalls`) wins over the sweep's switch.
 	static var recordsFilledCalls: Bool {
-		pinnedRecordsFilledCalls ?? (NodeRecordsObservation.recordsFilledCalls || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_FILLED_CALLS"] == "1")
+		pinnedRecordsFilledCalls ?? (NodeRecordsObservation.recordsFilledCalls || ["1", "seamTrees"].contains(ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_FILLED_CALLS"]))
+	}
+
+	/// Whether node records make the records of filled calls in a seam's own tree too
+	/// (`NodeRecordsObservation.recordsFilledCallsInSeamTrees`): a test said so, or `SAFEDI_NODE_RECORDS_FILLED_CALLS` is
+	/// `seamTrees`, which turns on `recordsFilledCalls` as well.
+	static var recordsFilledCallsInSeamTrees: Bool {
+		NodeRecordsObservation.recordsFilledCallsInSeamTrees || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_FILLED_CALLS"] == "seamTrees"
 	}
 
 	/// Whether the mocks the worlds' pre-pass lays out call their types' homes (`MockBuilderHomesObservation.writesHomes`): a
@@ -284,56 +291,57 @@ enum NodeRecordsChecks {
 
 	private static func checkingObservedNodeRecords<Result>(laysOutRoots: Bool, laysOutMockRoots: Bool, reportPath: String?, testName: String, enclosingObserver: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>?, _ body: () async throws -> Result) async rethrows -> Result {
 		let recordsFilledCalls = Self.recordsFilledCalls
+		let recordsFilledCallsInSeamTrees = Self.recordsFilledCallsInSeamTrees
 		let placesDraftReportPath = ProcessInfo.processInfo.environment["SAFEDI_PLACES_DRAFT_REPORT"]
 		return try await NodeRecordsObservation.$laysOutRoots.withValue(laysOutRoots) {
 			try await NodeRecordsObservation.$laysOutMockRoots.withValue(laysOutMockRoots) {
 				try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
-					// Node records never accept a root whose fills `validateFills` reports: that root's tree is built only for the check,
-					// until records refuse every such fill.
-					try await NodeRecordsObservation.$judgesRootFillsOnTree.withValue(TaskLocalFunction { rootFills in
-						do {
-							try await rootFills.check()
-						} catch {
-							Issue.record(Comment(rawValue: "Node records laid out root \(rootFills.root), whose fills the checks of fills report on its tree: \(error)"))
-							if let reportPath {
-								append("\(testName)\t\(rootFills.root)\tfill findings accepted\t1\t\t\t\n", toFileAt: reportPath)
-							}
-						}
-					}) {
-						try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
-							// A seam's place graph drafted from its facts world is compared with its stored places only in a report until
-							// the drafts are assembled into the places (`SAFEDI_PLACES_DRAFT_REPORT`), and an enclosing observer, a growth
-							// row's, which reads the report's lines.
-							if let placesDraftDifferences = report.placesDraftDifferences {
-								if let placesDraftReportPath {
-									append(placesDraftDifferences.map { "\(testName)\t\(report.root)\t\($0)\n" }.joined(), toFileAt: placesDraftReportPath)
+					try await NodeRecordsObservation.$recordsFilledCallsInSeamTrees.withValue(recordsFilledCallsInSeamTrees) {
+						// Node records never accept a root whose fills `validateFills` reports: that root's tree is built only for the check,
+						// until records refuse every such fill.
+						try await NodeRecordsObservation.$judgesRootFillsOnTree.withValue(TaskLocalFunction { rootFills in
+							do {
+								try await rootFills.check()
+							} catch {
+								Issue.record(Comment(rawValue: "Node records laid out root \(rootFills.root), whose fills the checks of fills report on its tree: \(error)"))
+								if let reportPath {
+									append("\(testName)\t\(rootFills.root)\tfill findings accepted\t1\t\t\t\n", toFileAt: reportPath)
 								}
-								enclosingObserver?(report)
-								return
-							}
-							let outcome = Self.outcomeJudgingMockText(of: report)
-							for difference in outcome.differences {
-								let kind = if difference.contains(": holdsCall is ") {
-									"holdsCall"
-								} else if difference.contains(" is declared in [the root’s body] in the tree, in [] by node records") || difference.hasSuffix(": the code laid out from node records differs from the tree’s") {
-									"reenteredSeamFunction"
-								} else {
-									"other"
-								}
-								CheckKnownIssues.judge(report.root, of: .nodeRecords, kind: kind, fails: true, Comment(rawValue: "Node records differ from the tree’s records of root \(report.root): \(difference)"))
-							}
-							if let reportPath {
-								let state = report.comparesWholeMockText ? "whole text" : report.isLaidOutFromNodeRecords ? "laid out" : report.refusal ?? "accepted"
-								append("\(testName)\t\(report.root)\t\(state)\t\(outcome.differences.count)\t\(report.everyRefusal.joined(separator: ","))\t\(report.isMockRoot ? "mock" : "")\t\(outcome.approvedEntries.joined(separator: ","))\n", toFileAt: reportPath)
-							}
-							// A test reads its roots' reports, of which the comparison of a mock's whole text is not one.
-							if !report.comparesWholeMockText {
-								enclosingObserver?(report)
-							} else {
-								wholeMockTextObserver?(report, outcome.approvedEntries, outcome.differences)
 							}
 						}) {
-							try await checkingOracleCoversEveryTakenRoot(body)
+							try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
+								// A seam's place graph drafted from its facts world is compared with its stored places only in a report until
+								// the drafts are assembled into the places (`SAFEDI_PLACES_DRAFT_REPORT`), and an enclosing observer, a growth
+								// row's, which reads the report's lines.
+								if let placesDraftDifferences = report.placesDraftDifferences {
+									if let placesDraftReportPath {
+										append(placesDraftDifferences.map { "\(testName)\t\(report.root)\t\($0)\n" }.joined(), toFileAt: placesDraftReportPath)
+									}
+									enclosingObserver?(report)
+									return
+								}
+								let outcome = Self.outcomeJudgingMockText(of: report)
+								for difference in outcome.differences {
+									let kind = if difference.contains(": holdsCall is ") {
+										"holdsCall"
+									} else {
+										"other"
+									}
+									CheckKnownIssues.judge(report.root, of: .nodeRecords, kind: kind, fails: true, Comment(rawValue: "Node records differ from the tree’s records of root \(report.root): \(difference)"))
+								}
+								if let reportPath {
+									let state = report.comparesWholeMockText ? "whole text" : report.isLaidOutFromNodeRecords ? "laid out" : report.refusal ?? "accepted"
+									append("\(testName)\t\(report.root)\t\(state)\t\(outcome.differences.count)\t\(report.everyRefusal.joined(separator: ","))\t\(report.isMockRoot ? "mock" : "")\t\(outcome.approvedEntries.joined(separator: ","))\n", toFileAt: reportPath)
+								}
+								// A test reads its roots' reports, of which the comparison of a mock's whole text is not one.
+								if !report.comparesWholeMockText {
+									enclosingObserver?(report)
+								} else {
+									wholeMockTextObserver?(report, outcome.approvedEntries, outcome.differences)
+								}
+							}) {
+								try await checkingOracleCoversEveryTakenRoot(body)
+							}
 						}
 					}
 				}
@@ -397,6 +405,12 @@ enum NodeRecordsChecks {
 			let outcome = outcome(of: report)
 			return (outcome.differences, outcome.approvedEntries.map(String.init))
 		}
+		// A function that takes overrides reads them: a function shared by several bodies that drops the override one of
+		// them hands it builds what that body's override says not to (the lead's rule of 12-01 10:40Z).
+		let unreadOverrides = functionsNotReadingTheirOverrides(in: texts.nodeRecords)
+		guard unreadOverrides.isEmpty else {
+			return (report.differences + unreadOverrides.map { "\($0) declares \(ReservedName.mockOverridesParameterName) and never reads it" }, [])
+		}
 		guard findsPython3 else {
 			return (report.differences + ["python3 not found: Scripts/node-records-mock-approved-differences.py judges a mock’s text, so install python3"], [])
 		}
@@ -431,6 +445,27 @@ enum NodeRecordsChecks {
 		return ([], entries == "none" ? [] : entries.components(separatedBy: ", "))
 	}
 
+	/// The functions of `text`, a mock's, that declare a parameter of overrides their body never reads, by name, in order.
+	static func functionsNotReadingTheirOverrides(in text: String) -> [String] {
+		let lines = text.components(separatedBy: "\n")
+		let parameter = ReservedName.mockOverridesParameterName
+		var unread = [String]()
+		for (index, line) in lines.enumerated() {
+			guard let match = functionTakingOverrides.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+			      let indentRange = Range(match.range(at: 1), in: line),
+			      let nameRange = Range(match.range(at: 2), in: line),
+			      let end = lines[(index + 1)...].firstIndex(of: line[indentRange] + "}")
+			else { continue }
+			let reads = expression(#"(?<![\w.])"# + parameter + #"(?![\w:])"#)
+			if !lines[(index + 1)..<end].contains(where: { matches(reads, $0) }) {
+				unread.append(String(line[nameRange]))
+			}
+		}
+		return unread
+	}
+
+	private static let functionTakingOverrides = expression(#"^( *)(?:@Sendable )?(?:nonisolated )?func (\w+)\((?:.*, )?"# + ReservedName.mockOverridesParameterName + #": .*\) -> .+ \{$"#)
+
 	/// `texts` of `root`, a mock root whose text laid out from node records calls homes, with each home put back as the local
 	/// function the walk declares (`GraphFuzzerRestoredHomes`), both read as the fuzzer compares two runs' mocks. A text
 	/// whose claims do not fit keeps its home calls, which differ from the walk's text.
@@ -451,14 +486,18 @@ enum NodeRecordsChecks {
 	/// are put back side by side in the `mock()` that calls it while the walk declares each inside
 	/// the one function that calls it; no function marked `@Sendable nonisolated`, which a home's function is wherever a
 	/// caller needs it; a parameter every call hands one value read in place of that value, as the walk's function
-	/// captures what a home's function is handed; and a wrapper (an instantiator, erased or not, or a
-	/// `LazilyInstantiated`) that only calls such a function handed it. Where each function is declared, and how it
+	/// captures what a home's function is handed; a wrapper (an instantiator, erased or not, or a
+	/// `LazilyInstantiated`) that only calls such a function handed it; and each local a function reads its
+	/// configuration into read in place (`configurationLocalsReadInPlace`). Where each function is declared, and how it
 	/// reaches a value, changes no value, which the value oracles compare.
 	static func comparableWithHomesRestored(_ text: String) -> String {
-		var joined = hoisted(text.components(separatedBy: "\n")[...], indentation: 8).flatMap(\.self).joined(separator: "\n")
+		var joined = hoisted(configurationLocalsReadInPlace(text).components(separatedBy: "\n")[...], indentation: 8).flatMap(\.self).joined(separator: "\n")
 		joined = joined.replacingOccurrences(of: "\n        @Sendable nonisolated func ", with: "\n        func ")
-		while let handed = parameterHandedOneValue(in: joined) {
+		while let handed = parameterHandedOneValue(in: joined) ?? copiedIntoEachCaller(in: joined) {
 			joined = handed
+		}
+		while let moved = movedIntoItsOneCaller(in: joined) {
+			joined = moved
 		}
 		joined = zeroArgumentInstantiator.stringByReplacingMatches(in: joined, range: NSRange(location: 0, length: (joined as NSString).length), withTemplate: "$1($2)")
 		// Each body's local functions, in the order of their text, before its statements.
@@ -477,6 +516,115 @@ enum NodeRecordsChecks {
 			}
 		}
 		lines += functions.sorted { $0.joined(separator: "\n") < $1.joined(separator: "\n") }.flatMap(\.self) + statements
+		return lines.joined(separator: "\n")
+	}
+
+	/// `text` with one function of the mock's body whose calls hand it other values copied into each function that calls
+	/// it, `nil` where there is none. Each call is in another function of the body, one call to each, and hands every
+	/// parameter a name or a read of one; the copy, declared first in that function, reads what its call hands in place of
+	/// each parameter, as the walk's copy of one name nested in the function that calls it does, and the call hands
+	/// nothing. A caller that declares a name the function's body reads keeps its call, since the copy would read its own.
+	private static func copiedIntoEachCaller(in text: String) -> String? {
+		let lines = text.components(separatedBy: "\n")
+		let topLevel = functionRanges(in: lines, within: lines.indices).filter { lines[$0.lowerBound].prefix { $0 == " " }.count == 8 }
+		for function in topLevel {
+			let line = lines[function.lowerBound]
+			guard let header = localFunctionWithParameters.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) else { continue }
+			let name = (line as NSString).substring(with: header.range(at: 2))
+			let labels = topLevelParts(of: (line as NSString).substring(with: header.range(at: 3))).map { String($0.prefix { $0 != ":" }) }
+			// Each call, by the function of the body it is in, with the value it hands each label.
+			var handedByCaller = [(caller: ClosedRange<Int>, line: Int, values: [String])]()
+			var fits = true
+			for index in lines.indices where !function.contains(index) && calls(name, in: lines[index]) {
+				let argumentLists = argumentLists(ofCallsOf: name, in: lines[index])
+				guard argumentLists.count == 1, let caller = topLevel.first(where: { $0.contains(index) && $0 != function }), !handedByCaller.contains(where: { $0.caller == caller }) else {
+					fits = false
+					break
+				}
+				let values = labels.map { label in argumentLists[0].first { $0.hasPrefix(label + ": ") }.map { String($0.dropFirst(label.count + 2)) } }
+				guard values.allSatisfy({ $0.map { matches(nameOrRead, $0) } ?? false }), argumentLists[0].count == labels.count else {
+					fits = false
+					break
+				}
+				handedByCaller.append((caller, index, values.compactMap(\.self)))
+			}
+			guard fits, handedByCaller.count > 1, Set(handedByCaller.map(\.values)).count > 1 else { continue }
+			let body = Array(lines[(function.lowerBound + 1)..<function.upperBound])
+			let ownNames = Set(body.compactMap { firstGroup(of: bindingName, in: $0) })
+			let readNames = Set(body.flatMap { line in readName.matches(in: line, range: NSRange(location: 0, length: (line as NSString).length)).map { (line as NSString).substring(with: $0.range) } }).subtracting(ownNames).subtracting(labels)
+			let callerDeclaresRead = handedByCaller.contains { call in
+				let callerLines = lines[call.caller]
+				let declared = callerLines.dropFirst().compactMap { firstGroup(of: bindingName, in: $0) } + topLevelParts(of: firstGroup(of: parameterList, in: lines[call.caller.lowerBound]) ?? "").map { String($0.prefix { $0 != ":" }) }
+				return !readNames.isDisjoint(with: declared)
+			}
+			guard !callerDeclaresRead else { continue }
+			var result = lines
+			// From the last caller up, so that earlier line numbers hold.
+			for call in handedByCaller.sorted(by: { $0.caller.lowerBound > $1.caller.lowerBound }) {
+				result[call.line] = result[call.line].replacingOccurrences(of: name + "(" + labels.enumerated().map { "\($0.element): \(call.values[$0.offset])" }.joined(separator: ", ") + ")", with: name + "()")
+				var copy = ["    " + line.replacingOccurrences(of: (line as NSString).substring(with: header.range(at: 3)), with: "")]
+				for bodyLine in body + [lines[function.upperBound]] {
+					var substituted = bodyLine
+					for (label, value) in zip(labels, call.values) {
+						let parameterName = expression("(?<![\\w.])\(NSRegularExpression.escapedPattern(for: label))(?![\\w:])")
+						substituted = parameterName.stringByReplacingMatches(in: substituted, range: NSRange(location: 0, length: (substituted as NSString).length), withTemplate: NSRegularExpression.escapedTemplate(for: value))
+					}
+					copy.append("    " + substituted)
+				}
+				result.insert(contentsOf: copy, at: call.caller.lowerBound + 1)
+			}
+			result.removeSubrange(function)
+			return result.joined(separator: "\n")
+		}
+		return nil
+	}
+
+	/// `text` with one function of the mock's body that another function of the body declares again moved into the one
+	/// function that calls it, first there, `nil` where there is none: the walk declares the first of one name's copies in
+	/// the body and each later one in the function that calls it, which `copiedIntoEachCaller(in:)` copies into each.
+	private static func movedIntoItsOneCaller(in text: String) -> String? {
+		var lines = text.components(separatedBy: "\n")
+		let ranges = functionRanges(in: lines, within: lines.indices)
+		let topLevel = ranges.filter { lines[$0.lowerBound].prefix { $0 == " " }.count == 8 }
+		for function in topLevel {
+			guard let name = functionName(of: lines[function.lowerBound], indentation: 8) else { continue }
+			// The functions of the body that declare another of the name: a call there calls theirs.
+			let shadowing = topLevel.filter { other in other != function && ranges.contains { other.contains($0.lowerBound) && $0.lowerBound != other.lowerBound && functionName(of: lines[$0.lowerBound], indentation: lines[$0.lowerBound].prefix { $0 == " " }.count) == name } }
+			guard !shadowing.isEmpty else { continue }
+			let callLines = lines.indices.filter { index in !function.contains(index) && !shadowing.contains { $0.contains(index) } && calls(name, in: lines[index]) }
+			guard let caller = topLevel.first(where: { $0.contains(callLines.first ?? -1) }), caller != function, callLines.allSatisfy({ caller.contains($0) }) else { continue }
+			let moved = lines[function].map { "    " + $0 }
+			lines.insert(contentsOf: moved, at: caller.lowerBound + 1)
+			lines.removeSubrange(caller.lowerBound < function.lowerBound ? (function.lowerBound + moved.count)...(function.upperBound + moved.count) : function)
+			return lines.joined(separator: "\n")
+		}
+		return nil
+	}
+
+	/// `text` with each local a function reads its whole configuration into (`let __safeDI_<function>__overrides =
+	/// safeDIOverrides.<label>…`, `SendableOverrideExtractor`'s `configurationPath`) removed, and each read of it in the rest
+	/// of its block spelled as the configuration's path: the walk reads an actor's argument's configuration into that local
+	/// before the functions declared inside read it, at the indentation of the function that declares them, where the
+	/// records hand each function its configuration's path, and hoisting moves the functions out of the local's block.
+	/// Which name holds a configuration changes no value, which the value oracles compare.
+	private static func configurationLocalsReadInPlace(_ text: String) -> String {
+		var lines = text.components(separatedBy: "\n")
+		var index = 0
+		while index < lines.count {
+			if let local = configurationLocal.firstMatch(in: lines[index], range: NSRange(location: 0, length: (lines[index] as NSString).length)) {
+				let line = lines[index] as NSString
+				let indentation = line.substring(with: local.range(at: 1)).count
+				let name = expression("(?<!\\w)\(NSRegularExpression.escapedPattern(for: line.substring(with: local.range(at: 2))))(?!\\w)")
+				let path = NSRegularExpression.escapedTemplate(for: line.substring(with: local.range(at: 3)))
+				lines.remove(at: index)
+				let end = lines[index...].firstIndex { !$0.isEmpty && $0.prefix { $0 == " " }.count < indentation } ?? lines.endIndex
+				for inner in index..<end {
+					lines[inner] = name.stringByReplacingMatches(in: lines[inner], range: NSRange(location: 0, length: (lines[inner] as NSString).length), withTemplate: path)
+				}
+			} else {
+				index += 1
+			}
+		}
 		return lines.joined(separator: "\n")
 	}
 
@@ -626,7 +774,17 @@ enum NodeRecordsChecks {
 		try! NSRegularExpression(pattern: pattern)
 	}
 
+	private static let configurationLocal = expression(#"^( *)let (__safeDI_\w+__overrides) = (safeDIOverrides(?:\.\w+)+)$"#)
 	private static let localFunctionWithParameters = expression(#"^( {8,})(?:@Sendable nonisolated )?func (\w+)\((.+)\) -> .+ \{$"#)
+	private static let bindingName = expression(#"^ *(?:let|var) (\w+)"#)
+	private static let readName = expression(#"(?<![\w.])[A-Za-z_]\w*"#)
+	private static let parameterList = expression(#"\((.*)\) ->"#)
+
+	/// The first group of `expression`'s first match in `text`, `nil` where it does not match.
+	private static func firstGroup(of expression: NSRegularExpression, in text: String) -> String? {
+		expression.firstMatch(in: text, range: NSRange(location: 0, length: (text as NSString).length)).map { (text as NSString).substring(with: $0.range(at: 1)) }
+	}
+
 	private static let nameOrRead = expression(#"^\w+(?:\.\w+)*$"#)
 	private static let zeroArgumentInstantiator = expression(#"(\b(?:Sendable)?(?:(?:Erased)?Instantiator|LazilyInstantiated)<[^\n]*>) \{\n *(__safeDI_\w+)\(\)\n *\}"#)
 

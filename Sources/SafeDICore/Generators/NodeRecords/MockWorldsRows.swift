@@ -110,7 +110,7 @@ struct MockWorldsRows: Sendable {
 	}
 
 	/// - Parameters:
-	///   - shared: The module's mock worlds' shared graph.
+	///   - shared: The module's mock worlds' shared graph, with every world added (`MockWorldsSharedGraph.init(everyWorldOf:recordFacts:)`).
 	///   - namesByWorld: The names of each world's mock root, in the order of the table's worlds; `nil` for a world whose
 	///     records are not made, which takes no row.
 	///   - rootBindingsByWorld: What each world's mock root binds before its nodes, in the order of the table's worlds, which a
@@ -175,11 +175,18 @@ struct MockWorldsRows: Sendable {
 			GenerationWork.record(variantCount, by: .findingMockWorldsRowArrivals)
 		}
 
-		/// Adds each of `worlds`, indices of the table's worlds not added yet, to the shared graph as one round
-		/// (`MockWorldsSharedGraph.addWorlds(_:)`), then walks each in the order given, making the rows each takes that no
-		/// world added before made: one walk per world, counted in `GenerationWork.Step.walkingMockWorldsForRows`.
+		/// Adds the worlds of `worlds` to the shared graph alone, as one round (`MockWorldsSharedGraph.addWorlds(_:)`), which
+		/// makes the top graph of each that no reader made, the batch at once, before their roots are named from their top
+		/// graphs; `addWorlds(_:)` then walks them to their rows.
+		mutating func addWorldsToSharedGraph(_ worlds: [Int]) async {
+			await shared.addWorlds(worlds)
+		}
+
+		/// Walks each of `worlds`, indices of the table's worlds a round of the shared graph added
+		/// (`addWorldsToSharedGraph(_:)`, or the rounds the shared graph was handed with), in the order given, making the rows
+		/// each takes that no world walked before made: one walk per world, counted in
+		/// `GenerationWork.Step.walkingMockWorldsForRows`. A world no round added takes no rows.
 		mutating func addWorlds(_ worlds: [Int]) {
-			shared.addWorlds(worlds)
 			extendVariantColumns()
 			GenerationWork.record(worlds.count, by: .walkingMockWorldsForRows)
 			let graph = shared.graph
@@ -570,7 +577,7 @@ struct MockWorldsRows: Sendable {
 				if case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) = dependency.source {
 					renameBinding = try world.renameBinding(of: declaration, fulfilledBy: fulfillingProperty).map {
 						// Only a seam's root holds a wrapper whose instance a rename reads, and no mock world is one: a constant.
-						.bound(fulfillingBindingIsOptional: $0.typeDescription.isOptional, readsRootWrappersInstance: false)
+						.bound(fulfillingBindingIsOptional: $0.typeDescription.isOptional, fulfillingBindingIsLazyWrapper: $0.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: false)
 					} ?? .boundToNil
 				}
 			}
@@ -645,23 +652,29 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		true
 	}
 
+	/// A row's world reads the shared graph's mark, folded over every world, so it has none of its own calls; the shared
+	/// graph holds no cycle (`MockWorldsTable`), so no member of one asks.
+	func sendableMarkOfOwnCalls(_: VariantID) -> Bool? {
+		nil
+	}
+
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
-		parents.map { logged(.isSentToActor(declaration), in: $0) { $0.isSentToActor(declaration) } } ?? graph.isSentToActor(declaration)
+		parents.map { logged(.isSentToActor(declaration), constant: $0.fold.constantIsSentToActor(of: declaration), in: $0) { $0.isSentToActor(declaration) } } ?? graph.isSentToActor(declaration)
 	}
 
 	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool {
-		parents.map { logged(.hasExactlyOneParent(declaration), in: $0) { $0.hasExactlyOneParent(declaration) } } ?? graph.hasExactlyOneParent(declaration)
+		parents.map { logged(.hasExactlyOneParent(declaration), constant: $0.fold.constantHasExactlyOneParent(of: declaration), in: $0) { $0.hasExactlyOneParent(declaration) } } ?? graph.hasExactlyOneParent(declaration)
 	}
 
 	func firstParentCapturesOverridesLocal(_ declaration: DeclarationID) -> Bool {
-		parents.map { logged(.firstParentCapturesOverridesLocal(declaration), in: $0) { $0.firstParentCapturesOverridesLocal(declaration) } } ?? graph.firstParentCapturesOverridesLocal(declaration)
+		parents.map { logged(.firstParentCapturesOverridesLocal(declaration), constant: $0.fold.constantFirstParentCapturesOverridesLocal(of: declaration), in: $0) { $0.firstParentCapturesOverridesLocal(declaration) } } ?? graph.firstParentCapturesOverridesLocal(declaration)
 	}
 
-	/// The answer `parents` give `question`: a constant of the shared graph's fold, which every world that reaches the
-	/// declaration gives, so it is asked of no world and logged in no row (`MockWorldParents.constantAnswer(of:)`), or the
-	/// world's own, logged.
-	private func logged(_ question: MockWorldParentsQuestion, in parents: MockWorldParents, answer: (MockWorldParents) -> Bool) -> Bool {
-		if let constant = parents.constantAnswer(of: question) {
+	/// The answer `parents` give `question`: `constant`, the shared graph's fold's answer, which every world that reaches
+	/// the declaration gives, so it is asked of no world and logged in no row (`MockWorldParents.fold`), or, where the
+	/// fold holds none, the world's own, logged.
+	private func logged(_ question: MockWorldParentsQuestion, constant: Bool?, in parents: MockWorldParents, answer: (MockWorldParents) -> Bool) -> Bool {
+		if let constant {
 			return constant
 		}
 		let answer = answer(parents)
@@ -920,10 +933,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.parameterOrder(of: declaration, in: cycleFacts)
 	}
 
-	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
-		graph.parameterOrder(of: declaration, among: labels, in: cycleFacts)
-	}
-
 	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, joining joined: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
 		graph.parameterOrder(of: declaration, among: labels, joining: joined, in: cycleFacts)
 	}
@@ -943,11 +952,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	/// The shared graph's, which holds no cycle (`MockWorldsTable`): the same for every world.
 	var cycleFacts: TypeFactsCycleFacts? {
 		graph.cycleFacts
-	}
-
-	/// The shared graph's fold of closing calls, which holds no cycle: the same for every world.
-	var dropsClosingOfVariantMetAgain: Bool {
-		graph.dropsClosingOfVariantMetAgain
 	}
 
 	/// The table shares no fill (`MockWorldsTable`), so the shared graph's fills are none, the same for every world.
