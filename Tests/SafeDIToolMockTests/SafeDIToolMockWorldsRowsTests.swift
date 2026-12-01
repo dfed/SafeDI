@@ -722,7 +722,7 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 			)
 		}
 		// A node built in a `@Sendable` function is a record only where exactly one body builds it
-		// (`NodeRecords.mockSendableRefusals(of:in:)`), which the shared graph does not say of a record the worlds call
+		// (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`), which the shared graph does not say of a record the worlds call
 		// first: each world answers it from the parents it reaches the record through, and the row logs the answer.
 		#expect(report.printed == """
 		rows:
@@ -1054,7 +1054,7 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 	}
 
 	/// A node built in a `@Sendable` function is a record only where each of its children has one parent
-	/// (`NodeRecords.mockSendableRefusals(of:in:)`). A world whose root builds a child the shared node builds too keeps
+	/// (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`). A world whose root builds a child the shared node builds too keeps
 	/// that child in its own graph, beneath the root and the shared node both, so it answers apart from a world whose root
 	/// does not, and the two take two rows.
 	@Test

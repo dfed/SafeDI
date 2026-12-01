@@ -405,7 +405,22 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
+	/// The labels and functions of every node of `world` but the root (`NodeRecords.takenNames(in:)`), found the first time
+	/// they are asked: each node a mock root's world builds in a `@Sendable` function asks whether a name of the local its
+	/// override is read into is among them (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`), and found for each,
+	/// every such node read every node of the world.
+	mutating func takenNames(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Set<String> {
+		if let takenNames {
+			return takenNames
+		} else {
+			let names = NodeRecords.takenNames(in: world)
+			takenNames = names
+			return names
+		}
+	}
+
 	private var fillCountByType: [TypeDescription: Int]?
+	private var takenNames: Set<String>?
 	private var isBeneathFillByDeclaration: [Bool]?
 	private var recordsByCall = [DeclarationID: Result<FilledCallRecords, NodeRecordRefusal>]()
 	private var publicMockRecordsByCall = [DeclarationID: Result<PublicMockFilledCallRecords, NodeRecordRefusal>]()
