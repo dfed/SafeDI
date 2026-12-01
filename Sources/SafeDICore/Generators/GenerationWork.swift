@@ -57,6 +57,10 @@ public struct GenerationWork: Sendable {
 		/// Making the node records of a filled call (`FilledCallRecords.of`, `PublicMockFilledCallRecords.of`): one element
 		/// each time.
 		case makingRecordsOfAFilledCall
+		/// Reading the memos the world found each fill of a filled call takes (`TypeFactsGraph.fillHandedMemos`), for the
+		/// facts of the call's fills (`FillFacts.of(call:in:levelsOfCallingTree:)`): one element per fill of the call, each
+		/// time the facts are made.
+		case readingHandedMemosOfFilledCall
 		/// Spelling the function of a fill of a call of another module's public mock
 		/// (`FilledCallRecords.Fill.functionCode(place:typesDeclaredEscaping:namesInScope:)`): one element each time.
 		case spellingFillFunction
