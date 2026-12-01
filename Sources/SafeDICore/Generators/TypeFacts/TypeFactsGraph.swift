@@ -1461,8 +1461,11 @@ struct TypeFactsGraph: Sendable {
 		let owedFactsByNode: [TypeFactsOwedFacts]
 		let valueGlobalIDs: TypeFactsWorldGlobalIDs
 		let isCleanNode: [Bool]
+		/// The module's columns of the world's mode, once the world's set has frozen (`TypeFactsGraph.moduleColumns`).
+		let moduleColumns: TypeFactsFrozenModuleColumns?
 
-		init(_ fields: Fields) {
+		init(_ fields: Fields, moduleColumns: TypeFactsFrozenModuleColumns?) {
+			self.moduleColumns = moduleColumns
 			cycleIDs = fields.cycleIDs
 			aliasHiddenColumnCount = fields.aliasHiddenColumnCount
 			readColumn = fields.readColumn
@@ -1545,11 +1548,11 @@ struct TypeFactsGraph: Sendable {
 	private mutating func changeFields(_ change: (inout Fields) -> Void) {
 		var fields = Fields(copying: storage)
 		change(&fields)
-		storage = Storage(fields)
+		storage = Storage(fields, moduleColumns: storage.moduleColumns)
 	}
 
 	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord, seedInputs: inout SeedInputs) {
-		storage = Storage(Fields(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, recordFacts: &recordFactsByRecord, seedInputs: &seedInputs))
+		storage = Storage(Fields(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, recordFacts: &recordFactsByRecord, seedInputs: &seedInputs), moduleColumns: nil)
 		GenerationWork.record(columnElementCount, by: .holdingWorldFacts)
 		GenerationWork.record(readColumnsElementCount, by: .holdingReadColumns)
 	}
@@ -1558,12 +1561,16 @@ struct TypeFactsGraph: Sendable {
 	/// (`TypeFactsModuleSet.Builder.frozen()`); `nil` for a world built alone, and while the set is still being built.
 	/// A node's rows are read through `readRow(ofNode:)` and `labelRow(ofNode:)`, which take a clean declaration's rows
 	/// from here once worlds stop holding them.
-	private(set) var moduleColumns: TypeFactsFrozenModuleColumns?
+	/// Held in the storage box, so that a copy of the graph stays one word.
+	var moduleColumns: TypeFactsFrozenModuleColumns? {
+		storage.moduleColumns
+	}
 
-	/// The world, reading `columns` as the module's columns of its mode: one retain, the box shared.
+	/// The world, reading `columns` as the module's columns of its mode: a new box over the same columns, made once per
+	/// world when its set freezes.
 	func attaching(_ columns: TypeFactsFrozenModuleColumns) -> TypeFactsGraph {
 		var world = self
-		world.moduleColumns = columns
+		world.storage = Storage(Fields(copying: storage), moduleColumns: columns)
 		return world
 	}
 
