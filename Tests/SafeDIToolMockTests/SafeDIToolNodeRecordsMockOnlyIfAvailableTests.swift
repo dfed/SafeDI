@@ -3189,6 +3189,92 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 
 	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
 	/// root of the run.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsWalk_whenRenameOnlyIfAvailableKeyedToWrapperIsBuiltBesideMockRootsParameterOfValue() async throws {
+		// `Gadget` renames `service` only if available, and `Shelf` builds `service` lazily before building `gadget`. `Room`'s
+		// mock takes `service` as a parameter, since no type it builds fulfills `Engine`, for `Desk`, which requires it, and
+		// builds `gadget` beside `shelf`: its rename's variant is keyed as reading the wrapper `Shelf` declares, while the
+		// declaration it binds from is the mock's parameter, the value itself. The records refuse the mock, which keeps
+		// the walk's code: no read of the parameter's instance.
+		let fixture = [
+			"Engine.swift": """
+			public protocol Engine {}
+
+			@Instantiable
+			public final class LiveEngine: Instantiable, Engine {
+			    public init() {}
+			}
+			""",
+			"Desk.swift": """
+			@Instantiable
+			public final class Desk: Instantiable {
+			    public init(deskService: Engine) {
+			        self.deskService = deskService
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "service", ofType: Engine.self) let deskService: Engine
+			}
+			""",
+			"Gadget.swift": """
+			@Instantiable
+			public final class Gadget: Instantiable {
+			    public init(gadgetService: Engine?) {
+			        self.gadgetService = gadgetService
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "service", ofType: Engine.self, onlyIfAvailable: true) let gadgetService: Engine?
+			}
+			""",
+			"Shelf.swift": """
+			@Instantiable
+			public final class Shelf: Instantiable {
+			    public init(service: LazilyInstantiated<Engine>, gadget: Gadget, desk: Desk) {
+			        self.service = service
+			        self.gadget = gadget
+			        self.desk = desk
+			    }
+
+			    @Instantiated(fulfilledByType: "LiveEngine") let service: LazilyInstantiated<Engine>
+			    @Instantiated let gadget: Gadget
+			    @Instantiated let desk: Desk
+			}
+			""",
+			"Room.swift": """
+			@Instantiable(generateMock: true)
+			public final class Room: Instantiable {
+			    public init(gadget: Gadget, deskBuilder: Instantiator<Desk>, shelf: Shelf) {
+			        self.gadget = gadget
+			        self.deskBuilder = deskBuilder
+			        self.shelf = shelf
+			    }
+
+			    @Instantiated let gadget: Gadget
+			    @Instantiated let deskBuilder: Instantiator<Desk>
+			    @Instantiated let shelf: Shelf
+			}
+			""",
+			"Root.swift": """
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(service: Engine, room: Room) {
+			        self.service = service
+			        self.room = room
+			    }
+
+			    @Instantiated(fulfilledByType: "LiveEngine") let service: Engine
+			    @Instantiated let room: Room
+			}
+			""",
+		]
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter { $0.isMockRoot && $0.root == "Room" }.map(\.refusal) == ["lazy"])
+		#expect(output.mockFiles == walkOutput.mockFiles)
+	}
+
 	private static func layingOutMockRoots<Output>(
 		filesToDelete: inout [URL],
 		_ body: (inout [URL]) async throws -> Output,
