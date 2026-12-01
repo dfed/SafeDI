@@ -1601,8 +1601,9 @@ struct NodeRecords: Sendable {
 				isMadeSendable: isMadeSendable,
 				// Only a function a cycle closes on takes parameters; every other captures what it reads.
 				cycleParameters: isBuiltTwoWays ? entryParameters.map(\.property) : body.closedOn.contains(variant) ? cycleParameters(of: variant).map(\.property) : [],
-				// A rename reads the parameters of the function that builds its scope, where a cycle closes on it.
-				enclosingFunctionParameters: !isBuiltTwoWays && kinds[Int(declaration)] == .rename && !walkParent.isEmpty && walkParent[Int(variant)] >= 0 ? cycleParameters(of: walkParent[Int(variant)]).map(\.property) : [],
+				// A rename, and a receive only if available in a fill, reads the parameters of the function that builds its scope,
+				// where a cycle closes on it.
+				enclosingFunctionParameters: !isBuiltTwoWays && (kinds[Int(declaration)] == .rename || kinds[Int(declaration)] == .receivesOnlyIfAvailable) && !walkParent.isEmpty && walkParent[Int(variant)] >= 0 ? cycleParameters(of: walkParent[Int(variant)]).map(\.property) : [],
 				callCycleArguments: isBuiltTwoWays
 					? Self.cycleArguments(of: entryParameters, lazilyInstantiatedInstanceProperties: answeringDeclarations.lazilyInstantiatedInstanceProperties(readBy: variant))
 					: receivedFunction == nil ? callArguments : [],
@@ -2166,6 +2167,8 @@ extension NodeRecords {
 						answers: onlyIfAvailableAnswers,
 						fillDeclarations: try NodeRecords.fillDeclarations(of: declaration, in: world, filledCalls: &filledCalls),
 						cycleParameterLabels: Set(cycleParameters.map(\.label)),
+						// A parameter that carries the wrapper is read through its instance, as any wrapper in scope is.
+						enclosingFunctionParameterLabels: Set(enclosingFunctionParameters.filter { !$0.propertyType.isLazilyInstantiated }.map(\.label)),
 						lazilyInstantiatedInstanceProperties: instanceProperties,
 						typesDeclaredEscaping: escaping,
 						children: children,
