@@ -181,7 +181,7 @@ struct SafeDIToolNodeRecordsFillBeingBuiltTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsRootOnItsTree_whenFillOfCaseStandsForPlaceThatBuildsValueReadOnlyIfAvailableAfterIt() async throws {
+	mutating func generate_keepsRootOnItsTree_whenFillOfCaseStandsForPlaceThatBuildsValueReadOnlyIfAvailableAfterIt() async {
 		// Only `Third` declares `token`, which receives `panel` and so is built after the place `panel` holds: `Second`'s fill
 		// stands for `Third`'s, whose place alone leaves `token` uncarried, and the tree reports that `LiveApi`, which reads it
 		// only if available, is not handed it.
