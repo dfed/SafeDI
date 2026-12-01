@@ -696,9 +696,15 @@ func generateUnderTestObservers(
 	}
 	return try await generate(under: observers[...]) {
 		// A run no test observes reads no node records observer and lays out no root a test asks for
-		// (`NodeRecordsObservation`), as a build does: the checks around it see no report of it.
+		// (`NodeRecordsObservation`), as a build does: the checks around it see no report of it, nor any event of the oracle
+		// (`NodeRecordsOracleObservation`), since it builds no tree to compare a root taken from records with. The test that
+		// makes such a run compares its files with an observed run's, whose roots the oracle meets.
 		try await generatesAsRunNoTestObserves
-			? NodeRecordsObservation.$observer.withValue(nil) { try await NodeRecordsObservation.$laysOutRoots.withValue(false) { try await tool.generate() } }
+			? NodeRecordsObservation.$observer.withValue(nil) {
+				try await NodeRecordsOracleObservation.$observer.withValue(nil) {
+					try await NodeRecordsObservation.$laysOutRoots.withValue(false) { try await tool.generate() }
+				}
+			}
 			: tool.generate()
 	}
 }
