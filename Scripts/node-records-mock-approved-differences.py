@@ -2312,7 +2312,20 @@ def e11_scopes(text,walk):
     ours=text.split('\n');theirs=walk.split('\n')
     if len(ours)!=len(theirs): return text
     strip=lambda line: APART_REFERENCE.sub(lambda m:m.group(1),line)
-    if any(a!=b and strip(a)!=strip(b) for a,b in zip(ours,theirs)): return text
+    # extended (lead, 12-01 19:02Z): the walk names a builder function apart from one a cycle-closing call beneath
+    # refers to as `<name>_<type>`, the type it builds (`builderFunctionNames`), where the records add underscores.
+    # A local function's name is no part of the program while each use resolves to the declaration on the same line,
+    # so the walk's function so named is read under its name without the type, only where the type is the one its
+    # declaration returns.
+    apart_by_type={}
+    for line in theirs:
+        f=FUNC.match(line)
+        named=re.fullmatch(r'(__safeDI_\w*?[A-Za-z0-9])_([A-Za-z]\w*)',f.group(3)) if f else None
+        if named and re.fullmatch(r' -> '+re.escape(named.group(2))+r'\??',f.group(5)):
+            apart_by_type[f.group(3)]=named.group(1)
+    strip_theirs=lambda line: APART_REFERENCE.sub(lambda m:apart_by_type.get(m.group(1),m.group(1)),line)
+    if any(a!=b and strip(a)!=strip_theirs(b) for a,b in zip(ours,theirs)): return text
+    if any(strip(a)!=strip(b) for a,b in zip(ours,theirs)): ALSO_USED.append('11 apart by type')
     def indent(line): return len(line)-len(line.lstrip()) if line.strip() else 10**6
     def declarations(lines):
         found=[]

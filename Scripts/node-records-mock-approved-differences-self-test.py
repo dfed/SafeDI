@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 5 bound at another point of mock(), 13, 16 with a
+"""Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 5 bound at another point of mock(), 11 with a function the walk names apart by the type it builds, 13, 16 with a
 loop at two levels, with a member only another member calls, with a member that takes the places a mock’s cycles entered, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, with a loop member’s `_received` function, with two mocks in one file, with the places a combined file declares at its scope and with the places alone in a module's file, which the walk declares or not, 21, 23, 30 with a public mock call's guard line and with a loop of the level's functions, which the walk declares together, 36, 41 with each family's
 function, with one family, and read per mock where two mocks each declare a function of one name, 48 with a hand-written mock's construction function, 49 with the walk taking the instance as optional, 50, 57, 13 where a cycle closes on the copy
 that was handed nil, 63 with its nil argument and a parameter its binding hides, 65 with a fill body each of two places writes in place, 68 with a function whose block binds the label it takes, 23 read the other way (a local the records bind before a @Sendable function), 35 with a call that hands a wrapper made of its value, 70 with a name handed to an optional parameter as the walk hands it, 73 with a deferred read in a function handed a Sendable `__safeDI_Entered`, and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
@@ -539,6 +539,10 @@ CASES = [
      once('let database = Database()', 'let database = Database(safeDIOverrides.second)'), 'both'),
     ('30', 'the function’s text differs from the walk’s nested one',
      once('let database = Database()', 'let database = Database( )')),
+    ('11-apart-by-type', 'the walk names the function apart by a type other than the one it returns',
+     every(('__safeDI_t0Builder_T2', '__safeDI_t0Builder_T9')), 'walk'),
+    ('11-apart-by-type', 'a use in the walk names the function the one named apart hides',
+     once('Instantiator<T2>(__safeDI_t0Builder_T2)', 'Instantiator<T2>(__safeDI_t0Builder)'), 'walk'),
     ('16-through-member', 'the member another member calls is handed another level’s configuration',
      once('__safeDI_t0Builder(safeDIOverrides: __safeDI_T4_loopConfiguration.t0Builder, __safeDI_T4_loopConfiguration: __safeDI_T4_loopConfiguration)',
           '__safeDI_t0Builder(safeDIOverrides: __safeDI_T4_loopConfiguration.t0Builder, __safeDI_T4_loopConfiguration: .init())')),
