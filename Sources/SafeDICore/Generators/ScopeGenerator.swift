@@ -12373,14 +12373,14 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		// its own and none of its names is one of their labels: every claim then gives the label the driver's gave, and no
 		// builder is called by a name apart (`SharedFilledCallBuilders`).
 		let sharedFilledCallBuilders: SharedFilledCallBuilders? = if instantiable.generateMock != .public,
-			let shared = treeNames.sharedFilledCallBuilders,
-			!instantiable.generatesDependencyTree || uncoveredParameters.isEmpty,
-			treeNames.fillPlaces.isEmpty,
-			flatReceivedProperties.allSatisfy({ treeNames.passedUpBuilderFamilies[$0] == nil && !shared.labels.contains($0.label) }),
-			shared.labels.isDisjoint(with: seamMockBuilderLabelsOfOtherParameters),
-			shared.labels.isDisjoint(with: treeBindingNames),
-			shared.labels.isDisjoint(with: namesDeclaredInBuilderFunctions),
-			shared.labels.isDisjoint(with: treeNames.namesDeclaredInFills)
+		                                                             let shared = treeNames.sharedFilledCallBuilders,
+		                                                             !instantiable.generatesDependencyTree || uncoveredParameters.isEmpty,
+		                                                             treeNames.fillPlaces.isEmpty,
+		                                                             flatReceivedProperties.allSatisfy({ treeNames.passedUpBuilderFamilies[$0] == nil && !shared.labels.contains($0.label) }),
+		                                                             shared.labels.isDisjoint(with: seamMockBuilderLabelsOfOtherParameters),
+		                                                             shared.labels.isDisjoint(with: treeBindingNames),
+		                                                             shared.labels.isDisjoint(with: namesDeclaredInBuilderFunctions),
+		                                                             shared.labels.isDisjoint(with: treeNames.namesDeclaredInFills)
 		{
 			shared
 		} else {
