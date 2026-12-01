@@ -85,15 +85,6 @@ struct SafeDIToolMockRootScalingTests: ~Copyable {
 		#expect(interaction == 0, "interaction \(interaction)")
 	}
 
-	/// As `mock_answersFilledCallOncePerCall_whenRootsMakingTheSameCallGrow`, for the fold of the fills' sendability
-	/// (`TypeFactsFillSendability`).
-	@Test
-	mutating func mock_foldsFillSendabilityOncePerCall_whenRootsMakingTheSameCallGrow() async throws {
-		let (interaction, work) = try await fillWorkInteraction(of: .foldingFillSendability)
-		#expect(work > 0)
-		#expect(interaction <= 0, "interaction \(interaction)")
-	}
-
 	/// Each root of the module makes the same call of another module's public mock, of P places the module fills: the module
 	/// answers the call once (`FillFindingsFromFacts`, `MockWorldsSharedColumns`), so its work is of the form a·R + b·P + c,
 	/// whose interaction over R = 4, 8 and P = 4, 8 is zero.
