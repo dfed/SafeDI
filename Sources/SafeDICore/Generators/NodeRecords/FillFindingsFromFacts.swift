@@ -1006,11 +1006,7 @@ extension TypeFactsGraph {
 	func filledCallsNeedNoTree(answeredByCall: [PublicMockCallKey: Bool], callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Bool {
 		var callsPassingFills = [DeclarationID]()
 		for declaration in 0..<Int32(declarationCount) {
-			guard !graph.isOnCycle(Int(declaration)), property(of: declaration)?.propertyType.isSendable != true else { return false }
-			let scope = scope(of: declaration)
-			guard !scope.instantiable.dependencies.contains(where: \.property.propertyType.isSendable),
-			      scope.publicMockCall?.builders.contains(where: \.enumKey.isSendable) != true
-			else { return false }
+			guard !graph.isOnCycle(Int(declaration)), !MockWorldsSharedColumns.holdsSendableWrapper(declaration, in: self) else { return false }
 			if edges(from: declaration).contains(where: { construction(of: $0) == .fill }) {
 				callsPassingFills.append(declaration)
 			}

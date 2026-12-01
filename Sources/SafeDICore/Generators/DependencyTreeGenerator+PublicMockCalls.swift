@@ -495,8 +495,9 @@ extension DependencyTreeGenerator {
 		unbuilt: UnbuiltMockRoot,
 		mockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		publicMockContext: PublicMockContext,
+		recordFacts: inout TypeFactsRecordFacts.ByRecord,
 	) -> (findings: [PublicMockFinding], ownPlan: OwnPublicMockPlan) {
-		let world = unbuilt.worldBuiltWhole()
+		let world = unbuilt.worldBuiltWhole(recordFacts: &recordFacts)
 		let parameters = ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults, treeNames: unbuilt.treeNames.names, inputs: unbuilt.inputs)
 		let builtInstantiables = MockTreeNamesFromWorld.builtInstantiables(ofWorld: world)
 		let findings = ScopeGenerator.publicMockEnclosingTypeFindings(of: instantiable, context: publicMockContext)

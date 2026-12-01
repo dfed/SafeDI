@@ -466,7 +466,11 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			"publicMockCallParts",
 		]
 		var columnCount = 0
-		var stack: [(path: String, value: Any)] = Mirror(reflecting: graph).children.map { ($0.label ?? "", $0.value) }
+		// The graph holds its columns behind one reference, `storage`, so that a copy of it is one word: its columns are that
+		// reference's stored properties.
+		let storage = try #require(Mirror(reflecting: graph).children.first { $0.label == "storage" }?.value)
+		#expect(Mirror(reflecting: graph).children.count == 1)
+		var stack: [(path: String, value: Any)] = Mirror(reflecting: storage).children.map { ($0.label ?? "", $0.value) }
 		while let (path, value) = stack.popLast() {
 			guard !spellings.contains(path) else { continue }
 			let mirror = Mirror(reflecting: value)

@@ -214,11 +214,9 @@ final class SeamFactsNode: SeamShapingNode {
 		/// The children of `key`'s scope, found once per key: by edge index, a node where the walk of places enters the edge
 		/// and a leaf elsewhere; for a fill's own scope, what the fill builds where the walk enters it. A loop over a stack of
 		/// the scopes whose children are being found, not a recursion: a seam's tree a few hundred scopes deep overflowed the
-		/// stack of a test's thread with a frame per scope.
+		/// stack of a test's thread with a frame per scope. Only the root's node asks, once, so the loop reads the found keys
+		/// itself.
 		private mutating func children(of key: SeamRouteKey) -> [SeamFactsNode] {
-			if let known = childrenByKey[key] {
-				return known
-			}
 			var frames = [enterChildren(of: key)]
 			var children = [SeamFactsNode]()
 			while let top = frames.indices.last {

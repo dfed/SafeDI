@@ -24,7 +24,7 @@
 /// world's names (`MockWorldsRows`), and the complete names of each mock root left unbuilt
 /// (`UnbuiltMockRoot.completeNames(of:cycleEdges:sendableConfigurationTypeNames:)`), which that root's lowering reads rather than naming the root again.
 /// A root that keeps its generator tree is named from its world too where its world names it
-/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:)`), though its lowering still reads the names its walk
+/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`), though its lowering still reads the names its walk
 /// computes; where its world does not, its world takes no row (`MockWorldSharingReport.BuiltWholeReason.rootKeepsTree`).
 ///
 /// Immutable and `Sendable`: the driver builds it on one task and hands it to every root's lowering through the closure
@@ -350,8 +350,10 @@ struct MockWorldsSharing: Sendable {
 	/// holds first, a hole and then a cycle through its root, since either keeps the table from sharing anything of the
 	/// world whatever names it has (`MockWorldsTable`), a hole before a root that keeps its tree by ruling; then a root that
 	/// keeps its tree and its world does not name, which holds no names to take rows with; then the table's reason
-	/// (`MockWorldsSharedGraph.World.builtWholeReason`), a fact of the world's calls into the shared graph; and last a shared
-	/// variant the world reaches that has no row, the world's own rows and those they call. A refusal of node records at a
+	/// (`MockWorldsSharedGraph.World.builtWholeReason`), a fact of the world's calls into the shared graph; then an edge the
+	/// module's configurations leave out in its top graph or among the rows it takes, beneath which a row would read a
+	/// field its parent's configuration lacks; and last a shared variant the world reaches that has no row, the world's own
+	/// rows and those they call, which the walk of the rows finds before or after such an edge as it meets them. A refusal of node records at a
 	/// declaration beneath the world's frontier is a row's (`MockWorldsRows.NoRowReason.refused`), so it is the last reason;
 	/// one at a declaration of the world's own is the clean records' (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:expandedRows:outerDeclarations:)`),
 	/// whose lowering then builds the world whole.
@@ -366,7 +368,11 @@ struct MockWorldsSharing: Sendable {
 		}
 		// A world left out of the rows is one call of its own type's home, which reads no row of the world's.
 		guard isLaidOut[index] else { return nil }
-		// Every row the world takes, its frontier's and those they call, holds a record.
+		if let edgesLeftOut = namesByMockedType[worlds[index].mockedType]?.names.edgesConfigurationsLeaveOut, !edgesLeftOut.isEmpty, Self.topGraphHoldsFrontierBeneathEdge(among: edgesLeftOut, of: sharedWorld) {
+			return .laysOutNodeBeneathEdgeConfigurationsLeaveOut
+		}
+		// Every row the world takes, its frontier's and those they call, holds a record, and calls no callee along an edge
+		// the module's configurations leave out.
 		let rowOfVariant = rows.rowOfVariantByWorld[index]
 		var isVisited = [Bool](repeating: false, count: rows.rows.count)
 		var pending = sharedWorld.frontierCalls.map { rowOfVariant.row(of: $0.sharedVariant) }
@@ -374,9 +380,35 @@ struct MockWorldsSharing: Sendable {
 			guard let row, case .success = rows.rows[Int(row)].content else { return .reachesSharedVariantThatIsNoRow }
 			guard !isVisited[Int(row)] else { continue }
 			isVisited[Int(row)] = true
+			guard rows.rows[Int(row)].calleesLeftOut?.contains(true) != true else { return .laysOutNodeBeneathEdgeConfigurationsLeaveOut }
 			pending += rows.rows[Int(row)].callees.map(Optional.some)
 		}
 		return nil
+	}
+
+	/// Whether a frontier of `sharedWorld`'s top graph is beneath an edge among `edgesLeftOut` below its root: such a row is
+	/// laid out as if its parent's configuration had a field for it, which it lacks, since the rows are made for every
+	/// world alike and record no edge above them (`MockWorldsConfigurationRecords`' `isBeneathCycleEdge`). The world's own
+	/// declarations beneath such an edge are laid out right (`NodeRecords`' `hasConfigurationByDeclaration`).
+	private static func topGraphHoldsFrontierBeneathEdge(among edgesLeftOut: Set<ScopeGenerator.CycleEdge>, of sharedWorld: MockWorldsSharedGraph.World) -> Bool {
+		let graph = sharedWorld.topGraph.graph
+		let root = Int(sharedWorld.topGraph.rootDeclaration)
+		var pending = [Int]()
+		for node in graph.nodes.indices where node != root && !sharedWorld.isFrontier[node] {
+			let parentConcreteType = graph.nodes[node].scope.instantiable.concreteInstantiable.asSource
+			for child in graph.edges(from: node) where edgesLeftOut.contains(ScopeGenerator.CycleEdge(parent: parentConcreteType, child: graph.nodes[Int(child)].scope.instantiable.concreteInstantiable.asSource)) {
+				pending.append(Int(child))
+			}
+		}
+		// A worklist, since the top graph keeps the cycles the table shares nothing beneath.
+		var isVisited = [Bool](repeating: false, count: graph.nodes.count)
+		while let node = pending.popLast() {
+			guard !isVisited[node] else { continue }
+			isVisited[node] = true
+			guard !sharedWorld.isFrontier[node] else { return true }
+			pending += graph.edges(from: node).map { Int($0) }
+		}
+		return false
 	}
 
 	/// Why `sharedWorld` is built whole for what its own graph holds, a hole and then a cycle through its root, or `nil`:
@@ -476,7 +508,7 @@ extension DependencyTreeGenerator {
 	/// The mock worlds' pre-pass of a module (`MockWorldsSharing`), made from `graphs`, or `nil` where there are none
 	/// (`MockWorldsGraph`: sharing is off or fewer than two mock roots were promoted). Each root left unbuilt among `unbuiltMockRoots` is named
 	/// here, and each root that keeps its tree where `treeMockRootsNamedFromWorld` holds the root its world names
-	/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:)`), in the
+	/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`), in the
 	/// graphs' order. `treeRootRefusals` holds why each root that keeps its tree does, `promotedReceivedByType` what each
 	/// root left unbuilt binds of what its trees receive (`PromotedMockRoot.allReceived`), and `sendableConfigurations` how
 	/// the module's `Sendable` configuration names were folded, all three only where a test observes the roots' names from
@@ -581,17 +613,18 @@ struct MockWorldsGraph: Sendable {
 	///   - worlds: The mocked type and world root of each promoted mock root, in any order.
 	///   - declaredTypeNames: The names of the types the module sees, which the columns' erased instantiators are checked
 	///     through (`MockWorldsSharedColumns`).
-	init?(worlds: [(mockedType: TypeDescription, root: ConstructionScope)], declaredTypeNames: DeclaredTypeNames) {
+	///   - recordFacts: The driver's store of record facts for the module's mock graphs, which the shared graph reads and
+	///     makes into.
+	init?(worlds: [(mockedType: TypeDescription, root: ConstructionScope)], declaredTypeNames: DeclaredTypeNames, recordFacts: inout TypeFactsRecordFacts.ByRecord) async {
 		guard NodeRecordsObservation.sharesMockWorlds, worlds.count >= 2 else { return nil }
 		let worlds = worlds.sorted { $0.mockedType < $1.mockedType }
 		let table = MockWorldsTable(worlds: worlds)
 		// The shared graph of no world: the layout's rounds add the worlds it lays out (`MockWorldsSharing`).
-		let shared = MockWorldsSharedGraph(table: table)
+		let shared = await MockWorldsSharedGraph(table: table, recordFacts: &recordFacts)
 		standInBuiltWholeReasons = shared.standInBuiltWholeReasons()
 		self.worlds = worlds
 		self.table = table
 		self.shared = shared
-		enteredSlots = MockModuleEnteredSlots(table: table)
 		let columns = MockWorldsSharedColumns(shared: shared.graph, declaredTypeNames: declaredTypeNames)
 		self.columns = columns
 		var indexByMockedType = [TypeDescription: Int]()
@@ -614,7 +647,7 @@ struct MockWorldsGraph: Sendable {
 	}
 
 	/// The join of the world of `mockedType`'s root, from which a root its world does not decide clean reads its
-	/// erased instantiators (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:)`).
+	/// erased instantiators (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`).
 	func join(ofMockedType mockedType: TypeDescription) -> MockWorldJoin? {
 		indexByMockedType[mockedType].map { MockWorldJoin(world: shared.standInWorld(ofWorld: $0), columns: columns) }
 	}
@@ -639,8 +672,6 @@ struct MockWorldsGraph: Sendable {
 	let worlds: [(mockedType: TypeDescription, root: ConstructionScope)]
 	let table: MockWorldsTable
 	let shared: MockWorldsSharedGraph
-	/// The entered slots of every world's cycles, numbered and named once for the module.
-	let enteredSlots: MockModuleEnteredSlots
 	/// What each shared declaration's subtree answers of a root's decision, folded once (`MockWorldsSharedColumns`).
 	let columns: MockWorldsSharedColumns
 	private let indexByMockedType: [TypeDescription: Int]
@@ -650,8 +681,19 @@ struct MockWorldsGraph: Sendable {
 	var callParts = MockWorldsCallParts()
 	/// Whether the fills of each call a part was made for have no finding the tree's check of fills would report
 	/// (`TypeFactsGraph.filledCallFindsNothing(_:callerModule:compilesGeneratedMocks:)`), by the call's key, answered once
-	/// for the module beside the part (`makeCallParts(callerModule:compilesGeneratedMocks:)`), so a root that makes the call
+	/// for the module beside the part (`makeCallParts(callerModule:compilesGeneratedMocks:recordFacts:)`), so a root that makes the call
 	/// judges its fills no more (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callerModule:compilesGeneratedMocks:)`).
 	/// A key whose answer is each caller's own has none. Filled and read as `callParts` is.
 	var filledCallsFindingNothing = [PublicMockCallKey: Bool]()
+	/// The labels the trees of the fills of each call a part was made for declare
+	/// (`MockTreeNamesFromWorld.readsLabelsDeclaredInFills(of:in:isVisitedInFill:namesDeclaredInFills:declarationVisits:)`),
+	/// by the call's key, read once for the module beside the part, in the world built whole that answers
+	/// `filledCallsFindingNothing`, so a root named from its top graph, which ends a fill's tree at each frontier, reads
+	/// them here. A call whose fills' trees the world's names do not answer has none. Filled and read as `callParts` is.
+	var labelsDeclaredInFillsByCall = [PublicMockCallKey: Set<String>]()
+
+	/// The mocked type of each world a call part was made in, the first world of its key: the driver lowers those roots
+	/// first, and stores the functions their calls' fills spell (`MockWorldsCallParts.store(fillFunctionCode:for:of:)`), which
+	/// every other root that makes the call reads. Filled with `callParts`.
+	var mockedTypesSpellingCallParts = Set<TypeDescription>()
 }

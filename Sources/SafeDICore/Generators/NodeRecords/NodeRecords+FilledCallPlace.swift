@@ -29,12 +29,31 @@ extension NodeRecords {
 	}
 
 	/// The claim of `declaration` as `builtByInitializer` where only the trees of fills build it in a mock root's world,
-	/// once a test turns on records of filled calls: no override reaches a fill's tree, so the node is built as its type's
-	/// initializer builds it, as the fill above it is (`fillClaim(of:in:)`). Only a fill whose whole tree is so built has
-	/// its call's record made (`NodeRecords.buildsTreeRecordsMake(_:in:filledCalls:)`); any other root keeps the walk.
+	/// once a test turns on records of filled calls: no override reaches a fill's tree, so the node is built as production
+	/// builds it, wrapper and erasure included, but with its type's hand-written mock where the walk builds it so
+	/// (`fillTreeHandWrittenMock(of:in:)`), as the fill above it is (`fillClaim(of:in:)`). Only a fill whose whole tree is
+	/// so built has its call's record made (`NodeRecords.buildsTreeRecordsMake(_:in:filledCalls:)`); any other root keeps
+	/// the walk.
 	static func insideFillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
 		guard NodeRecordsObservation.recordsFilledCalls, filledCalls.isBuiltBeneathFill(declaration, in: world) else { return nil }
-		return NodeRecordClaim(kind: .builtByInitializer, discharges: [])
+		let builtWithMock: Set<NodeRecordRefusal> = world.construction(of: declaration) == .handWrittenMock ? [.construction] : []
+		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union(builtWithMock))
+	}
+
+	/// The hand-written mock that builds `declaration`, a fill in a mock root's world or a node a fill's tree builds there,
+	/// where the walk builds it with its type's mock (`ScopeGenerator.constructsWithHandWrittenMock`): a node of a fill's
+	/// tree the world says so of (`TypeFactsConstruction.handWrittenMock`), and a fill whose type's mock returns the type of
+	/// the property it fills, as the world decides for every other node of a mock. `nil` where its initializer builds it.
+	/// No override reaches a fill's tree, so the mock is handed only what its construction takes and leaves every default
+	/// to the mock's own.
+	static func fillTreeHandWrittenMock(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> (function: Initializer, target: ConstructionTarget)? {
+		let instantiable = world.scope(of: declaration).instantiable
+		guard world.isMockWorld, let mockInitializer = instantiable.mockInitializer else { return nil }
+		let construction = world.construction(of: declaration)
+		let isBuiltWithMock = construction == .handWrittenMock
+			|| construction == .fill && world.property(of: declaration).map { instantiable.mockReturnTypeIsCompatible(withPropertyType: $0.typeDescription.asInstantiatedType) } == true
+		guard isBuiltWithMock else { return nil }
+		return (mockInitializer, .mock(instantiable.concreteInstantiable, name: instantiable.customMockName ?? InstantiableVisitor.mockMethodName))
 	}
 
 	/// The record of `declaration`'s place where its call fills places of the seam it calls (`FilledCallRecords`): a call the
@@ -79,24 +98,22 @@ extension NodeRecords {
 		// fills are declared once, at the first.
 		var declaredFillKeys = Set<String>()
 		for child in childPlaces {
-			if let fills = fillsByDeclaration[child.declaration] {
-				for fill in fills where declaredFillKeys.insert(fill.facts.key).inserted {
-					let typesEscaping = typesDeclaredEscapingOf(fill.facts.declaration)
-					if records.decisions.inlinedFillKeys.contains(fill.facts.key),
-					   let inlinedFill = try ScopeGenerator.FillDispatcher.InlinedFill(hole: fill.facts.hole, carrierUse: fill.facts.carrierUse, builtProperty: world.property(of: fill.facts.declaration), code: fill.functionLines(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope).map { indent + $0 }.joined(separator: "\n"), leadingMemberWhitespace: indent)
-					{
-						inlinedFills[fill.facts.key] = inlinedFill
-					} else if records.decisions.rootFunctionFillKeys.contains(fill.facts.key) {
-						// A fill that is a function of what it is handed alone, which the root declares once for every call and the call
-						// leaves out where it is spelled, as the tree's `fillRootFunction(of:code:in:leadingMemberWhitespace:)` records it.
-						let record = try fill.rootFunctionRecord(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, indent: indent)
-						statements.append(.omittingRootFunctions(.rootFunction(record), named: [record.name]))
-					} else {
-						try statements.append(.indented(fill.functionCode(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope), by: indent))
-					}
+			// A seam call is a leaf of its caller's tree, so its only children are its fills; a child that is none keeps the tree.
+			guard let fills = fillsByDeclaration[child.declaration] else { throw NodeRecordRefusal.fill }
+			for fill in fills where declaredFillKeys.insert(fill.facts.key).inserted {
+				let typesEscaping = typesDeclaredEscapingOf(fill.facts.declaration)
+				if records.decisions.inlinedFillKeys.contains(fill.facts.key),
+				   let inlinedFill = try ScopeGenerator.FillDispatcher.InlinedFill(hole: fill.facts.hole, carrierUse: fill.facts.carrierUse, builtProperty: world.property(of: fill.facts.declaration), code: fill.functionLines(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope).map { indent + $0 }.joined(separator: "\n"), leadingMemberWhitespace: indent)
+				{
+					inlinedFills[fill.facts.key] = inlinedFill
+				} else if records.decisions.rootFunctionFillKeys.contains(fill.facts.key) {
+					// A fill that is a function of what it is handed alone, which the root declares once for every call and the call
+					// leaves out where it is spelled, as the tree's `fillRootFunction(of:code:in:leadingMemberWhitespace:)` records it.
+					let record = try fill.rootFunctionRecord(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, indent: indent)
+					statements.append(.omittingRootFunctions(.rootFunction(record), named: [record.name]))
+				} else {
+					try statements.append(.indented(fill.functionCode(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope), by: indent))
 				}
-			} else {
-				statements.append(.indented(child.place, by: indent))
 			}
 		}
 		// A dispatcher the root declares once is left out where the call is spelled, and found there by the root

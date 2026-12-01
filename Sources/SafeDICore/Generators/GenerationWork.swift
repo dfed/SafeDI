@@ -57,6 +57,18 @@ public struct GenerationWork: Sendable {
 		/// Making the node records of a filled call (`FilledCallRecords.of`, `PublicMockFilledCallRecords.of`): one element
 		/// each time.
 		case makingRecordsOfAFilledCall
+		/// Spelling the function of a fill of a call of another module's public mock
+		/// (`FilledCallRecords.Fill.functionCode(place:typesDeclaredEscaping:namesInScope:)`): one element each time.
+		case spellingFillFunction
+		/// Spelling the statements a call of another module's public mock declares before its guard, its fills' functions
+		/// and its level functions' declarations (`NodeRecords.publicMockFilledCallRecord`): one element each time.
+		case spellingFilledCallStatements
+		/// Listing the families of hole type the calls of a mock root's world fill, with the calls' builders of each
+		/// (`FilledFamily.families(ofCallsFillingEveryBuilder:)`): one element per call listed.
+		case listingFilledFamiliesOfCalls
+		/// Making the builders `mock()` takes for the families its calls of other modules' public mocks fill
+		/// (`ScopeGenerator.seamMockBuilders`): one element per family each time they are made.
+		case makingBuildersOfFilledFamilies
 		/// Joining the names a seam's tree binds for its builders and its deferred parameters, which every scope of the tree
 		/// takes.
 		case joiningNamesBoundBySeam
@@ -147,8 +159,9 @@ public struct GenerationWork: Sendable {
 		/// already visited with the same context, as far as the generator's subtree reads it, is skipped and its children
 		/// are not reached, so the generators and the contexts their parents are visited in count, not the paths to them.
 		case findingSeamReceivers
-		/// Presenting the places a seam's calls pass up from the tree's walk of the calls, since the seam's facts walk no
-		/// route to one of them (`SeamSiteWalk.callsPassingUpPlaces`): one for each seam. Each place that walk gives no
+		/// Presenting the places a seam's calls pass up from the tree's walk of the calls, since the seam's facts, walked
+		/// while a test observes the place graph, walk no route to one of them (`SeamSiteWalk.callsPassingUpPlaces`): one for
+		/// each seam. Each place that walk gives no
 		/// answer is a row of the fallbacks the signature switch waits on, and no run counts it yet.
 		case presentingPassedUpPlacesByTreeWalk
 		/// Finding the values a seam tier a tree calls omits (`ScopeGenerator.seamTierOmissions(ofTreeRootedAt:isOwnFile:)`):
@@ -156,7 +169,7 @@ public struct GenerationWork: Sendable {
 		/// in a tree that holds one only a place whose subtree holds such a call or a scope that closes a lazy cycle.
 		case findingSeamTierOmissions
 		/// Building the world of a mock root in `generateMockCode`'s loop over its mock roots
-		/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:)`,
+		/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`,
 		/// `DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`): each
 		/// declaration of each `TypeFactsGraph` built there. The steps that count this loop's work per mock root
 		/// (`SafeDIToolMockRootLoopWorkTests`) show what each root added to a module costs, which grows with the trees the
@@ -177,7 +190,7 @@ public struct GenerationWork: Sendable {
 		/// Reading a mock root's inputs from its world (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:)`): each
 		/// element of the root's received row and each edge from the root.
 		case readingMockRootInputs
-		/// Scanning a mock root's world for an erased instantiator (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:)`):
+		/// Scanning a mock root's world for an erased instantiator (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`):
 		/// each declaration scanned, of its world built whole, or of its top graph, where a frontier stands for its shared
 		/// subtree with its column's bit (`MockWorldJoin`).
 		case scanningMockWorldForErased
@@ -398,6 +411,19 @@ public struct GenerationWork: Sendable {
 		case matchingMockWorldsRows
 		/// Each question of a row's own log that a world answers while its rows are matched (`matchingMockWorldsRows`).
 		case askingMockWorldsRowQuestions
+		/// Making a record's facts (`TypeFactsRecordFacts.ByRecord`): once per record for each store, so once per record
+		/// for the module's mock graphs, which share one store, however many worlds reach the record.
+		case makingRecordFacts
+		/// Making, in a lowering task, the facts of a record the module's frozen store lacks
+		/// (`TypeFactsRecordFacts.ByRecord.init(reading:)`): each record once per task that reaches it.
+		case makingRecordFactsMissingFromModule
+		/// Making the dispatchers a call's record declares, which decide its fills' sendability
+		/// (`TypeFactsFillSendability.recordDispatchers(of:)`): once per call record for each store of record facts, so once
+		/// per call for the module's mock graphs however many worlds reach it, and once per walk that keeps no store.
+		case makingFillSendabilityDispatchers
+		/// Building a mock world's top graph in a task of its own (`MockWorldsSharedGraph`): one per world, the worlds' top
+		/// graphs built at once rather than one after another in the mock driver's serial phase.
+		case buildingMockWorldTopGraphInTask
 	}
 
 	/// The step that did the work.
