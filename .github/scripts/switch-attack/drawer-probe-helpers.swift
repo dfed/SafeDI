@@ -102,6 +102,10 @@ final class __Describer {
             while let each = current { chain.append(each); current = each.superclassMirror }
             for each in chain.reversed() { children += each.children }
             for child in children where child.label != "differentialValueCreationStamp" {
+                // Each field of the probed root walks on a budget of its own: a walk that went depth-first through the
+                // first builder's laps spent the whole budget before it reached the root's later fields (1596's
+                // t0Builder, the field its probe configured, at two laps).
+                if indent.isEmpty { budget = 4000 }
                 describe(child.value, label: child.label ?? "_", indent: indent + "  ", path: path, owner: name)
             }
             return
