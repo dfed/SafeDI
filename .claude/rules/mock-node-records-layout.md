@@ -25,7 +25,7 @@ While a root's generator tree exists, a test is handed the root's fill findings 
 
 ## Default-valued parameters
 
-Where `lowerMockRootWithTree` lays a root out from node records (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`, `SafeDIToolNodeRecordsMockRootTests`), a node whose construction takes a default-valued parameter is built in a function that reads the field from its configuration, but for a configuration of the `Sendable` form, whose root keeps the walk (`NodeRecords+MockDefaultValuedParameter.swift`).
+Where `lowerMockRootWithTree` lays a root out from node records (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`, `SafeDIToolNodeRecordsMockRootTests`), a node whose construction takes a default-valued parameter is built in a function that reads the field from its configuration, but for a configuration of the `Sendable` form, whose root keeps the walk (`NodeRecords+MockDefaultValuedParameter.swift`).
 
 ## Functions on a cycle
 
