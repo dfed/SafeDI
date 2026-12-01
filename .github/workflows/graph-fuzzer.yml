@@ -63,7 +63,7 @@ on:
         required: false
         default: 'corpus'
       shards:
-        description: The number of jobs to split the graphs across, or `auto` for four with the seam feature (`generateDependencyTree`), whose graphs cost the most, and one otherwise. Choose up to eight when a seam corpus shard nears its job's 90-minute limit.
+        description: The number of jobs to split the graphs across, or `auto` for four with the seam feature (`generateDependencyTree`), whose graphs cost the most, or with `switches`, and one otherwise. Choose up to eight when a shard nears its job's 90-minute limit.
         type: choice
         options: ['auto', '1', '2', '3', '4', '5', '6', '7', '8']
         default: 'auto'
@@ -135,9 +135,12 @@ jobs:
       # holds: with four, three shards passed the 90-minute limit on
       # 2026-11-29, so a dispatch may ask for up to eight, which halve a
       # shard's graphs again while each still pays the build, rather than the
-      # limit growing.
+      # limit growing. `auto` gives four to any corpus run with `switches`
+      # too: a switch turns on work the default build does not do, and the
+      # base corpus in one shard was cancelled at the 90-minute limit twice
+      # with every node records switch on.
       matrix:
-        shard: ${{ fromJSON('{"1":[0],"2":[0,1],"3":[0,1,2],"4":[0,1,2,3],"5":[0,1,2,3,4],"6":[0,1,2,3,4,5],"7":[0,1,2,3,4,5,6],"8":[0,1,2,3,4,5,6,7]}')[(inputs.shards || 'auto') == 'auto' && (inputs.features == 'generateDependencyTree' && '4' || '1') || inputs.shards] }}
+        shard: ${{ fromJSON('{"1":[0],"2":[0,1],"3":[0,1,2],"4":[0,1,2,3],"5":[0,1,2,3,4],"6":[0,1,2,3,4,5],"7":[0,1,2,3,4,5,6],"8":[0,1,2,3,4,5,6,7]}')[(inputs.shards || 'auto') == 'auto' && ((inputs.features == 'generateDependencyTree' || inputs.switches != '') && '4' || '1') || inputs.shards] }}
     defaults:
       run:
         shell: bash

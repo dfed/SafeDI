@@ -18611,9 +18611,16 @@ enum GraphFuzzerOracle {
 		func beginsBlock(at index: Int) -> Bool {
 			lines[index].hasPrefix("extension ")
 				|| beginsPublicConfigurationDeclaration(at: index)
+				|| declaresTypeOfItsModule(lines[index])
 				|| lines[index].hasPrefix("#if ") && lines[(index + 1)...].first { !$0.isEmpty }.map { firstLine in
-					firstLine.hasPrefix("extension ") || firstLine.hasPrefix("/// Configuration for how ")
+					firstLine.hasPrefix("extension ") || firstLine.hasPrefix("/// Configuration for how ") || declaresTypeOfItsModule(firstLine)
 				} == true
+		}
+		/// Whether `line` declares a type SafeDI declares once for the module at file scope, after the mock configurations,
+		/// such as the plain form of the places a mock's cycles enter (`__safeDI_Place`): it belongs to the configurations'
+		/// file, whether or not the module has a configuration of its own to declare before it.
+		func declaresTypeOfItsModule(_ line: Substring) -> Bool {
+			line.range(of: #"^(?:final class|class|struct|enum) __safeDI_"#, options: .regularExpression) != nil
 		}
 		/// Whether an unconditional public mock's module-level configuration, or a forwarder of a default, begins at `index`.
 		func beginsPublicConfigurationDeclaration(at index: Int) -> Bool {
@@ -18633,7 +18640,7 @@ enum GraphFuzzerOracle {
 			let end = isForwarder ? index : lines[(index + 1)...].firstIndex { isConditional ? $0.hasPrefix("#endif") : $0.hasPrefix("}") } ?? (lines.count - 1)
 			let block = lines[index...end]
 			let extendedType = block.first { $0.hasPrefix("extension ") }.map { String($0.dropFirst("extension ".count).prefix { $0 != " " && $0 != ":" }) } ?? "Combined"
-			let fileName = if beginsPublicConfigurationDeclaration(at: index) {
+			let fileName = if beginsPublicConfigurationDeclaration(at: index) || declaresTypeOfItsModule(lines[index]) {
 				"SafeDIMockConfiguration.swift"
 			} else if !isConditional {
 				"\(extendedType)+SafeDI.swift"
@@ -19290,12 +19297,27 @@ enum GraphFuzzerOracle {
 		}
 	}
 
+	/// The graphs one invocation compiles together: those of one set of modules without a package, and, apart from every
+	/// other, each graph whose generated code declares a type of its module's own at file scope.
+	private struct CompileGroup: Hashable {
+		let modulesWithoutPackage: Set<GraphFuzzerModule>
+		let apartSeed: UInt64?
+	}
+
+	/// Whether any of `generatedFiles` declares a type at file scope whose name starts `__safeDI_`, which SafeDI declares
+	/// once for the module and no graph's prefix names.
+	static func declaresTypeOfItsModuleAtFileScope(_ generatedFiles: some Sequence<String>) -> Bool {
+		generatedFiles.contains { $0.range(of: #"(?m)^(?:final class|class|struct|enum) __safeDI_"#, options: .regularExpression) != nil }
+	}
+
 	/// Compiles each graph's fixture, with the generated code when the tool accepted it, and returns the failure
 	/// of each graph that does not compile, or whose generated code draws a compiler warning, keyed by seed.
 	///
 	/// Every graph in one module, and the seam's module of every graph split across modules, compile in one `swiftc`
 	/// invocation, as `verifyGeneratedCodeCompiles` compiles one test's fixture and output, as the module
-	/// `GraphFuzzerModule.seamModule` in its package; distinct type-name prefixes keep the graphs apart. The split
+	/// `GraphFuzzerModule.seamModule` in its package; distinct type-name prefixes keep the graphs apart. A graph whose
+	/// generated code declares a type once for its module at file scope, which no prefix names
+	/// (`declaresTypeOfItsModuleAtFileScope(_:)`), compiles in invocations of its own. The split
 	/// graphs' callers then compile by module, in dependency order, each module of every graph in one invocation
 	/// against the modules before it. The graphs whose modules without a package (`modulesOmittingPackageName`)
 	/// differ compile apart, each such module without `-package-name`. When an invocation fails, each error is attributed to a graph by the prefix in
@@ -19331,23 +19353,31 @@ enum GraphFuzzerOracle {
 		try FileManager.default.createDirectory(at: fixtureDirectory, withIntermediateDirectories: true)
 		filesToDelete.append(fixtureDirectory)
 
-		// The graphs compiled together, keyed by their modules without a package, in the order each set is first met.
-		var packageConfigurations = [Set<GraphFuzzerModule>]()
-		var combinedUnitsByConfigurationAndModule = [Set<GraphFuzzerModule>: [GraphFuzzerModule: [CompilationUnit]]]()
+		// The graphs compiled together, keyed by their modules without a package and, for a graph whose generated code
+		// declares a type of the module's own at file scope, by its seed, in the order each key is first met.
+		var packageConfigurations = [CompileGroup]()
+		var combinedUnitsByConfigurationAndModule = [CompileGroup: [GraphFuzzerModule: [CompilationUnit]]]()
 		var inputOnlyUnitsBySeed = [UInt64: [(module: GraphFuzzerModule, unit: CompilationUnit)]]()
 		var modulesWithoutPackageBySeed = [UInt64: Set<GraphFuzzerModule>]()
 		var seedsWithGeneratedCode = Set<UInt64>()
 		for runs in toolRuns {
 			let modulesWithoutPackage = runs.fixture.modulesOmittingPackageName
 			modulesWithoutPackageBySeed[runs.fixture.seed] = modulesWithoutPackage
-			if combinedUnitsByConfigurationAndModule[modulesWithoutPackage] == nil {
-				packageConfigurations.append(modulesWithoutPackage)
-				combinedUnitsByConfigurationAndModule[modulesWithoutPackage] = [:]
-			}
 			let fileModules = runs.fixture.modules ?? Array(repeating: .seamModule, count: runs.fixture.swiftFileContent.count)
 			// The hand-written calls `C` of each seam's readable initializer compile with the generated code; the outcomes the
 			// other oracles compare hold none.
 			let generatedFilesWithCalls = GraphFuzzerBuilderSurface.addingBuilderCalls(to: runs.generatedFiles, seamTypeAccess: runs.fixture.seamTypeAccess, modules: Set(runs.fixture.modules ?? []))
+			// A type a module's generated code declares once for the module at file scope, such as the plain form of the
+			// places a mock's cycles enter (`__safeDI_Place`), carries no graph's prefix, so two such graphs in one
+			// invocation would declare it twice: the graph compiles in an invocation of its own.
+			let compileGroup = CompileGroup(
+				modulesWithoutPackage: modulesWithoutPackage,
+				apartSeed: Self.declaresTypeOfItsModuleAtFileScope(generatedFilesWithCalls.values) ? runs.fixture.seed : nil,
+			)
+			if combinedUnitsByConfigurationAndModule[compileGroup] == nil {
+				packageConfigurations.append(compileGroup)
+				combinedUnitsByConfigurationAndModule[compileGroup] = [:]
+			}
 			for module in GraphFuzzerModule.allCases where fileModules.contains(module) {
 				let moduleDirectory = fixtureDirectory.appendingPathComponent(module.name)
 				try FileManager.default.createDirectory(at: moduleDirectory, withIntermediateDirectories: true)
@@ -19374,7 +19404,7 @@ enum GraphFuzzerOracle {
 					generatedFiles[stagedFileName] = contents
 				}
 				let combined = try stageCompileSources(inputSwiftFiles: fixtureFiles, generatedFiles: generatedFiles, filesToDelete: &filesToDelete)
-				combinedUnitsByConfigurationAndModule[modulesWithoutPackage, default: [:]][module, default: []].append(CompilationUnit(
+				combinedUnitsByConfigurationAndModule[compileGroup, default: [:]][module, default: []].append(CompilationUnit(
 					seed: runs.fixture.seed,
 					inputFiles: combined.inputFiles,
 					generatedFiles: combined.generatedFiles.sorted { $0.path < $1.path },
@@ -19391,8 +19421,9 @@ enum GraphFuzzerOracle {
 		var builderCallFailures = [UInt64: UnitDiagnostics]()
 		var generatedCodeWarningsByModule = [UInt64: [GraphFuzzerModule: [String]]]()
 		var inputWarningMessagesByModule = [UInt64: [GraphFuzzerModule: Set<String>]]()
-		for (configurationIndex, modulesWithoutPackage) in packageConfigurations.enumerated() {
-			let combinedUnitsByModule = combinedUnitsByConfigurationAndModule[modulesWithoutPackage] ?? [:]
+		for (configurationIndex, compileGroup) in packageConfigurations.enumerated() {
+			let modulesWithoutPackage = compileGroup.modulesWithoutPackage
+			let combinedUnitsByModule = combinedUnitsByConfigurationAndModule[compileGroup] ?? [:]
 			var moduleOutputDirectories = [GraphFuzzerModule: URL]()
 			let laterModulesAreCompiled = combinedUnitsByModule.keys.contains { $0 != .seamModule }
 			for module in GraphFuzzerModule.allCases {

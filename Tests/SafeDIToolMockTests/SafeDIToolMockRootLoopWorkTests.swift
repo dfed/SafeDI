@@ -144,9 +144,10 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		// `DefaultThing`: t + 2 + S declarations. The erased instantiator forwards its type's properties, so it keeps no
 		// tree; the records refuse each root, whose tree is then built.
 		#expect(work == [
-			// Two worlds built whole, that answer the tree's checks, for the root left unbuilt and for the tree built after its
-			// records refuse it: the root is named from its top graph.
-			.buildingMockRootWorld: 2 * (t + 2 + s),
+			// Three worlds built whole: two that answer the tree's checks, for the root left unbuilt and for the tree built after
+			// its records refuse it, and the one its lowering builds once its clean records refuse it
+			// (`UnbuiltMockRoot.worldBuiltWhole()`). The root is named from its top graph.
+			.buildingMockRootWorld: 3 * (t + 2 + s),
 			// Every declaration of the top graph.
 			.readingMockTreeNamesReach: t,
 			// Every declaration of the top graph but the root.

@@ -111,9 +111,10 @@ struct FillFacts: Sendable {
 	/// Why node records leave `call`, a seam call of a production world that fills a place, to the tree, or `nil`.
 	/// - Parameter routeCount: The number of variants of `call`.
 	static func refusal(ofCall call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRouteFacts & NodeRecordFillFacts, routeCount: Int) -> NodeRecordRefusal? {
-		if world.scope(of: call).publicMockCall != nil {
-			.fillPublicMockCall
-		} else if FillInnerScopes.reentersEnclosingCall(call, ancestors: world.firstRoute(to: call).dropLast(), in: world) {
+		// A production world's call is no public mock's: only mock orchestration makes a scope of a public mock call
+		// (`DependencyTreeGenerator.publicMockLeafInstantiable(of:calling:takesBuildersFromOwnEnums:)`'s scope, built for mock
+		// roots alone), and both callers judge production worlds (`filledSeamCallClaim(of:in:filledCalls:)` refuses a mock world).
+		if FillInnerScopes.reentersEnclosingCall(call, ancestors: world.firstRoute(to: call).dropLast(), in: world) {
 			.fillInsideFill
 		} else if world.isOnCycle(call) {
 			.fillCycleMember
@@ -287,9 +288,7 @@ struct FillFacts: Sendable {
 				case .fill: false
 				}
 			}
-			if declaration != node, passesUpAPlace {
-				return true
-			}
+			guard declaration == node || !passesUpAPlace else { return true }
 			for child in world.edges(from: declaration) where visited.insert(child).inserted {
 				pending.append(child)
 			}
@@ -565,12 +564,10 @@ struct FillCallerSources {
 		var callee = callee
 		while true {
 			switch source.kind {
-			case .none:
-				// No declaration before the call answers the read: the scope that makes the call builds a declaration of its own
-				// made after the call first, where it makes one. That is the tree's answer: a scope's nearest declarations hold
-				// every label the scope builds, wherever it builds it (`NearestDeclarations`), and the fill facts observation
-				// compares this answer with the tree's in every test that fills a place.
-				return world.edges(from: world.declaration(of: callee)).lazy.filter { world.construction(of: $0) != .fill }.compactMap { world.property(of: $0) }.first { $0.label == label }
+			// `.none`: no declaration before the call answers the read, so the scope that makes the call answers it with a
+			// declaration of its own made after the call, where it makes one. That is the tree's answer: a scope's nearest
+			// declarations hold every label the scope builds, wherever it builds it (`NearestDeclarations`).
+			case .none: return world.edges(from: world.declaration(of: callee)).lazy.filter { world.construction(of: $0) != .fill }.compactMap { world.property(of: $0) }.first { $0.label == label }
 			case .bound:
 				// The declaration that binds the read: a property its scope builds, else one its type receives or forwards.
 				let binder = source.payload
