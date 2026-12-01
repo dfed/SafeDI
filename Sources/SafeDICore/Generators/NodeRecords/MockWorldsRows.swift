@@ -874,6 +874,7 @@ extension MockWorldsRows {
 	/// - Parameter worldsBuiltWhole: Each world's graph and records built whole, in the order of the table's worlds.
 	func differences(fromWorldsBuiltWhole worldsBuiltWhole: [MockWorldBuiltWhole?]) -> [String] {
 		var differences = [String]()
+		let mutation = MockWorldsOracleMutation.current
 		for ((world, rowOfVariant), builtWhole) in zip(zip(shared.worldSlots, rowOfVariantByWorld), worldsBuiltWhole) {
 			// A world no round added takes no row.
 			guard let world, let builtWhole, let records = builtWhole.records else { continue }
@@ -892,7 +893,7 @@ extension MockWorldsRows {
 			var isPaired = [Bool](repeating: false, count: shared.graph.variantCount)
 			var pending = [(shared: Int32, whole: Int32)]()
 			for call in world.frontierCalls {
-				let matching = wholeVariantsBySeed[world.topGraph.seed(of: Int(call.frontierVariant)).projection] ?? []
+				let matching = mutation == .unpairsFrontierCalls ? [] : wholeVariantsBySeed[world.topGraph.seed(of: Int(call.frontierVariant)).projection] ?? []
 				guard matching.count == 1, let wholeVariant = matching.first else {
 					differences.append("\(name): the call of v\(call.sharedVariant) matches \(matching.count) variants of the world built whole")
 					continue
@@ -911,7 +912,7 @@ extension MockWorldsRows {
 			let wholeRootBindings = NodeRecords.mockRootBindings(outerDeclarations: builtWhole.outerDeclarations, in: whole)
 			for (sharedVariant, wholeVariant) in pending {
 				guard let rowID = rowOfVariant.row(of: sharedVariant), case .success = rows[Int(rowID)].content else { continue }
-				let rowReads = rows[Int(rowID)].reads.map(Self.spelling(of:)).sorted()
+				let rowReads = Array(rows[Int(rowID)].reads.map(Self.spelling(of:)).sorted().dropLast(mutation == .dropsRowsLastRead ? 1 : 0))
 				let wholeReads = Self.reads(of: wholeVariant, in: whole, arrivals: wholeArrivals, answers: records.onlyIfAvailableAnswers, rootBindings: { label in wholeRootBindings.filter { $0.label == label } }).map(Self.spelling(of:)).sorted()
 				if rowReads != wholeReads {
 					differences.append("\(name): row \(rowID) (v\(sharedVariant)): reads \(rowReads) in the row, \(wholeReads) built whole")
@@ -924,17 +925,18 @@ extension MockWorldsRows {
 					pending.append((sharedCallee, wholeCallee))
 				}
 				guard let rowID = rowOfVariant.row(of: sharedVariant), case let .success(rowRecord) = rows[Int(rowID)].content else { continue }
+				let comparedRowRecord = mutation.map { Self.record(rowRecord, changedBy: $0) } ?? rowRecord
 				let row = rows[Int(rowID)]
 				let wholeDeclaration = whole.declaration(of: wholeVariant)
 				let label = "\(name): row \(rowID) (v\(sharedVariant))"
-				guard let parent = whole.parents(of: wholeDeclaration).first?.parent, let wholeRecord = records.record(of: wholeDeclaration, variant: wholeVariant) else {
+				guard let parent = whole.parents(of: wholeDeclaration).first?.parent, mutation != .dropsRecordsBuiltWhole, let wholeRecord = records.record(of: wholeDeclaration, variant: wholeVariant) else {
 					differences.append("\(label): the world built whole has no parent or no record of v\(wholeVariant)")
 					continue
 				}
 				let overrides = NodeRecords.mockOverridesOfChildren(of: parent, in: whole, slots: nil)
-				differences += Self.differences(between: rowRecord, and: wholeRecord, resolvedTo: overrides).map { "\(label): \($0)" }
+				differences += Self.differences(between: comparedRowRecord, and: wholeRecord, resolvedTo: overrides).map { "\(label): \($0)" }
 				// The row's callees, by declaration, beside the places the world's body of the variant holds.
-				let rowCallees = row.callees.map { shared.graph.graph.nodes[Int(shared.graph.declaration(of: rows[Int($0)].sharedVariant))] }
+				let rowCallees = row.callees.dropLast(mutation == .dropsRowsLastCallee ? 1 : 0).map { shared.graph.graph.nodes[Int(shared.graph.declaration(of: rows[Int($0)].sharedVariant))] }
 				// A world with no cycle closes none on a place above, so its bodies hold places only.
 				let wholeCallees = records.bodyEntries[Int(wholeVariant)].compactMap { entry -> TypeFactsDeclaration? in
 					guard case let .place(callee) = entry else { return nil }
@@ -946,6 +948,19 @@ extension MockWorldsRows {
 			}
 		}
 		return differences
+	}
+
+	/// `record` as `mutation` changes it for the oracle to compare: a test's alone (`MockWorldsOracleMutation`).
+	private static func record(_ record: PlaceRecord, changedBy mutation: MockWorldsOracleMutation) -> PlaceRecord {
+		switch (mutation, record) {
+		case (.retypesRowsFunction, .built(var built)):
+			built.functionReturnType = .simple(name: "Never", generics: [])
+			return .built(built)
+		case (.makesRowsClosers, _):
+			return .closer(ClosingPlaceRecord(property: record.boundProperty, isErased: false, isExtension: false, closedOnFunctionName: "", forwardedProperties: [], cycleArguments: []))
+		case (.retypesRowsFunction, .alias), (.retypesRowsFunction, .closer), (.unpairsFrontierCalls, _), (.dropsRowsLastRead, _), (.dropsRecordsBuiltWhole, _), (.dropsRowsLastCallee, _), (.dropsLastRowAfterLowering, _), (.dropsCleanLoweringsCode, _):
+			return record
+		}
 	}
 
 	/// The fields of `row` that differ from `whole`'s, each resolved to `overrides`, children aside: every value a record
@@ -990,11 +1005,12 @@ extension MockWorldsRows {
 	func differences(fromRowsAfterLowering afterLowering: MockWorldsRows, mockedTypes: [String]) -> [String] {
 		let prePassReport = report(mockedTypes: mockedTypes, differences: [])
 		let afterLoweringReport = afterLowering.report(mockedTypes: mockedTypes, differences: [])
+		let afterLoweringRows = afterLoweringReport.rows.dropLast(MockWorldsOracleMutation.current == .dropsLastRowAfterLowering ? 1 : 0)
 		var differences = [String]()
-		if prePassReport.rows.count != afterLoweringReport.rows.count {
-			differences.append("the pre-pass made \(prePassReport.rows.count) rows, \(afterLoweringReport.rows.count) after the roots are lowered")
+		if prePassReport.rows.count != afterLoweringRows.count {
+			differences.append("the pre-pass made \(prePassReport.rows.count) rows, \(afterLoweringRows.count) after the roots are lowered")
 		}
-		for (prePassRow, afterLoweringRow) in zip(prePassReport.rows, afterLoweringReport.rows) where prePassRow != afterLoweringRow {
+		for (prePassRow, afterLoweringRow) in zip(prePassReport.rows, afterLoweringRows) where prePassRow != afterLoweringRow {
 			differences.append("row \(prePassRow.id): \(prePassRow) in the pre-pass, \(afterLoweringRow) after the roots are lowered")
 		}
 		for (prePassWorld, afterLoweringWorld) in zip(prePassReport.worlds, afterLoweringReport.worlds) where prePassWorld != afterLoweringWorld {
@@ -1056,6 +1072,32 @@ public enum MockWorldsRowsObservation {
 	/// Handed each mock root's world built whole as the mock root is lowered (`ScopeGenerator.nodeRecordsMockStatements`),
 	/// where `observer` is set: set by the generator around the module's lowering.
 	@TaskLocal static var recordsWorldBuiltWhole: TaskLocalFunction<@Sendable (TypeDescription, MockWorldBuiltWhole) -> Void>?
+}
+
+/// A change a test makes to what the mock worlds' oracles compare, so that each kind of difference they report is seen
+/// reported: `MockWorldsRows.differences(fromWorldsBuiltWhole:)`, `MockWorldsRows.differences(fromRowsAfterLowering:mockedTypes:)`,
+/// and the clean lowering's (`DependencyTreeGenerator.settlingCleanConfigurations(of:mockedTypes:configurations:handWrittenMockDefaultParameters:)`).
+/// Each case is named for what it changes.
+public enum MockWorldsOracleMutation: Sendable {
+	/// Pairs no frontier call with a variant of the world built whole.
+	case unpairsFrontierCalls
+	/// Drops the last of each frontier row's reads.
+	case dropsRowsLastRead
+	/// Drops the record the world built whole makes of each row's variant.
+	case dropsRecordsBuiltWhole
+	/// Drops the last of each row's callees.
+	case dropsRowsLastCallee
+	/// Makes the function of each row built by one return `Never`.
+	case retypesRowsFunction
+	/// Makes each row's record a closer.
+	case makesRowsClosers
+	/// Drops the last row made after the roots are lowered.
+	case dropsLastRowAfterLowering
+	/// Drops the code of each clean lowering the oracle compares.
+	case dropsCleanLoweringsCode
+
+	/// The change the oracles inside compare; `nil`, as outside a test, changes nothing. Only a test sets it.
+	@TaskLocal public static var current: MockWorldsOracleMutation?
 }
 
 /// The rows of a module's mock worlds' shared graph (`MockWorldsRowsObservation`).

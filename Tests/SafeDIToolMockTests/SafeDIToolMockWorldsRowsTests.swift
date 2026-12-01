@@ -2477,6 +2477,105 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		#expect(report.differences == [])
 	}
 
+	// MARK: Oracle mutations
+
+	/// Each difference the oracles of the rows report, seen reported where a test changes what they compare
+	/// (`MockWorldsOracleMutation`): two screens share `store`, which builds `ticker`, and both read what `ticker` receives
+	/// only if available.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsFrontierCallsMatchingNoVariant_whenOracleUnpairsFrontierCalls() async throws {
+		#expect(try await oracleDifferences(under: .unpairsFrontierCalls) == [
+			"AlphaScreen: the call of v0 matches 0 variants of the world built whole",
+			"BetaScreen: the call of v0 matches 0 variants of the world built whole",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsReadsApart_whenOracleDropsRowsLastRead() async throws {
+		#expect(try await oracleDifferences(under: .dropsRowsLastRead) == [
+			"AlphaScreen: row 0 (v0): reads [] in the row, [\"logger captured Logger?\"] built whole",
+			"BetaScreen: row 0 (v0): reads [] in the row, [\"logger captured Logger?\"] built whole",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsNoRecordBuiltWhole_whenOracleDropsRecordsBuiltWhole() async throws {
+		#expect(try await oracleDifferences(under: .dropsRecordsBuiltWhole) == [
+			"AlphaScreen: row 0 (v0): the world built whole has no parent or no record of v2",
+			"AlphaScreen: row 1 (v1): the world built whole has no parent or no record of v3",
+			"BetaScreen: row 0 (v0): the world built whole has no parent or no record of v2",
+			"BetaScreen: row 1 (v1): the world built whole has no parent or no record of v3",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsCalleesApart_whenOracleDropsRowsLastCallee() async throws {
+		#expect(try await oracleDifferences(under: .dropsRowsLastCallee) == [
+			"AlphaScreen: row 0 (v0): calls 0 rows, the world built whole’s body holds 1 places",
+			"BetaScreen: row 0 (v0): calls 0 rows, the world built whole’s body holds 1 places",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsFieldApart_whenOracleRetypesRowsFunction() async throws {
+		let differences = try await oracleDifferences(under: .retypesRowsFunction)
+		#expect(differences == [
+			"AlphaScreen: row 0 (v0): functionReturnType is Optional(Never) in the row, nil built whole",
+			"AlphaScreen: row 1 (v1): functionReturnType is Optional(Never) in the row, nil built whole",
+			"BetaScreen: row 0 (v0): functionReturnType is Optional(Never) in the row, nil built whole",
+			"BetaScreen: row 1 (v1): functionReturnType is Optional(Never) in the row, nil built whole",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsRecordOfAnotherKind_whenOracleMakesRowsClosers() async throws {
+		#expect(try await oracleDifferences(under: .makesRowsClosers) == [
+			"AlphaScreen: row 0 (v0): the row is another kind of record than built whole",
+			"AlphaScreen: row 1 (v1): the row is another kind of record than built whole",
+			"BetaScreen: row 0 (v0): the row is another kind of record than built whole",
+			"BetaScreen: row 1 (v1): the row is another kind of record than built whole",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsRowCountsApart_whenOracleDropsLastRowAfterLowering() async throws {
+		#expect(try await oracleDifferences(under: .dropsLastRowAfterLowering) == [
+			"the pre-pass made 2 rows, 1 after the roots are lowered",
+		])
+	}
+
+	/// The clean lowering's oracle reports to the test that observes node records, which the suite's check fails on.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsCleanLoweringApart_whenOracleDropsCleanLoweringsCode() async throws {
+		let (stream, continuation) = AsyncStream.makeStream(of: [String].self)
+		try await withKnownIssue("The suite’s check of node records fails on each clean lowering the oracle finds apart") {
+			_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
+				if !report.differences.isEmpty {
+					continuation.yield(report.differences)
+				}
+			}) {
+				try await oracleDifferences(under: .dropsCleanLoweringsCode)
+			}
+		}
+		continuation.finish()
+		var differences = [[String]]()
+		for await reported in stream {
+			differences.append(reported)
+		}
+		#expect(differences.sorted { $0.joined() < $1.joined() } == [
+			["AlphaScreen: its clean world lays out with homes but not without them"],
+			["BetaScreen: its clean world lays out with homes but not without them"],
+		])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -2687,6 +2786,55 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		}
 		""",
 	]
+
+	/// The rows' differences from what their oracles compare, changed by `mutation`, in a module where `AlphaScreen` and
+	/// `BetaScreen` share `store`, which builds `ticker`, which receives `logger` only if available.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func oracleDifferences(under mutation: MockWorldsOracleMutation) async throws -> [String] {
+		try await MockWorldsOracleMutation.$current.withValue(mutation) {
+			try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: Self.screensInstantiatingPanel + [
+						"""
+						@Instantiable
+						public struct Panel: Instantiable {
+						    public init(store: SessionStore) {
+						        self.store = store
+						    }
+
+						    @Instantiated let store: SessionStore
+						}
+						""",
+						"""
+						@Instantiable
+						public struct SessionStore: Instantiable {
+						    public init(ticker: Ticker) {
+						        self.ticker = ticker
+						    }
+
+						    @Instantiated let ticker: Ticker
+						}
+						""",
+						"""
+						@Instantiable
+						public struct Ticker: Instantiable {
+						    public init(logger: Logger?) {
+						        self.logger = logger
+						    }
+
+						    @Received(onlyIfAvailable: true) let logger: Logger?
+						}
+						""",
+						"""
+						public struct Logger {}
+						""",
+					],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
+			}.differences
+		}
+	}
 
 	/// The one rows' report the module's mock generation hands the observer while `body` runs, with mock roots laid out
 	/// from their records, which the rows are compared with.

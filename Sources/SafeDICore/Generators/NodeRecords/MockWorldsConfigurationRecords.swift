@@ -143,10 +143,11 @@ struct MockWorldsConfigurationRecords: Sendable {
 		if let made = entryByKey[key] {
 			return made
 		}
-		// The frame being filled, and the frames that wait on it, on a stack.
+		// The frame being filled, and the frames that wait on it, on a stack: the loop ends with the entry's own frame
+		// filled, every callee's entry made.
 		var top = frame(of: key)
 		var waiting = [Frame]()
-		while true {
+		while top.next < top.calleeKeys.count || !waiting.isEmpty {
 			if top.next < top.calleeKeys.count {
 				let calleeKey = top.calleeKeys[top.next]
 				top.next += 1
@@ -159,10 +160,11 @@ struct MockWorldsConfigurationRecords: Sendable {
 				continue
 			}
 			let id = makeEntry(of: top.key, callees: top.callees, in: world, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
-			guard var caller = waiting.popLast() else { return id }
-			caller.append(id, enteredCount: enteredCountByRow[Int(top.key.row)])
-			top = caller
+			let row = top.key.row
+			top = waiting.removeLast()
+			top.append(id, enteredCount: enteredCountByRow[Int(row)])
 		}
+		return makeEntry(of: top.key, callees: top.callees, in: world, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 	}
 
 	/// The records of `items`, a world's walk with each frontier position a reference to an entry, in the order the walk

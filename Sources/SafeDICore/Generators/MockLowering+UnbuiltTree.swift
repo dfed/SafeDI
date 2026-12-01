@@ -913,7 +913,7 @@ extension DependencyTreeGenerator {
 			guard let oraclesLowering = cleanConfigurations.oraclesLowering else { continue }
 			let mockedType = mockedTypes[index].asSource
 			// The code without homes, where the root calls any; `nil` where the root is refused without them.
-			let comparedCode: String? = cleanConfigurations.codeWithoutHomes ?? result.code
+			let comparedCode: String? = MockWorldsOracleMutation.current == .dropsCleanLoweringsCode ? nil : cleanConfigurations.codeWithoutHomes ?? result.code
 			let difference = comparedCode.map { Self.difference(ofCleanLowering: MockLowering.Result(code: $0, configurations: configurationsExpandedWhole), from: oraclesLowering, of: mockedType) } ?? "\(mockedType): its clean world lays out with homes but not without them"
 			settled[index].oracleDifference = difference
 			if let difference {
