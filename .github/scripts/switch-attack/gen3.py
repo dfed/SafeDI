@@ -21,7 +21,8 @@ import random, sys
 # (taking a forwarded `label` now and then), and now and then also as itself; and `GizmoShelf`, a mock that builds the
 # host, so one module's mock worlds share `Gizmo`'s row with `Gizmo`'s own mock (life-like 5's F0 failed to compile
 # there: a shared builder returned the existential where `Gizmo.mock()` returns `Gizmo`). Every draw is from the
-# seed's own streams, so a seed names one graph on every machine.
+# seed's own streams, so a seed names one graph on every machine. Last, the eraser is now and then a struct whose
+# initializer numbers its calls, and the existential's protocol class-bound.
 WRAP_PLAIN = ("Instantiator", "LazilyInstantiated")
 WRAP_SENDABLE = ("SendableInstantiator", "SendableLazilyInstantiated")
 
@@ -92,6 +93,20 @@ def gen(seed, reverse=False, mocks=False, wide=False, erased=False):
             shelf = er.choice(["val", "inst"])
             cls(module, "GizmoShelf", [("@Instantiated", "gizmoHost", "GizmoHost") if shelf == "val" else ("@Instantiated", "gizmoHostBuilder", f"{wrappers[0]}<GizmoHost>")], attrs="(generateMock: true)")
             drawn.append("gizmoShelf:" + shelf)
+        # Drawn last, so the draws above name the same graph as before: the eraser a struct whose initializer numbers
+        # its calls (each erased place builds its own, so the numbers show a call one side skips or repeats), or the
+        # existential class-bound, so the walk tells the instances apart by identity.
+        if not existential and er.random() < 0.5:
+            at = modules[module].index("public final class AnyGizmo: @unchecked Sendable {")
+            modules[module][at:at + 4] = ["public enum AnyGizmoCount { nonisolated(unsafe) public static var calls = 0 }",
+                                          "public struct AnyGizmo: @unchecked Sendable {",
+                                          "    public init(_ value: Gizmo) { AnyGizmoCount.calls += 1; self.value = value; self.call = AnyGizmoCount.calls }",
+                                          "    public let value: Gizmo", "    public let call: Int", "}"]
+            drawn.append("gizmoErasingStructCounts")
+        if existential and er.random() < 0.5:
+            at = modules[module].index("public protocol GizmoApi: Sendable {}")
+            modules[module][at] = "public protocol GizmoApi: AnyObject, Sendable {}"
+            drawn.append("gizmoApiClassBound")
 
     gizmo_module = er.choice(["Lib", "App"]) if erased else None
     lib = modules["Lib"]
