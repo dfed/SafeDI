@@ -123,7 +123,6 @@ struct SafeDIToolMockRootScalingTests: ~Copyable {
 		.buildingTypeFactsGraphs: "facts core: the top graph reads the module set (M1)",
 		.collectingImportsOfLaidOutRoots: "emission: imports collected per laid-out root",
 		.findingOwedFacts: "facts core: the 2.4.7 content split",
-		.foldingFillSendability: "fills: folded per world until the 2.4.7 content split",
 		.givingWorldIDs: "facts core: module-wide IDs, the 2.4.7 content split",
 		.hashingWorldValues: "facts core: the 2.4.7 content split",
 		.holdingWorldFacts: "facts core: the 2.4.7 content split, step 3 (C1)",
