@@ -86,19 +86,21 @@ struct MockWorldsCallParts: Sendable {
 	}
 
 	/// The families of hole type a shared call fills places of, with its builders of each
-	/// (`ScopeGenerator.filledFamilies(ofCallsFillingEveryBuilder:)`), where the driver listed them for the call's scope
-	/// record and for whether the call is made inside a `@Sendable` function, or `nil` where it did not. A root whose one
-	/// filled call is such a call holds the stored list, so the list and each family's builders are made once for the
+	/// (`ScopeGenerator.filledFamilies(ofCallsFillingEveryBuilder:)`), and the builders `mock()` takes for them
+	/// (`ScopeGenerator.SharedFilledCallBuilders`), where the driver listed them for the call's scope record and for whether
+	/// the call is made inside a `@Sendable` function, or `nil` where it did not. A root whose one filled call is such a
+	/// call holds the stored lists, so the list, each family's builders and `mock()`'s builders are made once for the
 	/// module, not once per root.
-	func filledFamilies(ofCallWithRecord record: ObjectIdentifier, isInsideSendableFunction: Bool) -> [ScopeGenerator.FilledFamily]? {
-		filledFamiliesByCall[FilledFamiliesKey(record: record, isInsideSendableFunction: isInsideSendableFunction)]?.families
+	func filledCallBuilders(ofCallWithRecord record: ObjectIdentifier, isInsideSendableFunction: Bool) -> ScopeGenerator.SharedFilledCallBuilders? {
+		filledFamiliesByCall[FilledFamiliesKey(record: record, isInsideSendableFunction: isInsideSendableFunction)]?.builders
 	}
 
-	/// Stores the families the call of `record` fills, inside a `@Sendable` function or outside one. The record is held, so
-	/// no other record takes its address while the store lives. Called only in the driver's serial phase. Memory: two
-	/// lists per shared call, each a family per builder the call fills, held as long as the mock worlds' graph.
-	mutating func store(filledFamilies families: [ScopeGenerator.FilledFamily], ofCallWithRecord record: ScopeRecord, isInsideSendableFunction: Bool) {
-		filledFamiliesByCall[FilledFamiliesKey(record: ObjectIdentifier(record), isInsideSendableFunction: isInsideSendableFunction)] = (record, families)
+	/// Stores the families the call of `record` fills, inside a `@Sendable` function or outside one, with the builders
+	/// `mock()` takes for them. The record is held, so no other record takes its address while the store lives. Called
+	/// only in the driver's serial phase. Memory: two entries per shared call, each a family and a builder per builder
+	/// the call fills, held as long as the mock worlds' graph.
+	mutating func store(filledCallBuilders builders: ScopeGenerator.SharedFilledCallBuilders, ofCallWithRecord record: ScopeRecord, isInsideSendableFunction: Bool) {
+		filledFamiliesByCall[FilledFamiliesKey(record: ObjectIdentifier(record), isInsideSendableFunction: isInsideSendableFunction)] = (record, builders)
 	}
 
 	private struct FilledFamiliesKey: Hashable {
@@ -106,7 +108,7 @@ struct MockWorldsCallParts: Sendable {
 		let isInsideSendableFunction: Bool
 	}
 
-	private var filledFamiliesByCall = [FilledFamiliesKey: (record: ScopeRecord, families: [ScopeGenerator.FilledFamily])]()
+	private var filledFamiliesByCall = [FilledFamiliesKey: (record: ScopeRecord, builders: ScopeGenerator.SharedFilledCallBuilders)]()
 	private var partsByKey = [PublicMockCallKey: Part]()
 	private var spelledFillsByCall = [SpelledCallKey: [SpelledFillKey: GeneratedCode]]()
 	private var closedStatementsByCall = [ClosedCallKey: [GeneratedCode]]()

@@ -11285,6 +11285,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// For the internal mock of a type that generates its dependency tree, the builders `mock()` takes in place of the
 		/// parameters of the places they build (`ScopeGenerator.seamMockBuilders(of:otherParameterLabels:builderFunctionNames:namesBoundInTheTree:)`).
 		let seamMockBuilders: [SeamMockBuilder]
+		/// The builder `mock()` takes for each family, as the records of its calls read it, where `seamMockBuilders` are the
+		/// ones the driver made once for the root's one filled call (`SharedFilledCallBuilders.buildersByFamily`).
+		var filledCallBuildersByFamilyOfSharedCall: [MockFilledCallBuilder.Family: MockFilledCallBuilder]?
 		/// The lazily instantiated dependencies the tree receives and the mock cannot build.
 		let lazilyInstantiatedReceivedProperties: [Property]
 		/// The `LazilyInstantiated`, among `lazilyInstantiatedReceivedProperties`, that each entry of
@@ -11318,7 +11321,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// the builder its initializer takes. The mock builds every seam inline, so it hands no struct on. An internal mock whose
 		/// tree calls other modules' public mocks takes one too for each hole type and family those calls pass up, as its
 		/// production tree's initializer takes one, which the calls are handed.
-		struct SeamMockBuilder {
+		struct SeamMockBuilder: Sendable {
 			/// The parameter's label.
 			let label: String
 			/// The name the body calls the builder by: `label`, or a name apart where a binding of the tree has the label.
@@ -11417,7 +11420,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			}
 		}
 
-		struct UncoveredParameter {
+		struct UncoveredParameter: Sendable {
 			/// The dependency's property.
 			let property: Property
 			/// The parameter's name, the dependency's label unless it is named apart from another name in scope.
@@ -11496,7 +11499,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// spelling can be a hole (`DependencyTreeGenerator.canBeHole`). The mock binds it from a builder it takes
 	/// (`MockRootParameters.SeamMockBuilder`), as a seam's internal mock binds its hole, where the twin's fill calls the
 	/// builder its seam initializer takes.
-	struct FillPlace {
+	struct FillPlace: Sendable {
 		/// The generator of the type that instantiates the place, whose builder function binds it.
 		let generator: ObjectIdentifier
 		let dependency: Dependency
@@ -11985,6 +11988,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// The families those calls fill places of, where the names are read from the root's world, which holds no
 		/// generator for `filledCalls` to name (`MockTreeNamesFromWorld`); `nil` where they are read from the tree.
 		var filledFamiliesOfWorld: [FilledFamily]?
+		/// The builders the driver made once for the root's one filled call, where the module's roots share it and
+		/// `filledFamiliesOfWorld` is its list (`SharedFilledCallBuilders`); `nil` otherwise.
+		var sharedFilledCallBuilders: SharedFilledCallBuilders?
 		/// The family of each builder the tree's calls pass up, by the property each call's leaf receives it as.
 		var passedUpBuilderFamilies = [Property: MockLowering.PassedUpBuilderFamily]()
 		/// Every node of the tree that builds a type, a node that closes a cycle included, each before its children, depth
@@ -12358,16 +12364,36 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		} else {
 			Self.onlyIfAvailableReceivedProperties(onlyIfAvailableReceivedProperties, receivedOnlyBy: receivedOnlyByPublicMockCalls)
 		}
-		let seamMockBuilders = instantiable.generateMock != .public
-			? Self.seamMockBuilders(
+		let seamMockBuilderLabelsOfOtherParameters = Set(forwardedDependencies.map(\.property.label))
+			.union(rootDefaultParameters.map(\.label))
+			.union(onlyIfAvailableReceivedProperties.lazy.filter { !onlyIfAvailableReceivedPropertiesOnlyPublicMockCallsReceive.contains($0) }.map(\.label))
+			.union(instantiable.generatesDependencyTree ? [] : uncoveredParameters.map(\.label))
+			.union([ReservedName.mockOverridesParameterName])
+		// The builders the driver made once for the root's one filled call are the root's where the root adds no builder of
+		// its own and none of its names is one of their labels: every claim then gives the label the driver's gave, and no
+		// builder is called by a name apart (`SharedFilledCallBuilders`).
+		let sharedFilledCallBuilders: SharedFilledCallBuilders? = if instantiable.generateMock != .public,
+			let shared = treeNames.sharedFilledCallBuilders,
+			!instantiable.generatesDependencyTree || uncoveredParameters.isEmpty,
+			treeNames.fillPlaces.isEmpty,
+			flatReceivedProperties.allSatisfy({ treeNames.passedUpBuilderFamilies[$0] == nil && !shared.labels.contains($0.label) }),
+			shared.labels.isDisjoint(with: seamMockBuilderLabelsOfOtherParameters),
+			shared.labels.isDisjoint(with: treeBindingNames),
+			shared.labels.isDisjoint(with: namesDeclaredInBuilderFunctions),
+			shared.labels.isDisjoint(with: treeNames.namesDeclaredInFills)
+		{
+			shared
+		} else {
+			nil
+		}
+		let seamMockBuilders: [MockRootParameters.SeamMockBuilder] = if let sharedFilledCallBuilders {
+			sharedFilledCallBuilders.builders
+		} else if instantiable.generateMock != .public {
+			Self.seamMockBuilders(
 				of: instantiable.generatesDependencyTree ? uncoveredParameters : [],
 				fillPlaces: treeNames.fillPlaces,
 				passedUpBuilders: treeNames.passedUpBuilderFamilies,
-				otherParameterLabels: Set(forwardedDependencies.map(\.property.label))
-					.union(rootDefaultParameters.map(\.label))
-					.union(onlyIfAvailableReceivedProperties.lazy.filter { !onlyIfAvailableReceivedPropertiesOnlyPublicMockCallsReceive.contains($0) }.map(\.label))
-					.union(instantiable.generatesDependencyTree ? [] : uncoveredParameters.map(\.label))
-					.union([ReservedName.mockOverridesParameterName]),
+				otherParameterLabels: seamMockBuilderLabelsOfOtherParameters,
 				flatReceivedProperties: flatReceivedProperties,
 				filledFamilies: treeNames.filledFamiliesOfWorld ?? Self.filledFamilies(of: treeNames.filledCalls),
 				typesDeclaredEscaping: typesDeclaredEscaping,
@@ -12377,13 +12403,15 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				namesBoundInTheTree: treeBindingNames.union(namesDeclaredInBuilderFunctions).union(treeNames.fillPlaces.isEmpty ? [] : treeNames.namesDeclaredInFills),
 				namesBoundInTheFills: treeNames.namesDeclaredInFills,
 			)
-			: []
+		} else {
+			[]
+		}
 		let passedUpPropertiesBuiltBySeamMockBuilders = Set(seamMockBuilders.flatMap(\.passedUpProperties))
 		flatReceivedProperties.removeAll { passedUpPropertiesBuiltBySeamMockBuilders.contains($0) }
 		let builtProperties = Set(seamMockBuilders.flatMap(\.places).map(\.property))
 		let flatUncoveredParameters = uncoveredParameters.filter { !builtProperties.contains($0.property) }
 
-		return MockRootParameters(
+		var parameters = MockRootParameters(
 			treeNames: treeNames,
 			rootLabelMap: rootLabelMap,
 			forwardedDependencies: forwardedDependencies,
@@ -12412,6 +12440,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			mockBuilders: mockBuilders,
 		)
+		parameters.filledCallBuildersByFamilyOfSharedCall = sharedFilledCallBuilders?.buildersByFamily
+		return parameters
 	}
 
 	/// The wrapper a public mock takes in place of each of `parameters`, the received values it takes, that is the
@@ -12502,7 +12532,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// builder serves every place of a hole type and family, and add families of their own.
 	/// - Parameter passedUpBuilders: The family of each builder the calls pass up, by the property each call's leaf receives
 	///   it as, with whether a `@Sendable` builder function captures it, which `mock()` takes `@Sendable`.
-	private static func seamMockBuilders(
+	static func seamMockBuilders(
 		of uncoveredParameters: [MockRootParameters.UncoveredParameter],
 		fillPlaces: [FillPlace],
 		passedUpBuilders: [Property: MockLowering.PassedUpBuilderFamily],
@@ -12552,6 +12582,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		// Each builder a call fills places of joins the builder of its family where the mock takes one; every other family is a
 		// builder `mock()` takes optional, which replaces the calls' fills of its places where it is passed.
 		guard !familiesInOrder.isEmpty || !filledFamilies.isEmpty else { return [] }
+		GenerationWork.record(filledFamilies.count, by: .makingBuildersOfFilledFamilies)
 		let requiredFamilies = Set(familiesInOrder)
 		let optionalFamilies = filledFamilies.filter { !requiredFamilies.contains($0.family) }
 		var holeTypes = [SeamSignature.HoleType]()
@@ -12646,6 +12677,41 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		var callBuilders: [MockRootParameters.SeamMockBuilder.FilledCallBuilder]
 		var placeProperties: [Property]
 		var receivedProperty: Property
+	}
+
+	/// The builders a mock root takes for the families its one filled call fills, made once for every root of the module
+	/// that makes the call, as a root with no other builder and no name among their labels makes them
+	/// (`seamMockBuilders`): each optional, labeled from its family alone and called by its label. A root uses them only
+	/// where it is such a root (`mockRootParameters`), since a label another parameter has, or a name its tree binds,
+	/// would name a builder apart. Memory: one builder per family, and one entry of `buildersByFamily` per family, held
+	/// by the module's call parts and shared, not copied, by each root that reads them.
+	struct SharedFilledCallBuilders: Sendable {
+		init(families: [FilledFamily]) {
+			self.families = families
+			builders = ScopeGenerator.seamMockBuilders(
+				of: [],
+				fillPlaces: [],
+				passedUpBuilders: [:],
+				otherParameterLabels: [ReservedName.mockOverridesParameterName],
+				flatReceivedProperties: [],
+				filledFamilies: families,
+				typesDeclaredEscaping: [],
+				builderFunctionNames: [],
+				namesBoundInTheTree: [],
+				namesBoundInTheFills: [],
+			)
+			labels = Set(builders.map(\.label))
+			buildersByFamily = MockLowering.RootSignature.filledCallBuildersByFamily(of: builders)
+		}
+
+		/// The families the call fills (`filledFamilies(ofCallsFillingEveryBuilder:)`).
+		let families: [FilledFamily]
+		/// The builder of each family, in label order.
+		let builders: [MockRootParameters.SeamMockBuilder]
+		/// The builders' labels, which no other name of a root that uses them equals.
+		let labels: Set<String>
+		/// The builder of each family as the records of the call read it.
+		let buildersByFamily: [MockFilledCallBuilder.Family: MockFilledCallBuilder]
 	}
 
 	/// The families `filledCalls` fill places of, in the sorted order of the properties the calls would receive their

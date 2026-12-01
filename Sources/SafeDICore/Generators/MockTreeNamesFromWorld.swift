@@ -395,9 +395,10 @@ enum MockTreeNamesFromWorld {
 		names.rootHoleSiteProperties = rootChildren.unavailable
 		if !filledCalls.isEmpty {
 			names.namesDeclaredInFills = namesDeclaredInFills
-			// A root whose one filled call the module's roots share holds the list the driver made for the call.
-			if filledCalls.count == 1, let stored = nameListReader?.callParts.filledFamilies(ofCallWithRecord: filledCalls[0].record, isInsideSendableFunction: filledCalls[0].isInsideSendableFunction) {
-				names.filledFamiliesOfWorld = stored
+			// A root whose one filled call the module's roots share holds the lists the driver made for the call.
+			if filledCalls.count == 1, let stored = nameListReader?.callParts.filledCallBuilders(ofCallWithRecord: filledCalls[0].record, isInsideSendableFunction: filledCalls[0].isInsideSendableFunction) {
+				names.filledFamiliesOfWorld = stored.families
+				names.sharedFilledCallBuilders = stored
 			} else {
 				names.filledFamiliesOfWorld = ScopeGenerator.filledFamilies(ofCallsFillingEveryBuilder: filledCalls)
 			}
