@@ -221,6 +221,7 @@ struct TypeFactsGraph: Sendable {
 		let reads: ReadsFromAbove
 		let kinds: [TypeFactsKind]
 		let constructions: [TypeFactsConstruction]
+		let mockConfigurationFieldArguments: MockConfigurationFieldArgumentColumn
 		let nodeProperties: [Int32]
 		let builtTypes: [Int32]
 		let edgeFacts: [TypeFactsEdge]
@@ -297,6 +298,7 @@ struct TypeFactsGraph: Sendable {
 			}
 			let kinds = nodes.map(TypeFactsGraph.kind(of:))
 			let constructions = nodes.map { TypeFactsGraph.construction(of: $0, forMockGeneration: forMockGeneration) }
+			let mockConfigurationFieldArguments = MockConfigurationFieldArgumentColumn(of: nodes, builtBy: constructions, forMockGeneration: forMockGeneration)
 
 			let receiveColumns = TypeFactsGraph.receiveColumns(of: walk, forMockGeneration: forMockGeneration, seeds: seeds, nodeProperties: nodeProperties, builtTypes: builtTypes, ids: &ids, recordFacts: &recordFactsByRecord)
 			let ownOnlyIfAvailable = receiveColumns.ownOnlyIfAvailable
@@ -358,6 +360,7 @@ struct TypeFactsGraph: Sendable {
 			self.mockRootNames = mockRootNames
 			self.holesArePlaces = holesArePlaces
 			self.constructions = constructions
+			self.mockConfigurationFieldArguments = mockConfigurationFieldArguments
 			self.kinds = kinds
 			self.nodeProperties = nodeProperties
 			self.builtTypes = builtTypes
@@ -1899,6 +1902,12 @@ struct TypeFactsGraph: Sendable {
 		storage.fields.constructions
 	}
 
+	/// The arguments of the construction of `declaration`'s scope that are fields of its mock configuration
+	/// (`NodeRecords.mockConfigurationFieldArguments(of:builtBy:)`), found once per scope and construction of the world.
+	func mockConfigurationFieldArguments(of declaration: DeclarationID) -> [(position: Int, argument: Initializer.Argument)] {
+		storage.fields.mockConfigurationFieldArguments.arguments(of: declaration)
+	}
+
 	/// The world's ID of the property each node is built as, or -1 for the root.
 	var nodeProperties: [Int32] {
 		storage.fields.nodeProperties
@@ -2403,7 +2412,7 @@ struct TypeFactsGraph: Sendable {
 	/// elements of its columns (each 64-bit word of a bit set counts two, each edge's and binding's facts eight, a byte or
 	/// a flag one), which a test counts per node and per edge.
 	var columnElementCount: Int {
-		var count = graph.columnElementCount + kinds.count + constructions.count + nodeProperties.count + builtTypes.count
+		var count = graph.columnElementCount + kinds.count + constructions.count + storage.fields.mockConfigurationFieldArguments.listIndices.count + nodeProperties.count + builtTypes.count
 		count += 8 * edgeFacts.count + 11 * bindings.count + bindingOffsets.count
 		count += cycleIDs.count + twins.count + buildsInSendableFunction.count + parentOffsets.count + 3 * parents.count
 		count += 17 * fills.count + 2 * fillPathEntries.count + 3 * fillFields.count + refusedFillDeclarations.count + fillSitePathLabels.count + 3 * fillHandedMemos.count + propertyFacts.columnElementCount + readIDs.count
@@ -3609,4 +3618,50 @@ struct TypeFactsWalk {
 	/// Each node's rows where it is a frontier of a mock world's top graph (a leaf whose subtree is the mock worlds' shared
 	/// graph's), else `nil`, in node order: the frontier closure is called once per node, here.
 	let frontiers: [TypeFactsGraph.FrontierRows?]
+}
+
+/// The arguments of each node's construction that are fields of its mock configuration, in a mock root's world
+/// (`NodeRecords.mockConfigurationFieldArguments(of:builtBy:)`), found once per scope and construction: a leaf a scope
+/// declares, a hole or an alias, is asked of its scope's arguments, so a type that declares many holes asked its whole
+/// argument list once for every hole. Each node holds the index of its list among the world's distinct lists; empty
+/// outside a mock root's world, which asks nothing of it. Held as long as its world.
+struct MockConfigurationFieldArgumentColumn: Sendable {
+	init(of nodes: [TypeFactsDeclaration], builtBy constructions: [TypeFactsConstruction], forMockGeneration: Bool) {
+		guard forMockGeneration else {
+			listIndices = []
+			lists = []
+			return
+		}
+		var listIndices = [Int32]()
+		listIndices.reserveCapacity(nodes.count)
+		var lists = [[(position: Int, argument: Initializer.Argument)]]()
+		// Keyed by the scope's record, compared by identity alone: the lists are numbered in node order.
+		var indexByKey = [Key: Int32]()
+		for (node, construction) in zip(nodes, constructions) {
+			let key = Key(record: ObjectIdentifier(node.scope.identity), construction: construction)
+			if let index = indexByKey[key] {
+				listIndices.append(index)
+			} else {
+				let index = Int32(lists.count)
+				lists.append(NodeRecords.mockConfigurationFieldArguments(of: node.scope.instantiable, builtBy: construction))
+				indexByKey[key] = index
+				listIndices.append(index)
+			}
+		}
+		self.listIndices = listIndices
+		self.lists = lists
+	}
+
+	func arguments(of declaration: DeclarationID) -> [(position: Int, argument: Initializer.Argument)] {
+		lists[Int(listIndices[Int(declaration)])]
+	}
+
+	let listIndices: [Int32]
+
+	private let lists: [[(position: Int, argument: Initializer.Argument)]]
+
+	private struct Key: Hashable {
+		let record: ObjectIdentifier
+		let construction: TypeFactsConstruction
+	}
 }

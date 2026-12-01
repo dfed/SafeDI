@@ -780,6 +780,10 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.construction(of: declaration)
 	}
 
+	func mockConfigurationFieldArguments(of declaration: DeclarationID) -> [(position: Int, argument: Initializer.Argument)] {
+		graph.mockConfigurationFieldArguments(of: declaration)
+	}
+
 	func propertyID(of declaration: DeclarationID) -> Int32 {
 		graph.propertyID(of: declaration)
 	}
