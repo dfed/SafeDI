@@ -215,6 +215,11 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
                 r=find_call_arg(line,callee) if callee in line else None
                 if not r or r[3]!=loop: continue
                 if callee in known: continue
+                # a member that takes a value of its caller besides the loop's configuration and its override would read,
+                # once placed at the level, whatever the level binds under that name, not the value its caller hands it
+                # (lane 3's mutant of S653_T4, 12-01 19:43Z): no such member joins the level
+                callee_parameters=[a.split(':')[0].strip() for a in split_top(FUNC.match(hoisted[callee][0]).group(4)) if a.strip()]
+                if any(not re.fullmatch(r'__safeDI_\w+_loopConfiguration_*',a) and a!='safeDIOverrides' for a in callee_parameters): continue
                 known.add(callee);level.add(loop_member_key(callee,r[2],r[3],entered));queue.append((callee,r[2],r[3]))
                 start=re.search(r'(?<![\w.])'+re.escape(callee)+r'\(',line).start()
                 extra.append(' '*base_indent+line[start:r[1]+1]+PLACED_ONLY)
