@@ -1265,6 +1265,59 @@ def e3(text,walk):
         else:
             lines=e3_moved_out(lines,walk_lines,line,local)
     return '\n'.join(lines)
+def e11_nested(text,walk):
+    """entry 11 widened by scope (lead, 12-01 08:21Z; corpus seed 3207): a type built under the label its own child is built
+    under too (`Root` builds `T2` as `t0Builder`, `T2` builds `T0` as `t0Builder`). The records declare the child's
+    function at mock()'s level named apart, `__safeDI_t0Builder_`, beside the parent's `__safeDI_t0Builder`; the walk
+    nests it, named `__safeDI_t0Builder`, in the parent's function that calls it. The function named apart is moved into
+    that function, first among its nested functions in the order the comparable text sorts them, under the parent's
+    name, and its uses there follow. Only where it takes no parameter; where every use of it is in the one function of
+    mock()'s level named as its stem, the parent's; where that function reads its own name nowhere, which the moved
+    function would then hide; and where the moved function reads no name the parent's body or parameters bind, which
+    it would then read in their place. Where the walk does not nest such a function, the texts still differ."""
+    lines=text.split('\n')
+    changed=True
+    while changed:
+        changed=False
+        top=[]
+        for i,line in enumerate(lines):
+            f=FUNC.match(line)
+            if f and len(f.group(1))==8: top.append((i,block_end(lines,i),f))
+        for start,end,f in top:
+            name=f.group(3)
+            if not name.endswith('_') or name.endswith('__') or f.group(4): continue
+            stem=name[:-1]
+            parents=[(s0,e0,g) for s0,e0,g in top if g.group(3)==stem]
+            if len(parents)!=1: continue
+            p_start,p_end,parent=parents[0]
+            use=re.compile(r'(?<![\w.`])'+re.escape(name)+r'(?![\w`])')
+            uses=[k for k,x in enumerate(lines) if use.search(x) and k!=start]
+            if not uses or any(not (p_start<k<p_end) for k in uses): continue
+            own=re.compile(r'(?<![\w.`])'+re.escape(stem)+r'(?![\w`])')
+            if any(own.search(lines[k]) for k in range(p_start+1,p_end)): continue
+            body=lines[start+1:end]
+            bound=set(part.split(':')[0].split()[-1].strip('`') for part in split_top(parent.group(4)) if part.split(':')[0].split())
+            for k in range(p_start+1,p_end): bound|=names_bound(lines[k])
+            # a name the moved function binds itself is its own there too (`if let safeDIBuilder`)
+            for x in body: bound-=names_bound(x)
+            if any(re.search(r'(?<![\w.$`])`?'+re.escape(label)+r'`?(?![\w`:])',x) for label in bound for x in body): continue
+            moved=[' '*12+lines[start].lstrip().replace(name+'(',stem+'(',1)]+[('    '+x if x else x) for x in body]+[' '*12+'}']
+            inner=[use.sub(stem,x) for x in lines[p_start+1:p_end]]
+            # the parent's nested functions in the comparable text's order, before its statements
+            functions=[moved];k=0
+            while k<len(inner) and FUNC.match(inner[k]) and len(FUNC.match(inner[k]).group(1))==12:
+                e=block_end(inner,k);functions.append(inner[k:e+1]);k=e+1
+            inner=[x for fn in sorted(functions,key='\n'.join) for x in fn]+inner[k:]
+            parent_block=[lines[p_start]]+inner+[lines[p_end]]
+            rest=[]
+            for k,x in enumerate(lines):
+                if start<=k<=end: continue
+                if k==p_start: rest+=parent_block
+                elif p_start<k<=p_end: continue
+                else: rest.append(x)
+            lines=rest;changed=True
+            break
+    return '\n'.join(lines)
 def e3_moved_out(lines,walk_lines,line,local):
     """entry 3 where the texts are laid out for comparing: the walk's local stays in the function that declares it,
     and the functions that read it are moved out of that function, so none follows the local at its indent. The
@@ -2674,7 +2727,7 @@ def e71(text,walk=None):
     is handed nil by a body that has none, where the walk's own function there reads no override. Written out at
     such a body's copy, its construction reads the override nil, which is the walk's construction alone."""
     return '\n'.join(NIL_OVERRIDE.sub(lambda match: match.group(1)+match.group(2),line) for line in text.split('\n'))
-REWRITES=[('39 homes',e39_homes),('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('71',e71),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('23 reverse',e23_reverse),('21',e21),('18',e18),('26',e26),('68',e68),('25',e25),('36',e36),('11 per scope',e11_scopes)]
+REWRITES=[('39 homes',e39_homes),('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('71',e71),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11 nested',e11_nested),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('23 reverse',e23_reverse),('21',e21),('18',e18),('26',e26),('68',e68),('25',e25),('36',e36),('11 per scope',e11_scopes)]
 
 MOCK_PARAMETER=re.compile(r'^        (\w+): (.+?),?$')
 ROOT_CONSTANT_BINDING=re.compile(r'^( *)let (\w+)(?:: ([^=]+))? = (\w+)$')
@@ -3486,6 +3539,9 @@ used_none = []
 # until the tests that compare those values are named. Each entry here lists those tests; an empty list holds
 # every pair the entry is used on, which then prints "held" and not the words a gate reads as equal.
 AWAITING_CELLS = {
+    # entry 11 nested (lead, 12-01 08:21Z; corpus seed 3207): the cell compares values, identities and creation order,
+    # the override of the nested place read there and the other path's read on its own
+    '11 nested': ['SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenFunctionNamedApartAtRootIsCalledOnlyByFunctionOfItsOwnLabel'],
     # entry 70 (checks lead, 12-01): an argument made optional at a call where the walk hands the same name; fills'
     # three tests compile and run the value oracle on the lazy cycle inside a fill
     '70': [
