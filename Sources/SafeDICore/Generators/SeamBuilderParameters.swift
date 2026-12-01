@@ -511,12 +511,12 @@ extension DependencyTreeGenerator {
 		/// Adds each place a call presents to the assembled graph's presentation, a case of its own for each call, whose hole is
 		/// the first call's.
 		func presentPassedUpPlaces(in assembledPlaces: SeamAssembledPlaces) {
-			for presented in presentedPlaces {
-				guard presented.calledCase.caseIndex >= 0,
-				      let caseIndex = assembledPlaces.passedUpCaseIndex(presentedByCallAt: presented.callRoute, isBuiltInSendableFunction: presented.isInSendableFunction, calledCase: presented.calledCase)
-				else {
-					continue
-				}
+			// A call whose case was not assembled presents nothing here: the assembly reports that case unassembled
+			// (`SeamPlacesCaseAssembly`), and a call whose seam's graph was not built names no case to look up.
+			let presentedCases = presentedPlaces.compactMap { presented in
+				presented.calledCase.caseIndex < 0 ? nil : assembledPlaces.passedUpCaseIndex(presentedByCallAt: presented.callRoute, isBuiltInSendableFunction: presented.isInSendableFunction, calledCase: presented.calledCase).map { (presented, $0) }
+			}
+			for (presented, caseIndex) in presentedCases {
 				presentationByCase[caseIndex, default: SeamAssembledPlaces.CasePresentation()].add(
 					calledCopyDeclarations: presented.place.calledCopyDeclarations,
 					uncarriedReplacedOnPathsToCalls: [],
