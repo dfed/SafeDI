@@ -45,7 +45,7 @@ struct PromotionRecordFacts: Sendable {
 	fileprivate(set) var constructsAccessiblyByRecord = [ObjectIdentifier: [Bool: Bool]]()
 	/// What the tree of each record, the record included, holds of what the checks of a mock root's tree ask
 	/// (`MockRootTreeChecks`): `ScopeRecord.holdsCall` and `holdsSendableWrapper`, each joined over every record the tree
-	/// builds, by record.
+	/// builds, and a call that needs the tree, joined over the fills too (`TreeHoldings.callThatNeedsTree`), by record.
 	fileprivate(set) var treeHoldingsByRecord = [ObjectIdentifier: TreeHoldings]()
 
 	/// What a record's tree holds: whether a record of it calls another tree (`ScopeRecord.holdsCall`), and whether one
@@ -61,7 +61,8 @@ struct PromotionRecordFacts: Sendable {
 		/// a builder up.
 		var placeOrFillBesidePublicMockCalls = false
 		/// A call of another module's public mock whose module's mock condition is another, or whose leaf receives a value
-		/// only if available (each parameter its tier omits and each `T? = nil` parameter it takes).
+		/// only if available (each parameter its tier omits and each `T? = nil` parameter it takes), in the tree or inside a
+		/// fill a record of it passes, at any depth (`foldTreeOrders(of:table:into:)`).
 		var callThatNeedsTree = false
 		/// A call, a fill, a hole or a received wrapper, which only the tree of a public mock holds (`MockRootTreeChecks`).
 		var publicMockTreeOnly = false
@@ -386,6 +387,35 @@ extension DependencyTreeGenerator {
 					}
 				}
 			}
+		}
+
+		// Whether a call that needs the tree is in each record's tree or inside a fill a record of it passes, at any depth:
+		// the module's checks of calls walk the fills' trees too (`MockRootTreeChecks.callsThatNeedTree`). Found backwards,
+		// from each record whose own call needs the tree, over the records' instantiated children and the fills of their
+		// hole arguments, each record and each edge once.
+		var parentIndices = [[Int]](repeating: [], count: records.count)
+		for (index, record) in records.enumerated() {
+			for childIndex in childIndices[index] {
+				parentIndices[childIndex].append(index)
+			}
+			for case let .fill(_, fillID, _) in record.holeArguments {
+				if let fillIndex = indexByRecord[ObjectIdentifier(table[fillID])] {
+					parentIndices[fillIndex].append(index)
+				}
+			}
+		}
+		var reachesCallThatNeedsTree = ownHoldings.map(\.callThatNeedsTree)
+		var indicesToWalk = records.indices.filter { reachesCallThatNeedsTree[$0] }
+		work += records.count
+		while let index = indicesToWalk.popLast() {
+			work += parentIndices[index].count
+			for parentIndex in parentIndices[index] where !reachesCallThatNeedsTree[parentIndex] {
+				reachesCallThatNeedsTree[parentIndex] = true
+				indicesToWalk.append(parentIndex)
+			}
+		}
+		for index in records.indices {
+			holdingsByIndex[index].callThatNeedsTree = reachesCallThatNeedsTree[index]
 		}
 
 		for (index, record) in records.enumerated() {
