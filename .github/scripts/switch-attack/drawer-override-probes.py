@@ -74,13 +74,16 @@ def parse_graph(text):
     for line in text.splitlines():
         m = re.match(r"\s*(?:@Instantiable(?:\([^)]*\))? )?(?:public |package |internal |open )?(?:final )?class (\w+)\b", line)
         if m:
-            current = m.group(1); continue
+            current = m.group(1)
+            if line.rstrip().endswith("{}"): classes.setdefault(current, []); current = None  # an empty class: init()
+            continue
         m = re.match(r"\s*(?:@\w+ )*(?:public |package |internal )?init\((.*)\) \{", line)
         if m and current:
             params = []
             for p in split_top(m.group(1)):
                 label, type_text = p.split(":", 1)
-                params.append((label.strip().split()[-1], type_text.strip().rsplit(" = ", 1)[0]))
+                names = label.split()  # the argument label is the first name: `_ value` is unlabeled
+                params.append(("_" if names[0] == "_" else names[-1], type_text.strip().rsplit(" = ", 1)[0]))
             classes[current] = params; current = None
     single = {owner: (owners_module.get(types[0], "Shop"), types[0]) for owner, types in forwarded.items() if len(types) == 1 and types[0] in owners_module}
     return classes, protocols, single
@@ -131,6 +134,7 @@ def parse_generated(paths):
 class Maker:
     def __init__(self, classes, protocols, forwarded=None):
         self.classes, self.protocols, self.forwarded = classes, protocols, forwarded or {}
+        self.mockable = set()  # types whose generated mock() takes no required argument
 
     def build(self, type_text, available, tag, depth=0):
         """An expression of type_text, from the closure arguments `available` (type -> name), marking the class it builds."""
@@ -140,6 +144,18 @@ class Maker:
             inner = type_text[:-1]
             # below the field's own value, a cycle ends at an optional: nil
             return available.get(inner) or self.build(inner, available, tag, depth) or ("nil" if tag.startswith("sample") or depth > 0 else None)
+        m = re.match(r"(Sendable)?ErasedInstantiator<(.+)>$", type_text)
+        if m:
+            parts = split_top(m.group(2))
+            if len(parts) != 2: return None
+            inner = self.build(parts[1], available, tag, depth + 1)
+            if inner is None:
+                if not tag.startswith("sample"): return None
+                inner = 'fatalError("a builder of a probe sample")'
+            if parts[0] == "()": return f"{type_text} {{ {inner} }}"
+            inner_available = dict(available); inner_available[parts[0]] = "argument"
+            inner = self.build(parts[1], inner_available, tag, depth + 1)
+            return f"{type_text} {{ argument in {inner} }}" if inner else None
         m = re.match(r"(Sendable)?(Instantiator|LazilyInstantiated)<(.+)>$", type_text)
         if m:
             argument = ""
@@ -160,12 +176,14 @@ class Maker:
         name = type_text[4:] if type_text.startswith("any ") else type_text
         if name in self.protocols: return f'__mark(__Probe{name}(), "{tag}")'
         if name in self.classes:
+            # deep in a value, a type with a mock that needs no arguments ends the value there (a cycle has no end otherwise)
+            if depth >= 3 and name in self.mockable: return f'__mark({name}.mock(), "{tag}")'
             if depth > 6: return None
             arguments = []
             for label, parameter_type in self.classes[name]:
                 value = self.build(parameter_type, available, tag + "/" + label, depth + 1)
                 if value is None: return None
-                arguments.append(f"{label}: {value}")
+                arguments.append(value if label == "_" else f"{label}: {value}")
             return f'__mark({name}({", ".join(arguments)}), "{tag}")'
         return None
 
@@ -244,6 +262,7 @@ def main():
     counts = {}
     for root, params in roots:
         counts[root] = counts.get(root, 0) + 1
+    maker.mockable = {root for root, params in roots if counts[root] == 1 and all(d for _, _, d in params)}
     for root, params in roots:
         if counts[root] > 1: continue  # one module's mock of a type another module mocks too: the call is ambiguous
         required, required_by_label = [], {}
