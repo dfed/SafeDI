@@ -70,15 +70,15 @@ extension SeamPlacesDrafts {
 			guard let parent = draft.parents.first(where: buildsInLine), let parentDraft = draftByLevel[parent], let property = node(of: draft.id.variant).property else { return nil }
 			let builtType = world.typeTable[Int(world.builtTypes[Int(target(of: parent))])]
 			switch parentDraft.opens {
-			case .none, .instantiatorBuilder:
+			case .none, .instantiatorBuilder, .otherSendableFunction:
+				// Only a fill's edge opens another `@Sendable` function (`TypeFactsGraph`'s edge facts), and a fill's edge
+				// gives its callee a fill entry (`fillEntriesByVariant`), whose levels this lookup is not asked about.
 				guard world.isMadeSendableByClosingCall(draft.id.variant) else { return nil }
 				return .init(property: property, function: DependencyTreeGenerator.sendableFunction(openedBy: property, building: builtType))
 			case .sendableInstantiatorBuilder:
 				return .init(property: property, function: .instantiator(builtType: builtType))
 			case .sendableLazyWrapper:
 				return .init(property: property, function: .sendableLazyWrapper(builtType: builtType))
-			case .otherSendableFunction:
-				return .init(property: property, function: .other)
 			}
 		}
 		let cycleParameters = SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: solvesCycleFunctionParameters)

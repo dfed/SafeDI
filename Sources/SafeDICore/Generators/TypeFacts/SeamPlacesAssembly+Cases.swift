@@ -39,7 +39,8 @@ struct SeamPlacesCaseAssembly {
 	}
 
 	let cases: [SeamSignature.Places.Case]
-	let unassembled: [String]
+	/// How many drafted cases were left out, their levels not assembled.
+	let unassembledCount: Int
 	let ownCaseByKey: [OwnKey: Int]
 	let passedUpCaseByKey: [PassedUpKey: Int]
 }
@@ -63,18 +64,17 @@ extension SeamPlacesLevelAssembly {
 	/// up, in the order of the calls. A passed-up case is owned by the level of the called seam its call encloses. Cases
 	/// that present the same places, those whose references lead to one own case of one seam (`origin(of:through:)`),
 	/// name the first of them, and only that first one has a naming route: the least route to its owner. The cases whose
-	/// levels were not assembled are left out, and named in `unassembled`. With `access`, each case holds the narrowest
+	/// levels were not assembled are left out, and counted in `unassembledCount`. With `access`, each case holds the narrowest
 	/// access of its places' builders, with the cause of the first place in site order that has it.
 	func cases(of drafts: SeamPlacesDrafts, access: SeamPlacesFieldAccess? = nil) -> SeamPlacesCaseAssembly {
 		var cases = [SeamSignature.Places.Case]()
-		var unassembled = [String]()
 		var ownCaseByKey = [SeamPlacesCaseAssembly.OwnKey: Int]()
 		var passedUpCaseByKey = [SeamPlacesCaseAssembly.PassedUpKey: Int]()
-		for draftCase in drafts.cases {
-			guard let owner = inLineLevelByDraft[draftCase.owner], let namingRoute = assembledRoute(draftCase.namingRoute) else {
-				unassembled.append("own case of level \(draftCase.owner.variant).\(draftCase.owner.edge)")
-				continue
-			}
+		// A case is assembled where its owner and naming route are.
+		let ownCases = drafts.cases.compactMap { draftCase in
+			inLineLevelByDraft[draftCase.owner].flatMap { owner in assembledRoute(draftCase.namingRoute).map { (draftCase: draftCase, owner: owner, namingRoute: $0) } }
+		}
+		for (draftCase, owner, namingRoute) in ownCases {
 			var narrowestAccess: SeamSignature.Places.Case.Access?
 			for site in draftCase.sites {
 				let declaration = drafts.world.declaration(of: site.owner.variant)
@@ -109,13 +109,19 @@ extension SeamPlacesLevelAssembly {
 		let seamType = world.graph.nodes[Int(world.declaration(of: world.rootVariant(0)))].scope.instantiable.concreteInstantiable
 		// The builders each passed-up case's call passes, by the case's index: where its reference leads.
 		var calledBuildersByCase = [Int: CalledBuilders]()
-		for (draftCase, route) in zip(passedUp, naming.routes) {
+		// A passed-up case is assembled where its call's level and route are, with the case it refers to and the builders its
+		// call passes.
+		let passedUpCases = zip(passedUp, naming.routes).compactMap { draftCase, route in
 			let targets = world.edges(from: world.declaration(of: draftCase.owner.variant))
-			let call = world.graph.nodes[Int(targets[targets.startIndex + Int(draftCase.owner.edge)])]
-			guard let owner = passingUpLevelByCall[draftCase.owner], let callRoute = assembledRoute(route), let calledCase = draftCase.passedUp, let calledBuilders = call.scope.calledBuilders else {
-				unassembled.append("passed-up case of level \(draftCase.owner.variant).\(draftCase.owner.edge)")
-				continue
+			return passingUpLevelByCall[draftCase.owner].flatMap { owner in
+				assembledRoute(route).flatMap { callRoute in
+					draftCase.passedUp.flatMap { calledCase in
+						world.graph.nodes[Int(targets[targets.startIndex + Int(draftCase.owner.edge)])].scope.calledBuilders.map { (draftCase: draftCase, owner: owner, callRoute: callRoute, calledCase: calledCase, calledBuilders: $0) }
+					}
+				}
 			}
+		}
+		for (draftCase, owner, callRoute, calledCase, calledBuilders) in passedUpCases {
 			calledBuildersByCase[cases.count] = calledBuilders
 			passedUpCaseByKey[SeamPlacesCaseAssembly.PassedUpKey(owner: draftCase.owner, isSendable: draftCase.isBuiltInSendableFunction, calledCase: calledCase)] = cases.count
 			var narrowestAccess: SeamSignature.Places.Case.Access?
@@ -159,9 +165,6 @@ extension SeamPlacesLevelAssembly {
 				for (hole, caseIndex) in zip(calledBuilders.holes, calledBuilders.caseIndexByHole) where caseIndex == calledCase.caseIndex {
 					keys.append(hole.scopeSeamType == seamType ? .own(Self.origin(ofCaseAt: index, in: cases, calledBuildersByCase: calledBuildersByCase, seamType: seamType).caseIndex) : .site(hole.site))
 				}
-				if keys.isEmpty {
-					keys.append(.own(Self.origin(ofCaseAt: index, in: cases, calledBuildersByCase: calledBuildersByCase, seamType: seamType).caseIndex))
-				}
 			} else {
 				keys.append(.own(index))
 			}
@@ -203,7 +206,7 @@ extension SeamPlacesLevelAssembly {
 				narrowestAccess: placeCase.narrowestAccess,
 			)
 		}
-		return SeamPlacesCaseAssembly(cases: cases, unassembled: unassembled, ownCaseByKey: ownCaseByKey, passedUpCaseByKey: passedUpCaseByKey)
+		return SeamPlacesCaseAssembly(cases: cases, unassembledCount: drafts.cases.count + passedUp.count - cases.count, ownCaseByKey: ownCaseByKey, passedUpCaseByKey: passedUpCaseByKey)
 	}
 
 	/// The own case of the seam that holds the places the case at `index` of `cases`, a seam's graph, presents: the case
@@ -261,7 +264,7 @@ extension SeamPlacesLevelAssembly {
 	/// then whether the order agrees. The first line is a count report. Test only.
 	func caseDifferences(of drafts: SeamPlacesDrafts, from places: SeamSignature.Places) -> [String] {
 		let caseAssembly = cases(of: drafts)
-		let (assembledCases, unassembled) = (caseAssembly.cases, caseAssembly.unassembled)
+		let (assembledCases, unassembledCount) = (caseAssembly.cases, caseAssembly.unassembledCount)
 		let stored = Self.spellings(of: places.cases, levels: places.levels)
 		let assembled = Self.spellings(of: assembledCases, levels: levels)
 		var storedCounts = [String: Int]()
@@ -278,8 +281,7 @@ extension SeamPlacesLevelAssembly {
 			placeCase.isPassedOnSendable || !placeCase.calledCopyDeclarations.isEmpty || !placeCase.uncarriedReplacedOnPathsToCalls.isEmpty || !placeCase.reenteringCallDeclarations.isEmpty || !placeCase.reenteringPlaceFields.isEmpty
 		}
 		let order = stored == assembled ? "same order" : Set(stored) == Set(assembled) && stored.count == assembled.count ? "order differs" : "cases differ"
-		var differences = ["report: assembled cases: \(places.cases.count) stored, \(assembledCases.count) assembled, \(alike) alike, \(unassembled.count) unassembled, \(withAdditions) stored with additions, \(order)"]
-		differences += unassembled.map { "assembled cases: unassembled: \($0)" }
+		var differences = ["report: assembled cases: \(places.cases.count) stored, \(assembledCases.count) assembled, \(alike) alike, \(unassembledCount) unassembled, \(withAdditions) stored with additions, \(order)"]
 		differences += storedCounts.keys.filter { storedCounts[$0] != assembledCounts[$0] }.sorted().map { "assembled cases: stored \(storedCounts[$0] ?? 0), assembled \(assembledCounts[$0] ?? 0): \($0)" }
 		differences += assembledCounts.keys.filter { storedCounts[$0] == nil }.sorted().map { "assembled cases: only assembled \(assembledCounts[$0] ?? 0): \($0)" }
 		return differences
