@@ -518,8 +518,8 @@ struct MockHomes: Sendable {
 		appendLine(Substring(laidText[lineStart...]).utf8)
 		keptText = lines.joined(separator: "\n")
 		guard let spelled = NameSlots.replacingRowReferences(in: keptText, references: references, texts: texts), let called = Self.replacingCalls(in: spelled, openings: openings) else { return nil }
-		let claims = MockHomeClaimsObservation.observer == nil ? nil : claims(laidText: laidText, references: references, isKept: isKept, calledRows: calledRows, callNames: called.names)
-		return (called.text, calledRows, claims)
+		let recordedClaims = MockHomeClaimsObservation.recorded { claims(laidText: laidText, references: references, isKept: isKept, calledRows: calledRows, callNames: called.names) }
+		return (called.text, calledRows, recordedClaims)
 	}
 
 	/// What a test records of a world that calls homes, so that a review can put each home back as the world's local
@@ -677,9 +677,10 @@ extension TypeKeyBody {
 		if callsEveryHomeItReads, let laid = laidCallingHomes, laid.readsRowsAsLeaves, let homes = prelaid.homes, let world = homes.world(laidText: laid.text, references: laid.references, mockAttributes: mockAttributes, texts: prelaid.texts) {
 			// The claims a review restores the world's local functions from name every row beneath its homes, which a world
 			// that calls them reads none of: a test that observes them has them of the world read with its rows.
-			guard MockHomeClaimsObservation.observer != nil else { return (world.text, world.calledRows, nil) }
-			let claims = laidWorldReadingPrelaidRows(ofRootBody: rootBody, leadingStatements: leadingStatements, outerDeclarations: outerDeclarations, prelaid: prelaid)
-				.flatMap { laid in homes.world(laidText: laid.text, references: laid.references, mockAttributes: mockAttributes, texts: prelaid.texts)?.claims }
+			let claims = MockHomeClaimsObservation.recorded {
+				laidWorldReadingPrelaidRows(ofRootBody: rootBody, leadingStatements: leadingStatements, outerDeclarations: outerDeclarations, prelaid: prelaid)
+					.flatMap { laid in homes.world(laidText: laid.text, references: laid.references, mockAttributes: mockAttributes, texts: prelaid.texts)?.claims }
+			}
 			return (world.text, world.calledRows, claims)
 		}
 		guard let laid = laidWorldReadingPrelaidRows(ofRootBody: rootBody, leadingStatements: leadingStatements, outerDeclarations: outerDeclarations, prelaid: prelaid) else { return nil }
@@ -745,6 +746,20 @@ public struct MockHomeClaims: Codable, Equatable, Sendable {
 public enum MockHomeClaimsObservation {
 	/// Handed, by mocked type, the claims of each `mock()` that calls homes, where set. Only a test sets it.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable ([TypeDescription: MockHomeClaims]) -> Void>?
+
+	/// Whether each `mock()` that calls homes records its claims: where a test observes them, or where it observes node
+	/// records, whose comparison of a root's text with its walk's puts the root's homes back from them first.
+	static var recordsClaims: Bool {
+		observer != nil || NodeRecordsObservation.observer != nil
+	}
+
+	/// `claims()` where each `mock()` that calls homes records its claims (`recordsClaims`), else `nil`. A run's work
+	/// (`GenerationWork`) counts them only where a test observes them: node records' comparison is no run's work.
+	static func recorded(_ claims: () -> MockHomeClaims?) -> MockHomeClaims? {
+		guard recordsClaims else { return nil }
+		guard observer == nil else { return claims() }
+		return GenerationWork.$observer.withValue(nil) { claims() }
+	}
 }
 
 extension MockHomes {
