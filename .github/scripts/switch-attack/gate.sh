@@ -27,6 +27,9 @@
 # the commit. Each line's graph, in both orders, is run through both tools, and the gate fails unless some root moves
 # from that kind to laid out; a line whose draw is `unchanged` claims that nothing moves and is not run. A missing file, or
 # a line this cannot run, fails the gate.
+# GATE_KNOWN names a file of graphs (`<seed><order>`, one per line) whose difference a ruling approved graph by graph, such
+# as a release's text that does not compile: such a graph that differs is KNOWN, not DIFF, and the summary and the claim
+# block name it. It is known by its name alone, so a new difference on that graph is not seen here.
 # The last thing it prints is the run's claim block (claim-block.py beside this script), saved as OUTPUT/claim.txt. The
 # head and the base it names are those of the two tools' build records (TOOL.build-record, written by `claim-block.py
 # record` in the command that built the tool); a tool without one is an `unknown build` at head 0000…, which no cut
@@ -115,18 +118,20 @@ worker() { # worker INDEX
         case $w in "equal after rewrite (entries: "*) r=APPROVED; v="entries=$(printf '%s' "${w#*entries: }" | tr -d ') ' )";; esac
       fi
     fi
+    if [ $r = DIFF ] && [ -n "${GATE_KNOWN:-}" ] && grep -qx "$s$o" "$GATE_KNOWN"; then r=KNOWN; fi
     echo "$s$o $r $eo $en [$forcers] ${v:-}" >> "$d/log"; v=""
-    case $r in DIFF|EXITDIFF|ERRDIFF) mkdir -p "$out/keep/$s$o"; cp "$d/g.swift" "$d/off.swift" "$d/on.swift" "$d/off.err" "$d/on.err" "$d/f.txt" "$out/keep/$s$o/" 2>/dev/null;; esac
+    case $r in DIFF|KNOWN|EXITDIFF|ERRDIFF) mkdir -p "$out/keep/$s$o"; cp "$d/g.swift" "$d/off.swift" "$d/on.swift" "$d/off.err" "$d/on.err" "$d/f.txt" "$out/keep/$s$o/" 2>/dev/null;; esac
   done; s=$(( s + workers )); done
 }
 i=0; while [ $i -lt $workers ]; do worker $i & i=$(( i + 1 )); done; wait
 cat "$out"/w*/log > "$out/all.log"
 count() { grep -c " $1 " "$out/all.log"; }
 graphs=$(wc -l < "$out/all.log" | tr -d ' '); expected=$(( (last - first + 1) * 2 ))
-same=$(count SAME); approved=$(count APPROVED); errsame=$(count ERRSAME); diff=$(count DIFF); exitdiff=$(count EXITDIFF); errdiff=$(count ERRDIFF)
+same=$(count SAME); approved=$(count APPROVED); errsame=$(count ERRSAME); diff=$(count DIFF); exitdiff=$(count EXITDIFF); errdiff=$(count ERRDIFF); known=$(grep " KNOWN " "$out/all.log" | cut -d" " -f1 | sort -n | tr "\n" " ")
 records=$(grep " SAME " "$out/all.log" | grep -c '\[none;\]')
 echo "graphs $graphs of $expected (seeds $first...$last, two orders)"
 echo "SAME $same  APPROVED $approved  ERRSAME $errsame  DIFF $diff  EXITDIFF $exitdiff  ERRDIFF $errdiff"
+[ -z "$known" ] || echo "KNOWN, by GATE_KNOWN (differences a ruling approved graph by graph): $known"
 echo "accepted graphs with every root laid out from records: $records of $same"
 if [ $mode = mocks ]; then
   echo "graphs the reader leaves: $diff"
@@ -193,5 +198,5 @@ readers="production $( [ -n "$reader" ] && git hash-object --no-filters "$reader
 entries=$(grep -o ' entries=[^ ]*' "$out/all.log" | sed 's/ entries=//' | tr ',' '\n' | sort | uniq -c | sort -rn | awk '{ printf " %s=%s", $2, $1 }')
 python3 -I "$here/claim-block.py" write "gate.sh $mode" head="$head" build="$(python3 -I "$here/claim-block.py" build "$on")" base="${base:-unknown build}" switches="$switches" seeds="$first...$last, two orders, draws '${gflag}'" \
   expected="$expected" judged="$graphs" same="$same" approved="$approved$entries" diff="$diff" err="EXITDIFF $exitdiff, ERRDIFF $errdiff, ERRSAME $errsame" fault=0 reader="$readers" verdict="${verdict%%: differing*}" \
-  note="gate.sh blob $(git hash-object --no-filters "$here/gate.sh"), gen2.py blob $(git hash-object --no-filters "$here/gen2.py")$surface_note" | tee "$out/claim.txt"
+  note="gate.sh blob $(git hash-object --no-filters "$here/gate.sh"), gen2.py blob $(git hash-object --no-filters "$here/gen2.py")$( [ -z "$known" ] || printf "; known graphs %s" "$known" )$surface_note" | tee "$out/claim.txt"
 exit $status
