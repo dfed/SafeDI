@@ -206,11 +206,6 @@ extension NodeRecords {
 			return twin.key == otherTwin.key && twin.form != otherTwin.form
 		}
 
-		/// Whether a place of `declaration` itself is on the path.
-		func holdsPlace(of declaration: DeclarationID) -> Bool {
-			placesOnPath[Int(declaration), default: 0] != 0
-		}
-
 		/// Whether a place of `declaration`, or of its twin (another form of its label and type), is on the path.
 		func holdsPlaceOfItOrItsTwin(_ declaration: DeclarationID) -> Bool {
 			guard placesOnPath[Int(declaration), default: 0] == 0 else { return true }
