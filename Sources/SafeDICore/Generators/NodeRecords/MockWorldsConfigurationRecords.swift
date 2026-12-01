@@ -120,9 +120,8 @@ struct MockWorldsConfigurationRecords: Sendable {
 		NodeRecords.MockConfigurationFrontier(rowByVariant: rowByVariant, enteredCountByRow: enteredCountByRow, isOverriddenByConfigurationByRow: isOverriddenByConfigurationByRow)
 	}
 
-	/// The entry of `row` reached with `pair`, made with its callees' where none is yet: `nil` where a record of the
-	/// subtree says the configuration of no node yet, as the walk of a world built whole returns none.
-	mutating func entry(ofRow row: Int32, reachedWith pair: Pair, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]]) -> Int32? {
+	/// The entry of `row` reached with `pair`, made with its callees' where none is yet.
+	mutating func entry(ofRow row: Int32, reachedWith pair: Pair, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]]) -> Int32 {
 		let world = Self.world(of: rowsGraph)
 		settleReads(beneath: row, in: world)
 		struct Frame {
@@ -142,28 +141,31 @@ struct MockWorldsConfigurationRecords: Sendable {
 			Frame(key: key, calleeKeys: calleeKeys(of: key, in: world))
 		}
 		let key = Key(row: row, pair: canonicalPair(of: row, pair))
-		var made = entryByKey[key]
-		var stack = made == nil ? [frame(of: key)] : []
-		while let top = stack.last {
+		if let made = entryByKey[key] {
+			return made
+		}
+		// The frame being filled, and the frames that wait on it, on a stack: the loop ends with the entry's own frame
+		// filled, every callee's entry made.
+		var top = frame(of: key)
+		var waiting = [Frame]()
+		while top.next < top.calleeKeys.count || !waiting.isEmpty {
 			if top.next < top.calleeKeys.count {
-				stack[stack.count - 1].next += 1
 				let calleeKey = top.calleeKeys[top.next]
+				top.next += 1
 				if let callee = entryByKey[calleeKey] {
-					stack[stack.count - 1].append(callee, enteredCount: enteredCountByRow[Int(calleeKey.row)])
+					top.append(callee, enteredCount: enteredCountByRow[Int(calleeKey.row)])
 				} else {
-					stack.append(frame(of: calleeKey))
+					waiting.append(top)
+					top = frame(of: calleeKey)
 				}
 				continue
 			}
-			stack.removeLast()
-			guard let id = makeEntry(of: top.key, callees: top.callees, in: world, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters) else { return nil }
-			if stack.isEmpty {
-				made = id
-			} else {
-				stack[stack.count - 1].append(id, enteredCount: enteredCountByRow[Int(top.key.row)])
-			}
+			let id = makeEntry(of: top.key, callees: top.callees, in: world, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
+			let row = top.key.row
+			top = waiting.removeLast()
+			top.append(id, enteredCount: enteredCountByRow[Int(row)])
 		}
-		return made
+		return makeEntry(of: top.key, callees: top.callees, in: world, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 	}
 
 	/// The records of `items`, a world's walk with each frontier position a reference to an entry, in the order the walk
@@ -207,16 +209,15 @@ struct MockWorldsConfigurationRecords: Sendable {
 	}
 
 	/// The surface of the clean world whose walk is `walk` (`NodeRecords.mockConfigurationWalk(in:frontier:handWrittenMockDefaultParameters:)`),
-	/// each frontier position taking the entry of its row and pair, made with its callees' where none is yet: `nil` where
-	/// a record of an entry's subtree says the configuration of no node yet.
-	mutating func surface(of walk: MockConfigurationWalk, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]]) -> MockWorldConfigurationSurface? {
+	/// each frontier position taking the entry of its row and pair, made with its callees' where none is yet.
+	mutating func surface(of walk: MockConfigurationWalk, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]]) -> MockWorldConfigurationSurface {
 		var items = [MockWorldConfigurationSurface.Item]()
 		for item in walk.items {
 			switch item {
 			case let .record(record):
 				items.append(.record(record))
 			case let .frontier(row, pair, parentConcreteType, walkOrder):
-				guard let entry = entry(ofRow: row, reachedWith: pair, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters) else { return nil }
+				let entry = entry(ofRow: row, reachedWith: pair, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 				items.append(.reference(.init(entry: entry, parentConcreteType: parentConcreteType, walkOrder: walkOrder)))
 			}
 		}
@@ -307,11 +308,27 @@ struct MockWorldsConfigurationRecords: Sendable {
 		}
 	}
 
+	/// The members of the configuration of `row`'s node, reached with `pair`, for the callees whose edge from the node the
+	/// module's configurations do not leave out, as `NodeRecords.mockChildFieldSources(of:requiresSendable:childrenAreBuiltForActorArgument:in:)`
+	/// makes them: a member for each child with a built record, and none for one without, a rename or a dependency
+	/// nothing fulfills. No child is a call of another module's public mock, whose member that function can find missing,
+	/// nor closes a cycle: the table shares no declaration that reaches either (`MockWorldsTable`), so a world keeps such a
+	/// call in its own top graph.
+	private func childFieldSources(ofRow row: Int32, with pair: Pair, in world: MockWorldsRowWorld) -> [MockLowering.ConfigurationRecord.ChildFieldSource] {
+		let callees = rows[Int(row)].callees
+		let calleesLeftOut = rows[Int(row)].calleesLeftOut ?? []
+		return callees.indices.compactMap { index in
+			let callee = callees[index]
+			guard !calleesLeftOut[index], let record = Self.builtRecord(of: rows[Int(callee)]) else { return nil }
+			return NodeRecords.mockBuiltChildFieldSource(of: world.declaration(of: rows[Int(callee)].sharedVariant), record: record, isOverriddenByConfiguration: isOverriddenByConfigurationByRow[Int(callee)], requiresSendable: pair.requiresSendable, childrenAreBuiltForActorArgument: pair.childrenAreBuiltForActorArgument, in: world)
+		}
+	}
+
 	/// What `row`'s subtree makes of `pair`: its node's child fields, `nil` where it is not overridden by its
 	/// configuration, and the canonical pair of each callee it enters.
 	private func reading(ofRow row: Int32, with pair: Pair, in world: MockWorldsRowWorld) -> (fields: [MockLowering.ConfigurationRecord.ChildFieldSource]?, calleePairs: [Pair]) {
 		let fields = isOverriddenByConfigurationByRow[Int(row)]
-			? NodeRecords.mockChildFieldSources(of: children(ofRow: row, leavingOutEdgesLeftOut: true, in: world), requiresSendable: pair.requiresSendable, childrenAreBuiltForActorArgument: pair.childrenAreBuiltForActorArgument, in: world)
+			? childFieldSources(ofRow: row, with: pair, in: world)
 			: nil
 		return (fields, calleeKeys(of: Key(row: row, pair: pair), in: world).map(\.pair))
 	}
@@ -346,13 +363,12 @@ struct MockWorldsConfigurationRecords: Sendable {
 		}
 	}
 
-	/// Makes the entry of `key` whose callees' entries are `callees`: `nil` where its record says the configuration of no
-	/// node yet.
-	private mutating func makeEntry(of key: Key, callees: [Callee], in world: MockWorldsRowWorld, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]]) -> Int32? {
+	/// Makes the entry of `key` whose callees' entries are `callees`.
+	private mutating func makeEntry(of key: Key, callees: [Callee], in world: MockWorldsRowWorld, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]]) -> Int32 {
 		let declaration = world.declaration(of: rows[Int(key.row)].sharedVariant)
 		var record: MockLowering.ConfigurationRecord?
 		if isOverriddenByConfigurationByRow[Int(key.row)] {
-			guard var made = NodeRecords.mockConfigurationRecord(of: declaration, children: children(ofRow: key.row, leavingOutEdgesLeftOut: true, in: world), requiresSendable: key.pair.requiresSendable, childrenAreBuiltForActorArgument: key.pair.childrenAreBuiltForActorArgument, in: world, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters) else { return nil }
+			var made = NodeRecords.mockConfigurationRecord(of: declaration, childFieldSources: childFieldSources(ofRow: key.row, with: key.pair, in: world), in: world, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 			// Placed where an expansion reaches it.
 			made.oneWayConstruction = NodeRecords.mockOneWayConstruction(of: declaration, children: children(ofRow: key.row, leavingOutEdgesLeftOut: false, in: world), parentConcreteType: nil, isBeneathCycleEdge: false, walkOrder: 0, in: world)
 			record = made
@@ -447,7 +463,7 @@ extension NodeRecords {
 	/// `configurations` rather than descending: `nil` where a record does not say it yet.
 	/// - Parameter rowByVariant: The row each variant of the top graph takes, `nil` for a variant of the world's own.
 	func mockConfigurationSurface(
-		in world: some NodeRecordSources,
+		in world: some NodeRecordSources & NodeRecordRootBody,
 		rowByVariant: [Int32?],
 		configurations: inout MockWorldsConfigurationRecords,
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
@@ -460,7 +476,7 @@ extension NodeRecords {
 	/// frontier variant `frontier` gives a row recorded with the pair its frame carries there rather than descending: `nil`
 	/// where a record does not say it yet.
 	func mockConfigurationWalk(
-		in world: some NodeRecordSources,
+		in world: some NodeRecordSources & NodeRecordRootBody,
 		frontier: MockConfigurationFrontier,
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
 	) -> MockConfigurationWalk? {
