@@ -104,6 +104,7 @@ public struct NormalizedFilePath: Hashable, Comparable, Sendable {
 /// every module's sources at the paths their `.safedi` files record, so another module's file opens under the root of one
 /// of the action's inputs.
 public func resolvedRoot(ofRelativePath path: String) -> String? {
+	// safedi-source-rule: allow outsideRead — the directory a relative input resolves under decides only whether another module’s file is read for a diagnostic, and where an error points; a run that throws leaves no generate record.
 	guard !path.hasPrefix("/"), let resolvedFilePath = realpath(path, nil) else { return nil }
 	defer { free(resolvedFilePath) }
 	let resolvedPath = String(cString: resolvedFilePath)
@@ -179,6 +180,7 @@ public struct ProjectFilePaths: Sendable {
 		let reportedProjectRootURL = URL(fileURLWithPath: projectRoot, isDirectory: true)
 		reportedProjectRoot = URL(fileURLWithPath: projectRoot).path
 		let reportedRoot = NormalizedFilePath(projectRoot)
+		// safedi-source-rule: allow outsideRead — the project root, resolved before the module is assembled, which every run makes again, one the generate skip admits included; the generate skip digests it as resolved (`GenerateSkip.Digest.Entry.projectRoot`).
 		let resolvedFilePath = realpath(reportedProjectRoot, nil)
 		defer { free(resolvedFilePath) }
 		let resolvedProjectRoot = resolvedFilePath.map { String(cString: $0) }
@@ -281,6 +283,7 @@ public struct OutputFilePaths {
 		if let cachedResolvedDirectoryPath = resolvedDirectoryPathsByDirectoryPath[directoryPath] {
 			resolvedDirectoryPath = cachedResolvedDirectoryPath
 		} else {
+			// safedi-source-rule: allow outsideRead — spells output paths to reject a hand-written manifest that names one file twice, before the module is assembled, which every run makes again, one the generate skip admits included.
 			let resolvedFilePath = realpath(directoryPath, nil)
 			defer { free(resolvedFilePath) }
 			resolvedDirectoryPath = resolvedFilePath.map { String(cString: $0) }

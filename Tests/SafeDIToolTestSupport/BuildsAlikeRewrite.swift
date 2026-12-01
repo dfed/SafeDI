@@ -41,8 +41,25 @@ enum BuildsAlikeRewrite {
 		      records.header == tree.header,
 		      records.functionCount <= tree.functionCount,
 		      ConstructionBisimulation.buildsAlike(records, tree)
+		      || sendableFunctionDeclarations(in: nodeRecordsText).isSubset(of: sendableFunctionDeclarations(in: treeText))
+		      && ConstructionBisimulation.buildsAlike(records, tree, permittingPlainCallersOfSendableFunctions: true)
 		else { return nil }
 		return treeText
+	}
+
+	/// Each `@Sendable` function `text` declares, by its declaration's line without its indentation. Entry 24 lets code
+	/// the tree writes plain call a `@Sendable` function in the records' text only where the tree declares that function
+	/// too: one function for a cycle both families open (base corpus seed 3134), never a function the records alone mark
+	/// `@Sendable`.
+	private static func sendableFunctionDeclarations(in text: String) -> Set<Substring> {
+		var declarations = Set<Substring>()
+		for line in text.split(separator: "\n") {
+			let declaration = line.drop { $0 == " " }
+			if declaration.hasPrefix("@Sendable nonisolated func ") {
+				declarations.insert(declaration)
+			}
+		}
+		return declarations
 	}
 }
 
@@ -585,11 +602,35 @@ extension Array {
 /// is compared once for each pattern of what they capture (which instances, symbols and builders, and how those pair),
 /// so the comparison of builders that build each other again ends; it is coinductive, as equal infinite trees are.
 enum ConstructionBisimulation {
-	static func buildsAlike(_ first: ConstructionText, _ second: ConstructionText) -> Bool {
+	static func buildsAlike(_ first: ConstructionText, _ second: ConstructionText, permittingPlainCallersOfSendableFunctions: Bool = false) -> Bool {
 		guard first.parameterNames == second.parameterNames else { return false }
-		var proof = Proof()
+		var proof = Proof(permitsPlainCallersOfSendableFunctions: permittingPlainCallersOfSendableFunctions)
 		return proof.run(first, second)
 	}
+
+	/// Whether an event the records' text makes in code of `records`'s attributes matches one the tree's makes in code of
+	/// `tree`'s: the same attributes, or the tree's with a `@Sendable nonisolated` function added around it where the tree
+	/// writes none. Entry 24: node records write one `@Sendable` function for a cycle both families open, which the plain
+	/// family's code calls, where the tree writes a plain copy of each of the cycle's members (base corpus seed 3134, a
+	/// cycle of three members). A plain caller can call a `@Sendable` function, and every generated `@Sendable` function is
+	/// `nonisolated` and synchronous (`ScopeGenerator.localFunctionPrefix(isSendable:)`), so it runs on its caller's
+	/// executor: the construction keeps the isolation it is reached from. Never the other way: the records' code never
+	/// drops a `@Sendable` function the tree writes, nor adds any other attribute.
+	static func contextsAlike(records: [String], tree: [String]) -> Bool {
+		guard records != tree else { return true }
+		var treeContexts = tree[...]
+		for attributes in records {
+			if treeContexts.first == attributes {
+				treeContexts = treeContexts.dropFirst()
+			} else if attributes != sendableNonisolated {
+				return false
+			}
+		}
+		return treeContexts.isEmpty
+	}
+
+	/// The attributes of every `@Sendable` function generated code declares.
+	private static let sendableNonisolated = "@Sendable nonisolated"
 
 	/// The most builder pairs a proof compares, and the deepest it inlines calls, before it gives up and proves nothing.
 	static let builderPairLimit = 20_000
@@ -927,6 +968,9 @@ enum ConstructionBisimulation {
 	}
 
 	private struct Proof {
+		/// Whether an event the records make inside a `@Sendable` function matches one the tree makes in plain code
+		/// (`contextsAlike(records:tree:)`).
+		let permitsPlainCallersOfSendableFunctions: Bool
 		var first = Run()
 		var second = Run()
 		var firstToSecond = [Int: Int]()
@@ -997,7 +1041,9 @@ enum ConstructionBisimulation {
 			let secondEvents = second.events[secondStart...]
 			guard firstEvents.count == secondEvents.count else { return false }
 			for (firstContextual, secondContextual) in zip(firstEvents, secondEvents) {
-				guard firstContextual.context == secondContextual.context else { return false }
+				guard firstContextual.context == secondContextual.context
+					|| permitsPlainCallersOfSendableFunctions && ConstructionBisimulation.contextsAlike(records: firstContextual.context, tree: secondContextual.context)
+				else { return false }
 				switch (firstContextual.event, secondContextual.event) {
 				case let (.construct(firstType, firstLabels, firstArguments, firstInstance), .construct(secondType, secondLabels, secondArguments, secondInstance)):
 					guard firstType == secondType, firstLabels == secondLabels, relates(firstArguments, secondArguments), pair(firstInstance, secondInstance) else { return false }

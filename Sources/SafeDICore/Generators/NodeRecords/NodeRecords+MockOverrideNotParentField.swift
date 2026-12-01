@@ -249,23 +249,23 @@ extension NodeRecords {
 	/// a function called both beneath the pin and away from it takes the name as a parameter
 	/// (`MockNamesReadApart.bindNamesToNil(beneathPinsFoundBy:in:)`).
 	static func refusalOfNamingApart(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> NodeRecordRefusal? {
-		let mockRootNames = world.mockRootNames
+		let rootLevelNames = world.rootLevelNames
 		var labels = Set<String>()
 		for child in world.edges(from: declaration) {
 			guard let property = world.property(of: child) else { continue }
 			// The walk binds an optional form the root names apart without its type, so the binding is not optional; a
 			// record's binding declares the property's type.
-			guard declaration != world.rootDeclaration || mockRootNames.nameApart(of: property) == nil || !property.typeDescription.isOptional else { return .mockOverrideNotParentField }
+			guard declaration != world.rootDeclaration || rootLevelNames.nameApart(of: property) == nil || !property.typeDescription.isOptional else { return .mockOverrideNotParentField }
 			// A record binds and overrides a child the root names apart under that name wherever the child is built. Another
 			// parent that builds the same declaration in line, as a cycle's function does, reads its override from that
 			// parent's configuration, which holds the bare label: the walk names the child apart only in the root's own body.
 			// A cycle that closes on the child calls the root's function, which reads the root's name.
-			guard declaration != world.rootDeclaration || mockRootNames.nameApart(of: property) == nil || world.parents(of: child).allSatisfy({ parent in
+			guard declaration != world.rootDeclaration || rootLevelNames.nameApart(of: property) == nil || world.parents(of: child).allSatisfy({ parent in
 				parent.parent == world.rootDeclaration || world.edgeFacts(from: parent.parent).contains { $0.child == child && $0.isCallEdge }
 			}) else { return .mockOverrideNotParentField }
 			guard !labels.insert(property.label).inserted else { continue }
 			// Both children of the label are named apart, or neither is.
-			guard declaration == world.rootDeclaration, mockRootNames.namesApart(label: property.label) else { return .mockOverrideNotParentField }
+			guard declaration == world.rootDeclaration, rootLevelNames.namesApart(label: property.label) else { return .mockOverrideNotParentField }
 		}
 		guard declaration != world.rootDeclaration else { return refusalOfOrderingRootChildren(in: world) }
 		for dependency in world.scope(of: declaration).instantiable.dependencies {
@@ -289,12 +289,12 @@ extension NodeRecords {
 	/// requires it, the world may have moved it ahead for a receive of the label only if available, which the walk passes
 	/// `nil`.
 	private static func refusalOfOrderingRootChildren(in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> NodeRecordRefusal? {
-		let mockRootNames = world.mockRootNames
+		let rootLevelNames = world.rootLevelNames
 		let children = Array(world.edges(from: world.rootDeclaration))
 		let edgeFacts = world.edgeFacts(from: world.rootDeclaration)
 		var requiredReceivesByChild = [Set<Property>?](repeating: nil, count: children.count)
 		for (laterIndex, later) in children.enumerated() {
-			guard let property = world.property(of: later), mockRootNames.nameApart(of: property) != nil, mockRootNames.pinsFromAbove(label: property.label) else { continue }
+			guard let property = world.property(of: later), rootLevelNames.nameApart(of: property) != nil, rootLevelNames.pinsFromAbove(label: property.label) else { continue }
 			var isRequiredAbove = false
 			for earlierIndex in 0..<laterIndex {
 				let required = requiredReceivesByChild[earlierIndex] ?? requiredReceives(beneath: children[earlierIndex], in: world)
