@@ -23,6 +23,18 @@ under its own ceiling can still overflow a task's stack where it is called benea
 calls nest: `NodeRecords.init(world:…)` grew to a 131,584-byte frame, called twice along a mock root's lowering, and a
 150-root mock module overflowed a task group thread's 512 KB stack. A function named twice counts twice. The budget
 is half the smallest stack the path runs on, so a path fails at half of it, long before it crashes.
+Beside the listed ones, every function of the generator's modules is read (x86-64 Linux, from the first bytes of each):
+none may have a stack frame over 64 KB unless a `stack ` line lists it, and a line over 64 KB fails once its function's
+frame is 4 KB under it, so the listed ones only shrink. The frames differ between the plain release build and the test
+bundle, which is compiled for coverage and holds frames about three times as large, so each build has its ceilings:
+pass the test bundle with `stack-frame-ceilings-coverage.txt`.
+
+A line whose name starts with `deepest ` is a budget for a path, not a function: the bytes of stack frames along the
+deepest path of direct calls from any function whose name starts with the line's (a specialization, or a part of an
+async function between two suspensions, stands for its function). Functions that call each other in a ring are one
+step of the path, the sum of their frames, counted once: a walk that recurses holds that step once for each level of
+what it walks, which no binary says, so a budget leaves room for the levels. A call through a closure or a protocol
+is not a direct call and is not followed. The rows under the line are the path, outermost first.
 
 A function's initial async frame size is the second 32-bit word of its async function pointer, the symbol whose
 mangled name ends in `Tu`. This script reads every such symbol with `nm`, finds its bytes through `readelf`'s section
@@ -185,6 +197,8 @@ def judge(sizes, ceilings, stack_sizes=None):
     `stack ` is judged against `stack_sizes`."""
     rows, failures = [], []
     for ceiling, line_name in ceilings:
+        if line_name.startswith(DEEPEST_PREFIX):
+            continue
         if line_name.startswith(BUDGET_PREFIX):
             row, budget_failures = judge_budget(ceiling, line_name, stack_sizes or {})
             rows.append(row)
@@ -207,6 +221,211 @@ def judge(sizes, ceilings, stack_sizes=None):
             if size > ceiling:
                 failures.append(f"`{name}` starts with a {size}-byte {frame}, over its ceiling of {ceiling}")
             rows.append(f"{size:>10} {ceiling:>6}  {line_name}")
+    return rows, failures
+
+
+EVERY_STACK_FRAME_CEILING = 64 * 1024
+# How far under its ceiling a listed frame over EVERY_STACK_FRAME_CEILING may be before its line must be lowered.
+OFFENDER_SLACK = 4096
+GENERATOR_MODULES = ("SafeDICore.", "SafeDIToolLibrary.")
+# x86-64's two encodings of `sub $N,%rsp`: a 32-bit and an 8-bit immediate.
+STACK_POINTER_SUBTRACTION = re.compile(rb"\x48\x81\xec(....)|\x48\x83\xec(.)", re.DOTALL)
+DEEPEST_PREFIX = "deepest "
+
+
+def largest_subtraction(prologue):
+    """The largest `sub $N,%rsp` among the bytes of `prologue`, the first bytes of an x86-64 function. Bytes of another
+    instruction can read as one, so a caller checks a large answer against the disassembly."""
+    largest = 0
+    for match in STACK_POINTER_SUBTRACTION.finditer(prologue):
+        value = struct.unpack("<i", match.group(1))[0] if match.group(1) else match.group(2)[0]
+        if 0 < value < 1 << 24:
+            largest = max(largest, value)
+    return largest
+
+
+def read_generator_functions(binary):
+    """Every Swift function of `binary`, an x86-64 ELF file, whose demangled name names a generator module: its symbol
+    with its demangled name and the stack frame its first bytes read as."""
+    with open(binary, "rb") as file:
+        header = file.read(20)
+    if header[:4] != b"\x7fELF" or struct.unpack("<H", header[18:20])[0] != 62:
+        raise SystemExit(f"{binary}: every function's stack frame is read from an x86-64 ELF file, which this is not")
+    sections = []
+    for line in subprocess.run(["readelf", "-SW", binary], capture_output=True, text=True, check=True).stdout.splitlines():
+        fields = line.replace("[ ", "[").split()
+        if len(fields) > 6 and fields[0].startswith("[") and fields[0] != "[Nr]":
+            try:
+                sections.append((int(fields[3], 16), int(fields[4], 16), int(fields[5], 16)))
+            except ValueError:
+                continue
+    symbols = []
+    for line in subprocess.run(["nm", "-S", "--defined-only", binary], capture_output=True, text=True, check=True).stdout.splitlines():
+        fields = line.split()
+        if len(fields) == 4 and fields[2] in ("t", "T") and fields[3].startswith("$s"):
+            symbols.append((int(fields[0], 16), int(fields[1], 16), fields[3]))
+    names = subprocess.run(["swift-demangle", "--compact"], input="\n".join(symbol for _, _, symbol in symbols), capture_output=True, text=True, check=True).stdout.splitlines()
+    functions = {}
+    with open(binary, "rb") as file:
+        for (address, size, symbol), name in zip(symbols, names):
+            if not any(module in name for module in GENERATOR_MODULES):
+                continue
+            for start, offset, section_size in sections:
+                if start <= address < start + section_size:
+                    file.seek(offset + address - start)
+                    functions[symbol] = (name, largest_subtraction(file.read(min(size, 160))))
+                    break
+    # A frame large enough to matter is read again from the disassembly, where no other instruction's bytes pass for
+    # a subtraction.
+    for symbol, (name, frame) in functions.items():
+        if frame >= EVERY_STACK_FRAME_CEILING // 4:
+            disassembly = subprocess.run(["objdump", "-d", "--no-show-raw-insn", f"--disassemble={symbol}", binary], capture_output=True, text=True, check=True).stdout
+            functions[symbol] = (name, prologue_stack_adjustment(disassembly))
+    return functions
+
+
+def path_name(name):
+    """`name` as a `stack ` or `deepest ` line names it: without a specialization's prefix, and without the prefix of
+    the part of an async function that runs between two suspensions."""
+    name = re.sub(r"^\(\d+\) (?:await|suspend) resume partial function for ", "", name)
+    while True:
+        shorter = unspecialized(name)
+        if shorter.startswith("generic specialization <") and "> of " in shorter:
+            shorter = shorter[shorter.index("> of ") + len("> of "):]
+        if shorter == name:
+            return name
+        name = shorter
+
+
+def judge_every_stack_frame(functions, ceilings):
+    """The failures of the rule that no generator function's stack frame is over EVERY_STACK_FRAME_CEILING unless a
+    `stack ` line lists it, and that a listed frame over it only shrinks; with the rows of the listed ones."""
+    listed = [(ceiling, name[len(STACK_PREFIX):]) for ceiling, name in ceilings if name.startswith(STACK_PREFIX)]
+    largest = {}
+    for name, frame in functions.values():
+        function = path_name(name)
+        largest[function] = max(frame, largest.get(function, 0))
+    rows, failures = [], []
+    for function in sorted(largest):
+        if largest[function] > EVERY_STACK_FRAME_CEILING and not any(function.startswith(prefix) for _, prefix in listed):
+            failures.append(
+                f"`{function}` has a {largest[function]}-byte stack frame, over the {EVERY_STACK_FRAME_CEILING} every generator function is held to, and no `stack ` line lists it: "
+                "hold its working state in a class (.claude/rules/generator-design.md)"
+            )
+            rows.append(f"{largest[function]:>10} {EVERY_STACK_FRAME_CEILING:>6}  unlisted: {function}")
+    for ceiling, prefix in listed:
+        frames = [frame for function, frame in largest.items() if function.startswith(prefix)]
+        if ceiling > EVERY_STACK_FRAME_CEILING and frames and max(frames) + OFFENDER_SLACK <= ceiling:
+            failures.append(f"`{prefix}` is listed at {ceiling}, over {EVERY_STACK_FRAME_CEILING}, and its frame is now {max(frames)}: lower its line, which only falls")
+    return rows, failures
+
+
+def read_direct_calls(binary, symbols):
+    """For each of `symbols`, the others of them it calls or jumps to by name in `binary`'s disassembly."""
+    calls = {symbol: set() for symbol in symbols}
+    head = re.compile(r"^[0-9a-f]+ <(.+)>:$")
+    transfer = re.compile(r"\s(?:call|jmp)\s+[0-9a-f]+ <([^>+]+)>$")
+    current = None
+    with subprocess.Popen(["objdump", "-d", "--no-show-raw-insn", "-j", ".text", binary], stdout=subprocess.PIPE, text=True) as process:
+        for line in process.stdout:
+            if not line.startswith(" "):
+                match = head.match(line.rstrip())
+                if match:
+                    current = match.group(1) if match.group(1) in calls else None
+            elif current is not None and ("call" in line or "jmp" in line):
+                match = transfer.search(line.rstrip())
+                if match and match.group(1) in calls and match.group(1) != current:
+                    calls[current].add(match.group(1))
+    if process.returncode != 0:
+        raise SystemExit(f"objdump could not disassemble {binary}")
+    return calls
+
+
+def deepest_paths(frames, calls):
+    """For each function of `frames`, the bytes of the deepest path of `calls` that starts at it, and that path as
+    (bytes, functions) steps. Functions that call each other in a ring are one step, counted once: the sum of their
+    frames, since one turn of the ring holds each. How often a ring turns is not something a binary says."""
+    index, low, on_stack, stack, ring_of, rings = {}, {}, set(), [], {}, []
+    for root in sorted(frames):
+        if root in index:
+            continue
+        index[root] = low[root] = len(index)
+        stack.append(root)
+        on_stack.add(root)
+        work = [(root, iter(sorted(calls.get(root, ()))))]
+        while work:
+            node, callees = work[-1]
+            descended = False
+            for callee in callees:
+                if callee not in index:
+                    index[callee] = low[callee] = len(index)
+                    stack.append(callee)
+                    on_stack.add(callee)
+                    work.append((callee, iter(sorted(calls.get(callee, ())))))
+                    descended = True
+                    break
+                elif callee in on_stack:
+                    low[node] = min(low[node], index[callee])
+            if descended:
+                continue
+            work.pop()
+            if work:
+                low[work[-1][0]] = min(low[work[-1][0]], low[node])
+            if low[node] == index[node]:
+                members = []
+                while True:
+                    member = stack.pop()
+                    on_stack.discard(member)
+                    ring_of[member] = len(rings)
+                    members.append(member)
+                    if member == node:
+                        break
+                rings.append(sorted(members))
+    # A ring is numbered after every ring it calls, so one pass in order has each callee's answer ready.
+    depth, following = [], []
+    for number, members in enumerate(rings):
+        deepest, next_ring = 0, None
+        for member in members:
+            for callee in sorted(calls.get(member, ())):
+                other = ring_of[callee]
+                if other != number and depth[other] > deepest:
+                    deepest, next_ring = depth[other], other
+        depth.append(sum(frames[member] for member in members) + deepest)
+        following.append(next_ring)
+
+    def path(function):
+        steps, number = [], ring_of[function]
+        while number is not None:
+            steps.append((sum(frames[member] for member in rings[number]), rings[number]))
+            number = following[number]
+        return steps
+
+    return {function: depth[ring_of[function]] for function in frames}, path
+
+
+def judge_deepest(functions, calls, ceilings):
+    """The rows and failures of every `deepest ` line: the deepest path of direct calls from a function whose name
+    starts with the line's, against the line's bytes."""
+    lines = [(ceiling, name[len(DEEPEST_PREFIX):]) for ceiling, name in ceilings if name.startswith(DEEPEST_PREFIX)]
+    if not lines:
+        return [], []
+    frames = {symbol: frame for symbol, (_, frame) in functions.items()}
+    depths, path = deepest_paths(frames, calls)
+    rows, failures = [], []
+    for ceiling, prefix in lines:
+        starts = sorted((symbol for symbol, (name, _) in functions.items() if path_name(name).startswith(prefix)), key=lambda symbol: (-depths[symbol], symbol))
+        if not starts:
+            failures.append(f"no function's name starts with `{prefix}`")
+            rows.append(f"   missing {ceiling:>6}  {DEEPEST_PREFIX}{prefix}")
+            continue
+        depth = depths[starts[0]]
+        rows.append(f"{depth:>10} {ceiling:>6}  {DEEPEST_PREFIX}{prefix}")
+        for step_bytes, members in path(starts[0]):
+            largest = max(members, key=lambda member: (frames[member], member))
+            ring = f" (a ring of {len(members)} functions, counted once)" if len(members) > 1 else ""
+            rows.append(f"{step_bytes:>10}           {path_name(functions[largest][0])[:150]}{ring}")
+        if depth > ceiling:
+            failures.append(f"the deepest path of direct calls from `{prefix}` holds {depth} bytes of stack frames, over its budget of {ceiling}")
     return rows, failures
 
 
@@ -239,6 +458,27 @@ def self_test(directory):
     assert prologue_stack_adjustment(" 10:\tsub\tsp, sp, #64\n") == 64
     assert unspecialized("function signature specialization <Arg[2] = Dead> of static M.T.f(x:) async -> ()") == "static M.T.f(x:) async -> ()"
     assert unspecialized("specialized M.T.g() async -> ()") == "M.T.g() async -> ()"
+    # `sub $0x28c68,%rsp` after two pushes; an 8-bit subtraction; bytes that hold no subtraction.
+    assert largest_subtraction(b"\x55\x41\x57\x48\x81\xec\x68\x8c\x02\x00\x48\x89\xfb") == 0x28C68
+    assert largest_subtraction(b"\x50\x48\x83\xec\x18\xc3") == 0x18
+    assert largest_subtraction(b"\x55\x48\x89\xe5\xc3") == 0
+    assert path_name("(2) await resume partial function for generic specialization <M.G> of function signature specialization <Arg[0] = Dead> of M.T.f() -> ()") == "M.T.f() -> ()"
+    functions = {"a": ("M.T.small() -> ()", 100), "b": ("specialized M.T.large() -> ()", 70000), "c": ("M.T.large() -> ()", 300), "d": ("M.T.listed() -> ()", 90000)}
+    rows, failures = judge_every_stack_frame(functions, [(92160, "stack M.T.listed(")])
+    assert len(rows) == 1 and len(failures) == 1 and failures[0].startswith("`M.T.large() -> ()` has a 70000-byte stack frame, over the 65536"), failures
+    assert judge_every_stack_frame(functions, [(92160, "stack M.T.listed("), (70656, "stack M.T.large(")]) == ([], [])
+    rows, failures = judge_every_stack_frame(functions, [(131072, "stack M.T.listed("), (70656, "stack M.T.large(")])
+    assert failures == ["`M.T.listed(` is listed at 131072, over 65536, and its frame is now 90000: lower its line, which only falls"], failures
+    # a calls b and d; b and c call each other; c calls e. The ring of b and c is one step, counted once.
+    frames = {"a": 10, "b": 200, "c": 30, "d": 220, "e": 5}
+    depths, path = deepest_paths(frames, {"a": {"b", "d"}, "b": {"c"}, "c": {"b", "e"}})
+    assert depths == {"a": 245, "b": 235, "c": 235, "d": 220, "e": 5}, depths
+    assert path("a") == [(10, ["a"]), (230, ["b", "c"]), (5, ["e"])], path("a")
+    functions = {symbol: (f"M.T.{symbol}() -> ()", frame) for symbol, frame in frames.items()}
+    rows, failures = judge_deepest(functions, {"a": {"b", "d"}, "b": {"c"}, "c": {"b", "e"}}, [(240, "deepest M.T.a("), (240, "deepest M.T.d("), (1, "deepest M.T.gone(")])
+    assert failures == ["the deepest path of direct calls from `M.T.a(` holds 245 bytes of stack frames, over its budget of 240", "no function's name starts with `M.T.gone(`"], failures
+    assert rows[0] == "       245    240  deepest M.T.a(" and "a ring of 2 functions, counted once" in rows[2], rows
+    assert judge(sizes, [(1, "deepest M.T.a(")]) == ([], [])
     os.makedirs(directory)
     try:
         ceilings_path = os.path.join(directory, "ceilings.txt")
@@ -284,6 +524,20 @@ def self_test(directory):
             # A synchronous function that copies a large value into each of its branches has the larger stack frame.
             stack = read_stack_frame_sizes(binary, ["Frames.copies(", "Frames.adds("])
             assert 0 <= stack["Frames.adds(Swift.Int) -> Swift.Int"] < stack["Frames.copies(Swift.Int) -> Swift.Int"], stack
+            # The same two from their bytes, with every function of the module, and the call between them.
+            with open(binary, "rb") as file:
+                machine = struct.unpack("<H", file.read(20)[18:20])[0]
+            if machine == 62:
+                global GENERATOR_MODULES
+                modules, GENERATOR_MODULES = GENERATOR_MODULES, ("Frames.",)
+                try:
+                    functions = read_generator_functions(binary)
+                finally:
+                    GENERATOR_MODULES = modules
+                by_name = {path_name(name): (symbol, frame) for symbol, (name, frame) in functions.items()}
+                assert by_name["Frames.copies(Swift.Int) -> Swift.Int"][1] == stack["Frames.copies(Swift.Int) -> Swift.Int"], (by_name, stack)
+                calls = read_direct_calls(binary, functions)
+                assert by_name["Frames.adds(Swift.Int) -> Swift.Int"][0] in calls[by_name["Frames.copies(Swift.Int) -> Swift.Int"][0]], calls
         else:
             print("swiftc is not on PATH: the binary case was skipped", file=sys.stderr)
     finally:
@@ -305,6 +559,19 @@ def main():
         parser.error("give BINARY")
     ceilings = read_ceilings(arguments.ceilings)
     rows, failures = judge(read_frame_sizes(arguments.binary), ceilings, read_stack_frame_sizes(arguments.binary, stack_prefixes(ceilings)))
+    try:
+        functions = read_generator_functions(arguments.binary)
+    except SystemExit as error:
+        # A build for another machine: its listed frames are judged above, from the disassembly.
+        print(f"warning: {error}; no frame but the listed ones was read", file=sys.stderr)
+    else:
+        every_rows, every_failures = judge_every_stack_frame(functions, ceilings)
+        calls = read_direct_calls(arguments.binary, functions) if any(name.startswith(DEEPEST_PREFIX) for _, name in ceilings) else {}
+        deepest_rows, deepest_failures = judge_deepest(functions, calls, ceilings)
+        rows += every_rows + deepest_rows
+        failures += every_failures + deepest_failures
+        over = sum(1 for _, frame in functions.values() if frame > EVERY_STACK_FRAME_CEILING)
+        print(f"{len(functions)} generator functions read; {over} with a stack frame over {EVERY_STACK_FRAME_CEILING} bytes")
     report = ["     bytes ceiling  function"] + rows
     print("\n".join(report))
     if arguments.summary:
