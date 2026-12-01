@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 /// What a test observes of a mock root's names read from per-type facts beside the names read today from its whole world
-/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`,
+/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:world:recordFacts:)`,
 /// `UnbuiltMockRoot.completeNames(of:cycleEdges:sendableConfigurationTypeNames:)`), where it sets `observer`: the oracle
 /// that every fact replacing a world read must keep empty.
 ///

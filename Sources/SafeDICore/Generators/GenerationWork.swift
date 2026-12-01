@@ -174,11 +174,12 @@ public struct GenerationWork: Sendable {
 		/// in a tree that holds one only a place whose subtree holds such a call or a scope that closes a lazy cycle.
 		case findingSeamTierOmissions
 		/// Building the world of a mock root in `generateMockCode`'s loop over its mock roots
-		/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`,
-		/// `DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`): each
+		/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:world:recordFacts:)`,
+		/// `DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:fold:world:recordFacts:)`): each
 		/// declaration of each `TypeFactsGraph` built there. The steps that count this loop's work per mock root
 		/// (`SafeDIToolMockRootLoopWorkTests`) show what each root added to a module costs, which grows with the trees the
-		/// roots share as long as each root builds its whole world.
+		/// roots share as long as each root builds its whole world. Each root's world is built at most once for every step of
+		/// the loop that asks it (`TypeFactsModuleSet.MockRootWorld`).
 		case buildingMockRootWorld
 		/// Reaching the declarations of a mock root's world that its tree names read
 		/// (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:nameListReader:)`): each declaration the reach visits.
@@ -195,7 +196,7 @@ public struct GenerationWork: Sendable {
 		/// Reading a mock root's inputs from its world (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:at:declaring:)`): each
 		/// element of the root's received row and each edge from the root.
 		case readingMockRootInputs
-		/// Scanning a mock root's world for an erased instantiator (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`):
+		/// Scanning a mock root's world for an erased instantiator (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:world:recordFacts:)`):
 		/// each declaration scanned, of its world built whole, or of its top graph, where a frontier stands for its shared
 		/// subtree with its column's bit (`MockWorldJoin`).
 		case scanningMockWorldForErased
@@ -203,7 +204,7 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsSendableConfigurations`): each declaration of the world, and each (declaration, context) state folded.
 		case foldingMockSendableConfigurations
 		/// Finding whether a `@Sendable` function of a mock root's world captures a wrapper that is not `Sendable`
-		/// (`DeclarationsAnsweringReads`, where `DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`
+		/// (`DeclarationsAnsweringReads`, where `DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:fold:world:recordFacts:)`
 		/// asks it): each declaration the check scans, and each variant it visits.
 		case findingMockSendableCapture
 		/// Promoting a mock root's received dependencies and checking its promoted scope

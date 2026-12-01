@@ -23,7 +23,7 @@
 /// of the world reads, from outside it, a wrapper that is not `Sendable` (`DeclarationsAnsweringReads`), and whether the
 /// world may hold a label no one parameter of a cycle's function can pass (`TypeFactsGraph.mayHoldUnpassableCycleLabel`).
 /// A question it clears is answered no, and a root both of whose asked questions it clears builds no world for them
-/// (`DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:fold:)`); the world
+/// (`DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:fold:world:recordFacts:)`); the world
 /// answers every question it leaves open, so the answers are the world's wherever the fold is sound.
 ///
 /// Each declaration's summary is a fact of the graph beneath it, the same whichever root reaches it first, folded once

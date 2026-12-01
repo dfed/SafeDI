@@ -155,6 +155,37 @@ actor TypeFactsModuleSet {
 		/// What each record gives the facts of every world built here, made once per record for the module.
 		private var recordFacts = TypeFactsRecordFacts.ByRecord()
 	}
+
+	/// The world of one mock root in the mock driver's serial phase, built at most once however many of its steps ask it:
+	/// promotion's answers to the tree's checks (`DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:fold:world:recordFacts:)`),
+	/// and the naming of the root from its world built whole, for a root left unbuilt and for one that keeps its tree
+	/// (`UnbuiltMockRoot.namedFromWorld`). Its records' facts are read from, and made into, the store the module's mock
+	/// graphs share (`TypeFactsRecordFacts.ByRecord`), so the world makes only the facts of records no mock graph made
+	/// before it. Each of those steps used to build the world again, promotion's with an empty store of its own.
+	struct MockRootWorld {
+		init(rootedAt root: ConstructionScope) {
+			self.root = root
+		}
+
+		/// The root's world, built now unless an earlier step built it, and counted where it is built
+		/// (`GenerationWork.Step.buildingMockRootWorld`). A world built only for a test's comparison, where
+		/// `generationAsks` is `false`, counts none of the work of its build as generation's
+		/// (`GenerationWork.Step.buildingTypeFactsGraphs`).
+		mutating func world(recordFacts: inout TypeFactsRecordFacts.ByRecord, generationAsks: Bool = true) -> TypeFactsGraph {
+			if let built {
+				return built
+			}
+			let world = GenerationWork.$observer.withValue(generationAsks ? GenerationWork.observer : nil) {
+				TypeFactsGraph(root: root, forMockGeneration: true, recordFacts: &recordFacts)
+			}
+			GenerationWork.record(world.declarationCount, by: .buildingMockRootWorld)
+			built = world
+			return world
+		}
+
+		private let root: ConstructionScope
+		private var built: TypeFactsGraph?
+	}
 }
 
 /// What a test observes of the worlds the module's type facts hold (`TypeFactsModuleSet`).
