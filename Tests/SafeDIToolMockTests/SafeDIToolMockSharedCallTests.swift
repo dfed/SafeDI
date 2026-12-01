@@ -347,9 +347,15 @@ struct SafeDIToolMockSharedCallTests: ~Copyable {
 		}
 		let walkText = try #require(walkOutput.modules["App"]).generatedFiles.values.sorted().joined()
 		let recordsText = try #require(recordsOutput.modules["App"]).generatedFiles.values.sorted().joined()
-		#expect(walkText.contains("func __safeDI_fillBody_"))
-		#expect(walkText.contains("loggerBuilder()"))
-		#expect(!recordsText.contains("__safeDI_fillBody_"))
+		// The shape under test, as counts: the walk declares the fill's body once and calls the builder there; the
+		// records declare no body and call the builder in each place's function.
+		func count(of text: String, in generated: String) -> Int {
+			generated.components(separatedBy: text).count - 1
+		}
+		#expect(count(of: "func __safeDI_fillBody_", in: walkText) == 1)
+		#expect(count(of: "loggerBuilder()", in: walkText) == 1)
+		#expect(count(of: "__safeDI_fillBody_", in: recordsText) == 0)
+		#expect(count(of: "loggerBuilder()", in: recordsText) == 2)
 		func path(of output: MultiModuleTestOutput) throws -> DifferentialValuePath {
 			try DifferentialValuePath(modules: modules.map { module in
 				try DifferentialValueModule(
