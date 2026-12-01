@@ -1,0 +1,49 @@
+#if DEBUG
+extension Root {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            holder: Holder.SafeDIMockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                holder: holder
+            )
+        }
+
+        var holder: Holder.SafeDIMockConfiguration { __safeDI_storage.holder }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                holder: Holder.SafeDIMockConfiguration
+            ) {
+                self.holder = holder
+            }
+
+            let holder: Holder.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> Root {
+        func __safeDI_holder() -> Holder {
+            func __safeDI_aBuilder() -> A {
+                let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+                return if let safeDIBuilder = safeDIOverrides.holder.aBuilder { safeDIBuilder(bBuilder) } else { A(bBuilder: bBuilder) }
+            }
+            func __safeDI_bBuilder() -> B {
+                let otherBuilder: Instantiator<A> = Instantiator<A>(__safeDI_aBuilder)
+                return if let safeDIBuilder = safeDIOverrides.holder.bBuilder { safeDIBuilder(otherBuilder) } else { B(otherBuilder: otherBuilder) }
+            }
+            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+            let otherBuilder: Instantiator<A> = aBuilder // Declared as Holder.otherBuilder
+            return if let safeDIBuilder = safeDIOverrides.holder.safeDIBuilder { safeDIBuilder(aBuilder, bBuilder, otherBuilder) } else { Holder(aBuilder: aBuilder, bBuilder: bBuilder, otherBuilder: otherBuilder) }
+        }
+        let holder: Holder = __safeDI_holder()
+        return Root(holder: holder)
+    }
+}
+#endif

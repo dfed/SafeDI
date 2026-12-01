@@ -47,13 +47,15 @@ struct SafeDIToolCodeTaskTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_holdsNoFinishedCodeTask_whenSeveralRootsBuildTreesOfSeveralLevels() async throws {
 		// Two roots, each building four levels of three types, the two deepest through instantiators: 121 scopes each.
-		// With the release reverted, the trees hold one task for each scope, 121 each.
+		// With the release reverted, the trees hold one task for each scope, 121 each. Node records lay the two seams out
+		// without their trees, so the run draws the DOT graph, which reads every tree, to build them.
 		let fixture = Self.ternaryTree(depth: 4, beneath: ["FirstRoot", "SecondRoot"], rootDeclarations: [], instantiatesLayer: 3)
 		let (stream, continuation) = AsyncStream.makeStream(of: Int.self)
 		_ = try await HeldCodeTasks.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 			try await executeSafeDIToolTest(
 				swiftFileContent: fixture,
 				buildSwiftOutputDirectory: true,
+				buildDOTFileOutput: true,
 				filesToDelete: &filesToDelete,
 				// The trees' code is what every other test of their shapes compares; this one counts how it is generated.
 				skipCompileVerification: true,
@@ -72,7 +74,8 @@ struct SafeDIToolCodeTaskTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_holdsNoFinishedCodeTask_whenRootIsLaidOutFromItsPlan() async throws {
 		// Past the limit, a root that reaches a cycle is laid out from the bodies of its plan, with no tree built per
-		// path: each body's tree is counted as a root's tree is.
+		// path: each body's tree is counted as a root's tree is. `Folder`, built by value and holding an instantiator of
+		// its own type, keeps the root from node records (`cycleReentersTypeAsAnotherProperty`), so the plan lays it out.
 		let (stream, continuation) = AsyncStream.makeStream(of: Int.self)
 		_ = try await RootTreeChoiceObservation.$scopeGeneratorLimitOverride.withValue(0) {
 			try await HeldCodeTasks.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
@@ -81,7 +84,13 @@ struct SafeDIToolCodeTaskTests: ~Copyable {
 						"""
 						@Instantiable(isRoot: true) public final class Root: Instantiable {
 						    @Instantiated let screenBuilder: Instantiator<Screen>
-						    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+						    @Instantiated let folder: Folder
+						    public init(screenBuilder: Instantiator<Screen>, folder: Folder) { self.screenBuilder = screenBuilder; self.folder = folder }
+						}
+
+						@Instantiable public final class Folder: Instantiable {
+						    @Instantiated let subfolderBuilder: Instantiator<Folder>
+						    public init(subfolderBuilder: Instantiator<Folder>) { self.subfolderBuilder = subfolderBuilder }
 						}
 
 						@Instantiable public final class Screen: Instantiable {

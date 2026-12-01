@@ -63,9 +63,9 @@ on:
         required: false
         default: 'corpus'
       shards:
-        description: The number of jobs to split the graphs across, or `auto` for four with the seam feature (`generateDependencyTree`), whose graphs cost the most, and one otherwise.
+        description: The number of jobs to split the graphs across, or `auto` for four with the seam feature (`generateDependencyTree`), whose graphs cost the most, and one otherwise. Choose up to eight when a seam corpus shard nears its job's 90-minute limit.
         type: choice
-        options: ['auto', '1', '2', '3', '4']
+        options: ['auto', '1', '2', '3', '4', '5', '6', '7', '8']
         default: 'auto'
       coverage:
         description: Instead of the fuzzing above, list the generator lines the commit the run is dispatched on changed since `base` that no corpus graph executed, fuzzing every corpus as ci.yml does. The inputs above are ignored.
@@ -131,9 +131,13 @@ jobs:
       # 63 minutes after a 26-minute build, against the job's 90: run 340 of
       # this workflow was cancelled at the limit, and run 345 finished with
       # under a minute to spare. Four halve each shard's graphs, which should
-      # leave a shard near 57 minutes; that is not measured yet.
+      # leave a shard near 57 minutes; that is not measured yet. It no longer
+      # holds: with four, three shards passed the 90-minute limit on
+      # 2026-11-29, so a dispatch may ask for up to eight, which halve a
+      # shard's graphs again while each still pays the build, rather than the
+      # limit growing.
       matrix:
-        shard: ${{ fromJSON('{"1":[0],"2":[0,1],"3":[0,1,2],"4":[0,1,2,3]}')[(inputs.shards || 'auto') == 'auto' && (inputs.features == 'generateDependencyTree' && '4' || '1') || inputs.shards] }}
+        shard: ${{ fromJSON('{"1":[0],"2":[0,1],"3":[0,1,2],"4":[0,1,2,3],"5":[0,1,2,3,4],"6":[0,1,2,3,4,5],"7":[0,1,2,3,4,5,6],"8":[0,1,2,3,4,5,6,7]}')[(inputs.shards || 'auto') == 'auto' && (inputs.features == 'generateDependencyTree' && '4' || '1') || inputs.shards] }}
     defaults:
       run:
         shell: bash
@@ -144,6 +148,13 @@ jobs:
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
+      # The tests run Scripts/node-records-mock-approved-differences.py, and
+      # the image has no Python. Retried for the reason "Install curl for
+      # Codecov" in ci.yml gives.
+      - name: Install Python
+        uses: ./.github/actions/retry
+        with:
+          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
       - name: Resolve Package Dependencies
         uses: ./.github/actions/retry
         with:
@@ -282,6 +293,13 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
+      # The tests run Scripts/node-records-mock-approved-differences.py, and
+      # the image has no Python. Retried for the reason "Install curl for
+      # Codecov" in ci.yml gives.
+      - name: Install Python
+        uses: ./.github/actions/retry
+        with:
+          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:
@@ -395,6 +413,13 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ github.sha }}
+      # The tests run Scripts/node-records-mock-approved-differences.py, and
+      # the image has no Python. Retried for the reason "Install curl for
+      # Codecov" in ci.yml gives.
+      - name: Install Python
+        uses: ./.github/actions/retry
+        with:
+          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:

@@ -85,6 +85,10 @@ has not adopted seams writes its graph. They are also held to the tighter memory
   CH1500-chain         C1500-mock-chain's chain under the module's root, without a mock.
   RG600-ring           a root above a ring of 600 screens, each receiving `Service` and holding an `Instantiator`
                        of the next, the last one's of the first.
+  SH100-self-holding   a root above a chain of 100 screens, each built by value or, every other one, through an
+                       `Instantiator` under its own label, receiving `Service`, holding an `Instantiator` of its own
+                       type under another label and building the next: a type that re-enters itself as another
+                       property, whose code 2.4.4 writes with a function for the inner property.
   ORD400-ordinary      an ordinary module: 400 screens in layers of four, each forwarding `id`, building its own view
                        model and repository, and opening two or three screens of the next layer, drawn from a fixed
                        seed, through `Instantiator`s; every third builds `avatar`, a constant with a child.
@@ -254,6 +258,12 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                a chain of features, the row's number its length, each instantiating the next; the
                                first receives `mark`, and the last declares `mark` again and holds an `Instantiator`
                                of the first, a lazy cycle through the chain. It compares 300 features with 600.
+  LSH-seam-layered-screens-opening-screen-above-hole-at-leaves
+                               module `Feature`: a seam over layers of two screens, each instantiating both screens of
+                               the next layer and each below the first holding an `Instantiator` of the first screen
+                               of the layer above; each last-layer screen's leaf instantiates `any Api`, which only
+                               module `App` fulfills, so every leaf is a place of the seam's hole, reached again
+                               beneath every link up.
   TS-leaves-reached-from-two-screens
                                one module: a root that instantiates `First`, `Even`, `Odd` and `Third`. `First` and
                                `Third` each instantiate every leaf, eight hundred for each of the row's number, and
@@ -292,6 +302,11 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                types every feature opens. Each entry instantiates 5 values, and at the larger size
                                25, under labels every feature declares with types of its own, which its screens
                                receive.
+  MB-calling-mocks-of-many-hole-types
+                               `shape_m`: eighty mocks in module `App` that each call the public mock of `F` in
+                               `Feat`, which takes a builder for each of the row's number of hole types, 40 and 80,
+                               and fill them all. Its larger graph is twice its smaller one, so its limits are that
+                               doubling's.
   LP-lifelike-chain-under-the-plugin
                                `shape_lifelike_chain`: module `Core`, a chain of feature modules, the row's number its
                                length, and module `App`. Each feature is a seam with a public mock that opens thirty
@@ -1125,6 +1140,26 @@ def shape_screens_opening_screen_above(layers, width=2):
     return [("App", [], source)]
 
 
+def shape_seam_screens_opening_screen_above(layers, width=2):
+    """Module `Feature`: `Home`, a seam, over `layers` layers of `width` screens, each screen instantiating every
+    screen of the next layer, and each screen below the first holding an `Instantiator` of the first screen of the layer
+    above, as `shape_screens_opening_screen_above` lays them out; each last-layer screen instantiates a leaf that
+    instantiates `any Api`, which no type of the module fulfills, so every leaf is a place of the seam's hole, and the
+    links up make every place reachable again beneath the screens below it. Module `App`: the root and the only `Api`."""
+    feature = "import SafeDI\n\npublic protocol Api: AnyObject {}\n\n"
+    feature += declaration("@Instantiable", "Leaf", [("@Instantiated", "api", "any Api")])
+    for layer in range(layers):
+        for position in range(width):
+            properties = [("@Instantiated", f"next{child}", f"Layer{layer + 1}Screen{child}") for child in range(width)] if layer < layers - 1 else [("@Instantiated", "leaf", "Leaf")]
+            if layer > 0:
+                properties.append(("@Instantiated", "parentFlowBuilder", f"Instantiator<Layer{layer - 1}Screen0>"))
+            feature += declaration("@Instantiable", f"Layer{layer}Screen{position}", properties)
+    feature += declaration("@Instantiable(generateDependencyTree: true)", "Home", [("@Instantiated", f"next{child}", f"Layer0Screen{child}") for child in range(width)])
+    app = declaration("@Instantiable(fulfillingAdditionalTypes: [(any Api).self])", "LiveApi", [], conformances="Instantiable, Api")
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "home", "Home")])
+    return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
+
+
 def shape_w(width):
     """One module: a root over two layers of `width` screens, each first-layer screen holding `Instantiator`s of three
     second-layer screens, from its own position on, and each second-layer screen one of the first-layer screen after
@@ -1218,6 +1253,27 @@ def shape_ring(screens):
     return [("App", [], source)]
 
 
+def shape_self_holding(screens):
+    """One module: a root that instantiates `service` and the first of `screens` screens. Screen i receives `service`,
+    receives `tracker` only if available, which nothing instantiates, so the root keeps 2.4.3's path in 2.4.4, holds an
+    `Instantiator` of its own type as `againBuilder`, and builds screen i + 1, by value where i + 1 is even
+    and through an `Instantiator` where it is odd, so each screen re-enters itself under another property than the one
+    it is built as."""
+    def next_screen(screen):
+        if screen % 2 == 0:
+            return ("@Instantiated", f"screen{screen}", f"Screen{screen}")
+        else:
+            return builder(screen)
+    source = "import SafeDI\n\n" + declaration("@Instantiable", "Service", []) + declaration("@Instantiable", "Tracker", [])
+    for screen in range(screens):
+        properties = [("@Received", "service", "Service"), ("@Received(onlyIfAvailable: true)", "tracker", "Tracker?"), ("@Instantiated", "againBuilder", f"Instantiator<Screen{screen}>")]
+        if screen + 1 < screens:
+            properties.append(next_screen(screen + 1))
+        source += declaration("@Instantiable", f"Screen{screen}", properties)
+    source += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "service", "Service"), next_screen(0)])
+    return [("App", [], source)]
+
+
 def shape_ring_receiving_labels(screens, labels=400):
     """One module: a root that instantiates `labels` services and the first of `screens` screens on one cycle of
     `Instantiator`s. Screen i receives services 2i and 2i + 1, modulo `labels`, and holds an `Instantiator` of the next
@@ -1265,6 +1321,7 @@ SHAPES = {
     "A300-app": lambda: shape_large_app(300, 3000),
     "CH1500-chain": lambda: shape_c(1500, mock=False),
     "RG600-ring": lambda: shape_ring(600),
+    "SH100-self-holding": lambda: shape_self_holding(100),
     "ORD400-ordinary": lambda: shape_ordinary(400),
     "RT20-roots-over-tree": lambda: shape_roots_over_tree(20),
     "RT100-roots-over-tree": lambda: shape_roots_over_tree(100),
@@ -1341,6 +1398,15 @@ GROWTH_ROWS = {
     # LS's screens are each built beneath every screen below them, so today's tree of its root grows with every path to
     # each screen (L8 took 15.0 s and 614 MB with 2.4.2); the root is laid out from one function per screen instead.
     "LS-layered-screens-opening-screen-above": (lambda layers: shape_screens_opening_screen_above(layers, width=4), 6, {}),
+    # LSH is LS inside a seam with a hole at every leaf. Its seam's own root still emits a function for each path
+    # through the links up, so the code and the `.safedi` grow by a factor per layer. On a four-core Linux machine, one
+    # run each, release builds, wall time, peak memory and `Feature`'s generated code at three, four, five and six
+    # layers: the 2.4.3 release 0.14 s, 0.36 s, 2.8 s, 104 s; 41 MB, 58 MB, 181 MB, 1.07 GB; 103 KB, 801 KB, 7.8 MB,
+    # 121 MB. A tool with each seam's places assembled from its facts 0.15 s, 0.49 s, 3.1 s, 18 s (130 s at seven);
+    # 50 MB, 67 MB, 161 MB, 670 MB; 76 KB, 471 KB, 3.1 MB, 25 MB; `.safedi` 32,350 and 1,011,140 bytes at three and
+    # five (31.3), all code 79,025 and 3,078,308 bytes (39.0). Each limit is that tool's with room; the change that lays
+    # the seam's own root out from one function per screen deletes them and moves the row to more layers.
+    "LSH-seam-layered-screens-opening-screen-above-hole-at-leaves": (lambda layers: shape_seam_screens_opening_screen_above(layers), 3, {"time": 26.0, "memory": 4.5, "size": 38.0, "code": 47.0}),
     "O-only-if-available-at-every-screen": (lambda layers: shape_census(layers, "only-if-available"), 6, {}),
     "R-received-instantiator-at-every-screen": (lambda layers: shape_census(layers, "received-instantiator"), 6, {}),
     "N-rename-at-every-screen": (lambda layers: shape_census(layers, "rename"), 8, {}),
@@ -1430,6 +1496,9 @@ GROWTH_ROWS = {
     # 66.1 MB and 101.1 MB, and 3,542,265 and 6,777,708 bytes of code (1.91), in three runs (run 45938379663). The
     # time limit is that reading plus 15% for noise: this row is the acceptance test of a mock that calls the public
     # mock of the feature beneath, since no feature's plan may be worked out again in the module above it.
+    # MB's mocks each call one public mock that takes a builder for each of its hole types, 40 and 80 of them: the
+    # dispatchers of such a call asked, for each enum and place case, for its family's root enum by scanning every builder.
+    "MB-calling-mocks-of-many-hole-types": (lambda builders: shape_m(builders, 80), (40, 80), {"time": 2.2, "code": 2.2}),
     "LP-lifelike-chain-under-the-plugin": (lambda features: shape_lifelike_chain(features), (5, 10), {"time": 2.35, "code": 2.2}, lambda features: f"F{features - 1}"),
 }
 GROWTH_STEP = 2

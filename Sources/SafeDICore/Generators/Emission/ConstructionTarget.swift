@@ -26,8 +26,15 @@ enum ConstructionTarget: Hashable, Sendable {
 	case instantiate(TypeDescription)
 	/// A mock method of `Concrete`, by name: `mock`, a `customMockName`, or the function of a public mock's tier.
 	case mock(TypeDescription, name: String)
+	/// `Concrete.__safeDI_mock(…)`: a call of another module's public mock, made on the line after its guard, which names
+	/// the called mock's guard enum (`PublicMockCall.guardLine(for:)`).
+	case publicMockCall(TypeDescription, guard: CallGuard)
 	/// Nothing: an `@Instantiated(onlyIfAvailable: true)` property no production declaration fulfills, which is `nil`.
 	case unavailable
+	/// `target`'s function called with the comment that its type is incorrectly configured in place of any argument: a type
+	/// with no initializer, which the macro rejects (`Instantiable.incorrectlyConfiguredComment`), so the build reports the
+	/// macro's error rather than one of the generated code's. Its target is `.initializer` or `.instantiate`, never a call.
+	indirect case incorrectlyConfigured(ConstructionTarget)
 
 	/// The function the construction calls, spelled through `TypeDescription`: the concrete type itself for an
 	/// initializer, and the method as a member of the concrete type otherwise. `nil` for a target that constructs nothing.
@@ -39,8 +46,34 @@ enum ConstructionTarget: Hashable, Sendable {
 			TypeDescription.nested(name: InstantiableVisitor.instantiateMethodName, parentType: concreteType, generics: []).asSource
 		case let .mock(concreteType, name):
 			TypeDescription.nested(name: name, parentType: concreteType, generics: []).asSource
+		case let .publicMockCall(concreteType, _):
+			TypeDescription.nested(name: ReservedName.publicMockFunctionName, parentType: concreteType, generics: []).asSource
 		case .unavailable:
 			"nil"
+		case let .incorrectlyConfigured(target):
+			target.callee
+		}
+	}
+
+	/// The line written before the construction, or before the builder function that makes it: a public mock call's guard
+	/// line. `nil` for every other target.
+	var leadingLine: String? {
+		switch self {
+		case let .publicMockCall(_, callGuard):
+			callGuard.spelled
+		case .initializer, .instantiate, .mock, .unavailable, .incorrectlyConfigured:
+			nil
+		}
+	}
+
+	/// Whether the target is a call of another module's public mock, which builds its tree, and records its
+	/// configurations, in the called mock.
+	var isPublicMockCall: Bool {
+		switch self {
+		case .publicMockCall:
+			true
+		case .initializer, .instantiate, .mock, .unavailable, .incorrectlyConfigured:
+			false
 		}
 	}
 
@@ -48,10 +81,12 @@ enum ConstructionTarget: Hashable, Sendable {
 	/// target that constructs nothing.
 	func spelled(passing arguments: String) -> String {
 		switch self {
-		case .initializer, .instantiate, .mock:
+		case .initializer, .instantiate, .mock, .publicMockCall:
 			"\(callee)(\(arguments))"
 		case .unavailable:
 			callee
+		case .incorrectlyConfigured:
+			"\(callee)(\(Instantiable.incorrectlyConfiguredComment))"
 		}
 	}
 }

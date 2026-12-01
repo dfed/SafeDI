@@ -40,7 +40,7 @@ extension PlaceRecord {
 		case let .built(record):
 			record.property
 		case let .closer(record):
-			record.property
+			record.boundProperty
 		case let .alias(record):
 			record.property
 		}
@@ -88,7 +88,7 @@ struct BuiltPlaceRecord: Sendable {
 	/// Whether the place declares a builder function: `false` only for a constant built in place.
 	let hasFunction: Bool
 	/// The code of the places the function's body builds, in order.
-	let children: [GeneratedCode]
+	var children: [GeneratedCode]
 	/// The place's code as one node of the plan: made once each time a generator writes its code for a context, and
 	/// shared by every place that reads that code from the generator's cache.
 	let node: PlanNode
@@ -98,6 +98,28 @@ struct BuiltPlaceRecord: Sendable {
 	/// What a place that calls another module's code records beyond a built place (`CallFields`), in a box of its own
 	/// that every other place leaves `nil`.
 	var callFields: CallFields?
+	/// Whether the place's function returns the property's type, its construction erased to it where the place is erased,
+	/// so that its call erases nothing: a mock's erased node, whose override returns the property's type
+	/// (`NodeRecords+MockErased.swift`). Every other place's function returns `concreteType`.
+	var returnsPropertyType = false
+	/// Whether the place's function writes `return` before its value though its body holds no statement: a constant a kind
+	/// builds in a function of its own whatever its body holds (`NodeRecords+MockConstruction.swift`). Every other
+	/// function writes it only after statements (`BuilderBody.returnKeyword`).
+	var functionAlwaysWritesReturn = false
+	/// Whether a wrapper built around a call of the place's function that is handed arguments spells its closure on one
+	/// line, `Instantiator<T> { f(…) }`, rather than the call on a line of its own between the braces.
+	var wrapsCallOnOneLine = false
+	/// Whether the place declares its builder function and binds its value nowhere: other places call the function, and
+	/// nothing reads the value.
+	var declaresOnlyItsFunction = false
+	/// Whether the place binds no wrapper of its property but returns what the wrapper would wrap: the value a lazy
+	/// wrapper's function builds, or the builder an instantiator keeps, a closure that hands the function what it is
+	/// forwarded. A fill of a wrapper's place is such a place (`NodeRecordsObservation.recordsFilledCalls`).
+	var returnsInsteadOfBindingItsWrapper = false
+	/// The row of the module's shared subtrees the place is built from, or `nil` for a place its world makes of its own.
+	/// Every place built from one row records the same, so a layout can spell the row's function once and replay it in
+	/// another world with that world's names.
+	var row: Int32?
 
 	/// The statement the place's builder function begins with, before its children.
 	var leadingStatement: CallGuard? {
@@ -194,6 +216,15 @@ struct ClosingPlaceRecord: Sendable {
 	/// Whether the place is a member of a loop of builders wrapped again inside a sibling's function
 	/// (`ScopeGenerator.LoopRebinding`).
 	var rebindsLoopMember = false
+	/// Where the place rebinds a rename of the loop member `property` (`ScopeGenerator.LoopRebinding`), the rename's own
+	/// property, which the place declares, with its type annotated, bound to the wrapper made again of the member's function;
+	/// `nil` for every other place.
+	var rebindsRenameAs: Property?
+
+	/// The property the place declares: the rename it rebinds, or else `property`.
+	var boundProperty: Property {
+		rebindsRenameAs ?? property
+	}
 }
 
 extension ClosingPlaceRecord {
@@ -288,11 +319,12 @@ indirect enum ValuePath: Hashable, Sendable {
 	case passedArgument(String)
 	/// The member `name` of a value (`member(_:of:)`).
 	case memberRead(String, of: ValuePathBase)
-	/// The member `name` of an optional value, read through the optional (`optionalMember(_:of:)`).
-	case optionalMemberRead(String, of: ValuePathBase)
 	/// A call of the member `name` of a value, spelled `<value>.<name>(<argumentsWrapper>(<label>: <source>, …))`, or
 	/// `<value>.<name>(<label>: <source>, …)` where `argumentsWrapper` is `nil`: each argument a read the engine checks.
 	case call(String, of: ValuePath, arguments: [PlaceRead], argumentsWrapper: TypeDescription?)
+	/// A call of the implicit member `name` of the type the value is passed as, spelled `.<name>(<label>: <source>, …)`:
+	/// each argument a read the engine checks.
+	case implicitMemberCall(String, arguments: [PlaceRead])
 	/// A new value of a type made by its initializer that takes no argument, spelled `<type>()`: it reads no declaration,
 	/// so it is a value of every call alike, and keyed as itself.
 	case emptyInitialization(TypeDescription)
@@ -308,9 +340,35 @@ extension ValuePath {
 		.memberRead(name, of: ValuePathBase(base))
 	}
 
-	/// The member `name` of the optional `base`, read through the optional.
-	static func optionalMember(_ name: String, of base: ValuePath) -> ValuePath {
-		.optionalMemberRead(name, of: ValuePathBase(base))
+	/// The overrides the body that builds a record's node hands its children, before the body is known: a record reads
+	/// its own configuration as a member of it, so that its text is the same under every body that places it. The body
+	/// that places the record resolves it (`resolvingHandedToChildrenByPlacingBody(to:)`) before any of it is spelled, and
+	/// no path the writer is handed holds it. It is a root declaration under a name no body declares
+	/// (`ReservedName.handedToChildrenByPlacingBody`), so every read of a path treats it as one, and a path that still
+	/// held it would spell a name the generated code does not declare, which its compile checks reject.
+	static let handedToChildrenByPlacingBody = ValuePath.rootDeclaration(ReservedName.handedToChildrenByPlacingBody)
+
+	/// A call of the member `name` of `value` that hands it `handed`, spelled
+	/// `<value>.<name>(<slot>, <handed>, <flag>: true, …)`: the slot's number first where `slot` is set, and `true`
+	/// under each label of `flags` last. It is the two values spliced with the text between them, so it reads what they
+	/// read, and where neither reads a declaration it is the same text wherever its function is called.
+	static func callHanding(_ name: String, of value: ValuePath, slot: Int?, value handed: ValuePath, flags: [String]) -> ValuePath {
+		var opening = ".\(name)("
+		if let slot {
+			opening += "\(slot), "
+		}
+		var closing = ""
+		for flag in flags {
+			closing += ", \(flag.spelledAsArgumentLabel): true"
+		}
+		closing += ")"
+		return .spliced([.value(value), .text(opening), .value(handed), .text(closing)])
+	}
+
+	/// One of two values by a flag of a third, spelled `<value>.<flag> ? <whenSet> : <otherwise>`: the three values
+	/// spliced with the text between them, so it reads what they read.
+	static func choice(byMember flag: String, of value: ValuePath, whenSet: ValuePath, otherwise: ValuePath) -> ValuePath {
+		.spliced([.value(.member(flag, of: value)), .text(" ? "), .value(whenSet), .text(" : "), .value(otherwise)])
 	}
 }
 
@@ -380,6 +438,13 @@ struct ConstructionValue: Hashable, Sendable {
 	let resultWrapper: TypeDescription?
 }
 
+/// A piece of an argument a closure is called with (`ConstructionAlternative.argumentsMadeOfOtherArguments`).
+enum CalledArgumentPiece: Hashable, Sendable {
+	case text(String)
+	/// The value the closure is called with at this position.
+	case argument(at: Int)
+}
+
 /// An optional closure a construction tries before its call: `if let <bindingName> = <closure>, <each absent> == nil {
 /// <closure's result> } else <the next alternative, or the call>`.
 struct ConstructionAlternative: Sendable {
@@ -394,6 +459,15 @@ struct ConstructionAlternative: Sendable {
 	let use: Use
 	/// The type the closure's result is wrapped in, as the call's result is erased; `nil` where it returns the value.
 	let resultWrapper: TypeDescription?
+	/// The positions of the construction's arguments the closure is called with as the place reads them, where it is
+	/// called with the construction's arguments, though the record replaces their values for the construction
+	/// (`BuiltPlaceRecord.argumentValues`): a value the construction wraps before passing it on, which the closure takes
+	/// as it is.
+	var positionsCalledWithArgumentAsRead = Set<Int>()
+	/// The arguments the closure is called with in place of the construction's, by position, where it is called with the
+	/// construction's arguments: each made of text and of the values the closure is called with at other positions, such as
+	/// a function over a function the place declares, which the construction is passed a struct of.
+	var argumentsMadeOfOtherArguments = [Int: [CalledArgumentPiece]]()
 
 	enum Use: Hashable, Sendable {
 		/// Called with the values of the construction's arguments, by position.

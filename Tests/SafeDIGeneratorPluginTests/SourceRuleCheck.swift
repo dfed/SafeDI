@@ -97,6 +97,30 @@ enum SourceRule: String, CaseIterable {
 	/// held a subtree's code. A text transform at every node goes over UTF-8 bytes (`GeneratedCodeText`); a site that
 	/// runs a bounded number of times, or over a few elements (an `[String]` of attributes), is waived with why.
 	case stringScan
+	/// The root read as the literal `0` in the node records (`Sources/SafeDICore/Generators/NodeRecords/`): an argument
+	/// labeled as a declaration or a variant (`of:`, `from:`, `variant:`, `declaration:`, `builtBy:`, `atLevelOf:`,
+	/// `parent:`), an operand of `==`, `!=` or `>` beside a name of one (`declaration`, `variant`, `parent`, `node`,
+	/// `level`, `child`, `callee`, `caller`, `member`, `home`, `root`, or a name ending `Declaration`, `Variant` or
+	/// `Parent`), what `??` gives in place of such a name or of a `min()` or `max()`, a subscript's index, or a value in
+	/// the initial value of a binding typed with `VariantID` or `DeclarationID`. A world of several roots seeds a variant
+	/// per root, so the records read the root as their source gives it (`NodeRecordVariantFacts.rootVariant` and
+	/// `rootDeclaration`), and a count or an index compared with `0` names no declaration or variant.
+	case nodeRecordsRootLiteral
+	/// A construction from one root of facts, records or a world, outside `TypeFactsModuleSet.swift`: `TypeFactsGraph`'s
+	/// `init(root:)`, `init(roots:)` or `init(topOf:)`, `TypeFactsWalk(root:)`, `NodeRecords(world:)` or
+	/// `NodeRecords(cleanWorld:)`, `TypeFactsImports(root:)`, `TypeFactsSendableConfigurations(root:)`,
+	/// `TypeFactsReceivedValueSupplies(root:)`, a call or declaration labeled `(ofWorldRoot:` or `(worldRoot:`,
+	/// `MockWorldsSharedGraph(`, `freezing(rootScope:)` or `scopesOfWorld`, on a line that is no comment. The module's
+	/// facts are one set the driver builds and freezes once (`TypeFactsModuleSet`), which every reader reads through a
+	/// root's view, so a reader that builds its own world from a root pays for that root's tree again. The files still
+	/// holding such sites are listed in `SourceRuleCheck.pendingRootedSites`, each with its count, what its sites grow
+	/// with, and the lane that moves them onto the set; a listed file is held to its count, which only falls.
+	case typeFactsRootedInitializer
+	/// A read of the process's environment in shipped code: `ProcessInfo.processInfo.environment`, or `getenv`. What
+	/// `generate` writes depends on its inputs alone, and a path only an environment variable reaches is code no
+	/// adopter's build runs, which a timing prototype once nearly shipped as. A switch a test or a comparison needs is a
+	/// `@TaskLocal` the test binds.
+	case environmentRead
 
 	/// Whether the rule applies to the file at `path`, relative to the repository root. SafeDI ships its sources and
 	/// plugins, so neither traps; the Tuist plugin's build script prints SafeDI's errors too, so it spells their
@@ -134,6 +158,12 @@ enum SourceRule: String, CaseIterable {
 			].contains(path)
 		case .stringScan:
 			path.hasPrefix("Sources/SafeDICore/Generators/")
+		case .nodeRecordsRootLiteral:
+			path.hasPrefix("Sources/SafeDICore/Generators/NodeRecords/")
+		case .typeFactsRootedInitializer:
+			path.hasPrefix("Sources/") && path != SourceRuleCheck.typeFactsModuleSetPath && SourceRuleCheck.pendingRootedSites[path] == nil
+		case .environmentRead:
+			path.hasPrefix("Sources/") || path.hasPrefix("Plugins/")
 		}
 	}
 }
@@ -177,9 +207,19 @@ enum SourceRuleCheck {
 		visitor.walk(tree)
 		let waivers = waivers(in: tree, converter: converter)
 
+		var violations = visitor.violations
+		if SourceRule.typeFactsRootedInitializer.applies(toFileAt: path) {
+			for line in rootedSiteLines(in: source) {
+				violations.append((
+					line: line,
+					rule: .typeFactsRootedInitializer,
+					message: "a reader builds no facts, records or world from a root: it reads the root’s view of the module’s set (`TypeFactsModuleSet.facts(of:forMockGeneration:)`), which the driver builds once",
+				))
+			}
+		}
 		var findings = [SourceRuleFinding]()
 		var usedWaiverIndices = Set<Int>()
-		for violation in visitor.violations {
+		for violation in violations {
 			if let waiverIndex = waivers.firstIndex(where: { $0.rule == violation.rule && $0.waivedLine == violation.line }) {
 				usedWaiverIndices.insert(waiverIndex)
 			} else {
@@ -194,6 +234,62 @@ enum SourceRuleCheck {
 			}
 		}
 		return findings.sorted { ($0.line, $0.description) < ($1.line, $1.description) }
+	}
+
+	/// The one file that calls the rooted initializers (`SourceRule.typeFactsRootedInitializer`).
+	static let typeFactsModuleSetPath = "Sources/SafeDICore/Generators/TypeFacts/TypeFactsModuleSet.swift"
+
+	/// What a file still holding rooted sites is waived with: how many it holds, what they grow with, and which lane
+	/// moves them onto the module's set.
+	struct PendingRootedSites {
+		let count: Int
+		let growsWith: String
+		let lane: String
+	}
+
+	/// The files that still build facts, records or a world from a root, by path. Each count only falls: a lane that
+	/// moves a site onto the set lowers it, and removes the file when it reaches zero.
+	static let pendingRootedSites: [String: PendingRootedSites] = [
+		"Sources/SafeDICore/Generators/CycleTree/BodyComparison.swift": PendingRootedSites(count: 1, growsWith: "cycle holders compared", lane: "cycles"),
+		"Sources/SafeDICore/Generators/CycleTree/VariantBodies.swift": PendingRootedSites(count: 6, growsWith: "cycle holders and their copies, each frozen as a root", lane: "cycles"),
+		"Sources/SafeDICore/Generators/DependencyTreeGenerator+FulfillmentValidation.swift": PendingRootedSites(count: 2, growsWith: "validated roots, before any set is frozen", lane: "facts core, after the tree is deleted (validation reads the set)"),
+		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockOrchestration.swift": PendingRootedSites(count: 5, growsWith: "mock roots", lane: "scaling"),
+		"Sources/SafeDICore/Generators/DependencyTreeGenerator+MockRootPromotion.swift": PendingRootedSites(count: 3, growsWith: "mock roots and their promoted dependencies", lane: "scaling"),
+		"Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift": PendingRootedSites(count: 8, growsWith: "seams of the module, and seams times signature passes where a test observes the place graph from facts", lane: "facts core; C1 for the places from facts, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
+		"Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamTreeReads.swift": PendingRootedSites(count: 1, growsWith: "seams of the module, where a test observes their reads", lane: "facts core"),
+		"Sources/SafeDICore/Generators/DependencyTreeGenerator.swift": PendingRootedSites(count: 3, growsWith: "production roots and seam call places", lane: "facts core with the node records integrator"),
+		"Sources/SafeDICore/Generators/MockLowering+NodeRecords.swift": PendingRootedSites(count: 2, growsWith: "mock roots", lane: "node records integrator"),
+		"Sources/SafeDICore/Generators/MockLowering+UnbuiltTree.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
+		"Sources/SafeDICore/Generators/MockLowering+Walk.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
+		"Sources/SafeDICore/Generators/MockRootTreeFacts.swift": PendingRootedSites(count: 9, growsWith: "mock roots", lane: "scaling"),
+		"Sources/SafeDICore/Generators/MockTreeNamesFromWorld.swift": PendingRootedSites(count: 3, growsWith: "mock roots", lane: "lane 7"),
+		"Sources/SafeDICore/Generators/NodeRecords/DependencyTreeGenerator+NodeRecords.swift": PendingRootedSites(count: 16, growsWith: "production and seam-world roots the records lay out, and seams a test observes the place drafts of", lane: "node records integrator; C1 for the place drafts, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
+		"Sources/SafeDICore/Generators/NodeRecords/NodeRecords.swift": PendingRootedSites(count: 1, growsWith: "roots the records refuse", lane: "node records integrator, with the refusal bit"),
+		"Sources/SafeDICore/Generators/TypeFacts/MockWorldsSharedGraph.swift": PendingRootedSites(count: 3, growsWith: "mock roots", lane: "scaling"),
+		"Sources/SafeDICore/Generators/TypeFacts/SeamTierOmissionsFromPlaces.swift": PendingRootedSites(count: 1, growsWith: "seams of the module whose place graph a test observes", lane: "C3, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
+		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsGraph.swift": PendingRootedSites(count: 1, growsWith: "callers of its own `init(root:)`", lane: "facts core, with the root-free split"),
+		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsReceivedValueSupplies.swift": PendingRootedSites(count: 2, growsWith: "seam roots", lane: "facts core"),
+		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsReport.swift": PendingRootedSites(count: 1, growsWith: "roots a report observer asks of", lane: "facts core"),
+		"Sources/SafeDICore/Models/ConstructionScope.swift": PendingRootedSites(count: 1, growsWith: "nothing: the declaration of `scopesOfWorld` itself", lane: "node records integrator, with the refusal bit"),
+	]
+
+	/// What a rooted site spells (`SourceRule.typeFactsRootedInitializer`), the patterns `rooted-sites.sh` counts.
+	private static let rootedSiteSpellings = [
+		"TypeFactsGraph(root:", "TypeFactsGraph(roots:", "TypeFactsGraph(topOf:", "TypeFactsWalk(root:",
+		"NodeRecords(world:", "NodeRecords(cleanWorld:", "TypeFactsImports(root:", "TypeFactsSendableConfigurations(root:",
+		"TypeFactsReceivedValueSupplies(root:", "(ofWorldRoot:", "(worldRoot:", "MockWorldsSharedGraph(",
+		"freezing(rootScope:", "scopesOfWorld",
+	]
+
+	/// The lines of `source` that hold a rooted site and are no comment, in order, each once.
+	static func rootedSiteLines(in source: String) -> [Int] {
+		var lines = [Int]()
+		for (index, line) in source.split(separator: "\n", omittingEmptySubsequences: false).enumerated()
+			where !line.drop(while: { $0 == " " || $0 == "\t" }).hasPrefix("//") && rootedSiteSpellings.contains(where: { line.contains($0) })
+		{
+			lines.append(index + 1)
+		}
+		return lines
 	}
 
 	/// The waivers in `tree`'s comments, in source order.
@@ -307,6 +403,11 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 		if node.declName.baseName.text == "unsafelyUnwrapped" {
 			record(.forceUnwrap, at: node.declName.baseName, "`unsafelyUnwrapped` traps on `nil` in a debug build and reads an undefined value in a release build")
 		}
+		if node.declName.baseName.text == "environment",
+		   node.base?.as(MemberAccessExprSyntax.self)?.declName.baseName.text == "processInfo"
+		{
+			record(.environmentRead, at: node.declName.baseName, "shipped code reads no environment variable: what it does depends on its inputs alone, so a switch is a `@TaskLocal` a test binds")
+		}
 		return .visitChildren
 	}
 
@@ -318,6 +419,9 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 		{
 			let memberName = memberAccess.declName.baseName
 			record(.stringScan, at: memberName, "`\(memberName.text)` reads every character of its text, and a generator’s code runs per place or per node: go over UTF-8 bytes (`GeneratedCodeText`), or waive a site that runs a bounded number of times with why")
+		}
+		if node.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text == "getenv" {
+			record(.environmentRead, at: node.calledExpression, "shipped code reads no environment variable: what it does depends on its inputs alone, so a switch is a `@TaskLocal` a test binds")
 		}
 		if let calledName = node.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text,
 		   Self.taskGroupFunctionNames.contains(calledName),
@@ -402,6 +506,9 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 		{
 			record(.uniqueKeysWithValues, at: label, message)
 		}
+		if let label = node.label?.text, Self.rootArgumentLabels.contains(label), Self.isZero(node.expression) {
+			record(.nodeRecordsRootLiteral, at: node.expression, Self.rootLiteralMessage)
+		}
 		return .visitChildren
 	}
 
@@ -476,6 +583,32 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 		return .visitChildren
 	}
 
+	override func visit(_ node: SubscriptCallExprSyntax) -> SyntaxVisitorContinueKind {
+		if let index = node.arguments.first, index.label == nil, Self.isZero(index.expression) {
+			record(.nodeRecordsRootLiteral, at: index.expression, Self.rootLiteralMessage)
+		}
+		return .visitChildren
+	}
+
+	override func visit(_ node: SequenceExprSyntax) -> SyntaxVisitorContinueKind {
+		// Unfolded, a binary operator's operands are the elements beside it, which bind tighter than any other operator
+		// these sites use.
+		let elements = Array(node.elements)
+		for index in elements.indices.dropFirst().dropLast() {
+			guard let operatorText = elements[index].as(BinaryOperatorExprSyntax.self)?.operator.text else { continue }
+			let left = elements[index - 1]
+			let right = elements[index + 1]
+			if Self.rootComparisonOperators.contains(operatorText) {
+				for (literal, other) in [(left, right), (right, left)] where Self.isZero(literal) && Self.namesDeclarationOrVariant(other) {
+					record(.nodeRecordsRootLiteral, at: literal, Self.rootLiteralMessage)
+				}
+			} else if operatorText == "??", Self.isZero(right), Self.namesDeclarationOrVariant(left) || Self.isExtremum(left) {
+				record(.nodeRecordsRootLiteral, at: right, Self.rootLiteralMessage)
+			}
+		}
+		return .visitChildren
+	}
+
 	/// Whether `binding`, a binding of a `@TaskLocal`, holds a function: its type, through any optional, parentheses and
 	/// attributes, is a function type, or, without a type, its value is a closure.
 	private static func holdsFunction(_ binding: PatternBindingSyntax) -> Bool {
@@ -502,6 +635,18 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 		}
 	}
 
+	override func visit(_ node: PatternBindingSyntax) -> SyntaxVisitorContinueKind {
+		if let type = node.typeAnnotation?.type,
+		   type.tokens(viewMode: .sourceAccurate).contains(where: { Self.identifierTypesOfDeclarationsAndVariants.contains($0.text) }),
+		   let value = node.initializer?.value
+		{
+			for token in value.tokens(viewMode: .sourceAccurate) where token.tokenKind == .integerLiteral("0") {
+				record(.nodeRecordsRootLiteral, at: token, Self.rootLiteralMessage)
+			}
+		}
+		return .visitChildren
+	}
+
 	override func visit(_ node: RegexLiteralExprSyntax) -> SyntaxVisitorContinueKind {
 		if node.regex.text.contains(Self.builderFunctionNamePrefix) {
 			record(.builderFunctionNamePrefix, at: node.regex, Self.builderFunctionNamePrefixMessage)
@@ -510,6 +655,45 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 	}
 
 	// MARK: Private
+
+	private static let rootLiteralMessage = "the node records read the root as their source gives it (`rootVariant`, `rootDeclaration`), never as the literal `0`"
+
+	/// The argument labels that name a declaration or a variant (`nodeRecordsRootLiteral`).
+	private static let rootArgumentLabels: Set = ["of", "from", "variant", "declaration", "builtBy", "atLevelOf", "parent"]
+
+	/// The operators that compare a declaration or a variant with the root (`nodeRecordsRootLiteral`).
+	private static let rootComparisonOperators: Set = ["==", "!=", ">"]
+
+	/// The names of a declaration or a variant (`nodeRecordsRootLiteral`), beside those ending in `rootNameSuffixes`.
+	private static let rootNames: Set = ["declaration", "variant", "parent", "node", "level", "child", "callee", "caller", "member", "home", "root"]
+
+	/// The endings of a name of a declaration or a variant (`nodeRecordsRootLiteral`).
+	private static let rootNameSuffixes = ["Declaration", "Variant", "Parent"]
+
+	/// The types of a declaration's and a variant's IDs (`nodeRecordsRootLiteral`).
+	private static let identifierTypesOfDeclarationsAndVariants: Set = ["VariantID", "DeclarationID"]
+
+	/// Whether `expression` is the integer literal `0`.
+	private static func isZero(_ expression: some SyntaxProtocol) -> Bool {
+		expression.as(IntegerLiteralExprSyntax.self)?.literal.text == "0"
+	}
+
+	/// Whether `expression` is a name, or a member, that names a declaration or a variant, read through `?` or not.
+	private static func namesDeclarationOrVariant(_ expression: ExprSyntax) -> Bool {
+		if let optionalChaining = expression.as(OptionalChainingExprSyntax.self) {
+			namesDeclarationOrVariant(optionalChaining.expression)
+		} else if let name = expression.as(DeclReferenceExprSyntax.self)?.baseName.text ?? expression.as(MemberAccessExprSyntax.self)?.declName.baseName.text {
+			rootNames.contains(name) || rootNameSuffixes.contains { name.hasSuffix($0) }
+		} else {
+			false
+		}
+	}
+
+	/// Whether `expression` calls `min()` or `max()`, which `??` gives the root in place of when nothing is there.
+	private static func isExtremum(_ expression: ExprSyntax) -> Bool {
+		guard let calledName = expression.as(FunctionCallExprSyntax.self)?.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text else { return false }
+		return calledName == "min" || calledName == "max"
+	}
 
 	private static let trappingFunctionNames: Set = ["fatalError", "precondition", "preconditionFailure", "assert", "assertionFailure"]
 
