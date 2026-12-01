@@ -90,33 +90,51 @@ public struct Generate: AsyncParsableCommand {
 	/// test fails while a stored property of the command is missing here.
 	var optionValuesDigested: [(label: String, value: String)] {
 		[
-			("swiftSourcesFilePath", String(reflecting: swiftSourcesFilePath)),
-			("include", String(reflecting: include)),
-			("additionalImportedModules", String(reflecting: additionalImportedModules)),
-			("moduleInfoOutput", String(reflecting: moduleInfoOutput)),
-			("dependentModuleInfoFilePath", String(reflecting: dependentModuleInfoFilePath)),
-			("transitiveModuleInfoFilePath", String(reflecting: transitiveModuleInfoFilePath)),
-			("unusedInputsListOutput", String(reflecting: unusedInputsListOutput)),
-			("moduleTypesOutput", String(reflecting: moduleTypesOutput)),
-			("moduleTypesBesideModuleInfo", String(reflecting: moduleTypesBesideModuleInfo)),
-			("swiftManifest", String(reflecting: swiftManifest)),
-			("outputDirectory", String(reflecting: outputDirectory)),
-			("mockScopedFiles", String(reflecting: mockScopedFiles)),
-			("projectRoot", String(reflecting: projectRoot)),
-			("activeCompilationConditions", String(reflecting: activeCompilationConditions)),
-			("buildSettingActiveCompilationConditions", String(reflecting: buildSettingActiveCompilationConditions)),
-			("buildSettingOtherSwiftFlags", String(reflecting: buildSettingOtherSwiftFlags)),
-			("combinedOutput", String(reflecting: combinedOutput)),
-			("splitCombinedOutputMocks", String(reflecting: splitCombinedOutputMocks)),
-			("dotFileOutput", String(reflecting: dotFileOutput)),
-			("treeForcersOutput", String(reflecting: treeForcersOutput)),
-			("moduleName", String(reflecting: moduleName)),
-			("packageName", String(reflecting: packageName)),
-			("moduleInfoPositionsInOwnFile", String(reflecting: moduleInfoPositionsInOwnFile)),
-			("warningsMayBeReplayedFromCache", String(reflecting: warningsMayBeReplayedFromCache)),
-			("moduleInfoViewsReferToModules", String(reflecting: moduleInfoViewsReferToModules)),
-			("compilerReceivesInputPathsUnchanged", String(reflecting: compilerReceivesInputPathsUnchanged)),
+			("swiftSourcesFilePath", Self.digested(swiftSourcesFilePath)),
+			("include", Self.digested(include)),
+			("additionalImportedModules", Self.digested(additionalImportedModules)),
+			("moduleInfoOutput", Self.digested(moduleInfoOutput)),
+			("dependentModuleInfoFilePath", Self.digested(dependentModuleInfoFilePath)),
+			("transitiveModuleInfoFilePath", Self.digested(transitiveModuleInfoFilePath)),
+			("unusedInputsListOutput", Self.digested(unusedInputsListOutput)),
+			("moduleTypesOutput", Self.digested(moduleTypesOutput)),
+			("moduleTypesBesideModuleInfo", Self.digested(moduleTypesBesideModuleInfo)),
+			("swiftManifest", Self.digested(swiftManifest)),
+			("outputDirectory", Self.digested(outputDirectory)),
+			("mockScopedFiles", Self.digested(mockScopedFiles)),
+			("projectRoot", Self.digested(projectRoot)),
+			("activeCompilationConditions", Self.digested(activeCompilationConditions)),
+			("buildSettingActiveCompilationConditions", Self.digested(buildSettingActiveCompilationConditions)),
+			("buildSettingOtherSwiftFlags", Self.digested(buildSettingOtherSwiftFlags)),
+			("combinedOutput", Self.digested(combinedOutput)),
+			("splitCombinedOutputMocks", Self.digested(splitCombinedOutputMocks)),
+			("dotFileOutput", Self.digested(dotFileOutput)),
+			("treeForcersOutput", Self.digested(treeForcersOutput)),
+			("moduleName", Self.digested(moduleName)),
+			("packageName", Self.digested(packageName)),
+			("moduleInfoPositionsInOwnFile", Self.digested(moduleInfoPositionsInOwnFile)),
+			("warningsMayBeReplayedFromCache", Self.digested(warningsMayBeReplayedFromCache)),
+			("moduleInfoViewsReferToModules", Self.digested(moduleInfoViewsReferToModules)),
+			("compilerReceivesInputPathsUnchanged", Self.digested(compilerReceivesInputPathsUnchanged)),
 		]
+	}
+
+	/// An option's value as `optionValuesDigested` spells it: each spelling tells every value of its type apart, and
+	/// none reads a value through reflection, whose first uses of each type cost a run more than the rest of the digest.
+	private static func digested(_ value: String?) -> String {
+		value.map { "some \($0.utf8.count) \($0)" } ?? "none"
+	}
+
+	private static func digested(_ value: [String]) -> String {
+		var spelling = "\(value.count)"
+		for element in value {
+			spelling += " \(element.utf8.count) \(element)"
+		}
+		return spelling
+	}
+
+	private static func digested(_ value: Bool) -> String {
+		value ? "true" : "false"
 	}
 
 	public func run() async throws {
@@ -348,13 +366,9 @@ public struct Generate: AsyncParsableCommand {
 			)
 			resolvedSwiftManifest = manifestPath
 		}
-		let manifest: SafeDIToolManifest? = try resolvedSwiftManifest.map { resolvedSwiftManifest in
-			try JSONDecoder().decode(
-				SafeDIToolManifest.self,
-				// safedi-source-rule: allow outsideRead — the manifest, before the module is assembled, which every run makes again, one the generate skip admits included; the digest covers it as decoded (`GenerateSkip.Digest.Entry.manifest`).
-				from: Data(contentsOf: resolvedSwiftManifest.asFileURL),
-			)
-		}
+		// safedi-source-rule: allow outsideRead — the manifest, before the module is assembled, which every run makes again, one the generate skip admits included; the digest covers these bytes (`GenerateSkip.Digest.Entry.manifest`).
+		let manifestBytes = try resolvedSwiftManifest.map { try Data(contentsOf: $0.asFileURL) }
+		let manifest: SafeDIToolManifest? = try manifestBytes.map { try JSONDecoder().decode(SafeDIToolManifest.self, from: $0) }
 		if let manifest {
 			try Self.validateEachOutputIsWrittenOnce(by: manifest)
 		}
@@ -497,6 +511,7 @@ public struct Generate: AsyncParsableCommand {
 			referenceResolver: referenceResolver,
 			membership: membership,
 			manifest: manifest,
+			manifestBytes: manifestBytes,
 			moduleInfoDestination: moduleInfoDestination,
 			projectFilePaths: projectFilePaths,
 			comparisonFilePaths: comparisonFilePaths,
@@ -1217,6 +1232,8 @@ public struct Generate: AsyncParsableCommand {
 		let membership: ModuleMembership?
 		/// The manifest this run writes the outputs of.
 		let manifest: SafeDIToolManifest?
+		/// The bytes `manifest` was decoded from, which the digest of a run the skip admits covers.
+		let manifestBytes: Data?
 		/// Where the module info this run writes goes, and the module it names.
 		let moduleInfoDestination: (path: String, moduleName: String)?
 		/// How the manifest’s project spells its files, or `nil` without a project root.

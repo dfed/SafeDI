@@ -139,7 +139,7 @@ enum GenerateSkip {
 			case options
 			/// The directory the run works in, against which relative paths resolve.
 			case workingDirectory
-			/// The manifest, as decoded.
+			/// The manifest’s bytes, as `generate` read them.
 			case manifest
 			/// The bytes of the target graph the plugin wrote beside the input CSV, or that there is none.
 			case targetGraph
@@ -176,9 +176,7 @@ enum GenerateSkip {
 					// safedi-source-rule: allow outsideRead — the digest’s `workingDirectory` entry.
 					bytes.append(contentsOf: FileManager.default.currentDirectoryPath.utf8)
 				case .manifest:
-					let encoder = JSONEncoder()
-					encoder.outputFormatting = .sortedKeys
-					bytes.append(contentsOf: (try? encoder.encode(inputs.manifest)) ?? Data())
+					bytes.append(contentsOf: inputs.manifestBytes ?? Data())
 				case .targetGraph:
 					if let swiftSourcesFilePath = command.swiftSourcesFilePath,
 					   // safedi-source-rule: allow outsideRead — the digest’s `targetGraph` entry, the bytes `ModuleMembership` decodes.
@@ -199,7 +197,7 @@ enum GenerateSkip {
 					}
 				case .projectRoot:
 					// A run the skip admits has a manifest written by `scan`, which records its project root.
-					bytes.append(contentsOf: "\(String(describing: inputs.projectFilePaths?.reportedProjectRoot))\n".utf8)
+					bytes.append(contentsOf: (inputs.projectFilePaths.map { "some \($0.reportedProjectRoot)\n" } ?? "none\n").utf8)
 					bytes.append(contentsOf: "\(inputs.comparisonFilePaths.reportedProjectRoot)\n\(inputs.comparisonFilePaths.normalizedProjectRoot.path)\n".utf8)
 				case .module:
 					var writer = BinaryWriter.writingStringsInline()
@@ -210,7 +208,10 @@ enum GenerateSkip {
 					writer.write(inputs.sourceConfiguration)
 					bytes = writer.bytes
 				case .evaluator:
-					bytes.append(contentsOf: "\(inputs.evaluator.activeCompilationConditions.sorted())\n\(String(describing: inputs.evaluator.mockConditionalCompilation))".utf8)
+					for condition in inputs.evaluator.activeCompilationConditions.sorted() {
+						bytes.append(contentsOf: "\(condition.utf8.count) \(condition)\n".utf8)
+					}
+					bytes.append(contentsOf: (inputs.evaluator.mockConditionalCompilation.map { "some \($0)" } ?? "none").utf8)
 				case .additionalImportedModules:
 					bytes.append(contentsOf: inputs.resolvedAdditionalImportedModules.joined(separator: "\n").utf8)
 				}
@@ -245,7 +246,7 @@ enum GenerateSkip {
 	/// A 128-bit checksum of some bytes: two lanes of xxHash64's rounds from different seeds, each mixed at its end, and
 	/// the length. It is not cryptographic, and need not be: the bytes are the project's own sources and the code
 	/// generated from them, which whoever could forge a collision already controls.
-	struct Checksum: Codable, Hashable, Sendable {
+	struct Checksum: BinaryCodable, Hashable, Sendable {
 		init(of bytes: [UInt8]) {
 			let (first, second) = bytes.withUnsafeBytes { bytes in
 				(Self.lane(of: bytes, seed: 0x27D4EB2F165667C5), Self.lane(of: bytes, seed: 0x165667B19E3779F9))
@@ -257,6 +258,18 @@ enum GenerateSkip {
 
 		init(of data: Data) {
 			self.init(of: [UInt8](data))
+		}
+
+		init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+			first = try reader.readUnsigned()
+			second = try reader.readUnsigned()
+			length = try reader.readUnsigned()
+		}
+
+		func write(to writer: inout BinaryWriter) {
+			writer.writeUnsigned(first)
+			writer.writeUnsigned(second)
+			writer.writeUnsigned(length)
 		}
 
 		let first: UInt64
@@ -278,7 +291,7 @@ enum GenerateSkip {
 
 	/// The module's own files as a generated file's imports read them (`FulfillerImports.OwnFiles`): their paths, and a
 	/// checksum of the bytes the read found in each, or of its being unreadable.
-	struct OwnFilesRead: Codable, Equatable, Sendable {
+	struct OwnFilesRead: BinaryCodable, Equatable, Sendable {
 		/// The checksum of the files at `paths` as they are now.
 		init(readingFilesAt paths: [String]) {
 			// safedi-source-rule: allow outsideRead — the module’s own files a generated file’s imports read, each checksummed into the record (`OwnFilesRead`) and compared before a skip.
@@ -299,6 +312,16 @@ enum GenerateSkip {
 			}
 			self.paths = paths.sorted()
 			checksum = Checksum(of: bytes)
+		}
+
+		init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+			paths = try reader.read()
+			checksum = try reader.read()
+		}
+
+		func write(to writer: inout BinaryWriter) {
+			writer.write(paths)
+			writer.write(checksum)
 		}
 
 		let paths: [String]
@@ -323,7 +346,22 @@ enum GenerateSkip {
 	// MARK: Record
 
 	/// An output a run wrote: its path as the manifest names it, and a checksum of the bytes the run produced for it.
-	struct WrittenOutput: Codable, Equatable, Sendable {
+	struct WrittenOutput: BinaryCodable, Equatable, Sendable {
+		init(path: String, checksum: Checksum) {
+			self.path = path
+			self.checksum = checksum
+		}
+
+		init(readingFrom reader: inout BinaryReader) throws(BinaryDecodingError) {
+			path = try reader.readString()
+			checksum = try reader.read()
+		}
+
+		func write(to writer: inout BinaryWriter) {
+			writer.writeString(path)
+			writer.write(checksum)
+		}
+
 		let path: String
 		let checksum: Checksum
 
@@ -335,7 +373,7 @@ enum GenerateSkip {
 	}
 
 	/// What a run that generated left beside the manifest for the next run to compare with.
-	struct Record: Codable, Sendable {
+	struct Record: Sendable {
 		/// The digest of the run, which covers the build of the tool that ran it (`Digest.Entry.toolIdentity`).
 		let digest: Checksum
 		/// Every output the run wrote, whether or not its bytes changed.
@@ -350,7 +388,7 @@ enum GenerateSkip {
 		init?(atPath path: String) {
 			// safedi-source-rule: allow outsideRead — the record itself, which a skip compares.
 			guard let data = FileManager.default.contents(atPath: path),
-			      let record = try? JSONDecoder().decode(Self.self, from: data)
+			      let record = try? data.withUnsafeBytes({ bytes in try Self.read(from: bytes) })
 			else {
 				return nil
 			}
@@ -375,11 +413,44 @@ enum GenerateSkip {
 		/// Writes the record to `path` in one step, so that no run reads part of it. Best-effort.
 		@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 		func write(toPath path: String) {
-			let encoder = JSONEncoder()
-			encoder.outputFormatting = .sortedKeys
-			guard let data = try? encoder.encode(self) else { return }
+			guard let data = try? encoded() else { return }
 			try? data.write(toPath: path, atomically: true)
 		}
+
+		/// The record in SafeDITool's binary format: a magic string, then the digest, the outputs and the own files read.
+		/// The warnings follow as JSON, and only where there are any, since describing a value through `Codable` costs
+		/// every run that writes one: most runs warn about nothing.
+		private func encoded() throws -> Data {
+			var writer = BinaryWriter()
+			writer.writeString(Self.magic)
+			writer.write(digest)
+			writer.write(outputs)
+			writer.write(ownFilesRead)
+			if warnings.isEmpty {
+				writer.writeEncoding([])
+			} else {
+				try writer.writeEncoding([UInt8](JSONEncoder().encode(warnings)))
+			}
+			return Data(writer.encoded)
+		}
+
+		/// The record `bytes` hold, or `nil` where they hold another kind of file.
+		private static func read(from bytes: UnsafeRawBufferPointer) throws -> Record? {
+			var reader = try BinaryReader(bytes: bytes)
+			guard try reader.readString() == magic else {
+				return nil
+			}
+			let digest = try reader.read() as Checksum
+			let outputs = try reader.read() as [WrittenOutput]
+			let ownFilesRead = try reader.read() as OwnFilesRead?
+			let warningBytes = try reader.readEncoding()
+			try reader.finish()
+			let warnings = try warningBytes.isEmpty ? [] : JSONDecoder().decode([SourceDiagnostic].self, from: Data(warningBytes))
+			return Record(digest: digest, outputs: outputs, warnings: warnings, ownFilesRead: ownFilesRead)
+		}
+
+		/// Opens every record, so that a file of another kind, or a record another format of it wrote, is not read.
+		private static let magic = "safedi-generate-record-1"
 
 		/// Removes the record at `path`, so that a run that fails or is stopped after it leaves no record. Best-effort.
 		static func remove(atPath path: String) {

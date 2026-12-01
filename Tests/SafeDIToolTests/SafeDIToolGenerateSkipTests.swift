@@ -380,6 +380,37 @@ struct SafeDIToolGenerateSkipTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func record_readsBackDigestOutputsAndOwnFilesRead_whenWrittenToFile() {
+		let path = TestTemporaryDirectory.uniquePath(pathExtension: "safediGenerateRecord")
+		filesToDelete.append(path)
+		let digest = GenerateSkip.Checksum(of: Data("digest".utf8))
+		let outputs = [
+			GenerateSkip.WrittenOutput(path: "First.swift", checksum: .init(of: Data("first".utf8))),
+			GenerateSkip.WrittenOutput(path: "Second.swift", checksum: .init(of: Data("second".utf8))),
+		]
+		let ownFilesRead = GenerateSkip.OwnFilesRead(paths: ["B.swift", "A.swift"], contents: [Data("b".utf8), nil])
+		GenerateSkip.Record(digest: digest, outputs: outputs, warnings: [], ownFilesRead: ownFilesRead).write(toPath: path.path)
+
+		let record = GenerateSkip.Record(atPath: path.path)
+		#expect(record?.digest == digest)
+		#expect(record?.outputs == outputs)
+		#expect(record?.warnings == [])
+		#expect(record?.ownFilesRead == ownFilesRead)
+	}
+
+	@Test
+	mutating func record_isUnreadable_whenFileHoldsAnotherKindOfBinaryFile() throws {
+		let path = TestTemporaryDirectory.uniquePath(pathExtension: "safediGenerateRecord")
+		filesToDelete.append(path)
+		var writer = BinaryWriter()
+		writer.writeString("safedi-another-kind-of-file")
+		try Data(writer.encoded).write(to: path)
+
+		#expect(GenerateSkip.Record(atPath: path.path) == nil)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func ownFilesRead_isChanged_whenFileReadIsRemoved() throws {
 		let path = TestTemporaryDirectory.uniquePath(pathExtension: "swift")
 		filesToDelete.append(path)
@@ -409,6 +440,20 @@ struct SafeDIToolGenerateSkipTests: ~Copyable {
 		let digestedLabels = command.optionValuesDigested.map(\.label)
 
 		#expect(digestedLabels.sorted() == storedLabels.sorted())
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func optionValuesDigested_tellsValuesApart_whenOptionsDifferOnlyInHowTheirTextJoins() throws {
+		let spellings = try [
+			["sources.csv", "--include", "a b"],
+			["sources.csv", "--include", "a", "b"],
+			["sources.csv", "--module-name", "none"],
+			["sources.csv"],
+			["sources.csv", "--compiler-receives-input-paths-unchanged"],
+		].map { try Generate.parse($0).optionValuesDigested.map { "\($0.label)=\($0.value)" } }
+
+		#expect(Set(spellings).count == spellings.count)
 	}
 
 	// MARK: Fixtures
