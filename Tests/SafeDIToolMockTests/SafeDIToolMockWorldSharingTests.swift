@@ -3145,6 +3145,311 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.differences == [])
 	}
 
+	/// `section`, the row each world reads beneath its own `panel`, starts as each world's own `mainSection`, a `Section`
+	/// too, so the world built whole could lay the two out as one class, which a leaf would hide: each world walks
+	/// `section` instead of reading it as a leaf, and lays out as the world built whole.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_walksLeafRow_whenLeafStartsAsWorldsOwnPlaceOfSameType() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": """
+				@Instantiable(generateMock: true)
+				public struct Screen0: Instantiable {
+				    public init(mainSection: Section, panel: Panel) {
+				        self.mainSection = mainSection
+				        self.panel = panel
+				    }
+
+				    @Instantiated let mainSection: Section
+				    @Instantiated let panel: Panel
+				}
+
+				@Instantiable(generateMock: true)
+				public struct Screen1: Instantiable {
+				    public init(mainSection: Section, panel: Panel) {
+				        self.mainSection = mainSection
+				        self.panel = panel
+				    }
+
+				    @Instantiated let mainSection: Section
+				    @Instantiated let panel: Panel
+				}
+
+				@Instantiable
+				public struct Panel: Instantiable {
+				    public init(section: Section) {
+				        self.section = section
+				    }
+
+				    @Instantiated let section: Section
+				}
+
+				@Instantiable
+				public struct Section: Instantiable {
+				    public init(badge: Badge) {
+				        self.badge = badge
+				    }
+
+				    @Instantiated let badge: Badge
+				}
+
+				@Instantiable
+				public struct Badge: Instantiable {
+				    public init() {}
+				}
+				"""],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: badge: Badge, reading sendableConfigurationTypeNames(): []
+		1: section: Section, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		worlds:
+		Screen0: clean, own 2, shared 2, built whole 4
+		Screen1: clean, own 2, shared 2, built whole 4
+		differences:
+		""")
+		#expect(report.worldsReadingRowsAsLeavesCount == 0)
+		#expect(report.worldsLaidOutAgainWholeCount == 0)
+		#expect(report.differences == [])
+	}
+
+	/// Each world walks `section`, since `source`, beneath its row `consumer`, builds `Service` as each world's own
+	/// `service` does. Walking `consumer` makes `extra`, a row it builds, a leaf, which `hub`, the leaf each world reaches
+	/// through its own `other`, reaches too: two leaves of one row would each declare its function, so `hub` is walked
+	/// as well, in the layout that walks `section` rather than one after it (`closingRowsToWalk`), and each world lays out
+	/// as the world built whole.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_walksLeafInLayoutThatWalksChain_whenLeafReachesRowWalkingChainMakesLeaf() async throws {
+		var layoutCounts = [Int]()
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			let (output, layoutCount) = try await Self.countingTypeKeyLayouts {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [],
+					swiftFileContentByFilePath: ["Screens.swift": """
+					@Instantiable(generateMock: true)
+					public struct Screen0: Instantiable {
+					    public init(service: Service, panel: Panel, other: Other) {
+					        self.service = service
+					        self.panel = panel
+					        self.other = other
+					    }
+
+					    @Instantiated let service: Service
+					    @Instantiated let panel: Panel
+					    @Instantiated let other: Other
+					}
+
+					@Instantiable(generateMock: true)
+					public struct Screen1: Instantiable {
+					    public init(service: Service, panel: Panel, other: Other) {
+					        self.service = service
+					        self.panel = panel
+					        self.other = other
+					    }
+
+					    @Instantiated let service: Service
+					    @Instantiated let panel: Panel
+					    @Instantiated let other: Other
+					}
+
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(section: Section) {
+					        self.section = section
+					    }
+
+					    @Instantiated let section: Section
+					}
+
+					@Instantiable
+					public struct Section: Instantiable {
+					    public init(consumer: Consumer) {
+					        self.consumer = consumer
+					    }
+
+					    @Instantiated let consumer: Consumer
+					}
+
+					@Instantiable
+					public struct Consumer: Instantiable {
+					    public init(extra: Extra, source: Service) {
+					        self.extra = extra
+					        self.source = source
+					    }
+
+					    @Instantiated let extra: Extra
+					    @Received(fulfilledByDependencyNamed: "service", ofType: Service.self) let source: Service
+					}
+
+					@Instantiable
+					public struct Extra: Instantiable {
+					    public init(dot: Dot) {
+					        self.dot = dot
+					    }
+
+					    @Instantiated let dot: Dot
+					}
+
+					@Instantiable
+					public struct Dot: Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable
+					public struct Other: Instantiable {
+					    public init(hub: Hub) {
+					        self.hub = hub
+					    }
+
+					    @Instantiated let hub: Hub
+					}
+
+					@Instantiable
+					public struct Hub: Instantiable {
+					    public init(extra: Extra) {
+					        self.extra = extra
+					    }
+
+					    @Instantiated let extra: Extra
+					}
+
+					@Instantiable
+					public struct Service: Instantiable {
+					    public init() {}
+					}
+					"""],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
+			}
+			layoutCounts.append(layoutCount)
+			return output
+		}
+		#expect(report.printed == """
+		rows:
+		0: section: Section, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		2: extra: Extra, reading firstParentCapturesOverridesLocal(d2): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		3: dot: Dot, reading sendableConfigurationTypeNames(): []
+		4: source: Service, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): []
+		5: hub: Hub, reading firstParentCapturesOverridesLocal(d5): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		worlds:
+		Screen0: clean, own 3, shared 2, built whole 9
+		Screen1: clean, own 3, shared 2, built whole 9
+		differences:
+		""")
+		#expect(report.worldsReadingRowsAsLeavesCount == 0)
+		#expect(report.worldsLaidOutAgainWholeCount == 0)
+		#expect(report.differences == [])
+		// The type key's layouts of the run with sharing, whose report reads the worlds from the rows, then of the run
+		// without: walking `hub` one layout later would lay the worlds' readings of the rows out again, 20 layouts in all.
+		#expect(layoutCounts == [16, 2])
+	}
+
+	/// `A` builds `token` spelled `any TokenProtocol` and `B` spelled `TokenProtocol`, and each builds `Panel`, which
+	/// receives it: the pass lays `panel`, one row, out in two classes, each world meets both, and each lays out as the
+	/// world built whole.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutWorldsBuiltWhole_whenOneReceiveIsFulfilledThroughTwoSpellingsOfItsType() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": """
+				@Instantiable(generateMock: true)
+				public struct Screen0: Instantiable {
+				    public init(a: A, b: B) {
+				        self.a = a
+				        self.b = b
+				    }
+
+				    @Instantiated let a: A
+				    @Instantiated let b: B
+				}
+
+				@Instantiable(generateMock: true)
+				public struct Screen1: Instantiable {
+				    public init(a: A, b: B) {
+				        self.a = a
+				        self.b = b
+				    }
+
+				    @Instantiated let a: A
+				    @Instantiated let b: B
+				}
+
+				@Instantiable
+				public struct A: Instantiable {
+				    public init(token: any TokenProtocol, panel: Panel) {
+				        self.token = token
+				        self.panel = panel
+				    }
+
+				    @Instantiated(fulfilledByType: "TokenImpl") let token: any TokenProtocol
+				    @Instantiated let panel: Panel
+				}
+
+				@Instantiable
+				public struct B: Instantiable {
+				    public init(token: TokenProtocol, panel: Panel) {
+				        self.token = token
+				        self.panel = panel
+				    }
+
+				    @Instantiated(fulfilledByType: "TokenImpl") let token: TokenProtocol
+				    @Instantiated let panel: Panel
+				}
+
+				@Instantiable
+				public struct Panel: Instantiable {
+				    public init(section: Section, token: any TokenProtocol) {
+				        self.section = section
+				        self.token = token
+				    }
+
+				    @Instantiated let section: Section
+				    @Received let token: any TokenProtocol
+				}
+
+				@Instantiable
+				public struct Section: Instantiable {
+				    public init() {}
+				}
+
+				public protocol TokenProtocol {}
+
+				@Instantiable
+				public struct TokenImpl: Instantiable, TokenProtocol {
+				    public init() {}
+				}
+				"""],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: token: any TokenProtocol, reading sendableConfigurationTypeNames(): []
+		1: panel: Panel, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		2: section: Section, reading sendableConfigurationTypeNames(): []
+		3: token: TokenProtocol, reading sendableConfigurationTypeNames(): []
+		1: panel: Panel, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		worlds:
+		Screen0: clean, own 2, shared 4, built whole 7
+		Screen1: clean, own 2, shared 4, built whole 7
+		differences:
+		""")
+		#expect(report.worldsReadingRowsAsLeavesCount == 0)
+		#expect(report.worldsLaidOutAgainWholeCount == 2)
+		#expect(report.differences == [])
+	}
+
 	/// Each feature builds `leaf0Builder` and `leaf1Builder` and the builder of the next feature, so each world reaches the
 	/// leaves' rows both as its own and beneath the next feature's row: the world built whole declares each leaf's function
 	/// once, so a world walks every row that would declare one a second time and reads the others as leaves.
@@ -4927,6 +5232,21 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		}
 		""",
 	]
+
+	/// What `body` returns, and how many times the type key laid a body out while it ran
+	/// (`GenerationWork.Step.layingOutTypeKeyViews`).
+	private static func countingTypeKeyLayouts<Output>(_ body: () async throws -> Output) async throws -> (Output, Int) {
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let output = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await body()
+		}
+		continuation.finish()
+		var layoutCount = 0
+		for await work in stream where work.step == .layingOutTypeKeyViews {
+			layoutCount += 1
+		}
+		return (output, layoutCount)
+	}
 
 	/// The one sharing report the module's mock generation hands the observer while `body` runs, with mock roots laid out
 	/// from their records and sharing on. `body` runs again with sharing off, and every file it generates must be the
