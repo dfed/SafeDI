@@ -53,7 +53,9 @@ extension NodeRecords {
 		var fieldArguments = [(position: Int, argument: Initializer.Argument)]()
 		var position = 0
 		for argument in mockConstructionFunction(of: instantiable, builtBy: construction)?.arguments ?? [] {
-			if dependenciesByLabel[argument.innerLabel]?.contains(where: argument.isFulfilled(by:)) == true {
+			let dependenciesOfLabel = dependenciesByLabel[argument.innerLabel] ?? []
+			GenerationWork.record(dependenciesOfLabel.count, by: .askingConfigurationFieldArgument)
+			if dependenciesOfLabel.contains(where: argument.isFulfilled(by:)) {
 				position += 1
 			} else if argument.hasDefaultValue, !argument.isLeftToItsDefault {
 				fieldArguments.append((position: position, argument: argument))
