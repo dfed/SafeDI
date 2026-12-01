@@ -247,9 +247,7 @@ struct FillFacts: Sendable {
 				case .fill: false
 				}
 			}
-			if declaration != node, passesUpAPlace {
-				return true
-			}
+			guard declaration == node || !passesUpAPlace else { return true }
 			for child in world.edges(from: declaration) where visited.insert(child).inserted {
 				pending.append(child)
 			}
@@ -414,12 +412,10 @@ struct FillCallerSources {
 		var callee = callee
 		while true {
 			switch source.kind {
-			case .none:
-				// No declaration before the call answers the read: the scope that makes the call builds a declaration of its own
-				// made after the call first, where it makes one. That is the tree's answer: a scope's nearest declarations hold
-				// every label the scope builds, wherever it builds it (`NearestDeclarations`), and the fill facts observation
-				// compares this answer with the tree's in every test that fills a place.
-				return world.edges(from: world.declaration(of: callee)).lazy.filter { world.construction(of: $0) != .fill }.compactMap { world.property(of: $0) }.first { $0.label == label }
+			// `.none`: no declaration before the call answers the read, so the scope that makes the call answers it with a
+			// declaration of its own made after the call, where it makes one. That is the tree's answer: a scope's nearest
+			// declarations hold every label the scope builds, wherever it builds it (`NearestDeclarations`).
+			case .none: return world.edges(from: world.declaration(of: callee)).lazy.filter { world.construction(of: $0) != .fill }.compactMap { world.property(of: $0) }.first { $0.label == label }
 			case .bound:
 				// The declaration that binds the read: a property its scope builds, else one its type receives or forwards.
 				let binder = source.payload
