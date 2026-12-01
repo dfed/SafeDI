@@ -228,6 +228,11 @@ protocol NodeRecordVariantFacts {
 	/// The records of `call`, a call of another module's public mock at a mock root's level that fills places of the mock it
 	/// calls (`PublicMockFilledCallRecords`), or why node records leave the call to the walk.
 	func publicMockFilledCallRecords(of call: DeclarationID) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal>
+	/// What a mock root's lowering names that only the records of the root's level read: the root's own children, and
+	/// the passes over a whole world (`MockRootNames`). Asked unlogged: a row of the mock worlds' shared graph is at no
+	/// root's level, since its world has no root (`TypeFactsGraph.noRoot`, from which no edge leaves), so a row's are
+	/// empty, and a row that asked would differ from the world built whole (`MockWorldsRows`' check of each row).
+	var rootLevelNames: MockRootNames { get }
 }
 
 /// How many declarations and variants a world holds, for a walk that visits every one of them.
@@ -367,6 +372,10 @@ extension NodeRecordSources {
 extension TypeFactsGraph: NodeRecordSources, NodeRecordCycleParameterSources {
 	var factsGraph: TypeFactsGraph {
 		self
+	}
+
+	var rootLevelNames: MockRootNames {
+		mockRootNames
 	}
 
 	func placeCycleParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsVariantCycleParameters {
@@ -2209,7 +2218,7 @@ extension NodeRecords {
 			}
 			// A member of a mock root's loop of builders that nothing outside its loop reads has its function declared and its
 			// wrapper bound nowhere, as the walk writes it (`ScopeGenerator.loopMembersReadOnlyInsideTheirLoop`).
-			if case var .built(built) = record, world.parents(of: declaration).contains(where: { $0.parent == world.rootDeclaration }), world.mockRootNames.loopMembersBoundNowhere.contains(built.property) {
+			if case var .built(built) = record, world.parents(of: declaration).contains(where: { $0.parent == world.rootDeclaration }), world.rootLevelNames.loopMembersBoundNowhere.contains(built.property) {
 				built.declaresOnlyItsFunction = true
 				record = .built(built)
 			}

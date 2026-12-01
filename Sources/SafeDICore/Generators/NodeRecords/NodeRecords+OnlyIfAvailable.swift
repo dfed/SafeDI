@@ -163,7 +163,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var pinsByVariant = [[String: Set<Set<Pin>>]](repeating: [:], count: world.variantCount)
 		// By variant, the receives only if available that only some calls of it are beneath a pin of, each with those pins.
 		var pinsOfReceiveByVariant = [[Property: Set<Pin>]](repeating: [:], count: world.variantCount)
-		let pinnedLabels = world.isMockWorld ? labels.filter { world.mockRootNames.pinsFromAbove(label: $0) } : []
+		let pinnedLabels = world.isMockWorld ? labels.filter { world.rootLevelNames.pinsFromAbove(label: $0) } : []
 		for label in pinnedLabels {
 			pinsByVariant[Int(world.rootVariant)][label] = [[]]
 		}
@@ -263,7 +263,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					let declaredLabels = bindsLevelBesideParameters ? [] : Set(edges.compactMap { world.property(of: $0)?.label })
 						.union(scope.instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property.label))
 						.union(scope.instantiatedDependenciesNotGenerated.map(\.property.label))
-					let pinsNothing = variant == world.rootVariant && (world.property(of: world.declaration(of: callee)).map { world.mockRootNames.promotes($0) } ?? false)
+					let pinsNothing = variant == world.rootVariant && (world.property(of: world.declaration(of: callee)).map { world.rootLevelNames.promotes($0) } ?? false)
 					let requiredReceives = pinsNothing ? [] : DependencyTreeGenerator.propertiesReadByRequiredReceivesFromAbove(of: scope.instantiable, publicMockCall: scope.publicMockCall)
 					for (label, pinsOfCalls) in pinsByVariant[Int(variant)] where !declaredLabels.contains(label) {
 						for var pinsAbove in pinsOfCalls {

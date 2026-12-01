@@ -93,7 +93,7 @@ extension NodeRecords {
 		let passedBuilders = call.passedParameters.filter { $0.builder != nil }
 		if !passedBuilders.isEmpty {
 			let passedUpLabels = Set(call.passedUpBuilders.map(\.label))
-			if passedBuilders.contains(where: { passedUpLabels.contains($0.name) && world.mockRootNames.passedUpBuilderName(of: $0.dependency.property) == nil }) {
+			if passedBuilders.contains(where: { passedUpLabels.contains($0.name) && world.rootLevelNames.passedUpBuilderName(of: $0.dependency.property) == nil }) {
 				refusals.append(.publicMockCallPassesUp)
 			}
 		}
@@ -299,7 +299,7 @@ extension NodeRecords {
 			// mock takes the builder's struct (`MockLowering.Walk.publicMockCallNode` matches it by label too).
 			if let dependency = instantiable.dependencies.first(where: { $0.property.label == calledArgument.innerLabel }),
 			   call.passesUpBuilder(receivedAs: dependency.property),
-			   world.mockRootNames.passedUpBuilderName(of: dependency.property) != nil
+			   world.rootLevelNames.passedUpBuilderName(of: dependency.property) != nil
 			{
 				// The called mock takes the builder's struct, made of the builder alone.
 				builderStructValues[arguments.count] = .implicitMemberCall("init", arguments: [PlaceRead(

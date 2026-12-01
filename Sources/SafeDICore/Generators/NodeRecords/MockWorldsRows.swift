@@ -740,6 +740,9 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		names
 	}
 
+	/// None: a row is at no root's level (`NodeRecordVariantFacts.rootLevelNames`).
+	let rootLevelNames = MockRootNames()
+
 	var isMockWorld: Bool {
 		factsGraph.isMockWorld
 	}
