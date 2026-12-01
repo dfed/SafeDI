@@ -763,7 +763,32 @@ struct OnlyIfAvailableAnswers: Sendable {
 		      	return binding.property.propertyType.isInstantiator || (type.lazilyInstantiatedInstanceType == nil && !lazilyInstantiatedInstanceTypes.contains(type))
 		      })
 		else { throw .onlyIfAvailableAnsweredApart }
-		return zip(existingShared, otherShared).map { $0.property.typeDescription.isOptional ? $0 : $1 } + onlyOneCallSees
+		// The merged declarations keep the order each call sees them in, a declaration only one call sees beside the
+		// declarations both see where that call sees it, so that the merge of a third call's compares the declarations both
+		// see in the order the calls see them, never in an order the merge made: the mock root's forms of one label are
+		// seen in the order of their types' spellings, which a merge that moved the declarations one call lacks to the end
+		// would make a refusal follow.
+		var otherOnlyBeforeShared = [[Binding]](repeating: [], count: otherShared.count + 1)
+		var sharedSeen = 0
+		for binding in other {
+			if existingProperties.contains(binding.property.asUnwrappedProperty) {
+				sharedSeen += 1
+			} else {
+				otherOnlyBeforeShared[sharedSeen].append(binding)
+			}
+		}
+		var merged = [Binding]()
+		sharedSeen = 0
+		for binding in existing {
+			if otherProperties.contains(binding.property.asUnwrappedProperty) {
+				merged += otherOnlyBeforeShared[sharedSeen]
+				merged.append(binding.property.typeDescription.isOptional ? binding : otherShared[sharedSeen])
+				sharedSeen += 1
+			} else {
+				merged.append(binding)
+			}
+		}
+		return merged + otherOnlyBeforeShared[sharedSeen]
 	}
 
 	/// What a variant sees of one label where one call sees `existing` and another `other`, which differ only in that one

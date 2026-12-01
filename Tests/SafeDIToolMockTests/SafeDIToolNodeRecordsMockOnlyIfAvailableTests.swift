@@ -1772,6 +1772,43 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		#expect(everyRefusalByTypeName["Engine"] == everyRefusalByTypeName["Service"])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesAlike_whenMockRootBuildsCallsOfLabelsTwoFormsInEveryOrderUnderEitherTypeName() async throws {
+		// `namesApartSeenApartFixture` with the root's three properties in each of their six orders, and the type of
+		// `service` named `Engine`, whose form sorts before `Instantiator`, and `Service`, whose form sorts after it: the
+		// merge of what the calls of `Leaf` see (`OnlyIfAvailableAnswers.bindings(merging:with:mergesDeclarationsOneCallLacks:)`)
+		// meets the calls in every order and the mock root's two forms of `service` in either, and refuses alike in all
+		// twelve graphs.
+		var everyRefusalByGraph = [String: [[String]]]()
+		for typeName in ["Engine", "Service"] {
+			for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+				var fixture = [String: String]()
+				for (file, content) in Self.namesApartSeenApartFixture(
+					forwardingIsBuiltFirst: true,
+					rootPropertyOrder: order,
+					leaf: """
+					@Instantiable
+					public final class Leaf: Instantiable {
+					    public init(service: Engine?) {
+					        self.service = service
+					    }
+
+					    @Received(onlyIfAvailable: true) let service: Engine?
+					}
+					""",
+				) {
+					fixture[file.replacingOccurrences(of: "Engine", with: typeName)] = content.replacingOccurrences(of: "Engine", with: typeName)
+				}
+				let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+					try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+				}
+				everyRefusalByGraph["\(typeName) \(order)"] = reports.filter(\.isMockRoot).map(\.everyRefusal)
+			}
+		}
+		#expect(Set(everyRefusalByGraph.values).count == 1, "\(everyRefusalByGraph.sorted { $0.key < $1.key })")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -2777,8 +2814,11 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 	/// A mock root that builds `Middle` beneath `Forwarding`, which is forwarded `service`, and beneath `Plain`, which
 	/// declares none, beside `Gauge`, which receives an `Instantiator` of `service` only if available, so `mock()` names
 	/// its two overrides of `service` apart. `Middle` builds `leaf`'s type where one is given.
-	private static func namesApartSeenApartFixture(forwardingIsBuiltFirst: Bool, leaf: String?) -> [String: String] {
-		let rootProperties = forwardingIsBuiltFirst ? ["forwardingBuilder: Instantiator<Forwarding>", "gauge: Gauge", "plain: Plain"] : ["plain: Plain", "gauge: Gauge", "forwardingBuilder: Instantiator<Forwarding>"]
+	/// `rootPropertyOrder`, where given, orders the root's three properties, of `forwardingBuilder`, `gauge` and `plain`, by
+	/// their indices in that order, in place of `forwardingIsBuiltFirst`.
+	private static func namesApartSeenApartFixture(forwardingIsBuiltFirst: Bool, rootPropertyOrder: [Int]? = nil, leaf: String?) -> [String: String] {
+		let properties = ["forwardingBuilder: Instantiator<Forwarding>", "gauge: Gauge", "plain: Plain"]
+		let rootProperties = rootPropertyOrder.map { $0.map { properties[$0] } } ?? (forwardingIsBuiltFirst ? properties : properties.reversed())
 		var fixture = [
 			"Root.swift": """
 			@Instantiable(generateMock: true)
