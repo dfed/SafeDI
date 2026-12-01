@@ -217,7 +217,7 @@ extension NodeRecords {
 			.read(mockOverridesLocal(
 				of: parent,
 				labeled: property.label,
-				typed: mockConfigurationType(of: world.scope(of: parent).instantiable),
+				typed: mockConfigurationType(of: world.scope(of: parent).instantiable, in: world),
 				isConfigured: true,
 				in: world,
 			))
@@ -291,6 +291,13 @@ extension NodeRecords {
 	/// The type of the configuration of a node of `instantiable`'s type.
 	static func mockConfigurationType(of instantiable: Instantiable) -> TypeDescription {
 		.nested(name: ScopeGenerator.mockConfigurationStructName, parentType: instantiable.concreteInstantiable, generics: [])
+	}
+
+	/// The type of the configuration of a node of `instantiable`'s type in `world`: a public mock's module-level
+	/// configuration where the world is a public mock root's and configures the type (`PublicMockRootNames`), and the
+	/// type's own `SafeDIMockConfiguration` otherwise.
+	static func mockConfigurationType(of instantiable: Instantiable, in world: some NodeRecordVariantFacts) -> TypeDescription {
+		world.mockRootNames.publicMock?.configurationType(of: instantiable.concreteInstantiable) ?? mockConfigurationType(of: instantiable)
 	}
 
 	private static func mockOverridesLocalName(ofNodeLabeled label: String, isConfigured: Bool) -> String {

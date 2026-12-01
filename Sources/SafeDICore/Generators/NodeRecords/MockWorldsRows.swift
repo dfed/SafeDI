@@ -645,6 +645,12 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		true
 	}
 
+	/// A row's world reads the shared graph's mark, folded over every world, so it has none of its own calls; the shared
+	/// graph holds no cycle (`MockWorldsTable`), so no member of one asks.
+	func sendableMarkOfOwnCalls(_: VariantID) -> Bool? {
+		nil
+	}
+
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
 		parents.map { logged(.isSentToActor(declaration), in: $0) { $0.isSentToActor(declaration) } } ?? graph.isSentToActor(declaration)
 	}
@@ -943,11 +949,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	/// The shared graph's, which holds no cycle (`MockWorldsTable`): the same for every world.
 	var cycleFacts: TypeFactsCycleFacts? {
 		graph.cycleFacts
-	}
-
-	/// The shared graph's fold of closing calls, which holds no cycle: the same for every world.
-	var dropsClosingOfVariantMetAgain: Bool {
-		graph.dropsClosingOfVariantMetAgain
 	}
 
 	/// The table shares no fill (`MockWorldsTable`), so the shared graph's fills are none, the same for every world.

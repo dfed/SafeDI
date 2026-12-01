@@ -95,6 +95,29 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 	@Test(arguments: WrapperKind.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromNodeRecordsAsTreeWritesIt_whenRootFillsHoleHeldInWrapper(wrapper: WrapperKind) async throws {
+		// The fill of a wrapper's place returns what the seam's builder of the wrapper takes, in place of binding it
+		// (`BuiltPlaceRecord.returnsInsteadOfBindingItsWrapper`): the builder itself for an instantiator, which hands the
+		// fill's function what it forwards.
+		let feature = Self.featureFiles(hostDeclarations: ["@Received let analytics: Analytics", wrapper.declaration])
+		let modules = SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: Self.fulfillers + [Self.rootInstantiatingAnalytics])
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream {
+			reports.append(report)
+		}
+		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test(arguments: WrapperKind.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsWrapperAroundBuilderThatReturnsPlainValue_whenHoleIsHeldInWrapper(wrapper: WrapperKind) async throws {
 		let feature = Self.featureFiles(hostDeclarations: ["@Received let analytics: Analytics", wrapper.declaration])
 		let modules = SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: Self.fulfillers + [Self.rootInstantiatingAnalytics])
@@ -1310,9 +1333,12 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_takesSendableCaseForPlaceInsideFill_whenSeamFillsInnerSeamsHoleHeldInSendableWrapper() async throws {
-		// `Host` fills `Inner`'s hole, held in a `Sendable` wrapper, with `DefaultWidget`, whose own hole `Host` passes up: the
-		// fill is a `@Sendable` function, so that place is a case of its builder's `@Sendable` enum.
+	mutating func generate_buildsTreesValuesFromNodeRecords_whenSeamFillsInnerSeamsHoleHeldInSendableWrapper() async throws {
+		try await FilledCallRecordsValueChecks.expectRecordsBuildTreesValues(modules: Self.modulesOfFillInsideSendableWrapper, root: "Host", approvedEntries: [24], probes: [DifferentialValueProbe("Root()")], filesToDelete: &filesToDelete)
+	}
+
+	/// `Host` fills `Inner`'s hole, held in a `Sendable` wrapper, with `DefaultWidget`, whose own hole `Host` passes up.
+	private static var modulesOfFillInsideSendableWrapper: [ModuleFixture] {
 		let feature = [
 			"public protocol Widget: Sendable {}",
 			"public protocol Gadget: Sendable {}",
@@ -1326,11 +1352,19 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultGadget", fulfilling: "Gadget", declarations: []),
 			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let host: Host"]),
 		].map { "import Feature\nimport Middle\n\n" + $0 }
-		let modules = [
+		return [
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature),
 			ModuleFixture(name: "Middle", packageName: "Shop", swiftFileContent: middle, dependencies: ["Feature"]),
 			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: app, dependencies: ["Feature", "Middle"]),
 		]
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_takesSendableCaseForPlaceInsideFill_whenSeamFillsInnerSeamsHoleHeldInSendableWrapper() async throws {
+		// `Host` fills `Inner`'s hole, held in a `Sendable` wrapper, with `DefaultWidget`, whose own hole `Host` passes up: the
+		// fill is a `@Sendable` function, so that place is a case of its builder's `@Sendable` enum.
+		let modules = Self.modulesOfFillInsideSendableWrapper
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		expectGeneratedFiles(output.modules["Middle"]?.generatedFiles, [
 			"Middle.swift": generatedFileHeader + """
@@ -1400,7 +1434,7 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			output,
 			modules: modules,
 			visibleModules: [
-				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: feature + [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: modules[0].swiftFileContent + [
 					SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultGadget", fulfilling: "Gadget", declarations: []),
 					SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: ["@Instantiated let gadget: any Gadget"]),
 					seamFixtureType(named: "Host", isSeam: true, declarations: ["@Instantiated let inner: Inner"]),
