@@ -599,9 +599,9 @@ extension TypeFactsGraph: TypeFactsWorld {
 	}
 
 	/// `parameterOrder(of:in:)` filtered to `labels`, walked only until each of them is met, so that a caller asking about a
-	/// few labels pays for the part of the body that comes before them, not for the whole body each time it asks. Only
-	/// `parameters(of:arrivals:in:)` asks, so it is the graph's own and not the world's.
-	private func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
+	/// few labels pays for the part of the body that comes before them, not for the whole body each time it asks. Only the
+	/// graph's own callers ask, so it is the graph's and not the world's.
+	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
 		parameterOrder(of: declaration, among: labels, walking: [], in: cycleFacts)
 	}
 
