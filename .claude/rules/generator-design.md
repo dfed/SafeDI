@@ -56,7 +56,7 @@ The production code path (`generatePropertyCode` with `.dependencyTree`) and moc
 
 ## Listed growth debt
 
-"Growth" in `CLAUDE.md` allows no growth beyond linear except what is listed here, each with what removes it. No change adds to this list without the maintainer's approval; the change that removes a growth deletes its line.
+"Growth" in `CLAUDE.md` allows no growth beyond linear except what is listed here, each with what removes it. Work done once per world is held by growth rows that double one kind of world with everything else fixed (`Scripts/generate-time-check.py`): a change that adds work per world passes them, and a new kind of world adds its row. No change adds to this list without the maintainer's approval; the change that removes a growth deletes its line.
 
 - A tree emits a node for each path to a type, so an inline tree's code, and the time and memory to write it, grow with the paths; building each type once from node records and per-type facts removes it.
 - A type read in more than one form (as a value and through `LazilyInstantiated` or `SendableLazilyInstantiated`, under a rename or an only-if-available read) is written once per combination of the forms its labels are bound in, which can double with each such label. Production code and mocks both write it so, as released versions’ production code already does; the graph fuzzer draws such graphs, and the lifelike benchmark graphs have none.

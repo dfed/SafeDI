@@ -2212,10 +2212,14 @@ extension DependencyTreeGenerator {
 		/// For each site of a hole, the labels the scopes enclosing it declare: the site reads every parameter whose label
 		/// none of them declares.
 		var siteDeclaredLabels = [Set<String>]()
+		/// Where the facts find a site the root reaches, the labels no site reads, of those a node binds or a fill binds from
+		/// its site's struct: a site reads every other label (`ParameterReads(facts:)`). `nil` in the tree's value, which
+		/// lists each site's declared labels instead.
+		var sitesReadEveryLabelExcept: Set<String>?
 
 		/// Whether the tree reads the parameter labeled `label`.
 		func reads(_ label: String) -> Bool {
-			labelsRead.contains(label) || siteDeclaredLabels.contains { !$0.contains(label) }
+			labelsRead.contains(label) || siteDeclaredLabels.contains { !$0.contains(label) } || sitesReadEveryLabelExcept.map { !$0.contains(label) } == true
 		}
 
 		/// Whether the tree reads the parameter labeled `label` inside a `@Sendable` function.

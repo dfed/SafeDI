@@ -274,7 +274,7 @@ protocol NodeRecordParentFacts {
 	/// Whether the world takes rows of the mock worlds' shared graph: a row's world (`MockWorldsRowWorld`), whose parents
 	/// are the shared graph's, or a mock world's top graph with a frontier, whose frontiers hold rows: rows answer parents
 	/// from the shared graph, which no world logs, so such a world keeps refusing the `@Sendable` shapes whose records read
-	/// a node's parents (`NodeRecords.mockSendableRefusals(of:in:)`).
+	/// a node's parents (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`).
 	var takesRows: Bool { get }
 	/// Whether a call builds `variant`'s body inside a `@Sendable` function, folded over this world's own calls only, or
 	/// `nil` where the world takes rows (`takesRows`): there the mark is the shared graph's, folded over every world
@@ -742,7 +742,7 @@ struct NodeRecords: Sendable {
 			}
 			let place = receivedFunctionPlace.map { GeneratedCode.sequence([recordPlace, $0]) } ?? recordPlace
 			// A mock's `@Sendable` function captures its override from a local its parent's body binds just before it, which
-			// a node with one parent has, or with the root alone as its parents (`mockSendableRefusals(of:in:)`).
+			// a node with one parent has, or with the root alone as its parents (`mockSendableRefusals(of:in:filledCalls:)`).
 			func bindingPlace(_ binding: BuiltPlaceRecord) -> GeneratedCode {
 				.place(PlacePlan(code: .empty, record: .built(firstParentsOverrides.map(binding.resolvingHandedToChildrenByPlacingBody(to:)) ?? binding)))
 			}
@@ -1952,7 +1952,7 @@ struct NodeRecords: Sendable {
 	/// `nil` for a node not of its kind: `?? <kind>Claim(of: declaration, in: world)`. A mock root's world asks the terms
 	/// that make a record of their own first, at most one of which applies to a node: a public mock call, a test's claim, a
 	/// rename, which reads no override, and last the production record decorated with the node's override
-	/// (`mockConstructionClaim(of:in:)`); production's terms that only mark the node join the term that makes its record,
+	/// (`mockConstructionClaim(of:in:filledCalls:)`); production's terms that only mark the node join the term that makes its record,
 	/// in a union whose order cannot matter (`joiningProductionMarks(_:to:of:in:)`).
 	private static func claim(of declaration: DeclarationID, in world: some NodeRecordSources, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
 		// A test's claim comes first, so that it can claim a node another kind would.
@@ -1969,7 +1969,7 @@ struct NodeRecords: Sendable {
 				// So is each node only a fill's tree builds (`insideFillClaim(of:in:filledCalls:)`).
 				?? insideFillClaim(of: declaration, in: world, filledCalls: &filledCalls)
 				// Asked last: it claims every node of a mock root's world that no kind before it claimed.
-				?? mockConstructionClaim(of: declaration, in: world)
+				?? mockConstructionClaim(of: declaration, in: world, filledCalls: &filledCalls)
 		}
 		// A hole is claimed apart from the chains below, which the compiler cannot type-check as one.
 		guard let claim = testClaim(of: declaration, in: world) ?? seamHoleClaim(of: declaration, in: world) else {
