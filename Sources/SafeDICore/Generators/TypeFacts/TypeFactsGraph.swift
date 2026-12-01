@@ -1029,15 +1029,9 @@ struct TypeFactsGraph: Sendable {
 			}
 
 			// The bindings and fills intern properties no node holds, whose facts an answer's provided forms read, and so do the
-			// root's declarations and a seed's answer, the declaration of a top graph's that answers a read.
+			// root's declarations. No graph is built with seeds that hold an answer: a seed's answer is interned by the round
+			// that adds it (`SeededRounds.add(_:)`).
 			let rootDeclarationIDs = rootDeclarations.map { (property: $0, id: ids.id(of: $0)) }
-			for seed in seeds ?? [] {
-				for entry in seed.keys {
-					if case let .answer(answer) = entry.key, let property = answer.property {
-						_ = ids.id(of: property)
-					}
-				}
-			}
 			let propertyFacts = TypeFactsGraph.propertyFacts(of: &ids, extending: propertyFactsOfNodes, comparesForms: comparesForms)
 
 			// The reads each node makes itself, and those it hides: each read of a label it binds.
@@ -3838,8 +3832,10 @@ struct TypeFactsGraph: Sendable {
 			let identity: Int
 			let passesSendableFunction: Bool
 		}
-		while true {
-			let marksBeforeWalk = marks
+		// Walks again while a walk or a group adds a mark (see above).
+		var marksBeforeWalk: [Bool]
+		repeat {
+			marksBeforeWalk = marks
 			var state = [UInt8](repeating: 0, count: variants.count)
 			var escapesByVariant = [[Escape]](repeating: [], count: variants.count)
 			// The innermost variant on the stack of each cycle identity, by depth, and for each depth the one it hides.
@@ -3976,8 +3972,8 @@ struct TypeFactsGraph: Sendable {
 					marks[member] = true
 				}
 			}
-			guard marks != marksBeforeWalk else { return (marks, dropsClosingOfVariantMetAgain && someCallOpensSendableFunction) }
-		}
+		} while marks != marksBeforeWalk
+		return (marks, dropsClosingOfVariantMetAgain && someCallOpensSendableFunction)
 	}
 
 	/// The variants of twin declarations, one cycle identity's, that read the same values from above and share a key,
