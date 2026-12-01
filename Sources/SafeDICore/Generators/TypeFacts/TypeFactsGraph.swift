@@ -1997,7 +1997,8 @@ struct TypeFactsGraph: Sendable {
 			of: graph,
 			edgeFacts: edgeFacts,
 			builtTypes: builtTypes,
-			typeCount: typeTable.count,
+			// The types this world gave, numbered for the folds, so no fold is as wide as the module's types.
+			typeSpace: BitColumnSpace(ids: typeIDs),
 			ownEscapingTypes: (column: ownEscapingTypeColumn, offsets: ownEscapingTypeOffsets),
 			frontierTypesBeneath: frontierTypesBeneath,
 		)
@@ -2035,7 +2036,7 @@ struct TypeFactsGraph: Sendable {
 		of graph: OrderedGraph<TypeFactsDeclaration>,
 		edgeFacts: [TypeFactsEdge],
 		builtTypes: [Int32],
-		typeCount: Int,
+		typeSpace: BitColumnSpace,
 		ownEscapingTypes: (column: [Int32], offsets: [Int32]),
 		frontierTypesBeneath: FrontierTypesBeneath,
 	) -> UnionFacts {
@@ -2043,10 +2044,10 @@ struct TypeFactsGraph: Sendable {
 		func followsEdge(_ edge: Int) -> Bool {
 			!edgeFacts[edge].isFill
 		}
-		let noneHidden = BitRows(rowCount: nodes.count, columnCount: typeCount) { _, _ in }
+		let noneHidden = BitRows(rowCount: nodes.count, space: typeSpace) { _, _ in }
 		let typesBeneath = ReadsFromAbove(
 			graph: graph,
-			own: BitRows(rowCount: nodes.count, columnCount: typeCount) { node, insert in
+			own: BitRows(rowCount: nodes.count, space: typeSpace) { node, insert in
 				if frontierTypesBeneath.isFrontier[node] {
 					frontierTypesBeneath.column[Int(frontierTypesBeneath.offsets[node])..<Int(frontierTypesBeneath.offsets[node + 1])].forEach(insert)
 				} else if nodes[node].key.leaf == .none {
@@ -2058,7 +2059,7 @@ struct TypeFactsGraph: Sendable {
 		).rows
 		let typesDeclaredEscaping = ReadsFromAbove(
 			graph: graph,
-			own: BitRows(rowCount: nodes.count, columnCount: typeCount) { node, insert in
+			own: BitRows(rowCount: nodes.count, space: typeSpace) { node, insert in
 				ownEscapingTypes.column[Int(ownEscapingTypes.offsets[node])..<Int(ownEscapingTypes.offsets[node + 1])].forEach(insert)
 			},
 			hidden: noneHidden,
