@@ -2257,6 +2257,115 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		#expect(report.differences == [])
 	}
 
+	/// `GammaScreen` builds `gauge: Gauge` itself and through `deck`, whose shared `Panel` builds it too, so its world keeps
+	/// its own `gauge` in its top graph, beside the shared one. `Ticker`, beneath each, receives `logger` only if available,
+	/// and the walk above that read passes the top `gauge`, whose parents the world reaches through the shared graph as
+	/// well as through its root (`MockWorldParents.parents(ofNode:)`): nothing declares `logger` on either path, so the
+	/// read is answered by the mock root, as the world built whole answers it.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_answersOnlyIfAvailableReceiveFromMockRoot_whenWalkPassesRootsOwnChildThatSharedDeclarationAlsoBuilds() async throws {
+		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaScreen: Instantiable {
+					    public init(deck: Deck) {
+					        self.deck = deck
+					    }
+
+					    @Instantiated let deck: Deck
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct GammaScreen: Instantiable {
+					    public init(gauge: Gauge, deck: Deck) {
+					        self.gauge = gauge
+					        self.deck = deck
+					    }
+
+					    @Instantiated let gauge: Gauge
+					    @Instantiated let deck: Deck
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Deck: Instantiable {
+					    public init(panel: Panel) {
+					        self.panel = panel
+					    }
+
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(gauge: Gauge) {
+					        self.gauge = gauge
+					    }
+
+					    @Instantiated let gauge: Gauge
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Gauge: Instantiable {
+					    public init(ticker: Ticker) {
+					        self.ticker = ticker
+					    }
+
+					    @Instantiated let ticker: Ticker
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Ticker: Instantiable {
+					    public init(logger: Logger?) {
+					        self.logger = logger
+					    }
+
+					    @Received(onlyIfAvailable: true) let logger: Logger?
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Logger: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: v0 panel: Panel, record, calls [1]
+		  firstParentCapturesOverridesLocal(d0): false
+		  sendableConfigurationTypeNames(): []
+		  edgesConfigurationsLeaveOut(): []
+		1: v2 gauge: Gauge, record, calls [2]
+		  firstParentCapturesOverridesLocal(d1): false
+		  sendableConfigurationTypeNames(): []
+		  edgesConfigurationsLeaveOut(): []
+		2: v1 ticker: Ticker, record, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  answersAbove(d2 logger: Logger?): [mock root]
+		  rootBindings(logger): [logger: Logger?]
+		  sendableConfigurationTypeNames(): []
+		rows per variant: [1, 1, 1]
+		worlds:
+		AlphaScreen: [0]
+		GammaScreen: [2, 0]
+		""")
+		#expect(report.differences == [])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
