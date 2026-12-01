@@ -697,13 +697,37 @@ def e8(text,walk=None):
 # is rewritten.
 # An optional annotation changes the binding's type (not approved), so it is never rewritten.
 E48_ANNOTATION=re.compile(r'^(\s*let (\w+)): ((?!Optional<)[^=]+?(?<![?!])) = (if let \2 \{ \2 \} else .*)$')
+# The annotation must also be the type the records' own file gives the label: the unwrapped type of the parameter of
+# that name of mock() or __safeDI_mock(), or the result type of its override in SafeDIOverrides. Another type the
+# value converts to (`Token`, `any Sendable`) changes what the binding holds, so it is never rewritten.
+E48_MOCK_SIGNATURE=re.compile(r'^    (?:public )?(?:@\w+ )*static func (?:mock|__safeDI_mock)\($')
+E48_SIGNATURE_PARAMETER=re.compile(r'^        (\w+): (.+?)(?: = .+?)?,?$')
+E48_OVERRIDE=re.compile(r'^\s*(?:public )?var (\w+): \((?:@Sendable )?\([^()]*\) -> (.+)\)\? \{')
+def e48_stated_types(text):
+    """the types the file gives each label: mock()'s parameter unwrapped, and its override's result"""
+    types={}
+    lines=text.split('\n')
+    for index,line in enumerate(lines):
+        override=E48_OVERRIDE.match(line)
+        if override: types.setdefault(override.group(1),set()).add(override.group(2).strip())
+        if not E48_MOCK_SIGNATURE.match(line): continue
+        for parameter in lines[index+1:]:
+            if parameter.startswith('    )'): break
+            match=E48_SIGNATURE_PARAMETER.match(parameter)
+            if not match: continue
+            spelled=match.group(2).strip()
+            unwrapped=spelled[:-1] if spelled.endswith('?') else spelled[len('Optional<'):-1] if spelled.startswith('Optional<') and spelled.endswith('>') else None
+            if unwrapped: types.setdefault(match.group(1),set()).add(unwrapped)
+    return types
 def e48_annotation(text,walk=None):
     if walk is None: return text
     walk_lines=set(walk.split('\n'))
+    stated=e48_stated_types(text)
     out=[]
     for line in text.split('\n'):
         annotated=E48_ANNOTATION.match(line)
-        if annotated and line not in walk_lines and annotated.group(1)+' = '+annotated.group(4) in walk_lines:
+        if (annotated and line not in walk_lines and annotated.group(1)+' = '+annotated.group(4) in walk_lines
+                and annotated.group(3).strip() in stated.get(annotated.group(2),set())):
             line=annotated.group(1)+' = '+annotated.group(4)
         out.append(line)
     return '\n'.join(out)

@@ -14,7 +14,10 @@ once in the root's body: instantiated again at each call, nested, reading safeDI
 wrapper's binding states its type), 6 (an unlabeled argument written "_: value"), 8 (a constant's binding
 states its type), 9 (a keyword member in backticks), 10 (a public mock’s guard line once in the root’s body:
 written again before each nested copy of the function it stands before), 48 (1+2 in a public mock's generated-only
-`__safeDI_mock`, whose functions are handed their module-level configuration).
+`__safeDI_mock`, whose functions are handed their module-level configuration; widened to a node a hand-written mock
+builds, custom or erased, beneath a child the mock promotes, the wrapper's form
+`ErasedInstantiator<(), T> { __safeDI_x(safeDIOverrides: safeDIOverrides.x) }` included, and, as `48 annotation`, a
+promoted child bound first from mock()'s value that states its type where the walk's binding does not).
 3 (an actor's override local, placed where the walk's text declares it) and 11 (a function named apart with a
 trailing underscore) read one fact from the walk's text, as does 36 (a constant built in place, in a
 function that builds the mocked type again in its own mock, states its type where the walk's copy there does not),
@@ -450,6 +453,11 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
         if mm and out and out[-1].rstrip().endswith('> {') and i+1<len(lines) and lines[i+1].strip()=='}' and not mm.group(1):
             out[-1]=out[-1][:-2].rstrip()+'('+mm.group(2)+')'
             i+=2; continue
+        # the same wrapper, made only where a public mock's caller passes no value for the child its root promotes:
+        # `if let x { x } else { Wrapper<T> {`, whose closure and else branch close on one line
+        if mm and out and re.search(r' else \{ [\w.]+<.*> \{$',out[-1].rstrip()) and i+1<len(lines) and lines[i+1].strip()=='} }' and not mm.group(1):
+            out[-1]=out[-1].rstrip()[:-2].rstrip()+'('+mm.group(2)+') }'
+            i+=2; continue
         # re-scan same line for more calls
         continue
     for group in members:
@@ -683,6 +691,46 @@ def e8(text,walk=None):
     def f(m):
         return m.group(1)+' = '+m.group(3) if re.search(r'else \{ (?:try |await )*'+re.escape(m.group(2))+r'\.[a-z_]\w*\(',m.group(0)+m.string[m.end():m.string.find('\n',m.end())]) else m.group(0)
     return re.sub(r'^(\s*let \w+): (.+?) = (if let safeDIBuilder = )',f,text,flags=re.M)
+# entry 48, as widened (lead, 12-01; G1): a child the public mock promotes, bound first from the value mock() takes
+# (`let x: T = if let x { x } else …`), states its type where the walk's binding leaves it out. Rewritten only where
+# the walk holds the same line without the annotation, so no other change on the line, and no other form of binding,
+# is rewritten.
+# An optional annotation changes the binding's type (not approved), so it is never rewritten.
+E48_ANNOTATION=re.compile(r'^(\s*let (\w+)): ((?!Optional<)[^=]+?(?<![?!])) = (if let \2 \{ \2 \} else .*)$')
+# The annotation must also be the type the records' own file gives the label: the unwrapped type of the parameter of
+# that name of mock() or __safeDI_mock(), or the result type of its override in SafeDIOverrides. Another type the
+# value converts to (`Token`, `any Sendable`) changes what the binding holds, so it is never rewritten.
+E48_MOCK_SIGNATURE=re.compile(r'^    (?:public )?(?:@\w+ )*static func (?:mock|__safeDI_mock)\($')
+E48_SIGNATURE_PARAMETER=re.compile(r'^        (\w+): (.+?)(?: = .+?)?,?$')
+E48_OVERRIDE=re.compile(r'^\s*(?:public )?var (\w+): \((?:@Sendable )?\([^()]*\) -> (.+)\)\? \{')
+def e48_stated_types(text):
+    """the types the file gives each label: mock()'s parameter unwrapped, and its override's result"""
+    types={}
+    lines=text.split('\n')
+    for index,line in enumerate(lines):
+        override=E48_OVERRIDE.match(line)
+        if override: types.setdefault(override.group(1),set()).add(override.group(2).strip())
+        if not E48_MOCK_SIGNATURE.match(line): continue
+        for parameter in lines[index+1:]:
+            if parameter.startswith('    )'): break
+            match=E48_SIGNATURE_PARAMETER.match(parameter)
+            if not match: continue
+            spelled=match.group(2).strip()
+            unwrapped=spelled[:-1] if spelled.endswith('?') else spelled[len('Optional<'):-1] if spelled.startswith('Optional<') and spelled.endswith('>') else None
+            if unwrapped: types.setdefault(match.group(1),set()).add(unwrapped)
+    return types
+def e48_annotation(text,walk=None):
+    if walk is None: return text
+    walk_lines=set(walk.split('\n'))
+    stated=e48_stated_types(text)
+    out=[]
+    for line in text.split('\n'):
+        annotated=E48_ANNOTATION.match(line)
+        if (annotated and line not in walk_lines and annotated.group(1)+' = '+annotated.group(4) in walk_lines
+                and annotated.group(3).strip() in stated.get(annotated.group(2),set())):
+            line=annotated.group(1)+' = '+annotated.group(4)
+        out.append(line)
+    return '\n'.join(out)
 def e9(text,walk=None):
     # entry 9: only a member of a path that starts at safeDIOverrides, so nothing else in the text is touched
     return re.sub(r'(safeDIOverrides(?:\.\w+)*)\.`(Type|Protocol)`',r'\1.\2',text)
@@ -2059,7 +2107,7 @@ def e50(text,walk):
             k+=1
     return '\n'.join(lines)
 e50=per_mock(e50)
-REWRITES=[('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('36',e36),('11 per scope',e11_scopes)]
+REWRITES=[('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('48 annotation',e48_annotation),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('36',e36),('11 per scope',e11_scopes)]
 
 MOCK_PARAMETER=re.compile(r'^        (\w+): (.+?),?$')
 ROOT_CONSTANT_BINDING=re.compile(r'^( *)let (\w+)(?:: ([^=]+))? = (\w+)$')
