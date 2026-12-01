@@ -143,7 +143,7 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 	/// whose world the pre-pass decides clean, which reads them from the shared graph beneath its frontiers.
 	public let worldsWalkedForImports: Int
 	/// How many rows the clean roots' imports visited, the rows each root's file spells, each once per root that spells
-	/// it, never one beneath a home it calls (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsVisited:)`).
+	/// it, never one beneath a home it calls (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsDeclaration:rowsVisited:)`).
 	public let sharedDeclarationsVisitedForImports: Int
 	/// How many worlds the roots' naming built whole (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`),
 	/// each a graph of a root's whole world.

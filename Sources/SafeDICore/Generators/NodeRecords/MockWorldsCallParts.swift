@@ -47,6 +47,25 @@ struct MockWorldsCallParts: Sendable {
 		partsByKey[key] = part
 	}
 
+	/// The key of the call `scope` makes of another module's public mock, `nil` where it makes none: the one the driver stored
+	/// for the call's record (`store(key:ofCallWithRecord:)`), else made from the scope. A key spells every site of the call's
+	/// places, so a root that asks for it at each of the call's records reads it, rather than making it each time.
+	func key(ofCallOf scope: ConstructionScope) -> PublicMockCallKey? {
+		if let stored = keysByCall[ObjectIdentifier(scope.identity)] {
+			stored.key
+		} else {
+			PublicMockCallKey(callOf: scope)
+		}
+	}
+
+	/// Stores `key` for the call of `record`, which every world's declaration of the call shares. The record is held, so no
+	/// other record takes its address while the store lives. Called only in the driver's serial phase. Memory: one key per
+	/// call record of the mock worlds' table, held as long as the mock worlds' graph.
+	mutating func store(key: PublicMockCallKey, ofCallWithRecord record: ScopeRecord) {
+		guard keysByCall[ObjectIdentifier(record)] == nil else { return }
+		keysByCall[ObjectIdentifier(record)] = (record, key)
+	}
+
 	/// The functions the fills of a call spell (`FilledCallRecords.Fill.functionCode(place:typesDeclaredEscaping:namesInScope:)`)
 	/// where the call's root spelled them with `call`'s inputs, by each fill's own inputs; empty where no root did yet. A
 	/// root reads them once per call, so the call's key and its names in scope, which are large to hash, are hashed once
@@ -109,6 +128,7 @@ struct MockWorldsCallParts: Sendable {
 	}
 
 	private var filledFamiliesByCall = [FilledFamiliesKey: (record: ScopeRecord, builders: SharedFilledCallBuilders)]()
+	private var keysByCall = [ObjectIdentifier: (record: ScopeRecord, key: PublicMockCallKey)]()
 	private var partsByKey = [PublicMockCallKey: Part]()
 	private var spelledFillsByCall = [SpelledCallKey: [SpelledFillKey: GeneratedCode]]()
 	private var closedStatementsByCall = [ClosedCallKey: [GeneratedCode]]()
@@ -207,6 +227,7 @@ struct PublicMockCallKey: Hashable, Sendable {
 	/// The key of `scope`'s call, or `nil` for a scope that calls no public mock.
 	init?(callOf scope: ConstructionScope) {
 		guard let call = scope.publicMockCall else { return nil }
+		GenerationWork.record(scope.holeArguments.count, by: .makingPublicMockCallKey)
 		calledType = call.type.asSource
 		fillArguments = scope.holeArguments.map { argument in
 			switch argument {

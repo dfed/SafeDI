@@ -110,7 +110,7 @@ struct MockWorldsRows: Sendable {
 	}
 
 	/// - Parameters:
-	///   - shared: The module's mock worlds' shared graph.
+	///   - shared: The module's mock worlds' shared graph, with every world added (`MockWorldsSharedGraph.init(everyWorldOf:recordFacts:)`).
 	///   - namesByWorld: The names of each world's mock root, in the order of the table's worlds; `nil` for a world whose
 	///     records are not made, which takes no row.
 	///   - rootBindingsByWorld: What each world's mock root binds before its nodes, in the order of the table's worlds, which a
@@ -175,11 +175,18 @@ struct MockWorldsRows: Sendable {
 			GenerationWork.record(variantCount, by: .findingMockWorldsRowArrivals)
 		}
 
-		/// Adds each of `worlds`, indices of the table's worlds not added yet, to the shared graph as one round
-		/// (`MockWorldsSharedGraph.addWorlds(_:)`), then walks each in the order given, making the rows each takes that no
-		/// world added before made: one walk per world, counted in `GenerationWork.Step.walkingMockWorldsForRows`.
+		/// Adds the worlds of `worlds` to the shared graph alone, as one round (`MockWorldsSharedGraph.addWorlds(_:)`), which
+		/// makes the top graph of each that no reader made, the batch at once, before their roots are named from their top
+		/// graphs; `addWorlds(_:)` then walks them to their rows.
+		mutating func addWorldsToSharedGraph(_ worlds: [Int]) async {
+			await shared.addWorlds(worlds)
+		}
+
+		/// Walks each of `worlds`, indices of the table's worlds a round of the shared graph added
+		/// (`addWorldsToSharedGraph(_:)`, or the rounds the shared graph was handed with), in the order given, making the rows
+		/// each takes that no world walked before made: one walk per world, counted in
+		/// `GenerationWork.Step.walkingMockWorldsForRows`. A world no round added takes no rows.
 		mutating func addWorlds(_ worlds: [Int]) {
-			shared.addWorlds(worlds)
 			extendVariantColumns()
 			GenerationWork.record(worlds.count, by: .walkingMockWorldsForRows)
 			let graph = shared.graph
@@ -924,10 +931,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 
 	func parameterOrder(of declaration: DeclarationID, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
 		graph.parameterOrder(of: declaration, in: cycleFacts)
-	}
-
-	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
-		graph.parameterOrder(of: declaration, among: labels, in: cycleFacts)
 	}
 
 	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, joining joined: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {

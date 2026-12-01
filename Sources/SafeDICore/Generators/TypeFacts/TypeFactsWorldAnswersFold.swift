@@ -307,6 +307,8 @@ struct TypeFactsWorldAnswersFold {
 		defer {
 			GenerationWork.record(folds, by: .foldingMockRootWorldAnswers)
 		}
+		// This ends only while `summary(of:beside:)` is monotone in its targets: a field that can shrink as a target grows
+		// would fold the cycle forever.
 		while let index = membersToFold.popLast() {
 			isWaiting[index] = false
 			folds += 1
