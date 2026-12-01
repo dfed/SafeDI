@@ -117,21 +117,27 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 	mutating func mock_laysOutRootWhoseCycleMemberIsBuiltTwoWays_whenTwoMockedCyclesShareAType() async throws {
 		// In `Hub`'s mock, `Left` and `Right` each build `Hub` again beneath the root's `Hub`, which no step returns to: two
 		// variants of `Hub`'s world build one concrete type. A mock's place serves every place of its variant, the nearest
-		// place of a type read from the entered slots, so the records lay the root out as the walk writes it.
+		// place of a type read from the entered slots, so the records lay the root out, writing the cycle's functions in the
+		// mock root's body where the walk nests them (approved difference 63), and build the walk's values.
 		let fixtureFiles = [
 			"Marked.swift": Self.markedFile,
 			"Hub.swift": Self.type("Hub", building: ["Left", "Right"]),
 			"Left.swift": Self.type("Left", building: ["Hub"]),
 			"Right.swift": Self.type("Right", building: ["Hub"]),
 		]
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (laidOut, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 
 		#expect(reports.filter(\.isMockRoot).map(\.root) == ["Hub", "Left", "Right"])
 		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[], [], []])
-		#expect(laidOut.mockFiles["Hub+SafeDIMock.swift"] == walkOutput.mockFiles["Hub+SafeDIMock.swift"])
+		let graph = ["Hub": ["Left", "Right"], "Left": ["Hub"], "Right": ["Hub"]]
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
+			fixtureFiles: fixtureFiles,
+			probes: Self.probes(from: "Hub", path: ["Left", "Hub", "Right", "Hub", "Left", "Hub"], graph: graph)
+				+ Self.probes(from: "Hub", path: ["Right", "Hub", "Left", "Hub", "Right", "Hub"], graph: graph),
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	@Test

@@ -2608,6 +2608,265 @@ struct SafeDIToolQueryGraphTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func graph_handsRequiredReceiveTheNearerDeclarationOfItsProperty_whenReceiveOfItsLabelBetweenIsUnfulfilled() async throws {
+		let report = try await graph(of: [
+			"Root.swift": """
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+			""",
+			"Screen.swift": """
+			@Instantiable
+			public final class Screen: Instantiable {
+			    public init(session: Session, middle: Middle) {
+			        self.session = session
+			        self.middle = middle
+			    }
+
+			    @Instantiated let session: Session
+			    @Instantiated let middle: Middle
+			}
+			""",
+			"Middle.swift": """
+			@Instantiable
+			public final class Middle: Instantiable {
+			    public init(session: GuestSession, leaf: Leaf) {
+			        self.session = session
+			        self.leaf = leaf
+			    }
+
+			    @Received let session: GuestSession
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			"Leaf.swift": """
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(session: Session) {
+			        self.session = session
+			    }
+
+			    @Received let session: Session
+			}
+			""",
+			"Session.swift": """
+			@Instantiable
+			public final class Session: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class GuestSession: Instantiable {
+			    public init() {}
+			}
+			""",
+		])
+
+		#expect(report.completeness == .partialTrees)
+		#expect(report.errors.count == 1)
+		// Beneath the receive nothing provides, `Leaf` reads the declaration of exactly its property, which `Screen` makes.
+		#expect(Self.supplies(in: report) == [
+			"App.Middle.session": "unfulfilled",
+			"App.Leaf.session": "App.Screen.session",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func graph_handsReceiveInLazyCycleNil_whenCallOfBuilderFunctionPassesNoDeclarationOfItsLabel() async throws {
+		let report = try await graph(of: [
+			"Root.swift": """
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(screen: Screen, other: Other) {
+			        self.screen = screen
+			        self.other = other
+			    }
+
+			    @Instantiated let screen: Screen
+			    @Instantiated let other: Other
+			}
+			""",
+			"Other.swift": """
+			@Instantiable
+			public final class Other: Instantiable {
+			    public init(missing: Missing) {
+			        self.missing = missing
+			    }
+
+			    @Received let missing: Missing
+			}
+			""",
+			"Screen.swift": """
+			@Instantiable
+			public final class Screen: Instantiable {
+			    public init(aBuilder: Instantiator<A>) {
+			        self.aBuilder = aBuilder
+			    }
+
+			    @Instantiated let aBuilder: Instantiator<A>
+			}
+			""",
+			"A.swift": """
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(b: B) {
+			        self.b = b
+			    }
+
+			    @Instantiated let b: B
+			}
+			""",
+			"B.swift": """
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(missing: Missing?, inner: Inner) {
+			        self.missing = missing
+			        self.inner = inner
+			    }
+
+			    @Received(onlyIfAvailable: true) let missing: Missing?
+			    @Instantiated let inner: Inner
+			}
+			""",
+			"Inner.swift": """
+			@Instantiable
+			public final class Inner: Instantiable {
+			    public init(missing: Missing, aBuilder: Instantiator<A>) {
+			        self.missing = missing
+			        self.aBuilder = aBuilder
+			    }
+
+			    @Instantiated let missing: Missing
+			    @Instantiated let aBuilder: Instantiator<A>
+			}
+			""",
+			"Missing.swift": """
+			@Instantiable
+			public final class Missing: Instantiable {
+			    public init() {}
+			}
+			""",
+		])
+
+		#expect(report.completeness == .partialTrees)
+		#expect(report.errors.count == 1)
+		// The builder function the cycle closes on takes `missing`: `Inner` calls it with its own, `Screen` with nothing.
+		#expect(Self.supplies(in: report) == [
+			"App.Other.missing": "unfulfilled",
+			"App.B.missing": "App.Inner.missing, nil(noProvidingDeclaration)",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func graph_handsReceiveInInnerLazyCycleWhatOuterBuilderFunctionsCallsPass_whenInnerFunctionIsCalledWithOuterFunctionsParameter() async throws {
+		let report = try await graph(of: [
+			"Root.swift": """
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(screen: Screen, other: Other) {
+			        self.screen = screen
+			        self.other = other
+			    }
+
+			    @Instantiated let screen: Screen
+			    @Instantiated let other: Other
+			}
+			""",
+			"Other.swift": """
+			@Instantiable
+			public final class Other: Instantiable {
+			    public init(missing: Missing) {
+			        self.missing = missing
+			    }
+
+			    @Received let missing: Missing
+			}
+			""",
+			"Screen.swift": """
+			@Instantiable
+			public final class Screen: Instantiable {
+			    public init(missing: Missing, aBuilder: Instantiator<A>) {
+			        self.missing = missing
+			        self.aBuilder = aBuilder
+			    }
+
+			    @Instantiated let missing: Missing
+			    @Instantiated let aBuilder: Instantiator<A>
+			}
+			""",
+			"A.swift": """
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(cBuilder: Instantiator<C>) {
+			        self.cBuilder = cBuilder
+			    }
+
+			    @Instantiated let cBuilder: Instantiator<C>
+			}
+			""",
+			"C.swift": """
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(d: D) {
+			        self.d = d
+			    }
+
+			    @Instantiated let d: D
+			}
+			""",
+			"D.swift": """
+			@Instantiable
+			public final class D: Instantiable {
+			    public init(missing: Missing, e: E) {
+			        self.missing = missing
+			        self.e = e
+			    }
+
+			    @Received let missing: Missing
+			    @Instantiated let e: E
+			}
+			""",
+			"E.swift": """
+			@Instantiable
+			public final class E: Instantiable {
+			    public init(missing: Missing, cBuilder: Instantiator<C>, aBuilder: Instantiator<A>) {
+			        self.missing = missing
+			        self.cBuilder = cBuilder
+			        self.aBuilder = aBuilder
+			    }
+
+			    @Instantiated let missing: Missing
+			    @Instantiated let cBuilder: Instantiator<C>
+			    @Instantiated let aBuilder: Instantiator<A>
+			}
+			""",
+			"Missing.swift": """
+			@Instantiable
+			public final class Missing: Instantiable {
+			    public init() {}
+			}
+			""",
+		])
+
+		#expect(report.completeness == .partialTrees)
+		#expect(report.errors.count == 1)
+		// `D` reads the parameter of `C`'s builder function, which `E` passes its own and `A`'s builder function passes its
+		// parameter, which `Screen` and `E` pass in turn.
+		#expect(Self.supplies(in: report) == [
+			"App.Other.missing": "unfulfilled",
+			"App.D.missing": "App.E.missing, App.Screen.missing",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func graph_handsReceiveBeneathUnfulfilledReceiveTheNearerDeclaration_whenTypeBetweenDeclaresItsLabel() async throws {
 		let report = try await graph(of: [
 			"Root.swift": """
