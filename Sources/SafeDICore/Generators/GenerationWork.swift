@@ -144,6 +144,11 @@ public struct GenerationWork: Sendable {
 		/// construction of each tree, a module of mock roots that each call another module's public mock with a fill for
 		/// each of its places asked about every fill's declaration once for every root.
 		case askingWhetherFileIsOwn
+		/// Asking whether a dependency fulfills an argument of a mock node's construction, to find the fields of its
+		/// configuration (`NodeRecords.mockConfigurationFieldArguments(of:builtBy:)`): one for each dependency of the
+		/// argument's label. Asked of every dependency of the type, each ask compared every argument with every dependency,
+		/// so a type that takes many dependencies made every ask of each of its nodes quadratic.
+		case askingConfigurationFieldArgument
 		/// Finding the value each receive in a root's tree is handed (`TypeFactsReceivedValueSupplies`), for `query graph`:
 		/// each edge into a node, in each pass over its component, for each label a receive reads, and each declaration a
 		/// receive can read. A node stands for every place of its declaration, so a tree of n layers of screens that each
