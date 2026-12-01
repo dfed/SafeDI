@@ -189,6 +189,10 @@ CASES = [
      once('                        __safeDI_t3Builder(lazyT2: lazyT2)\n                    }\n                    let t2Alias', '                        __safeDI_t3Builder(lazyT2: nil)\n                    }\n                    let t2Alias'), 'walk'),
     ('20-optional', 'the records’ call beneath the second parent hands another value',
      once('__safeDI_t3Builder(lazyT2: lazyT2, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.t3Builder', '__safeDI_t3Builder(lazyT2: LazilyInstantiated<A4640_T2> { A4640_T2.customMock() }, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.t3Builder')),
+    # (handing `__safeDI_entered` itself there is no difference: inside `__safeDI_t3Builder` the top place is always
+    # slot 0's, so `entering(0, …)` returns that place and its configuration, which is `__safeDI_entered` again)
+    ('20-optional', 'a call on the cycle enters a new place with a fresh configuration in place of its own',
+     once('__safeDI_t3Builder(lazyT2: lazyT2, __safeDI_entered: __safeDI_entered.entering(0, Z4640_T3.SafeDIMockConfiguration(), nearestOfType: true))', '__safeDI_t3Builder(lazyT2: lazyT2, __safeDI_entered: __safeDI_entered.entering(3, Z4640_T3.SafeDIMockConfiguration()))')),
     # a function the records declare at mock()'s level, handed no places, called beneath a place: it runs beneath none
     ('20-placeless', 'a function handed no places enters its own place with a fresh configuration in place of its override',
      once('enteringNearest(safeDIOverrides.anyT4Builder)', 'enteringNearest(S327_T5.SafeDIMockConfiguration())')),
@@ -197,6 +201,12 @@ CASES = [
     # the home section a file ends with, which has no newline after its `#endif`
     ('39-homes-last', 'the last section’s home builds another value than the walk’s function',
      once('else { S1(x1: x1) }\n        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(s1) } else { R1(s1: s1) }\n    }\n}\n#endif', 'else { S1(x1: X1()) }\n        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(s1) } else { R1(s1: s1) }\n    }\n}\n#endif')),
+    ('39-homes-last', 'a call of a home leaves out a parameter',
+     last('R1.__safeDI_mockBuilder(x1: x1, safeDIOverrides: safeDIOverrides.r1)', 'R1.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.r1)')),
+    ('39-homes-last', 'a home declares its value parameter of another type',
+     once('static func __safeDI_mockBuilder(x1: X1, safeDIOverrides: R1.SafeDIMockConfiguration)', 'static func __safeDI_mockBuilder(x1: X0, safeDIOverrides: R1.SafeDIMockConfiguration)')),
+    ('39-homes-last', 'a home declares its configuration parameter of another type',
+     once('static func __safeDI_mockBuilder(x1: X1, safeDIOverrides: R1.SafeDIMockConfiguration)', 'static func __safeDI_mockBuilder(x1: X1, safeDIOverrides: M1.SafeDIMockConfiguration)')),
     ('39-own-home', 'a mock hands its own home another override for a field',
      once('r0: safeDIOverrides.r0, r1Builder', 'r0: safeDIOverrides.r1Builder, r1Builder')),
     ('39-own-home', 'a mock’s own home builds its type from another value',

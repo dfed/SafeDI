@@ -2312,7 +2312,11 @@ def e39_homes(text,walk=None):
             body=[call(t).sub(function_name(t)+'(',x) for x in body]
         out+=lines[i:j+1]+body
         i=end
-    return '\n'.join(out)
+    result='\n'.join(out)
+    # each home is now a function of every mock that calls it: each call hands it each parameter by its label, of the
+    # type it declares, as any function's call must (1+2 drops an argument handed under its own name as a capture)
+    check_signatures(result)
+    return result
 def own_home_inlined(own,home):
     parameters,home_body=home
     arguments=split_top(own.group(2))
