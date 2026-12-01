@@ -660,22 +660,22 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	}
 
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
-		parents.map { logged(.isSentToActor(declaration), in: $0) { $0.isSentToActor(declaration) } } ?? graph.isSentToActor(declaration)
+		parents.map { logged(.isSentToActor(declaration), constant: $0.fold.constantIsSentToActor(of: declaration), in: $0) { $0.isSentToActor(declaration) } } ?? graph.isSentToActor(declaration)
 	}
 
 	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool {
-		parents.map { logged(.hasExactlyOneParent(declaration), in: $0) { $0.hasExactlyOneParent(declaration) } } ?? graph.hasExactlyOneParent(declaration)
+		parents.map { logged(.hasExactlyOneParent(declaration), constant: $0.fold.constantHasExactlyOneParent(of: declaration), in: $0) { $0.hasExactlyOneParent(declaration) } } ?? graph.hasExactlyOneParent(declaration)
 	}
 
 	func firstParentCapturesOverridesLocal(_ declaration: DeclarationID) -> Bool {
-		parents.map { logged(.firstParentCapturesOverridesLocal(declaration), in: $0) { $0.firstParentCapturesOverridesLocal(declaration) } } ?? graph.firstParentCapturesOverridesLocal(declaration)
+		parents.map { logged(.firstParentCapturesOverridesLocal(declaration), constant: $0.fold.constantFirstParentCapturesOverridesLocal(of: declaration), in: $0) { $0.firstParentCapturesOverridesLocal(declaration) } } ?? graph.firstParentCapturesOverridesLocal(declaration)
 	}
 
-	/// The answer `parents` give `question`: a constant of the shared graph's fold, which every world that reaches the
-	/// declaration gives, so it is asked of no world and logged in no row (`MockWorldParents.constantAnswer(of:)`), or the
-	/// world's own, logged.
-	private func logged(_ question: MockWorldParentsQuestion, in parents: MockWorldParents, answer: (MockWorldParents) -> Bool) -> Bool {
-		if let constant = parents.constantAnswer(of: question) {
+	/// The answer `parents` give `question`: `constant`, the shared graph's fold's answer, which every world that reaches
+	/// the declaration gives, so it is asked of no world and logged in no row (`MockWorldParents.fold`), or, where the
+	/// fold holds none, the world's own, logged.
+	private func logged(_ question: MockWorldParentsQuestion, constant: Bool?, in parents: MockWorldParents, answer: (MockWorldParents) -> Bool) -> Bool {
+		if let constant {
 			return constant
 		}
 		let answer = answer(parents)
@@ -747,10 +747,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 
 	var rootDeclaration: DeclarationID {
 		graph.rootDeclaration
-	}
-
-	var rootVariant: VariantID {
-		graph.rootVariant
 	}
 
 	func isBuiltByRootAlone(_ declaration: DeclarationID) -> Bool {

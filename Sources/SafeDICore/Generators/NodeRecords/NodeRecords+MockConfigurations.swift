@@ -26,7 +26,7 @@ extension NodeRecords {
 	/// - Parameter handWrittenMockDefaultParameters: The defaults of each type's hand-written mock, which a configuration's
 	///   default-valued fields default to.
 	func mockConfigurationRecords(
-		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordRootBody,
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
 	) -> [MockLowering.ConfigurationRecord]? {
 		mockConfigurationItems(in: world, frontier: nil, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters).map { walk in
@@ -65,7 +65,7 @@ extension NodeRecords {
 	/// frontier variant is reached with, in walk order. A frontier variant is never beneath a repeated ancestor nor a
 	/// nested child of one, since the table shares nothing a cycle reaches, so no record's index names one.
 	func mockConfigurationItems(
-		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordRootBody,
 		frontier: MockConfigurationFrontier?,
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
 	) -> (items: [MockConfigurationItem], pairsByFrontierVariant: [VariantID: [MockWorldsConfigurationRecords.Pair]])? {

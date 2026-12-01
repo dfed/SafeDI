@@ -456,7 +456,7 @@ extension NodeRecords {
 	/// `configurations` rather than descending: `nil` where a record does not say it yet.
 	/// - Parameter rowByVariant: The row each variant of the top graph takes, `nil` for a variant of the world's own.
 	func mockConfigurationSurface(
-		in world: some NodeRecordSources,
+		in world: some NodeRecordSources & NodeRecordRootBody,
 		rowByVariant: [Int32?],
 		configurations: inout MockWorldsConfigurationRecords,
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
@@ -469,7 +469,7 @@ extension NodeRecords {
 	/// frontier variant `frontier` gives a row recorded with the pair its frame carries there rather than descending: `nil`
 	/// where a record does not say it yet.
 	func mockConfigurationWalk(
-		in world: some NodeRecordSources,
+		in world: some NodeRecordSources & NodeRecordRootBody,
 		frontier: MockConfigurationFrontier,
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
 	) -> MockConfigurationWalk? {

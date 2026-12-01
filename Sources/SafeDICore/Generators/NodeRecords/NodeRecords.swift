@@ -194,9 +194,6 @@ protocol NodeRecordVariantFacts {
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID>
 	func read(_ read: ReadID) -> Read
 	func declaration(of variant: VariantID) -> DeclarationID
-	/// The variant the root's body is: `TypeFactsWorld.rootVariant(_:)` of the world's one root. The records read the root
-	/// here, never as a literal (`SourceRule.nodeRecordsRootLiteral`).
-	var rootVariant: VariantID { get }
 	/// The root's declaration, the declaration of `rootVariant`.
 	var rootDeclaration: DeclarationID { get }
 	/// Whether every body that builds `declaration` is the root's, which declares what a mock root binds for it. Never so
@@ -326,7 +323,7 @@ protocol NodeRecordSources: TypeFactsRecordReads, NodeRecordVariantFacts, NodeRe
 /// What only a world whose records are made whole answers: the calls of each variant, the cycles, the routes to holes, the
 /// fills and the records of filled calls, which the walk, the claims of production's kinds and of public mock calls, and
 /// their records read. A row of the mock worlds' shared graph is asked none of them (`NodeRecordSources.wholeWorld`).
-protocol NodeRecordWholeWorldFacts: NodeRecordCallSources, NodeRecordCycleFacts, NodeRecordRouteFacts, NodeRecordFillFacts {
+protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, NodeRecordCycleFacts, NodeRecordRouteFacts, NodeRecordFillFacts {
 	/// The records of `call`, a seam call of a root's tree that fills places of the seam it calls (`FilledCallRecords`), or
 	/// why node records leave the call to the tree.
 	func filledCallRecords(of call: DeclarationID) -> Result<FilledCallRecords, NodeRecordRefusal>
@@ -336,6 +333,14 @@ protocol NodeRecordWholeWorldFacts: NodeRecordCallSources, NodeRecordCycleFacts,
 	/// Whether the fold of the world's closing calls dropped a closing of a variant met again
 	/// (`TypeFactsGraph.dropsClosingOfVariantMetAgain`).
 	var dropsClosingOfVariantMetAgain: Bool { get }
+}
+
+/// The root's body, which only a whole world has: a row of the mock worlds' shared graph holds declarations built beneath
+/// the worlds' roots, never a root's body.
+protocol NodeRecordRootBody {
+	/// The variant the root's body is: `TypeFactsWorld.rootVariant(_:)` of the world's one root. The records read the root
+	/// here, never as a literal (`SourceRule.nodeRecordsRootLiteral`).
+	var rootVariant: VariantID { get }
 }
 
 /// A world whose records are made whole, every world but a row of the mock worlds' shared graph: the facts every track
