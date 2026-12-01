@@ -92,7 +92,9 @@ extension TypeKeyLayout {
 	/// that offers its wrapper and no instance, as the tree binds a rename with its declared type
 	/// (`Dependency.lazilyInstantiatedInstanceProperty`).
 	func bindsOptionalLazyWrapperRename(_ value: PathValue, labeled label: String) -> Bool {
-		guard case let .statement(body, index) = value, case let .alias(record) = bodies[body].statements[index] else { return false }
+		// The root's first statements stand for declarations outside it, such as what a fill's function takes, which offer
+		// their instance: no rename binds them.
+		guard case let .statement(body, index) = value, body != 0 || index >= outerDeclarationCount, case let .alias(record) = bodies[body].statements[index] else { return false }
 		return record.property.label == label && Self.bindsOptionalLazyWrapperRename(bodies[body].statements[index])
 	}
 

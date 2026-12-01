@@ -73,11 +73,9 @@ extension NodeRecords {
 			for dependency in world.scope(of: declaration).instantiable.dependencies where dependency.source == .received(onlyIfAvailable: true) {
 				if let declared = fillDeclarations.first(where: { $0.label == dependency.property.label }) {
 					if declared.propertyType.isLazilyInstantiated, !dependency.property.propertyType.isLazilyInstantiated {
-						// A value held in an optional `LazilyInstantiated` is read through its instance, which the root's layout
-						// spells as `nil` where the label is declared with several types (`TypeKeyLayout.servesNoRead`): not laid
-						// out here yet.
-						guard !declared.typeDescription.isOptional else { throw NodeRecordRefusal.onlyIfAvailable }
-						instanceProperties.insert(dependency.property.asUnwrappedProperty)
+						// A value held in a `LazilyInstantiated` is read through its instance, and through an optional one's
+						// optionally (`token?.instance`), as the tree's fill reads what its function takes.
+						instanceProperties.insert(declared.typeDescription.isOptional ? dependency.property.asUnwrappedProperty.asOptionalProperty : dependency.property.asUnwrappedProperty)
 					} else {
 						// A declaration of the label in no form the receive reads, which the tree answers by what else is in
 						// scope where the fill runs, is not answered here yet.
