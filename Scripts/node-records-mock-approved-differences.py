@@ -59,9 +59,11 @@ body of each function that fills the hole, the records write in place in each of
 declaration, only where the body reads no name it does not declare.
 """
 import collections
+import os
 import re
 import sys
 import threading
+import traceback
 MEMBERS='\x00members'
 WALK_PARAMETERS={}
 WALK_PLAIN=set()
@@ -2923,7 +2925,7 @@ def check_mock_signatures(body,header,extension,structs):
             labels=[a.partition(': ')[0].strip('`') for a in arguments]
             required=[label for label,_,defaulted in declared if not defaulted]
             if [label for label in labels if label not in [d[0] for d in declared]] or any(label not in labels for label in required) or labels!=[d[0] for d in declared if d[0] in labels]:
-                raise SystemExit('a call of %s hands the labels (%s), and the function declares (%s)'%(name,', '.join(labels),', '.join(d[0] for d in declared)))
+                raise SystemExit('a call of %s hands the labels (%s), and the function declares (%s), at: %s'%(name,', '.join(labels),', '.join(d[0] for d in declared),line.strip()))
             for label,spelled,_ in declared:
                 if label not in handed: continue
                 spelled=signature_type(extension,spelled)
@@ -2931,6 +2933,58 @@ def check_mock_signatures(body,header,extension,structs):
                 if not signature_matches(spelled,value_type):
                     raise SystemExit('a call of %s hands %s a %s, and the function declares %s'%(name,label,value_type,spelled))
 
+
+
+def hoisted_parts(lines, indentation):
+    """`NodeRecordsChecks.hoisted`: `lines` as its parts in order, each line that is no local function at
+    `indentation`, and each local function there, with the functions declared inside it before it, all at
+    `indentation`"""
+    indent = ' ' * indentation
+    parts = []
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        declaration = line[indentation:].replace('@Sendable nonisolated ', '')
+        end = next((k for k in range(index + 1, len(lines)) if lines[k] == indent + '}'), None) if line.startswith(indent) and declaration.startswith('func ') and line.endswith('{') else None
+        if end is None:
+            parts.append([line])
+            index += 1
+            continue
+        body = []
+        takes_overrides = 'safeDIOverrides: ' in line
+        for part in hoisted_parts(lines[index + 1:end], indentation + 4):
+            reads_enclosing = 'safeDIOverrides: ' not in part[0] and any(re.search(r'(?<![\w.])safeDIOverrides(?![\w:])', x) for x in part[1:])
+            if len(part) > 1 and not (takes_overrides and reads_enclosing):
+                parts.append([x[4:] for x in part])
+            else:
+                body += part
+        parts.append([line] + body + [lines[end]])
+        index = end + 1
+    return parts
+
+
+ZERO_ARGUMENT_WRAPPER = re.compile(r'(\b(?:Sendable)?(?:(?:Erased)?Instantiator|LazilyInstantiated)<[^\n]*>) \{\n *(__safeDI_\w+)\(\)\n *\}')
+
+
+def comparable_as_walk(text):
+    """`text` laid out as `NodeRecordsChecks.comparableWithHomesRestored` lays out the walk it is compared with: each
+    local function moved out to mock()'s level, none marked `@Sendable nonisolated` there, a wrapper whose closure only
+    calls a function handed it, and each body's functions in order before its statements. A rewrite that writes a
+    function where the walk declares it, nested, then reads as the walk's text does."""
+    joined = '\n'.join(line for part in hoisted_parts(text.split('\n'), 8) for line in part)
+    joined = joined.replace('\n        @Sendable nonisolated func ', '\n        func ')
+    joined = ZERO_ARGUMENT_WRAPPER.sub(r'\1(\2)', joined)
+    lines, functions, statements = [], [], []
+    for part in hoisted_parts(joined.split('\n'), 8):
+        if len(part) > 1:
+            functions.append(part)
+        elif part[0].startswith('        '):
+            statements += part
+        else:
+            lines += [x for f in sorted(functions, key='\n'.join) for x in f] + statements + part
+            functions, statements = [], []
+    lines += [x for f in sorted(functions, key='\n'.join) for x in f] + statements
+    return '\n'.join(lines)
 
 def rewritten(text, walk):
     used = []
@@ -2955,8 +3009,13 @@ def compare(records_path, walk_path):
         check_signatures(records)
         text, used = rewritten(records, walk)
     except (Exception, SystemExit) as error:  # a shape no rewrite expects, or one a rewrite refuses, fails closed
-        return used_none, 'rewrite failed: ' + repr(error)
+        # names the line of this script that failed, so a reader that exits is a finding with a place, never a verdict
+        frame = traceback.extract_tb(error.__traceback__)[-1]
+        return used_none, 'rewrite failed at %s line %d (%s): %r' % (os.path.basename(frame.filename), frame.lineno, frame.name, error)
     text = resolve_ambiguous_plain(text, walk, used)
+    if text != walk and comparable_as_walk(text) == walk:
+        # a rewrite that writes a function nested where the walk, laid out for comparing, has it moved out
+        text = walk
     if text != walk and e20_received(text) == e20_received(walk):
         # entry 20 with a loop member's `_received` function, read only where the texts still differ
         used.append('20 received')
