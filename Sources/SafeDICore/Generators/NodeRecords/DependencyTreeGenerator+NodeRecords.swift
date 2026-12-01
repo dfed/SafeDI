@@ -130,13 +130,18 @@ extension DependencyTreeGenerator {
 	/// own refusal still judges every other world. Where records of filled calls are on
 	/// (`NodeRecordsObservation.recordsFilledCalls`), records judge a world that passes a fill too, and `validatesFillsOnTree`
 	/// says so: the root laid out from them builds no tree, since records refuse every fill `validateFills` may report, and a
-	/// test judges the tree it builds beside them (`RootScopeInfo.fillValidationTree`).
+	/// test judges the tree it builds beside them (`RootScopeInfo.fillValidationTree`). Those refusals read each call's own
+	/// places (`FillFindingFacts`), so a root whose world finds a fill finding over every route to a place
+	/// (`FillFindingsFromFacts`) keeps its tree too, whose check reports it: a place one case's fill stands for on another
+	/// route is judged on its own record there.
+	/// - Parameter callerModule: The module generating the root, which judges what its fills may read.
 	/// - Throws: What an initializer's arguments throw, as the tree's construction of the same place throws it.
 	static func seamWorldRootLayout(
 		of instantiable: Instantiable,
 		constructionScope: ConstructionScope,
 		declaredTypeNames: DeclaredTypeNames,
 		readersOfEveryTree: [TreeForcer],
+		callerModule: ModuleIdentity,
 	) throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer], validatesFillsOnTree: Bool) {
 		guard NodeRecordsObservation.laysOutSeamWorldRoots else { return (nil, [.seamWorld] + readersOfEveryTree, false) }
 		// With filled calls off, records refuse every filled call, so the checks read only the world's scopes, and a world
@@ -156,6 +161,12 @@ extension DependencyTreeGenerator {
 		let checks = NodeRecordsObservation.recordsFilledCalls ? seamCallChecks(of: (0..<Int32(world.declarationCount)).lazy.map { world.scope(of: $0) }) : []
 		let passesFill = checks.contains(.seamCallCheck(.passesFill))
 		let (layout, treeForcers) = try acceptedLayout(of: instantiable, world: world, declaredTypeNames: declaredTypeNames, forcers: checks.filter { $0 != .seamCallCheck(.passesFill) } + readersOfEveryTree)
+		// The world's answer of its fills' findings, read only for a root its records lay out; one the world declines keeps the
+		// records' own refusals.
+		if passesFill, layout != nil, case let .findings(findings, work) = FillFindingsFromFacts.answer(in: world, callerModule: callerModule, compilesGeneratedMocks: true) {
+			GenerationWork.record(work, by: .answeringFilledCalls)
+			guard findings.isEmpty else { return (nil, [.nodeRecordKind(NodeRecordRefusal.fillFinding.rawValue)] + treeForcers, passesFill) }
+		}
 		return (layout, treeForcers, passesFill)
 	}
 

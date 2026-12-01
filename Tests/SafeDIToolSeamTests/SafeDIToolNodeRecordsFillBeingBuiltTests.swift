@@ -179,6 +179,36 @@ struct SafeDIToolNodeRecordsFillBeingBuiltTests: ~Copyable {
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsRootOnItsTree_whenFillOfCaseStandsForPlaceThatBuildsValueReadOnlyIfAvailableAfterIt() async {
+		// Only `Third` declares `token`, which receives `panel` and so is built after the place `panel` holds: `Second`'s fill
+		// stands for `Third`'s, whose place alone leaves `token` uncarried, and the tree reports that `LiveApi`, which reads it
+		// only if available, is not handed it.
+		let modules = SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol Api {}",
+				seamFixtureType(named: "Token", declarations: ["@Received let panel: Panel"]),
+				seamFixtureType(named: "Panel", declarations: ["@Instantiated let api: any Api"]),
+				seamFixtureType(named: "First", declarations: ["@Instantiated let panel: Panel"]),
+				seamFixtureType(named: "Second", declarations: ["@Instantiated let panel: Panel"]),
+				seamFixtureType(named: "Third", declarations: ["@Instantiated let panel: Panel", "@Instantiated let token: Token"]),
+				seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let first: First", "@Instantiated let second: Second", "@Instantiated let third: Third"]),
+			],
+			app: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: ["@Received(onlyIfAvailable: true) let token: Token?"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home: Home"]),
+			],
+		)
+		let off = await observedGeneration(of: modules, recordsFilledCalls: false)
+		let on = await observedGeneration(of: modules, recordsFilledCalls: true)
+		#expect(off.error != nil)
+		// Each run writes its fixtures to a directory of its own.
+		let diagnostics = { (error: (any Error)?) in error.map { "\($0)".replacing(#/\S*/Sources/#, with: "Sources/") } }
+		#expect(diagnostics(on.error) == diagnostics(off.error))
+		#expect(on.reports.filter { $0.root == "Root" && $0.isLaidOutFromNodeRecords }.isEmpty)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -186,17 +216,34 @@ struct SafeDIToolNodeRecordsFillBeingBuiltTests: ~Copyable {
 	/// The node records reports of `modules`' roots, with records of filled calls on.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func reports(of modules: [ModuleFixture]) async throws -> [NodeRecordsReport] {
+		let (reports, error) = await observedGeneration(of: modules)
+		if let error {
+			throw error
+		} else {
+			return reports
+		}
+	}
+
+	/// The node records reports of `modules`' roots, with records of filled calls on where `recordsFilledCalls`, and the
+	/// error generation threw.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func observedGeneration(of modules: [ModuleFixture], recordsFilledCalls: Bool = true) async -> (reports: [NodeRecordsReport], error: (any Error)?) {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		var thrownError: (any Error)?
+		do {
+			_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+				}
 			}
+		} catch {
+			thrownError = error
 		}
 		continuation.finish()
 		var reports = [NodeRecordsReport]()
 		for await report in stream {
 			reports.append(report)
 		}
-		return reports
+		return (reports, thrownError)
 	}
 }
