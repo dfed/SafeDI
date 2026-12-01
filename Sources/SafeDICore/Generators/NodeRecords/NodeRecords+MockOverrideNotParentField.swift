@@ -40,6 +40,32 @@ struct MockPlaceBuilderBinding: Sendable {
 	}
 }
 
+/// The builder `mock()` takes for the places of one hole type and family a mock root's calls of other modules' public
+/// mocks fill, which each call hands the called builder in place of its fills where it is set (`MockRootNames.filledCallBuilders`).
+struct MockFilledCallBuilder: Sendable {
+	/// A hole type and family of the places a call fills.
+	struct Family: Hashable, Sendable {
+		let holeType: SeamSignature.HoleType
+		let isSendable: Bool
+	}
+
+	/// The name the body calls the builder by.
+	let name: String
+	/// Whether `mock()` takes it optional, the call's fills building the places where it is `nil`.
+	let isOptional: Bool
+
+	/// What the call passes the called builder, given `fillsStruct`, the struct its fills make: the struct of this builder,
+	/// or of the fills where an optional builder is `nil`.
+	func structValue(fillsStruct: String) -> String {
+		// No call of a builder that takes a value fills a place the builder of a plain place fills too: a place whose
+		// builder takes a value is an instantiator of a type that conforms to `Instantiable` by hand, which no type a
+		// caller declares can fulfill, since it would declare that conformance again, so no adapter is needed.
+		isOptional
+			? "\(name).map { .init(\(ReservedName.noScopeArgumentLabel): $0) } ?? \(fillsStruct)"
+			: ".init(\(ReservedName.noScopeArgumentLabel): \(name))"
+	}
+}
+
 /// What a mock root's lowering names that the records of its world read: values of the root's level, which no fact of
 /// the world holds, so the world is made with them (`TypeFactsGraph.mockRootNames`). Empty for every production root's world.
 struct MockRootNames: Sendable {
@@ -65,12 +91,16 @@ struct MockRootNames: Sendable {
 	///   - loopMembersBoundNowhere: The members of the root's loops of builders that nothing outside their loop reads,
 	///     whose function the root declares and whose wrapper it binds nowhere, as the walk writes them
 	///     (`ScopeGenerator.loopMembersReadOnlyInsideTheirLoop`).
+	///   - filledCallBuilders: The builder `mock()` takes for the places of each hole type and family the root's calls of other
+	///     modules' public mocks fill, which each call hands the called builder in place of its fills where it is set
+	///     (`MockRootParameters.SeamMockBuilder.filledCallBuilders`).
 	///   - receivesPassedNil: The receives only if available in the mock's trees that production passes `nil`, as the mock
 	///     root's promotion found them (`DependencyTreeGenerator.receivesPassedNilInMockTree`), which the walk reads from
 	///     the mock root's bindings (`NearestDeclarations.binding(_:passingNilTo:)`).
-	init(namesApart: [String: [TypeDescription: String]] = [:], unavailableDependencyOverrides: [(property: Property, name: String)] = [], passedUpBuilderNames: [Property: String] = [:], uncoveredParameterNames: [Property: String] = [:], edgesConfigurationsLeaveOut: Set<ScopeGenerator.CycleEdge> = [], placeBuilderBindings: [Property: MockPlaceBuilderBinding] = [:], wrapperBindingNames: [String: [TypeDescription: String]] = [:], loopMembersBoundNowhere: Set<Property> = [], receivesPassedNil: MockReceivesPassedNil = MockReceivesPassedNil()) {
+	init(namesApart: [String: [TypeDescription: String]] = [:], unavailableDependencyOverrides: [(property: Property, name: String)] = [], passedUpBuilderNames: [Property: String] = [:], uncoveredParameterNames: [Property: String] = [:], edgesConfigurationsLeaveOut: Set<ScopeGenerator.CycleEdge> = [], placeBuilderBindings: [Property: MockPlaceBuilderBinding] = [:], wrapperBindingNames: [String: [TypeDescription: String]] = [:], loopMembersBoundNowhere: Set<Property> = [], filledCallBuilders: [MockFilledCallBuilder.Family: MockFilledCallBuilder] = [:], receivesPassedNil: MockReceivesPassedNil = MockReceivesPassedNil()) {
 		self.receivesPassedNil = receivesPassedNil
 		self.loopMembersBoundNowhere = loopMembersBoundNowhere
+		self.filledCallBuilders = filledCallBuilders
 		self.namesApart = namesApart
 		self.edgesConfigurationsLeaveOut = edgesConfigurationsLeaveOut
 		self.placeBuilderBindings = placeBuilderBindings
@@ -82,6 +112,14 @@ struct MockRootNames: Sendable {
 
 	/// The members of the root's loops of builders whose wrapper the root binds nowhere (`init`'s `loopMembersBoundNowhere`).
 	let loopMembersBoundNowhere: Set<Property>
+
+	/// The builder `mock()` takes for the places of a hole type and family its calls fill (`init`'s `filledCallBuilders`).
+	let filledCallBuilders: [MockFilledCallBuilder.Family: MockFilledCallBuilder]
+
+	/// The builder `mock()` takes for the places of `family` its calls fill, `nil` where it takes none.
+	func filledCallBuilder(of family: MockFilledCallBuilder.Family) -> MockFilledCallBuilder? {
+		filledCallBuilders[family]
+	}
 
 	/// The name the mock root binds `property` under where it names it apart from a sibling of its label, and `nil`
 	/// where the root binds the property under its label or does not bind it.
@@ -187,13 +225,13 @@ extension NodeRecords {
 	/// is the root's field under the name, and each type that receives the label where no declaration between hides it binds
 	/// the name again under the label at the top of its function (`mockNamesReadApart(in:)`). Refused, and left to the
 	/// walk: two children of one label under any other node, or under a root that was handed no name for one; a child of the
-	/// root named apart whose property is optional, which the walk binds as the value it builds; a rename of such a label
-	/// or from one, whose binding the walk reads otherwise. A receive of the label only if available reads the name, bound
+	/// root named apart whose property is optional, which the walk binds as the value it builds. A rename of the label reads
+	/// the name where its scope sees it (`mockNamesReadApart(in:)`). A receive of the label only if available reads the name, bound
 	/// again, where it is available, and `nil` otherwise (`mockNamesReadApart(in:)`); where a required receive of another
 	/// form pins the label from above (`MockRootNames.pinsFromAbove(label:)`), `OnlyIfAvailableAnswers` judge each call, and
 	/// a function called both beneath the pin and away from it takes the name as a parameter
 	/// (`MockNamesReadApart.bindNamesToNil(beneathPinsFoundBy:in:)`).
-	static func refusalOfNamingApart(_ declaration: DeclarationID, in world: some NodeRecordSources) -> NodeRecordRefusal? {
+	static func refusalOfNamingApart(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> NodeRecordRefusal? {
 		let mockRootNames = world.mockRootNames
 		var labels = Set<String>()
 		for child in world.edges(from: declaration) {
@@ -218,11 +256,9 @@ extension NodeRecords {
 			case .received:
 				// A receive only if available reads the name or `nil`, as `OnlyIfAvailableAnswers` find it for every call.
 				break
-			case let .aliased(fulfillingProperty, _, _):
-				// A rename reads its fulfilling label by name, which the walk resolves past a receive bound again.
-				guard !mockRootNames.namesApart(label: dependency.property.label), !mockRootNames.namesApart(label: fulfillingProperty.label) else { return .mockOverrideNotParentField }
-			case .instantiated, .forwarded:
-				// A declaration of the label hides the name from what the node builds (`mockNamesReadApart(in:)`).
+			case .aliased, .instantiated, .forwarded:
+				// A declaration of the label hides the name from what the node builds, and a rename reads its fulfilling label by
+				// the name where its scope sees it (`mockNamesReadApart(in:)`).
 				break
 			}
 		}
@@ -235,7 +271,7 @@ extension NodeRecords {
 	/// a label pinned from above is built before an earlier child, and neither that child's tree nor an earlier one's
 	/// requires it, the world may have moved it ahead for a receive of the label only if available, which the walk passes
 	/// `nil`.
-	private static func refusalOfOrderingRootChildren(in world: some NodeRecordSources) -> NodeRecordRefusal? {
+	private static func refusalOfOrderingRootChildren(in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> NodeRecordRefusal? {
 		let mockRootNames = world.mockRootNames
 		let children = Array(world.edges(from: world.rootDeclaration))
 		let edgeFacts = world.edgeFacts(from: world.rootDeclaration)
@@ -256,7 +292,7 @@ extension NodeRecords {
 	}
 
 	/// The properties the types of `declaration`'s tree, its own included, receive and require.
-	private static func requiredReceives(beneath declaration: DeclarationID, in world: some NodeRecordSources) -> Set<Property> {
+	private static func requiredReceives(beneath declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Set<Property> {
 		var received = Set<Property>()
 		var visited: Set<DeclarationID> = [declaration]
 		var declarationsToVisit = [declaration]
@@ -269,13 +305,5 @@ extension NodeRecords {
 			}
 		}
 		return received
-	}
-
-	/// Whether `declaration`, a call of another module's public mock, takes a parameter under a label the mock root names
-	/// apart. The walk hands such a call the name (`MockLowering.Walk.publicMockCallNode`), while a call's record reads each
-	/// argument under its label and binds no name again, so the call's world keeps the walk.
-	static func callTakesLabelNamedApart(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
-		let mockRootNames = world.mockRootNames
-		return world.scope(of: declaration).instantiable.dependencies.contains { mockRootNames.namesApart(label: $0.property.label) }
 	}
 }

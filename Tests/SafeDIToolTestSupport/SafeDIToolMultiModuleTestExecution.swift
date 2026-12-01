@@ -638,16 +638,19 @@ func executeSafeDIToolMultiModuleTest(
 																					try await PlanSendableChecks.comparing(handingOn: PlanSendableObservation.observer) {
 																						try await PlanCaptureChecks.comparing(handingOn: PlanCaptureObservation.observer) {
 																							try await UnpassableCycleLabelChecks.checking(handingOn: UnpassableCycleLabelObservation.observer) {
-																								// The fold that decides whether any route is walked must send every graph the walk rejects to the walk (`FulfillmentFoldChecks`).
-																								try await ValidationWalkObservation.$foldComparison.withValue(FulfillmentFoldChecks.comparison(handingOn: ValidationWalkObservation.foldComparison)) {
-																									// A mock root's tree check its scopes left out must find nothing in its tree (`MockRootTreeChecksOracle`).
-																									try await MockRootTreeChecksOracle.comparing(handingOn: MockRootTreeChecksObservation.comparesTree) {
-																										// Every mock root’s `Sendable` configurations from its world’s fold must equal the walk of its generator tree’s
-																										// (`TypeFactsSendableConfigurationsChecks`).
-																										try await TypeFactsSendableConfigurationsChecks.comparing(handingOn: TypeFactsSendableConfigurationsObservation.comparesWalk) {
-																											// Every call of a plan the per-type facts key must take the body, and its function the parameter order, the plan’s own rules give (`PlanFactsKeyChecks`).
-																											try await PlanFactsKeyChecks.comparing(handingOn: PlanFactsKeyObservation.observer) {
-																												try await tool.generate()
+																								// Every seam's reads its facts produce must equal its tree's (`SeamTreeReadsChecks`).
+																								try await SeamTreeReadsChecks.comparing(handingOn: SeamTreeReadsObservation.comparesFacts) {
+																									// The fold that decides whether any route is walked must send every graph the walk rejects to the walk (`FulfillmentFoldChecks`).
+																									try await ValidationWalkObservation.$foldComparison.withValue(FulfillmentFoldChecks.comparison(handingOn: ValidationWalkObservation.foldComparison)) {
+																										// A mock root's tree check its scopes left out must find nothing in its tree (`MockRootTreeChecksOracle`).
+																										try await MockRootTreeChecksOracle.comparing(handingOn: MockRootTreeChecksObservation.comparesTree) {
+																											// Every mock root’s `Sendable` configurations from its world’s fold must equal the walk of its generator tree’s
+																											// (`TypeFactsSendableConfigurationsChecks`).
+																											try await TypeFactsSendableConfigurationsChecks.comparing(handingOn: TypeFactsSendableConfigurationsObservation.comparesWalk) {
+																												// Every call of a plan the per-type facts key must take the body, and its function the parameter order, the plan’s own rules give (`PlanFactsKeyChecks`).
+																												try await PlanFactsKeyChecks.comparing(handingOn: PlanFactsKeyObservation.observer) {
+																													try await tool.generate()
+																												}
 																											}
 																										}
 																									}
@@ -972,11 +975,14 @@ enum UnobservedRun {
 		// sweep's switch's (`NodeRecordsChecks.laysOutMockRoots`), so the unobserved run takes it again.
 		let laysOutRoots = NodeRecordsChecks.laysOutRoots
 		let laysOutMockRoots = NodeRecordsChecks.laysOutMockRoots
+		let recordsFilledCalls = NodeRecordsChecks.recordsFilledCalls
 		let unobservedRun: Result<Generate.Output, any Error> = await Task.detached {
 			do {
 				let output: Generate.Output = try await NodeRecordsObservation.$laysOutRoots.withValue(laysOutRoots) {
 					try await NodeRecordsObservation.$laysOutMockRoots.withValue(laysOutMockRoots) {
-						try await Generate.parse(unobservedArguments).generate()
+						try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
+							try await Generate.parse(unobservedArguments).generate()
+						}
 					}
 				}
 				return .success(output)

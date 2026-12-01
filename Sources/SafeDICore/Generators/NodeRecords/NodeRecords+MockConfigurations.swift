@@ -26,7 +26,7 @@ extension NodeRecords {
 	/// - Parameter handWrittenMockDefaultParameters: The defaults of each type's hand-written mock, which a configuration's
 	///   default-valued fields default to.
 	func mockConfigurationRecords(
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts,
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
 	) -> [MockLowering.ConfigurationRecord]? {
 		let edgesLeftOut = world.mockRootNames.edgesConfigurationsLeaveOut
@@ -132,14 +132,18 @@ extension NodeRecords {
 	enum MockConfigurationChild {
 		case place(DeclarationID, record: BuiltPlaceRecord?, isOverriddenByConfiguration: Bool)
 		case closer(building: DeclarationID)
+		/// A call of another module's public mock that nothing configures, for which a configuration holds no member: the
+		/// called mock takes no overrides, and the call has no override closure (`isCallNothingConfigures(_:in:)`).
+		case callNothingConfigures
 	}
 
 	/// `entries`, places of this world's bodies, as a configuration reads them.
-	func mockConfigurationChildren(of entries: [BodyEntry], in world: some NodeRecordSources) -> [MockConfigurationChild] {
+	func mockConfigurationChildren(of entries: [BodyEntry], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [MockConfigurationChild] {
 		entries.map { entry in
 			switch entry {
 			case let .place(child):
 				let declaration = declarationByVariant[Int(child)]
+				guard !isCallNothingConfigures(child, in: world) else { return .callNothingConfigures }
 				return .place(declaration, record: mockBuiltRecord(of: child), isOverriddenByConfiguration: Self.isOverriddenByConfiguration(declaration, in: world))
 			case let .closer(_, building: closedOn):
 				return .closer(building: closedOn)
@@ -156,7 +160,7 @@ extension NodeRecords {
 		children: [MockConfigurationChild],
 		requiresSendable: Bool,
 		childrenAreBuiltForActorArgument: Bool,
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts & NodeRecordParentFacts,
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
 	) -> MockLowering.ConfigurationRecord? {
 		let instantiable = world.scope(of: declaration).instantiable
@@ -189,7 +193,7 @@ extension NodeRecords {
 		parentConcreteType: String?,
 		isBeneathCycleEdge: Bool,
 		walkOrder: Int,
-		in world: some NodeRecordSources,
+		in world: some NodeRecordVariantFacts,
 	) -> MockLowering.OneWayConstruction? {
 		let instantiable = world.scope(of: declaration).instantiable
 		guard let property = world.property(of: declaration) else { return nil }
@@ -198,6 +202,7 @@ extension NodeRecords {
 			switch child {
 			case let .place(childDeclaration, record, _): record.flatMap { _ in world.property(of: childDeclaration) }
 			case let .closer(building: closedOn): world.property(of: closedOn)
+			case .callNothingConfigures: nil
 			}
 		}
 		return MockLowering.OneWayConstruction(

@@ -2394,6 +2394,13 @@ jobs:
           test "$BUILD_RESULT" = success
       - name: Checkout Repo
         uses: actions/checkout@v7
+      # The tests run Scripts/node-records-mock-approved-differences.py, and
+      # the image has no Python. Retried for the reason "Install curl for
+      # Codecov" gives.
+      - name: Install Python
+        uses: ./.github/actions/retry
+        with:
+          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:
@@ -2811,6 +2818,13 @@ jobs:
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
+      # The tests run Scripts/node-records-mock-approved-differences.py, and
+      # the image has no Python. Retried for the reason "Install curl for
+      # Codecov" gives.
+      - name: Install Python
+        uses: ./.github/actions/retry
+        with:
+          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:
@@ -3600,6 +3614,13 @@ jobs:
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
+      # The tests run Scripts/node-records-mock-approved-differences.py, and
+      # the image has no Python. Retried for the reason "Install curl for
+      # Codecov" gives.
+      - name: Install Python
+        uses: ./.github/actions/retry
+        with:
+          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:
@@ -4038,6 +4059,13 @@ jobs:
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
+      # The tests run Scripts/node-records-mock-approved-differences.py, and
+      # the image has no Python. Retried for the reason "Install curl for
+      # Codecov" gives.
+      - name: Install Python
+        uses: ./.github/actions/retry
+        with:
+          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
       # For the reason "Build Tests on Linux" gives: without it, a restored
       # build directory rebuilds every target of this package, in each of
       # the seven groups.

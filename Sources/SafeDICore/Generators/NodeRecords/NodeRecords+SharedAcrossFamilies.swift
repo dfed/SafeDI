@@ -44,7 +44,7 @@ extension NodeRecords {
 		///   concrete type, one of them built in a `@Sendable` function whose body is the variant's own.
 		init?(entries: [[BodyEntry]], isInSeamTree: Bool, arrivals: @autoclosure () -> TypeFactsReadArrivals, in world: some NodeRecordSources) throws(NodeRecordRefusal) {
 			var closedOn = Set<VariantID>()
-			for case let .closer(closingOn: callee, _) in entries.joined() {
+			for case let .closer(closingOn: callee, building: _) in entries.joined() {
 				closedOn.insert(callee)
 			}
 			// Whether each variant's place is held inside a `@Sendable` function, outside every one, or both, by a walk of the
@@ -72,23 +72,24 @@ extension NodeRecords {
 			let sendableHolders = holders[Int(sharedVariant)].filter { buildsInSendableFunction(world.declaration(of: $0), in: world) }
 			// The `@Sendable` place's body is the shared variant's, its place of the shared variant where the shared
 			// variant's own closes the cycle on it.
-			let onlySendableHolder = sendableHolders.count == 1 ? sendableHolders.first : nil
-			let bodiesAgree = onlySendableHolder.map { entries[Int($0)] } == entries[Int(sharedVariant)].map { entry in
-				if case let .closer(closingOn: callee, _) = entry, callee == sharedVariant {
+			let sendableHolder = sendableHolders.count == 1 ? sendableHolders.first : nil
+			let bodiesAgree = sendableHolder.map { entries[Int($0)] } == entries[Int(sharedVariant)].map { entry in
+				if case .closer(closingOn: sharedVariant, building: _) = entry {
 					.place(sharedVariant)
 				} else {
 					entry
 				}
 			}
 			guard !isInSeamTree,
-			      let onlySendableHolder,
 			      sharedVariants.count == 1,
 			      bodiesAgree,
-			      world.parameters(of: sharedVariant, arrivals: arrivals()).isEmpty,
-			      holders[Int(sharedVariant)].allSatisfy({ placesOfRoot.contains($0) && world.scope(of: world.declaration(of: $0)).instantiable.concreteInstantiable == concreteType })
+			      // A world that holds no cycle takes no parameter (`cycleFacts`).
+			      world.cycleFacts.map({ world.parameters(of: sharedVariant, arrivals: arrivals(), in: $0).isEmpty }) != false,
+			      holders[Int(sharedVariant)].allSatisfy({ placesOfRoot.contains($0) && world.scope(of: world.declaration(of: $0)).instantiable.concreteInstantiable == concreteType }),
+			      let sendableHolder
 			else { throw .cycleSharedAcrossFamilies }
 			self.sharedVariant = sharedVariant
-			sendablePlace = onlySendableHolder
+			sendablePlace = sendableHolder
 			var firstHolder: VariantID?
 			for case let .place(callee) in entries[Int(world.rootVariant)] where firstHolder == nil && holders[Int(sharedVariant)].contains(callee) {
 				firstHolder = callee
