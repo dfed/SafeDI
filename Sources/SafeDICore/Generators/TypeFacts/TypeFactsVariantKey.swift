@@ -42,9 +42,6 @@ struct TypeFactsVariantKey: Hashable, Sendable {
 		/// the class is the root's, and is compared apart.
 		static let nilKeyedByRoot = Answer(constant: Int32.min, text: "", kindPosition: -1, isInReadForm: false)
 
-		static func precedes(_ lhs: Answer, _ rhs: Answer) -> Bool {
-			(lhs.constant, lhs.text, lhs.kindPosition, lhs.isInReadForm ? 1 : 0) < (rhs.constant, rhs.text, rhs.kindPosition, rhs.isInReadForm ? 1 : 0)
-		}
 	}
 
 	/// A read by the module's ID of its label: its channel, and the label's module ID, or -1 for a channel that asks about
@@ -64,11 +61,13 @@ struct TypeFactsVariantKey: Hashable, Sendable {
 		let answer: Answer
 	}
 
-	/// A set of members a loop of builders makes again, by its identity's members' module declaration IDs and the module
-	/// IDs of the labels each is rebound as, in the order the member rebinds them (`MadeAgainEdges.identity(ofSet:)`).
+	/// A set of members a loop of builders makes again, by its identity's parts (`MadeAgainEdges.identity(ofSet:)`), in the
+	/// order the member rebinds them: each member's module declaration ID, the module ID of the label it is rebound as,
+	/// and the module declaration ID of the declaration it is rebound by.
 	struct MadeAgainSet: Hashable, Sendable {
 		let members: [Int32]
 		let labels: [Int32]
+		let reboundDeclarations: [Int32]
 	}
 
 	/// What a loop's parent hands one member it builds at an edge that makes a set again: the member's declaration, the
@@ -90,7 +89,7 @@ struct TypeFactsVariantKey: Hashable, Sendable {
 	let entries: [Entry]
 	/// The set the variant makes again, `nil` for none.
 	let madeAgainSet: MadeAgainSet?
-	/// The variant's loop context, its members in order by value, `nil` for none.
+	/// The variant's loop context, its members in order of their declarations, `nil` for none.
 	let loopContext: [LoopMember]?
 }
 
@@ -119,7 +118,8 @@ struct TypeFactsVariantKeys {
 						entries: Self.entries(of: Int(callee), in: world, moduleIDs: moduleIDs),
 					))
 				}
-				members.sort(by: Self.precedes)
+				// A node's edges reach each declaration once, so the members' declarations order them.
+				members.sort { $0.declaration < $1.declaration }
 				for (edgeIndex, callee) in variants.callees(of: caller).enumerated() where !hasLoopContext[Int(callee)] {
 					hasLoopContext[Int(callee)] = true
 					if madeAgain.set(ofEdge: world.graph.edgeOffset(of: node) + edgeIndex) != 0 {
@@ -242,22 +242,8 @@ struct TypeFactsVariantKeys {
 		TypeFactsVariantKey.MadeAgainSet(
 			members: madeAgain.targets(ofSet: set).map { moduleIDs.declarations[Int($0)] },
 			labels: madeAgain.labels(ofSet: set).map { moduleIDs.labels[Int($0)] },
+			reboundDeclarations: madeAgain.reboundDeclarations(ofSet: set).map { moduleIDs.declarations[Int($0)] },
 		)
-	}
-
-	/// Loop members in order by value, so that two worlds that interned their parts in other orders hold one order.
-	private static func precedes(_ lhs: TypeFactsVariantKey.LoopMember, _ rhs: TypeFactsVariantKey.LoopMember) -> Bool {
-		if lhs.declaration != rhs.declaration {
-			lhs.declaration < rhs.declaration
-		} else if lhs.family != rhs.family {
-			lhs.family.rawValue < rhs.family.rawValue
-		} else if lhs.set != rhs.set {
-			lhs.set.members.lexicographicallyPrecedes(rhs.set.members) || lhs.set.members == rhs.set.members && lhs.set.labels.lexicographicallyPrecedes(rhs.set.labels)
-		} else {
-			lhs.entries.lexicographicallyPrecedes(rhs.entries) { left, right in
-				left.read != right.read ? TypeFactsVariantKey.ModuleRead.precedes(left.read, right.read) : TypeFactsVariantKey.Answer.precedes(left.answer, right.answer)
-			}
-		}
 	}
 }
 

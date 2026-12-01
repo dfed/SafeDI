@@ -191,19 +191,20 @@ actor TypeFactsModuleSet {
 		/// expansion of each key no earlier world held.
 		private mutating func compareVariantKeys(of world: TypeFactsGraph, moduleIDs: TypeFactsWorldModuleIDs, observer: TaskLocalFunction<@Sendable (TypeFactsVariantKeyObservation) -> Void>) {
 			let keys = TypeFactsVariantKeys(of: world, moduleIDs: moduleIDs)
-			var variantByKey = [TypeFactsVariantKey: Int]()
-			for (variant, key) in keys.keys.enumerated() {
-				let declaration = world.description(ofNode: Int(world.variants.node(of: variant)))
-				if variantByKey.updateValue(variant, forKey: key) != nil {
-					observer(TypeFactsVariantKeyObservation(declaration: declaration, agrees: false, nilClassesDiffer: false, isHeldTwiceInWorld: true))
-				} else if !world.hasRoot || variant != 0 {
-					// The root's body is its world's own: what the root is handed answers its reads.
-					let expansion = keys.expansion(of: variant)
-					if let held = expansionByVariantKey[key] {
-						observer(TypeFactsVariantKeyObservation(declaration: declaration, agrees: held.agrees(with: expansion), nilClassesDiffer: held.nilClasses != expansion.nilClasses, isHeldTwiceInWorld: false))
-					} else {
-						expansionByVariantKey[key] = expansion
-					}
+			var keysHeldInWorld = Set<TypeFactsVariantKey>()
+			// The root's body is its world's own: what the root is handed answers its reads.
+			for (variant, key) in keys.keys.enumerated() where !world.hasRoot || variant != 0 {
+				let isHeldTwiceInWorld = !keysHeldInWorld.insert(key).inserted
+				let expansion = keys.expansion(of: variant)
+				if let held = expansionByVariantKey[key] {
+					observer(TypeFactsVariantKeyObservation(
+						declaration: world.description(ofNode: Int(world.variants.node(of: variant))),
+						agrees: held.agrees(with: expansion),
+						nilClassesDiffer: held.nilClasses != expansion.nilClasses,
+						isHeldTwiceInWorld: isHeldTwiceInWorld,
+					))
+				} else {
+					expansionByVariantKey[key] = expansion
 				}
 			}
 		}
