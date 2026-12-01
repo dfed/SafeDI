@@ -108,10 +108,6 @@ extension TypeKeyLayout {
 			forwardedProperties: record.forwardedProperties.map(\.asSource),
 			reads: reads[body],
 		))]
-		// A function that begins with a statement of its kind's writes other text than one that does not.
-		if let leadingStatement = record.leadingStatement {
-			key.append(parts.id(of: .leadingStatement(leadingStatement)))
-		}
 		// A function that returns the property's type spells it, and erases in its body.
 		if record.returnsPropertyType {
 			key.append(parts.id(of: .text("returns|\(record.property.typeDescription.asSource)|\(record.isErased)")))

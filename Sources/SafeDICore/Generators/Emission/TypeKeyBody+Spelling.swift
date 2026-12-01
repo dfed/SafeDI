@@ -344,11 +344,12 @@ extension TypeKeyLayout {
 				.erased(to: record.property.typeDescription.unwrapped.asInstantiatedType, where: isErased)
 				.spelled
 			return "return { \(arguments.isEmpty ? "_" : "forwarded") in \(builtValue) }"
-		case .lazilyInstantiated,
+		// No fill of a constant's place returns in place of binding (`NodeRecords.swift`, where a fill's record is made: only
+		// one whose property is no constant does); it would return its value as a lazy wrapper's fill does.
+		case .constant,
+		     .lazilyInstantiated,
 		     .sendableLazilyInstantiated:
 			return "return \(Expression.call(function: functionNames[callee], arguments: "").erased(to: record.property.typeDescription.asInstantiatedType, where: isErased).spelled)"
-		case .constant:
-			return nil
 		}
 	}
 
