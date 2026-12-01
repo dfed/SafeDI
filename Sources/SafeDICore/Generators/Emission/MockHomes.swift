@@ -657,8 +657,8 @@ struct MockHomes: Sendable {
 }
 
 extension TypeKeyBody {
-	/// `spelledStatementsReadingPrelaidRows(ofRootBody:leadingStatements:outerDeclarations:prelaid:)` for the `mock()` of a
-	/// type whose `mockAttributes` are `mockAttributes`, calling the homes `prelaid` holds where a world that reads its rows
+	/// The text `spelledWorldReadingPrelaidRows(ofRootBody:leadingStatements:outerDeclarations:prelaid:)` spells for the
+	/// `mock()` of a type whose `mockAttributes` are `mockAttributes`, calling the homes `prelaid` holds where a world that reads its rows
 	/// as leaves may (`MockHomes.world(laidText:references:mockAttributes:texts:)`), with the rows of the homes it calls.
 	static func spelledStatementsReadingPrelaidRows(ofRootBody rootBody: [GeneratedCode], leadingStatements: [GeneratedCode], outerDeclarations: [Property], prelaid: PrelaidRows, mockAttributes: String) -> (text: String, calledHomeRows: [Int32], homeClaims: MockHomeClaims?)? {
 		// A world reads each row it may call the home of as that call, never walking it or naming what is beneath it,
