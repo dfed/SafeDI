@@ -526,6 +526,27 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsTheTreesValues_whenRenameOnlyIfAvailableIsBoundToNilAtOneCallAndToValueAtAnother() async throws {
+		// `A`'s `Holder` holds `nil` through the rename, and `B`'s holds `B`'s `session`, as the tree's two statements do.
+		let fixtureFiles = ["Root.swift": Self.fixtureOfRenameBoundToNilAtOneCall]
+		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		let treeText = try #require(treeOutput.dependencyTreeFiles["Root+SafeDI.swift"])
+		let generatedFiles = output.generatedFiles ?? [:]
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": treeText]) { $1 }),
+			probes: [DifferentialValueProbe("Root().a.viewModel"), DifferentialValueProbe("Root().b.viewModel")],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootAsTheTreeWritesIt_whenOneCallSeesDeclarationBeingBuiltAndAnotherSeesItBuiltLater() async throws {
 		// `Root` builds `Screen` in `screenBuilder`, where `stepBuilder` is built later, and in `stepBuilder` itself, which
 		// `Step` receives only if available. No read of `Screen`'s tree takes `stepBuilder`, and the tree writes one call
