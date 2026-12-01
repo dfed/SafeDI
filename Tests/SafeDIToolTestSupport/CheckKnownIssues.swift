@@ -90,7 +90,7 @@ enum CheckKnownIssues {
 			check: .nodeRecords,
 			kind: "reenteredSeamFunction",
 			judged: ["S590_Root0"],
-			reason: "Seam corpus, inline variant: a seam’s variants built inside a root that is no seam, once from the root and once again beneath the seam’s own re-entry: the tree declares a copy of each variant’s function per path (`__safeDI_…_`) in the root’s body, and node records declare one function a variant, called from both paths (numbered difference 69 for 2.4.7). Only the observer sees it: a module with no seams lays its roots out from the tree, whose text equals 2.4.5’s. The entry goes with the tree’s deletion.",
+			reason: "Seam corpus, inline variant: a seam’s variants built inside a root that is no seam, once from the root and once again beneath the seam’s own re-entry: the tree declares a copy of each variant’s function per path (`__safeDI_…_`) in the root’s body, and node records declare one function a variant, called from both paths (numbered difference 69). Production lays such a root out from its node records, so its text differs from 2.4.5’s while it builds 2.4.5’s values, identities and creation order (`SafeDIToolNodeRecordsReenteredVariantTests`); only the observer’s comparison with the tree, whose text is 2.4.5’s, reports it. The entry goes with the tree’s deletion.",
 		),
 		// Owner: seam signatures (numbered difference 69, the re-entered seam’s construction), which deletes this entry with the tree.
 		Entry(
@@ -98,7 +98,7 @@ enum CheckKnownIssues {
 			check: .nodeRecords,
 			kind: "reenteredSeamFunction",
 			judged: ["S1284_HoleOtherRoot"],
-			reason: "Seam corpus, inline variant: a seam’s variants built inside a root that is no seam, once from the root and once again beneath the seam’s own re-entry: the tree declares a copy of each variant’s function per path (`__safeDI_…_`) in the root’s body, and node records declare one function a variant, called from both paths (numbered difference 69 for 2.4.7). Only the observer sees it: a module with no seams lays its roots out from the tree, whose text equals 2.4.5’s. The entry goes with the tree’s deletion.",
+			reason: "Seam corpus, inline variant: a seam’s variants built inside a root that is no seam, once from the root and once again beneath the seam’s own re-entry: the tree declares a copy of each variant’s function per path (`__safeDI_…_`) in the root’s body, and node records declare one function a variant, called from both paths (numbered difference 69). Production lays such a root out from its node records, so its text differs from 2.4.5’s while it builds 2.4.5’s values, identities and creation order (`SafeDIToolNodeRecordsReenteredVariantTests`); only the observer’s comparison with the tree, whose text is 2.4.5’s, reports it. The entry goes with the tree’s deletion.",
 		),
 		// Owner: seam signatures (numbered difference 69, the re-entered seam’s construction), which deletes this entry with the tree.
 		Entry(
@@ -106,7 +106,7 @@ enum CheckKnownIssues {
 			check: .nodeRecords,
 			kind: "reenteredSeamFunction",
 			judged: ["S1843_HoleOtherRoot"],
-			reason: "Seam corpus, inline variant: a seam’s variants built inside a root that is no seam, once from the root and once again beneath the seam’s own re-entry: the tree declares a copy of each variant’s function per path (`__safeDI_…_`) in the root’s body, and node records declare one function a variant, called from both paths (numbered difference 69 for 2.4.7). Only the observer sees it: a module with no seams lays its roots out from the tree, whose text equals 2.4.5’s. The entry goes with the tree’s deletion.",
+			reason: "Seam corpus, inline variant: a seam’s variants built inside a root that is no seam, once from the root and once again beneath the seam’s own re-entry: the tree declares a copy of each variant’s function per path (`__safeDI_…_`) in the root’s body, and node records declare one function a variant, called from both paths (numbered difference 69). Production lays such a root out from its node records, so its text differs from 2.4.5’s while it builds 2.4.5’s values, identities and creation order (`SafeDIToolNodeRecordsReenteredVariantTests`); only the observer’s comparison with the tree, whose text is 2.4.5’s, reports it. The entry goes with the tree’s deletion.",
 		),
 	]
 
