@@ -103,6 +103,77 @@ struct TypeFactsModuleGraph: Sendable {
 	private var comparedTypes = Set<TypeDescription>()
 }
 
+/// What a clean declaration (`TypeFactsCleanDeclarations`) is and how it builds its declared edges, once per declaration
+/// for the module, in one mode and one `holesArePlaces`: its kind and construction, and per edge ordinal (the index in
+/// `TypeFactsModuleGraph.edges(from:)`, the declared edges in record order, fills left out) the child's module
+/// declaration ID, its build position among its siblings and the function the edge opens. A clean declaration's subtree
+/// follows only its declared edges, so these are the same in every world that reaches it. What no module row holds: the
+/// bindings before each edge and the loops of builders (the loops column), whether an edge is a call of a cycle and the
+/// cycle identities (the cycles column), whether a child is a carrier (a world that holds a place is never clean there),
+/// and each node's parents, which are the world's.
+///
+/// Built only in the driver's serial phase (`TypeFactsModuleSet.Builder`). A row holds no ID order: its edges follow
+/// the record's order, which every world shares.
+struct TypeFactsModuleEdges: Sendable {
+	/// One declared edge of a clean declaration, by its ordinal.
+	struct Edge: Equatable, Sendable {
+		/// The child's module declaration ID.
+		let child: Int32
+		/// The child's position in the order its parent builds its children.
+		let buildPosition: Int32
+		let opens: TypeFactsFunctionOpened
+	}
+
+	/// A clean declaration's row.
+	struct Row: Equatable, Sendable {
+		let kind: TypeFactsKind
+		let construction: TypeFactsConstruction
+		/// By edge ordinal.
+		let edges: ArraySlice<Edge>
+	}
+
+	/// The row of module declaration `declaration` where its worlds' holes are places or not, or `nil` where the module
+	/// holds none yet.
+	func row(of declaration: Int32, holesArePlaces: Bool) -> Row? {
+		let starts = rowStarts[holesArePlaces ? 1 : 0]
+		guard Int(declaration) < starts.count else { return nil }
+		let start = starts[Int(declaration)]
+		guard start >= 0 else { return nil }
+		let header = headers[Int(start)]
+		return Row(kind: header.kind, construction: header.construction, edges: edges[Int(header.edgeStart)..<Int(header.edgeStart + header.edgeCount)])
+	}
+
+	/// Holds `row` as the row of `declaration`, which holds none yet.
+	mutating func insert(_ row: Row, of declaration: Int32, holesArePlaces: Bool) {
+		let column = holesArePlaces ? 1 : 0
+		if Int(declaration) >= rowStarts[column].count {
+			rowStarts[column].append(contentsOf: repeatElement(-1, count: Int(declaration) + 1 - rowStarts[column].count))
+		}
+		rowStarts[column][Int(declaration)] = Int32(headers.count)
+		headers.append(Header(kind: row.kind, construction: row.construction, edgeStart: Int32(edges.count), edgeCount: Int32(row.edges.count)))
+		edges.append(contentsOf: row.edges)
+	}
+
+	/// The 32-bit elements the module holds: each row's header (kind and construction, and where its edges start) and
+	/// each edge's child, position and opened function.
+	var elementCount: Int {
+		2 * headers.count + 3 * edges.count
+	}
+
+	private struct Header: Sendable {
+		let kind: TypeFactsKind
+		let construction: TypeFactsConstruction
+		let edgeStart: Int32
+		let edgeCount: Int32
+	}
+
+	/// Each declaration's row in `headers`, by module declaration ID, -1 for none: where holes are not places, then where
+	/// they are.
+	private var rowStarts: [[Int32]] = [[], []]
+	private var headers = [Header]()
+	private var edges = [Edge]()
+}
+
 /// What a test sees of the module's edges: a declaration's edges as the module holds them, beside those a later world
 /// gives it, or a type's edges as a world's root beside its edges as another world's child; each pair must be equal.
 public struct TypeFactsModuleGraphObservation: Sendable {
