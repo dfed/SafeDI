@@ -101,7 +101,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	///     the declarations above it bind (`NodeRecords.MockNamesReadApart.receivesPassedNil`), unless a sibling built
 	///     before it declares the property or its unwrapped form, which it then reads, as the walk does
 	///     (`ScopeGenerator.unavailableProperties(isGeneratedBefore:propertiesGeneratedLater:)`); empty for any other root.
-	init(world: some NodeRecordSources, rootParameters: [Property] = [], rootLazilyInstantiatedInstanceProperties: Set<Property> = [], receivesPassedNil: [Set<Property>] = []) throws(NodeRecordRefusal) {
+	init(world: some NodeRecordWholeWorld, rootParameters: [Property] = [], rootLazilyInstantiatedInstanceProperties: Set<Property> = [], receivesPassedNil: [Set<Property>] = []) throws(NodeRecordRefusal) {
 		var labels = Set<String>()
 		// The labels a rename only if available is fulfilled by.
 		var renamedLabels = Set<String>()
@@ -437,7 +437,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// Whether the call of `callee` that `caller` makes closes a cycle on a member its tree enters from off the cycle: the
 	/// mock's walk writes that member's function where the cycle is entered and every closing call reuses it, so what the
 	/// cycle's required receives pin reaches nothing beneath the call, and the call is read as the entering one.
-	private static func reusesFunctionOfCycleEntry(_ callee: VariantID, from caller: DeclarationID, in world: some NodeRecordSources) -> Bool {
+	private static func reusesFunctionOfCycleEntry(_ callee: VariantID, from caller: DeclarationID, in world: some NodeRecordWholeWorld) -> Bool {
 		let calleeDeclaration = world.declaration(of: callee)
 		guard world.isOnCycle(caller), world.isOnCycle(calleeDeclaration) else { return false }
 		let component = world.component(of: calleeDeclaration)
