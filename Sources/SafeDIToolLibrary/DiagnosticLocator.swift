@@ -259,6 +259,7 @@ struct DiagnosticLocator {
 	/// is: the run's access check then reports a diagnostic at the declaration it names, which the locator locates.
 	static func isReadable(underResolvedRootOfAnyOf inputFilePaths: Set<String>, recordedPath: String) -> Bool {
 		guard !recordedPath.hasPrefix("/") else { return false }
+		// safedi-source-rule: allow outsideRead — decides only where an error or a warning is printed, located again on every run, the skipped included, after the record is read.
 		return resolvedRoots(of: inputFilePaths).contains { root in FileManager.default.isReadableFile(atPath: root + "/" + recordedPath) }
 	}
 
