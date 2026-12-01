@@ -294,6 +294,14 @@ struct TypeFactsWorldIDs: Sendable {
 		locations.id(ofValue: location, hashed: &valuesHashed)
 	}
 
+	/// Releases the lookup of the world's declaration locations by value, which only the graph's build reads: every location
+	/// is met by value, so the lookup holds an entry per location, and the IDs a graph hands on (`TypeFactsGraph.SeedInputs`)
+	/// live as long as the mock worlds' shared graph, the whole of the module's mock generation. A later lookup builds it
+	/// again (`TypeFactsClassInterner.releaseLookupByValue()`), so no ID changes.
+	mutating func releaseLocationsLookupByValue() {
+		locations.releaseLookupByValue()
+	}
+
 	/// The world's ID of `property`'s label, which no record holds an ID of.
 	mutating func labelID(of property: Property) -> Int32 {
 		id(ofLabel: property.label)
@@ -442,9 +450,14 @@ struct TypeFactsClassInterner<Value: Hashable & Sendable>: Sendable {
 		return idByValue?[value]
 	}
 
+	/// Releases the lookup by value, which the next lookup by value builds again from `values`, so no ID changes.
+	mutating func releaseLookupByValue() {
+		idByValue = nil
+	}
+
 	private(set) var values = [Value]()
 	private(set) var globalIDs = [Int32]()
 	private var idByClass = [Int32: Int32]()
-	/// Built on the first lookup by value, and kept up to date after it.
+	/// Built on the first lookup by value, and kept up to date after it, until `releaseLookupByValue()`.
 	private var idByValue: [Value: Int32]?
 }

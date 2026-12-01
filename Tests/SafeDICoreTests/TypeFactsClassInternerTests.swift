@@ -47,4 +47,17 @@ struct TypeFactsClassInternerTests {
 		#expect(interner.values == ["session", "token"])
 		#expect(interner.globalIDs == [-1, 3])
 	}
+
+	@Test
+	func id_givesEachValueItsIDAgain_whenLookupByValueWasReleased() {
+		var interner = TypeFactsClassInterner<String>()
+		var hashed = 0
+		let session = interner.id(ofValue: "session", hashed: &hashed)
+		let token = interner.id(ofClass: 7, global: 3, hashed: &hashed) { "token" }
+		interner.releaseLookupByValue()
+		#expect(interner.existingID(ofValue: "token", hashed: &hashed) == token)
+		#expect(interner.id(ofValue: "session", hashed: &hashed) == session)
+		#expect(interner.id(ofValue: "user", hashed: &hashed) == 2)
+		#expect(interner.values == ["session", "token", "user"])
+	}
 }

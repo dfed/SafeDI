@@ -1040,6 +1040,8 @@ struct TypeFactsGraph: Sendable {
 		typeTable = ids.types.values
 		moduleNames = ids.modules.values
 		declarationLocations = ids.locations.values
+		// No location is looked up after this, and the IDs are handed on in the inputs a seeded build keeps.
+		ids.releaseLocationsLookupByValue()
 		let reads = ReadsFromAbove(graph: graph, own: own, hidden: hidden, hiddenAtEdge: hiddenAtEdge, madeAgain: madeAgain)
 		self.reads = reads
 		// The receives only if available each node's subtree reads from above it, by label: the property each receives, or
