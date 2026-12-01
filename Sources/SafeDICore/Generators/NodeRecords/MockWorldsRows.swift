@@ -479,7 +479,7 @@ struct MockWorldsRows: Sendable {
 	}
 
 	/// What `variant`'s function reads from above, one entry per label in the order of its declaration's reads of a value
-	/// (the channels `TypeFactsWorld.parameterType(of:_:arrivals:)` asks of), taken from the variant alone: each read's
+	/// (the channels `TypeFactsGraph.parameterType(of:_:arrivals:)` asks of), taken from the variant alone: each read's
 	/// outcome (`TypeFactsWorld.outcomes(of:)`), which the seeds tell variants apart by (`TypeFactsGraph.Seed.Outcome`,
 	/// whose class a root statement or a parameter is), says whether it is passed (a parameter) or captured. A passed read
 	/// is typed as the function takes it; a captured one by the declaration its key names (`declaredProperty(ofKey:)`,
@@ -930,10 +930,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 
 	func labelID(spelled text: String) -> WorldLabelID? {
 		graph.labelID(spelled: text)
-	}
-
-	func parameterType(of variant: VariantID, _ read: ReadID, arrivals: TypeFactsReadArrivals) -> TypeFactsParameter? {
-		graph.parameterType(of: variant, read, arrivals: arrivals)
 	}
 
 	func parameters(of variant: VariantID, arrivals: TypeFactsReadArrivals, in cycleFacts: TypeFactsCycleFacts) -> [TypeFactsParameter] {

@@ -2605,7 +2605,7 @@ struct TypeFactsGraph: Sendable {
 			// identity whichever twin the path entered, which 2.4.0 builds in one function. The key names that identity's
 			// property as cycle validation sees it, the wrapper mapped to its constant, so twins share it and two
 			// declarations of one label with other types do not. It carries no property: a key's property would be that of
-			// whichever twin met it first, and a production function's parameter reads it (`TypeFactsWorld.parameterType`).
+			// whichever twin met it first, and a production function's parameter reads it (`TypeFactsGraph.parameterType(of:_:arrivals:)`).
 			let isTwinBeingBuilt = beingBuilt && isTwin(kind)
 			let keyText: String = if isTwinBeingBuilt {
 				"\(read.channel.name) twin \(declaration.property.asValidatedForDependencyCycles.asSource) being built"
