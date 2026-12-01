@@ -949,8 +949,9 @@ struct ApprovedDifferencesTests: ~Copyable {
 	}
 
 	@Test
-	func rewrite_returnsNil_whenRecordsDeclareAsManyFunctionsAsTheTree() {
-		#expect(BuildsAlikeRewrite.rewritten(Self.reenteredVariantTree.replacingOccurrences(of: "Logger()", with: "Logger( )"), treeText: Self.reenteredVariantTree) == nil)
+	func rewrite_returnsNil_whenRecordsDeclareMoreFunctionsThanTheTree() {
+		// The texts build alike, but here the records’ side holds the tree’s text, which declares more functions.
+		#expect(BuildsAlikeRewrite.rewritten(Self.reenteredVariantTree, treeText: Self.reenteredVariantRecords) == nil)
 	}
 
 	@Test
@@ -958,6 +959,56 @@ struct ApprovedDifferencesTests: ~Copyable {
 		let unread = Self.reenteredVariantRecords.replacingOccurrences(of: "        let logger = Logger()\n        func __safeDI_office", with: "        var logger = Logger()\n        func __safeDI_office")
 		#expect(unread != Self.reenteredVariantRecords)
 		#expect(BuildsAlikeRewrite.rewritten(unread, treeText: Self.reenteredVariantTree) == nil)
+	}
+
+	@Test
+	func rewrite_provesEntry69_whenRecordsWriteOneSendableFunctionTheTreeWritesInPlace() {
+		#expect(BuildsAlikeRewrite.rewritten(Self.sendableVariantRecords, treeText: Self.sendableVariantTree) == Self.sendableVariantTree)
+	}
+
+	@Test(arguments: [
+		// The function the root's office is built in drops `@Sendable`: other isolation.
+		("@Sendable nonisolated func __safeDI_office(", "nonisolated func __safeDI_office("),
+		// It drops `nonisolated`.
+		("@Sendable nonisolated func __safeDI_office(", "@Sendable func __safeDI_office("),
+		// Its parameter takes a builder that is not sendable.
+		("officeBuilder: SendableInstantiator<Office>?) -> Office", "officeBuilder: Instantiator<Office>?) -> Office"),
+		// The builder is bound to a name that declares it not sendable.
+		("let builder: SendableInstantiator<Office>? = officeBuilder", "let builder: Instantiator<Office>? = officeBuilder"),
+	])
+	func rewrite_returnsNil_whenRecordsDeclareOtherIsolationOrTypesThanTheTree(mutation: (String, String)) {
+		let mutated = Self.sendableVariantRecords.replacingOccurrences(of: mutation.0, with: mutation.1)
+		#expect(mutated != Self.sendableVariantRecords)
+		#expect(BuildsAlikeRewrite.rewritten(mutated, treeText: Self.sendableVariantTree) == nil)
+	}
+
+	@Test
+	func rewrite_provesEntry69_whenRecordsDeclareAsManyFunctionsAsTheTree() {
+		// A cycle's back-edge closes on a twin of its function, which builds alike in code of the same isolation.
+		let treeText = Self.backEdgeTree.replacingOccurrences(of: "@Sendable nonisolated func __safeDI_t2Builder", with: "func __safeDI_t2Builder")
+		let nodeRecordsText = treeText.replacingOccurrences(of: "Instantiator<T2>(__safeDI_lazyT2)", with: "Instantiator<T2>(__safeDI_t2Builder)")
+		#expect(nodeRecordsText != treeText)
+		#expect(BuildsAlikeRewrite.rewritten(nodeRecordsText, treeText: treeText) == treeText)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenBackEdgeClosesOnSendableTwinWhereTreeClosesOnPlainFunction() {
+		// The records build the lazy T2's next laps in `@Sendable nonisolated` code, the tree's in the initializer's.
+		let nodeRecordsText = Self.backEdgeTree.replacingOccurrences(of: "Instantiator<T2>(__safeDI_lazyT2)", with: "Instantiator<T2>(__safeDI_t2Builder)")
+		#expect(nodeRecordsText != Self.backEdgeTree)
+		#expect(BuildsAlikeRewrite.rewritten(nodeRecordsText, treeText: Self.backEdgeTree) == nil)
+	}
+
+	@Test
+	func rewrite_provesEntry69_whenRecordsHandOnFunctionWithMoreAttributesThanTheTrees() {
+		// The records hand one `@Sendable` function to an erased and a sendable builder, where the tree writes a plain
+		// function for the erased one.
+		#expect(BuildsAlikeRewrite.rewritten(Self.sharedBuilderRecords(officeAttributes: "@Sendable nonisolated "), treeText: Self.sharedBuilderTree) == Self.sharedBuilderTree)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenRecordsHandOnFunctionWithFewerAttributesThanTheTrees() {
+		#expect(BuildsAlikeRewrite.rewritten(Self.sharedBuilderRecords(officeAttributes: ""), treeText: Self.sharedBuilderTree) == nil)
 	}
 
 	// MARK: Private
@@ -2134,6 +2185,117 @@ struct ApprovedDifferencesTests: ~Copyable {
 
 	/// Node records’ text for a root that builds `Office`, which takes `tag` only if available, and whose cycle builds
 	/// `Office` again beneath `Middle`, under another place: one function a variant.
+	/// Records that write the root's office in one `@Sendable` function also called by its builder, where the tree writes
+	/// a function for each.
+	private static let sendableVariantRecords = """
+	extension Root {
+	    public convenience init() {
+	        let logger = Logger()
+	        @Sendable nonisolated func __safeDI_office(tag: Tag?, officeBuilder: SendableInstantiator<Office>?) -> Office {
+	            let builder: SendableInstantiator<Office>? = officeBuilder
+	            return Office(tag: tag, logger: logger, builder: builder)
+	        }
+	        let officeBuilder = SendableInstantiator<Office> {
+	            __safeDI_office(tag: nil, officeBuilder: nil)
+	        }
+	        let office: Office = __safeDI_office(tag: Tag(), officeBuilder: officeBuilder)
+	        self.init(office: office)
+	    }
+	}
+	"""
+
+	private static let sendableVariantTree = """
+	extension Root {
+	    public convenience init() {
+	        let logger = Logger()
+	        @Sendable nonisolated func __safeDI_officeBuilder() -> Office {
+	            Office(tag: nil, logger: logger, builder: nil)
+	        }
+	        let officeBuilder = SendableInstantiator<Office>(__safeDI_officeBuilder)
+	        let tag = Tag()
+	        @Sendable nonisolated func __safeDI_office(tag: Tag) -> Office {
+	            let builder: SendableInstantiator<Office>? = officeBuilder
+	            return Office(tag: tag, logger: logger, builder: builder)
+	        }
+	        let office: Office = __safeDI_office(tag: tag)
+	        self.init(office: office)
+	    }
+	}
+	"""
+
+	/// A root whose lazy T2 builds itself again through a back-edge to its own function, where a builder of T2 has a
+	/// `@Sendable` twin.
+	private static let backEdgeTree = """
+	extension Root1 {
+	    public convenience init() {
+	        let service = Service()
+	        let t1 = T3()
+	        @Sendable nonisolated func __safeDI_t2Builder() -> T2 {
+	            let t4Builder = SendableInstantiator<T4>(__safeDI_t4Builder)
+	            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+	            return T2(t4Builder: t4Builder, t2Builder: t2Builder, t1: t1)
+	        }
+	        @Sendable nonisolated func __safeDI_t4Builder() -> T4 {
+	            T4(t4: nil, service: service)
+	        }
+	        let t2Builder = SendableInstantiator<T2>(__safeDI_t2Builder)
+	        let t4_T2 = Leaf()
+	        let t1_T3 = Leaf()
+	        func __safeDI_lazyT2() -> T2 {
+	            let t4Builder = SendableInstantiator<T4>(__safeDI_t4Builder)
+	            let t2Builder = Instantiator<T2>(__safeDI_lazyT2)
+	            return T2(t4Builder: t4Builder, t2Builder: t2Builder, t1: t1)
+	        }
+	        let lazyT2 = LazilyInstantiated<T2>(__safeDI_lazyT2)
+	        func __safeDI_t4Builder_() -> T3 {
+	            T3()
+	        }
+	        let t4Builder = Instantiator<T3>(__safeDI_t4Builder_)
+	        self.init(t2Builder: t2Builder, t4_T2: t4_T2, t1_T3: t1_T3, lazyT2: lazyT2, t4Builder: t4Builder, service: service, t1: t1)
+	    }
+	}
+	"""
+
+	/// Records that hand one function, written with `officeAttributes`, to an erased and a sendable builder.
+	private static func sharedBuilderRecords(officeAttributes: String) -> String {
+		"""
+		extension Root {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_holder() -> Holder {
+		            \(officeAttributes)func __safeDI_office() -> Office {
+		                Office()
+		            }
+		            let erased = ErasedInstantiator<Office>(__safeDI_office)
+		            let sendable = SendableInstantiator<Office>(__safeDI_office)
+		            return Holder(erased: erased, sendable: sendable)
+		        }
+		        let holder: Holder = __safeDI_holder()
+		        self.init(holder: holder)
+		    }
+		}
+		"""
+	}
+
+	private static let sharedBuilderTree = """
+	extension Root {
+	    public convenience init() {
+	        @Sendable nonisolated func __safeDI_holder() -> Holder {
+	            func __safeDI_erased() -> Office {
+	                Office()
+	            }
+	            let erased = ErasedInstantiator<Office>(__safeDI_erased)
+	            @Sendable nonisolated func __safeDI_sendable() -> Office {
+	                Office()
+	            }
+	            let sendable = SendableInstantiator<Office>(__safeDI_sendable)
+	            return Holder(erased: erased, sendable: sendable)
+	        }
+	        let holder: Holder = __safeDI_holder()
+	        self.init(holder: holder)
+	    }
+	}
+	"""
+
 	private static let reenteredVariantRecords = """
 	extension Root {
 	    public convenience init() {

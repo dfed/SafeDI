@@ -21,10 +21,12 @@
 import Foundation
 
 /// Entry 69, the two initializers build the same constructions, instances and order, event by event (lead, 2026-12-01).
-/// The rewrite returns the tree's text where the records' text declares fewer functions and the two texts are proved to
-/// build alike (`ConstructionBisimulation.buildsAlike(_:_:)`): run on symbols, both initializers make the same
-/// constructions, in the same order, with the same arguments, sharing the same instances, and every pair of builders
-/// they hand on, invoked with the same arguments, does so again. A text either side spells in a form the proof does not
+/// The rewrite returns the tree's text where the records' text declares no more functions and the two texts are proved
+/// to build alike (`ConstructionBisimulation.buildsAlike(_:_:)`): run on symbols, both initializers make the same
+/// constructions, in the same order, with the same arguments, sharing the same instances, in code of the same isolation,
+/// declaring each value with the same types, and every pair of builders they hand on, invoked with the same arguments,
+/// does so again. The proof is what approves; the count of functions only keeps it from roots that are not this kind,
+/// such as a cycle's back-edge that closes on a `@Sendable` twin where the tree closes on its plain function. A text either side spells in a form the proof does not
 /// read is never rewritten. The shape that started it: where a cycle builds a variant again beneath a builder of its own,
 /// under another place, node records write one function a variant and pass what differs between its places as
 /// arguments, where the tree writes a function apart for the root's place and a family of copies per path
@@ -37,7 +39,7 @@ enum BuildsAlikeRewrite {
 		      let records = ConstructionText(nodeRecordsText),
 		      let tree = ConstructionText(treeText),
 		      records.header == tree.header,
-		      records.functionCount < tree.functionCount,
+		      records.functionCount <= tree.functionCount,
 		      ConstructionBisimulation.buildsAlike(records, tree)
 		else { return nil }
 		return treeText
@@ -79,14 +81,19 @@ struct ConstructionText {
 final class ConstructionFunction {
 	let identifier: Int
 	let name: String
-	let parameters: [(label: String?, name: String)]
+	let parameters: [(label: String?, name: String, type: String)]
+	/// The attributes and isolation its declaration writes, such as `@Sendable nonisolated`.
+	let attributes: String
+	let returnType: String
 	let body: [ConstructionStatement]
 	let freeNames: [String]
 
-	init(identifier: Int, name: String, parameters: [(label: String?, name: String)], body: [ConstructionStatement]) {
+	init(identifier: Int, name: String, attributes: String, parameters: [(label: String?, name: String, type: String)], returnType: String, body: [ConstructionStatement]) {
 		self.identifier = identifier
 		self.name = name
+		self.attributes = attributes
 		self.parameters = parameters
+		self.returnType = returnType
 		self.body = body
 		freeNames = ConstructionStatement.freeNames(of: body, binding: Set(parameters.map(\.name)))
 	}
@@ -129,7 +136,8 @@ indirect enum ConstructionExpression {
 
 enum ConstructionStatement {
 	case function(ConstructionFunction)
-	case binding(String, ConstructionExpression)
+	/// A `let`, with the type it is declared with, if any.
+	case binding(String, type: String?, ConstructionExpression)
 	case returning(ConstructionExpression)
 	case expression(ConstructionExpression)
 
@@ -138,7 +146,7 @@ enum ConstructionStatement {
 			switch statement {
 			case let .function(function):
 				names.formUnion(function.freeNames)
-			case let .binding(_, expression), let .returning(expression), let .expression(expression):
+			case let .binding(_, _, expression), let .returning(expression), let .expression(expression):
 				collectNames(in: expression, into: &names)
 			}
 		}
@@ -169,7 +177,7 @@ enum ConstructionStatement {
 			switch statement {
 			case let .function(function):
 				declared.insert(function.name)
-			case let .binding(name, _):
+			case let .binding(name, _, _):
 				declared.insert(name)
 			case .returning, .expression:
 				break
@@ -273,17 +281,19 @@ struct ConstructionParser {
 	}
 
 	private mutating func statement() -> ConstructionStatement? {
-		skipDeclarationModifiers()
+		let attributes = declarationModifiers()
 		if take(.word("func")) {
-			return function().map { .function($0) }
+			return function(attributes: attributes).map { .function($0) }
 		} else if take(.word("let")) {
-			guard case let .word(name) = tokens[safe: position] else { return nil }
+			guard attributes.isEmpty, case let .word(name) = tokens[safe: position] else { return nil }
 			position += 1
+			var type: String?
 			if take(.symbol(":")) {
-				guard skipType(until: ["="]) else { return nil }
+				guard let declared = typeText(until: ["="]) else { return nil }
+				type = declared
 			}
 			guard take(.symbol("=")), let value = expression() else { return nil }
-			return .binding(name, value)
+			return .binding(name, type: type, value)
 		} else if take(.word("return")) {
 			return expression().map { .returning($0) }
 		} else if case let .word(word) = tokens[safe: position], ["var", "if", "guard", "switch", "for", "while", "do", "defer", "throw", "class", "struct", "enum"].contains(word) {
@@ -293,35 +303,46 @@ struct ConstructionParser {
 		}
 	}
 
-	private mutating func function() -> ConstructionFunction? {
+	private mutating func function(attributes: String) -> ConstructionFunction? {
 		guard case let .word(name) = tokens[safe: position] else { return nil }
 		position += 1
 		guard let parameters = parameterList() else { return nil }
+		var effects = [String]()
 		while case let .word(word) = tokens[safe: position], ["async", "throws"].contains(word) {
+			effects.append(word)
 			position += 1
 		}
-		guard take(.symbol("->")), skipType(until: ["{"]), take(.symbol("{")), let body = statements(closedBy: "}") else { return nil }
+		guard take(.symbol("->")), let returnType = typeText(until: ["{"]), take(.symbol("{")), let body = statements(closedBy: "}") else { return nil }
 		functionCount += 1
 		nextIdentifier += 1
-		return ConstructionFunction(identifier: nextIdentifier, name: name, parameters: parameters, body: body)
+		return ConstructionFunction(
+			identifier: nextIdentifier,
+			name: name,
+			attributes: attributes,
+			parameters: parameters,
+			returnType: (effects + [returnType]).joined(separator: " "),
+			body: body
+		)
 	}
 
-	private mutating func parameterList() -> [(label: String?, name: String)]? {
+	private mutating func parameterList() -> [(label: String?, name: String, type: String)]? {
 		guard take(.symbol("(")) else { return nil }
-		var parameters = [(label: String?, name: String)]()
+		var parameters = [(label: String?, name: String, type: String)]()
 		if take(.symbol(")")) {
 			return parameters
 		}
 		while true {
 			guard case let .word(first) = tokens[safe: position] else { return nil }
 			position += 1
+			var label: String? = first
+			var name = first
 			if case let .word(second) = tokens[safe: position] {
 				position += 1
-				parameters.append((first == "_" ? nil : first, second))
-			} else {
-				parameters.append((first, first))
+				label = first == "_" ? nil : first
+				name = second
 			}
-			guard take(.symbol(":")), skipType(until: [",", ")"]) else { return nil }
+			guard take(.symbol(":")), let type = typeText(until: [",", ")"]) else { return nil }
+			parameters.append((label, name, type))
 			if take(.symbol(")")) {
 				return parameters
 			}
@@ -458,52 +479,76 @@ struct ConstructionParser {
 		return text
 	}
 
-	/// Skips a type up to one of `terminators` outside any brackets, which is left to read.
-	private mutating func skipType(until terminators: Set<String>) -> Bool {
+	/// Every token of the text, as a type's tokens.
+	func typeTokens() -> [String] {
+		tokens.compactMap { token in
+			switch token {
+			case let .word(word): word
+			case let .symbol(symbol): symbol
+			case .newline: nil
+			}
+		}
+	}
+
+	/// Reads a type up to one of `terminators` outside any brackets, which is left to read, as its tokens spaced apart.
+	private mutating func typeText(until terminators: Set<String>) -> String? {
 		var depth = 0
+		var text = [String]()
 		while let token = tokens[safe: position] {
 			switch token {
 			case .newline:
-				return false
+				return nil
 			case let .symbol(symbol):
 				if depth == 0, terminators.contains(symbol) {
-					return true
+					return text.isEmpty ? nil : text.joined(separator: " ")
 				}
 				if ["(", "<", "["].contains(symbol) {
 					depth += 1
 				}
 				if [")", ">", "]"].contains(symbol) {
-					guard depth > 0 else { return false }
+					guard depth > 0 else { return nil }
 					depth -= 1
 				}
-			case .word:
-				break
+				text.append(symbol)
+			case let .word(word):
+				text.append(word)
 			}
 			position += 1
 		}
-		return false
+		return nil
 	}
 
-	private mutating func skipDeclarationModifiers() {
+	/// Reads the attributes and modifiers before a declaration, and returns the attributes and isolation, such as
+	/// `@Sendable nonisolated`, spaced apart in the order written.
+	private mutating func declarationModifiers() -> String {
+		var attributes = [String]()
 		while true {
-			if tokens[safe: position] == .symbol("@") {
+			if tokens[safe: position] == .symbol("@"), case let .word(name) = tokens[safe: position + 1] {
 				position += 2
+				var attribute = ["@" + name]
 				if tokens[safe: position] == .symbol("(") {
 					var depth = 0
 					repeat {
-						if tokens[safe: position] == .symbol("(") {
-							depth += 1
-						}
-						if tokens[safe: position] == .symbol(")") {
-							depth -= 1
+						switch tokens[position] {
+						case let .word(word):
+							attribute.append(word)
+						case let .symbol(symbol):
+							depth += symbol == "(" ? 1 : symbol == ")" ? -1 : 0
+							attribute.append(symbol)
+						case .newline:
+							break
 						}
 						position += 1
 					} while depth > 0 && position < tokens.count
 				}
-			} else if case let .word(word) = tokens[safe: position], ["nonisolated", "private", "fileprivate", "internal", "public", "package"].contains(word), tokens[safe: position + 1] != .symbol("(") || word == "nonisolated" {
+				attributes.append(attribute.joined(separator: " "))
+			} else if case let .word(word) = tokens[safe: position], word == "nonisolated" {
+				position += 1
+				attributes.append(word)
+			} else if case let .word(word) = tokens[safe: position], ["private", "fileprivate", "internal", "public", "package"].contains(word), tokens[safe: position + 1] != .symbol("(") {
 				position += 1
 			} else {
-				return
+				return attributes.joined(separator: " ")
 			}
 			skipNewlines()
 		}
@@ -564,6 +609,15 @@ enum ConstructionBisimulation {
 		case readMember(base: Value, member: String, instance: Int)
 	}
 
+	/// An event, with the attributes and isolation of the code it happened in: those of each function the code is
+	/// written in, outermost first, without functions that write none and without one repeating the function around it.
+	/// Records write a function once at the initializer's level where the tree nests a copy inside the function that
+	/// uses it, so it is where the code is written, not which function called it, that sets its isolation.
+	fileprivate struct ContextualEvent {
+		let event: Event
+		let context: [String]
+	}
+
 	fileprivate final class Scope {
 		enum Binding {
 			case value(Value)
@@ -572,11 +626,18 @@ enum ConstructionBisimulation {
 
 		let identifier: Int
 		let parent: Scope?
+		/// The attributes of the functions the scope's code is written in, as `ContextualEvent.context` describes.
+		let context: [String]
 		var bindings = [String: Binding]()
+		/// The index among the scope's statements of each local function's declaration, by the function's identifier.
+		var declarationIndices = [Int: Int]()
+		/// The index of the statement the scope's code has reached; every statement once the code has run.
+		var reached = Int.max
 
-		init(identifier: Int, parent: Scope?) {
+		init(identifier: Int, parent: Scope?, context: [String]) {
 			self.identifier = identifier
 			self.parent = parent
+			self.context = context
 		}
 
 		func resolve(_ name: String) -> Binding? {
@@ -615,27 +676,105 @@ enum ConstructionBisimulation {
 		var builders = [Builder]()
 		var instanceCount = 0
 		var scopeCount = 0
-		var events = [Event]()
+		var events = [ContextualEvent]()
 		var depth = 0
+		/// The types each value is declared with: by a `let`, as a function's parameter or result, or as the type
+		/// constructed. A type's trailing `?` is dropped, as a function written once for several places declares optional
+		/// what one copy per place declares plain.
+		var declaredTypes = [Value: Set<String>]()
+		/// The words of the attributes of each builder that is a function named as a value.
+		var builderAttributes = [Int: Set<String>]()
 
-		mutating func newScope(parent: Scope?) -> Scope {
-			scopeCount += 1
-			return Scope(identifier: scopeCount, parent: parent)
+		mutating func record(_ event: Event, in scope: Scope) {
+			events.append(ContextualEvent(event: event, context: scope.context))
 		}
 
-		/// Runs `statements` in `scope`, every local function of theirs declared first, as Swift lets a local function
-		/// call one declared after it, and returns the value they return, if any: with
-		/// `implicitlyReturningLastExpression`, a body's last expression (a closure's, or a function's single one).
-		mutating func run(_ statements: [ConstructionStatement], in scope: Scope, implicitlyReturningLastExpression: Bool) throws -> Value? {
-			for case let .function(function) in statements {
-				scope.bindings[function.name] = .function(function, scope)
+		/// Records that `value` is declared as `type`; a literal, such as `nil`, takes whatever type it is declared as.
+		mutating func declare(_ value: Value, as type: String) {
+			switch value {
+			case .literal:
+				break
+			case .instance, .symbol, .member, .builder:
+				declaredTypes[value, default: []].insert(Self.canonical(type))
 			}
+		}
+
+		/// `type` spelled one way: spaces only between two words, without `@escaping`, which only a parameter's type
+		/// writes, and without a trailing `?`, as a function written once for several places declares optional what one
+		/// copy per place declares plain.
+		static func canonical(_ type: String) -> String {
+			let parser = ConstructionParser(type)
+			var tokens = [String]()
+			for token in parser.typeTokens() {
+				if token == "escaping", tokens.last == "@" {
+					tokens.removeLast()
+				} else {
+					tokens.append(token)
+				}
+			}
+			while tokens.last == "?" {
+				tokens.removeLast()
+			}
+			while tokens.first == "(", tokens.last == ")", Self.closesLast(tokens) {
+				tokens = Array(tokens.dropFirst().dropLast())
+			}
+			var text = ""
+			for token in tokens {
+				if let last = text.last, last.isLetter || last.isNumber || last == "_", token.first?.isLetter == true || token.first?.isNumber == true || token.first == "_" {
+					text += " "
+				}
+				text += token
+			}
+			return text
+		}
+
+		/// Whether the bracket that opens `tokens` closes at their end, as in `((any P) -> Void)`.
+		static func closesLast(_ tokens: [String]) -> Bool {
+			var depth = 0
+			for (index, token) in tokens.enumerated() {
+				depth += token == "(" ? 1 : token == ")" ? -1 : 0
+				guard depth > 0 || index == tokens.count - 1 else { return false }
+			}
+			return true
+		}
+
+		/// The type of `function` as a value, apart from its attributes.
+		static func type(of function: ConstructionFunction) -> String {
+			"(\(function.parameters.map(\.type).joined(separator: " , "))) -> \(function.returnType)"
+		}
+
+		/// A scope inside `parent`: the body of a function whose declaration writes `attributes`, or of a closure.
+		mutating func newScope(parent: Scope?, attributes: String = "") -> Scope {
+			scopeCount += 1
+			var context = parent?.context ?? []
+			if !attributes.isEmpty, context.last != attributes {
+				context.append(attributes)
+			}
+			return Scope(identifier: scopeCount, parent: parent, context: context)
+		}
+
+		/// Runs `statements` in `scope`, every local function of theirs bound first, as Swift lets a local function call
+		/// one declared after it, and returns the value they return, if any: with `implicitlyReturningLastExpression`, a
+		/// body's last expression (a closure's, or a function's single one).
+		mutating func run(_ statements: [ConstructionStatement], in scope: Scope, implicitlyReturningLastExpression: Bool) throws -> Value? {
 			for (index, statement) in statements.enumerated() {
+				if case let .function(function) = statement {
+					scope.bindings[function.name] = .function(function, scope)
+					scope.declarationIndices[function.identifier] = index
+				}
+			}
+			defer { scope.reached = Int.max }
+			for (index, statement) in statements.enumerated() {
+				scope.reached = index
 				switch statement {
 				case .function:
 					break
-				case let .binding(name, expression):
-					scope.bindings[name] = try .value(evaluate(expression, in: scope))
+				case let .binding(name, type, expression):
+					let value = try evaluate(expression, in: scope)
+					if let type {
+						declare(value, as: type)
+					}
+					scope.bindings[name] = .value(value)
 				case let .returning(expression):
 					return try evaluate(expression, in: scope)
 				case let .expression(expression):
@@ -659,7 +798,10 @@ enum ConstructionBisimulation {
 				case let .value(value):
 					return value
 				case let .function(function, definingScope):
+					try requireDeclared([name], in: scope)
 					builders.append(Builder(code: .function(function), scope: definingScope))
+					builderAttributes[builders.count - 1] = Set(function.attributes.split(separator: " ").map(String.init))
+					declare(.builder(builders.count - 1), as: Self.type(of: function))
 					return .builder(builders.count - 1)
 				case nil:
 					// A type's name read as a value, such as an argument `Owner.self`; never a lowercase name.
@@ -667,6 +809,7 @@ enum ConstructionBisimulation {
 					return .literal(name)
 				}
 			case let .closure(closure):
+				try requireDeclared(closure.freeNames, in: scope)
 				builders.append(Builder(code: .closure(closure), scope: scope))
 				return .builder(builders.count - 1)
 			case let .member(base, member):
@@ -678,7 +821,7 @@ enum ConstructionBisimulation {
 					return .member(value, member)
 				}
 				instanceCount += 1
-				events.append(.readMember(base: value, member: member, instance: instanceCount))
+				record(.readMember(base: value, member: member, instance: instanceCount), in: scope)
 				return .instance(instanceCount)
 			case let .call(callee, arguments):
 				let labels = arguments.map(\.label)
@@ -686,16 +829,10 @@ enum ConstructionBisimulation {
 				case let .name(name) where scope.resolve(name) != nil:
 					switch scope.resolve(name) {
 					case let .function(function, definingScope):
-						guard labels == function.parameters.map(\.label), depth < ConstructionBisimulation.callDepthLimit else { throw Failure() }
+						guard labels == function.parameters.map(\.label) else { throw Failure() }
+						try requireDeclared([name], in: scope)
 						let values = try arguments.map { try evaluate($0.value, in: scope) }
-						let body = newScope(parent: definingScope)
-						for (parameter, value) in zip(function.parameters, values) {
-							body.bindings[parameter.name] = .value(value)
-						}
-						depth += 1
-						defer { depth -= 1 }
-						guard let result = try run(function.body, in: body, implicitlyReturningLastExpression: function.body.count == 1) else { throw Failure() }
-						return result
+						return try call(function, in: definingScope, with: values)
 					case .value, nil:
 						// A builder or other value called as a function.
 						throw Failure()
@@ -704,7 +841,7 @@ enum ConstructionBisimulation {
 					let baseValue = try evaluate(base, in: scope)
 					let values = try arguments.map { try evaluate($0.value, in: scope) }
 					instanceCount += 1
-					events.append(.callMember(base: baseValue, member: member, labels: labels, arguments: values, instance: instanceCount))
+					record(.callMember(base: baseValue, member: member, labels: labels, arguments: values, instance: instanceCount), in: scope)
 					return .instance(instanceCount)
 				case let .typeName(type):
 					return try construct(type, arguments: arguments, in: scope)
@@ -720,8 +857,35 @@ enum ConstructionBisimulation {
 		private mutating func construct(_ type: String, arguments: [(label: String?, value: ConstructionExpression)], in scope: Scope) throws -> Value {
 			let values = try arguments.map { try evaluate($0.value, in: scope) }
 			instanceCount += 1
-			events.append(.construct(type: type, labels: arguments.map(\.label), arguments: values, instance: instanceCount))
+			record(.construct(type: type, labels: arguments.map(\.label), arguments: values, instance: instanceCount), in: scope)
+			declare(.instance(instanceCount), as: type)
 			return .instance(instanceCount)
+		}
+
+		/// Throws where a statement names a local function declared after it, which Swift rejects ("use of local variable
+		/// before its declaration"). A local function may name one declared after it, so the functions named are not
+		/// followed.
+		func requireDeclared(_ names: [String], in scope: Scope) throws {
+			for name in names {
+				if case let .function(function, definingScope) = scope.resolve(name) {
+					guard let index = definingScope.declarationIndices[function.identifier], index <= definingScope.reached else { throw Failure() }
+				}
+			}
+		}
+
+		/// Runs `function`'s body with its parameters bound to `values`, and returns its result.
+		mutating func call(_ function: ConstructionFunction, in definingScope: Scope, with values: [Value]) throws -> Value {
+			guard depth < ConstructionBisimulation.callDepthLimit else { throw Failure() }
+			let body = newScope(parent: definingScope, attributes: function.attributes)
+			for (parameter, value) in zip(function.parameters, values) {
+				declare(value, as: parameter.type)
+				body.bindings[parameter.name] = .value(value)
+			}
+			depth += 1
+			defer { depth -= 1 }
+			guard let result = try run(function.body, in: body, implicitlyReturningLastExpression: function.body.count == 1) else { throw Failure() }
+			declare(result, as: function.returnType)
+			return result
 		}
 
 		/// What `builder` captures, as the proof keys a pair of builders by: each name its code reads that a scope binds,
@@ -768,6 +932,7 @@ enum ConstructionBisimulation {
 		var firstToSecond = [Int: Int]()
 		var secondToFirst = [Int: Int]()
 		var pendingBuilders = [(Int, Int)]()
+		var pairedBuilders = [(Int, Int)]()
 		var comparedKeys = Set<String>()
 		var invocations = 0
 
@@ -788,9 +953,41 @@ enum ConstructionBisimulation {
 				while let (firstBuilder, secondBuilder) = pendingBuilders.popLast() {
 					guard try compareBuilders(firstBuilder, secondBuilder) else { return false }
 				}
-				return true
+				return declaresAlike()
+
 			} catch {
 				return false
+			}
+		}
+
+		/// Whether each pair of values the proof relates is declared with the same types on both sides, where both declare
+		/// it: an instance and the instance it pairs with, a symbol and itself, two builders compared, and members of these.
+		func declaresAlike() -> Bool {
+			func alike(_ firstValue: Value, _ secondValue: Value) -> Bool {
+				guard let firstTypes = first.declaredTypes[firstValue], let secondTypes = second.declaredTypes[secondValue] else { return true }
+				return firstTypes == secondTypes
+			}
+			func counterpart(of value: Value) -> Value? {
+				switch value {
+				case let .instance(instance):
+					firstToSecond[instance].map { .instance($0) }
+				case .symbol, .literal:
+					value
+				case let .member(base, member):
+					counterpart(of: base).map { .member($0, member) }
+				case .builder:
+					nil
+				}
+			}
+			let counterparts = first.declaredTypes.keys.compactMap { firstValue in counterpart(of: firstValue).map { (firstValue, $0) } }
+			// Where both hand on a function, the records' may write more attributes than the tree's, as where they write one
+			// function, `@Sendable`, for a sendable builder and an erased one; never fewer. A closure takes its attributes
+			// from the type it is handed to, which the events compare.
+			return counterparts.allSatisfy(alike) && pairedBuilders.allSatisfy { firstBuilder, secondBuilder in
+				guard let firstAttributes = first.builderAttributes[firstBuilder], let secondAttributes = second.builderAttributes[secondBuilder] else {
+					return alike(.builder(firstBuilder), .builder(secondBuilder))
+				}
+				return alike(.builder(firstBuilder), .builder(secondBuilder)) && secondAttributes.isSubset(of: firstAttributes)
 			}
 		}
 
@@ -799,8 +996,9 @@ enum ConstructionBisimulation {
 			let firstEvents = first.events[firstStart...]
 			let secondEvents = second.events[secondStart...]
 			guard firstEvents.count == secondEvents.count else { return false }
-			for (firstEvent, secondEvent) in zip(firstEvents, secondEvents) {
-				switch (firstEvent, secondEvent) {
+			for (firstContextual, secondContextual) in zip(firstEvents, secondEvents) {
+				guard firstContextual.context == secondContextual.context else { return false }
+				switch (firstContextual.event, secondContextual.event) {
 				case let (.construct(firstType, firstLabels, firstArguments, firstInstance), .construct(secondType, secondLabels, secondArguments, secondInstance)):
 					guard firstType == secondType, firstLabels == secondLabels, relates(firstArguments, secondArguments), pair(firstInstance, secondInstance) else { return false }
 				case let (.callMember(firstBase, firstMember, firstLabels, firstArguments, firstInstance), .callMember(secondBase, secondMember, secondLabels, secondArguments, secondInstance)):
@@ -838,6 +1036,7 @@ enum ConstructionBisimulation {
 				return firstMember == secondMember && relates(firstBase, secondBase)
 			case let (.builder(firstBuilder), .builder(secondBuilder)):
 				pendingBuilders.append((firstBuilder, secondBuilder))
+				pairedBuilders.append((firstBuilder, secondBuilder))
 				return true
 			case (.instance, _), (.symbol, _), (.literal, _), (.member, _), (.builder, _):
 				return false
@@ -906,15 +1105,11 @@ enum ConstructionBisimulation {
 		}
 
 		static func invoke(_ builder: Builder, with symbols: [Value], in run: inout Run) throws -> Value {
-			let scope = run.newScope(parent: builder.scope)
 			switch builder.code {
 			case let .function(function):
-				for (parameter, symbol) in zip(function.parameters, symbols) {
-					scope.bindings[parameter.name] = .value(symbol)
-				}
-				guard let result = try run.run(function.body, in: scope, implicitlyReturningLastExpression: function.body.count == 1) else { throw Failure() }
-				return result
+				return try run.call(function, in: builder.scope, with: symbols)
 			case let .closure(closure):
+				let scope = run.newScope(parent: builder.scope)
 				let names = closure.parameterNames ?? (0..<closure.anonymousParameterCount).map { "$\($0)" }
 				for (name, symbol) in zip(names, symbols) {
 					scope.bindings[name] = .value(symbol)
