@@ -54,7 +54,9 @@ extension NodeRecords {
 		children: [GeneratedCode],
 	) throws -> BuiltPlaceRecord {
 		let unavailableProperties: Set<Property>
-		var instanceProperties = lazilyInstantiatedInstanceProperties.union(answers.rootWrappersInstancesRead(by: variant))
+		// A member of a cycle reads a label its function takes as a cycle parameter from that parameter, which the call that
+		// sees the root's wrapper passes the instance of (`cycleArguments`), so the body reads no wrapper's instance for it.
+		var instanceProperties = lazilyInstantiatedInstanceProperties.union(answers.rootWrappersInstancesRead(by: variant).filter { !cycleParameterLabels.contains($0.label) })
 		if let fillDeclarations {
 			// A fill's tree is handed what its function binds, takes and captures, and nothing else of the world above it:
 			// each receive only if available reads the declaration of its label there, in the form it reads, or is passed
