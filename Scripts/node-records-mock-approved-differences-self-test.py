@@ -183,6 +183,23 @@ def everywhere(old, new):
 
 
 CASES = [
+    # entry 1+2 within a hoisted function: an override-taking function a hoisted function declares, written where the
+    # walk nests it with the overrides its call hands
+    ('1+2-nested', 'a function a hoisted function declares is handed another function’s override',
+     last('__safeDI_x0(safeDIOverrides: __safeDI_x0__safeDIBuilder)', '__safeDI_x0(safeDIOverrides: __safeDI_r0__safeDIBuilder)')),
+    # every function 1+2 moves: a name its body reads that a scope between binds again is another binding
+    ('1+2-capture', 'a hoisted function no longer takes a value an enclosing copy binds again, and reads the root’s',
+     lambda text: once('func __safeDI_t4Builder(session: Session?, __safeDI_entered:', 'func __safeDI_t4Builder(__safeDI_entered:')(
+         once('__safeDI_t4Builder(session: session, __safeDI_entered:', '__safeDI_t4Builder(__safeDI_entered:')(text))),
+    # entry 39 read without claims: a home declared in each mock that calls it, then placed by 1+2
+    ('39-homes', 'a home builds another value than the walk’s function',
+     last('S1(x0: x0)', 'S1(x0: X0())')),
+    ('39-homes', 'a mock hands a home another value than the walk’s function captures',
+     once('R1.__safeDI_mockBuilder(x0: x0, safeDIOverrides: safeDIOverrides.r1)', 'R1.__safeDI_mockBuilder(x0: X0(), safeDIOverrides: safeDIOverrides.r1)')),
+    ('39-own-home', 'a mock hands its own home another override for a field',
+     once('r0: safeDIOverrides.r0, r1Builder', 'r0: safeDIOverrides.r1Builder, r1Builder')),
+    ('39-own-home', 'a mock’s own home builds its type from another value',
+     once('M1(r0: r0, r1Builder: r1Builder, m0Builder: m0Builder) }', 'M1(r0: R0(), r1Builder: r1Builder, m0Builder: m0Builder) }')),
     ('49-optional', 'the walk takes the instance in neither spelling the records’ wrapper names',
      once('func __safeDI_cycle8A(cycle3Tag: S209_CycleTag?)', 'func __safeDI_cycle8A(cycle3Tag: S209_CycleTag??)'), 'walk'),
     ('49-optional', 'the walk hands the cycle’s function no instance from the closing call',
