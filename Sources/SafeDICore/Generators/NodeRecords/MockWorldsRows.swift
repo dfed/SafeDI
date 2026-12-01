@@ -742,10 +742,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.rootDeclaration
 	}
 
-	var rootVariant: VariantID {
-		graph.rootVariant
-	}
-
 	func isBuiltByRootAlone(_ declaration: DeclarationID) -> Bool {
 		graph.isBuiltByRootAlone(declaration)
 	}
