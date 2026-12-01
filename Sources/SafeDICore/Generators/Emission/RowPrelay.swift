@@ -218,14 +218,8 @@ extension TypeKeyBody {
 	}
 
 	/// The statements of a clean world's root, `leadingStatements` and then `rootBody` laid out reading each row
-	/// `prelaid` holds, spelled with the pass's text of each row's function; `nil` where the world's layout refuses, which
-	/// lays the world out whole.
-	static func spelledStatementsReadingPrelaidRows(ofRootBody rootBody: [GeneratedCode], leadingStatements: [GeneratedCode], outerDeclarations: [Property], prelaid: PrelaidRows) -> String? {
-		spelledWorldReadingPrelaidRows(ofRootBody: rootBody, leadingStatements: leadingStatements, outerDeclarations: outerDeclarations, prelaid: prelaid)?.text
-	}
-
-	/// The text `spelledStatementsReadingPrelaidRows(ofRootBody:leadingStatements:outerDeclarations:prelaid:)` returns,
-	/// and whether the world read its rows as leaves: it reads each row as a leaf, which claims the names of the rows the
+	/// `prelaid` holds, spelled with the pass's text of each row's function (`nil` where the world's layout refuses, which
+	/// lays the world out whole), and whether the world read its rows as leaves: it reads each row as a leaf, which claims the names of the rows the
 	/// row reaches without reading them, unless a row it reaches meets a class the world read itself, where it walks that
 	/// row's skeleton instead, and the skeletons of the rows between.
 	static func spelledWorldReadingPrelaidRows(ofRootBody rootBody: [GeneratedCode], leadingStatements: [GeneratedCode], outerDeclarations: [Property], prelaid: PrelaidRows) -> (text: String, readsRowsAsLeaves: Bool)? {
