@@ -10,7 +10,10 @@ approved mock differences (the list in the mock writer's emission review) are re
 
 Each rewrite is one named entry and changes the records' text only. A text that still differs after every
 rewrite that applies fails; no rewrite ignores a root. Entries: 1+2 (a function handed its overrides, declared
-once in the root's body: instantiated again at each call, nested, reading safeDIOverrides directly), 4 (a
+once in the root's body: instantiated again at each call, nested, reading safeDIOverrides directly; so is one a
+hoisted function declares in its own body, and a moved function never reads a name a scope between its declaration
+and its place binds again), 39 homes (a type's home, read without the tests' claims: declared in each mock that
+calls it for 1+2 to place, or written in place where a mock returns its own type's home), 4 (a
 wrapper's binding states its type), 6 (an unlabeled argument written "_: value"), 8 (a constant's binding
 states its type), 9 (a keyword member in backticks), 10 (a public mock’s guard line once in the root’s body:
 written again before each nested copy of the function it stands before), 48 (1+2 in a public mock's generated-only
@@ -149,6 +152,21 @@ def loop_member_key(name,expr,loop,entered):
         number,rest=expr[1:].split(HANDED,1)
         return (name,HANDS[int(number)],rest,loop)
     return (name,expr,loop)
+def local_hoisted(lines,indent):
+    """the functions declared at `indent` in `lines` that are handed their overrides (or a loop's configuration), taken
+    out as mock()'s own are (`unhoist`): each its declaration, its body at no indentation, and the guard line before it"""
+    rest=[];local={};k=0
+    while k<len(lines):
+        m=FUNC.match(lines[k])
+        if m and len(m.group(1))==indent and re.search(r'(^|, )(?:safeDIOverrides|__safeDI_\w+_loopConfiguration_*): ',m.group(4)):
+            e=block_end(lines,k)
+            guard=rest.pop() if rest and GUARD.match(rest[-1]) else None
+            if m.group(3) in local: raise SystemExit('a body declares two functions of one name')
+            local[m.group(3)]=(' '*8+lines[k].lstrip(),[b[indent+4:] if b else b for b in lines[k+1:e]],guard)
+            k=e+1
+        else:
+            rest.append(lines[k]);k+=1
+    return rest,local
 def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),referenced=None):
     """lines: body of one function (or root) at base_indent. returns new lines."""
     out=[]
@@ -183,6 +201,8 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             scope=dict(entered)
             scope[('sendable above',)]=entered.get(('sendable above',),False) or own.group(2) in NONISOLATED_MARKS
             scope[('shadowed',)]=shadowed
+            # what this function binds for itself, which a function 1+2 moves into it may not read as a capture
+            scope[('scopes',)]=entered.get(('scopes',),())+((frozenset(),frozenset(names_bound(line))|frozenset(b for x in lines[i+1:end] for b in names_bound(x))),)
             out.append(line)
             out+=expand(lines[i+1:end],hoisted,base_indent+4,scope,nearest,visible|level,referenced)
             out.append(lines[end])
@@ -382,6 +402,24 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             # decides (`resolve_ambiguous_plain`).
             marker='func ';ALSO_USED.append('24');DROPPED_24.add((base_indent,stem(newname)))
         inst=([ind+guard.strip()] if guard else [])+[ind+marker+newname+'('+params+')'+m.group(5)+' {']
+        # entry 1+2 within a hoisted function: a function the records declare in this copy's body, handed its own
+        # overrides, is instantiated where this body calls it, as mock()'s own are (the walk nests it there too).
+        # Taken out before this copy's overrides are written into its body: its body reads its own.
+        body,local=local_hoisted(body,0)
+        if local:
+            ALSO_USED.append('1+2 nested')
+        # a function the records declare out of the place the walk nests it reads, of what it does not bind or take
+        # itself, the binding of the body the records declare it in. Nested here, it reads the nearest binding of
+        # the name instead, so a name that a scope between that body and this place binds again (a copy's
+        # parameter, a let, a closure's parameter) would be read from another binding: refused, as a capture
+        # handed on is (entry 30's rule, held for every function 1+2 moves)
+        own_names=set(p.split(':')[0].split()[-1].strip('`') for p in plist if p.split(':')[0].split())
+        own_names|=set(b for x in body for b in names_bound(x))
+        since=entered.get(('declared at',name),0)
+        rebound=frozenset().union(*[labels for _,labels in entered.get(('scopes',),())[since:]]) - own_names
+        for label in sorted(rebound):
+            if any(re.search(r'(?<![\w.$`])`?'+re.escape(label)+r'`?(?![\w`:])',x) for x in body):
+                raise SystemExit('%s reads %s, which a scope between its declaration and this place binds again' % (name,label))
         sub=[ (ind+'    '+b if b else b) for b in (fold_empty(TOKEN.sub(lambda _:expr,x)) if expr is not None else x for x in body)]
         if handed: sub=[handed.sub(lambda _:loop,x) for x in sub]
         if how: sub=[choose_left_out(x,left_out) for x in sub]
@@ -415,7 +453,12 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
         # with the keys a call beneath closes on it by: what a closing call may not hand as a capture
         inside[('scopes',)]=entered.get(('scopes',),())+((frozenset(k for k in inside if k not in entered),
             frozenset(label.strip('`') for label in kept_labels)|frozenset(b for x in body for b in names_bound(x))),)
-        sub=expand(sub,hoisted,base_indent+4,inside,below,visible|level,referenced)
+        # entry 1+2 within a hoisted function: a function the records declare in this copy's body, handed its own
+        # overrides, is instantiated where this body calls it, as mock()'s own are (the walk nests it there too)
+        for local_name in local:
+            # a function this copy declares reads this copy's own bindings: only scopes below it bind again
+            inside[('declared at',local_name)]=len(inside[('scopes',)])
+        sub=expand(sub,dict(hoisted,**local),base_indent+4,inside,below,visible|level,referenced)
         inst+=sub+[ind+'}']
         # find statement start in out
         k=len(out)
@@ -2335,7 +2378,95 @@ def e65(text,walk):
         lines[anchors[0]+1:anchors[0]+1]=theirs[i:end+1]
     return '\n'.join(lines)
 e65=per_mock(e65)
-REWRITES=[('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('68',e68),('25',e25),('36',e36),('11 per scope',e11_scopes)]
+HOME_EXTENSION=re.compile(r'^extension ((?:\w+\.)*\w+) \{\n    static func __safeDI_mockBuilder\((.*)\) -> \1 \{\n((?:(?:        .*)?\n)*?)    \}\n\}\n',re.M)
+HOME_SECTION=re.compile(r'^#if DEBUG\n((?:.*\n)*?)#endif\n\n?',re.M)
+OWN_HOME_RETURN=re.compile(r'^        return ((?:\w+\.)*\w+)\.__safeDI_mockBuilder\((.*)\)$')
+def e39_homes(text,walk=None):
+    """entry 39 (one builder per mocked type), read without the claims the tests record: each type's home, the
+    extension that declares its `__safeDI_mockBuilder`, which the walk writes nowhere, is taken out (with its
+    `#if DEBUG` section where the section holds only homes), and each mock that calls a home, directly or through
+    another home, declares it as a function of its own body handed its overrides, which 1+2 then writes where the
+    walk nests it and names for its binding. A mock whose whole body returns its own type's home, handed a fresh
+    configuration of its own overrides' fields, is written as that home's body with each field read as the value
+    handed for it; a field not handed is nil, so its override's `if let` takes its `else`."""
+    homes={}
+    def take(match):
+        if match.group(1) in homes: raise SystemExit('two homes of one type')
+        homes[match.group(1)]=(match.group(2),match.group(3).rstrip('\n').split('\n'))
+        return ''
+    def section(match):
+        inner=HOME_EXTENSION.sub(take,match.group(1))
+        if inner==match.group(1): return match.group(0)
+        if not inner.strip(): return ''
+        return '#if DEBUG\n'+re.sub(r'\n\n+','\n\n',inner).lstrip('\n')+'#endif\n'+('\n' if match.group(0).endswith('\n\n') else '')
+    text=HOME_SECTION.sub(section,text)
+    if not homes: return text
+    call=lambda t:re.compile(r'(?<![\w.])'+re.escape(t)+r'\.__safeDI_mockBuilder\(')
+    function_name=lambda t:'__safeDI_home_'+re.sub(r'\W','_',t)
+    lines=text.split('\n');out=[];i=0
+    while i<len(lines):
+        if not MOCK.match(lines[i]):
+            out.append(lines[i]);i+=1;continue
+        j=i
+        while not lines[j].endswith('{'): j+=1
+        end=j+1
+        while lines[end]!='    }': end+=1
+        body=lines[j+1:end]
+        own=OWN_HOME_RETURN.match(body[-1]) if body else None
+        if own and own.group(1) in homes and MOCK_RETURN.match(lines[j]) and MOCK_RETURN.match(lines[j]).group(1)==own.group(1):
+            # the lines before the call (a value mock() binds and hands on) stay, before the home's body
+            body=body[:-1]+own_home_inlined(own,homes[own.group(1)])
+        # every home the body reaches, directly or through a home it calls, in the order first reached
+        called=[];pending=[body]
+        while pending:
+            reached=pending.pop(0)
+            for t in homes:
+                if t not in called and any(call(t).search(x) for x in reached):
+                    called.append(t);pending.append(homes[t][1])
+        declared=[]
+        for t in called:
+            parameters,home_body=homes[t]
+            declared+=['        func %s(%s) -> %s {'%(function_name(t),parameters,t)]+['    '+x if x else x for x in home_body]+['        }']
+        body=declared+body
+        for t in called:
+            body=[call(t).sub(function_name(t)+'(',x) for x in body]
+        out+=lines[i:j+1]+body
+        i=end
+    return '\n'.join(out)
+def own_home_inlined(own,home):
+    parameters,home_body=home
+    arguments=split_top(own.group(2))
+    fields={}
+    for argument in arguments:
+        label,value=argument.split(': ',1)
+        if label!='safeDIOverrides':
+            if value!=label: raise SystemExit('a mock hands its own home another value than its parameter')
+            continue
+        handed=re.fullmatch(r'\.init\((.*)\)',value)
+        if not handed: raise SystemExit('a mock hands its own home a configuration that is not fresh')
+        for field in split_top(handed.group(1)):
+            key,field_value=field.split(': ',1)
+            fields[key.strip()]=field_value
+    unhanded=re.compile(r'^( *)(return |let \w+(?:: [^=]+)? = )if let safeDIBuilder = safeDIOverrides\.(\w+) \{ .* \} else \{ (.*) \}$')
+    result=[]
+    # a function the home declares reads its own overrides, handed to it: only the home's own lines read the fields
+    inside=set()
+    for index,line in enumerate(home_body):
+        declared=FUNC.match(line)
+        if declared and len(declared.group(1))==8:
+            inside.update(range(index+1,block_end(home_body,index)))
+    for index,line in enumerate(home_body):
+        if index in inside:
+            result.append(line);continue
+        none=unhanded.match(line)
+        if none and none.group(3) not in fields:
+            line=none.group(1)+none.group(2)+none.group(4)
+        def read(match):
+            if match.group(1) not in fields: raise SystemExit('an own home reads a field its mock does not hand: '+match.group(1)+' in '+line.strip())
+            return fields[match.group(1)]
+        result.append(re.sub(r'(?<![\w.])safeDIOverrides\.(\w+)',read,line))
+    return result
+REWRITES=[('39 homes',e39_homes),('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('68',e68),('25',e25),('36',e36),('11 per scope',e11_scopes)]
 
 MOCK_PARAMETER=re.compile(r'^        (\w+): (.+?),?$')
 ROOT_CONSTANT_BINDING=re.compile(r'^( *)let (\w+)(?:: ([^=]+))? = (\w+)$')
