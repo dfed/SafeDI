@@ -7773,6 +7773,7 @@ struct SafeDIToolGraphFuzzerTests {
 			.onlyIfAvailableReceiveInMockedTypesTreeLeftUnbuilt: 723,
 		],
 		drawnMocksMatchingOnlyAfterNormalizationCount: 954,
+		drawnMocksMatchingOnlyAfterMergingHomesCount: 0,
 		mirroredPairsTakingSamplesCount: 972,
 		forwardedPropertiesSampleCount: 2_818,
 		overridePairCount: 7_751,

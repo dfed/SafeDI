@@ -907,6 +907,65 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 	}
 
 	@Test
+	func matchOnceHomesMerge_matches_whenOneFileBuildsATypeThroughTwoIdenticalHomes() {
+		#expect(GraphFuzzerMockOverrides.matchOnceHomesMerge(Self.mockWithOneHome(calledAs: "__safeDI_aBuilder"), Self.mockWithTwoIdenticalHomes))
+	}
+
+	@Test
+	func matchOnceHomesMerge_doesNotMatch_whenBothFilesHaveAsManyHomes() {
+		#expect(!GraphFuzzerMockOverrides.matchOnceHomesMerge(Self.mockWithTwoIdenticalHomes.replacingOccurrences(of: "__safeDI_bBuilder", with: "__safeDI_cBuilder"), Self.mockWithTwoIdenticalHomes))
+	}
+
+	@Test
+	func matchOnceHomesMerge_doesNotMatch_whenTheSecondHomeBuildsOtherwise() {
+		let secondHomeBuildingOtherwise = Self.mockWithTwoIdenticalHomes.replacingOccurrences(
+			of: "func __safeDI_bBuilder(parent: S1_Root) -> S1_Leaf {\n            S1_Leaf(parent: parent)",
+			with: "func __safeDI_bBuilder(parent: S1_Root) -> S1_Leaf {\n            S1_Leaf(parent: S1_Root())",
+		)
+		#expect(secondHomeBuildingOtherwise != Self.mockWithTwoIdenticalHomes)
+		#expect(!GraphFuzzerMockOverrides.matchOnceHomesMerge(Self.mockWithOneHome(calledAs: "__safeDI_aBuilder"), secondHomeBuildingOtherwise))
+	}
+
+	private static func mockWithOneHome(calledAs name: String) -> String {
+		"""
+		extension S1_Root {
+		    static func mock() -> S1_Root {
+		        let a = Instantiator<S1_Leaf> {
+		            \(name)(parent: $0)
+		        }
+		        func __safeDI_aBuilder(parent: S1_Root) -> S1_Leaf {
+		            S1_Leaf(parent: parent)
+		        }
+		        let b = Instantiator<S1_Leaf> {
+		            \(name)(parent: $0)
+		        }
+		        return S1_Root(a: a, b: b)
+		    }
+		}
+		"""
+	}
+
+	private static let mockWithTwoIdenticalHomes = """
+	extension S1_Root {
+	    static func mock() -> S1_Root {
+	        let a = Instantiator<S1_Leaf> {
+	            __safeDI_aBuilder(parent: $0)
+	        }
+	        func __safeDI_aBuilder(parent: S1_Root) -> S1_Leaf {
+	            S1_Leaf(parent: parent)
+	        }
+	        let b = Instantiator<S1_Leaf> {
+	            __safeDI_bBuilder(parent: $0)
+	        }
+	        return S1_Root(a: a, b: b)
+	        func __safeDI_bBuilder(parent: S1_Root) -> S1_Leaf {
+	            S1_Leaf(parent: parent)
+	        }
+	    }
+	}
+	"""
+
+	@Test
 	func comparableWithAnotherRunsMocks_dropsHome_whenCorpusRunDeclaresNeitherItNorItsConfiguration() {
 		// Base corpus seed 0 with mock worlds shared and homes written: a root's mock builds `S0_Ext`, so the value-oracle
 		// run declares `S0_Ext`'s configuration and the home that takes it, neither of which the corpus run needs.
