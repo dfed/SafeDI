@@ -133,7 +133,7 @@ struct MockHomes: Sendable {
 	}
 
 	/// Why a mocked type's `mock()` is not one call of its own type's home, though the type has one
-	/// (`oneCall(of:signature:overridesBoundBeforeNodes:)`).
+	/// (`oneCall(of:signature:overridesBoundBeforeNodes:rootNodeProperties:)`).
 	enum OneCallRefusal: String, Error {
 		/// The mocked type's root enters a cycle, whose entered places its body hands (the cycles lane's arm).
 		case entersCycle
@@ -158,6 +158,10 @@ struct MockHomes: Sendable {
 		case captureBoundByNode
 		/// `mock()` takes a value the home does not capture, so the home's row was laid out in another variant.
 		case valueNotCaptured
+		/// The home captures a value under a label `mock()`'s level binds as a node of another type (an instance where the
+		/// home's row takes its `LazilyInstantiated` wrapper, say), so the home's row was laid out in another variant, whose
+		/// call that node would not fit.
+		case captureOfAnotherForm
 	}
 
 	/// Whether a mock root of a type is laid out, or is one call of its own type's home, as far as the facts of the type's
@@ -180,7 +184,7 @@ struct MockHomes: Sendable {
 	/// or an override it binds, of the captured type, handed under its name in `mock()`'s scope, or else a node of the
 	/// root's level, handed under its label (`OneCall.promotedCaptures`), and `mock()` takes nothing the home does not
 	/// capture. Linear in the home's captures and `mock()`'s parameters.
-	static func oneCall(of home: Home, signature: MockLowering.RootSignature, overridesBoundBeforeNodes: [ScopeGenerator.OnlyIfAvailableOverride]) -> Result<OneCall, OneCallRefusal> {
+	static func oneCall(of home: Home, signature: MockLowering.RootSignature, overridesBoundBeforeNodes: [ScopeGenerator.OnlyIfAvailableOverride], rootNodeProperties: Set<Property>) -> Result<OneCall, OneCallRefusal> {
 		guard signature.rootDefaultParameters.isEmpty else { return .failure(.rootDefaultParameter) }
 		guard signature.lazilyInstantiatedBindings.isEmpty else { return .failure(.lazilyInstantiatedBinding) }
 		guard signature.passedUpBuilders.isEmpty else { return .failure(.builder) }
@@ -201,6 +205,9 @@ struct MockHomes: Sendable {
 			if let name = nameByCapture[label]?[type] {
 				capturedArguments.append(name)
 			} else {
+				// A node of the root's level is handed under its label, so it must be the value the home's row captured, of
+				// the same type: a node of another form is another variant's.
+				guard rootNodeProperties.contains(Property(label: label, typeDescription: type)) else { return .failure(.captureOfAnotherForm) }
 				capturedArguments.append(label)
 				promotedCaptures.append(label)
 			}
@@ -804,7 +811,7 @@ extension MockHomes {
 		/// Whether a mock root whose `mock()` spells `mockAttributes` and whose own row is `row` is one call of its home, from
 		/// this table alone: the row may have a home, the root may call it, and the home captures nothing. A home that
 		/// captures a value is one call only where `mock()` binds each from its signature
-		/// (`MockHomes.oneCall(of:signature:overridesBoundBeforeNodes:)`), which these facts do not class yet, so a caller
+		/// (`MockHomes.oneCall(of:signature:overridesBoundBeforeNodes:rootNodeProperties:)`), which these facts do not class yet, so a caller
 		/// deciding before the signature counts it laid out (`OneCallRefusal.captureBoundByNode`).
 		func oneCallRowFacts(ofRow row: Int32, mockAttributes: String) -> OneCallDecision {
 			guard let home = homeByRow[row] else { return .laidOut(.noHome) }
@@ -838,7 +845,7 @@ extension MockHomes {
 }
 
 /// What a test observes of whether each mock root of a clean world whose type has a home it may call is one call of that
-/// home (`MockHomes.oneCall(of:signature:overridesBoundBeforeNodes:)`).
+/// home (`MockHomes.oneCall(of:signature:overridesBoundBeforeNodes:rootNodeProperties:)`).
 public enum MockOneCallObservation {
 	/// Handed each such root and, where it is no call of its home, why (`MockHomes.OneCallRefusal`), where set. Only a test
 	/// sets it.
