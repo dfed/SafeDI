@@ -372,26 +372,28 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			#expect(!observation.isHeldTwiceInWorld, "\(observation.declaration)")
 			keyedAgain.append(observation.declaration)
 		}
-		#expect(keyedAgain.sorted() == [])
+		#expect(keyedAgain.sorted() == ["Leaf as leaf: Leaf", "Session as session: Session", "Shared as shared: Shared"])
 	}
 
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_keysSharedDeclarationAlikeButNilApart_whenOneRootAlsoHandsTheReadALazyWrapper(lazyRootFirst: Bool) async throws {
-		// `Hub` binds `mark` after it calls `First`, so `Leaf`'s read of `mark` only if available is handed `nil` at `Hub`'s
-		// call. Rule A keys that `nil` by what reaches the read anywhere in the root's world: beneath `WithOther`, `Other` also
-		// hands it a lazy wrapper, so `nil` keys with the wrapper there, and with the value beneath `HubOnly`. `Hub`'s own key
-		// is the same in both worlds; what its call of `First` hands differs only in that class.
+		// `Hub` binds `mark` as another type, which provides no form `Leaf`'s read of `mark` only if available reads, so the
+		// read is handed `nil` at `Hub`'s call of `First`. Rule A keys that `nil` by what reaches the read anywhere in the
+		// root's world: beneath `WithOther`, `Other` also hands it a lazy wrapper, so `nil` keys with the wrapper there, and
+		// with the value beneath `HubOnly`. `Hub`'s own key is the same in both worlds; what its call of `First` hands differs
+		// only in that class.
 		let roots = [
 			seamFixtureType(named: "WithOther", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let hub: Hub", "@Instantiated let other: Other"]),
 			seamFixtureType(named: "HubOnly", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let hub: Hub"]),
 		]
 		let types = (lazyRootFirst ? roots : roots.reversed()) + [
-			seamFixtureType(named: "Hub", isFinalClass: true, declarations: ["@Instantiated let first: First", "@Instantiated let mark: Mark"]),
+			seamFixtureType(named: "Hub", isFinalClass: true, declarations: ["@Instantiated let mark: OtherMark", "@Instantiated let first: First"]),
 			seamFixtureType(named: "Other", isFinalClass: true, declarations: ["@Instantiated let mark: LazilyInstantiated<Mark>", "@Instantiated let first: First"]),
 			seamFixtureType(named: "First", isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf"]),
 			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let mark: Mark?"]),
 			seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "OtherMark", isFinalClass: true, declarations: []),
 		]
 		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsVariantKeyObservation.self)
 		_ = try await TypeFactsVariantKeyObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
@@ -408,8 +410,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 				nilApart.append(observation.declaration)
 			}
 		}
-		#expect(keyedAgain.sorted() == [])
-		#expect(nilApart == [])
+		#expect(keyedAgain.sorted() == ["Hub as hub: Hub", "OtherMark as mark: OtherMark"])
+		#expect(nilApart == ["Hub as hub: Hub"])
 	}
 
 	@Test
