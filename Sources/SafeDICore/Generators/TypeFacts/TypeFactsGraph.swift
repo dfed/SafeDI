@@ -3189,10 +3189,6 @@ struct TypeFactsGraph: Sendable {
 		storage.valueGlobalIDs
 	}
 
-	/// The generator's ID of each property, type and label the world gives an ID, or -1 for one it holds by value, from
-	/// which the module's type facts give each its module-wide ID (`TypeFactsModuleIDs`).
-	let valueGlobalIDs: TypeFactsWorldGlobalIDs
-
 	/// The facts producers still owe each node's answers, in one walk down from the fills: a node is beneath a fill where
 	/// a fill reaches it. Each node and each node a walk from a fill reaches counts as one visit of `findingOwedFacts`;
 	/// asked of each declaration with a walk up its parents, a chain of n declarations walked n² parents.
