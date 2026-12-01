@@ -310,18 +310,12 @@ extension NodeRecords {
 		}
 		// A rename is a leaf whose caller's type declares it, and its caller sees every label it sees apart.
 		for (variant, labels) in labelsSeenApartByVariant.enumerated() where !labels.isEmpty && world.kind(of: world.declaration(of: VariantID(variant))) != .alias {
-			for dependency in world.scope(of: world.declaration(of: VariantID(variant))).instantiable.dependencies {
-				let label: String
-				switch dependency.source {
-				case .received:
-					label = dependency.property.label
-				case let .aliased(fulfillingProperty, _, _):
-					label = fulfillingProperty.label
-				case .instantiated, .forwarded:
-					continue
-				}
-				guard !labels.contains(label) else { throw .onlyIfAvailableAnsweredApart }
+			let readsLabelSeenApart = world.scope(of: world.declaration(of: VariantID(variant))).instantiable.dependencies.contains { dependency in
+				// A receive reads its own label, a rename its fulfilling property's.
+				guard let label = dependency.source.fulfillingProperty?.label ?? (dependency.source.isReceived ? dependency.property.label : nil) else { return false }
+				return labels.contains(label)
 			}
+			guard !readsLabelSeenApart else { throw .onlyIfAvailableAnsweredApart }
 		}
 	}
 
