@@ -243,11 +243,17 @@ extension DependencyTreeGenerator {
 		// candidates, made from the rows graph.
 		var topGraphNaming = MockWorldsTopGraphNaming(graphs: graphsNamingRoots, candidacies: candidacies, scansForErasedInstantiators: scansWorldsForErasedInstantiators)
 		// The roots that read their world's join while they are named have their worlds' top graphs made here, in one batch,
-		// a task per world, rather than one after another in the loop below.
+		// a task per world, rather than one after another in the loop below, decided as the loop decides its reads
+		// (`UnbuiltMockRoot.readsJoinWhileNamed(treeChecks:scansForErasedInstantiators:namesFromTopGraphs:)`). A root that
+		// asks its world for no fills reads its join only where the module scans for erased instantiators, whatever its
+		// checks, so its world is not asked its answers here; the loop asks them once, as it did.
 		if graphsNamingRoots != nil {
 			var askingTypes = [TypeDescription]()
-			for (instantiable, promoted, _) in promotedMockRoots where UnbuiltMockRoot.readsJoinWhileNamed(promoted, scansForErasedInstantiators: scansWorldsForErasedInstantiators, sharesMockWorlds: NodeRecordsObservation.sharesMockWorlds, namesFromTopGraphs: leavesTreesUnbuilt && topGraphNaming != nil) {
-				askingTypes.append(instantiable.concreteInstantiable)
+			for (instantiable, promoted, _) in promotedMockRoots {
+				let treeChecks = leavesTreesUnbuilt && promoted.scopeTreeChecks.asksWorldForFills ? UnbuiltMockRoot.treeChecksLeavingTreeUnbuilt(promoted, worldAnswers: nil) : nil
+				if UnbuiltMockRoot.readsJoinWhileNamed(treeChecks: treeChecks, scansForErasedInstantiators: scansWorldsForErasedInstantiators, namesFromTopGraphs: topGraphNaming != nil) {
+					askingTypes.append(instantiable.concreteInstantiable)
+				}
 			}
 			await graphsNamingRoots?.makeTopGraphs(ofMockedTypes: askingTypes)
 		}
@@ -351,7 +357,7 @@ extension DependencyTreeGenerator {
 				mockRoots.append((instantiable: instantiable, scopeGenerator: mockRoot))
 				// A root that keeps its tree reads its world's join only where some world holds an erased instantiator that
 				// forwards other properties, which no other reader asks.
-				let join = scansWorldsForErasedInstantiators && NodeRecordsObservation.sharesMockWorlds ? await graphsNamingRoots?.makingJoin(ofMockedType: instantiable.concreteInstantiable) : nil
+				let join = UnbuiltMockRoot.readsJoinWhileNamed(treeChecks: nil, scansForErasedInstantiators: scansWorldsForErasedInstantiators, namesFromTopGraphs: topGraphNaming != nil) ? await graphsNamingRoots?.makingJoin(ofMockedType: instantiable.concreteInstantiable) : nil
 				if NodeRecordsObservation.sharesMockWorlds, case let .leftUnbuilt(named) = UnbuiltMockRoot.namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, scansForErasedInstantiators: scansWorldsForErasedInstantiators, foreignPublicMockTypes: foreignPublicMockTypes, join: join, worldsBuiltWhole: &worldsBuiltWholeForNames, recordFacts: &moduleRecordFacts) {
 					treeMockRootsNamedFromWorld[instantiable.concreteInstantiable] = (instantiable: instantiable, named: named)
 				}

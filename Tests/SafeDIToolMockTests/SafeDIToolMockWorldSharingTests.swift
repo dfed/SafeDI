@@ -4733,11 +4733,12 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsTopGraphInputsAgainForEachStandIn_whenLastRoundDroppedThem() async throws {
 		// What a top graph is built from is dropped after the last round, so the stand-ins the test's oracles make after it,
-		// for the worlds no round added, each build it again; generation makes none.
+		// for the worlds no round added, each build it again; generation stands in for none, so it builds them again for none.
 		let work = try await outWorldWork(of: Self.outWorldRootsFixture(rootCount: 4))
 		#expect(work.standingIn == 0)
 		#expect(work.standingInForTests > 0)
 		#expect(work.rebuiltInputs == work.standingInForTests)
+		#expect(work.rebuiltInputsInGeneration == 0)
 	}
 
 	/// What the shared graph of mock worlds counts for worlds laid out and worlds left out.
@@ -4748,8 +4749,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		var standingIn = 0
 		/// The top graphs a test's oracle or report stood in for (`MockWorldsSharedGraph.standsInForTests`).
 		var standingInForTests = 0
-		/// The times what top graphs are built from was made again for a stand-in, after the last round dropped it.
+		/// The times what top graphs are built from was made again for a test's stand-in, after the last round dropped it.
 		var rebuiltInputs = 0
+		/// The same for a stand-in generation made.
+		var rebuiltInputsInGeneration = 0
 		/// The top graphs read before the roots are named (`MockWorldsTopGraphNaming`): none for a world left out.
 		var readBeforeNames = 0
 
@@ -4781,7 +4784,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			case .makingMockWorldTopGraphs: work.topGraphs += counted.elementCount
 			case .standingInForWorldsNotAdded: work.standingIn += counted.elementCount
 			case .standingInForTests: work.standingInForTests += counted.elementCount
-			case .rebuildingTopGraphInputs: work.rebuiltInputs += counted.elementCount
+			case .rebuildingTopGraphInputsForTests: work.rebuiltInputs += counted.elementCount
+			case .rebuildingTopGraphInputs: work.rebuiltInputsInGeneration += counted.elementCount
 			case .readingTopGraphsBeforeNames: work.readBeforeNames += counted.elementCount
 			default: break
 			}

@@ -784,6 +784,9 @@ struct MockWorldsGraph: Sendable {
 	/// before the rounds, so its world is laid out, and the round that adds it takes that top graph.
 	mutating func makingJoin(ofMockedType mockedType: TypeDescription) async -> MockWorldJoin? {
 		guard let index = indexByMockedType[mockedType] else { return nil }
+		if topGraphsMadeBeforeNamesUnread.remove(index) != nil {
+			GenerationWork.record(1, by: .readingMockWorldTopGraphsMadeBeforeNames)
+		}
 		return await MockWorldJoin(world: madeWorld(ofWorld: index), columns: columns)
 	}
 
@@ -803,7 +806,8 @@ struct MockWorldsGraph: Sendable {
 	/// Makes the top graph of each world of `indexes`, by its index in `worlds`, that no reader made before, the batch at
 	/// once (`MockWorldsSharedGraph.makeTopGraphs(ofWorlds:)`), for a reader before the rounds; the round that lays the
 	/// world out takes it.
-	mutating func makeTopGraphs(ofWorlds indexes: [Int]) async {
+	@discardableResult
+	mutating func makeTopGraphs(ofWorlds indexes: [Int]) async -> [Int] {
 		await shared.makeTopGraphs(ofWorlds: indexes)
 	}
 
@@ -811,8 +815,15 @@ struct MockWorldsGraph: Sendable {
 	/// whose roots read their join while they are named, which the mock driver makes before its serial loop names any root,
 	/// so that the loop makes none one after another. Each is kept by world, so the order of `mockedTypes` reaches nothing.
 	mutating func makeTopGraphs(ofMockedTypes mockedTypes: [TypeDescription]) async {
-		await makeTopGraphs(ofWorlds: mockedTypes.compactMap { indexByMockedType[$0] })
+		let made = await makeTopGraphs(ofWorlds: mockedTypes.compactMap { indexByMockedType[$0] })
+		GenerationWork.record(made.count, by: .makingMockWorldTopGraphsBeforeNames)
+		topGraphsMadeBeforeNamesUnread.formUnion(made)
 	}
+
+	/// The worlds whose top graphs the batch before the naming made (`makeTopGraphs(ofMockedTypes:)`) that no root has read
+	/// yet (`makingJoin(ofMockedType:)`), so that each read is counted once. One index per world the batch made, held until
+	/// its root reads it, and empty once every root is named; it holds no graph.
+	private var topGraphsMadeBeforeNamesUnread = Set<Int>()
 
 	/// Whether any world holds an erased instantiator whose first generic argument is not the forwarded properties of the
 	/// type it builds: each world's join read once, its own declarations scanned and each frontier's column read

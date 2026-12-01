@@ -137,22 +137,32 @@ struct UnbuiltMockRoot: Sendable {
 		case erasedInstantiator
 	}
 
-	/// Whether `promoted`'s root reads its world's join while it is named
-	/// (`leavingTreeUnbuilt(_:worldAnswers:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:graphs:topGraphNaming:worldsBuiltWhole:recordFacts:)`),
-	/// decided before any root is named, so the mock driver makes those worlds' top graphs in one batch: where some world
-	/// holds an erased instantiator that forwards other properties (`scansForErasedInstantiators`), every root whose world
-	/// the module shares (`sharesMockWorlds`), whether it is left unbuilt or keeps its tree; otherwise a root whose tree
-	/// checks ask its world for its fills and then need no tree, where roots are named from their worlds' top graphs
-	/// (`namesFromTopGraphs`): its checks read no answer of its world (`worldAnswers` is `nil` for such a root), so they are
-	/// decided here as the naming decides them.
-	static func readsJoinWhileNamed(_ promoted: DependencyTreeGenerator.PromotedMockRoot, scansForErasedInstantiators: Bool, sharesMockWorlds: Bool, namesFromTopGraphs: Bool) -> Bool {
+	/// The checks of `promoted`'s tree under which its root can be left unbuilt, or `nil` where a check keeps its tree
+	/// (`Refusal.treeCheck`): its scopes' checks, answered from `worldAnswers` where its world answers them, with the calls
+	/// that fill builders left to the world it is named from where it asks its world for its fills and is no public mock,
+	/// whose calls keep its tree as the seam's walk lays them out. `worldAnswers` is `nil` for a root that asks its world for
+	/// its fills, which reads no other answer of it.
+	static func treeChecksLeavingTreeUnbuilt(_ promoted: DependencyTreeGenerator.PromotedMockRoot, worldAnswers: MockRootWorldAnswers?) -> MockRootTreeChecks? {
+		let answeredChecks = worldAnswers.map { promoted.scopeTreeChecks.answering(fromWorld: $0) } ?? promoted.scopeTreeChecks
+		let treeChecks = answeredChecks.asksWorldForFills && promoted.instantiable.generateMock != .public ? answeredChecks.leavingFilledCallsToWorld() : answeredChecks
+		guard treeChecks.needingTree.isEmpty, !treeChecks.callsThatNeedTree else { return nil }
+		return treeChecks
+	}
+
+	/// Whether a root reads its world's join while the roots are named, the one decision of the mock driver's batch that
+	/// makes those worlds' top graphs before any root is named
+	/// (`DependencyTreeGenerator.generateMockCode`) and of the reads themselves
+	/// (`leavingTreeUnbuilt(_:worldAnswers:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:graphs:topGraphNaming:worldsBuiltWhole:recordFacts:)`,
+	/// and a root that keeps its tree): `treeChecks` are its checks where it can be left unbuilt
+	/// (`treeChecksLeavingTreeUnbuilt(_:worldAnswers:)`), `nil` where it keeps its tree. Where some world holds an erased
+	/// instantiator that forwards other properties (`scansForErasedInstantiators`), every root reads it, one left unbuilt as
+	/// its world names it and one that keeps its tree beside its tree; otherwise only a root that asks its world for its
+	/// fills, where roots are named from their worlds' top graphs (`namesFromTopGraphs`), reads it, to answer its fills.
+	static func readsJoinWhileNamed(treeChecks: MockRootTreeChecks?, scansForErasedInstantiators: Bool, namesFromTopGraphs: Bool) -> Bool {
 		if scansForErasedInstantiators {
-			return sharesMockWorlds
+			true
 		} else {
-			let checks = promoted.scopeTreeChecks
-			guard namesFromTopGraphs, checks.asksWorldForFills else { return false }
-			let treeChecks = promoted.instantiable.generateMock == .public ? checks : checks.leavingFilledCallsToWorld()
-			return treeChecks.needingTree.isEmpty && !treeChecks.callsThatNeedTree
+			namesFromTopGraphs && treeChecks?.asksWorldForFills == true
 		}
 	}
 
@@ -173,12 +183,11 @@ struct UnbuiltMockRoot: Sendable {
 	static func leavingTreeUnbuilt(_ promoted: DependencyTreeGenerator.PromotedMockRoot, worldAnswers: MockRootWorldAnswers?, filledCalls: (answeredByCall: [PublicMockCallKey: Bool], callerModule: ModuleIdentity, compilesGeneratedMocks: Bool), flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], declaredTypeNames: DeclaredTypeNames, scansForErasedInstantiators: Bool, foreignPublicMockTypes: Set<TypeDescription>, graphs: inout MockWorldsGraph?, topGraphNaming: inout MockWorldsTopGraphNaming?, worldsBuiltWhole: inout Int, recordFacts: inout TypeFactsRecordFacts.ByRecord, isolation _: isolated (any Actor)? = #isolation) async -> Outcome {
 		let instantiable = promoted.instantiable
 		let isPublicMock = instantiable.generateMock == .public
-		let answeredChecks = worldAnswers.map { promoted.scopeTreeChecks.answering(fromWorld: $0) } ?? promoted.scopeTreeChecks
 		// The calls that fill builders are left to the world the root is named from, which answers whether they need the
-		// tree once it is built (`namedFromWorld`), so the root's world is built once for both. A public mock's calls keep its
-		// tree, as the seam's walk lays them out.
-		let treeChecks = answeredChecks.asksWorldForFills && !isPublicMock ? answeredChecks.leavingFilledCallsToWorld() : answeredChecks
-		guard treeChecks.needingTree.isEmpty, !treeChecks.callsThatNeedTree else { return .keepsTree(.treeCheck) }
+		// tree once it is built (`namedFromWorld`), so the root's world is built once for both.
+		guard let treeChecks = treeChecksLeavingTreeUnbuilt(promoted, worldAnswers: worldAnswers) else { return .keepsTree(.treeCheck) }
+		// The join is read as the batch before the naming decided, which made its top graph.
+		let join = readsJoinWhileNamed(treeChecks: treeChecks, scansForErasedInstantiators: scansForErasedInstantiators, namesFromTopGraphs: topGraphNaming != nil) ? await graphs?.makingJoin(ofMockedType: instantiable.concreteInstantiable) : nil
 		// A root whose world the pre-pass can decide clean before it is named is named from its top graph, with no world
 		// built whole. One whose calls that fill builders were left to its world is, where its world's join answers for them
 		// (`MockWorldsTopGraphNaming.namedAnsweringFilledCalls(_:join:answeredByCall:flatParameterMockDefaults:foreignPublicMockTypes:graphs:)`);
@@ -187,14 +196,13 @@ struct UnbuiltMockRoot: Sendable {
 		// out; the join of a root named from its world is read, and its top graph made, only where some world holds an
 		// erased instantiator that forwards other properties.
 		if treeChecks.asksWorldForFills {
-			if topGraphNaming != nil, let join = await graphs?.makingJoin(ofMockedType: instantiable.concreteInstantiable), let outcome = await topGraphNaming?.namedAnsweringFilledCalls(promoted, join: join, answeredByCall: filledCalls.answeredByCall, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes, graphs: &graphs) {
+			if let join, let outcome = await topGraphNaming?.namedAnsweringFilledCalls(promoted, join: join, answeredByCall: filledCalls.answeredByCall, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes, graphs: &graphs) {
 				return outcome
 			}
 		} else if !isPublicMock, !treeChecks.holdsCall, let outcome = await topGraphNaming?.named(promoted, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes, graphs: &graphs) {
 			return outcome
 		}
-		let join = scansForErasedInstantiators ? await graphs?.makingJoin(ofMockedType: instantiable.concreteInstantiable) : nil
-		return namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, scansForErasedInstantiators: scansForErasedInstantiators, foreignPublicMockTypes: foreignPublicMockTypes, join: join, answersPublicMockRoot: isPublicMock, filledCalls: treeChecks.asksWorldForFills ? filledCalls : nil, worldsBuiltWhole: &worldsBuiltWhole, recordFacts: &recordFacts)
+		return namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, scansForErasedInstantiators: scansForErasedInstantiators, foreignPublicMockTypes: foreignPublicMockTypes, join: scansForErasedInstantiators ? join : nil, answersPublicMockRoot: isPublicMock, filledCalls: treeChecks.asksWorldForFills ? filledCalls : nil, worldsBuiltWhole: &worldsBuiltWhole, recordFacts: &recordFacts)
 	}
 
 	/// The mock root `promoted` holds, named from its world alone, or why its world cannot name it: every reason a root

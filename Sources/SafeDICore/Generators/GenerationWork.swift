@@ -442,10 +442,22 @@ public struct GenerationWork: Sendable {
 		/// per batch that makes a top graph. The roots that read their world's join while they are named have theirs made in
 		/// one batch before any is named (`MockWorldsGraph.makeTopGraphs(ofMockedTypes:)`), not a batch each.
 		case makingMockWorldTopGraphBatches
-		/// Making again what the mock worlds' top graphs are built from, for a top graph stood in for after the last round
-		/// dropped it (`MockWorldsSharedGraph.standInWorld(ofWorld:)`): one element per stand-in made so, which only a
-		/// test's oracle or report, or a reader of a world left out of the rows, asks.
+		/// Making, in the batch before any root is named, the top graph of a world whose root reads its join
+		/// (`MockWorldsGraph.makeTopGraphs(ofMockedTypes:)`): one element per world the batch makes. Equal to
+		/// `readingMockWorldTopGraphsMadeBeforeNames` in a run whose roots are all named: the batch makes no top graph that no
+		/// root reads, which would be held through the naming for nothing.
+		case makingMockWorldTopGraphsBeforeNames
+		/// Reading, while a root is named, its world's join over a top graph the batch before the naming made
+		/// (`MockWorldsGraph.makingJoin(ofMockedType:)`): one element per such world, at its first read.
+		case readingMockWorldTopGraphsMadeBeforeNames
+		/// Making again what the mock worlds' top graphs are built from, for a top graph generation stands in for after the
+		/// last round dropped it (`MockWorldsSharedGraph.standInWorld(ofWorld:)`): one element per stand-in made so.
+		/// Generation stands in for no world (`standingInForWorldsNotAdded` is 0), so this is 0 too, which the work tests assert
+		/// so that a later reader that stands in cannot rebuild the inputs once per world unseen; a test's oracle or report that
+		/// stands in counts in `rebuildingTopGraphInputsForTests`.
 		case rebuildingTopGraphInputs
+		/// The same for a stand-in a test's oracle or report makes (`MockWorldsSharedGraph.standsInForTests`).
+		case rebuildingTopGraphInputsForTests
 	}
 
 	/// The step that did the work.

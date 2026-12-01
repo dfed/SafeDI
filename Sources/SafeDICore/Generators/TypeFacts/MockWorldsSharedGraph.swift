@@ -435,9 +435,10 @@ struct MockWorldsSharedGraph: Sendable {
 	/// What each world's top graph is built from, made again from the table alone, with a store of record facts of its own:
 	/// for a top graph stood in for after the last round dropped the inputs (`finishJoinedFacts()`), which only a test's
 	/// oracle or report, or a reader of a world left out of the rows, asks. Counted in
-	/// `GenerationWork.Step.rebuildingTopGraphInputs`, one per stand-in made so; each dies with its stand-in.
+	/// `GenerationWork.Step.rebuildingTopGraphInputs`, or `rebuildingTopGraphInputsForTests` for a test's stand-in, one per
+	/// stand-in made so; each dies with its stand-in.
 	private func rebuiltTopGraphInputs() -> TopGraphInputs {
-		GenerationWork.record(1, by: .rebuildingTopGraphInputs)
+		GenerationWork.record(1, by: Self.standsInForTests ? .rebuildingTopGraphInputsForTests : .rebuildingTopGraphInputs)
 		var recordFacts = TypeFactsRecordFacts.ByRecord()
 		let build = GenerationWork.$observer.withValue(nil) { Self.rowsBuild(of: table, recordFacts: &recordFacts) }
 		return Self.topGraphInputs(of: build, table: table, recordFacts: &recordFacts)
@@ -482,10 +483,12 @@ struct MockWorldsSharedGraph: Sendable {
 	/// world the rounds lay out, and of the first world that makes a call a call part is made for
 	/// (`MockWorldsGraph.makeCallParts(callerModule:compilesGeneratedMocks:recordFacts:)`), so no top graph is made for a
 	/// world left out of the rows but for such a call.
-	mutating func makeTopGraphs(ofWorlds indexes: [Int]) async {
+	/// Returns the worlds it made, in the order of `indexes`.
+	@discardableResult
+	mutating func makeTopGraphs(ofWorlds indexes: [Int]) async -> [Int] {
 		var asked = Set<Int>()
 		let worldsToMake = indexes.filter { worldSlots[$0] == nil && topGraphsBeforeRounds[$0] == nil && asked.insert($0).inserted }
-		guard !worldsToMake.isEmpty else { return }
+		guard !worldsToMake.isEmpty else { return [] }
 		let inputs = topGraphInputs ?? rebuiltTopGraphInputs()
 		let made = await withTaskGroup(of: MockWorldTopGraph.self, returning: [MockWorldTopGraph].self) { taskGroup in
 			for world in worldsToMake {
@@ -505,6 +508,7 @@ struct MockWorldsSharedGraph: Sendable {
 		}
 		GenerationWork.record(worldsToMake.count, by: .makingMockWorldTopGraphs)
 		GenerationWork.record(1, by: .makingMockWorldTopGraphBatches)
+		return worldsToMake
 	}
 
 	/// Adds the worlds of `indexes`, by their index in the table, as one round: builds each one's top graph, seeds the
