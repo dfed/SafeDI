@@ -127,26 +127,20 @@ struct SafeDIToolMockCycleOverrideReadTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Home {
-		        func __safeDI_screen() -> Screen {
-		            let cache = if let safeDIBuilder = safeDIOverrides.screen.cache { safeDIBuilder() } else { Cache() }
-		            func __safeDI_stepBuilder(cache: Cache) -> Step {
-		                let model = if let safeDIBuilder = safeDIOverrides.screen.stepBuilder.model { safeDIBuilder(cache) } else { Model(cache: cache) }
-		                func __safeDI_screenBuilder() -> Screen {
-		                    let cache = if let safeDIBuilder = safeDIOverrides.screen.cache { safeDIBuilder() } else { Cache() }
-		                    let stepBuilder = Instantiator<Step> {
-		                        __safeDI_stepBuilder(cache: cache)
-		                    }
-		                    return if let safeDIBuilder = safeDIOverrides.screen.safeDIBuilder { safeDIBuilder(cache, stepBuilder) } else { Screen(cache: cache, stepBuilder: stepBuilder) }
-		                }
-		                let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-		                return if let safeDIBuilder = safeDIOverrides.screen.stepBuilder.safeDIBuilder { safeDIBuilder(model, screenBuilder) } else { Step(model: model, screenBuilder: screenBuilder) }
-		            }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_screen(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
+		            let cache = if let safeDIBuilder = __safeDI_entered.configuration.cache { safeDIBuilder() } else { Cache() }
 		            let stepBuilder = Instantiator<Step> {
-		                __safeDI_stepBuilder(cache: cache)
+		                __safeDI_stepBuilder(cache: cache, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.stepBuilder))
 		            }
-		            return if let safeDIBuilder = safeDIOverrides.screen.safeDIBuilder { safeDIBuilder(cache, stepBuilder) } else { Screen(cache: cache, stepBuilder: stepBuilder) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cache, stepBuilder) } else { Screen(cache: cache, stepBuilder: stepBuilder) }
 		        }
-		        let screen: Screen = __safeDI_screen()
+		        func __safeDI_stepBuilder(cache: Cache, __safeDI_entered: __safeDI_Entered<Step.SafeDIMockConfiguration>) -> Step {
+		            let model = if let safeDIBuilder = __safeDI_entered.configuration.model { safeDIBuilder(cache) } else { Model(cache: cache) }
+		            let screenBuilder = Instantiator<Screen> { __safeDI_screen(__safeDI_entered: __safeDI_entered.entering(1, Screen.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(model, screenBuilder) } else { Step(model: model, screenBuilder: screenBuilder) }
+		        }
+		        let screen: Screen = __safeDI_screen(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.screen))
 		        return Home(screen: screen)
 		    }
 		}
@@ -238,29 +232,104 @@ struct SafeDIToolMockCycleOverrideReadTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Home {
-		        func __safeDI_screen() -> Screen {
-		            let cache = if let safeDIBuilder = safeDIOverrides.screen.cache { safeDIBuilder() } else { Cache() }
-		            let __safeDI_stepBuilder__overrides = safeDIOverrides.screen.stepBuilder
-		            let __safeDI_stepBuilder__screen_safeDIBuilder = safeDIOverrides.screen.safeDIBuilder
-		            let __safeDI_stepBuilder__screen_cache_safeDIBuilder = safeDIOverrides.screen.cache
-		            @Sendable nonisolated func __safeDI_stepBuilder(cache: Cache) -> Step {
-		                let model = if let safeDIBuilder = __safeDI_stepBuilder__overrides.model { safeDIBuilder(cache) } else { Model(cache: cache) }
-		                @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
-		                    let cache = if let safeDIBuilder = __safeDI_stepBuilder__screen_cache_safeDIBuilder { safeDIBuilder() } else { Cache() }
-		                    let stepBuilder = SendableInstantiator<Step> {
-		                        __safeDI_stepBuilder(cache: cache)
-		                    }
-		                    return if let safeDIBuilder = __safeDI_stepBuilder__screen_safeDIBuilder { safeDIBuilder(cache, stepBuilder) } else { Screen(cache: cache, stepBuilder: stepBuilder) }
-		                }
-		                let screenBuilder = SendableInstantiator<Screen>(__safeDI_screenBuilder)
-		                return if let safeDIBuilder = __safeDI_stepBuilder__overrides.safeDIBuilder { safeDIBuilder(model, screenBuilder) } else { Step(model: model, screenBuilder: screenBuilder) }
-		            }
-		            let stepBuilder = SendableInstantiator<Step> {
-		                __safeDI_stepBuilder(cache: cache)
-		            }
-		            return if let safeDIBuilder = safeDIOverrides.screen.safeDIBuilder { safeDIBuilder(cache, stepBuilder) } else { Screen(cache: cache, stepBuilder: stepBuilder) }
+		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
 		        }
-		        let screen: Screen = __safeDI_screen()
+		        nonisolated final class __safeDI_Place: Sendable {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: any Sendable
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: found.configuration, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		            }
+		            func enteringNearest<Handed: Sendable>(_ handed: Handed) -> __safeDI_Entered<Handed> {
+		                .init(configuration: handed, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(configuration: handed), above: top))
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        @Sendable nonisolated func __safeDI_stepBuilder(cache: Cache, __safeDI_entered: __safeDI_Entered<Step.SafeDIMockConfiguration>) -> Step {
+		            let model = if let safeDIBuilder = __safeDI_entered.configuration.model { safeDIBuilder(cache) } else { Model(cache: cache) }
+		            let screenBuilder = SendableInstantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(1, Screen.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(model, screenBuilder) } else { Step(model: model, screenBuilder: screenBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_screenBuilder(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
+		            let cache = if let safeDIBuilder = __safeDI_entered.configuration.cache { safeDIBuilder() } else { Cache() }
+		            let stepBuilder = SendableInstantiator<Step> {
+		                __safeDI_stepBuilder(cache: cache, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.stepBuilder))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cache, stepBuilder) } else { Screen(cache: cache, stepBuilder: stepBuilder) }
+		        }
+		        func __safeDI_screen(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
+		            let cache = if let safeDIBuilder = __safeDI_entered.configuration.cache { safeDIBuilder() } else { Cache() }
+		            let stepBuilder = SendableInstantiator<Step> {
+		                __safeDI_stepBuilder(cache: cache, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.stepBuilder))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cache, stepBuilder) } else { Screen(cache: cache, stepBuilder: stepBuilder) }
+		        }
+		        let screen: Screen = __safeDI_screen(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.screen))
 		        return Home(screen: screen)
 		    }
 		}
@@ -353,37 +422,105 @@ struct SafeDIToolMockCycleOverrideReadTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Home {
-		        func __safeDI_screen() -> Screen {
-		            let cache = if let safeDIBuilder = safeDIOverrides.screen.cache { safeDIBuilder() } else { Cache() }
-		            let __safeDI_stepBuilder__overrides = safeDIOverrides.screen.stepBuilder
-		            let __safeDI_stepBuilder__screen_safeDIBuilder = safeDIOverrides.screen.safeDIBuilder
-		            let __safeDI_stepBuilder__screen_cache_safeDIBuilder = safeDIOverrides.screen.cache
-		            @Sendable nonisolated func __safeDI_stepBuilder(cache: Cache) -> Step {
-		                let model = if let safeDIBuilder = __safeDI_stepBuilder__overrides.model { safeDIBuilder(cache) } else { Model(cache: cache) }
-		                @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
-		                    let cache = if let safeDIBuilder = __safeDI_stepBuilder__screen_cache_safeDIBuilder { safeDIBuilder() } else { Cache() }
-		                    let stepBuilder = SendableInstantiator<Step> {
-		                        __safeDI_stepBuilder(cache: cache)
-		                    }
-		                    return if let safeDIBuilder = __safeDI_stepBuilder__screen_safeDIBuilder { safeDIBuilder(cache, stepBuilder) } else { Screen(cache: cache, stepBuilder: stepBuilder) }
-		                }
-		                let screenBuilder = SendableInstantiator<Screen>(__safeDI_screenBuilder)
-		                @Sendable nonisolated func __safeDI_otherScreenBuilder() -> Screen {
-		                    let cache = if let safeDIBuilder = __safeDI_stepBuilder__screen_cache_safeDIBuilder { safeDIBuilder() } else { Cache() }
-		                    let stepBuilder = SendableInstantiator<Step> {
-		                        __safeDI_stepBuilder(cache: cache)
-		                    }
-		                    return if let safeDIBuilder = __safeDI_stepBuilder__screen_safeDIBuilder { safeDIBuilder(cache, stepBuilder) } else { Screen(cache: cache, stepBuilder: stepBuilder) }
-		                }
-		                let otherScreenBuilder = SendableInstantiator<Screen>(__safeDI_otherScreenBuilder)
-		                return if let safeDIBuilder = __safeDI_stepBuilder__overrides.safeDIBuilder { safeDIBuilder(model, screenBuilder, otherScreenBuilder) } else { Step(model: model, screenBuilder: screenBuilder, otherScreenBuilder: otherScreenBuilder) }
-		            }
-		            let stepBuilder = SendableInstantiator<Step> {
-		                __safeDI_stepBuilder(cache: cache)
-		            }
-		            return if let safeDIBuilder = safeDIOverrides.screen.safeDIBuilder { safeDIBuilder(cache, stepBuilder) } else { Screen(cache: cache, stepBuilder: stepBuilder) }
+		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
 		        }
-		        let screen: Screen = __safeDI_screen()
+		        nonisolated final class __safeDI_Place: Sendable {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: any Sendable
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: found.configuration, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		            }
+		            func enteringNearest<Handed: Sendable>(_ handed: Handed) -> __safeDI_Entered<Handed> {
+		                .init(configuration: handed, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(configuration: handed), above: top))
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        @Sendable nonisolated func __safeDI_stepBuilder(cache: Cache, __safeDI_entered: __safeDI_Entered<Step.SafeDIMockConfiguration>) -> Step {
+		            let model = if let safeDIBuilder = __safeDI_entered.configuration.model { safeDIBuilder(cache) } else { Model(cache: cache) }
+		            let screenBuilder = SendableInstantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(1, Screen.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            let otherScreenBuilder = SendableInstantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(2, Screen.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(model, screenBuilder, otherScreenBuilder) } else { Step(model: model, screenBuilder: screenBuilder, otherScreenBuilder: otherScreenBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_screenBuilder(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
+		            let cache = if let safeDIBuilder = __safeDI_entered.configuration.cache { safeDIBuilder() } else { Cache() }
+		            let stepBuilder = SendableInstantiator<Step> {
+		                __safeDI_stepBuilder(cache: cache, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.stepBuilder))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cache, stepBuilder) } else { Screen(cache: cache, stepBuilder: stepBuilder) }
+		        }
+		        func __safeDI_screen(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
+		            let cache = if let safeDIBuilder = __safeDI_entered.configuration.cache { safeDIBuilder() } else { Cache() }
+		            let stepBuilder = SendableInstantiator<Step> {
+		                __safeDI_stepBuilder(cache: cache, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.stepBuilder))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cache, stepBuilder) } else { Screen(cache: cache, stepBuilder: stepBuilder) }
+		        }
+		        let screen: Screen = __safeDI_screen(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.screen))
 		        return Home(screen: screen)
 		    }
 		}
@@ -606,46 +743,21 @@ struct SafeDIToolMockCycleOverrideReadTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Home {
-		        func __safeDI_primary() -> Screen {
-		            let cache = if let safeDIBuilder = safeDIOverrides.primary.cache { safeDIBuilder() } else { Cache() }
-		            func __safeDI_stepBuilder(cache: Cache) -> Step {
-		                let model = if let safeDIBuilder = safeDIOverrides.primary.stepBuilder.model { safeDIBuilder(cache) } else { Model(cache: cache) }
-		                func __safeDI_screenBuilder() -> Screen {
-		                    let cache = if let safeDIBuilder = safeDIOverrides.primary.cache { safeDIBuilder() } else { Cache() }
-		                    let stepBuilder = Instantiator<Step> {
-		                        __safeDI_stepBuilder(cache: cache)
-		                    }
-		                    return if let safeDIBuilder = safeDIOverrides.primary.safeDIBuilder { safeDIBuilder(cache, stepBuilder) } else { Screen(cache: cache, stepBuilder: stepBuilder) }
-		                }
-		                let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-		                return if let safeDIBuilder = safeDIOverrides.primary.stepBuilder.safeDIBuilder { safeDIBuilder(model, screenBuilder) } else { Step(model: model, screenBuilder: screenBuilder) }
-		            }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_primary(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
+		            let cache = if let safeDIBuilder = __safeDI_entered.configuration.cache { safeDIBuilder() } else { Cache() }
 		            let stepBuilder = Instantiator<Step> {
-		                __safeDI_stepBuilder(cache: cache)
+		                __safeDI_stepBuilder(cache: cache, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.stepBuilder))
 		            }
-		            return if let safeDIBuilder = safeDIOverrides.primary.safeDIBuilder { safeDIBuilder(cache, stepBuilder) } else { Screen(cache: cache, stepBuilder: stepBuilder) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cache, stepBuilder) } else { Screen(cache: cache, stepBuilder: stepBuilder) }
 		        }
-		        let primary: Screen = __safeDI_primary()
-		        func __safeDI_secondary() -> Screen {
-		            let cache = if let safeDIBuilder = safeDIOverrides.secondary.cache { safeDIBuilder() } else { Cache() }
-		            func __safeDI_stepBuilder(cache: Cache) -> Step {
-		                let model = if let safeDIBuilder = safeDIOverrides.secondary.stepBuilder.model { safeDIBuilder(cache) } else { Model(cache: cache) }
-		                func __safeDI_screenBuilder() -> Screen {
-		                    let cache = if let safeDIBuilder = safeDIOverrides.secondary.cache { safeDIBuilder() } else { Cache() }
-		                    let stepBuilder = Instantiator<Step> {
-		                        __safeDI_stepBuilder(cache: cache)
-		                    }
-		                    return if let safeDIBuilder = safeDIOverrides.secondary.safeDIBuilder { safeDIBuilder(cache, stepBuilder) } else { Screen(cache: cache, stepBuilder: stepBuilder) }
-		                }
-		                let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
-		                return if let safeDIBuilder = safeDIOverrides.secondary.stepBuilder.safeDIBuilder { safeDIBuilder(model, screenBuilder) } else { Step(model: model, screenBuilder: screenBuilder) }
-		            }
-		            let stepBuilder = Instantiator<Step> {
-		                __safeDI_stepBuilder(cache: cache)
-		            }
-		            return if let safeDIBuilder = safeDIOverrides.secondary.safeDIBuilder { safeDIBuilder(cache, stepBuilder) } else { Screen(cache: cache, stepBuilder: stepBuilder) }
+		        func __safeDI_stepBuilder(cache: Cache, __safeDI_entered: __safeDI_Entered<Step.SafeDIMockConfiguration>) -> Step {
+		            let model = if let safeDIBuilder = __safeDI_entered.configuration.model { safeDIBuilder(cache) } else { Model(cache: cache) }
+		            let screenBuilder = Instantiator<Screen> { __safeDI_primary(__safeDI_entered: __safeDI_entered.entering(1, Screen.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(model, screenBuilder) } else { Step(model: model, screenBuilder: screenBuilder) }
 		        }
-		        let secondary: Screen = __safeDI_secondary()
+		        let primary: Screen = __safeDI_primary(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.primary))
+		        let secondary: Screen = __safeDI_primary(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.secondary))
 		        return Home(primary: primary, secondary: secondary)
 		    }
 		}

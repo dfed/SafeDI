@@ -229,7 +229,9 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenEveryPlaceOfActorsTreeIsOverridden() async throws {
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
 		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -1192,7 +1194,9 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		// actor or the class built first. The override is set through both, through the actor alone, and through the class
 		// alone.
 		let fixture = Self.sharedWrapperFixture(buildsClassFirst: buildsClassFirst, leafIsSendable: leafIsSendable)
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
 		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -1228,7 +1232,9 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenActorBuildsEveryKindOfWrapperAndEachIsOverridden() async throws {
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.wrapperFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.wrapperFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
 		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.wrapperFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -1295,7 +1301,9 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) {
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -1400,7 +1408,9 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) {
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -1412,7 +1422,9 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesOverrideToFunctionWithoutLocal_whenActorBuildsNodeReadingRename() async throws {
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.renameReaderFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.renameReaderFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.renameReaderFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}

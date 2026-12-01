@@ -5496,7 +5496,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: Self.valueFeed),
 			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: Self.valueApp, dependencies: ["Feed"]),
 		]
-		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let walkOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) { [modules] in
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
@@ -5558,7 +5560,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: Self.sendableValueFeed),
 			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: Self.sendableValueApp, dependencies: ["Feed"]),
 		]
-		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let walkOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) { [modules] in
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {

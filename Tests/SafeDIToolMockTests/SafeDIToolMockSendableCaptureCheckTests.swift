@@ -333,8 +333,12 @@ struct SafeDIToolMockSendableCaptureCheckTests: ~Copyable {
 			"""], dependencies: ["Core"]),
 		]
 		let (comparisons, continuation) = AsyncStream.makeStream(of: MockRootTreeChecksComparison.self)
-		_ = try await MockRootTreeChecksObservation.$comparesTree.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		// The tree’s checks are compared with the world’s only where a mock is lowered from its tree, which a mock
+		// laid out from node records is not, so the run pins the walk.
+		_ = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) {
+			try await MockRootTreeChecksObservation.$comparesTree.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+			}
 		}
 		continuation.finish()
 		var findings = [String: SendableCaptureFinding]()
@@ -357,17 +361,21 @@ struct SafeDIToolMockSendableCaptureCheckTests: ~Copyable {
 	/// which reports an error exactly where `expectsError`.
 	private mutating func sendableCaptureFindingByRoot(of swiftFileContent: [String], expectsError: Bool = false) async -> [String: SendableCaptureFinding] {
 		let (comparisons, continuation) = AsyncStream.makeStream(of: MockRootTreeChecksComparison.self)
-		await MockRootTreeChecksObservation.$comparesTree.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			do {
-				_ = try await executeSafeDIToolTest(
-					swiftFileContent: swiftFileContent,
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-				)
-				#expect(!expectsError)
-			} catch {
-				// The tree reports the capture it finds as the error.
-				#expect(expectsError, "\(error)")
+		// The tree’s checks are compared with the world’s only where a mock is lowered from its tree, which a mock
+		// laid out from node records is not, so the run pins the walk.
+		await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) {
+			await MockRootTreeChecksObservation.$comparesTree.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				do {
+					_ = try await executeSafeDIToolTest(
+						swiftFileContent: swiftFileContent,
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &filesToDelete,
+					)
+					#expect(!expectsError)
+				} catch {
+					// The tree reports the capture it finds as the error.
+					#expect(expectsError, "\(error)")
+				}
 			}
 		}
 		continuation.finish()

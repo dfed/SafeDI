@@ -2980,7 +2980,9 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenRootCallsItsOwnHomeAfterItsPromotedCaptures() async throws {
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.promotedFirstFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.promotedFirstFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
 		let output = try await Self.withHomesWritten {
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.promotedFirstFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}

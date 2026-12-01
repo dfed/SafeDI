@@ -985,7 +985,7 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			    ) -> Service {
 			        let retries = retries ?? ({ 3 })
 			        func __safeDI_child() -> Child {
-			            return Child.__safeDI_init(capacity: safeDIOverrides.child.capacity, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+			            return Child.__safeDI_init(capacity: safeDIOverrides.child.capacity(), safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
 			        }
 			        let child: Child = __safeDI_child()
 			        return Service(child: child, retries: retries())
@@ -2256,7 +2256,7 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 			    ) -> Service {
 			        let retries = retries ?? ({ 3 })
 			        func __safeDI_child() -> Child {
-			            return Child.__safeDI_init(capacity: safeDIOverrides.child.capacity, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+			            return Child.__safeDI_init(capacity: safeDIOverrides.child.capacity(), safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
 			        }
 			        let child: Child = __safeDI_child()
 			        return Service(child: child, retries: retries())

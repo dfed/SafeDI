@@ -114,11 +114,11 @@ struct SafeDIToolMockConfigurationStorageTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_child() -> Child {
-			            let grand = if let safeDIBuilder = safeDIOverrides.child.grand { safeDIBuilder() } else { Grand() }
-			            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(grand, safeDIOverrides.child.capacity) } else { Child(grand: grand, capacity: safeDIOverrides.child.capacity) }
+			        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+			            let grand = if let safeDIBuilder = safeDIOverrides.grand { safeDIBuilder() } else { Grand() }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(grand, safeDIOverrides.capacity) } else { Child(grand: grand, capacity: safeDIOverrides.capacity) }
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { Service() }
 			        return Root(child: child, service: service)
 			    }
@@ -635,11 +635,11 @@ struct SafeDIToolMockConfigurationStorageTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_child() -> Child {
-			            let grand = if let safeDIBuilder = safeDIOverrides.child.grand { safeDIBuilder() } else { Grand() }
-			            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(grand, safeDIOverrides.child.capacity) } else { Child(grand: grand, capacity: safeDIOverrides.child.capacity) }
+			        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+			            let grand = if let safeDIBuilder = safeDIOverrides.grand { safeDIBuilder() } else { Grand() }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(grand, safeDIOverrides.capacity) } else { Child(grand: grand, capacity: safeDIOverrides.capacity) }
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Root(child: child)
 			    }
 			}
@@ -822,11 +822,11 @@ struct SafeDIToolMockConfigurationStorageTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Service {
-			        func __safeDI_child() -> Child {
-			            let grand = if let safeDIBuilder = safeDIOverrides.child.grand { safeDIBuilder() } else { Grand() }
-			            return Child.__safeDI_init(grand: grand, capacity: safeDIOverrides.child.capacity, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+			        func __safeDI_child(safeDIOverrides: __safeDI_Child_MockConfiguration) -> Child {
+			            let grand = if let safeDIBuilder = safeDIOverrides.grand { safeDIBuilder() } else { Grand() }
+			            return Child.__safeDI_init(grand: grand, capacity: safeDIOverrides.capacity, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Service(child: child)
 			    }
 			}
@@ -842,9 +842,9 @@ struct SafeDIToolMockConfigurationStorageTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_compilesWithinMemoryLimit_whenTwentyFourChainedSeamsEachBuildThreeOfTheNextLayer() async throws {
-		// Six layers of four seams, each seam building three of the next layer's: the mock builds one builder function
-		// per path through them, each of which captures the overrides. A configuration copied by value into each made the
-		// compiler's memory grow with the square of the paths, past 12 GB at this depth.
+		// Six layers of four seams, each seam building three of the next layer's. A mock that built one builder function
+		// per path through them, each capturing a configuration copied by value, made the compiler's memory grow with the
+		// square of the paths, past 12 GB at this depth.
 		let layerCount = 6
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: Self.chainedSeams(layerCount: layerCount),
@@ -853,11 +853,11 @@ struct SafeDIToolMockConfigurationStorageTests: ~Copyable {
 			verificationCompilerSettings: VerificationCompilerSettings(memoryLimitInMegabytes: Self.chainedSeamsMemoryLimitInMegabytes),
 		)
 
-		// The mock is thousands of lines long, so its count of builder functions stands in for it: one for each path from
-		// the root to a seam, four in the first layer and three times as many in each layer after it.
+		// The count of builder functions stands in for the mock: one for each seam, which every path to it calls, four in
+		// each layer.
 		let mock = try #require(output.generatedFiles?["Root+SafeDIMock.swift"])
 		let builderFunctionCount = mock.split(separator: "\n").count { $0.trimmingCharacters(in: .whitespaces).hasPrefix("func __safeDI_screen") }
-		#expect(builderFunctionCount == (0..<layerCount).reduce(into: (count: 0, layerPathCount: 4)) { result, _ in result = (result.count + result.layerPathCount, result.layerPathCount * 3) }.count)
+		#expect(builderFunctionCount == layerCount * 4)
 	}
 
 	// MARK: Private

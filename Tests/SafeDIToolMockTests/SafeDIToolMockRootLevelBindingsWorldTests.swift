@@ -171,8 +171,12 @@ struct SafeDIToolMockRootLevelBindingsWorldTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockTreeNamesReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		try await MockTreeNamesObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+		// The tree’s names are compared with the world’s only where a mock is lowered from its tree, which a mock laid
+		// out from node records is not, so the run pins the walk.
+		try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) {
+			try await MockTreeNamesObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+			}
 		}
 		continuation.finish()
 		var reports = [MockTreeNamesReport]()

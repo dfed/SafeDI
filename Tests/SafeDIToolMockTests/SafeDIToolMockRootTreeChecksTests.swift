@@ -271,12 +271,16 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 		let (comparisons, continuation) = AsyncStream.makeStream(of: MockRootTreeChecksComparison.self)
 		var didThrow = false
 		do {
-			_ = try await MockRootTreeChecksObservation.$comparesTree.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolTest(
-					swiftFileContent: swiftFileContent,
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-				)
+			// The tree’s checks are compared with the world’s only where a mock is lowered from its tree, which a mock
+			// laid out from node records is not, so the run pins the walk.
+			_ = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) {
+				try await MockRootTreeChecksObservation.$comparesTree.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolTest(
+						swiftFileContent: swiftFileContent,
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &filesToDelete,
+					)
+				}
 			}
 		} catch {
 			didThrow = true
@@ -305,12 +309,16 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 		let (comparisons, continuation) = AsyncStream.makeStream(of: MockRootTreeChecksComparison.self)
 		var didThrow = false
 		do {
-			_ = try await MockRootTreeChecksObservation.$comparesTree.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolTest(
-					swiftFileContent: [swiftFileContent],
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-				)
+			// The tree’s checks are compared with the world’s only where a mock is lowered from its tree, which a mock
+			// laid out from node records is not, so the run pins the walk.
+			_ = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) {
+				try await MockRootTreeChecksObservation.$comparesTree.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolTest(
+						swiftFileContent: [swiftFileContent],
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &filesToDelete,
+					)
+				}
 			}
 		} catch {
 			didThrow = true

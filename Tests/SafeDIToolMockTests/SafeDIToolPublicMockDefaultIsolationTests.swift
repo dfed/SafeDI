@@ -371,15 +371,15 @@ struct SafeDIToolPublicMockDefaultIsolationTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Home {
 			        let title = title ?? ("home")
-			        func __safeDI_screen() -> Screen {
-			            func __safeDI_service() -> Service {
-			                return Service.__safeDI_init(name: safeDIOverrides.screen.service.name, safeDIBuilder: safeDIOverrides.screen.service.safeDIBuilder)
-			            }
-			            let service: Service = __safeDI_service()
-			            let leaf = if let safeDIBuilder = safeDIOverrides.screen.leaf { safeDIBuilder(service) } else { Leaf(service: service) }
-			            return Screen.__safeDI_init(service: service, leaf: leaf, safeDIBuilder: safeDIOverrides.screen.safeDIBuilder)
+			        func __safeDI_service(safeDIOverrides: __safeDI_App_Service_MockConfiguration) -> Service {
+			            return Service.__safeDI_init(name: safeDIOverrides.name, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let screen: Screen = __safeDI_screen()
+			        func __safeDI_screen(safeDIOverrides: __safeDI_App_Screen_MockConfiguration) -> Screen {
+			            let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
+			            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(service) } else { Leaf(service: service) }
+			            return Screen.__safeDI_init(service: service, leaf: leaf, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+			        }
+			        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
 			        return Home(screen: screen, title: title)
 			    }
 			}

@@ -1333,15 +1333,17 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			            if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session.instantiate() }
 			        }
 			        let session = LazilyInstantiated<Session>(__safeDI_session)
-			        func __safeDI_screenBuilder() -> Screen {
-			            func __safeDI_badge() -> Badge {
-			                let leaf = if let safeDIBuilder = safeDIOverrides.screenBuilder.badge.leaf { safeDIBuilder(session.instance) } else { Leaf(session: session.instance) }
-			                return if let safeDIBuilder = safeDIOverrides.screenBuilder.badge.safeDIBuilder { safeDIBuilder(session, leaf) } else { Badge(session: session, leaf: leaf) }
-			            }
-			            let badge: Badge = __safeDI_badge()
-			            return if let safeDIBuilder = safeDIOverrides.screenBuilder.safeDIBuilder { safeDIBuilder(badge, safeDIOverrides.screenBuilder.session) } else { Screen(badge: badge, session: safeDIOverrides.screenBuilder.session) }
+			        func __safeDI_badge(safeDIOverrides: Badge.SafeDIMockConfiguration) -> Badge {
+			            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(session.instance) } else { Leaf(session: session.instance) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session, leaf) } else { Badge(session: session, leaf: leaf) }
 			        }
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        func __safeDI_screenBuilder(safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+			            let badge: Badge = __safeDI_badge(safeDIOverrides: safeDIOverrides.badge)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(badge, safeDIOverrides.session) } else { Screen(badge: badge, session: safeDIOverrides.session) }
+			        }
+			        let screenBuilder = Instantiator<Screen> {
+			            __safeDI_screenBuilder(safeDIOverrides: safeDIOverrides.screenBuilder)
+			        }
 			        return Mid(screenBuilder: screenBuilder, session: session)
 			    }
 			}

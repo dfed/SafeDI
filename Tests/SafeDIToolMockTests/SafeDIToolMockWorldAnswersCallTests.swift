@@ -220,15 +220,19 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		let (foldComparisons, foldContinuation) = AsyncStream.makeStream(of: MockRootWorldAnswersFoldComparison.self)
 		let (treeComparisons, treeContinuation) = AsyncStream.makeStream(of: MockRootTreeChecksComparison.self)
 		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		await MockRootTreeChecksObservation.$comparesFold.withValue(TaskLocalFunction { foldContinuation.yield($0) }) {
-			await MockRootTreeChecksObservation.$comparesTree.withValue(TaskLocalFunction { treeContinuation.yield($0) }) {
-				await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
-					do {
-						_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-						#expect(!expectsError)
-					} catch {
-						// The tree reports the capture it finds as the error.
-						#expect(expectsError, "\(error)")
+		// The fold and the tree’s checks are compared with the world’s only where a mock is lowered from its tree,
+		// which a mock laid out from node records is not, so the run pins the walk.
+		await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) {
+			await MockRootTreeChecksObservation.$comparesFold.withValue(TaskLocalFunction { foldContinuation.yield($0) }) {
+				await MockRootTreeChecksObservation.$comparesTree.withValue(TaskLocalFunction { treeContinuation.yield($0) }) {
+					await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+						do {
+							_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+							#expect(!expectsError)
+						} catch {
+							// The tree reports the capture it finds as the error.
+							#expect(expectsError, "\(error)")
+						}
 					}
 				}
 			}
