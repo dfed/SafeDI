@@ -103,7 +103,7 @@ extension TypeKeyLayout {
 		}
 		functionNames = []
 		functionNameSlots = []
-		for (owner, name) in claimedFunctionNames.enumerated() {
+		for name in claimedFunctionNames {
 			functionNames.append(name.map { slot(naming: $0) } ?? "")
 			functionNameSlots.append(name == nil ? -1 : slotNames.count - 1)
 		}
