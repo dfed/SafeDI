@@ -75,6 +75,34 @@ struct SafeDIToolMockRootScalingTests: ~Copyable {
 		}
 	}
 
+	/// Each root of the module makes the same call of another module's public mock, of P places the module fills: the
+	/// module draws the call's fills once (`TypeFactsDrawnFills`), so its work is of the form a·R + b·P + c, whose
+	/// interaction over R = 4, 8 and P = 4, 8 is zero.
+	@Test
+	mutating func mock_drawsFillsOncePerCall_whenRootsMakingTheSameCallGrow() async throws {
+		let (interaction, work) = try await fillWorkInteraction(of: .drawingFills)
+		#expect(work > 0)
+		#expect(interaction <= 0, "interaction \(interaction)")
+	}
+
+	/// As `mock_drawsFillsOncePerCall_whenRootsMakingTheSameCallGrow`, for the fold of the fills' sendability
+	/// (`TypeFactsFillSendability`).
+	@Test
+	mutating func mock_foldsFillSendabilityOncePerCall_whenRootsMakingTheSameCallGrow() async throws {
+		let (interaction, work) = try await fillWorkInteraction(of: .foldingFillSendability)
+		#expect(work > 0)
+		#expect(interaction <= 0, "interaction \(interaction)")
+	}
+
+	/// As `mock_drawsFillsOncePerCall_whenRootsMakingTheSameCallGrow`, for the answers of the filled calls
+	/// (`FillFindingsFromFacts`, `MockWorldsSharedColumns`).
+	@Test
+	mutating func mock_answersFilledCallOncePerCall_whenRootsMakingTheSameCallGrow() async throws {
+		let (interaction, work) = try await fillWorkInteraction(of: .answeringFilledCalls)
+		#expect(work > 0)
+		#expect(interaction <= 0, "interaction \(interaction)")
+	}
+
 	/// The counted steps whose work still grows with the roots times what they share, each with the lane that owns making it
 	/// flat. An entry is removed when its step passes.
 	private static let stepsGrowingPerRootTimesShared: [GenerationWork.Step: String] = [
@@ -204,5 +232,17 @@ struct SafeDIToolMockRootScalingTests: ~Copyable {
 			workByStep[work.step, default: 0] += work.elementCount
 		}
 		return Run(workByStep: workByStep, generatedByteCount: generatedFiles.values.reduce(0) { $0 + $1.utf8.count })
+	}
+
+	/// The interaction `W(8, 8) − W(8, 4) − W(4, 8) + W(4, 4)` of the elements `step` counts in an app module of R mock
+	/// roots, each of which calls another module's public mock `Screen`, whose P places the app fills with a leaf each,
+	/// and the work at R = P = 4.
+	private mutating func fillWorkInteraction(of step: GenerationWork.Step) async throws -> (interaction: Int, work: Int) {
+		var work = [Int]()
+		for (rootCount, placeCount) in [(4, 4), (4, 8), (8, 4), (8, 8)] {
+			let run = try await run(rootCount: rootCount, shape: Shape(sharedTypeCount: 1, placeCount: placeCount))
+			work.append(run.workByStep[step, default: 0])
+		}
+		return (work[3] - work[2] - work[1] + work[0], work[0])
 	}
 }
