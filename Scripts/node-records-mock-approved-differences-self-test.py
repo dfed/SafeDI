@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 13, 16 with a
-loop at two levels, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, and 36), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
+"""Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 5 bound at another point of mock(), 13, 16 with a
+loop at two levels, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, 21, 23, 30 with a public mock call's guard line, 36, 49, 50, and 13 where a cycle closes on the copy that was handed nil), one real pair the rewrite makes equal, and hand edits of the records' text after each of which the pair
 must differ. Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
 
   node-records-mock-approved-differences-self-test.py
@@ -20,6 +20,16 @@ def once(old, new):
         if text.count(old) < 1:
             raise SystemExit('the fixture no longer holds: ' + old)
         return text.replace(old, new, 1)
+    return edit
+
+
+def moved(line, after):
+    """moves the one line `line` to just after the one line `after`"""
+    def edit(text):
+        if text.count(line) != 1 or text.count(after) != 1:
+            raise SystemExit('the fixture no longer holds one of each: ' + line)
+        text = text.replace(line, '', 1)
+        return text.replace(after, after + line, 1)
     return edit
 
 
@@ -140,6 +150,20 @@ def value_not_constructed(text):
 
 
 CASES = [
+    ('5-placed', 'the binding moves past a read of its name',
+     moved('        let tracker: (any Tracker)? = safeDIOverrides.tracker\n',
+           after='        return Root(session: session, tracker: tracker, screen: screen)\n')),
+    ('16-named-apart', 'a member hands another member its own configuration under the wrong label, where the level’s argument is named apart',
+     once('__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration_.bBuilder,',
+          '__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration_.aBuilder,')),
+    ('16-two-loops', 'a member of the plain loop hands another member the wrong field of its level’s configuration',
+     once('__safeDI_dBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration.dBuilder,',
+          '__safeDI_dBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration.cBuilder,')),
+    ('16-two-loops', 'the walk declares both loops’ members before the first loop’s first member',
+     moved('            let aBuilder = SendableInstantiator<A>(__safeDI_aBuilder)\n            let bBuilder = SendableInstantiator<B>(__safeDI_bBuilder)\n',
+           after='                return if let safeDIBuilder = safeDIOverrides.holder.dBuilder { safeDIBuilder(cBuilder) } else { D(cBuilder: cBuilder) }\n            }\n'), 'walk'),
+    ('4-stated', 'a binding whose type the walk states leaves it out',
+     once('let otherBuilder: Instantiator<A> = Instantiator<A> {', 'let otherBuilder = Instantiator<A> {')),
     ('16', 'a member hands another member its own configuration under the wrong label',
      once('__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration.bBuilder,',
           '__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration.cBuilder,')),
@@ -379,6 +403,33 @@ CASES = [
     ('20-self-nearest', 'the root’s call enters the place with another configuration',
      once('__safeDI_entered.enteringNearest(__safeDI_screenBuilder__overrides)',
           '__safeDI_entered.enteringNearest(__safeDI_anyScreenBuilder__overrides)')),
+    # entry 49 (lead, 11-30): a lazy instance a cycle of builders is handed, created at the builder call in the walk
+    ('49', 'a call from outside the cycle hands another wrapper',
+     once('__safeDI_t3Builder(lazyT5: lazyT5, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.t3Builder))',
+          '__safeDI_t3Builder(lazyT5: lazyT5_, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.t3Builder))')),
+    ('49', 'a call along the cycle hands the instance where the walk closes on it',
+     once('__safeDI_t3Builder(lazyT5: lazyT5, __safeDI_entered: __safeDI_entered.entering(0, S16_T3.SafeDIMockConfiguration()))',
+          '__safeDI_t3Builder(lazyT5: lazyT5.instance, __safeDI_entered: __safeDI_entered.entering(0, S16_T3.SafeDIMockConfiguration()))')),
+    ('49', 'a function along the cycle hands the wrapper itself to its initializer',
+     once('S16_T0(t3Builder: t3Builder, t4Builder: t4Builder, lazyT5: lazyT5.instance)', 'S16_T0(t3Builder: t3Builder, t4Builder: t4Builder, lazyT5: lazyT5)')),
+    ('49', 'the walk’s function on the cycle takes the wrapper',
+     once('func __safeDI_t3Builder(lazyT5: S16_T5) -> S16_T3 {', 'func __safeDI_t3Builder(lazyT5: LazilyInstantiated<S16_T5>) -> S16_T3 {'), 'walk'),
+    ('49', 'a function along the cycle binds the label again, in both texts',
+     bound_again_in('__safeDI_t2Builder', 'let lazyT5 = S16_T5()'), 'both'),
+    # entry 50 (proposed 11-30): the walk's function on a cycle declares a parameter its first line binds again
+    ('50', 'the records’ function binds the name to another value',
+     once('            let t6: S3_Unbuildable1? = t6_S3_Unbuildable1\n            let t1Builder', '            let t6: S3_Unbuildable1? = nil\n            let t1Builder')),
+    ('50', 'a call in the walk hands the parameter another value',
+     last('__safeDI_t2Builder(t6: t6_S3_Unbuildable1)', '__safeDI_t2Builder(t6: nil)'), 'walk'),
+    ('50', 'the walk’s parameter is of another type than the binding of its name',
+     once('func __safeDI_t2Builder(t6: S3_Unbuildable1?) -> S3_T2 {', 'func __safeDI_t2Builder(t6: S3_Unbuildable1) -> S3_T2 {'), 'walk'),
+    # entry 13 where a cycle closes on the copy that was handed nil (seed 77)
+    ('13-closing', 'the call that closes the cycle hands another value than nil',
+     once('{ __safeDI_t0(t0: t0, __safeDI_entered: __safeDI_entered.entering(0, S77_T0.SafeDIMockConfiguration(), nearestOfType: true)) }',
+          '{ __safeDI_t0(t0: t0Other, __safeDI_entered: __safeDI_entered.entering(0, S77_T0.SafeDIMockConfiguration(), nearestOfType: true)) }')),
+    ('13-closing', 'the walk’s copy handed nil reads the value built before it',
+     once('S77_T0.customMock(t1: t1, t0Builder: t0Builder, t0: nil, t1Builder: t1Builder, service: service) }\n            }',
+          'S77_T0.customMock(t1: t1, t0Builder: t0Builder, t0: t0, t1Builder: t1Builder, service: service) }\n            }'), 'walk'),
 ]
 
 

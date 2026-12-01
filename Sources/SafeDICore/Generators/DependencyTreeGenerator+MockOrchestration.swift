@@ -361,9 +361,16 @@ extension DependencyTreeGenerator {
 			return ScopeGenerator.lowerUnbuiltMockRoot(unbuilt, of: instantiable, names: names, context: mockContext)
 		}
 		var laidOutUnbuiltMockRoots = [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot, lowered: MockLowering.Result)]()
+		// Where a test observes node records, each root laid out with no tree is also lowered from its tree by the walk, once
+		// the module's mocks are generated, and the two whole texts are compared, as a production root's laid-out code is
+		// compared with its tree's.
+		var comparedLaidOutRoots = [(instantiable: Instantiable, promoted: PromotedMockRoot, laidOut: MockLowering.Result)]()
 		for ((instantiable, unbuilt, promoted), lowered) in zip(unbuiltMockRoots, unbuiltLowerings) {
 			if let lowered {
 				laidOutUnbuiltMockRoots.append((instantiable: instantiable, unbuilt: unbuilt, lowered: lowered))
+				if NodeRecordsObservation.observer != nil {
+					comparedLaidOutRoots.append((instantiable: instantiable, promoted: promoted, laidOut: lowered))
+				}
 				MockRootTreeSkipObservation.observer?(MockRootTreeSkipReport(root: instantiable.concreteInstantiable.asSource, outcome: MockRootTreeSkipReport.leftUnbuilt))
 			} else {
 				try await mockRoots.append((instantiable: instantiable, scopeGenerator: buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo).generator))
@@ -473,6 +480,17 @@ extension DependencyTreeGenerator {
 			for (instantiable, mockRoot) in mockRoots where ownPublicMockTypes.contains(instantiable.concreteInstantiable) {
 				await storedPublicMockPlans.append(StoredPublicMockPlan(Self.ownPublicMockPlan(of: instantiable, mockRoot: mockRoot, mockDefaults: flatParameterMockDefaults, publicMockContext: publicMockContext)))
 			}
+		}
+
+		// Built after every other report and with no observer, so that the comparison changes nothing a test observes.
+		for (instantiable, promoted, laidOut) in comparedLaidOutRoots {
+			let scopeGenerator = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo).generator
+			let walked = try await NodeRecordsObservation.$laysOutMockRoots.withValue(false) {
+				try await NodeRecordsObservation.$observer.withValue(nil) {
+					try await scopeGenerator.lowerMockRoot(context: mockContext, promotion: promotions[instantiable.concreteInstantiable])
+				}
+			}
+			Self.reportMockTextDifferences(of: instantiable.concreteInstantiable.asSource, walked: walked.code, laidOut: laidOut.code)
 		}
 
 		// Freeing the mock roots' trees keeps a core busy for a while on a large module, and nothing generated waits for it.
@@ -1645,5 +1663,21 @@ extension DependencyTreeGenerator {
 		}
 		guard !typesNoDeclarationCanFulfill.isEmpty else { return }
 		throw noInstantiableFoundErrors(of: typesNoDeclarationCanFulfill)
+	}
+}
+
+extension DependencyTreeGenerator {
+	/// Reports to the test that observes node records how the whole mock of `mockedType` laid out from its records,
+	/// `laidOut`, differs from the mock its walk writes, `walked`, as texts (`textDifferences(tree:nodeRecords:)`): nothing
+	/// where they are equal. The test approves a difference only where the approved differences rewrite the laid-out
+	/// text into the walk's.
+	static func reportMockTextDifferences(of mockedType: String, walked: String, laidOut: String) {
+		let differences = textDifferences(tree: walked, nodeRecords: laidOut)
+		guard !differences.isEmpty else { return }
+		var report = NodeRecordsReport(root: mockedType, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: differences, recordCount: 0, treePlaceCount: 0, treeForcers: [])
+		report.isMockRoot = true
+		report.comparesWholeMockText = true
+		report.comparedTexts = NodeRecordsComparedTexts(tree: walked, nodeRecords: laidOut)
+		NodeRecordsObservation.observer?(report)
 	}
 }

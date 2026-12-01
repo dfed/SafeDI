@@ -680,8 +680,9 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenTypeOnCycleHoldsBuilderOfSeamForwardedValue() async throws {
-		// A screen on a cycle holds a builder of a seam, which is forwarded a value its call binds inside its function.
+	mutating func generate_keepsRootOnTodaysTree_whenTypeOnCycleHoldsBuilderOfSeamForwardedValue() async throws {
+		// A screen on a cycle holds a builder of a seam, which is forwarded a value its call binds inside its function: the
+		// tree writes no record of such a call yet, so the root keeps today's tree.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
 		    @Instantiated let service: Service
@@ -717,7 +718,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		@Instantiable public final class Leaf: Instantiable { public init() {} }
 		""")
 
-		#expect(choices == ["Root": nil])
+		#expect(choices == ["Root": .callsSeamForwardedValues])
 	}
 
 	@Test
@@ -2477,9 +2478,9 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsRootOnTodaysTree_whenTypeOnCycleReceivesBuilderOfItsOwnCycle() async throws {
+	mutating func generate_laysRootOutFromNodeRecordsWithTodaysCode_whenTypeOnCycleReceivesBuilderOfItsOwnCycle() async throws {
 		// The root declares the builder of the first screen, and the second screen receives it to open the first again, a
-		// loop of builders, whose member the layout does not make again at the call yet.
+		// loop of one builder, which the layout makes again at the call, so the root is laid out from its records.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
 		    @Instantiated let s0Builder: Instantiator<S0>
@@ -2503,7 +2504,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 		""")
 
-		#expect(choices == ["Root": .declaresLoopOfBuilders])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test

@@ -362,7 +362,10 @@ extension TypeKeyLayout {
 
 	/// The construction of `record`, made before `index` of `owner`'s body: its construction value or its call, `call`,
 	/// after each alternative in order.
-	func spelledConstruction(of record: BuiltPlaceRecord, call: String, argumentValues: [String], inClass owner: Int, before index: Int) -> String? {
+	///   - argumentValuesAsRead: The values of the construction's arguments with none of those at the given positions
+	///     replaced, for a closure called with them as the place reads them
+	///     (`ConstructionAlternative.positionsCalledWithArgumentAsRead`).
+	func spelledConstruction(of record: BuiltPlaceRecord, call: String, argumentValues: [String], argumentValuesAsRead: (Set<Int>) -> [String]?, inClass owner: Int, before index: Int) -> String? {
 		var construction = call
 		if let constructionValue = record.constructionValue {
 			guard let value = spelledValuePath(constructionValue.value, inClass: owner, before: index) else { return nil }
@@ -379,9 +382,23 @@ extension TypeKeyLayout {
 				conditions.append("\(value) == nil")
 			}
 			let callee = alternative.bindingName ?? closure
+			guard let valuesAsRead = alternative.positionsCalledWithArgumentAsRead.isEmpty ? argumentValues : argumentValuesAsRead(alternative.positionsCalledWithArgumentAsRead) else { return nil }
+			var calledWith = valuesAsRead
+			for (position, pieces) in alternative.argumentsMadeOfOtherArguments {
+				var value = ""
+				for piece in pieces {
+					switch piece {
+					case let .text(text):
+						value += text
+					case let .argument(at: other):
+						value += valuesAsRead[other]
+					}
+				}
+				calledWith[position] = value
+			}
 			let result = switch alternative.use {
 			case .calledWithConstructionArguments:
-				"\(callee)(\(argumentValues.joined(separator: ", ")))"
+				"\(callee)(\(calledWith.joined(separator: ", ")))"
 			case .calledWithNoArguments:
 				"\(callee)()"
 			case let .wrapped(wrapperType):
@@ -424,8 +441,8 @@ struct StructuralKeyParts {
 		case parameter(name: String, type: String)
 		/// A parameter a variant of the per-type plan takes for a label its body's answers declare.
 		case variantParameter(String)
-		/// A call of a built place's function or a closer's.
-		case call(property: String, isErased: Bool, isExtension: Bool)
+		/// A call of a built place's function or a closer's, and the rename a closer rebinds of a loop member, if any.
+		case call(property: String, isErased: Bool, isExtension: Bool, rebindsRenameAs: String?)
 		case passedArgumentCount(Int)
 		case passed(parameterName: String, type: String, value: Int, staysOutsideSendableFunctions: Bool, bindsBeforeCall: Bool)
 		case passedRead(parameterName: String, type: String, label: String, bindsBeforeCall: Bool)

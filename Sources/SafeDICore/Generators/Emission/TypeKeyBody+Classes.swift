@@ -156,14 +156,16 @@ extension TypeKeyLayout {
 		switch statement {
 		case let .built(child):
 			guard let record = bodies[child].record else { return .text("") }
-			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension)
+			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, rebindsRenameAs: nil)
 		case let .closer(record, target):
-			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension)
+			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, rebindsRenameAs: record.rebindsRenameAs?.asSource)
 		case let .inline(record):
 			let arguments = record.arguments.map { "\($0.argumentLabel):\($0.label):\($0.property.asSource)" }.joined(separator: ",")
 			return .text("inline|\(record.property.asSource)|\(record.concreteType.asSource)|\(record.target.callee)|\(record.isErased)|\(record.isExtension)|\(record.lineEnd)|\(arguments)|\(record.constructionShape(shapes: &parts).joined(separator: ";"))")
 		case let .alias(record):
-			let reads = record.listedReads.map { "\($0.label):\($0.property.asSource)" }.joined(separator: ",")
+			// A read the call passes `nil` is another statement than one it passes a value: the path key writes each where its
+			// place is, so two places whose reads differ only there are no class of one.
+			let reads = record.listedReads.map { "\($0.label):\($0.property.asSource)\($0.source == .nil ? ":nil" : "")" }.joined(separator: ",")
 			// Two renames of one text read their value apart where one reads it only if available: the type they read
 			// differs, so the places are no class of one.
 			guard let call = record.call else { return .text("alias|\(record.text)|\(reads)|\(record.readsOnlyIfAvailable)") }
@@ -175,6 +177,8 @@ extension TypeKeyLayout {
 	func inPlaceCallShape(_ call: InPlaceCall) -> String {
 		let record = call.record
 		var shape = [
+			// The property's form, which decides the wrapper the call is bound in (`bindingOfInPlaceCall(of:)`).
+			"\(record.property.propertyType)",
 			record.property.asSource,
 			record.concreteType.asSource,
 			record.target.callee,
@@ -184,7 +188,9 @@ extension TypeKeyLayout {
 			record.functionName,
 			record.lineEnd,
 			record.typesDeclaredEscaping.map(\.asSource).sorted().joined(separator: ","),
-			record.leadingStatement?.spelled ?? "",
+			record.leadingStatement.map { "\($0)" } ?? "",
+			// The values the call is forwarded, which its function takes as parameters.
+			record.forwardedProperties.map(\.asSource).joined(separator: ","),
 		]
 		for (position, argument) in record.arguments.enumerated() {
 			shape.append("argument|\(argument.argumentLabel)|\(argument.label)|\(argument.property.asSource)|\(record.argumentValues[position].map { "\($0)" } ?? "")")
