@@ -134,6 +134,7 @@ actor TypeFactsModuleSet {
 				recordFacts: &recordFacts,
 			)
 			let view = View(world: world, moduleIDs: moduleIDs.moduleIDs(of: world))
+			TypeFactsModuleReadsObservation.worldReadsObserver?(world.worldReadsElementCount)
 			// The clean declarations' rows, by the module's IDs, which the module holds once (`TypeFactsModuleReads`).
 			let held = recordFacts.tables.columns[forMockGeneration ? 1 : 0].reads.elementCount
 			recordFacts.tables.columns[forMockGeneration ? 1 : 0].reads.take(rowsOf: world, moduleIDs: view.moduleIDs)

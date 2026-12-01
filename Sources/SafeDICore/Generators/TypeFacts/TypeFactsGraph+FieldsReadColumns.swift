@@ -21,16 +21,23 @@
 extension TypeFactsGraph {
 	/// What `readAndLabelColumns(of:…)` lays out of a world’s reads.
 	struct ReadAndLabelColumns {
+		let reads: TypeFactsWorldReads
 		let readColumn: [Int32]
 		let readOffsets: [Int32]
 		let labelColumn: [Int32]
 		let labelOffsets: [Int32]
+
+		/// What `node`'s subtree reads from above, in increasing read ID, as `TypeFactsGraph.readRow(ofNode:)` reads it.
+		func readRow(ofNode node: Int) -> ArraySlice<Int32> {
+			reads.servedRow(ofNode: node)?[...] ?? readColumn[Int(readOffsets[node])..<Int(readOffsets[node + 1])]
+		}
 	}
 
-	/// The reads each node’s subtree reads from above it as one column, and the labels they ask about, each once per node.
+	/// The reads each node’s subtree reads from above it as one column, and the labels they ask about, each once per node:
+	/// an empty run for a node the module serves, whose rows the module holds (`TypeFactsWorldReads`).
 	static func readAndLabelColumns(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
-		reads: ReadsFromAbove,
+		reads: TypeFactsWorldReads,
 		readTable: TypeFactsSharedValues<Read>,
 	) -> ReadAndLabelColumns {
 		var readColumn = [Int32]()
@@ -42,7 +49,8 @@ extension TypeFactsGraph {
 		for index in graph.nodes.indices {
 			readOffsets.append(Int32(readColumn.count))
 			labelOffsets.append(Int32(labelColumn.count))
-			reads.rows.forEachColumn(inRow: index) { read, _ in
+			guard !reads.isServed(index) else { continue }
+			reads.forEachColumn(inRow: index) { read, _ in
 				readColumn.append(read)
 				let label = readTable[Int(read)].label
 				if label >= 0, labelSeen[label] != Int32(index) {
@@ -53,6 +61,41 @@ extension TypeFactsGraph {
 		}
 		readOffsets.append(Int32(readColumn.count))
 		labelOffsets.append(Int32(labelColumn.count))
-		return ReadAndLabelColumns(readColumn: readColumn, readOffsets: readOffsets, labelColumn: labelColumn, labelOffsets: labelOffsets)
+		return ReadAndLabelColumns(reads: reads, readColumn: readColumn, readOffsets: readOffsets, labelColumn: labelColumn, labelOffsets: labelOffsets)
+	}
+
+	/// The module's rows a world built over the module's tables reads rather than folds: each clean node off every cycle
+	/// that an earlier world handed the module a row of (`TypeFactsModuleReads`), or `nil` where it serves none. A world
+	/// with a loop of builders folds every node.
+	static func servedReadRows(of graph: OrderedGraph<TypeFactsDeclaration>, isCleanNode: [Bool], hasLoop: Bool, forMockGeneration: Bool, ids: TypeFactsWorldIDs) -> ServedReadRows? {
+		guard !hasLoop else { return nil }
+		var rowByNode = [Int32](repeating: -1, count: graph.nodes.count)
+		var servesANode = false
+		for index in graph.nodes.indices where isCleanNode[index] && !graph.isOnCycle(index) {
+			if let row = ids.servedReadRow(of: graph.nodes[index], forMockGeneration: forMockGeneration) {
+				rowByNode[index] = row
+				servesANode = true
+			}
+		}
+		return servesANode ? ids.servedReadRows(rowByNode: rowByNode, forMockGeneration: forMockGeneration) : nil
+	}
+
+	/// The oracle of served rows, under a test (`TypeFactsModuleReadsObservation.observer`): compares each node's reads in
+	/// `reads`, the module's row of a served node and the world's own fold of any other, with `unserved`, a fold of every
+	/// node. It reports each served node's row, as the module did when a later world folded it, and any other node's that
+	/// differs.
+	static func compareServedReads(_ reads: TypeFactsWorldReads, with unserved: ReadsFromAbove, of graph: OrderedGraph<TypeFactsDeclaration>, readValues: [Read], labelValues: [String]) {
+		guard let observer = TypeFactsModuleReadsObservation.observer else { return }
+		for index in graph.nodes.indices {
+			let held = reads.reads(of: index)
+			let folded = unserved.reads(of: index)
+			guard reads.isServed(index) || held != folded else { continue }
+			observer(TypeFactsModuleReadsObservation(
+				declaration: description(ofNode: index, in: graph),
+				row: TypeFactsModuleReads.Row.reads.name,
+				held: TypeFactsModuleReads.descriptions(ofReads: held, readValues: readValues, labelValues: labelValues),
+				folded: TypeFactsModuleReads.descriptions(ofReads: folded, readValues: readValues, labelValues: labelValues),
+			))
+		}
 	}
 }
