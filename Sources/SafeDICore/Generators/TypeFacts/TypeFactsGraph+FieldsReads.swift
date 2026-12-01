@@ -87,11 +87,23 @@ extension TypeFactsGraph {
 			}
 			return reads.map { ids.id(of: $0) }
 		}
-		let own = BitRows(rowCount: nodes.count, columnCount: ids.readValues.count) { index, insert in
+		// The reads of each served row a node the world folds has an edge to, which that node takes as its target's row.
+		var readsTaken = [Int32]()
+		if let served {
+			for index in nodes.indices where served.row(ofNode: index) == nil {
+				for edgeIndex in graph.edgeIndices(from: index) {
+					readsTaken.append(contentsOf: served.row(ofNode: Int(graph.edgeTargets[edgeIndex])) ?? [])
+				}
+			}
+		}
+		// The folds' columns are the module's reads this world touches, numbered once for the world, so no fold is as wide as
+		// the module's reads: those it gave an ID, and those of the served rows its folded nodes take.
+		let readSpace = BitColumnSpace(ids: ids.readsGiven + readsTaken)
+		let own = BitRows(rowCount: nodes.count, space: readSpace) { index, insert in
 			ownReadsByNode[index].forEach(insert)
 		}
 		// By the module's label ID: as many entries as the world reads labels. A node hides what the rows it takes read as
-		// well as what its world's nodes read: the reads of each served row a node the world folds has an edge to.
+		// well as what its world's nodes read.
 		var readsByLabel = [Int32: [Int32]]()
 		let readValues = ids.readValues
 		var readsListed = Set<Int32>()
@@ -101,17 +113,11 @@ extension TypeFactsGraph {
 			}
 		}
 		ids.readsGiven.forEach(list)
-		if let served {
-			for index in nodes.indices where served.row(ofNode: index) == nil {
-				for edgeIndex in graph.edgeIndices(from: index) {
-					served.row(ofNode: Int(graph.edgeTargets[edgeIndex]))?.forEach(list)
-				}
-			}
-		}
+		readsTaken.forEach(list)
 		// A fill builds its place's property: its tree beneath it reads that label as still being built, and its own read is
 		// the caller's (`Scope`'s fill, which builds the property past the caller's declarations).
-		func hiddenRows(readsByLabel: [Int32: [Int32]]) -> (hidden: BitRows, hiddenAtEdge: BitRows) {
-			let hidden = BitRows(rowCount: nodes.count, columnCount: ids.readValues.count) { index, insert in
+		func hiddenRows(readsByLabel: [Int32: [Int32]], space: BitColumnSpace) -> (hidden: BitRows, hiddenAtEdge: BitRows) {
+			let hidden = BitRows(rowCount: nodes.count, space: space) { index, insert in
 				for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] where frontiers[index] == nil {
 					readsByLabel[binding.label]?.forEach(insert)
 				}
@@ -124,7 +130,7 @@ extension TypeFactsGraph {
 			for (index, fill) in fills.enumerated() {
 				fillIndexByEdge[fill.edge] = index
 			}
-			let hiddenAtEdge = BitRows(rowCount: graph.edgeCount, columnCount: ids.readValues.count) { edge, insert in
+			let hiddenAtEdge = BitRows(rowCount: graph.edgeCount, space: space) { edge, insert in
 				guard let fill = fillIndexByEdge[Int32(edge)].map({ fills[$0] }) else { return }
 				for field in fillFields[Int(fill.fieldStart)..<Int(fill.fieldStart + fill.fieldCount)] {
 					readsByLabel[field.label]?.forEach(insert)
@@ -132,7 +138,7 @@ extension TypeFactsGraph {
 			}
 			return (hidden, hiddenAtEdge)
 		}
-		let (hidden, hiddenAtEdge) = hiddenRows(readsByLabel: readsByLabel)
+		let (hidden, hiddenAtEdge) = hiddenRows(readsByLabel: readsByLabel, space: readSpace)
 		// Under a test, the columns of a fold of every node: the served nodes' own reads by the IDs the tables hold, and the
 		// hidings of every read those give.
 		var unserved: ReadColumns.Unserved?
@@ -142,9 +148,10 @@ extension TypeFactsGraph {
 				ownIDsOfServedNodes[index] = ownReadsOfServedNodes[index]?.map { ids.unlistedID(of: $0) }
 				ownIDsOfServedNodes[index]?.forEach(list)
 			}
-			let unservedHiddenRows = hiddenRows(readsByLabel: readsByLabel)
+			let unservedSpace = BitColumnSpace(ids: readSpace.ids + ownIDsOfServedNodes.values.joined())
+			let unservedHiddenRows = hiddenRows(readsByLabel: readsByLabel, space: unservedSpace)
 			unserved = ReadColumns.Unserved(
-				own: BitRows(rowCount: nodes.count, columnCount: ids.readValues.count) { index, insert in
+				own: BitRows(rowCount: nodes.count, space: unservedSpace) { index, insert in
 					(ownIDsOfServedNodes[index] ?? ownReadsByNode[index]).forEach(insert)
 				},
 				hidden: unservedHiddenRows.hidden,
@@ -160,7 +167,7 @@ extension TypeFactsGraph {
 		let madeAgain = hasLoop ? MadeAgainEdges(
 			graph: graph,
 			setsByEdge: madeAgainByEdge.map { $0.map { ($0.node, $0.label, $0.parentEdge, $0.reboundDeclaration, $0.memberLabel) } },
-			readCount: ids.readValues.count,
+			readSpace: readSpace,
 			answeredAtParentEdge: { member, parentEdge in
 				var answeredLabels = [Int32]()
 				for target in madeAgainByEdge[Int(parentEdge)] {
@@ -175,6 +182,7 @@ extension TypeFactsGraph {
 				return answeredLabels.flatMap { readsByLabel[$0] ?? [] }
 			},
 		) : nil
+		GenerationWork.record(readSpace.entryCount + own.columnCount + hidden.columnCount + hiddenAtEdge.columnCount + (madeAgain?.answered.columnCount ?? 0), by: .sizingWorldFoldColumns)
 		return ReadColumns(formInterner: formInterner, ownFormsByNode: ownFormsByNode, own: own, hidden: hidden, hiddenAtEdge: hiddenAtEdge, madeAgain: madeAgain, unserved: unserved)
 	}
 }

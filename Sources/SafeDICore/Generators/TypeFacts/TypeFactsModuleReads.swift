@@ -208,7 +208,8 @@ struct TypeFactsModuleReads: Sendable {
 public struct TypeFactsModuleReadsObservation: Sendable {
 	/// The declaration, as the later world describes it.
 	public let declaration: String
-	/// The row compared: `reads`, or one of the receives.
+	/// The row compared: `reads`, `labels` (the labels of a served declaration's reads, in read order), or one of the
+	/// receives.
 	public let row: String
 	/// The reads of the row the module holds, and of the later world's fold, as text.
 	public let held: [String]

@@ -373,6 +373,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	mutating func generate_foldsSharedDeclarationsRowsAlikeInEveryWorld_whenTwoRootsReachThemThroughDifferentParents() async throws {
 		// Both roots reach `Shared` and its child, which receives what each root declares, through a parent of their own:
 		// the second world folds each clean declaration's six rows again, and finds the rows the first world handed the module.
+		// The second world takes `Shared`'s reads from the module, and `SecondParent`, which it folds, reads from above only
+		// what that row reads: reads the world gave no ID of its own, which its fold's columns must still number.
 		let types = [
 			seamFixtureType(named: "First", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let firstParent: FirstParent"]),
 			seamFixtureType(named: "Second", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let secondParent: SecondParent"]),
@@ -392,7 +394,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			#expect(observation.held == observation.folded, "\(observation.declaration) \(observation.row)")
 			comparedRows[observation.row, default: []].append(observation.declaration)
 		}
-		#expect(comparedRows.keys.sorted() == ["onlyIfAvailableUnwrapped", "reads", "received", "required", "requiredAliasFulfilling", "requiredIncludingFills"])
+		#expect(comparedRows.keys.sorted() == ["labels", "onlyIfAvailableUnwrapped", "reads", "received", "required", "requiredAliasFulfilling", "requiredIncludingFills"])
 		#expect(comparedRows["received"]?.count == 3)
 	}
 
@@ -425,7 +427,9 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			}
 			continuation.finish()
 			var heldRows = [String: [String]]()
-			for await observation in stream where observation.declaration.hasPrefix("Middle") || observation.declaration.hasPrefix("Leaf") {
+			// A served declaration's labels are in read order, which is the order the module gave the reads IDs in, so they
+			// follow which world is built first; its rows are held in the order of their values.
+			for await observation in stream where observation.row != "labels" && (observation.declaration.hasPrefix("Middle") || observation.declaration.hasPrefix("Leaf")) {
 				heldRows["\(observation.declaration) \(observation.row)"] = observation.held
 			}
 			heldRowsByName[name] = heldRows
@@ -638,6 +642,55 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		}
 		#expect(elementsPerDeclaration[0] > 0)
 		#expect(elementsPerDeclaration[1] <= elementsPerDeclaration[0] * 1.05, "\(elementsPerDeclaration)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_sizesEachWorldsFoldsByWhatItReads_whenUnrelatedRootDoublesModulesLabels() async throws {
+		// Every root instantiates the first link of one chain of 64, and `AUnrelated`, built first, instantiates 128 labels no
+		// other root reads, twice the labels and reads the chain's worlds share. A world numbers its reads and labels with the
+		// module's IDs, so a fold whose columns spanned the module's IDs grew with that root in every world built after it: the
+		// unrelated root adds its own world's columns alone, at 4 roots as at 16.
+		let length = 64
+		let unrelatedLabelCount = 128
+		var unrelatedRootsColumns = [Int]()
+		for rootCount in [4, 16] {
+			var columnsByShape = [Int]()
+			for hasUnrelatedRoot in [false, true] {
+				var types = [String]()
+				if hasUnrelatedRoot {
+					types.append(seamFixtureType(named: "AUnrelated", isRoot: true, isFinalClass: true, declarations: (0..<unrelatedLabelCount).map { "@Instantiated let unrelated\($0): Leaf" }))
+					types.append(seamFixtureType(named: "Leaf", isFinalClass: true, declarations: []))
+				}
+				for root in 0..<rootCount {
+					types.append(seamFixtureType(named: "Root\(root)", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let link0: Link0"]))
+				}
+				for link in 0..<length {
+					let declarations = link + 1 < length ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []
+					types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
+				}
+				let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+				_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+					var filesToDelete = [URL]()
+					defer {
+						for file in filesToDelete {
+							try? FileManager.default.removeItem(at: file)
+						}
+					}
+					return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+				}
+				continuation.finish()
+				var columns = 0
+				for await work in stream where work.step == .sizingWorldFoldColumns {
+					columns += work.elementCount
+				}
+				columnsByShape.append(columns)
+			}
+			#expect(columnsByShape[0] > 0)
+			unrelatedRootsColumns.append(columnsByShape[1] - columnsByShape[0])
+		}
+		#expect(unrelatedRootsColumns[0] > 0)
+		#expect(unrelatedRootsColumns[1] == unrelatedRootsColumns[0], "\(unrelatedRootsColumns)")
 	}
 
 	@Test

@@ -83,7 +83,8 @@ extension TypeFactsGraph {
 	/// The oracle of served rows, under a test (`TypeFactsModuleReadsObservation.observer`): compares each node's reads in
 	/// `reads`, the module's row of a served node and the world's own fold of any other, with `unserved`, a fold of every
 	/// node. It reports each served node's row, as the module did when a later world folded it, and any other node's that
-	/// differs.
+	/// differs; and each served node's labels, which `labelRow(ofNode:)` reads from the module, beside those of the fold's
+	/// row, each once in read order.
 	static func compareServedReads(_ reads: TypeFactsWorldReads, with unserved: ReadsFromAbove, of graph: OrderedGraph<TypeFactsDeclaration>, readValues: [Read], labelValues: [String]) {
 		guard let observer = TypeFactsModuleReadsObservation.observer else { return }
 		for index in graph.nodes.indices {
@@ -96,6 +97,18 @@ extension TypeFactsGraph {
 				held: TypeFactsModuleReads.descriptions(ofReads: held, readValues: readValues, labelValues: labelValues),
 				folded: TypeFactsModuleReads.descriptions(ofReads: folded, readValues: readValues, labelValues: labelValues),
 			))
+			if let servedLabels = reads.servedLabelRow(ofNode: index) {
+				var foldedLabels = [Int32]()
+				for read in folded where readValues[Int(read)].label >= 0 && !foldedLabels.contains(readValues[Int(read)].label) {
+					foldedLabels.append(readValues[Int(read)].label)
+				}
+				observer(TypeFactsModuleReadsObservation(
+					declaration: description(ofNode: index, in: graph),
+					row: "labels",
+					held: servedLabels.map { labelValues[Int($0)] },
+					folded: foldedLabels.map { labelValues[Int($0)] },
+				))
+			}
 		}
 	}
 }
