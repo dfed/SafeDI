@@ -329,6 +329,13 @@ struct MockProgramText {
 				}
 			}
 		}
+		for file in [root] + homeFiles {
+			for item in Self.topLevelItems(in: file) {
+				guard let lines = MockProgramSyntaxReader.enteredPlacesLines(of: item), !item.is(VariableDeclSyntax.self) else { continue }
+				let name = item.as(StructDeclSyntax.self)?.name.text ?? item.as(ClassDeclSyntax.self)?.name.text ?? ""
+				reader.moduleEnteredDeclarations.append((name, lines))
+			}
+		}
 		mockCount = mocks.count
 		guard mockIndex < mocks.count, let body = mocks[mockIndex].body else { throw MockProgramFault(stage: "parse", line: nil, reason: "no mock() with a body") }
 		let mock = mocks[mockIndex]
@@ -377,6 +384,26 @@ struct MockProgramText {
 		functionCount = reader.functionCount
 	}
 
+	/// The items of `file` outside every declaration, also inside `#if` clauses.
+	private static func topLevelItems(in file: SourceFileSyntax) -> [CodeBlockItemSyntax.Item] {
+		var found = [CodeBlockItemSyntax.Item]()
+		func visit(_ items: CodeBlockItemListSyntax) {
+			for item in items {
+				if let conditional = item.item.as(IfConfigDeclSyntax.self) {
+					for clause in conditional.clauses {
+						if case let .statements(statements) = clause.elements {
+							visit(statements)
+						}
+					}
+				} else {
+					found.append(item.item)
+				}
+			}
+		}
+		visit(file.statements)
+		return found
+	}
+
 	/// The extensions of `file`, also inside `#if` clauses.
 	private static func extensions(in file: SourceFileSyntax) -> [ExtensionDeclSyntax] {
 		var found = [ExtensionDeclSyntax]()
@@ -413,6 +440,9 @@ struct MockProgramSyntaxReader {
 	/// The type whose mock is read, and where its `mock()` runs.
 	var rootTypeName: String?
 	var mockIsolation = "nonisolated"
+	/// The module's own declarations of the entered places' types, outside every mock, in the order its files declare them:
+	/// where a shipped file's mock writes only the value with none entered.
+	var moduleEnteredDeclarations = [(name: String, lines: [String])]()
 	/// Where each function around the one being read runs.
 	private var isolationStack = [String]()
 	private var nextIdentifier = 0
@@ -548,11 +578,23 @@ struct MockProgramSyntaxReader {
 				pendingEnteredLines += lines
 				if item.item.is(VariableDeclSyntax.self) {
 					// A shipped file declares the entered places' types once for its module, outside every mock, and the mock
-					// writes only the value with none entered, whose names say the form.
-					let shippedForm = pendingEnteredLines.count == 1 ? [MockProgramEnteredForm.plain, .sendableBesidePlain].first {
+					// writes only the value with none entered: the module's declaration, then that value, must be a form the
+					// generator writes, whose names the value's are.
+					if pendingEnteredLines.count == 1, let named = [MockProgramEnteredForm.plain, .sendableBesidePlain].first(where: {
 						pendingEnteredLines[0] == "let \($0.noneEnteredName) = \($0.enteredTypeName)(configuration: ())"
-					} : nil
-					guard let form = shippedForm ?? acceptsEnteredPlaces(pendingEnteredLines) else {
+					}) {
+						let ownTypes = moduleEnteredDeclarations.filter { named.declaredNames.contains($0.name) }
+						let candidates = [moduleEnteredDeclarations, ownTypes].map { $0.flatMap(\.lines) + pendingEnteredLines }
+						let accepts = acceptsEnteredPlaces
+						guard let form = candidates.compactMap(accepts).first(where: { $0 == named }) else {
+							throw defect(item, moduleEnteredDeclarations.isEmpty ? "the entered places are used, and the module declares none" : "the module declares the entered places in a form the generator never writes")
+						}
+						statements.append(.enteredPlaces(form))
+						pendingEnteredLines = []
+						pendingEnteredStart = nil
+						continue
+					}
+					guard let form = acceptsEnteredPlaces(pendingEnteredLines) else {
 						throw defect(pendingEnteredStart ?? Syntax(item.item), "the entered places are declared in a form the generator never writes")
 					}
 					statements.append(.enteredPlaces(form))
@@ -578,7 +620,7 @@ struct MockProgramSyntaxReader {
 
 	/// The lines of an entered places' declaration, unindented: a struct or class named `__safeDI_…Configured`, `…Place` or
 	/// `…Entered`, or the `let` of `__safeDI_entered` or `__safeDI_sendableEntered`.
-	private static func enteredPlacesLines(of item: CodeBlockItemSyntax.Item) -> [String]? {
+	static func enteredPlacesLines(of item: CodeBlockItemSyntax.Item) -> [String]? {
 		let names = MockProgramEnteredForm.plain.declaredNames.union(MockProgramEnteredForm.sendableBesidePlain.declaredNames)
 		let name: String? = if let structure = item.as(StructDeclSyntax.self) {
 			structure.name.text
