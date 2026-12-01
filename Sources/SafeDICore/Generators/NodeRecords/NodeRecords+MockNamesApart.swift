@@ -93,7 +93,7 @@ extension NodeRecords {
 		/// - Throws: `onlyIfAvailableAnsweredApart` where the receive reads no name of its own unwrapped form or its
 		///   optional, such as a lazy wrapper's, or its variant is a call of another module's public mock, whose record
 		///   passes no name.
-		mutating func bindNamesToNil(beneathPinsFoundBy answers: OnlyIfAvailableAnswers, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) throws(NodeRecordRefusal) {
+		mutating func bindNamesToNil(beneathPinsFoundBy answers: OnlyIfAvailableAnswers, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRootBody) throws(NodeRecordRefusal) {
 			var namesBoundToNil = [Int: Set<Property>]()
 			for variant in receivesBoundAgain.indices {
 				for (property, pinningVariants) in answers.variantsPinningReceives(of: VariantID(variant)) {
@@ -136,7 +136,7 @@ extension NodeRecords {
 	/// a variant, or a variant it calls, receives or renames that label is refused (`onlyIfAvailableAnsweredApart`).
 	/// - Throws: `onlyIfAvailableAnsweredApart` where two calls of one variant see different names apart of a label that
 	///   the variant, or a variant beneath it, receives or renames.
-	static func mockNamesReadApart(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) throws(NodeRecordRefusal) -> MockNamesReadApart {
+	static func mockNamesReadApart(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRootBody) throws(NodeRecordRefusal) -> MockNamesReadApart {
 		var namesRead = MockNamesReadApart(
 			receivesBoundAgain: [[MockReceiveBoundAgain]](repeating: [], count: world.variantCount),
 			wrapperArgumentNames: [[Property: String]](repeating: [:], count: world.variantCount),
@@ -145,7 +145,7 @@ extension NodeRecords {
 		)
 		let namesBoundAgain = world.mockRootNames.namesBoundAgain
 		let wrapperBindingNames = world.mockRootNames.wrapperBindingNames
-		guard !namesBoundAgain.isEmpty || !wrapperBindingNames.isEmpty || world.mockRootNames.namesUncoveredParameterApart else { return namesRead }
+		guard !namesBoundAgain.isEmpty || !wrapperBindingNames.isEmpty || world.rootLevelNames.namesUncoveredParameterApart else { return namesRead }
 		// The names apart and the wrappers' names each variant's node sees where it is built, by variant.
 		var visibleNames = [(namesApart: [String: [TypeDescription: String]], wrapperNames: [String: [TypeDescription: String]])?](repeating: nil, count: world.variantCount)
 		// The labels whose names apart two calls of each variant see apart, and the labels each variant's own
@@ -210,7 +210,7 @@ extension NodeRecords {
 				for dependency in instantiable.dependencies {
 					guard case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) = dependency.source,
 					      !((namesApart[fulfillingProperty.label]?.isEmpty ?? true) && (wrapperNames[fulfillingProperty.label]?.isEmpty ?? true)),
-					      world.mockRootNames.passesNilWhereverBuilt(toReceiveOf: fulfillingProperty, on: instantiable.concreteInstantiable)
+					      world.rootLevelNames.passesNilWhereverBuilt(toReceiveOf: fulfillingProperty, on: instantiable.concreteInstantiable)
 					else { continue }
 					namesRead.receivesPassedNil[Int(variant)].insert(fulfillingProperty)
 				}
@@ -228,7 +228,7 @@ extension NodeRecords {
 					// (`removeReceivesBoundAgain(passedNilBy:)`).
 					if dependency.source == .received(onlyIfAvailable: true),
 					   !((namesApart[dependency.property.label]?.isEmpty ?? true) && (wrapperNames[dependency.property.label]?.isEmpty ?? true)),
-					   world.mockRootNames.passesNilWhereverBuilt(toReceiveOf: dependency.property, on: instantiable.concreteInstantiable)
+					   world.rootLevelNames.passesNilWhereverBuilt(toReceiveOf: dependency.property, on: instantiable.concreteInstantiable)
 					{
 						namesRead.receivesPassedNil[Int(variant)].insert(dependency.property)
 					}
@@ -275,7 +275,7 @@ extension NodeRecords {
 	/// What a mock root binds before its nodes, which a receive only if available of a label reads where no nearer
 	/// declaration answers it (`OnlyIfAvailableAnswers`): `outerDeclarations`, what its body is declared inside, then the
 	/// wrappers it binds and the parameters and overrides it names apart. Empty for any other root.
-	static func mockRootBindings(outerDeclarations: [Property], in world: some NodeRecordSources) -> [Property] {
+	static func mockRootBindings(outerDeclarations: [Property], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> [Property] {
 		outerDeclarations + mockWrapperDeclarations(in: world) + mockNamesApartDeclarations(in: world)
 	}
 
@@ -292,7 +292,7 @@ extension NodeRecords {
 	/// read finds it where it is built, as it finds any child.
 	static func mockNamesApartDeclarations(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> [Property] {
 		let rootChildren = Set(world.edges(from: world.rootDeclaration).compactMap { world.property(of: $0) })
-		return world.mockRootNames.namesApart
+		return world.rootLevelNames.namesApart
 			.flatMap { label, names in names.keys.map { Property(label: label, typeDescription: $0) } }
 			.filter { !rootChildren.contains($0) }
 			.sorted()
