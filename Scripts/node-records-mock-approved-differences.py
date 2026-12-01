@@ -13,7 +13,11 @@ rewrite that applies fails; no rewrite ignores a root. Entries: 1+2 (a function 
 once in the root's body: instantiated again at each call, nested, reading safeDIOverrides directly; a public mock's body is its `__safeDI_mock` twin's, read as a mock()'s), 4 (a
 wrapper's binding states its type), 6 (an unlabeled argument written "_: value"), 8 (a constant's binding
 states its type), 9 (a keyword member in backticks), 10 (a public mock’s guard line once in the root’s body:
-written again before each nested copy of the function it stands before).
+written again before each nested copy of the function it stands before). 48 (a public mock's configured node built
+in a function handed its module-level configuration as `safeDIOverrides:`, which reads it relative to that
+configuration; widened to a node a hand-written mock builds, custom or erased, beneath a child the mock promotes,
+the wrapper's form `ErasedInstantiator<(), T> { __safeDI_x(safeDIOverrides: safeDIOverrides.x) }` included) is
+read by 1+2's rewrite, which hands such a function its configuration.
 3 (an actor's override local, placed where the walk's text declares it) and 11 (a function named apart with a
 trailing underscore) read one fact from the walk's text, as does 36 (a constant built in place, in a
 function that builds the mocked type again in its own mock, states its type where the walk's copy there does not),
