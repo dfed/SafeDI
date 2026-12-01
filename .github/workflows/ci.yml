@@ -2438,7 +2438,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:
@@ -2766,7 +2766,12 @@ jobs:
       # tries, and a failed attempt points the next ones at the mirror the
       # hosted runners themselves use: with apt's limits and no other
       # mirror, the step took 16.8 minutes after every test had passed, until
-      # the servers answered (run 46407669685).
+      # the servers answered (run 46407669685). Every "Install Python" step
+      # does the same, and bounds each apt-get at 120 seconds besides: with
+      # neither, one such step printed nothing for the six hours a job may
+      # run and another for the hour its job may, each holding a runner and
+      # ending its run cancelled (run 46581942843), while a third took 7.5
+      # minutes.
       - name: Install curl for Codecov
         uses: ./.github/actions/retry
         with:
@@ -3049,7 +3054,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:
@@ -3254,7 +3259,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Check the Script
         run: python3 -I Scripts/generate-time-check.py --self-test "$RUNNER_TEMP/generate-time-self-test"
       # Scripts/compile-time-check.py imports this job's script, and its timed
@@ -3606,7 +3611,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Check the Script
         run: python3 -I Scripts/function-compile-time-check.py --self-test "$RUNNER_TEMP/function-compile-time-self-test"
       # A pull request is compared with the default branch, as `changes`
@@ -3845,7 +3850,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:
@@ -4205,7 +4210,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Report
         env:
           BEFORE: ${{ github.event.before }}
@@ -4290,7 +4295,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       # For the reason "Build Tests on Linux" gives: without it, a restored
       # build directory rebuilds every target of this package, in each of
       # the seven groups.
