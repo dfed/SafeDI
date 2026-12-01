@@ -1232,7 +1232,46 @@ def e3(text,walk):
             lines.insert(i,line)
             ALSO_USED.append('3')
             break
+        else:
+            lines=e3_moved_out(lines,walk_lines,line,local)
     return '\n'.join(lines)
+def e3_moved_out(lines,walk_lines,line,local):
+    """entry 3 where the texts are laid out for comparing: the walk's local stays in the function that declares it,
+    and the functions that read it are moved out of that function, so none follows the local at its indent. The
+    records' function of the same header as the walk's declaring one declares the local where the walk's does, and
+    each records' function of the same header as a walk's function that reads the local reads it in place of its
+    path. The local is a `let` of a path of the mock's overrides, so a read of the path is the same value wherever no
+    function between takes overrides of its own; a records' text whose functions take them, or that reads the path
+    anywhere else, is left as it is."""
+    indent,name,_,path=local.groups()
+    if any(name in x for x in lines): return lines
+    if any(FUNC.match(x) and 'safeDIOverrides: ' in x for x in lines): return lines
+    at=walk_lines.index(line)
+    header=next((k for k in range(at-1,-1,-1) if FUNC.match(walk_lines[k]) and FUNC.match(walk_lines[k]).group(1)==indent[:-4]),None)
+    if header is None: return lines
+    reading=[k for k,x in enumerate(walk_lines) if FUNC.match(x) and any(re.search(r'(?<![\w.])'+re.escape(name)+r'\.',b) for b in walk_lines[k+1:block_end(walk_lines,k)])]
+    if not reading: return lines
+    def only(header_line):
+        found=[k for k,x in enumerate(lines) if x==header_line]
+        return found[0] if len(found)==1 else None
+    declaring=only(walk_lines[header])
+    if declaring is None: return lines
+    reads=re.compile(re.escape(path)+r'(?=\.)')
+    replaced=set()
+    result=list(lines)
+    for k in reading:
+        r=only(walk_lines[k])
+        if r is None: return lines
+        end=block_end(result,r)
+        for b in range(r+1,end):
+            if reads.search(result[b]):
+                result[b]=reads.sub(name,result[b]);replaced.add(b)
+    # every read of the path the records make is one the walk makes through the local
+    if any(reads.search(x) for b,x in enumerate(result) if b not in replaced): return lines
+    if not replaced: return lines
+    result.insert(declaring+(at-header),line)
+    ALSO_USED.append('3')
+    return result
 def e11(text,walk):
     # entry 11: a function the records name apart with a trailing underscore, where the walk's nested
     # function of the same name hides the outer one. Whether the walk names it apart too is a fact read
@@ -3003,6 +3042,40 @@ def hoisted_parts(lines, indentation, names_declared_above=frozenset()):
     return parts
 
 
+def unbound_reads(text):
+    """The generated value names (`__safeDI_…`, no function's) a local function reads that neither it, nor a function
+    around it, takes as a parameter, nor its body or a body around it binds with `let` or `var` (a local function may
+    read a name its scope binds after it): text that reads a name its scope does not bind, which no rewrite may read as
+    some other binding (C1 11-30, a parameter dropped from a function and its calls while its body still reads it).
+    `mock()`'s own body is the outermost scope; an argument's label is no read."""
+    lines = text.split('\n')
+    functions = set(m.group(3).strip('`') for m in (FUNC.match(x) for x in lines) if m)
+    binding = re.compile(r'^( *)(?:let|var) (__safeDI_\w+)\b')
+    # each scope: (first line, last line, indent of its body, names it binds); the outermost is each mock()'s body
+    scopes = []
+    for k, line in enumerate(lines):
+        f = FUNC.match(line)
+        if f:
+            end = block_end(lines, k)
+            names = set(re.findall(r'(?:^|, )(?:\w+ )?(\w+): ', f.group(4)))
+            depth = len(f.group(1)) + 4
+            names |= set(m.group(2) for m in (binding.match(x) for x in lines[k + 1:end]) if m and len(m.group(1)) == depth)
+            scopes.append((k, end, names))
+    root = set(m.group(2) for m in (binding.match(x) for x in lines) if m and len(m.group(1)) == 8)
+    # the names a local function takes or a scope binds; a member a helper type declares is none
+    values = set().union(root, *(names for _, _, names in scopes)) - functions
+    unbound = set()
+    for k, line in enumerate(lines):
+        if FUNC.match(line):
+            continue
+        reads = [name for name in re.findall(r'(?<![\w.])(__safeDI_\w+)(?!\w)(?!: )', line) if name in values]
+        if not reads:
+            continue
+        bound = set(root).union(*(names for start, end, names in scopes if start < k < end))
+        unbound |= set(name for name in reads if name not in bound)
+    return unbound
+
+
 ZERO_ARGUMENT_WRAPPER = re.compile(r'(\b(?:Sendable)?(?:(?:Erased)?Instantiator|LazilyInstantiated)<[^\n]*>) \{\n *(__safeDI_\w+)\(\)\n *\}')
 
 
@@ -3047,6 +3120,10 @@ def compare(records_path, walk_path):
     E23_RECORDS[0] = records
     try:
         check_signatures(records)
+        # the rewrites read each generated value where its function is handed it, so records that read one their
+        # scope does not bind would have it read as some other binding's: they are refused before any rewrite
+        unbound = unbound_reads(records)
+        if unbound: raise SystemExit('the records read %s, which no scope around the read binds' % ', '.join(sorted(unbound)))
         text, used = rewritten(records, walk)
     except (Exception, SystemExit) as error:  # a shape no rewrite expects, or one a rewrite refuses, fails closed
         # names the line of this script that failed, so a reader that exits is a finding with a place, never a verdict
