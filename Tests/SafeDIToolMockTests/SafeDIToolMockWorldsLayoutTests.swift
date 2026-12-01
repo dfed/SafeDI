@@ -787,6 +787,81 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		""")
 	}
 
+	/// `Store`, an actor, is sent its configuration: the walk reads it into `__safeDI_worker__overrides`, a local the
+	/// functions declared inside read, where the records hand each function its configuration's path. Read with the homes
+	/// put back, the two texts are one, for `Host`'s root and for `Store`'s.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_comparesEqualToWalk_whenWalkReadsActorsConfigurationIntoLocal() async throws {
+		let (stream, continuation) = AsyncStream.makeStream(of: (root: String, differences: [String]).self)
+		_ = try await NodeRecordsChecks.$wholeMockTextObserver.withValue(TaskLocalFunction { report, _, differences in
+			continuation.yield((root: report.root, differences: differences))
+		}) {
+			try await layout(of: [
+				"""
+				@Instantiable(generateMock: true)
+				public final class Host: Instantiable {
+				    public init(store: Store, other: Other) {
+				        self.store = store
+				        self.other = other
+				    }
+
+				    @Instantiated let store: Store
+				    @Instantiated let other: Other
+				}
+				""",
+				"""
+				@Instantiable(generateMock: true)
+				public actor Store: Instantiable {
+				    public init(worker: Worker) {
+				        self.worker = worker
+				    }
+
+				    @Instantiated let worker: Worker
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Worker: Instantiable {
+				    public init(helper: Helper) {
+				        self.helper = helper
+				    }
+
+				    @Instantiated let helper: Helper
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Helper: Instantiable {
+				    public init(childBuilder: Instantiator<Child>) {
+				        self.childBuilder = childBuilder
+				    }
+
+				    @Instantiated let childBuilder: Instantiator<Child>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Child: Instantiable {
+				    public init() {}
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Other: Instantiable {
+				    public init() {}
+				}
+				""",
+			])
+		}
+		continuation.finish()
+		var outcomes = [String: [String]]()
+		for await comparison in stream {
+			outcomes[comparison.root, default: []] += comparison.differences
+		}
+		#expect(outcomes == ["Host": [], "Store": []])
+	}
+
 	/// `Panel`'s promotion binds the `Token` it receives, so its world is laid out in the first round and its root named.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
