@@ -95,7 +95,7 @@ struct FillFacts: Sendable {
 		func facts() throws(NodeRecordRefusal) -> [FillFacts] {
 			switch self {
 			case let .facts(facts):
-				return facts
+				facts
 			case let .refused(refusal):
 				throw refusal
 			}
