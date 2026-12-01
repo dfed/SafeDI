@@ -144,7 +144,7 @@ extension TypeKeyLayout {
 				// type key never read, so a root whose only other loop places stand for one place each was laid out by type
 				// around it. A call that makes other members again keeps its loop, which the root lays out only where the path
 				// key would write it more than once.
-				if closer.rebindsLoopMember, bodies[body].record?.leadingStatement == nil || bodies[body].record?.functionName != closer.closedOnFunctionName {
+				if closer.rebindsLoopMember {
 					loopRebindingBodies.insert(body)
 				}
 				if let index = closer.targetVariant {
