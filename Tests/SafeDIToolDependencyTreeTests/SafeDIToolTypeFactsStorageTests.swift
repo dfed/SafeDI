@@ -591,10 +591,57 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			}
 			continuation.finish()
 			var elements = 0
-			for await work in stream where work.step == .holdingWorldBindings || work.step == .holdingModuleBindingColumns {
-				elements += work.elementCount
+			var cleanOwnRows = 0
+			for await work in stream {
+				if work.step == .holdingWorldBindings || work.step == .holdingModuleBindingColumns {
+					elements += work.elementCount
+				} else if work.step == .holdingOwnRowsOfCleanDeclarations {
+					cleanOwnRows += work.elementCount
+				}
 			}
+			#expect(cleanOwnRows == 0)
 			elementsPerDeclaration.append(Double(elements) / Double(length + rootCount))
+		}
+		#expect(elementsPerDeclaration[0] > 0)
+		#expect(elementsPerDeclaration[1] <= elementsPerDeclaration[0] * 1.05, "\(elementsPerDeclaration)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_holdsBindingsOncePerDeclaration_whenRootBuiltFirstIsBuiltBeneathTheOthers() async throws {
+		// `Aa` sorts first, so its world is built first, where it is the root and binds its 64 values as no clean declaration.
+		// Every other root builds `Aa` beneath it, clean: the module holds `Aa`'s bindings once, so four times the roots add
+		// only their own declarations.
+		let valueCount = 64
+		var elementsPerDeclaration = [Double]()
+		for rootCount in [4, 16] {
+			var types = [seamFixtureType(named: "Aa", isRoot: true, isFinalClass: true, declarations: (0..<valueCount).map { "@Instantiated let value\($0): Value\($0)" })]
+			types += (0..<valueCount).map { seamFixtureType(named: "Value\($0)", isFinalClass: true, declarations: []) }
+			for root in 0..<rootCount {
+				types.append(seamFixtureType(named: "Root\(root)", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let aa: Aa"]))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+				var filesToDelete = [URL]()
+				defer {
+					for file in filesToDelete {
+						try? FileManager.default.removeItem(at: file)
+					}
+				}
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+			}
+			continuation.finish()
+			var elements = 0
+			var cleanOwnRows = 0
+			for await work in stream {
+				if work.step == .holdingWorldBindings || work.step == .holdingModuleBindingColumns {
+					elements += work.elementCount
+				} else if work.step == .holdingOwnRowsOfCleanDeclarations {
+					cleanOwnRows += work.elementCount
+				}
+			}
+			#expect(cleanOwnRows == 0)
+			elementsPerDeclaration.append(Double(elements) / Double(valueCount + 1 + rootCount))
 		}
 		#expect(elementsPerDeclaration[0] > 0)
 		#expect(elementsPerDeclaration[1] <= elementsPerDeclaration[0] * 1.05, "\(elementsPerDeclaration)")

@@ -360,6 +360,15 @@ public struct GenerationWork: Sendable {
 		/// Holding the bindings of the clean declarations of a module's worlds, once per declaration for the module: the
 		/// elements each world's build adds, which a declaration an earlier world reached adds nothing to.
 		case holdingModuleBindingColumns
+		/// Holding, in a world whose bindings the module serves, the world's ID of each property, location and module ID the
+		/// world reaches (`TypeFactsWorldIDsOfModuleIDs`), by which it reads the module's rows: two elements each, once per
+		/// world. It mirrors the world's own tables of those values, which hold its own IDs.
+		case holdingWorldIDsOfModuleIDs
+		/// Holding, in a world whose bindings the module serves, its own row of a clean declaration the module holds none of:
+		/// one a world built earlier gave its module ID where it was not clean. Each such row a world holds counts once. None
+		/// on the set today, where a declaration's cleanness follows from its own record; a count here is a declaration whose
+		/// row depends on which root reached it first (`TypeFactsModuleBindings`).
+		case holdingOwnRowsOfCleanDeclarations
 		/// Building a world's graph of per-type facts: each property, type, label, module name or declaration location it
 		/// hashes to give it the world's ID, once per world (`TypeFactsWorldIDs`). A world reads by class the IDs its
 		/// records hold of the properties they build, and the rest by value, which no table interns when it is frozen

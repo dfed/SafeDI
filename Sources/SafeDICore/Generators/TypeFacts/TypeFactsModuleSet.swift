@@ -160,6 +160,8 @@ actor TypeFactsModuleSet {
 			let heldByWorld = servedWorld.bindingElementCount - world.bindingElementCount
 			GenerationWork.record(heldByWorld, by: .holdingWorldBindings)
 			GenerationWork.record(heldByWorld, by: .holdingWorldFacts)
+			GenerationWork.record(servedWorld.bindingIDMapElementCount, by: .holdingWorldIDsOfModuleIDs)
+			GenerationWork.record(servedWorld.cleanOwnBindingRowCount, by: .holdingOwnRowsOfCleanDeclarations)
 			view = View(world: servedWorld, moduleIDs: view.moduleIDs)
 			tables.columns[forMockGeneration ? 1 : 0].bindings = bindings
 			recordFacts.tables = tables

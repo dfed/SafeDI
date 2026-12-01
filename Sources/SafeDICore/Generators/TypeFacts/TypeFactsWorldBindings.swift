@@ -52,8 +52,12 @@ struct TypeFactsWorldBindings: Sendable {
 		var bindings = [TypeFactsWorldBinding]()
 		var offsets: [Int32] = [0]
 		var ownNodes = [Int32]()
+		var cleanOwnRowCount = 0
 		for index in 0..<ownOffsets.count - 1 {
 			let hasModuleRow = column.row(of: moduleIDs.declarations[index]) != nil
+			if isCleanNode[index], !hasModuleRow {
+				cleanOwnRowCount += 1
+			}
 			let row = ownBindings[Int(ownOffsets[index])..<Int(ownOffsets[index + 1])]
 			// A clean node's row is the module's; any other node keeps its own, which an empty row needs only where the
 			// module would otherwise serve its declaration's.
@@ -63,7 +67,7 @@ struct TypeFactsWorldBindings: Sendable {
 			ownNodes.append(Int32(index))
 		}
 		var servedBindings = TypeFactsWorldBindings(bindings: bindings, offsets: offsets)
-		servedBindings.served = Served(column: column, moduleIDs: moduleIDs, ownNodes: ownNodes)
+		servedBindings.served = Served(column: column, moduleIDs: moduleIDs, ownNodes: ownNodes, cleanOwnRowCount: cleanOwnRowCount)
 		return servedBindings
 	}
 
@@ -88,10 +92,22 @@ struct TypeFactsWorldBindings: Sendable {
 		11 * ownBindings.count + ownOffsets.count + (served.map { $0.ownNodes.count + $0.column.runCount } ?? 0)
 	}
 
+	/// How many clean nodes the world served keeps its own rows of, since the module holds none of them.
+	var cleanOwnRowCount: Int {
+		served?.cleanOwnRowCount ?? 0
+	}
+
+	/// The 32-bit elements of the world's IDs of the module's, by which a world served reads the module's rows: two for
+	/// each ID.
+	var idMapElementCount: Int {
+		served.map { 2 * ($0.properties.count + $0.locations.count + $0.modules.count) } ?? 0
+	}
+
 	/// What a world served reads of the module: one reference, which each row read from the module holds.
 	final class Served: Sendable {
-		init(column: TypeFactsModuleBindings, moduleIDs: TypeFactsWorldModuleIDs, ownNodes: [Int32]) {
+		init(column: TypeFactsModuleBindings, moduleIDs: TypeFactsWorldModuleIDs, ownNodes: [Int32], cleanOwnRowCount: Int) {
 			self.column = column
+			self.cleanOwnRowCount = cleanOwnRowCount
 			declarations = moduleIDs.declarations
 			self.ownNodes = ownNodes
 			properties = TypeFactsWorldIDsOfModuleIDs(moduleIDs.properties)
@@ -104,6 +120,8 @@ struct TypeFactsWorldBindings: Sendable {
 		let declarations: [Int32]
 		/// The nodes whose rows the world holds, in increasing order.
 		let ownNodes: [Int32]
+		/// How many of them are clean: declarations an earlier build gave their module IDs where they were not clean.
+		let cleanOwnRowCount: Int
 		/// The world's ID of each module ID its rows name.
 		let properties: TypeFactsWorldIDsOfModuleIDs
 		let locations: TypeFactsWorldIDsOfModuleIDs
@@ -190,6 +208,11 @@ struct TypeFactsWorldIDsOfModuleIDs: Sendable {
 		let worldIDs = moduleIDByWorldID.indices.sorted { moduleIDByWorldID[$0] < moduleIDByWorldID[$1] }
 		moduleIDs = worldIDs.map { moduleIDByWorldID[$0] }
 		self.worldIDs = worldIDs.map(Int32.init)
+	}
+
+	/// How many IDs the map holds.
+	var count: Int {
+		moduleIDs.count
 	}
 
 	/// The world's ID of `moduleID`, one the world reaches.

@@ -29,8 +29,11 @@
 /// (`TypeFactsGraph.builtTypes`), so the row holds none. No ID orders a row: its order is its scope's, by values.
 ///
 /// Built only in the driver's serial phase (`TypeFactsModuleSet.Builder`), in the order it builds worlds. The module builds
-/// a declaration's row in the build that gives the declaration its module ID, where that world finds it clean; a
-/// declaration first given its ID where it is not clean gets no row, and every world that reaches it holds its own.
+/// a declaration's row in the build that gives the declaration its module ID, where that world finds it clean. On the set,
+/// whether a declaration is clean follows from its own record, the same in every world, so no row depends on which root
+/// reached the declaration first: a type built as one world's root and beneath another root is two declarations, the
+/// root's never clean. A world that finds a declaration clean that holds no row keeps its own, and counts it
+/// (`GenerationWork.Step.holdingOwnRowsOfCleanDeclarations`), which is none on the set today.
 /// Each store is appended in runs (`TypeFactsSharedValues`), one run a build, so a world that holds the column, built or
 /// not yet frozen, holds every row given before it by one reference per run, and the next build copies none of it.
 ///
@@ -90,9 +93,9 @@ struct TypeFactsModuleBindings: Sendable {
 		4 * rows.count + 4 * bindings.count + bindingsBefore.count
 	}
 
-	/// Builds the rows of the clean declarations `world` gives their module IDs, which are `firstNewDeclaration` on, from
-	/// each declaration's own inputs, by the IDs `moduleIDs` gives; and compares each clean declaration's bindings in the
-	/// world with its row, where a test observes.
+	/// Builds the row of each clean declaration `world` gives its module ID, `firstNewDeclaration` on, from the
+	/// declaration's own inputs, by the IDs `moduleIDs` gives. Then compares each clean declaration's bindings in the world
+	/// with its row, where a test observes.
 	mutating func take(
 		rowsOf world: TypeFactsGraph,
 		walk: TypeFactsWalk,
@@ -103,67 +106,70 @@ struct TypeFactsModuleBindings: Sendable {
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
 	) {
 		let graph = world.graph
-		let observer = TypeFactsModuleBindingsObservation.observer
-		var newRows = [Row](repeating: Row(bindingStart: -1, bindingCount: 0, bindingsBeforeStart: -1, declaringModule: -1), count: worldModuleIDs.declarations.count(where: { $0 >= firstNewDeclaration }))
+		let none = Row(bindingStart: -1, bindingCount: 0, bindingsBeforeStart: -1, declaringModule: -1)
+		var newRows = [Row](repeating: none, count: worldModuleIDs.declarations.count(where: { $0 >= firstNewDeclaration }))
 		var newBindings = [Binding]()
 		var newBindingsBefore = [Int32]()
-		for (index, node) in graph.nodes.enumerated() where world.isCleanNode[index] {
+		func declaredEdges(from index: Int) -> [Int] {
+			graph.edgeIndices(from: index).filter { !world.edgeFacts[$0].isFill }
+		}
+		for (index, node) in graph.nodes.enumerated() where world.isCleanNode[index] && worldModuleIDs.declarations[index] >= firstNewDeclaration {
 			let declaration = worldModuleIDs.declarations[index]
-			let declaredEdges = graph.edgeIndices(from: index).filter { !world.edgeFacts[$0].isFill }
-			if declaration >= firstNewDeclaration {
-				// The node's bindings from its record and its declared children, each child in the order its scope builds it:
-				// read from the world's build order until scaling's served edge row holds it.
-				var childEdgesByPosition = declaredEdges
-				for edge in declaredEdges {
-					childEdgesByPosition[Int(world.edgeFacts[edge].buildPosition)] = edge
-				}
-				var beforeByPosition = [Int32](repeating: 0, count: declaredEdges.count)
-				let bindingStart = bindings.count + newBindings.count
-				let interner = node.scope.interner
-				if node.key.leaf == .none {
-					TypeFactsGraph.forEachBinding(
-						of: node,
-						recordFacts: recordFacts.facts(of: node.scope),
-						children: childEdgesByPosition.lazy.map { edge in (child: graph.nodes[Int(graph.edgeTargets[edge])], entry: Int(walk.edgeEntries[edge]), isRebound: world.edgeFacts[edge].loop >= 0) },
-						beforeChild: { position in
-							beforeByPosition[position] = Int32(bindings.count + newBindings.count - bindingStart)
-						},
-						bind: { binding in
-							let location = binding.location.map { moduleIDs.id(of: $0) } ?? -1
-							let (label, property) = switch binding.property {
-							case let .id(propertyID):
-								(moduleIDs.labelID(of: interner.labelID(of: propertyID), interner: interner, in: &tables), moduleIDs.id(of: propertyID, interner: interner))
-							case let .value(property):
-								(moduleIDs.labelID(ofText: property.label, in: &tables), moduleIDs.id(of: property))
-							}
-							newBindings.append(Binding(label: label, property: property, declarationLocation: location, isReceivedOnlyIfAvailable: binding.isReceivedOnlyIfAvailable, isReboundByBuilderFunction: binding.isRebound, isForwarded: binding.isForwarded))
-						},
-					)
-				}
-				let bindingsBeforeStart = bindingsBefore.count + newBindingsBefore.count
-				for edge in declaredEdges {
-					newBindingsBefore.append(beforeByPosition[Int(world.edgeFacts[edge].buildPosition)])
-				}
-				newRows[Int(declaration - firstNewDeclaration)] = Row(
-					bindingStart: Int32(bindingStart),
-					bindingCount: Int32(bindings.count + newBindings.count - bindingStart),
-					bindingsBeforeStart: Int32(bindingsBeforeStart),
-					declaringModule: node.key.leaf == .none ? node.scope.instantiable.moduleName.map { moduleIDs.id(ofModuleNamed: $0) } ?? -1 : -1,
+			let declaredEdges = declaredEdges(from: index)
+			// The node's bindings from its record and its declared children, each child in the order its scope builds it:
+			// read from the world's build order until scaling's served edge row holds it.
+			var childEdgesByPosition = declaredEdges
+			for edge in declaredEdges {
+				childEdgesByPosition[Int(world.edgeFacts[edge].buildPosition)] = edge
+			}
+			var beforeByPosition = [Int32](repeating: 0, count: declaredEdges.count)
+			let bindingStart = bindings.count + newBindings.count
+			let interner = node.scope.interner
+			if node.key.leaf == .none {
+				TypeFactsGraph.forEachBinding(
+					of: node,
+					recordFacts: recordFacts.facts(of: node.scope),
+					children: childEdgesByPosition.lazy.map { edge in (child: graph.nodes[Int(graph.edgeTargets[edge])], entry: Int(walk.edgeEntries[edge]), isRebound: world.edgeFacts[edge].loop >= 0) },
+					beforeChild: { position in
+						beforeByPosition[position] = Int32(bindings.count + newBindings.count - bindingStart)
+					},
+					bind: { binding in
+						let location = binding.location.map { moduleIDs.id(of: $0) } ?? -1
+						let (label, property) = switch binding.property {
+						case let .id(propertyID):
+							(moduleIDs.labelID(of: interner.labelID(of: propertyID), interner: interner, in: &tables), moduleIDs.id(of: propertyID, interner: interner))
+						case let .value(property):
+							(moduleIDs.labelID(ofText: property.label, in: &tables), moduleIDs.id(of: property))
+						}
+						newBindings.append(Binding(label: label, property: property, declarationLocation: location, isReceivedOnlyIfAvailable: binding.isReceivedOnlyIfAvailable, isReboundByBuilderFunction: binding.isRebound, isForwarded: binding.isForwarded))
+					},
 				)
 			}
-			guard let observer else { continue }
-			// The world's own bindings of the node, by the module's IDs, beside the row the module holds of it.
-			let held: [String]
-			if declaration >= firstNewDeclaration {
-				let row = newRows[Int(declaration - firstNewDeclaration)]
-				let start = Int(row.bindingStart) - bindings.count
-				let beforeStart = Int(row.bindingsBeforeStart) - bindingsBefore.count
-				held = description(of: newBindings[start..<start + Int(row.bindingCount)], before: newBindingsBefore[beforeStart..<beforeStart + declaredEdges.count], module: row.declaringModule, moduleIDs: moduleIDs, tables: tables)
-			} else if let row = row(of: declaration) {
-				held = description(of: bindings(of: row), before: bindingsBefore(of: row, edgeCount: declaredEdges.count), module: row.declaringModule, moduleIDs: moduleIDs, tables: tables)
-			} else {
-				continue
+			let bindingsBeforeStart = bindingsBefore.count + newBindingsBefore.count
+			for edge in declaredEdges {
+				newBindingsBefore.append(beforeByPosition[Int(world.edgeFacts[edge].buildPosition)])
 			}
+			newRows[Int(declaration - firstNewDeclaration)] = Row(
+				bindingStart: Int32(bindingStart),
+				bindingCount: Int32(bindings.count + newBindings.count - bindingStart),
+				bindingsBeforeStart: Int32(bindingsBeforeStart),
+				declaringModule: node.key.leaf == .none ? node.scope.instantiable.moduleName.map { moduleIDs.id(ofModuleNamed: $0) } ?? -1 : -1,
+			)
+		}
+		// The declarations before this build's first that hold no row in the stores by declaration, then this build's, up
+		// to its last row: a build that gives none, such as one whose only new declaration is its root, appends nothing.
+		if let lastRow = newRows.lastIndex(where: { $0.bindingStart >= 0 }) {
+			rows.append(contentsOf: [Row](repeating: none, count: Int(firstNewDeclaration) - rows.count)[...] + newRows[...lastRow])
+		}
+		bindings.append(contentsOf: newBindings[...])
+		bindingsBefore.append(contentsOf: newBindingsBefore[...])
+
+		guard let observer = TypeFactsModuleBindingsObservation.observer else { return }
+		// Each clean node's own bindings in the world, by the module's IDs, beside the row the module holds of it.
+		for index in graph.nodes.indices where world.isCleanNode[index] {
+			guard let row = row(of: worldModuleIDs.declarations[index]) else { continue }
+			let declaredEdges = declaredEdges(from: index)
+			let held = description(of: bindings(of: row), before: bindingsBefore(of: row, edgeCount: declaredEdges.count), module: row.declaringModule, moduleIDs: moduleIDs, tables: tables)
 			let worldBindings = world.worldBindings(of: index)
 			let folded = description(
 				of: worldBindings.map { binding in
@@ -183,14 +189,6 @@ struct TypeFactsModuleBindings: Sendable {
 			)
 			observer(TypeFactsModuleBindingsObservation(declaration: world.description(ofNode: index), held: held, folded: folded))
 		}
-		// The declarations before this build's first that hold no row, then this build's, up to its last row: a build
-		// that gives none, such as one whose only new declaration is its root, appends nothing.
-		if let lastRow = newRows.lastIndex(where: { $0.bindingStart >= 0 }) {
-			let none = Row(bindingStart: -1, bindingCount: 0, bindingsBeforeStart: -1, declaringModule: -1)
-			rows.append(contentsOf: [Row](repeating: none, count: Int(firstNewDeclaration) - rows.count)[...] + newRows[...lastRow])
-		}
-		bindings.append(contentsOf: newBindings[...])
-		bindingsBefore.append(contentsOf: newBindingsBefore[...])
 	}
 
 	/// A row as text, for an observer alone: each binding, then each declared edge's count before it, then the module.

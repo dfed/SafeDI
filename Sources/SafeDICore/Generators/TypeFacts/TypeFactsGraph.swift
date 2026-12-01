@@ -2339,6 +2339,16 @@ struct TypeFactsGraph: Sendable {
 		storage.fields.bindingRows.row(of: index, declaringType: builtTypes[index])
 	}
 
+	/// How many clean nodes the graph keeps its own rows of bindings of, which the module holds no row of.
+	var cleanOwnBindingRowCount: Int {
+		storage.fields.bindingRows.cleanOwnRowCount
+	}
+
+	/// The 32-bit elements of the world's IDs of the module's, by which the graph reads the module's rows of bindings.
+	var bindingIDMapElementCount: Int {
+		storage.fields.bindingRows.idMapElementCount
+	}
+
 	/// The graph, its bindings read from the module's rows wherever `column` holds one of a clean node
 	/// (`TypeFactsWorldBindings.serving(from:moduleIDs:isCleanNode:)`), by the module's IDs `moduleIDs` gives its own.
 	func servingBindings(from column: TypeFactsModuleBindings, moduleIDs: TypeFactsWorldModuleIDs) -> TypeFactsGraph {
