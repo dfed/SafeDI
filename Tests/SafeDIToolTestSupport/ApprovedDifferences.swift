@@ -998,13 +998,34 @@ enum RenameByTypeRewrite {
 				return String(statement[statement.index(statement.startIndex, offsetBy: "let \(label): ".count)..<equals.lowerBound])
 			}
 			if statement.hasPrefix("let \(label) = ") {
-				// `let x = X()` builds an `X`; any other value's type is not spelled.
+				// `let x = X()` builds an `X`, and `let x = Wrapper<T>(…)` or `let x = Wrapper<T> { … }` a `Wrapper<T>`, whose
+				// `Sendable` form a parameter must be declared with too; any other value's type is not spelled.
 				let value = statement.dropFirst("let \(label) = ".count)
 				let typeName = value.prefix { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "." }
-				return typeName.first?.isUppercase == true && value.dropFirst(typeName.count).hasPrefix("(") ? String(typeName) : nil
+				let genericArguments = genericArgumentClause(openingAt: value.dropFirst(typeName.count))
+				let construction = value.dropFirst(typeName.count + genericArguments.count)
+				return typeName.first?.isUppercase == true && (construction.hasPrefix("(") || construction.hasPrefix(" {")) ? String(typeName) + genericArguments : nil
 			}
 		}
 		return nil
+	}
+
+	/// The generic argument clause `text` opens with, `<…>` to its matching `>`, or an empty string where `text` opens with
+	/// none. The `>` of a function type's `->` inside it closes nothing.
+	private static func genericArgumentClause(openingAt text: Substring) -> String {
+		guard text.first == "<" else { return "" }
+		var depth = 0
+		var previous: Character?
+		for (offset, character) in text.enumerated() {
+			if character == "<" {
+				depth += 1
+			} else if character == ">", previous != "-" {
+				depth -= 1
+				guard depth > 0 else { return String(text.prefix(offset + 1)) }
+			}
+			previous = character
+		}
+		return ""
 	}
 
 	/// Whether `argument` hands the parameter `label` what a copy nested at the call would read under it

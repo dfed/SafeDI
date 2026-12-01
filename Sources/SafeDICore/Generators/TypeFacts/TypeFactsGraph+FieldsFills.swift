@@ -90,12 +90,16 @@ extension TypeFactsGraph {
 			// A fill binds each field of its place but one bound from a parameter the seam defers, which it reads from the
 			// caller's scope as inline does, unless the place is passed up from a seam the seam calls, whose memo it reads
 			// from the struct (`ScopeGeneratorUnderConstruction.fillUnderConstruction`).
+			// A deferred parameter's field it binds from the struct, it binds as the memo, whose instance its tree reads where
+			// it reads the value: a place passed up from a seam the seam calls, or a field some route hands the fill a memo of,
+			// which the fill takes in the memo's form (`Scope.boundFill(_:readsDeferredFieldsFromStruct:deferredLabelsBoundFromStruct:deferredLabelsBoundByValue:)`).
 			let bindsDeferredFields = hole.innerSeamType != nil && !isPublicMock
+			let handedMemoByLabel = handedMemoByLabelByEdge[edge] ?? [:]
 			let fieldStart: Int32
 			let fieldCount: Int32
 			// A fill of a call whose fields the module shares as runs binds a prefix of its run, which the world lays out once
-			// per call, reading the fields' IDs by class (`PublicMockCall.FilledPlaceFieldRuns`).
-			if let run = TypeFactsGraph.fillFieldRun(of: hole, madeBy: nodes[source], calledType: builtTypes[source]) {
+			// per call, reading the fields' IDs by class (`PublicMockCall.FilledPlaceFieldRuns`); a run holds no memo's form.
+			if handedMemoByLabel.isEmpty, let run = TypeFactsGraph.fillFieldRun(of: hole, madeBy: nodes[source], calledType: builtTypes[source]) {
 				let (key, placement, runs) = (run.key, run.placement, run.runs)
 				fieldStart = fillFieldRunStarts[key] ?? {
 					let start = Int32(fillFields.count)
@@ -109,8 +113,10 @@ extension TypeFactsGraph {
 				fieldCount = Int32(placement.count)
 			} else {
 				fieldStart = Int32(fillFields.count)
-				for field in hole.fields where !field.isDeferredParameter || bindsDeferredFields {
-					fillFields.append(TypeFactsFillField(label: ids.id(ofLabel: field.property.label), property: ids.id(of: field.property), declaringType: ids.id(ofType: field.declaringType)))
+				for field in hole.fields where !field.isDeferredParameter || bindsDeferredFields || handedMemoByLabel[field.property.label] != nil {
+					let bound = handedMemoByLabel[field.property.label].map { field.handedAsMemo($0) } ?? field
+					let property = bound.isDeferredParameter ? bound.bindingItsMemo.memoProperty : bound.property
+					fillFields.append(TypeFactsFillField(label: ids.id(ofLabel: field.property.label), property: ids.id(of: property), declaringType: ids.id(ofType: field.declaringType)))
 				}
 				fieldCount = Int32(fillFields.count) - fieldStart
 			}
@@ -129,7 +135,7 @@ extension TypeFactsGraph {
 			}
 			// By label, so no dictionary's order reaches the column.
 			let handedMemoStart = Int32(fillHandedMemos.count)
-			for (label, memo) in (handedMemoByLabelByEdge[edge] ?? [:]).sorted(by: { $0.key < $1.key }) {
+			for (label, memo) in handedMemoByLabel.sorted(by: { $0.key < $1.key }) {
 				fillHandedMemos.append(TypeFactsHandedMemo(label: ids.id(ofLabel: label), property: ids.id(of: memo.property), deferral: memo.deferral))
 			}
 			fills.append(TypeFactsFill(

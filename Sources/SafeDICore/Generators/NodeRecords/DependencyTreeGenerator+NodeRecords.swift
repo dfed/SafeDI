@@ -649,7 +649,7 @@ extension DependencyTreeGenerator {
 			if RootScopeInfo.keepsRootScopes, root.treeForcers.contains(.seamWorld) {
 				typeFacts.read(rootedAt: rootScope, forMockGeneration: false, by: .refusalReport)
 			}
-			if FillFindingsObservation.observer != nil, root.scopeGenerator != nil, root.ownSeamRoot == nil {
+			if FillFindingsObservation.boundObserver != nil, root.scopeGenerator != nil, root.ownSeamRoot == nil {
 				typeFacts.readIfHeld(rootedAt: rootScope, forMockGeneration: false, by: .fillFindings)
 			}
 		}
