@@ -1264,239 +1264,113 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_writesSharedPlaceOnceClosingOnItsOwnVariant_whenSharedPlaceIsReachedBeneathAnotherVariantOfDeclarationItBuilds() async throws {
+	mutating func generate_keepsTheTreesLayout_whenSharedPlaceBuildsAnotherVariantOfDeclarationOnThePath() async throws {
 		// `Root` builds `Mid` first, whose tree builds the variant of `A` that reads `Mid`'s `x`. `Root`'s `aBuilder` then
-		// reaches `Mid`'s shared place beneath its own variant of `A`, which reads the root's lazy `x`. Today's tree builds
-		// the shared place again there, closing its cycle on the root's variant of `A`; the records write it once, closing
-		// on its own (approved difference 62), so `D` beneath it reads the nearest `Mid`'s `x` in both.
-		let fixtureFiles = ["Root.swift": Self.sharedPlaceBeneathOtherVariantFixture(dependencyOfA: "dBuilder: Instantiator<D>")]
+		// reaches `Mid`'s shared place beneath its own variant of `A`, where today's tree closes the cycle on that place.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated let x: LazilyInstantiated<X>
+					    @Instantiated let midBuilder: Instantiator<Mid>
+					    @Instantiated let aBuilder: Instantiator<A>
+					    public init(x: LazilyInstantiated<X>, midBuilder: Instantiator<Mid>, aBuilder: Instantiator<A>) {
+					        self.x = x
+					        self.midBuilder = midBuilder
+					        self.aBuilder = aBuilder
+					    }
+					}
+
+					@Instantiable public final class A: Instantiable {
+					    @Instantiated let midBuilder: Instantiator<Mid>
+					    @Instantiated let dBuilder: Instantiator<D>
+					    public init(midBuilder: Instantiator<Mid>, dBuilder: Instantiator<D>) {
+					        self.midBuilder = midBuilder
+					        self.dBuilder = dBuilder
+					    }
+					}
+
+					@Instantiable public final class Mid: Instantiable {
+					    @Instantiated let x: X
+					    @Instantiated let aBuilder: Instantiator<A>
+					    public init(x: X, aBuilder: Instantiator<A>) {
+					        self.x = x
+					        self.aBuilder = aBuilder
+					    }
+					}
+
+					@Instantiable public final class D: Instantiable {
+					    @Received let x: X
+					    public init(x: X) { self.x = x }
+					}
+
+					@Instantiable public final class X: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
 		}
-		#expect(output.generatedFiles?["Root+SafeDI.swift"] == generatedFileHeader + """
-		extension Root {
-		    public convenience init() {
-		        func __safeDI_x() -> X {
-		            X()
-		        }
-		        let x = LazilyInstantiated<X>(__safeDI_x)
-		        func __safeDI_midBuilder() -> Mid {
-		            let x = X()
-		            let aBuilder = Instantiator<A> {
-		                __safeDI_aBuilder(x: x)
-		            }
-		            return Mid(x: x, aBuilder: aBuilder)
-		        }
-		        func __safeDI_aBuilder(x: X) -> A {
-		            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-		            let dBuilder = Instantiator<D> {
-		                __safeDI_dBuilder(x: x)
-		            }
-		            return A(midBuilder: midBuilder, dBuilder: dBuilder)
-		        }
-		        func __safeDI_dBuilder(x: X) -> D {
-		            D(x: x)
-		        }
-		        let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-		        func __safeDI_dBuilder_() -> D {
-		            D(x: x.instance)
-		        }
-		        func __safeDI_aBuilder_() -> A {
-		            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-		            let dBuilder = Instantiator<D>(__safeDI_dBuilder_)
-		            return A(midBuilder: midBuilder, dBuilder: dBuilder)
-		        }
-		        let aBuilder = Instantiator<A>(__safeDI_aBuilder_)
-		        self.init(x: x, midBuilder: midBuilder, aBuilder: aBuilder)
-		    }
-		}
-		""")
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(reports.map(\.closesSharedPlaceOnItsOwnVariant) == [true])
-		try await expectTreesValues(fixtureFiles: fixtureFiles, generatedFiles: output.generatedFiles ?? [:], treeFiles: ["Root+SafeDI.swift": generatedFileHeader + """
-		extension Root {
-		    public convenience init() {
-		        func __safeDI_x() -> X {
-		            X()
-		        }
-		        let x = LazilyInstantiated<X>(__safeDI_x)
-		        func __safeDI_midBuilder() -> Mid {
-		            let x = X()
-		            let aBuilder = Instantiator<A> {
-		                __safeDI_aBuilder(x: x)
-		            }
-		            return Mid(x: x, aBuilder: aBuilder)
-		        }
-		        func __safeDI_aBuilder(x: X) -> A {
-		            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-		            let dBuilder = Instantiator<D> {
-		                __safeDI_dBuilder(x: LazilyInstantiated<X> { x })
-		            }
-		            return A(midBuilder: midBuilder, dBuilder: dBuilder)
-		        }
-		        func __safeDI_dBuilder(x: LazilyInstantiated<X>) -> D {
-		            D(x: x.instance)
-		        }
-		        let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-		        func __safeDI_aBuilder_(x: LazilyInstantiated<X>) -> A {
-		            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder_)
-		            let dBuilder = Instantiator<D> {
-		                __safeDI_dBuilder(x: x)
-		            }
-		            return A(midBuilder: midBuilder, dBuilder: dBuilder)
-		        }
-		        func __safeDI_midBuilder_() -> Mid {
-		            let x = X()
-		            let aBuilder = Instantiator<A> {
-		                __safeDI_aBuilder_(x: LazilyInstantiated<X> { x })
-		            }
-		            return Mid(x: x, aBuilder: aBuilder)
-		        }
-		        let aBuilder = Instantiator<A> {
-		            __safeDI_aBuilder_(x: x)
-		        }
-		        self.init(x: x, midBuilder: midBuilder, aBuilder: aBuilder)
-		    }
-		}
-		"""])
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_x() -> X {
+			            X()
+			        }
+			        let x = LazilyInstantiated<X>(__safeDI_x)
+			        func __safeDI_midBuilder() -> Mid {
+			            let x = X()
+			            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder(x: x)
+			            }
+			            return Mid(x: x, aBuilder: aBuilder)
+			        }
+			        func __safeDI_aBuilder(x: X) -> A {
+			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
+			            let dBuilder = Instantiator<D> {
+			                __safeDI_dBuilder(x: LazilyInstantiated<X> { x })
+			            }
+			            return A(midBuilder: midBuilder, dBuilder: dBuilder)
+			        }
+			        func __safeDI_dBuilder(x: LazilyInstantiated<X>) -> D {
+			            D(x: x.instance)
+			        }
+			        let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
+			        func __safeDI_aBuilder_(x: LazilyInstantiated<X>) -> A {
+			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder_)
+			            let dBuilder = Instantiator<D> {
+			                __safeDI_dBuilder(x: x)
+			            }
+			            return A(midBuilder: midBuilder, dBuilder: dBuilder)
+			        }
+			        func __safeDI_midBuilder_() -> Mid {
+			            let x = X()
+			            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder_(x: LazilyInstantiated<X> { x })
+			            }
+			            return Mid(x: x, aBuilder: aBuilder)
+			        }
+			        let aBuilder = Instantiator<A> {
+			            __safeDI_aBuilder_(x: x)
+			        }
+			        self.init(x: x, midBuilder: midBuilder, aBuilder: aBuilder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.refusal) == ["cycleVariantsPartitionApart"])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsTheTreesValues_whenSharedPlaceIsReachedBeneathAnotherVariantOfDeclarationThatBuildsReaderByValue() async throws {
-		// As above, with `A` building `D` by value: the variant of `A` beneath the shared place builds `D` from `Mid`'s `x`,
-		// and the root's from the root's lazy `x`, in both texts.
-		let fixtureFiles = ["Root.swift": Self.sharedPlaceBeneathOtherVariantFixture(dependencyOfA: "d: D")]
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.map(\.closesSharedPlaceOnItsOwnVariant) == [true])
-		try await expectTreesValues(fixtureFiles: fixtureFiles, generatedFiles: output.generatedFiles ?? [:], treeFiles: ["Root+SafeDI.swift": generatedFileHeader + """
-		extension Root {
-		    public convenience init() {
-		        func __safeDI_x() -> X {
-		            X()
-		        }
-		        let x = LazilyInstantiated<X>(__safeDI_x)
-		        func __safeDI_midBuilder() -> Mid {
-		            let x = X()
-		            let aBuilder = Instantiator<A> {
-		                __safeDI_aBuilder(x: x)
-		            }
-		            return Mid(x: x, aBuilder: aBuilder)
-		        }
-		        func __safeDI_aBuilder(x: X) -> A {
-		            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-		            let d = D(x: x)
-		            return A(midBuilder: midBuilder, d: d)
-		        }
-		        let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-		        func __safeDI_aBuilder_(x: LazilyInstantiated<X>) -> A {
-		            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder_)
-		            let d = D(x: x.instance)
-		            return A(midBuilder: midBuilder, d: d)
-		        }
-		        func __safeDI_midBuilder_() -> Mid {
-		            let x = X()
-		            let aBuilder = Instantiator<A> {
-		                __safeDI_aBuilder_(x: LazilyInstantiated<X> { x })
-		            }
-		            return Mid(x: x, aBuilder: aBuilder)
-		        }
-		        let aBuilder = Instantiator<A> {
-		            __safeDI_aBuilder_(x: x)
-		        }
-		        self.init(x: x, midBuilder: midBuilder, aBuilder: aBuilder)
-		    }
-		}
-		"""])
-	}
-
-	/// `Root` holds a lazy `x` and builds `Mid`, then `A`; `Mid` builds `x` by value and `A`, which builds `Mid` and the
-	/// `D` that receives `x` as `dependencyOfA` declares. Every class stores a creation stamp.
-	private static func sharedPlaceBeneathOtherVariantFixture(dependencyOfA: String) -> String {
-		let label = String(dependencyOfA.prefix { $0 != ":" })
-		let type = String(dependencyOfA.drop { $0 != " " }.dropFirst())
-		let stamp = DifferentialValueCreationStamp.property(counterNamed: "SharedPlaceCounter")
-		return """
-		@Instantiable(isRoot: true) public final class Root: Instantiable {
-		    @Instantiated let x: LazilyInstantiated<X>
-		    @Instantiated let midBuilder: Instantiator<Mid>
-		    @Instantiated let aBuilder: Instantiator<A>
-		    public init(x: LazilyInstantiated<X>, midBuilder: Instantiator<Mid>, aBuilder: Instantiator<A>) {
-		        self.x = x
-		        self.midBuilder = midBuilder
-		        self.aBuilder = aBuilder
-		    }
-		    \(stamp)
-		}
-
-		@Instantiable public final class A: Instantiable {
-		    @Instantiated let midBuilder: Instantiator<Mid>
-		    @Instantiated let \(label): \(type)
-		    public init(midBuilder: Instantiator<Mid>, \(label): \(type)) {
-		        self.midBuilder = midBuilder
-		        self.\(label) = \(label)
-		    }
-		    \(stamp)
-		}
-
-		@Instantiable public final class Mid: Instantiable {
-		    @Instantiated let x: X
-		    @Instantiated let aBuilder: Instantiator<A>
-		    public init(x: X, aBuilder: Instantiator<A>) {
-		        self.x = x
-		        self.aBuilder = aBuilder
-		    }
-		    \(stamp)
-		}
-
-		@Instantiable public final class D: Instantiable {
-		    @Received let x: X
-		    public init(x: X) {
-		        self.x = x
-		    }
-		    \(stamp)
-		}
-
-		@Instantiable public final class X: Instantiable {
-		    public init() {}
-		    \(stamp)
-		}
-
-		\(DifferentialValueCreationStamp.counterDeclaration(named: "SharedPlaceCounter"))
-		"""
-	}
-
-	/// Expects `generatedFiles`, the code node records lay out for `fixtureFiles`, to differ from `treeFiles`, the files
-	/// 2.4.4 and 2.4.5 generate for it, and to build the values the tree's code builds, the same instances shared, in the
-	/// order it creates them.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func expectTreesValues(
-		fixtureFiles: [String: String],
-		generatedFiles: [String: String],
-		treeFiles: [String: String],
-		sourceLocation: SourceLocation = #_sourceLocation,
-	) async throws {
-		for (path, treeText) in treeFiles.sorted(by: { $0.key < $1.key }) {
-			#expect(generatedFiles[path] != treeText, sourceLocation: sourceLocation)
-		}
-		try await expectDifferentialValuesAgree(
-			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
-			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(treeFiles) { $1 }),
-			probes: [DifferentialValueProbe("Root()")],
-			filesToDelete: &filesToDelete,
-			sourceLocation: sourceLocation,
-		)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutRootAsTheTreeDoes_whenSharedPlaceBuildsTwinOfPlaceOnThePath() async throws {
+	mutating func generate_keepsTheTreesLayout_whenSharedPlaceBuildsTwinOfPlaceOnThePath() async throws {
 		// `Root` builds `Second` first, whose `model` is on the cycle through `secondBuilder`. `First`'s lazy `model`, its
-		// twin, then reaches `secondBuilder`'s shared place, where today's tree closes the cycle on the lazy `model`. The
-		// records write the shared place once, building the constant `model` there, and one function lays out both twins,
-		// so the root's text is the tree's.
+		// twin, then reaches `secondBuilder`'s shared place, where today's tree closes the cycle on the lazy `model`, so the
+		// world keeps its tree.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -1573,7 +1447,172 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.map(\.refusal) == ["cycleVariantsPartitionApart"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsTheTreesLayout_whenTwinsHoldLabelTheirSharedPlaceReadsInTwoForms() async throws {
+		// The shape above, with `Second` holding `theme` lazily where `First` holds it by value (base corpus seeds 4148 and
+		// 4923): the tree lays out `model` again for the lazy `theme`, which one shared place would not, so the world keeps
+		// its tree and the root's text is 2.4.5's.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated let secondBuilder: Instantiator<Second>
+					    @Instantiated let firstBuilder: Instantiator<First>
+					    public init(secondBuilder: Instantiator<Second>, firstBuilder: Instantiator<First>) {
+					        self.secondBuilder = secondBuilder
+					        self.firstBuilder = firstBuilder
+					    }
+					}
+
+					@Instantiable public final class First: Instantiable {
+					    @Instantiated let theme: Theme
+					    @Instantiated let model: Model
+					    public init(theme: Theme, model: Model) {
+					        self.theme = theme
+					        self.model = model
+					    }
+					}
+
+					@Instantiable public final class Second: Instantiable {
+					    @Instantiated let theme: LazilyInstantiated<Theme>
+					    @Instantiated let model: LazilyInstantiated<Model>
+					    public init(theme: LazilyInstantiated<Theme>, model: LazilyInstantiated<Model>) {
+					        self.theme = theme
+					        self.model = model
+					    }
+					}
+
+					@Instantiable public final class Model: Instantiable {
+					    @Received let theme: Theme
+					    @Instantiated let secondBuilder: Instantiator<Second>
+					    public init(theme: Theme, secondBuilder: Instantiator<Second>) {
+					        self.theme = theme
+					        self.secondBuilder = secondBuilder
+					    }
+					}
+
+					@Instantiable public final class Theme: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_secondBuilder() -> Second {
+			            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
+			            let model = LazilyInstantiated<Model> {
+			                __safeDI_model(theme: theme)
+			            }
+			            return Second(theme: theme, model: model)
+			        }
+			        func __safeDI_model(theme: LazilyInstantiated<Theme>) -> Model {
+			            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
+			            return Model(theme: theme.instance, secondBuilder: secondBuilder)
+			        }
+			        func __safeDI_theme() -> Theme {
+			            Theme()
+			        }
+			        let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
+			        func __safeDI_model_(theme: LazilyInstantiated<Theme>) -> Model {
+			            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder_)
+			            return Model(theme: theme.instance, secondBuilder: secondBuilder)
+			        }
+			        func __safeDI_secondBuilder_() -> Second {
+			            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
+			            let model = LazilyInstantiated<Model> {
+			                __safeDI_model_(theme: theme)
+			            }
+			            return Second(theme: theme, model: model)
+			        }
+			        func __safeDI_firstBuilder() -> First {
+			            let theme = Theme()
+			            let model: Model = __safeDI_model_(theme: LazilyInstantiated<Theme> { theme })
+			            return First(theme: theme, model: model)
+			        }
+			        let firstBuilder = Instantiator<First>(__safeDI_firstBuilder)
+			        self.init(secondBuilder: secondBuilder, firstBuilder: firstBuilder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.refusal) == ["cycleVariantsPartitionApart"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsTheSeamsTree_whenSharedPlaceInSeamsOwnTreeBuildsTwinOfPlaceOnThePath() async throws {
+		// The shape above inside a seam's own tree: `Seam`'s records would write the shared place once, but there the
+		// function `secondBuilder`'s closer calls takes `theme`, which the records leave out, and the place beneath the twin
+		// is another kind (seam corpus seeds 35 and 84), so the seam's own world keeps its tree.
+		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated let seam: Seam
+					    public init(seam: Seam) {
+					        self.seam = seam
+					    }
+					}
+
+					@Instantiable(generateDependencyTree: true) public final class Seam: Instantiable {
+					    @Instantiated let secondBuilder: Instantiator<Second>
+					    @Instantiated let firstBuilder: Instantiator<First>
+					    public init(secondBuilder: Instantiator<Second>, firstBuilder: Instantiator<First>) {
+					        self.secondBuilder = secondBuilder
+					        self.firstBuilder = firstBuilder
+					    }
+					}
+
+					@Instantiable public final class First: Instantiable {
+					    @Instantiated let theme: Theme
+					    @Instantiated let model: LazilyInstantiated<Model>
+					    public init(theme: Theme, model: LazilyInstantiated<Model>) {
+					        self.theme = theme
+					        self.model = model
+					    }
+					}
+
+					@Instantiable public final class Second: Instantiable {
+					    @Instantiated let theme: Theme
+					    @Instantiated let model: Model
+					    public init(theme: Theme, model: Model) {
+					        self.theme = theme
+					        self.model = model
+					    }
+					}
+
+					@Instantiable public final class Model: Instantiable {
+					    @Received let theme: Theme
+					    @Instantiated let secondBuilder: Instantiator<Second>
+					    public init(theme: Theme, secondBuilder: Instantiator<Second>) {
+					        self.theme = theme
+					        self.secondBuilder = secondBuilder
+					    }
+					}
+
+					@Instantiable public final class Theme: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(reports.filter { $0.root == "Seam" }.map(\.refusal) == [nil, "cycleVariantsPartitionApart"])
+		#expect(reports.flatMap(\.differences) == [])
 	}
 
 	@Test

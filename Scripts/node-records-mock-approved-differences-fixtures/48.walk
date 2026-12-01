@@ -1,0 +1,62 @@
+extension Holder {
+    /// Overrides for the mock dependency tree.
+    nonisolated public struct SafeDIOverrides {
+        public init(
+            child: __safeDI_M_Child_MockConfiguration = .init(),
+            leaf: __safeDI_M_Leaf_MockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                child: child,
+                leaf: leaf
+            )
+        }
+
+        public var child: __safeDI_M_Child_MockConfiguration { __safeDI_storage.child }
+        public var leaf: __safeDI_M_Leaf_MockConfiguration { __safeDI_storage.leaf }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                child: __safeDI_M_Child_MockConfiguration,
+                leaf: __safeDI_M_Leaf_MockConfiguration
+            ) {
+                self.child = child
+                self.leaf = leaf
+            }
+
+            let child: __safeDI_M_Child_MockConfiguration
+            let leaf: __safeDI_M_Leaf_MockConfiguration
+        }
+    }
+
+    public static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> Holder {
+        Holder.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+    }
+
+    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+    public static func __safeDI_mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> Holder {
+        func __safeDI_child() -> Child {
+            func __safeDI_grand() -> Grand {
+                return Grand.__safeDI_init(limit: safeDIOverrides.child.grand.limit, safeDIBuilder: safeDIOverrides.child.grand.safeDIBuilder)
+            }
+            let grand: Grand = __safeDI_grand()
+            return Child.__safeDI_init(grand: grand, pageSize: safeDIOverrides.child.pageSize, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+        }
+        let child: Child = __safeDI_child()
+        func __safeDI_leaf() -> Leaf {
+            return Leaf.__safeDI_init(name: safeDIOverrides.leaf.name, safeDIBuilder: safeDIOverrides.leaf.safeDIBuilder)
+        }
+        let leaf: Leaf = __safeDI_leaf()
+        return Holder(child: child, leaf: leaf)
+    }
+}
+
+extension Holder {
+    public enum __safeDI_Holder_mock_51799E6AA5E7B634 {}
+}
+#endif

@@ -28,10 +28,11 @@ import Foundation
 /// function beside it, before the first statement of that function's body that refers to it; gives a statement of a
 /// nested body that calls a function named for another property a copy of that function named for its own property, as
 /// entry 28 does in one body, where the tree's text declares that name; drops a parameter that every call passes under
-/// its own label where a function enclosing the nested one takes that label, with the argument; and writes an
-/// instantiator whose closure only calls a function with no argument as the instantiator of the function. A function is
-/// `@Sendable` in the records' text exactly where a `@Sendable` function, or a `Sendable` wrapper, refers to it from
-/// outside it (`requiresSendable`), or nothing is rewritten; once nested it keeps the mark only where that still holds.
+/// its own label where the nearest function enclosing the nested one that takes that label takes it in the same type,
+/// with the argument; and writes an instantiator whose closure only calls a function with no argument as the
+/// instantiator of the function. A function is `@Sendable` in the records' text exactly where a `@Sendable` function,
+/// or a `Sendable` wrapper, refers to it from outside it (`requiresSendable`), or nothing is rewritten; once nested it
+/// keeps the mark only where that still holds.
 /// The records' text is at most two lines longer than the tree's for each value a closure passes a member's function
 /// (`linesWithinTheTreesAndTwoPerValuePassedByClosure`), or nothing is rewritten: the lead's line rule for the entry, whose
 /// other half, a module's total over the graph at most the tree's, a report over the module's roots checks.
@@ -229,7 +230,9 @@ struct NestedFunctionLines {
 		for function in functions {
 			let enclosing = functions.filter { $0.encloses(function.start) }
 			guard !enclosing.isEmpty else { continue }
-			for parameter in function.parameters where enclosing.contains(where: { enclosingFunction in enclosingFunction.parameters.contains { $0.label == parameter.label } }) {
+			// The nearest enclosing function that takes the label is what the nested function captures in its place, so the
+			// parameter is dropped only where that function takes it in the same type.
+			for parameter in function.parameters where enclosing.last(where: { enclosingFunction in enclosingFunction.parameters.contains { $0.label == parameter.label } })?.parameters.contains(where: { $0.label == parameter.label && $0.type == parameter.type }) == true {
 				let redeclared = lines.indices.contains { index in
 					enclosing.contains { $0.encloses(index) } && !function.contains(index) && Self.boundProperty(of: lines[index], indentation: Self.indentation(of: lines[index])) == parameter.label
 				}

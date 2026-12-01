@@ -54,13 +54,7 @@ struct FilledCallRecords: Sendable {
 	///   one whose inner scope levels they do not make.
 	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, reservedNames: [String]) throws(NodeRecordRefusal) -> FilledCallRecords {
 		GenerationWork.record(1, by: .makingRecordsOfAFilledCall)
-		let allFacts: [FillFacts]
-		switch FillFacts.of(call: call, in: world) {
-		case let .facts(facts):
-			allFacts = facts
-		case let .refused(refusal):
-			throw refusal
-		}
+		let allFacts = try FillFacts.of(call: call, in: world).facts()
 		guard !FillFindingFacts.mayBeReported(allFacts, in: world) else { throw .fillFinding }
 		guard !allFacts.contains(where: { $0.mayCaptureBoundWrapperInSendableFunction(in: world) }) else { throw .sendableFunctionCapturesWrapper }
 		let innerScopes = try FillInnerScopes.of(call: call, in: world, seamTree: nil)
@@ -114,10 +108,14 @@ struct FilledCallRecords: Sendable {
 			callerArguments: callerArguments,
 			callerMemoArguments: [:],
 		)
-		// A call some route builds inside a `@Sendable` function calls its dispatchers there, so each of them is `@Sendable`,
-		// and each function their cases lead to, but a fill held in place, a closure of its dispatcher.
+		// A call some route builds inside a `@Sendable` function calls its dispatchers there. Each one the root declares once
+		// at its top, outside that function (`RootFunctionHoisting`), is `@Sendable`, since a `@Sendable` function calls no
+		// other local function, and so is each such function their cases lead to, but a fill held in place, a closure of its
+		// dispatcher. A dispatcher or fill the call declares where it is spelled is inside that function, and stays plain.
 		let keysInsideSendableFunction = world.isBuiltInsideSendableFunction(call)
-			? FillEmissionDecisions.keysReached(from: levels.dispatchers, among: levels.dispatchers).subtracting(decisions.inlinedFillKeys)
+			? FillEmissionDecisions.keysReached(from: levels.dispatchers)
+			.subtracting(decisions.inlinedFillKeys)
+			.intersection(decisions.rootFunctionFillKeys.union(decisions.rootFunctionDispatcherKeys))
 			: []
 		var fills = [Fill]()
 		var seenCaseKeys = Set<String>()

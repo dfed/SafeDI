@@ -991,11 +991,19 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsTheWalksStatements_whenPinnedReceiveIsBuiltBesidePromotedChildAndBesideNoDeclaration() async throws {
+	mutating func mock_passesNilFromCallerBesideNoDeclaration_whenPinnedReceiveIsBuiltBesidePromotedChildAndBesideNoDeclaration() async throws {
 		// The root builds `Third` after the child it promotes for the form `Third` reads, and `Holder` builds it beside no
-		// declaration of the label: the one is handed the name and the other `nil`. One function serves both, so the
-		// world is refused, and the walk writes it.
+		// declaration of the label: the one is handed the name and the other `nil`. One function serves both, which takes
+		// the name as a parameter, and `Holder`'s function binds the name to `nil` before it calls it, where the walk writes
+		// two functions. `Recorder` logs each node as its override builds it, so the probe compares creation order too.
 		let fixture = Self.fixtureOfReceivePinnedWhereverBuilt.merging([
+			"Recorder.swift": """
+			public final class Recorder {
+			    public init() {}
+			    public private(set) var log = [String]()
+			    public func record(_ entry: String) { log.append(entry) }
+			}
+			""",
 			"Root.swift": """
 			@Instantiable(generateMock: true)
 			public final class Root: Instantiable, Marked {
@@ -1017,9 +1025,34 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 
-		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(output.generatedFiles == walkOutput.generatedFiles)
+		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let root = Root.mock(); return root.holder.third.thing == nil && root.third.thing != nil }()"),
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe("Root.mock(safeDIOverrides: .init(thing_Instantiator__Thing: { marked(Thing(), \"overridden\") }))"),
+				DifferentialValueProbe(#"""
+				{
+				    let recorder = Recorder()
+				    _ = Root.mock(safeDIOverrides: .init(
+				        thing_Thing: { recorder.record("thing_Thing"); return Thing() },
+				        thing_Instantiator__Thing: { recorder.record("thing_Instantiator__Thing"); return Thing() },
+				        leaf: .init(first: { recorder.record("leaf.first"); return First(thing: $0) }, second: { recorder.record("leaf.second"); return Second(thing: $0) }) { recorder.record("leaf"); return Leaf(first: $0, second: $1) },
+				        third: .init(first: { recorder.record("third.first"); return First(thing: $0) }) { recorder.record("third, thing \($0 == nil ? "nil" : "built")"); return Third(thing: $0, first: $1) },
+				        holder: .init(third: .init(first: { recorder.record("holder.third.first"); return First(thing: $0) }) { recorder.record("holder.third, thing \($0 == nil ? "nil" : "built")"); return Third(thing: $0, first: $1) }) { recorder.record("holder"); return Holder(third: $0) },
+				    ))
+				    return recorder.log
+				}()
+				"""#),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
 	@Test

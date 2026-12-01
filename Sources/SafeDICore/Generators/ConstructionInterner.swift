@@ -222,11 +222,6 @@ final class ConstructionInterner: Sendable {
 		lazilyInstantiated(property).map(instance(of:))
 	}
 
-	/// The property whose ID's raw value is `raw`, which an ID this interner gave holds.
-	func propertyID(raw: Int32) -> PropertyID {
-		PropertyID(Int(raw))
-	}
-
 	/// The values each ID names, which a world of per-type facts reads instead of interning the values again.
 	struct Values: Sendable {
 		var type = ChunkedTable<TypeDescription>()
@@ -581,6 +576,11 @@ final class ConstructionInternerSpace {
 	/// The ID of `property`, given now when the space has none.
 	func intern(_ property: Property) -> PropertyID {
 		reportingMiss(of: "\(property.label): \(property.typeDescription.asSource)") { $0.intern(property) }
+	}
+
+	/// The ID of `label`, given now when the space has none.
+	func intern(label: String) -> LabelID {
+		reportingMiss(of: label) { $0.intern(label: label) }
 	}
 
 	/// What `intern` returns, reporting `value` to the miss observer, if any, when it interned what the space did not hold.

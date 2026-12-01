@@ -716,12 +716,12 @@ enum FillFindingsFromFacts {
 		if tracksRouteBuiltScopes {
 			for component in stronglyConnectedComponents(of: scopes, sourcesByScope: sourcesByScope, built: built, work: &work) {
 				let members = Set(component)
-				guard members.count > 1 || sourcesByScope[component[0]]?.contains(component[0]) == true else { continue }
+				guard members.count > 1 || component.contains(where: { sourcesByScope[$0]?.contains($0) == true }) else { continue }
 				let entries = component.filter { member in
 					member == fill || (sourcesByScope[member] ?? []).contains { !members.contains($0) }
 				}
-				guard entries.count == 1 else { return .declined(.fillOfRouteBuiltScopeHoldsCycleOrFill) }
-				closingSourcesByScope[entries[0]] = Set((sourcesByScope[entries[0]] ?? []).filter(members.contains))
+				guard entries.count == 1, let entry = entries.first else { return .declined(.fillOfRouteBuiltScopeHoldsCycleOrFill) }
+				closingSourcesByScope[entry] = Set((sourcesByScope[entry] ?? []).filter(members.contains))
 			}
 			var remainingSources = [DeclarationID: Int]()
 			for (scope, sources) in sourcesByScope {
@@ -950,6 +950,11 @@ public struct FillFindingsComparison: Sendable {
 public enum FillFindingsObservation {
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (FillFindingsComparison) -> Void>?
 
+	/// `observer`, read only where a test binds observers (`TestObservation`).
+	static var boundObserver: TaskLocalFunction<@Sendable (FillFindingsComparison) -> Void>? {
+		TestObservation.bindsObservers ? observer : nil
+	}
+
 	/// Hands `observer` the findings of `tree`, the generator tree of `root`, beside those `world` answers. A seam's own
 	/// root compares only the hidings of re-entering calls (`comparesFindings` false): its findings stay the tree's.
 	static func observe(
@@ -1003,14 +1008,10 @@ extension TypeFactsGraph {
 	/// Where it answers every call of this world that passes fills and is in no fill, and each call that passes fills is
 	/// reached on one route, those answers stand for the world's, which then judges no fill again: the work is the world's
 	/// declarations, never its fills' trees. Any other world answers for itself.
-	func filledCallsNeedNoTree(answeredByCall: [PublicMockCallKey: Bool], callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Bool {
+	func filledCallsNeedNoTree(answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Bool {
 		var callsPassingFills = [DeclarationID]()
 		for declaration in 0..<Int32(declarationCount) {
-			guard !graph.isOnCycle(Int(declaration)), property(of: declaration)?.propertyType.isSendable != true else { return false }
-			let scope = scope(of: declaration)
-			guard !scope.instantiable.dependencies.contains(where: \.property.propertyType.isSendable),
-			      scope.publicMockCall?.builders.contains(where: \.enumKey.isSendable) != true
-			else { return false }
+			guard !graph.isOnCycle(Int(declaration)), !MockWorldsSharedColumns.holdsSendableWrapper(declaration, in: self) else { return false }
 			if edges(from: declaration).contains(where: { construction(of: $0) == .fill }) {
 				callsPassingFills.append(declaration)
 			}
@@ -1022,7 +1023,7 @@ extension TypeFactsGraph {
 			for call in callsPassingFills {
 				guard routeCounts[Int(call)] <= 1 else { return false }
 				guard !FillInnerScopes.isInsideFill(call, in: self) else { continue }
-				guard let key = PublicMockCallKey(callOf: scope(of: call)), let findsNothing = answeredByCall[key] else {
+				guard let key = callParts.key(ofCallOf: scope(of: call)), let findsNothing = answeredByCall[key] else {
 					everyCallIsAnswered = false
 					break
 				}

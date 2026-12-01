@@ -40,8 +40,9 @@ enum GraphFuzzerRestoredHomes {
 
 	/// `text` with each local function of a `mock()` that takes its overrides as its last parameter, `safeDIOverrides`,
 	/// where every call of it in that `mock()` hands one read of the mock's overrides (`safeDIOverrides.t1Builder`),
-	/// reading that read in its body in place of the parameter, and its calls handing nothing for it; and an
-	/// instantiator whose closure only calls such a function with no argument made of the function itself. A home's
+	/// reading that read in its body in place of the parameter, and its calls handing nothing for it; and a wrapper
+	/// (an instantiator, erased or not, or a `LazilyInstantiated`) whose closure only calls such a function with no
+	/// argument made of the function itself. A home's
 	/// local functions take what they build from as a parameter, since the home is handed its configuration, while the
 	/// `mock()` without homes reads its overrides where it declares the function; the two build alike.
 	static func passingOverridesInPlace(_ text: String) -> String {
@@ -89,9 +90,18 @@ enum GraphFuzzerRestoredHomes {
 			for (start, end, header) in functions {
 				let line = body[start]
 				let name = (line as NSString).substring(with: header.range(at: 1))
+				// A call inside another function that still takes overrides hands a read of that function's overrides, which
+				// is not yet one of the mock's: the calls outside decide only once no such call is left, or a call there keeps
+				// handing an argument the function no longer takes.
+				let calledInsideAnother = functions.contains { other in
+					other.start != start && body[(other.start + 1)..<other.end].contains { matches(callOf(name), $0) }
+				}
+				guard !calledInsideAnother else { continue }
 				// A function beneath it that takes overrides of its own would read the substituted name as its own.
 				guard !body[(start + 1)..<end].contains(where: { $0.contains("safeDIOverrides:") && $0.contains("func ") }), let read = singleOverridesArgument(ofCallsOf: name, in: outside) else { continue }
+				// The overrides' type can be a function type, whose commas and `->` the parameters are split around.
 				var parameters = topLevelParts(of: (line as NSString).substring(with: header.range(at: 2)))
+				guard parameters.last?.hasPrefix("safeDIOverrides: ") == true else { continue }
 				parameters.removeLast()
 				body[start] = (line as NSString).replacingCharacters(in: header.range(at: 2), with: parameters.joined(separator: ", "))
 				for inner in (start + 1)..<end {
@@ -221,7 +231,8 @@ enum GraphFuzzerRestoredHomes {
 			if world.skip != true, world.callsOwnHome != true, let worldOrder = world.order, let worldCalls = world.calls, let worldHomes = world.homes {
 				(order, calls, homes) = (worldOrder, worldCalls, worldHomes)
 			} else if let ownHome = try ownHomeInlined(body, declared: declared) {
-				(body, order, calls, homes) = ownHome
+				// The items before the call that the claims keep as written (`prefix`) are no items of the order.
+				(body, order, calls, homes) = (ownHome.body, Array(ownHome.order.dropFirst(world.prefix ?? 0)), ownHome.calls, ownHome.homes)
 			} else {
 				result += signature + body + ["    }"]
 				continue
@@ -237,11 +248,14 @@ enum GraphFuzzerRestoredHomes {
 			var newBody = items.prefix(prefix).flatMap(\.lines)
 			var statements = items.dropFirst(prefix).filter { $0.functionName == nil }.map(\.lines)[...]
 			var functions = [String: [String]]()
+			var functionNames = [String]()
 			for item in items.dropFirst(prefix) {
 				if let name = item.functionName {
 					functions[name] = item.lines
+					functionNames.append(name)
 				}
 			}
+			var listedFunctionNames = Set<String>()
 			var restoredFunctions = [String: [String]]()
 			for name in homes.keys.sorted() {
 				guard let claim = homes[name], let declaration = declared[HomeKey(type: claim.type, home: claim.home)], declaration.count >= 2 else { throw ClaimsDoNotFit.unexpected }
@@ -253,8 +267,15 @@ enum GraphFuzzerRestoredHomes {
 				var own = [String]()
 				for item in try bodyItems(of: homeText.components(separatedBy: "\n")) {
 					if let functionName = item.functionName {
-						if restoredFunctions[functionName] == nil {
+						// A home's function that reads the overrides the home is handed, or that differs from a function of its
+						// name another home or the `mock()` itself declares, stays inside the function the home is put back as: side by side in the
+						// `mock()`, it would read the mock's overrides, or be taken for the other home's function.
+						let readsHomesOverrides = item.lines.dropFirst().contains { matches(overridesParameter, $0) } && !item.lines[0].contains("safeDIOverrides: ")
+						let sideBySide = restoredFunctions[functionName] ?? functions[functionName]
+						if !readsHomesOverrides, sideBySide == nil {
 							restoredFunctions[functionName] = item.lines
+						} else if readsHomesOverrides || sideBySide != item.lines {
+							own += item.lines.map { $0.isEmpty ? $0 : "    " + $0 }
 						}
 					} else {
 						// A home's own body is one level further out than the local function it restores.
@@ -270,12 +291,20 @@ enum GraphFuzzerRestoredHomes {
 					guard let statement = statements.popFirst() else { throw ClaimsDoNotFit.unexpected }
 					newBody += statement
 				case "K":
-					guard entry.count == 2, let function = functions[entry[1]] else { throw ClaimsDoNotFit.unexpected }
+					// A function the claims list as kept that only a home the `mock()` calls declares, which declares the
+					// function its row reaches beneath the home, is put back from that home.
+					guard entry.count == 2, let function = functions[entry[1]] ?? restoredFunctions[entry[1]] else { throw ClaimsDoNotFit.unexpected }
+					listedFunctionNames.insert(entry[1])
 					newBody += function
 				default:
 					guard entry.count == 2, let function = restoredFunctions[entry[1]] else { throw ClaimsDoNotFit.unexpected }
 					newBody += function
 				}
+			}
+			// A function of the `mock()`'s own that the claims, read from the world without homes, name otherwise (a copy the
+			// world without homes shares with a row a home now builds) stays, after the items the claims list.
+			for name in functionNames where !listedFunctionNames.contains(name) {
+				newBody += functions[name] ?? []
 			}
 			// The statements after the items the claims list, such as the `return`, stay as they are.
 			newBody += statements.flatMap(\.self)
@@ -292,19 +321,23 @@ enum GraphFuzzerRestoredHomes {
 	/// home records no claims, so each home call beneath it is named as the `mock()` without homes names its function,
 	/// `__safeDI_` and the configuration's field the call reads, and captures the labels the call hands it as themselves.
 	private static func ownHomeInlined(_ body: [String], declared: [HomeKey: [String]]) throws -> (body: [String], order: [[String]], calls: [String], homes: [String: MockHomeClaims.Home])? {
-		guard body.count == 1, let call = ownHomeCall.firstMatch(in: body[0], range: NSRange(location: 0, length: (body[0] as NSString).length)) else { return nil }
-		let line = body[0] as NSString
+		// The call is the body's last line, after the statements that bind the values the home captures, each handed under
+		// its own name (a root that promotes them first), or the `mock()`'s own parameters, which it hands the same way.
+		guard let last = body.last, let call = ownHomeCall.firstMatch(in: last, range: NSRange(location: 0, length: (last as NSString).length)) else { return nil }
+		let line = last as NSString
+		let prefix = Array(body.dropLast())
 		let key = HomeKey(type: line.substring(with: call.range(at: 1)), home: line.substring(with: call.range(at: 2)))
-		for argument in topLevelParts(of: line.substring(with: call.range(at: 3))) {
+		for argument in topLevelParts(of: line.substring(with: call.range(at: 4))) {
 			guard matches(forwardedField, argument) else { throw ClaimsDoNotFit.unexpected }
 		}
 		guard let declaration = declared[key], declaration.count >= 3 else { throw ClaimsDoNotFit.unexpected }
 		var inlined = Array(declaration[1..<(declaration.count - 1)])
-		let last = inlined[inlined.count - 1] as NSString
-		guard let built = unconfiguredBuild.firstMatch(in: inlined[inlined.count - 1], range: NSRange(location: 0, length: last.length)) else { throw ClaimsDoNotFit.unexpected }
-		inlined[inlined.count - 1] = "        return " + last.substring(with: built.range(at: 1))
+		let built = inlined[inlined.count - 1] as NSString
+		guard let build = unconfiguredBuild.firstMatch(in: inlined[inlined.count - 1], range: NSRange(location: 0, length: built.length)) else { throw ClaimsDoNotFit.unexpected }
+		inlined[inlined.count - 1] = "        return " + built.substring(with: build.range(at: 1))
 		var homes = [String: MockHomeClaims.Home]()
-		var order = [[String]]()
+		// The `mock()` without homes binds the values its functions capture before it declares them.
+		var order = try bodyItems(of: prefix).map { $0.functionName.map { ["K", $0] } ?? ["S"] }
 		func claimHomes(calledIn text: String) throws -> [String] {
 			var names = [String]()
 			let nsText = text as NSString
@@ -338,7 +371,7 @@ enum GraphFuzzerRestoredHomes {
 		for item in try bodyItems(of: inlined) {
 			order.append(item.functionName.map { ["K", $0] } ?? ["S"])
 		}
-		return (inlined, order, calls, homes)
+		return (prefix + inlined, order, calls, homes)
 	}
 
 	private struct BodyItem {
@@ -409,10 +442,13 @@ enum GraphFuzzerRestoredHomes {
 		var parts = [String]()
 		var depth = 0
 		var current = ""
+		var previous: Character?
 		for character in text {
+			defer { previous = character }
 			if "(<[".contains(character) {
 				depth += 1
-			} else if ")>]".contains(character) {
+			} else if ")]".contains(character) || character == ">" && previous != "-" {
+				// The `>` of a function type's `->` closes nothing.
 				depth -= 1
 			}
 			if character == ",", depth == 0 {
@@ -461,6 +497,11 @@ enum GraphFuzzerRestoredHomes {
 		expression.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) != nil
 	}
 
+	/// A call of the local function `name`.
+	private static func callOf(_ name: String) -> NSRegularExpression {
+		expression("(?<![\\w.])\(NSRegularExpression.escapedPattern(for: name))\\(")
+	}
+
 	private static func expression(_ pattern: String, options: NSRegularExpression.Options = []) -> NSRegularExpression {
 		try! NSRegularExpression(pattern: pattern, options: options)
 	}
@@ -468,11 +509,11 @@ enum GraphFuzzerRestoredHomes {
 	private static let homeHeader = expression(#"^    (?:\S+ )*static func (__safeDI_mockBuilder\w*)\((.*)\) -> \S+ \{$"#)
 	private static let extensionHeader = expression(#"^(?:\S+ )*extension (\S+) \{$"#)
 	private static let homeCall = expression(#"(?<![\w.])([A-Z]\w*)\.(__safeDI_mockBuilder\w*)\("#)
-	private static let localFunctionWithOverrides = expression(#"^ {8}(?:@Sendable nonisolated )?func (\w+)\((.*safeDIOverrides: [^,]*)\) -> .+ \{$"#)
+	private static let localFunctionWithOverrides = expression(#"^ {8}(?:@Sendable nonisolated )?func (\w+)\((.*safeDIOverrides: .*)\) -> .+ \{$"#)
 	private static let overridesParameter = expression(#"(?<![\w.])safeDIOverrides(?![\w:])"#)
 	private static let overridesArgument = expression(#"^safeDIOverrides: (safeDIOverrides(?:\.\w+)+)$"#)
-	private static let zeroArgumentInstantiator = expression(#"(\b(?:Sendable)?Instantiator<[^\n]*>) \{\n *(__safeDI_\w+)\(\)\n *\}"#)
-	private static let ownHomeCall = expression(#"^        return ([A-Z]\w*)\.(__safeDI_mockBuilder\w*)\(safeDIOverrides: \.init\((.*)\)\)$"#)
+	private static let zeroArgumentInstantiator = expression(#"(\b(?:Sendable)?(?:(?:Erased)?Instantiator|LazilyInstantiated)<[^\n]*>) \{\n *(__safeDI_\w+)\(\)\n *\}"#)
+	private static let ownHomeCall = expression(#"^        return ([A-Z]\w*)\.(__safeDI_mockBuilder\w*)\(((?:\w+: \w+, )*)safeDIOverrides: \.init\((.*)\)\)$"#)
 	private static let forwardedField = expression(#"^(\w+): safeDIOverrides\.\1$"#)
 	private static let unconfiguredBuild = expression(#"^        (?:return )?if let safeDIBuilder = safeDIOverrides\.safeDIBuilder \{ safeDIBuilder\(.*\) \} else \{ (.*) \}$"#)
 	private static let configurationField = expression(#"safeDIOverrides: safeDIOverrides\.(\w+)\)"#)
