@@ -60,12 +60,34 @@ public enum MockProgramComparison {
 		comparedNotingGains(records: records, walk: walk, acceptsEnteredPlaces: acceptsEnteredPlaces).verdict
 	}
 
+	/// Marks a line of the notes a comparison gathers as the line of a root-file function the records' run called.
+	private static let calledLinePrefix = "\u{0}called "
+
 	/// `compare(records:walk:acceptsEnteredPlaces:)`, with a line for each place the records' builder function gains
-	/// attributes over the walk's, naming the clauses of the attribute condition it passed.
+	/// attributes over the walk's, naming the clauses of the attribute condition it passed, and the lines of the functions of
+	/// the records' root file its run called (of every `mock()` it compared).
+	public static func comparedNotingReach(
+		records: (root: String, homes: [String]),
+		walk: (root: String, homes: [String]),
+	) -> (verdict: Verdict, gains: [String], calledRootFunctionLines: [Int]) {
+		let (verdict, notes) = comparedNotingGains(records: records, walk: walk, keepingCalledLines: true)
+		let called = notes.compactMap { $0.hasPrefix(calledLinePrefix) ? Int($0.dropFirst(calledLinePrefix.count)) : nil }
+		return (verdict, notes.filter { !$0.hasPrefix(calledLinePrefix) }, Array(Set(called)).sorted())
+	}
+
 	public static func comparedNotingGains(
 		records: (root: String, homes: [String]),
 		walk: (root: String, homes: [String]),
 		acceptsEnteredPlaces: @escaping @Sendable ([String]) -> MockProgramEnteredFormName? = MockProgramEnteredPlaces.form(declaredBy:),
+	) -> (verdict: Verdict, gains: [String]) {
+		comparedNotingGains(records: records, walk: walk, acceptsEnteredPlaces: acceptsEnteredPlaces, keepingCalledLines: false)
+	}
+
+	private static func comparedNotingGains(
+		records: (root: String, homes: [String]),
+		walk: (root: String, homes: [String]),
+		acceptsEnteredPlaces: @escaping @Sendable ([String]) -> MockProgramEnteredFormName? = MockProgramEnteredPlaces.form(declaredBy:),
+		keepingCalledLines: Bool,
 	) -> (verdict: Verdict, gains: [String]) {
 		// The run inlines every call, so a cycle's builders called eagerly nest as deep as `MockProgramRun.callDepthLimit`
 		// before it gives up: deeper than a test thread's stack holds. The comparison runs on a thread of its own with room.
@@ -78,7 +100,8 @@ public enum MockProgramComparison {
 		thread.stackSize = 1 << 30
 		thread.start()
 		finished.wait()
-		return verdict.withLock { $0 } ?? (.harnessFault("the comparison gave no verdict"), [])
+		let result = verdict.withLock { $0 } ?? (.harnessFault("the comparison gave no verdict"), [])
+		return keepingCalledLines ? result : (result.verdict, result.gains.filter { !$0.hasPrefix(calledLinePrefix) })
 	}
 
 	private static func comparing(
@@ -138,11 +161,19 @@ public enum MockProgramComparison {
 			return (.different("the extensions declare \(first.declarationTexts.count) members against \(second.declarationTexts.count)"), nil, [])
 		}
 		var proof = Proof(first: MockProgramRun(homes: first.homes), second: MockProgramRun(homes: second.homes))
+		// Both runs read one table of defaults, from both sides' declarations: a field whose defaults differ by text reads
+		// as one value both sides share, and only an edit that replaces the read with another value tells them apart.
+		var fieldDefaults = [String: MockProgramExpression?]()
+		for (name, defaults) in first.fieldDefaults.merging(second.fieldDefaults, uniquingKeysWith: { $0 + $1 }) {
+			fieldDefaults[name] = Set(defaults.map(\.text)).count == 1 ? defaults.first?.expression : .some(nil)
+		}
+		proof.first.fieldDefaults = fieldDefaults
+		proof.second.fieldDefaults = fieldDefaults
 		proof.firstMockIsolation = first.mockIsolation
 		proof.secondMockIsolation = second.mockIsolation
 		do {
 			let verdict = try proof.run(first, second)
-			return (verdict, first.mockCount, proof.gains)
+			return (verdict, first.mockCount, proof.gains + proof.first.calledRootFunctionLines.sorted().map { Self.calledLinePrefix + String($0) })
 		} catch let fault as MockProgramFault {
 			return (.harnessFault(fault.description), nil, [])
 		} catch {

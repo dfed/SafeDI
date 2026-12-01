@@ -50,8 +50,12 @@ final class MockProgramFunction {
 	/// Whether the function is used as a value (stored, or handed to an instantiator or a builder parameter), or called
 	/// inside a closure, which the generated code always hands on: where its isolation is kept beyond the call.
 	var escapes = false
+	/// Whether the root's file declares the function, rather than a home's file: what a report of the root's functions a
+	/// run called names by line.
+	let isInRootFile: Bool
 
-	init(identifier: Int, name: String, attributes: [String], parameters: [MockProgramParameter], body: [MockProgramStatement], line: Int, homeType: String?, isolation: String, touchesRootIsolation: Bool) {
+	init(identifier: Int, name: String, attributes: [String], parameters: [MockProgramParameter], body: [MockProgramStatement], line: Int, homeType: String?, isolation: String, touchesRootIsolation: Bool, isInRootFile: Bool) {
+		self.isInRootFile = isInRootFile
 		self.isolation = isolation
 		self.touchesRootIsolation = touchesRootIsolation
 		self.identifier = identifier
@@ -238,6 +242,9 @@ struct MockProgramText {
 	let functionCount: Int
 	/// The type of each field of the root's `SafeDIOverrides`, as its initializer declares it.
 	let overridesFieldTypes: [String: String]
+	/// The default each configuration these texts declare (`SafeDIMockConfiguration`, `SafeDIOverrides`) gives a field,
+	/// by field name: its text, and the expression read from it. A field that has no default is left out.
+	let fieldDefaults: [String: [(text: String, expression: MockProgramExpression)]]
 	/// Where `mock()` runs: the global actor its attributes state, else `nonisolated`.
 	let mockIsolation: String
 
@@ -247,9 +254,6 @@ struct MockProgramText {
 
 	/// The prefix of a line `UnreadTypeComment` writes for `GenerateCommand` to resolve as it writes each file: a dump's
 	/// texts hold it unresolved, and it is read as a comment on both sides.
-	/// The generated functions of another type a mock calls as an event, never inlined as a home.
-	static let calledAcrossModules: Set<String> = ["__safeDI_init", "__safeDI_mock", "__safeDI_mockDefault"]
-
 	static let unreadTypesMarker = "\u{1}UnreadTypes\u{1}"
 
 	static func parsed(_ text: String) -> SourceFileSyntax {
@@ -278,6 +282,7 @@ struct MockProgramText {
 			reader.mockIsolation = MockProgramSyntaxReader.globalActor(in: mockDeclarations[mockIndex].1.attributes.map(\.trimmedDescription)) ?? "nonisolated"
 		}
 		reader.converter = SourceLocationConverter(fileName: "root", tree: root)
+		reader.isReadingRootFile = true
 		var declarationTexts = [String]()
 		var overridesFieldTypes = [String: String]()
 		var mocks = [FunctionDeclSyntax]()
@@ -316,15 +321,14 @@ struct MockProgramText {
 			homeFiles.append(file)
 			guard !file.hasError else { throw MockProgramFault(stage: "parse", line: nil, reason: "a home’s text does not parse") }
 			reader.converter = SourceLocationConverter(fileName: "home", tree: file)
+			reader.isReadingRootFile = false
 			for extensionDeclaration in Self.extensions(in: file) {
 				let extendedType = extensionDeclaration.extendedType.trimmedDescription
-				// A shipped file declares a type's other generated members beside its homes: only the homes are read. A seam's
-				// initializer and a public mock's tier functions (`__safeDI_init`, `__safeDI_mock`, `__safeDI_mockDefault`)
-				// are what both tools write for a mock to call across a module, events on both sides, never a home.
+				// A shipped file declares a type's other generated members beside its homes: only the functions a mock calls
+				// by a generated name are read. A seam's initializer and a public mock's tier functions (`__safeDI_init`,
+				// `__safeDI_mock`, `__safeDI_mockDefault`) are read as any other, so each side's must be among its homes.
 				for member in extensionDeclaration.memberBlock.members {
-					guard let function = member.decl.as(FunctionDeclSyntax.self), function.name.text.hasPrefix("__safeDI_"),
-					      !Self.calledAcrossModules.contains(function.name.text)
-					else { continue }
+					guard let function = member.decl.as(FunctionDeclSyntax.self), function.name.text.hasPrefix("__safeDI_") else { continue }
 					try addHome(reader.function(function, homeType: extendedType), of: extendedType)
 				}
 			}
@@ -336,10 +340,31 @@ struct MockProgramText {
 				reader.moduleEnteredDeclarations.append((name, lines))
 			}
 		}
+		// What every configuration's initializer gives each field it does not take: a field read of a configuration left
+		// default is its default, never a configuration's.
+		var fieldDefaults = [String: [(text: String, expression: MockProgramExpression)]]()
+		for file in [root] + homeFiles {
+			for extensionDeclaration in Self.extensions(in: file) {
+				for member in extensionDeclaration.memberBlock.members {
+					guard let structure = member.decl.as(StructDeclSyntax.self), ["SafeDIMockConfiguration", "SafeDIOverrides"].contains(structure.name.text) else { continue }
+					for case let initializer? in structure.memberBlock.members.map({ $0.decl.as(InitializerDeclSyntax.self) }) {
+						for parameter in initializer.signature.parameterClause.parameters {
+							guard let defaultValue = parameter.defaultValue?.value else { continue }
+							let name = (parameter.secondName ?? parameter.firstName).unescapedText
+							let text = defaultValue.trimmedDescription
+							guard fieldDefaults[name]?.contains(where: { $0.text == text }) != true else { continue }
+							try fieldDefaults[name, default: []].append((text, reader.expression(defaultValue)))
+						}
+					}
+				}
+			}
+		}
+		self.fieldDefaults = fieldDefaults
 		mockCount = mocks.count
 		guard mockIndex < mocks.count, let body = mocks[mockIndex].body else { throw MockProgramFault(stage: "parse", line: nil, reason: "no mock() with a body") }
 		let mock = mocks[mockIndex]
 		reader.converter = SourceLocationConverter(fileName: "root", tree: root)
+		reader.isReadingRootFile = true
 		self.declarationTexts = declarationTexts
 		mockParameters = try mock.signature.parameterClause.parameters.map { try reader.parameter($0) }
 		mockBody = try reader.statements(body.statements)
@@ -459,6 +484,8 @@ struct MockProgramSyntaxReader {
 
 	/// The converter of the file being read, which gives each line a verdict names.
 	var converter: SourceLocationConverter?
+	/// Whether the file being read is the root's.
+	var isReadingRootFile = false
 
 	func line(of node: some SyntaxProtocol) -> Int {
 		converter.map { node.startLocation(converter: $0).line } ?? 0
@@ -531,6 +558,7 @@ struct MockProgramSyntaxReader {
 			homeType: homeType,
 			isolation: isolation,
 			touchesRootIsolation: rootIsolationVisitor.touches,
+			isInRootFile: isReadingRootFile,
 		)
 		functions.append(function)
 		return function

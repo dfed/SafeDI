@@ -189,8 +189,27 @@ struct MockProgramRun {
 	/// `entering` handed straight to a function.
 	var handedEnteredType: String?
 
+	/// What each field of a configuration is when nothing sets it, by field name: its declared default, or `nil` where the
+	/// configurations that declare a field of that name give it defaults apart (`MockProgramText.fieldDefaults`).
+	var fieldDefaults = [String: MockProgramExpression?]()
+	/// The lines of the root file's functions the run called: what shows an edit of a function this mock never calls.
+	var calledRootFunctionLines = Set<Int>()
+
 	init(homes: [String: MockProgramFunction]) {
 		self.homes = homes
+	}
+
+	/// A field a configuration's value leaves unset: its declared default, evaluated where nothing is bound; a field no
+	/// configuration declares is a configuration left default, and an override defaults to none.
+	mutating func defaultValue(ofField member: String) throws -> MockProgramValue {
+		switch fieldDefaults[member] {
+		case let .some(.some(expression)):
+			try evaluate(expression, in: newScope(parent: nil))
+		case .some(.none):
+			.symbol("the default of the field \(member)")
+		case .none:
+			member == "safeDIBuilder" ? .none : .defaultConfiguration
+		}
 	}
 
 	func fault(_ line: Int?, _ reason: String) -> MockProgramFault {
@@ -429,10 +448,12 @@ struct MockProgramRun {
 		case let .symbol(path):
 			return .symbol(path + "." + member)
 		case .defaultConfiguration:
-			// A configuration's own override defaults to none.
-			return member == "safeDIBuilder" ? .none : .defaultConfiguration
+			return try defaultValue(ofField: member)
 		case let .configuration(fields):
-			return fields[member] ?? (member == "safeDIBuilder" ? .none : .defaultConfiguration)
+			if let field = fields[member] {
+				return field
+			}
+			return try defaultValue(ofField: member)
 		case let .entered(index):
 			let enteredValue = entered[index]
 			switch member {
@@ -591,6 +612,16 @@ struct MockProgramRun {
 		case let .function(function):
 			guard values.count == function.parameters.count, labels.map({ $0 == function.parameters.map(\.label) }) ?? true else {
 				throw defect(line, "a call of \(function.name) that does not fit its parameters")
+			}
+			// A home is a static function of its type's extension, where a name no scope binds is the type's own member or the
+			// module's, such as a default value the user's code declares: an input both sides read, never a defect.
+			if function.isInRootFile {
+				calledRootFunctionLines.insert(function.line)
+			}
+			if let homeType = function.homeType {
+				for name in function.freeNames where scope.resolve(name) == nil && !Self.namesAType(name) {
+					scope.bindings[name] = .value(.symbol(homeType + "." + name))
+				}
 			}
 			for (parameter, value) in zip(function.parameters, values) {
 				let bound = try bound(value, toParameterOfType: parameter.type, line: line)
