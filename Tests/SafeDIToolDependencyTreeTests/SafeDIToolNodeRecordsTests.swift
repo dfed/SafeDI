@@ -3786,7 +3786,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		"""])
 		let rootReports = reports.filter { $0.root == "Root" }
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(rootReports.map(\.refusal) == ["fillHoldsCall"])
+		#expect(rootReports.map(\.refusal) == ["fillHoldsReenteringFill"])
 	}
 
 	@Test
@@ -3837,7 +3837,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		"""])
 		let rootReports = reports.filter { $0.root == "Root" }
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(rootReports.map(\.refusal) == ["fillHoldsCall"])
+		#expect(rootReports.map(\.refusal) == ["fillNodeCallsSeamFilling"])
 	}
 
 	@Test
