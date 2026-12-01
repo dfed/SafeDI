@@ -65,7 +65,7 @@ final class MockWorldParents {
 
 	/// Whether the world reaches `declaration` through exactly one parent. A deliberate gap: a world that takes rows keeps
 	/// refusing a child of a `@Sendable` node with another parent, since rows answer parents from the shared graph, which no
-	/// world logs; a world built whole lays it out (`NodeRecords.mockSendableRefusals(of:in:)`).
+	/// world logs; a world built whole lays it out (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`).
 	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool {
 		sharedParents.hasExactlyOneParent(ofShared: declaration)
 	}
@@ -78,7 +78,7 @@ final class MockWorldParents {
 	/// so the first is the world built whole's. A shared parent is built beneath a root's child at the nearest
 	/// (`MockWorldsTable`), never by the root alone. A parent the world keeps top is asked of the top graph, which lacks
 	/// a shared parent of it (a child of the root a shared declaration builds too); such a node built in a `@Sendable`
-	/// function has two parents, which refuses the world (`NodeRecords.mockSendableRefusals(of:in:)`), so its answer is
+	/// function has two parents, which refuses the world (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`), so its answer is
 	/// never read. A deliberate gap: a world that takes rows keeps refusing a child of a `@Sendable` node that builds children
 	/// of its own, since rows answer parents from the shared graph, which no world logs; a world built whole lays it out,
 	/// reading this answer of the child's parent (`NodeRecords.mockOverridesOfChildren(of:in:slots:)`).
@@ -111,7 +111,7 @@ final class MockWorldParents {
 	/// The answer is the declaration's, over every path the world reaches it by, not one variant's: a world whose calls
 	/// reach two variants of one shared declaration that differ only in the class a read is offered is built whole
 	/// (`MockWorldsSharedGraph.World.builtWholeReason`), and a variant built in a `@Sendable` family is refused where its
-	/// node, or its child, has two parents (`NodeRecords.mockSendableRefusals(of:in:)`), so the paths of a declaration in a
+	/// node, or its child, has two parents (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`), so the paths of a declaration in a
 	/// world that takes rows are those of the variants its calls reach.
 	func answersAbove(_ declaration: DeclarationID, reading property: Property) -> [MockWorldAnswerAbove] {
 		answers(of: ReadOnlyIfAvailable(declaration: declaration, property: property, bindsRename: false))
