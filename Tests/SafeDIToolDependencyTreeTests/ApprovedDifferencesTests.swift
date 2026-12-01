@@ -1018,9 +1018,21 @@ struct ApprovedDifferencesTests: ~Copyable {
 	}
 
 	@Test
-	func rewrite_returnsNil_whenBackEdgeClosesOnSendableTwinWhereTreeClosesOnPlainFunction() {
-		// The records build the lazy T2's next laps in `@Sendable nonisolated` code, the tree's in the initializer's.
+	func rewrite_provesEntry69_whenBackEdgeClosesOnSendableTwinWhereTreeClosesOnPlainFunction() {
+		// The records build the lazy T2's next laps in the `@Sendable nonisolated` function the tree declares too, the
+		// tree's in the initializer's code: entry 24 lets a plain caller call the one `@Sendable` function of a cycle both
+		// families open (lead, 12-01, base corpus seed 3134), which runs on its caller's executor.
 		let nodeRecordsText = Self.backEdgeTree.replacingOccurrences(of: "Instantiator<T2>(__safeDI_lazyT2)", with: "Instantiator<T2>(__safeDI_t2Builder)")
+		#expect(nodeRecordsText != Self.backEdgeTree)
+		#expect(BuildsAlikeRewrite.rewritten(nodeRecordsText, treeText: Self.backEdgeTree) == Self.backEdgeTree)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenBackEdgeClosesOnSendableFunctionTheTreeDoesNotDeclare() {
+		// The records mark the lazy T2's function `@Sendable`, where the tree declares no `@Sendable` function of that
+		// declaration: entry 24 permits calling the tree's `@Sendable` function, never adding one.
+		let nodeRecordsText = Self.backEdgeTree
+			.replacingOccurrences(of: "        func __safeDI_lazyT2() -> T2 {", with: "        @Sendable nonisolated func __safeDI_lazyT2() -> T2 {")
 		#expect(nodeRecordsText != Self.backEdgeTree)
 		#expect(BuildsAlikeRewrite.rewritten(nodeRecordsText, treeText: Self.backEdgeTree) == nil)
 	}

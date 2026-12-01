@@ -40,7 +40,7 @@ extension NodeRecords {
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children: [GeneratedCode],
-	) throws -> BuiltPlaceRecord {
+	) throws(NodeRecordRefusal) -> BuiltPlaceRecord {
 		// Never `nil`: the node is of kind `inlineSeam` (`inlineSeamClaim(of:in:)`).
 		let comment = world.scope(of: declaration).builtInlineSeamComment.map { " \($0)" } ?? ""
 		return try builtByInitializerRecord(

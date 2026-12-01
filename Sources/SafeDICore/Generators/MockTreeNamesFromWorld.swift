@@ -190,10 +190,11 @@ enum MockTreeNamesFromWorld {
 	/// The names of `instantiable`'s mock's tree, read from `world`, a mock root's world or its world's top graph, whose
 	/// frontiers' builder function names and declared labels `nameListReader` reads beneath each frontier from the mock
 	/// worlds' shared graph (`MockWorldsTreeNameListReader`), starting the root's reads; `nil` for a world with no frontier.
-	/// - Parameter declarationVisits: Incremented once for each declaration a walk visits, which a test reads to show the
-	///   work grows with the world rather than with the tree's paths.
-	/// - Parameter answersPublicMockRoot: Whether a public mock's root is answered rather than refused: only the tree names
-	///   comparison reads one (`MockTreeNamesObservation`), since a public mock keeps its tree for its plan and its body.
+	/// - Parameters:
+	///   - declarationVisits: Incremented once for each declaration a walk visits, which a test reads to show the work
+	///     grows with the world rather than with the tree's paths.
+	///   - answersPublicMockRoot: Whether a public mock's root is answered rather than refused: only the tree names
+	///     comparison reads one (`MockTreeNamesObservation`), since a public mock keeps its tree for its plan and its body.
 	static func treeNames(of instantiable: Instantiable, world: TypeFactsGraph, declarationVisits: inout Int, nameListReader: inout MockWorldsTreeNameListReader?, answersPublicMockRoot: Bool = false) -> Answer {
 		guard answersPublicMockRoot || instantiable.generateMock != .public else { return .refused(.publicMockRoot) }
 		nameListReader?.startRoot()
