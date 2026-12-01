@@ -251,6 +251,110 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(NameKeptApartRewrite.rewritten(nodeRecordsText, treeText: treeText) == nil)
 	}
 
+	// MARK: Tests – entry 24 on one function, a cycle both families open
+
+	@Test
+	func rewrite_writesTheTreesText_whenPlainAndSendableBuildersOpenOneCycle() {
+		#expect(SharedCycleFunctionRewrite.rewritten(Self.sharedCycleFunctionRecordsText, treeText: Self.sharedCycleFunctionTreeText) == Self.sharedCycleFunctionTreeText)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.sharedCycleFunctionRecordsText, treeText: Self.sharedCycleFunctionTreeText)?.entries == [24])
+	}
+
+	@Test
+	func rewrite_returnsNil_whenPlainFunctionsBodyIsNotTheSendableFunctions() {
+		// The plain builder's function builds `T3` with another argument, so it is not the shared function's body.
+		let nodeRecordsText = Self.sharedCycleFunctionRecordsText.replacingOccurrences(of: """
+		        func __safeDI_plainBuilder() -> T3 {
+		            let againBuilder = Instantiator<T3>(__safeDI_againBuilder)
+		            return T3(againBuilder: againBuilder)
+		""", with: """
+		        func __safeDI_plainBuilder() -> T3 {
+		            let againBuilder = Instantiator<T3>(__safeDI_againBuilder)
+		            return T3(againBuilder: againBuilder, extra: 1)
+		""")
+		#expect(nodeRecordsText != Self.sharedCycleFunctionRecordsText)
+		#expect(SharedCycleFunctionRewrite.rewritten(nodeRecordsText, treeText: Self.sharedCycleFunctionTreeText) == nil)
+	}
+
+	@Test
+	func normalized_returnsNil_whenSendablePlaceReadsAnotherBinding() {
+		// A second difference, which no entry approves: the root hands its initializer another builder.
+		let nodeRecordsText = Self.sharedCycleFunctionRecordsText.replacingOccurrences(of: "self.init(plainBuilder: plainBuilder, sendableBuilder: sendableBuilder)", with: "self.init(plainBuilder: plainBuilder, sendableBuilder: SendableInstantiator<T3>(__safeDI_againBuilder))")
+		#expect(SharedCycleFunctionRewrite.rewritten(nodeRecordsText, treeText: Self.sharedCycleFunctionTreeText) != nil)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: Self.sharedCycleFunctionTreeText) == nil)
+	}
+
+	// MARK: Tests – entry 42, the functions of a cycle's members side by side
+
+	@Test
+	func rewrite_nestsEachMembersFunction_whenCycleMembersFunctionsSitSideBySide() {
+		#expect(NestedCycleFunctionRewrite.rewritten(Self.flattenedCycleRecordsText, treeText: Self.flattenedCycleTreeText) == Self.flattenedCycleTreeText)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.flattenedCycleRecordsText, treeText: Self.flattenedCycleTreeText)?.entries == [42])
+	}
+
+	@Test
+	func rewrite_returnsNil_whenRecordsAreLongerThanTreeByMoreThanTwoLinesPerValuePassedByClosure() {
+		// Two closures pass the item, so the records' text may be four lines longer than the tree's, and is.
+		let treeLineCount = Self.flattenedCycleTreeText.components(separatedBy: "\n").count
+		let code = NestedFunctionLines(Self.flattenedCycleRecordsText)
+		#expect(code.lines.count == treeLineCount + 4)
+		#expect(code.linesWithinTheTreesAndTwoPerValuePassedByClosure(treeLineCount: treeLineCount))
+		#expect(!code.linesWithinTheTreesAndTwoPerValuePassedByClosure(treeLineCount: treeLineCount - 1))
+	}
+
+	@Test
+	func rewrite_marksHoistedFunctionSendable_whenSendableFunctionThatDoesNotEncloseItCapturesIt() {
+		#expect(NestedCycleFunctionRewrite.rewritten(Self.sendableFlattenedCycleRecordsText, treeText: Self.sendableFlattenedCycleTreeText) == Self.sendableFlattenedCycleTreeText)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.sendableFlattenedCycleRecordsText, treeText: Self.sendableFlattenedCycleTreeText)?.entries == [42])
+	}
+
+	@Test
+	func normalized_returnsNil_whenHoistedFunctionIsSendableWhereNoSendableFunctionCapturesIt() {
+		// No `@Sendable` function refers to the item's function, so the compiler does not require the mark.
+		let nodeRecordsText = Self.flattenedCycleRecordsText.replacingOccurrences(of: "            func __safeDI_itemBuilder(item: Item) -> Item {", with: "            @Sendable nonisolated func __safeDI_itemBuilder(item: Item) -> Item {")
+		#expect(nodeRecordsText != Self.flattenedCycleRecordsText)
+		#expect(NestedCycleFunctionRewrite.rewritten(nodeRecordsText, treeText: Self.flattenedCycleTreeText) == nil)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: Self.flattenedCycleTreeText) == nil)
+	}
+
+	@Test
+	func normalized_returnsNil_whenSideBySideFunctionIsPassedValueOfAnotherScope() {
+		// The screen's function hands the panel's another value than the item it was passed.
+		let nodeRecordsText = Self.flattenedCycleRecordsText.replacingOccurrences(of: "__safeDI_panelBuilder(item: item)", with: "__safeDI_panelBuilder(item: otherItem)")
+		#expect(nodeRecordsText != Self.flattenedCycleRecordsText)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: Self.flattenedCycleTreeText) == nil)
+	}
+
+	@Test
+	func normalized_returnsNil_whenBindingCallsSideBySideFunctionBeforeItIsDeclared() {
+		// Swift rejects a statement that uses a local function declared after it.
+		let binding = """
+		            let screenBuilder = Instantiator<Screen> {
+		                __safeDI_screenBuilder(item: $0)
+		            }
+
+		"""
+		let nodeRecordsText = Self.flattenedCycleRecordsText
+			.replacingOccurrences(of: binding + "            return Holder", with: "            return Holder")
+			.replacingOccurrences(of: "        func __safeDI_lazyHolder() -> Holder {\n", with: "        func __safeDI_lazyHolder() -> Holder {\n" + binding)
+		#expect(nodeRecordsText != Self.flattenedCycleRecordsText)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: Self.flattenedCycleTreeText) == nil)
+	}
+
+	// MARK: Tests – entry 24 beside another `@Sendable` function
+
+	@Test
+	func rewrite_writesTheTreesText_whenPlainAndSendableBuildersOpenOneCycleBesideAnotherSendableFunction() {
+		#expect(SharedCycleFunctionRewrite.rewritten(Self.sharedCycleFunctionBesideSendableReaderRecordsText, treeText: Self.sharedCycleFunctionBesideSendableReaderTreeText) == Self.sharedCycleFunctionBesideSendableReaderTreeText)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.sharedCycleFunctionBesideSendableReaderRecordsText, treeText: Self.sharedCycleFunctionBesideSendableReaderTreeText)?.entries == [24])
+	}
+
+	@Test
+	func normalized_returnsNil_whenSendableFunctionBesideSharedOneBuildsAnotherValue() {
+		let nodeRecordsText = Self.sharedCycleFunctionBesideSendableReaderRecordsText.replacingOccurrences(of: "return Badge(icon: icon)", with: "return Badge(icon: Icon())")
+		#expect(nodeRecordsText != Self.sharedCycleFunctionBesideSendableReaderRecordsText)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: Self.sharedCycleFunctionBesideSendableReaderTreeText) == nil)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -441,6 +545,211 @@ struct ApprovedDifferencesTests: ~Copyable {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: ["Fixture.swift": fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		return try #require(output.generatedFiles?.values.first { $0.contains("extension Root {") })
 	}
+
+	/// What node records write for a root whose plain and `@Sendable` builders each open a cycle on `T3`
+	/// (`SafeDIToolPerTypePlanShapesTests`' `generate_laysRootOutWithOneSendableFunctionForBothFamilies_…`).
+	private static let sharedCycleFunctionRecordsText = """
+	extension Root {
+	    public convenience init() {
+	        @Sendable nonisolated func __safeDI_againBuilder() -> T3 {
+	            let againBuilder = Instantiator<T3>(__safeDI_againBuilder)
+	            return T3(againBuilder: againBuilder)
+	        }
+	        func __safeDI_plainBuilder() -> T3 {
+	            let againBuilder = Instantiator<T3>(__safeDI_againBuilder)
+	            return T3(againBuilder: againBuilder)
+	        }
+	        let plainBuilder = Instantiator<T3>(__safeDI_plainBuilder)
+	        let sendableBuilder = SendableInstantiator<T3>(__safeDI_againBuilder)
+	        self.init(plainBuilder: plainBuilder, sendableBuilder: sendableBuilder)
+	    }
+	}
+	"""
+
+	/// What the tree writes for the root of `sharedCycleFunctionRecordsText`.
+	private static let sharedCycleFunctionTreeText = """
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_plainBuilder() -> T3 {
+	            let againBuilder = Instantiator<T3>(__safeDI_plainBuilder)
+	            return T3(againBuilder: againBuilder)
+	        }
+	        let plainBuilder = Instantiator<T3>(__safeDI_plainBuilder)
+	        @Sendable nonisolated func __safeDI_sendableBuilder() -> T3 {
+	            let againBuilder = Instantiator<T3>(__safeDI_sendableBuilder)
+	            return T3(againBuilder: againBuilder)
+	        }
+	        let sendableBuilder = SendableInstantiator<T3>(__safeDI_sendableBuilder)
+	        self.init(plainBuilder: plainBuilder, sendableBuilder: sendableBuilder)
+	    }
+	}
+	"""
+
+	/// What node records write for a root whose cycle of screens, panels and items is opened lazily (seed 145 of the base corpus): each member’s function beside the others’, taking the forwarded item.
+	private static let flattenedCycleRecordsText = """
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_lazyHolder() -> Holder {
+	            func __safeDI_screenBuilder(item: Item) -> Screen {
+	                let panelBuilder = Instantiator<Panel> {
+	                    __safeDI_panelBuilder(item: item)
+	                }
+	                return Screen(item: item, panelBuilder: panelBuilder)
+	            }
+	            func __safeDI_panelBuilder(item: Item) -> Panel {
+	                let itemBuilder = Instantiator<Item> {
+	                    __safeDI_itemBuilder(item: item)
+	                }
+	                return Panel(itemBuilder: itemBuilder, item: item)
+	            }
+	            func __safeDI_itemBuilder(item: Item) -> Item {
+	                let screenBuilder = Instantiator<Screen> {
+	                    __safeDI_screenBuilder(item: $0)
+	                }
+	                return Item(screenBuilder: screenBuilder, item: item)
+	            }
+	            let screenBuilder = Instantiator<Screen> {
+	                __safeDI_screenBuilder(item: $0)
+	            }
+	            return Holder(screenBuilder: screenBuilder)
+	        }
+	        let lazyHolder = LazilyInstantiated<Holder>(__safeDI_lazyHolder)
+	        self.init(lazyHolder: lazyHolder)
+	    }
+	}
+	"""
+
+	/// What the tree writes for the root of `flattenedCycleRecordsText`, each member’s function nested in the one that builds it.
+	private static let flattenedCycleTreeText = """
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_lazyHolder() -> Holder {
+	            func __safeDI_screenBuilder(item: Item) -> Screen {
+	                func __safeDI_panelBuilder() -> Panel {
+	                    func __safeDI_itemBuilder() -> Item {
+	                        let screenBuilder = Instantiator<Screen> {
+	                            __safeDI_screenBuilder(item: $0)
+	                        }
+	                        return Item(screenBuilder: screenBuilder, item: item)
+	                    }
+	                    let itemBuilder = Instantiator<Item>(__safeDI_itemBuilder)
+	                    return Panel(itemBuilder: itemBuilder, item: item)
+	                }
+	                let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+	                return Screen(item: item, panelBuilder: panelBuilder)
+	            }
+	            let screenBuilder = Instantiator<Screen> {
+	                __safeDI_screenBuilder(item: $0)
+	            }
+	            return Holder(screenBuilder: screenBuilder)
+	        }
+	        let lazyHolder = LazilyInstantiated<Holder>(__safeDI_lazyHolder)
+	        self.init(lazyHolder: lazyHolder)
+	    }
+	}
+	"""
+
+	/// What node records write for a root whose `@Sendable` builder opens a cycle through a plain one (seed 1594): the plain member’s function, hoisted beside the `@Sendable` one that captures it, is `@Sendable` too.
+	private static let sendableFlattenedCycleRecordsText = """
+	extension Root {
+	    public convenience init() {
+	        @Sendable nonisolated func __safeDI_feedBuilder() -> Feed {
+	            let detailBuilder = Instantiator<Detail> {
+	                __safeDI_detailBuilder(lazyFeed: $0)
+	            }
+	            return Feed(detailBuilder: detailBuilder)
+	        }
+	        @Sendable nonisolated func __safeDI_detailBuilder(lazyFeed: LazilyInstantiated<Feed>) -> Detail {
+	            let feedBuilder = SendableInstantiator<Feed>(__safeDI_feedBuilder)
+	            return Detail(lazyFeed: lazyFeed, feedBuilder: feedBuilder)
+	        }
+	        let feedBuilder = SendableInstantiator<Feed>(__safeDI_feedBuilder)
+	        self.init(feedBuilder: feedBuilder)
+	    }
+	}
+	"""
+
+	/// What the tree writes for the root of `sendableFlattenedCycleRecordsText`.
+	private static let sendableFlattenedCycleTreeText = """
+	extension Root {
+	    public convenience init() {
+	        @Sendable nonisolated func __safeDI_feedBuilder() -> Feed {
+	            func __safeDI_detailBuilder(lazyFeed: LazilyInstantiated<Feed>) -> Detail {
+	                let feedBuilder = SendableInstantiator<Feed>(__safeDI_feedBuilder)
+	                return Detail(lazyFeed: lazyFeed, feedBuilder: feedBuilder)
+	            }
+	            let detailBuilder = Instantiator<Detail> {
+	                __safeDI_detailBuilder(lazyFeed: $0)
+	            }
+	            return Feed(detailBuilder: detailBuilder)
+	        }
+	        let feedBuilder = SendableInstantiator<Feed>(__safeDI_feedBuilder)
+	        self.init(feedBuilder: feedBuilder)
+	    }
+	}
+	"""
+
+	/// What node records write for a root whose plain and `@Sendable` builders open one cycle beside another `@Sendable` function (seed 4441): every `@Sendable` function at the top of the body.
+	private static let sharedCycleFunctionBesideSendableReaderRecordsText = """
+	extension Root {
+	    public convenience init() {
+	        @Sendable nonisolated func __safeDI_badgeBuilder() -> Badge {
+	            let icon = Icon()
+	            return Badge(icon: icon)
+	        }
+	        @Sendable nonisolated func __safeDI_rowBuilder() -> Row {
+	            let label = Label()
+	            let badgeBuilder = SendableErasedInstantiator<(), AnyBadge> {
+	                AnyBadge(__safeDI_badgeBuilder())
+	            }
+	            let rowBuilder = Instantiator<Row>(__safeDI_rowBuilder)
+	            return Row(label: label, badgeBuilder: badgeBuilder, rowBuilder: rowBuilder)
+	        }
+	        func __safeDI_plainRowBuilder() -> Row {
+	            let label = Label()
+	            let badgeBuilder = SendableErasedInstantiator<(), AnyBadge> {
+	                AnyBadge(__safeDI_badgeBuilder())
+	            }
+	            let rowBuilder = Instantiator<Row>(__safeDI_rowBuilder)
+	            return Row(label: label, badgeBuilder: badgeBuilder, rowBuilder: rowBuilder)
+	        }
+	        let plainRowBuilder = Instantiator<Row>(__safeDI_plainRowBuilder)
+	        let rowBuilder = SendableInstantiator<Row>(__safeDI_rowBuilder)
+	        self.init(plainRowBuilder: plainRowBuilder, rowBuilder: rowBuilder)
+	    }
+	}
+	"""
+
+	/// What the tree writes for the root of `sharedCycleFunctionBesideSendableReaderRecordsText`.
+	private static let sharedCycleFunctionBesideSendableReaderTreeText = """
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_plainRowBuilder() -> Row {
+	            let label = Label()
+	            let badgeBuilder = SendableErasedInstantiator<(), AnyBadge> {
+	                AnyBadge(__safeDI_badgeBuilder())
+	            }
+	            let rowBuilder = Instantiator<Row>(__safeDI_plainRowBuilder)
+	            return Row(label: label, badgeBuilder: badgeBuilder, rowBuilder: rowBuilder)
+	        }
+	        @Sendable nonisolated func __safeDI_badgeBuilder() -> Badge {
+	            let icon = Icon()
+	            return Badge(icon: icon)
+	        }
+	        let plainRowBuilder = Instantiator<Row>(__safeDI_plainRowBuilder)
+	        @Sendable nonisolated func __safeDI_rowBuilder() -> Row {
+	            let label = Label()
+	            let badgeBuilder = SendableErasedInstantiator<(), AnyBadge> {
+	                AnyBadge(__safeDI_badgeBuilder())
+	            }
+	            let rowBuilder = Instantiator<Row>(__safeDI_rowBuilder)
+	            return Row(label: label, badgeBuilder: badgeBuilder, rowBuilder: rowBuilder)
+	        }
+	        let rowBuilder = SendableInstantiator<Row>(__safeDI_rowBuilder)
+	        self.init(plainRowBuilder: plainRowBuilder, rowBuilder: rowBuilder)
+	    }
+	}
+	"""
 
 	private static let generatedFilePreamble = generatedFileHeader + """
 	#if canImport(SafeDI)
