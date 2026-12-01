@@ -75,7 +75,7 @@ extension NodeRecords {
 		let statements: [GeneratedCode]
 		if let closedCall, let stored = world.publicMockCallParts.closedStatements(of: closedCall) {
 			if let observer = ClosedCallStatementsObservation.observer {
-				try observer.function(ClosedCallStatementsObservation.Reading(stored: stored.map { $0.spelled() }, spelledByReader: statementsBeforeGuard(of: records, spelledCall: spelledCall, namesInScope: namesInScope, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, in: world).map { $0.spelled() }))
+				try observer.function(ClosedCallStatementsObservation.Reading(stored: stored, spelledByReader: statementsBeforeGuard(of: records, spelledCall: spelledCall, namesInScope: namesInScope, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, in: world)))
 			}
 			statements = stored
 		} else {

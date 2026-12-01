@@ -53,14 +53,11 @@ enum FillFindingFacts {
 			for field in hole.fields where readLabels.contains(field.property.label) {
 				let label = field.property.label
 				fieldFormsByCaseAndLabel["\(caseKey)\u{0}\(label)", default: []].insert(field.property.typeDescription.unwrapped)
-				let isReadable = switch field.access {
-				case .open, .public:
-					true
-				case .package, .internal:
-					rootModuleName != nil && rootModuleName == hole.scopeSeamModule.moduleName
-				case .fileprivate, .private:
-					false
-				}
+				// A field is as visible as its type's proof (`TypeAccessProof`), and no field's type is `fileprivate` or `private`:
+				// Swift rejects an initializer less private than a type it takes, and the macro rejects an `@Instantiable` type whose
+				// initializer is `fileprivate` or `private` (`FixableInstantiableError.missingRequiredInitializer`), so every
+				// type a declaration of the seam's tree takes is at least `internal`. Below `public`, only the seam's own module reads it.
+				let isReadable = field.access >= .public || (rootModuleName != nil && rootModuleName == hole.scopeSeamModule.moduleName)
 				guard isReadable else { return true }
 				for form in formsByLabel[label, default: []] {
 					// As `validateFills` asks whether a field gives a receive its value.

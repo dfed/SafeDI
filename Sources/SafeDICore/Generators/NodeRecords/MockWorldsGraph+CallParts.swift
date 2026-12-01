@@ -70,11 +70,12 @@ extension MockWorldsGraph {
 			}
 			if case .success = part, !readsCallersScope {
 				callParts.store(part, for: key)
-				// The families the call fills, listed once for every root that makes it, inside a `@Sendable` function or not.
+				// The families the call fills and the builders `mock()` takes for them, made once for every root that makes it,
+				// inside a `@Sendable` function or not.
 				let callScope = world.scope(of: call)
 				if let publicMockCall = callScope.publicMockCall {
 					for isInsideSendableFunction in [false, true] {
-						callParts.store(filledFamilies: ScopeGenerator.filledFamilies(ofCallsFillingEveryBuilder: [(publicMockCall, ObjectIdentifier(callScope.identity), isInsideSendableFunction)]), ofCallWithRecord: callScope.identity, isInsideSendableFunction: isInsideSendableFunction)
+						callParts.store(filledCallBuilders: SharedFilledCallBuilders(families: FilledFamily.families(ofCallsFillingEveryBuilder: [(publicMockCall, ObjectIdentifier(callScope.identity), isInsideSendableFunction)])), ofCallWithRecord: callScope.identity, isInsideSendableFunction: isInsideSendableFunction)
 					}
 				}
 				mockedTypesSpellingCallParts.insert(worlds[firstWorld].mockedType)

@@ -803,7 +803,22 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		// first root's lowering spells what the call declares before its guard, its fills' functions and its level
 		// functions, and every other root reads those statements whole from the module's call parts. A root that reads them
 		// spells, for the observer, what it would have written from the fills' own entries, which is the same text.
-		func generate(rootCount: Int, sharesMockWorlds: Bool, comparesReaders: Bool) async throws -> (files: [String: String], statementsSpelled: Int, familiesListed: Int, readings: [ClosedCallStatementsObservation.Reading]) {
+		func generate(rootCount: Int, sharesMockWorlds: Bool, comparesReaders: Bool, declaresRootForwardingBuildersLabel: Bool = false) async throws -> (files: [String: String], statementsSpelled: Int, familiesListed: Int, buildersMade: Int, readings: [ClosedCallStatementsObservation.Reading]) {
+			// A root that forwards a value under the label of the builder `mock()` takes for `Service`: its builder is
+			// named apart, so it makes its own builders.
+			let rootForwardingBuildersLabel = declaresRootForwardingBuildersLabel ? """
+
+			@Instantiable(generateMock: true)
+			public final class RootForwarding: Instantiable {
+			    public init(serviceBuilder: String, screen: Screen) {
+			        self.serviceBuilder = serviceBuilder
+			        self.screen = screen
+			    }
+
+			    @Forwarded let serviceBuilder: String
+			    @Instantiated let screen: Screen
+			}
+			""" : ""
 			let roots = (0..<rootCount).map { index in
 				"""
 
@@ -849,7 +864,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 				public final class DefaultLogger: Logger, Instantiable {
 				    public init() {}
 				}
-				""" + roots], dependencies: ["Feed"]),
+				""" + roots + rootForwardingBuildersLabel], dependencies: ["Feed"]),
 			]
 			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 			let (readingStream, readingContinuation) = AsyncStream.makeStream(of: ClosedCallStatementsObservation.Reading.self)
@@ -868,19 +883,22 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			readingContinuation.finish()
 			var statementsSpelled = 0
 			var familiesListed = 0
+			var buildersMade = 0
 			for await counted in stream {
 				if counted.step == .spellingFilledCallStatements {
 					statementsSpelled += counted.elementCount
 				} else if counted.step == .listingFilledFamiliesOfCalls {
 					familiesListed += counted.elementCount
+				} else if counted.step == .makingBuildersOfFilledFamilies {
+					buildersMade += counted.elementCount
 				}
 			}
 			var readings = [ClosedCallStatementsObservation.Reading]()
 			for await reading in readingStream {
 				readings.append(reading)
 			}
-			#expect(reports.filter { $0.outcome == MockRootTreeSkipReport.leftUnbuilt }.count == rootCount)
-			return (files, statementsSpelled, familiesListed, readings)
+			#expect(reports.filter { $0.outcome == MockRootTreeSkipReport.leftUnbuilt }.count >= rootCount)
+			return (files, statementsSpelled, familiesListed, buildersMade, readings)
 		}
 		let shared = try await generate(rootCount: 20, sharesMockWorlds: true, comparesReaders: false)
 		let sharedWithRootAdded = try await generate(rootCount: 21, sharesMockWorlds: true, comparesReaders: false)
@@ -890,10 +908,21 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		// The families the call fills are listed for the call, never for a root: a root added lists none.
 		#expect(shared.familiesListed > 0)
 		#expect(sharedWithRootAdded.familiesListed == shared.familiesListed)
+		// So are the builders `mock()` takes for those families, which each root holds as the call's parts hold them.
+		#expect(shared.buildersMade > 0)
+		#expect(sharedWithRootAdded.buildersMade == shared.buildersMade)
+		// A root that has a parameter of a builder's label names the builder apart, so it makes its own, and its mock
+		// is the one a module that shares no worlds writes.
+		let sharedWithRootForwarding = try await generate(rootCount: 20, sharesMockWorlds: true, comparesReaders: false, declaresRootForwardingBuildersLabel: true)
+		#expect(sharedWithRootForwarding.buildersMade > shared.buildersMade)
+		let apartWithRootForwarding = try await generate(rootCount: 20, sharesMockWorlds: false, comparesReaders: false, declaresRootForwardingBuildersLabel: true)
+		#expect(sharedWithRootForwarding.files == apartWithRootForwarding.files)
+		#expect(sharedWithRootForwarding.files.values.joined().components(separatedBy: "serviceBuilder_: ").count == 2)
 		// A module that shares no worlds has no store, and each root spells its own; the files are the same.
 		let apart = try await generate(rootCount: 20, sharesMockWorlds: false, comparesReaders: false)
 		#expect(apart.statementsSpelled == 20)
 		#expect(apart.familiesListed >= 20)
+		#expect(apart.buildersMade >= 20 * 2)
 		#expect(shared.files == apart.files)
 		// Every root but the first reads the stored statements, which are what it spells from the fills' own entries.
 		let compared = try await generate(rootCount: 20, sharesMockWorlds: true, comparesReaders: true)

@@ -1,0 +1,173 @@
+#if DEBUG
+extension S327_T0 {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            t6_S327_T3: (() -> S327_Leaf)? = nil,
+            t6: (() -> S327_T3)? = nil,
+            t5Builder: ((S327_T3?) -> S327_T4)? = nil,
+            t9Builder: S327_T0.SafeDIMockConfiguration = .init(),
+            anyT8Builder: S327_T1.SafeDIMockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                t6_S327_T3: t6_S327_T3,
+                t6: t6,
+                t5Builder: t5Builder,
+                t9Builder: t9Builder,
+                anyT8Builder: anyT8Builder
+            )
+        }
+
+        var t6_S327_T3: (() -> S327_Leaf)? { __safeDI_storage.t6_S327_T3 }
+        var t6: (() -> S327_T3)? { __safeDI_storage.t6 }
+        var t5Builder: ((S327_T3?) -> S327_T4)? { __safeDI_storage.t5Builder }
+        var t9Builder: S327_T0.SafeDIMockConfiguration { __safeDI_storage.t9Builder }
+        var anyT8Builder: S327_T1.SafeDIMockConfiguration { __safeDI_storage.anyT8Builder }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                t6_S327_T3: (() -> S327_Leaf)?,
+                t6: (() -> S327_T3)?,
+                t5Builder: ((S327_T3?) -> S327_T4)?,
+                t9Builder: S327_T0.SafeDIMockConfiguration,
+                anyT8Builder: S327_T1.SafeDIMockConfiguration
+            ) {
+                self.t6_S327_T3 = t6_S327_T3
+                self.t6 = t6
+                self.t5Builder = t5Builder
+                self.t9Builder = t9Builder
+                self.anyT8Builder = anyT8Builder
+            }
+
+            let t6_S327_T3: (() -> S327_Leaf)?
+            let t6: (() -> S327_T3)?
+            let t5Builder: ((S327_T3?) -> S327_T4)?
+            let t9Builder: S327_T0.SafeDIMockConfiguration
+            let anyT8Builder: S327_T1.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S327_T0 {
+        struct __safeDI_Configured<Configuration> {
+            let configuration: Configuration
+        }
+        final class __safeDI_Place {
+            let slot: Int?
+            let isNearestOfType: Bool
+            let configured: Any
+            let above: __safeDI_Place?
+            let jump: __safeDI_Place?
+            let nearestOfTypeAbove: __safeDI_Place?
+            let configuredType: ObjectIdentifier
+            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+            let depth: Int
+            let entered0: UInt64
+            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+                self.slot = slot
+                self.isNearestOfType = isNearestOfType
+                self.configured = configured
+                self.above = above
+                let depthAbove = above?.depth ?? 0
+                let near = above?.jump
+                let nearDepth = near?.depth ?? 0
+                depth = depthAbove + 1
+                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+                nearestOfTypeAbove = nearestAbove
+                configuredType = ObjectIdentifier(type(of: configured))
+                if isNearestOfType, let nearestAbove {
+                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+                    nearestOfEachTypeAbove = nearestOfEachType
+                } else {
+                    nearestOfEachTypeAbove = [:]
+                }
+                let word = slot.map { $0 >> 6 } ?? -1
+                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+            }
+            func has(_ slot: Int) -> Bool {
+                let bit: UInt64 = 1 << UInt64(slot & 63)
+                switch slot >> 6 {
+                case 0: return entered0 & bit != 0
+                default: return false
+                }
+            }
+        }
+        struct __safeDI_Entered<Configuration> {
+            let configuration: Configuration
+            var top: __safeDI_Place?
+            func nearest<Handed>(_: Handed.Type) -> Handed? {
+                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+                if let candidate = place, candidate.configuredType != type {
+                    place = candidate.nearestOfEachTypeAbove[type]
+                }
+                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+                return found.configuration
+            }
+            func entering<Handed>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+                if var place = top, place.has(slot) {
+                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+                        place = next
+                    }
+                    if let found = place.configured as? __safeDI_Configured<Handed> {
+                        return .init(configuration: found.configuration, top: place)
+                    }
+                }
+                if nearestOfType, let nearest = nearest(Handed.self) {
+                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+                }
+                let configuration = handed()
+                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+            }
+            func enteringNearest<Handed>(_ handed: Handed) -> __safeDI_Entered<Handed> {
+                .init(configuration: handed, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(configuration: handed), above: top))
+            }
+        }
+        let __safeDI_entered = __safeDI_Entered(configuration: ())
+        let t6_S327_T3 = if let safeDIBuilder = safeDIOverrides.t6_S327_T3 { safeDIBuilder() } else { S327_Leaf() }
+        let t6 = if let safeDIBuilder = safeDIOverrides.t6 { safeDIBuilder() } else { S327_T3() }
+        func __safeDI_t5Builder(safeDIOverrides: ((S327_T3?) -> S327_T4)?) -> S327_T4 {
+            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(t6) } else { S327_T4(t6: t6) }
+        }
+        let t5Builder = Instantiator<S327_T4> {
+            __safeDI_t5Builder(safeDIOverrides: safeDIOverrides.t5Builder)
+        }
+        func __safeDI_t9Builder(__safeDI_entered: __safeDI_Entered<S327_T0.SafeDIMockConfiguration>) -> S327_T0 {
+            let t6_S327_T3 = if let safeDIBuilder = __safeDI_entered.configuration.t6_S327_T3 { safeDIBuilder() } else { S327_Leaf() }
+            let t9Builder = Instantiator<S327_T0> { __safeDI_t9Builder(__safeDI_entered: __safeDI_entered.entering(0, S327_T0.SafeDIMockConfiguration(), nearestOfType: true)) }
+            let anyT8Builder = ErasedInstantiator<(), S327_AnyT1> {
+                __safeDI_anyT8Builder(safeDIOverrides: __safeDI_entered.configuration.anyT8Builder)
+            }
+            let t5BuilderAlias: Instantiator<S327_T4> = t5Builder // Declared as S327_T0.t5BuilderAlias
+            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t6_S327_T3, t9Builder, anyT8Builder, t5BuilderAlias) } else { S327_T0(t6_S327_T3: t6_S327_T3, t9Builder: t9Builder, anyT8Builder: anyT8Builder, t5BuilderAlias: t5BuilderAlias) }
+        }
+        func __safeDI_anyT8Builder(safeDIOverrides: S327_T1.SafeDIMockConfiguration) -> S327_AnyT1 {
+            let t5Builder = Instantiator<S327_T4> {
+                __safeDI_t5Builder(safeDIOverrides: safeDIOverrides.t5Builder)
+            }
+            let anyT4Builder = ErasedInstantiator<(), S327_AnyT5> { __safeDI_anyT4Builder(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.anyT4Builder)) }
+            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { S327_AnyT1(safeDIBuilder(t5Builder, anyT4Builder, t6)) } else { S327_AnyT1(S327_T1(t5Builder: t5Builder, anyT4Builder: anyT4Builder, t6: t6)) }
+        }
+        func __safeDI_anyT4Builder(__safeDI_entered: __safeDI_Entered<S327_T5.SafeDIMockConfiguration>) -> S327_AnyT5 {
+            let t4Builder = Instantiator<S327_T5> { __safeDI_t4Builder(__safeDI_entered: __safeDI_entered.entering(1, S327_T5.SafeDIMockConfiguration(), nearestOfType: true)) }
+            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { S327_AnyT5(safeDIBuilder(t4Builder, t6)) } else { S327_AnyT5(S327_T5(t4Builder: t4Builder, t6: t6)) }
+        }
+        func __safeDI_t4Builder(__safeDI_entered: __safeDI_Entered<S327_T5.SafeDIMockConfiguration>) -> S327_T5 {
+            let t4Builder = Instantiator<S327_T5> { __safeDI_t4Builder(__safeDI_entered: __safeDI_entered.entering(1, S327_T5.SafeDIMockConfiguration(), nearestOfType: true)) }
+            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t4Builder, t6) } else { S327_T5(t4Builder: t4Builder, t6: t6) }
+        }
+        let t9Builder = Instantiator<S327_T0> { __safeDI_t9Builder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.t9Builder, nearestOfType: true)) }
+        let anyT8Builder = ErasedInstantiator<(), S327_AnyT1> {
+            __safeDI_anyT8Builder(safeDIOverrides: safeDIOverrides.anyT8Builder)
+        }
+        let t5BuilderAlias: Instantiator<S327_T4> = t5Builder // Declared as S327_T0.t5BuilderAlias
+        return S327_T0(t6_S327_T3: t6_S327_T3, t9Builder: t9Builder, anyT8Builder: anyT8Builder, t5BuilderAlias: t5BuilderAlias)
+    }
+}
+#endif
