@@ -563,6 +563,55 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_sizesEachWorldsFoldsByWhatItReads_whenUnrelatedRootDoublesModulesLabels() async throws {
+		// Every root instantiates the first link of one chain of 64, and `AUnrelated`, built first, instantiates 128 labels no
+		// other root reads, twice the labels and reads the chain's worlds share. A world numbers its reads and labels with the
+		// module's IDs, so a fold whose columns spanned the module's IDs grew with that root in every world built after it: the
+		// unrelated root adds its own world's columns alone, at 4 roots as at 16.
+		let length = 64
+		let unrelatedLabelCount = 128
+		var unrelatedRootsColumns = [Int]()
+		for rootCount in [4, 16] {
+			var columnsByShape = [Int]()
+			for hasUnrelatedRoot in [false, true] {
+				var types = [String]()
+				if hasUnrelatedRoot {
+					types.append(seamFixtureType(named: "AUnrelated", isRoot: true, isFinalClass: true, declarations: (0..<unrelatedLabelCount).map { "@Instantiated let unrelated\($0): Leaf" }))
+					types.append(seamFixtureType(named: "Leaf", isFinalClass: true, declarations: []))
+				}
+				for root in 0..<rootCount {
+					types.append(seamFixtureType(named: "Root\(root)", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let link0: Link0"]))
+				}
+				for link in 0..<length {
+					let declarations = link + 1 < length ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []
+					types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
+				}
+				let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+				_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+					var filesToDelete = [URL]()
+					defer {
+						for file in filesToDelete {
+							try? FileManager.default.removeItem(at: file)
+						}
+					}
+					return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+				}
+				continuation.finish()
+				var columns = 0
+				for await work in stream where work.step == .sizingWorldFoldColumns {
+					columns += work.elementCount
+				}
+				columnsByShape.append(columns)
+			}
+			#expect(columnsByShape[0] > 0)
+			unrelatedRootsColumns.append(columnsByShape[1] - columnsByShape[0])
+		}
+		#expect(unrelatedRootsColumns[0] > 0)
+		#expect(unrelatedRootsColumns[1] == unrelatedRootsColumns[0], "\(unrelatedRootsColumns)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesRecordTheSameDeclaredEdgesInEveryWorld_whenOneRootInstantiatesAnother() async throws {
 		// `Outer` instantiates the root `Inner`, so `Inner`'s record is a world's root and another world's child, and the
 		// shared `Shared` a declaration both worlds reach.

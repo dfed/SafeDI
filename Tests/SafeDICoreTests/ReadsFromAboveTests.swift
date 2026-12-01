@@ -23,6 +23,48 @@ import Testing
 
 struct ReadsFromAboveTests {
 	@Test
+	func reads_foldsAsWideAsItsSpaceInIdOrder_whenRowsHoldFarApartIds() {
+		// The same graph as `reads_hidesReadOnlyAtNodeThatHidesIt_whenTargetBeneathReadsIt`, its reads numbered 70000, 5 and
+		// 1000 in a space of their own: the fold is three columns wide, and every row gives back the IDs in their order.
+		let graph = OrderedGraph(root: 0) { node in
+			[0: [1, 2], 1: [2]][node, default: []]
+		}
+		let space = BitColumnSpace(ids: [1000, 70000, 5, 1000])
+		let own = BitRows(rowCount: 3, space: space) { row, insert in
+			[[1000], [], [5, 70000, 5]][row].forEach(insert)
+		}
+		let hidden = BitRows(rowCount: 3, space: space) { row, insert in
+			[[], [70000], []][row].forEach(insert)
+		}
+		let reads = ReadsFromAbove(graph: graph, own: own, hidden: hidden)
+
+		#expect(space.ids == [5, 1000, 70000])
+		#expect(own.columnCount == 3)
+		#expect(graph.nodes.indices.map { reads.reads(of: $0) } == [[5, 1000, 70000], [5], [5, 70000]])
+		#expect(reads.rows.contains(70000, inRow: 2))
+		#expect(!reads.rows.contains(1000, inRow: 2))
+		#expect(reads.rows.rank(of: 70000, inRow: 0) == 2)
+		var ranked = [Int32: Int]()
+		reads.rows.forEachColumn(inRow: 0) { id, rank in
+			ranked[id] = rank
+		}
+		#expect(ranked == [5: 0, 1000: 1, 70000: 2])
+	}
+
+	@Test
+	func bitRows_holdsNothingOfIdItsSpaceLacks_whenGivenOne() {
+		let space = BitColumnSpace(ids: [3, 9])
+		let rows = BitRows(rowCount: 1, space: space) { _, insert in
+			[9, 4].forEach(insert)
+		}
+
+		#expect(rows.columns(inRow: 0) == [9])
+		#expect(!rows.contains(4, inRow: 0))
+		#expect(rows.rank(of: 4, inRow: 0) == nil)
+		#expect(space.entryCount == 4)
+	}
+
+	@Test
 	func reads_hidesReadOnlyAtNodeThatHidesIt_whenTargetBeneathReadsIt() {
 		// 0 builds 1 and 2, and 1 builds 2. 2 reads 0 and 1; 1 hides 0, so 0 reaches the root only straight from 2.
 		let graph = OrderedGraph(root: 0) { node in
@@ -123,16 +165,17 @@ struct ReadsFromAboveTests {
 		let graph = OrderedGraph(root: 0) { node in
 			[0: [1, 2, 3]][node, default: []]
 		}
-		let own = BitRows(rowCount: 4, columnCount: 3) { row, insert in
+		let readSpace = BitColumnSpace(ids: 0..<3)
+		let own = BitRows(rowCount: 4, space: readSpace) { row, insert in
 			[[], [1], [2], [0]][row].forEach(insert)
 		}
-		let hidden = BitRows(rowCount: 4, columnCount: 3) { row, insert in
+		let hidden = BitRows(rowCount: 4, space: readSpace) { row, insert in
 			[[], [1], [2], [0]][row].forEach(insert)
 		}
 		// The root answers, at its edge to each member, the member's own label and the label it rebinds, so a call that
 		// makes the member again hands it both.
 		let answered: [Int32: [Int32]] = [1: [0, 1], 2: [1, 2], 3: [2, 0]]
-		let madeAgain = MadeAgainEdges(graph: graph, setsByEdge: [[(node: 2, label: 1, parentEdge: 1, reboundDeclaration: 2, memberLabel: 1)], [(node: 3, label: 2, parentEdge: 2, reboundDeclaration: 3, memberLabel: 2)], [(node: 1, label: 0, parentEdge: 0, reboundDeclaration: 1, memberLabel: 0)]], readCount: 3) { member, _ in
+		let madeAgain = MadeAgainEdges(graph: graph, setsByEdge: [[(node: 2, label: 1, parentEdge: 1, reboundDeclaration: 2, memberLabel: 1)], [(node: 3, label: 2, parentEdge: 2, reboundDeclaration: 3, memberLabel: 2)], [(node: 1, label: 0, parentEdge: 0, reboundDeclaration: 1, memberLabel: 0)]], readSpace: readSpace) { member, _ in
 			answered[member, default: []]
 		}
 		let reads = ReadsFromAbove(graph: graph, own: own, hidden: hidden, madeAgain: madeAgain)

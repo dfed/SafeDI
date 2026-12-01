@@ -92,6 +92,7 @@ struct SafeDIToolMockRootScalingTests: ~Copyable {
 		.matchingMockWorldsRows: "facts core: the 2.4.7 content split",
 		.promotingMockRoot: "lane 7: promotion per mock root",
 		.scanningMockWorldForErased: "lane 7: erased scan per mock world",
+		.sizingWorldFoldColumns: "facts core: mock rooted sites build off the module set",
 		.writingMockWorldsRowColumns: "facts core: the 2.4.7 content split",
 	]
 

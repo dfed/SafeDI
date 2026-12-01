@@ -724,22 +724,29 @@ extension DependencyTreeGenerator.ParameterReads {
 				labelIDs[graph.labelTexts[Int(label)]] = label
 			}
 			let nodes = graph.graph.nodes
-			let labelCount = graph.labelTexts.count
-			let own = BitRows(rowCount: nodes.count, columnCount: labelCount) { index, insert in
+			// The labels the fold's rows are given, numbered for the fold, so it is as wide as the labels the world reads and
+			// binds, never the module's.
+			var foldedLabels = graph.labelIDs
+			for index in nodes.indices {
+				foldedLabels.append(contentsOf: graph.worldBindings(of: index).map(\.label))
+			}
+			let labelSpace = BitColumnSpace(ids: foldedLabels)
+			let own = BitRows(rowCount: nodes.count, space: labelSpace) { index, insert in
 				for label in Self.ownLabels(of: nodes[index]) {
 					labelIDs[label].map(insert)
 				}
 			}
-			let hidden = BitRows(rowCount: nodes.count, columnCount: labelCount) { index, insert in
+			let hidden = BitRows(rowCount: nodes.count, space: labelSpace) { index, insert in
 				for binding in graph.worldBindings(of: index) {
 					insert(binding.label)
 				}
 			}
-			let hiddenAtEdge = BitRows(rowCount: graph.graph.edgeCount, columnCount: labelCount) { edge, insert in
+			let hiddenAtEdge = BitRows(rowCount: graph.graph.edgeCount, space: labelSpace) { edge, insert in
 				for property in graph.receives.boundFromScopeStruct(atEdge: edge) {
 					labelIDs[graph.propertyTable[Int(property)].label].map(insert)
 				}
 			}
+			GenerationWork.record(labelSpace.entryCount + own.columnCount + hidden.columnCount + hiddenAtEdge.columnCount, by: .sizingWorldFoldColumns)
 			self.hiddenAtEdge = hiddenAtEdge
 			reads = ReadsFromAbove(graph: graph.graph, own: own, hidden: hidden, hiddenAtEdge: hiddenAtEdge)
 		}

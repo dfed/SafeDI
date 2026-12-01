@@ -39,14 +39,15 @@ struct MadeAgainEdges: Sendable {
 	///   share a set where they hold the same members, labels, parent edges and declarations, and a set's identity
 	///   (`identity(ofSet:)`) where they hold the same members, labels and declarations, which is what tells variants
 	///   apart: a variant two parents' edges call with one key and one identity makes its first caller's set again.
-	///   - readCount: The number of reads of the world, the columns of `answeredAtParentEdge`.
+	///   - readSpace: The reads of the world, the columns of `answeredAtParentEdge`, numbered as the world's other folds of
+	///     reads number them.
 	///   - answeredAtParentEdge: The reads of a member, by its node and its parent's edge, that the parent answers at that
 	///     edge whoever calls it: the labels the member rebinds there and its own label. A call that makes the member again
 	///     hands it those, so they never reach its caller's reads.
 	init(
 		graph: OrderedGraph<some Hashable & Sendable>,
 		setsByEdge: [[(node: Int32, label: Int32, parentEdge: Int32, reboundDeclaration: Int32, memberLabel: Int32)]],
-		readCount: Int,
+		readSpace: BitColumnSpace,
 		answeredAtParentEdge: (_ member: Int32, _ parentEdge: Int32) -> [Int32],
 	) {
 		// Set 0 is the empty set.
@@ -105,7 +106,7 @@ struct MadeAgainEdges: Sendable {
 		self.members = members
 		let targets = members.map { setTargets[Int($0)] }
 		self.targets = targets
-		answered = BitRows(rowCount: setTargets.count, columnCount: readCount) { member, insert in
+		answered = BitRows(rowCount: setTargets.count, space: readSpace) { member, insert in
 			answeredAtParentEdge(setTargets[member], setParentEdges[member]).forEach(insert)
 		}
 		self.setByEdge = setByEdge
