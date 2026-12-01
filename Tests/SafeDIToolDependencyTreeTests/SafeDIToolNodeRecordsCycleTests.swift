@@ -1453,6 +1453,72 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsTheSeamsTree_whenSharedPlaceInSeamsOwnTreeBuildsTwinOfPlaceOnThePath() async throws {
+		// The shape above inside a seam's own tree: `Seam`'s records would write the shared place once, but there the
+		// function `secondBuilder`'s closer calls takes `theme`, which the records leave out, and the place beneath the twin
+		// is another kind (seam corpus seeds 35 and 84), so the seam's own world keeps its tree.
+		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true) public final class Root: Instantiable {
+					    @Instantiated let seam: Seam
+					    public init(seam: Seam) {
+					        self.seam = seam
+					    }
+					}
+
+					@Instantiable(generateDependencyTree: true) public final class Seam: Instantiable {
+					    @Instantiated let secondBuilder: Instantiator<Second>
+					    @Instantiated let firstBuilder: Instantiator<First>
+					    public init(secondBuilder: Instantiator<Second>, firstBuilder: Instantiator<First>) {
+					        self.secondBuilder = secondBuilder
+					        self.firstBuilder = firstBuilder
+					    }
+					}
+
+					@Instantiable public final class First: Instantiable {
+					    @Instantiated let theme: Theme
+					    @Instantiated let model: LazilyInstantiated<Model>
+					    public init(theme: Theme, model: LazilyInstantiated<Model>) {
+					        self.theme = theme
+					        self.model = model
+					    }
+					}
+
+					@Instantiable public final class Second: Instantiable {
+					    @Instantiated let theme: Theme
+					    @Instantiated let model: Model
+					    public init(theme: Theme, model: Model) {
+					        self.theme = theme
+					        self.model = model
+					    }
+					}
+
+					@Instantiable public final class Model: Instantiable {
+					    @Received let theme: Theme
+					    @Instantiated let secondBuilder: Instantiator<Second>
+					    public init(theme: Theme, secondBuilder: Instantiator<Second>) {
+					        self.theme = theme
+					        self.secondBuilder = secondBuilder
+					    }
+					}
+
+					@Instantiable public final class Theme: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(reports.filter { $0.root == "Seam" }.map(\.refusal) == [nil, "cycleVariantsPartitionApart"])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootAsTheTreeDoes_whenTwoBodiesNameOneVariantsFunctionApart() async throws {
 		// `A`'s body names `Leaf`'s `aBuilder` apart from the root's, which `bBuilder`'s tree closes on, and `Other`'s body
 		// keeps the name of the same variant's function: the variant's one place takes the name apart, and `Other`'s body
