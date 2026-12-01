@@ -179,6 +179,27 @@ struct SafeDIToolNodeRecordsFillBeingBuiltTests: ~Copyable {
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
+	@Test(arguments: [[], ["@Instantiated let token: Token"]])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutFilledCallFromNodeRecords_whenCalledSeamReceivesValueOnlyIfAvailable(callerDeclarations: [String]) async throws {
+		// `Host` receives `token` only if available, which `Root` declares or not: the call that fills `Host`'s `gadget` is
+		// passed `token` or `nil`, as a call that fills nothing is.
+		let reports = try await reports(of: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol Gadget {}",
+				seamFixtureType(named: "Token", declarations: []),
+				seamFixtureType(named: "Host", isSeam: true, declarations: ["@Received(onlyIfAvailable: true) let token: Token?", "@Instantiated let gadget: any Gadget"]),
+			],
+			app: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultGadget", fulfilling: "Gadget", declarations: []),
+				seamFixtureType(named: "Root", isRoot: true, declarations: callerDeclarations + ["@Instantiated let host: Host"]),
+			],
+		))
+		#expect(reports.filter { $0.root == "Root" }.map(\.everyRefusal) == [[]])
+		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_keepsRootOnItsTree_whenFillOfCaseStandsForPlaceThatBuildsValueReadOnlyIfAvailableAfterIt() async {
