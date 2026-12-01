@@ -288,6 +288,9 @@ protocol NodeRecordLoopFacts {
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32>
 	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID>
 	var loopMembersSharedApart: [Int32] { get }
+	/// Whether the world has a loop of builders: where it has none, `madeAgain(from:)` and `madeAgain(of:)` answer nothing
+	/// for every node, so a loop's ask answers without walking the world (`NodeRecords.isMockLoopMember(_:in:)`).
+	var hasLoopOfBuilders: Bool { get }
 	/// The members `variant` makes again, and the property it rebinds each as (`TypeFactsWorld.madeAgain(of:)`,
 	/// `madeAgainProperties(of:)`), which a record of the variant rebinds.
 	func madeAgain(of variant: VariantID) -> ArraySlice<Int32>
@@ -348,6 +351,10 @@ extension NodeRecordSources {
 }
 
 extension TypeFactsGraph: NodeRecordSources {
+	var hasLoopOfBuilders: Bool {
+		madeAgain != nil
+	}
+
 	func placeCycleParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsVariantCycleParameters {
 		variantCycleParameters(of: cycleFunctionParameters(in: cycleFacts))
 	}
