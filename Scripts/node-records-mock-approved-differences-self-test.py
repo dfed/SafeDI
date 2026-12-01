@@ -2,7 +2,7 @@
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 5 bound at another point of mock(), 13, 16 with a
 loop at two levels, with a member that takes the places a mock’s cycles entered, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, with a loop member’s `_received` function, with two mocks in one file and with the places a combined file declares at its scope, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
 function, with one family, and read per mock where two mocks each declare a function of one name, 48 with a hand-written mock's construction function, 49 with the walk taking the instance as optional, 50, 57, 13 where a cycle closes on the copy
-that was handed nil, 63 with its nil argument and a parameter its binding hides, 65 with a fill body each of two places writes in place, and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
+that was handed nil, 63 with its nil argument and a parameter its binding hides, 65 with a fill body each of two places writes in place, 68 with a function whose block binds the label it takes, and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
 and hand edits of the records' text after each of which the pair
 must differ, and pairs that must differ as they are (an override read in place, in a function handed to a wrapper, of a configuration that is not Sendable; read so in
 a function the records build in Sendable places, it is approved: 23-sendable-places, the root both actor-on-cycle tests of SafeDIToolNodeRecordsMockActorTests lay out). Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
@@ -179,6 +179,15 @@ def everywhere(old, new):
         if text.count(old) < 1:
             raise SystemExit('the fixture no longer holds: ' + old)
         return text.replace(old, new)
+    return edit
+
+
+def each_everywhere(*pairs):
+    """everywhere() for each pair, in order"""
+    def edit(text):
+        for old, new in pairs:
+            text = everywhere(old, new)(text)
+        return text
     return edit
 
 
@@ -372,6 +381,23 @@ CASES = [
      once('{ __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered) }', '{ __safeDI_stepBuilder(__safeDI_entered: __safeDI_entered) }')),
     ('20-self', 'the call enters another place instead of handing its own on',
      once('{ __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered) }', '{ __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering("detail", __safeDI_entered.configuration)) }')),
+    ('68', 'a call in the block that binds the label hands the function another value',
+     once('__safeDI_screen3Builder(renamedService: renamedService, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.screen3Builder))',
+          '__safeDI_screen3Builder(renamedService: nil, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.screen3Builder))')),
+    ('68', 'the block binds the label in another type than the function takes',
+     once('let renamedService: Service? = service // Declared as Screen2.renamedService',
+          'let renamedService: Service = service // Declared as Screen2.renamedService')),
+    ('68', 'the function takes the label in another type than the block binds',
+     once('func __safeDI_screen3Builder(renamedService: Service?, ', 'func __safeDI_screen3Builder(renamedService: Service, ')),
+    ('68', 'mock()’s function that builds Screen0 takes no rename, so it reads mock()’s own',
+     each_everywhere(('func __safeDI_screen0Builder(renamedService: Service?, ', 'func __safeDI_screen0Builder('),
+                ('__safeDI_screen0Builder(renamedService: renamedService, ', '__safeDI_screen0Builder('))),
+    ('68', 'mock()’s function that builds the relay takes no rename, so it reads mock()’s own',
+     each_everywhere(('func __safeDI_relay(renamedService: Service?, ', 'func __safeDI_relay('),
+                ('__safeDI_relay(renamedService: renamedService, ', '__safeDI_relay('))),
+    ('68', 'a call hands the label from another name',
+     once('__safeDI_screen3Builder(renamedService: renamedService, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.screen3Builder))',
+          '__safeDI_screen3Builder(renamedService: service, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.screen3Builder))')),
     ('26', 'a call of the walk hands the parameter another value',
      once('__safeDI_screenBuilder(mark: mark_Mark)', '__safeDI_screenBuilder(mark: mark)'), 'walk'),
     ('26', 'the records’ function binds another name',
