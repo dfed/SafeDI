@@ -247,6 +247,9 @@ struct MockProgramText {
 
 	/// The prefix of a line `UnreadTypeComment` writes for `GenerateCommand` to resolve as it writes each file: a dump's
 	/// texts hold it unresolved, and it is read as a comment on both sides.
+	/// The generated functions of another type a mock calls as an event, never inlined as a home.
+	static let calledAcrossModules: Set<String> = ["__safeDI_init", "__safeDI_mock", "__safeDI_mockDefault"]
+
 	static let unreadTypesMarker = "\u{1}UnreadTypes\u{1}"
 
 	static func parsed(_ text: String) -> SourceFileSyntax {
@@ -315,10 +318,13 @@ struct MockProgramText {
 			reader.converter = SourceLocationConverter(fileName: "home", tree: file)
 			for extensionDeclaration in Self.extensions(in: file) {
 				let extendedType = extensionDeclaration.extendedType.trimmedDescription
+				// A shipped file declares a type's other generated members beside its homes: only the homes are read. A seam's
+				// initializer and a public mock's tier functions (`__safeDI_init`, `__safeDI_mock`, `__safeDI_mockDefault`)
+				// are what both tools write for a mock to call across a module, events on both sides, never a home.
 				for member in extensionDeclaration.memberBlock.members {
-					guard let function = member.decl.as(FunctionDeclSyntax.self), function.name.text.hasPrefix("__safeDI_") else {
-						throw MockProgramFault(stage: "parse", line: nil, reason: "a home’s file declares \(member.decl.trimmedDescription.prefix(60))")
-					}
+					guard let function = member.decl.as(FunctionDeclSyntax.self), function.name.text.hasPrefix("__safeDI_"),
+					      !Self.calledAcrossModules.contains(function.name.text)
+					else { continue }
 					try addHome(reader.function(function, homeType: extendedType), of: extendedType)
 				}
 			}
@@ -541,7 +547,12 @@ struct MockProgramSyntaxReader {
 				pendingEnteredStart = pendingEnteredStart ?? Syntax(item.item)
 				pendingEnteredLines += lines
 				if item.item.is(VariableDeclSyntax.self) {
-					guard let form = acceptsEnteredPlaces(pendingEnteredLines) else {
+					// A shipped file declares the entered places' types once for its module, outside every mock, and the mock
+					// writes only the value with none entered, whose names say the form.
+					let shippedForm = pendingEnteredLines.count == 1 ? [MockProgramEnteredForm.plain, .sendableBesidePlain].first {
+						pendingEnteredLines[0] == "let \($0.noneEnteredName) = \($0.enteredTypeName)(configuration: ())"
+					} : nil
+					guard let form = shippedForm ?? acceptsEnteredPlaces(pendingEnteredLines) else {
 						throw defect(pendingEnteredStart ?? Syntax(item.item), "the entered places are declared in a form the generator never writes")
 					}
 					statements.append(.enteredPlaces(form))
