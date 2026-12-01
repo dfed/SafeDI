@@ -637,8 +637,16 @@ extension DependencyTreeGenerator {
 			if let lowered = lowering.result {
 				laidOutUnbuiltMockRoots.append((instantiable: instantiable, unbuilt: unbuilt, lowered: lowered))
 				// A root that calls homes is left out: its tree's text restores only with the homes' claims, which the two texts do
-				// not carry. The oracle's observer counts it as exempt, never as an absent event.
-				NodeRecordsOracleObservation.report(.taken(root: instantiable.concreteInstantiable.asSource, path: .mockUnbuilt, exemption: lowered.calledHomeRows.isEmpty ? nil : .callsHomes))
+				// not carry. The oracle's observer counts it as exempt, never as an absent event. A root laid out from its clean
+				// world is counted on that path, so a count of layouts taken from the events includes it; its comparison with its
+				// world built whole compares records with records, so it owes the walk's comparison below as any other root.
+				let takenPath: NodeRecordsOracleObservation.TakenPath = switch lowering.path {
+				case .cleanWorld:
+					.mockCleanWorld
+				case .worldBuiltWhole, .worldBuiltWholeAfterCleanWorldRefused:
+					.mockUnbuilt
+				}
+				NodeRecordsOracleObservation.report(.taken(root: instantiable.concreteInstantiable.asSource, path: takenPath, exemption: lowered.calledHomeRows.isEmpty ? nil : .callsHomes))
 				if NodeRecordsObservation.observer != nil, lowered.calledHomeRows.isEmpty {
 					comparedLaidOutRoots.append((instantiable: instantiable, promoted: promoted, laidOut: lowered))
 				}

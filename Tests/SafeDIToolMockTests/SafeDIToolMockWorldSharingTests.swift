@@ -48,6 +48,71 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_countsCleanWorldLayoutsAndTheirComparisons_whenTwoMockRootsAreLaidOutFromCleanWorlds() async throws {
+		// Both roots are laid out from their clean worlds. The oracle's events count each on the clean world's path, compared
+		// with the walk and with its world built whole, so a count of layouts taken from the events includes them.
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsOracleTally.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		_ = try await NodeRecordsChecks.$oracleTallyObserver.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+					try await executeSafeDIToolTest(
+						swiftFileContent: [
+							"""
+							@Instantiable(generateMock: true)
+							public struct AlphaScreen: Instantiable {
+							    public init(store: SessionStore) {
+							        self.store = store
+							    }
+
+							    @Instantiated let store: SessionStore
+							}
+							""",
+							"""
+							@Instantiable(generateMock: true)
+							public struct BetaScreen: Instantiable {
+							    public init(store: SessionStore) {
+							        self.store = store
+							    }
+
+							    @Instantiated let store: SessionStore
+							}
+							""",
+							"""
+							@Instantiable
+							public struct SessionStore: Instantiable {
+							    public init(clock: Clock) {
+							        self.clock = clock
+							    }
+
+							    @Instantiated let clock: Clock
+							}
+							""",
+							"""
+							@Instantiable
+							public struct Clock: Instantiable {
+							    public init() {}
+							}
+							""",
+						],
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &filesMade,
+					)
+				}
+			}
+		}
+		continuation.finish()
+		var tallies = [NodeRecordsOracleTally]()
+		for await tally in stream {
+			tallies.append(tally)
+		}
+		#expect(tallies.map(\.pinLine) == ["taken mockWalk=0 mockUnbuilt=0 mockCleanWorld=2 productionNodeRecords=0 perTypePlan=0; compared walk=2 tree=0 worldBuiltWhole=2; exempt callsHomes=0 pastTreeLimit=0 statedDifferenceFromTree=0"])
+		#expect(tallies.map(\.rootsTakenAndNeverCompared) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsSharedSubtreeOnce_whenTwoMockRootsInstantiateIt() async throws {
 		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
