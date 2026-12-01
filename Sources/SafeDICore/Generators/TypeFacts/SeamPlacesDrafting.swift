@@ -358,12 +358,10 @@ struct SeamPlacesDrafts: Sendable {
 			return lhs.count < rhs.count
 		}
 		// The cases in the stored graph's order, the order of the tree's walk to their sites: by their naming routes in
-		// source order, whatever their holes' labels and however their builders are named apart, and on one route a plain
-		// case before a `@Sendable` one.
-		self.cases = namedCases.sorted { lhs, rhs in
-			guard lhs.namingRoute == rhs.namingRoute else { return routePrecedes(lhs.namingRoute, rhs.namingRoute) }
-			return !lhs.isBuiltInSendableFunction && rhs.isBuiltInSendableFunction
-		}
+		// source order, whatever their holes' labels and however their builders are named apart. No two cases share a route:
+		// the cases of one hole differ only in family, and a route's levels fix the family it reaches its owner in (the slot
+		// `namingRoutes` keeps it in), so one route names one case.
+		self.cases = namedCases.sorted { lhs, rhs in routePrecedes(lhs.namingRoute, rhs.namingRoute) }
 		namingWork = naming.work
 		self.buildsInLine = buildsInLine
 		self.closesCycle = closesCycle
@@ -422,13 +420,13 @@ struct SeamPlacesDrafts: Sendable {
 		closesCycle[world.variants.callOffset(of: Int(level.variant)) + Int(level.edge)]
 	}
 
-	/// Whether the routes through `parent`, the call that builds `level`'s variant in line, build the level's edge in line,
-	/// and whether they close a cycle at it: what `buildsInLine(_:)` and `closesCycle(_:)` say over every route, said over
-	/// those through one parent, so that a level a cycle splits keeps the parents of each way it is entered.
-	func entries(of level: SeamPlacesLevelID, through parent: SeamPlacesLevelID) -> (buildsInLine: Bool, closesCycle: Bool) {
-		guard let arrival = arrivals[world.variants.callOffset(of: Int(parent.variant)) + Int(parent.edge)] else {
-			return (buildsInLine(level), closesCycle(level))
-		}
+	/// Whether the routes through `parent`, a call that builds `level`'s variant, build the level's edge in line, and
+	/// whether they close a cycle at it: what `buildsInLine(_:)` and `closesCycle(_:)` say over every route, said over
+	/// those through one parent, so that a level a cycle splits keeps the parents of each way it is entered. `nil` where
+	/// `parent` builds nothing in line: the route fold writes a call's arrival exactly where it marks the call as built in
+	/// line (`routeFold(of:)`).
+	func entries(of level: SeamPlacesLevelID, through parent: SeamPlacesLevelID) -> (buildsInLine: Bool, closesCycle: Bool)? {
+		guard let arrival = arrivals[world.variants.callOffset(of: Int(parent.variant)) + Int(parent.edge)] else { return nil }
 		let declaration = world.declaration(of: level.variant)
 		let edges = world.edgeFacts(from: declaration)
 		let calls = world.calls(of: level.variant)
@@ -559,11 +557,11 @@ struct SeamPlacesDrafts: Sendable {
 			return route.reversed()
 		}
 		/// Whether `lhs`, a route whose labels are those of `rhs`, precedes it in source order: at the first step they part.
+		/// Two routes that arrive at one slot always part at some step: each route node is its parent's and one step, kept
+		/// once per arrival, so one route a step-prefix of the other would lead along followed calls from a variant back to
+		/// itself, which the cut calls this walk does not follow forbid.
 		func precedesInSourceOrder(_ lhs: Int32, _ rhs: Int32) -> Bool {
-			for (lhsStep, rhsStep) in zip(route(endingAt: lhs), route(endingAt: rhs)) where lhsStep != rhsStep {
-				return Dependency.DeclarationLocation.precedesInSourceOrder(declarationLocation(of: lhsStep, in: world), declarationLocation(of: rhsStep, in: world))
-			}
-			return false
+			zip(route(endingAt: lhs), route(endingAt: rhs)).first(where: { $0 != $1 }).map { Dependency.DeclarationLocation.precedesInSourceOrder(declarationLocation(of: $0.0, in: world), declarationLocation(of: $0.1, in: world)) } ?? false
 		}
 		// The trie of the routes' label pieces; a route reaching a variant arrives at the node of its last piece, a slot
 		// per variant and whether the route opened a `@Sendable` function.
@@ -644,7 +642,12 @@ struct SeamPlacesDrafts: Sendable {
 							arrivalNode = child(of: arrivalNode, piece: String(decoding: piece, as: UTF8.self))
 						}
 					}
-					let opensSendableFunction = opened || edges[edges.startIndex + index].opens.opensSendableFunction
+					// The families pass's `@Sendable` functions: the edge's wrapper's, a fill's that builds its tree in one, or the
+					// callee's own builder function where a cycle makes it `@Sendable`.
+					let opensSendableFunction = opened
+						|| edges[edges.startIndex + index].opens.opensSendableFunction
+						|| edgeFillsInSendableFunction(step, in: world)
+						|| world.isMadeSendableByClosingCall(callee)
 					trie[Int(arrivalNode)].arrivals.append((Int32(routeNodes.count - 1), 2 * Int(callee) + (opensSendableFunction ? 1 : 0)))
 				}
 			}
@@ -687,8 +690,9 @@ struct SeamPlacesDrafts: Sendable {
 				}
 				return slots.compactMap { kept[$0].first.map { (owner, $0.route, $0.order) } }
 			}
-			guard let least = reached.min(by: { $0.order < $1.order }) else { return [] }
-			return route(endingAt: least.route) + [least.owner]
+			// The walk reaches every case's owner in the case's family: the families pass that made the case walks the same
+			// edges and opens a `@Sendable` function where this walk does.
+			return reached.min(by: { $0.order < $1.order }).map { least in route(endingAt: least.route) + [least.owner] } ?? []
 		}
 		return (routes, work)
 	}
