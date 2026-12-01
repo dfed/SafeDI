@@ -2366,6 +2366,117 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		#expect(report.differences == [])
 	}
 
+	/// `GammaScreen` builds `gauge` itself before `deck`, which builds `gauge` too, and names `Gauge`'s uncovered `service`
+	/// apart from its own `service: ServiceB`. So its world takes no row `AlphaScreen` made: `Gauge`'s row reads the name
+	/// otherwise, and `Deck`'s row, whose own questions it answers alike, calls that `Gauge` row, which the world has
+	/// already settled on another of. `GammaScreen` takes a row of each of its own.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesRowOfCallerAgain_whenWorldSettledItsCalleeOnAnotherRowBefore() async throws {
+		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaScreen: Instantiable {
+					    public init(panel: Panel) {
+					        self.panel = panel
+					    }
+
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct GammaScreen: Instantiable {
+					    public init(hub: Hub, service: ServiceB) {
+					        self.hub = hub
+					        self.service = service
+					    }
+
+					    @Instantiated let hub: Hub
+					    @Instantiated let service: ServiceB
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(deck: Deck) {
+					        self.deck = deck
+					    }
+
+					    @Instantiated let deck: Deck
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Hub: Instantiable {
+					    public init(gauge: Gauge, deck: Deck) {
+					        self.gauge = gauge
+					        self.deck = deck
+					    }
+
+					    @Instantiated let gauge: Gauge
+					    @Instantiated let deck: Deck
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Deck: Instantiable {
+					    public init(gauge: Gauge) {
+					        self.gauge = gauge
+					    }
+
+					    @Instantiated let gauge: Gauge
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Gauge: Instantiable {
+					    public init(service: ServiceA) {
+					        self.service = service
+					    }
+
+					    @Instantiated let service: ServiceA
+					}
+					""",
+					"""
+					public struct ServiceA {}
+					""",
+					"""
+					public struct ServiceB {}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: v0 deck: Deck, record, calls [1]
+		  firstParentCapturesOverridesLocal(d0): false
+		  sendableConfigurationTypeNames(): []
+		  edgesConfigurationsLeaveOut(): []
+		1: v1 gauge: Gauge, record, calls []
+		  placeBuilderBinding(service: ServiceA): nil
+		  uncoveredParameterName(service: ServiceA): service
+		  sendableConfigurationTypeNames(): []
+		2: v1 gauge: Gauge, record, calls []
+		  placeBuilderBinding(service: ServiceA): nil
+		  uncoveredParameterName(service: ServiceA): service_ServiceA
+		  sendableConfigurationTypeNames(): []
+		3: v0 deck: Deck, record, calls [2]
+		  firstParentCapturesOverridesLocal(d0): false
+		  sendableConfigurationTypeNames(): []
+		  edgesConfigurationsLeaveOut(): []
+		rows per variant: [2, 2]
+		worlds:
+		AlphaScreen: [0]
+		GammaScreen: [2, 3]
+		""")
+		#expect(report.differences == [])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
