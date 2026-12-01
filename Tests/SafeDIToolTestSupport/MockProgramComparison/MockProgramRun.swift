@@ -110,11 +110,11 @@ final class MockProgramScope {
 	/// Whether `name`, read here, names a `let` not declared yet.
 	func isDeclaredLater(_ name: String) -> Bool {
 		if bindings[name] != nil {
-			return false
+			false
 		} else if declaredLater.contains(name) {
-			return true
+			true
 		} else {
-			return parent?.isDeclaredLater(name) ?? false
+			parent?.isDeclaredLater(name) ?? false
 		}
 	}
 }
