@@ -384,6 +384,36 @@ public enum RootFunctionHoisting {
 		return names
 	}
 
+	/// The root functions `codes` hold outside every other root function, once per name, in the order `names(in:)` reaches
+	/// them, each as the code that holds it, with the root functions its own plan holds.
+	static func outermostRootFunctions(in codes: [GeneratedCode]) -> [GeneratedCode] {
+		var rootFunctions = [GeneratedCode]()
+		var seenNames = Set<String>()
+		var work = Array(codes.reversed())
+		var levelsRead = 0
+		while let code = work.popLast() {
+			levelsRead += 1
+			switch code.node {
+			case let .sequence(pieces), let .lines(pieces):
+				work.append(contentsOf: pieces.reversed())
+			case let .indented(inner, _),
+			     let .omittingRootFunctions(inner, _),
+			     let .sendableFunction(inner):
+				work.append(inner)
+			case let .place(plan) where plan.code.holdsRootFunction:
+				work.append(plan.code)
+			case .text, .place:
+				break
+			case let .rootFunction(record, _):
+				if seenNames.insert(record.name).inserted {
+					rootFunctions.append(code)
+				}
+			}
+		}
+		GenerationWork.record(levelsRead, by: .findingRootFunctions)
+		return rootFunctions
+	}
+
 	/// The root functions `codes` hold that can be declared once wherever they are reached, as `names(in:)` lists them:
 	/// none reached with two keys, nor inside a `@Sendable` function where it cannot be declared `@Sendable`, since its
 	/// declaration was written for code that is not `@Sendable`.

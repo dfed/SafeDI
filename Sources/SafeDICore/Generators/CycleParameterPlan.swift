@@ -99,9 +99,26 @@ enum CycleParameterPlan {
 	/// generator.
 	static func settledSeed(ofTreeRootedAt root: ScopeGenerator) -> CycleParameterSeed? {
 		guard let rootPlace = Place(planning: root) else { return nil }
+		defer {
+			releasePlaces(beneath: rootPlace)
+		}
 		var searches = Searches()
 		while settleOneRound(from: rootPlace, searches: &searches) {}
 		return seeds(from: rootPlace)
+	}
+
+	/// Empties each place's children, with an explicit stack, so that the places are freed one at a time: freed by their
+	/// parents' deinitializers, a lazy cycle through a few hundred types nested one deinitializer per place, deeper than a
+	/// concurrency thread's stack holds.
+	private static func releasePlaces(beneath rootPlace: Place) {
+		var places = [rootPlace]
+		while let place = places.popLast() {
+			let children = place.children
+			place.children = []
+			for case let .place(childPlace) in children {
+				places.append(childPlace)
+			}
+		}
 	}
 
 	/// What a search found at a place. A search's results are a function of its generator, the parameters it is passed and

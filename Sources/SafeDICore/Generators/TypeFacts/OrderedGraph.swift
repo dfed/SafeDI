@@ -219,6 +219,11 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 		componentSizes[Int(componentByNode[index])] > 1 || edges(from: index).contains(Int32(index))
 	}
 
+	/// Whether the node is a root the walk started from, which no earlier root's walk reached.
+	func isRoot(_ index: Int) -> Bool {
+		Int(parentByNode[index]) == index
+	}
+
 	/// The first chain from a root to the node, depth first in edge order, the root first and the node last: the chain
 	/// along which the walk first reached it, from the root whose walk reached it.
 	func firstRoute(to index: Int) -> [Int] {

@@ -125,15 +125,26 @@ struct PublicMockFilledCallRecords: Sendable {
 	/// The fill an override closure of the call is handed a function over for each builder the call fills, by the builder's
 	/// label (`PublicMockCallFillRecords.overrideFillsByLabel`).
 	let overrideFillsByLabel: [String: PublicMockCallFillRecords.OverrideFill]
+	/// The caller's declaration each fill's read of the caller's scope is handed, once per label, in label order: what the
+	/// root level functions read where the call is written, so the body builds each before the call.
+	let callerReadDeclarations: [Property]
 
 	/// The records of `call`, reached as `variant`.
 	/// - Throws: The refusal of a call whose fills' facts node records leave to the tree, or that a fill encloses.
 	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, mockRootHoles: SeamHoles?) throws(NodeRecordRefusal) -> PublicMockFilledCallRecords {
 		let callerSources = FillCallerSources(world: world)
+		var readsAboveRoot = false
+		var callerReadDeclarationsByLabel = [String: Property]()
 		let callPart = try PublicMockCallFillRecords.of(call: call, in: world, mockRootHoles: mockRootHoles) { facts in
-			callerSources.of(facts: facts, call: call, variant: variant)
+			readsAboveRoot = readsAboveRoot || callerSources.readsAboveRoot(facts: facts, call: call, variant: variant)
+			for case let declared? in callerSources.declarations(facts: facts, call: call, variant: variant) where callerReadDeclarationsByLabel[declared.label] == nil {
+				callerReadDeclarationsByLabel[declared.label] = declared
+			}
+			return callerSources.of(facts: facts, call: call, variant: variant)
 		}
-		return joining(callPart, PublicMockCallerFillRecords.of(callPart, call: call, variant: variant, sources: callerSources))
+		// A value the mock binds at its root, which no declaration of its world holds, is left to the walk.
+		guard !readsAboveRoot else { throw .publicMockCallFills }
+		return joining(callPart, PublicMockCallerFillRecords.of(callPart, call: call, variant: variant, sources: callerSources, callerReadDeclarations: callerReadDeclarationsByLabel.sorted { $0.key < $1.key }.map(\.value)))
 	}
 
 	/// The records of `call`, reached as `variant`, made of the call part another world made for the module
@@ -144,7 +155,8 @@ struct PublicMockFilledCallRecords: Sendable {
 		let scope = world.scope(of: call)
 		guard let key = PublicMockCallKey(callOf: scope), case let .success(storedPart)? = world.publicMockCallParts.part(for: key), !FillInnerScopes.isInsideFill(call, in: world), let callPart = storedPart.at(call: call, holeArguments: scope.holeArguments, in: world) else { return nil }
 		let callerSources = FillCallerSources(world: world)
-		return joining(callPart, PublicMockCallerFillRecords.of(callPart, call: call, variant: variant, sources: callerSources))
+		// A stored part's fills read nothing of the caller's scope (`MockWorldsGraph.callParts`), so it reads no declaration of it.
+		return joining(callPart, PublicMockCallerFillRecords.of(callPart, call: call, variant: variant, sources: callerSources, callerReadDeclarations: []))
 	}
 
 	/// The records of a call made of `callPart` and what its fills see of the caller's scope, `callerPart`.
@@ -157,6 +169,7 @@ struct PublicMockFilledCallRecords: Sendable {
 			inlinedFillKeys: callPart.inlinedFillKeys,
 			rootCallsByLabel: callPart.rootCallsByLabel,
 			overrideFillsByLabel: callPart.overrideFillsByLabel,
+			callerReadDeclarations: callerPart.callerReadDeclarations,
 		)
 	}
 }
@@ -166,10 +179,13 @@ struct PublicMockFilledCallRecords: Sendable {
 struct PublicMockCallerFillRecords: Sendable {
 	/// Each fill's declarations, in the order of `PublicMockCallFillRecords.fills` (`FilledCallRecords.Fill.callerDeclarations`).
 	let callerDeclarationsOfFills: [[Property]]
+	/// The caller's declaration each fill's read of the caller's scope is handed (`PublicMockFilledCallRecords.callerReadDeclarations`).
+	let callerReadDeclarations: [Property]
 
-	/// What the fills of `callPart`, `call`'s, see of the caller's scope where `call` is reached as `variant`.
-	static func of(_ callPart: PublicMockCallFillRecords, call: DeclarationID, variant: VariantID, sources: FillCallerSources) -> PublicMockCallerFillRecords {
-		PublicMockCallerFillRecords(callerDeclarationsOfFills: callPart.fills.map { sources.visibleDeclarations(facts: $0.facts, call: call, variant: variant) })
+	/// What the fills of `callPart`, `call`'s, see of the caller's scope where `call` is reached as `variant`, whose fills'
+	/// reads of the caller's scope `callerReadDeclarations` answer.
+	static func of(_ callPart: PublicMockCallFillRecords, call: DeclarationID, variant: VariantID, sources: FillCallerSources, callerReadDeclarations: [Property]) -> PublicMockCallerFillRecords {
+		PublicMockCallerFillRecords(callerDeclarationsOfFills: callPart.fills.map { sources.visibleDeclarations(facts: $0.facts, call: call, variant: variant) }, callerReadDeclarations: callerReadDeclarations)
 	}
 }
 

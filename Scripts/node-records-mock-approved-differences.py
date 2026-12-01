@@ -10,7 +10,10 @@ approved mock differences (the list in the mock writer's emission review) are re
 
 Each rewrite is one named entry and changes the records' text only. A text that still differs after every
 rewrite that applies fails; no rewrite ignores a root. Entries: 1+2 (a function handed its overrides, declared
-once in the root's body: instantiated again at each call, nested, reading safeDIOverrides directly), 4 (a
+once in the root's body: instantiated again at each call, nested, reading safeDIOverrides directly; so is one a
+hoisted function declares in its own body, and a moved function never reads a name a scope between its declaration
+and its place binds again), 39 homes (a type's home, read without the tests' claims: declared in each mock that
+calls it for 1+2 to place, or written in place where a mock returns its own type's home), 4 (a
 wrapper's binding states its type), 6 (an unlabeled argument written "_: value"), 8 (a constant's binding
 states its type), 9 (a keyword member in backticks), 10 (a public mock’s guard line once in the root’s body:
 written again before each nested copy of the function it stands before), 48 (1+2 in a public mock's generated-only
@@ -50,6 +53,9 @@ that holds the place already declares a function of that name: the records decla
 body under one name no body of the world gives a function or refers to, `_` appended until it is free, where the
 walk names it apart in one body and under its label in the other) has no rewrite: the values are the walk's
 (SafeDIToolNodeRecordsMockCycleWalkTests), and a pair that holds it fails until one is written.
+65 (a fill body the walk declares once in the mock's body as `__safeDI_fillBody_<hash>()`, called as the whole
+body of each function that fills the hole, the records write in place in each of those functions) reads the walk's
+declaration, only where the body reads no name it does not declare.
 """
 import collections
 import re
@@ -145,6 +151,21 @@ def loop_member_key(name,expr,loop,entered):
         number,rest=expr[1:].split(HANDED,1)
         return (name,HANDS[int(number)],rest,loop)
     return (name,expr,loop)
+def local_hoisted(lines,indent):
+    """the functions declared at `indent` in `lines` that are handed their overrides (or a loop's configuration), taken
+    out as mock()'s own are (`unhoist`): each its declaration, its body at no indentation, and the guard line before it"""
+    rest=[];local={};k=0
+    while k<len(lines):
+        m=FUNC.match(lines[k])
+        if m and len(m.group(1))==indent and re.search(r'(^|, )(?:safeDIOverrides|__safeDI_\w+_loopConfiguration_*): ',m.group(4)):
+            e=block_end(lines,k)
+            guard=rest.pop() if rest and GUARD.match(rest[-1]) else None
+            if m.group(3) in local: raise SystemExit('a body declares two functions of one name')
+            local[m.group(3)]=(' '*8+lines[k].lstrip(),[b[indent+4:] if b else b for b in lines[k+1:e]],guard)
+            k=e+1
+        else:
+            rest.append(lines[k]);k+=1
+    return rest,local
 def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),referenced=None):
     """lines: body of one function (or root) at base_indent. returns new lines."""
     out=[]
@@ -179,6 +200,8 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             scope=dict(entered)
             scope[('sendable above',)]=entered.get(('sendable above',),False) or own.group(2) in NONISOLATED_MARKS
             scope[('shadowed',)]=shadowed
+            # what this function binds for itself, which a function 1+2 moves into it may not read as a capture
+            scope[('scopes',)]=entered.get(('scopes',),())+((frozenset(),frozenset(names_bound(line))|frozenset(b for x in lines[i+1:end] for b in names_bound(x))),)
             out.append(line)
             out+=expand(lines[i+1:end],hoisted,base_indent+4,scope,nearest,visible|level,referenced)
             out.append(lines[end])
@@ -378,6 +401,24 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             # decides (`resolve_ambiguous_plain`).
             marker='func ';ALSO_USED.append('24');DROPPED_24.add((base_indent,stem(newname)))
         inst=([ind+guard.strip()] if guard else [])+[ind+marker+newname+'('+params+')'+m.group(5)+' {']
+        # entry 1+2 within a hoisted function: a function the records declare in this copy's body, handed its own
+        # overrides, is instantiated where this body calls it, as mock()'s own are (the walk nests it there too).
+        # Taken out before this copy's overrides are written into its body: its body reads its own.
+        body,local=local_hoisted(body,0)
+        if local:
+            ALSO_USED.append('1+2 nested')
+        # a function the records declare out of the place the walk nests it reads, of what it does not bind or take
+        # itself, the binding of the body the records declare it in. Nested here, it reads the nearest binding of
+        # the name instead, so a name that a scope between that body and this place binds again (a copy's
+        # parameter, a let, a closure's parameter) would be read from another binding: refused, as a capture
+        # handed on is (entry 30's rule, held for every function 1+2 moves)
+        own_names=set(p.split(':')[0].split()[-1].strip('`') for p in plist if p.split(':')[0].split())
+        own_names|=set(b for x in body for b in names_bound(x))
+        since=entered.get(('declared at',name),0)
+        rebound=frozenset().union(*[labels for _,labels in entered.get(('scopes',),())[since:]]) - own_names
+        for label in sorted(rebound):
+            if any(re.search(r'(?<![\w.$`])`?'+re.escape(label)+r'`?(?![\w`:])',x) for x in body):
+                raise SystemExit('%s reads %s, which a scope between its declaration and this place binds again' % (name,label))
         sub=[ (ind+'    '+b if b else b) for b in (fold_empty(TOKEN.sub(lambda _:expr,x)) if expr is not None else x for x in body)]
         if handed: sub=[handed.sub(lambda _:loop,x) for x in sub]
         if how: sub=[choose_left_out(x,left_out) for x in sub]
@@ -411,7 +452,12 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
         # with the keys a call beneath closes on it by: what a closing call may not hand as a capture
         inside[('scopes',)]=entered.get(('scopes',),())+((frozenset(k for k in inside if k not in entered),
             frozenset(label.strip('`') for label in kept_labels)|frozenset(b for x in body for b in names_bound(x))),)
-        sub=expand(sub,hoisted,base_indent+4,inside,below,visible|level,referenced)
+        # entry 1+2 within a hoisted function: a function the records declare in this copy's body, handed its own
+        # overrides, is instantiated where this body calls it, as mock()'s own are (the walk nests it there too)
+        for local_name in local:
+            # a function this copy declares reads this copy's own bindings: only scopes below it bind again
+            inside[('declared at',local_name)]=len(inside[('scopes',)])
+        sub=expand(sub,dict(hoisted,**local),base_indent+4,inside,below,visible|level,referenced)
         inst+=sub+[ind+'}']
         # find statement start in out
         k=len(out)
@@ -720,7 +766,9 @@ def e20(text,walk=None):
     # entry 20, cycle kind form c: the places list's declaration and the calls that hand it on are removed.
     # What a function then reads of its configuration, and every other line, stays in the byte comparison.
     PLACES_SEEN[0]=False
-    if 'let __safeDI_entered = __safeDI_Entered(configuration: ())' in text: return e20_places(text)
+    # a module's file that declares the places' classes at file scope and binds no value (its configuration file,
+    # where mocks are on) is read as a combined file's declaration, where the walk's file declares none
+    if 'let __safeDI_entered = __safeDI_Entered(configuration: ())' in text or FILE_SCOPE_PLACES.search(text) and not (walk is not None and FILE_SCOPE_PLACES.search(walk)): return e20_places(text,walk)
     if 'struct __safeDI_EnteredPlaces {' not in text: return text
     lines=text.split('\n');out=[];i=0
     while i<len(lines):
@@ -901,7 +949,8 @@ PLACES_FIRST_LINES={
     'struct __safeDI_Configured<Configuration> {':'classes',
     'nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {':'classes',
 }
-def e20_places(text):
+FILE_SCOPE_PLACES=re.compile(r'^struct __safeDI_Configured<Configuration> \{$',re.M)
+def e20_places(text,walk=None):
     # entry 20, cycle kind form c with the places in an enum: the declaration is removed only where it is,
     # line for line, the text the generator writes; a function handed its configuration with the places takes
     # the configuration alone; a call that enters a place, or hands the places on, hands the configuration
@@ -917,20 +966,28 @@ def e20_places(text):
         for named_apart,plain in (('__safeDI_SendablePlace','__safeDI_Place'),('__safeDI_SendableConfigured','__safeDI_Configured'),('__safeDI_SendableEntered','__safeDI_Entered'),('__safeDI_enteredSendable','__safeDI_entered')):
             text=re.sub(r'(?<![\w])'+named_apart+r'(?![\w])',plain,text)
     lines=text.split('\n');out=[];i=0;inside=None
+    # whether the mock() being read has bound its places' value yet: a file of several mocks binds it once in each
+    bound=False
+    # whether a declaration removed with the #if DEBUG block it alone fills ended the file
+    ends_file=False
     while i<len(lines):
         line=lines[i]
-        if line.strip()=='let __safeDI_entered = __safeDI_Entered(configuration: ())' and not PLACES_SEEN[0]:
+        if MOCK.match(line): bound=False
+        if line.strip()=='let __safeDI_entered = __safeDI_Entered(configuration: ())' and not bound:
             # the module declares the plain places' types once, in the classes' text, at file scope, and mock() binds
             # only the value with none entered: its slots are the module's, of a count this text does not show
-            PLACES_FORM[0]='classes'
-            PLACES_SLOT_LIMIT[0]=float('inf')
-            PLACES_SEEN[0]=True
+            if PLACES_SEEN[0] and PLACES_FORM[0]!='classes': return text
+            if not PLACES_SEEN[0]:
+                PLACES_FORM[0]='classes'
+                PLACES_SLOT_LIMIT[0]=float('inf')
+                PLACES_SEEN[0]=True
+            bound=True
             i+=1; continue
         if line.strip() in PLACES_FIRST_LINES:
             indent=line[:len(line)-len(line.lstrip())]
             sendable=line.strip().startswith('nonisolated')
             form=PLACES_FIRST_LINES[line.strip()]
-            found=None
+            found=None;combined=False
             for enters_nearest in (False,True):
                 for passes in (False,True):
                     for leaves_out in (False,True):
@@ -940,11 +997,24 @@ def e20_places(text):
                             else: candidate=places_declaration_classes(sendable,enters_nearest,passes,leaves_out,64*words)
                             candidate=[indent+d if d else d for d in candidate]
                             if lines[i:i+len(candidate)]==candidate: found=candidate;limit=64*words
+                            # a file that holds several modules' mocks (Bazel's and Tuist's combined output) declares
+                            # the classes once at file scope, after its mocks, and each mock() binds the value itself
+                            elif not indent and form=='classes' and not (walk is not None and FILE_SCOPE_PLACES.search(walk)) and candidate[-1]=='let __safeDI_entered = __safeDI_Entered(configuration: ())' and lines[i:i+len(candidate)-1]==candidate[:-1]:
+                                found=candidate[:-1];limit=64*words;combined=True
             if found is None: return text
             PLACES_FORM[0]=form
             PLACES_SLOT_LIMIT[0]=max(limit,PLACES_SLOT_LIMIT[0]) if PLACES_SEEN[0] else limit
             PLACES_SEEN[0]=True
-            i+=len(found); continue
+            i+=len(found)
+            if combined:
+                if out and out[-1]=='#if DEBUG' and i<len(lines) and lines[i]=='#endif':
+                    # the declaration goes with the #if DEBUG block it alone fills
+                    out.pop();i+=1
+                    ends_file=lines[i:] in ([],[''])
+                else:
+                    # inside another block, it goes with the blank line before it
+                    while out and not out[-1]: out.pop()
+            continue
         f=FUNC.match(line)
         if f:
             parameter=ENTERED_PARAMETER.search(f.group(4))
@@ -986,6 +1056,12 @@ def e20_places(text):
                 line=line[:same.start(1)]+'safeDIOverrides: '+HANDED+str(len(HANDS)-1)+HANDED+'__safeDI_entered.configuration'+line[same.end(1):]
         if inside: line=line.replace('__safeDI_entered.configuration','safeDIOverrides')
         out.append(line);i+=1
+    if ends_file and walk is not None:
+        # the block that ended the file leaves the blank lines around it, which the walk's file, holding no such
+        # block, ends with as many of as it does: only blank lines at the end are read from the walk
+        while out and not out[-1]: out.pop()
+        walk_lines=walk.split('\n')
+        out+=['']*(len(walk_lines)-len('\n'.join(walk_lines).rstrip('\n').split('\n')))
     return '\n'.join(out)
 SAME_PLACE=re.compile(r'\b__safeDI_\w+\((?:[^()]*, )?(__safeDI_entered: __safeDI_entered)\)')
 NEAREST_LINE=re.compile(r'^( +)let __safeDI_entered = __safeDI_entered\.entering\((__safeDI_nearest\w+): \.init\((.+), above: __safeDI_entered\)\)$')
@@ -1007,6 +1083,62 @@ def per_mock(rewrite):
     return whole
 MOCK=re.compile(r'^    (?:public )?(?:@\w+ )*static func mock\(')
 LOCAL=re.compile(r'^( *)let (__safeDI_(\w+?)__(?:overrides|(?:\w+_)?safeDIBuilder)) = (safeDIOverrides(?:\.\w+)+)$')
+NESTED_FUNCTION=re.compile(r'^( *)(?:@Sendable )?(?:nonisolated )?func (\w+|`[^`]+`)\(.*\{$')
+CLOSURE_OPEN=re.compile(r'(?:[>(=,:]|\bin|^)\s*\{')
+def e23_closure_spans(line):
+    # the spans of a line inside a closure literal it opens: a brace after a generic argument list, an opening
+    # parenthesis, an assignment, a comma, a colon or nothing, never a statement's brace (if, else, func)
+    spans=[]
+    for opening in CLOSURE_OPEN.finditer(line):
+        start=opening.end()-1
+        depth=0
+        for k in range(start,len(line)):
+            if line[k]=='{': depth+=1
+            elif line[k]=='}':
+                depth-=1
+                if not depth: break
+        spans.append((start,k+1 if depth==0 else len(line)))
+    return spans
+E23_BEFORE=[]
+# the functions of the mock being rewritten that the records' own text hands its configuration in Sendable places
+E23_SENDABLE_PLACES=set()
+SENDABLE_PLACE_FUNCTION=re.compile(r'^ *(?:@Sendable )?(?:nonisolated )?func (__safeDI_\w+)\(__safeDI_entered: __safeDI_SendableEntered<')
+def e23_captures_sendable_place(function):
+    # whether the records' own text of this mock builds the function in Sendable places: a read deferred inside it
+    # then captures the function's __safeDI_SendableEntered, whose configuration the generator proved Sendable, not the
+    # mock's configuration that the rewritten text spells (the actor tests' shapes, 23-sendable-places)
+    return function in E23_SENDABLE_PLACES
+def e23_overrides_sendable(lines,before):
+    # whether the configuration of the mock whose body holds lines[before] is Sendable: its struct, the nearest
+    # SafeDIOverrides declared before, states Sendable, or is not public and stores its fields in a Sendable class
+    lines=E23_BEFORE+lines[:before+1]
+    for k in range(len(lines)-1,-1,-1):
+        declaration=re.match(r'^ *((?:\w+ )*)struct SafeDIOverrides\b(.*)\{$',lines[k])
+        if not declaration: continue
+        if 'Sendable' in declaration.group(2): return True
+        if 'public' in declaration.group(1).split(): return False
+        storage=next((l for l in lines[k+1:] if re.match(r'^ *(?:private )?final class __safeDI_Storage\b',l)),'')
+        return bool(re.search(r':\s*Sendable\s*\{$',storage))
+    return False
+def e23_defers_read(lines,start,end,reads):
+    # whether a read of the override in lines[start:end] runs later than the function's own body: inside a
+    # nested function that the body names as a value (handed to a wrapper) rather than calls, or inside a
+    # closure literal, on one line or opened at the end of one
+    deferred=set()
+    for k in range(start,end):
+        nested=NESTED_FUNCTION.match(lines[k])
+        opened=WRAPPED_CALL_OPEN.match(lines[k]) or (lines[k].rstrip().endswith('{') and any(b==len(lines[k].rstrip()) for _,b in e23_closure_spans(lines[k].rstrip())))
+        if nested:
+            name=re.compile(r'(?<![\w.])'+re.escape(nested.group(2))+r'(?![\w(])')
+            closing=block_end(lines,k)
+            if any(name.search(b) for b in lines[start:k]+lines[closing+1:end]): deferred.update(range(k+1,closing))
+        elif opened:
+            deferred.update(range(k+1,block_end(lines,k)))
+    for k in range(start,end):
+        for read in reads.finditer(lines[k]):
+            if k in deferred: return True
+            if any(a<read.start()<b for a,b in e23_closure_spans(lines[k])): return True
+    return False
 def e3(text,walk):
     # entry 3: the walk reads an actor's overrides into a local before the actor's function, and the records
     # read a local wherever a function is handed its overrides in a closure. Which places the walk gives a
@@ -1053,6 +1185,10 @@ def e3(text,walk):
                 e=block_end(lines,i)
                 reads=re.compile(re.escape(path)+r'(?![\w.])')
                 if not any(reads.search(b) for b in lines[i+1:e]): continue
+                # a read the records make later, in a function handed on as a value or in a closure, captures the
+                # mock's configuration, which the walk's read into a local first does not: where that configuration
+                # is not Sendable, what is built with the capture cannot be sent to an actor, and the texts differ
+                if not e23_overrides_sendable(lines,i) and not e23_captures_sendable_place(f.group(3)) and e23_defers_read(lines,i+1,e,reads): continue
                 lines[i+1:e]=[reads.sub(local.group(2),b) for b in lines[i+1:e]]
                 lines.insert(i,line)
                 ALSO_USED.append('23')
@@ -1527,7 +1663,25 @@ def bind_handed_parameter(lines,name,parameter,label,taken):
 e26=per_mock(e26)
 
 e21=per_mock(e21)
-e3=per_mock(e3)
+E23_RECORDS=['']
+def e3_per_mock(rewrite):
+    # per_mock, with the text before each mock kept, since the mock's SafeDIOverrides is declared there, and the
+    # functions the records' own text of each mock builds in Sendable places (entry 23)
+    def whole(text,walk):
+        ours=mock_bodies(text);theirs=mock_bodies(walk);original=mock_bodies(E23_RECORDS[0])
+        if len(ours)!=len(theirs): return text
+        out=[]
+        for number,(a,b) in enumerate(zip(ours,theirs)):
+            E23_BEFORE[:]=('\n'.join(ours[:number])).split('\n') if number else []
+            E23_SENDABLE_PLACES.clear()
+            if len(original)==len(ours):
+                E23_SENDABLE_PLACES.update(m.group(1) for m in map(SENDABLE_PLACE_FUNCTION.match,original[number].split('\n')) if m)
+            out.append(rewrite(a,b))
+        E23_BEFORE[:]=[]
+        E23_SENDABLE_PLACES.clear()
+        return '\n'.join(out)
+    return whole
+e3=e3_per_mock(e3)
 e5=per_mock(e5)
 e11=per_mock(e11)
 LOOP_INIT=re.compile(r'(__safeDI_\w+_loopConfiguration_*): \.init\(')
@@ -1703,7 +1857,8 @@ def e25(text,walk):
     expression. Both texts are brought to one form and compared byte for byte: in the records' text a name
     mock()'s body binds, bound again to nil, is written nil where it is read beneath that binding; in a copy
     of the walk's text the line that binds an optional label to a name mock()'s body binds is folded into the
-    reads of the label, and a function left with only its return, called once on the line after it, is the
+    reads of the label (but not into a function nested in the reader whose first statement binds the label
+    again, which reads its own binding), and a function left with only its return, called once on the line after it, is the
     expression it returns. Nothing else is forgiven: the pair is equal only if the two results are."""
     if text==walk: return text
     ours=text.split('\n');promoted=bound_by_mock(ours);changed=False;i=0
@@ -1725,9 +1880,18 @@ def e25(text,walk):
             bind=PIN_READ.match(theirs[i+1])
             if not bind or len(bind.group(1))!=indent+4 or bind.group(4) not in promoted_by_walk or bind.group(2)==bind.group(4): break
             label=bind.group(2);end=block_end(theirs,i)
-            if any(re.search(r'\b(?:let|var) `?'+re.escape(label)+r'`?\b|\{ *(?:[\w`, ]*, *)?`?'+re.escape(label)+r'`?(?: *,[\w`, ]*)? in\b|\bfunc [^(]+\((?:.*, )?(?:\w+ )?`?'+re.escape(label)+r'`?: ',x) for x in theirs[i+2:end]): return text
+            # a function nested in the reader whose first statement binds the label again reads its own binding
+            # throughout, so the fold leaves that function as it is; a binding anywhere else refuses the fold
+            rebinds=re.compile(r'\b(?:let|var) `?'+re.escape(label)+r'`?\b|\{ *(?:[\w`, ]*, *)?`?'+re.escape(label)+r'`?(?: *,[\w`, ]*)? in\b|\bfunc [^(]+\((?:.*, )?(?:\w+ )?`?'+re.escape(label)+r'`?: ')
+            shadowed=set();k=i+2
+            while k<end:
+                nested=FUNC.match(theirs[k])
+                if nested and k+1<end and re.match(r'^ +(?:let|var) `?'+re.escape(label)+r'`?\b',theirs[k+1]) and len(theirs[k+1])-len(theirs[k+1].lstrip())==len(nested.group(1))+4 and not rebinds.search(nested.group(4)):
+                    shadowed.update(range(k+1,block_end(theirs,k)));k=block_end(theirs,k)+1;continue
+                k+=1
+            if any(rebinds.search(theirs[k]) for k in range(i+2,end) if k not in shadowed): return text
             read=re.compile(r'(?<![\w.`])'+re.escape(label)+r'(?![\w`:])')
-            theirs[i+2:end]=[read.sub(bind.group(4),x) for x in theirs[i+2:end]]
+            theirs[i+2:end]=[x if i+2+n in shadowed else read.sub(bind.group(4),x) for n,x in enumerate(theirs[i+2:end])]
             del theirs[i+1];folded=True;changed=True
         if folded:
             end=block_end(theirs,i)
@@ -1816,7 +1980,8 @@ def e49(text,walk):
     # `label.instance` where the value is read. The rewrite writes the walk's form: the parameter's type in each
     # function that is handed the wrapper along the cycle, the plain label where `.instance` was read, and
     # `.instance` at each call from outside the cycle. Only where some function the walk declares with the name
-    # declares `label: T` and none declares the wrapper; a function joins only where every call of it hands the
+    # declares `label: T`, or every one declares `label: T?` (a node beneath receives the label only if available,
+    # and the rewrite then writes that spelling), and none declares the wrapper; a function joins only where every call of it hands the
     # label under its own name from inside a function that already joined, and every read of the label in a
     # function that joined is `label.instance` or that argument of a call of a function that joined. Anything else,
     # and a function that joined binding the label again, leaves the texts different.
@@ -1848,7 +2013,11 @@ def e49(text,walk):
         if len(found)!=1: continue
         for label,(parameter,of) in lazy_parameters(found[0]).items():
             theirs=walk_parameters.get(name,[])
-            if not theirs or not all(label+': '+of in declared and parameter not in declared for declared in theirs): continue
+            # the walk takes the instance as declared, or optional where a node it builds receives the label only if
+            # available: one spelling in every function the walk declares with the name
+            spellings=[spelling for spelling in (of,of+'?') if theirs and all(label+': '+spelling in declared and parameter not in declared for declared in theirs)]
+            if len(spellings)!=1: continue
+            walk_of=spellings[0]
             joined={name:found[0]}
             grew=True
             while grew:
@@ -1878,7 +2047,7 @@ def e49(text,walk):
             for other,i in joined.items():
                 for k in range(i+1,block_end(lines,i)): lines[k]=instance.sub(label,lines[k])
                 f=FUNC.match(lines[i])
-                parameters=[label+': '+of if p==parameter else p for p in split_top(f.group(4))]
+                parameters=[label+': '+walk_of if p==parameter else p for p in split_top(f.group(4))]
                 lines[i]=f.group(1)+f.group(2)+f.group(3)+'('+', '.join(parameters)+')'+f.group(5)+' {'
     return '\n'.join(lines)
 e49=per_mock(e49)
@@ -2059,10 +2228,175 @@ def e50(text,walk):
             k+=1
     return '\n'.join(lines)
 e50=per_mock(e50)
-REWRITES=[('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('36',e36),('11 per scope',e11_scopes)]
+FILL_BODY=re.compile(r'^( *)((?:@Sendable nonisolated )?func )(__safeDI_fillBody_\w+)\(\)( -> .+) \{$')
+FILL_BODY_KEYWORDS=frozenset(('let','var','return','func','if','else','guard','try','await','any','some','self','nil',
+    'true','false','in','as','is','switch','case','for','while','do','catch','throw'))
+def e65_reads_only_its_own(body):
+    """whether every name the body reads, beside a type's name, is one the body itself declares: a body that reads a
+    name from around it would read another value written in place than in the mock's body, where the walk declares it"""
+    declared=set()
+    for line in body:
+        declared.update(re.findall(r'\b(?:let|var|func) (\w+)',line))
+        declared.update(re.findall(r'(\w+) in\b',line))
+    for line in body:
+        line=re.sub(r'"(?:[^"\\]|\\.)*"','""',line)
+        for name in re.findall(r'(?<![\w.$`])([a-z_]\w*)\b(?!\s*:(?!:))',line):
+            if name not in FILL_BODY_KEYWORDS and name not in declared: return False
+    return True
+def e65(text,walk):
+    # entry 65 (lead, 2026-11-30): a fill body the walk declares once in the mock's body as a function that takes
+    # nothing, `__safeDI_fillBody_<hash>()`, and calls as the whole body of each function that fills the hole, the
+    # records write in place, as the body of each of those functions. The rewrite reads the walk's declaration: each
+    # function of the records whose declaration is the line of a function the walk's call is the whole body of, and
+    # whose body is the walk's fill body at its depth, is given the call, and the declaration goes between the two
+    # lines the walk declares it between. Only where the body reads no name it does not declare, so the value is the
+    # one the body builds wherever it stands, and only where every call the walk makes is accounted for.
+    if '__safeDI_fillBody_' not in walk or '__safeDI_fillBody_' in text: return text
+    theirs=walk.split('\n');lines=text.split('\n')
+    for i,line in enumerate(theirs):
+        declared=FILL_BODY.match(line)
+        if not declared: continue
+        indent,_,name,_=declared.groups()
+        end=block_end(theirs,i)
+        if end>=len(theirs) or any(body_line and not body_line.startswith(indent+'    ') for body_line in theirs[i+1:end]): return text
+        body=[body_line[len(indent)+4:] for body_line in theirs[i+1:end]]
+        if not body or not e65_reads_only_its_own(body): return text
+        call=re.compile(r'^( *)return %s\(\)$' % re.escape(name))
+        callers=set()
+        for k in range(len(theirs)):
+            if not call.match(theirs[k]): continue
+            caller=FUNC.match(theirs[k-1])
+            if not caller or theirs[k+1]!=caller.group(1)+'}' or len(call.match(theirs[k]).group(1))!=len(caller.group(1))+4: return text
+            callers.add(theirs[k-1])
+        if not callers or sum(1 for walk_line in theirs if re.search(r'\b%s\b' % re.escape(name),walk_line))!=1+sum(1 for walk_line in theirs if call.match(walk_line)): return text
+        replaced=0;k=0
+        while k<len(lines):
+            if lines[k] in callers:
+                depth=len(lines[k])-len(lines[k].lstrip())+4
+                close=block_end(lines,k)
+                if lines[k+1:close]==[(' '*depth+body_line) if body_line else body_line for body_line in body]:
+                    lines[k+1:close]=[' '*depth+'return '+name+'()']
+                    replaced+=1
+            k+=1
+        if replaced!=sum(1 for walk_line in theirs if call.match(walk_line)): return text
+        before,after=theirs[i-1],theirs[end+1]
+        anchors=[j for j in range(len(lines)-1) if lines[j]==before and lines[j+1]==after]
+        if len(anchors)!=1: return text
+        lines[anchors[0]+1:anchors[0]+1]=theirs[i:end+1]
+    return '\n'.join(lines)
+e65=per_mock(e65)
+HOME_EXTENSION=re.compile(r'^extension ((?:\w+\.)*\w+) \{\n    static func __safeDI_mockBuilder\((.*)\) -> \1 \{\n((?:(?:        .*)?\n)*?)    \}\n\}\n',re.M)
+HOME_SECTION=re.compile(r'^#if DEBUG\n((?:.*\n)*?)#endif\n\n?',re.M)
+OWN_HOME_RETURN=re.compile(r'^        return ((?:\w+\.)*\w+)\.__safeDI_mockBuilder\((.*)\)$')
+def e39_homes(text,walk=None):
+    """entry 39 (one builder per mocked type), read without the claims the tests record: each type's home, the
+    extension that declares its `__safeDI_mockBuilder`, which the walk writes nowhere, is taken out (with its
+    `#if DEBUG` section where the section holds only homes), and each mock that calls a home, directly or through
+    another home, declares it as a function of its own body handed its overrides, which 1+2 then writes where the
+    walk nests it and names for its binding. A mock whose whole body returns its own type's home, handed a fresh
+    configuration of its own overrides' fields, is written as that home's body with each field read as the value
+    handed for it; a field not handed is nil, so its override's `if let` takes its `else`."""
+    homes={}
+    def take(match):
+        if match.group(1) in homes: raise SystemExit('two homes of one type')
+        homes[match.group(1)]=(match.group(2),match.group(3).rstrip('\n').split('\n'))
+        return ''
+    def section(match):
+        inner=HOME_EXTENSION.sub(take,match.group(1))
+        if inner==match.group(1): return match.group(0)
+        if not inner.strip(): return ''
+        return '#if DEBUG\n'+re.sub(r'\n\n+','\n\n',inner).lstrip('\n')+'#endif\n'+('\n' if match.group(0).endswith('\n\n') else '')
+    text=HOME_SECTION.sub(section,text)
+    if not homes: return text
+    call=lambda t:re.compile(r'(?<![\w.])'+re.escape(t)+r'\.__safeDI_mockBuilder\(')
+    function_name=lambda t:'__safeDI_home_'+re.sub(r'\W','_',t)
+    lines=text.split('\n');out=[];i=0
+    while i<len(lines):
+        if not MOCK.match(lines[i]):
+            out.append(lines[i]);i+=1;continue
+        j=i
+        while not lines[j].endswith('{'): j+=1
+        end=j+1
+        while lines[end]!='    }': end+=1
+        body=lines[j+1:end]
+        own=OWN_HOME_RETURN.match(body[-1]) if body else None
+        if own and own.group(1) in homes and MOCK_RETURN.match(lines[j]) and MOCK_RETURN.match(lines[j]).group(1)==own.group(1):
+            # the lines before the call (a value mock() binds and hands on) stay, before the home's body
+            body=body[:-1]+own_home_inlined(own,homes[own.group(1)])
+        # every home the body reaches, directly or through a home it calls, in the order first reached
+        called=[];pending=[body]
+        while pending:
+            reached=pending.pop(0)
+            for t in homes:
+                if t not in called and any(call(t).search(x) for x in reached):
+                    called.append(t);pending.append(homes[t][1])
+        declared=[]
+        for t in called:
+            parameters,home_body=homes[t]
+            declared+=['        func %s(%s) -> %s {'%(function_name(t),parameters,t)]+['    '+x if x else x for x in home_body]+['        }']
+        body=declared+body
+        for t in called:
+            body=[call(t).sub(function_name(t)+'(',x) for x in body]
+        out+=lines[i:j+1]+body
+        i=end
+    return '\n'.join(out)
+def own_home_inlined(own,home):
+    parameters,home_body=home
+    arguments=split_top(own.group(2))
+    fields={}
+    for argument in arguments:
+        label,value=argument.split(': ',1)
+        if label!='safeDIOverrides':
+            if value!=label: raise SystemExit('a mock hands its own home another value than its parameter')
+            continue
+        handed=re.fullmatch(r'\.init\((.*)\)',value)
+        if not handed: raise SystemExit('a mock hands its own home a configuration that is not fresh')
+        for field in split_top(handed.group(1)):
+            key,field_value=field.split(': ',1)
+            fields[key.strip()]=field_value
+    unhanded=re.compile(r'^( *)(return |let \w+(?:: [^=]+)? = )if let safeDIBuilder = safeDIOverrides\.(\w+) \{ .* \} else \{ (.*) \}$')
+    result=[]
+    # a function the home declares reads its own overrides, handed to it: only the home's own lines read the fields
+    inside=set()
+    for index,line in enumerate(home_body):
+        declared=FUNC.match(line)
+        if declared and len(declared.group(1))==8:
+            inside.update(range(index+1,block_end(home_body,index)))
+    for index,line in enumerate(home_body):
+        if index in inside:
+            result.append(line);continue
+        none=unhanded.match(line)
+        if none and none.group(3) not in fields:
+            line=none.group(1)+none.group(2)+none.group(4)
+        def read(match):
+            if match.group(1) not in fields: raise SystemExit('an own home reads a field its mock does not hand: '+match.group(1)+' in '+line.strip())
+            return fields[match.group(1)]
+        result.append(re.sub(r'(?<![\w.])safeDIOverrides\.(\w+)',read,line))
+    return result
+REWRITES=[('39 homes',e39_homes),('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('21',e21),('18',e18),('26',e26),('25',e25),('36',e36),('11 per scope',e11_scopes)]
 
 MOCK_PARAMETER=re.compile(r'^        (\w+): (.+?),?$')
 ROOT_CONSTANT_BINDING=re.compile(r'^( *)let (\w+)(?:: ([^=]+))? = (\w+)$')
+RECEIVED_FUNCTION=re.compile(r'^( *)func (__safeDI_\w+)\(\) -> (.+) \{$')
+RECEIVED_FUNCTION_HANDED=re.compile(r'^( *)(let \w+ = (?:\w+\.)*\w+<(?:[^{]*, )?(.+)>)\((__safeDI_\w+)\)$')
+def e20_received(text):
+    """entry 20 with a loop member's `_received` function: where the walk binds a function that only calls a member
+    of a loop of builders, with the arguments it captures, and hands it by reference once, the records, whose call
+    hands the places their cycles entered, call the member in a closure. The function of one call, read nowhere but
+    where it is handed, is that closure: both read the captured names when the builder is called. Each such function
+    of `text` is written as the closure; a function read anywhere else, or of more than one line, is kept."""
+    lines=text.split('\n');out=[];index=0
+    while index<len(lines):
+        declared=RECEIVED_FUNCTION.match(lines[index])
+        handed=RECEIVED_FUNCTION_HANDED.match(lines[index+3]) if declared and index+3<len(lines) else None
+        if (handed and handed.group(1)==declared.group(1) and handed.group(4)==declared.group(2) and handed.group(3)==declared.group(3)
+                and lines[index+2]==declared.group(1)+'}' and lines[index+1].startswith(declared.group(1)+'    ')
+                and not lines[index+1].startswith(declared.group(1)+'     ')
+                and len(e63_reads(declared.group(2)).findall(text))==2):
+            out+=[declared.group(1)+handed.group(2)+' {',lines[index+1],declared.group(1)+'}']
+            index+=4;continue
+        out.append(lines[index]);index+=1
+    return '\n'.join(out)
 def e63_fits(declared,constant_type):
     """a parameter or binding declared of the type of mock()'s parameter, or of its optional form"""
     declared=declared.strip()
@@ -2451,12 +2785,17 @@ def compare(records_path, walk_path):
     records = open(records_path).read()
     walk = open(walk_path).read()
     DROPPED_24.clear()
+    E23_RECORDS[0] = records
     try:
         check_signatures(records)
         text, used = rewritten(records, walk)
     except (Exception, SystemExit) as error:  # a shape no rewrite expects, or one a rewrite refuses, fails closed
         return used_none, 'rewrite failed: ' + repr(error)
     text = resolve_ambiguous_plain(text, walk, used)
+    if text != walk and e20_received(text) == e20_received(walk):
+        # entry 20 with a loop member's `_received` function, read only where the texts still differ
+        used.append('20 received')
+        text = walk
     if text != walk:
         # entry 63 is read last, and only where the texts still differ, so a pair equal without it stays so
         ours_63, theirs_63 = e63(text, walk)
@@ -2509,6 +2848,13 @@ used_none = []
 # until the tests that compare those values are named. Each entry here lists those tests; an empty list holds
 # every pair the entry is used on, which then prints "held" and not the words a gate reads as equal.
 AWAITING_CELLS = {
+    # entry 20 with a loop member's `_received` function: the closure is the function of its one call
+    '20 received': [
+        'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenLoopMemberOnCycleTakesParameterStepDeclaresAgain',
+    ],
+    # a fill body written in place where the walk shares `__safeDI_fillBody_` (lead, 11-30): the cell compares values,
+    # identities and creation order of the memo test's shape, a call reached beneath two places of one mock root
+    '65': ['SafeDIToolMockSharedCallTests/mock_buildsWalksValuesInWalksOrder_whenRecordsWriteFillBodyInPlaceThatWalkShares'],
     # entry 35 (lead, 11-29 00:08Z): the kinds integrator's cells at 466783634, the values and the creation order
     '35': [
         'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenFunctionReadsInstanceOfNearestLazyWrapperOfLabelItReceivesByValue',
@@ -2523,7 +2869,9 @@ AWAITING_CELLS = {
     ],
     # the one-function pin form (lead, 11-28 10:58Z): its cells are F5's, this test and its sibling, which
     # passed compiled on Swift 6.4.2 in the whole suite of df8fd3968 (coordinator 17:25Z)
-    '25': ['SafeDIToolNodeRecordsMockOverrideNotParentFieldTests/mock_buildsTheWalksValues_whenRequiredReceiveAbovePlacePinsLabelNamedApart'],
+    '25': ['SafeDIToolNodeRecordsMockOverrideNotParentFieldTests/mock_buildsTheWalksValues_whenRequiredReceiveAbovePlacePinsLabelNamedApart',
+           # the form for a caller whose call sees no sibling declaring the receive, beside a call that sees one
+           'SafeDIToolNodeRecordsMockOverrideNotParentFieldTests/mock_passesNilFromCallerBesideNoDeclaration_whenPinnedReceiveIsBuiltBesidePromotedChildAndBesideNoDeclaration'],
     # one builder function for several properties of one type (lead, 11-28 08:00Z): the cell (20 properties
     # of one type with shuffled labels, compiled and value-compared, plus seed 1080) is not named yet
     '28': [],
