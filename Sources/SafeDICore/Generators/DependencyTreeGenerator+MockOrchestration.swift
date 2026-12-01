@@ -89,6 +89,15 @@ extension DependencyTreeGenerator {
 			foreignPublicMockPlans: &foreignPublicMockPlans,
 		)
 		let typeDescriptionToScopeMap = mockScopes.typeDescriptionToScopeMap
+		// Compute the global cycle edges across all mock-reachable types. Per-tree
+		// cycle detection (`isPropertyCycle`) breaks at a different edge depending
+		// on which root is being walked — fine for breaking infinite tree descent
+		// but not for `SafeDIMockConfiguration` struct shape, which must agree
+		// across every root's view of a given type. The SCC-derived feedback arc
+		// set guarantees the same back-edges are filtered everywhere. The mock worlds'
+		// table reads them too, to keep what a world builds beneath one out of its rows.
+		let cycleEdges = Self.computeCycleEdges(in: typeDescriptionToScopeMap)
+
 		let flatParameterMockDefaults = mockScopes.flatParameterMockDefaults
 		// The mock scopes the plans of the module's own public mocks are built from, as each module that calls one computes
 		// it, once built (`publicMockPlan(ofOwnType:mockScopes:publicMockContext:foreignPublicMockPlans:)`).
@@ -224,7 +233,7 @@ extension DependencyTreeGenerator {
 		// once for the module. It holds every record it reached, with its facts, until it is frozen after the roots are
 		// named, for the lowering to read (`ScopeGenerator.MockContext.moduleRecordFacts`).
 		var moduleRecordFacts = TypeFactsRecordFacts.ByRecord()
-		var graphsMakingCallParts = await MockWorldsGraph(worlds: promotedMockRoots.map { (mockedType: $0.instantiable.concreteInstantiable, root: $0.promoted.worldRoot) }, declaredTypeNames: declaredTypeNames, recordFacts: &moduleRecordFacts)
+		var graphsMakingCallParts = await MockWorldsGraph(worlds: promotedMockRoots.map { (mockedType: $0.instantiable.concreteInstantiable, root: $0.promoted.worldRoot) }, edgesConfigurationsLeaveOut: cycleEdges, declaredTypeNames: declaredTypeNames, recordFacts: &moduleRecordFacts)
 		await graphsMakingCallParts?.makeCallParts(callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, recordFacts: &moduleRecordFacts)
 		// Changed only in this serial phase, where a root named before the rounds makes its world's top graph, and read only
 		// from then on.
@@ -454,14 +463,6 @@ extension DependencyTreeGenerator {
 			compilesGeneratedMocks: compilesGeneratedMocks,
 		)
 		try await validateSendableBuildersCaptureNoNonSendableWrapper(inTreesRootedAt: mockRootsNeedingTree(for: .sendableCaptures))
-
-		// Compute the global cycle edges across all mock-reachable types. Per-tree
-		// cycle detection (`isPropertyCycle`) breaks at a different edge depending
-		// on which root is being walked — fine for breaking infinite tree descent
-		// but not for `SafeDIMockConfiguration` struct shape, which must agree
-		// across every root's view of a given type. The SCC-derived feedback arc
-		// set guarantees the same back-edges are filtered everywhere.
-		let cycleEdges = Self.computeCycleEdges(in: typeDescriptionToScopeMap)
 
 		// A type with a hand-written mock configures every property with the defaults the mock declares, whether
 		// the property is built with the mock or with `init`: the struct is shared, so it cannot hold both. A
@@ -828,7 +829,7 @@ extension DependencyTreeGenerator {
 			let worlds = mockedTypesInLoweringOrder.compactMap { mockedType in
 				recordedWorldRoots[mockedType].map { (mockedType: mockedType, root: $0.scope) }
 			}
-			let table = MockWorldsTable(worlds: worlds)
+			let table = MockWorldsTable(worlds: worlds, edgesConfigurationsLeaveOut: cycleEdges)
 			var recordFacts = TypeFactsRecordFacts.ByRecord(reading: frozenModuleRecordFacts)
 			let shared = await MockWorldsSharedGraph(everyWorldOf: table, recordFacts: &recordFacts)
 			// The oracle: each world's facts taken from the shared graph against the world built whole, and the shared graph
@@ -932,7 +933,7 @@ extension DependencyTreeGenerator {
 				mockedTypes = worlds.map(\.mockedType)
 				var rowsRecordFacts = TypeFactsRecordFacts.ByRecord(reading: frozenModuleRecordFacts)
 				rows = await MockWorldsRows(
-					shared: MockWorldsSharedGraph(everyWorldOf: MockWorldsTable(worlds: worlds), recordFacts: &rowsRecordFacts),
+					shared: MockWorldsSharedGraph(everyWorldOf: MockWorldsTable(worlds: worlds, edgesConfigurationsLeaveOut: cycleEdges), recordFacts: &rowsRecordFacts),
 					namesByWorld: mockedTypes.map { builtWholeByType[$0]?.records == nil ? nil : builtWholeByType[$0]?.world.mockRootNames },
 					rootBindingsByWorld: mockedTypes.map { mockedType in
 						builtWholeByType[mockedType].map { NodeRecords.mockRootBindings(outerDeclarations: $0.outerDeclarations, in: $0.world) } ?? []

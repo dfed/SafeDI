@@ -434,8 +434,9 @@ struct MockWorldsSharing: Sendable {
 	/// world whatever names it has (`MockWorldsTable`), a hole before a root that keeps its tree by ruling; then a root that
 	/// keeps its tree and its world does not name, which holds no names to take rows with; then the table's reason
 	/// (`MockWorldsSharedGraph.World.builtWholeReason`), a fact of the world's calls into the shared graph; then an edge the
-	/// module's configurations leave out in its top graph or among the rows it takes, beneath which a row would read a
-	/// field its parent's configuration lacks; and last a shared variant the world reaches that has no row, the world's own
+	/// module's configurations leave out among the rows it takes, beneath which a row would read a field its parent's
+	/// configuration lacks (the table makes no frontier beneath such an edge in the world's top graph,
+	/// `MockWorldsTable`); and last a shared variant the world reaches that has no row, the world's own
 	/// rows and those they call, which the walk of the rows finds before or after such an edge as it meets them. A refusal of node records at a
 	/// declaration beneath the world's frontier is a row's (`MockWorldsRows.NoRowReason.refused`), so it is the last reason;
 	/// one at a declaration of the world's own is the clean records' (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:expandedRows:outerDeclarations:)`),
@@ -451,9 +452,6 @@ struct MockWorldsSharing: Sendable {
 		}
 		// A world left out of the rows is one call of its own type's home, which reads no row of the world's.
 		guard isLaidOut[index] else { return nil }
-		if let edgesLeftOut = namesByMockedType[worlds[index].mockedType]?.names.edgesConfigurationsLeaveOut, !edgesLeftOut.isEmpty, Self.topGraphHoldsFrontierBeneathEdge(among: edgesLeftOut, of: sharedWorld) {
-			return .laysOutNodeBeneathEdgeConfigurationsLeaveOut
-		}
 		// Every row the world takes, its frontier's and those they call, holds a record, and calls no callee along an edge
 		// the module's configurations leave out.
 		let rowOfVariant = rows.rowOfVariantByWorld[index]
@@ -467,31 +465,6 @@ struct MockWorldsSharing: Sendable {
 			pending += rows.rows[Int(row)].callees.map(Optional.some)
 		}
 		return nil
-	}
-
-	/// Whether a frontier of `sharedWorld`'s top graph is beneath an edge among `edgesLeftOut` below its root: such a row is
-	/// laid out as if its parent's configuration had a field for it, which it lacks, since the rows are made for every
-	/// world alike and record no edge above them (`MockWorldsConfigurationRecords`' `isBeneathCycleEdge`). The world's own
-	/// declarations beneath such an edge are laid out right (`NodeRecords`' `hasConfigurationByDeclaration`).
-	private static func topGraphHoldsFrontierBeneathEdge(among edgesLeftOut: Set<ScopeGenerator.CycleEdge>, of sharedWorld: MockWorldsSharedGraph.World) -> Bool {
-		let graph = sharedWorld.topGraph.graph
-		let root = Int(sharedWorld.topGraph.rootDeclaration)
-		var pending = [Int]()
-		for node in graph.nodes.indices where node != root && !sharedWorld.isFrontier[node] {
-			let parentConcreteType = graph.nodes[node].scope.instantiable.concreteInstantiable.asSource
-			for child in graph.edges(from: node) where edgesLeftOut.contains(ScopeGenerator.CycleEdge(parent: parentConcreteType, child: graph.nodes[Int(child)].scope.instantiable.concreteInstantiable.asSource)) {
-				pending.append(Int(child))
-			}
-		}
-		// A worklist, since the top graph keeps the cycles the table shares nothing beneath.
-		var isVisited = [Bool](repeating: false, count: graph.nodes.count)
-		while let node = pending.popLast() {
-			guard !isVisited[node] else { continue }
-			isVisited[node] = true
-			guard !sharedWorld.isFrontier[node] else { return true }
-			pending += graph.edges(from: node).map { Int($0) }
-		}
-		return false
 	}
 
 	/// Why `sharedWorld` is built whole for what its own graph holds, a hole and then a cycle through its root, or `nil`:
@@ -716,14 +689,16 @@ extension DependencyTreeGenerator {
 struct MockWorldsGraph: Sendable {
 	/// - Parameters:
 	///   - worlds: The mocked type and world root of each promoted mock root, in any order.
+	///   - edgesConfigurationsLeaveOut: The module's cycle edges, which its configurations leave out
+	///     (`ScopeGenerator.MockContext.cycleEdges`).
 	///   - declaredTypeNames: The names of the types the module sees, which the columns' erased instantiators are checked
 	///     through (`MockWorldsSharedColumns`).
 	///   - recordFacts: The driver's store of record facts for the module's mock graphs, which the shared graph reads and
 	///     makes into.
-	init?(worlds: [(mockedType: TypeDescription, root: ConstructionScope)], declaredTypeNames: DeclaredTypeNames, recordFacts: inout TypeFactsRecordFacts.ByRecord) async {
+	init?(worlds: [(mockedType: TypeDescription, root: ConstructionScope)], edgesConfigurationsLeaveOut: Set<ScopeGenerator.CycleEdge>, declaredTypeNames: DeclaredTypeNames, recordFacts: inout TypeFactsRecordFacts.ByRecord) async {
 		guard NodeRecordsObservation.sharesMockWorlds, worlds.count >= 2 else { return nil }
 		let worlds = worlds.sorted { $0.mockedType < $1.mockedType }
-		let table = MockWorldsTable(worlds: worlds)
+		let table = MockWorldsTable(worlds: worlds, edgesConfigurationsLeaveOut: edgesConfigurationsLeaveOut)
 		// The shared graph of no world: the layout's rounds add the worlds it lays out (`MockWorldsSharing`).
 		let shared = await MockWorldsSharedGraph(table: table, recordFacts: &recordFacts)
 		self.worlds = worlds

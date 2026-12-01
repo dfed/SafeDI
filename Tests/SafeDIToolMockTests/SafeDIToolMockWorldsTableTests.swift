@@ -190,14 +190,14 @@ struct SafeDIToolMockWorldsTableTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_sharesLeafBeneathCycle_whenItsSubtreeReachesNoCycleAndReadsNothingFromAbove() async throws {
+	mutating func generate_sharesLeafBeneathCycle_withWorldThatBuildsItAwayFromTheCycle() async throws {
 		let reports = try await Self.tableReports(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
 					Self.type("Dashboard", mocked: true, instantiating: [("network", "Network"), ("loop", "Loop"), ("gallery", "Gallery")]),
 					Self.type("Network"),
 					Self.type("Loop", instantiating: [("sameLoopBuilder", "Instantiator<Loop>"), ("store", "Store"), ("reader", "Reader")]),
-					Self.type("Gallery", instantiating: [("store", "Store")]),
+					Self.type("Gallery", mocked: true, instantiating: [("store", "Store")]),
 					Self.type("Store", instantiating: [("cache", "Cache")]),
 					Self.type("Cache"),
 					Self.type("Reader", receiving: [("network", "Network")]),
@@ -208,17 +208,20 @@ struct SafeDIToolMockWorldsTableTests: ~Copyable {
 		}
 		// `loop` builds itself again, so it is on a cycle, and `store`, `cache` and `reader` are beneath it. `store`'s
 		// subtree reaches no cycle and reads nothing from above, so it stays shareable, and `gallery`, which builds it too,
-		// stays shareable with it; `reader` reads `network` from above, so it stays out.
+		// stays shareable with it; `reader` reads `network` from above, so it stays out. `Dashboard`'s world builds `store`
+		// beneath the edge `loop` builds itself along, which its configurations leave out, so it keeps it its own, while
+		// `Gallery`'s world, which builds it away from the cycle as its root's child, calls `cache`'s row.
 		#expect(reports == [
 			MockWorldsTableReport(
-				declarationCount: 8,
-				sharedDeclarationCount: 2,
-				sharedVariantCount: 2,
-				sharedVariantCounts: [1, 1],
+				declarationCount: 9,
+				sharedDeclarationCount: 1,
+				sharedVariantCount: 1,
+				sharedVariantCounts: [1],
 				shareableDeclarations: ["1: network: Network", "4: store: Store", "5: cache: Cache", "7: gallery: Gallery"],
 				differences: [],
 				worlds: [
-					.init(mockedType: "Dashboard", rootDeclaration: 0, declarationCount: 8, shareableDeclarationCount: 4, topDeclarationCount: 6, frontierDeclarationCount: 1, sharedVariantsCalled: [0, 0, 0], sharedDeclarationParents: ["0 ← top 2, top 3, top 7", "1 ← shared 0"]),
+					.init(mockedType: "Dashboard", rootDeclaration: 0, declarationCount: 8, shareableDeclarationCount: 4, topDeclarationCount: 8, frontierDeclarationCount: 0, sharedVariantsCalled: [], sharedDeclarationParents: []),
+					.init(mockedType: "Gallery", rootDeclaration: 8, declarationCount: 3, shareableDeclarationCount: 2, topDeclarationCount: 2, frontierDeclarationCount: 1, sharedVariantsCalled: [0], sharedDeclarationParents: ["0 ← top 4"]),
 				],
 			),
 		])
@@ -241,17 +244,18 @@ struct SafeDIToolMockWorldsTableTests: ~Copyable {
 			)
 		}
 		// `store` reads `token`, which the cycle's `loop` declares, only if available: it stays out, while `token` and
-		// `cache`, which read nothing, are shared.
+		// `cache`, which read nothing, are shareable. The one world builds them beneath the edge `loop` builds itself along,
+		// which its configurations leave out, so it keeps them its own.
 		#expect(reports == [
 			MockWorldsTableReport(
 				declarationCount: 6,
-				sharedDeclarationCount: 2,
-				sharedVariantCount: 2,
-				sharedVariantCounts: [1, 1],
+				sharedDeclarationCount: 0,
+				sharedVariantCount: 0,
+				sharedVariantCounts: [],
 				shareableDeclarations: ["3: token: Token", "5: cache: Cache"],
 				differences: [],
 				worlds: [
-					.init(mockedType: "Dashboard", rootDeclaration: 0, declarationCount: 6, shareableDeclarationCount: 2, topDeclarationCount: 4, frontierDeclarationCount: 2, sharedVariantsCalled: [0, 1, 0, 1], sharedDeclarationParents: ["0 ← top 1, top 2", "1 ← top 1, top 2"]),
+					.init(mockedType: "Dashboard", rootDeclaration: 0, declarationCount: 6, shareableDeclarationCount: 2, topDeclarationCount: 6, frontierDeclarationCount: 0, sharedVariantsCalled: [], sharedDeclarationParents: []),
 				],
 			),
 		])
@@ -283,17 +287,19 @@ struct SafeDIToolMockWorldsTableTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		// `loop` and `panel` form a cycle through an erased builder; `cache` beneath it reaches none and reads nothing.
+		// `loop` and `panel` form a cycle through an erased builder; `cache` beneath it reaches none and reads nothing, so it
+		// is shareable, and the one world, which builds it beneath the cycle's edge its configurations leave out, keeps it
+		// its own.
 		#expect(reports == [
 			MockWorldsTableReport(
 				declarationCount: 5,
-				sharedDeclarationCount: 1,
-				sharedVariantCount: 1,
-				sharedVariantCounts: [1],
+				sharedDeclarationCount: 0,
+				sharedVariantCount: 0,
+				sharedVariantCounts: [],
 				shareableDeclarations: ["4: cache: Cache"],
 				differences: [],
 				worlds: [
-					.init(mockedType: "Dashboard", rootDeclaration: 0, declarationCount: 5, shareableDeclarationCount: 1, topDeclarationCount: 4, frontierDeclarationCount: 1, sharedVariantsCalled: [0, 0], sharedDeclarationParents: ["0 ← top 1, top 3"]),
+					.init(mockedType: "Dashboard", rootDeclaration: 0, declarationCount: 5, shareableDeclarationCount: 1, topDeclarationCount: 5, frontierDeclarationCount: 0, sharedVariantsCalled: [], sharedDeclarationParents: []),
 				],
 			),
 		])
