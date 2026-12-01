@@ -632,11 +632,11 @@ enum NodeRecordsChecks {
 	/// on the line before, whose closure the call is.
 	private static func bindingLabel(ofCallAt index: Int, in lines: [String]) -> String? {
 		if let label = firstGroup(of: bindingName, in: lines[index]) {
-			return label
+			label
 		} else if index > 0, lines[index - 1].hasSuffix(" {"), let label = firstGroup(of: bindingName, in: lines[index - 1]) {
-			return label
+			label
 		} else {
-			return nil
+			nil
 		}
 	}
 
