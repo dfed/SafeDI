@@ -101,7 +101,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// too, to be removed by its owner's step, never raised.
 		#expect(verdict.broken == [
 			"askingMockWorldsRowQuestions": 18, // facts core: the 2.4.7 content split
-			"findingMockSendableCapture": 9, // owner to be named by the lead
+			"findingMockSendableCapture": 9, // k1i7tt: the 2.4.7 content split
 			"givingWorldIDs": 9, // facts core: module-wide IDs, the 2.4.7 content split
 			"hashingWorldValues": 9, // facts core: the 2.4.7 content split
 			"holdingWorldFacts": 9, // facts core: the 2.4.7 content split, step 3 (C1)
