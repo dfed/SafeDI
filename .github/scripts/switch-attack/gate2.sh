@@ -13,6 +13,9 @@
 set -u
 mode=${GATE_MODE:-production}
 case $mode in production) gflag="" ;; mocks) gflag=m ;; *) echo "GATE_MODE is production or mocks" >&2; exit 2 ;; esac
+# GATE_WIDE=1 adds gen3.py's `w` draws (plain or `.public` Widget, lazy token and step, either instantiator).
+# GATE_KEEP_APPROVED=1 keeps reader-approved graphs too, for drawer-every-field.sh's value probes.
+[ "${GATE_WIDE:-0}" = 1 ] && gflag="${gflag}w"
 # gen3.py draws accepted graphs without a repair (98 of its first 100 seeds with the c0752c562 tool), so GATE_DRAWS has
 # no meaning here.
 if [ $# -lt 5 ]; then echo "usage: gate2.sh ON_TOOL OFF_TOOL FIRST_SEED LAST_SEED WORKERS [OUTPUT_DIRECTORY]" >&2; exit 2; fi
@@ -54,7 +57,7 @@ worker() { # worker INDEX
   d=$out/w$1; mkdir -p "$d"; : > "$d/log"; : > "$d/moves"
   s=$(( first + $1 ))
   while [ $s -le $last ]; do for o in f r; do
-    if [ $o = r ]; then python3 "$here/gen3.py" $s r $gflag > "$d/g.swift"; else python3 "$here/gen3.py" $s $gflag > "$d/g.swift"; fi
+    if [ $o = r ]; then python3 "$here/gen3.py" $s r$gflag > "$d/g.swift"; else python3 "$here/gen3.py" $s $gflag > "$d/g.swift"; fi
     rm -rf "$d/off" "$d/on"
     "$here/two-module-generate.sh" "$off" "$d/g.swift" "$d/off" >/dev/null 2>&1; eo=$?
     TWO_MODULE_FORCERS=1 "$here/two-module-generate.sh" "$on" "$d/g.swift" "$d/on" >/dev/null 2>&1; en=$?
@@ -83,7 +86,8 @@ worker() { # worker INDEX
       fi
     fi
     echo "$s$o $r $eo $en [$forcers] ${v:-}" >> "$d/log"; v=""
-    case $r in DIFF|EXITDIFF|ERRDIFF) mkdir -p "$out/keep/$s$o"; cp -r "$d/off" "$d/on" "$out/keep/$s$o/" 2>/dev/null; cp "$d/g.swift" "$d/off.swift" "$d/on.swift" "$d/off.err" "$d/on.err" "$d/f.txt" "$out/keep/$s$o/" 2>/dev/null;; esac
+    keep=$r; [ "${GATE_KEEP_APPROVED:-0}" = 1 ] && [ $r = APPROVED ] && keep=DIFF
+    case $keep in DIFF|EXITDIFF|ERRDIFF) mkdir -p "$out/keep/$s$o"; cp -r "$d/off" "$d/on" "$out/keep/$s$o/" 2>/dev/null; cp "$d/g.swift" "$d/off.swift" "$d/on.swift" "$d/off.err" "$d/on.err" "$d/f.txt" "$out/keep/$s$o/" 2>/dev/null;; esac
   done; s=$(( s + workers )); done
 }
 i=0; while [ $i -lt $workers ]; do worker $i & i=$(( i + 1 )); done; wait
@@ -107,6 +111,11 @@ echo "unexplained: $(( diff + exitdiff + errdiff )) (DIFF $diff, EXITDIFF $exitd
 echo "accepted graphs by the kinds that kept a root off records:"
 grep " SAME " "$out/all.log" | sed 's/^[^[]*//' | sort | uniq -c | sort -rn
 lifted=1
+# A production run needs no graph laid out from records: the 2.4.6 ship set keeps laysOutRoots off, so a production
+# root is never laid out and no gen3 graph reports one (0 of 9880 on the switches-off line). GATE_REQUIRE_RECORDS=1
+# asks for one anyway (a head with laysOutRoots on); mocks mode asks for one by default.
+require_records=${GATE_REQUIRE_RECORDS:-$( [ $mode = mocks ] && echo 1 || echo 0 )}
+records_ok=1; [ "$require_records" = 1 ] && [ $records = 0 ] && records_ok=0
 # commit_of TOOL: the commit its build record names, where the record is of this binary
 commit_of() { case $(python3 -I "$here/claim-block.py" build "$1") in unknown*) ;; *) sed -n 's/^commit //p' "$1.build-record" ;; esac; }
 head=$(commit_of "$on"); base=$(commit_of "$off")
@@ -127,8 +136,8 @@ if [ $mode = mocks ]; then
   else surface_note="; configuration surface not checked (GATE_SURFACE_RELEASE)"; fi
 fi
 # A DIFF graph makes the run unclean in every mode.
-if [ "$graphs" = "$expected" ] && [ $diff = 0 ] && [ $exitdiff = 0 ] && [ $errdiff = 0 ] && [ $records -gt 0 ] && [ $laidout = 1 ] && [ $lifted = 1 ] && [ $surface = 1 ]; then verdict=CLEAN; status=0
-else verdict="NOT CLEAN ($(( diff + exitdiff + errdiff )) unexplained$( [ $lifted = 1 ] || printf '; a lift no draw reaches' )$( [ $surface = 1 ] || printf '; mock configurations differ from the release' )$whynot$( [ $records -gt 0 ] || printf '; no accepted graph has every root laid out from records' )$( [ "$graphs" = "$expected" ] || printf '; not every graph ran' )): differing graphs are under $out/keep/"; status=1; fi
+if [ "$graphs" = "$expected" ] && [ $diff = 0 ] && [ $exitdiff = 0 ] && [ $errdiff = 0 ] && [ $records_ok = 1 ] && [ $laidout = 1 ] && [ $lifted = 1 ] && [ $surface = 1 ]; then verdict=CLEAN; status=0
+else verdict="NOT CLEAN ($(( diff + exitdiff + errdiff )) unexplained$( [ $lifted = 1 ] || printf '; a lift no draw reaches' )$( [ $surface = 1 ] || printf '; mock configurations differ from the release' )$whynot$( [ $records_ok = 1 ] || printf '; no accepted graph has every root laid out from records (GATE_REQUIRE_RECORDS=1)' )$( [ "$graphs" = "$expected" ] || printf '; not every graph ran' )): differing graphs are under $out/keep/"; status=1; fi
 echo "$verdict"
 [ -n "$head" ] || head=0000000000000000000000000000000000000000
 switches=${GATE_SWITCHES:-}; [ -n "$switches" ] || { [ $mode = mocks ] && switches="not stated (GATE_SWITCHES)" || switches=none; }
