@@ -17,6 +17,7 @@ differently, OUT/pairs/<seed>-<UUID>-<module>-<type>/ holds:
   walk.swift                  OFF_TOOL's extension blocks of the type
   home<N>.swift               every other block ON_TOOL writes, in any module of the graph, that declares a function
                               and no mock()
+  walk-home<N>.swift          the same of OFF_TOOL's blocks
   module-declarations.swift   ON_TOOL's file-scope type declarations in the pair's module (`__safeDI_Entered`, …)
   meta.tsv                    seed, graph file, module, type
 A mocked type both tools write byte for byte alike is proved without a pair.
@@ -118,7 +119,9 @@ def prove(job):
         return graph['seed'], row + [verdict, on_error or off_error]
     on_blocks = {module: blocks(text) for module, text in on_outputs.items()}
     off_blocks = {module: blocks(text) for module, text in off_outputs.items()}
-    homes = [block for extensions, _ in on_blocks.values() for type_blocks in extensions.values() for block in type_blocks if 'func ' in block and 'func mock(' not in block]
+    def homes_of(module_blocks):
+        return [block for extensions, _ in module_blocks.values() for type_blocks in extensions.values() for block in type_blocks if 'func ' in block and 'func mock(' not in block]
+    homes, walk_homes = homes_of(on_blocks), homes_of(off_blocks)
     pairs = 0
     for module in on_outputs:
         on_extensions, off_extensions = on_blocks[module][0], off_blocks[module][0]
@@ -134,9 +137,10 @@ def prove(job):
             for file_name, text in [('records.swift', records), ('walk.swift', walk), ('module-declarations.swift', '\n\n'.join(declarations))]:
                 with open(os.path.join(pair, file_name), 'w') as file:
                     file.write(text + '\n')
-            for number, home in enumerate(home for home in homes if home not in on_extensions.get(name, [])):
-                with open(os.path.join(pair, f'home{number}.swift'), 'w') as file:
-                    file.write(home + '\n')
+            for prefix, side_homes, own in [('home', homes, on_extensions), ('walk-home', walk_homes, off_extensions)]:
+                for number, home in enumerate(home for home in side_homes if home not in own.get(name, [])):
+                    with open(os.path.join(pair, f'{prefix}{number}.swift'), 'w') as file:
+                        file.write(home + '\n')
             with open(os.path.join(pair, 'meta.tsv'), 'w') as file:
                 file.write('\t'.join([str(graph['seed']), os.path.basename(path), module, name]) + '\n')
             pairs += 1
