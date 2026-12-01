@@ -83,6 +83,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 36, // IDs given per world, until module-wide IDs
 			"hashingWorldValues": 234, // world values hashed per world, until the content split
+			"holdingReadColumns": 324, // read columns held per world, until property facts are the module's and mock roots' worlds are built on the module's set (facts core)
 			"holdingWorldFacts": 918, // variants, outcomes and answers held per world, until they are made once per module
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
 		])
@@ -131,6 +132,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 45, // IDs given per world, until module-wide IDs
 			"hashingWorldValues": 243, // world values hashed per world, until the content split
+			"holdingReadColumns": 324, // read columns held per world, until property facts are the module's and mock roots' worlds are built on the module's set (facts core)
 			"holdingWorldFacts": 927, // variants, outcomes and answers held per world, until they are made once per module
 			"matchingMockWorldsRows": 9, // rows matched per world, until the content split
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
