@@ -148,6 +148,21 @@ def loop_member_key(name,expr,loop,entered):
         number,rest=expr[1:].split(HANDED,1)
         return (name,HANDS[int(number)],rest,loop)
     return (name,expr,loop)
+def local_hoisted(lines,indent):
+    """the functions declared at `indent` in `lines` that are handed their overrides (or a loop's configuration), taken
+    out as mock()'s own are (`unhoist`): each its declaration, its body at no indentation, and the guard line before it"""
+    rest=[];local={};k=0
+    while k<len(lines):
+        m=FUNC.match(lines[k])
+        if m and len(m.group(1))==indent and re.search(r'(^|, )(?:safeDIOverrides|__safeDI_\w+_loopConfiguration_*): ',m.group(4)):
+            e=block_end(lines,k)
+            guard=rest.pop() if rest and GUARD.match(rest[-1]) else None
+            if m.group(3) in local: raise SystemExit('a body declares two functions of one name')
+            local[m.group(3)]=(' '*8+lines[k].lstrip(),[b[indent+4:] if b else b for b in lines[k+1:e]],guard)
+            k=e+1
+        else:
+            rest.append(lines[k]);k+=1
+    return rest,local
 def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),referenced=None):
     """lines: body of one function (or root) at base_indent. returns new lines."""
     out=[]
@@ -182,6 +197,8 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             scope=dict(entered)
             scope[('sendable above',)]=entered.get(('sendable above',),False) or own.group(2) in NONISOLATED_MARKS
             scope[('shadowed',)]=shadowed
+            # what this function binds for itself, which a function 1+2 moves into it may not read as a capture
+            scope[('scopes',)]=entered.get(('scopes',),())+((frozenset(),frozenset(names_bound(line))|frozenset(b for x in lines[i+1:end] for b in names_bound(x))),)
             out.append(line)
             out+=expand(lines[i+1:end],hoisted,base_indent+4,scope,nearest,visible|level,referenced)
             out.append(lines[end])
@@ -381,6 +398,24 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             # decides (`resolve_ambiguous_plain`).
             marker='func ';ALSO_USED.append('24');DROPPED_24.add((base_indent,stem(newname)))
         inst=([ind+guard.strip()] if guard else [])+[ind+marker+newname+'('+params+')'+m.group(5)+' {']
+        # entry 1+2 within a hoisted function: a function the records declare in this copy's body, handed its own
+        # overrides, is instantiated where this body calls it, as mock()'s own are (the walk nests it there too).
+        # Taken out before this copy's overrides are written into its body: its body reads its own.
+        body,local=local_hoisted(body,0)
+        if local:
+            ALSO_USED.append('1+2 nested')
+        # a function the records declare out of the place the walk nests it reads, of what it does not bind or take
+        # itself, the binding of the body the records declare it in. Nested here, it reads the nearest binding of
+        # the name instead, so a name that a scope between that body and this place binds again (a copy's
+        # parameter, a let, a closure's parameter) would be read from another binding: refused, as a capture
+        # handed on is (entry 30's rule, held for every function 1+2 moves)
+        own_names=set(p.split(':')[0].split()[-1].strip('`') for p in plist if p.split(':')[0].split())
+        own_names|=set(b for x in body for b in names_bound(x))
+        since=entered.get(('declared at',name),0)
+        rebound=frozenset().union(*[labels for _,labels in entered.get(('scopes',),())[since:]]) - own_names
+        for label in sorted(rebound):
+            if any(re.search(r'(?<![\w.$`])`?'+re.escape(label)+r'`?(?![\w`:])',x) for x in body):
+                raise SystemExit('%s reads %s, which a scope between its declaration and this place binds again' % (name,label))
         sub=[ (ind+'    '+b if b else b) for b in (fold_empty(TOKEN.sub(lambda _:expr,x)) if expr is not None else x for x in body)]
         if handed: sub=[handed.sub(lambda _:loop,x) for x in sub]
         if how: sub=[choose_left_out(x,left_out) for x in sub]
@@ -414,7 +449,12 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
         # with the keys a call beneath closes on it by: what a closing call may not hand as a capture
         inside[('scopes',)]=entered.get(('scopes',),())+((frozenset(k for k in inside if k not in entered),
             frozenset(label.strip('`') for label in kept_labels)|frozenset(b for x in body for b in names_bound(x))),)
-        sub=expand(sub,hoisted,base_indent+4,inside,below,visible|level,referenced)
+        # entry 1+2 within a hoisted function: a function the records declare in this copy's body, handed its own
+        # overrides, is instantiated where this body calls it, as mock()'s own are (the walk nests it there too)
+        for local_name in local:
+            # a function this copy declares reads this copy's own bindings: only scopes below it bind again
+            inside[('declared at',local_name)]=len(inside[('scopes',)])
+        sub=expand(sub,dict(hoisted,**local),base_indent+4,inside,below,visible|level,referenced)
         inst+=sub+[ind+'}']
         # find statement start in out
         k=len(out)
