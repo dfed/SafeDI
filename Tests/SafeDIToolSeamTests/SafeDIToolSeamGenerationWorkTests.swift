@@ -124,7 +124,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// `mock_buildsOnlyTheWorldsAskedForEachInATaskOfItsOwn_whenManyRootsMakeOneCall`.
 		// Reading the memos handed a filled call's fills runs only where records of filled calls are made, which no run of
 		// `generate` here makes: `SafeDIToolNodeRecordsHandedMemoTests` counts it on a root making a growing number of calls,
-		// and `SafeDIToolMockRootScalingTests` judges it on mock roots.
+		// and `SafeDIToolPerRootScalingTests` judges it on mock roots.
 		// Spelling a fill's function of a call of another module's public mock runs only for mock roots:
 		// `SafeDIToolCallingMockHoleBuilderTests` counts it on twenty roots that make one call
 		// (`mock_spellsEachFillFunctionOncePerModule_whenTwentyRootsMakeCallOfOneKey`).

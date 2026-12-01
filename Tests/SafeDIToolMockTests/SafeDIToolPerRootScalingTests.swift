@@ -25,7 +25,8 @@ import Testing
 @testable import SafeDIToolTestSupport
 
 /// The per-root scaling gate. Each counted step (`GenerationWork.Step`) declares the unit it grows with, and each shape is
-/// generated at four points: R mock roots and T shared declarations, each alone doubled. The interaction
+/// generated at four points, R mock roots and T shared declarations, each alone doubled, and at a fifth with the roots
+/// doubled again (4R, T). The interaction
 /// I = W(2R, 2T) − W(2R, T) − W(R, 2T) + W(R, T) of a step's count is zero for work of the form a·R + b·T + c and d·R·T
 /// for work that grows with a product, the per-root duplication the content split removes. Every switch is set as it
 /// will ship: mock roots laid out from records, filled calls recorded, mock worlds shared, homes written, and production
@@ -40,7 +41,14 @@ import Testing
 ///
 /// Each shape's test pins the steps that break their unit's assertion today, with the value that breaks it: a new step
 /// that interacts, or an old one that interacts more, fails. A step with no unit fails `generationWorkStep_hasUnit_forEveryStep`.
-/// What no step counts (the uncounted residual) is measured outside the suite, by profile, at the same four points.
+/// Every step is also at most linear in R: its work per root from 2R to 4R is no more than from R to 2R, with 5% slack, which
+/// a step whose work grows with the square of the roots alone breaks while its interaction is zero. A step that breaks it
+/// is pinned the same way, with its count at 4R. What no step counts (the uncounted residual) is measured outside the
+/// suite, by profile, at the same points.
+///
+/// The units are the growth fuzzer's: an author never changes the unit of a step that grades its own work, and the lead or
+/// the systems reviewer rules on any change. Fact steps hold no interaction; only a step that writes a root's output is
+/// judged beside the output.
 struct SafeDIToolPerRootScalingTests: ~Copyable {
 	// MARK: Initialization
 
@@ -64,44 +72,76 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	@Test
 	mutating func generate_holdsEveryStepToItsUnit_whenMockRootsCallPublicMockFillingItsHoles() async throws {
 		let verdict = try await verdict(of: Self.callingPublicMock)
-		// What breaks its unit on the head this gate started on: each a per-root step whose work grows with the shared
-		// declarations too, to be removed by the content split's steps, never raised.
+		// What breaks its unit today, each with its owner: a per-root step whose work grows with the shared declarations
+		// too, to be removed by its owner's step, never raised.
 		#expect(verdict.broken == [
-			"answeringFilledCalls": 9,
-			"answeringWorldParents": 9,
-			"buildingTypeFactsGraphs": 9,
-			"collectingImportsOfLaidOutRoots": 9,
-			"drawingFills": 18,
-			"findingOwedFacts": 18,
-			"foldingFillSendability": 36,
-			"hashingWorldValues": 378,
-			"holdingWorldFacts": 999,
-			"scanningMockWorldForErased": 9,
+			"answeringFilledCalls": 9, // fills: answers per world until the 2.4.7 content split
+			"answeringWorldParents": 9, // facts core: the 2.4.7 content split
+			"buildingTypeFactsGraphs": 9, // facts core: the top graph reads the module set (M1)
+			"collectingImportsOfLaidOutRoots": 9, // emission: imports collected per laid-out root
+			"drawingFills": 18, // fills: drawn per world until the 2.4.7 content split
+			"findingOwedFacts": 18, // facts core: the 2.4.7 content split
+			"foldingFillSendability": 36, // fills: folded per world until the 2.4.7 content split
+			"givingWorldIDs": 36, // facts core: module-wide IDs, the 2.4.7 content split
+			"hashingWorldValues": 234, // facts core: the 2.4.7 content split
+			"holdingWorldFacts": 918, // facts core: the 2.4.7 content split, step 3 (C1)
+			"scanningMockWorldForErased": 9, // lane 7: erased scan per mock world
 		])
 		#expect(verdict.debt == [
-			"promotingMockRoot": 9,
+			"promotingMockRoot": 9, // lane 7: promotion per mock root
 		])
 		#expect(verdict.besideOutput == [:])
+		#expect(verdict.superlinearInRoots == [:])
 	}
 
 	@Test
 	mutating func generate_holdsEveryStepToItsUnit_whenMockRootsShareChain() async throws {
 		let verdict = try await verdict(of: Self.rootsSharingChain)
-		// What breaks its unit on the head this gate started on: each a per-root step whose work grows with the shared
-		// declarations too, to be removed by the content split's steps, never raised.
+		// What breaks its unit today, each with its owner: a per-root step whose work grows with the shared declarations
+		// too, to be removed by its owner's step, never raised.
 		#expect(verdict.broken == [
-			"askingMockWorldsRowQuestions": 18,
-			"findingMockSendableCapture": 9,
-			"hashingWorldValues": 9,
-			"holdingWorldFacts": 9,
-			"matchingMockWorldsRows": 9,
-			"writingMockWorldsRowColumns": 18,
+			"askingMockWorldsRowQuestions": 18, // facts core: the 2.4.7 content split
+			"findingMockSendableCapture": 9, // owner to be named by the lead
+			"givingWorldIDs": 9, // facts core: module-wide IDs, the 2.4.7 content split
+			"hashingWorldValues": 9, // facts core: the 2.4.7 content split
+			"holdingWorldFacts": 9, // facts core: the 2.4.7 content split, step 3 (C1)
+			"matchingMockWorldsRows": 9, // facts core: the 2.4.7 content split
+			"writingMockWorldsRowColumns": 18, // facts core: the 2.4.7 content split
 		])
 		#expect(verdict.debt == [
-			"buildingMockRootWorld": 9,
-			"promotingMockRoot": 27,
+			"buildingMockRootWorld": 9, // listed debt: a world built whole
+			"promotingMockRoot": 27, // lane 7: promotion per mock root
 		])
 		#expect(verdict.besideOutput == [:])
+		#expect(verdict.superlinearInRoots == [:])
+	}
+
+	@Test
+	mutating func generate_holdsEveryStepToItsUnit_whenMockRootsShareChainAndCallPublicMockFillingItsPlaces() async throws {
+		let verdict = try await verdict(of: Self.rootsSharingChainAndCallingPublicMock)
+		// What breaks its unit today, each with its owner: a per-root step whose work grows with the shared declarations
+		// too, to be removed by its owner's step, never raised.
+		#expect(verdict.broken == [
+			"answeringFilledCalls": 9, // fills: answers per world until the 2.4.7 content split
+			"answeringWorldParents": 9, // facts core: the 2.4.7 content split
+			"askingMockWorldsRowQuestions": 18, // facts core: the 2.4.7 content split
+			"buildingTypeFactsGraphs": 9, // facts core: the top graph reads the module set (M1)
+			"collectingImportsOfLaidOutRoots": 9, // emission: imports collected per laid-out root
+			"drawingFills": 18, // fills: drawn per world until the 2.4.7 content split
+			"findingOwedFacts": 18, // facts core: the 2.4.7 content split
+			"foldingFillSendability": 36, // fills: folded per world until the 2.4.7 content split
+			"givingWorldIDs": 45, // facts core: module-wide IDs, the 2.4.7 content split
+			"hashingWorldValues": 243, // facts core: the 2.4.7 content split
+			"holdingWorldFacts": 927, // facts core: the 2.4.7 content split, step 3 (C1)
+			"matchingMockWorldsRows": 9, // facts core: the 2.4.7 content split
+			"scanningMockWorldForErased": 9, // lane 7: erased scan per mock world
+			"writingMockWorldsRowColumns": 18, // facts core: the 2.4.7 content split
+		])
+		#expect(verdict.debt == [
+			"promotingMockRoot": 36, // lane 7: promotion per mock root
+		])
+		#expect(verdict.besideOutput == [:])
+		#expect(verdict.superlinearInRoots == [:])
 	}
 
 	// MARK: Private
@@ -124,11 +164,13 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		case seam
 		/// A production root only.
 		case productionRoot
+		/// Only for a test's oracle or report: generation counts none.
+		case testOracle
 	}
 
 	/// What the gate asserts of a step's counts at the four points.
 	private enum Assertion {
-		/// Zero in a shape without seams or production roots.
+		/// Zero in a shape without seams or production roots, and in every run of generation for a test's oracle.
 		case zeroWithoutSeams
 		/// The interaction is zero.
 		case noInteraction
@@ -152,7 +194,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		let assertion: Assertion
 	}
 
-	/// Each step's unit, as the rings lane declared them.
+	/// Each step's unit. The growth fuzzer owns this table; a change to a unit is ruled on by the lead or the systems reviewer,
+	/// never made by the author of the work the step grades.
 	private static let units: [GenerationWork.Step: Unit] = [
 		.namingEntriesApart: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.namingSeamBuilders: Unit(of: .seam, asserting: .noInteraction),
@@ -213,6 +256,17 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.foldingMockWorldColumns: Unit(of: .module, asserting: .flatInRoots),
 		.findingMockRootPins: Unit(of: .world, asserting: .noInteraction),
 		.claimingNamesBeneathHomes: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
+		.readingHandedMemosOfFilledCall: Unit(of: .world, asserting: .noInteraction),
+		.makingPublicMockCallKey: Unit(of: .record, asserting: .flatInRoots),
+		.askingWhetherFileIsOwn: Unit(of: .record, asserting: .flatInRoots),
+		.foldingRowsGraphForCandidacy: Unit(of: .record, asserting: .flatInRoots),
+		.refusingMockWorldCandidatesForWantOfFact: Unit(of: .world, asserting: .noInteraction),
+		.readingTopGraphsBeforeNames: Unit(of: .world, asserting: .noInteraction),
+		.sharingFillFieldsAsPrefixes: Unit(of: .record, asserting: .flatInRoots),
+		.givingWorldIDs: Unit(of: .world, asserting: .noInteraction),
+		.standingInForTests: Unit(of: .testOracle, asserting: .zeroWithoutSeams),
+		.makingMockWorldTopGraphBatches: Unit(of: .module, asserting: .flatInRoots),
+		.rebuildingTopGraphInputs: Unit(of: .world, asserting: .noInteraction),
 		.collectingImportsOfLaidOutRoots: Unit(of: .world, asserting: .noInteraction),
 		.collectingImportsOfHostedRows: Unit(of: .record, asserting: .flatInRoots),
 		.buildingTypeFactsGraphs: Unit(of: .world, asserting: .noInteraction),
@@ -240,7 +294,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.foldingSharedDeclarationParents: Unit(of: .module, asserting: .flatInRoots),
 		.answeringWorldParents: Unit(of: .world, asserting: .noInteraction),
 		.makingMockWorldTopGraphs: Unit(of: .world, asserting: .noInteraction),
-		.seedingStandInWorlds: Unit(of: .world, asserting: .noInteraction),
 		.standingInForWorldsNotAdded: Unit(of: .world, asserting: .noInteraction),
 		.findingMockWorldsRowArrivals: Unit(of: .record, asserting: .flatInRoots),
 		.walkingMockWorldsRows: Unit(of: .world, asserting: .noInteraction),
@@ -267,6 +320,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		var debt = [String: Int]()
 		/// Each step bounded by the output, with its interaction and the interaction of the lines `App` writes.
 		var besideOutput = [String: [Int]]()
+		/// Each step whose work per root grows with the roots, with its count at 4R.
+		var superlinearInRoots = [String: Int]()
 	}
 
 	/// The work of `shape` at its four points, judged step by step against each step's unit.
@@ -275,16 +330,21 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		let t = shape.sharedCount
 		var points = [[GenerationWork.Step: Int]]()
 		var outputLines = [Int]()
-		for (rootCount, sharedCount) in [(r, t), (2 * r, t), (r, 2 * t), (2 * r, 2 * t)] {
+		for (rootCount, sharedCount) in [(r, t), (2 * r, t), (r, 2 * t), (2 * r, 2 * t), (4 * r, t)] {
 			let (work, lines) = try await work(of: shape.modules(rootCount, sharedCount))
 			points.append(work)
 			outputLines.append(lines)
 		}
 		let outputInteraction = outputLines[3] - outputLines[1] - outputLines[2] + outputLines[0]
+		let addedRoots = Double(r)
 		var verdict = Verdict()
 		for step in GenerationWork.Step.allCases {
 			let w = points.map { $0[step, default: 0] }
 			let interaction = w[3] - w[1] - w[2] + w[0]
+			// Per root, from R to 2R and from 2R to 4R.
+			if Double(w[4] - w[1]) / (2 * addedRoots) > Double(w[1] - w[0]) / addedRoots * 1.05 + 1 {
+				verdict.superlinearInRoots[step.rawValue] = w[4]
+			}
 			guard let unit = Self.units[step] else {
 				verdict.broken["\(step.rawValue): no unit"] = w[3]
 				continue
@@ -423,5 +483,64 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			))
 		}
 		return [ModuleFixture(name: "App", packageName: "App", swiftFileContent: files)]
+	}
+
+	/// Two modules: `Feed` declares `Screen`, with a public mock, instantiating one service of each of T protocols; `App`
+	/// fulfills each and declares R mocked roots that each instantiate `Screen` and a `Shared0` that builds a chain of T
+	/// declarations, `Shared0` to `Shared<T − 1>`, so that each root's mock both holds what the roots share and calls
+	/// `Screen`'s public mock, filling its T places.
+	private static let rootsSharingChainAndCallingPublicMock = Shape(rootCount: 3, sharedCount: 3) { rootCount, sharedCount in
+		let screen = """
+		\((0..<sharedCount).map { "public protocol Service\($0) {}" }.joined(separator: "\n"))
+
+		@Instantiable(generateMock: .public)
+		public final class Screen: Instantiable {
+		    init(\((0..<sharedCount).map { "service\($0): Service\($0)" }.joined(separator: ", "))) {
+		\((0..<sharedCount).map { "        self.service\($0) = service\($0)" }.joined(separator: "\n"))
+		    }
+
+		\((0..<sharedCount).map { "    @Instantiated let service\($0): Service\($0)" }.joined(separator: "\n"))
+		}
+		"""
+		var app = [String]()
+		for root in 0..<rootCount {
+			app.append("""
+			import Feed
+
+			@Instantiable(generateMock: true)
+			public final class Root\(root): Instantiable {
+			    public init(screen: Screen, shared0: Shared0) {
+			        self.screen = screen
+			        self.shared0 = shared0
+			    }
+
+			    @Instantiated let screen: Screen
+			    @Instantiated let shared0: Shared0
+			}
+			""")
+		}
+		for index in 0..<sharedCount {
+			let body = index + 1 < sharedCount
+				? "    public init(shared\(index + 1): Shared\(index + 1)) {\n        self.shared\(index + 1) = shared\(index + 1)\n    }\n\n    @Instantiated let shared\(index + 1): Shared\(index + 1)"
+				: "    public init() {}"
+			app.append("""
+			@Instantiable
+			public final class Shared\(index): Instantiable {
+			\(body)
+			}
+			""")
+			app.append("""
+			import Feed
+
+			@Instantiable(fulfillingAdditionalTypes: [Service\(index).self])
+			public final class DefaultService\(index): Service\(index), Instantiable {
+			    public init() {}
+			}
+			""")
+		}
+		return [
+			ModuleFixture(name: "Feed", packageName: "App", swiftFileContent: [screen]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContent: app, dependencies: ["Feed"]),
+		]
 	}
 }
