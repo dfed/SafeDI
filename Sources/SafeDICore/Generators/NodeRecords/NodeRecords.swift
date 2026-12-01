@@ -591,9 +591,11 @@ struct NodeRecords: Sendable {
 			nil
 		}
 		var mockNamesReadApart = Self.mockNamesReadApart(in: world)
+		// What the root is handed: a seam's parameters, or what a mock root binds before its nodes.
+		let rootParameters = seamTree?.parameters ?? Self.mockRootBindings(outerDeclarations: outerDeclarations, in: world)
 		let onlyIfAvailableAnswers = try OnlyIfAvailableAnswers(
 			world: world,
-			rootParameters: seamTree?.parameters ?? Self.mockRootBindings(outerDeclarations: outerDeclarations, in: world),
+			rootParameters: rootParameters,
 			rootLazilyInstantiatedInstanceProperties: rootLazilyInstantiatedInstanceProperties,
 			receivesPassedNil: mockNamesReadApart.receivesPassedNil,
 		)
@@ -883,7 +885,7 @@ struct NodeRecords: Sendable {
 			world.property(of: declaration).flatMap { followedLabels.contains($0.label) ? $0 : nil }
 		}
 		var rootNearest = [String: NearestDeclaration]()
-		for parameter in seamTree?.parameters ?? [] where followedLabels.contains(parameter.label) {
+		for parameter in rootParameters where followedLabels.contains(parameter.label) {
 			rootNearest[parameter.label] = NearestDeclaration(depth: 0, property: parameter)
 		}
 		var stack = [PlaceFrame(variant: world.rootVariant, edgeIndices: edgeIndices(of: world.rootDeclaration), nearestFollowedDeclarations: followedLabels.isEmpty ? [:] : nearestFollowedDeclarations(inBodyOf: world.rootVariant, at: 0, seenByCall: rootNearest), followedLabelsReceived: followedLabels.isEmpty ? [:] : followedLabelsReceivedByOwnScope(of: world.rootVariant))]
