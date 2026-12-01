@@ -466,6 +466,8 @@ struct MockWorldsRows: Sendable {
 				// Only a filled call's record reads its children's places and their escaping types, and no row holds one.
 				childPlaces: [],
 				typesDeclaredEscapingOf: { _ in [] },
+				// No row is a seam call's place: the table shares no hole.
+				sitePath: nil,
 				filledCalls: &filledCalls,
 			)
 			return (.success(made.record), reads(of: variant, in: world.graph, arrivals: arrivals, answers: onlyIfAvailableAnswers, rootBindings: world.rootBindings(ofLabel:)))
