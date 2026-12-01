@@ -35,14 +35,14 @@ extension NodeRecords {
 	static func publicMockFilledCallRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
-		in world: some NodeRecordSources,
+		in world: some NodeRecordSources & NodeRecordCallSources,
 		records: Result<PublicMockFilledCallRecords, NodeRecordRefusal>,
 		receivesBoundAgain: [MockReceiveBoundAgain],
 		enteredSlots: MockEnteredSlots?,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
-	) throws -> AliasPlaceRecord {
+	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		let scope = world.scope(of: declaration)
 		guard let call = scope.publicMockCall, case let .success(records) = records else { throw NodeRecordRefusal.publicMockCallFills }
 		// A receive the call binds again under its label is declared in the call's function, which a call spelled in place
@@ -53,7 +53,7 @@ extension NodeRecords {
 		var builders = [String: MockFilledCallBuilder]()
 		for label in records.rootCallsByLabel.keys {
 			let family = call.builders.first { $0.label == label }.map { MockFilledCallBuilder.Family(holeType: $0.enumKey.holeType, isSendable: $0.enumKey.isSendable) }
-			builders[label] = family.flatMap { world.mockRootNames.filledCallBuilder(of: $0) }
+			builders[label] = family.flatMap { world.rootLevelNames.filledCallBuilder(of: $0) }
 		}
 		let inputs = try publicMockCallInputs(
 			of: declaration,
@@ -172,7 +172,7 @@ extension NodeRecords {
 		childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 		in world: some NodeRecordSources,
-	) throws -> [GeneratedCode] {
+	) throws(NodeRecordRefusal) -> [GeneratedCode] {
 		GenerationWork.record(1, by: .spellingFilledCallStatements)
 		let indent = ScopeGenerator.standardIndent
 		let fillsByDeclaration = Dictionary(grouping: records.fills, by: \.facts.declaration)
