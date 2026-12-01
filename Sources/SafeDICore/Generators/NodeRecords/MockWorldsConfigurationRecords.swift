@@ -26,15 +26,16 @@
 /// whether the node is built where its children's override closures must be `@Sendable`, and whether its children are
 /// built for an actor's argument. It keys an entry only, never a row: a row is the same record whatever the pair. Its
 /// canonical form clears each bit the row's subtree does not read (its own child fields, or any callee's subtree, change
-/// with it), decided bottom-up over the rows' callees (the rows form a DAG, since the table shares nothing a cycle
-/// reaches), so two reaches that differ only in an unread bit take one entry. Entries are made only for the pairs a
+/// with it), decided bottom-up over the rows' callees (the rows form a DAG, since the table shares no declaration whose
+/// subtree reaches a cycle), so two reaches that differ only in an unread bit take one entry. Entries are made only for the pairs a
 /// world's top walk, or an entry's callee, asks for.
 ///
 /// What a record reads of the place it is reached from stays unresolved in an entry: its one-way construction's
 /// `parentConcreteType` where the entry is reached from a world's top (a callee's parent is the entry's own row), its
-/// `walkOrder` (an entry holds each callee's offset from its own), and `isBeneathCycleEdge`, false on every reach since the
-/// table shares nothing a cycle reaches and a world that lays out a row beneath an edge the configurations leave out is
-/// built whole (`MockWorldsSharing.reasonWorldIsBuiltWhole(ofWorld:)`). An expansion resolves them
+/// `walkOrder` (an entry holds each callee's offset from its own), and `isBeneathCycleEdge`, false on every reach: a
+/// shared declaration may sit beneath a cycle, but no world makes one a frontier where it builds it beneath an edge the
+/// configurations leave out (`MockWorldsTable.topAndFrontier(ofWorld:)`), and a world that would lay out a row there
+/// anyway is built whole (`MockWorldsSharing.reasonWorldIsBuiltWhole(ofWorld:)`). An expansion resolves them
 /// (`records(expanding:expanded:skipsExpanded:)`).
 ///
 /// Made empty with the module's rows in the mock worlds' pre-pass (`MockWorldsSharing.configurations`), read but not

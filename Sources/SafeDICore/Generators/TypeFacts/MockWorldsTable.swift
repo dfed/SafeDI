@@ -63,8 +63,11 @@
 /// declaration and its edges as 32-bit IDs and a flag per declaration for as long as `generateMockCode` keeps it: one
 /// run's mock generation. Nothing of it is stored between runs.
 struct MockWorldsTable: Sendable {
-	/// - Parameter worlds: Each mock root's mocked type and the root of its world, in the order the module lowers them.
-	init(worlds: [(mockedType: TypeDescription, root: ConstructionScope)]) {
+	/// - Parameters:
+	///   - worlds: Each mock root's mocked type and the root of its world, in the order the module lowers them.
+	///   - edgesConfigurationsLeaveOut: The module's cycle edges, which its configurations leave out
+	///     (`ScopeGenerator.MockContext.cycleEdges`): what a world builds beneath one stays its own.
+	init(worlds: [(mockedType: TypeDescription, root: ConstructionScope)], edgesConfigurationsLeaveOut: Set<ScopeGenerator.CycleEdge>) {
 		let rootDeclarations = worlds.map { TypeFactsDeclaration(scope: $0.root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false) }
 		// One graph over every world, from a node that stands for the run and leads to each world's root in order, so the
 		// walk's first-reach order is that of each world's walk in turn, and the cycles are those of the union of the worlds.
@@ -91,6 +94,18 @@ struct MockWorldsTable: Sendable {
 		self.edgeTargets = edgeTargets
 		mockedTypes = worlds.map(\.mockedType)
 		self.worldRootDeclarations = worldRootDeclarations
+		// Each edge between two declarations whose types are a cycle edge the configurations leave out.
+		var isEdgeLeftOut = [Bool](repeating: false, count: edgeTargets.count)
+		if !edgesConfigurationsLeaveOut.isEmpty {
+			for declaration in 0..<(edgeOffsets.count - 1) {
+				let parentConcreteType = interning.declaration(ofID: Int32(declaration)).scope.instantiable.concreteInstantiable.asSource
+				for edge in Int(edgeOffsets[declaration])..<Int(edgeOffsets[declaration + 1]) {
+					let childConcreteType = interning.declaration(ofID: edgeTargets[edge]).scope.instantiable.concreteInstantiable.asSource
+					isEdgeLeftOut[edge] = edgesConfigurationsLeaveOut.contains(ScopeGenerator.CycleEdge(parent: parentConcreteType, child: childConcreteType))
+				}
+			}
+		}
+		self.isEdgeLeftOut = isEdgeLeftOut
 
 		var nodesByComponent = [[Int]](repeating: [], count: graph.componentCount)
 		for node in graph.nodes.indices {
@@ -385,6 +400,31 @@ struct MockWorldsTable: Sendable {
 	private func topAndFrontier(ofWorld world: Int) -> (top: [Int32], frontier: [Int32]) {
 		let root = worldRootDeclarations[world]
 		let rootChildren = Set(edges(of: root))
+		// What the world builds beneath an edge its configurations leave out: a row is made for every world alike, with its
+		// parent's configuration field, which such a place lacks, so the world keeps it its own, as it would were it not
+		// shareable.
+		var isBeneathEdgeLeftOut = [Bool](repeating: false, count: shareableByDeclaration.count)
+		var pending = [Int32]()
+		var isVisited = [Bool](repeating: false, count: shareableByDeclaration.count)
+		var walk = [root]
+		isVisited[Int(root)] = true
+		while let declaration = walk.popLast() {
+			for edge in Int(edgeOffsets[Int(declaration)])..<Int(edgeOffsets[Int(declaration) + 1]) {
+				let target = edgeTargets[edge]
+				if isEdgeLeftOut[edge] {
+					pending.append(target)
+				}
+				if !isVisited[Int(target)] {
+					isVisited[Int(target)] = true
+					walk.append(target)
+				}
+			}
+		}
+		while let declaration = pending.popLast() {
+			guard !isBeneathEdgeLeftOut[Int(declaration)] else { continue }
+			isBeneathEdgeLeftOut[Int(declaration)] = true
+			pending += edges(of: declaration)
+		}
 		var top = [Int32]()
 		var frontier = [Int32]()
 		var isReached = [Bool](repeating: false, count: shareableByDeclaration.count)
@@ -401,7 +441,7 @@ struct MockWorldsTable: Sendable {
 			guard !isReached[Int(target)] else { continue }
 			isReached[Int(target)] = true
 			// A child of the root is the root's own wherever the walk first reaches it.
-			if shareableByDeclaration[Int(target)], !rootChildren.contains(target) {
+			if shareableByDeclaration[Int(target)], !rootChildren.contains(target), !isBeneathEdgeLeftOut[Int(target)] {
 				frontier.append(target)
 			} else {
 				top.append(target)
@@ -493,6 +533,8 @@ struct MockWorldsTable: Sendable {
 	private let edgeTargets: [Int32]
 	/// Whether each declaration is shareable.
 	private let shareableByDeclaration: [Bool]
+	/// Whether each edge, in `edgeTargets`' order, joins two types along a cycle edge the module's configurations leave out.
+	private let isEdgeLeftOut: [Bool]
 	private let mockedTypes: [TypeDescription]
 	/// The declaration of each world's root, in the order of `mockedTypes`.
 	private let worldRootDeclarations: [Int32]

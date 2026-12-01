@@ -1185,10 +1185,11 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	/// As above, but `TickerHolder` builds `ShareTicker` as its own child, which its world keeps in its top graph: the edge
-	/// the configurations leave out runs from a declaration of the world's own to the frontier beneath it.
+	/// the configurations leave out runs from a declaration of the world's own to `shareApi` beneath it, which the world
+	/// therefore keeps its own too, and lowers clean.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_lowersRootFromWorldBuiltWhole_whenItsOwnChildBuildsAlongEdgeConfigurationsLeaveOut() async throws {
+	mutating func generate_keepsNodeOwn_whenRootsOwnChildBuildsItAlongEdgeConfigurationsLeaveOut() async throws {
 		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -1261,18 +1262,18 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		// `TickerHolder`'s top graph holds `shareTicker` and the edge to the frontier `shareApi`, which `ShareHolderA`'s rows
-		// call along the same edge: each world is built whole.
+		// `TickerHolder`'s top graph holds `shareTicker` and the edge to `shareApi`, which it keeps its own and lowers clean;
+		// `ShareHolderA`'s rows call `shareApi` along the same edge, so its world is built whole.
 		#expect(report.printed == """
 		rows:
 		0: shareTickerBuilder: Instantiator<ShareTicker>, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): [ShareTicker → ShareService]
 		1: shareApi: ShareApi, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): [ShareTicker → ShareService]
 		worlds:
 		ShareHolderA: built whole (laysOutNodeBeneathEdgeConfigurationsLeaveOut), own 3, shared 0, built whole 3
-		TickerHolder: built whole (laysOutNodeBeneathEdgeConfigurationsLeaveOut), own 2, shared 0, built whole 2
+		TickerHolder: clean, own 2, shared 0, built whole 2
 		differences:
 		""")
-		#expect(report.cleanWorldsLoweredCount == 0)
+		#expect(report.cleanWorldsLoweredCount == 1)
 	}
 
 	@Test
@@ -2307,12 +2308,12 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// `loopScreen` builds itself again, so it is on a cycle, and `store` and `cache` are beneath it. `store`'s subtree
 		// reaches no cycle and reads nothing from above, so it stays shareable, and `Gallery`'s world takes its row beneath
 		// `reader`. `Root`'s world reaches `store` beneath the edge back into `loopScreen` too, which its configurations
-		// leave out, so it is built whole rather than read a row's override path there; `LoopScreen`'s root is on the cycle.
-		// Sharing changes no record.
+		// leave out, so it keeps `store` its own rather than read a row's override path there, and is clean;
+		// `LoopScreen`'s root is on the cycle. Sharing changes no record.
 		#expect(report.differences == [])
 		#expect(report.rows.contains { $0.label == "store" } && report.rows.contains { $0.label == "cache" }, "\(report.printed)")
 		#expect(report.worlds.map(\.mockedType) == ["Gallery", "LoopScreen", "Root"], "\(report.printed)")
-		#expect(report.worlds.map(\.builtWholeReason) == [nil, .rootOnCycle, .laysOutNodeBeneathEdgeConfigurationsLeaveOut], "\(report.printed)")
+		#expect(report.worlds.map(\.builtWholeReason) == [nil, .rootOnCycle, nil], "\(report.printed)")
 	}
 
 	@Test
@@ -2376,11 +2377,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		}
 		// `Dashboard`'s root is on the cycle through `detailBuilder` and `dashboardBuilder`, a cycle that is its world's
 		// own, so its world takes no row: it makes every record itself, as it does built whole. `dashboardBuilder` builds
-		// `banner` and `icon` again on the cycle, and nothing reached through a cycle member is shared, so `Sidebar`'s world
-		// takes no row either: it is clean, with every record its own. What lifts it: sharing what a cycle reaches, once a
-		// cycle's entered slots and twins are decided apart from the world's paths; the test then shows `icon`'s row.
+		// `banner` and `icon` again beneath the cycle; `icon` reaches no cycle and reads nothing from above, so it is shared,
+		// and `Sidebar`'s world, which builds it away from the cycle, takes its row.
 		#expect(report.differences == [])
-		#expect(report.rows.map(\.printed) == [])
+		#expect(report.rows.map(\.printed) == ["0: icon: Icon, reading sendableConfigurationTypeNames(): []"])
 		#expect(report.worlds.map(\.mockedType) == ["Dashboard", "Sidebar"])
 		let dashboard = try #require(report.worlds.first)
 		#expect(dashboard.builtWholeReason == .rootOnCycle)
@@ -2389,7 +2389,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.worldsWalkedForImports == 1)
 		#expect(dashboard.sharedRecordCount == 0)
 		#expect(dashboard.ownRecordCount == dashboard.recordCountBuiltWhole)
-		#expect(report.worlds.last?.printed == "Sidebar: clean, own 2, shared 0, built whole 2")
+		#expect(report.worlds.last?.printed == "Sidebar: clean, own 1, shared 1, built whole 2")
 	}
 
 	@Test
