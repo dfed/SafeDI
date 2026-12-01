@@ -2249,18 +2249,36 @@ struct TypeFactsGraph: Sendable {
 			// Each node's declarations by label, as its scope spells them, with the forms each provides: the world's property
 			// IDs compare two spellings of one type alike, and a body is typed as its parent spells it.
 			// Each declaration keeps the world's ID of its property, or -1 where the world gave it none, which no binding names.
+			// Each distinct scope record of the world's declarations, made once: a world holds a scope at every path that
+			// builds it, and its declarations read the scope and the world's IDs alone, never the node that reached it, so
+			// every node of the scope reads its record's entry. One entry per distinct scope record, held while this
+			// initializer runs; each node's row below shares its record's storage.
+			var distinctScopeByRecord = [ObjectIdentifier: Int]()
+			var distinctScopes = [ConstructionScope]()
+			let distinctScopeOfNode = graph.nodes.map { node -> Int in
+				let record = ObjectIdentifier(node.scope.identity)
+				if let distinctScope = distinctScopeByRecord[record] {
+					return distinctScope
+				} else {
+					distinctScopeByRecord[record] = distinctScopes.count
+					distinctScopes.append(node.scope)
+					return distinctScopes.count - 1
+				}
+			}
+			let declarationsByLabelByDistinctScope = distinctScopes.map { scope in
+				var declarations = [Int32: [(property: Property, worldProperty: Int32, forms: String)]]()
+				for (property, forms) in scope.sortedDeclaredPropertyForms {
+					guard let label = ids.existingID(ofLabel: property.label) else { continue }
+					declarations[label, default: []].append((property, ids.existingID(of: property) ?? -1, forms.spelledInOrder))
+				}
+				return declarations
+			}
 			var declarationsByLabelByNode = [[Int32: [(property: Property, worldProperty: Int32, forms: String)]]]()
 			for index in graph.nodes.indices {
 				for _ in graph.edges(from: index) {
 					sourceByEdge.append(Int32(index))
 				}
-				var declarations = [Int32: [(property: Property, worldProperty: Int32, forms: String)]]()
-				let scope = graph.nodes[index].scope
-				for (property, forms) in scope.sortedDeclaredPropertyForms {
-					guard let label = ids.existingID(ofLabel: property.label) else { continue }
-					declarations[label, default: []].append((property, ids.existingID(of: property) ?? -1, forms.sorted().map(\.asSource).joined(separator: ", ")))
-				}
-				declarationsByLabelByNode.append(declarations)
+				declarationsByLabelByNode.append(declarationsByLabelByDistinctScope[distinctScopeOfNode[index]])
 			}
 			self.sourceByEdge = sourceByEdge
 			self.declarationsByLabelByNode = declarationsByLabelByNode
@@ -2295,7 +2313,7 @@ struct TypeFactsGraph: Sendable {
 						let property = nodeProperties[Int(reboundDeclaration)]
 						guard property >= 0 else { continue }
 						if let declared = parentForms.first(where: { ids.existingID(of: $0.property) == property }) {
-							let forms = declared.forms.sorted().map(\.asSource).joined(separator: ", ")
+							let forms = declared.forms.spelledInOrder
 							reboundByLabel[label] = Rebound(node: target, property: property, forms: forms, kind: declared.property.propertyType, isMembersOwnLabel: false)
 						}
 						// Another member's rename calls that member's function, so the member's own label is answered as made
@@ -2303,7 +2321,7 @@ struct TypeFactsGraph: Sendable {
 						let memberProperty = nodeProperties[Int(target)]
 						guard memberLabel != label, reboundByLabel[memberLabel] == nil, memberProperty >= 0 else { continue }
 						if let declared = parentForms.first(where: { ids.existingID(of: $0.property) == memberProperty }) {
-							let forms = declared.forms.sorted().map(\.asSource).joined(separator: ", ")
+							let forms = declared.forms.spelledInOrder
 							reboundByLabel[memberLabel] = Rebound(node: target, property: memberProperty, forms: forms, kind: declared.property.propertyType, isMembersOwnLabel: true)
 						}
 					}
@@ -2495,7 +2513,7 @@ struct TypeFactsGraph: Sendable {
 
 		/// The forms `property` provides, as an answer's text spells them.
 		private func formsText(of property: Property) -> String {
-			CycleParameter.forms(providedBy: property).sorted().map(\.asSource).joined(separator: ", ")
+			CycleParameter.forms(providedBy: property).spelledInOrder
 		}
 
 		/// The answer the target of `edge` binds at its top for a read of a label it rebinds there, or `nil` for any other

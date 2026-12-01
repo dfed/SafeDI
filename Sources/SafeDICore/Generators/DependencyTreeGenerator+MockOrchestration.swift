@@ -127,6 +127,10 @@ extension DependencyTreeGenerator {
 		// per-type facts (`MockRootNamesFromFactsObservation`).
 		let recordsTreeRootRefusals = MockRootNamesFromFactsObservation.observer != nil
 		var treeRootRefusals = [TypeDescription: UnbuiltMockRoot.Refusal]()
+		// The worlds public mocks' roots were built whole to be named from before they were refused, by mocked type, which
+		// their walks lay them out from (`UnbuiltMockRoot.Outcome.keepsTree`): one world per such root, held from its naming
+		// until its lowering.
+		var worldsBuiltWholeOfTreeRoots = [TypeDescription: TypeFactsGraph]()
 		let keepsTreeWorldRoots = NodeRecordsObservation.sharesMockWorlds
 		// Which checks of each mock root's tree can find anything in it, by mocked type (`MockRootTreeChecks`).
 		var treeChecksByMockedType = [TypeDescription: MockRootTreeChecks]()
@@ -295,7 +299,8 @@ extension DependencyTreeGenerator {
 						foreignPublicMockTypesUnbuiltRootsBuildInline.formUnion(unbuilt.foreignPublicMockTypesBuiltInline)
 						unbuiltMockRoots.append((instantiable: instantiable, unbuilt: unbuilt, promoted: promoted))
 						continue
-					case let .keepsTree(refusal):
+					case let .keepsTree(refusal, worldBuiltWhole):
+						worldsBuiltWholeOfTreeRoots[instantiable.concreteInstantiable] = worldBuiltWhole
 						MockRootTreeSkipObservation.observer?(MockRootTreeSkipReport(root: instantiable.concreteInstantiable.asSource, outcome: refusal.rawValue))
 						if recordsTreeRootRefusals {
 							treeRootRefusals[instantiable.concreteInstantiable] = refusal
@@ -688,6 +693,7 @@ extension DependencyTreeGenerator {
 			worldRootRecording.continuation.finish()
 			for await (mockedType, worldRoot) in worldRootRecording.stream {
 				recordedWorldRoots[mockedType] = worldRoot
+				recordedWorldRoots[mockedType]?.worldBuiltWhole = worldsBuiltWholeOfTreeRoots[mockedType]
 			}
 		}
 		// The mock roots in the order their lowerings are joined, type order, those laid out with no tree among the others.
