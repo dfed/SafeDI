@@ -416,7 +416,7 @@ enum MockTreeNamesFromWorld {
 				names.filledFamiliesOfWorld = stored.families
 				names.sharedFilledCallBuilders = stored
 			} else {
-				names.filledFamiliesOfWorld = ScopeGenerator.filledFamilies(ofCallsFillingEveryBuilder: filledCalls)
+				names.filledFamiliesOfWorld = FilledFamily.families(ofCallsFillingEveryBuilder: filledCalls)
 			}
 		}
 		return .names(ScopeGenerator.TreeNames(names: names, mockedTypeUncoveredProperties: Set(mockedTypeUncoveredDependencies.map(\.property))))

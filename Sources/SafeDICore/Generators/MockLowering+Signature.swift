@@ -140,7 +140,7 @@ extension MockLowering {
 		}
 
 		/// The same map where `seamMockBuilders` are the ones the driver made once for the root's one filled call, which
-		/// made the map with them (`ScopeGenerator.SharedFilledCallBuilders`); `nil` where the root made its own.
+		/// made the map with them (`SharedFilledCallBuilders`); `nil` where the root made its own.
 		var filledCallBuildersByFamilyOfSharedCall: [MockFilledCallBuilder.Family: MockFilledCallBuilder]?
 
 		/// The builder of each family among `seamMockBuilders` that a call fills places of.
