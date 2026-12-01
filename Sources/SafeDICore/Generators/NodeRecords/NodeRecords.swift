@@ -955,6 +955,15 @@ struct NodeRecords: Sendable {
 					stack[stack.count - 1].entries.append(.closer(closingOn: callee, building: calleeDeclaration))
 					stack[stack.count - 1].variantsClosedOn.insert(callee)
 				} else if isWalked[Int(callee)] {
+					// A mock's place on a cycle serves every call of its variant from one function, which takes the places entered
+					// above it, and the records make it from the call walked first. Where a second caller below the root's body enters
+					// the cycle at a place whose tree receives a label only if available, that caller's answer may differ from the
+					// first's, which the one function would hand it: until the entered places carry each call's answers, the world
+					// keeps the walk. A call made in the root's body reads what the mock root binds around its nodes, which the
+					// function's optional parameter carries, as the walk passes it.
+					if enteredSlots != nil, nearestDeclarations[.firstCall(of: callee)] != nil, !followedLabelsReceived[Int(callee)].isEmpty, top.variant != world.rootVariant, walkParent[Int(callee)] != world.rootVariant {
+						throw NodeRecordRefusal.onlyIfAvailableAnsweredApart
+					}
 					// A mock's place serves every place of its variant: whether a call in it returns to a place above or
 					// enters a new one is decided when the mock runs, from the places it is handed (`mockPlace`), and where
 					// two variants build one concrete type, a new place reads the nearest place of that type from the
