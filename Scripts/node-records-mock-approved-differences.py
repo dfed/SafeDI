@@ -94,6 +94,8 @@ GUARD_OF=re.compile(r'^\s*_ = ((?:\w+\.)*\w+)\.__safeDI_\w+_mock_\w+\.self //')
 PUBLIC_MOCK_CALL=re.compile(r'(?<![\w.])((?:\w+\.)*\w+)\.__safeDI_mock\(')
 ALSO_USED=[]
 FUNC=re.compile(r'^(\s*)((?:@Sendable nonisolated )?func )(__safeDI_[^\s(`]+|`__safeDI_[^`]+`)\((.*)\)((?: async| throws)* -> .+) \{$')
+# entry 16: the mark of a call written only to place a loop's member that the level calls only through another member
+PLACED_ONLY=' // placed only'
 TOKEN=re.compile(r'(?<![\w.])safeDIOverrides(?![\w:])')
 def block_end(lines,i):
     ind=len(lines[i])-len(lines[i].lstrip())
@@ -184,7 +186,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
     nearest=dict(nearest)
     if referenced is None: referenced=set()
     # entry 16: the members of a loop of builders this level calls, which the walk declares together at the level
-    level=set()
+    level=set();level_calls=[]
     for line in lines:
         if not re.search(r'_loopConfiguration_*: ',line): continue
         for name in hoisted:
@@ -192,7 +194,37 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
                 r=find_call_arg(line,name)
                 # two equal keys are one value only because every configuration in these lines was written out
                 # in terms of the enclosing scope before the level's calls are collected here
-                if r and r[3] is not None: level.add(loop_member_key(name,r[2],r[3],entered))
+                if r and r[3] is not None:
+                    level.add(loop_member_key(name,r[2],r[3],entered))
+                    level_calls.append((name,r[2],r[3]))
+    # entry 16, a member reached only through another (loops, 12-01 19:20Z): a function of the loop that no line of
+    # the level calls, only a member's body, handing on the level's configuration unchanged, is a member of the same
+    # loop, which the walk declares with the others at the level. Each is placed here by a call written after the
+    # level's own lines, which is then dropped: its copy joins the loop's members, and the members' bodies refer to it.
+    extra=[]
+    queue=[call for call in level_calls if loop_member_key(call[0],call[1],call[2],entered) not in visible]
+    # a call of a function the loop already holds (a member that calls itself, or one the level calls) adds no member
+    known=set(key[0] for key in level)|set(key[0] for key in visible if isinstance(key,tuple))
+    while queue:
+        name,expr,loop=queue.pop(0)
+        signature,body,_=hoisted[name]
+        parameter=LOOP_PARAMETER.search(FUNC.match(signature).group(4))
+        if not parameter: continue
+        handed_on=re.compile(r'(?<![\w.])'+re.escape(parameter.group(2))+r'(?![\w:])')
+        for line in body:
+            line=handed_on.sub(lambda _:loop,fold_empty(TOKEN.sub(lambda _:expr,line)) if expr is not None else line)
+            for callee in hoisted:
+                r=find_call_arg(line,callee) if callee in line else None
+                if not r or r[3]!=loop: continue
+                if callee in known: continue
+                # the call hands nothing but its places, its configuration and the wrapper's own arguments: a value the
+                # calling member binds (its parameter, a local) is no value at the level, so such a member stays nested
+                call=re.search(r'(?<![\w.])'+re.escape(callee)+r'\((.*)',line[:r[0]])
+                if call and any(not re.fullmatch(r'`?\w+`?: \$\d+',argument) for argument in split_top(call.group(1))): continue
+                known.add(callee);level.add(loop_member_key(callee,r[2],r[3],entered));queue.append((callee,r[2],r[3]))
+                start=re.search(r'(?<![\w.])'+re.escape(callee)+r'\(',line).start()
+                extra.append(' '*base_indent+line[start:r[1]+1]+PLACED_ONLY)
+    lines=list(lines)+extra
     members=[];seen_nothing_handed=set()
     # a function the records declare inside a function hides a function of its name that mock()'s own level
     # declares: a use of the name there, and in what is nested there, is a use of the nearer one
@@ -289,8 +321,13 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
             ALSO_USED.append('16')
             newline=reference(newline,name,hoisted)
             if how:
-                # with entry 20, the call is written in a closure on one line, as a call that closes a cycle is
+                # with entry 20, a wrapper whose closure only calls a function that takes nothing is handed the
+                # function, and one whose call still hands arguments is written on the walk's three lines
                 newline=ONE_LINE_WRAPPER.sub(r'\1(\2)',newline)
+                taking=ONE_LINE_CLOSURE.match(newline)
+                if taking:
+                    lines[i:i+1]=three_lines(taking)
+                    continue
             lines[i]=newline
             mm=re.match(r'^\s*(__safeDI_\w+)\(\)$',newline)
             if mm and out and out[-1].rstrip().endswith('> {') and i+1<len(lines) and lines[i+1].strip()=='}':
@@ -541,7 +578,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
     for group in members:
         at=out.index(group['marker'])
         out[at:at+1]=[line for _,inst in group['members'] for line in inst]
-    return out
+    return [line for line in out if not line.endswith(PLACED_ONLY)]
 # entry 20, the places enum: the records write a wrapper's closure on one line where the function is handed the
 # places; once the call hands nothing, the walk hands the wrapper the function itself
 LEFT_OUT_CHOICE='__safeDI_entered.isLeftOut ? '
@@ -695,6 +732,23 @@ def unhoist(text,walk=None,mock=None):
             for position,x in enumerate(body):
                 f=FUNC.match(x)
                 if f and len(f.group(1))==8: level_functions.append((f.group(3),position,block_end(body,position)))
+            # entry 30's exception (loops, 12-01 19:10Z): a function handed nothing that is a member of a loop of the
+            # level's functions, whose body names the function itself through functions of the level, stays where
+            # the records declare it, beside the loop's other members, as the walk declares a loop's members together
+            # at the level (entry 16). Only the level's functions are followed: a function that names itself only
+            # through a function declared elsewhere is no member of a loop of the level, and is moved as before.
+            def names_in(start,stop,name):
+                return any(re.search(r'(?<![\w.`])'+re.escape(name)+r'(?![\w`])',x) for x in body[start+1:stop])
+            for nothing_name,(k,e) in list(nothing_handed.items()):
+                called={nothing_name};frontier=[(k,e)];looped=False
+                while frontier and not looped:
+                    start,stop=frontier.pop()
+                    for name,opens,closes in level_functions:
+                        if not names_in(start,stop,name): continue
+                        if name==nothing_name: looped=True;break
+                        if name not in called:
+                            called.add(name);frontier.append((opens,closes))
+                if looped: del nothing_handed[nothing_name]
             for nothing_name,(k,e) in list(nothing_handed.items()):
                 text_of=body[k+1:e]
                 own=set(b.group(1) for b in (re.match(r'\s*let `?(\w+)`?(?::| =)',x) for x in text_of) if b)
@@ -1928,7 +1982,8 @@ def e68(text,walk=None):
                 label,_,spelled=parameter.partition(': ')
                 if not re.match(r'^\w+$',label) or not spelled: continue
                 if e68_reads_moved_capture(original,label): continue
-                binding=re.compile(r'^'+' '*indent+r'let `?'+re.escape(label)+r'`?: '+re.escape(spelled)+r' = ')
+                # typed as the parameter, or untyped and built as it (`let x = Instantiator<T>(…)`, seed 2514)
+                binding=re.compile(r'^'+' '*indent+r'let `?'+re.escape(label)+r'`?(?:: '+re.escape(spelled)+r' = | = '+re.escape(spelled)+r'[({ ])')
                 start=None;bound=None
                 for k in range(i-1,-1,-1):
                     if not lines[k].strip(): continue
@@ -2368,7 +2423,20 @@ def e11_scopes(text,walk):
     ours=text.split('\n');theirs=walk.split('\n')
     if len(ours)!=len(theirs): return text
     strip=lambda line: APART_REFERENCE.sub(lambda m:m.group(1),line)
-    if any(a!=b and strip(a)!=strip(b) for a,b in zip(ours,theirs)): return text
+    # extended (lead, 12-01 19:02Z): the walk names a builder function apart from one a cycle-closing call beneath
+    # refers to as `<name>_<type>`, the type it builds (`builderFunctionNames`), where the records add underscores.
+    # A local function's name is no part of the program while each use resolves to the declaration on the same line,
+    # so the walk's function so named is read under its name without the type, only where the type is the one its
+    # declaration returns.
+    apart_by_type={}
+    for line in theirs:
+        f=FUNC.match(line)
+        named=re.fullmatch(r'(__safeDI_\w*?[A-Za-z0-9])_([A-Za-z]\w*)',f.group(3)) if f else None
+        if named and re.fullmatch(r' -> '+re.escape(named.group(2))+r'\??',f.group(5)):
+            apart_by_type[f.group(3)]=named.group(1)
+    strip_theirs=lambda line: APART_REFERENCE.sub(lambda m:apart_by_type.get(m.group(1),m.group(1)),line)
+    if any(a!=b and strip(a)!=strip_theirs(b) for a,b in zip(ours,theirs)): return text
+    if any(strip(a)!=strip(b) for a,b in zip(ours,theirs)): ALSO_USED.append('11 apart by type')
     def indent(line): return len(line)-len(line.lstrip()) if line.strip() else 10**6
     def declarations(lines):
         found=[]

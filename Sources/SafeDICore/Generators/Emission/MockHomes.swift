@@ -363,14 +363,18 @@ struct MockHomes: Sendable {
 		      let ownFunction = NameSlots.replacingRowReferences(in: indentation + NameSlots.rowReference(0), references: [ownReference], texts: prelaid.texts),
 		      let localFunctions = NameSlots.replacingRowReferences(in: markedLines.joined(separator: "\n"), references: references, texts: prelaid.texts),
 		      let ownName = functionNames[skeleton.passClass],
-		      let (parameters, returnType, body) = splitFunction(ownFunction, named: ownName, indentation: indentation)
+		      let (parameters, _, body) = splitFunction(ownFunction, named: ownName, indentation: indentation)
 		else { return nil }
 		var homeParameters = zip(home.capturedLabels, home.capturedTypes).map { "\($0): \($1.asSource)" }
 		if !parameters.isEmpty {
 			homeParameters.append(parameters)
 		}
 		let attributesPrefix = home.mockAttributes.isEmpty ? "" : "\(home.mockAttributes) "
-		var text = "    \(attributesPrefix)static func \(ReservedName.mockBuilderFunctionName)(\(homeParameters.joined(separator: ", "))) -> \(returnType) {\n"
+		// The home returns the type whose extension declares it, whichever place the pass laid its row out for first: a
+		// row built for an erased instantiator returns the existential, which the type's own `mock()`, calling the home,
+		// does not, and each erased place converts the value where it hands it on. The row's body builds the type itself.
+		let homeType = home.type.asSource
+		var text = "    \(attributesPrefix)static func \(ReservedName.mockBuilderFunctionName)(\(homeParameters.joined(separator: ", "))) -> \(homeType) {\n"
 		if !localFunctions.isEmpty {
 			text += localFunctions + "\n"
 		}
