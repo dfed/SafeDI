@@ -508,11 +508,11 @@ public struct Generate: AsyncParsableCommand {
 			warnings: warnings,
 			readsScanCache: initialModuleIsFromCache,
 		)
-		guard let resolvedSwiftManifest, GenerateSkip.isAdmitted(by: self, manifest: manifest), let settings = GenerateSkip.settings else {
+		guard let resolvedSwiftManifest, GenerateSkip.isAdmitted(by: self, manifest: manifest), let toolIdentity = GenerateSkip.settings?.toolIdentity else {
 			return try await generate(from: inputs, ownFilesReadLog: nil, readsStoredSeamSignatures: readsStoredSeamSignatures, readStoredSeamSignatures: &readStoredSeamSignatures)
 		}
 		let recordPath = GenerateSkip.recordPath(forManifestPath: resolvedSwiftManifest)
-		let digest = GenerateSkip.Digest(of: inputs, command: self, toolIdentity: settings.toolIdentity)
+		let digest = GenerateSkip.Digest(of: inputs, command: self, toolIdentity: toolIdentity)
 		if let record = GenerateSkip.Record(atPath: recordPath), record.describesOutputsOfRun(withDigest: digest) {
 			var output = Output(
 				warnings: inputs.warnings + record.warnings,

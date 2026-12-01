@@ -339,23 +339,23 @@ struct SafeDIToolGenerateSkipTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func settings_isNil_whenExecutablePathIsNil() {
-		#expect(GenerateSkip.settings(ofExecutableAt: nil) == nil)
+	mutating func toolIdentity_isNil_whenExecutablePathIsNil() {
+		#expect(GenerateSkip.toolIdentity(ofExecutableAt: nil) == nil)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func settings_isNil_whenNoFileIsAtExecutablePath() {
-		#expect(GenerateSkip.settings(ofExecutableAt: TestTemporaryDirectory.uniquePath().path) == nil)
+	mutating func toolIdentity_isNil_whenNoFileIsAtExecutablePath() {
+		#expect(GenerateSkip.toolIdentity(ofExecutableAt: TestTemporaryDirectory.uniquePath().path) == nil)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func settings_namesVersionPathAndSize_whenFileIsAtExecutablePath() throws {
+	mutating func toolIdentity_namesVersionPathAndSize_whenFileIsAtExecutablePath() throws {
 		let path = TestTemporaryDirectory.uniquePath()
 		filesToDelete.append(path)
 		try Data("tool".utf8).write(to: path)
-		let identity = try #require(GenerateSkip.settings(ofExecutableAt: path.path)).toolIdentity
+		let identity = try #require(GenerateSkip.toolIdentity(ofExecutableAt: path.path))
 
 		#expect(identity.hasPrefix("\(SafeDITool.currentVersion) \(path.path) 4 "))
 	}
@@ -395,7 +395,7 @@ struct SafeDIToolGenerateSkipTests: ~Copyable {
 	func runningAsExecutable_endsProcessWithCommandAndSkips() async {
 		await SafeDITool.runningAsExecutable {
 			#expect(SafeDITool.processEndsWithCommand)
-			#expect(GenerateSkip.settings != nil)
+			#expect(GenerateSkip.settings?.toolIdentity?.hasPrefix("\(SafeDITool.currentVersion) ") == true)
 		}
 	}
 

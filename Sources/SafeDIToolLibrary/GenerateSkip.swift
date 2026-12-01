@@ -18,6 +18,13 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+#if canImport(Darwin)
+	import Darwin
+#elseif canImport(Glibc)
+	import Glibc
+#elseif canImport(Musl)
+	import Musl
+#endif
 import Foundation
 import SafeDICore
 
@@ -34,28 +41,60 @@ import SafeDICore
 /// one that fails makes the run generate, and never fails it.
 enum GenerateSkip {
 	/// What a process that may skip generation tells `generate`, or `nil`, which turns the skip off. The `SafeDITool`
-	/// executable sets it (`SafeDITool.runningExecutable`); a test sets it where it tests the skip, so every other test
+	/// executable sets it (`SafeDITool.runningAsExecutable`); a test sets it where it tests the skip, so every other test
 	/// compares two real generations.
 	struct Settings: Sendable {
-		/// What tells this build of the tool from every other: a record another build wrote is never read.
-		let toolIdentity: String
+		/// Settings whose build of the tool is `toolIdentity`.
+		init(toolIdentity: String) {
+			source = .given(toolIdentity)
+		}
+
+		/// The settings of the running executable, which describe its file only when a run the skip admits asks
+		/// (`toolIdentity`): every command of the executable binds them, and describing the file costs a run that cannot
+		/// skip, `--version` included, a few million instructions it would otherwise not spend.
+		static let ofRunningExecutable = Settings(source: .runningExecutable)
+
+		/// What tells this build of the tool from every other, so that a record another build wrote is never read, or
+		/// `nil`, which turns the skip off, where the build cannot be described.
+		var toolIdentity: String? {
+			switch source {
+			case let .given(toolIdentity):
+				toolIdentity
+			case .runningExecutable:
+				// safedi-source-rule: allow outsideRead — names the running executable, the digest’s `toolIdentity`.
+				GenerateSkip.toolIdentity(ofExecutableAt: Bundle.main.executablePath)
+			}
+		}
+
+		private enum Source: Sendable {
+			case given(String)
+			case runningExecutable
+		}
+
+		private init(source: Source) {
+			self.source = source
+		}
+
+		private let source: Source
 	}
 
 	@TaskLocal static var settings: Settings?
 
-	/// The settings of the executable at `path`, which tell it from any other build by its version, path, size and
-	/// modification time, or `nil`, which turns the skip off, where the file cannot be described.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	static func settings(ofExecutableAt path: String?) -> Settings? {
-		guard let path,
-		      // safedi-source-rule: allow outsideRead — the tool’s own build, the digest’s `toolIdentity`.
-		      let attributes = try? FileManager.default.attributesOfItem(atPath: path),
-		      let size = attributes[.size] as? NSNumber,
-		      let modificationDate = attributes[.modificationDate] as? Date
-		else {
+	/// What tells the executable at `path` from any other build, by its version, path, size and modification time, or
+	/// `nil`, which turns the skip off, where the file cannot be described. One `stat`, which costs far less than
+	/// `FileManager`'s attributes.
+	static func toolIdentity(ofExecutableAt path: String?) -> String? {
+		guard let path else {
 			return nil
 		}
-		return Settings(toolIdentity: "\(SafeDITool.currentVersion) \(path) \(size) \(modificationDate.timeIntervalSince1970)")
+		// safedi-source-rule: allow outsideRead — the tool’s own build, the digest’s `toolIdentity`.
+		var information = stat()
+		// safedi-source-rule: allow outsideRead — the tool’s own build, the digest’s `toolIdentity`.
+		guard stat(path, &information) == 0 else {
+			return nil
+		}
+		let modificationTime = FileModificationStamp.modificationTime(of: information)
+		return "\(SafeDITool.currentVersion) \(path) \(information.st_size) \(modificationTime.map(String.init).joined(separator: "."))"
 	}
 
 	/// One entry a test leaves out of the digest, to show that a change to what it covers alone makes the skip wrong:

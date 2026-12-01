@@ -75,7 +75,8 @@ struct FileModificationStamp: Codable, Equatable {
 	/// flat array so the thousands of stamps a cache holds stay small to write and read.
 	private let times: [Int64]
 
-	private static func modificationTime(of information: stat) -> [Int64] {
+	/// Seconds and nanoseconds of the modification time `information` records.
+	static func modificationTime(of information: stat) -> [Int64] {
 		#if canImport(Darwin)
 			let modificationTime = information.st_mtimespec
 		#else

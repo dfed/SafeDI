@@ -59,8 +59,7 @@ public struct SafeDITool: AsyncParsableCommand {
 	/// (`GenerateSkip`), a record this build of the executable wrote.
 	public static func runningAsExecutable(_ body: @Sendable () async -> Void) async {
 		await $processEndsWithCommand.withValue(true) {
-			// safedi-source-rule: allow outsideRead — names the running executable, the digest’s `toolIdentity`.
-			await GenerateSkip.$settings.withValue(GenerateSkip.settings(ofExecutableAt: Bundle.main.executablePath)) {
+			await GenerateSkip.$settings.withValue(.ofRunningExecutable) {
 				await body()
 			}
 		}
