@@ -181,7 +181,7 @@ jobs:
         id: find
         continue-on-error: true
         timeout-minutes: 2
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           script: |
             const pullRequest = context.payload.pull_request
@@ -473,7 +473,7 @@ jobs:
         if: ${{ steps.tree.outputs.tree != '' }}
         continue-on-error: true
         timeout-minutes: 2
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         env:
           TREE: ${{ steps.tree.outputs.tree }}
         with:
@@ -2687,7 +2687,7 @@ jobs:
         if: ${{ steps.compile-check-identity.outputs.identity != '' }}
         continue-on-error: true
         timeout-minutes: 3
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         env:
           IDENTITY: ${{ steps.compile-check-identity.outputs.identity }}
         with:
