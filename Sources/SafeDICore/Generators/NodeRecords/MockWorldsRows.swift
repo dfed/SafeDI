@@ -800,6 +800,10 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.madeAgain(from: declaration)
 	}
 
+	var hasLoopOfBuilders: Bool {
+		graph.hasLoopOfBuilders
+	}
+
 	func madeAgain(of variant: VariantID) -> ArraySlice<Int32> {
 		graph.madeAgain(of: variant)
 	}
