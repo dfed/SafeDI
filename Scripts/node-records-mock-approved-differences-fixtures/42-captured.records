@@ -1,0 +1,64 @@
+#if DEBUG
+extension S45_Root0 {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            t5_S45_T5: (() -> S45_Leaf)? = nil,
+            t5Builder: S45_T5.SafeDIMockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                t5_S45_T5: t5_S45_T5,
+                t5Builder: t5Builder
+            )
+        }
+
+        var t5_S45_T5: (() -> S45_Leaf)? { __safeDI_storage.t5_S45_T5 }
+        var t5Builder: S45_T5.SafeDIMockConfiguration { __safeDI_storage.t5Builder }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                t5_S45_T5: (() -> S45_Leaf)?,
+                t5Builder: S45_T5.SafeDIMockConfiguration
+            ) {
+                self.t5_S45_T5 = t5_S45_T5
+                self.t5Builder = t5Builder
+            }
+
+            let t5_S45_T5: (() -> S45_Leaf)?
+            let t5Builder: S45_T5.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S45_Root0 {
+        func __safeDI_ext() -> S45_Ext {
+            return if let safeDIBuilder = safeDIOverrides.t5Builder.ext.safeDIBuilder { safeDIBuilder(safeDIOverrides.t5Builder.ext.retryCount) } else { S45_Ext.instantiate(retryCount: safeDIOverrides.t5Builder.ext.retryCount) }
+        }
+        func __safeDI_t1Builder(t5: S45_T5) -> S45_T1 {
+            let t5_S45_T5 = if let safeDIBuilder = safeDIOverrides.t5Builder.t1Builder.t5_S45_T5 { safeDIBuilder() } else { S45_Leaf() }
+            let t4Builder = Instantiator<S45_T4> {
+                __safeDI_t4Builder(t5: t5)
+            }
+            return if let safeDIBuilder = safeDIOverrides.t5Builder.t1Builder.safeDIBuilder { safeDIBuilder(t5_S45_T5, t4Builder) } else { S45_T1(t5_S45_T5: t5_S45_T5, t4Builder: t4Builder) }
+        }
+        func __safeDI_t4Builder(t5: S45_T5) -> S45_T4 {
+            if let safeDIBuilder = safeDIOverrides.t5Builder.t1Builder.t4Builder { safeDIBuilder(t5) } else { S45_T4.mock(t5: t5) }
+        }
+        func __safeDI_t5Builder(t5: S45_T5) -> S45_T5 {
+            let t1Builder = Instantiator<S45_T1> {
+                __safeDI_t1Builder(t5: t5)
+            }
+            let ext: S45_Ext = __safeDI_ext()
+            return if let safeDIBuilder = safeDIOverrides.t5Builder.safeDIBuilder { safeDIBuilder(t5, t1Builder, ext) } else { S45_T5(t5: t5, t1Builder: t1Builder, ext: ext) }
+        }
+        let t5_S45_T5 = if let safeDIBuilder = safeDIOverrides.t5_S45_T5 { safeDIBuilder() } else { S45_Leaf() }
+        let t5Builder = Instantiator<S45_T5> {
+            __safeDI_t5Builder(t5: $0)
+        }
+        return S45_Root0(t5_S45_T5: t5_S45_T5, t5Builder: t5Builder)
+    }
+}
+#endif
