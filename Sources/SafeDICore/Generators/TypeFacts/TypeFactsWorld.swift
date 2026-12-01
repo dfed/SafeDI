@@ -772,6 +772,11 @@ extension TypeFactsGraph: TypeFactsWorld {
 		// last: a call that closes a cycle is met where the walk reaches it among its siblings, after the earlier siblings'
 		// subtrees, as the plan meets a closing scope.
 		var pending = [(node: Int(declaration), isCall: false)]
+		// Where the walk first meets a call that closes on `declaration` itself: such a call receives this function's own
+		// parameters in the order this walk finds, so it orders none of them. The tree meets them there in the order its pass
+		// before found, which is the order the rest of the body gives them, so a label the body receives after the call comes
+		// where the body receives it. Only a label the walk meets nowhere else comes at the call, in `labels(of:)` order.
+		var ownClosingCallPosition: Int?
 		while !unmet.isEmpty, let (reached, isCall) = pending.popLast() {
 			// A call targets a node on a cycle, which is its own target, as every node is where only twins close on each other.
 			let node = cycleFacts.orderWalkTargets.isEmpty ? reached : Int(cycleFacts.orderWalkTargets[reached])
@@ -779,7 +784,9 @@ extension TypeFactsGraph: TypeFactsWorld {
 				// A call that closes a cycle receives the closed-on declaration's parameters, in their order, where its body does.
 				if isCall {
 					let closedOn = Int32(node)
-					if walking.contains(closedOn) {
+					if closedOn == declaration {
+						ownClosingCallPosition = ownClosingCallPosition ?? order.count
+					} else if walking.contains(closedOn) {
 						labels(of: closedOn).forEach(meet)
 					} else {
 						parameterOrder(of: closedOn, among: unmet, walking: walking, in: cycleFacts).forEach(meet)
@@ -793,6 +800,9 @@ extension TypeFactsGraph: TypeFactsWorld {
 			let targets = graph.edges(from: node)
 			let facts = edgeFacts(from: Int32(node))
 			pending.append(contentsOf: zip(targets, facts).reversed().map { (node: Int($0.0), isCall: $0.1.isCallEdge) })
+		}
+		if let ownClosingCallPosition, !unmet.isEmpty {
+			order.insert(contentsOf: labels(of: declaration).filter { unmet.contains($0) }, at: ownClosingCallPosition)
 		}
 		return order
 	}

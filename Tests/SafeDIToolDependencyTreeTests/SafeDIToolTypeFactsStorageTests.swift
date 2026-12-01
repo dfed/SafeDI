@@ -376,7 +376,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		// in one step to the one that receives, and a function no cycle closes on is asked nothing, nor is any world without
 		// a cycle, which has no cycle facts to ask with, and the closers of a cycle both families open are asked
 		// once, by the line's closer entries.
-		#expect(workByLength == [20, 44])
+		#expect(workByLength == [16, 40])
 	}
 
 	@Test
