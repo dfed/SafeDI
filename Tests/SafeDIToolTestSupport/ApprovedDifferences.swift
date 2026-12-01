@@ -492,16 +492,17 @@ struct FunctionText {
 
 /// Entry 24, a filled call's root laid out by the type key. Node records lay out a root that calls a seam it fills as the
 /// type key lays out every root it lays out (entry 7): each builder function is declared once, where the tree declares
-/// it again in each parent that builds it, at the top of the body that holds what it reads, a fill's functions at the top of the fill's body, each taking as parameters what the tree's
-/// function, nested where it is built, captures. The rewrite takes every function out of both texts, innermost first
-/// (`FlattenedFunctionText`): where the two leave the same text and take out the same distinct functions, the records' text is
-/// the tree's but for where it declares its functions and what they take, and the rewrite returns the tree's text, unless
-/// a function of the records reads a name it neither declares, nor takes, nor sees in an enclosing function
-/// (`readsOnlyNamesTheTreeReads(_:treeText:)`), which the erased comparison cannot see. A text that declares no fill's
-/// dispatcher is never rewritten.
+/// it again in each parent that builds it, at the top of the body that holds what it reads, a fill's functions at the top
+/// of the fill's body. The rewrite takes every function out of both texts, innermost first (`FlattenedFunctionText`),
+/// keeping each declaration's parameters and each call's arguments: where the two leave the same text and take out the
+/// same distinct functions, the records' text is the tree's but for where it declares its functions, and the rewrite
+/// returns the tree's text, unless a function of the records reads a name it neither declares, nor takes, nor sees in
+/// an enclosing function (`readsOnlyNamesTheTreeReads(_:treeText:)`): a function moved out of the body that binds what
+/// it reads does not compile. A text that declares no fill's dispatcher is never rewritten.
 enum FilledCallFunctionsRewrite {
 	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
-		guard holdsAFilledCall(nodeRecordsText), FlattenedFunctionText(nodeRecordsText) == FlattenedFunctionText(treeText),
+		guard holdsAFilledCall(nodeRecordsText),
+		      FlattenedFunctionText(nodeRecordsText, erasingArguments: false) == FlattenedFunctionText(treeText, erasingArguments: false),
 		      readsOnlyNamesTheTreeReads(nodeRecordsText, treeText: treeText)
 		else { return nil }
 		return treeText
@@ -802,7 +803,8 @@ struct FlattenedFunctionText: Equatable {
 	let remainder: [String]
 	let functions: [[String]]
 
-	init(_ text: String) {
+	/// Where `erasingArguments` is `false`, every call keeps its arguments and every declaration its parameters.
+	init(_ text: String, erasingArguments: Bool = true) {
 		var lines = text.components(separatedBy: "\n")
 		var functions = [[String]]()
 		var names = Set<String>()
@@ -819,10 +821,11 @@ struct FlattenedFunctionText: Equatable {
 			functions.append(declaration)
 			lines.removeSubrange(function.range)
 		}
-		remainder = Self.erasingArguments(ofCallsTo: names, in: lines)
+		let erased = erasingArguments ? names : []
+		remainder = Self.erasingArguments(ofCallsTo: erased, in: lines)
 		// The tree declares a function again in each parent that builds it, where the type key declares it once.
 		var distinct = [[String]]()
-		for function in functions.map({ Self.erasingArguments(ofCallsTo: names, in: $0) }).sorted(by: { $0.lexicographicallyPrecedes($1) }) where distinct.last != function {
+		for function in functions.map({ Self.erasingArguments(ofCallsTo: erased, in: $0) }).sorted(by: { $0.lexicographicallyPrecedes($1) }) where distinct.last != function {
 			distinct.append(function)
 		}
 		self.functions = distinct
