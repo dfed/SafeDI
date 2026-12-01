@@ -248,32 +248,26 @@ extension DependencyTreeGenerator {
 			else { return try await scopeGenerator.generatePlan() }
 			return code
 		}
-		// Every root but a seam's own reads the world the driver built (`buildWorldsReadAfterTrees(of:into:)`); a seam's own
-		// root is handed its parameters (`SeamTree.rootDeclarations`), which no world of the module's set holds.
-		guard let world = rootInfo.ownSeamRoot == nil
+		// Every root but a seam's own reads the world the driver built (`buildWorldsReadAfterTrees(of:into:)`, which builds one
+		// for each root this guard lets through: a tree, a kept scope, and an observer or `laysOutRoots`, so the fallback on
+		// the guard's line never runs); a seam's own root is handed its parameters (`SeamTree.rootDeclarations`), which no
+		// world of the module's set holds.
+		let readWorld = rootInfo.ownSeamRoot == nil
 			? await typeFacts.facts(of: rootScope, forMockGeneration: false, readBy: .plannedCode)?.world
-			: TypeFactsGraph(root: rootScope, forMockGeneration: false, rootDeclarations: rootInfo.seamTree?.rootDeclarations ?? [])
-		else {
-			return try await scopeGenerator.generatePlan()
-		}
+			: ownSeamRootWorld(of: rootInfo, rootScope: rootScope)
+		guard let world = readWorld else { return try await scopeGenerator.generatePlan() }
 		guard let observer = NodeRecordsObservation.observer else {
 			return try await unobservedTreeCode(of: rootInfo, scopeGenerator: scopeGenerator, world: world, declaredTypeNames: declaredTypeNames)
 		}
 		return try await observedTreeCode(of: rootInfo, scopeGenerator: scopeGenerator, world: world, observer: observer, declaredTypeNames: declaredTypeNames)
 	}
 
-	/// What a test or the timing prototype observes of `rootInfo`'s facts before its tree is planned. Never inlined, so that
+	/// What a test observes of `rootInfo`'s facts before its tree is planned. Never inlined, so that
 	/// the task that plans the root holds none of these values in its frame.
 	@inline(never)
 	private static func observeFacts(ofTreeOf rootInfo: RootScopeInfo, scopeGenerator: ScopeGenerator) {
 		let root = rootInfo.instantiable.concreteInstantiable.asSource
 		if let rootScope = rootInfo.rootScope, rootInfo.ownSeamRoot == nil {
-			// PROTOTYPE (step 3's timing prototype, `FillPrototype`).
-			if FillPrototype.reportPath != nil {
-				var report = FillPrototype.report(ofRoot: root, world: TypeFactsGraph(root: rootScope, forMockGeneration: false))
-				(report.treeFillKeys, report.treeCarrierFillKeys, report.treeDispatcherKeys, report.treeFillSignaturesByKey) = FillPrototype.treeKeys(beneath: scopeGenerator)
-				FillPrototype.append(report)
-			}
 			if FillFactsObservation.observer != nil {
 				// The work of making the facts is no run's, so the tests that count a run's work count none of it.
 				GenerationWork.$observer.withValue(nil) {
@@ -570,11 +564,18 @@ extension DependencyTreeGenerator {
 	private static func laidOutCode(of rootInfo: RootScopeInfo, nodeRecords: NodeRecords) throws -> GeneratedCode? {
 		if let ownSeamRoot = rootInfo.ownSeamRoot {
 			try laidOutSeamRootCode(of: rootInfo.instantiable, seamRoot: ownSeamRoot, nodeRecords: nodeRecords)
-		} else if case let .success(code) = NodeRecords.refusingWhatRecordsThrow({ try laidOutRootCode(of: rootInfo.instantiable, body: nodeRecords.rootBody, cycleVariants: nodeRecords.cycleVariants) }) {
-			code
 		} else {
-			nil
+			// Only the root's initializer's argument list throws here, which it never does: the visitor keeps only an
+			// initializer that fulfills the type's dependencies (`InstantiableVisitor`'s `isValid(forFulfilling:)`), so
+			// generation never throws `Initializer.GenerationError` (`ErrorReportingSites`).
+			try laidOutRootCode(of: rootInfo.instantiable, body: nodeRecords.rootBody, cycleVariants: nodeRecords.cycleVariants)
 		}
+	}
+
+	/// The world of `rootInfo`, a seam's own root built from `rootScope`, as node records read it: handed its parameters
+	/// (`SeamTree.rootDeclarations`), which no world of the module's set holds.
+	static func ownSeamRootWorld(of rootInfo: RootScopeInfo, rootScope: ConstructionScope) -> TypeFactsGraph {
+		TypeFactsGraph(root: rootScope, forMockGeneration: false, rootDeclarations: rootInfo.seamTree?.rootDeclarations ?? [])
 	}
 
 	/// The code of `rootInfo`, a seam's own root whose tree's root is `ownSeamRoot`, laid out from its world's node records,
@@ -582,7 +583,7 @@ extension DependencyTreeGenerator {
 	private static func laidOutOwnSeamRootCode(of rootInfo: RootScopeInfo, ownSeamRoot: ScopeGenerator.SeamRoot, declaredTypeNames: DeclaredTypeNames) -> GeneratedCode? {
 		guard let rootScope = rootInfo.rootScope else { return nil }
 		let seamTree = rootInfo.seamTree
-		let world = TypeFactsGraph(root: rootScope, forMockGeneration: false, rootDeclarations: seamTree?.rootDeclarations ?? [])
+		let world = ownSeamRootWorld(of: rootInfo, rootScope: rootScope)
 		// Anything the records throw keeps the root's tree, which reports the world's errors (`NodeRecords.refusingWhatRecordsThrow(_:)`).
 		guard case let .success(code) = NodeRecords.refusingWhatRecordsThrow({ () throws -> GeneratedCode? in
 			try laidOutSeamRootCode(of: rootInfo.instantiable, seamRoot: ownSeamRoot, nodeRecords: NodeRecords(world: world, seamTree: seamTree, seamHoles: seamTree.map { $0.makeSeamHoles() }, declaredTypeNames: declaredTypeNames))

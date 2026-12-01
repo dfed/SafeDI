@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 5 bound at another point of mock(), 13, 16 with a
-loop at two levels, with a member that takes the places a mock’s cycles entered, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms and with a loop member’s `_received` function, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
-function, with one family, and read per mock where two mocks each declare a function of one name, 48 with a hand-written mock's construction function, 49, 50, 57, 13 where a cycle closes on the copy
-that was handed nil, 63 with its nil argument and a parameter its binding hides, 65 with a fill body each of two places writes in place, and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
+loop at two levels, with a member that takes the places a mock’s cycles entered, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, with a loop member’s `_received` function, with two mocks in one file, with the places a combined file declares at its scope and with the places alone in a module's file, which the walk declares or not, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
+function, with one family, and read per mock where two mocks each declare a function of one name, 48 with a hand-written mock's construction function, 49 with the walk taking the instance as optional, 50, 57, 13 where a cycle closes on the copy
+that was handed nil, 63 with its nil argument and a parameter its binding hides, 65 with a fill body each of two places writes in place, 68 with a function whose block binds the label it takes, and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
 and hand edits of the records' text after each of which the pair
-must differ, and pairs that must differ as they are (an override read in place, in a function handed to a wrapper, of a configuration that is not Sendable). Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
+must differ, and pairs that must differ as they are (an override read in place, in a function handed to a wrapper, of a configuration that is not Sendable; read so in
+a function the records build in Sendable places, it is approved: 23-sendable-places, the root both actor-on-cycle tests of SafeDIToolNodeRecordsMockActorTests lay out). Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
 
   node-records-mock-approved-differences-self-test.py
 """
@@ -23,6 +24,17 @@ def once(old, new):
         if text.count(old) < 1:
             raise SystemExit('the fixture no longer holds: ' + old)
         return text.replace(old, new, 1)
+    return edit
+
+
+def every(*pairs):
+    """replaces every occurrence of each old text, each of which the fixture must hold"""
+    def edit(text):
+        for old, new in pairs:
+            if text.count(old) < 1:
+                raise SystemExit('the fixture no longer holds: ' + old)
+            text = text.replace(old, new)
+        return text
     return edit
 
 
@@ -170,7 +182,37 @@ def everywhere(old, new):
     return edit
 
 
+def each_everywhere(*pairs):
+    """everywhere() for each pair, in order"""
+    def edit(text):
+        for old, new in pairs:
+            text = everywhere(old, new)(text)
+        return text
+    return edit
+
+
 CASES = [
+    # entry 1+2 within a hoisted function: an override-taking function a hoisted function declares, written where the
+    # walk nests it with the overrides its call hands
+    ('1+2-nested', 'a function a hoisted function declares is handed another function’s override',
+     last('__safeDI_x0(safeDIOverrides: __safeDI_x0__safeDIBuilder)', '__safeDI_x0(safeDIOverrides: __safeDI_r0__safeDIBuilder)')),
+    # every function 1+2 moves: a name its body reads that a scope between binds again is another binding
+    ('1+2-capture', 'a hoisted function no longer takes a value an enclosing copy binds again, and reads the root’s',
+     lambda text: once('func __safeDI_t4Builder(session: Session?, __safeDI_entered:', 'func __safeDI_t4Builder(__safeDI_entered:')(
+         once('__safeDI_t4Builder(session: session, __safeDI_entered:', '__safeDI_t4Builder(__safeDI_entered:')(text))),
+    # entry 39 read without claims: a home declared in each mock that calls it, then placed by 1+2
+    ('39-homes', 'a home builds another value than the walk’s function',
+     last('S1(x0: x0)', 'S1(x0: X0())')),
+    ('39-homes', 'a mock hands a home another value than the walk’s function captures',
+     once('R1.__safeDI_mockBuilder(x0: x0, safeDIOverrides: safeDIOverrides.r1)', 'R1.__safeDI_mockBuilder(x0: X0(), safeDIOverrides: safeDIOverrides.r1)')),
+    ('39-own-home', 'a mock hands its own home another override for a field',
+     once('r0: safeDIOverrides.r0, r1Builder', 'r0: safeDIOverrides.r1Builder, r1Builder')),
+    ('39-own-home', 'a mock’s own home builds its type from another value',
+     once('M1(r0: r0, r1Builder: r1Builder, m0Builder: m0Builder) }', 'M1(r0: R0(), r1Builder: r1Builder, m0Builder: m0Builder) }')),
+    ('49-optional', 'the walk takes the instance in neither spelling the records’ wrapper names',
+     once('func __safeDI_cycle8A(cycle3Tag: S209_CycleTag?)', 'func __safeDI_cycle8A(cycle3Tag: S209_CycleTag??)'), 'walk'),
+    ('49-optional', 'the walk hands the cycle’s function no instance from the closing call',
+     once('let cycle8A: S209_CycleA = __safeDI_cycle8A(cycle3Tag: cycle3Tag.instance)\n                return', 'let cycle8A: S209_CycleA = __safeDI_cycle8A(cycle3Tag: nil)\n                return'), 'walk'),
     ('20-received', 'the walk’s `_received` function calls the loop member with another value',
      once('        func __safeDI_screenBuilder_received() -> Screen {\n            __safeDI_screenBuilder(session: session)',
           '        func __safeDI_screenBuilder_received() -> Screen {\n            __safeDI_screenBuilder(session: Session())'), 'walk'),
@@ -225,6 +267,23 @@ CASES = [
     ('16', 'two members’ bodies are swapped',
      swapped('return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(aBuilder, cBuilder) } else { B(aBuilder: aBuilder, cBuilder: cBuilder) }',
              'return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(aBuilder) } else { C(aBuilder: aBuilder) }')),
+    ('20-two-mocks', 'the second mock of the file binds its places’ value twice',
+     last('        let __safeDI_entered = __safeDI_Entered(configuration: ())',
+          '        let __safeDI_entered = __safeDI_Entered(configuration: ())\n        let __safeDI_entered = __safeDI_Entered(configuration: ())')),
+    ('20-combined', 'the places declared at the combined file’s scope are not the generator’s text',
+     once('        let bit: UInt64 = 1 << UInt64(slot & 63)\n', '')),
+    ('20-combined', 'the block the combined file’s places fill holds another line',
+     once('#if DEBUG\nstruct __safeDI_Configured<Configuration> {', '#if DEBUG\nlet unrelated = 0\nstruct __safeDI_Configured<Configuration> {')),
+    ('20-combined-last-block', 'the places declared at the end of the combined file’s last block are not the generator’s text',
+     once('        let bit: UInt64 = 1 << UInt64(slot & 63)\n', '')),
+    ('20-runtime-only', 'the places a module’s file declares in a block of their own are not the generator’s text',
+     once('        let bit: UInt64 = 1 << UInt64(slot & 63)\n', '')),
+    ('20-runtime-only', 'the block the places fill holds another line',
+     once('#if DEBUG\nstruct __safeDI_Configured<Configuration> {', '#if DEBUG\nlet unrelated = 0\nstruct __safeDI_Configured<Configuration> {')),
+    ('20-runtime-only-last-block', 'the places declared at the end of the file’s last block are not the generator’s text',
+     once('        let bit: UInt64 = 1 << UInt64(slot & 63)\n', '')),
+    ('20-runtime-both', 'the places the walk declares too are not the generator’s text in the records',
+     once('        let bit: UInt64 = 1 << UInt64(slot & 63)\n', '')),
     ('20', 'a call hands another place’s configuration',
      once('__safeDI_roomBuilder(safeDIOverrides: safeDIOverrides.roomBuilder, __safeDI_entered: __safeDI_entered)',
           '__safeDI_roomBuilder(safeDIOverrides: safeDIOverrides.otherRoomBuilder, __safeDI_entered: __safeDI_entered)')),
@@ -305,6 +364,9 @@ CASES = [
           '__safeDI_entered.entering("storeBuilder", Store.SafeDIMockConfiguration())')),
     ('23-ancestor', 'the configuration a function handed to a wrapper reads in place is not Sendable',
      once('        private final class __safeDI_Storage: Sendable {', '        private final class __safeDI_Storage {')),
+    ('23-sendable-places', 'the functions an actor’s tree builds, whose deferred reads entry 23 moves, take places that are not Sendable',
+     every(('(__safeDI_entered: __safeDI_SendableEntered<', '(__safeDI_entered: __safeDI_Entered<'),
+           ('__safeDI_enteredSendable.enteringNearest(safeDIOverrides.store)', '__safeDI_entered.enteringNearest(safeDIOverrides.store)'))),
     ('23', 'a call hands another place’s override',
      once('let r0: R0 = __safeDI_r0(x0: x0, safeDIOverrides: safeDIOverrides.r0)',
           'let r0: R0 = __safeDI_r0(x0: x0, safeDIOverrides: safeDIOverrides.r1)')),
@@ -344,6 +406,23 @@ CASES = [
      once('{ __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered) }', '{ __safeDI_stepBuilder(__safeDI_entered: __safeDI_entered) }')),
     ('20-self', 'the call enters another place instead of handing its own on',
      once('{ __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered) }', '{ __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering("detail", __safeDI_entered.configuration)) }')),
+    ('68', 'a call in the block that binds the label hands the function another value',
+     once('__safeDI_screen3Builder(renamedService: renamedService, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.screen3Builder))',
+          '__safeDI_screen3Builder(renamedService: nil, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.screen3Builder))')),
+    ('68', 'the block binds the label in another type than the function takes',
+     once('let renamedService: Service? = service // Declared as Screen2.renamedService',
+          'let renamedService: Service = service // Declared as Screen2.renamedService')),
+    ('68', 'the function takes the label in another type than the block binds',
+     once('func __safeDI_screen3Builder(renamedService: Service?, ', 'func __safeDI_screen3Builder(renamedService: Service, ')),
+    ('68', 'mock()’s function that builds Screen0 takes no rename, so it reads mock()’s own',
+     each_everywhere(('func __safeDI_screen0Builder(renamedService: Service?, ', 'func __safeDI_screen0Builder('),
+                ('__safeDI_screen0Builder(renamedService: renamedService, ', '__safeDI_screen0Builder('))),
+    ('68', 'mock()’s function that builds the relay takes no rename, so it reads mock()’s own',
+     each_everywhere(('func __safeDI_relay(renamedService: Service?, ', 'func __safeDI_relay('),
+                ('__safeDI_relay(renamedService: renamedService, ', '__safeDI_relay('))),
+    ('68', 'a call hands the label from another name',
+     once('__safeDI_screen3Builder(renamedService: renamedService, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.screen3Builder))',
+          '__safeDI_screen3Builder(renamedService: service, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.screen3Builder))')),
     ('26', 'a call of the walk hands the parameter another value',
      once('__safeDI_screenBuilder(mark: mark_Mark)', '__safeDI_screenBuilder(mark: mark)'), 'walk'),
     ('26', 'the records’ function binds another name',
@@ -405,6 +484,11 @@ CASES = [
      once('let thing: Instantiator<Thing>? = thing_Instantiator__Thing', 'let thing: Instantiator<Thing>? = thing_Thing'), 'walk'),
     ('25', 'the walk’s reader of the pinned place hands a value',
      once('{ safeDIBuilder(nil) } else { Lower(thing: nil) }', '{ safeDIBuilder(nil) } else { Lower(thing: thing) }'), 'walk'),
+    ('25-nested-rebinding', 'the walk’s function nested in the reader reads the label before it binds it again',
+     once('func __safeDI_first() -> First {\n                let thing: Thing = thing_Thing\n                return if let safeDIBuilder = safeDIOverrides.third.first',
+          'func __safeDI_first() -> First {\n                _ = thing\n                let thing: Thing = thing_Thing\n                return if let safeDIBuilder = safeDIOverrides.third.first'), 'walk'),
+    ('25-nested-rebinding', 'the place beside no declaration hands the reader the promoted name',
+     once('            let thing_Instantiator__Thing: Instantiator<Thing>? = nil\n', '')),
     ('30-bound', 'a function between mock()’s binding and the walk’s nested place binds the name again, in both texts',
      bound_again_in('__safeDI_bBuilder', 'let user_Draft: Draft? = nil'), 'both'),
     ('30-bound', 'the moved function reads another name mock()’s body binds',

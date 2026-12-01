@@ -245,10 +245,8 @@ struct PublicMockCallFillRecords: Sendable {
 		let innerScopes = try FillInnerScopes.ofPublicMockCall(call, in: world, mockRootHoles: mockRootHoles)
 		let allFacts: [FillFacts]
 		switch FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree) {
-		case let .facts(facts):
-			allFacts = facts
-		case let .refused(refusal):
-			throw refusal
+		case let .facts(facts): allFacts = facts
+		case let .refused(refusal): throw refusal
 		}
 		guard !LevelFunctionRecordsObservation.readsCallersOwnValue(call, places: allFacts.map(\.hole), in: world) else { throw .fillReadsCallersOwnValue }
 		guard !LevelFunctionRecordsObservation.fillsHoldPlace(call, in: world, mockRootHoles: mockRootHoles) else { throw .fillHoldsPlace }

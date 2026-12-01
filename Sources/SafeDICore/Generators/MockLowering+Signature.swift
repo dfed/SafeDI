@@ -136,6 +136,15 @@ extension MockLowering {
 		/// The builder `mock()` takes for the places of each hole type and family its calls of other modules' public mocks
 		/// fill, which the records of those calls read (`MockRootNames.filledCallBuilder(of:)`).
 		var filledCallBuildersByFamily: [MockFilledCallBuilder.Family: MockFilledCallBuilder] {
+			filledCallBuildersByFamilyOfSharedCall ?? Self.filledCallBuildersByFamily(of: seamMockBuilders)
+		}
+
+		/// The same map where `seamMockBuilders` are the ones the driver made once for the root's one filled call, which
+		/// made the map with them (`ScopeGenerator.SharedFilledCallBuilders`); `nil` where the root made its own.
+		var filledCallBuildersByFamilyOfSharedCall: [MockFilledCallBuilder.Family: MockFilledCallBuilder]?
+
+		/// The builder of each family among `seamMockBuilders` that a call fills places of.
+		static func filledCallBuildersByFamily(of seamMockBuilders: [ScopeGenerator.MockRootParameters.SeamMockBuilder]) -> [MockFilledCallBuilder.Family: MockFilledCallBuilder] {
 			Dictionary(
 				seamMockBuilders.filter { !$0.filledCallBuilders.isEmpty }.map { (MockFilledCallBuilder.Family(holeType: $0.family.holeType, isSendable: $0.family.isSendable), MockFilledCallBuilder(name: $0.internalName, isOptional: $0.isOptional)) },
 				uniquingKeysWith: { first, _ in first },
@@ -478,6 +487,7 @@ extension ScopeGenerator {
 		)
 		signature.passedUpBuilders = passedUpBuilders
 		signature.seamMockBuilders = parameters.seamMockBuilders
+		signature.filledCallBuildersByFamilyOfSharedCall = parameters.filledCallBuildersByFamilyOfSharedCall
 		for override in onlyIfAvailableOverrides where parameters.unavailableDependencyOverrideProperties.contains(override.receivedProperty) {
 			signature.unavailableDependencyOverrideNames[override.receivedProperty] = override.name
 		}
@@ -740,7 +750,7 @@ extension ScopeGenerator {
 /// What the classification of a mock's parameters (`ScopeGenerator.mockRootParameters(instantiable:mockDefaults:treeNames:inputs:)`)
 /// reads of its mock root beside its tree's names. A mock root's generator fills it from itself
 /// (`ScopeGenerator.mockRootParameterInputs(of:)`); a mock root's world fills it before any tree is built, where it can
-/// (`MockTreeNamesFromWorld.rootInputs(of:)`). Each field is a plain value, so another reader can fill it.
+/// (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:)`). Each field is a plain value, so another reader can fill it.
 struct MockRootParameterInputs {
 	/// What the root's tree receives from above it, each in the most explicit spelling its receivers give.
 	let receivedProperties: Set<Property>

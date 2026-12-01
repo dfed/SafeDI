@@ -486,6 +486,45 @@ extension DependencyTreeGenerator {
 		)
 	}
 
+	/// The findings of the public mock of `instantiable`, a root left unbuilt as `unbuilt`, and the plan its module stores
+	/// for the modules that call it, both read from the root's world with no tree, as `ownPublicMockPlan(of:mockRoot:mockDefaults:publicMockContext:)`
+	/// and `ScopeGenerator.publicMockFindings(of:context:mockDefaults:)` read them from its tree: a world that answers holds
+	/// no hole and no call (`MockTreeNamesFromWorld`), so no hole's site is bound apart and the plan takes no builder.
+	static func publicMockOfWorld(
+		of instantiable: Instantiable,
+		unbuilt: UnbuiltMockRoot,
+		mockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
+		publicMockContext: PublicMockContext,
+		recordFacts: inout TypeFactsRecordFacts.ByRecord,
+	) -> (findings: [PublicMockFinding], ownPlan: OwnPublicMockPlan) {
+		let world = unbuilt.worldBuiltWhole(recordFacts: &recordFacts)
+		let parameters = ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults, treeNames: unbuilt.treeNames.names, inputs: unbuilt.inputs)
+		let builtInstantiables = MockTreeNamesFromWorld.builtInstantiables(ofWorld: world)
+		let findings = ScopeGenerator.publicMockEnclosingTypeFindings(of: instantiable, context: publicMockContext)
+			?? ScopeGenerator.publicMockParameterFindings(of: instantiable, parameters: parameters, builtInstantiables: builtInstantiables, context: publicMockContext)
+		var rootLevelProperties = [Property]()
+		for case let .property(property, isUnavailableDependency: false) in unbuilt.rootLevelNodes {
+			rootLevelProperties.append(property)
+		}
+		return (
+			findings,
+			OwnPublicMockPlan(
+				instantiable: instantiable,
+				plan: ScopeGenerator.publicMockPlan(
+					of: instantiable,
+					parameters: parameters,
+					parameterNames: ScopeGenerator.mockRootParameterNames(of: parameters),
+					rootLevelProperties: rootLevelProperties,
+					builtInstantiables: builtInstantiables,
+					treePropertyNodes: [],
+					context: publicMockContext,
+				),
+				receiversByLabel: Dictionary(grouping: ScopeGenerator.treeReceivers(ofTypesBuiltFrom: builtInstantiables, mockedType: instantiable)) { $0.dependency.property.label },
+				typesDeclaredEscaping: parameters.typesDeclaredEscaping,
+			),
+		)
+	}
+
 	/// The plan of the public mock of `instantiable`, whose mock root is `mockRoot`, as its module computes it for the
 	/// modules that call the mock.
 	static func ownPublicMockPlan(

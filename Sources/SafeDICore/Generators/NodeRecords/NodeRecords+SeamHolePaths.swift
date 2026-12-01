@@ -27,12 +27,16 @@ struct SeamHolePathPlace: Hashable {
 }
 
 extension NodeRecords {
-	/// The holes the walk from the root places along more than one path: the sum of the paths to each of a hole's variants
-	/// along the bodies' places. A call that closes a cycle places nothing: it calls the function of a place above it, whose
-	/// text every level of the cycle shares, so a hole beneath that place is one place however often the cycle re-enters it.
-	/// Each count stops at two, so the walk is linear in the bodies' entries.
-	/// - Parameter postOrder: Every variant the walk from the root reaches but the root, each after the places its body holds.
-	static func holesPlacedOnSeveralPaths(entries: [[BodyEntry]], postOrder: [VariantID], kinds: [NodeRecordKind], in world: some NodeRecordSources) -> Set<DeclarationID> {
+	/// The holes the walk from the root places along more than one path, and the seam calls of `seamCallsPlacedPerPath` it
+	/// does: the sum of the paths to each of their variants along the bodies' places. A call that closes a cycle places
+	/// nothing: it calls the function of a place above it, whose text every level of the cycle shares, so a hole beneath
+	/// that place is one place however often the cycle re-enters it. Each count stops at two, so the walk is linear in the
+	/// bodies' entries.
+	/// - Parameters:
+	///   - postOrder: Every variant the walk from the root reaches but the root, each after the places its body holds.
+	///   - seamCallsPlacedPerPath: The seam calls whose read of the struct they pass up is each path's
+	///     (`SeamCallRoutes.callsPlacedPerPath`).
+	static func holesPlacedOnSeveralPaths(entries: [[BodyEntry]], postOrder: [VariantID], kinds: [NodeRecordKind], seamCallsPlacedPerPath: Set<DeclarationID>, in world: some NodeRecordSources) -> Set<DeclarationID> {
 		var pathCounts = [UInt8](repeating: 0, count: world.variantCount)
 		pathCounts[Int(world.rootVariant)] = 1
 		var pathCountsByHole = [DeclarationID: UInt8]()
@@ -42,7 +46,7 @@ extension NodeRecords {
 				pathCounts[Int(callee)] = min(2, pathCounts[Int(callee)] + pathCount)
 			}
 			let declaration = world.declaration(of: variant)
-			guard kinds[Int(declaration)] == .seamHole else { continue }
+			guard kinds[Int(declaration)] == .seamHole || seamCallsPlacedPerPath.contains(declaration) else { continue }
 			pathCountsByHole[declaration] = min(2, pathCountsByHole[declaration, default: 0] + pathCount)
 		}
 		return Set(pathCountsByHole.compactMap { $0.value > 1 ? $0.key : nil })

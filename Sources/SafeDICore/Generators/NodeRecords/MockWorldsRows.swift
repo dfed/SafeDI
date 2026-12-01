@@ -286,7 +286,7 @@ struct MockWorldsRows: Sendable {
 						walkVisits += 1
 						let calleeRows = top.callees.compactMap { rowOfVariant.row(of: $0) }
 						let log = MockRootNamesLog()
-						let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log), parents: parents)
+						let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log), publicMockCallParts: graph.publicMockCallParts, parents: parents)
 						let childrensEscaping = Set(calleeRows.flatMap { rows[Int($0)].escaping })
 						let escaping = NodeRecords.typesDeclaredEscaping(by: graph.declaration(of: top.variant), in: graph, besideChildrens: childrensEscaping)
 						let (content, reads) = MockWorldsRows.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, childrensEscaping: childrensEscaping, mockLoopLevels: mockLoopLevels, noNamesReadApart: noNamesReadApart, arrivals: arrivals)
@@ -466,6 +466,8 @@ struct MockWorldsRows: Sendable {
 				// Only a filled call's record reads its children's places and their escaping types, and no row holds one.
 				childPlaces: [],
 				typesDeclaredEscapingOf: { _ in [] },
+				// No row is a seam call's place: the table shares no hole.
+				sitePath: nil,
 				filledCalls: &filledCalls,
 			)
 			return (.success(made.record), reads(of: variant, in: world.graph, arrivals: arrivals, answers: onlyIfAvailableAnswers, rootBindings: world.rootBindings(ofLabel:)))
@@ -633,6 +635,9 @@ struct MockWorldsRows: Sendable {
 struct MockWorldsRowWorld: NodeRecordSources {
 	let graph: TypeFactsGraph
 	let names: LoggedMockRootNames
+	/// The shared graph's, which holds none: a row is a declaration the worlds share, and a call of another module's
+	/// public mock is never shared (`MockWorldsTable`), so no row reads a call part.
+	let publicMockCallParts: MockWorldsCallParts
 	/// The parents of the world the row is made for, `nil` where the shared graph's own parents answer.
 	var parents: MockWorldParents?
 
@@ -772,6 +777,10 @@ struct MockWorldsRowWorld: NodeRecordSources {
 
 	func cycle(of declaration: DeclarationID) -> CycleID {
 		graph.cycle(of: declaration)
+	}
+
+	func placeCycleParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsVariantCycleParameters {
+		graph.placeCycleParameters(in: cycleFacts)
 	}
 
 	func component(of declaration: DeclarationID) -> ComponentID {
@@ -921,10 +930,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 
 	func labelID(spelled text: String) -> WorldLabelID? {
 		graph.labelID(spelled: text)
-	}
-
-	func placeCycleParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsVariantCycleParameters {
-		graph.placeCycleParameters(in: cycleFacts)
 	}
 
 	func parameterType(of variant: VariantID, _ read: ReadID, arrivals: TypeFactsReadArrivals) -> TypeFactsParameter? {

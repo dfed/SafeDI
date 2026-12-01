@@ -291,6 +291,64 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenTwoSpellingsOfOnePropertyCloseRingOnEachOther() async throws {
+		try await expectTwoSpellingsRingBuildsTheWalksValues(sharingMockWorlds: false)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenTwoSpellingsOfOnePropertyCloseRingOnEachOtherWhileTheModuleSharesItsMockWorlds() async throws {
+		// A world laid out from the module's shared mock worlds numbers its own slots too, keyed by its cycle identities,
+		// so `Ring1`'s `ringBuilder` enters the screen's slot there as well.
+		try await expectTwoSpellingsRingBuildsTheWalksValues(sharingMockWorlds: true)
+	}
+
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectTwoSpellingsRingBuildsTheWalksValues(sharingMockWorlds: Bool) async throws {
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.twoSpellingsRingFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharingMockWorlds) {
+			try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.twoSpellingsRingFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			}
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil, nil])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true, true])
+		// The two write other text, so the comparison is of two programs.
+		#expect(output.mockFiles["Screens+SafeDIMock.swift"] != walkOutput.mockFiles["Screens+SafeDIMock.swift"])
+		// `Ring1`'s `ringBuilder` closes the ring on the screen's, another spelling of its property: every lap reads the
+		// screen's `ringBuilder` configuration, as the walk's does.
+		let overridden = """
+		AlphaScreen.mock(safeDIOverrides: .init(ringBuilder: .init(ring1Builder: .init({ marked(Ring1(ringBuilder: $0), "ring1") })) { marked(Ring0(ring1Builder: $0), "ring0") }))
+		"""
+		var path = ""
+		var laps = [String]()
+		for _ in 0..<3 {
+			path = "(\(path.isEmpty ? "ROOT" : path).ringBuilder.instantiate() as! Ring0)"
+			laps.append(path)
+			path += ".ring1Builder.instantiate()"
+			laps.append(path)
+		}
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: Self.twoSpellingsRingFixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: Self.twoSpellingsRingFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: laps.enumerated().flatMap { lap, path in
+				[
+					DifferentialValueProbe(name: "lap \(lap)", expression: path.replacingOccurrences(of: "ROOT", with: "AlphaScreen.mock()")),
+					DifferentialValueProbe(name: "overridden lap \(lap)", expression: path.replacingOccurrences(of: "ROOT", with: overridden)),
+				]
+			},
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// The overrides were read: they mark the values their closures built.
+		#expect(comparison.featureDescription.contains("\"ring0\""), "No value is marked ring0:\n\(comparison.featureDescription)")
+		#expect(comparison.featureDescription.contains("\"ring1\""), "No value is marked ring1:\n\(comparison.featureDescription)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenConfiguredTypeIsBuiltBeneathItsTypeBuiltAgain() async throws {
 		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.alphaAgainFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
@@ -2162,9 +2220,10 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_numbersEachSlotOnceForTheModule_whenTwentyOneMockRootsEachEnterARingAtAnotherMember() async throws {
-		// Each root enters the ring of builders at its own member, so a numbering of each world's own, from where its walk
-		// first reaches the ring, would give every member another number in every mock.
+	mutating func mock_numbersEachMocksSlotsFromItsOwnWorld_whenTwentyOneMockRootsEachEnterARingAtAnotherMember() async throws {
+		// Each root enters the ring of builders at its own member, so a numbering made once for the module, over every
+		// root's world, would number the ring from where some other root enters it, and would change one mock's text
+		// whenever another type gets a mock.
 		let memberCount = 21
 		let members = (0..<memberCount).map { "Member\(String(format: "%02d", $0))" }
 		func builderLabel(of typeName: String) -> String {
@@ -2182,9 +2241,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 			}
 		}
-		// The module numbers the slots in the order its walk of the worlds first reaches each, the worlds in the order the
-		// module lowers its mock roots: `Root00`'s world first, which enters the ring at `member00Builder`.
-		let expected = Dictionary(members.enumerated().map { (builderLabel(of: $0.element), $0.offset) }) { first, _ in first }
+		// Each mock numbers the slots in its own world's declaration order: from the member its root enters the ring at.
 		let entering = /let (\w+) = Instantiator<\w+> \x7B __safeDI_\w+\x28__safeDI_entered: __safeDI_entered\.entering\x28(\d+),/
 		for index in 0..<memberCount {
 			let name = "Root\(String(format: "%02d", index))+SafeDIMock.swift"
@@ -2193,6 +2250,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			for match in mock.matches(of: entering) {
 				slotByLabel[String(match.output.1)] = Int(match.output.2)
 			}
+			let expected = Dictionary(uniqueKeysWithValues: (0..<memberCount).map { (builderLabel(of: members[(index + $0) % memberCount]), $0) })
 			#expect(slotByLabel == expected, "\(name) numbers the ring’s slots otherwise")
 		}
 	}
@@ -2600,6 +2658,53 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		    }
 
 		    public let child: Child
+		}
+		""",
+	]
+
+	/// Two screens build `ringBuilder: ErasedInstantiator<Void, any Ring>`, and the ring's `Ring1` builds
+	/// `ringBuilder: ErasedInstantiator<Void, Ring>`: two spellings of one property, which close the ring on each other.
+	private static let twoSpellingsRingFixture: [String: String] = [
+		"Marked.swift": markedFile,
+		"Screens.swift": """
+		public protocol Ring {}
+
+		@Instantiable(generateMock: true)
+		public struct AlphaScreen: Instantiable {
+		    public init(ringBuilder: ErasedInstantiator<Void, any Ring>) {
+		        self.ringBuilder = ringBuilder
+		    }
+
+		    @Instantiated(fulfilledByType: "Ring0") let ringBuilder: ErasedInstantiator<Void, any Ring>
+		}
+
+		@Instantiable(generateMock: true)
+		public struct BetaScreen: Instantiable {
+		    public init(ringBuilder: ErasedInstantiator<Void, any Ring>) {
+		        self.ringBuilder = ringBuilder
+		    }
+
+		    @Instantiated(fulfilledByType: "Ring0") let ringBuilder: ErasedInstantiator<Void, any Ring>
+		}
+
+		@Instantiable
+		public final class Ring0: Ring, Instantiable, Marked {
+		    public init(ring1Builder: Instantiator<Ring1>) {
+		        self.ring1Builder = ring1Builder
+		    }
+
+		    @Instantiated let ring1Builder: Instantiator<Ring1>
+		    public var marker = ""
+		}
+
+		@Instantiable
+		public final class Ring1: Instantiable, Marked {
+		    public init(ringBuilder: ErasedInstantiator<Void, Ring>) {
+		        self.ringBuilder = ringBuilder
+		    }
+
+		    @Instantiated(fulfilledByType: "Ring0") let ringBuilder: ErasedInstantiator<Void, Ring>
+		    public var marker = ""
 		}
 		""",
 	]
