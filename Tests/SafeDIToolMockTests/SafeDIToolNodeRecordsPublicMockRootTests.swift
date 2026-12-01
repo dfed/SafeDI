@@ -1306,6 +1306,74 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsConstructionFunctionOptionalClosure_whenPublicMocksConfiguredNodeHasDefaultValuedAutoclosureParameter() async throws {
+		// `Child`'s construction function takes its `@autoclosure` default as the optional closure the configuration
+		// stores, and calls it where it builds `Child`: the records hand it the field as the walk does, so the default (or
+		// the closure a test passes) is evaluated once per `Child` built, at each `instantiate()`.
+		let fixtureFiles = [
+			"Log.swift": """
+			nonisolated(unsafe) public var log = [String]()
+
+			public func logged(_ value: Int, _ entry: String) -> Int {
+			    log.append(entry)
+			    return value
+			}
+			""",
+			"Child.swift": """
+			@Instantiable
+			public final class Child: Instantiable {
+			    init(capacity: @autoclosure () -> Int = logged(10, "default capacity")) {
+			        self.capacity = capacity()
+			        log.append("Child")
+			    }
+
+			    let capacity: Int
+			}
+			""",
+			"Service.swift": """
+			@Instantiable(generateMock: .public)
+			public final class Service: Instantiable {
+			    init(childBuilder: Instantiator<Child>, retries: @autoclosure () -> Int = logged(3, "default retries")) {
+			        self.childBuilder = childBuilder
+			        self.retries = retries()
+			    }
+
+			    @Instantiated let childBuilder: Instantiator<Child>
+			    let retries: Int
+			}
+			""",
+		]
+		let walkOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.generatedFiles == walkOutput.generatedFiles)
+		// When each closure is evaluated, against when the mock and each `Child` are built.
+		func evaluationOrder(of service: String) -> String {
+			"{ () -> [String] in log = []; let service = \(service); log.append(\"built\"); _ = service.childBuilder.instantiate(); _ = service.childBuilder.instantiate(); return log }()"
+		}
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "defaults", expression: evaluationOrder(of: "Service.mock()")),
+				DifferentialValueProbe(name: "passed", expression: evaluationOrder(of: #"Service.mock(retries: { logged(4, "passed retries") }, safeDIOverrides: .init(childBuilder: .init(capacity: { logged(7, "passed capacity") })))"#)),
+				DifferentialValueProbe(name: "passed capacity", expression: #"Service.mock(safeDIOverrides: .init(childBuilder: .init(capacity: { logged(7, "passed capacity") }))).childBuilder.instantiate().capacity"#),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		#expect(comparison.featureDescription.contains("passed capacity"), "\(comparison.featureDescription)")
+		#expect(comparison.featureDescription.contains("Int 7"), "\(comparison.featureDescription)")
+	}
+
 	private var filesToDelete: [URL]
 
 	/// Runs `body` with mock roots laid out from node records, and the reports of the records it makes.
