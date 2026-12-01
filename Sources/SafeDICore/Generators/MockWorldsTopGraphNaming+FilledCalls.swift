@@ -42,8 +42,8 @@ extension MockWorldsTopGraphNaming {
 		guard let needsNoTree = join.filledCallsNeedNoTree(answeredByCall: answeredByCall, callParts: graphs?.callParts ?? MockWorldsCallParts()) else { return nil }
 		GenerationWork.record(1, by: .askingMockRootWorld)
 		guard needsNoTree else { return .keepsTree(.treeCheck) }
-		guard let outcome = await named(promoted, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes, graphs: &graphs) else { return nil }
-		guard case let .leftUnbuilt(unbuilt) = outcome, !unbuilt.signature.seamMockBuilders.allSatisfy({ $0.internalName == $0.label }) else { return outcome }
+		let outcome = await named(promoted, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes, graphs: &graphs)
+		guard case let .leftUnbuilt(unbuilt)? = outcome, !unbuilt.signature.seamMockBuilders.allSatisfy({ $0.internalName == $0.label }) else { return outcome }
 		return .keepsTree(.treeNames)
 	}
 }
