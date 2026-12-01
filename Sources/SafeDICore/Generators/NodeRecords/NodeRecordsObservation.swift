@@ -455,4 +455,7 @@ public struct NodeRecordsComparedTexts: Sendable {
 struct MockWorldRoot: Sendable {
 	let scope: ConstructionScope
 	let receivesPassedNil: MockReceivesPassedNil
+	/// The world built whole that the mock worlds' pre-pass named the root from, where the root keeps its tree, which its
+	/// walk lays it out from (`DependencyTreeGenerator.generateMockCode`); `nil` for every other root.
+	var worldBuiltWhole: TypeFactsGraph?
 }

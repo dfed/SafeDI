@@ -2487,6 +2487,54 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		])
 	}
 
+	@Test
+	mutating func mock_buildsNoWorldForTreeRootsLayout_whenPrePassBuiltItsWorldToNameIt() async throws {
+		let modules = [
+			ModuleFixture(name: "Base", packageName: "basepkg", swiftFileContentByFilePath: ["Api.swift": """
+			public protocol Api0: Sendable {}
+			public protocol Api1: Sendable {}
+			"""]),
+			ModuleFixture(name: "Feat", packageName: "featpkg", swiftFileContentByFilePath: ["Screen.swift": """
+			import Base
+			import SafeDI
+
+			@Instantiable(generateMock: .public)
+			public struct Screen: Instantiable {
+			    init(api0: any Api0, api1: any Api1) {
+			        self.api0 = api0
+			        self.api1 = api1
+			    }
+
+			    @Instantiated let api0: any Api0
+			    @Instantiated let api1: any Api1
+			}
+			"""], dependencies: ["Base"]),
+		]
+		func worldsBuilt(sharesMockWorlds: Bool) async throws -> (worlds: Int, reports: [MockRootTreeSkipReport]) {
+			let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let (_, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+					try await observingSkipReports(leavesTreesUnbuilt: true, sharesMockWorlds: sharesMockWorlds) { filesToDelete in
+						try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete).modules["Feat"]?.generatedFiles ?? [:]
+					}
+				}
+			}
+			workContinuation.finish()
+			var worlds = 0
+			for await work in workStream where work.step == .buildingMockRootWorld {
+				worlds += 1
+			}
+			return (worlds, reports)
+		}
+		let shared = try await worldsBuilt(sharesMockWorlds: true)
+		let unshared = try await worldsBuilt(sharesMockWorlds: false)
+		// `Screen` keeps its tree, and its walk lays it out from its world's records. Where the module shares its mock worlds,
+		// the pre-pass builds that world whole to name the root, and refuses it; the walk lays the root out from that world,
+		// so sharing builds no world more.
+		#expect(shared.reports == [MockRootTreeSkipReport(root: "Screen", outcome: "treeCheck")])
+		#expect(shared.worlds == unshared.worlds)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
