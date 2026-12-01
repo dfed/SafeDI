@@ -1598,6 +1598,24 @@ def e3_per_mock(rewrite):
 e3=e3_per_mock(e3)
 e5=per_mock(e5)
 e11=per_mock(e11)
+# the records' text as compare() reads it, before any rewrite, which entry 68 reads for the names a function captures
+E68_RECORDS=[]
+def e68_reads_moved_capture(original,label):
+    """whether a function declared in a mock()'s body of the records' text as written reads `label` before it binds it,
+    without taking it as a parameter: it reads mock()'s binding of the label, which entry 1+2's copy of it, nested
+    beneath another function, would read from that function instead, so entry 68 cannot tell which binding a call's
+    argument names"""
+    lines=original.split('\n')
+    read=re.compile(r'(?<![\w.`])`?'+re.escape(label)+r'`?(?![\w`:])')
+    bind=re.compile(r'^\s*(?:let|var) `?'+re.escape(label)+r'`?\b')
+    for i,line in enumerate(lines):
+        f=FUNC.match(line)
+        if not f or len(f.group(1))!=8: continue
+        if any(p.partition(': ')[0].strip('`')==label for p in split_top(f.group(4))): continue
+        for body in lines[i+1:block_end(lines,i)]:
+            if bind.match(body) and len(body)-len(body.lstrip())==12: break
+            if read.search(body): return True
+    return False
 def e68(text,walk=None):
     """entry 68 (proposed, lane 3, 12-01): a function of a mock's body takes a label as a parameter that every call of
     it hands under that label's own name, where the block that declares the function binds that label first, with
@@ -1608,8 +1626,12 @@ def e68(text,walk=None):
     a wrapper handed a function that takes nothing. Refused, so left as it is: a function whose block declares the
     label again, or another function of its name, anywhere between that binding and the block's end, beyond the
     parameter itself; a call there that hands the label anything else, or hands it twice; the function read as a
-    value; and a call of it in that block before the binding."""
+    value; a call of it in that block before the binding; and any such label where a function of mock()'s body, as
+    the records write it, reads mock()'s own binding of the label (`e68_reads_moved_capture`), since entry 1+2's
+    nested copy of that function reads another binding there, so no call's argument can be followed to the one the
+    block binds."""
     lines=text.split('\n');changed=True;used=False
+    original=E68_RECORDS[0] if E68_RECORDS else text
     while changed:
         changed=False
         for i,line in enumerate(lines):
@@ -1619,6 +1641,7 @@ def e68(text,walk=None):
             for parameter in split_top(f.group(4)):
                 label,_,spelled=parameter.partition(': ')
                 if not re.match(r'^\w+$',label) or not spelled: continue
+                if e68_reads_moved_capture(original,label): continue
                 binding=re.compile(r'^'+' '*indent+r'let `?'+re.escape(label)+r'`?: '+re.escape(spelled)+r' = ')
                 start=None;bound=None
                 for k in range(i-1,-1,-1):
@@ -2650,6 +2673,7 @@ def check_mock_signatures(body,header,extension,structs):
 
 def rewritten(text, walk):
     used = []
+    E68_RECORDS[:] = [text]
     for name, rewrite in REWRITES:
         del ALSO_USED[:]
         result = rewrite(text, walk)

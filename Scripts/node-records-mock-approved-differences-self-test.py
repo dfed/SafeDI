@@ -170,6 +170,15 @@ def everywhere(old, new):
     return edit
 
 
+def each_everywhere(*pairs):
+    """everywhere() for each pair, in order"""
+    def edit(text):
+        for old, new in pairs:
+            text = everywhere(old, new)(text)
+        return text
+    return edit
+
+
 CASES = [
     ('20-received', 'the walk’s `_received` function calls the loop member with another value',
      once('        func __safeDI_screenBuilder_received() -> Screen {\n            __safeDI_screenBuilder(session: session)',
@@ -352,6 +361,12 @@ CASES = [
           'let renamedService: Service = service // Declared as Screen2.renamedService')),
     ('68', 'the function takes the label in another type than the block binds',
      once('func __safeDI_screen3Builder(renamedService: Service?, ', 'func __safeDI_screen3Builder(renamedService: Service, ')),
+    ('68', 'mock()’s function that builds Screen0 takes no rename, so it reads mock()’s own',
+     each_everywhere(('func __safeDI_screen0Builder(renamedService: Service?, ', 'func __safeDI_screen0Builder('),
+                ('__safeDI_screen0Builder(renamedService: renamedService, ', '__safeDI_screen0Builder('))),
+    ('68', 'mock()’s function that builds the relay takes no rename, so it reads mock()’s own',
+     each_everywhere(('func __safeDI_relay(renamedService: Service?, ', 'func __safeDI_relay('),
+                ('__safeDI_relay(renamedService: renamedService, ', '__safeDI_relay('))),
     ('68', 'a call hands the label from another name',
      once('__safeDI_screen3Builder(renamedService: renamedService, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.screen3Builder))',
           '__safeDI_screen3Builder(renamedService: service, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.screen3Builder))')),
