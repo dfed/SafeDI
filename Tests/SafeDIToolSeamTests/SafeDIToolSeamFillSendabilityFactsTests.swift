@@ -210,6 +210,47 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 		#expect(work == [25, 97])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func typeFacts_foldsCallsSharingFillKeys_whenTwoTypesCallTheSameSeamOneInsideSendableInstantiator() async throws {
+		// `Front` and `Back` each call `Desk`, whose place `parcel` `DefaultParcel` fills, so the two calls' fills share their
+		// keys; `Back` is built in a `SendableInstantiator`. A call that shares a key with another call of its world is
+		// folded, never served from its record's row, so the world's one served call is `Lone`'s, whose key no other call
+		// has. Served or folded, every fill's entry is the fold's (`TypeFactsFillSendabilityChecks`).
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Parcel {}",
+				"public protocol Note {}",
+				seamFixtureType(named: "Desk", isSeam: true, declarations: ["@Instantiated let parcel: any Parcel"]),
+				seamFixtureType(named: "Pad", isSeam: true, declarations: ["@Instantiated let note: any Note"]),
+			]),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultParcel", fulfilling: "Parcel", declarations: []),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultNote", fulfilling: "Note", declarations: []),
+				seamFixtureType(named: "Front", declarations: ["@Instantiated let desk: Desk"]),
+				seamFixtureType(named: "Back", isFinalClass: true, declarations: ["@Instantiated let backDesk: Desk"]),
+				seamFixtureType(named: "Lone", declarations: ["@Instantiated let pad: Pad"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let front: Front", "@Instantiated let backBuilder: SendableInstantiator<Back>", "@Instantiated let lone: Lone"]),
+			].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsFillSendabilityObservation.self)
+		_ = try await TypeFactsFillSendabilityObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		continuation.finish()
+		var servedCallCounts = [Int]()
+		var differences = [String]()
+		for await observation in stream where observation.servedCallCount > 0 || !observation.differences.isEmpty {
+			servedCallCounts.append(observation.servedCallCount)
+			differences += observation.differences
+		}
+
+		// Each world of `Root` that folds its fills (the module builds several) serves `Lone`'s call alone.
+		#expect(!servedCallCounts.isEmpty)
+		#expect(Set(servedCallCounts) == [1])
+		#expect(differences == [])
+	}
+
 	// MARK: Private
 
 	/// `Alpha`, which receives `credential` and builds `Beta` in a `SendableInstantiator`; `Beta` declares `credential`
