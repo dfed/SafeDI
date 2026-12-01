@@ -1314,8 +1314,8 @@ def e11(text,walk):
             E11_BEFORE.append((name[:-1],text))
             text=re.sub(r'(?<![\w.])'+re.escape(name)+r'(?=[(),\n])',name[:-1],text)
     return text
-def e11_nested(text):
-    """entry 11 nested (checks lead, 12-01, 3345_Root0 of the base corpus with every switch on): where entry 11 gives a
+def e11_into_caller(text):
+    """entry 11 into caller (checks lead, 12-01, 3345_Root0 of the base corpus with every switch on): where entry 11 gives a
     function named apart the name of another function of mock()'s body, the walk declares that other function first
     in the one function of the body that calls it, so that its name hides the outer one. Read from the records' text
     before entry 11 renamed: the body's function of that name, called only inside one other function of the body
@@ -1356,7 +1356,7 @@ def e11_nested(text):
         rest=out[:f_start]+out[f_end+1:]
         c=c if c<f_start else c-(f_end+1-f_start)
         text='\n'.join(rest[:c+1]+moved+rest[c+1:])
-        ALSO_USED.append('11 nested')
+        ALSO_USED.append('11 into caller')
     return text
 def takes_overrides(lines,i):
     """whether the function at line i, or a function it is nested in, has a parameter named safeDIOverrides:
@@ -3421,9 +3421,9 @@ def compare(records_path, walk_path):
         return used_none, 'rewrite failed at %s line %d (%s): %r' % (os.path.basename(frame.filename), frame.lineno, frame.name, error)
     text = resolve_ambiguous_plain(text, walk, used)
     if text != walk:
-        # entry 11 nested: read only where the texts still differ
+        # entry 11 into caller: read only where the texts still differ
         del ALSO_USED[:]
-        moved = e11_nested(text)
+        moved = e11_into_caller(text)
         if moved != text:
             used += sorted(set(ALSO_USED))
             text = moved
@@ -3591,7 +3591,7 @@ def main():
                 failures += 1
                 held += failure.startswith('held: ')
                 print('%s: %s' % (records_path, failure))
-        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30', '57', '61', '63', '70', '73', '11 nested']:
+        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30', '57', '61', '63', '70', '73', '11 into caller']:
             print('entry %s: used on %d pairs' % (name, counts[name]))
         print('held for a value cell: %d pairs' % held)
         print('%d of %d pairs equal after rewrite' % (total - failures, total))
