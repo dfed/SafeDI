@@ -1326,9 +1326,10 @@ jobs:
           if [ "$TARGETED_MOCKS" = "true" ]; then claim_mode=mocks; fi
           if [ "$different" != 0 ] || [ "$graphs" != "$expected" ] || [ "$FUZZ_RESULT" != "success" ]; then claim_verdict="NOT CLEAN ($different unexplained, shards $FUZZ_RESULT)"; fi
           if [ "$claim_mode" = mocks ] && [ "$(count APPROVED)" = 0 ]; then claim_verdict="NOT CLEAN (no mocks laid out)"; fi
+          claim_switches=$(sed 1d "$on/commit.txt" | tr '\n' ' ' | sed 's/ *$//')
           entries=$(grep -o ' entries=[^ ]*' "$RUNNER_TEMP/all.log" | sed 's/ entries=//' | tr ',' '\n' | sort | uniq -c | sort -rn | awk '{ printf " %s=%s", $2, $1 }' || true)
           python3 -I .github/scripts/switch-attack/claim-block.py write "graph-fuzzer.yml targeted $claim_mode" head="$(head -n 1 "$on/commit.txt")" build="$(python3 -I .github/scripts/switch-attack/claim-block.py build "$on/SafeDITool")" base="$(head -n 1 "$off/commit.txt")" \
-            switches="$(sed 1d "$on/commit.txt" | tr '\n' ' ' | sed 's/^$/none/')" seeds="$FIRST_SEED...$LAST_SEED, two orders, draws '${{ inputs.targeted_draws }}'" expected="$expected" judged="$graphs" \
+            switches="${claim_switches:-none}" seeds="$FIRST_SEED...$LAST_SEED, two orders, draws '${{ inputs.targeted_draws }}'" expected="$expected" judged="$graphs" \
             same="$(count SAME)" approved="$(count APPROVED)$entries" diff="$(count DIFF)" err="EXITDIFF $(count EXITDIFF), ERRDIFF $(count ERRDIFF), ERRSAME $(count ERRSAME)" fault=0 \
             reader="the tested commit's own" verdict="$claim_verdict" note="run $GITHUB_RUN_ID on $GITHUB_SHA" | tee "$RUNNER_TEMP/claim.txt"
           { echo '```'; cat "$RUNNER_TEMP/claim.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
