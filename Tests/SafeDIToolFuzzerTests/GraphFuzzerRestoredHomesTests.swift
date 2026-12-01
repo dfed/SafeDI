@@ -27,7 +27,8 @@ import Testing
 /// seed whose restored text the approved-differences reader could not read: a call still handing overrides to a function
 /// that no longer took them (seed 3136), a parameter whose type holds a comma inside generic arguments (seed 3609), and
 /// an erased instantiator or a `LazilyInstantiated` around a closure that only calls a function (seeds 3136 and 3360),
-/// and overrides of a function type whose parameters are a tuple's (seed 4401).
+/// overrides of a function type whose parameters are a tuple's (seed 4401), and a function moved out of the function
+/// whose overrides it reads (seed 3136).
 struct GraphFuzzerRestoredHomesTests {
 	@Test
 	func passingOverridesInPlace_leavesFunctionTakingOverrides_whenAnotherFunctionTakingOverridesCallsItWithAnotherRead() {
@@ -154,6 +155,99 @@ struct GraphFuzzerRestoredHomesTests {
 		        }
 		        let child = __safeDI_child(first: 1)
 		        return Root(child: child)
+		    }
+		}
+		""")
+	}
+
+	@Test
+	func comparableWithHomesRestored_keepsFunctionInsideFunctionWhoseOverridesItReads_whenOuterFunctionIsHandedOverrides() {
+		let text = """
+		extension Root {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {
+		        func __safeDI_t2(safeDIOverrides: T2.SafeDIMockConfiguration) -> T2 {
+		            func __safeDI_t0() -> T0 {
+		                if let safeDIBuilder = safeDIOverrides.t0 { safeDIBuilder() } else { T0() }
+		            }
+		            func __safeDI_leaf() -> Leaf {
+		                Leaf()
+		            }
+		            return T2(t0: __safeDI_t0(), leaf: __safeDI_leaf())
+		        }
+		        let first = __safeDI_t2(safeDIOverrides: safeDIOverrides.first)
+		        let second = __safeDI_t2(safeDIOverrides: safeDIOverrides.second)
+		        return Root(first: first, second: second)
+		    }
+		}
+		"""
+
+		#expect(NodeRecordsChecks.comparableWithHomesRestored(text) == """
+		extension Root {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {
+		        func __safeDI_leaf() -> Leaf {
+		            Leaf()
+		        }
+		        func __safeDI_t2(safeDIOverrides: T2.SafeDIMockConfiguration) -> T2 {
+		            func __safeDI_t0() -> T0 {
+		                if let safeDIBuilder = safeDIOverrides.t0 { safeDIBuilder() } else { T0() }
+		            }
+		            return T2(t0: __safeDI_t0(), leaf: __safeDI_leaf())
+		        }
+		        let first = __safeDI_t2(safeDIOverrides: safeDIOverrides.first)
+		        let second = __safeDI_t2(safeDIOverrides: safeDIOverrides.second)
+		        return Root(first: first, second: second)
+		    }
+		}
+		""")
+	}
+
+	@Test
+	func comparableWithHomesRestored_keepsParameter_whenEveryCallHandsReadOfCallingFunctionsOwnParameter() {
+		let text = """
+		extension Root {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {
+		        func __safeDI_t0(safeDIOverrides: T0.SafeDIMockConfiguration) -> T0 {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder() } else { T0() }
+		        }
+		        func __safeDI_t2(safeDIOverrides: T2.SafeDIMockConfiguration) -> T2 {
+		            T2(t0: __safeDI_t0(safeDIOverrides: safeDIOverrides.t0))
+		        }
+		        let first = __safeDI_t2(safeDIOverrides: safeDIOverrides.first)
+		        let second = __safeDI_t2(safeDIOverrides: safeDIOverrides.second)
+		        return Root(first: first, second: second)
+		    }
+		}
+		"""
+
+		#expect(NodeRecordsChecks.comparableWithHomesRestored(text) == text)
+	}
+
+	@Test
+	func comparableWithHomesRestored_dropsArgumentFromCallInsideFunction_whenParameterIsReadInPlaceOfOneValue() {
+		let text = """
+		extension Root {
+		    static func mock() -> Root {
+		        func __safeDI_t2(alias: Alias) -> T2 {
+		            let t2Builder = Instantiator<T2> {
+		                __safeDI_t2(alias: alias)
+		            }
+		            return T2(t2Builder: t2Builder, alias: alias)
+		        }
+		        let t2 = __safeDI_t2(alias: alias)
+		        return Root(t2: t2)
+		    }
+		}
+		"""
+
+		#expect(NodeRecordsChecks.comparableWithHomesRestored(text) == """
+		extension Root {
+		    static func mock() -> Root {
+		        func __safeDI_t2() -> T2 {
+		            let t2Builder = Instantiator<T2>(__safeDI_t2)
+		            return T2(t2Builder: t2Builder, alias: alias)
+		        }
+		        let t2 = __safeDI_t2()
+		        return Root(t2: t2)
 		    }
 		}
 		""")

@@ -445,8 +445,10 @@ enum NodeRecordsChecks {
 	}
 
 	/// `text` as a root's text with its homes put back is compared with its walk's: each local function declared inside
-	/// another moved out, at its indentation, and each body's local functions in the order of their names before its statements,
-	/// where a home's functions are put back side by side in the `mock()` that calls it while the walk declares each inside
+	/// another moved out, at its indentation, but one that reads the overrides the function around it is handed, and each
+	/// body's local functions in the order of their text (their names first) before its statements, the script that
+	/// approves differences laying out what it rewrites the same way (`comparable_as_walk`), where a home's functions
+	/// are put back side by side in the `mock()` that calls it while the walk declares each inside
 	/// the one function that calls it; no function marked `@Sendable nonisolated`, which a home's function is wherever a
 	/// caller needs it; a parameter every call hands one value read in place of that value, as the walk's function
 	/// captures what a home's function is handed; and a wrapper (an instantiator, erased or not, or a
@@ -459,7 +461,7 @@ enum NodeRecordsChecks {
 			joined = handed
 		}
 		joined = zeroArgumentInstantiator.stringByReplacingMatches(in: joined, range: NSRange(location: 0, length: (joined as NSString).length), withTemplate: "$1($2)")
-		// Each body's local functions, in the order of their names, before its statements.
+		// Each body's local functions, in the order of their text, before its statements.
 		var lines = [String]()
 		var functions = [[String]]()
 		var statements = [String]()
@@ -469,12 +471,12 @@ enum NodeRecordsChecks {
 			} else if part[0].hasPrefix("        ") {
 				statements += part
 			} else {
-				lines += functions.sorted { $0[0] < $1[0] }.flatMap(\.self) + statements + part
+				lines += functions.sorted { $0.joined(separator: "\n") < $1.joined(separator: "\n") }.flatMap(\.self) + statements + part
 				functions = []
 				statements = []
 			}
 		}
-		lines += functions.sorted { $0[0] < $1[0] }.flatMap(\.self) + statements
+		lines += functions.sorted { $0.joined(separator: "\n") < $1.joined(separator: "\n") }.flatMap(\.self) + statements
 		return lines.joined(separator: "\n")
 	}
 
@@ -492,7 +494,7 @@ enum NodeRecordsChecks {
 				let handed = Set(argumentLists(ofCallsOf: name, in: outside).map { arguments in arguments.first { $0.hasPrefix(label + ": ") } })
 				guard handed.count == 1, let argument = handed.first ?? nil else { continue }
 				let value = String(argument.dropFirst(label.count + 2))
-				guard matches(nameOrRead, value) else { continue }
+				guard matches(nameOrRead, value), !isParameterOfFunctionCalling(name, root: String(value.prefix { $0 != "." }), in: lines, outside: start...end) else { continue }
 				var kept = parameters
 				kept.remove(at: index)
 				lines[start] = (line as NSString).replacingCharacters(in: header.range(at: 2), with: kept.joined(separator: ", "))
@@ -506,7 +508,8 @@ enum NodeRecordsChecks {
 					(expression("(\\b\(escapedName)\\()\(escapedArgument)(?=[,)])(?:, )?"), "$1"),
 					(expression("(\\b\(escapedName)\\((?:[^()]|\\([^()]*\\))*?), \(escapedArgument)(?=[,)])"), "$1"),
 				]
-				for other in lines.indices where other < start || other > end {
+				// A call of the function inside its own body hands the value, the parameter it now reads in its place, too.
+				for other in lines.indices where other != start && other != end {
 					for (handedArgument, template) in handedArguments {
 						lines[other] = handedArgument.stringByReplacingMatches(in: lines[other], range: NSRange(location: 0, length: (lines[other] as NSString).length), withTemplate: template)
 					}
@@ -515,6 +518,20 @@ enum NodeRecordsChecks {
 			}
 		}
 		return nil
+	}
+
+	/// Whether a local function of `lines`, outside `excluded`, that calls `name` takes a parameter named `root`: a value
+	/// read of it there is that function's own, which the called function, moved out beside it, could not read.
+	private static func isParameterOfFunctionCalling(_ name: String, root: String, in lines: [String], outside excluded: ClosedRange<Int>) -> Bool {
+		let call = expression("(?<![\\w.])\(NSRegularExpression.escapedPattern(for: name))\\(")
+		for (start, line) in lines.enumerated() where !excluded.contains(start) {
+			guard let header = localFunctionWithParameters.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)), let end = lines[(start + 1)...].firstIndex(of: "        }") else { continue }
+			let declaresRoot = topLevelParts(of: (line as NSString).substring(with: header.range(at: 2))).contains { $0.hasPrefix(root + ": ") }
+			if declaresRoot, lines[(start + 1)..<end].contains(where: { matches(call, $0) }) {
+				return true
+			}
+		}
+		return false
 	}
 
 	/// The arguments of each call of `name` in `text`, split at their top level.
@@ -581,8 +598,11 @@ enum NodeRecordsChecks {
 				continue
 			}
 			var body = [String]()
+			let takesOverrides = line.contains("safeDIOverrides: ")
 			for part in hoisted(lines[(index + 1)..<end], indentation: indentation + 4) {
-				guard part.count > 1 else {
+				// A function that reads the overrides the function around it is handed stays inside it: moved out, it
+				// would read the mock's own.
+				guard part.count > 1, !takesOverrides || !readsEnclosingOverrides(part) else {
 					body += part
 					continue
 				}
@@ -593,6 +613,13 @@ enum NodeRecordsChecks {
 		}
 		return parts
 	}
+
+	/// Whether `function` reads `safeDIOverrides` without declaring it: the overrides of the function around it.
+	private static func readsEnclosingOverrides(_ function: [String]) -> Bool {
+		!function[0].contains("safeDIOverrides: ") && function.dropFirst().contains { matches(overridesRead, $0) }
+	}
+
+	private static let overridesRead = expression(#"(?<![\w.])safeDIOverrides(?![\w:])"#)
 
 	/// The script that rewrites the approved mock differences, in this checkout.
 	private static let mockApprovedDifferencesScript = URL(fileURLWithPath: #filePath)

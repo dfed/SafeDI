@@ -267,8 +267,15 @@ enum GraphFuzzerRestoredHomes {
 				var own = [String]()
 				for item in try bodyItems(of: homeText.components(separatedBy: "\n")) {
 					if let functionName = item.functionName {
-						if restoredFunctions[functionName] == nil {
+						// A home's function that reads the overrides the home is handed, or that differs from a function of its
+						// name another home or the `mock()` itself declares, stays inside the function the home is put back as: side by side in the
+						// `mock()`, it would read the mock's overrides, or be taken for the other home's function.
+						let readsHomesOverrides = item.lines.dropFirst().contains { matches(overridesParameter, $0) } && !item.lines[0].contains("safeDIOverrides: ")
+						let sideBySide = restoredFunctions[functionName] ?? functions[functionName]
+						if !readsHomesOverrides, sideBySide == nil {
 							restoredFunctions[functionName] = item.lines
+						} else if readsHomesOverrides || sideBySide != item.lines {
+							own += item.lines.map { $0.isEmpty ? $0 : "    " + $0 }
 						}
 					} else {
 						// A home's own body is one level further out than the local function it restores.
