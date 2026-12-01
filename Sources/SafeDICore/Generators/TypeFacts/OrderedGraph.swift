@@ -21,12 +21,13 @@
 /// A directed graph over `Node`s in a fixed order: the nodes in the order a depth-first walk from each root in turn,
 /// taking each node's edges in the order given, first reaches them, and each node's edges in that order, duplicates
 /// kept. A graph of one root is a world's; one of several roots is the mock worlds' shared graph. A node is
-/// named by its position, a dense 32-bit ID. No `Set` or `Dictionary` order reaches a result: the one dictionary only
+/// named by its position, a dense 32-bit ID. No `Set` or `Dictionary` order reaches a result: the one hash table only
 /// finds a node's position while the graph is built and when a caller asks for one.
 ///
 /// Built once by the one walk, on an explicit stack, and never changed. Its facts are columns of 32-bit positions: the
 /// targets of every node's edges in one array, with each node's offset into it, the node each was first reached from,
-/// and each node's component. It holds them, the nodes and the dictionary for as long as its owner keeps it.
+/// and each node's component. It holds them, the nodes and the table of their positions for as long as its owner
+/// keeps it.
 struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 	/// Walks from `root`, asking `edges` once for each node, when the walk first reaches it.
 	init(root: Node, edges: (Node) -> [Node]) {
@@ -260,14 +261,13 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 			guard !slots.isEmpty else { return nil }
 			let mask = slots.count - 1
 			var slot = node.hashValue & mask
-			while slots[slot] >= 0 {
-				let index = slots[slot]
-				if nodes[Int(index)] == node {
-					return index
-				}
+			// At most half the slots are filled, so the probe meets an empty slot when the node is absent.
+			while slots[slot] >= 0, nodes[Int(slots[slot])] != node {
 				slot = (slot + 1) & mask
 			}
-			return nil
+			let index = slots[slot]
+			guard index >= 0 else { return nil }
+			return index
 		}
 
 		/// Records the position of `nodes[index]`, a node not yet in the table.
@@ -275,8 +275,8 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 			if (count + 1) * 2 > slots.count {
 				var grown = Self()
 				grown.slots = [Int32](repeating: -1, count: max(16, slots.count * 2))
-				for slot in slots where slot >= 0 {
-					grown.place(slot, hashValue: nodes[Int(slot)].hashValue)
+				for filledIndex in slots where filledIndex >= 0 {
+					grown.place(filledIndex, hashValue: nodes[Int(filledIndex)].hashValue)
 				}
 				grown.count = count
 				self = grown

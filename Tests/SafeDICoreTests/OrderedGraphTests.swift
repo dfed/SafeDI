@@ -91,4 +91,29 @@ struct OrderedGraphTests {
 		#expect(Set(graph.componentByNode) == [0])
 		#expect(graph.isOnCycle(length - 1))
 	}
+
+	@Test
+	func index_findsEveryNodesPositionAndNoAbsentNode_whenThousandsOfNodesShareHashValues() {
+		// The even values below 6,000 form a chain whose every node also has an edge back to the root, so the walk looks up
+		// nodes it reached before as well as new ones. Four consecutive values hash alike, so each node shares its hash with
+		// another node and with an absent odd value, and the table grows many times while it is filled.
+		let length = 3000
+		let graph = OrderedGraph(root: SharedHashNode(value: 0)) { node in
+			node.value / 2 + 1 < length ? [SharedHashNode(value: node.value + 2), SharedHashNode(value: 0)] : [SharedHashNode(value: 0)]
+		}
+
+		#expect(graph.nodes.map(\.value) == Array(stride(from: 0, to: 2 * length, by: 2)))
+		#expect((0..<length).map { graph.index(of: SharedHashNode(value: 2 * $0)) } == Array(0..<length))
+		#expect((0..<length).map { graph.index(of: SharedHashNode(value: 2 * $0 + 1)) }.allSatisfy { $0 == nil })
+		#expect(graph.index(of: SharedHashNode(value: 2 * length)) == nil)
+	}
+}
+
+/// A node whose hash ignores the value's two lowest bits, so that four consecutive values hash alike.
+private struct SharedHashNode: Hashable, Sendable {
+	let value: Int
+
+	func hash(into hasher: inout Hasher) {
+		hasher.combine(value / 4)
+	}
 }
