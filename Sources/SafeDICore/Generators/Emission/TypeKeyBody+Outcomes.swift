@@ -23,12 +23,14 @@ extension TypeKeyLayout {
 
 	/// The nearest declaration of `label` the type key's code sees before the statement at `index` of `owner`'s body.
 	func typeLookUp(_ label: String, inClass owner: Int, before index: Int) -> TypeDeclaration {
-		if buildsLabel(label, statementAt: index, inBody: owner == 0 ? 0 : membersByClass[owner][0]) {
-			// The statement that builds the label hides every declaration of it above from what it builds
+		if let position = lastPosition(of: label, inClass: owner, before: index) {
+			// A declaration of the label earlier in the body that builds it again is the value a mock's function takes for
+			// it, which the statement reads before it binds the label (`lookUp(_:inBody:before:)`).
+			.statement(owner: owner, index: position)
+		} else if buildsLabel(label, statementAt: index, inBody: owner == 0 ? 0 : membersByClass[owner][0]) {
+			// The statement that builds the label hides every declaration of it above its body from what it builds
 			// (`lookUp(_:inBody:before:)`).
 			.none
-		} else if let position = lastPosition(of: label, inClass: owner, before: index) {
-			.statement(owner: owner, index: position)
 		} else if owner == 0 {
 			.none
 		} else if parameterLabelsByClass[owner].contains(label) {

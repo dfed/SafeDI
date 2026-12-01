@@ -677,8 +677,10 @@ extension TypeKeyLayout {
 		var index = index
 		// The statement that builds the label is still being built where it is read, and hides every declaration of the
 		// label above it, as the tree finds a receive only if available beneath the property it receives unavailable
-		// (`NearestDeclarations.build(_:)`), and as Swift rejects a binding read within its own initial value.
-		guard !buildsLabel(label, statementAt: index, inBody: body) else { return .none }
+		// (`NearestDeclarations.build(_:)`), and as Swift rejects a binding read within its own initial value. A declaration
+		// of the label earlier in the same body is the value a mock's function takes for it, which the statement reads
+		// before it binds the label: no other body declares one label twice.
+		guard Self.lastPosition(in: bodies[body].positionsByLabel[label], before: index) != nil || !buildsLabel(label, statementAt: index, inBody: body) else { return .none }
 		while body != 0,
 		      Self.lastPosition(in: bodies[body].positionsByLabel[label], before: index) == nil,
 		      !bodies[body].forwardedLabels.contains(label),
