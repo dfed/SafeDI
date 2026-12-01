@@ -17,6 +17,13 @@ smaller stacks than the main thread's: a clean world held by value, 16 KB, gave
 (SIGBUS on a 150-root mock module). The remedy is the same: hold the large value by reference, or move the work that
 copies it into a function of its own.
 
+A line whose name starts with `budget ` holds a path of synchronous functions, separated by ` > `, each named as a
+`stack ` line names it, the outermost first: the sum of their stack frames must not pass the line's number. A frame
+under its own ceiling can still overflow a task's stack where it is called beneath other large frames, or two of its
+calls nest: `NodeRecords.init(world:…)` grew to a 131,584-byte frame, called twice along a mock root's lowering, and a
+150-root mock module overflowed a task group thread's 512 KB stack. A function named twice counts twice. The budget
+is half the smallest stack the path runs on, so a path fails at half of it, long before it crashes.
+
 A function's initial async frame size is the second 32-bit word of its async function pointer, the symbol whose
 mangled name ends in `Tu`. This script reads every such symbol with `nm`, finds its bytes through `readelf`'s section
 table, and names it with `swift-demangle --compact`, so it needs binutils and the Swift toolchain on PATH.
@@ -134,6 +141,43 @@ def read_ceilings(path):
 
 
 STACK_PREFIX = "stack "
+BUDGET_PREFIX = "budget "
+PATH_SEPARATOR = " > "
+
+
+def budget_path(line_name):
+    """The functions a `budget ` line names, outermost first."""
+    return line_name[len(BUDGET_PREFIX):].split(PATH_SEPARATOR)
+
+
+def stack_prefixes(ceilings):
+    """Every synchronous function's name a `stack ` or `budget ` line of `ceilings` names."""
+    prefixes = []
+    for _, name in ceilings:
+        if name.startswith(STACK_PREFIX):
+            prefixes.append(name[len(STACK_PREFIX):])
+        elif name.startswith(BUDGET_PREFIX):
+            prefixes.extend(budget_path(name))
+    return prefixes
+
+
+def judge_budget(budget, line_name, stack_sizes):
+    """The row to print and the failures of one `budget ` line."""
+    failures = []
+    total = 0
+    for name in budget_path(line_name):
+        matches = sorted(function for function in stack_sizes if function.startswith(name))
+        if not matches:
+            failures.append(f"no synchronous function's name starts with `{name}`")
+        elif len(matches) > 1:
+            failures.append(f"{len(matches)} synchronous functions' names start with `{name}`: " + "; ".join(matches))
+        else:
+            total += stack_sizes[matches[0]]
+    if failures:
+        return f"   missing {budget:>6}  {line_name}", failures
+    if total > budget:
+        failures.append(f"the path `{line_name[len(BUDGET_PREFIX):]}` holds {total} bytes of stack frames, over its budget of {budget}")
+    return f"{total:>10} {budget:>6}  {line_name}", failures
 
 
 def judge(sizes, ceilings, stack_sizes=None):
@@ -141,6 +185,11 @@ def judge(sizes, ceilings, stack_sizes=None):
     `stack ` is judged against `stack_sizes`."""
     rows, failures = [], []
     for ceiling, line_name in ceilings:
+        if line_name.startswith(BUDGET_PREFIX):
+            row, budget_failures = judge_budget(ceiling, line_name, stack_sizes or {})
+            rows.append(row)
+            failures.extend(budget_failures)
+            continue
         is_stack = line_name.startswith(STACK_PREFIX)
         name = line_name[len(STACK_PREFIX):] if is_stack else line_name
         kind = "synchronous" if is_stack else "async"
@@ -178,6 +227,13 @@ def self_test(directory):
         "`M.T.copies(` starts with a 600-byte stack frame, over its ceiling of 500",
         "no synchronous function's name starts with `M.T.gone(`",
     ], failures
+    rows, failures = judge({}, [(1000, "budget M.T.outer( > M.T.inner( > M.T.inner("), (2000, "budget M.T.outer( > M.T.inner("), (10, "budget M.T.gone(")], {"M.T.outer() -> ()": 400, "M.T.inner() -> ()": 350})
+    assert failures == [
+        "the path `M.T.outer( > M.T.inner( > M.T.inner(` holds 1100 bytes of stack frames, over its budget of 1000",
+        "no synchronous function's name starts with `M.T.gone(`",
+    ], failures
+    assert rows[1].split()[0] == "750", rows
+    assert stack_prefixes([(1, "stack M.a("), (2, "budget M.b( > M.c("), (3, "M.d(")]) == ["M.a(", "M.b(", "M.c("]
     assert prologue_stack_adjustment(" 10:\tpush   %rbp\n 11:\tmov    %rsp,%rbp\n 14:\tsub    $0xbd80,%rsp\n") == 0xBD80
     assert prologue_stack_adjustment(" 10:\tsub\tsp, sp, #0x1, lsl #12\n 14:\tsub\tsp, sp, #0x40\n") == 0x1040
     assert prologue_stack_adjustment(" 10:\tsub\tsp, sp, #64\n") == 64
@@ -248,8 +304,7 @@ def main():
     if not arguments.binary:
         parser.error("give BINARY")
     ceilings = read_ceilings(arguments.ceilings)
-    stack_prefixes = [name[len(STACK_PREFIX):] for _, name in ceilings if name.startswith(STACK_PREFIX)]
-    rows, failures = judge(read_frame_sizes(arguments.binary), ceilings, read_stack_frame_sizes(arguments.binary, stack_prefixes))
+    rows, failures = judge(read_frame_sizes(arguments.binary), ceilings, read_stack_frame_sizes(arguments.binary, stack_prefixes(ceilings)))
     report = ["     bytes ceiling  function"] + rows
     print("\n".join(report))
     if arguments.summary:
