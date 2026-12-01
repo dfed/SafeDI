@@ -91,39 +91,26 @@ struct UnbuiltMockRoot: Sendable {
 		TypeFactsGraph(root: worldRoot, forMockGeneration: true, recordFacts: &recordFacts)
 	}
 
-	/// The root's world built whole: the one it was named from, or else built now (`worldBuiltWhole(of:recordFacts:)`),
-	/// reading the facts the module's mock graphs made of its records from `moduleRecordFacts`.
+	/// The root's world built whole, as `worldBuiltWhole(recordFacts:)` gives it, outside the driver's serial phase: the
+	/// facts the module's mock graphs made of its records are read from `moduleRecordFacts`.
 	func worldBuiltWhole(reading moduleRecordFacts: TypeFactsRecordFacts.ByRecord.Frozen) -> TypeFactsGraph {
+		var recordFacts = TypeFactsRecordFacts.ByRecord(reading: moduleRecordFacts)
+		return worldBuiltWhole(recordFacts: &recordFacts)
+	}
+
+	/// The root's world built whole: the one it was named from, or else built now (`worldBuiltWhole(of:recordFacts:)`),
+	/// making the facts of its records in `recordFacts`, the module's store in the driver's serial phase.
+	func worldBuiltWhole(recordFacts: inout TypeFactsRecordFacts.ByRecord) -> TypeFactsGraph {
 		switch namedFrom {
 		case let .worldBuiltWhole(world):
 			return world
 		case .topGraph, nil:
 			// Counted as the naming's is (`namedFromWorld`), so a root named from its top graph, or not named, that is then
 			// lowered from its world built whole shows as a world built.
-			let world = Self.worldBuiltWhole(of: worldRoot.scope, reading: moduleRecordFacts)
-			GenerationWork.record(world.declarationCount, by: .buildingMockRootWorld)
-			return world
-		}
-	}
-
-	/// The root's world built whole, as `worldBuiltWhole(reading:)` gives it, in the driver's serial phase: a world built
-	/// now makes the facts of its records in `recordFacts`, the module's store.
-	func worldBuiltWhole(recordFacts: inout TypeFactsRecordFacts.ByRecord) -> TypeFactsGraph {
-		switch namedFrom {
-		case let .worldBuiltWhole(world):
-			return world
-		case .topGraph, nil:
 			let world = Self.worldBuiltWhole(of: worldRoot.scope, recordFacts: &recordFacts)
 			GenerationWork.record(world.declarationCount, by: .buildingMockRootWorld)
 			return world
 		}
-	}
-
-	/// The world of the mock root whose world's root is `worldRoot`, built whole, outside the driver's serial phase: its
-	/// records' facts are read from `moduleRecordFacts`, and those it lacks made for this world alone.
-	static func worldBuiltWhole(of worldRoot: ConstructionScope, reading moduleRecordFacts: TypeFactsRecordFacts.ByRecord.Frozen) -> TypeFactsGraph {
-		var recordFacts = TypeFactsRecordFacts.ByRecord(reading: moduleRecordFacts)
-		return worldBuiltWhole(of: worldRoot, recordFacts: &recordFacts)
 	}
 
 	/// Why a mock root keeps its generator tree, for the observation that counts the roots left unbuilt.
