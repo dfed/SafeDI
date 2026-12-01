@@ -1,0 +1,31 @@
+// swift-tools-version: 6.2
+import PackageDescription
+
+let mockSettings: [SwiftSetting] = [.define("DEBUG", .when(configuration: .debug))]
+
+let package = Package(
+	name: "Shopfront",
+	platforms: [.macOS(.v14)],
+	dependencies: [
+		.package(path: "@SAFEDI@", traits: ["sourceBuild"]),
+	],
+	targets: [
+		.target(
+			name: "Catalog",
+			dependencies: [.product(name: "SafeDI", package: "SafeDI")],
+			swiftSettings: [.swiftLanguageMode(.v6)] + mockSettings,
+			plugins: [.plugin(name: "SafeDIGenerator", package: "SafeDI")],
+		),
+		.target(
+			name: "Storefront",
+			dependencies: ["Catalog", .product(name: "SafeDI", package: "SafeDI")],
+			swiftSettings: [.swiftLanguageMode(.v6)] + mockSettings,
+			plugins: [.plugin(name: "SafeDIGenerator", package: "SafeDI")],
+		),
+		.executableTarget(
+			name: "Probe",
+			dependencies: ["Catalog", "Storefront", .product(name: "SafeDI", package: "SafeDI")],
+			swiftSettings: [.swiftLanguageMode(.v5)] + mockSettings,
+		),
+	],
+)
