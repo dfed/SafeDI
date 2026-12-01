@@ -38,7 +38,15 @@ import Testing
 /// what is read is what does not compile.
 /// Where `SAFEDI_PLACES_DRAFT_REPORT` names a file, each line of each seam's comparison of its place graph's drafts with
 /// its stored places (`NodeRecordsReport.placesDraftDifferences`) is appended to it, after the test and the seam.
+/// Where `SAFEDI_NODE_RECORDS_REFUSALS_FATAL` is `1`, every root node records refuse fails its test unless
+/// `CheckKnownIssues` lists it under the kind `refusal` (`refusalsAreFatal`).
 enum NodeRecordsChecks {
+	/// Whether a root node records refuse fails its test: a corpus run's switch, which shows every refusal left as a red to
+	/// account for rather than a row of a census.
+	static var refusalsAreFatal: Bool {
+		ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_REFUSALS_FATAL"] == "1"
+	}
+
 	/// Whether a run lays out from node records every production root they accept: a test said so, or the sweep's switch
 	/// did. A run started outside `checking(_:)`, as the run over split module info files is, reads it too, so that it
 	/// generates in the mode of the run it is compared with.
@@ -319,6 +327,9 @@ enum NodeRecordsChecks {
 									}
 									enclosingObserver?(report)
 									return
+								}
+								if Self.refusalsAreFatal, !report.comparesWholeMockText, !report.isLaidOutFromNodeRecords, let refusal = report.refusal {
+									CheckKnownIssues.judge(report.root, of: .nodeRecords, kind: "refusal", fails: true, Comment(rawValue: "Node records refuse root \(report.root) (\(refusal)), and refusals are fatal"))
 								}
 								let outcome = Self.outcomeJudgingMockText(of: report)
 								for difference in outcome.differences {
