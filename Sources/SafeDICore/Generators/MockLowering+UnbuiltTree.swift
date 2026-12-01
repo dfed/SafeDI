@@ -159,7 +159,9 @@ struct UnbuiltMockRoot: Sendable {
 	/// Whether a mock root is left unbuilt (`leavingTreeUnbuilt(_:worldAnswers:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:graphs:topGraphNaming:worldsBuiltWhole:recordFacts:)`).
 	enum Outcome {
 		case leftUnbuilt(UnbuiltMockRoot)
-		case keepsTree(Refusal)
+		/// `worldBuiltWhole` is the world the root was built whole to be named from before it was refused
+		/// (`namedFromWorld`), `nil` where none was built.
+		case keepsTree(Refusal, worldBuiltWhole: TypeFactsGraph? = nil)
 	}
 
 	/// The mock root `promoted` holds, left unbuilt, or why it keeps its tree. `worldAnswers` are the world's
@@ -216,7 +218,7 @@ struct UnbuiltMockRoot: Sendable {
 		// keeps its tree where the world finds they need it: `filledCalls` is `nil` for every other root.
 		if let filledCalls {
 			GenerationWork.record(1, by: .askingMockRootWorld)
-			guard world.filledCallsNeedNoTree(answeredByCall: filledCalls.answeredByCall, callParts: filledCalls.callParts, callerModule: filledCalls.callerModule, compilesGeneratedMocks: filledCalls.compilesGeneratedMocks) else { return .keepsTree(.treeCheck) }
+			guard world.filledCallsNeedNoTree(answeredByCall: filledCalls.answeredByCall, callParts: filledCalls.callParts, callerModule: filledCalls.callerModule, compilesGeneratedMocks: filledCalls.compilesGeneratedMocks) else { return .keepsTree(.treeCheck, worldBuiltWhole: world) }
 		}
 		var declarationVisits = 0
 		var noNameListReader: MockWorldsTreeNameListReader?
@@ -235,17 +237,17 @@ struct UnbuiltMockRoot: Sendable {
 			declarationVisits: &declarationVisits,
 			nameListReader: &noNameListReader,
 			answersPublicMockRoot: answersPublicMockRoot,
-		) else { return .keepsTree(.treeNames) }
+		) else { return .keepsTree(.treeNames, worldBuiltWhole: world) }
 		// A builder `mock()` takes for the places its calls fill that it binds apart from its label is bound before its
 		// nodes, which the walk writes (`ScopeGenerator.filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`).
-		guard named.signature.seamMockBuilders.allSatisfy({ $0.internalName == $0.label }) else { return .keepsTree(.treeNames) }
+		guard named.signature.seamMockBuilders.allSatisfy({ $0.internalName == $0.label }) else { return .keepsTree(.treeNames, worldBuiltWhole: world) }
 		// The tree's build reports an erased instantiator whose first generic argument is not the forwarded properties of the
 		// type it builds, so a root whose world holds one keeps its tree to report it. The world's places are the tree's,
 		// each checked as the tree checks a child it builds, through no other module's names
 		// (`ScopeGenerator.validateForwardedProperties(ofChildBuilding:as:)`); a hole's fill, which the tree checks through
 		// its hole's modules, is no place of a mock root's world.
 		guard !scansForErasedInstantiators || !(join?.holdsErasedInstantiatorForwardingOtherProperties ?? MockWorldsSharedColumns.holdsErasedInstantiatorForwardingOtherProperties(inWorld: world, declaredTypeNames: declaredTypeNames)) else {
-			return .keepsTree(.erasedInstantiator)
+			return .keepsTree(.erasedInstantiator, worldBuiltWhole: world)
 		}
 		return .leftUnbuilt(named)
 	}

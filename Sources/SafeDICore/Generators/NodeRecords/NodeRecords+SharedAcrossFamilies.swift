@@ -86,6 +86,11 @@ extension NodeRecords {
 			      // A world that holds no cycle takes no parameter (`cycleFacts`).
 			      world.cycleFacts.map({ world.parameters(of: sharedVariant, arrivals: arrivals(), in: $0).isEmpty }) != false,
 			      holders[Int(sharedVariant)].allSatisfy({ placesOfRoot.contains($0) && world.scope(of: world.declaration(of: $0)).instantiable.concreteInstantiable == concreteType }),
+			      // A lazily instantiated place's function keeps its own body, whose call that closes the cycle would call the
+			      // `@Sendable` function, where today's tree closes it on the lazy place's own: the plan's text then differs from
+			      // the tree's by more than the approved one function (base corpus seed 780, a back edge inside a lazy variant's
+			      // function closing on its alike twin).
+			      !holders[Int(sharedVariant)].contains(where: { [.lazy, .sendableLazy].contains(world.kind(of: world.declaration(of: $0))) }),
 			      let sendableHolder
 			else { throw .cycleSharedAcrossFamilies }
 			self.sharedVariant = sharedVariant

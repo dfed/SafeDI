@@ -189,7 +189,25 @@ final class MockWorldParents {
 	/// no clean world is compared (`MockWorldsSharing.report`), so no row is shared with it.
 	private func isAnsweredApart(_ node: WalkNode, label: String, table: inout [NodeLabel: Set<[OnlyIfAvailableAnswers.Binding]>]) -> Bool {
 		var merged: [OnlyIfAvailableAnswers.Binding]?
-		for seen in seenByCalls(of: node, label: label, table: &table) where !seen.isEmpty {
+		let seenByEveryCall = seenByCalls(of: node, label: label, table: &table)
+		// A node's own read is answered at each call, so parents of two types may see the label apart. Calls that reach it
+		// through parents of one type, which one function holds, where one sees the label only hidden and another sees it,
+		// are refused (`OnlyIfAvailableAnswers.isHidden(atOneCallOf:_:)`).
+		var seenByParentType = [TypeDescription: [OnlyIfAvailableAnswers.Binding]]()
+		for step in walkSteps(beneath: node) {
+			let (graph, parent) = graphAndDeclaration(of: step.parent)
+			let parentType = graph.scope(of: parent).instantiable.concreteInstantiable
+			for parentSeen in table[NodeLabel(node: step.parent, label: label)] ?? [] {
+				let seen = seenByCall(at: step, label: label, parentSeen: parentSeen)
+				guard !seen.isEmpty else { continue }
+				guard let first = seenByParentType[parentType] else {
+					seenByParentType[parentType] = seen
+					continue
+				}
+				guard !OnlyIfAvailableAnswers.isHidden(atOneCallOf: first, seen) else { return true }
+			}
+		}
+		for seen in seenByEveryCall where !seen.isEmpty {
 			guard let existing = merged else {
 				merged = seen
 				continue
