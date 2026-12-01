@@ -238,146 +238,146 @@ struct SafeDIToolNodeRecordsReenteredVariantTests: ~Copyable {
 
 	/// The records' text: one function a variant, `__safeDI_office(tag:logger:)`, which the root's place calls with `nil`.
 	private static let recordsText = """
-		extension Root {
-		    public convenience init() {
-		        let logger = Logger()
-		        func __safeDI_office(tag: Tag?, logger: Logger) -> Office {
-		            let ownerBuilder = Instantiator<Owner> {
-		                __safeDI_ownerBuilder(tag: tag, logger: logger)
-		            }
-		            let screenBuilder = Instantiator<Screen> {
-		                __safeDI_screenBuilder(tag: $0, logger: logger)
-		            }
-		            return Office(ownerBuilder: ownerBuilder, screenBuilder: screenBuilder, tag: tag, logger: logger)
-		        }
-		        func __safeDI_ownerBuilder(tag: Tag?, logger: Logger) -> Owner {
-		            let service: Service = __safeDI_service(tag: tag, logger: logger)
-		            return Owner(service: service)
-		        }
-		        func __safeDI_service(tag: Tag?, logger: Logger) -> Service {
-		            let middle: Middle = __safeDI_middle(tag: tag)
-		            return Service(middle: middle, tag: tag, logger: logger)
-		        }
-		        func __safeDI_middle(tag: Tag?) -> Middle {
-		            let logger = Logger()
-		            let officeBuilder = Instantiator<Office> {
-		                __safeDI_office(tag: tag, logger: logger)
-		            }
-		            let relayBuilder = Instantiator<Relay> {
-		                __safeDI_relayBuilder(tag: tag)
-		            }
-		            return Middle(logger: logger, officeBuilder: officeBuilder, relayBuilder: relayBuilder)
-		        }
-		        func __safeDI_screenBuilder(tag: Tag, logger: Logger) -> Screen {
-		            let service: Service = __safeDI_service(tag: tag, logger: logger)
-		            return Screen(tag: tag, service: service)
-		        }
-		        func __safeDI_relayBuilder(tag: Tag?) -> Relay {
-		            let logger = Logger()
-		            let officeBuilder = Instantiator<Office> {
-		                __safeDI_office(tag: tag, logger: logger)
-		            }
-		            return Relay(logger: logger, officeBuilder: officeBuilder)
-		        }
-		        let office: Office = __safeDI_office(tag: nil, logger: logger)
-		        self.init(logger: logger, office: office)
-		    }
-		}
-		"""
+	extension Root {
+	    public convenience init() {
+	        let logger = Logger()
+	        func __safeDI_office(tag: Tag?, logger: Logger) -> Office {
+	            let ownerBuilder = Instantiator<Owner> {
+	                __safeDI_ownerBuilder(tag: tag, logger: logger)
+	            }
+	            let screenBuilder = Instantiator<Screen> {
+	                __safeDI_screenBuilder(tag: $0, logger: logger)
+	            }
+	            return Office(ownerBuilder: ownerBuilder, screenBuilder: screenBuilder, tag: tag, logger: logger)
+	        }
+	        func __safeDI_ownerBuilder(tag: Tag?, logger: Logger) -> Owner {
+	            let service: Service = __safeDI_service(tag: tag, logger: logger)
+	            return Owner(service: service)
+	        }
+	        func __safeDI_service(tag: Tag?, logger: Logger) -> Service {
+	            let middle: Middle = __safeDI_middle(tag: tag)
+	            return Service(middle: middle, tag: tag, logger: logger)
+	        }
+	        func __safeDI_middle(tag: Tag?) -> Middle {
+	            let logger = Logger()
+	            let officeBuilder = Instantiator<Office> {
+	                __safeDI_office(tag: tag, logger: logger)
+	            }
+	            let relayBuilder = Instantiator<Relay> {
+	                __safeDI_relayBuilder(tag: tag)
+	            }
+	            return Middle(logger: logger, officeBuilder: officeBuilder, relayBuilder: relayBuilder)
+	        }
+	        func __safeDI_screenBuilder(tag: Tag, logger: Logger) -> Screen {
+	            let service: Service = __safeDI_service(tag: tag, logger: logger)
+	            return Screen(tag: tag, service: service)
+	        }
+	        func __safeDI_relayBuilder(tag: Tag?) -> Relay {
+	            let logger = Logger()
+	            let officeBuilder = Instantiator<Office> {
+	                __safeDI_office(tag: tag, logger: logger)
+	            }
+	            return Relay(logger: logger, officeBuilder: officeBuilder)
+	        }
+	        let office: Office = __safeDI_office(tag: nil, logger: logger)
+	        self.init(logger: logger, office: office)
+	    }
+	}
+	"""
 
 	/// 2.4.5's text, the tree's: the root's `__safeDI_office()` apart, and the builders' functions once per path.
 	private static let treeText = """
-		extension Root {
-		    public convenience init() {
-		        let logger = Logger()
-		        func __safeDI_ownerBuilder(tag: Tag?, logger: Logger) -> Owner {
-		            let service: Service = __safeDI_service(tag: tag, logger: logger)
-		            return Owner(service: service)
-		        }
-		        func __safeDI_service(tag: Tag?, logger: Logger) -> Service {
-		            let middle: Middle = __safeDI_middle(tag: tag)
-		            return Service(middle: middle, tag: tag, logger: logger)
-		        }
-		        func __safeDI_middle(tag: Tag?) -> Middle {
-		            let logger = Logger()
-		            let officeBuilder = Instantiator<Office> {
-		                __safeDI_officeBuilder(tag: tag, logger: logger)
-		            }
-		            let relayBuilder = Instantiator<Relay> {
-		                __safeDI_relayBuilder(tag: tag)
-		            }
-		            return Middle(logger: logger, officeBuilder: officeBuilder, relayBuilder: relayBuilder)
-		        }
-		        func __safeDI_officeBuilder(tag: Tag?, logger: Logger) -> Office {
-		            let ownerBuilder = Instantiator<Owner> {
-		                __safeDI_ownerBuilder(tag: tag, logger: logger)
-		            }
-		            let screenBuilder = Instantiator<Screen> {
-		                __safeDI_screenBuilder(tag: $0, logger: logger)
-		            }
-		            return Office(ownerBuilder: ownerBuilder, screenBuilder: screenBuilder, tag: tag, logger: logger)
-		        }
-		        func __safeDI_screenBuilder(tag: Tag, logger: Logger) -> Screen {
-		            let service: Service = __safeDI_service(tag: tag, logger: logger)
-		            return Screen(tag: tag, service: service)
-		        }
-		        func __safeDI_relayBuilder(tag: Tag?) -> Relay {
-		            let logger = Logger()
-		            let officeBuilder = Instantiator<Office> {
-		                __safeDI_officeBuilder(tag: tag, logger: logger)
-		            }
-		            return Relay(logger: logger, officeBuilder: officeBuilder)
-		        }
-		        func __safeDI_screenBuilder_(tag: Tag, logger: Logger) -> Screen {
-		            let service: Service = __safeDI_service_(tag: tag, logger: logger)
-		            return Screen(tag: tag, service: service)
-		        }
-		        func __safeDI_service_(tag: Tag?, logger: Logger) -> Service {
-		            let middle: Middle = __safeDI_middle_(tag: tag)
-		            return Service(middle: middle, tag: tag, logger: logger)
-		        }
-		        func __safeDI_middle_(tag: Tag?) -> Middle {
-		            let logger = Logger()
-		            let officeBuilder = Instantiator<Office> {
-		                __safeDI_officeBuilder_(tag: tag, logger: logger)
-		            }
-		            let relayBuilder = Instantiator<Relay> {
-		                __safeDI_relayBuilder_(tag: tag)
-		            }
-		            return Middle(logger: logger, officeBuilder: officeBuilder, relayBuilder: relayBuilder)
-		        }
-		        func __safeDI_officeBuilder_(tag: Tag?, logger: Logger) -> Office {
-		            let ownerBuilder = Instantiator<Owner> {
-		                __safeDI_ownerBuilder_(logger: logger, tag: tag)
-		            }
-		            let screenBuilder = Instantiator<Screen> {
-		                __safeDI_screenBuilder_(tag: $0, logger: logger)
-		            }
-		            return Office(ownerBuilder: ownerBuilder, screenBuilder: screenBuilder, tag: tag, logger: logger)
-		        }
-		        func __safeDI_ownerBuilder_(logger: Logger, tag: Tag?) -> Owner {
-		            let service: Service = __safeDI_service_(tag: tag, logger: logger)
-		            return Owner(service: service)
-		        }
-		        func __safeDI_relayBuilder_(tag: Tag?) -> Relay {
-		            let logger = Logger()
-		            let officeBuilder = Instantiator<Office> {
-		                __safeDI_officeBuilder_(tag: tag, logger: logger)
-		            }
-		            return Relay(logger: logger, officeBuilder: officeBuilder)
-		        }
-		        func __safeDI_office() -> Office {
-		            let ownerBuilder = Instantiator<Owner> {
-		                __safeDI_ownerBuilder(tag: nil, logger: logger)
-		            }
-		            let screenBuilder = Instantiator<Screen> {
-		                __safeDI_screenBuilder_(tag: $0, logger: logger)
-		            }
-		            return Office(ownerBuilder: ownerBuilder, screenBuilder: screenBuilder, tag: nil, logger: logger)
-		        }
-		        let office: Office = __safeDI_office()
-		        self.init(logger: logger, office: office)
-		    }
-		}
-		"""
+	extension Root {
+	    public convenience init() {
+	        let logger = Logger()
+	        func __safeDI_ownerBuilder(tag: Tag?, logger: Logger) -> Owner {
+	            let service: Service = __safeDI_service(tag: tag, logger: logger)
+	            return Owner(service: service)
+	        }
+	        func __safeDI_service(tag: Tag?, logger: Logger) -> Service {
+	            let middle: Middle = __safeDI_middle(tag: tag)
+	            return Service(middle: middle, tag: tag, logger: logger)
+	        }
+	        func __safeDI_middle(tag: Tag?) -> Middle {
+	            let logger = Logger()
+	            let officeBuilder = Instantiator<Office> {
+	                __safeDI_officeBuilder(tag: tag, logger: logger)
+	            }
+	            let relayBuilder = Instantiator<Relay> {
+	                __safeDI_relayBuilder(tag: tag)
+	            }
+	            return Middle(logger: logger, officeBuilder: officeBuilder, relayBuilder: relayBuilder)
+	        }
+	        func __safeDI_officeBuilder(tag: Tag?, logger: Logger) -> Office {
+	            let ownerBuilder = Instantiator<Owner> {
+	                __safeDI_ownerBuilder(tag: tag, logger: logger)
+	            }
+	            let screenBuilder = Instantiator<Screen> {
+	                __safeDI_screenBuilder(tag: $0, logger: logger)
+	            }
+	            return Office(ownerBuilder: ownerBuilder, screenBuilder: screenBuilder, tag: tag, logger: logger)
+	        }
+	        func __safeDI_screenBuilder(tag: Tag, logger: Logger) -> Screen {
+	            let service: Service = __safeDI_service(tag: tag, logger: logger)
+	            return Screen(tag: tag, service: service)
+	        }
+	        func __safeDI_relayBuilder(tag: Tag?) -> Relay {
+	            let logger = Logger()
+	            let officeBuilder = Instantiator<Office> {
+	                __safeDI_officeBuilder(tag: tag, logger: logger)
+	            }
+	            return Relay(logger: logger, officeBuilder: officeBuilder)
+	        }
+	        func __safeDI_screenBuilder_(tag: Tag, logger: Logger) -> Screen {
+	            let service: Service = __safeDI_service_(tag: tag, logger: logger)
+	            return Screen(tag: tag, service: service)
+	        }
+	        func __safeDI_service_(tag: Tag?, logger: Logger) -> Service {
+	            let middle: Middle = __safeDI_middle_(tag: tag)
+	            return Service(middle: middle, tag: tag, logger: logger)
+	        }
+	        func __safeDI_middle_(tag: Tag?) -> Middle {
+	            let logger = Logger()
+	            let officeBuilder = Instantiator<Office> {
+	                __safeDI_officeBuilder_(tag: tag, logger: logger)
+	            }
+	            let relayBuilder = Instantiator<Relay> {
+	                __safeDI_relayBuilder_(tag: tag)
+	            }
+	            return Middle(logger: logger, officeBuilder: officeBuilder, relayBuilder: relayBuilder)
+	        }
+	        func __safeDI_officeBuilder_(tag: Tag?, logger: Logger) -> Office {
+	            let ownerBuilder = Instantiator<Owner> {
+	                __safeDI_ownerBuilder_(logger: logger, tag: tag)
+	            }
+	            let screenBuilder = Instantiator<Screen> {
+	                __safeDI_screenBuilder_(tag: $0, logger: logger)
+	            }
+	            return Office(ownerBuilder: ownerBuilder, screenBuilder: screenBuilder, tag: tag, logger: logger)
+	        }
+	        func __safeDI_ownerBuilder_(logger: Logger, tag: Tag?) -> Owner {
+	            let service: Service = __safeDI_service_(tag: tag, logger: logger)
+	            return Owner(service: service)
+	        }
+	        func __safeDI_relayBuilder_(tag: Tag?) -> Relay {
+	            let logger = Logger()
+	            let officeBuilder = Instantiator<Office> {
+	                __safeDI_officeBuilder_(tag: tag, logger: logger)
+	            }
+	            return Relay(logger: logger, officeBuilder: officeBuilder)
+	        }
+	        func __safeDI_office() -> Office {
+	            let ownerBuilder = Instantiator<Owner> {
+	                __safeDI_ownerBuilder(tag: nil, logger: logger)
+	            }
+	            let screenBuilder = Instantiator<Screen> {
+	                __safeDI_screenBuilder_(tag: $0, logger: logger)
+	            }
+	            return Office(ownerBuilder: ownerBuilder, screenBuilder: screenBuilder, tag: nil, logger: logger)
+	        }
+	        let office: Office = __safeDI_office()
+	        self.init(logger: logger, office: office)
+	    }
+	}
+	"""
 }
