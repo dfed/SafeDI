@@ -184,6 +184,11 @@ CASES = [
      last('S1(x0: x0)', 'S1(x0: X0())')),
     ('39-homes', 'a mock hands a home another value than the walk’s function captures',
      once('R1.__safeDI_mockBuilder(x0: x0, safeDIOverrides: safeDIOverrides.r1)', 'R1.__safeDI_mockBuilder(x0: X0(), safeDIOverrides: safeDIOverrides.r1)')),
+    # a function the records declare at mock()'s level, handed no places, called beneath a place: it runs beneath none
+    ('20-placeless', 'a function handed no places enters its own place with a fresh configuration in place of its override',
+     once('enteringNearest(safeDIOverrides.anyT4Builder)', 'enteringNearest(S327_T5.SafeDIMockConfiguration())')),
+    ('20-placeless', 'the walk’s copy beneath the first place reads an override of another path',
+     once('safeDIOverrides.t9Builder.anyT8Builder.anyT4Builder.safeDIBuilder { S327', 'safeDIOverrides.anyT8Builder.anyT4Builder.safeDIBuilder { S327'), 'walk'),
     # the home section a file ends with, which has no newline after its `#endif`
     ('39-homes-last', 'the last section’s home builds another value than the walk’s function',
      once('else { S1(x1: x1) }\n        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(s1) } else { R1(s1: s1) }\n    }\n}\n#endif', 'else { S1(x1: X1()) }\n        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(s1) } else { R1(s1: s1) }\n    }\n}\n#endif')),

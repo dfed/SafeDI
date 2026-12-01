@@ -189,7 +189,10 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
     shadowed=entered.get(('shadowed',),frozenset())
     if base_indent>8:
         shadowed=shadowed|frozenset(f.group(3) for f in (FUNC.match(x) for x in lines) if f and len(f.group(1))==base_indent)
+    entered_at_level=entered
     while i<len(lines):
+        # a call below may drop the places for the function it instantiates; the next line has them again
+        entered=entered_at_level
         line=lines[i]
         own=FUNC.match(line)
         if own and len(own.group(1))==base_indent and any(name in body_line for body_line in lines[i+1:block_end(lines,i)] for name in hoisted):
@@ -297,9 +300,13 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
         if not how and PLACES_SEEN[0] and any(HANDED in x or '__safeDI_entered' in x for x in body) and (
                 any(isinstance(k,tuple) and k[0]=='slot' for k in entered) or any(isinstance(k,tuple) and k[0]=='type' for k in nearest)):
             # a function handed no places reads mock()'s own, which holds none, while its copy, nested in a
-            # function that entered a place, would be placed by that function's places. Declared at mock()'s
-            # own level, where no place is entered, the two are one
-            raise SystemExit('a function handed no places reads the places')
+            # function that entered a place, would be placed by that function's places. So it is written here as
+            # it runs, beneath no place: the places entered above are dropped for it, and what it then builds is
+            # compared with the walk's copy, whose override paths say what that copy reads
+            def place_key(k):
+                return isinstance(k,tuple) and len(k)>0 and (k[0] in ('slot','self','type') or (len(k)==2 and isinstance(k[1],tuple) and len(k[1])>0 and k[1][0] in ('slot','self','type')))
+            entered={k:v for k,v in entered.items() if not place_key(k)}
+            below={}
         if how:
             # entry 20, the places enum: a place is entered with the configuration handed, or, where the call
             # asks for the nearest of its type, with the configuration the nearest place of that type above
