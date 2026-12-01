@@ -819,11 +819,29 @@ def unhoist(text,walk=None,mock=None):
 PUBLIC_MOCK_BODY=re.compile(r'^    public (?:@\w+ )*static func __safeDI_mock\($')
 def e48(text,walk=None):
     return unhoist(text,walk,PUBLIC_MOCK_BODY)
+def e8_parameter_of_type(text,position,name,stated):
+    # the parameter the flat form unwraps is declared `name: stated? = nil` in the signature of the function the binding
+    # opens, so the binding's stated type is the declared type of every value it binds (lead, 12-01 18:24Z)
+    lines=text[:position].split('\n')
+    for k in range(len(lines)-1,-1,-1):
+        if re.match(r'^\s*\) (?:(?:async |throws |rethrows )*)-> ',lines[k]) and k>0:
+            continue
+        if lines[k].rstrip().endswith('(') and re.search(r'\bfunc \w+\($',lines[k]):
+            signature=[]
+            for line in text[sum(len(l)+1 for l in lines[:k+1]):].split('\n'):
+                if re.match(r'^\s*\)',line): break
+                signature.append(line.strip())
+            return name+': '+stated+'? = nil,' in signature or name+': '+stated+'? = nil' in signature
+    return False
 def e8(text,walk=None):
-    # a binding whose value is built by a static method of the stated type
+    # a binding whose value is built by a static method of the stated type; also where a flat parameter of the
+    # binding's name comes first (`let x: T = if let x { x } else if let safeDIBuilder = …`), whose unwrapped value is
+    # of that type too (a public mock's flat parameter, ship-set public mock corpus, 12-01)
     def f(m):
-        return m.group(1)+' = '+m.group(3) if re.search(r'else \{ (?:try |await )*'+re.escape(m.group(2))+r'\.[a-z_]\w*\(',m.group(0)+m.string[m.end():m.string.find('\n',m.end())]) else m.group(0)
-    return re.sub(r'^(\s*let \w+): (.+?) = (if let safeDIBuilder = )',f,text,flags=re.M)
+        if m.group(4).startswith('if let '+m.group(2)+' ') and not e8_parameter_of_type(m.string,m.start(),m.group(2),m.group(3)):
+            return m.group(0)
+        return m.group(1)+' = '+m.group(4) if re.search(r'else \{ (?:try |await )*'+re.escape(m.group(3))+r'\.[a-z_]\w*\(',m.group(0)+m.string[m.end():m.string.find('\n',m.end())]) else m.group(0)
+    return re.sub(r'^(\s*let (\w+)): (.+?) = ((?:if let \2 \{ \2 \} else )?if let safeDIBuilder = )',f,text,flags=re.M)
 def e9(text,walk=None):
     # entry 9: only a member of a path that starts at safeDIOverrides, so nothing else in the text is touched
     return re.sub(r'(safeDIOverrides(?:\.\w+)*)\.`(Type|Protocol)`',r'\1.\2',text)
@@ -1045,6 +1063,31 @@ PLACES_FIRST_LINES={
     'nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {':'classes',
 }
 FILE_SCOPE_PLACES=re.compile(r'^struct __safeDI_Configured<Configuration> \{$',re.M)
+def e20_places_declared_later(lines,walk):
+    """entry 20 where mock() declares its places after the functions that enter them (the classes' text, written in
+    mock()'s body just before `let __safeDI_entered`, below the functions the records lay out first): the form and
+    slot limit the calls are read by are taken from that declaration, matched line for line as `e20_places` matches
+    it, before the calls are read. Sets nothing where no declaration in the text is the generator's."""
+    if PLACES_SEEN[0]: return
+    for i,line in enumerate(lines):
+        if line.strip() not in PLACES_FIRST_LINES: continue
+        indent=line[:len(line)-len(line.lstrip())]
+        sendable=line.strip().startswith('nonisolated')
+        form=PLACES_FIRST_LINES[line.strip()]
+        found=None
+        for enters_nearest in (False,True):
+            for passes in (False,True):
+                for leaves_out in (False,True):
+                    for words in ((1,) if form=='enum' else range(1,33)):
+                        if form=='enum': candidate=places_declaration(sendable,enters_nearest,passes,leaves_out)
+                        else: candidate=places_declaration_classes(sendable,enters_nearest,passes,leaves_out,64*words)
+                        candidate=[indent+d if d else d for d in candidate]
+                        if lines[i:i+len(candidate)]==candidate: found=64*words
+        if found is None: return
+        PLACES_FORM[0]=form
+        PLACES_SLOT_LIMIT[0]=found
+        PLACES_SEEN[0]=True
+        return
 def e20_places(text,walk=None):
     # entry 20, cycle kind form c with the places in an enum: the declaration is removed only where it is,
     # line for line, the text the generator writes; a function handed its configuration with the places takes
@@ -1061,6 +1104,7 @@ def e20_places(text,walk=None):
         for named_apart,plain in (('__safeDI_SendablePlace','__safeDI_Place'),('__safeDI_SendableConfigured','__safeDI_Configured'),('__safeDI_SendableEntered','__safeDI_Entered'),('__safeDI_enteredSendable','__safeDI_entered')):
             text=re.sub(r'(?<![\w])'+named_apart+r'(?![\w])',plain,text)
     lines=text.split('\n');out=[];i=0;inside=None
+    e20_places_declared_later(lines,walk)
     # whether the mock() being read has bound its places' value yet: a file of several mocks binds it once in each
     bound=False
     # whether a declaration removed with the #if DEBUG block it alone fills ended the file
@@ -2812,14 +2856,172 @@ def e23_reverse(text,walk):
     return '\n'.join(lines)
 
 
-NIL_OVERRIDE=re.compile(r'^(\s*(?:return |let `?\w+`?(?:: [^=]+)? = )?)if let safeDIBuilder = nil \{ .*? \} else \{ (.*) \}$')
+# An override read from a module-level configuration made afresh (`__safeDI_<Module>_<Type>_MockConfiguration()`, a
+# member path of it) is nil too: every override field of a configuration defaults to nil, and every configuration it
+# nests to one made afresh. Entry 48 writes such a read where a body that has no configuration hands the function a
+# new one (`NodeRecords.mockArgumentsHanded(to:labeled:by:in:slots:)`, seeds 551 555 749 818 887 899 956 of the
+# public mock corpus).
+NIL_OVERRIDE=re.compile(r'^(\s*(?:return |let `?\w+`?(?:: [^=]+)? = )?)if let safeDIBuilder = (?:nil|__safeDI_\w+_MockConfiguration\(\)(?:\.`?\w+`?)+) \{ .*? \} else \{ (.*) \}$')
 def e71(text,walk=None):
     """entry 71 (proposed 12-01, the lead's rule "a shared function takes the override if any caller hands one, and a
     caller without one passes nil"): a node's one function, which a body with a configuration hands its override,
     is handed nil by a body that has none, where the walk's own function there reads no override. Written out at
     such a body's copy, its construction reads the override nil, which is the walk's construction alone."""
-    return '\n'.join(NIL_OVERRIDE.sub(lambda match: match.group(1)+match.group(2),line) for line in text.split('\n'))
-REWRITES=[('39 homes',e39_homes),('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('71',e71),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11 nested',e11_nested),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('23 reverse',e23_reverse),('21',e21),('18',e18),('26',e26),('68',e68),('25',e25),('36',e36),('11 per scope',e11_scopes)]
+    text='\n'.join(NIL_OVERRIDE.sub(lambda match: match.group(1)+match.group(2),line) for line in text.split('\n'))
+    # The override a construction function is handed, read from a configuration made afresh, is nil as well.
+    return FRESH_OVERRIDE_ARGUMENT.sub('safeDIBuilder: nil',text)
+FRESH_OVERRIDE_ARGUMENT=re.compile(r'(?<![\w.])safeDIBuilder: __safeDI_\w+_MockConfiguration\(\)(?:\.`?\w+`?)*\.safeDIBuilder(?=[,)])')
+E42_CLOSURE_PARAMETER=re.compile(r'\{ *(?:[\w`, ]*, *)?`?(\w+)`?(?: *,[\w`, ]*)? in\b')
+def e42_source(lines,k,label):
+    """the declaration a read of `label` at line k resolves to, walking out through the blocks around it: ('parameter',
+    line, spelled) for a parameter of the function a block belongs to, ('let', line, spelled or the wrapper the
+    initializer constructs) for a let at the start of a statement of a block around it, ('top',) where none does
+    before mock()'s body ends, or None where the name is bound some other way (a var, a for, a closure's parameter, a
+    let whose type the line does not spell)"""
+    read=re.compile(r'^\s*let `?'+re.escape(label)+r'`?(?:: (.+?))? = (.*)$')
+    other=re.compile(r'^\s*(?:var|for)\b.*\b'+re.escape(label)+r'\b|^\s*(?:let|var) \(')
+    current=len(lines[k])-len(lines[k].lstrip())
+    for j in range(k-1,-1,-1):
+        if not lines[j].strip(): continue
+        indent=len(lines[j])-len(lines[j].lstrip())
+        if indent>current: continue
+        if indent<current:
+            current=indent
+            if MOCK.match(lines[j]): return ('top',)
+            f=FUNC.match(lines[j])
+            if f:
+                for p in split_top(f.group(4)):
+                    name,_,spelled=p.partition(': ')
+                    if name.strip('`')==label: return ('parameter',j,spelled)
+                continue
+            closure=E42_CLOSURE_PARAMETER.search(lines[j])
+            if closure and re.search(r'(?<![\w`])`?'+re.escape(label)+r'`?(?![\w`])',lines[j][closure.start():closure.end()]): return None
+            continue
+        bound=read.match(lines[j])
+        if bound:
+            if bound.group(1): return ('let',j,bound.group(1))
+            made=re.match(r'^((?:\w+\.)*\w+<.+?>)(?:\(| \{)',bound.group(2))
+            return ('let',j,made.group(1)) if made else None
+        if other.search(lines[j]): return None
+    return ('top',)
+def ours_seen_total(lines,name):
+    return sum(1 for x in lines if FUNC.match(x) and FUNC.match(x).group(3)==name)
+def e42(text,walk=None):
+    """entry 42 in a mock (lead, 12-01 18:53Z, widening the production reader's entry 42, the functions of a
+    cycle's members side by side): the records declare a member's function where its value is not in scope, or
+    take it as a parameter where it is, and hand it, as a parameter, a value the walk's nested copy captures. In the
+    records' text a parameter `label: T` is dropped from a function, with its argument from each call, where every
+    call hands it `label: label` and the name `label` at the call resolves (`e42_source`) to a parameter of a
+    function around the call, or to a `let` at the start of a statement of a block around it, that is spelled `T`
+    (a parameter or a let that states its type, or a wrapper the let's initializer constructs, `let x = W<…>(…)` or
+    `let x = W<…> { … }`), or spelled `U` where `T` is `U?`, which the call wraps as the walk's copy does where it
+    reads the value; and where the name `label` at the function's own declaration resolves to that same declaration
+    for every call, or to none (`top`: the records declare the function in mock()'s body, where the walk's copy,
+    laid out for comparing, is moved out too), in which case every call's must be a parameter. A wrapper whose
+    closure then only calls the function is written as the walk writes a wrapper handed a function that takes
+    nothing. The value handed is a binding already made, of the type taken, so passing it creates nothing a
+    capture would not: no lazy wrapper's instance is made earlier by being passed, as the ruling requires (a call
+    that hands `x.instance` hands no `label: label`). Refused, so left as it is: a function whose name the walk's text of the
+    same mock declares another number of times, or whose copy there in the same order takes the label; a function declared again in the block
+    it is declared in, read there as a value, or never called there; a label SafeDI generates (`__safeDI_`); a call that hands the
+    label anything else or twice; a name bound by a var, a for, a tuple, a closure's parameter or a let whose type
+    neither it nor its initializer spells; a call outside every function and block that binds it."""
+    # every name is resolved in the records' text as written, whose lines this rewrite never moves until its end, so
+    # a call inside a function whose parameter it has already dropped still reads that parameter, which the walk's
+    # copy captures in turn
+    original=text.split('\n');lines=list(original);dropped=[]
+    # the walk's declarations of each name in the same mock, in order: a parameter is dropped only from the n-th
+    # declaration of a name where the walk's n-th declaration of it does not take it
+    theirs_by_name={};ours_seen={}
+    for x in (walk or '').split('\n'):
+        g=FUNC.match(x)
+        if g: theirs_by_name.setdefault(g.group(3),[]).append(split_top(g.group(4)))
+    for i,line in enumerate(original):
+        f=FUNC.match(line)
+        if not f: continue
+        name=f.group(3);indent=len(f.group(1))
+        ordinal=ours_seen.get(name,0);ours_seen[name]=ordinal+1
+        # the block the function is declared in: a call of its name there, outside a block that declares the name
+        # again, calls it
+        start=0;end=len(original)
+        for k in range(i-1,-1,-1):
+            if original[k].strip() and len(original[k])-len(original[k].lstrip())<indent: start=k+1;break
+        for k in range(i+1,len(original)):
+            if original[k].strip() and len(original[k])-len(original[k].lstrip())<indent: end=k;break
+        if any(FUNC.match(original[k]) and FUNC.match(original[k]).group(3)==name for k in range(start,end) if k!=i): continue
+        as_value=re.compile(r'(?<![\w.`])'+re.escape(name)+r'(?![\w`(])')
+        if any(as_value.search(x) for x in original[start:end]): continue
+        call=re.compile(r'(?<![\w.`])'+re.escape(name)+r'\(')
+        for parameter in split_top(f.group(4)):
+            label,_,spelled=parameter.partition(': ')
+            if not re.match(r'^\w+$',label) or label.startswith('__safeDI_') or not spelled: continue
+            theirs=theirs_by_name.get(name,[])
+            if len(theirs)!=ours_seen_total(original,name) or label in [p.partition(': ')[0].strip('`') for p in theirs[ordinal]]: continue
+            at_declaration=e42_source(original,i,label)
+            if at_declaration is None: continue
+            edited=list(lines);refused=False;calls=0
+            for k in range(start,end):
+                if k==i: continue
+                position=0
+                while not refused:
+                    found=call.search(edited[k],position)
+                    if not found: break
+                    source=e42_source(original,k,label)
+                    if source is None or source[0]=='top' or not (source[2]==spelled or source[2]+'?'==spelled): refused=True;break
+                    if at_declaration[0]=='top' and source[0]!='parameter': refused=True;break
+                    if at_declaration[0]!='top' and source[:2]!=at_declaration[:2]: refused=True;break
+                    depth=0
+                    for close in range(found.end()-1,len(edited[k])):
+                        if edited[k][close] in '([': depth+=1
+                        elif edited[k][close] in ')]':
+                            depth-=1
+                            if depth==0: break
+                    else: refused=True;break
+                    arguments=split_top(edited[k][found.end():close])
+                    ours=[a for a in arguments if a.partition(': ')[0].strip('`')==label]
+                    if ours!=[label+': '+label]: refused=True;break
+                    replaced=edited[k][:found.end()]+', '.join(a for a in arguments if a is not ours[0])
+                    edited[k]=replaced+edited[k][close:]
+                    position=len(replaced);calls+=1
+                if refused: break
+            if refused or not calls: continue
+            g=FUNC.match(edited[i])
+            parameters=[x for x in split_top(g.group(4)) if x!=parameter]
+            edited[i]=g.group(1)+g.group(2)+name+'('+', '.join(parameters)+')'+g.group(5)+' {'
+            lines=edited
+            if name not in dropped: dropped.append(name)
+    if not dropped: return text
+    for name in dropped: lines=wrapper_of_function_taking_nothing(lines,name)
+    return '\n'.join(lines)
+e42=per_mock(e42)
+E77_FUNCTION=re.compile(r'^( *(?:@\w+ )*(?:nonisolated )?func (__safeDI_\w+)\([^)]*\) -> )(.+) \{$')
+def e77(text,walk=None):
+    """entry 77 (the lead's ruling of 12-01 18:45Z and 19:24Z, "a home returns the concrete type it's declared in, and
+    each erased place converts where it hands the value on"): a shared row returns the type it builds where the walk's
+    function at an erased instantiator returns the existential the instantiator hands on. The records hand the
+    function to that instantiator, which converts its result; written back as the walk's return type, nothing else
+    on the line differs. A function the walk also declares with the records' return type is left alone."""
+    walk_returns={}
+    for line in walk.split('\n'):
+        match=E77_FUNCTION.match(line)
+        if match: walk_returns.setdefault(match.group(1),set()).add(match.group(3))
+    lines=text.split('\n')
+    for i,line in enumerate(lines):
+        match=E77_FUNCTION.match(line)
+        if not match: continue
+        returns=walk_returns.get(match.group(1),set())
+        if len(returns)!=1 or match.group(3) in returns: continue
+        existential=next(iter(returns))
+        # handed to an ErasedInstantiator or SendableErasedInstantiator whose last type argument is the existential
+        handed_after_arguments=', %s>(%s)' % (existential,match.group(2))
+        handed_alone='<%s>(%s)' % (existential,match.group(2))
+        # and the function returns what its body builds: its last line constructs the type it states (Checks, 12-01)
+        returned=lines[block_end(lines,i)-1] if block_end(lines,i)-1>i else ''
+        if not re.search(r'(?<![\w.])'+re.escape(match.group(3))+r'[(.]',returned): continue
+        if any('ErasedInstantiator<' in other and (other.endswith(handed_after_arguments) or other.endswith(handed_alone)) for other in lines):
+            lines[i]=match.group(1)+existential+' {'
+    return '\n'.join(lines)
+REWRITES=[('39 homes',e39_homes),('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('71',e71),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11 nested',e11_nested),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('23 reverse',e23_reverse),('21',e21),('18',e18),('26',e26),('42',e42),('68',e68),('25',e25),('36',e36),('11 per scope',e11_scopes),('77',e77)]
 
 MOCK_PARAMETER=re.compile(r'^        (\w+): (.+?),?$')
 ROOT_CONSTANT_BINDING=re.compile(r'^( *)let (\w+)(?:: ([^=]+))? = (\w+)$')
