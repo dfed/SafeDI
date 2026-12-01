@@ -401,13 +401,18 @@ struct OnlyIfAvailableAnswers: Sendable {
 				if let existingContext = contextByVariant[Int(callee)] {
 					// The labels the calls hand the variant apart: those some read takes a value of, and those a receive only if
 					// available finds another declaration of at one call than at the other.
+					// A call into or out of a member of a production cycle also compares a label a rename only if available is
+					// fulfilled by that one call declares, if only hidden, and the other does not: the tree writes each entry of the
+					// cycle apart there, and no read of the rename keys a cycle member's entries apart.
+					let renamedLabelsOneCallDeclares = !world.isMockWorld && (world.isOnCycle(world.declaration(of: callee)) || world.isOnCycle(declaration)) ? renamedLabels.intersection(Set(existingContext.keys).symmetricDifference(calleeContext.keys)) : []
 					let labelsCompared = labelsReadByValueByVariant[Int(callee)].union(Self.labelsReceivedApart(by: existingContext, and: calleeContext, receivesOnlyIfAvailableByLabel: receivesOnlyIfAvailableByLabel))
 						// A production world binds a rename only if available by one statement for every call, where its scope is
 						// built, so a label a rename above the variant is fulfilled by and one call sees is compared, unless the
 						// variant's tree, or its caller's, reads it through a rename, whose read keys the calls apart.
 						.union(world.isMockWorld ? [] : renamedLabels.intersection(Self.labelsSeen(in: existingContext).symmetricDifference(Self.labelsSeen(in: calleeContext))).subtracting(labelsReadThroughRenameByVariant[Int(callee)]).subtracting(labelsReadThroughRenameByVariant[Int(variant)]))
+						.union(renamedLabelsOneCallDeclares)
 					// In a production world a declaration only hidden is no answer: it gives a read nothing.
-					var labelsOneCallAnswers = world.isMockWorld ? Set(existingContext.keys).symmetricDifference(calleeContext.keys) : Self.labelsSeen(in: existingContext).symmetricDifference(Self.labelsSeen(in: calleeContext))
+					var labelsOneCallAnswers = world.isMockWorld ? Set(existingContext.keys).symmetricDifference(calleeContext.keys) : Self.labelsSeen(in: existingContext).symmetricDifference(Self.labelsSeen(in: calleeContext)).union(renamedLabelsOneCallDeclares)
 					// In a mock's world, a call that sees a declaration of a label only hidden by a child its caller builds after
 					// it, or by the one it builds, sees none, which it is passed as `nil` (`context(merging:with:…)`).
 					if world.isMockWorld {

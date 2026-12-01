@@ -680,7 +680,8 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 	mutating func generate_recordsErasedRenameAsTheTreeWritesIt_whenRenameOnlyIfAvailableReadsOptionalCycleParameter() async throws {
 		// `A`'s erased rename of `x` only if available is built inside `A`'s function, which `Mid`'s lazy cycle closes on,
 		// so it reads the function's parameter `x: X?` and maps over it, though every call passes an `x: X`. The records
-		// say so, as the tree does; the layout by type key still gives the root up (`notLaidOut`), which keeps the tree.
+		// say so, as the tree does. `Mid`'s call of `A` declares `x` only hidden and `Root`'s declares none, so the walk
+		// refuses the root (`onlyIfAvailableAnsweredApart`), which keeps the tree.
 		let fixture = """
 		@Instantiable public final class A: Instantiable {
 		    @Received(fulfilledByDependencyNamed: "x", ofType: X.self, erasedToConcreteExistential: true, onlyIfAvailable: true) let anyX: AnyX?
@@ -709,7 +710,7 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.map(\.refusal) == ["notLaidOut"])
+		#expect(reports.map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
 		#expect(reports.map(\.differences) == [[]])
 	}
 
