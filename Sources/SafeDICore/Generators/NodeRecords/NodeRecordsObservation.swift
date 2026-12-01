@@ -307,6 +307,7 @@ public enum NodeRecordsObservation {
 		}
 		compare("property", tree.property, nodeRecords.property)
 		compare("fulfillingProperty", tree.fulfillingProperty, nodeRecords.fulfillingProperty)
+		compare("readsFulfillingPropertyUnwrapped", tree.readsFulfillingPropertyUnwrapped, nodeRecords.readsFulfillingPropertyUnwrapped)
 		// Node records leave a call's text to the engine, which spells it from the call (`InPlaceCall`).
 		if nodeRecords.call == nil {
 			compare("text", tree.text, nodeRecords.text)

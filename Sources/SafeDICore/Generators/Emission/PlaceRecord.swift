@@ -278,6 +278,15 @@ struct AliasPlaceRecord: Sendable {
 	/// optionally. A rename only if available of a value the path holds non-optional is written for that value, and
 	/// requires it.
 	var readsOnlyIfAvailable = false
+	/// Whether the rename, only if available and of an optional `fulfillingProperty`, reads a declaration the path holds
+	/// non-optional (`ofType: X?.self` of a plain `x: X`): it reads the unwrapped value, which it requires.
+	var readsFulfillingPropertyUnwrapped = false
+	/// The property the rename reads as the path holds it: `fulfillingProperty`, unwrapped where
+	/// `readsFulfillingPropertyUnwrapped` says so.
+	var fulfillingPropertyAsRead: Property? {
+		readsFulfillingPropertyUnwrapped ? fulfillingProperty?.asUnwrappedProperty : fulfillingProperty
+	}
+
 	/// The names of the functions the text calls, compared as text: where sharing would name a callee apart, the engine
 	/// rewrites the name in the text or keeps the place one per path, never assuming the name stays.
 	var calledFunctionNames = [String]()

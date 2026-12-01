@@ -3069,6 +3069,7 @@ enum GraphFuzzerGenerator {
 			twinRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.twinRandomSeedMask)
 			renamedLazyReaderRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.renamedLazyReaderRandomSeedMask)
 			renameSplitRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.renameSplitRandomSeedMask)
+			renameKeepRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.renameKeepRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3164,6 +3165,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingRenameFulfilledByValueAndWrapper(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingActorAndClassBuildingSameWrapper(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingRenameKeepingLabelOfPlainValue(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3691,6 +3694,8 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingRenameFulfilledByValueAndWrapper`'s choices: whether a graph gains `RenameSplitRoot`'s tree, and
 		/// every shape of that tree.
 		private var renameSplitRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingRenameKeepingLabelOfPlainValue`'s choices.
+		private var renameKeepRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -9182,6 +9187,90 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let renameSplitRandomSeedMask: UInt64 = 0x52656E53706C6974
+
+		// MARK: A rename keeping its label of a plain value
+
+		/// How `addingRenameKeepingLabelOfPlainValue`'s parents reach `RenameKeepReader`.
+		private enum RenameKeepReach: CaseIterable {
+			/// `@Instantiated let renameKeepReader: RenameKeepReader`.
+			case byValue
+			/// Through `RenameKeepHolder`, which builds the reader by value.
+			case throughHolder
+			/// `@Instantiated let renameKeepReaderBuilder: Instantiator<RenameKeepReader>`, or its `Sendable` kind.
+			case instantiator
+			/// `@Instantiated let renameKeepReader: LazilyInstantiated<RenameKeepReader>`, or its `Sendable` kind.
+			case lazilyInstantiated
+		}
+
+		/// The base corpus's draw, in one graph of twenty-five, of a type that keeps the label it renames, only if
+		/// available and `ofType:` the optional of a type one parent declares by value, and retypes it to an existential:
+		/// `RenameKeepReader` declares `@Received(fulfilledByDependencyNamed: "renameKeepValue", ofType:
+		/// RenameKeepValue?.self, onlyIfAvailable: true) let renameKeepValue: (any RenameKeepValueProtocol)?`.
+		/// `RenameKeepRoot`, a root, instantiates `RenameKeepOwner` and `RenameKeepBare`, in either order. The owner
+		/// declares `renameKeepValue: RenameKeepValue` and then reaches the reader, the bare parent reaches it without
+		/// declaring the label, each by value, through `RenameKeepHolder`, through an instantiator or through a lazily
+		/// instantiated wrapper (`RenameKeepReach`), so the reader is built once where its rename is `nil` and once where
+		/// it is the owner's value, inside a `@Sendable` function where the wrapper is `Sendable`. A layout from node
+		/// records that keyed the rename's answer by the reader alone, or let the scope's own binding of the label hide
+		/// the reader's read from above, passed the reader beneath the owner `nil`, which the value oracle's root pair
+		/// (`RenameKeepRoot.mock()` against `RenameKeepRoot()`) reports where roots are laid out from node records
+		/// (`SafeDIToolGraphFuzzerRenameKeepingLabelTests`). `renameKeepRandom` draws only for this pass, after every
+		/// other, and only in the base corpus; its mask keeps it off every smoke seed.
+		private mutating func addingRenameKeepingLabelOfPlainValue(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, renameKeepRandom.percentChance(4) else { return declarations }
+			var declarations = declarations
+			let ownerComesFirst = renameKeepRandom.percentChance(50)
+			let ownerReach = renameKeepRandom.element(of: RenameKeepReach.allCases)
+			let bareReach = renameKeepRandom.element(of: RenameKeepReach.allCases)
+			let isSendable = sendability == .sendable
+			let instantiator = isSendable ? "SendableInstantiator" : "Instantiator"
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			func append(_ name: String, isRoot: Bool = false, additionalConformances: [String] = [], precedingDeclarations: [String] = [], _ properties: [PropertyDeclaration]) {
+				declarations.append(TypeDeclaration(
+					name: name,
+					instantiableArguments: isRoot ? ["isRoot: true"] : [],
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: conformances + additionalConformances,
+					precedingDeclarations: precedingDeclarations,
+				))
+			}
+			let valueName = "\(prefix)RenameKeepValue"
+			let protocolName = "\(prefix)RenameKeepValueProtocol"
+			let readerName = "\(prefix)RenameKeepReader"
+			let holderName = "\(prefix)RenameKeepHolder"
+			// The protocol is `Sendable` wherever a type of the graph is, so that a `Sendable` reader can store it.
+			append(valueName, additionalConformances: [protocolName], precedingDeclarations: ["public protocol \(protocolName)\(sendability == .nonSendable ? "" : ": Sendable") {}"], [])
+			append(readerName, [PropertyDeclaration(
+				attribute: "@Received(fulfilledByDependencyNamed: \"renameKeepValue\", ofType: \(valueName)?.self, onlyIfAvailable: true)",
+				label: "renameKeepValue",
+				type: "(any \(protocolName))?",
+			)])
+			let reader = PropertyDeclaration(attribute: "@Instantiated", label: "renameKeepReader", type: readerName)
+			if ownerReach == .throughHolder || bareReach == .throughHolder {
+				append(holderName, [reader])
+			}
+			func reach(_ kind: RenameKeepReach) -> PropertyDeclaration {
+				switch kind {
+				case .byValue:
+					reader
+				case .throughHolder:
+					PropertyDeclaration(attribute: "@Instantiated", label: "renameKeepHolder", type: holderName)
+				case .instantiator:
+					PropertyDeclaration(attribute: "@Instantiated", label: "renameKeepReaderBuilder", type: "\(instantiator)<\(readerName)>")
+				case .lazilyInstantiated:
+					PropertyDeclaration(attribute: "@Instantiated", label: "renameKeepReader", type: "\(lazilyInstantiatedWrapper(isSendable: isSendable))<\(readerName)>")
+				}
+			}
+			append("\(prefix)RenameKeepOwner", [PropertyDeclaration(attribute: "@Instantiated", label: "renameKeepValue", type: valueName), reach(ownerReach)])
+			append("\(prefix)RenameKeepBare", [reach(bareReach)])
+			let owner = PropertyDeclaration(attribute: "@Instantiated", label: "renameKeepOwner", type: "\(prefix)RenameKeepOwner")
+			let bare = PropertyDeclaration(attribute: "@Instantiated", label: "renameKeepBare", type: "\(prefix)RenameKeepBare")
+			append("\(prefix)RenameKeepRoot", isRoot: true, ownerComesFirst ? [owner, bare] : [bare, owner])
+			return declarations
+		}
+
+		private static let renameKeepRandomSeedMask: UInt64 = 0x452656E4B656570
 
 		// MARK: Cycle parameters
 
