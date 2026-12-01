@@ -15,8 +15,8 @@ Each module's combined output is split into its top-level blocks. For each mocke
 differently, OUT/pairs/<seed>-<UUID>-<module>-<type>/ holds:
   records.swift               ON_TOOL's extension blocks of the type
   walk.swift                  OFF_TOOL's extension blocks of the type
-  home<N>.swift               every other block ON_TOOL writes, in any module of the graph, that declares a function
-                              and no mock()
+  home<N>.swift               every other block ON_TOOL writes, in any module of the graph, that declares a function,
+                              and no mock(): each distinct block once
   walk-home<N>.swift          the same of OFF_TOOL's blocks
   module-declarations.swift   ON_TOOL's file-scope type declarations in the pair's module (`__safeDI_Entered`, …)
   meta.tsv                    seed, graph file, module, type
@@ -120,7 +120,8 @@ def prove(job):
     on_blocks = {module: blocks(text) for module, text in on_outputs.items()}
     off_blocks = {module: blocks(text) for module, text in off_outputs.items()}
     def homes_of(module_blocks):
-        return [block for extensions, _ in module_blocks.values() for type_blocks in extensions.values() for block in type_blocks if 'func ' in block and 'func mock(' not in block]
+        # A block two modules of the graph both write (the same extension text) is one home: written once.
+        return list(dict.fromkeys(block for extensions, _ in module_blocks.values() for type_blocks in extensions.values() for block in type_blocks if 'func ' in block and 'func mock(' not in block))
     homes, walk_homes = homes_of(on_blocks), homes_of(off_blocks)
     pairs = 0
     for module in on_outputs:

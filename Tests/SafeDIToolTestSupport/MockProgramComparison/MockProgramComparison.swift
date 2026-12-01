@@ -192,6 +192,8 @@ public enum MockProgramComparison {
 		var secondToFirst = [Int: Int]()
 		var firstLazyToSecond = [Int: Int]()
 		var secondLazyToFirst = [Int: Int]()
+		/// Each pair of lazy cells related, with the place, whose instances are related once both runs are done.
+		var pairedLazyCells = [(Int, Int, String)]()
 		var pendingBuilders = [(Int, Int)]()
 		var comparedKeys = Set<String>()
 		var invocations = 0
@@ -236,6 +238,19 @@ public enum MockProgramComparison {
 				try relate(firstResult, secondResult, at: "the value mock() returns")
 				while let (firstBuilder, secondBuilder) = pendingBuilders.popLast() {
 					try compareBuilders(firstBuilder, secondBuilder)
+				}
+				// A cell holds the instance its first read made: two cells alike in code stand for one value only where, once
+				// both runs are done, both made it and made the same one, or neither did. A read can come after the cell is
+				// handed on, so this waits until every instance is paired.
+				for (firstCell, secondCell, place) in pairedLazyCells {
+					switch (first.lazyInstances[firstCell], second.lazyInstances[secondCell]) {
+					case let (firstInstance?, secondInstance?):
+						try relate(firstInstance, secondInstance, at: place)
+					case (nil, nil):
+						break
+					case (_?, nil), (nil, _?):
+						throw Difference(reason: place + ": made on one side and not the other")
+					}
 				}
 			} catch let difference as Difference {
 				return .different(difference.reason)
@@ -375,6 +390,7 @@ public enum MockProgramComparison {
 					firstLazyToSecond[firstCell] = secondCell
 					secondLazyToFirst[secondCell] = firstCell
 					try relate(first.lazyCells[firstCell].builder, second.lazyCells[secondCell].builder, at: place + ", in \(firstType)")
+					pairedLazyCells.append((firstCell, secondCell, place + ", the instance of \(firstType)"))
 				} else {
 					guard firstLazyToSecond[firstCell] == secondCell else { throw Difference(reason: place + ": a lazy instance shared on one side and not the other") }
 				}
