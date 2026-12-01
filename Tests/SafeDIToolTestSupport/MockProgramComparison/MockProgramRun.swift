@@ -429,9 +429,10 @@ struct MockProgramRun {
 		case let .symbol(path):
 			return .symbol(path + "." + member)
 		case .defaultConfiguration:
-			return .defaultConfiguration
+			// A configuration's own override defaults to none.
+			return member == "safeDIBuilder" ? .none : .defaultConfiguration
 		case let .configuration(fields):
-			return fields[member] ?? .defaultConfiguration
+			return fields[member] ?? (member == "safeDIBuilder" ? .none : .defaultConfiguration)
 		case let .entered(index):
 			let enteredValue = entered[index]
 			switch member {
@@ -498,8 +499,10 @@ struct MockProgramRun {
 			return try construct(name, arguments, in: scope, line: line)
 		case let .member(base, member, _):
 			if case let .name(typeName, _) = base, scope.resolve(typeName) == nil {
-				if homes[typeName + "." + member] != nil {
-					break
+				// A home, by the labels of the call where the type declares several of its name.
+				if let home = homes[typeName + "." + member + "(" + labels.map { ($0 ?? "_") + ":" }.joined() + ")"] ?? homes[typeName + "." + member] {
+					builders.append(MockProgramBuilder(code: .function(home), scope: newScope(parent: nil), decided: decided))
+					return try invoke(.builder(builders.count - 1), arguments: arguments, in: scope, line: line)
 				}
 				guard Self.namesAType(typeName) else { throw defect(line, "a call of \(typeName).\(member), bound nowhere") }
 				// A static member of a type, such as a hand-written mock: an event, compared by name.
@@ -521,7 +524,14 @@ struct MockProgramRun {
 				let instance = newInstance()
 				events.append(.callMember(base: baseValue, member: member, labels: labels, arguments: values, instance: instance, line: line))
 				return .instance(instance)
-			case .symbol, .none, .defaultConfiguration, .configuration, .builder, .entered, .lazy:
+			case .defaultConfiguration:
+				// A field of a configuration made with every default, called: the default the configuration declares, named
+				// by the configuration's type where the text spells it.
+				let values = try arguments.map { try evaluate($0.value, in: scope) }
+				let instance = newInstance()
+				events.append(.callInput(input: "\(Self.configurationType(of: base) ?? "a default configuration").\(member)", labels: labels, arguments: values, instance: instance, line: line))
+				return .instance(instance)
+			case .symbol, .none, .configuration, .builder, .entered, .lazy:
 				break
 			}
 		case .name, .call, .closure, .ifLet, .conditional, .literal, .nilLiteral, .implicitMember, .optionalMember:
@@ -556,7 +566,13 @@ struct MockProgramRun {
 			let instance = newInstance()
 			events.append(.callInput(input: input, labels: labels, arguments: values, instance: instance, line: line))
 			return .instance(instance)
-		case .instance, .literal, .none, .defaultConfiguration, .configuration, .entered, .wrapper, .lazy:
+		case .instance:
+			// A function an `if let` or `??` chose between the caller's and a default: its call is an event on that value.
+			let values = try arguments.map { try evaluate($0.value, in: scope) }
+			let instance = newInstance()
+			events.append(.callMember(base: calleeValue, member: "callAsFunction", labels: labels, arguments: values, instance: instance, line: line))
+			return .instance(instance)
+		case .literal, .none, .defaultConfiguration, .configuration, .entered, .wrapper, .lazy:
 			throw defect(line, "a call of a value that is no function")
 		}
 	}
@@ -593,6 +609,8 @@ struct MockProgramRun {
 			for (name, value) in zip(names, values) {
 				scope.bindings[name] = .value(value)
 			}
+			// `{}`: a closure of `Void`.
+			guard !closure.body.isEmpty else { return .literal("()") }
 			guard let result = try run(closure.body, in: scope, implicitlyReturningLastExpression: true) else {
 				throw fault(closure.line, "a closure returns no value")
 			}

@@ -41,8 +41,19 @@ final class MockProgramFunction {
 	/// The type whose extension declares the function, for a home.
 	let homeType: String?
 	let freeNames: [String]
+	/// Where the function runs: `nonisolated`, or the global actor it or the nearest function around it states, else
+	/// `mock()`'s.
+	let isolation: String
+	/// Whether the body has an `await`, or names the type whose mock declares it, whose isolated members a gain of
+	/// `nonisolated` could stop it calling.
+	let touchesRootIsolation: Bool
+	/// Whether the function is used as a value (stored, or handed to an instantiator or a builder parameter), or called
+	/// inside a closure, which the generated code always hands on: where its isolation is kept beyond the call.
+	var escapes = false
 
-	init(identifier: Int, name: String, attributes: [String], parameters: [MockProgramParameter], body: [MockProgramStatement], line: Int, homeType: String?) {
+	init(identifier: Int, name: String, attributes: [String], parameters: [MockProgramParameter], body: [MockProgramStatement], line: Int, homeType: String?, isolation: String, touchesRootIsolation: Bool) {
+		self.isolation = isolation
+		self.touchesRootIsolation = touchesRootIsolation
 		self.identifier = identifier
 		self.name = name
 		self.attributes = attributes
@@ -220,17 +231,29 @@ struct MockProgramText {
 	/// are compared as text.
 	let declarationTexts: [String]
 	let mockParameters: [MockProgramParameter]
+	/// How many `mock()` declarations the root's text holds.
+	let mockCount: Int
 	let mockBody: [MockProgramStatement]
 	let homes: [String: MockProgramFunction]
 	let functionCount: Int
 	/// The type of each field of the root's `SafeDIOverrides`, as its initializer declares it.
 	let overridesFieldTypes: [String: String]
+	/// Where `mock()` runs: the global actor its attributes state, else `nonisolated`.
+	let mockIsolation: String
 
 	/// A debug build of SwiftParser stops at 20 levels of nesting, and a mock's builders nest one level per node of a
 	/// chain; the comparison runs on a stack with room for the nesting a corpus graph reaches.
 	static let maximumNestingLevel = 4_096
 
+	/// The prefix of a line `UnreadTypeComment` writes for `GenerateCommand` to resolve as it writes each file: a dump's
+	/// texts hold it unresolved, and it is read as a comment on both sides.
+	static let unreadTypesMarker = "\u{1}UnreadTypes\u{1}"
+
 	static func parsed(_ text: String) -> SourceFileSyntax {
+		// Each marker line is emptied rather than removed, so that every line a verdict names keeps its number.
+		let text = text.split(separator: "\n", omittingEmptySubsequences: false)
+			.map { $0.drop(while: { $0 == " " || $0 == "\t" }).hasPrefix(unreadTypesMarker) ? "" : $0 }
+			.joined(separator: "\n")
 		var parser = Parser(text, maximumNestingLevel: maximumNestingLevel)
 		return SourceFileSyntax.parse(from: &parser)
 	}
@@ -238,26 +261,39 @@ struct MockProgramText {
 	/// Reads `rootText`, the root's mock file, and `homeTexts`, the files that declare the homes it calls.
 	/// - Parameter acceptsEnteredPlaces: Whether lines are the declaration of the entered places a mock's cycles use,
 	///   exactly as the generator writes it for some arguments.
-	init(rootText: String, homeTexts: [String], acceptsEnteredPlaces: @escaping ([String]) -> MockProgramEnteredForm?) throws {
+	/// - Parameter mockIndex: Which of the root's `mock()` declarations, in declaration order, is read: a public mock
+	///   declares one per access tier.
+	init(rootText: String, homeTexts: [String], acceptsEnteredPlaces: @escaping ([String]) -> MockProgramEnteredForm?, mockIndex: Int = 0) throws {
 		var reader = MockProgramSyntaxReader(acceptsEnteredPlaces: acceptsEnteredPlaces)
 		let root = Self.parsed(rootText)
 		guard !root.hasError else { throw MockProgramFault(stage: "parse", line: nil, reason: "the root’s text does not parse") }
+		let mockDeclarations = Self.extensions(in: root).flatMap { extensionDeclaration in
+			extensionDeclaration.memberBlock.members.compactMap { $0.decl.as(FunctionDeclSyntax.self) }.filter { $0.name.text == "mock" }.map { (extensionDeclaration.extendedType.trimmedDescription, $0) }
+		}
+		if mockIndex < mockDeclarations.count {
+			reader.rootTypeName = mockDeclarations[mockIndex].0
+			reader.mockIsolation = MockProgramSyntaxReader.globalActor(in: mockDeclarations[mockIndex].1.attributes.map(\.trimmedDescription)) ?? "nonisolated"
+		}
 		reader.converter = SourceLocationConverter(fileName: "root", tree: root)
 		var declarationTexts = [String]()
 		var overridesFieldTypes = [String: String]()
-		var mock: FunctionDeclSyntax?
+		var mocks = [FunctionDeclSyntax]()
 		var homes = [String: MockProgramFunction]()
+		// A home is found by its name and, where a type declares several of one name (a public mock's tiers), by the labels
+		// of the call too.
+		func addHome(_ home: MockProgramFunction, of type: String) {
+			homes[type + "." + home.name] = home
+			homes[type + "." + home.name + "(" + home.parameters.map { ($0.label ?? "_") + ":" }.joined() + ")"] = home
+		}
 		for extensionDeclaration in Self.extensions(in: root) {
 			let extendedType = extensionDeclaration.extendedType.trimmedDescription
 			for member in extensionDeclaration.memberBlock.members {
 				if let function = member.decl.as(FunctionDeclSyntax.self), function.name.text == "mock" || function.name.text.hasPrefix("__safeDI_") {
 					if function.name.text == "mock" {
-						guard mock == nil else { throw MockProgramFault(stage: "parse", line: reader.line(of: function), reason: "two mock() declarations") }
-						mock = function
+						mocks.append(function)
 						declarationTexts.append(Self.signatureText(of: function))
 					} else {
-						let home = try reader.function(function, homeType: extendedType)
-						homes[extendedType + "." + home.name] = home
+						try addHome(reader.function(function, homeType: extendedType), of: extendedType)
 					}
 				} else {
 					declarationTexts.append(member.decl.trimmedDescription)
@@ -271,8 +307,10 @@ struct MockProgramText {
 				}
 			}
 		}
+		var homeFiles = [SourceFileSyntax]()
 		for homeText in homeTexts {
 			let file = Self.parsed(homeText)
+			homeFiles.append(file)
 			guard !file.hasError else { throw MockProgramFault(stage: "parse", line: nil, reason: "a home’s text does not parse") }
 			reader.converter = SourceLocationConverter(fileName: "home", tree: file)
 			for extensionDeclaration in Self.extensions(in: file) {
@@ -281,16 +319,51 @@ struct MockProgramText {
 					guard let function = member.decl.as(FunctionDeclSyntax.self), function.name.text.hasPrefix("__safeDI_") else {
 						throw MockProgramFault(stage: "parse", line: nil, reason: "a home’s file declares \(member.decl.trimmedDescription.prefix(60))")
 					}
-					let home = try reader.function(function, homeType: extendedType)
-					homes[extendedType + "." + home.name] = home
+					try addHome(reader.function(function, homeType: extendedType), of: extendedType)
 				}
 			}
 		}
-		guard let mock, let body = mock.body else { throw MockProgramFault(stage: "parse", line: nil, reason: "no mock() with a body") }
+		mockCount = mocks.count
+		guard mockIndex < mocks.count, let body = mocks[mockIndex].body else { throw MockProgramFault(stage: "parse", line: nil, reason: "no mock() with a body") }
+		let mock = mocks[mockIndex]
 		reader.converter = SourceLocationConverter(fileName: "root", tree: root)
 		self.declarationTexts = declarationTexts
 		mockParameters = try mock.signature.parameterClause.parameters.map { try reader.parameter($0) }
 		mockBody = try reader.statements(body.statements)
+		mockIsolation = reader.mockIsolation
+		// A function escapes where its name is read as a value, or called inside a closure.
+		var escapingNames = Set<String>()
+		final class EscapeVisitor: SyntaxVisitor {
+			var escapingNames = Set<String>()
+			override func visit(_ node: DeclReferenceExprSyntax) -> SyntaxVisitorContinueKind {
+				var callee = Syntax(node)
+				if let member = node.parent?.as(MemberAccessExprSyntax.self), member.declName.id == node.id {
+					callee = Syntax(member)
+				}
+				let isCalled = callee.parent?.as(FunctionCallExprSyntax.self).map { $0.calledExpression.id == callee.id } ?? false
+				var ancestor = node.parent
+				var isInClosure = false
+				while let current = ancestor {
+					if current.is(ClosureExprSyntax.self) {
+						isInClosure = true
+						break
+					}
+					ancestor = current.parent
+				}
+				if !isCalled || isInClosure {
+					escapingNames.insert(node.baseName.unescapedText)
+				}
+				return .visitChildren
+			}
+		}
+		for syntax in [Syntax(body)] + homeFiles.map(Syntax.init) {
+			let visitor = EscapeVisitor(viewMode: .sourceAccurate)
+			visitor.walk(syntax)
+			escapingNames.formUnion(visitor.escapingNames)
+		}
+		for function in reader.functions {
+			function.escapes = escapingNames.contains(function.name)
+		}
 		declarationTexts += reader.localStructureTexts
 		declarationTexts += reader.guardTexts.sorted()
 		self.homes = homes
@@ -329,6 +402,13 @@ struct MockProgramText {
 struct MockProgramSyntaxReader {
 	let acceptsEnteredPlaces: ([String]) -> MockProgramEnteredForm?
 	private(set) var functionCount = 0
+	/// Every function read, for the facts that need the whole text.
+	private(set) var functions = [MockProgramFunction]()
+	/// The type whose mock is read, and where its `mock()` runs.
+	var rootTypeName: String?
+	var mockIsolation = "nonisolated"
+	/// Where each function around the one being read runs.
+	private var isolationStack = [String]()
 	private var nextIdentifier = 0
 	/// The structs a mock's body declares, such as the holder of a loop's overrides: compared as text, and made as
 	/// configurations, whose fields are what they are made with.
@@ -378,15 +458,51 @@ struct MockProgramSyntaxReader {
 				attributes.append(modifier.trimmedDescription)
 			}
 		}
-		return try MockProgramFunction(
+		// A home is a static function of a type no fuzzer graph isolates, so where it states nothing it runs nonisolated.
+		let isolation = attributes.contains("nonisolated") ? "nonisolated" : Self.globalActor(in: attributes) ?? (homeType != nil ? "nonisolated" : isolationStack.last ?? mockIsolation)
+		final class RootIsolationVisitor: SyntaxVisitor {
+			let rootTypeName: String?
+			var touches = false
+			init(rootTypeName: String?) {
+				self.rootTypeName = rootTypeName
+				super.init(viewMode: .sourceAccurate)
+			}
+
+			override func visit(_ node: AwaitExprSyntax) -> SyntaxVisitorContinueKind {
+				touches = true
+				return .skipChildren
+			}
+
+			override func visit(_ node: DeclReferenceExprSyntax) -> SyntaxVisitorContinueKind {
+				if node.baseName.unescapedText == rootTypeName {
+					touches = true
+				}
+				return .visitChildren
+			}
+		}
+		let rootIsolationVisitor = RootIsolationVisitor(rootTypeName: rootTypeName)
+		rootIsolationVisitor.walk(body)
+		isolationStack.append(isolation)
+		let bodyStatements = try statements(body.statements)
+		isolationStack.removeLast()
+		let function = try MockProgramFunction(
 			identifier: identifier(),
 			name: declaration.name.text,
 			attributes: attributes.sorted(),
 			parameters: declaration.signature.parameterClause.parameters.map { try parameter($0) },
-			body: statements(body.statements),
+			body: bodyStatements,
 			line: line(of: declaration),
 			homeType: homeType,
+			isolation: isolation,
+			touchesRootIsolation: rootIsolationVisitor.touches,
 		)
+		functions.append(function)
+		return function
+	}
+
+	/// The global actor among `attributes`, such as `@MainActor`.
+	static func globalActor(in attributes: [String]) -> String? {
+		attributes.first { $0.hasPrefix("@") && $0.hasSuffix("Actor") }
 	}
 
 	/// An argument's label: `_:` labels nothing, as no label does.
@@ -575,6 +691,10 @@ struct MockProgramSyntaxReader {
 			if elements[1].as(BinaryOperatorExprSyntax.self)?.operator.text == "??" {
 				let name = "__coalesced\(identifier())"
 				return try .ifLet(name: name, value: expression(elements[0]), then: [.expression(.name(name, line: line(of: node)))], else: [.expression(expression(elements[2]))], line: line(of: node))
+			}
+			// `value as T?`: a value made optional, which is the value.
+			if let cast = elements[1].as(UnresolvedAsExprSyntax.self), cast.questionOrExclamationMark == nil {
+				return try expression(elements[0])
 			}
 			if let ternary = elements[1].as(UnresolvedTernaryExprSyntax.self) {
 				return try .conditional(expression(elements[0]), then: expression(ternary.thenExpression), else: expression(elements[2]), line: line(of: node))

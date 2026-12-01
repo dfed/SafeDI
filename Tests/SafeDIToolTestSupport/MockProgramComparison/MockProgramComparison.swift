@@ -57,9 +57,19 @@ public enum MockProgramComparison {
 		walk: (root: String, homes: [String]),
 		acceptsEnteredPlaces: @escaping @Sendable ([String]) -> MockProgramEnteredFormName? = MockProgramEnteredPlaces.form(declaredBy:),
 	) -> Verdict {
+		comparedNotingGains(records: records, walk: walk, acceptsEnteredPlaces: acceptsEnteredPlaces).verdict
+	}
+
+	/// `compare(records:walk:acceptsEnteredPlaces:)`, with a line for each place the records' builder function gains
+	/// attributes over the walk's, naming the clauses of the attribute condition it passed.
+	public static func comparedNotingGains(
+		records: (root: String, homes: [String]),
+		walk: (root: String, homes: [String]),
+		acceptsEnteredPlaces: @escaping @Sendable ([String]) -> MockProgramEnteredFormName? = MockProgramEnteredPlaces.form(declaredBy:),
+	) -> (verdict: Verdict, gains: [String]) {
 		// The run inlines every call, so a cycle's builders called eagerly nest as deep as `MockProgramRun.callDepthLimit`
 		// before it gives up: deeper than a test thread's stack holds. The comparison runs on a thread of its own with room.
-		let verdict = Mutex<Verdict?>(nil)
+		let verdict = Mutex<(verdict: Verdict, gains: [String])?>(nil)
 		let finished = DispatchSemaphore(value: 0)
 		let thread = Thread {
 			verdict.withLock { $0 = comparing(records: records, walk: walk, acceptsEnteredPlaces: acceptsEnteredPlaces) }
@@ -68,19 +78,43 @@ public enum MockProgramComparison {
 		thread.stackSize = 1 << 30
 		thread.start()
 		finished.wait()
-		return verdict.withLock { $0 } ?? .harnessFault("the comparison gave no verdict")
+		return verdict.withLock { $0 } ?? (.harnessFault("the comparison gave no verdict"), [])
 	}
 
 	private static func comparing(
 		records: (root: String, homes: [String]),
 		walk: (root: String, homes: [String]),
 		acceptsEnteredPlaces: @escaping ([String]) -> MockProgramEnteredFormName?,
-	) -> Verdict {
+	) -> (verdict: Verdict, gains: [String]) {
 		let accepts: ([String]) -> MockProgramEnteredForm? = { lines in
 			acceptsEnteredPlaces(lines).map { $0 == .plain ? .plain : .sendableBesidePlain }
 		}
-		let firstRead = Result { try MockProgramText(rootText: records.root, homeTexts: records.homes, acceptsEnteredPlaces: accepts) }
-		let secondRead = Result { try MockProgramText(rootText: walk.root, homeTexts: walk.homes, acceptsEnteredPlaces: accepts) }
+		// A public mock declares a `mock()` for each access tier: each is compared with the other side's of its place.
+		var mockIndex = 0
+		var gains = [String]()
+		while true {
+			let (verdict, mockCount, mockGains) = comparing(records: records, walk: walk, accepts: accepts, mockIndex: mockIndex)
+			gains += mockGains.map { mockIndex > 0 ? "mock() \(mockIndex + 1): \($0)" : $0 }
+			guard verdict == .equal, let mockCount, mockIndex + 1 < mockCount else {
+				guard mockIndex > 0 else { return (verdict, gains) }
+				return switch verdict {
+				case .equal: (.equal, gains)
+				case let .different(reason): (.different("mock() \(mockIndex + 1): \(reason)"), gains)
+				case let .harnessFault(reason): (.harnessFault("mock() \(mockIndex + 1): \(reason)"), gains)
+				}
+			}
+			mockIndex += 1
+		}
+	}
+
+	private static func comparing(
+		records: (root: String, homes: [String]),
+		walk: (root: String, homes: [String]),
+		accepts: @escaping ([String]) -> MockProgramEnteredForm?,
+		mockIndex: Int,
+	) -> (Verdict, mockCount: Int?, gains: [String]) {
+		let firstRead = Result { try MockProgramText(rootText: records.root, homeTexts: records.homes, acceptsEnteredPlaces: accepts, mockIndex: mockIndex) }
+		let secondRead = Result { try MockProgramText(rootText: walk.root, homeTexts: walk.homes, acceptsEnteredPlaces: accepts, mockIndex: mockIndex) }
 		let first: MockProgramText
 		let second: MockProgramText
 		switch (firstRead, secondRead) {
@@ -88,25 +122,31 @@ public enum MockProgramComparison {
 			first = firstText
 			second = secondText
 		case let (.failure(error), .success):
-			return (error as? MockProgramFault)?.isTextDefect == true ? .different("records’ text: \(error)") : .harnessFault("records: \(error)")
+			return ((error as? MockProgramFault)?.isTextDefect == true ? .different("records’ text: \(error)") : .harnessFault("records: \(error)"), nil, [])
 		case let (.success, .failure(error)):
-			return (error as? MockProgramFault)?.isTextDefect == true ? .different("walk’s text: \(error)") : .harnessFault("walk: \(error)")
+			return ((error as? MockProgramFault)?.isTextDefect == true ? .different("walk’s text: \(error)") : .harnessFault("walk: \(error)"), nil, [])
 		case let (.failure(error), .failure):
-			return .harnessFault("records: \(error)")
+			return (.harnessFault("records: \(error)"), nil, [])
+		}
+		guard first.mockCount == second.mockCount else {
+			return (.different("the records declare \(first.mockCount) mock() against \(second.mockCount)"), nil, [])
 		}
 		for (firstText, secondText) in zip(first.declarationTexts, second.declarationTexts) where firstText != secondText {
-			return .different("the extensions declare \(firstText.prefix(80)) against \(secondText.prefix(80))")
+			return (.different("the extensions declare \(firstText.prefix(80)) against \(secondText.prefix(80))"), nil, [])
 		}
 		guard first.declarationTexts.count == second.declarationTexts.count else {
-			return .different("the extensions declare \(first.declarationTexts.count) members against \(second.declarationTexts.count)")
+			return (.different("the extensions declare \(first.declarationTexts.count) members against \(second.declarationTexts.count)"), nil, [])
 		}
 		var proof = Proof(first: MockProgramRun(homes: first.homes), second: MockProgramRun(homes: second.homes))
+		proof.firstMockIsolation = first.mockIsolation
+		proof.secondMockIsolation = second.mockIsolation
 		do {
-			return try proof.run(first, second)
+			let verdict = try proof.run(first, second)
+			return (verdict, first.mockCount, proof.gains)
 		} catch let fault as MockProgramFault {
-			return .harnessFault(fault.description)
+			return (.harnessFault(fault.description), nil, [])
 		} catch {
-			return .harnessFault("\(error)")
+			return (.harnessFault("\(error)"), nil, [])
 		}
 	}
 
@@ -124,6 +164,10 @@ public enum MockProgramComparison {
 		var pendingBuilders = [(Int, Int)]()
 		var comparedKeys = Set<String>()
 		var invocations = 0
+		var firstMockIsolation = "nonisolated"
+		var secondMockIsolation = "nonisolated"
+		/// A line for each place the records' builder function gains attributes over the walk's and passes the condition.
+		var gains = [String]()
 
 		init(first: MockProgramRun, second: MockProgramRun) {
 			self.first = first
@@ -245,9 +289,7 @@ public enum MockProgramComparison {
 			guard firstToSecond[firstInstance] == nil, secondToFirst[secondInstance] == nil else { throw Difference(reason: place + " pairs an instance twice") }
 			let firstFunction = first.functionOfInstance[firstInstance]
 			let secondFunction = second.functionOfInstance[secondInstance]
-			guard Self.functionAttributesAgree(firstFunction, secondFunction) else {
-				throw Difference(reason: place + ", made in a function that is \(firstFunction?.attributes ?? []) against \(secondFunction?.attributes ?? [])")
-			}
+			try checkAttributes(firstFunction, secondFunction, at: place + ", made in a function that is \(firstFunction?.attributes ?? []) against \(secondFunction?.attributes ?? [])")
 			firstToSecond[firstInstance] = secondInstance
 			secondToFirst[secondInstance] = firstInstance
 		}
@@ -316,20 +358,32 @@ public enum MockProgramComparison {
 			throw Difference(reason: place + ": declared \(firstTypes.sorted()) against \(secondTypes.sorted())")
 		}
 
-		/// Whether the functions two paired instances were made in carry attributes that agree, as two builders handed on do
-		/// (`attributesAgree`); `mock()`'s own body carries none.
-		static func functionAttributesAgree(_ firstFunction: MockProgramFunction?, _ secondFunction: MockProgramFunction?) -> Bool {
-			let firstAttributes = firstFunction?.attributes ?? []
-			let secondAttributes = secondFunction?.attributes ?? []
-			guard firstAttributes != secondAttributes else { return true }
-			let homeAttributes = ["@Sendable", "nonisolated"]
-			if firstFunction?.homeType != nil, secondFunction?.homeType == nil {
-				return firstAttributes == homeAttributes && Set(secondAttributes).isSubset(of: homeAttributes)
+		/// Whether the functions two paired instances, or two builders, were made in carry attributes that agree: alike, or
+		/// the records' gaining over the walk's under the attribute condition (`mock()`'s own body, `nil`, carries none).
+		/// (a) The records' attributes are a superset of the walk's, gaining only `@Sendable` and `nonisolated`.
+		/// (b) Where the records' function escapes (`MockProgramFunction.escapes`), where it runs does not change.
+		/// (c) In the mock of a type a global actor isolates, no gaining function's body awaits or names that type. An
+		/// actor's static `mock()` runs nonisolated, and no function is `async`, so an actor's mock gives nothing to (c).
+		mutating func checkAttributes(_ firstFunction: MockProgramFunction?, _ secondFunction: MockProgramFunction?, at place: String) throws {
+			let firstAttributes = Set(firstFunction?.attributes ?? [])
+			let secondAttributes = Set(secondFunction?.attributes ?? [])
+			guard firstAttributes != secondAttributes else { return }
+			let dropped = secondAttributes.subtracting(firstAttributes)
+			guard dropped.isEmpty else { throw Difference(reason: place + " (clause a: the records drop \(dropped.sorted()))") }
+			let gained = firstAttributes.subtracting(secondAttributes)
+			guard gained.isSubset(of: ["@Sendable", "nonisolated"]) else { throw Difference(reason: place + " (clause a: the records gain \(gained.sorted()))") }
+			let firstIsolation = firstFunction?.isolation ?? firstMockIsolation
+			let secondIsolation = secondFunction?.isolation ?? secondMockIsolation
+			let escapes = firstFunction?.escapes ?? false
+			guard firstIsolation == secondIsolation || !escapes else {
+				throw Difference(reason: place + " (clause b: an escaping function runs \(firstIsolation) against \(secondIsolation))")
 			}
-			if secondFunction?.homeType != nil, firstFunction?.homeType == nil {
-				return secondAttributes == homeAttributes && Set(firstAttributes).isSubset(of: homeAttributes)
+			guard firstMockIsolation == "nonisolated" || !(firstFunction?.touchesRootIsolation ?? false) else {
+				throw Difference(reason: place + " (clause c: a \(firstMockIsolation) mock’s gaining function awaits or names its type)")
 			}
-			return false
+			let isolationNote = firstIsolation == secondIsolation ? "runs \(firstIsolation) on both sides" : "runs \(firstIsolation) against \(secondIsolation), not escaping"
+			let mockNote = firstMockIsolation == "nonisolated" ? "mock() nonisolated" : "\(firstMockIsolation) mock(), body names neither await nor its type"
+			gains.append("records \(firstFunction?.name ?? "mock()") line \(firstFunction?.line ?? 0) gains \(gained.sorted()) over walk \(secondFunction?.name ?? "mock()") line \(secondFunction?.line ?? 0): a holds; b holds (\(escapes ? "escapes" : "does not escape"), \(isolationNote)); c holds (\(mockNote))")
 		}
 
 		/// How two captured values pair, for a key: without queuing builders.
@@ -444,9 +498,7 @@ public enum MockProgramComparison {
 			let secondCode = second.builders[secondBuilder]
 			let place = "a builder handed on (records line \(Self.line(of: firstCode)), walk line \(Self.line(of: secondCode)))"
 			guard firstCode.arity == secondCode.arity else { throw Difference(reason: place + " takes another number of arguments") }
-			guard Self.attributesAgree(firstCode, secondCode) else {
-				throw Difference(reason: place + " is \(firstCode.attributes) against \(secondCode.attributes)")
-			}
+			try checkBuilderAttributes(firstCode, secondCode, at: place)
 			let symbols = (0..<firstCode.arity).map { MockProgramValue.symbol("builder\(invocations).\($0)") }
 			let firstStart = first.events.count
 			let secondStart = second.events.count
@@ -466,31 +518,19 @@ public enum MockProgramComparison {
 			}
 		}
 
-		/// Whether two builders' attributes agree: exactly, except that a home, which is always `@Sendable nonisolated`, agrees
-		/// with a local function that carries no attribute against those.
-		static func attributesAgree(_ firstCode: MockProgramBuilder, _ secondCode: MockProgramBuilder) -> Bool {
-			guard firstCode.attributes != secondCode.attributes else { return true }
-			// A closure that states no attribute takes them from where it is handed, as the other side's builder must.
+		/// Whether two builders' attributes agree: alike, or under the attribute condition (`checkAttributes`) for two
+		/// functions; a closure that states no attribute takes them from where it is handed, as the other side's builder must.
+		mutating func checkBuilderAttributes(_ firstCode: MockProgramBuilder, _ secondCode: MockProgramBuilder, at place: String) throws {
+			guard firstCode.attributes != secondCode.attributes else { return }
 			for builder in [firstCode, secondCode] {
 				if case let .closure(closure) = builder.code, closure.attributes.isEmpty {
-					return true
+					return
 				}
 			}
-			let homeAttributes = ["@Sendable", "nonisolated"]
-			func isHome(_ builder: MockProgramBuilder) -> Bool {
-				if case let .function(function) = builder.code {
-					function.homeType != nil
-				} else {
-					false
-				}
+			guard case let .function(firstFunction) = firstCode.code, case let .function(secondFunction) = secondCode.code else {
+				throw Difference(reason: place + " is \(firstCode.attributes) against \(secondCode.attributes)")
 			}
-			if isHome(firstCode), !isHome(secondCode) {
-				return firstCode.attributes == homeAttributes && Set(secondCode.attributes).isSubset(of: homeAttributes)
-			}
-			if isHome(secondCode), !isHome(firstCode) {
-				return secondCode.attributes == homeAttributes && Set(firstCode.attributes).isSubset(of: homeAttributes)
-			}
-			return false
+			try checkAttributes(firstFunction, secondFunction, at: place + " is \(firstCode.attributes) against \(secondCode.attributes)")
 		}
 	}
 }
