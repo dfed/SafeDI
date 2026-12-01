@@ -146,14 +146,9 @@ extension TypeKeyLayout {
 			for (label, positions) in bodies[body].positionsByLabel {
 				for position in positions {
 					if let skeleton = skeletonsByBody[body], leafBodies.contains(body) {
-						// A row read as a leaf holds no statements: its declarations are the pass's records of them.
-						let record = skeleton.children[position]
-						let bound = record.boundProperty
-						if bound.label == label {
-							note(label, bound.typeDescription)
-						} else if case let .alias(alias) = record {
-							note(label, alias.otherBindings.first { $0.label == label }?.typeDescription)
-						}
+						// A row read as a leaf holds no statements: its declarations are the pass's records of them, each at the
+						// position of its bound label, since no place the emitter records binds another (`otherBindings`).
+						note(label, skeleton.children[position].boundProperty.typeDescription)
 					} else {
 						note(label, type(of: .statement(body: body, index: position), label: label))
 					}

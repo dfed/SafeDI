@@ -42,6 +42,63 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		}
 	}
 
+	// MARK: Tests – A rename beside a label declared with two types
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesRenamedValue_whenRenameIsInBodyOfTreeThatDeclaresAnotherLabelWithTwoTypes() async throws {
+		// Two branches declare `token` with two types, so the layout reads the types each body reads, a rename's read of
+		// the property it renames among them.
+		let fixture = [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let first: First", "@Instantiated let second: Second"]),
+			seamFixtureType(named: "First", isFinalClass: true, declarations: ["@Instantiated let token: TokenOne", "@Instantiated let reader: Reader"]),
+			seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Received let token: TokenOne", #"@Received(fulfilledByDependencyNamed: "session", ofType: Session.self) let currentSession: Session"#, "@Instantiated let leaf: Leaf"]),
+			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received let currentSession: Session"]),
+			seamFixtureType(named: "Second", isFinalClass: true, declarations: ["@Instantiated let token: TokenTwo", "@Instantiated let other: Other"]),
+			seamFixtureType(named: "Other", isFinalClass: true, declarations: ["@Received let token: TokenTwo"]),
+			seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "TokenOne", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "TokenTwo", isFinalClass: true, declarations: []),
+		]
+		try await expectGeneratedTree(of: fixture, root: "Root", equals: """
+		extension Root {
+		    public convenience init() {
+		        let session = Session()
+		        func __safeDI_reader(token: TokenOne) -> Reader {
+		            let currentSession: Session = session // Declared as Reader.currentSession
+		            let leaf = Leaf(currentSession: currentSession)
+		            return Reader(token: token, currentSession: currentSession, leaf: leaf)
+		        }
+		        func __safeDI_first() -> First {
+		            let token = TokenOne()
+		            let reader: Reader = __safeDI_reader(token: token)
+		            return First(token: token, reader: reader)
+		        }
+		        let first: First = __safeDI_first()
+		        func __safeDI_second() -> Second {
+		            let token = TokenTwo()
+		            let other = Other(token: token)
+		            return Second(token: token, other: other)
+		        }
+		        let second: Second = __safeDI_second()
+		        self.init(session: session, first: first, second: second)
+		    }
+		}
+		""", buildsTheSameValuesAs: """
+		extension Root {
+		    public convenience init() {
+		        let session = Session()
+		        let firstToken = TokenOne()
+		        let reader = Reader(token: firstToken, currentSession: session, leaf: Leaf(currentSession: session))
+		        let first = First(token: firstToken, reader: reader)
+		        let secondToken = TokenTwo()
+		        let second = Second(token: secondToken, other: Other(token: secondToken))
+		        self.init(session: session, first: first, second: second)
+		    }
+		}
+		""")
+	}
+
 	// MARK: Tests – The nearest declaration's value
 
 	@Test
