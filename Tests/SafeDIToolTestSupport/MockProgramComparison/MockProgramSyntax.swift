@@ -468,7 +468,7 @@ struct MockProgramSyntaxReader {
 				super.init(viewMode: .sourceAccurate)
 			}
 
-			override func visit(_ node: AwaitExprSyntax) -> SyntaxVisitorContinueKind {
+			override func visit(_: AwaitExprSyntax) -> SyntaxVisitorContinueKind {
 				touches = true
 				return .skipChildren
 			}
