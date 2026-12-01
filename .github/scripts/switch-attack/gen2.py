@@ -291,20 +291,43 @@ def gen(seed, reverse=False, mocks=False, autoclosure=False, valid=False):
         redeclares = er.random() < 0.75
         relay = er.random() < 0.5
         owner_lazy = er.random() < 0.25
+        # The other shapes the commit that brought difference 69 lays out (a member built two ways reading a value only
+        # if available), as the guard review found them: the root's office lazy, a tag of the root's before or after
+        # its office, a second label received only if available, the office built again beside the root by a spare
+        # type, and the logger received only if available.
+        root_office_lazy = er.random() < 0.25
+        root_tag = er.choice([None, None, "before", "after"])
+        mode = er.random() < 0.25
+        spare = er.random() < 0.25
+        logger_optional = er.random() < 0.2
+        logger = ("@Received(onlyIfAvailable: true)", "reenterLogger", "ReenterLogger?") if logger_optional else ("@Received", "reenterLogger", "ReenterLogger")
+        mode_received = [("@Received(onlyIfAvailable: true)", "reenterMode", "ReenterMode?")] if mode else []
+        if mode:
+            cls("ReenterMode", [])
         cls("ReenterLogger", [])
         cls("ReenterTag", [])
         office = [("@Instantiated", "reenterOwnerBuilder", f"{builder}<ReenterOwner>"), ("@Instantiated", "reenterScreenBuilder", f"{builder}<ReenterScreen>"),
-                  ("@Received(onlyIfAvailable: true)", "reenterTag", "ReenterTag?"), ("@Received", "reenterLogger", "ReenterLogger")]
+                  ("@Received(onlyIfAvailable: true)", "reenterTag", "ReenterTag?"), logger] + mode_received
         cls("ReenterOffice", office)
         cls("ReenterOwner", [("@Instantiated", "reenterService", "LazilyInstantiated<ReenterService>" if owner_lazy else "ReenterService")])
-        cls("ReenterScreen", [("@Forwarded", "reenterTag", "ReenterTag"), ("@Instantiated", "reenterService", "ReenterService")])
-        cls("ReenterService", [("@Instantiated", "reenterMiddle", "ReenterMiddle"), ("@Received(onlyIfAvailable: true)", "reenterTag", "ReenterTag?"), ("@Received", "reenterLogger", "ReenterLogger")])
+        cls("ReenterScreen", [("@Forwarded", "reenterTag", "ReenterTag")] + ([("@Forwarded", "reenterMode", "ReenterMode")] if mode else []) + [("@Instantiated", "reenterService", "ReenterService")])
+        cls("ReenterService", [("@Instantiated", "reenterMiddle", "ReenterMiddle"), ("@Received(onlyIfAvailable: true)", "reenterTag", "ReenterTag?"), logger] + mode_received)
         middle = ([("@Instantiated", "reenterLogger", "ReenterLogger")] if redeclares else []) + [("@Instantiated", "reenterOfficeBuilder", f"{builder}<ReenterOffice>")]
         if relay:
             middle.append(("@Instantiated", "reenterRelayBuilder", f"{builder}<ReenterRelay>"))
             cls("ReenterRelay", [("@Instantiated", "reenterLogger", "ReenterLogger"), ("@Instantiated", "reenterOfficeBuilder", f"{builder}<ReenterOffice>")])
         cls("ReenterMiddle", middle)
-        cls("ReenterRoot", [("@Instantiated", "reenterLogger", "ReenterLogger"), ("@Instantiated", "reenterOffice", "ReenterOffice")], "(isRoot: true)")
+        root_logger = ("@Instantiated", "reenterLogger", "ReenterLogger")
+        root_office = ("@Instantiated", "reenterOffice", "LazilyInstantiated<ReenterOffice>" if root_office_lazy else "ReenterOffice")
+        root = [root_office, root_logger] if logger_optional else [root_logger, root_office]
+        if root_tag == "before":
+            root.insert(0, ("@Instantiated", "reenterTag", "ReenterTag"))
+        elif root_tag == "after":
+            root.append(("@Instantiated", "reenterTag", "ReenterTag"))
+        if spare:
+            cls("ReenterSpare", [("@Instantiated", "reenterLogger", "ReenterLogger"), ("@Instantiated", "reenterOffice", "ReenterOffice")])
+            root.append(("@Instantiated", "reenterSpare", "ReenterSpare"))
+        cls("ReenterRoot", root, "(isRoot: true)")
     if valid: repair({c["name"]: c for c in L if isinstance(c, dict)}, labels, base)
     return "\n".join(line for c in L for line in (render(c) if isinstance(c, dict) else [c])) + "\n"
 if __name__ == "__main__":
