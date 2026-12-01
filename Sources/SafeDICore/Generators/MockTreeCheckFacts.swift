@@ -54,14 +54,13 @@ struct MockTreeCheckFacts {
 		while let scope = scopesToVisit.popLast() {
 			let builtScopes = scope.propertiesToGenerate.compactMap(\.builtScope)
 			builtScopesByScope[scope] = builtScopes
-			for builtScope in builtScopes where foldedScopes.insert(builtScope).inserted {
-				scopesToVisit.append(builtScope)
-			}
+			var fillScopes = [Scope]()
 			for case let .fill(_, fillScope) in scope.holeArguments {
-				fillScopesByScope[scope, default: []].append(fillScope)
-				if foldedScopes.insert(fillScope).inserted {
-					scopesToVisit.append(fillScope)
-				}
+				fillScopes.append(fillScope)
+			}
+			fillScopesByScope[scope] = fillScopes
+			for reachedScope in builtScopes + fillScopes where foldedScopes.insert(reachedScope).inserted {
+				scopesToVisit.append(reachedScope)
 			}
 		}
 		GenerationWork.record(foldedScopes.count, by: .foldingMockTreeCheckFacts)
@@ -108,7 +107,6 @@ struct MockTreeCheckFacts {
 		}
 		self.candidateLabels = candidateLabels
 		self.subtreeFactsByScope = subtreeFactsByScope
-		self.reachesCallNeedingTreeByScope = reachesCallNeedingTreeByScope
 	}
 
 	/// The facts of the tree `scope` builds, `nil` for a scope the fold did not meet.
@@ -116,16 +114,8 @@ struct MockTreeCheckFacts {
 		subtreeFactsByScope[scope]
 	}
 
-	/// Whether a call of another module's public mock in the tree `scope` builds, or inside the fills of its calls, needs
-	/// the tree (`MockRootTreeChecks.callNeedsTree(_:)`); `nil` for a scope the fold did not meet.
-	func reachesCallNeedingTree(from scope: Scope) -> Bool? {
-		reachesCallNeedingTreeByScope[scope]
-	}
-
 	/// The labels some scope or declaration receives in two or more forms, whose forms the folded facts keep.
 	let candidateLabels: Set<String>
 
 	private let subtreeFactsByScope: [Scope: MockRootTreeChecks.SubtreeFacts]
-
-	private let reachesCallNeedingTreeByScope: [Scope: Bool]
 }
