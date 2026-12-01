@@ -259,7 +259,7 @@ def main():
         print(f'__forwardedCallers.append(("{module}.{argument}", {{ value -> ((Any) -> Any)? in {callers} }}))')
     for module, argument in sorted(set(forwarded.values())):
         sample = maker.build(argument, {}, "sample")
-        if sample and "fatalError" in sample: sample = None  # the walk calls a sample’s builders too: it would trap; it takes a seen value instead
+        if sample and "fatalError" in sample and "Instantiat" in argument: sample = None  # a forwarded builder is called by the walk, so it would trap: the walk takes a seen value instead
         if sample: print(f'__constructedSamples["{module}.{argument}"] = __sample({sample} as {argument})')
     print("// probes")
     counts = {}
