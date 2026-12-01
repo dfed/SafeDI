@@ -2,7 +2,7 @@
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 5 bound at another point of mock(), 13, 16 with a
 loop at two levels, with a member that takes the places a mock’s cycles entered, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, with a loop member’s `_received` function, with two mocks in one file, with the places a combined file declares at its scope and with the places alone in a module's file, which the walk declares or not, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
 function, with one family, and read per mock where two mocks each declare a function of one name, 48 with a hand-written mock's construction function, 49 with the walk taking the instance as optional, 50, 57, 13 where a cycle closes on the copy
-that was handed nil, 63 with its nil argument and a parameter its binding hides, 65 with a fill body each of two places writes in place, 68 with a function whose block binds the label it takes, 23 read the other way (a local the records bind before a @Sendable function), 35 with a call that hands a wrapper made of its value, 70 with a name handed to an optional parameter as the walk hands it, and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
+that was handed nil, 63 with its nil argument and a parameter its binding hides, 65 with a fill body each of two places writes in place, 68 with a function whose block binds the label it takes, 23 read the other way (a local the records bind before a @Sendable function), 35 with a call that hands a wrapper made of its value, 70 with a name handed to an optional parameter as the walk hands it, 73 with a deferred read in a function handed a Sendable `__safeDI_Entered`, and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
 and hand edits of the records' text after each of which the pair
 must differ, and pairs that must differ as they are (an override read in place, in a function handed to a wrapper, of a configuration that is not Sendable; read so in
 a function the records build in Sendable places, it is approved: 23-sendable-places, the root both actor-on-cycle tests of SafeDIToolNodeRecordsMockActorTests lay out). Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
@@ -785,6 +785,19 @@ CASES = [
            ('                            __safeDI_routerBuilder(filter: filter)', '                            __safeDI_routerBuilder(filter: otherFilter)')), 'walk'),
     ('70', 'the name the records hand is declared another type than the parameter’s',
      once('let filter: any FilterProtocol = if let', 'let filter: AppFilter = if let'), 'both'),
+    ('73', 'the mock declares its places without Sendable, as the generator does for a configuration that is not, so the deferred read captures the configuration',
+     every(('        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {', '        struct __safeDI_Configured<Configuration> {'),
+           ('        nonisolated final class __safeDI_Place: Sendable {', '        final class __safeDI_Place {'),
+           ('            let configured: any Sendable', '            let configured: Any'),
+           ('configured: any Sendable, above:', 'configured: Any, above:'),
+           ('        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {', '        struct __safeDI_Entered<Configuration> {'),
+           ('func nearest<Handed: Sendable>(', 'func nearest<Handed>('),
+           ('func entering<Handed: Sendable>(', 'func entering<Handed>('),
+           ('func enteringNearest<Handed: Sendable>(', 'func enteringNearest<Handed>('))),
+    ('73', 'the nested function enters a fresh configuration, not the nearest place of its type',
+     once('entering(1, S114_T2.SafeDIMockConfiguration(), nearestOfType: true)', 'entering(1, S114_T2.SafeDIMockConfiguration())')),
+    ('73', 'the walk’s local reads another place’s override',
+     once('let __safeDI_t3Builder__t2_safeDIBuilder = safeDIOverrides.t2.safeDIBuilder', 'let __safeDI_t3Builder__t2_safeDIBuilder = safeDIOverrides.t5Builder.safeDIBuilder'), 'walk'),
 ]
 
 
