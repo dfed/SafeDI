@@ -184,6 +184,11 @@ CASES = [
      last('S1(x0: x0)', 'S1(x0: X0())')),
     ('39-homes', 'a mock hands a home another value than the walk’s function captures',
      once('R1.__safeDI_mockBuilder(x0: x0, safeDIOverrides: safeDIOverrides.r1)', 'R1.__safeDI_mockBuilder(x0: X0(), safeDIOverrides: safeDIOverrides.r1)')),
+    # a cycle's function whose parameter the walk declares optional and the records do not: every call keeps its value
+    ('20-optional', 'the walk’s call that closes the cycle beneath the second parent hands nil',
+     once('                        __safeDI_t3Builder(lazyT2: lazyT2)\n                    }\n                    let t2Alias', '                        __safeDI_t3Builder(lazyT2: nil)\n                    }\n                    let t2Alias'), 'walk'),
+    ('20-optional', 'the records’ call beneath the second parent hands another value',
+     once('__safeDI_t3Builder(lazyT2: lazyT2, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.t3Builder', '__safeDI_t3Builder(lazyT2: LazilyInstantiated<A4640_T2> { A4640_T2.customMock() }, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.t3Builder')),
     # a function the records declare at mock()'s level, handed no places, called beneath a place: it runs beneath none
     ('20-placeless', 'a function handed no places enters its own place with a fresh configuration in place of its override',
      once('enteringNearest(safeDIOverrides.anyT4Builder)', 'enteringNearest(S327_T5.SafeDIMockConfiguration())')),

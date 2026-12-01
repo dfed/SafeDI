@@ -351,6 +351,12 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
                     # parameter keeps the parameter the records declare, and every call keeps its argument, so
                     # each argument stays in the byte comparison
                     keep_p.append(pp);kept_labels.append(lab)
+                elif how and (ident in alist or bare in alist) and pp+'?' in WALK_PARAMETERS.get((base_indent,name),()) and not pp.endswith(('?','!')):
+                    # entry 20, as above, where the walk declares the parameter optional (another of its places hands
+                    # nil) and the records do not: every call hands the same value, and the copy is written with the
+                    # walk's spelling of the parameter
+                    keep_p.append(pp+'?');kept_labels.append(lab)
+                    ALSO_USED.append('20 optional')
                 elif ident in alist: alist.remove(ident)
                 elif bare in alist: alist.remove(bare)
                 elif how and absent in alist and pp in WALK_PARAMETERS.get((base_indent,name),()):
@@ -374,7 +380,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
                     # a parameter the function keeps because this call hands another value than its own name
                     # (entry 49's `.instance`) is kept at every call, a call that closes on the function too
                     keep_p.append(pp);kept_labels.append(lab)
-            if len(keep_p)!=len(plist):
+            if keep_p!=plist:
                 params=', '.join(keep_p)
                 newline=newline[:callm.start(1)]+', '.join(alist)+newline[callm.end(1):]
         # the walk names a function after the binding it builds
