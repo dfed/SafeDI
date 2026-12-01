@@ -1873,7 +1873,7 @@ struct TypeFactsGraph: Sendable {
 				let scope = graph.nodes[index].scope
 				for (property, forms) in scope.sortedDeclaredPropertyForms {
 					guard let label = ids.existingID(ofLabel: property.label) else { continue }
-					declarations[label, default: []].append((property, ids.existingID(of: property) ?? -1, forms.sorted().map(\.asSource).joined(separator: ", ")))
+					declarations[label, default: []].append((property, ids.existingID(of: property) ?? -1, forms.spelledInOrder))
 				}
 				declarationsByLabelByNode.append(declarations)
 			}
@@ -1910,7 +1910,7 @@ struct TypeFactsGraph: Sendable {
 						let property = nodeProperties[Int(reboundDeclaration)]
 						guard property >= 0 else { continue }
 						if let declared = parentForms.first(where: { ids.existingID(of: $0.property) == property }) {
-							let forms = declared.forms.sorted().map(\.asSource).joined(separator: ", ")
+							let forms = declared.forms.spelledInOrder
 							reboundByLabel[label] = Rebound(node: target, property: property, forms: forms, kind: declared.property.propertyType, isMembersOwnLabel: false)
 						}
 						// Another member's rename calls that member's function, so the member's own label is answered as made
@@ -1918,7 +1918,7 @@ struct TypeFactsGraph: Sendable {
 						let memberProperty = nodeProperties[Int(target)]
 						guard memberLabel != label, reboundByLabel[memberLabel] == nil, memberProperty >= 0 else { continue }
 						if let declared = parentForms.first(where: { ids.existingID(of: $0.property) == memberProperty }) {
-							let forms = declared.forms.sorted().map(\.asSource).joined(separator: ", ")
+							let forms = declared.forms.spelledInOrder
 							reboundByLabel[memberLabel] = Rebound(node: target, property: memberProperty, forms: forms, kind: declared.property.propertyType, isMembersOwnLabel: true)
 						}
 					}
@@ -2110,7 +2110,7 @@ struct TypeFactsGraph: Sendable {
 
 		/// The forms `property` provides, as an answer's text spells them.
 		private func formsText(of property: Property) -> String {
-			CycleParameter.forms(providedBy: property).sorted().map(\.asSource).joined(separator: ", ")
+			CycleParameter.forms(providedBy: property).spelledInOrder
 		}
 
 		/// The answer the target of `edge` binds at its top for a read of a label it rebinds there, or `nil` for any other
