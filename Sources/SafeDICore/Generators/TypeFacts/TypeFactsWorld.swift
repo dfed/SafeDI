@@ -248,7 +248,6 @@ protocol TypeFactsRecordReads {
 	/// What the node's subtree reads from above it, by read ID in increasing order.
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID>
 	func read(_ read: ReadID) -> Read
-	var variantCount: Int { get }
 	func declaration(of variant: VariantID) -> DeclarationID
 	/// The key every call into the variant shares, one per read of `reads(of:)` of its declaration, in that order: an
 	/// answer ID with what a parameter carries left out. A call's own answers are `sources(ofCall:of:)`.
@@ -258,7 +257,7 @@ protocol TypeFactsRecordReads {
 }
 
 /// What every track reads of one world.
-protocol TypeFactsWorld: TypeFactsRecordReads {
+protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordVariantCount {
 	/// The `PropertyID.raw` of the property the declaration is built as, -1 for the root.
 	func propertyID(of declaration: DeclarationID) -> Int32
 	func builtType(of declaration: DeclarationID) -> TypeID

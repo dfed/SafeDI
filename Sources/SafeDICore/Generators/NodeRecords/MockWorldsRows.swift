@@ -775,10 +775,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.loopMembersSharedApart
 	}
 
-	var variantCount: Int {
-		graph.variantCount
-	}
-
 	func kind(of declaration: DeclarationID) -> TypeFactsKind {
 		graph.kind(of: declaration)
 	}
