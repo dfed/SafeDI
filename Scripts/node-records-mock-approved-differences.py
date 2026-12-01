@@ -693,6 +693,23 @@ def unhoist(text,walk=None,mock=None):
             for position,x in enumerate(body):
                 f=FUNC.match(x)
                 if f and len(f.group(1))==8: level_functions.append((f.group(3),position,block_end(body,position)))
+            # entry 30's exception (loops, 12-01 19:10Z): a function handed nothing that is a member of a loop of the
+            # level's functions, whose body names the function itself through functions of the level, stays where
+            # the records declare it, beside the loop's other members, as the walk declares a loop's members together
+            # at the level (entry 16). Only the level's functions are followed: a function that names itself only
+            # through a function declared elsewhere is no member of a loop of the level, and is moved as before.
+            def names_in(start,stop,name):
+                return any(re.search(r'(?<![\w.`])'+re.escape(name)+r'(?![\w`])',x) for x in body[start+1:stop])
+            for nothing_name,(k,e) in list(nothing_handed.items()):
+                called={nothing_name};frontier=[(k,e)];looped=False
+                while frontier and not looped:
+                    start,stop=frontier.pop()
+                    for name,opens,closes in level_functions:
+                        if not names_in(start,stop,name): continue
+                        if name==nothing_name: looped=True;break
+                        if name not in called:
+                            called.add(name);frontier.append((opens,closes))
+                if looped: del nothing_handed[nothing_name]
             for nothing_name,(k,e) in list(nothing_handed.items()):
                 text_of=body[k+1:e]
                 own=set(b.group(1) for b in (re.match(r'\s*let `?(\w+)`?(?::| =)',x) for x in text_of) if b)
