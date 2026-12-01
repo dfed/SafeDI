@@ -201,8 +201,18 @@ extension NodeRecords {
 			return .sequence([.place(PlacePlan(code: .empty, record: .built(binding))), .place(PlacePlan(code: .empty, record: .built(built)))])
 		} else if world.mockRootNames.publicMock != nil, parent != world.rootDeclaration, !slots.hasConfigurationByDeclaration[Int(parent)], !built.target.isPublicMockCall, !isOverriddenByConfiguration(declaration, in: world) {
 			// A public mock's module-level configuration of a type holds no override of a node a closure overrides beneath a
-			// place that has no configuration: the walk builds the node with no override there.
-			built.alternatives = []
+			// place that has no configuration: the walk builds the node with no override there. Where the node's one function
+			// is also called by a body that has a configuration, the function keeps reading the override it takes, and this
+			// body hands it `nil`, which builds the node as the walk does here.
+			if built.hasFunction, world.parents(of: declaration).contains(where: { $0.parent == world.rootDeclaration || slots.hasConfigurationByDeclaration[Int($0.parent)] }) {
+				built.passedArguments = built.passedArguments.map { argument in
+					argument.parameterName == ReservedName.mockOverridesParameterName
+						? PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .spliced([.text("nil")]), staysOutsideSendableFunctions: false)
+						: argument
+				}
+			} else {
+				built.alternatives = []
+			}
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		} else if built.target.isPublicMockCall, !built.hasFunction, !slots.hasConfigurationByDeclaration[Int(parent)] {
 			// A call of another module's public mock built in the body of a place that has no configuration, as beneath an
@@ -225,7 +235,7 @@ extension NodeRecords {
 	/// (`MockEnteredSlot.mockEnteredPlacesDeclaration(form:entersNearest:passes:leavesOut:slotCount:)`), which holds only configurations
 	/// of the `Sendable` form: the root's lowering, which knows which types take that form, refuses the world where one
 	/// of these does not, as `mockActor` where an actor is sent the value and otherwise as `sendable`
-	/// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`).
+	/// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`).
 	/// The walk builds such a value of what the actor's own function captures, and reads a `@Sendable` function's
 	/// overrides into a local before it.
 	///

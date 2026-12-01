@@ -9915,7 +9915,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 	}
 
 	/// `TopRoot`'s declaration of `chainToken` as a `SendableLazilyInstantiated`, for `chainTokenModules`.
-	private static let rootSendableChainToken = "@Instantiated let chainToken: SendableLazilyInstantiated<ChainToken>"
+	static let rootSendableChainToken = "@Instantiated let chainToken: SendableLazilyInstantiated<ChainToken>"
 
 	/// A `thingImpl` for `chainTokenModules` that receives `chainToken` and builds `WrapperReader`, which receives the
 	/// `SendableLazilyInstantiated` the root declares: `ThingImpl` logs whether the reader's wrapper holds the instance it
@@ -10108,7 +10108,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 
 	/// A `thingImpl` for `chainTokenModules` whose `ThingImpl` receives `chainToken` through its alias `token`, of type
 	/// `tokenType`, and builds `WrapperReader`, which receives `chainToken` as `readerType`.
-	private static func thingImplReadingThroughAlias(tokenType: String, readerType: String) -> String {
+	static func thingImplReadingThroughAlias(tokenType: String, readerType: String) -> String {
 		"""
 		@Instantiable(fulfillingAdditionalTypes: [ThingService.self])
 		public final class ThingImpl: Instantiable, ThingService {
@@ -10178,7 +10178,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 	"""
 
 	/// A `thingImpl` for `chainTokenModules` that receives `chainToken` and builds `WrapperReader`, which receives it too.
-	private static let thingImplReadingValueTwice = """
+	static let thingImplReadingValueTwice = """
 	@Instantiable(fulfillingAdditionalTypes: [ThingService.self])
 	public final class ThingImpl: Instantiable, ThingService {
 		public init(chainToken: ChainToken, reader: WrapperReader) {
@@ -10199,7 +10199,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 
 	/// A `thingImpl` for `chainTokenModules` that receives the `SendableLazilyInstantiated` and builds `WrapperReader`,
 	/// which receives it too.
-	private static let thingImplReadingSendableWrapperTwice = """
+	static let thingImplReadingSendableWrapperTwice = """
 	@Instantiable(fulfillingAdditionalTypes: [ThingService.self])
 	public final class ThingImpl: Instantiable, ThingService {
 		public init(chainToken: SendableLazilyInstantiated<ChainToken>, reader: WrapperReader) {
@@ -10285,7 +10285,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 	/// and `Feature`, not `Other`, declares `Worker` and `holeImpl` where `featureFillsHoleService`, so `Seam`'s tree fills
 	/// its place itself and passes up `Worker`'s `thing`. `ChainLeaf` receives `chainToken` as `chainLeafChainToken`. Every
 	/// type that is built logs it to `log`.
-	private static func chainTokenModules(
+	static func chainTokenModules(
 		thingImpl: String = """
 		@Instantiable(fulfillingAdditionalTypes: [ThingService.self])
 		public final class ThingImpl: Instantiable, ThingService {
@@ -10515,7 +10515,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 	private static let rootBesideSeamsWorkerProbe = DifferentialValueProbe(name: "root beside the seam's worker", expression: "{ () -> Any in\n\tlet root = TopRoot()\n\treturn (root, (root.mid.outer.seam.holeService as! HoleImpl).workerBuilder.instantiate())\n}()")
 
 	/// The modules of the required shape above, with `holeImpl`, the declarations that fill `Seam`'s place, in `Other`.
-	private static func chainModules(holeImpl: String) -> [ModuleFixture] {
+	static func chainModules(holeImpl: String) -> [ModuleFixture] {
 		[
 			ModuleFixture(name: "Core", packageName: "Min", swiftFileContent: ["""
 			import SafeDI
@@ -10593,7 +10593,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 	/// `token` and holds a place of `Service` in an `ErasedInstantiator`; and `Other`, which fills it with `ServiceImpl`,
 	/// which reads `token` too, under `Root`. `token` is received only if available, or, when `isRequired`, required and
 	/// built by `Root`.
-	private static func tokenModules(isRequired: Bool) -> [ModuleFixture] {
+	static func tokenModules(isRequired: Bool) -> [ModuleFixture] {
 		let token = isRequired ? "Token" : "Token?"
 		let received = isRequired ? "@Received" : "@Received(onlyIfAvailable: true)"
 		return [

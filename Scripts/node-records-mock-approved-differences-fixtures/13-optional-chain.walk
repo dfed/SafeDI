@@ -1,0 +1,93 @@
+#if DEBUG
+extension S156_T6 {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            lazyT0: S156_T9.SafeDIMockConfiguration = .init(),
+            t5Builder: ((S156_T9?) -> S156_T4)? = nil,
+            t3Builder: S156_T6.SafeDIMockConfiguration = .init(),
+            anyT0Builder: S156_T9.SafeDIMockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                lazyT0: lazyT0,
+                t5Builder: t5Builder,
+                t3Builder: t3Builder,
+                anyT0Builder: anyT0Builder
+            )
+        }
+
+        var lazyT0: S156_T9.SafeDIMockConfiguration { __safeDI_storage.lazyT0 }
+        var t5Builder: ((S156_T9?) -> S156_T4)? { __safeDI_storage.t5Builder }
+        var t3Builder: S156_T6.SafeDIMockConfiguration { __safeDI_storage.t3Builder }
+        var anyT0Builder: S156_T9.SafeDIMockConfiguration { __safeDI_storage.anyT0Builder }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                lazyT0: S156_T9.SafeDIMockConfiguration,
+                t5Builder: ((S156_T9?) -> S156_T4)?,
+                t3Builder: S156_T6.SafeDIMockConfiguration,
+                anyT0Builder: S156_T9.SafeDIMockConfiguration
+            ) {
+                self.lazyT0 = lazyT0
+                self.t5Builder = t5Builder
+                self.t3Builder = t3Builder
+                self.anyT0Builder = anyT0Builder
+            }
+
+            let lazyT0: S156_T9.SafeDIMockConfiguration
+            let t5Builder: ((S156_T9?) -> S156_T4)?
+            let t3Builder: S156_T6.SafeDIMockConfiguration
+            let anyT0Builder: S156_T9.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        t0: S156_T9,
+        t3: S156_Unbuildable1,
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S156_T6 {
+        func __safeDI_lazyT0() -> S156_T9 {
+            func __safeDI_t5Builder() -> S156_T4 {
+                if let safeDIBuilder = safeDIOverrides.lazyT0.t5Builder { safeDIBuilder(nil) } else { S156_T4(lazyT0: nil) }
+            }
+            let t5Builder = Instantiator<S156_T4>(__safeDI_t5Builder)
+            return if let safeDIBuilder = safeDIOverrides.lazyT0.safeDIBuilder { safeDIBuilder(t5Builder) } else { S156_T9.customMock(t5Builder: t5Builder) }
+        }
+        let lazyT0 = LazilyInstantiated<S156_T9>(__safeDI_lazyT0)
+        func __safeDI_t5Builder() -> S156_T4 {
+            if let safeDIBuilder = safeDIOverrides.t5Builder { safeDIBuilder(lazyT0.instance) } else { S156_T4(lazyT0: lazyT0.instance) }
+        }
+        let t5Builder = Instantiator<S156_T4>(__safeDI_t5Builder)
+        func __safeDI_t3Builder(t0: S156_T9) -> S156_T6 {
+            let t3Builder = Instantiator<S156_T6> {
+                __safeDI_t3Builder(t0: $0)
+            }
+            func __safeDI_anyT0Builder() -> S156_AnyT9 {
+                func __safeDI_t5Builder() -> S156_T4 {
+                    if let safeDIBuilder = safeDIOverrides.t3Builder.anyT0Builder.t5Builder { safeDIBuilder(lazyT0.instance) } else { S156_T4(lazyT0: lazyT0.instance) }
+                }
+                let t5Builder = Instantiator<S156_T4>(__safeDI_t5Builder)
+                return if let safeDIBuilder = safeDIOverrides.t3Builder.anyT0Builder.safeDIBuilder { S156_AnyT9(safeDIBuilder(t5Builder)) } else { S156_AnyT9(S156_T9.customMock(t5Builder: t5Builder)) }
+            }
+            let anyT0Builder = ErasedInstantiator<(), S156_AnyT9>(__safeDI_anyT0Builder)
+            let t5BuilderAlias: Instantiator<S156_T4> = t5Builder // Declared as S156_T6.t5BuilderAlias
+            return if let safeDIBuilder = safeDIOverrides.t3Builder.safeDIBuilder { safeDIBuilder(t0, t3Builder, anyT0Builder, t5BuilderAlias, lazyT0, t3) } else { S156_T6(t0: t0, t3Builder: t3Builder, anyT0Builder: anyT0Builder, t5BuilderAlias: t5BuilderAlias, lazyT0: lazyT0, t3: t3) }
+        }
+        let t3Builder = Instantiator<S156_T6> {
+            __safeDI_t3Builder(t0: $0)
+        }
+        func __safeDI_anyT0Builder() -> S156_AnyT9 {
+            func __safeDI_t5Builder() -> S156_T4 {
+                if let safeDIBuilder = safeDIOverrides.anyT0Builder.t5Builder { safeDIBuilder(lazyT0.instance) } else { S156_T4(lazyT0: lazyT0.instance) }
+            }
+            let t5Builder = Instantiator<S156_T4>(__safeDI_t5Builder)
+            return if let safeDIBuilder = safeDIOverrides.anyT0Builder.safeDIBuilder { S156_AnyT9(safeDIBuilder(t5Builder)) } else { S156_AnyT9(S156_T9.customMock(t5Builder: t5Builder)) }
+        }
+        let anyT0Builder = ErasedInstantiator<(), S156_AnyT9>(__safeDI_anyT0Builder)
+        let t5BuilderAlias: Instantiator<S156_T4> = t5Builder // Declared as S156_T6.t5BuilderAlias
+        return S156_T6(t0: t0, t3Builder: t3Builder, anyT0Builder: anyT0Builder, t5BuilderAlias: t5BuilderAlias, lazyT0: lazyT0, t3: t3)
+    }
+}
+#endif
