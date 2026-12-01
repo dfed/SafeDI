@@ -72,8 +72,10 @@ def parse_graph(text):
         if m: protocols.append(m.group(1))
     current = None  # the class whose initializer is next: the first `init(` after its declaration
     for line in text.splitlines():
-        m = re.match(r"\s*(?:@Instantiable(?:\([^)]*\))? )?(?:public |package |internal |open )?(?:final )?(?:class|struct|actor) (\w+)\b", line)
+        # top-level types only: a nested type's initializer is not its owner's
+        m = re.match(r"(?:@\w+(?:\([^)]*\))? )*(?:public |package |internal |open )?(?:final )?(?:class|struct|actor) (\w+)\b", line)
         if m:
+            if current: classes.setdefault(current, [])  # no initializer before the next type: the implicit init()
             current = m.group(1)
             if line.rstrip().endswith("{}"): classes.setdefault(current, []); current = None  # an empty class: init()
             continue
@@ -257,6 +259,7 @@ def main():
         print(f'__forwardedCallers.append(("{module}.{argument}", {{ value -> ((Any) -> Any)? in {callers} }}))')
     for module, argument in sorted(set(forwarded.values())):
         sample = maker.build(argument, {}, "sample")
+        if sample and "fatalError" in sample: sample = None  # the walk calls a sample’s builders too: it would trap; it takes a seen value instead
         if sample: print(f'__constructedSamples["{module}.{argument}"] = __sample({sample} as {argument})')
     print("// probes")
     counts = {}
