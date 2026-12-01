@@ -1,0 +1,82 @@
+#if DEBUG
+extension Z4640_T1 {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            lazyT2: (() -> A4640_T2)? = nil,
+            t2: (() -> A4640_T2)? = nil,
+            t3Builder: Z4640_T3.SafeDIMockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                lazyT2: lazyT2,
+                t2: t2,
+                t3Builder: t3Builder
+            )
+        }
+
+        var lazyT2: (() -> A4640_T2)? { __safeDI_storage.lazyT2 }
+        var t2: (() -> A4640_T2)? { __safeDI_storage.t2 }
+        var t3Builder: Z4640_T3.SafeDIMockConfiguration { __safeDI_storage.t3Builder }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                lazyT2: (() -> A4640_T2)?,
+                t2: (() -> A4640_T2)?,
+                t3Builder: Z4640_T3.SafeDIMockConfiguration
+            ) {
+                self.lazyT2 = lazyT2
+                self.t2 = t2
+                self.t3Builder = t3Builder
+            }
+
+            let lazyT2: (() -> A4640_T2)?
+            let t2: (() -> A4640_T2)?
+            let t3Builder: Z4640_T3.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        items: Instantiator<A4640_Value>,
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> Z4640_T1 {
+        func __safeDI_lazyT2() -> A4640_T2 {
+            if let safeDIBuilder = safeDIOverrides.lazyT2 { safeDIBuilder() } else { A4640_T2.customMock() }
+        }
+        let lazyT2 = LazilyInstantiated<A4640_T2>(__safeDI_lazyT2)
+        let t2 = if let safeDIBuilder = safeDIOverrides.t2 { safeDIBuilder() } else { A4640_T2.customMock() }
+        func __safeDI_t3Builder(lazyT2: LazilyInstantiated<A4640_T2>?) -> Z4640_T3 {
+            let t3Builder = Instantiator<Z4640_T3> {
+                __safeDI_t3Builder(lazyT2: lazyT2)
+            }
+            func __safeDI_t0Builder() -> A4640_T0 {
+                let t2_A4640_T2 = Z4640_Leaf()
+                let lazyT2_lazilyInstantiated = Z4640_Leaf()
+                let t0Builder = Instantiator<A4640_T0>(__safeDI_t0Builder)
+                func __safeDI_t1Builder() -> Z4640_T1 {
+                    func __safeDI_lazyT2() -> A4640_T2 {
+                        A4640_T2.customMock()
+                    }
+                    let lazyT2 = LazilyInstantiated<A4640_T2>(__safeDI_lazyT2)
+                    let t3Builder = Instantiator<Z4640_T3> {
+                        __safeDI_t3Builder(lazyT2: lazyT2)
+                    }
+                    let t2Alias: A4640_T2 = t2 // Declared as Z4640_T1.t2Alias
+                    return Z4640_T1(lazyT2: lazyT2, t3Builder: t3Builder, t2Alias: t2Alias, items: items)
+                }
+                let t1Builder = Instantiator<Z4640_T1>(__safeDI_t1Builder)
+                return A4640_T0(t2_A4640_T2: t2_A4640_T2, lazyT2_lazilyInstantiated: lazyT2_lazilyInstantiated, t0Builder: t0Builder, t1Builder: t1Builder)
+            }
+            let t0Builder = Instantiator<A4640_T0>(__safeDI_t0Builder)
+            let t2Alias: A4640_T2 = t2 // Declared as Z4640_T3.t2Alias
+            return if let safeDIBuilder = safeDIOverrides.t3Builder.safeDIBuilder { safeDIBuilder(t3Builder, t0Builder, t2Alias, t2, lazyT2) } else { Z4640_T3(t3Builder: t3Builder, t0Builder: t0Builder, t2Alias: t2Alias, t2: t2, lazyT2: lazyT2) }
+        }
+        let t3Builder = Instantiator<Z4640_T3> {
+            __safeDI_t3Builder(lazyT2: lazyT2)
+        }
+        let t2Alias: A4640_T2 = t2 // Declared as Z4640_T1.t2Alias
+        return Z4640_T1(lazyT2: lazyT2, t3Builder: t3Builder, t2Alias: t2Alias, items: items)
+    }
+}
+#endif

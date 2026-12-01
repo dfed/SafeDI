@@ -192,7 +192,10 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
     shadowed=entered.get(('shadowed',),frozenset())
     if base_indent>8:
         shadowed=shadowed|frozenset(f.group(3) for f in (FUNC.match(x) for x in lines) if f and len(f.group(1))==base_indent)
+    entered_at_level=entered
     while i<len(lines):
+        # a call below may drop the places for the function it instantiates; the next line has them again
+        entered=entered_at_level
         line=lines[i]
         own=FUNC.match(line)
         if own and len(own.group(1))==base_indent and any(name in body_line for body_line in lines[i+1:block_end(lines,i)] for name in hoisted):
@@ -300,9 +303,13 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
         if not how and PLACES_SEEN[0] and any(HANDED in x or '__safeDI_entered' in x for x in body) and (
                 any(isinstance(k,tuple) and k[0]=='slot' for k in entered) or any(isinstance(k,tuple) and k[0]=='type' for k in nearest)):
             # a function handed no places reads mock()'s own, which holds none, while its copy, nested in a
-            # function that entered a place, would be placed by that function's places. Declared at mock()'s
-            # own level, where no place is entered, the two are one
-            raise SystemExit('a function handed no places reads the places')
+            # function that entered a place, would be placed by that function's places. So it is written here as
+            # it runs, beneath no place: the places entered above are dropped for it, and what it then builds is
+            # compared with the walk's copy, whose override paths say what that copy reads
+            def place_key(k):
+                return isinstance(k,tuple) and len(k)>0 and (k[0] in ('slot','self','type') or (len(k)==2 and isinstance(k[1],tuple) and len(k[1])>0 and k[1][0] in ('slot','self','type')))
+            entered={k:v for k,v in entered.items() if not place_key(k)}
+            below={}
         if how:
             # entry 20, the places enum: a place is entered with the configuration handed, or, where the call
             # asks for the nearest of its type, with the configuration the nearest place of that type above
@@ -347,6 +354,12 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
                     # parameter keeps the parameter the records declare, and every call keeps its argument, so
                     # each argument stays in the byte comparison
                     keep_p.append(pp);kept_labels.append(lab)
+                elif how and (ident in alist or bare in alist) and pp+'?' in WALK_PARAMETERS.get((base_indent,name),()) and not pp.endswith(('?','!')):
+                    # entry 20, as above, where the walk declares the parameter optional (another of its places hands
+                    # nil) and the records do not: every call hands the same value, and the copy is written with the
+                    # walk's spelling of the parameter
+                    keep_p.append(pp+'?');kept_labels.append(lab)
+                    ALSO_USED.append('20 optional')
                 elif ident in alist: alist.remove(ident)
                 elif bare in alist: alist.remove(bare)
                 elif how and absent in alist and pp in WALK_PARAMETERS.get((base_indent,name),()):
@@ -370,7 +383,7 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
                     # a parameter the function keeps because this call hands another value than its own name
                     # (entry 49's `.instance`) is kept at every call, a call that closes on the function too
                     keep_p.append(pp);kept_labels.append(lab)
-            if len(keep_p)!=len(plist):
+            if keep_p!=plist:
                 params=', '.join(keep_p)
                 newline=newline[:callm.start(1)]+', '.join(alist)+newline[callm.end(1):]
         # the walk names a function after the binding it builds
@@ -2403,7 +2416,8 @@ def e65(text,walk):
     return '\n'.join(lines)
 e65=per_mock(e65)
 HOME_EXTENSION=re.compile(r'^extension ((?:\w+\.)*\w+) \{\n    static func __safeDI_mockBuilder\((.*)\) -> \1 \{\n((?:(?:        .*)?\n)*?)    \}\n\}\n',re.M)
-HOME_SECTION=re.compile(r'^#if DEBUG\n((?:.*\n)*?)#endif\n\n?',re.M)
+# a file's last section may end without a newline
+HOME_SECTION=re.compile(r'^#if DEBUG\n((?:.*\n)*?)#endif(\n\n?|\Z)',re.M)
 OWN_HOME_RETURN=re.compile(r'^        return ((?:\w+\.)*\w+)\.__safeDI_mockBuilder\((.*)\)$')
 def e39_homes(text,walk=None):
     """entry 39 (one builder per mocked type), read without the claims the tests record: each type's home, the
@@ -2422,41 +2436,51 @@ def e39_homes(text,walk=None):
         inner=HOME_EXTENSION.sub(take,match.group(1))
         if inner==match.group(1): return match.group(0)
         if not inner.strip(): return ''
-        return '#if DEBUG\n'+re.sub(r'\n\n+','\n\n',inner).lstrip('\n')+'#endif\n'+('\n' if match.group(0).endswith('\n\n') else '')
+        return '#if DEBUG\n'+re.sub(r'\n\n+','\n\n',inner).lstrip('\n')+'#endif'+match.group(2)
+    ends_with_newline=text.endswith('\n')
     text=HOME_SECTION.sub(section,text)
+    # a home section the file ended with leaves the blank line before it
+    if not ends_with_newline: text=text.rstrip('\n')
     if not homes: return text
     call=lambda t:re.compile(r'(?<![\w.])'+re.escape(t)+r'\.__safeDI_mockBuilder\(')
     function_name=lambda t:'__safeDI_home_'+re.sub(r'\W','_',t)
-    lines=text.split('\n');out=[];i=0
-    while i<len(lines):
-        if not MOCK.match(lines[i]):
-            out.append(lines[i]);i+=1;continue
-        j=i
-        while not lines[j].endswith('{'): j+=1
-        end=j+1
-        while lines[end]!='    }': end+=1
-        body=lines[j+1:end]
-        own=OWN_HOME_RETURN.match(body[-1]) if body else None
-        if own and own.group(1) in homes and MOCK_RETURN.match(lines[j]) and MOCK_RETURN.match(lines[j]).group(1)==own.group(1):
-            # the lines before the call (a value mock() binds and hands on) stay, before the home's body
-            body=body[:-1]+own_home_inlined(own,homes[own.group(1)])
-        # every home the body reaches, directly or through a home it calls, in the order first reached
-        called=[];pending=[body]
-        while pending:
-            reached=pending.pop(0)
-            for t in homes:
-                if t not in called and any(call(t).search(x) for x in reached):
-                    called.append(t);pending.append(homes[t][1])
-        declared=[]
-        for t in called:
-            parameters,home_body=homes[t]
-            declared+=['        func %s(%s) -> %s {'%(function_name(t),parameters,t)]+['    '+x if x else x for x in home_body]+['        }']
-        body=declared+body
-        for t in called:
-            body=[call(t).sub(function_name(t)+'(',x) for x in body]
-        out+=lines[i:j+1]+body
-        i=end
-    return '\n'.join(out)
+    def declared_homes(inline):
+        lines=text.split('\n');out=[];i=0
+        while i<len(lines):
+            if not MOCK.match(lines[i]):
+                out.append(lines[i]);i+=1;continue
+            j=i
+            while not lines[j].endswith('{'): j+=1
+            end=j+1
+            while lines[end]!='    }': end+=1
+            body=lines[j+1:end]
+            own=OWN_HOME_RETURN.match(body[-1]) if body else None
+            if inline and own and own.group(1) in homes and MOCK_RETURN.match(lines[j]) and MOCK_RETURN.match(lines[j]).group(1)==own.group(1):
+                # the lines before the call (a value mock() binds and hands on) stay, before the home's body
+                body=body[:-1]+own_home_inlined(own,homes[own.group(1)])
+            # every home the body reaches, directly or through a home it calls, in the order first reached
+            called=[];pending=[body]
+            while pending:
+                reached=pending.pop(0)
+                for t in homes:
+                    if t not in called and any(call(t).search(x) for x in reached):
+                        called.append(t);pending.append(homes[t][1])
+            declared=[]
+            for t in called:
+                parameters,home_body=homes[t]
+                declared+=['        func %s(%s) -> %s {'%(function_name(t),parameters,t)]+['    '+x if x else x for x in home_body]+['        }']
+            body=declared+body
+            for t in called:
+                body=[call(t).sub(function_name(t)+'(',x) for x in body]
+            out+=lines[i:j+1]+body
+            i=end
+        return '\n'.join(out)
+    # each home is now a function of every mock that calls it: each call hands it each parameter by its label, of the
+    # type it declares, as any function's call must (1+2 drops an argument handed under its own name as a capture).
+    # A mock that returns its own type's home is checked with the call in place, before it is inlined
+    check_signatures(declared_homes(False))
+    result=declared_homes(True)
+    return result
 def own_home_inlined(own,home):
     parameters,home_body=home
     arguments=split_top(own.group(2))
@@ -2816,10 +2840,11 @@ def check_mock_signatures(body,header,extension,structs):
             receiver=re.fullmatch(r'(__safeDI_\w*Entered)<.+>',name_type('__safeDI_entered',k,seen) or '')
             return '%s<%s>'%(receiver.group(1),configuration) if configuration and receiver else None
         call=re.fullmatch(r'([A-Z][\w.]*(?:<.+>)?)(?:\((.*)\)| \{.*)',expression)
-        if call and not re.search(r'\.(?:mock|__safeDI_mock)\b',call.group(1)) and not call.group(1).endswith(('.init',)):
+        # a static function of a type (`mock`, a `customMockName`'s) is no initializer, and is not read here
+        if call and not re.search(r'\.(?:mock|__safeDI_mock)\b|\.[a-z_]\w*$',call.group(1)) and not call.group(1).endswith(('.init',)):
             return signature_type(extension,call.group(1))
         chosen=re.fullmatch(r'if let safeDIBuilder = .* \{ (?:try |await )*safeDIBuilder\(.*\) \} else \{ (?:try |await )*([A-Z][\w.]*(?:<.+>)?)\(.*\) \}',expression)
-        if chosen and not re.search(r'\.(?:mock|__safeDI_mock)\b',chosen.group(1)): return signature_type(extension,chosen.group(1))
+        if chosen and not re.search(r'\.(?:mock|__safeDI_mock)\b|\.[a-z_]\w*$',chosen.group(1)): return signature_type(extension,chosen.group(1))
         path=re.fullmatch(r'`?(\w+)`?((?:\.\w+)*)',expression)
         if not path: return None
         base=name_type(path.group(1),k,seen) if path.group(1)[0].islower() or path.group(1).startswith('_') else None

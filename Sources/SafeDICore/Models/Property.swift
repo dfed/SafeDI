@@ -405,3 +405,18 @@ public struct Property: Codable, Hashable, Comparable, Sendable {
 	/// property is created through. Not encoded, and not compared by `==`.
 	private let hashOfLabelAndTypeDescription: Int
 }
+
+extension Collection<Property> {
+	/// The properties in `Property` order, each spelled as `asSource`, joined by commas: each property's type is spelled
+	/// once, where sorting by `<` spells both types of every comparison.
+	var spelledInOrder: String {
+		if count == 1, let property = first {
+			property.asSource
+		} else {
+			map { (label: $0.label, type: $0.typeDescription.asSource) }
+				.sorted { ($0.label, $0.type) < ($1.label, $1.type) }
+				.map { "\($0.label): \($0.type)" }
+				.joined(separator: ", ")
+		}
+	}
+}

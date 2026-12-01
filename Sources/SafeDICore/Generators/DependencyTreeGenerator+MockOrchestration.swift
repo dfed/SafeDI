@@ -668,9 +668,11 @@ extension DependencyTreeGenerator {
 		for ((instantiable, unbuilt, promoted), lowering) in zip(unbuiltMockRoots, unbuiltLowerings) {
 			if let lowered = lowering.result {
 				laidOutUnbuiltMockRoots.append((instantiable: instantiable, unbuilt: unbuilt, lowered: lowered))
-				// A root that calls homes is left out: its tree's text restores only with the homes' claims, which the two texts do
-				// not carry.
-				if NodeRecordsObservation.observer != nil, lowered.calledHomeRows.isEmpty {
+				// A root that calls homes is compared too: its report carries the claims and the homes that put its walk's local
+				// functions back (`NodeRecordsHomesToRestore`).
+				// It owes that comparison: no root left unbuilt is exempt.
+				NodeRecordsOracleObservation.report(.taken(root: instantiable.concreteInstantiable.asSource, path: .mockUnbuilt, exemption: nil))
+				if NodeRecordsObservation.observer != nil {
 					comparedLaidOutRoots.append((instantiable: instantiable, promoted: promoted, laidOut: lowered))
 				}
 				MockRootTreeSkipObservation.observer?(MockRootTreeSkipReport(root: instantiable.concreteInstantiable.asSource, outcome: MockRootTreeSkipReport.leftUnbuilt))
@@ -934,14 +936,16 @@ extension DependencyTreeGenerator {
 			}
 			claimsObserver(claimsByType)
 		}
+		// The extensions that declare each host's homes, as its file writes them.
+		func homeExtensions(_ homeTexts: [(type: TypeDescription, text: String, rows: [Int32])]) -> [String] {
+			Dictionary(grouping: homeTexts, by: \.type).sorted(by: { $0.key < $1.key }).map { homedType, texts in
+				["extension \(homedType.asSource) {", texts.map(\.text).joined(separator: "\n\n"), "}"].joined(separator: "\n")
+			}
+		}
 		let generatedRoots = zip(loweredRoots.map(\.root), mergedCodes).map { root, code in
 			var code = code
 			if let homeTexts = homeTextsByHost[root.typeDescription] {
-				var extensions = [String]()
-				for (homedType, texts) in Dictionary(grouping: homeTexts, by: \.type).sorted(by: { $0.key < $1.key }) {
-					extensions.append(["extension \(homedType.asSource) {", texts.map(\.text).joined(separator: "\n\n"), "}"].joined(separator: "\n"))
-				}
-				let extensionText = extensions.joined(separator: "\n\n")
+				let extensionText = homeExtensions(homeTexts).joined(separator: "\n\n")
 				if let mockConditionalCompilation {
 					code += "\n\n#if \(mockConditionalCompilation)\n\(extensionText)\n#endif"
 				} else {
@@ -975,6 +979,7 @@ extension DependencyTreeGenerator {
 		// Built after every other report and with no observer, so that the comparison changes nothing a test observes. The work
 		// of building and lowering the trees a test compares is no run's, so the tests that count a run's work count none of
 		// it: each is a whole world per root, which the root laid out with no tree never builds.
+		let homeDeclarations = comparedLaidOutRoots.contains { !$0.laidOut.calledHomeRows.isEmpty } ? homeTextsByHost.sorted { $0.key < $1.key }.flatMap { homeExtensions($0.value) } : []
 		try await GenerationWork.$observer.withValue(nil) {
 			for (instantiable, promoted, laidOut) in comparedLaidOutRoots {
 				let scopeGenerator = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold).generator
@@ -983,7 +988,7 @@ extension DependencyTreeGenerator {
 						try await scopeGenerator.lowerMockRoot(context: mockContext, promotion: promotions[instantiable.concreteInstantiable])
 					}
 				}
-				Self.reportMockTextDifferences(of: instantiable.concreteInstantiable.asSource, walked: walked.code, laidOut: ScopeGenerator.codeDeclaringEnteredPlacesInMock(laidOut.code, use: laidOut.moduleEnteredPlacesUse))
+				Self.reportMockTextDifferences(of: instantiable.concreteInstantiable.asSource, walked: walked.code, laidOut: ScopeGenerator.codeDeclaringEnteredPlacesInMock(laidOut.code, use: laidOut.moduleEnteredPlacesUse), homesToRestore: laidOut.calledHomeRows.isEmpty ? nil : NodeRecordsHomesToRestore(claims: laidOut.homeClaims, homeDeclarations: homeDeclarations))
 			}
 		}
 
@@ -2240,14 +2245,19 @@ extension DependencyTreeGenerator {
 	/// Reports to the test that observes node records how the whole mock of `mockedType` laid out from its records,
 	/// `laidOut`, differs from the mock its walk writes, `walked`, as texts (`textDifferences(tree:nodeRecords:)`): nothing
 	/// where they are equal. The test approves a difference only where the approved differences rewrite the laid-out
-	/// text into the walk's.
-	static func reportMockTextDifferences(of mockedType: String, walked: String, laidOut: String) {
+	/// text into the walk's. The comparison itself is reported to the oracle's observer whatever it finds
+	/// (`NodeRecordsOracleObservation`), so a test can tell a mock compared and equal from one never compared.
+	/// Where `laidOut` calls homes, `homesToRestore` puts them back, which only a test does: the texts are reported whether
+	/// or not they are equal, since a root that calls homes never writes the walk's text.
+	static func reportMockTextDifferences(of mockedType: String, walked: String, laidOut: String, homesToRestore: NodeRecordsHomesToRestore? = nil) {
+		NodeRecordsOracleObservation.report(.compared(root: mockedType, against: .walk))
 		let differences = textDifferences(tree: walked, nodeRecords: laidOut)
-		guard !differences.isEmpty else { return }
+		guard !differences.isEmpty || homesToRestore != nil else { return }
 		var report = NodeRecordsReport(root: mockedType, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: differences, recordCount: 0, treePlaceCount: 0, treeForcers: [])
 		report.isMockRoot = true
 		report.comparesWholeMockText = true
 		report.comparedTexts = NodeRecordsComparedTexts(tree: walked, nodeRecords: laidOut)
+		report.homesToRestore = homesToRestore
 		NodeRecordsObservation.observer?(report)
 	}
 }
