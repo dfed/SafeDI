@@ -70,6 +70,7 @@ public func performScan(
 	let outputDirectoryURL = outputDirectory.asFileURL
 
 	// Read CSV and resolve file paths relative to project root.
+	// safedi-source-rule: allow outsideRead — `scan`’s input list; `generate` digests the manifest and the input files it is handed (`GenerateSkip.Digest.Entry.manifest`, `inputFiles`).
 	let inputFilePaths = try String(contentsOfFile: inputSourcesFile, encoding: .utf8)
 		.parsedPathListCSV()
 

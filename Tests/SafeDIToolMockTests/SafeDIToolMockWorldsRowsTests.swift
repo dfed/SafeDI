@@ -722,7 +722,7 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 			)
 		}
 		// A node built in a `@Sendable` function is a record only where exactly one body builds it
-		// (`NodeRecords.mockSendableRefusals(of:in:)`), which the shared graph does not say of a record the worlds call
+		// (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`), which the shared graph does not say of a record the worlds call
 		// first: each world answers it from the parents it reaches the record through, and the row logs the answer.
 		#expect(report.printed == """
 		rows:
@@ -1054,7 +1054,7 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 	}
 
 	/// A node built in a `@Sendable` function is a record only where each of its children has one parent
-	/// (`NodeRecords.mockSendableRefusals(of:in:)`). A world whose root builds a child the shared node builds too keeps
+	/// (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`). A world whose root builds a child the shared node builds too keeps
 	/// that child in its own graph, beneath the root and the shared node both, so it answers apart from a world whose root
 	/// does not, and the two take two rows.
 	@Test
@@ -2257,6 +2257,325 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		#expect(report.differences == [])
 	}
 
+	/// `GammaScreen` builds `gauge: Gauge` itself and through `deck`, whose shared `Panel` builds it too, so its world keeps
+	/// its own `gauge` in its top graph, beside the shared one. `Ticker`, beneath each, receives `logger` only if available,
+	/// and the walk above that read passes the top `gauge`, whose parents the world reaches through the shared graph as
+	/// well as through its root (`MockWorldParents.parents(ofNode:)`): nothing declares `logger` on either path, so the
+	/// read is answered by the mock root, as the world built whole answers it.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_answersOnlyIfAvailableReceiveFromMockRoot_whenWalkPassesRootsOwnChildThatSharedDeclarationAlsoBuilds() async throws {
+		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaScreen: Instantiable {
+					    public init(deck: Deck) {
+					        self.deck = deck
+					    }
+
+					    @Instantiated let deck: Deck
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct GammaScreen: Instantiable {
+					    public init(gauge: Gauge, deck: Deck) {
+					        self.gauge = gauge
+					        self.deck = deck
+					    }
+
+					    @Instantiated let gauge: Gauge
+					    @Instantiated let deck: Deck
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Deck: Instantiable {
+					    public init(panel: Panel) {
+					        self.panel = panel
+					    }
+
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(gauge: Gauge) {
+					        self.gauge = gauge
+					    }
+
+					    @Instantiated let gauge: Gauge
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Gauge: Instantiable {
+					    public init(ticker: Ticker) {
+					        self.ticker = ticker
+					    }
+
+					    @Instantiated let ticker: Ticker
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Ticker: Instantiable {
+					    public init(logger: Logger?) {
+					        self.logger = logger
+					    }
+
+					    @Received(onlyIfAvailable: true) let logger: Logger?
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Logger: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: v0 panel: Panel, record, calls [1]
+		  firstParentCapturesOverridesLocal(d0): false
+		  sendableConfigurationTypeNames(): []
+		  edgesConfigurationsLeaveOut(): []
+		1: v2 gauge: Gauge, record, calls [2]
+		  firstParentCapturesOverridesLocal(d1): false
+		  sendableConfigurationTypeNames(): []
+		  edgesConfigurationsLeaveOut(): []
+		2: v1 ticker: Ticker, record, calls []
+		  namesBoundAgain(): []
+		  wrapperBindingNames(): []
+		  labelsOfUncoveredParametersNamedApart(): []
+		  answersAbove(d2 logger: Logger?): [mock root]
+		  rootBindings(logger): [logger: Logger?]
+		  sendableConfigurationTypeNames(): []
+		rows per variant: [1, 1, 1]
+		worlds:
+		AlphaScreen: [0]
+		GammaScreen: [2, 0]
+		""")
+		#expect(report.differences == [])
+	}
+
+	/// `GammaScreen` builds `gauge` itself before `deck`, which builds `gauge` too, and names `Gauge`'s uncovered `service`
+	/// apart from its own `service: ServiceB`. So its world takes no row `AlphaScreen` made: `Gauge`'s row reads the name
+	/// otherwise, and `Deck`'s row, whose own questions it answers alike, calls that `Gauge` row, which the world has
+	/// already settled on another of. `GammaScreen` takes a row of each of its own.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesRowOfCallerAgain_whenWorldSettledItsCalleeOnAnotherRowBefore() async throws {
+		let report = try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaScreen: Instantiable {
+					    public init(panel: Panel) {
+					        self.panel = panel
+					    }
+
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct GammaScreen: Instantiable {
+					    public init(hub: Hub, service: ServiceB) {
+					        self.hub = hub
+					        self.service = service
+					    }
+
+					    @Instantiated let hub: Hub
+					    @Instantiated let service: ServiceB
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(deck: Deck) {
+					        self.deck = deck
+					    }
+
+					    @Instantiated let deck: Deck
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Hub: Instantiable {
+					    public init(gauge: Gauge, deck: Deck) {
+					        self.gauge = gauge
+					        self.deck = deck
+					    }
+
+					    @Instantiated let gauge: Gauge
+					    @Instantiated let deck: Deck
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Deck: Instantiable {
+					    public init(gauge: Gauge) {
+					        self.gauge = gauge
+					    }
+
+					    @Instantiated let gauge: Gauge
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Gauge: Instantiable {
+					    public init(service: ServiceA) {
+					        self.service = service
+					    }
+
+					    @Instantiated let service: ServiceA
+					}
+					""",
+					"""
+					public struct ServiceA {}
+					""",
+					"""
+					public struct ServiceB {}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: v0 deck: Deck, record, calls [1]
+		  firstParentCapturesOverridesLocal(d0): false
+		  sendableConfigurationTypeNames(): []
+		  edgesConfigurationsLeaveOut(): []
+		1: v1 gauge: Gauge, record, calls []
+		  placeBuilderBinding(service: ServiceA): nil
+		  uncoveredParameterName(service: ServiceA): service
+		  sendableConfigurationTypeNames(): []
+		2: v1 gauge: Gauge, record, calls []
+		  placeBuilderBinding(service: ServiceA): nil
+		  uncoveredParameterName(service: ServiceA): service_ServiceA
+		  sendableConfigurationTypeNames(): []
+		3: v0 deck: Deck, record, calls [2]
+		  firstParentCapturesOverridesLocal(d0): false
+		  sendableConfigurationTypeNames(): []
+		  edgesConfigurationsLeaveOut(): []
+		rows per variant: [2, 2]
+		worlds:
+		AlphaScreen: [0]
+		GammaScreen: [2, 3]
+		""")
+		#expect(report.differences == [])
+	}
+
+	// MARK: Oracle mutations
+
+	/// Each difference the oracles of the rows report, seen reported where a test changes what they compare
+	/// (`MockWorldsOracleMutation`): two screens share `store`, which builds `ticker`, and both read what `ticker` receives
+	/// only if available.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsFrontierCallsMatchingNoVariant_whenOracleUnpairsFrontierCalls() async throws {
+		#expect(try await oracleDifferences(under: .unpairsFrontierCalls) == [
+			"AlphaScreen: the call of v0 matches 0 variants of the world built whole",
+			"BetaScreen: the call of v0 matches 0 variants of the world built whole",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsReadsApart_whenOracleDropsRowsLastRead() async throws {
+		#expect(try await oracleDifferences(under: .dropsRowsLastRead) == [
+			"AlphaScreen: row 0 (v0): reads [] in the row, [\"logger captured Logger?\"] built whole",
+			"BetaScreen: row 0 (v0): reads [] in the row, [\"logger captured Logger?\"] built whole",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsNoRecordBuiltWhole_whenOracleDropsRecordsBuiltWhole() async throws {
+		#expect(try await oracleDifferences(under: .dropsRecordsBuiltWhole) == [
+			"AlphaScreen: row 0 (v0): the world built whole has no parent or no record of v2",
+			"AlphaScreen: row 1 (v1): the world built whole has no parent or no record of v3",
+			"BetaScreen: row 0 (v0): the world built whole has no parent or no record of v2",
+			"BetaScreen: row 1 (v1): the world built whole has no parent or no record of v3",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsCalleesApart_whenOracleDropsRowsLastCallee() async throws {
+		#expect(try await oracleDifferences(under: .dropsRowsLastCallee) == [
+			"AlphaScreen: row 0 (v0): calls 0 rows, the world built whole’s body holds 1 places",
+			"BetaScreen: row 0 (v0): calls 0 rows, the world built whole’s body holds 1 places",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsFieldApart_whenOracleRetypesRowsFunction() async throws {
+		let differences = try await oracleDifferences(under: .retypesRowsFunction)
+		#expect(differences == [
+			"AlphaScreen: row 0 (v0): functionReturnType is Never in the row, nil built whole",
+			"AlphaScreen: row 1 (v1): functionReturnType is Never in the row, nil built whole",
+			"BetaScreen: row 0 (v0): functionReturnType is Never in the row, nil built whole",
+			"BetaScreen: row 1 (v1): functionReturnType is Never in the row, nil built whole",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsRecordOfAnotherKind_whenOracleMakesRowsClosers() async throws {
+		#expect(try await oracleDifferences(under: .makesRowsClosers) == [
+			"AlphaScreen: row 0 (v0): the row is another kind of record than built whole",
+			"AlphaScreen: row 1 (v1): the row is another kind of record than built whole",
+			"BetaScreen: row 0 (v0): the row is another kind of record than built whole",
+			"BetaScreen: row 1 (v1): the row is another kind of record than built whole",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsRowCountsApart_whenOracleDropsLastRowAfterLowering() async throws {
+		#expect(try await oracleDifferences(under: .dropsLastRowAfterLowering) == [
+			"the pre-pass made 2 rows, 1 after the roots are lowered",
+		])
+	}
+
+	/// The clean lowering's oracle reports to the test that observes node records, which the suite's check fails on.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsCleanLoweringApart_whenOracleDropsCleanLoweringsCode() async throws {
+		let (stream, continuation) = AsyncStream.makeStream(of: [String].self)
+		try await withKnownIssue("The suite’s check of node records fails on each clean lowering the oracle finds apart") {
+			_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
+				if !report.differences.isEmpty {
+					continuation.yield(report.differences)
+				}
+			}) {
+				try await oracleDifferences(under: .dropsCleanLoweringsCode)
+			}
+		}
+		continuation.finish()
+		var differences = [[String]]()
+		for await reported in stream {
+			differences.append(reported)
+		}
+		#expect(differences.sorted { $0.joined() < $1.joined() } == [
+			["AlphaScreen: its clean world lays out with homes but not without them"],
+			["BetaScreen: its clean world lays out with homes but not without them"],
+		])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -2467,6 +2786,55 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		}
 		""",
 	]
+
+	/// The rows' differences from what their oracles compare, changed by `mutation`, in a module where `AlphaScreen` and
+	/// `BetaScreen` share `store`, which builds `ticker`, which receives `logger` only if available.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func oracleDifferences(under mutation: MockWorldsOracleMutation) async throws -> [String] {
+		try await MockWorldsOracleMutation.$current.withValue(mutation) {
+			try await Self.rowsReport(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(
+					swiftFileContent: Self.screensInstantiatingPanel + [
+						"""
+						@Instantiable
+						public struct Panel: Instantiable {
+						    public init(store: SessionStore) {
+						        self.store = store
+						    }
+
+						    @Instantiated let store: SessionStore
+						}
+						""",
+						"""
+						@Instantiable
+						public struct SessionStore: Instantiable {
+						    public init(ticker: Ticker) {
+						        self.ticker = ticker
+						    }
+
+						    @Instantiated let ticker: Ticker
+						}
+						""",
+						"""
+						@Instantiable
+						public struct Ticker: Instantiable {
+						    public init(logger: Logger?) {
+						        self.logger = logger
+						    }
+
+						    @Received(onlyIfAvailable: true) let logger: Logger?
+						}
+						""",
+						"""
+						public struct Logger {}
+						""",
+					],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
+			}.differences
+		}
+	}
 
 	/// The one rows' report the module's mock generation hands the observer while `body` runs, with mock roots laid out
 	/// from their records, which the rows are compared with.

@@ -1439,6 +1439,23 @@ extension DependencyTreeGenerator {
 		}
 	}
 
+	/// What a mock root's pins read of the type of `scope` (`TypeFactsMockRootPins`), from one walk of its dependencies:
+	/// `propertiesReadByRequiredReceivesFromAbove(of:publicMockCall:)`, `onlyIfAvailableReceivesFromAbove(of:)` and
+	/// `labelsDeclared(by:)`, in that order.
+	static func mockRootPinReads(of scope: ConstructionScope) -> (required: [(label: String, propertiesRead: Set<Property>)], onlyIfAvailable: [(property: Property, dependency: Dependency)], declaredLabels: Set<String>) {
+		let (declaredLabels, receives) = declaredLabelsAndReceivesFromAbove(of: scope.instantiable, publicMockCall: scope.publicMockCall)
+		var required = [(label: String, propertiesRead: Set<Property>)]()
+		var onlyIfAvailable = [(property: Property, dependency: Dependency)]()
+		for receive in receives {
+			if receive.isRequired {
+				required.append((receive.property.label, receive.propertiesRead))
+			} else {
+				onlyIfAvailable.append((receive.property, receive.dependency))
+			}
+		}
+		return (required, onlyIfAvailable, declaredLabels)
+	}
+
 	/// The labels the type of `scope` declares, as `receivesPassedNilInMockTree` walks them: the types it builds receive
 	/// those from it, so no receive of one beneath it reads the declaration above it.
 	static func labelsDeclared(by scope: ConstructionScope) -> Set<String> {
