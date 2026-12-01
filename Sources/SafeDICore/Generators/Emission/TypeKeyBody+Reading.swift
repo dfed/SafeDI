@@ -140,10 +140,10 @@ extension TypeKeyLayout {
 					statement = .inline(built)
 				}
 			case let .closer(closer):
-				// A seam call that makes its own member again counts for no loop: 2.4.5 wrote such a call as text, which the
-				// type key never read, so a root whose only other loop places stand for one place each was laid out by type
-				// around it. A call that makes other members again keeps its loop, which the root lays out only where the path
-				// key would write it more than once.
+				// A call that makes a member of a loop again keeps its loop, which the root lays out only where the path key would
+				// write it more than once. A seam call that makes its own member again is no closer here: it rebinds the member
+				// in its alias's call written where its place is (`InPlaceCall`), so it counts for no loop, as 2.4.5 wrote it as
+				// text the type key never read.
 				if closer.rebindsLoopMember {
 					loopRebindingBodies.insert(body)
 				}
