@@ -29,7 +29,14 @@ extension NodeRecords {
 		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts,
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
 	) -> [MockLowering.ConfigurationRecord]? {
-		mockConfigurationItems(in: world, frontier: nil, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)?.items.compactMap(\.record)
+		mockConfigurationItems(in: world, frontier: nil, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters).map { walk in
+			var records = [MockLowering.ConfigurationRecord]()
+			// Without a frontier the walk finishes records alone (`MockConfigurationItem.frontier` is made at a frontier's variant).
+			for case let .record(record) in walk.items {
+				records.append(record)
+			}
+			return records
+		}
 	}
 
 	/// The variants of a clean mock world's top graph where its walk takes a row's configuration records rather than
@@ -50,15 +57,6 @@ extension NodeRecords {
 	enum MockConfigurationItem: Sendable {
 		case record(MockLowering.ConfigurationRecord)
 		case frontier(row: Int32, pair: MockWorldsConfigurationRecords.Pair, parentConcreteType: String?, walkOrder: Int)
-
-		/// The record, `nil` at the frontier.
-		var record: MockLowering.ConfigurationRecord? {
-			if case let .record(record) = self {
-				record
-			} else {
-				nil
-			}
-		}
 	}
 
 	/// The walk of `mockConfigurationRecords(in:handWrittenMockDefaultParameters:)`, which, at a variant `frontier` gives a

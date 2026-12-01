@@ -340,10 +340,6 @@ extension NodeRecordSources {
 		parents(of: declaration).count == 1
 	}
 
-	func firstParentCapturesOverridesLocal(_ declaration: DeclarationID) -> Bool {
-		NodeRecords.firstParentCapturesOverridesLocal(declaration, in: self)
-	}
-
 	func buildsMockChildWithOverride(_ declaration: DeclarationID) -> Bool {
 		NodeRecords.buildsMockChildWithOverride(amongEdgesOf: declaration, in: self)
 	}
