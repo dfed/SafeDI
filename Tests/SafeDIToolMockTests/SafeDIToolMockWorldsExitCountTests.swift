@@ -20,6 +20,7 @@
 
 import Foundation
 import SafeDICore
+import SafeDIToolLibrary
 import Testing
 @testable import SafeDIToolTestSupport
 
@@ -31,8 +32,8 @@ import Testing
 /// Runs only where `SAFEDI_MOCK_WORLDS_EXIT_FIXTURE` names a fixture directory: `modules.txt` lists the modules, one a
 /// line, each after the modules it depends on; each module's directory holds `dependencies.txt`, the modules it depends
 /// on directly, one a line, and its Swift files. Every switch of the move to node records is on (production and mock
-/// layout, the mock worlds' sharing, homes), whatever the process's environment holds. The module runs as Bazel runs
-/// `generate`, and its code is not compiled: the counts read no compile. The lines go to the file
+/// layout, the mock worlds' sharing, homes), whatever the process's environment holds. Each module runs as Bazel runs
+/// `generate`, outside the suite's checks, and its code is not compiled: the counts read no compile. The lines go to the file
 /// `SAFEDI_MOCK_WORLDS_EXIT_REPORT` names, or to standard output: each world's line as `MockWorldsBuiltChecks` writes it,
 /// with the module's name in place of the test's, then one line of totals.
 struct SafeDIToolMockWorldsExitCountTests: ~Copyable {
@@ -55,19 +56,19 @@ struct SafeDIToolMockWorldsExitCountTests: ~Copyable {
 	mutating func generate_writesHowEachMockWorldIsBuilt_whenFixtureDirectoryIsNamed() async throws {
 		let environment = ProcessInfo.processInfo.environment
 		let fixture = URL(fileURLWithPath: try #require(environment["SAFEDI_MOCK_WORLDS_EXIT_FIXTURE"]))
-		let modules = try Self.modules(in: fixture)
+		let workDirectory = fixture.appendingPathComponent(".exit-count-work")
+		try? FileManager.default.removeItem(at: workDirectory)
+		try FileManager.default.createDirectory(at: workDirectory, withIntermediateDirectories: true)
+		filesToDelete.append(workDirectory)
 		let (stream, continuation) = AsyncStream.makeStream(of: MockWorldSharingReport.self)
-		_ = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+		try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
 			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
 				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
 					try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
 						try await MockWorldSharingObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-							try await executeSafeDIToolMultiModuleTest(
-								modules: modules,
-								integration: .moduleInfo,
-								compileVerification: .skipped,
-								filesToDelete: &filesToDelete,
-							)
+							for module in try Self.lines(of: fixture.appendingPathComponent("modules.txt")) {
+								try await Self.generate(module: module, fixture: fixture, workDirectory: workDirectory)
+							}
 						}
 					}
 				}
@@ -102,19 +103,27 @@ struct SafeDIToolMockWorldsExitCountTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// The fixture's modules, in the order `modules.txt` lists them, each with every Swift file of its directory, in name
-	/// order.
-	private static func modules(in fixture: URL) throws -> [ModuleFixture] {
-		try lines(of: fixture.appendingPathComponent("modules.txt")).map { name in
-			let directory = fixture.appendingPathComponent(name)
-			let files = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasSuffix(".swift") }.sorted()
-			return ModuleFixture(
-				name: name,
-				packageName: "fixture",
-				swiftFileContent: try files.map { try String(contentsOf: directory.appendingPathComponent($0), encoding: .utf8) },
-				dependencies: try lines(of: directory.appendingPathComponent("dependencies.txt")),
-			)
+	/// Runs `generate` on `module` as Bazel runs it, outside the suite's observers, which would compare each root's
+	/// records with its tree: the module's Swift files in name order, the module info of the modules it depends on, and its
+	/// own module info for the modules after it.
+	private static func generate(module: String, fixture: URL, workDirectory: URL) async throws {
+		let directory = fixture.appendingPathComponent(module)
+		let paths = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasSuffix(".swift") }.sorted().map { directory.appendingPathComponent($0).path }
+		let inputsFile = workDirectory.appendingPathComponent("\(module).csv")
+		try paths.joined(separator: ",").write(to: inputsFile, atomically: true, encoding: .utf8)
+		var arguments = [
+			inputsFile.path,
+			"--combined-output", workDirectory.appendingPathComponent("\(module).swift").path,
+			"--module-info-output", workDirectory.appendingPathComponent("\(module).safedi").path,
+			"--module-name", module,
+		]
+		let dependencies = try lines(of: directory.appendingPathComponent("dependencies.txt"))
+		if !dependencies.isEmpty {
+			let dependenciesFile = workDirectory.appendingPathComponent("\(module)-dependencies.csv")
+			try dependencies.map { workDirectory.appendingPathComponent("\($0).safedi").path }.joined(separator: ",").write(to: dependenciesFile, atomically: true, encoding: .utf8)
+			arguments += ["--dependent-module-info-file-path", dependenciesFile.path]
 		}
+		_ = try await Generate.parse(arguments).generate()
 	}
 
 	private static func lines(of file: URL) throws -> [String] {
