@@ -63,14 +63,59 @@ extension NodeRecords {
 		}
 		var record = try publicMockCallRecord(of: declaration, variant: variant, in: world, receivesBoundAgain: [], enteredSlots: enteredSlots, typesDeclaredEscaping: typesDeclaredEscaping, children: [], filledBuilderValues: filledBuilderValues, overrideFills: overrideFills, isSpelledInPlace: true)
 		let calledType = record.concreteType
-		let indent = ScopeGenerator.standardIndent
 		// The names a fill's body sees where the call declares it, which a function laid out inside it is named apart from:
 		// the call's function, its level functions and its fills.
 		let namesInScope = Set([record.functionName] + records.levelFunctions.functionNames + records.fills.map(\.functionName))
-		let fillsByDeclaration = Dictionary(grouping: records.fills, by: \.facts.declaration)
 		// The key of a call whose part the module's roots share, whose fills' functions one root spells for every root, and
-		// the functions the store holds for it, read once for the call.
+		// the statements the store holds for it.
 		let spelledCall = PublicMockCallKey(callOf: scope).flatMap { world.publicMockCallParts.isShared($0) ? SpelledCallKey(call: $0, namesInScope: namesInScope) : nil }
+		// The statements the call declares before its guard, read whole where the first root of the call's key stored them:
+		// this root then lays out no fill and spells no level function.
+		let closedCall = spelledCall.map { ClosedCallKey(spelledCall: $0, callRecord: scope.identity) }
+		let statements: [GeneratedCode]
+		if let closedCall, let stored = world.publicMockCallParts.closedStatements(of: closedCall) {
+			if let observer = ClosedCallStatementsObservation.observer {
+				try observer.function(ClosedCallStatementsObservation.Reading(stored: stored.map { $0.spelled() }, spelledByReader: statementsBeforeGuard(of: records, spelledCall: spelledCall, namesInScope: namesInScope, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, in: world).map { $0.spelled() }))
+			}
+			statements = stored
+		} else {
+			statements = try statementsBeforeGuard(of: records, spelledCall: spelledCall, namesInScope: namesInScope, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, in: world)
+			if let closedCall {
+				SpelledFillRecording.continuation?.yield(.closedCall(closedCall, statements: statements))
+			}
+		}
+		// The call names the mock's guard after its fills.
+		record.callFields = CallFields(leadingStatement: CallGuard(calledType: calledType, guardTypeName: call.guardTypeName, comment: call.comment), closureArguments: [])
+		// What the call reads of the caller's scope, which its function captures: its arguments but a builder's value, and what
+		// its root level functions hand the fills of the caller's scope.
+		var reads = record.arguments.filter { argument in
+			guard case .spelledArgument = argument.source else { return true }
+			return false
+		}
+		for declaration in records.callerReadDeclarations {
+			reads.append(PlaceRead(argumentLabel: declaration.label, label: declaration.label, property: declaration, source: .binding(label: declaration.label)))
+		}
+		var alias = AliasPlaceRecord(property: record.property, fulfillingProperty: nil, text: "", reads: reads)
+		alias.declaredFunctionNames = [record.functionName]
+		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: statements, statementsAfterLeadingStatement: [])
+		return alias
+	}
+
+	/// The statements a call spelled in place declares before its guard: each fill that declares a function, in the order
+	/// the call's body builds the fills' nodes, then the call's level functions, each member that holds a fill's body
+	/// holding it. A fill's function is read from the module's store where the call's part is shared (`sharedFunctionCode`).
+	private static func statementsBeforeGuard(
+		of records: PublicMockFilledCallRecords,
+		spelledCall: SpelledCallKey?,
+		namesInScope: Set<String>,
+		childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
+		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
+		in world: some NodeRecordSources,
+	) throws -> [GeneratedCode] {
+		GenerationWork.record(1, by: .spellingFilledCallStatements)
+		let indent = ScopeGenerator.standardIndent
+		let fillsByDeclaration = Dictionary(grouping: records.fills, by: \.facts.declaration)
+		// The functions the store holds for the call, read once for the call.
 		let storedFills = spelledCall.map { world.publicMockCallParts.spelledFills(of: $0) } ?? [:]
 		var statements = [GeneratedCode]()
 		var inlinedFillBodies = [String: [String]]()
@@ -90,21 +135,7 @@ extension NodeRecords {
 			}
 		}
 		statements += records.levelFunctions.declarations(indent: indent, inlinedFillBodies: inlinedFillBodies).map(GeneratedCode.text)
-		// The call names the mock's guard after its fills.
-		record.callFields = CallFields(leadingStatement: CallGuard(calledType: calledType, guardTypeName: call.guardTypeName, comment: call.comment), closureArguments: [])
-		// What the call reads of the caller's scope, which its function captures: its arguments but a builder's value, and what
-		// its root level functions hand the fills of the caller's scope.
-		var reads = record.arguments.filter { argument in
-			guard case .spelledArgument = argument.source else { return true }
-			return false
-		}
-		for declaration in records.callerReadDeclarations {
-			reads.append(PlaceRead(argumentLabel: declaration.label, label: declaration.label, property: declaration, source: .binding(label: declaration.label)))
-		}
-		var alias = AliasPlaceRecord(property: record.property, fulfillingProperty: nil, text: "", reads: reads)
-		alias.declaredFunctionNames = [record.functionName]
-		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: statements, statementsAfterLeadingStatement: [])
-		return alias
+		return statements
 	}
 
 	/// `fill`'s function, spelled with `place` and the other inputs, read from `storedFills`, the module's store for the call,
@@ -123,7 +154,7 @@ extension NodeRecords {
 		} else {
 			GenerationWork.record(1, by: .spellingFillFunction)
 			let code = try fill.functionCode(place: place, typesDeclaredEscaping: typesDeclaredEscaping, namesInScope: namesInScope)
-			SpelledFillRecording.continuation?.yield((call: spelledCall, fill: key, code: code))
+			SpelledFillRecording.continuation?.yield(.fill(call: spelledCall, fill: key, code: code))
 			return code
 		}
 	}

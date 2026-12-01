@@ -11346,7 +11346,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			var isOptional = false
 
 			/// A builder of a call of another module's public mock whose places the call fills.
-			struct FilledCallBuilder {
+			struct FilledCallBuilder: Sendable {
 				/// The generator of the call, or, where the builders are read from the root's world, which holds no generator,
 				/// the call's scope record (`filledFamilies(ofCallsFillingEveryBuilder:)`), which no reader looks a call up by.
 				let call: ObjectIdentifier
@@ -11396,7 +11396,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 
 			/// A hole type, and whether its places are built inside a `@Sendable` function or held in a `Sendable` wrapper,
 			/// whose builder the seam takes in its `@Sendable` family.
-			struct Family: Hashable {
+			struct Family: Hashable, Sendable {
 				let holeType: SeamSignature.HoleType
 				let isSendable: Bool
 
@@ -12641,7 +12641,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// the calls' builders of it, the properties of the places they reach, and the property a call would receive the builder
 	/// as if it passed it up, the first in sorted order, which orders the family's stem and label among the builders a call
 	/// passes up.
-	struct FilledFamily {
+	struct FilledFamily: Sendable {
 		let family: MockRootParameters.SeamMockBuilder.Family
 		var callBuilders: [MockRootParameters.SeamMockBuilder.FilledCallBuilder]
 		var placeProperties: [Property]
@@ -12694,6 +12694,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// is made inside a `@Sendable` function, in the order the tree generates them. Such a call fills each builder the
 	/// called mock takes, so each is of a family, and no call re-enters another.
 	static func filledFamilies(ofCallsFillingEveryBuilder calls: [(call: PublicMockCall, record: ObjectIdentifier, isInsideSendableFunction: Bool)]) -> [FilledFamily] {
+		GenerationWork.record(calls.count, by: .listingFilledFamiliesOfCalls)
 		var filledFamilies = [FilledFamily]()
 		var indexByFamily = [MockRootParameters.SeamMockBuilder.Family: Int]()
 		for (call, record, isInsideSendableFunction) in calls {

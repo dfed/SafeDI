@@ -631,8 +631,8 @@ extension DependencyTreeGenerator {
 		spelledFillsContinuation.finish()
 		// The context every root lowered from here on reads, holding the functions the first roots spelled.
 		var lowerContext = mockContext
-		for await (call, fill, code) in spelledFills {
-			lowerContext.publicMockCallParts.store(fillFunctionCode: code, for: fill, of: call)
+		for await spelling in spelledFills {
+			lowerContext.publicMockCallParts.store(spelling)
 		}
 		let otherLowerings = try await lowerings(rootsToLower.filter { !spellingMockedTypes.contains($0.instantiable.concreteInstantiable) }, lowerContext)
 		var spellingLoweringsLeft = spellingLowerings[...]
@@ -753,8 +753,8 @@ extension DependencyTreeGenerator {
 				try await lowerTreeRoots(mockRoots.filter { spellingMockedTypes.contains($0.instantiable.concreteInstantiable) }, lowerContext)
 			}
 			treeSpelledFillsContinuation.finish()
-			for await (call, fill, code) in treeSpelledFills {
-				lowerContext.publicMockCallParts.store(fillFunctionCode: code, for: fill, of: call)
+			for await spelling in treeSpelledFills {
+				lowerContext.publicMockCallParts.store(spelling)
 			}
 			let otherTreeLowerings = try await lowerTreeRoots(mockRoots.filter { !spellingMockedTypes.contains($0.instantiable.concreteInstantiable) }, lowerContext)
 			var spellingTreeLoweringsLeft = spellingTreeLowerings[...]

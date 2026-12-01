@@ -798,6 +798,112 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_spellsCallsStatementsOnceForTwentyRootsLeftUnbuilt_whenEachRootMakesTheCall() async throws {
+		// Twenty roots, each left unbuilt, call `Screen`'s public mock and fill its builders of `Service` and `Logger`: the
+		// first root's lowering spells what the call declares before its guard, its fills' functions and its level
+		// functions, and every other root reads those statements whole from the module's call parts. A root that reads them
+		// spells, for the observer, what it would have written from the fills' own entries, which is the same text.
+		func generate(rootCount: Int, sharesMockWorlds: Bool, comparesReaders: Bool) async throws -> (files: [String: String], statementsSpelled: Int, familiesListed: Int, readings: [ClosedCallStatementsObservation.Reading]) {
+			let roots = (0..<rootCount).map { index in
+				"""
+
+				@Instantiable(generateMock: true)
+				public final class Root\(index): Instantiable {
+				    public init(screen: Screen) {
+				        self.screen = screen
+				    }
+
+				    @Instantiated let screen: Screen
+				}
+				"""
+			}.joined()
+			let modules = [
+				ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
+				import SafeDI
+
+				public protocol Service {}
+
+				public protocol Logger {}
+
+				@Instantiable(generateMock: .public)
+				public final class Screen: Instantiable {
+				    init(service: Service, logger: Logger) {
+				        self.service = service
+				        self.logger = logger
+				    }
+
+				    @Instantiated let service: Service
+				    @Instantiated let logger: Logger
+				}
+				"""]),
+				ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+				import Feed
+				import SafeDI
+
+				@Instantiable(fulfillingAdditionalTypes: [Service.self])
+				public final class DefaultService: Service, Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable(fulfillingAdditionalTypes: [Logger.self])
+				public final class DefaultLogger: Logger, Instantiable {
+				    public init() {}
+				}
+				""" + roots], dependencies: ["Feed"]),
+			]
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let (readingStream, readingContinuation) = AsyncStream.makeStream(of: ClosedCallStatementsObservation.Reading.self)
+			let (files, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(sharesMockWorlds) {
+					try await observingSkipReports(leavesTreesUnbuilt: true, sharesMockWorlds: sharesMockWorlds) { filesToDelete in
+						try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+							try await ClosedCallStatementsObservation.$observer.withValue(comparesReaders ? TaskLocalFunction { readingContinuation.yield($0) } : nil) {
+								try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: sharesMockWorlds && !comparesReaders ? .recordingIssues : .skipped, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
+							}
+						}
+					}
+				}
+			}
+			continuation.finish()
+			readingContinuation.finish()
+			var statementsSpelled = 0
+			var familiesListed = 0
+			for await counted in stream {
+				if counted.step == .spellingFilledCallStatements {
+					statementsSpelled += counted.elementCount
+				} else if counted.step == .listingFilledFamiliesOfCalls {
+					familiesListed += counted.elementCount
+				}
+			}
+			var readings = [ClosedCallStatementsObservation.Reading]()
+			for await reading in readingStream {
+				readings.append(reading)
+			}
+			#expect(reports.filter { $0.outcome == MockRootTreeSkipReport.leftUnbuilt }.count == rootCount)
+			return (files, statementsSpelled, familiesListed, readings)
+		}
+		let shared = try await generate(rootCount: 20, sharesMockWorlds: true, comparesReaders: false)
+		let sharedWithRootAdded = try await generate(rootCount: 21, sharesMockWorlds: true, comparesReaders: false)
+		// One root spells the call's statements, whatever the roots.
+		#expect(shared.statementsSpelled == 1)
+		#expect(sharedWithRootAdded.statementsSpelled == 1)
+		// The families the call fills are listed for the call, never for a root: a root added lists none.
+		#expect(shared.familiesListed > 0)
+		#expect(sharedWithRootAdded.familiesListed == shared.familiesListed)
+		// A module that shares no worlds has no store, and each root spells its own; the files are the same.
+		let apart = try await generate(rootCount: 20, sharesMockWorlds: false, comparesReaders: false)
+		#expect(apart.statementsSpelled == 20)
+		#expect(apart.familiesListed >= 20)
+		#expect(shared.files == apart.files)
+		// Every root but the first reads the stored statements, which are what it spells from the fills' own entries.
+		let compared = try await generate(rootCount: 20, sharesMockWorlds: true, comparesReaders: true)
+		// Each of the nineteen reads at least once: a lowering a test's oracles run beside a root's own reads the store too.
+		#expect(compared.readings.count >= 19)
+		#expect(compared.readings.allSatisfy { !$0.stored.isEmpty && $0.stored == $0.spelledByReader })
+		#expect(compared.files == shared.files)
+	}
+
+	@Test
 	mutating func mock_leavesRootUnbuilt_whenFillOfItsCallBuildsConstantOfItsOwn() async throws {
 		// The fill's tree holds a second type, which the world's names read where they read the fill's.
 		try await expectFilledCallReport(ofRoot: MockRootTreeSkipReport.leftUnbuilt, whenAppDeclares: """

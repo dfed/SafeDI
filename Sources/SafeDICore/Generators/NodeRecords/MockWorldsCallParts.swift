@@ -69,8 +69,69 @@ struct MockWorldsCallParts: Sendable {
 		partsByKey[key] != nil
 	}
 
+	/// The statements a call spelled in place declares before its guard (each fill's function, then its level functions'
+	/// declarations) where the call's root spelled them with `call`'s inputs, or `nil` where no root did yet. A root that
+	/// reads them lays out no fill of the call and spells no level function: its work for the call is one look-up.
+	func closedStatements(of call: ClosedCallKey) -> [GeneratedCode]? {
+		closedStatementsByCall[call]
+	}
+
+	/// Stores the statements a call declares before its guard, which every other root that makes the call with `call`'s
+	/// inputs reads whole. They are the statements the storing root wrote, whose fills' functions are the ones it stored
+	/// per fill (`store(fillFunctionCode:for:of:)`), so the two never disagree. Called only in the driver's serial phase.
+	/// Memory: one entry per shared call and set of names in scope, the text the module writes for the call once anyway,
+	/// held as long as the mock worlds' graph.
+	mutating func store(closedStatements statements: [GeneratedCode], for call: ClosedCallKey) {
+		closedStatementsByCall[call] = statements
+	}
+
+	/// The families of hole type a shared call fills places of, with its builders of each
+	/// (`ScopeGenerator.filledFamilies(ofCallsFillingEveryBuilder:)`), where the driver listed them for the call's scope
+	/// record and for whether the call is made inside a `@Sendable` function, or `nil` where it did not. A root whose one
+	/// filled call is such a call holds the stored list, so the list and each family's builders are made once for the
+	/// module, not once per root.
+	func filledFamilies(ofCallWithRecord record: ObjectIdentifier, isInsideSendableFunction: Bool) -> [ScopeGenerator.FilledFamily]? {
+		filledFamiliesByCall[FilledFamiliesKey(record: record, isInsideSendableFunction: isInsideSendableFunction)]?.families
+	}
+
+	/// Stores the families the call of `record` fills, inside a `@Sendable` function or outside one. The record is held, so
+	/// no other record takes its address while the store lives. Called only in the driver's serial phase. Memory: two
+	/// lists per shared call, each a family per builder the call fills, held as long as the mock worlds' graph.
+	mutating func store(filledFamilies families: [ScopeGenerator.FilledFamily], ofCallWithRecord record: ScopeRecord, isInsideSendableFunction: Bool) {
+		filledFamiliesByCall[FilledFamiliesKey(record: ObjectIdentifier(record), isInsideSendableFunction: isInsideSendableFunction)] = (record, families)
+	}
+
+	private struct FilledFamiliesKey: Hashable {
+		let record: ObjectIdentifier
+		let isInsideSendableFunction: Bool
+	}
+
+	private var filledFamiliesByCall = [FilledFamiliesKey: (record: ScopeRecord, families: [ScopeGenerator.FilledFamily])]()
 	private var partsByKey = [PublicMockCallKey: Part]()
 	private var spelledFillsByCall = [SpelledCallKey: [SpelledFillKey: GeneratedCode]]()
+	private var closedStatementsByCall = [ClosedCallKey: [GeneratedCode]]()
+}
+
+/// What the statements a shared call declares before its guard read when a root spells them: the call's `SpelledCallKey`
+/// and the call's own scope record, from which its fills' records, and so each fill's `SpelledFillKey`, follow. The
+/// record is held, so no other record takes its address while the store lives, and compared by identity.
+struct ClosedCallKey: Hashable, Sendable {
+	init(spelledCall: SpelledCallKey, callRecord: ScopeRecord) {
+		self.spelledCall = spelledCall
+		self.callRecord = callRecord
+	}
+
+	static func == (lhs: ClosedCallKey, rhs: ClosedCallKey) -> Bool {
+		lhs.callRecord === rhs.callRecord && lhs.spelledCall == rhs.spelledCall
+	}
+
+	func hash(into hasher: inout Hasher) {
+		hasher.combine(ObjectIdentifier(callRecord))
+		hasher.combine(spelledCall)
+	}
+
+	private let spelledCall: SpelledCallKey
+	private let callRecord: ScopeRecord
 }
 
 /// What a call's fills' functions read of the call when a root spells them
@@ -113,8 +174,38 @@ struct SpelledFillKey: Hashable, Sendable {
 /// The functions the fills of the first root of each shared call spell, which the driver collects in its serial phase
 /// and stores (`MockWorldsCallParts.store(fillFunctionCode:for:of:)`): set only while those roots are lowered.
 enum SpelledFillRecording {
-	typealias Spelling = (call: SpelledCallKey, fill: SpelledFillKey, code: GeneratedCode)
+	/// One thing a first root spelled: a fill's function, or every statement its call declares before its guard.
+	enum Spelling: Sendable {
+		case fill(call: SpelledCallKey, fill: SpelledFillKey, code: GeneratedCode)
+		case closedCall(ClosedCallKey, statements: [GeneratedCode])
+	}
+
 	@TaskLocal static var continuation: AsyncStream<Spelling>.Continuation?
+}
+
+extension MockWorldsCallParts {
+	/// Stores what a first root spelled (`SpelledFillRecording`).
+	mutating func store(_ spelling: SpelledFillRecording.Spelling) {
+		switch spelling {
+		case let .fill(call, fill, code):
+			store(fillFunctionCode: code, for: fill, of: call)
+		case let .closedCall(call, statements):
+			store(closedStatements: statements, for: call)
+		}
+	}
+}
+
+/// A test's view of the roots that read a shared call's statements from the store (`MockWorldsCallParts.closedStatements(of:)`):
+/// where a test sets the observer, such a root also spells the statements itself, through the per-fill path, and hands
+/// the observer both, so a test fails where the stored statements are not the root's own.
+public enum ClosedCallStatementsObservation {
+	/// The text of the statements one root read from the store, and of those it spells itself.
+	public struct Reading: Sendable {
+		public let stored: [String]
+		public let spelledByReader: [String]
+	}
+
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (Reading) -> Void>?
 }
 
 /// What a call part reads of a call of another module's public mock, spelled so that two calls with equal keys make equal
