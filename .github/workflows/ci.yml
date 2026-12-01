@@ -2959,6 +2959,16 @@ jobs:
       - name: Run generate and query with the Release SafeDITool
         timeout-minutes: 5
         run: Scripts/query-release-smoke-test.sh "$SAFEDI_TOOL"
+      # The executable alone skips `generate` when nothing it reads changed, so
+      # no test runs the skip the way a build does: this runs the release tool
+      # as the SafeDIGenerator plugin runs it over the example package's
+      # sources, and fails unless an unchanged rerun skips, a moved declaration
+      # generates again, and the bytes left equal a run without a record. Under
+      # 10 seconds on a 4-core Linux machine with a debug tool; the limit is for
+      # a hang, set from the first runs.
+      - name: Check that generate skips only when nothing it reads changed
+        timeout-minutes: 5
+        run: Scripts/verify-generate-skip.sh "$SAFEDI_TOOL" "Examples/Example Package Integration/Sources" "$RUNNER_TEMP/generate-skip"
       # `--static-swift-stdlib` links Swift's runtime into the binary but not
       # glibc, so the newest glibc symbol version it binds is the oldest glibc
       # it runs on. Publish builds in Ubuntu 24.04 (`swift:6.4-noble`) so that
