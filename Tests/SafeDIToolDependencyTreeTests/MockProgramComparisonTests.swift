@@ -39,6 +39,11 @@ struct MockProgramComparisonTests {
 	}
 
 	@Test
+	func compare_isEqual_whenAHomeIsDeclaredTwiceAlike() {
+		#expect(MockProgramComparison.compare(records: (Self.actorStoreRecords, Self.actorStoreHomes + [Self.actorStoreHomes[0]]), walk: (Self.actorStoreWalk, [])) == .equal)
+	}
+
+	@Test
 	func compare_isEqual_whenABindingOfAValueToItselfIsDropped() {
 		let walk = Self.edited(Self.ifAvailableWalk, replacing: "        let ifAvailableScreen: S3201_IfAvailableScreen = __safeDI_ifAvailableScreen()\n        return S3201_IfAvailableRoot(ifAvailableScreen: ifAvailableScreen)", with: "        return S3201_IfAvailableRoot(ifAvailableScreen: __safeDI_ifAvailableScreen())")
 		#expect(MockProgramComparison.compare(records: (Self.ifAvailableRecords, []), walk: (walk, [])) == .equal)
@@ -71,6 +76,16 @@ struct MockProgramComparisonTests {
 	}
 
 	@Test
+	func compare_isDifferent_whenALazyValueReadBeforeIsHandedAsAFreshWrapper() {
+		let readHelper = Self.edited(Self.actorStoreHomes[1], replacing: "        }\n        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(actorChild) }", with: "        }\n        _ = actorChild.instance\n        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(actorChild) }")
+		let readWalk = Self.edited(Self.actorStoreWalk, replacing: "LazilyInstantiated<S3169_ActorChild>(__safeDI_actorChild)\n", with: "LazilyInstantiated<S3169_ActorChild>(__safeDI_actorChild)\n                _ = actorChild.instance\n")
+		let homes = [Self.actorStoreHomes[0], readHelper]
+		#expect(MockProgramComparison.compare(records: (Self.actorStoreRecords, homes), walk: (readWalk, [])) == .equal)
+		let freshHelper = Self.edited(readHelper, replacing: "        _ = actorChild.instance\n        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(actorChild) } else { S3169_ActorHelper(actorChild: actorChild) }", with: "        _ = actorChild.instance\n        let freshChild = LazilyInstantiated<S3169_ActorChild> { __safeDI_actorChild(safeDIOverrides: safeDIOverrides.actorChild) }\n        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(freshChild) } else { S3169_ActorHelper(actorChild: freshChild) }")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.actorStoreRecords, [Self.actorStoreHomes[0], freshHelper]), walk: (readWalk, []))))
+	}
+
+	@Test
 	func compare_isDifferent_whenAFunctionAnInstanceIsMadeInGainsAnActor() {
 		let walk = Self.edited(Self.actorStoreWalk, replacing: "            func __safeDI_actorHelper() -> S3169_ActorHelper {", with: "            @MainActor func __safeDI_actorHelper() -> S3169_ActorHelper {")
 		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.actorStoreRecords, Self.actorStoreHomes), walk: (walk, []))))
@@ -96,6 +111,12 @@ struct MockProgramComparisonTests {
 	func compare_isHarnessFault_whenATextHoldsAStatementGeneratedMocksNeverWrite() {
 		let walk = Self.edited(Self.ifAvailableWalk, replacing: "        return S3201_IfAvailableRoot(", with: "        while false {}\n        return S3201_IfAvailableRoot(")
 		#expect(Self.isHarnessFault(MockProgramComparison.compare(records: (Self.ifAvailableRecords, []), walk: (walk, []))))
+	}
+
+	@Test
+	func compare_isHarnessFault_whenTwoDeclarationsOfAHomeDiffer() {
+		let edited = Self.edited(Self.actorStoreHomes[0], replacing: "S3169_ActorWorker(actorHelper: actorHelper) }", with: "S3169_ActorWorker(actorHelper: S3169_ActorHelper.__safeDI_mockBuilder(safeDIOverrides: .init())) }")
+		#expect(Self.isHarnessFault(MockProgramComparison.compare(records: (Self.actorStoreRecords, [edited] + Self.actorStoreHomes), walk: (Self.actorStoreWalk, []))))
 	}
 
 	@Test
