@@ -27,9 +27,11 @@
 # the commit. Each line's graph, in both orders, is run through both tools, and the gate fails unless some root moves
 # from that kind to laid out; a line whose draw is `unchanged` claims that nothing moves and is not run. A missing file, or
 # a line this cannot run, fails the gate.
-# GATE_KNOWN names a file of graphs (`<seed><order>`, one per line) whose difference a ruling approved graph by graph, such
-# as a release's text that does not compile: such a graph that differs is KNOWN, not DIFF, and the summary and the claim
-# block name it. It is known by its name alone, so a new difference on that graph is not seen here.
+# GATE_KNOWN names a file of graphs whose difference a ruling approved graph by graph, such as a release's text that does
+# not compile, one per line: `<seed><order> <sha256 of ON's text> <sha256 of OFF's text>`. Such a graph that differs with
+# exactly those two texts is KNOWN, not DIFF, and the summary and the claim block name it; any other text of that graph,
+# or a line that names the graph alone, leaves it DIFF, so a new difference on a known graph is seen. Each DIFF's line in
+# the log ends with `texts=<ON sha256>,<OFF sha256>`, the two values a ruling's line copies.
 # The last thing it prints is the run's claim block (claim-block.py beside this script), saved as OUTPUT/claim.txt. The
 # head and the base it names are those of the two tools' build records (TOOL.build-record, written by `claim-block.py
 # record` in the command that built the tool); a tool without one is an `unknown build` at head 0000…, which no cut
@@ -118,7 +120,10 @@ worker() { # worker INDEX
         case $w in "equal after rewrite (entries: "*) r=APPROVED; v="entries=$(printf '%s' "${w#*entries: }" | tr -d ') ' )";; esac
       fi
     fi
-    if [ $r = DIFF ] && [ -n "${GATE_KNOWN:-}" ] && grep -qx "$s$o" "$GATE_KNOWN"; then r=KNOWN; fi
+    if [ $r = DIFF ]; then
+      texts="$(sha256sum < "$d/on.swift" | cut -c1-64) $(sha256sum < "$d/off.swift" | cut -c1-64)"
+      if [ -n "${GATE_KNOWN:-}" ] && grep -qxF "$s$o $texts" "$GATE_KNOWN"; then r=KNOWN; else v="${v:+$v }texts=${texts/ /,}"; fi
+    fi
     echo "$s$o $r $eo $en [$forcers] ${v:-}" >> "$d/log"; v=""
     case $r in DIFF|KNOWN|EXITDIFF|ERRDIFF) mkdir -p "$out/keep/$s$o"; cp "$d/g.swift" "$d/off.swift" "$d/on.swift" "$d/off.err" "$d/on.err" "$d/f.txt" "$out/keep/$s$o/" 2>/dev/null;; esac
   done; s=$(( s + workers )); done
