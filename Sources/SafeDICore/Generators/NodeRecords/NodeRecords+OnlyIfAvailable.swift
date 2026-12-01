@@ -49,6 +49,7 @@ extension NodeRecords {
 		answers: OnlyIfAvailableAnswers,
 		fillDeclarations: [Property]? = nil,
 		cycleParameterLabels: Set<String> = [],
+		enclosingFunctionParameterLabels: Set<String> = [],
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children: [GeneratedCode],
@@ -56,7 +57,7 @@ extension NodeRecords {
 		let unavailableProperties: Set<Property>
 		// A member of a cycle reads a label its function takes as a cycle parameter from that parameter, which the call that
 		// sees the root's wrapper passes the instance of (`cycleArguments`), so the body reads no wrapper's instance for it.
-		var instanceProperties = lazilyInstantiatedInstanceProperties.union(answers.rootWrappersInstancesRead(by: variant).filter { !cycleParameterLabels.contains($0.label) })
+		var instanceProperties = lazilyInstantiatedInstanceProperties.union(answers.rootWrappersInstancesRead(by: variant)).filter { !cycleParameterLabels.contains($0.label) && !enclosingFunctionParameterLabels.contains($0.label) }
 		if let fillDeclarations {
 			// A fill's tree is handed what its function binds, takes and captures, and nothing else of the world above it:
 			// each receive only if available reads the declaration of its label there, in the form it reads, or is passed
@@ -73,11 +74,13 @@ extension NodeRecords {
 			for dependency in world.scope(of: declaration).instantiable.dependencies where dependency.source == .received(onlyIfAvailable: true) {
 				if let declared = fillDeclarations.first(where: { $0.label == dependency.property.label }) {
 					if declared.propertyType.isLazilyInstantiated, !dependency.property.propertyType.isLazilyInstantiated {
-						// A value held in an optional `LazilyInstantiated` is read through its instance, which the root's layout
-						// spells as `nil` where the label is declared with several types (`TypeKeyLayout.servesNoRead`): not laid
-						// out here yet.
-						guard !declared.typeDescription.isOptional else { throw NodeRecordRefusal.onlyIfAvailable }
-						instanceProperties.insert(dependency.property.asUnwrappedProperty)
+						// A value held in a `LazilyInstantiated` is read through its instance, and through an optional one's
+						// optionally (`token?.instance`), as the tree's fill reads what its function takes.
+						// A member of a cycle reads a label its function takes as a cycle parameter from that parameter, and a
+						// place inside the function a cycle closes on reads the function's parameter of the label.
+						if !cycleParameterLabels.contains(dependency.property.label), !enclosingFunctionParameterLabels.contains(dependency.property.label) {
+							instanceProperties.insert(declared.typeDescription.isOptional ? dependency.property.asUnwrappedProperty.asOptionalProperty : dependency.property.asUnwrappedProperty)
+						}
 					} else {
 						// A declaration of the label in no form the receive reads, which the tree answers by what else is in
 						// scope where the fill runs, is not answered here yet.
