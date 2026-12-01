@@ -793,7 +793,7 @@ extension MockTreeNamesFromWorld {
 		return (treeNamesByDeclaration, lists)
 	}
 
-	/// The inputs the world whose root is `worldRoot` holds for its root: what the root's subtree receives from above it,
+	/// The inputs `world`, a mock root's world, holds for its root: what the root's subtree receives from above it,
 	/// the names it declares `@escaping`, and its children in the order the world builds them.
 	/// What the subtree receives is the world's rows, each received property spelled as `bound` spells it, or as the world
 	/// spells it where `bound` holds no spelling of it: the properties
@@ -803,11 +803,6 @@ extension MockTreeNamesFromWorld {
 	/// `Property`'s `==` reads without `any`, so they keep the world's spellings.
 	/// A root the world answers calls no public mock and is none, so it receives nothing only such a call does and takes no
 	/// builder.
-	static func rootInputs(of worldRoot: ConstructionScope, spelledAs bound: Set<Property>) -> (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property]) {
-		rootInputs(ofWorld: TypeFactsGraph(root: worldRoot, forMockGeneration: true), spelledAs: bound)
-	}
-
-	/// The same, read from `world`, the mock root's world, which a caller that reads the world again builds once.
 	static func rootInputs(ofWorld world: TypeFactsGraph, spelledAs bound: Set<Property>) -> (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property]) {
 		// The world tells every two spellings apart, and a set of received properties keeps the most explicit of each.
 		// The elements of the root's rows read, which `GenerationWork` counts with the root's edges.
