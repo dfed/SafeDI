@@ -214,6 +214,11 @@ protocol NodeRecordVariantFacts {
 	associatedtype Names: MockRootNamesReading
 	/// What a mock root's lowering names that the records of its world read; empty for a production root's world.
 	var mockRootNames: Names { get }
+	/// What a mock root's lowering names that only the records of the root's level read: the root's own children, and
+	/// the passes over a whole world (`MockRootNames`). Asked unlogged: a row of the mock worlds' shared graph is at no
+	/// root's level, since its world has no root (`TypeFactsGraph.noRoot`, from which no edge leaves), so a row's are
+	/// empty, and a row that asked would differ from the world built whole (`MockWorldsRows`' check of each row).
+	var rootLevelNames: MockRootNames { get }
 }
 
 /// How many declarations and variants a world holds, for a walk that visits every one of them.
@@ -375,6 +380,10 @@ extension NodeRecordSources {
 extension TypeFactsGraph: NodeRecordSources, NodeRecordWholeWorldFacts, NodeRecordCycleParameterSources {
 	var wholeWorld: TypeFactsGraph? {
 		self
+	}
+
+	var rootLevelNames: MockRootNames {
+		mockRootNames
 	}
 
 	func placeCycleParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsVariantCycleParameters {
@@ -2245,7 +2254,7 @@ extension NodeRecords {
 			}
 			// A member of a mock root's loop of builders that nothing outside its loop reads has its function declared and its
 			// wrapper bound nowhere, as the walk writes it (`ScopeGenerator.loopMembersReadOnlyInsideTheirLoop`).
-			if case var .built(built) = record, world.parents(of: declaration).contains(where: { $0.parent == world.rootDeclaration }), world.mockRootNames.loopMembersBoundNowhere.contains(built.property) {
+			if case var .built(built) = record, world.parents(of: declaration).contains(where: { $0.parent == world.rootDeclaration }), world.rootLevelNames.loopMembersBoundNowhere.contains(built.property) {
 				built.declaresOnlyItsFunction = true
 				record = .built(built)
 			}

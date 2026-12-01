@@ -747,6 +747,12 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		names
 	}
 
+	/// None: a row is at no root's level (`NodeRecordVariantFacts.rootLevelNames`). Read where a record asks whether a node
+	/// names its children apart (`NodeRecords.refusalOfNamingApart(_:in:)`), which asks the root's level only of the root.
+	var rootLevelNames: MockRootNames {
+		MockRootNames()
+	}
+
 	var isMockWorld: Bool {
 		graph.isMockWorld
 	}

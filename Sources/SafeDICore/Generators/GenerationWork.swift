@@ -185,7 +185,7 @@ public struct GenerationWork: Sendable {
 		/// roots share as long as each root builds its whole world.
 		case buildingMockRootWorld
 		/// Reaching the declarations of a mock root's world that its tree names read
-		/// (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:nameListReader:)`): each declaration the reach visits.
+		/// (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:nameListReader:answersPublicMockRoot:)`): each declaration the reach visits.
 		case readingMockTreeNamesReach
 		/// Walking a mock root's world in generation order, inside and outside `@Sendable` builder functions, for its tree
 		/// names: each (declaration, inside-`@Sendable`) state the walk visits.

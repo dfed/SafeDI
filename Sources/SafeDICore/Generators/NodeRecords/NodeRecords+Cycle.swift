@@ -300,7 +300,7 @@ extension NodeRecords {
 			// The name a place's function takes before any body renames it: a child of the mock root's level that the mock
 			// names apart is built in a function named after that name (`mockConstructionRecord`).
 			func unrenamedFunctionName(of declaration: DeclarationID, property: Property) -> String {
-				let nameApart = isMockWorld && world.edges(from: world.rootDeclaration).contains(declaration) ? world.mockRootNames.nameApart(of: property) : nil
+				let nameApart = isMockWorld && world.edges(from: world.rootDeclaration).contains(declaration) ? world.rootLevelNames.nameApart(of: property) : nil
 				return ScopeGenerator.functionName(toBuildPropertyNamed: nameApart ?? property.label)
 			}
 			func callee(of entry: BodyEntry) -> VariantID {
