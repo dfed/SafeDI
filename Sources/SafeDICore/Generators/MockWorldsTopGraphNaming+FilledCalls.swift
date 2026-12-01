@@ -23,7 +23,7 @@ extension MockWorldsTopGraphNaming {
 	/// (`MockRootTreeChecks.leavingFilledCallsToWorld()`), named from its world's top graph with no world built whole, or
 	/// why it keeps its tree. `nil` where its world's join does not answer for its calls
 	/// (`MockWorldJoin.filledCallsNeedNoTree(answeredByCall:)`), or its world is not one the pre-pass can decide clean
-	/// before it is named (`named(_:flatParameterMockDefaults:foreignPublicMockTypes:)`): its world built whole then
+	/// before it is named (`named(_:flatParameterMockDefaults:foreignPublicMockTypes:graphs:)`): its world built whole then
 	/// answers and names it (`UnbuiltMockRoot.namedFromWorld`), and nothing is read twice but the join's one pass over the
 	/// top graph's declarations.
 	///
@@ -36,11 +36,13 @@ extension MockWorldsTopGraphNaming {
 		answeredByCall: [PublicMockCallKey: Bool],
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		foreignPublicMockTypes: Set<TypeDescription>,
-	) -> UnbuiltMockRoot.Outcome? {
-		guard let needsNoTree = join.filledCallsNeedNoTree(answeredByCall: answeredByCall) else { return nil }
+		graphs: inout MockWorldsGraph?,
+		isolation _: isolated (any Actor)? = #isolation,
+	) async -> UnbuiltMockRoot.Outcome? {
+		guard let needsNoTree = join.filledCallsNeedNoTree(answeredByCall: answeredByCall, callParts: graphs?.callParts ?? MockWorldsCallParts()) else { return nil }
 		GenerationWork.record(1, by: .askingMockRootWorld)
 		guard needsNoTree else { return .keepsTree(.treeCheck) }
-		guard let outcome = named(promoted, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes) else { return nil }
+		guard let outcome = await named(promoted, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes, graphs: &graphs) else { return nil }
 		guard case let .leftUnbuilt(unbuilt) = outcome, !unbuilt.signature.seamMockBuilders.allSatisfy({ $0.internalName == $0.label }) else { return outcome }
 		return .keepsTree(.treeNames)
 	}

@@ -827,6 +827,216 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_holdsCalledMocksOverridesInPublicConfiguration_whenPublicMocksConfiguredNodeCallsMockThatTakesOverrides() async throws {
+		// `Holder`'s public configuration holds `Screen`'s own overrides under the call's label, as the walk's does; `Holder`'s
+		// function takes that configuration as its overrides, where the walk reads `safeDIOverrides.holder.screen` from
+		// `mock()`'s overrides instead (numbered difference 48).
+		let (output, reports) = try await mockOfRoot(
+			feed: Self.screen(receivesSession: false),
+			app: """
+			@Instantiable(generateMock: .public)
+			public final class Root: Instantiable {
+			    public init(holder: Holder) {
+			        self.holder = holder
+			    }
+
+			    @Instantiated let holder: Holder
+			}
+
+			@Instantiable
+			public final class Holder: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+			""",
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            holder: __safeDI_App_Holder_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                holder: holder
+		            )
+		        }
+
+		        public var holder: __safeDI_App_Holder_MockConfiguration { __safeDI_storage.holder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                holder: __safeDI_App_Holder_MockConfiguration
+		            ) {
+		                self.holder = holder
+		            }
+
+		            let holder: __safeDI_App_Holder_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_holder(safeDIOverrides: __safeDI_App_Holder_MockConfiguration) -> Holder {
+		            _ = Screen.__safeDI_Screen_mock_51799E6AA5E7B634.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            let screen = Screen.__safeDI_mock(safeDIOverrides: safeDIOverrides.screen)
+		            return Holder.__safeDI_init(screen: screen, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
+		        return Root(holder: holder)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_51799E6AA5E7B634 {}
+		}
+		#endif
+
+		#if DEBUG
+		/// Configuration for how `Holder` is constructed within the public mock trees of module `App`.
+		nonisolated public struct __safeDI_App_Holder_MockConfiguration {
+		    public init(
+		        screen: Screen.SafeDIOverrides = .init(),
+		        _ safeDIBuilder: ((Screen) -> Holder)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            screen: screen,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var screen: Screen.SafeDIOverrides { __safeDI_storage.screen }
+		    /// Overrides how `Holder` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((Screen) -> Holder)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            screen: Screen.SafeDIOverrides,
+		            safeDIBuilder: ((Screen) -> Holder)?
+		        ) {
+		            self.screen = screen
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let screen: Screen.SafeDIOverrides
+		        let safeDIBuilder: ((Screen) -> Holder)?
+		    }
+		}
+
+		extension Holder {
+		    static func __safeDI_init(screen: Screen, safeDIBuilder: ((Screen) -> Holder)?) -> Holder {
+		        if let safeDIBuilder { safeDIBuilder(screen) } else { Holder(screen: screen) }
+		    }
+		}
+		#endif
+
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_holdsOverrideClosureInPublicOverrides_whenPublicMockCallsMockThatTakesNoOverrides() async throws {
+		// `Screen`'s mock takes no overrides, so `Root`'s public overrides hold the closure that builds it, as the walk's do.
+		let (output, reports) = try await mockOfRoot(
+			feed: Self.screen(holdsAnalytics: false, receivesSession: false),
+			app: """
+			@Instantiable(generateMock: .public)
+			public final class Root: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+			""",
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            screen: (() -> Screen)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen
+		            )
+		        }
+
+		        public var screen: (() -> Screen)? { __safeDI_storage.screen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: (() -> Screen)?
+		            ) {
+		                self.screen = screen
+		            }
+
+		            let screen: (() -> Screen)?
+		        }
+		    }
+
+		    public static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        _ = Screen.__safeDI_Screen_mock_CBF29CE484222325.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        let screen = if let safeDIBuilder = safeDIOverrides.screen { safeDIBuilder() } else { Screen.__safeDI_mock() }
+		        return Root(screen: screen)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_51799E6AA5E7B634 {}
+		}
+		#endif
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenInstantiatorCallsMockThatTakesNoOverrides() async throws {
 		let (output, reports) = try await mockOfRoot(
 			feed: Self.screen(forwardsID: true, holdsAnalytics: false, receivesSession: false),

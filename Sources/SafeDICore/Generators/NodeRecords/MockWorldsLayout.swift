@@ -32,11 +32,11 @@ extension MockWorldsSharing {
 	/// row); a type's first row can give one, but a candidate that is left out always has a row, else it was added, so a
 	/// first row never lands on a candidate left out. So a candidate with no home under S(n) has none under any set
 	/// that holds S(n), and every such set that is final holds every S(n).
-	static func worldsLaidOut<State>(startingFrom start: [Bool], isCandidate: [Bool], state: inout State, adding: (inout State, [Int]) -> Void, ownHomes: (inout State, [Int]) -> [Bool]) -> [Bool] {
+	static func worldsLaidOut<State>(startingFrom start: [Bool], isCandidate: [Bool], state: inout State, adding: (inout State, [Int]) async -> Void, ownHomes: (inout State, [Int]) -> [Bool]) async -> [Bool] {
 		var isLaidOut = zip(start, isCandidate).map { $0 || !$1 }
 		var added = isLaidOut.indices.filter { isLaidOut[$0] }
 		repeat {
-			adding(&state, added)
+			await adding(&state, added)
 			let leftOut = isLaidOut.indices.filter { !isLaidOut[$0] }
 			added = zip(leftOut, leftOut.isEmpty ? [] : ownHomes(&state, leftOut)).filter { !$0.1 }.map(\.0)
 			for world in added {
@@ -82,13 +82,25 @@ extension MockWorldsSharing {
 		differences += leftOut.filter { homes?.homeByType[worlds[$0].mockedType] == nil }.map { "\(worlds[$0].mockedType.asSource) is left out with no home the pass of rows spells" }
 		// The facts' candidacy against the names': a candidate the names make no one call of its own home fails, and so does a
 		// root the facts lay out that the names make one, but for a promotion that binds a value, laid out by ruling.
+		// A root whose top graph refused it for calling a declaration its world builds whole (`.callsBuiltWhole`), a reason
+		// a root left out of the rows does not have, is listed, not failed: the rows graph's candidacy does not ask it.
+		let fromTopGraphs = candidacyOracle?.fromTopGraphs ?? []
+		let callsBuiltWhole = fromTopGraphs.indices.filter { fromTopGraphs[$0] == .laidOut(.callsBuiltWhole) && candidacyOracle?.fromFacts[$0] == .candidate }
 		let candidacies = candidacyOracle.map { Array(zip($0.fromFacts, $0.fromNames).enumerated()) } ?? []
-		differences += candidacies.filter { $0.element.0 == .candidate && !$0.element.1 }.map { "\(worlds[$0.offset].mockedType.asSource) is a candidate from facts that its names make no one call of its own home" }
-		differences += candidacies.filter { $0.element.1 && $0.element.0 != .candidate && $0.element.0 != .laidOut(.promotedCapture) }.map { "\(worlds[$0.offset].mockedType.asSource) is laid out from facts (\($0.element.0.map { "\($0)" } ?? "none")) that its names make one call of its own home" }
+		// Asked of every root once, before the filters below, which each ask it of only some roots.
+		let refusedForWantOfFact = (candidacyOracle?.fromFacts ?? []).map { $0?.isWantOfFact == true }
+		differences += candidacies.filter { $0.element.0 == .candidate && !$0.element.1 && !callsBuiltWhole.contains($0.offset) }.map { "\(worlds[$0.offset].mockedType.asSource) is a candidate from facts that its names make no one call of its own home" }
+		differences += candidacies.filter { $0.element.1 && $0.element.0 != .candidate && $0.element.0 != .laidOut(.promotedCapture) && !refusedForWantOfFact[$0.offset] }.map { "\(worlds[$0.offset].mockedType.asSource) is laid out from facts (\($0.element.0.map { "\($0)" } ?? "none")) that its names make one call of its own home" }
+		// The rows graph's candidacy against the top graph's: a candidate the top graph refused fails but where it is listed,
+		// and a root the rows graph lays out that the top graph made a candidate fails but for a refusal for want of a fact.
+		let againstTopGraphs = candidacyOracle.map { Array(zip($0.fromFacts, $0.fromTopGraphs).enumerated()) } ?? []
+		differences += againstTopGraphs.filter { $0.element.0 == .candidate && $0.element.1 != .candidate && !callsBuiltWhole.contains($0.offset) }.map { "\(worlds[$0.offset].mockedType.asSource) is a candidate from the rows graph that its top graph lays out (\($0.element.1.map { "\($0)" } ?? "none"))" }
+		differences += againstTopGraphs.filter { $0.element.1 == .candidate && $0.element.0 != .candidate && !refusedForWantOfFact[$0.offset] }.map { "\(worlds[$0.offset].mockedType.asSource) is laid out from the rows graph (\($0.element.0.map { "\($0)" } ?? "none")) that its top graph makes a candidate" }
 		return MockWorldsLayoutReport(
 			worldsLeftOut: leftOut.map { worlds[$0].mockedType.asSource },
 			rounds: layoutRounds.map { $0.map { worlds[$0].mockedType.asSource } },
 			differences: differences,
+			candidatesCallingBuiltWhole: callsBuiltWhole.map { worlds[$0].mockedType.asSource },
 		)
 	}
 
@@ -115,6 +127,17 @@ public struct MockWorldsLayoutReport: Equatable, Sendable {
 	public let rounds: [[String]]
 	/// How the loop's result differs from one pass over its final set, or where a world left out has no home under it.
 	public let differences: [String]
+	/// The mocked types the rows graph makes candidates that their top graphs laid out for calling a declaration their
+	/// worlds build whole (`MockWorldsCandidacy.laidOut(.callsBuiltWhole)`), in the order of the worlds: listed, since a
+	/// root left out of the rows has no such reason, and held to the comparison with its world built whole.
+	public let candidatesCallingBuiltWhole: [String]
+
+	public init(worldsLeftOut: [String], rounds: [[String]], differences: [String], candidatesCallingBuiltWhole: [String] = []) {
+		self.worldsLeftOut = worldsLeftOut
+		self.rounds = rounds
+		self.differences = differences
+		self.candidatesCallingBuiltWhole = candidatesCallingBuiltWhole
+	}
 }
 
 /// Only a test sets it.
@@ -130,10 +153,10 @@ extension MockWorldsSharing {
 	/// Where `sharing` leaves some world out of the rows, the pre-pass made with every world laid out and its pass of rows,
 	/// from which the clean lowering's oracle lays out a root left out without homes, as the module did before any world
 	/// was left out: no work of generation's.
-	static func everyWorldLaidOut(of sharing: MockWorldsSharing?, graphs: MockWorldsGraph?, actorScan: TypeFactsActorFold?) -> (sharing: MockWorldsSharing, prelaidRows: PrelaidRows?)? {
+	static func everyWorldLaidOut(of sharing: MockWorldsSharing?, graphs: MockWorldsGraph?, actorScan: TypeFactsActorFold?) async -> (sharing: MockWorldsSharing, prelaidRows: PrelaidRows?)? {
 		guard let sharing, sharing.isLaidOut.contains(false), let graphs, let actorScan else { return nil }
-		return GenerationWork.$observer.withValue(nil) {
-			let everyWorld = MockWorldsSharing(graphs: graphs, worlds: sharing.worlds, actorScan: actorScan, namingLater: sharing.namingLater)
+		return await GenerationWork.$observer.withValue(nil) {
+			let everyWorld = await MockWorldsSharing(graphs: graphs, worlds: sharing.worlds, actorScan: actorScan, namingLater: sharing.namingLater)
 			return (sharing: everyWorld, prelaidRows: TypeKeyBody.modulePassOfRows(everyWorld.prelaidRowInputs()))
 		}
 	}
