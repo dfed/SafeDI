@@ -22,18 +22,24 @@ import random, sys
 # host, so one module's mock worlds share `Gizmo`'s row with `Gizmo`'s own mock (life-like 5's F0 failed to compile
 # there: a shared builder returned the existential where `Gizmo.mock()` returns `Gizmo`). Every draw is from the
 # seed's own streams, so a seed names one graph on every machine. Last, the eraser is now and then a struct whose
-# initializer numbers its calls, and the existential's protocol class-bound.
+# initializer numbers its calls, and the existential's protocol class-bound. `c` adds, from a stream of its own, to Lib or
+# App: `Screen`, a mock that builds itself again through an instantiator and holds `Leaf` (by value or through a
+# builder); `LeafHost`, a mock that builds `Leaf` away from the cycle; now and then `LeafHub`, a mock that builds both;
+# and now and then `ReadLeaf`, which `Screen` builds and which reads `token`, a label `Screen` declares, required or
+# only if available; `Leaf` holds a numbered `LeafPart` now and then, and `LeafShelf` builds `LeafHost` now and
+# then. Every leaf and screen numbers its constructions (`call`), so a merged or skipped one shifts them.
 WRAP_PLAIN = ("Instantiator", "LazilyInstantiated")
 WRAP_SENDABLE = ("SendableInstantiator", "SendableLazilyInstantiated")
 
 
-def gen(seed, reverse=False, mocks=False, wide=False, erased=False):
+def gen(seed, reverse=False, mocks=False, wide=False, erased=False, cycle_leaf=False):
     r = random.Random(seed ^ 0x47656E33)
     sendable = r.random() < 0.3  # every wrapper `Sendable`, so a place can be in the `@Sendable` family
     wrappers = WRAP_SENDABLE if sendable else WRAP_PLAIN
     mr = random.Random(seed ^ 0x6D6F636B33)
     wr = random.Random(seed ^ 0x57696465)  # `w` only
     er = random.Random(seed ^ 0x45726173)  # `e` only
+    cr = random.Random(seed ^ 0x43796C65)  # `c` only
 
     def mocked(chance):
         return mr.random() < (0.7 if mocks else chance)
@@ -108,7 +114,53 @@ def gen(seed, reverse=False, mocks=False, wide=False, erased=False):
             modules[module][at] = "public protocol GizmoApi: AnyObject, Sendable {}"
             drawn.append("gizmoApiClassBound")
 
+    def counted(module, name, deps, attrs=""):
+        """A class whose initializer numbers its calls from a counter of its own, stored as `call`."""
+        if reverse: deps = list(reversed(deps))
+        params = ", ".join(f"{l}: {t}" for _, l, t in deps)
+        body = " ".join(f"self.{l} = {l};" for _, l, t in deps)
+        modules[module] += [f"public enum {name}Count {{ nonisolated(unsafe) public static var calls = 0 }}",
+                            f"@Instantiable{attrs}", f"public final class {name}: Instantiable, @unchecked Sendable {{",
+                            f"    public init({params}) {{ {body} {name}Count.calls += 1; call = {name}Count.calls }}",
+                            "    public let call: Int"] + [f"    {m} let {l}: {t}" for m, l, t in deps] + ["}"]
+
+    def cycle_leaf_cells(module):
+        """`Screen` builds itself again through an instantiator and holds `Leaf`, which `LeafHost` builds away from the
+        cycle; `ReadLeaf` reads a label `Screen` declares. Each leaf numbers its constructions."""
+        self_builder = cr.choice(wrappers[:1] + (("SendableInstantiator",) if not sendable else ("Instantiator",)))
+        leaf_mocked = cr.random() < 0.3
+        counted(module, "Leaf", [], attrs="(generateMock: true)" if leaf_mocked else "")
+        leaf_form = cr.choice(["val", "val", "inst"])
+        leaf_place = ("@Instantiated", "leaf", "Leaf") if leaf_form == "val" else ("@Instantiated", "leafBuilder", f"{wrappers[0]}<Leaf>")
+        screen = [("@Instantiated", "screenBuilder", f"{self_builder}<Screen>"), leaf_place]
+        reads = cr.choice(["required", "ifAvailable", "none"])
+        if reads != "none":
+            screen.insert(cr.randrange(len(screen) + 1), ("@Instantiated", "token", "Token"))
+            read = ("@Received", "token", "Token") if reads == "required" else ("@Received(onlyIfAvailable: true)", "token", "Token?")
+            counted(module, "ReadLeaf", [read])
+            screen.insert(cr.randrange(len(screen) + 1), ("@Instantiated", "readLeaf", "ReadLeaf"))
+        counted(module, "Screen", screen, attrs="(generateMock: true)")
+        counted(module, "LeafHost", [("@Instantiated", "leaf", "Leaf")] + ([("@Instantiated", "token", "Token")] if cr.random() < 0.3 else []), attrs="(generateMock: true)")
+        hub = cr.random() < 0.5  # one world that builds the screen and the leaf beside it
+        if hub:
+            counted(module, "LeafHub", [("@Instantiated", "screen", "Screen"), ("@Instantiated", "leaf", "Leaf")], attrs="(generateMock: true)")
+        # Drawn last, so the draws above keep their graph: `Leaf` holds a numbered part, so its mock configuration has a
+        # field and its row can have a shared builder (a type with nothing to configure keeps a local function), and
+        # `LeafShelf` builds `LeafHost`, so a second world reaches `Leaf` away from the cycle.
+        if cr.random() < 0.8:
+            at = modules[module].index("public final class Leaf: Instantiable, @unchecked Sendable {")
+            modules[module][at + 1:at + 3] = ["    public init(leafPart: LeafPart) { self.leafPart = leafPart; LeafCount.calls += 1; call = LeafCount.calls }",
+                                              "    public let call: Int", "    @Instantiated let leafPart: LeafPart"]
+            counted(module, "LeafPart", [])
+            drawn.append("leafHoldsPart")
+        if cr.random() < 0.6:
+            counted(module, "LeafShelf", [("@Instantiated", "leafHost", "LeafHost") if cr.random() < 0.5 else ("@Instantiated", "leafHostBuilder", f"{wrappers[0]}<LeafHost>")], attrs="(generateMock: true)")
+            drawn.append("leafShelf")
+        drawn.extend([f"cycleLeafIn:{module}", "selfBuilder:" + self_builder, "leafOnCycle:" + leaf_form, "readLeaf:" + reads]
+                     + (["leafMocked"] if leaf_mocked else []) + (["leafHub"] if hub else []))
+
     gizmo_module = er.choice(["Lib", "App"]) if erased else None
+    if cycle_leaf: cycle_leaf_cells(cr.choice(["Lib", "App"]))
     lib = modules["Lib"]
     lib += ["public protocol HoleApi: Sendable {}", "public protocol GadgetApi: Sendable {}"]
     cls("Lib", "Session", [])
@@ -198,6 +250,6 @@ def gen(seed, reverse=False, mocks=False, wide=False, erased=False):
 
 if __name__ == "__main__":
     flags = "".join(sys.argv[2:])
-    text, drawn = gen(int(sys.argv[1]), "r" in flags, "m" in flags, "w" in flags, "e" in flags)
+    text, drawn = gen(int(sys.argv[1]), "r" in flags, "m" in flags, "w" in flags, "e" in flags, "c" in flags)
     if "d" in flags: print(" ".join(drawn))
     else: print(text, end="")
