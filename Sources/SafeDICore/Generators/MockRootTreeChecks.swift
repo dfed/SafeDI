@@ -95,8 +95,8 @@ struct MockRootTreeChecks: Sendable {
 		// as where the scopes are not read.
 		guard !(isPublicMock && facts.holdsHoleOrReceivedLazyWrapper) else {
 			needingTree = Set(MockRootTreeCheck.allCases)
-			self.holdsCall = true
-			self.callsThatNeedTree = true
+			holdsCall = true
+			callsThatNeedTree = true
 			self.readsScopes = false
 			needingTreeBesideFills = needingTree
 			asksWorldForFills = false
