@@ -39,7 +39,7 @@ struct TypeFactsArrivals: OptionSet, Hashable, Sendable {
 ///
 /// Memory: one byte per read of each variant, for as long as a caller holds it.
 struct TypeFactsReadArrivals: Sendable {
-	init(world: TypeFactsGraph) {
+	init(world: some TypeFactsWorld) {
 		var offsets = [Int32](repeating: 0, count: world.variantCount + 1)
 		for variant in 0..<Int32(world.variantCount) {
 			offsets[Int(variant) + 1] = offsets[Int(variant)] + Int32(world.keys(of: variant).count)

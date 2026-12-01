@@ -102,7 +102,7 @@ struct CycleParameter: Hashable, Sendable {
 	/// The property one parameter takes to pass `forms`, the forms of one label a function's body receives from the
 	/// scopes enclosing it, of which some receiver requires `requiredForms`, with the forms it passes; or `nil` where no
 	/// one parameter can pass them (see `parameters(firstReceives:…)`, which states the rule). It reads the forms alone,
-	/// so the per-type facts type a function's parameter by it too (`TypeFactsGraph.parameterType(of:_:arrivals:)`).
+	/// so the per-type facts type a function's parameter by it too (`TypeFactsWorld.parameterType(of:_:)`).
 	static func property(passing forms: Set<Property>, requiredForms: Set<Property>) -> (property: Property, passedForms: Set<Property>)? {
 		// The forms the parameter must provide: those a receiver requires, or every form where none is required.
 		let formsToProvide = requiredForms.isEmpty ? forms : requiredForms
