@@ -77,20 +77,41 @@ struct MockRootTreeChecks: Sendable {
 		}
 		// The root's scope and each scope it builds that the map's fold did not meet are read here; every other scope it
 		// builds answers for its whole tree from the fold.
+		// The scopes inside the fills of the calls of other modules' public mocks are read for one thing: whether a call
+		// there needs the tree. The module's checks of calls walk them
+		// (`ScopeGenerator.publicMockCallsUnderOtherMockCondition(ofTreeRootedAt:)`,
+		// `ScopeGenerator.publicMockTierOmissions(ofTreeRootedAt:)`), and the world's answer for the fills
+		// (`leavingFilledCallsToWorld()`) answers neither. The world answers the other checks of the fills.
 		var facts = SubtreeFacts()
 		var visitedScopes: Set<Scope> = [mockRootScope]
-		var scopesToVisit = [mockRootScope]
-		while let scope = scopesToVisit.popLast() {
-			if let subtreeFacts = mapFacts.subtreeFacts(of: scope) {
+		var visitedScopesInsideFills = Set<Scope>()
+		var scopesToVisit = [(scope: mockRootScope, isInsideFill: false)]
+		while let (scope, isInsideFill) = scopesToVisit.popLast() {
+			if isInsideFill {
+				if let reachesCallNeedingTree = mapFacts.reachesCallNeedingTree(from: scope) {
+					facts.formUnion(callsThatNeedTree: reachesCallNeedingTree)
+				} else {
+					facts.formUnion(callsThatNeedTree: Self.callNeedsTree(scope))
+					for builtScope in scope.propertiesToGenerate.compactMap(\.builtScope) where visitedScopesInsideFills.insert(builtScope).inserted {
+						scopesToVisit.append((builtScope, true))
+					}
+					for case let .fill(_, fillScope) in scope.holeArguments where visitedScopesInsideFills.insert(fillScope).inserted {
+						scopesToVisit.append((fillScope, true))
+					}
+				}
+			} else if let subtreeFacts = mapFacts.subtreeFacts(of: scope) {
 				facts.formUnion(subtreeFacts)
 			} else {
 				facts.formUnion(SubtreeFacts(ownFactsOf: scope))
 				for builtScope in scope.propertiesToGenerate.compactMap(\.builtScope) where visitedScopes.insert(builtScope).inserted {
-					scopesToVisit.append(builtScope)
+					scopesToVisit.append((builtScope, false))
+				}
+				for case let .fill(_, fillScope) in scope.holeArguments where visitedScopesInsideFills.insert(fillScope).inserted {
+					scopesToVisit.append((fillScope, true))
 				}
 			}
 		}
-		GenerationWork.record(visitedScopes.count, by: .promotingMockRoot)
+		GenerationWork.record(visitedScopes.count + visitedScopesInsideFills.count, by: .promotingMockRoot)
 		// A public mock that holds a hole or takes a wrapper, which its world does not hold yet: every check walks its tree,
 		// as where the scopes are not read.
 		guard !(isPublicMock && facts.holdsHoleOrReceivedLazyWrapper) else {
@@ -134,6 +155,14 @@ struct MockRootTreeChecks: Sendable {
 		asksWorldForFills = holdsFillOrPlace && !facts.holdsPlaceOrFillBesidePublicMockCalls && !facts.callsThatNeedTree
 	}
 
+	/// Whether the module's checks of calls can report `scope`'s call of another module's public mock: its module's mock
+	/// condition is another, or its leaf receives a value only if available, as it does each parameter its tier omits and
+	/// each `T? = nil` parameter it takes.
+	static func callNeedsTree(_ scope: Scope) -> Bool {
+		guard let publicMockCall = scope.publicMockCall else { return false }
+		return !publicMockCall.mockConditionsAgree || scope.instantiable.dependencies.contains(where: { $0.source == .received(onlyIfAvailable: true) })
+	}
+
 	/// The checks that need the root's generator tree.
 	private(set) var needingTree: Set<MockRootTreeCheck>
 
@@ -144,7 +173,8 @@ struct MockRootTreeChecks: Sendable {
 	let holdsCall: Bool
 
 	/// Whether a call in the tree needs it: one that fills a builder or passes one up, a seam's, a hole's site, or a call of
-	/// another module's public mock that receives a value only if available or whose module's mock condition is another.
+	/// another module's public mock, in a scope of the tree or inside a fill, that receives a value only if available or
+	/// whose module's mock condition is another.
 	/// The module's checks of calls report the second (`ScopeGenerator.publicMockCallsUnderOtherMockCondition(ofTreeRootedAt:)`)
 	/// and, of the first, a parameter the call's tier omits whose value the tree holds
 	/// (`ScopeGenerator.publicMockTierOmissions(ofTreeRootedAt:)`), and `mock()` takes an override, named from the tree, for
@@ -228,10 +258,7 @@ extension MockRootTreeChecks {
 				}
 			}
 			holdsPlaceOrFillBesidePublicMockCalls = scope.seamCall != nil || (scope.publicMockCall == nil && !scope.holeArguments.isEmpty) || passesBuilderUp
-			// The call's leaf receives only if available each parameter its tier omits and each `T? = nil` parameter it takes.
-			if let publicMockCall = scope.publicMockCall {
-				callsThatNeedTree = !publicMockCall.mockConditionsAgree || scope.instantiable.dependencies.contains(where: { $0.source == .received(onlyIfAvailable: true) })
-			}
+			callsThatNeedTree = MockRootTreeChecks.callNeedsTree(scope)
 			// A public mock's holes and the wrappers it takes as parameters are its tree's alone.
 			holdsHoleOrReceivedLazyWrapper = scope.propertiesToGenerate.contains(where: {
 				if case .hole = $0 {
@@ -244,6 +271,11 @@ extension MockRootTreeChecks {
 			holdsSendableWrapper = scope.instantiable.dependencies.contains(where: \.property.propertyType.isSendable)
 				|| scope.propertiesToGenerate.contains(where: \.property.propertyType.isSendable)
 			unpassableCycleLabelReach.read(scope, keepingLabelsIn: candidateLabels)
+		}
+
+		/// Joins whether a call inside a fill of the tree needs the tree (`MockTreeCheckFacts.reachesCallNeedingTree(from:)`).
+		mutating func formUnion(callsThatNeedTree otherCallsThatNeedTree: Bool) {
+			callsThatNeedTree = callsThatNeedTree || otherCallsThatNeedTree
 		}
 
 		/// Joins what `other` holds.
@@ -264,7 +296,7 @@ extension MockRootTreeChecks {
 		/// Whether a scope calls a seam, holds a hole's site, or passes a builder up.
 		private(set) var holdsPlaceOrFillBesidePublicMockCalls = false
 		/// Whether a call of another module's public mock receives a value only if available or is under another mock
-		/// condition.
+		/// condition: in the scopes, and, for the facts a map folds, inside the fills of their calls too.
 		private(set) var callsThatNeedTree = false
 		/// Whether a scope holds a hole or receives a `LazilyInstantiated` wrapper, which only a public mock's tree holds.
 		private(set) var holdsHoleOrReceivedLazyWrapper = false

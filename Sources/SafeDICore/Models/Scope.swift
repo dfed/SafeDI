@@ -460,7 +460,7 @@ extension ScopeRecord {
 			typeFactsPlaces: &unrecordedPlaces,
 			scopeGeneratorLimit: scopeGeneratorLimit,
 		)
-		if let observer = ConstructionMemoOracle.observer {
+		if let observer = ConstructionMemoOracle.boundObserver {
 			// The build with the memo shares it across every tree created with this memo, whatever the memo's own sharing,
 			// so that the oracle judges every reuse either sharing makes. The places it keys are the oracle's, not the tree's, so no test sees them.
 			var oracleMemo = constructionMemo.oracleMemo
@@ -3940,7 +3940,7 @@ struct NearestDeclarations: Sendable {
 	private var mockRootPromotedProperties = Set<Property>()
 
 	/// The nearest declarations of `labels` alone, as declarations a tree is given: what a body keyed by the answers to
-	/// those labels is built beneath, whatever else its path declares (`VariantBodyObservation`).
+	/// those labels is built beneath, whatever else its path declares.
 	func keeping(labels: [String]) -> NearestDeclarations {
 		var kept = NearestDeclarations()
 		for label in labels {

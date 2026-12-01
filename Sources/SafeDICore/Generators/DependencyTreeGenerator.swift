@@ -432,7 +432,7 @@ public actor DependencyTreeGenerator {
 		// Each root's fill findings, from its tree and from its world, before the check below throws any. A seam's own
 		// root reads no world of the module's set (`plannedRootCode(of:typeFacts:declaredTypeNames:)`), so its world is
 		// built here as node records build it, and only its hidings of re-entering calls are compared.
-		if let observer = FillFindingsObservation.observer {
+		if let observer = FillFindingsObservation.boundObserver {
 			for root in roots {
 				guard let tree = root.scopeGenerator, let rootScope = root.rootScope else { continue }
 				if root.ownSeamRoot == nil {
@@ -1106,6 +1106,12 @@ public actor DependencyTreeGenerator {
 			let rootFulfillers = (worldWalk.map(TypeFactsImports.init(walk:)) ?? TypeFactsImports(root: constructionScope, buildingMock: false)).fulfillers
 			worldWalk = nil
 			if let nodeRecordsLayout {
+				// A test that reads the world's facts of a root laid out from its records is handed them here, whether or not a
+				// tree is built beside the records. The work of making them is no run's, so the tests that count a run's work
+				// count none of it.
+				if let observer = ConstructionMemoOracle.boundObserver {
+					observer((), (), GenerationWork.$observer.withValue(nil) { TypeFactsReport(root: constructionScope, places: TypeFactsPlaces(), forMockGeneration: false, tree: nil) })
+				}
 				// The work of building the tree a test compares is no run's, so the tests that count a run's work count
 				// none of it.
 				let comparisonTree = try NodeRecordsObservation.observer == nil ? nil : GenerationWork.$observer.withValue(nil) {
@@ -1253,60 +1259,6 @@ public actor DependencyTreeGenerator {
 				drawnTree: drawnTree,
 				planCaptures: planCaptures,
 			))
-			// Each scope the root reaches with its children on a cycle as call places, built only where a test compares
-			// the order it gives the scope's children with today's. A tree with a label no one parameter can pass,
-			// which is rejected, is not compared: today's scope that closes the cycle takes no parameter for the
-			// label and so waits for no sibling that declares it, while a call place receives it.
-			// Under the checks every test runs, neither comparison runs for a root whose shape the plan does not admit
-			// (`RootTreeChoiceObservation.comparesOnlyRootsThePlanAdmits`).
-			let comparedTree: ScopeGenerator? = if let todaysTree,
-			                                       !RootTreeChoiceObservation.comparesOnlyRootsThePlanAdmits
-			                                       || Self.shapeOutsidePerTypePlan(inTreeOf: scope, cache: &receivedPropertiesCache)?.reason == nil
-			{
-				todaysTree
-			} else {
-				nil
-			}
-			if let observer = CallPlaceOrderObservation.observer,
-			   let todaysTree = comparedTree,
-			   todaysTree.unpassableCycleLabelsInTree.isEmpty,
-			   let shadow = CallPlaceShadow(root: scope, cache: &receivedPropertiesCache)
-			{
-				var callPlaceOrderByScope = [ObjectIdentifier: [Int]]()
-				for (place, placeScope, todaysOrder) in Self.siblingOrders(ofTodaysTree: todaysTree, builtFrom: scope) {
-					if callPlaceOrderByScope[ObjectIdentifier(placeScope)] == nil, let copy = shadow.copy(of: placeScope) {
-						let (callPlaceTable, callPlaceRecord) = frozenScopeMap.freezing(rootScope: copy)
-						var callPlaceMemo = ConstructionMemo()
-						callPlaceOrderByScope[ObjectIdentifier(placeScope)] = try callPlaceRecord.createScopeGenerator(
-							in: callPlaceTable,
-							lazilyInstantiatedInstanceProperties: [],
-							erasedToConcreteExistential: false,
-							declaredTypeNames: declaredTypeNames,
-							constructionMemo: &callPlaceMemo,
-						).orderedChildrenComputedAfresh(propertiesGeneratedLater: []).map(\.index)
-					}
-					if let callPlaceOrder = callPlaceOrderByScope[ObjectIdentifier(placeScope)] {
-						observer(place, todaysOrder, callPlaceOrder)
-					}
-				}
-			}
-			// Each place of the root's tree against the bodies of its plan, built only where a test compares the two.
-			if let todaysTree = comparedTree, let unplannedPlan = try Self.compareBodies(
-				ofRoot: scope,
-				todaysTree: todaysTree,
-				frozenScopeMap: frozenScopeMap,
-				declaredTypeNames: declaredTypeNames,
-				cache: &receivedPropertiesCache,
-			), let planCodeObserver = PlanCodeObservation.observer {
-				// The root's body laid out from the plan's bodies: one function per body, which the root declares.
-				let plan = try await WrittenVariantPlan(planning: unplannedPlan)
-				switch Result(catching: { () throws(TypeKeyRefusal) in try TypeKeyBody.statements(ofPlan: plan) }) {
-				case let .success(statements):
-					try planCodeObserver(scope.instantiable.concreteInstantiable.asSource, ScopeGenerator.rootCode(of: scope.instantiable, writing: statements).spelled())
-				case .failure:
-					planCodeObserver(scope.instantiable.concreteInstantiable.asSource, nil)
-				}
-			}
 			// Whether the plan's detector of labels no one parameter can pass keeps the root on today's tree, checked
 			// against what today's tree reports only where a test observes it.
 			if let observer = UnpassableCycleLabelObservation.observer, let todaysTree {

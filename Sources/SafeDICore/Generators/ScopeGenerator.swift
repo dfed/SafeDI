@@ -9017,12 +9017,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// that calls it, on one line where `onOneLine` holds.
 	///
 	/// `unwrappedTypeDescription` is the property's unwrapped type as a construction spells it (`spelledForConstruction`),
-	/// which a caller that spells it already hands in rather than spelling it again.
-	private static func instantiatorExpression(of property: Property, spelledForConstruction unwrappedTypeDescription: String? = nil, isErased erasedToConcreteExistential: Bool, handing functionName: String, forwardedArguments: String, onOneLine: Bool) -> String {
-		let unwrappedTypeDescription = unwrappedTypeDescription ?? property
-			.typeDescription
-			.unwrapped
-			.spelledForConstruction
+	/// which the caller spells already.
+	private static func instantiatorExpression(of property: Property, spelledForConstruction unwrappedTypeDescription: String, isErased erasedToConcreteExistential: Bool, handing functionName: String, forwardedArguments: String, onOneLine: Bool) -> String {
 		guard !forwardedArguments.isEmpty || erasedToConcreteExistential else { return "\(unwrappedTypeDescription)(\(functionName))" }
 		let call: Expression = .call(function: functionName, arguments: forwardedArguments)
 		let closureBody = erasedToConcreteExistential ? Expression.erasure(call, as: property.typeDescription.unwrapped.asInstantiatedType).spelled : call.spelled

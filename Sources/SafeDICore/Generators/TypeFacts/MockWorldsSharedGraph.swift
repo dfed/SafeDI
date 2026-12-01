@@ -172,7 +172,7 @@ extension TypeFactsGraph {
 		/// (`NodeRecords.buildsMockChildWithOverride(_:in:)`): a fact of the shared graph, which every world's top graph,
 		/// holding the declaration as a leaf, reads rather than its own empty edges.
 		let buildsMockChildWithOverride: Bool
-		/// What a mock root's tree names (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:)`) read of the
+		/// What a mock root's tree names (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:nameListReader:answersPublicMockRoot:)`) read of the
 		/// declaration's subtree, the declaration itself included, which the shared graph computes once for every world
 		/// (`MockTreeNamesFromWorld.treeNamesBeneath(eachDeclarationOf:declarationVisits:)`): empty in the shared graph's own
 		/// rows, which are made before it, and set on the rows each top graph takes (`MockWorldsSharedGraph`).
@@ -1179,7 +1179,7 @@ extension MockWorldsSharedGraph {
 	private func parentAnswers(ofWorld index: Int, declarations: [Int32]) -> [String] {
 		let world = worlds[index]
 		let parents = world.sharedParents(in: self)
-		// A constant of the fold answers where it holds, as the rows ask it (`MockWorldParents.constantAnswer(of:)`), so a
+		// A constant of the fold answers where it holds, as the rows ask it (`MockWorldParents.fold`), so a
 		// constant that does not hold in some world differs from that world's walk.
 		var answers = declarations.map { declaration in
 			let one = parentsFold.constantHasExactlyOneParent(of: declaration) ?? parents.hasExactlyOneParent(ofShared: declaration)
