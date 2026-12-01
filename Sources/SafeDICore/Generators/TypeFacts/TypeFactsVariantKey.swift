@@ -166,14 +166,13 @@ struct TypeFactsVariantKeys {
 			var maskedReads = Set<TypeFactsVariantKey.ModuleRead>()
 			for (read, source) in zip(world.reads.rows.columns(inRow: calleeNode), variants.sources(ofCall: call)) {
 				let moduleRead = Self.moduleRead(read, in: world, moduleIDs: moduleIDs)
-				let value: TypeFactsVariantKeyExpansion.Source
-				switch source.kind {
+				let value: TypeFactsVariantKeyExpansion.Source = switch source.kind {
 				case .none:
-					value = .none
+					.none
 				case .bound:
-					value = .bound(declaration: moduleIDs.declarations[Int(source.payload)], answer: Self.answer(source.answer, in: world))
+					.bound(declaration: moduleIDs.declarations[Int(source.payload)], answer: Self.answer(source.answer, in: world))
 				case .passedThrough:
-					value = .passedThrough(Self.moduleRead(callerReads[callerReads.startIndex + Int(source.payload)], in: world, moduleIDs: moduleIDs))
+					.passedThrough(Self.moduleRead(callerReads[callerReads.startIndex + Int(source.payload)], in: world, moduleIDs: moduleIDs))
 				}
 				sources.append((moduleRead, value))
 				if Self.isKeyedByRootsFold(read: read, source: source, in: world) {
@@ -249,13 +248,13 @@ struct TypeFactsVariantKeys {
 	/// Loop members in order by value, so that two worlds that interned their parts in other orders hold one order.
 	private static func precedes(_ lhs: TypeFactsVariantKey.LoopMember, _ rhs: TypeFactsVariantKey.LoopMember) -> Bool {
 		if lhs.declaration != rhs.declaration {
-			return lhs.declaration < rhs.declaration
+			lhs.declaration < rhs.declaration
 		} else if lhs.family != rhs.family {
-			return lhs.family.rawValue < rhs.family.rawValue
+			lhs.family.rawValue < rhs.family.rawValue
 		} else if lhs.set != rhs.set {
-			return lhs.set.members.lexicographicallyPrecedes(rhs.set.members) || lhs.set.members == rhs.set.members && lhs.set.labels.lexicographicallyPrecedes(rhs.set.labels)
+			lhs.set.members.lexicographicallyPrecedes(rhs.set.members) || lhs.set.members == rhs.set.members && lhs.set.labels.lexicographicallyPrecedes(rhs.set.labels)
 		} else {
-			return lhs.entries.lexicographicallyPrecedes(rhs.entries) { left, right in
+			lhs.entries.lexicographicallyPrecedes(rhs.entries) { left, right in
 				left.read != right.read ? TypeFactsVariantKey.ModuleRead.precedes(left.read, right.read) : TypeFactsVariantKey.Answer.precedes(left.answer, right.answer)
 			}
 		}
