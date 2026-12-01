@@ -403,8 +403,10 @@ struct MockWorldsTable: Sendable {
 		let rootChildren = Set(edges(of: root))
 		// What the world builds beneath an edge its configurations leave out: a row is made for every world alike, with its
 		// parent's configuration field, which such a place lacks, so the world keeps it its own, as it would were it not
-		// shareable.
-		// A module whose configurations leave no edge out, which has no cycle, walks nothing here.
+		// shareable. The walk that finds the world's edges left out passes only through its own declarations whatever the
+		// frontier, the root's children and what is not shareable, which nothing shareable reaches; an edge left out beneath
+		// a frontier is in a row, whose world is built whole (`MockWorldsSharing.reasonWorldIsBuiltWhole(ofWorld:)`). Only
+		// what is beneath such an edge is walked further. A module whose configurations leave no edge out walks nothing here.
 		var isBeneathEdgeLeftOut = [Bool](repeating: false, count: hasEdgeLeftOut ? shareableByDeclaration.count : 0)
 		var pending = [Int32]()
 		var isVisited = [Bool](repeating: false, count: hasEdgeLeftOut ? shareableByDeclaration.count : 0)
@@ -418,7 +420,7 @@ struct MockWorldsTable: Sendable {
 				if isEdgeLeftOut[edge] {
 					pending.append(target)
 				}
-				if !isVisited[Int(target)] {
+				if !shareableByDeclaration[Int(target)] || rootChildren.contains(target), !isVisited[Int(target)] {
 					isVisited[Int(target)] = true
 					walk.append(target)
 				}
