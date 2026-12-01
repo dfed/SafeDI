@@ -120,6 +120,11 @@ public struct GenerationWork: Sendable {
 		/// at every place, a tree of n layers of screens that each build every screen of the next layer was visited once per
 		/// path.
 		case collectingTypesOfATree
+		/// Asking whether a declaration's file is one of the module's own files (`ProjectFileSet.answeringOnceEach(of:)`):
+		/// one ask for each distinct file the run's declarations record, made once for the run. Asked for each
+		/// construction of each tree, a module of mock roots that each call another module's public mock with a fill for
+		/// each of its places asked about every fill's declaration once for every root.
+		case askingWhetherFileIsOwn
 		/// Finding the value each receive in a root's tree is handed (`TypeFactsReceivedValueSupplies`), for `query graph`:
 		/// each edge into a node, in each pass over its component, for each label a receive reads, and each declaration a
 		/// receive can read. A node stands for every place of its declaration, so a tree of n layers of screens that each

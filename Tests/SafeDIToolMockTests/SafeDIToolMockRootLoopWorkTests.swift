@@ -213,6 +213,48 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		#expect(work[.collectingTypesOfATree] == 0)
 	}
 
+	@Test(arguments: [4, 16])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_asksWhetherEachFileIsOwnOncePerAddedMockRoot_whenSharedChainIsDeclaredInOneFile(chainLength: Int) async throws {
+		// The run answers whether each file its declarations record is one of its own once, before any tree asks, so one
+		// more root adds the answers for its own two files, the root's and its own leaf's, whatever the chain its tree
+		// holds, all of it declared in one file. Asked for each construction of each tree, one more root asked about every
+		// declaration of every tree its checks walk: 4·S + 15 asks.
+		var asks = [Int]()
+		for rootCount in [2, 3] {
+			var chain = [seamFixtureType(named: "Shared", declarations: ["@Instantiated let chain0: Chain0"])]
+			for link in 0..<chainLength {
+				chain.append(seamFixtureType(named: "Chain\(link)", declarations: link + 1 < chainLength ? ["@Instantiated let chain\(link + 1): Chain\(link + 1)"] : []))
+			}
+			var fixture = [chain.joined(separator: "\n\n")]
+			for root in 0..<rootCount {
+				fixture.append(seamFixtureType(named: "Screen\(root)", declarations: ["@Instantiated let shared: Shared", "@Instantiated let own\(root): Own\(root)"])
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"))
+				fixture.append(seamFixtureType(named: "Own\(root)", declarations: []))
+			}
+			// Internal declarations, whose constructions the module checks: a module of public ones checks none.
+			fixture = fixture.map { $0.replacingOccurrences(of: "public ", with: "") }
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
+				var filesMade = [URL]()
+				defer {
+					for file in filesMade {
+						try? FileManager.default.removeItem(at: file)
+					}
+				}
+				return try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+			}
+			continuation.finish()
+			var askCount = 0
+			for await work in stream where work.step == .askingWhetherFileIsOwn {
+				askCount += work.elementCount
+			}
+			asks.append(askCount)
+		}
+		#expect(asks[0] > 0, "\(asks)")
+		#expect(asks[1] - asks[0] == 2, "\(asks)")
+	}
+
 	@Test
 	mutating func mock_buildsEachRootFromItsRecords_whenTwoMockRootsShareChainOfFour() async throws {
 		// The compiled case of the counted shape: two roots over a chain of four, each left unbuilt.
