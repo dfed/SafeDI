@@ -763,11 +763,29 @@ def unhoist(text,walk=None,mock=None):
 PUBLIC_MOCK_BODY=re.compile(r'^    public (?:@\w+ )*static func __safeDI_mock\($')
 def e48(text,walk=None):
     return unhoist(text,walk,PUBLIC_MOCK_BODY)
+def e8_parameter_of_type(text,position,name,stated):
+    # the parameter the flat form unwraps is declared `name: stated? = nil` in the signature of the function the binding
+    # opens, so the binding's stated type is the declared type of every value it binds (lead, 12-01 18:24Z)
+    lines=text[:position].split('\n')
+    for k in range(len(lines)-1,-1,-1):
+        if re.match(r'^\s*\) (?:(?:async |throws |rethrows )*)-> ',lines[k]) and k>0:
+            continue
+        if lines[k].rstrip().endswith('(') and re.search(r'\bfunc \w+\($',lines[k]):
+            signature=[]
+            for line in text[sum(len(l)+1 for l in lines[:k+1]):].split('\n'):
+                if re.match(r'^\s*\)',line): break
+                signature.append(line.strip())
+            return name+': '+stated+'? = nil,' in signature or name+': '+stated+'? = nil' in signature
+    return False
 def e8(text,walk=None):
-    # a binding whose value is built by a static method of the stated type
+    # a binding whose value is built by a static method of the stated type; also where a flat parameter of the
+    # binding's name comes first (`let x: T = if let x { x } else if let safeDIBuilder = …`), whose unwrapped value is
+    # of that type too (a public mock's flat parameter, ship-set public mock corpus, 12-01)
     def f(m):
-        return m.group(1)+' = '+m.group(3) if re.search(r'else \{ (?:try |await )*'+re.escape(m.group(2))+r'\.[a-z_]\w*\(',m.group(0)+m.string[m.end():m.string.find('\n',m.end())]) else m.group(0)
-    return re.sub(r'^(\s*let \w+): (.+?) = (if let safeDIBuilder = )',f,text,flags=re.M)
+        if m.group(4).startswith('if let '+m.group(2)+' ') and not e8_parameter_of_type(m.string,m.start(),m.group(2),m.group(3)):
+            return m.group(0)
+        return m.group(1)+' = '+m.group(4) if re.search(r'else \{ (?:try |await )*'+re.escape(m.group(3))+r'\.[a-z_]\w*\(',m.group(0)+m.string[m.end():m.string.find('\n',m.end())]) else m.group(0)
+    return re.sub(r'^(\s*let (\w+)): (.+?) = ((?:if let \2 \{ \2 \} else )?if let safeDIBuilder = )',f,text,flags=re.M)
 def e9(text,walk=None):
     # entry 9: only a member of a path that starts at safeDIOverrides, so nothing else in the text is touched
     return re.sub(r'(safeDIOverrides(?:\.\w+)*)\.`(Type|Protocol)`',r'\1.\2',text)
