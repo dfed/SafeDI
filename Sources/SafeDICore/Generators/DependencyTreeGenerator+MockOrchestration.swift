@@ -242,6 +242,15 @@ extension DependencyTreeGenerator {
 		// The roots whose worlds the pre-pass can decide clean before they are named are named from their top graphs, but the
 		// candidates, made from the rows graph.
 		var topGraphNaming = MockWorldsTopGraphNaming(graphs: graphsNamingRoots, candidacies: candidacies, scansForErasedInstantiators: scansWorldsForErasedInstantiators)
+		// The roots that read their world's join while they are named have their worlds' top graphs made here, in one batch,
+		// a task per world, rather than one after another in the loop below.
+		if graphsNamingRoots != nil {
+			var askingTypes = [TypeDescription]()
+			for (instantiable, promoted, _) in promotedMockRoots where UnbuiltMockRoot.readsJoinWhileNamed(promoted, scansForErasedInstantiators: scansWorldsForErasedInstantiators, sharesMockWorlds: NodeRecordsObservation.sharesMockWorlds, namesFromTopGraphs: leavesTreesUnbuilt && topGraphNaming != nil) {
+				askingTypes.append(instantiable.concreteInstantiable)
+			}
+			await graphsNamingRoots?.makeTopGraphs(ofMockedTypes: askingTypes)
+		}
 		for (instantiable, promoted, isDeclaredInCurrentModule) in promotedMockRoots {
 			do {
 				if let observer = MockHomeObservation.observer, let typesMockedByThisRun {
