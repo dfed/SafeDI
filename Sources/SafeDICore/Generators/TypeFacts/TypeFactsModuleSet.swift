@@ -46,7 +46,15 @@ actor TypeFactsModuleSet {
 	struct View: Sendable {
 		/// The world the root builds: every declaration it reaches, and their facts.
 		let world: TypeFactsGraph
+		/// The module ID of each value and declaration the world gives an ID of its own (`TypeFactsModuleIDs`).
+		let moduleIDs: TypeFactsWorldModuleIDs
+		/// The module's columns of the world's mode, which every world of the mode reads (`TypeFactsFrozenModuleColumns`):
+		/// `nil` until the set freezes.
+		var columns: TypeFactsFrozenModuleColumns?
 	}
+
+	/// The module's IDs, which mean one value in every world of the set.
+	let moduleIDs: TypeFactsModuleIDs
 
 	/// A step after the trees that reads a root's world, each counted once per root when the set freezes.
 	enum Reader: Hashable, Sendable {
@@ -95,15 +103,18 @@ actor TypeFactsModuleSet {
 		var readers: Set<Reader>
 	}
 
-	private init(viewsByRoot: [Key: Entry]) {
+	private init(viewsByRoot: [Key: Entry], moduleIDs: TypeFactsModuleIDs) {
 		self.viewsByRoot = viewsByRoot
+		self.moduleIDs = moduleIDs
 	}
 
 	private var viewsByRoot: [Key: Entry]
 
 	/// The driver's builder of the set, used only in its serial phase.
 	struct Builder {
-		init() {}
+		init(internerSpace: ConstructionInternerSpace) {
+			moduleIDs = TypeFactsModuleIDs.Builder(internerSpace: internerSpace)
+		}
 
 		/// The view of the world `scope` roots, built now unless the builder holds it already: a root several of the
 		/// driver's steps read is built once. `walk`, the walk of the world's declarations a step made to decide whether
@@ -115,13 +126,25 @@ actor TypeFactsModuleSet {
 			if let entry = viewsByRoot[key] {
 				return entry.view
 			}
-			let view = View(world: TypeFactsGraph(
+			let world = TypeFactsGraph(
 				walk: walk ?? TypeFactsWalk(root: scope),
 				forMockGeneration: forMockGeneration,
 				mockRootNames: MockRootNames(),
 				seeds: nil,
 				recordFacts: &recordFacts,
-			))
+			)
+			let view = View(world: world, moduleIDs: moduleIDs.moduleIDs(of: world))
+			// The clean declarations' rows, by the module's IDs, which the module holds once (`TypeFactsModuleReads`).
+			let held = moduleColumns[forMockGeneration ? 1 : 0].reads.elementCount
+			moduleColumns[forMockGeneration ? 1 : 0].reads.take(rowsOf: world, moduleIDs: view.moduleIDs)
+			GenerationWork.record(moduleColumns[forMockGeneration ? 1 : 0].reads.elementCount - held, by: .holdingModuleReadColumns)
+			// Each declaration's declared edges, which the module holds once (`TypeFactsModuleGraph`).
+			let heldEdges = moduleColumns[forMockGeneration ? 1 : 0].graph.elementCount
+			moduleColumns[forMockGeneration ? 1 : 0].graph.take(edgesOf: world, moduleIDs: view.moduleIDs)
+			GenerationWork.record(moduleColumns[forMockGeneration ? 1 : 0].graph.elementCount - heldEdges, by: .holdingModuleGraphColumns)
+			if let observer = TypeFactsModuleIDsObservation.observer {
+				observer(TypeFactsModuleIDsObservation(world: world, moduleIDs: view.moduleIDs))
+			}
 			if holds {
 				viewsByRoot[key] = Entry(record: scope.identity, view: view, readers: [])
 				TypeFactsModuleSetObservation.heldWorldsObserver?(viewsByRoot.count)
@@ -148,10 +171,23 @@ actor TypeFactsModuleSet {
 			if read.count != viewsByRoot.count {
 				TypeFactsModuleSetObservation.heldWorldsObserver?(read.count)
 			}
-			return TypeFactsModuleSet(viewsByRoot: read)
+			// Each world of the set reads the module's columns of its mode from here on, through one reference.
+			let frozenColumns = moduleColumns.map(TypeFactsFrozenModuleColumns.init)
+			return TypeFactsModuleSet(
+				viewsByRoot: read.mapValues { entry in
+					let columns = frozenColumns[entry.view.world.forMockGeneration ? 1 : 0]
+					return Entry(record: entry.record, view: View(world: entry.view.world.attaching(columns), moduleIDs: entry.view.moduleIDs, columns: columns), readers: entry.readers)
+				},
+				moduleIDs: moduleIDs.frozen(),
+			)
 		}
 
 		private var viewsByRoot = [Key: Entry]()
+		/// The module IDs of every world built here, given as each is built.
+		private var moduleIDs: TypeFactsModuleIDs.Builder
+		/// The module's columns of the worlds built here, production's and then mocks' (`TypeFactsModuleColumns`): a world is
+		/// only ever in one mode.
+		private var moduleColumns = [TypeFactsModuleColumns(), TypeFactsModuleColumns()]
 		/// What each record gives the facts of every world built here, made once per record for the module.
 		private var recordFacts = TypeFactsRecordFacts.ByRecord()
 	}
