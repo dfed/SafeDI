@@ -2,7 +2,7 @@
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 5 bound at another point of mock(), 13, 16 with a
 loop at two levels, with a member that takes the places a mock’s cycles entered, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, with a loop member’s `_received` function, with two mocks in one file, with the places a combined file declares at its scope and with the places alone in a module's file, which the walk declares or not, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
 function, with one family, and read per mock where two mocks each declare a function of one name, 48 with a hand-written mock's construction function, 49 with the walk taking the instance as optional, 50, 57, 13 where a cycle closes on the copy
-that was handed nil, 63 with its nil argument and a parameter its binding hides, 65 with a fill body each of two places writes in place, and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
+that was handed nil, 63 with its nil argument and a parameter its binding hides, 65 with a fill body each of two places writes in place, 68 with a name handed to an optional parameter as the walk hands it, and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
 and hand edits of the records' text after each of which the pair
 must differ, and pairs that must differ as they are (an override read in place, in a function handed to a wrapper, of a configuration that is not Sendable; read so in
 a function the records build in Sendable places, it is approved: 23-sendable-places, the root both actor-on-cycle tests of SafeDIToolNodeRecordsMockActorTests lay out). Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
@@ -627,6 +627,14 @@ CASES = [
     ('63-nil', 'the call that closes on the function hands nil where a copy of it is handed a value',
      once('__safeDI_t2Builder(t3: $0, anyT0Builder: anyT0Builder, __safeDI_entered: __safeDI_entered.entering(1, S3502_T2.SafeDIMockConfiguration()))',
           '__safeDI_t2Builder(t3: $0, anyT0Builder: nil, __safeDI_entered: __safeDI_entered.entering(1, S3502_T2.SafeDIMockConfiguration()))')),
+    # entry 68 accepts a non-optional name handed to an optional parameter only where the walk's call of that function hands the same name
+    ('68', 'the walk’s call hands nil where the records’ call hands the name',
+     once('                            __safeDI_routerBuilder(filter: filter)', '                            __safeDI_routerBuilder(filter: nil)'), 'walk'),
+    ('68', 'the walk’s call hands another name of the same type',
+     every(('let filter: any FilterProtocol = if let', 'let otherFilter: any FilterProtocol = AppFilter()\n                        let filter: any FilterProtocol = if let'),
+           ('                            __safeDI_routerBuilder(filter: filter)', '                            __safeDI_routerBuilder(filter: otherFilter)')), 'walk'),
+    ('68', 'the name the records hand is declared another type than the parameter’s',
+     once('let filter: any FilterProtocol = if let', 'let filter: AppFilter = if let'), 'both'),
 ]
 
 

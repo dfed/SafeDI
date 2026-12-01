@@ -56,6 +56,9 @@ walk names it apart in one body and under its label in the other) has no rewrite
 65 (a fill body the walk declares once in the mock's body as `__safeDI_fillBody_<hash>()`, called as the whole
 body of each function that fills the hole, the records write in place in each of those functions) reads the walk's
 declaration, only where the body reads no name it does not declare.
+68 (a call that hands a name spelled `T` to a parameter its function declares `T?`) is accepted where every call of
+that function in the walk hands the label the same name, never `nil`, another name or another spelling of `T` beyond
+`any`; the name must still resolve where the call is (entry 24).
 """
 import collections
 import re
@@ -2620,7 +2623,31 @@ def signature_matches(declared,handed):
     if handed=='nil': return signature_optional(declared) is not None
     # a @Sendable function is handed where a function of the same type is taken
     return any(declared==value or signature_optional(declared)==value for value in (handed,handed.replace('@Sendable ','')))
-def check_signatures(text):
+# Entry 68 (checks lead, 12-01): a call hands `label: x`, a binding of `T`, to a parameter the function declares `T?`
+# (Swift makes the argument optional), where every call of that function in the walk's text that hands the label
+# hands it the same name `x`, and at least one does. Not where the walk hands `nil` or another name, nor where `x` is
+# declared with another type than the parameter's, beyond `any`: those build other values. The name resolves to a
+# binding at the call, as every argument the check reads does (`expression_type`). Value cells: fills' three
+# lazy-cycle-in-fill tests (`AWAITING_CELLS['68']`).
+SIGNATURE_ENTRIES=[]
+def promoted_as_the_walk_hands(name,label,value,spelled,value_type,walk):
+    if walk is None or value_type is None or not re.fullmatch(r'[A-Za-z_]\w*',value.strip()): return False
+    def bare(t): return re.sub(r'\bany ','',t).replace('(','').replace(')','').replace(' ','')
+    wrapped=signature_optional(spelled)
+    if wrapped is None or bare(wrapped)!=bare(value_type): return False
+    handed_by_walk=[]
+    for call in re.finditer(r'(?<![\w.`])(?<!func )`?'+re.escape(name)+r'`?\(',walk):
+        depth=0
+        for close in range(call.end()-1,len(walk)):
+            if walk[close] in '([': depth+=1
+            elif walk[close] in ')]':
+                depth-=1
+                if depth==0: break
+        for argument in split_top(walk[call.end():close]):
+            walk_label,_,walk_value=argument.partition(': ')
+            if walk_label.strip('`')==label: handed_by_walk.append(walk_value.strip())
+    return bool(handed_by_walk) and all(v==value.strip() for v in handed_by_walk)
+def check_signatures(text,walk=None):
     lines=text.split('\n')
     structs=signature_structs(lines)
     extension=None
@@ -2634,9 +2661,9 @@ def check_signatures(text):
         header=' '.join(x.strip() for x in lines[start:i+1])
         end=i+1
         while lines[end]!='    }': end+=1
-        check_mock_signatures(lines[i+1:end],header,extension,structs)
+        check_mock_signatures(lines[i+1:end],header,extension,structs,walk)
         i=end+1
-def check_mock_signatures(body,header,extension,structs):
+def check_mock_signatures(body,header,extension,structs,walk=None):
     # the scopes: each block of the body, by the line that opens it, with the functions and bindings it declares
     parameters=[(p.split(':')[0].split(' ')[-1].strip('`'),signature_type(extension,p.split(':',1)[1].split(' = ')[0])) for p in split_top(re.search(r'mock\((.*)\)',header).group(1)) if ':' in p]
     opened=[None]*len(body)  # the index of the line that opens the block each line is directly in, -1 for the body
@@ -2765,6 +2792,9 @@ def check_mock_signatures(body,header,extension,structs):
                 spelled=signature_type(extension,spelled)
                 value_type=expression_type(handed[label],k,frozenset())
                 if not signature_matches(spelled,value_type):
+                    if promoted_as_the_walk_hands(name,label,handed[label],spelled,value_type,walk):
+                        SIGNATURE_ENTRIES.append('68')
+                        continue
                     raise SystemExit('a call of %s hands %s a %s, and the function declares %s'%(name,label,value_type,spelled))
 
 
@@ -2787,8 +2817,10 @@ def compare(records_path, walk_path):
     DROPPED_24.clear()
     E23_RECORDS[0] = records
     try:
-        check_signatures(records)
+        SIGNATURE_ENTRIES.clear()
+        check_signatures(records, walk)
         text, used = rewritten(records, walk)
+        used = sorted(set(SIGNATURE_ENTRIES)) + used
     except (Exception, SystemExit) as error:  # a shape no rewrite expects, or one a rewrite refuses, fails closed
         return used_none, 'rewrite failed: ' + repr(error)
     text = resolve_ambiguous_plain(text, walk, used)
@@ -2848,6 +2880,13 @@ used_none = []
 # until the tests that compare those values are named. Each entry here lists those tests; an empty list holds
 # every pair the entry is used on, which then prints "held" and not the words a gate reads as equal.
 AWAITING_CELLS = {
+    # entry 68 (checks lead, 12-01): an argument made optional at a call where the walk hands the same name; fills'
+    # three tests compile and run the value oracle on the lazy cycle inside a fill
+    '68': [
+        'SafeDIToolPublicMockTests/generate_passesParameterToFunctionLazyCycleClosesOnInsideFill_whenCycleThroughInstantiatorsHoldsOnlyPublicMockCallThatReceivesLabel',
+        'SafeDIToolPublicMockTests/generate_passesParameterToFunctionLazyCycleClosesOnInsideFill_whenOnlyPublicMockCallInCycleReceivesLabel',
+        'SafeDIToolPublicMockTests/generate_passesEachPublicMockCallInsideFillsWhatItsCallerHolds_whenOneCallerIsBuiltBeforeLabelAndAnotherAfter',
+    ],
     # entry 20 with a loop member's `_received` function: the closure is the function of its one call
     '20 received': [
         'SafeDIToolNodeRecordsMockCycleWalkTests/mock_buildsTheWalksValues_whenLoopMemberOnCycleTakesParameterStepDeclaresAgain',
@@ -2941,7 +2980,7 @@ def main():
                 failures += 1
                 held += failure.startswith('held: ')
                 print('%s: %s' % (records_path, failure))
-        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30', '57', '61', '63']:
+        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30', '57', '61', '63', '68']:
             print('entry %s: used on %d pairs' % (name, counts[name]))
         print('held for a value cell: %d pairs' % held)
         print('%d of %d pairs equal after rewrite' % (total - failures, total))
