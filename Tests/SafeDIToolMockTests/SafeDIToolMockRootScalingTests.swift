@@ -20,9 +20,9 @@
 
 import Foundation
 import SafeDICore
+import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
-import Testing
 
 /// How each counted step grows with a module's mock roots and with what they share: a module of R mock roots over one
 /// shared subtree of T types, each of which also calls another module's public mock of T places that the module fills,

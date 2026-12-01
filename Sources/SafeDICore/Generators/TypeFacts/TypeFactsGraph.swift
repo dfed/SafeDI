@@ -1969,6 +1969,7 @@ struct TypeFactsGraph: Sendable {
 				return (field.property, field.id)
 			}
 		}
+
 		private let reboundByLabelBySet: [[Int32: Rebound]]
 		private let rootDeclarationByLabel: [Int32: (property: Property, id: Int32)]
 		private let isOptionalRead: [Bool]
