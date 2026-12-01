@@ -415,9 +415,8 @@ extension SeamPlacesDrafts {
 				for index in levelsByDraft[draft.id] ?? [] {
 					// A level a cycle splits keeps, for each way it is entered, the parents whose routes enter it so.
 					let isInLine = inLineLevelByDraft[draft.id] == index
-					for parent in draft.parents where buildsInLine(parent) {
-						let entries = self.entries(of: draft.id, through: parent)
-						guard isInLine ? entries.buildsInLine || !entries.closesCycle : entries.closesCycle, let parentIndex = inLineLevelByDraft[parent], !assembled[index].parents.contains(parentIndex) else { continue }
+					for parent in draft.parents {
+						guard let entries = entries(of: draft.id, through: parent), isInLine ? entries.buildsInLine || !entries.closesCycle : entries.closesCycle, let parentIndex = inLineLevelByDraft[parent], !assembled[index].parents.contains(parentIndex) else { continue }
 						assembled[index].parents.append(parentIndex)
 						assembled[index].declaredSegmentByParent.append(declaredSegment(of: draft, from: parent))
 					}
