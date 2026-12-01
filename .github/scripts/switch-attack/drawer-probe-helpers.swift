@@ -19,11 +19,15 @@ nonisolated(unsafe) var __sampleObjects: Set<ObjectIdentifier> = []
 func __sample<V: AnyObject>(_ value: V) -> V { __sampleObjects.insert(ObjectIdentifier(value)); return value }
 nonisolated(unsafe) var __marks: [ObjectIdentifier: String] = [:]
 nonisolated(unsafe) var __kept: [AnyObject] = []
+nonisolated(unsafe) var __markCalls: [String: Int] = [:]
+// Marks what an override built with the field's path and how often that override has built so far (`tag#n`), so
+// a side that calls an override more or fewer times, or in another order, prints other marks.
 func __mark<V>(_ value: V, _ tag: String) -> V {
+    __markCalls[tag, default: 0] += 1
     if Mirror(reflecting: value).displayStyle == .class {
         let object = value as AnyObject
         __kept.append(object)
-        __marks[ObjectIdentifier(object)] = tag
+        __marks[ObjectIdentifier(object)] = tag + "#\(__markCalls[tag]!)"
     }
     return value
 }

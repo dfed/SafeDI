@@ -10,12 +10,12 @@ K=$1; O=$2; X=$(cd "$(dirname "$0")" && pwd)
 RT=${DRAWER_RUNTIME:?a directory with SafeDI.swiftmodule and libSafeDI.a}; PLUGIN=${DRAWER_MACRO_PLUGIN:?PATH#SafeDIMacros}
 rm -rf "${O:?}"; mkdir -p "$O/src"
 python3 -I $X/split-modules.py $K/g.swift $O/src > $O/order.txt
-python3 -I $X/drawer-override-probes.py $K/g.swift $K/off/Lib.out.swift $K/off/App.out.swift > $O/probes.txt
+python3 -I $X/drawer-override-probes.py $K/g.swift $(while read m p; do echo $K/off/$m.out.swift; done < $O/order.txt) > $O/probes.txt
 for side in off on; do
   B=$O/b-$side; mkdir -p $B; libs=()
   while read -r m pkg; do
     mkdir -p $B/src/$m; { echo "import SafeDI"; cat $O/src/$m.swift; } > $B/src/$m/${m}Source.swift; { echo "import SafeDI"; cat $K/$side/$m.out.swift; } > $B/src/$m/$m.swift
-    swiftc -parse-as-library -emit-library -static -emit-module -module-name $m -package-name $pkg -enable-testing -Onone -D DEBUG -swift-version 6 \
+    swiftc -parse-as-library -emit-library -static -emit-module -module-name $m -package-name $pkg -enable-testing -Onone -D DEBUG -swift-version ${DRAWER_SWIFT_VERSION:-6} \
       -I $B -I $RT -L $RT -load-plugin-executable "$PLUGIN" $B/src/$m/*.swift -o $B/lib$m.a -emit-module-path $B/$m.swiftmodule > $B/$m.log 2>&1 \
       || { echo "$side module $m failed: $(grep -m2 error: $B/$m.log | cut -c1-300)"; echo FAILED > $B/out.txt; continue 2; }
     libs=(-l$m "${libs[@]}")
@@ -23,9 +23,9 @@ for side in off on; do
   echo "${libs[*]}" > $B/libs
 done
 compile() { # compile SIDE
-  B=$O/b-$1; swiftc -swift-version 6 -package-name shop -D DEBUG -I $B -I $RT -L $B -L $RT $O/main.swift $(cat $B/libs) -lSafeDI -load-plugin-executable "$PLUGIN" -o $B/app > $B/main.log 2>&1
+  B=$O/b-$1; swiftc -swift-version ${DRAWER_SWIFT_VERSION:-6} -package-name shop -D DEBUG -I $B -I $RT -L $B -L $RT $O/main.swift $(cat $B/libs) -lSafeDI -load-plugin-executable "$PLUGIN" -o $B/app > $B/main.log 2>&1
 }
-make_main() { { echo "import SafeDI"; echo "@testable import Lib"; echo "@testable import App"; cat $X/drawer-probe-helpers.swift; cat $O/probes.txt; } > $O/main.swift; }
+make_main() { { echo "import SafeDI"; while read m p; do echo "@testable import $m"; done < $O/order.txt; cat $X/drawer-probe-helpers.swift; cat $O/probes.txt; } > $O/main.swift; }
 : > $O/dropped.txt
 [ -f $O/b-off/libs ] || { echo "off modules failed"; exit 1; }
 for try in 1 2 3 4; do
@@ -53,7 +53,7 @@ differ = [x.split("\n", 1)[0] for i, x in enumerate(a) if i >= len(b) or b[i] !=
 unhonored = []
 for x in a:
     m = re.match(r"\w+\.mock\((.+?)\):", x)
-    if m and "[" + m.group(1) + "]" not in x and "[" + m.group(1) + "/" not in x: unhonored.append(x.split("\n", 1)[0])
+    if m and m.group(1) != "every field" and not any(("[" + m.group(1) + s) in x for s in ("]", "/", "#")): unhonored.append(x.split("\n", 1)[0])
 open(o + "/differ.txt", "w").write("".join(d + "\n" for d in differ))
 open(o + "/unhonored-off.txt", "w").write("".join(d + "\n" for d in unhonored))
 PY

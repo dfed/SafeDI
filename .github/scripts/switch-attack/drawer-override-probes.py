@@ -61,7 +61,7 @@ def parse_graph(text):
     for line in text.splitlines():
         m = re.match(r"// module: (\w+)", line)
         if m: module = m.group(1)
-        m = re.match(r"\s*(?:public )?(?:final )?class (\w+)\b", line)
+        m = re.match(r"\s*(?:@Instantiable(?:\([^)]*\))? )?(?:public )?(?:final )?class (\w+)\b", line)
         if m: owner = m.group(1); owners_module[owner] = module
         m = re.match(r"\s*@Forwarded (?:public |package )?let \w+: (\w+)$", line.rstrip())
         if m and owner: forwarded.setdefault(owner, []).append(m.group(1))
@@ -70,7 +70,7 @@ def parse_graph(text):
         if m: protocols.append(m.group(1))
     current = None  # the class whose initializer is next: the first `init(` after its declaration
     for line in text.splitlines():
-        m = re.match(r"\s*(?:public )?(?:final )?class (\w+)\b", line)
+        m = re.match(r"\s*(?:@Instantiable(?:\([^)]*\))? )?(?:public )?(?:final )?class (\w+)\b", line)
         if m:
             current = m.group(1); continue
         m = re.match(r"\s*(?:public )?init\((.*)\) \{", line)
@@ -184,15 +184,15 @@ def struct_of(type_text, structs):
 
 
 def field_paths(struct_name, structs, seen, maker, path):
-    """Yields (label path, argument expression) for every closure field below struct_name."""
+    """Yields (label path, argument expression, nested labels, leaf argument) for every field below struct_name."""
     for label, type_text in structs[struct_name]:
         positional = label.startswith("_ ")
         tag = ".".join(path + [label.split()[-1]])
         nested = struct_of(type_text, structs)
         if nested:
             if nested in seen or len(path) >= 5: continue
-            for inner_tag, inner in field_paths(nested, structs, seen | {nested}, maker, path + [label]):
-                yield inner_tag, f"{label}: .init({inner})"
+            for inner_tag, inner, labels, leaf in field_paths(nested, structs, seen | {nested}, maker, path + [label]):
+                yield inner_tag, f"{label}: .init({inner})", [label] + labels, leaf
             continue
         if closure_shape(type_text) is None:  # a stored value (a hand-written default parameter): a value unlike its default
             value = maker.build(type_text, {}, tag)
@@ -202,7 +202,24 @@ def field_paths(struct_name, structs, seen, maker, path):
         else:
             value = maker.closure(type_text, tag)
         if value is None: continue
-        yield tag, (value if positional else f"{label}: {value}")
+        argument = value if positional else f"{label}: {value}"
+        yield tag, argument, [], argument
+
+
+def merged(fields):
+    """Every field's argument at once: (nested labels, leaf argument) pairs merged into one argument list, each
+    struct's arguments in the order its initializer declares them (the order field_paths yields them)."""
+    tree = {}
+    for labels, leaf in fields:
+        node = tree
+        for label in labels: node = node.setdefault(("struct", label), {})
+        node[("leaf", leaf)] = None
+    def render(node):
+        parts = []
+        for (kind, text), child in node.items():
+            parts.append(text if kind == "leaf" else f"{text}: .init({render(child)})")
+        return ", ".join(parts)
+    return render(tree)
 
 
 def main():
@@ -237,9 +254,13 @@ def main():
             if not overrides: continue
             struct_name = struct_of(overrides[0][1], structs) or struct_of(f"{root}.{overrides[0][1]}", structs)
             if not struct_name: continue
-            for tag, argument in field_paths(struct_name, structs, {struct_name}, maker, []):
+            fields = list(field_paths(struct_name, structs, {struct_name}, maker, []))
+            for tag, argument, _, _ in fields:
                 call = (prefix + ", " if prefix else "") + f"safeDIOverrides: .init({argument})"
                 print(f'_ = __probe("{root}.mock({tag})", showsMarks: true) {{ {root}.mock({call}) }}')
+            if len(fields) > 1:  # every field at once
+                call = (prefix + ", " if prefix else "") + f"safeDIOverrides: .init({merged([(labels, leaf) for _, _, labels, leaf in fields])})"
+                print(f'_ = __probe("{root}.mock(every field)", showsMarks: true) {{ {root}.mock({call}) }}')
 
 
 if __name__ == "__main__":
