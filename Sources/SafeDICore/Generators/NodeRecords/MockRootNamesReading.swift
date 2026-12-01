@@ -30,6 +30,9 @@ protocol MockRootNamesReading {
 	func namesApart(label: String) -> Bool
 	func unavailableDependencyOverrideName(of property: Property) -> String?
 	func passedUpBuilderName(of property: Property) -> String?
+	/// Whether what the mock's body is declared inside (`MockRootNames.outerDeclarations`) declares `property`'s label with
+	/// its type, `@escaping` aside.
+	func hasOuterDeclaration(of property: Property) -> Bool
 	func uncoveredParameterName(of property: Property) -> String?
 	func placeBuilderBinding(of property: Property) -> MockPlaceBuilderBinding?
 	func filledCallBuilder(of family: MockFilledCallBuilder.Family) -> MockFilledCallBuilder?
@@ -58,6 +61,7 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 	case namesApartOfLabel(String)
 	case unavailableDependencyOverrideName(Property)
 	case passedUpBuilderName(Property)
+	case hasOuterDeclaration(Property)
 	case uncoveredParameterName(Property)
 	case placeBuilderBinding(Property)
 	case filledCallBuilder(MockFilledCallBuilder.Family)
@@ -80,6 +84,7 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 		case .namesApartOfLabel: "namesApartOfLabel"
 		case .unavailableDependencyOverrideName: "unavailableDependencyOverrideName"
 		case .passedUpBuilderName: "passedUpBuilderName"
+		case .hasOuterDeclaration: "hasOuterDeclaration"
 		case .uncoveredParameterName: "uncoveredParameterName"
 		case .placeBuilderBinding: "placeBuilderBinding"
 		case .filledCallBuilder: "filledCallBuilder"
@@ -97,7 +102,7 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 	/// The question's argument, as a report spells it: empty for a question of the names as a whole.
 	var argument: String {
 		switch self {
-		case let .nameApart(property), let .promotes(property), let .unavailableDependencyOverrideName(property), let .passedUpBuilderName(property), let .uncoveredParameterName(property), let .placeBuilderBinding(property):
+		case let .nameApart(property), let .promotes(property), let .unavailableDependencyOverrideName(property), let .passedUpBuilderName(property), let .hasOuterDeclaration(property), let .uncoveredParameterName(property), let .placeBuilderBinding(property):
 			property.asSource
 		case let .passesNilWhereverBuilt(property, type):
 			"\(property.asSource) on \(type.asSource)"
@@ -128,6 +133,8 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 			Self.spelled(names.unavailableDependencyOverrideName(of: property))
 		case let .passedUpBuilderName(property):
 			Self.spelled(names.passedUpBuilderName(of: property))
+		case let .hasOuterDeclaration(property):
+			"\(names.hasOuterDeclaration(of: property))"
 		case let .uncoveredParameterName(property):
 			Self.spelled(names.uncoveredParameterName(of: property))
 		case let .placeBuilderBinding(property):
@@ -213,6 +220,10 @@ struct LoggedMockRootNames: MockRootNamesReading {
 
 	func passedUpBuilderName(of property: Property) -> String? {
 		logged(.passedUpBuilderName(property), names.passedUpBuilderName(of: property))
+	}
+
+	func hasOuterDeclaration(of property: Property) -> Bool {
+		logged(.hasOuterDeclaration(property), names.hasOuterDeclaration(of: property))
 	}
 
 	func uncoveredParameterName(of property: Property) -> String? {
