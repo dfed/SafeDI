@@ -26,7 +26,7 @@ def split_top(text, separator=","):
 
 def strip_attributes(type_text):
     type_text = type_text.strip()
-    for attribute in ("@escaping ", "@Sendable "):
+    for attribute in ("@escaping ", "@Sendable ", "@autoclosure ", "@MainActor "):
         type_text = type_text.replace(attribute, "")
     return type_text.strip()
 
@@ -54,17 +54,34 @@ def matching(text, start):
 
 
 def parse_graph(text):
-    classes, protocols = {}, []
+    """Classes (name -> initializer parameters), protocols, and forwarded (class -> (module, forwarded type)) for each
+    class that forwards one class-typed property, whose instantiators the walk can call with a sample."""
+    classes, protocols, forwarded = {}, [], {}
+    module, owner, owners_module = "Shop", None, {}
+    for line in text.splitlines():
+        m = re.match(r"// module: (\w+)", line)
+        if m: module = m.group(1)
+        m = re.match(r"\s*(?:public )?(?:final )?class (\w+)\b", line)
+        if m: owner = m.group(1); owners_module[owner] = module
+        m = re.match(r"\s*@Forwarded (?:public |package )?let \w+: (\w+)$", line.rstrip())
+        if m and owner: forwarded.setdefault(owner, []).append(m.group(1))
     for line in text.splitlines():
         m = re.match(r"public protocol (\w+)", line)
         if m: protocols.append(m.group(1))
-    for m in re.finditer(r"public final class (\w+):[^\n]*\n\s*(?:public )?init\((.*?)\) \{", text):
-        params = []
-        for p in split_top(m.group(2)):
-            label, type_text = p.split(":", 1)
-            params.append((label.strip(), type_text.strip()))
-        classes[m.group(1)] = params
-    return classes, protocols
+    current = None  # the class whose initializer is next: the first `init(` after its declaration
+    for line in text.splitlines():
+        m = re.match(r"\s*(?:public )?(?:final )?class (\w+)\b", line)
+        if m:
+            current = m.group(1); continue
+        m = re.match(r"\s*(?:public )?init\((.*)\) \{", line)
+        if m and current:
+            params = []
+            for p in split_top(m.group(1)):
+                label, type_text = p.split(":", 1)
+                params.append((label.strip().split()[-1], type_text.strip().rsplit(" = ", 1)[0]))
+            classes[current] = params; current = None
+    single = {owner: (owners_module.get(types[0], "Shop"), types[0]) for owner, types in forwarded.items() if len(types) == 1 and types[0] in owners_module}
+    return classes, protocols, single
 
 
 def parse_generated(paths):
@@ -78,7 +95,7 @@ def parse_generated(paths):
             m = re.match(r"extension (\w+) \{", line)
             if m: extension = m.group(1)
             elif line.startswith("}"): extension = None
-            m = re.match(r"\s*(?:nonisolated )?(?:public )?struct (\w+) \{", line)
+            m = re.match(r"\s*(?:nonisolated )?(?:public )?(?:nonisolated )?struct (\w+)(?:: [\w, ]+)? \{", line)
             if m:
                 name = m.group(1) if line.startswith(("nonisolated public struct __", "public struct __", "struct __")) or extension is None else f"{extension}.{m.group(1)}"
                 index += 1
@@ -92,7 +109,7 @@ def parse_generated(paths):
                     params.append((label.strip(), type_text))
                     index += 1
                 structs.setdefault(name, params)
-            m = re.match(r"\s*(?:public )?static func mock\($", line)
+            m = re.match(r"\s*(?:@\w+ )*(?:nonisolated )?(?:public )?(?:nonisolated )?static func mock\($", line)
             if m and extension:
                 params = []
                 index += 1
@@ -108,8 +125,8 @@ def parse_generated(paths):
 
 
 class Maker:
-    def __init__(self, classes, protocols):
-        self.classes, self.protocols = classes, protocols
+    def __init__(self, classes, protocols, forwarded=None):
+        self.classes, self.protocols, self.forwarded = classes, protocols, forwarded or {}
 
     def build(self, type_text, available, tag, depth=0):
         """An expression of type_text, from the closure arguments `available` (type -> name), marking the class it builds."""
@@ -117,11 +134,24 @@ class Maker:
         if type_text in available: return available[type_text]
         if type_text.endswith("?"):
             inner = type_text[:-1]
-            return available.get(inner) or self.build(inner, available, tag, depth)
+            return available.get(inner) or self.build(inner, available, tag, depth) or ("nil" if tag.startswith("sample") else None)
         m = re.match(r"(Sendable)?(Instantiator|LazilyInstantiated)<(.+)>$", type_text)
         if m:
-            inner = self.build(m.group(3), available, tag, depth + 1)
-            return f"{type_text}({{ {inner} }})" if m.group(2) == "LazilyInstantiated" else f"{type_text} {{ {inner} }}"
+            argument = ""
+            built = m.group(3)
+            forwarded = self.forwarded.get(built)
+            inner_available = available
+            if forwarded and m.group(2) == "Instantiator":
+                argument = "forwarded in "
+                inner_available = dict(available); inner_available[forwarded[1]] = "forwarded"
+            inner = self.build(built, inner_available, tag, depth + 1)
+            if inner is None:
+                # A sample's builders are never called (the walk stops at a sample), so its deepest ones may trap.
+                if not tag.startswith("sample"): return None
+                inner = 'fatalError("a builder of a probe sample")'
+            return f"{type_text}({{ {inner} }})" if m.group(2) == "LazilyInstantiated" else f"{type_text} {{ {argument}{inner} }}"
+        literals = {"Bool": "true", "Int": "4242", "String": '"probe"', "Double": "42.5"}
+        if type_text in literals: return literals[type_text]
         name = type_text[4:] if type_text.startswith("any ") else type_text
         if name in self.protocols: return f'__mark(__Probe{name}(), "{tag}")'
         if name in self.classes:
@@ -164,18 +194,30 @@ def field_paths(struct_name, structs, seen, maker, path):
             for inner_tag, inner in field_paths(nested, structs, seen | {nested}, maker, path + [label]):
                 yield inner_tag, f"{label}: .init({inner})"
             continue
-        value = maker.closure(type_text, tag)
+        if closure_shape(type_text) is None:  # a stored value (a hand-written default parameter): a value unlike its default
+            value = maker.build(type_text, {}, tag)
+        elif "@autoclosure" in type_text:  # an autoclosure field takes the expression itself
+            shape = closure_shape(type_text)
+            value = maker.build(shape[1], {}, tag) if shape else None
+        else:
+            value = maker.closure(type_text, tag)
         if value is None: continue
         yield tag, (value if positional else f"{label}: {value}")
 
 
 def main():
     graph = open(sys.argv[1]).read()
-    classes, protocols = parse_graph(graph)
+    classes, protocols, forwarded = parse_graph(graph)
     structs, roots = parse_generated(sys.argv[2:])
-    maker = Maker(classes, protocols)
+    maker = Maker(classes, protocols, forwarded)
     for protocol in protocols:
         print(f"final class __Probe{protocol}: {protocol}, @unchecked Sendable {{}}")
+    for owner, (module, argument) in sorted(forwarded.items()):
+        callers = " ?? ".join(f"(value as? {wrapper}<{owner}>).map {{ builder in {{ builder.instantiate($0 as! {argument}) }} }}" for wrapper in ("Instantiator", "SendableInstantiator"))
+        print(f'__forwardedCallers.append(("{module}.{argument}", {{ value -> ((Any) -> Any)? in {callers} }}))')
+    for module, argument in sorted(set(forwarded.values())):
+        sample = maker.build(argument, {}, "sample")
+        if sample: print(f'__constructedSamples["{module}.{argument}"] = __sample({sample} as {argument})')
     print("// probes")
     counts = {}
     for root, params in roots:

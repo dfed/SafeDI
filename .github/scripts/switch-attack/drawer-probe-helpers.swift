@@ -1,4 +1,8 @@
+import Foundation
 import SafeDI
+
+// PROBE_LAPS bounds how often the walk goes round one edge (default 3); a graph whose cycles fan out needs 1.
+let __lapLimit = Int(ProcessInfo.processInfo.environment["PROBE_LAPS"] ?? "") ?? 3
 
 protocol __Called { func __call() -> Any }
 extension Instantiator: __Called where T.ForwardedProperties == Void { func __call() -> Any { instantiate() } }
@@ -46,7 +50,7 @@ final class __Describer {
         let edge = owner + "." + label
         if let called = value as? __Called {
             let laps = path[edge, default: 0]
-            guard laps < 3 else { out.append(indent + label + ": " + typeName(value) + " (lap limit)"); return }
+            guard laps < __lapLimit else { out.append(indent + label + ": " + typeName(value) + " (lap limit)"); return }
             var next = path; next[edge] = laps + 1
             out.append(indent + label + ": " + typeName(value))
             describe(called.__call(), label: "instantiate()", indent: indent + "  ", path: next, owner: owner)
@@ -56,7 +60,7 @@ final class __Describer {
         for (forwardedName, caller) in __forwardedCallers {
             guard let call = caller(value) else { continue }
             let laps = path[edge, default: 0]
-            guard laps < 3 else { out.append(indent + label + ": " + typeName(value) + " (lap limit)"); return }
+            guard laps < __lapLimit else { out.append(indent + label + ": " + typeName(value) + " (lap limit)"); return }
             var next = path; next[edge] = laps + 1
             out.append(indent + label + ": " + typeName(value))
             guard let sample = samples[forwardedName] else { out.append(indent + "  (no " + forwardedName + " seen yet to forward)"); return }
@@ -67,7 +71,7 @@ final class __Describer {
         }
         if let lazy = value as? __Lazy {
             let laps = path[edge, default: 0]
-            guard laps < 3 else { out.append(indent + label + ": " + typeName(value) + " (lap limit)"); return }
+            guard laps < __lapLimit else { out.append(indent + label + ": " + typeName(value) + " (lap limit)"); return }
             var next = path; next[edge] = laps + 1
             out.append(indent + label + ": " + typeName(value))
             describe(lazy.__instance(), label: "instance", indent: indent + "  ", path: next, owner: owner)
