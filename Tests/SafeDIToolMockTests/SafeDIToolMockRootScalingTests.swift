@@ -75,17 +75,17 @@ struct SafeDIToolMockRootScalingTests: ~Copyable {
 		}
 	}
 
-	/// Each root of the module makes the same call of another module's public mock, of P places the module fills: the
-	/// module draws the call's fills once (`TypeFactsDrawnFills`), so its work is of the form a·R + b·P + c, whose
-	/// interaction over R = 4, 8 and P = 4, 8 is zero.
+	/// Each root of the module makes the same call of another module's public mock, of P places the module fills. No mock
+	/// world reads which of its fills are drawn (`TypeFactsDrawnFills`, which only a seam's signature reads), so no mock
+	/// world draws them: drawing them grew with the roots times the places, an interaction of 32 over R = 4, 8 and P = 4, 8.
 	@Test
-	mutating func mock_drawsFillsOncePerCall_whenRootsMakingTheSameCallGrow() async throws {
+	mutating func mock_drawsNoFills_whenRootsMakingTheSameCallGrow() async throws {
 		let (interaction, work) = try await fillWorkInteraction(of: .drawingFills)
-		#expect(work > 0)
-		#expect(interaction <= 0, "interaction \(interaction)")
+		#expect(work == 0)
+		#expect(interaction == 0, "interaction \(interaction)")
 	}
 
-	/// As `mock_drawsFillsOncePerCall_whenRootsMakingTheSameCallGrow`, for the fold of the fills' sendability
+	/// As `mock_answersFilledCallOncePerCall_whenRootsMakingTheSameCallGrow`, for the fold of the fills' sendability
 	/// (`TypeFactsFillSendability`).
 	@Test
 	mutating func mock_foldsFillSendabilityOncePerCall_whenRootsMakingTheSameCallGrow() async throws {
@@ -94,8 +94,9 @@ struct SafeDIToolMockRootScalingTests: ~Copyable {
 		#expect(interaction <= 0, "interaction \(interaction)")
 	}
 
-	/// As `mock_drawsFillsOncePerCall_whenRootsMakingTheSameCallGrow`, for the answers of the filled calls
-	/// (`FillFindingsFromFacts`, `MockWorldsSharedColumns`).
+	/// Each root of the module makes the same call of another module's public mock, of P places the module fills: the module
+	/// answers the call once (`FillFindingsFromFacts`, `MockWorldsSharedColumns`), so its work is of the form a·R + b·P + c,
+	/// whose interaction over R = 4, 8 and P = 4, 8 is zero.
 	@Test
 	mutating func mock_answersFilledCallOncePerCall_whenRootsMakingTheSameCallGrow() async throws {
 		let (interaction, work) = try await fillWorkInteraction(of: .answeringFilledCalls)
@@ -110,7 +111,6 @@ struct SafeDIToolMockRootScalingTests: ~Copyable {
 		.askingMockWorldsRowQuestions: "facts core: the 2.4.7 content split",
 		.buildingTypeFactsGraphs: "facts core: the top graph reads the module set (M1)",
 		.collectingImportsOfLaidOutRoots: "emission: imports collected per laid-out root",
-		.drawingFills: "fills: drawn per world until the 2.4.7 content split",
 		.findingOwedFacts: "facts core: the 2.4.7 content split",
 		.foldingFillSendability: "fills: folded per world until the 2.4.7 content split",
 		.givingWorldIDs: "facts core: module-wide IDs, the 2.4.7 content split",

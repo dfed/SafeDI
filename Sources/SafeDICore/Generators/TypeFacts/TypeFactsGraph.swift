@@ -379,8 +379,8 @@ struct TypeFactsGraph: Sendable {
 			self.fills = fills
 			// A place is a hole a tree builds: in a mock's tree every hole, elsewhere a hole that is not `nil`, an optional one
 			// that nothing fulfills (`ScopeGeneratorUnderConstruction.addHoleGenerator`). A call that passes a place up leads to
-			// it too.
-			drawnFills = TypeFactsDrawnFills(
+			// it too. Only a seam's signature reads the set, so a mock world, which no seam's signature reads, draws none.
+			drawnFills = forMockGeneration ? TypeFactsDrawnFills() : TypeFactsDrawnFills(
 				graph: graph,
 				fills: fills,
 				caseKeys: fillCaseKeyIDs,
