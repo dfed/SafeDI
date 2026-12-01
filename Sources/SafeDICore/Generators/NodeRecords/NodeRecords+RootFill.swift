@@ -111,9 +111,10 @@ struct FillFacts: Sendable {
 	/// Why node records leave `call`, a seam call of a production world that fills a place, to the tree, or `nil`.
 	/// - Parameter routeCount: The number of variants of `call`.
 	static func refusal(ofCall call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRouteFacts & NodeRecordFillFacts, routeCount: Int) -> NodeRecordRefusal? {
-		if world.scope(of: call).publicMockCall != nil {
-			.fillPublicMockCall
-		} else if world.firstRoute(to: call).dropLast().contains(where: { world.construction(of: $0) == .fill }) {
+		// A production world's call is no public mock's: only mock orchestration makes a scope of a public mock call
+		// (`DependencyTreeGenerator.publicMockLeafInstantiable(of:calling:takesBuildersFromOwnEnums:)`'s scope, built for mock
+		// roots alone), and both callers judge production worlds (`filledSeamCallClaim(of:in:filledCalls:)` refuses a mock world).
+		if world.firstRoute(to: call).dropLast().contains(where: { world.construction(of: $0) == .fill }) {
 			.fillInsideFill
 		} else if world.isOnCycle(call) {
 			.fillCycleMember
@@ -214,13 +215,9 @@ struct FillFacts: Sendable {
 			let worldFill = world.fill(index)
 			// Neither subscript can trap: the world makes a fill of each `.fill` among this call's `holeArguments`, recording its
 			// index there as `holeIndex` (`TypeFactsGraph`), and `fillIndices(ofEdgesIn:)` returns only fills whose edge is
-			// among `edges`.
-			switch holeArguments[Int(worldFill.holeIndex)] {
-			case let .fill(hole, _, _):
-				guard fillNodeByKey.updateValue(edges[Int(worldFill.edge)], forKey: ScopeGenerator.fillKey(of: hole)) == nil else { return .refused(.fill) }
-			case .passUp:
-				return .refused(.fill)
-			}
+			// among `edges`. So the argument a fill names is a `.fill`: the world's fill edges are made of those alone
+			// (`TypeFactsDeclarationEdges`), and a `.passUp` is never a fill's.
+			guard case let .fill(hole, _, _) = holeArguments[Int(worldFill.holeIndex)], fillNodeByKey.updateValue(edges[Int(worldFill.edge)], forKey: ScopeGenerator.fillKey(of: hole)) == nil else { return .refused(.fill) }
 		}
 		var allFacts = [FillFacts]()
 		for (fill, _, _) in callFills.fills where fill.emitsCode {
