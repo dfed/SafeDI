@@ -793,13 +793,3 @@ extension NodeRecords {
 		}
 	}
 }
-
-extension ConstructionScope.HoleArgument {
-	/// Whether the call passes the place up to its own caller.
-	fileprivate var passesUp: Bool {
-		switch self {
-		case .passUp: true
-		case .fill: false
-		}
-	}
-}

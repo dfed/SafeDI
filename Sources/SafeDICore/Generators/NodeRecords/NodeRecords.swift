@@ -318,8 +318,6 @@ protocol NodeRecordCycleFacts {
 /// The route the root's body first reaches a declaration by.
 protocol NodeRecordRouteFacts {
 	func firstRoute(to declaration: DeclarationID) -> [DeclarationID]
-	/// Whether some route builds `declaration` inside a `@Sendable` function: its own, or one around it.
-	func isBuiltInsideSendableFunction(_ declaration: DeclarationID) -> Bool
 }
 
 /// The fills a world's seam calls pass, and the fields each binds: what a seam call's fill levels read.
