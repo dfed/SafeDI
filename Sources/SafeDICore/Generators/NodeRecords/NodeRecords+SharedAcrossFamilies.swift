@@ -42,7 +42,7 @@ extension NodeRecords {
 		/// - Throws: `cycleSharedAcrossFamilies` where one has, in a shape other than the one this lays out: one such variant,
 		///   outside a seam's tree, whose function takes no cycle parameter, held by places the root builds itself of its
 		///   concrete type, one of them built in a `@Sendable` function whose body is the variant's own.
-		init?(entries: [[BodyEntry]], isInSeamTree: Bool, arrivals: @autoclosure () -> TypeFactsReadArrivals, in world: some NodeRecordSources) throws(NodeRecordRefusal) {
+		init?(entries: [[BodyEntry]], isInSeamTree: Bool, arrivals: @autoclosure () -> TypeFactsReadArrivals, in world: some NodeRecordWholeWorld) throws(NodeRecordRefusal) {
 			var closedOn = Set<VariantID>()
 			for case let .closer(closingOn: callee, building: _) in entries.joined() {
 				closedOn.insert(callee)

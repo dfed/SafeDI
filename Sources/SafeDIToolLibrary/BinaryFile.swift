@@ -282,13 +282,18 @@ enum BinaryFile {
 	/// Each round is a bijection of the running value, so a change confined to any one eight-byte word
 	/// always changes the checksum.
 	static func checksum(of bytes: UnsafeRawBufferPointer) -> UInt64 {
+		checksum(of: bytes, seed: 0x27D4EB2F165667C5)
+	}
+
+	/// `checksum(of:)`, its rounds started from `seed`: `GenerateSkip.Checksum` runs two lanes from two seeds.
+	static func checksum(of bytes: UnsafeRawBufferPointer, seed: UInt64) -> UInt64 {
 		let prime1: UInt64 = 0x9E3779B185EBCA87
 		let prime2: UInt64 = 0xC2B2AE3D27D4EB4F
 		func round(_ checksum: UInt64, _ word: UInt64) -> UInt64 {
 			let accumulated = checksum &+ word &* prime2
 			return ((accumulated << 31) | (accumulated >> 33)) &* prime1
 		}
-		var checksum: UInt64 = 0x27D4EB2F165667C5
+		var checksum = seed
 		var offset = 0
 		while offset + 8 <= bytes.count {
 			checksum = round(checksum, UInt64(littleEndian: bytes.loadUnaligned(fromByteOffset: offset, as: UInt64.self)))
