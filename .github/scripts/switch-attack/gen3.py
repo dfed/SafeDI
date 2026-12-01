@@ -12,16 +12,20 @@ import random, sys
 #        a value or nothing; `AppRoot` builds the seam; mocked consumers (`AppScreen`, `AppHub`) build `Widget`, the seam
 #        or both, so their mocks call `Widget`'s public mock and fill or pass up its place.
 # Flags: `r` reverses every type's declaration order (as gen2.py's `r`); `m` mocks more types (the seam, the panel, the
-# root), as gen2.py's mock mode. Every draw is from the seed's own streams, so a seed names one graph on every machine.
+# root), as gen2.py's mock mode; `w` widens the public mock's draws from a stream of its own (so a graph without `w`
+# is unchanged): `Widget` is `.public` or a plain mock with a public initializer, its token is held by value or lazily,
+# and `WidgetStep` builds it again through either instantiator, held by value or lazily. Every draw is from the seed's own streams, so a
+# seed names one graph on every machine.
 WRAP_PLAIN = ("Instantiator", "LazilyInstantiated")
 WRAP_SENDABLE = ("SendableInstantiator", "SendableLazilyInstantiated")
 
 
-def gen(seed, reverse=False, mocks=False):
+def gen(seed, reverse=False, mocks=False, wide=False):
     r = random.Random(seed ^ 0x47656E33)
     sendable = r.random() < 0.3  # every wrapper `Sendable`, so a place can be in the `@Sendable` family
     wrappers = WRAP_SENDABLE if sendable else WRAP_PLAIN
     mr = random.Random(seed ^ 0x6D6F636B33)
+    wr = random.Random(seed ^ 0x57696465)  # `w` only
 
     def mocked(chance):
         return mr.random() < (0.7 if mocks else chance)
@@ -79,11 +83,20 @@ def gen(seed, reverse=False, mocks=False):
     if gadget:
         widget.append(("@Instantiated", "gadget", "any GadgetApi")); drawn.append("widgetHoldsPlace")
     if r.random() < 0.4:
-        widget.insert(r.randrange(len(widget) + 1), ("@Instantiated", "token", "Token")); drawn.append("widgetDeclaresToken")
+        token = ("@Instantiated", "token", "Token")
+        if wide and wr.random() < 0.5: token = ("@Instantiated", "token", f"{wrappers[1]}<Token>"); drawn.append("widgetTokenLazy")
+        widget.insert(r.randrange(len(widget) + 1), token); drawn.append("widgetDeclaresToken")
     if r.random() < 0.25:
         widget.append(("@Instantiated", "widgetStep", "WidgetStep")); drawn.append("widgetBuildsItselfAgain")
-        cls("Lib", "WidgetStep", [("@Instantiated", "widgetBuilder", f"{wrappers[0]}<Widget>")])
-    cls("Lib", "Widget", widget, attrs="(generateMock: .public)", access="")
+        step_wrapper = wrappers[0]
+        if wide:  # only an instantiator closes the cycle; the step itself may be held lazily
+            step_wrapper = wr.choice((WRAP_PLAIN[0], WRAP_SENDABLE[0])); drawn.append("stepWrapper:" + step_wrapper)
+            if wr.random() < 0.4:
+                widget[-1] = ("@Instantiated", "widgetStep", wr.choice((WRAP_PLAIN[1], WRAP_SENDABLE[1])) + "<WidgetStep>"); drawn.append("widgetStepLazy")
+        cls("Lib", "WidgetStep", [("@Instantiated", "widgetBuilder", f"{step_wrapper}<Widget>")])
+    plain_mock = wide and wr.random() < 0.5
+    if plain_mock: drawn.append("widgetPlainMock")
+    cls("Lib", "Widget", widget, attrs="(generateMock: true)" if plain_mock else "(generateMock: .public)", access="public" if plain_mock else "")
 
     # App: the fills, the root and the mocked consumers.
     other_package = r.random() < 0.25
@@ -122,6 +135,6 @@ def gen(seed, reverse=False, mocks=False):
 
 if __name__ == "__main__":
     flags = "".join(sys.argv[2:])
-    text, drawn = gen(int(sys.argv[1]), "r" in flags, "m" in flags)
+    text, drawn = gen(int(sys.argv[1]), "r" in flags, "m" in flags, "w" in flags)
     if "d" in flags: print(" ".join(drawn))
     else: print(text, end="")

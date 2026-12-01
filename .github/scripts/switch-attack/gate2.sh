@@ -10,6 +10,9 @@
 set -u
 mode=${GATE_MODE:-production}
 case $mode in production) gflag="" ;; mocks) gflag=m ;; *) echo "GATE_MODE is production or mocks" >&2; exit 2 ;; esac
+# GATE_WIDE=1 adds gen3.py's `w` draws (plain or `.public` Widget, lazy token and step, either instantiator).
+# GATE_KEEP_APPROVED=1 keeps reader-approved graphs too, for drawer-every-field.sh's value probes.
+[ "${GATE_WIDE:-0}" = 1 ] && gflag="${gflag}w"
 # gen3.py draws accepted graphs without a repair (98 of its first 100 seeds with the c0752c562 tool), so GATE_DRAWS has
 # no meaning here.
 if [ $# -lt 5 ]; then echo "usage: gate2.sh ON_TOOL OFF_TOOL FIRST_SEED LAST_SEED WORKERS [OUTPUT_DIRECTORY]" >&2; exit 2; fi
@@ -51,7 +54,7 @@ worker() { # worker INDEX
   d=$out/w$1; mkdir -p "$d"; : > "$d/log"; : > "$d/moves"
   s=$(( first + $1 ))
   while [ $s -le $last ]; do for o in f r; do
-    if [ $o = r ]; then python3 "$here/gen3.py" $s r $gflag > "$d/g.swift"; else python3 "$here/gen3.py" $s $gflag > "$d/g.swift"; fi
+    if [ $o = r ]; then python3 "$here/gen3.py" $s r$gflag > "$d/g.swift"; else python3 "$here/gen3.py" $s $gflag > "$d/g.swift"; fi
     rm -rf "$d/off" "$d/on"
     "$here/two-module-generate.sh" "$off" "$d/g.swift" "$d/off" >/dev/null 2>&1; eo=$?
     TWO_MODULE_FORCERS=1 "$here/two-module-generate.sh" "$on" "$d/g.swift" "$d/on" >/dev/null 2>&1; en=$?
@@ -80,7 +83,8 @@ worker() { # worker INDEX
       fi
     fi
     echo "$s$o $r $eo $en [$forcers] ${v:-}" >> "$d/log"; v=""
-    case $r in DIFF|EXITDIFF|ERRDIFF) mkdir -p "$out/keep/$s$o"; cp -r "$d/off" "$d/on" "$out/keep/$s$o/" 2>/dev/null; cp "$d/g.swift" "$d/off.swift" "$d/on.swift" "$d/off.err" "$d/on.err" "$d/f.txt" "$out/keep/$s$o/" 2>/dev/null;; esac
+    keep=$r; [ "${GATE_KEEP_APPROVED:-0}" = 1 ] && [ $r = APPROVED ] && keep=DIFF
+    case $keep in DIFF|EXITDIFF|ERRDIFF) mkdir -p "$out/keep/$s$o"; cp -r "$d/off" "$d/on" "$out/keep/$s$o/" 2>/dev/null; cp "$d/g.swift" "$d/off.swift" "$d/on.swift" "$d/off.err" "$d/on.err" "$d/f.txt" "$out/keep/$s$o/" 2>/dev/null;; esac
   done; s=$(( s + workers )); done
 }
 i=0; while [ $i -lt $workers ]; do worker $i & i=$(( i + 1 )); done; wait
