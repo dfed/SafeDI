@@ -467,8 +467,14 @@ enum NodeRecordsChecks {
 	static func comparableWithHomesRestored(_ text: String) -> String {
 		var joined = hoisted(text.components(separatedBy: "\n")[...], indentation: 8).flatMap(\.self).joined(separator: "\n")
 		joined = joined.replacingOccurrences(of: "\n        @Sendable nonisolated func ", with: "\n        func ")
+		var copied = false
 		while let handed = parameterHandedOneValue(in: joined) ?? copiedIntoEachCaller(in: joined) {
 			joined = handed
+			copied = true
+		}
+		// The copies sit where their calls are; hoisted again, they read as the walk's functions hoisted once.
+		if copied {
+			joined = hoisted(joined.components(separatedBy: "\n")[...], indentation: 8).flatMap(\.self).joined(separator: "\n")
 		}
 		while let moved = movedIntoItsOneCaller(in: joined) {
 			joined = moved
@@ -493,64 +499,152 @@ enum NodeRecordsChecks {
 		return lines.joined(separator: "\n")
 	}
 
-	/// `text` with one function of the mock's body whose calls hand it other values copied into each function that calls
-	/// it, `nil` where there is none. Each call is in another function of the body, one call to each, and hands every
-	/// parameter a name or a read of one; the copy, declared first in that function, reads what its call hands in place of
-	/// each parameter, as the walk's copy of one name nested in the function that calls it does, and the call hands
-	/// nothing. A caller that declares a name the function's body reads keeps its call, since the copy would read its own.
+	/// `text` with one function of the mock's body copied to each of its calls, `nil` where there is none: a function whose
+	/// calls hand it other values, or that takes a configuration (`safeDIOverrides`). Each copy is declared just before the
+	/// statement that calls it, in the innermost function around the call or in the body, as the walk declares a function
+	/// before the statement that first uses it, and reads what its call hands, a name or a read of one, in place of that
+	/// parameter; the call then hands nothing for it, and a parameter handed anything else stays. Where one function calls
+	/// it more than once, each copy takes the name of the binding its call builds (`let t3Builder = Instantiator<T3> {
+	/// __safeDI_lazyT3(…) }` calls `__safeDI_t3Builder`), as the walk names a property's function. Refused, so left as it
+	/// is: a function that calls itself; two calls in the body itself, which the reader copies; a call that hands the
+	/// parameters otherwise than in order, or more than once on a line; two copies in one function without two names; a
+	/// copy that would read a name that a function around its call takes or binds before it; a value whose first name a
+	/// closure around the call takes; and a read of a configuration a function around the call takes, which waits until
+	/// that function is copied or handed one configuration itself.
 	private static func copiedIntoEachCaller(in text: String) -> String? {
 		let lines = text.components(separatedBy: "\n")
-		let topLevel = functionRanges(in: lines, within: lines.indices).filter { lines[$0.lowerBound].prefix { $0 == " " }.count == 8 }
+		let ranges = functionRanges(in: lines, within: lines.indices)
+		let topLevel = ranges.filter { lines[$0.lowerBound].prefix { $0 == " " }.count == 8 }
 		for function in topLevel {
 			let line = lines[function.lowerBound]
 			guard let header = localFunctionWithParameters.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) else { continue }
 			let name = (line as NSString).substring(with: header.range(at: 2))
-			let labels = topLevelParts(of: (line as NSString).substring(with: header.range(at: 3))).map { String($0.prefix { $0 != ":" }) }
-			// Each call, by the function of the body it is in, with the value it hands each label.
-			var handedByCaller = [(caller: ClosedRange<Int>, line: Int, values: [String])]()
+			let parameters = topLevelParts(of: (line as NSString).substring(with: header.range(at: 3)))
+			let labels = parameters.map { String($0.prefix { $0 != ":" }) }
+			let body = Array(lines[(function.lowerBound + 1)..<function.upperBound])
+			guard !body.contains(where: { calls(name, in: $0) }) else { continue }
+			// Each call: the innermost function around it (nil for the body) and the value it hands each label.
+			var handed = [(caller: ClosedRange<Int>?, line: Int, arguments: [String], values: [String?])]()
 			var fits = true
 			for index in lines.indices where !function.contains(index) && calls(name, in: lines[index]) {
 				let argumentLists = argumentLists(ofCallsOf: name, in: lines[index])
-				guard argumentLists.count == 1, let caller = topLevel.first(where: { $0.contains(index) && $0 != function }), !handedByCaller.contains(where: { $0.caller == caller }) else {
+				guard argumentLists.count == 1, argumentLists[0].count == labels.count, zip(labels, argumentLists[0]).allSatisfy({ $1.hasPrefix($0 + ": ") }) else {
 					fits = false
 					break
 				}
-				let values = labels.map { label in argumentLists[0].first { $0.hasPrefix(label + ": ") }.map { String($0.dropFirst(label.count + 2)) } }
-				guard values.allSatisfy({ $0.map { matches(nameOrRead, $0) } ?? false }), argumentLists[0].count == labels.count else {
-					fits = false
-					break
+				let values = zip(labels, argumentLists[0]).map { label, argument -> String? in
+					let value = String(argument.dropFirst(label.count + 2))
+					return matches(nameOrRead, value) ? value : nil
 				}
-				handedByCaller.append((caller, index, values.compactMap(\.self)))
+				let caller = ranges.filter { $0.contains(index) }.max { $0.lowerBound < $1.lowerBound }
+				handed.append((caller, index, argumentLists[0], values))
 			}
-			guard fits, handedByCaller.count > 1, Set(handedByCaller.map(\.values)).count > 1 else { continue }
-			let body = Array(lines[(function.lowerBound + 1)..<function.upperBound])
+			// Two calls in the body itself are left to the reader, which places a copy at each.
+			guard fits, !handed.isEmpty, handed.allSatisfy({ $0.values.contains { $0 != nil } }), handed.count(where: { $0.caller == nil }) < 2 else { continue }
+			let takesConfiguration = labels.contains("safeDIOverrides")
+			let differ = Set(handed.map { $0.values.map { $0 ?? "" } }).count > 1
+			guard differ || takesConfiguration else { continue }
+			// The names the function reads that it does not bind or take.
 			let ownNames = Set(body.compactMap { firstGroup(of: bindingName, in: $0) })
 			let readNames = Set(body.flatMap { line in readName.matches(in: line, range: NSRange(location: 0, length: (line as NSString).length)).map { (line as NSString).substring(with: $0.range) } }).subtracting(ownNames).subtracting(labels)
-			let callerDeclaresRead = handedByCaller.contains { call in
-				let callerLines = lines[call.caller]
-				let declared = callerLines.dropFirst().compactMap { firstGroup(of: bindingName, in: $0) } + topLevelParts(of: firstGroup(of: parameterList, in: lines[call.caller.lowerBound]) ?? "").map { String($0.prefix { $0 != ":" }) }
-				return !readNames.isDisjoint(with: declared)
+			// The names bound around a call, from the body down to it: each function's parameters, and its bindings before
+			// the call (for the body, those at its level).
+			func boundAround(_ call: (caller: ClosedRange<Int>?, line: Int, arguments: [String], values: [String?])) -> (parameters: Set<String>, bindings: Set<String>, closureParameters: Set<String>) {
+				var bound: (parameters: Set<String>, bindings: Set<String>, closureParameters: Set<String>) = ([], [], [])
+				for around in ranges where around.contains(call.line) && around != function {
+					bound.parameters.formUnion(topLevelParts(of: firstGroup(of: parameterList, in: lines[around.lowerBound]) ?? "").map { String($0.prefix { $0 != ":" }) })
+					bound.bindings.formUnion(lines[(around.lowerBound + 1)..<call.line].compactMap { firstGroup(of: bindingName, in: $0) })
+					bound.closureParameters.formUnion(lines[(around.lowerBound + 1)...call.line].flatMap { closureParameterNames(in: $0) })
+				}
+				return bound
 			}
-			guard !callerDeclaresRead else { continue }
-			var result = lines
-			// From the last caller up, so that earlier line numbers hold.
-			for call in handedByCaller.sorted(by: { $0.caller.lowerBound > $1.caller.lowerBound }) {
-				result[call.line] = result[call.line].replacingOccurrences(of: name + "(" + labels.enumerated().map { "\($0.element): \(call.values[$0.offset])" }.joined(separator: ", ") + ")", with: name + "()")
-				var copy = ["    " + line.replacingOccurrences(of: (line as NSString).substring(with: header.range(at: 3)), with: "")]
-				for bodyLine in body + [lines[function.upperBound]] {
+			var named = [Int: String]()
+			var refused = false
+			for call in handed {
+				let bound = boundAround(call)
+				let valueRoots = call.values.compactMap { $0.map { String($0.prefix { $0 != "." }) } }
+				// The copy, first in the function around the call, sees what the function sees, but no closure's
+				// parameter; a read of the configuration a function around takes waits until that function is copied or
+				// handed one configuration, as `parameterHandedOneValue(in:)` waits.
+				guard readNames.isDisjoint(with: bound.parameters.union(bound.bindings).union(bound.closureParameters)), bound.closureParameters.isDisjoint(with: valueRoots), !(valueRoots.contains("safeDIOverrides") && bound.parameters.contains("safeDIOverrides")) else {
+					refused = true
+					break
+				}
+				let together = handed.filter { $0.caller == call.caller }
+				if together.count == 1 {
+					named[call.line] = name
+				} else if let label = bindingLabel(ofCallAt: call.line, in: lines) {
+					named[call.line] = "__safeDI_" + label
+				} else {
+					refused = true
+					break
+				}
+			}
+			guard !refused else { continue }
+			// Two copies in one place need two names, and a copy's name is no other function's of that place.
+			let places = Dictionary(grouping: handed, by: { $0.caller?.lowerBound ?? -1 })
+			guard places.values.allSatisfy({ calls in Set(calls.map { named[$0.line]! }).count == calls.count }) else { continue }
+			let redeclaring = Dictionary(labels.map { ($0, functionsDeclaringParameter($0, in: lines, within: (function.lowerBound + 1)..<function.upperBound)) }, uniquingKeysWith: { first, _ in first })
+			// Each copy is declared just before the statement that calls it, as the walk declares a function before the
+			// statement that first uses it: a wrapper's `let x = W<T> {` on the line before, or the call's own line.
+			func statement(of call: (caller: ClosedRange<Int>?, line: Int, arguments: [String], values: [String?])) -> Int {
+				let indentation = lines[call.line].prefix { $0 == " " }.count
+				let above = call.line - 1
+				return lines[above].hasSuffix(" {") && lines[above].prefix(while: { $0 == " " }).count == indentation - 4 && firstGroup(of: bindingName, in: lines[above]) != nil ? above : call.line
+			}
+			var copiesByStatement = [Int: [String]]()
+			var result = [String]()
+			for call in handed.sorted(by: { $0.line < $1.line }) {
+				let copyName = named[call.line]!
+				let indentation = String(repeating: " ", count: lines[statement(of: call)].prefix { $0 == " " }.count - 8)
+				let kept = zip(parameters, call.values).filter { $1 == nil }.map(\.0)
+				var copyHeader = (line as NSString).replacingCharacters(in: header.range(at: 3), with: kept.joined(separator: ", "))
+				copyHeader = copyHeader.replacingOccurrences(of: "func \(name)(", with: "func \(copyName)(")
+				var copy = [indentation + copyHeader]
+				for (offset, bodyLine) in (body + [lines[function.upperBound]]).enumerated() {
 					var substituted = bodyLine
-					for (label, value) in zip(labels, call.values) {
+					// A function beneath that takes a parameter of the label reads its own.
+					for case let (label, value?) in zip(labels, call.values) where !(redeclaring[label] ?? []).contains(where: { $0.contains(function.lowerBound + 1 + offset) }) {
 						let parameterName = expression("(?<![\\w.])\(NSRegularExpression.escapedPattern(for: label))(?![\\w:])")
 						substituted = parameterName.stringByReplacingMatches(in: substituted, range: NSRange(location: 0, length: (substituted as NSString).length), withTemplate: NSRegularExpression.escapedTemplate(for: value))
 					}
-					copy.append("    " + substituted)
+					copy.append(indentation + substituted)
 				}
-				result.insert(contentsOf: copy, at: call.caller.lowerBound + 1)
+				copiesByStatement[statement(of: call), default: []] += copy
 			}
-			result.removeSubrange(function)
+			for (index, line) in lines.enumerated() where !function.contains(index) {
+				result += copiesByStatement[index] ?? []
+				if let call = handed.first(where: { $0.line == index }) {
+					let original = name + "(" + call.arguments.joined(separator: ", ") + ")"
+					let replaced = named[index]! + "(" + zip(call.arguments, call.values).filter { $1 == nil }.map(\.0).joined(separator: ", ") + ")"
+					guard line.contains(original) else { return nil }
+					result.append(line.replacingOccurrences(of: original, with: replaced))
+				} else {
+					result.append(line)
+				}
+			}
 			return result.joined(separator: "\n")
 		}
 		return nil
+	}
+
+	/// The name of the binding a call on `lines[index]` builds: `let x = …` on its line, or a wrapper's `let x = W<T> {`
+	/// on the line before, whose closure the call is.
+	private static func bindingLabel(ofCallAt index: Int, in lines: [String]) -> String? {
+		if let label = firstGroup(of: bindingName, in: lines[index]) {
+			return label
+		} else if index > 0, lines[index - 1].hasSuffix(" {"), let label = firstGroup(of: bindingName, in: lines[index - 1]) {
+			return label
+		} else {
+			return nil
+		}
+	}
+
+	/// The names a closure on `line` takes, `{ a, b in`.
+	private static func closureParameterNames(in line: String) -> [String] {
+		closureParameters.matches(in: line, range: NSRange(location: 0, length: (line as NSString).length)).flatMap { match in
+			(line as NSString).substring(with: match.range(at: 1)).components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+		}
 	}
 
 	/// `text` with one function of the mock's body that another function of the body declares again moved into the one
@@ -725,6 +819,7 @@ enum NodeRecordsChecks {
 	private static let bindingName = expression(#"^ *(?:let|var) (\w+)"#)
 	private static let readName = expression(#"(?<![\w.])[A-Za-z_]\w*"#)
 	private static let parameterList = expression(#"\((.*)\) ->"#)
+	private static let closureParameters = expression(#"\{ *(\w+(?: *, *\w+)*) in\b"#)
 
 	/// The first group of `expression`'s first match in `text`, `nil` where it does not match.
 	private static func firstGroup(of expression: NSRegularExpression, in text: String) -> String? {

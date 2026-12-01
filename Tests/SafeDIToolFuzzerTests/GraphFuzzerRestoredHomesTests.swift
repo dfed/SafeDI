@@ -503,4 +503,71 @@ struct GraphFuzzerRestoredHomesTests {
 
 		#expect(NodeRecordsChecks.comparableWithHomesRestored(nodeRecords) != NodeRecordsChecks.comparableWithHomesRestored(walk))
 	}
+
+	@Test
+	func comparableWithHomesRestored_readsAsWalk_whenFunctionTakingConfigurationIsCalledTwiceByOneFunctionThatTakesConfiguration() {
+		// One function serves two properties of one type, each handed its configuration by a function itself handed one;
+		// the walk nests a copy named after each property, and each copy's own function beneath it (seed 260).
+		let nodeRecords = """
+		extension Root {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {
+		        func __safeDI_lazyT3(safeDIOverrides: T3.SafeDIMockConfiguration) -> T3 {
+		            let t1Builder = Instantiator<T5> {
+		                __safeDI_t1Builder(t3: $0, safeDIOverrides: safeDIOverrides.t1Builder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(t1Builder) } else { T3(t1Builder: t1Builder) }
+		        }
+		        func __safeDI_t1Builder(t3: T3, safeDIOverrides: T5.SafeDIMockConfiguration) -> T5 {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(t3) } else { T5(t3: t3) }
+		        }
+		        func __safeDI_t2Builder(safeDIOverrides: T2.SafeDIMockConfiguration) -> T2 {
+		            let lazyT3 = LazilyInstantiated<T3> {
+		                __safeDI_lazyT3(safeDIOverrides: safeDIOverrides.lazyT3)
+		            }
+		            let t3Builder = Instantiator<T3> {
+		                __safeDI_lazyT3(safeDIOverrides: safeDIOverrides.t3Builder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(lazyT3, t3Builder) } else { T2(lazyT3: lazyT3, t3Builder: t3Builder) }
+		        }
+		        let t2Builder = Instantiator<T2> {
+		            __safeDI_t2Builder(safeDIOverrides: safeDIOverrides.t2Builder)
+		        }
+		        return Root(t2Builder: t2Builder)
+		    }
+		}
+		"""
+		let walk = """
+		extension Root {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {
+		        func __safeDI_t2Builder() -> T2 {
+		            func __safeDI_lazyT3() -> T3 {
+		                func __safeDI_t1Builder(t3: T3) -> T5 {
+		                    if let safeDIBuilder = safeDIOverrides.t2Builder.lazyT3.t1Builder.safeDIBuilder { safeDIBuilder(t3) } else { T5(t3: t3) }
+		                }
+		                let t1Builder = Instantiator<T5> {
+		                    __safeDI_t1Builder(t3: $0)
+		                }
+		                return if let safeDIBuilder = safeDIOverrides.t2Builder.lazyT3.safeDIBuilder { safeDIBuilder(t1Builder) } else { T3(t1Builder: t1Builder) }
+		            }
+		            let lazyT3 = LazilyInstantiated<T3>(__safeDI_lazyT3)
+		            func __safeDI_t3Builder() -> T3 {
+		                func __safeDI_t1Builder(t3: T3) -> T5 {
+		                    if let safeDIBuilder = safeDIOverrides.t2Builder.t3Builder.t1Builder.safeDIBuilder { safeDIBuilder(t3) } else { T5(t3: t3) }
+		                }
+		                let t1Builder = Instantiator<T5> {
+		                    __safeDI_t1Builder(t3: $0)
+		                }
+		                return if let safeDIBuilder = safeDIOverrides.t2Builder.t3Builder.safeDIBuilder { safeDIBuilder(t1Builder) } else { T3(t1Builder: t1Builder) }
+		            }
+		            let t3Builder = Instantiator<T3>(__safeDI_t3Builder)
+		            return if let safeDIBuilder = safeDIOverrides.t2Builder.safeDIBuilder { safeDIBuilder(lazyT3, t3Builder) } else { T2(lazyT3: lazyT3, t3Builder: t3Builder) }
+		        }
+		        let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+		        return Root(t2Builder: t2Builder)
+		    }
+		}
+		"""
+
+		#expect(NodeRecordsChecks.comparableWithHomesRestored(nodeRecords) == NodeRecordsChecks.comparableWithHomesRestored(walk))
+	}
 }
