@@ -318,8 +318,17 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// In a mock's world, a call that sees a declaration of a label only hidden by a child its caller builds after
 					// it, or by the one it builds, sees none, which it is passed as `nil` (`context(merging:with:…)`).
 					if world.isMockWorld {
+						var labelsSeenHiddenAtOneCall = Set<String>()
 						for (label, bindings) in existingContext where calleeContext[label].map({ Self.isHidden(bindings) != Self.isHidden($0) }) ?? false {
 							labelsOneCallAnswers.insert(label)
+							labelsSeenHiddenAtOneCall.insert(label)
+						}
+						// The variant's one function is declared where the call that sees the label is made, and every other call
+						// of it calls that function, so a read beneath it would find the declaration the hiding child hides from
+						// the walk's copy, which passes `nil` there (corpus seed 21, where the callers are of two types). Unless
+						// the function takes each such label from its calls as a parameter, the world is refused.
+						guard labelsSeenHiddenAtOneCall.allSatisfy({ Self.takesAsParameter($0, callee, in: world) }) else {
+							throw .onlyIfAvailableAnsweredApart
 						}
 					}
 					// A rename only if available is bound where its scope is built, to the declaration or to `nil`, by one
@@ -466,6 +475,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 		zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)).allSatisfy { read, outcome in
 			!labels.contains(world.text(ofLabel: world.read(read).label)) || outcome == .parameter
 		}
+	}
+
+	/// Whether the function of `variant` reads `label` and takes it from its calls as a parameter
+	/// (`TypeFactsOutcome.parameter`) at each read of it.
+	private static func takesAsParameter(_ label: String, _ variant: VariantID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts) -> Bool {
+		let outcomes = zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)).filter { read, _ in world.text(ofLabel: world.read(read).label) == label }.map(\.1)
+		return !outcomes.isEmpty && outcomes.allSatisfy { $0 == .parameter }
 	}
 
 	/// How a rename only if available is bound where its scope is built.
