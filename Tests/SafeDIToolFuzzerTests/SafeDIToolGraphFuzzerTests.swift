@@ -4974,6 +4974,31 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(!aspects.contains(.mockCode))
 	}
 
+	/// Seeds 413 and 1784 of the base corpus and seeds 93 and 619 of the public mock corpus, with each module's mock worlds
+	/// shared, their homes written and calls filled from node records: where one naming leaves a lazy cycle's field out,
+	/// the generator builds a node no kept configuration reaches with no override, as it gives a node no configuration
+	/// where no node of its configuration has one (`MockEnteredSlots.hasConfigurationByDeclaration`). Seeds 413 and 1784
+	/// enter such a node's function only as the nearest place of its type (`nearestOfType: true`), whose every function is
+	/// handed only new configurations. Seeds 93 and 619 hand a public mock's construction its override, `nil` where none
+	/// reaches, and build a child the function builds with no configuration of its own with no override either.
+	@Test(arguments: [(413, []), (1_784, []), (93, [.generateMockPublic]), (619, [.generateMockPublic])] as [(UInt64, Set<GraphFuzzerGeneratorFeature>)])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func renamedGraphFailures_nameThePresenceOfAConfigurationField_whenASharedWorldsMockBuildsWithNoOverrideANodeNoConfigurationReaches(seed: UInt64, features: Set<GraphFuzzerGeneratorFeature>) async throws {
+		let (toolRuns, mockRootReports) = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+				try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+					try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: seed, features: features))
+				}
+			}
+		}
+
+		#expect(mockRootReports.contains { $0.isLaidOutFromNodeRecords })
+		let aspects = Set(toolRuns.renamedGraphFailures.map(\.renamedGraphDifference))
+		// The renaming moves the field; no difference is the files' code.
+		#expect(aspects.contains(.mockConfigurationFieldPresence))
+		#expect(!aspects.contains(.mockCode))
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenALaidOutMockBuildsWithNoOverrideATypeAKeptConfigurationReaches() async throws {
