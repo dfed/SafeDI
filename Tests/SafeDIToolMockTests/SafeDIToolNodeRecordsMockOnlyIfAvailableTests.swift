@@ -1738,6 +1738,62 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutPublicMockCallReadingMockRootsOwnReceive_whenRootAndCalledMocksTreeBothReceiveLabelOnlyIfAvailable() async throws {
+		// `Root` receives `session` only if available, so its mock binds `session` from an override, and calls `Screen`'s
+		// public mock, whose `Leaf` receives `session` only if available, so the mock takes it: the call passes the root's
+		// own binding, as the walk passes it.
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
+			import SafeDI
+
+			public final class Session {
+			    public init() {}
+			}
+
+			@Instantiable
+			final class Leaf: Instantiable {
+			    init(session: Session?) {
+			        self.session = session
+			    }
+
+			    @Received(onlyIfAvailable: true) let session: Session?
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(leaf: Leaf) {
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let leaf: Leaf
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Feed
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session?, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
+
+			    @Received(onlyIfAvailable: true) let session: Session?
+			    @Instantiated let screen: Screen
+			}
+			"""], dependencies: ["Feed"]),
+		]
+		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter { $0.isMockRoot && $0.root == "Root" }.map(\.refusal) == [nil])
+		#expect(output.modules["App"]?.generatedFiles == walkOutput.modules["App"]?.generatedFiles)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

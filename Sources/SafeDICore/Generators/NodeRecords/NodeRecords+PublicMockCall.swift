@@ -191,8 +191,8 @@ extension NodeRecords {
 	/// where every call into the variant binds the read of whether it is handed a value (`ReadChannel.optional`) to a
 	/// declaration. A variant's keys leave that answer out (rule 1), so it is read from what each call hands its callee
 	/// (`TypeFactsWorld.sources(ofCall:of:)`), followed up through each call that passes its caller's answer through. A
-	/// declaration still being built, a lazy or optional form, or no declaration at all (where a mock binds its own
-	/// override of the value, which the root's body answers) is a shape this stage does not make. Calls that disagree are
+	/// declaration still being built, a lazy or optional form, or no declaration at all is a shape this stage does not
+	/// make, but for the mock root's own receive of the value, which `mock()` binds as an override. Calls that disagree are
 	/// among these, since every call that does not hand a declaration refuses.
 	private static func passedOnlyIfAvailable(
 		_ dependency: Dependency,
@@ -210,6 +210,7 @@ extension NodeRecords {
 		// a pair is followed the first time it is met, and reading it again would check the same calls.
 		var pending = [VariantPosition(variant: variant, position: position - reads.startIndex)]
 		var followed = Set(pending)
+		var readsMockRootsReceive = false
 		while let next = pending.popLast() {
 			let callee = next.variant
 			var isCalled = false
@@ -229,9 +230,16 @@ extension NodeRecords {
 					isCalled = true
 				}
 			}
-			guard isCalled else { throw .onlyIfAvailable }
+			// The mock root's own receive of the value only if available is an override `mock()` binds under its label, or
+			// under the name the root gives it apart, which every call that passes its caller's answer through reads, as the
+			// walk hands it the call (`MockLowering`).
+			guard isCalled || (world.isMockWorld && callee == world.rootVariant && world.scope(of: world.rootDeclaration).instantiable.dependencies.contains(where: { $0.source == .received(onlyIfAvailable: true) && $0.property == dependency.property })) else { throw .onlyIfAvailable }
+			readsMockRootsReceive = readsMockRootsReceive || !isCalled
 		}
-		return .binding(label: dependency.property.label)
+		// A call the root's body makes reads the override by the name the root binds it under; a call inside a function reads
+		// the parameter its function takes under the label.
+		let isMadeInRootsBody = readsMockRootsReceive && world.calls(of: world.rootVariant).contains(variant)
+		return .binding(label: isMadeInRootsBody ? world.mockRootNames.nameApart(of: dependency.property) ?? dependency.property.label : dependency.property.label)
 	}
 
 	/// A variant, with the position of a read in its run of keys.
