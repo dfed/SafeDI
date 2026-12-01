@@ -400,9 +400,22 @@ struct MockWorldsSharedGraph: Sendable {
 			}
 			return graphsByWorld.compactMap(\.self)
 		}
-		self.topGraphsBeforeRounds = topGraphsBeforeRounds
-		for world in 0..<table.worldCount {
-			self.topGraphsBeforeRounds[world] = answeringParents(of: topGraphsBeforeRounds[world], ofWorld: world)
+		// Each world's parents are answered at once, one task per world, each reading the shared graph and the parents' fold
+		// as they stand, and kept by world, never in the order the tasks finish.
+		let unseeded = unseeded
+		let parentsFold = parentsFold
+		self.topGraphsBeforeRounds = await withTaskGroup(of: MockWorldTopGraph.self, returning: [TypeFactsGraph].self) { taskGroup in
+			for (world, topGraph) in topGraphsBeforeRounds.enumerated() {
+				let top = topByWorld[world]
+				taskGroup.addTask {
+					MockWorldTopGraph(world: world, graph: Self.answeringParents(of: topGraph, top: top, table: table, shared: unseeded, fold: parentsFold))
+				}
+			}
+			var graphsByWorld = [TypeFactsGraph?](repeating: nil, count: topGraphsBeforeRounds.count)
+			for await answered in taskGroup {
+				graphsByWorld[answered.world] = answered.graph
+			}
+			return graphsByWorld.compactMap(\.self)
 		}
 		GenerationWork.record(table.worldCount, by: .makingMockWorldTopGraphs)
 	}
@@ -482,9 +495,10 @@ struct MockWorldsSharedGraph: Sendable {
 	/// `topGraph`, the world at `index`'s, with the parents of its declarations answered across the shared graph
 	/// (`MockWorldSharedParents`), which read the shared graph's nodes and edges alone, the same in every round, and the
 	/// parents' fold: counted in `GenerationWork.Step.answeringWorldParents`.
-	private func answeringParents(of topGraph: TypeFactsGraph, ofWorld index: Int) -> TypeFactsGraph {
-		let top = topByWorld[index]
-		let isFrontier = isFrontier(ofNodesOf: topGraph, ofWorld: index)
+	///
+	/// Static, and handed only `Sendable` values, so that each world's answer is made on a task of its own (`init(table:)`).
+	private static func answeringParents(of topGraph: TypeFactsGraph, top: Set<Int32>, table: MockWorldsTable, shared unseeded: TypeFactsGraph, fold parentsFold: MockWorldsSharedParentsFold) -> TypeFactsGraph {
+		let isFrontier = topGraph.graph.nodes.map { declaration in table.declarationID(of: declaration).map { !top.contains($0) } ?? false }
 		let frontiers = Self.frontiers(of: topGraph, isFrontier: isFrontier, in: unseeded)
 		let topDeclarationByTableID = Self.topDeclarationsByTableID(of: topGraph, table: table, top: top)
 		var answered = topGraph
