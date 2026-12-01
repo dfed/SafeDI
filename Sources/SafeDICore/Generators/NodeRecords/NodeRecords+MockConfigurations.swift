@@ -26,10 +26,17 @@ extension NodeRecords {
 	/// - Parameter handWrittenMockDefaultParameters: The defaults of each type's hand-written mock, which a configuration's
 	///   default-valued fields default to.
 	func mockConfigurationRecords(
-		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordRootBody,
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
 	) -> [MockLowering.ConfigurationRecord]? {
-		mockConfigurationItems(in: world, frontier: nil, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)?.items.compactMap(\.record)
+		mockConfigurationItems(in: world, frontier: nil, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters).map { walk in
+			var records = [MockLowering.ConfigurationRecord]()
+			// Without a frontier the walk finishes records alone (`MockConfigurationItem.frontier` is made at a frontier's variant).
+			for case let .record(record) in walk.items {
+				records.append(record)
+			}
+			return records
+		}
 	}
 
 	/// The variants of a clean mock world's top graph where its walk takes a row's configuration records rather than
@@ -50,15 +57,6 @@ extension NodeRecords {
 	enum MockConfigurationItem: Sendable {
 		case record(MockLowering.ConfigurationRecord)
 		case frontier(row: Int32, pair: MockWorldsConfigurationRecords.Pair, parentConcreteType: String?, walkOrder: Int)
-
-		/// The record, `nil` at the frontier.
-		var record: MockLowering.ConfigurationRecord? {
-			if case let .record(record) = self {
-				record
-			} else {
-				nil
-			}
-		}
 	}
 
 	/// The walk of `mockConfigurationRecords(in:handWrittenMockDefaultParameters:)`, which, at a variant `frontier` gives a
@@ -67,7 +65,7 @@ extension NodeRecords {
 	/// frontier variant is reached with, in walk order. A frontier variant is never beneath a repeated ancestor nor a
 	/// nested child of one, since the table shares nothing a cycle reaches, so no record's index names one.
 	func mockConfigurationItems(
-		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordRootBody,
 		frontier: MockConfigurationFrontier?,
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
 	) -> (items: [MockConfigurationItem], pairsByFrontierVariant: [VariantID: [MockWorldsConfigurationRecords.Pair]])? {
@@ -226,9 +224,20 @@ extension NodeRecords {
 		in world: some NodeRecordVariantFacts & NodeRecordParentFacts,
 		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
 	) -> MockLowering.ConfigurationRecord? {
+		guard let childFieldSources = mockChildFieldSources(of: children, requiresSendable: requiresSendable, childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument, in: world) else { return nil }
+		return mockConfigurationRecord(of: declaration, childFieldSources: childFieldSources, in: world, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
+	}
+
+	/// The configuration record of `declaration` whose configuration holds `childFieldSources`, the members its children
+	/// have (`mockConfigurationRecord(of:children:requiresSendable:childrenAreBuiltForActorArgument:in:handWrittenMockDefaultParameters:)`).
+	static func mockConfigurationRecord(
+		of declaration: DeclarationID,
+		childFieldSources: [MockLowering.ConfigurationRecord.ChildFieldSource],
+		in world: some NodeRecordVariantFacts & NodeRecordParentFacts,
+		handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]],
+	) -> MockLowering.ConfigurationRecord {
 		let instantiable = world.scope(of: declaration).instantiable
 		let usesMockInitializer = usesHandWrittenMock(declaration, in: world)
-		guard let childFieldSources = mockChildFieldSources(of: children, requiresSendable: requiresSendable, childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument, in: world) else { return nil }
 		let construction = ScopeGenerator.MockConstruction(instantiable: instantiable, useMockInitializer: usesMockInitializer, builderTypesDeclaredEscaping: [])
 		let handWrittenDefaults = handWrittenMockDefaultParameters[instantiable.concreteInstantiable, default: []]
 		// The configuration's default-valued fields are those its construction reads (`mockConfigurationFieldArguments(of:in:)`).

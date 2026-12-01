@@ -53,6 +53,8 @@ self_test() {
 	clone unformatted 'echo "Scope.swift:916:1: error: (andOperator) Prefer comma over && in if, guard or while conditions."; exit 1'
 	clone without-swift 'echo >&2 "error: ./CLI/lint.sh did NOT run: swift is not on PATH."; exit 127'
 	clone elsewhere ''
+	clone environment 'if [[ -n "${GIT_DIR:-}" ]]; then echo "GIT_DIR reached lint: $GIT_DIR"; exit 1; fi'
+	git -C "$scratch/environment" worktree add -q --detach "$scratch/environment-worktree"
 	mkdir -p "$scratch/outside"
 	expect "a formatted checkout, pushed from inside it" pushed git -C clean push -q origin HEAD:refs/heads/clean
 	expect "an unformatted checkout, pushed from inside it" refused bash -c 'cd unformatted && git push -q origin HEAD:refs/heads/unformatted'
@@ -62,6 +64,7 @@ self_test() {
 	expect "a checkout whose lint cannot run because swift is missing" refused git -C without-swift push -q origin HEAD:refs/heads/without-swift
 	expect "an unformatted checkout, pushed with --no-verify" pushed git -C unformatted push -q --no-verify origin HEAD:refs/heads/unformatted
 	expect "deleting a branch from an unformatted checkout" pushed git -C unformatted push -q origin :refs/heads/unformatted
+	expect "a linked worktree, whose hook git gives GIT_DIR, which lint must not inherit" pushed git -C environment-worktree push -q origin HEAD:refs/heads/environment
 	expect "a repository with no CLI/lint.sh" pushed git -C elsewhere push -q origin HEAD:refs/heads/elsewhere
 	git -C "$scratch/unformatted" push -q origin HEAD:refs/heads/unformatted >"$scratch/output" 2>&1
 	if ! grep -q "andOperator" "$scratch/output" || ! grep -q "nothing was pushed" "$scratch/output"; then
@@ -92,6 +95,12 @@ root=$(git rev-parse --show-toplevel)
 if [[ $sends_commits -eq 0 || ! -x "$root/CLI/lint.sh" ]]; then
 	exit 0
 fi
+# Git exports its own variables to a hook: in a linked worktree `GIT_DIR` names that worktree's git directory. SwiftPM
+# checks SwiftFormat out with git, and a `git` that inherits `GIT_DIR` works on this repository instead of SwiftFormat's,
+# so in a worktree whose `CLI/.build` has no checkout yet the lint fails with "reference is not a tree". Lint runs
+# without them, as a hand run of `./CLI/lint.sh --check` does.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
 output=$(cd "$root" && ./CLI/lint.sh --check 2>&1)
 status=$?
 if [[ $status -ne 0 ]]; then
