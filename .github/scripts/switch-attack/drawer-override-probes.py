@@ -63,7 +63,7 @@ def parse_graph(text):
     for line in text.splitlines():
         m = re.match(r"// module: (\w+)", line)
         if m: module = m.group(1)
-        m = re.match(r"\s*(?:@Instantiable(?:\([^)]*\))? )?(?:public )?(?:final )?class (\w+)\b", line)
+        m = re.match(r"\s*(?:@Instantiable(?:\([^)]*\))? )?(?:public |package |internal |open )?(?:final )?class (\w+)\b", line)
         if m: owner = m.group(1); owners_module[owner] = module
         m = re.match(r"\s*@Forwarded (?:public |package )?let \w+: (\w+)$", line.rstrip())
         if m and owner: forwarded.setdefault(owner, []).append(m.group(1))
@@ -72,10 +72,10 @@ def parse_graph(text):
         if m: protocols.append(m.group(1))
     current = None  # the class whose initializer is next: the first `init(` after its declaration
     for line in text.splitlines():
-        m = re.match(r"\s*(?:@Instantiable(?:\([^)]*\))? )?(?:public )?(?:final )?class (\w+)\b", line)
+        m = re.match(r"\s*(?:@Instantiable(?:\([^)]*\))? )?(?:public |package |internal |open )?(?:final )?class (\w+)\b", line)
         if m:
             current = m.group(1); continue
-        m = re.match(r"\s*(?:public )?init\((.*)\) \{", line)
+        m = re.match(r"\s*(?:@\w+ )*(?:public |package |internal )?init\((.*)\) \{", line)
         if m and current:
             params = []
             for p in split_top(m.group(1)):
@@ -104,8 +104,9 @@ def parse_generated(paths):
                 index += 1
                 while not re.match(r"\s*(?:public )?init\((?:\) \{.*)?$", lines[index]): index += 1
                 params = []
-                if lines[index].rstrip().endswith("init("): index += 1
-                while lines[index - 1].rstrip().endswith("init(") and not re.match(r"\s*\) \{", lines[index]):
+                has_fields = lines[index].rstrip().endswith("init(")
+                if has_fields: index += 1
+                while has_fields and not re.match(r"\s*\) \{", lines[index]):
                     p = lines[index].strip().rstrip(",")
                     label, rest = p.split(":", 1)
                     type_text = rest.rsplit(" = ", 1)[0].strip()
@@ -137,7 +138,8 @@ class Maker:
         if type_text in available: return available[type_text]
         if type_text.endswith("?"):
             inner = type_text[:-1]
-            return available.get(inner) or self.build(inner, available, tag, depth) or ("nil" if tag.startswith("sample") else None)
+            # below the field's own value, a cycle ends at an optional: nil
+            return available.get(inner) or self.build(inner, available, tag, depth) or ("nil" if tag.startswith("sample") or depth > 0 else None)
         m = re.match(r"(Sendable)?(Instantiator|LazilyInstantiated)<(.+)>$", type_text)
         if m:
             argument = ""
@@ -244,26 +246,44 @@ def main():
         counts[root] = counts.get(root, 0) + 1
     for root, params in roots:
         if counts[root] > 1: continue  # one module's mock of a type another module mocks too: the call is ambiguous
-        required = []
+        required, required_by_label = [], {}
         for label, type_text, has_default in params:
             if has_default: continue
             value = maker.closure(type_text, label) if closure_shape(type_text) else maker.build(type_text, {}, label)
             if value is None: break
-            required.append(f"{label}: {value}")
+            required.append(f"{label}: {value}"); required_by_label[label] = f"{label}: {value}"
         else:
             prefix = ", ".join(required)
             print(f'_ = __probe("{root}.mock()", showsMarks: true) {{ {root}.mock({prefix}) }}')
+            # A flat parameter with a default (a promoted dependency or a hand-written default): a supplied value,
+            # alone, then with every other flat parameter and override at once. Parameters are in declaration order.
+            flat = []
+            for label, type_text, has_default in params:
+                if not has_default or label == "safeDIOverrides": continue
+                value = maker.closure(type_text, "flat." + label) if closure_shape(type_text) else maker.build(type_text, {}, "flat." + label)
+                if value is None: continue
+                flat.append((label, f"{label}: {value}"))
+            def call_with(flat_arguments, overrides_argument):
+                """Arguments in the mock's declared order: every required one, and the given flat ones and overrides."""
+                ordered = []
+                for label, type_text, has_default in params:
+                    if not has_default: ordered.append(required_by_label[label])
+                    elif label == "safeDIOverrides":
+                        if overrides_argument: ordered.append(overrides_argument)
+                    else: ordered += [a for l, a in flat_arguments if l == label]
+                return ", ".join(ordered)
+            for label, argument in flat:
+                print(f'_ = __probe("{root}.mock(flat.{label})", showsMarks: true) {{ {root}.mock({call_with([(label, argument)], None)}) }}')
             overrides = [(l, t) for l, t, d in params if l == "safeDIOverrides"]
-            if not overrides: continue
-            struct_name = struct_of(overrides[0][1], structs) or struct_of(f"{root}.{overrides[0][1]}", structs)
-            if not struct_name: continue
-            fields = list(field_paths(struct_name, structs, {struct_name}, maker, []))
+            struct_name = None
+            if overrides:
+                struct_name = struct_of(overrides[0][1], structs) or struct_of(f"{root}.{overrides[0][1]}", structs)
+            fields = list(field_paths(struct_name, structs, {struct_name}, maker, [])) if struct_name else []
             for tag, argument, _, _ in fields:
-                call = (prefix + ", " if prefix else "") + f"safeDIOverrides: .init({argument})"
-                print(f'_ = __probe("{root}.mock({tag})", showsMarks: true) {{ {root}.mock({call}) }}')
-            if len(fields) > 1:  # every field at once
-                call = (prefix + ", " if prefix else "") + f"safeDIOverrides: .init({merged([(labels, leaf) for _, _, labels, leaf in fields])})"
-                print(f'_ = __probe("{root}.mock(every field)", showsMarks: true) {{ {root}.mock({call}) }}')
+                print(f'_ = __probe("{root}.mock({tag})", showsMarks: true) {{ {root}.mock({call_with([], f"safeDIOverrides: .init({argument})")}) }}')
+            if len(fields) + len(flat) > 1:  # every flat parameter and every field at once
+                every = f"safeDIOverrides: .init({merged([(labels, leaf) for _, _, labels, leaf in fields])})" if fields else None
+                print(f'_ = __probe("{root}.mock(every field)", showsMarks: true) {{ {root}.mock({call_with(flat, every)}) }}')
 
 
 if __name__ == "__main__":
