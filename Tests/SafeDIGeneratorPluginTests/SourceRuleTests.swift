@@ -201,6 +201,34 @@ struct SourceRuleTests {
 	}
 
 	@Test
+	func sourceRuleCheck_findsNoTypeFactsRootedInitializer_whenAnInitializerHandsOnToItsOwnType() {
+		let source = """
+		struct NodeRecords {
+			init(world: World) throws {
+				self = try Inlining.$isOn.withValue(true) {
+					try NodeRecords(world: world, frontierRows: nil)
+				}
+			}
+		}
+		"""
+		#expect(findings(in: source, at: "Sources/SafeDICore/Generators/Fixture.swift") == [])
+	}
+
+	@Test
+	func sourceRuleCheck_findsTypeFactsRootedInitializer_whenAnInitializerAssignsSelfAValueBuiltFromAnotherTypesRoot() {
+		let source = """
+		struct Report {
+			init(scope: Scope) {
+				self = Report(walk: TypeFactsWalk(root: scope))
+			}
+		}
+		"""
+		#expect(findings(in: source, at: "Sources/SafeDICore/Generators/Fixture.swift") == [
+			"Sources/SafeDICore/Generators/Fixture.swift:3: typeFactsRootedInitializer: a reader builds no facts, records or world from a root: it reads the root’s view of the module’s set (`TypeFactsModuleSet.facts(of:forMockGeneration:readBy:)`), which the driver builds once",
+		])
+	}
+
+	@Test
 	func nodeRecords_readTheRootFromTheirSource() throws {
 		#expect(try findings(of: [.nodeRecordsRootLiteral]) == [])
 	}
@@ -246,6 +274,31 @@ struct SourceRuleTests {
 		path.append((index: dependencyIndex, nextDependencyPosition: 0))
 		""", at: "Sources/SafeDICore/Generators/NodeRecords/Fixture.swift") == [])
 		#expect(findings(in: "_ = world.edges(from: 0)", at: "Sources/SafeDICore/Generators/TypeFacts/Fixture.swift") == [])
+	}
+
+	@Test
+	func sources_readNoEnvironment() throws {
+		#expect(try findings(of: [.environmentRead]) == [])
+	}
+
+	@Test(arguments: [
+		("let isOn = ProcessInfo.processInfo.environment[\"SAFEDI_SWITCH\"] == \"1\"", "Sources/SafeDICore/Models/Fixture.swift"),
+		("let value = getenv(\"SAFEDI_SWITCH\")", "Sources/SafeDICore/Models/Fixture.swift"),
+		("let isOn = ProcessInfo.processInfo.environment[\"SAFEDI_SWITCH\"] != nil", "Plugins/Shared.swift"),
+	])
+	func sourceRuleCheck_findsEnvironmentRead_whenShippedCodeReadsTheEnvironment(source: String, path: String) {
+		#expect(findings(in: source, at: path) == [
+			"\(path):1: environmentRead: shipped code reads no environment variable: what it does depends on its inputs alone, so a switch is a `@TaskLocal` a test binds",
+		])
+	}
+
+	@Test
+	func sourceRuleCheck_findsNoEnvironmentRead_whenCodeReadsProcessorCountOrPassesAnEnvironmentOrIsATest() {
+		#expect(findings(in: """
+		let width = ProcessInfo.processInfo.activeProcessorCount
+		try process.run(environment: [:])
+		""") == [])
+		#expect(findings(in: "let isOn = ProcessInfo.processInfo.environment[\"SAFEDI_SWITCH\"] == \"1\"", at: "Tests/SafeDIToolTestSupport/Fixture.swift") == [])
 	}
 
 	@Test
@@ -907,7 +960,7 @@ struct SourceRuleTests {
 	func sourceRuleCheck_findsSiteAndWaiver_whenAWaiverNamesNoRule() {
 		#expect(findings(in: "_ = value! // safedi-source-rule: allow forceUnwrapping — `value` is set before this line") == [
 			"Sources/SafeDICore/Models/Fixture.swift:1: forceUnwrap: a force unwrap traps on `nil`",
-			"Sources/SafeDICore/Models/Fixture.swift:1: waiver: a waiver reads `safedi-source-rule: allow <rule> — <reason>`, where the rule is one of `forceUnwrap`, `forceTry`, `forceCast`, `trap`, `uniqueKeysWithValues`, `optionalTry`, `generatedTrap`, `builderFunctionNamePrefix`, `backtick`, `apostrophe`, `testableImport`, `uncheckedConcurrency`, `taskGroupTupleElement`, `taskLocalFunction`, `engineFeatureName`, `typeFactsFoldModelName`, `stringScan`, `nodeRecordsRootLiteral`, `typeFactsRootedInitializer`",
+			"Sources/SafeDICore/Models/Fixture.swift:1: waiver: a waiver reads `safedi-source-rule: allow <rule> — <reason>`, where the rule is one of `forceUnwrap`, `forceTry`, `forceCast`, `trap`, `uniqueKeysWithValues`, `optionalTry`, `generatedTrap`, `builderFunctionNamePrefix`, `backtick`, `apostrophe`, `testableImport`, `uncheckedConcurrency`, `taskGroupTupleElement`, `taskLocalFunction`, `engineFeatureName`, `typeFactsFoldModelName`, `stringScan`, `nodeRecordsRootLiteral`, `typeFactsRootedInitializer`, `environmentRead`",
 		])
 	}
 

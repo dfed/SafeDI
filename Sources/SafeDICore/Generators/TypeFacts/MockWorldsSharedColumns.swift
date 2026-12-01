@@ -175,7 +175,7 @@ struct MockWorldJoin: Sendable {
 	/// (`MockWorldsTable`), so the top graph holds each call with every route to it, and each cycle; a frontier's entry
 	/// stands for whether its subtree holds a `Sendable` wrapper. The work is the top graph's declarations, never a
 	/// frontier's subtree nor a fill's tree.
-	func filledCallsNeedNoTree(answeredByCall: [PublicMockCallKey: Bool]) -> Bool? {
+	func filledCallsNeedNoTree(answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts) -> Bool? {
 		var callsPassingFills = [DeclarationID]()
 		for declaration in 0..<Int32(topGraph.declarationCount) {
 			let sharedNode = sharedNodeByTopNode[Int(declaration)]
@@ -192,7 +192,7 @@ struct MockWorldJoin: Sendable {
 		let routeCounts = FillFacts.routeCounts(in: topGraph)
 		for call in callsPassingFills {
 			guard routeCounts[Int(call)] <= 1 else { return false }
-			guard let key = PublicMockCallKey(callOf: topGraph.scope(of: call)), let findsNothing = answeredByCall[key] else { return nil }
+			guard let key = callParts.key(ofCallOf: topGraph.scope(of: call)), let findsNothing = answeredByCall[key] else { return nil }
 			guard findsNothing else { return false }
 		}
 		return true

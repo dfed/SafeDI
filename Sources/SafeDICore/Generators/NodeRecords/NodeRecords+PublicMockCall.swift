@@ -88,9 +88,14 @@ extension NodeRecords {
 		// A builder the call fills is handed what its fills make (`publicMockFilledCallRecord`), never one `mock()` takes:
 		// only a builder whose routes reach a place the call does not fill is passed up (`PublicMockCall.passedUpBuilders`),
 		// whether or not the records make the call's fills.
-		let passedUpLabels = Set(call.passedUpBuilders.map(\.label))
-		if call.passedParameters.contains(where: { $0.builder != nil && passedUpLabels.contains($0.name) && world.mockRootNames.passedUpBuilderName(of: $0.dependency.property) == nil }) {
-			refusals.append(.publicMockCallPassesUp)
+		// The builders the call passes up are found only where it passes the called mock a builder: finding them walks the
+		// called mock's routes, which a call that passes no builder would do once per mock root for nothing.
+		let passedBuilders = call.passedParameters.filter { $0.builder != nil }
+		if !passedBuilders.isEmpty {
+			let passedUpLabels = Set(call.passedUpBuilders.map(\.label))
+			if passedBuilders.contains(where: { passedUpLabels.contains($0.name) && world.mockRootNames.passedUpBuilderName(of: $0.dependency.property) == nil }) {
+				refusals.append(.publicMockCallPassesUp)
+			}
 		}
 		// One record makes the call under every parent, and reads its overrides one way: a call whose overrides one
 		// parent's configuration holds as they are and another's as a `@Sendable` closure
@@ -161,23 +166,34 @@ extension NodeRecords {
 	/// through `calledFunction` for a node built as `property`: the called mock's own overrides where it takes them, else the
 	/// closure that builds the called type, handed what the call passes the called mock (`MockLowering.PublicMockCallNode`'s
 	/// `overrideClosureType`). The call's record and the member of its parent's configuration both ask here.
-	static func publicMockCallOverrideType(of call: PublicMockCall, calledType: TypeDescription, calledFunction: Initializer, builtAs property: Property) -> TypeDescription {
+	static func publicMockCallOverrideType(of call: PublicMockCall, calledType: TypeDescription, instantiable: Instantiable, calledFunction: Initializer, builtAs property: Property) -> TypeDescription {
 		if call.takesOverrides {
 			.nested(name: ReservedName.mockOverridesTypeName, parentType: calledType, generics: [])
 		} else {
-			.unknown(text: "(\(publicMockCallOverrideClosureType(of: call, calledFunction: calledFunction, builtAs: property)))?")
+			.unknown(text: "(\(publicMockCallOverrideClosureType(of: call, instantiable: instantiable, calledFunction: calledFunction, builtAs: property)))?")
 		}
 	}
 
 	/// The closure that builds the type of a call of a public mock that takes no overrides, handed what the call passes
-	/// `calledFunction`, for a node built as `property`.
-	static func publicMockCallOverrideClosureType(of call: PublicMockCall, calledFunction: Initializer, builtAs property: Property) -> String {
-		let parameterTypes = calledFunction.arguments.map { argument in
+	/// `calledFunction`, the function `calledMockFunction(of:builtAs:)` chooses of `instantiable`, the call's leaf, for a
+	/// node built as `property`. Where that is the leaf's mock method, it takes the arguments the call spelled its closure's
+	/// parameters from once for the module (`PublicMockCall.leafMockOverrideClosureParameterTypes`), so every mock root
+	/// that makes the call reads them.
+	static func publicMockCallOverrideClosureType(of call: PublicMockCall, instantiable: Instantiable, calledFunction: Initializer, builtAs property: Property) -> String {
+		let parameterTypes = instantiable.mockReturnTypeIsCompatible(withPropertyType: property.typeDescription.asInstantiatedType)
+			? call.leafMockOverrideClosureParameterTypes
+			: publicMockCallOverrideClosureParameterTypes(of: calledFunction.arguments, typesDeclaredEscaping: call.typesDeclaredEscaping)
+		return "(\(parameterTypes)) -> \(property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource)"
+	}
+
+	/// The parameter types of the closure that overrides a call of a public mock, handed what the call passes the function
+	/// that takes `arguments`, joined as the closure's type spells them.
+	static func publicMockCallOverrideClosureParameterTypes(of arguments: [Initializer.Argument], typesDeclaredEscaping: Set<TypeDescription>) -> String {
+		arguments.map { argument in
 			(argument.typeDescription.strippingEscaping.autoclosureValueType ?? argument.typeDescription)
-				.asFunctionParameter(amongTypesDeclaredEscaping: call.typesDeclaredEscaping)
+				.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping)
 				.asSource
-		}
-		return "(\(parameterTypes.joined(separator: ", "))) -> \(property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource)"
+		}.joined(separator: ", ")
 	}
 
 	/// The function of the called tier the call passes its arguments to: the leaf's mock, which takes the tier's
@@ -321,7 +337,7 @@ extension NodeRecords {
 		let argumentValues: [Int: ValuePath]
 		let alternatives: [ConstructionAlternative]
 		let passedArguments: [PassedArgument]
-		let overrideType = publicMockCallOverrideType(of: call, calledType: calledType, calledFunction: initializer, builtAs: property)
+		let overrideType = publicMockCallOverrideType(of: call, calledType: calledType, instantiable: instantiable, calledFunction: initializer, builtAs: property)
 		if call.takesOverrides {
 			// The called mock's own overrides: the enclosing configuration's field under the node's label, which the record
 			// never spells (`mockConfigurationField(named:)`).

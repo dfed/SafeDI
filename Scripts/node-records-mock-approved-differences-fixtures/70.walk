@@ -1,0 +1,73 @@
+#if DEBUG
+extension Screen {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            analytics: (() -> Analytics)? = nil,
+            service: Service.SafeDIMockConfiguration = .init(),
+            filter: (any FilterProtocol)? = nil
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                analytics: analytics,
+                service: service
+            )
+            self.filter = filter
+        }
+
+        var analytics: (() -> Analytics)? { __safeDI_storage.analytics }
+        var service: Service.SafeDIMockConfiguration { __safeDI_storage.service }
+        let filter: (any FilterProtocol)?
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                analytics: (() -> Analytics)?,
+                service: Service.SafeDIMockConfiguration
+            ) {
+                self.analytics = analytics
+                self.service = service
+            }
+
+            let analytics: (() -> Analytics)?
+            let service: Service.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> Screen {
+        let filter: (any FilterProtocol)? = safeDIOverrides.filter
+        let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
+        func __safeDI_service() -> Service {
+            let session = if let safeDIBuilder = safeDIOverrides.service.session { safeDIBuilder() } else { Session() }
+            func __safeDI_userService() -> AnyUserService {
+                func __safeDI_routerBuilder(filter: (any FilterProtocol)?) -> Router {
+                    func __safeDI_cache() -> Cache {
+                        let tokenCache = if let safeDIBuilder = safeDIOverrides.service.userService.routerBuilder.cache.tokenCache { safeDIBuilder(filter) } else { TokenCache(filter: filter) }
+                        return if let safeDIBuilder = safeDIOverrides.service.userService.routerBuilder.cache.safeDIBuilder { safeDIBuilder(tokenCache) } else { Cache(tokenCache: tokenCache) }
+                    }
+                    let cache: Cache = __safeDI_cache()
+                    func __safeDI_tBuilder() -> T {
+                        let filter: any FilterProtocol = if let safeDIBuilder = safeDIOverrides.service.userService.routerBuilder.tBuilder.filter { safeDIBuilder() } else { AppFilter() }
+                        let routerBuilder = Instantiator<Router> {
+                            __safeDI_routerBuilder(filter: filter)
+                        }
+                        return if let safeDIBuilder = safeDIOverrides.service.userService.routerBuilder.tBuilder.safeDIBuilder { safeDIBuilder(filter, routerBuilder) } else { T(filter: filter, routerBuilder: routerBuilder) }
+                    }
+                    let tBuilder = Instantiator<T>(__safeDI_tBuilder)
+                    return if let safeDIBuilder = safeDIOverrides.service.userService.routerBuilder.safeDIBuilder { safeDIBuilder(cache, tBuilder) } else { Router(cache: cache, tBuilder: tBuilder) }
+                }
+                let routerBuilder = Instantiator<Router> {
+                    __safeDI_routerBuilder(filter: filter)
+                }
+                return if let safeDIBuilder = safeDIOverrides.service.userService.safeDIBuilder { AnyUserService(safeDIBuilder(analytics, routerBuilder)) } else { AnyUserService(DefaultUserService(analytics: analytics, routerBuilder: routerBuilder)) }
+            }
+            let userService: AnyUserService = __safeDI_userService()
+            return if let safeDIBuilder = safeDIOverrides.service.safeDIBuilder { safeDIBuilder(analytics, session, userService) } else { Service(analytics: analytics, session: session, userService: userService) }
+        }
+        let service: Service = __safeDI_service()
+        return Screen(analytics: analytics, service: service)
+    }
+}
+#endif

@@ -63,6 +63,10 @@ public struct GenerationWork: Sendable {
 		/// Spelling the statements a call of another module's public mock declares before its guard, its fills' functions
 		/// and its level functions' declarations (`NodeRecords.publicMockFilledCallRecord`): one element each time.
 		case spellingFilledCallStatements
+		/// Making the key of a call of another module's public mock from its scope (`PublicMockCallKey(callOf:)`): one
+		/// element per place the call fills or passes up, each spelled and hashed. The driver makes one per call record and
+		/// stores it (`MockWorldsCallParts.key(ofCallOf:)`), so a root that reads the key spells none.
+		case makingPublicMockCallKey
 		/// Listing the families of hole type the calls of a mock root's world fill, with the calls' builders of each
 		/// (`FilledFamily.families(ofCallsFillingEveryBuilder:)`): one element per call listed.
 		case listingFilledFamiliesOfCalls
@@ -116,6 +120,11 @@ public struct GenerationWork: Sendable {
 		/// at every place, a tree of n layers of screens that each build every screen of the next layer was visited once per
 		/// path.
 		case collectingTypesOfATree
+		/// Asking whether a declaration's file is one of the module's own files (`ProjectFileSet.answeringOnceEach(of:)`):
+		/// one ask for each distinct file the run's declarations record, made once for the run. Asked for each
+		/// construction of each tree, a module of mock roots that each call another module's public mock with a fill for
+		/// each of its places asked about every fill's declaration once for every root.
+		case askingWhetherFileIsOwn
 		/// Finding the value each receive in a root's tree is handed (`TypeFactsReceivedValueSupplies`), for `query graph`:
 		/// each edge into a node, in each pass over its component, for each label a receive reads, and each declaration a
 		/// receive can read. A node stands for every place of its declaration, so a tree of n layers of screens that each
@@ -438,6 +447,14 @@ public struct GenerationWork: Sendable {
 		/// world asked for, each batch of worlds asked for built at once rather than one after another in the mock driver's
 		/// serial phase.
 		case buildingMockWorldTopGraphInTask
+		/// Making a batch of mock worlds' top graphs at once (`MockWorldsSharedGraph.makeTopGraphs(ofWorlds:)`): one element
+		/// per batch that makes a top graph. The roots that read their world's join while they are named have theirs made in
+		/// one batch before any is named (`MockWorldsGraph.makeTopGraphs(ofMockedTypes:)`), not a batch each.
+		case makingMockWorldTopGraphBatches
+		/// Making again what the mock worlds' top graphs are built from, for a top graph stood in for after the last round
+		/// dropped it (`MockWorldsSharedGraph.standInWorld(ofWorld:)`): one element per stand-in made so, which only a
+		/// test's oracle or report, or a reader of a world left out of the rows, asks.
+		case rebuildingTopGraphInputs
 	}
 
 	/// The step that did the work.

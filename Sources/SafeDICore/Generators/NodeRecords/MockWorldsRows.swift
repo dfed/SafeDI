@@ -652,6 +652,12 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		true
 	}
 
+	/// A row's world reads the shared graph's mark, folded over every world, so it has none of its own calls; the shared
+	/// graph holds no cycle (`MockWorldsTable`), so no member of one asks.
+	func sendableMarkOfOwnCalls(_: VariantID) -> Bool? {
+		nil
+	}
+
 	/// A row is no whole world: it is a mock world's, so no production kind claims its nodes, and the table shares no
 	/// fill and no call of another module's public mock (`MockWorldsTable`), so it asks nothing only a whole world
 	/// answers (`NodeRecordWholeWorldFacts`). `TypeFactsGraph` names the type only because `Never` is no world.

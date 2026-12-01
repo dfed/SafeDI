@@ -264,6 +264,9 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                of the layer above; each last-layer screen's leaf instantiates `any Api`, which only
                                module `App` fulfills, so every leaf is a place of the seam's hole, reached again
                                beneath every link up.
+  LST-layered-screens-opening-screen-above-over-twin-cycle
+                               one module: LS's layers of two screens over a cycle whose member is declared twice,
+                               lazily and by value, beneath every last-layer screen. It compares four layers with six.
   TS-leaves-reached-from-two-screens
                                one module: a root that instantiates `First`, `Even`, `Odd` and `Third`. `First` and
                                `Third` each instantiate every leaf, eight hundred for each of the row's number, and
@@ -1160,6 +1163,27 @@ def shape_screens_opening_screen_above(layers, width=2):
     return [("App", [], source)]
 
 
+def shape_screens_opening_screen_above_over_twin_cycle(layers, width=2):
+    """One module: `shape_screens_opening_screen_above`'s layers of screens over a cycle whose member is declared twice,
+    lazily and by value. Each last-layer screen instantiates `TwinFirst`, which instantiates `model` as a
+    `LazilyInstantiated<Model>`; `Model` holds an `Instantiator<TwinSecond>`, and `TwinSecond` instantiates `model` by
+    value. The two declarations of `model` partition the cycle's variants apart, so node records refuse the root
+    (`cycleVariantsPartitionApart`), its tree passes the tree limit, and the per-type plan's layout refuses it too
+    (`bodyBuildsNoPlace`): the tree is built again whole, with a place per path through the links up."""
+    source = "import SafeDI\n\n"
+    source += declaration("@Instantiable", "TwinFirst", [("@Instantiated", "model", "LazilyInstantiated<Model>")])
+    source += declaration("@Instantiable", "TwinSecond", [("@Instantiated", "model", "Model")])
+    source += declaration("@Instantiable", "Model", [("@Instantiated", "secondBuilder", "Instantiator<TwinSecond>")])
+    for layer in range(layers):
+        for position in range(width):
+            properties = [("@Instantiated", f"next{child}", f"Layer{layer + 1}Screen{child}") for child in range(width)] if layer < layers - 1 else [("@Instantiated", "first", "TwinFirst")]
+            if layer > 0:
+                properties.append(("@Instantiated", "parentFlowBuilder", f"Instantiator<Layer{layer - 1}Screen0>"))
+            source += declaration("@Instantiable", f"Layer{layer}Screen{position}", properties)
+    source += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", f"next{child}", f"Layer0Screen{child}") for child in range(width)])
+    return [("App", [], source)]
+
+
 def shape_seam_screens_opening_screen_above(layers, width=2):
     """Module `Feature`: `Home`, a seam, over `layers` layers of `width` screens, each screen instantiating every
     screen of the next layer, and each screen below the first holding an `Instantiator` of the first screen of the layer
@@ -1418,6 +1442,14 @@ GROWTH_ROWS = {
     # LS's screens are each built beneath every screen below them, so today's tree of its root grows with every path to
     # each screen (L8 took 15.0 s and 614 MB with 2.4.2); the root is laid out from one function per screen instead.
     "LS-layered-screens-opening-screen-above": (lambda layers: shape_screens_opening_screen_above(layers, width=4), 6, {}),
+    # LST is LS's layers over a cycle whose member is declared twice, lazily and by value: node records refuse the root
+    # (`cycleVariantsPartitionApart`), its tree passes the tree limit, and the per-type plan's layout refuses it too
+    # (`bodyBuildsNoPlace`), so the tree is built again whole, with a place per path through the links up. It is the
+    # 2.4.5 release's debt, the growth sweep's twin draws (seed 155): from four layers to six, the 2.4.5 release grows
+    # 7.01 times in time and 1.69 in peak memory, and a tool with the cycles lane's fold fix 0.145 s and 1.021 s (7.06;
+    # 9.64 in another run, whose four layers took 0.114 s), 48.4 MB and 79.7 MB (1.65), on a four-core Linux machine.
+    # The limit is that tool's with room; laying the type key's body out where it builds no place deletes it.
+    "LST-layered-screens-opening-screen-above-over-twin-cycle": (lambda layers: shape_screens_opening_screen_above_over_twin_cycle(layers), 4, {"time": 13.0}),
     # LSH is LS inside a seam with a hole at every leaf. Its seam's own root still emits a function for each path
     # through the links up, so the code and the `.safedi` grow by a factor per layer. On a four-core Linux machine, one
     # run each, release builds, wall time, peak memory and `Feature`'s generated code at three, four, five and six
