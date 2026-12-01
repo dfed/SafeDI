@@ -253,6 +253,115 @@ struct SafeDIToolMockSharedCallTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValues_whenOverrideClosureIsHandedFunctionOverFillOfErasedPlaceThatForwardsNothing() async throws {
+		// `Screen`'s mock takes no overrides, so `Root`'s hold a closure that builds `Screen`. The call hands it a function
+		// over the fill of `serviceBuilder`, an erased instantiator that forwards nothing, whose fill returns the wrapper's
+		// builder: the function calls it with `()`, in the walk and in the records. The probes set the override, with and
+		// without the builder `mock()` takes for the place. Every class is stamped when it is built
+		// (`DifferentialValueCreationStamp`).
+		let stamp = DifferentialValueCreationStamp.property(counterNamed: "OverrideStamp")
+		let feat = """
+		import SafeDI
+
+		\(DifferentialValueCreationStamp.counterDeclaration(named: "OverrideStamp"))
+
+		public final class Session: Instantiable {
+		    public init() {}
+		    \(stamp)
+		}
+
+		public protocol Service: AnyObject {}
+
+		@Instantiable(generateMock: .public)
+		public final class Screen: Instantiable {
+		    init(session: Session, serviceBuilder: ErasedInstantiator<(), any Service>) {
+		        self.session = session
+		        self.serviceBuilder = serviceBuilder
+		        service = serviceBuilder.instantiate()
+		    }
+
+		    @Received let session: Session
+		    @Instantiated(fulfilledByType: "DefaultService") let serviceBuilder: ErasedInstantiator<(), any Service>
+		    public let service: any Service
+		    \(stamp)
+		}
+		"""
+		let app = """
+		import Feat
+		import SafeDI
+
+		@Instantiable(conformsElsewhere: true)
+		extension Session {
+		    public static func instantiate() -> Session {
+		        Session()
+		    }
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [Service.self])
+		public final class DefaultService: Instantiable, Service {
+		    public init() {}
+		    \(stamp)
+		}
+
+		public final class PassedService: Service {
+		    public init() {}
+		    \(stamp)
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(session: Session, screen: Screen) {
+		        self.session = session
+		        self.screen = screen
+		    }
+
+		    @Instantiated let session: Session
+		    @Instantiated let screen: Screen
+		    \(stamp)
+		}
+		"""
+		let modules = [
+			ModuleFixture(name: "Feat", packageName: "Feat", swiftFileContentByFilePath: ["FeatTypes.swift": feat]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["AppTypes.swift": app], dependencies: ["Feat"]),
+		]
+		// Each mode is pinned, so that the cell compares the walk with the records whatever the sweep's switches say.
+		let walkOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) { [modules] in
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		let recordsOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(true) { [modules] in
+			try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(true) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+			}
+		}
+		let walkText = try #require(walkOutput.modules["App"]).generatedFiles.values.sorted().joined()
+		let recordsText = try #require(recordsOutput.modules["App"]).generatedFiles.values.sorted().joined()
+		#expect(walkText.contains("_Screen_serviceBuilder()(()) } }) }"))
+		#expect(recordsText.contains("_Screen_serviceBuilder()(()) } }) }"))
+		func path(of output: MultiModuleTestOutput) throws -> DifferentialValuePath {
+			try DifferentialValuePath(modules: modules.map { module in
+				try DifferentialValueModule(
+					name: module.name,
+					packageName: module.packageName,
+					dependencyModuleNames: module.dependencies,
+					fixtureFiles: module.swiftFileContentByFilePath,
+					generatedFiles: #require(output.modules[module.name]).generatedFiles,
+				)
+			})
+		}
+		let override = ".init(screen: { session, serviceBuilder in Screen.mock(session: session, defaultService_ServiceBuilder: serviceBuilder) })"
+		try await expectDifferentialValuesAgree(
+			feature: path(of: recordsOutput),
+			knownRight: path(of: walkOutput),
+			probes: [
+				DifferentialValueProbe("Root.mock(safeDIOverrides: \(override))"),
+				DifferentialValueProbe("Root.mock(defaultService_ServiceBuilder: { PassedService() }, safeDIOverrides: \(override))"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	// MARK: Private
 
 	/// How the module's mock roots share the construction memo.
