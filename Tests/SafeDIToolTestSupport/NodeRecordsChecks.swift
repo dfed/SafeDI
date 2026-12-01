@@ -459,11 +459,12 @@ enum NodeRecordsChecks {
 	/// are put back side by side in the `mock()` that calls it while the walk declares each inside
 	/// the one function that calls it; no function marked `@Sendable nonisolated`, which a home's function is wherever a
 	/// caller needs it; a parameter every call hands one value read in place of that value, as the walk's function
-	/// captures what a home's function is handed; and a wrapper (an instantiator, erased or not, or a
-	/// `LazilyInstantiated`) that only calls such a function handed it. Where each function is declared, and how it
+	/// captures what a home's function is handed; a wrapper (an instantiator, erased or not, or a
+	/// `LazilyInstantiated`) that only calls such a function handed it; and each local a function reads its
+	/// configuration into read in place (`configurationLocalsReadInPlace`). Where each function is declared, and how it
 	/// reaches a value, changes no value, which the value oracles compare.
 	static func comparableWithHomesRestored(_ text: String) -> String {
-		var joined = hoisted(text.components(separatedBy: "\n")[...], indentation: 8).flatMap(\.self).joined(separator: "\n")
+		var joined = hoisted(configurationLocalsReadInPlace(text).components(separatedBy: "\n")[...], indentation: 8).flatMap(\.self).joined(separator: "\n")
 		joined = joined.replacingOccurrences(of: "\n        @Sendable nonisolated func ", with: "\n        func ")
 		while let handed = parameterHandedOneValue(in: joined) ?? copiedIntoEachCaller(in: joined) {
 			joined = handed
@@ -571,6 +572,33 @@ enum NodeRecordsChecks {
 			return lines.joined(separator: "\n")
 		}
 		return nil
+	}
+
+	/// `text` with each local a function reads its whole configuration into (`let __safeDI_<function>__overrides =
+	/// safeDIOverrides.<label>…`, `SendableOverrideExtractor`'s `configurationPath`) removed, and each read of it in the rest
+	/// of its block spelled as the configuration's path: the walk reads an actor's argument's configuration into that local
+	/// before the functions declared inside read it, at the indentation of the function that declares them, where the
+	/// records hand each function its configuration's path, and hoisting moves the functions out of the local's block.
+	/// Which name holds a configuration changes no value, which the value oracles compare.
+	private static func configurationLocalsReadInPlace(_ text: String) -> String {
+		var lines = text.components(separatedBy: "\n")
+		var index = 0
+		while index < lines.count {
+			if let local = configurationLocal.firstMatch(in: lines[index], range: NSRange(location: 0, length: (lines[index] as NSString).length)) {
+				let line = lines[index] as NSString
+				let indentation = line.substring(with: local.range(at: 1)).count
+				let name = expression("(?<!\\w)\(NSRegularExpression.escapedPattern(for: line.substring(with: local.range(at: 2))))(?!\\w)")
+				let path = NSRegularExpression.escapedTemplate(for: line.substring(with: local.range(at: 3)))
+				lines.remove(at: index)
+				let end = lines[index...].firstIndex { !$0.isEmpty && $0.prefix { $0 == " " }.count < indentation } ?? lines.endIndex
+				for inner in index..<end {
+					lines[inner] = name.stringByReplacingMatches(in: lines[inner], range: NSRange(location: 0, length: (lines[inner] as NSString).length), withTemplate: path)
+				}
+			} else {
+				index += 1
+			}
+		}
+		return lines.joined(separator: "\n")
 	}
 
 	/// `text` with one parameter of a local function that every call of it hands one value, a name or a read of one,
@@ -719,6 +747,7 @@ enum NodeRecordsChecks {
 		try! NSRegularExpression(pattern: pattern)
 	}
 
+	private static let configurationLocal = expression(#"^( *)let (__safeDI_\w+__overrides) = (safeDIOverrides(?:\.\w+)+)$"#)
 	private static let localFunctionWithParameters = expression(#"^( {8,})(?:@Sendable nonisolated )?func (\w+)\((.+)\) -> .+ \{$"#)
 	private static let bindingName = expression(#"^ *(?:let|var) (\w+)"#)
 	private static let readName = expression(#"(?<![\w.])[A-Za-z_]\w*"#)
