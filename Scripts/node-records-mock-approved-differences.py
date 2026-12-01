@@ -2520,6 +2520,11 @@ def e23_reverse(text,walk):
         # the walk declares no such local here: its line is none of the walk's lines
         if lines[i].strip() in walk_local_lines: i+=1;continue
         e=block_end(lines,i+1)
+        # the path's head must be the one the local read: a function whose parameters, or a statement in its body,
+        # declare that name again would read another value at the path inside it
+        head=local.group(4).split('.')[0]
+        declares_head=re.compile(r'(?:^|[(,]\s*)'+re.escape(head)+r':|\blet '+re.escape(head)+r'\b')
+        if declares_head.search(f.group(4)) or any(declares_head.search(b) for b in lines[i+2:e]): i+=1;continue
         # the local is visible only after it, in the block that declares it
         indent=len(local.group(1))
         k=e+1

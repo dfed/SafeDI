@@ -191,6 +191,20 @@ def each_everywhere(*pairs):
     return edit
 
 
+def rebinds_overrides_local_in_reader(text):
+    """entry 23 read the other way: the reader's function of the fixture binds `__safeDI_nestOuterBuilder__overrides`
+    again before the statement that builds the reader, in the records' text and in the walk's"""
+    for statement in ('if let safeDIBuilder = safeDIOverrides { safeDIBuilder(nestLabel) }',
+                      'if let safeDIBuilder = __safeDI_nestOuterBuilder__overrides.nestReaderBuilder { safeDIBuilder(nestLabel) }'):
+        at = text.find(statement)
+        if at < 0:
+            continue
+        line_start = text.rfind('\n', 0, at) + 1
+        indentation = text[line_start:at]
+        return text[:line_start] + indentation + 'let __safeDI_nestOuterBuilder__overrides = S3225_NestOuter.SafeDIMockConfiguration()\n' + text[line_start:]
+    raise SystemExit('the fixture no longer holds the reader’s statement')
+
+
 CASES = [
     # entry 1+2 within a hoisted function: an override-taking function a hoisted function declares, written where the
     # walk nests it with the overrides its call hands
@@ -544,6 +558,10 @@ CASES = [
     ('23-reverse', 'the local is read again after the function',
      once('            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(nestInnerBuilder, nestReaderBuilder) }',
           '            _ = __safeDI_nestReaderBuilder__safeDIBuilder\n            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(nestInnerBuilder, nestReaderBuilder) }')),
+    # with the path's head bound again inside the function in both texts, the walk's read is of the new binding, so
+    # the records' local, read from the outer one, is another value
+    ('23-reverse', 'the function binds the path’s head again before it reads the local, in both texts',
+     rebinds_overrides_local_in_reader, 'both'),
     # entry 35 widened: a call that holds the value hands a wrapper made of it (seed 3224)
     ('35-fresh-wrapper', 'the wrapper made at the call builds a value of its own',
      once('LazilyInstantiated<S3224_TwinTheme> { twinTheme }', 'LazilyInstantiated<S3224_TwinTheme> { S3224_TwinTheme() }')),
