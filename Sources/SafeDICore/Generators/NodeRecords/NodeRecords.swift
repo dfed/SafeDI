@@ -909,10 +909,13 @@ struct NodeRecords: Sendable {
 				// Only a frame of the declaration or of its twin can match, and the walk enters every frame but the root's in
 				// `twins`, so the path is searched only where `twins` holds one, or where the callee is the root's declaration:
 				// a search per call made the walk quadratic in the depth of a ring.
-				let mayCloseOnPlaceAbove = calleeDeclaration == world.rootDeclaration || twins.holdsPlaceOfItOrItsTwin(calleeDeclaration)
+				// So, too, does a call of another declaration of the declaration's cycle identity (`cycle(of:)`): two spellings
+				// of one property, such as `ErasedInstantiator<Void, any Ring>` and `ErasedInstantiator<Void, Ring>`, built for
+				// one concrete type, which today's tree closes on each other as it closes a twin.
+				let mayCloseOnPlaceAbove = calleeDeclaration == world.rootDeclaration || twins.holdsPlaceOfItsCycleIdentity(calleeDeclaration)
 				let closedOnTwin = enteredSlots == nil || isOnPath[Int(callee)] || !mayCloseOnPlaceAbove ? nil : stack.last(where: { frame in
 					let declaration = world.declaration(of: frame.variant)
-					return twins.isTwin(declaration, of: calleeDeclaration) || declaration == calleeDeclaration && world.keys(of: frame.variant) == world.keys(of: callee)
+					return declaration == calleeDeclaration ? world.keys(of: frame.variant) == world.keys(of: callee) : world.cycle(of: declaration) == world.cycle(of: calleeDeclaration)
 				})?.variant
 				if let closedOnVariant = isOnPath[Int(callee)] ? callee : closedOnTwin {
 					if closedOnVariant != callee, !twinsClosedOn[Int(closedOnVariant)].contains(callee) {

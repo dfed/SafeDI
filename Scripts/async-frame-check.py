@@ -10,6 +10,13 @@ which a test sees only as memory a benchmark run by hand has to notice. A frame 
 inlined into the async one, or the async one decides and spells more around its `await`; the remedy is to move that
 work into a function of its own marked `@inline(never)`, which `.claude/rules/generator-design.md` describes.
 
+A line whose name starts with `stack ` holds a synchronous function's stack frame instead: the bytes its prologue
+moves the stack pointer by, in the release build. Mock lowering runs on the tasks of a task group, whose threads have
+smaller stacks than the main thread's: a clean world held by value, 16 KB, gave
+`nodeRecordsMockStatements(of:world:levelNames:…)` a frame that, with the calls beneath it, overflowed such a stack
+(SIGBUS on a 150-root mock module). The remedy is the same: hold the large value by reference, or move the work that
+copies it into a function of its own.
+
 A function's initial async frame size is the second 32-bit word of its async function pointer, the symbol whose
 mangled name ends in `Tu`. This script reads every such symbol with `nm`, finds its bytes through `readelf`'s section
 table, and names it with `swift-demangle --compact`, so it needs binutils and the Swift toolchain on PATH.
@@ -24,6 +31,7 @@ when it was written, so any growth fails, and a change that shrinks a frame lowe
 
 import argparse
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -64,6 +72,42 @@ def read_frame_sizes(binary):
     return sizes
 
 
+def read_stack_frame_sizes(binary, prefixes):
+    """Each synchronous function of `binary` whose demangled name starts with one of `prefixes`, with the bytes its
+    prologue subtracts from the stack pointer (x86-64 `sub $N,%rsp`; AArch64 `sub sp, sp, #N`, with `lsl #12`)."""
+    if not prefixes:
+        return {}
+    symbols = []
+    for line in subprocess.run(["nm", binary], capture_output=True, text=True, check=True).stdout.splitlines():
+        fields = line.split()
+        if len(fields) == 3 and fields[1] in ("t", "T") and fields[2].startswith("$s"):
+            symbols.append(fields[2])
+    names = subprocess.run(["swift-demangle", "--compact"], input="\n".join(symbols), capture_output=True, text=True, check=True).stdout.splitlines()
+    sizes = {}
+    for symbol, name in zip(symbols, names):
+        function = unspecialized(name)
+        if not any(function.startswith(prefix) for prefix in prefixes):
+            continue
+        disassembly = subprocess.run(["objdump", "-d", "--no-show-raw-insn", f"--disassemble={symbol}", binary], capture_output=True, text=True, check=True).stdout
+        sizes[function] = max(prologue_stack_adjustment(disassembly), sizes.get(function, 0))
+    return sizes
+
+
+def prologue_stack_adjustment(disassembly):
+    """The bytes the first instructions of `disassembly` (objdump's) subtract from the stack pointer."""
+    total = 0
+    instructions = [line.split("\t", 1)[-1].strip() for line in disassembly.splitlines() if line.startswith(" ") and ":\t" in line]
+    for instruction in instructions[:24]:
+        x86 = re.match(r"sub\s+\$0x([0-9a-f]+),%rsp$", instruction)
+        arm = re.match(r"sub\s+sp,\s*sp,\s*#(?:0x)?([0-9a-f]+)(,\s*lsl\s*#12)?$", instruction)
+        if x86:
+            total += int(x86.group(1), 16)
+        elif arm:
+            value = int(arm.group(1), 16) if "0x" in instruction else int(arm.group(1))
+            total += value << 12 if arm.group(2) else value
+    return total
+
+
 def unspecialized(name):
     """`name` without the optimizer's prefixes for a specialization of it ("function signature specialization <…> of ")."""
     while True:
@@ -89,22 +133,31 @@ def read_ceilings(path):
     return ceilings
 
 
-def judge(sizes, ceilings):
-    """The rows to print and the failures, one each for every line of `ceilings`."""
+STACK_PREFIX = "stack "
+
+
+def judge(sizes, ceilings, stack_sizes=None):
+    """The rows to print and the failures, one each for every line of `ceilings`; a line whose name starts with
+    `stack ` is judged against `stack_sizes`."""
     rows, failures = [], []
-    for ceiling, name in ceilings:
-        matches = sorted(function for function in sizes if function.startswith(name))
+    for ceiling, line_name in ceilings:
+        is_stack = line_name.startswith(STACK_PREFIX)
+        name = line_name[len(STACK_PREFIX):] if is_stack else line_name
+        kind = "synchronous" if is_stack else "async"
+        frame = "stack frame" if is_stack else "async frame"
+        candidates = (stack_sizes or {}) if is_stack else sizes
+        matches = sorted(function for function in candidates if function.startswith(name))
         if not matches:
-            failures.append(f"no async function's name starts with `{name}`")
-            rows.append(f"   missing {ceiling:>6}  {name}")
+            failures.append(f"no {kind} function's name starts with `{name}`")
+            rows.append(f"   missing {ceiling:>6}  {line_name}")
         elif len(matches) > 1:
-            failures.append(f"{len(matches)} async functions' names start with `{name}`: " + "; ".join(matches))
-            rows.append(f" ambiguous {ceiling:>6}  {name}")
+            failures.append(f"{len(matches)} {kind} functions' names start with `{name}`: " + "; ".join(matches))
+            rows.append(f" ambiguous {ceiling:>6}  {line_name}")
         else:
-            size = sizes[matches[0]]
+            size = candidates[matches[0]]
             if size > ceiling:
-                failures.append(f"`{name}` starts with a {size}-byte async frame, over its ceiling of {ceiling}")
-            rows.append(f"{size:>10} {ceiling:>6}  {name}")
+                failures.append(f"`{name}` starts with a {size}-byte {frame}, over its ceiling of {ceiling}")
+            rows.append(f"{size:>10} {ceiling:>6}  {line_name}")
     return rows, failures
 
 
@@ -120,6 +173,14 @@ def self_test(directory):
     ]
     assert failures == expected, failures
     assert len(rows) == 4, rows
+    rows, failures = judge(sizes, [(500, "stack M.T.copies("), (10, "stack M.T.gone(")], {"M.T.copies() -> ()": 600})
+    assert failures == [
+        "`M.T.copies(` starts with a 600-byte stack frame, over its ceiling of 500",
+        "no synchronous function's name starts with `M.T.gone(`",
+    ], failures
+    assert prologue_stack_adjustment(" 10:\tpush   %rbp\n 11:\tmov    %rsp,%rbp\n 14:\tsub    $0xbd80,%rsp\n") == 0xBD80
+    assert prologue_stack_adjustment(" 10:\tsub\tsp, sp, #0x1, lsl #12\n 14:\tsub\tsp, sp, #0x40\n") == 0x1040
+    assert prologue_stack_adjustment(" 10:\tsub\tsp, sp, #64\n") == 64
     assert unspecialized("function signature specialization <Arg[2] = Dead> of static M.T.f(x:) async -> ()") == "static M.T.f(x:) async -> ()"
     assert unspecialized("specialized M.T.g() async -> ()") == "M.T.g() async -> ()"
     os.makedirs(directory)
@@ -147,7 +208,14 @@ def self_test(directory):
                     "  await Task.yield()\n"
                     "  return values.0 + values.15\n"
                     "}\n"
-                    "@main struct Main { static func main() async { print(await small() + large()) } }\n"
+                    "public struct Big { var values = [Int](repeating: 0, count: 1) ; var words: (Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int, Int) = (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) }\n"
+                    "@inline(never) public func adds(_ x: Int) -> Int { x + 1 }\n"
+                    "@inline(never) public func copies(_ x: Int) -> Int {\n"
+                    "  let big: Big? = x > 0 ? Big() : nil\n"
+                    "  if let first = big, x > 1 { if let second = big, x > 2 { return first.words.0 + second.words.31 + x } }\n"
+                    "  return big.map { $0.words.5 } ?? adds(x)\n"
+                    "}\n"
+                    "@main struct Main { static func main() async { print(await small() + large() + copies(3)) } }\n"
                 )
             binary = os.path.join(directory, "frames")
             subprocess.run(["swiftc", "-Onone", "-parse-as-library", "-module-name", "Frames", source, "-o", binary], check=True)
@@ -157,6 +225,9 @@ def self_test(directory):
             assert 0 < small < large, (small, large)
             rows, failures = judge(measured, [(small, "Frames.small("), (small, "Frames.large(")])
             assert failures == [f"`Frames.large(` starts with a {large}-byte async frame, over its ceiling of {small}"], failures
+            # A synchronous function that copies a large value into each of its branches has the larger stack frame.
+            stack = read_stack_frame_sizes(binary, ["Frames.copies(", "Frames.adds("])
+            assert 0 <= stack["Frames.adds(Swift.Int) -> Swift.Int"] < stack["Frames.copies(Swift.Int) -> Swift.Int"], stack
         else:
             print("swiftc is not on PATH: the binary case was skipped", file=sys.stderr)
     finally:
@@ -176,12 +247,14 @@ def main():
         return 0
     if not arguments.binary:
         parser.error("give BINARY")
-    rows, failures = judge(read_frame_sizes(arguments.binary), read_ceilings(arguments.ceilings))
+    ceilings = read_ceilings(arguments.ceilings)
+    stack_prefixes = [name[len(STACK_PREFIX):] for _, name in ceilings if name.startswith(STACK_PREFIX)]
+    rows, failures = judge(read_frame_sizes(arguments.binary), ceilings, read_stack_frame_sizes(arguments.binary, stack_prefixes))
     report = ["     bytes ceiling  function"] + rows
     print("\n".join(report))
     if arguments.summary:
         with open(arguments.summary, "a") as file:
-            file.write("### Async frame sizes\n\n```\n" + "\n".join(report) + "\n```\n")
+            file.write("### Async and stack frame sizes\n\n```\n" + "\n".join(report) + "\n```\n")
     for failure in failures:
         print(f"error: {failure}", file=sys.stderr)
     return 1 if failures else 0
