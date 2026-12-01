@@ -237,8 +237,22 @@ extension TypeKeyLayout {
 				list.append(label)
 			}
 		}
+		// The construction reads its arguments in its type's declaration order, as today's walk meets the type's own
+		// receives (`inOrderTheBodyFirstReceives`): an argument a rename of the body binds is read where the rename reads
+		// what it renames, never after the arguments the body does not bind.
+		var aliasIndexByLabel = [String: Int]()
+		for case let (index, .alias(record)) in bodies[body].statements.enumerated() {
+			aliasIndexByLabel[record.property.label] = index
+		}
 		for argument in bodies[body].record?.constructionReads ?? [] {
-			add(argument.label)
+			if let index = aliasIndexByLabel[argument.label], case let .alias(record) = bodies[body].statements[index] {
+				if let fulfillingProperty = record.fulfillingProperty {
+					add(fulfillingProperty.label, readByAliasAt: index)
+				}
+				record.listedReads.forEach { add($0.label, readByAliasAt: index) }
+			} else {
+				add(argument.label)
+			}
 		}
 		for (index, statement) in bodies[body].statements.enumerated() {
 			switch statement {
