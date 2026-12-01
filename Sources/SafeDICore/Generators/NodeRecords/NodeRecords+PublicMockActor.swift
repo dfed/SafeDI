@@ -37,15 +37,12 @@ extension NodeRecords {
 	/// the mock builds with its initializer, or a node so built that is no wrapper, whose children are what the
 	/// argument is built from. Asked up the node's first parents.
 	static func isBuiltForPublicMockActorArgument(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		var declaration = declaration
-		while declaration != world.rootDeclaration, let parent = world.parents(of: declaration).first?.parent {
-			if isActorBuiltWithInitializer(parent, in: world) {
-				return true
-			}
-			guard parent != world.rootDeclaration, world.kind(of: parent) == .constant else { return false }
-			declaration = parent
+		// The first parent up the chain that settles it: an actor so built, the root, or a wrapper.
+		let firstParents = sequence(first: declaration) { world.parents(of: $0).first?.parent }.dropFirst()
+		let settling = firstParents.first { parent in
+			isActorBuiltWithInitializer(parent, in: world) || parent == world.rootDeclaration || world.kind(of: parent) != .constant
 		}
-		return false
+		return settling.map { isActorBuiltWithInitializer($0, in: world) } ?? false
 	}
 
 	/// Whether `declaration`, a node of a public mock's world, has more than one parent, and one of them builds it for an

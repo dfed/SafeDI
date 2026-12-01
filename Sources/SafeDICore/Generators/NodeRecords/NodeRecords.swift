@@ -918,13 +918,6 @@ struct NodeRecords: Sendable {
 		}
 		var stack = [PlaceFrame(variant: world.rootVariant, edgeIndices: edgeIndices(of: world.rootDeclaration), nearestFollowedDeclarations: followedLabels.isEmpty ? [:] : nearestFollowedDeclarations(inBodyOf: world.rootVariant, at: 0, seenByCall: rootNearest), followedLabelsReceived: followedLabels.isEmpty ? [:] : followedLabelsReceivedByOwnScope(of: world.rootVariant))]
 		isOnPath[Int(world.rootVariant)] = true
-		// How many places on the path call each variant: a body on the path declares the function of each variant it calls,
-		// which code anywhere beneath that body can call by name. Kept as the path changes, so asking costs one look-up.
-		var callsFromPath = [Int32](repeating: 0, count: world.variantCount)
-		let variantsShareConcreteType = enteredSlots != nil && Self.variantsShareConcreteType(in: world)
-		for callee in world.calls(of: world.rootVariant) {
-			callsFromPath[Int(callee)] += 1
-		}
 		while let top = stack.last {
 			if top.next < top.edgeIndices.count {
 				stack[stack.count - 1].next += 1
@@ -995,16 +988,11 @@ struct NodeRecords: Sendable {
 					// A mock's place serves every place of its variant: whether a call in it returns to a place above or
 					// enters a new one is decided when the mock runs, from the places it is handed (`mockPlace`), and where
 					// two variants build one concrete type, a new place reads the nearest place of that type from the
-					// entered slots (`MockEnteredSlot.nearestOfTypeSlotName`), as the walk does. A production world lays
-					// the member built two ways out from the per-type plan of its cycles.
+					// entered slots (`MockEnteredSlot.nearestOfTypeSlotName`), as the walk does. A mock that keeps the places of
+					// twins (`mockKeepsPlacesOfTwins`) declares the twins' concrete type twice, so its new places read so too. A
+					// production world lays the member built two ways out from the per-type plan of its cycles.
 					if !mockKeepsPlacesOfTwins, !variantsClosedOn[Int(callee)].allSatisfy({ isOnPath[Int($0)] }) || cycleVariantsBuilt[Int(callee)].contains(where: { isOnPath[Int($0)] }) {
 						isBuiltTwoWays = true
-					} else if enteredSlots != nil, !variantsShareConcreteType, !variantsClosedOn[Int(callee)].allSatisfy({ isOnPath[Int($0)] || callsFromPath[Int($0)] > 0 }) {
-						// A mock's place that closes on a place no body on this path declares calls a function no code here can
-						// name: the cycle is entered at two places (`Root` at `T0`, its `Entry` at `T2`), and the one place of
-						// each member closes on what is above it on the first. A per-type plan of the mock's cycles would declare
-						// each member's function once in the root's body; until mocks have one, the world keeps the walk.
-						throw NodeRecordRefusal.cycleMemberBuiltTwoWays
 					}
 					// Today's tree closes the cycle on a place of the declaration, or of its twin, above, where the shared place
 					// builds it again, and every such world keeps its tree. Writing the shared place once, building its own
@@ -1042,9 +1030,6 @@ struct NodeRecords: Sendable {
 					}
 					try twins.enter(world.declaration(of: callee))
 					isOnPath[Int(callee)] = true
-					for calleeOfCallee in world.calls(of: callee) {
-						callsFromPath[Int(calleeOfCallee)] += 1
-					}
 					var nearestInBody = [String: NearestDeclaration]()
 					var labelsReceived = [String: Set<Property>]()
 					if !followedLabels.isEmpty {
@@ -1062,9 +1047,6 @@ struct NodeRecords: Sendable {
 			}
 			stack.removeLast()
 			isOnPath[Int(top.variant)] = false
-			for callee in world.calls(of: top.variant) {
-				callsFromPath[Int(callee)] -= 1
-			}
 			if holdsCycle, top.variant != world.rootVariant {
 				cycleIdentitiesOnPathByType[world.scope(of: world.declaration(of: top.variant)).concreteTypeID]?.removeLast()
 			}

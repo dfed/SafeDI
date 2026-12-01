@@ -28,8 +28,7 @@
 /// Each answer is found when a row first asks it and kept for the world: the parents through the fold and the world's
 /// own walk up (`MockWorldSharedParents`), and each read only if available through a walk up its parents whose table of
 /// what is found above each declaration is kept for the world, so every read of one property beneath a declaration shares
-/// what is found above it. An answer the fold gives every world alike is a constant (`constantAnswer(of:)`), which no row
-/// logs.
+/// what is found above it. An answer the fold gives every world alike is a constant (`fold`), which no row logs.
 ///
 /// Made once per world by the rows (`MockWorldsRows`) and read by each row made for that world, on the task that makes
 /// them; it holds the world's top graph by value, and what it found, for as long as the rows' initializer runs.
@@ -50,21 +49,6 @@ final class MockWorldParents {
 		topGraph = world.topGraph
 		topDeclarationByTableID = world.topDeclarationByTableID
 		self.shared = shared.graph
-	}
-
-	/// The answer every world that reaches its declaration gives `question`, which the fold of the shared graph's parents
-	/// holds (`MockWorldsSharedParentsFold`), so a row that asks it logs nothing; `nil` where worlds can answer apart.
-	func constantAnswer(of question: MockWorldParentsQuestion) -> Bool? {
-		switch question {
-		case let .hasExactlyOneParent(declaration):
-			fold.constantHasExactlyOneParent(of: declaration)
-		case let .firstParentCapturesOverridesLocal(declaration):
-			fold.constantFirstParentCapturesOverridesLocal(of: declaration)
-		case let .isSentToActor(declaration):
-			fold.constantIsSentToActor(of: declaration)
-		case .answersAbove, .renameAnswers, .rootBindings:
-			nil
-		}
 	}
 
 	/// How many declarations, parents and frontier entries the world's answers of parents read
@@ -458,7 +442,9 @@ final class MockWorldParents {
 	}
 
 	private let sharedParents: MockWorldSharedParents
-	private let fold: MockWorldsSharedParentsFold
+	/// The fold of the shared graph's parents, whose constants every world that reaches a declaration answers alike, so a
+	/// row that asks one logs nothing.
+	let fold: MockWorldsSharedParentsFold
 	private let topGraph: TypeFactsGraph
 	private let topDeclarationByTableID: [Int32: DeclarationID]
 	private let shared: TypeFactsGraph
