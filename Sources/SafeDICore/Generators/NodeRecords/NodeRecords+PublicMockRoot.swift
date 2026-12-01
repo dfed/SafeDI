@@ -224,8 +224,8 @@ extension NodeRecords {
 	/// as an internal mock's member is (`mockChildFieldSources(of:requiresSendable:childrenAreBuiltForActorArgument:in:)`);
 	/// a call of another module's public mock has the member an internal mock's configuration has
 	/// (`mockPublicMockCallChildField(of:in:)`), as the walk spells it (`ChildMember.init(of:)`'s `.publicMockCall`); a
-	/// rename and a property nothing fulfills have none. A public mock's records lay out no call that fills a builder
-	/// (`publicMockRootRefusal(in:)`), so every child is a place with a record.
+	/// place that closes a cycle has the configuration of the type it repeats; a rename and a property nothing fulfills
+	/// have none. A public mock's records lay out no call that fills a builder (`publicMockRootRefusal(in:)`).
 	static func publicMockChildMembers(
 		of children: [MockConfigurationChild],
 		requiresSendable: Bool,
@@ -233,7 +233,17 @@ extension NodeRecords {
 		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts,
 	) -> [MockLowering.PublicConstructionRecord.ChildMember] {
 		var members = [MockLowering.PublicConstructionRecord.ChildMember]()
-		for case let .place(childDeclaration, record?, isOverriddenByConfiguration) in children {
+		for child in children {
+			// A place that closes a cycle on a place of its type is configured by that type's configuration, as the walk's
+			// member of a cycle-closing node is (`ChildMember.init(of:)`).
+			if case let .closer(building: closedOn) = child, let property = world.property(of: closedOn) {
+				members.append(MockLowering.PublicConstructionRecord.ChildMember(
+					name: property.label,
+					concreteType: world.scope(of: closedOn).instantiable.concreteInstantiable,
+					source: .built(isConfigured: true, builderClosureType: "", requiresSendable: false, accessTypes: []),
+				))
+			}
+			guard case let .place(childDeclaration, record?, isOverriddenByConfiguration) = child else { continue }
 			if record.target.isPublicMockCall {
 				if let field = mockPublicMockCallChildField(of: childDeclaration, in: world) {
 					members.append(MockLowering.PublicConstructionRecord.ChildMember(

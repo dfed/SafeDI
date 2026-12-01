@@ -18,7 +18,9 @@ wrapper's binding states its type), 6 (an unlabeled argument written "_: value")
 states its type), 9 (a keyword member in backticks), 10 (a public mock’s guard line once in the root’s body:
 written again before each nested copy of the function it stands before), 48 (1+2 in a public mock's generated-only
 `__safeDI_mock`, whose functions are handed their module-level configuration), 68 (proposed: a function every call
-hands, under its own name, the label its block binds takes nothing and captures it, as the walk's copy does).
+hands, under its own name, the label its block binds takes nothing and captures it, as the walk's copy does), 73
+(entry 23's local read before a function the records hand a `__safeDI_Entered` their mock declares Sendable, where
+the function's read is deferred: it captures that value, never the mock's configuration).
 3 (an actor's override local, placed where the walk's text declares it) and 11 (a function named apart with a
 trailing underscore) read one fact from the walk's text, as does 36 (a constant built in place, in a
 function that builds the mocked type again in its own mock, states its type where the walk's copy there does not),
@@ -1140,11 +1142,29 @@ E23_BEFORE=[]
 # the functions of the mock being rewritten that the records' own text hands its configuration in Sendable places
 E23_SENDABLE_PLACES=set()
 SENDABLE_PLACE_FUNCTION=re.compile(r'^ *(?:@Sendable )?(?:nonisolated )?func (__safeDI_\w+)\(__safeDI_entered: __safeDI_SendableEntered<')
+# entry 73 (checks lead, 12-01, seed 114 of the seam and public mock corpora): the functions of the mock being
+# rewritten that the records' own text hands an `__safeDI_Entered` the same text declares Sendable
+E73_SENDABLE_ENTERED=set()
+SENDABLE_ENTERED_DECLARATION=re.compile(r'^ *nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable \{$')
+ENTERED_FUNCTION=re.compile(r'^ *(?:@Sendable )?(?:nonisolated )?func (__safeDI_\w+)\((?:[^()]*, )?__safeDI_entered: __safeDI_Entered<')
+def e73_sendable_entered(original):
+    # the functions of one mock's records' text that take a Sendable `__safeDI_Entered`, where that text declares it
+    lines=original.split('\n')
+    if not any(SENDABLE_ENTERED_DECLARATION.match(line) for line in lines): return set()
+    return set(m.group(1) for m in map(ENTERED_FUNCTION.match,lines) if m)
 def e23_captures_sendable_place(function):
     # whether the records' own text of this mock builds the function in Sendable places: a read deferred inside it
     # then captures the function's __safeDI_SendableEntered, whose configuration the generator proved Sendable, not the
     # mock's configuration that the rewritten text spells (the actor tests' shapes, 23-sendable-places)
-    return function in E23_SENDABLE_PLACES
+    if function in E23_SENDABLE_PLACES: return True
+    # entry 73: a function handed an `__safeDI_Entered` its mock declares Sendable captures that value, which reads the
+    # place's configuration (entry 20 spells it as a path of the mock's configuration), and never the configuration
+    # itself; the walk reads the place's override into a local before its function, which is the same value, since
+    # the configuration is a constant of the mock
+    if function in E73_SENDABLE_ENTERED:
+        ALSO_USED.append('73')
+        return True
+    return False
 def e23_overrides_sendable(lines,before):
     # whether the configuration of the mock whose body holds lines[before] is Sendable: its struct, the nearest
     # SafeDIOverrides declared before, states Sendable, or is not public and stores its fields in a Sendable class
@@ -1225,7 +1245,7 @@ def e3(text,walk):
                 # a read the records make later, in a function handed on as a value or in a closure, captures the
                 # mock's configuration, which the walk's read into a local first does not: where that configuration
                 # is not Sendable, what is built with the capture cannot be sent to an actor, and the texts differ
-                if not e23_overrides_sendable(lines,i) and not e23_captures_sendable_place(f.group(3)) and e23_defers_read(lines,i+1,e,reads): continue
+                if not e23_overrides_sendable(lines,i) and e23_defers_read(lines,i+1,e,reads) and not e23_captures_sendable_place(f.group(3)): continue
                 lines[i+1:e]=[reads.sub(local.group(2),b) for b in lines[i+1:e]]
                 lines.insert(i,line)
                 ALSO_USED.append('23')
@@ -1750,11 +1770,14 @@ def e3_per_mock(rewrite):
         for number,(a,b) in enumerate(zip(ours,theirs)):
             E23_BEFORE[:]=('\n'.join(ours[:number])).split('\n') if number else []
             E23_SENDABLE_PLACES.clear()
+            E73_SENDABLE_ENTERED.clear()
             if len(original)==len(ours):
                 E23_SENDABLE_PLACES.update(m.group(1) for m in map(SENDABLE_PLACE_FUNCTION.match,original[number].split('\n')) if m)
+                E73_SENDABLE_ENTERED.update(e73_sendable_entered(original[number]))
             out.append(rewrite(a,b))
         E23_BEFORE[:]=[]
         E23_SENDABLE_PLACES.clear()
+        E73_SENDABLE_ENTERED.clear()
         return '\n'.join(out)
     return whole
 e3=e3_per_mock(e3)
@@ -2598,7 +2621,14 @@ def e23_reverse(text,walk):
     return '\n'.join(lines)
 
 
-REWRITES=[('39 homes',e39_homes),('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('23 reverse',e23_reverse),('21',e21),('18',e18),('26',e26),('68',e68),('25',e25),('36',e36),('11 per scope',e11_scopes)]
+NIL_OVERRIDE=re.compile(r'^(\s*(?:return |let `?\w+`?(?:: [^=]+)? = )?)if let safeDIBuilder = nil \{ .*? \} else \{ (.*) \}$')
+def e71(text,walk=None):
+    """entry 71 (proposed 12-01, the lead's rule "a shared function takes the override if any caller hands one, and a
+    caller without one passes nil"): a node's one function, which a body with a configuration hands its override,
+    is handed nil by a body that has none, where the walk's own function there reads no override. Written out at
+    such a body's copy, its construction reads the override nil, which is the walk's construction alone."""
+    return '\n'.join(NIL_OVERRIDE.sub(lambda match: match.group(1)+match.group(2),line) for line in text.split('\n'))
+REWRITES=[('39 homes',e39_homes),('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('71',e71),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('23 reverse',e23_reverse),('21',e21),('18',e18),('26',e26),('68',e68),('25',e25),('36',e36),('11 per scope',e11_scopes)]
 
 MOCK_PARAMETER=re.compile(r'^        (\w+): (.+?),?$')
 ROOT_CONSTANT_BINDING=re.compile(r'^( *)let (\w+)(?:: ([^=]+))? = (\w+)$')
@@ -3507,7 +3537,7 @@ def main():
                 failures += 1
                 held += failure.startswith('held: ')
                 print('%s: %s' % (records_path, failure))
-        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30', '57', '61', '63', '70']:
+        for name in [name for name, _ in REWRITES] + ['10', '13', '17', '21 per function', '21 two variants', '23', '24', '27', '30', '57', '61', '63', '70', '73']:
             print('entry %s: used on %d pairs' % (name, counts[name]))
         print('held for a value cell: %d pairs' % held)
         print('%d of %d pairs equal after rewrite' % (total - failures, total))
