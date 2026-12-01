@@ -20,15 +20,18 @@
 
 import Foundation
 
-/// Entry 69, a re-entered variant's one function (lead, 2026-12-01). Where a cycle builds a variant again beneath a builder
-/// of its own, under another place, node records write one function a variant and pass what differs between its places
-/// as arguments; the tree writes a function apart for the root's place and a family of copies per path
-/// (`__safeDI_…_`). The rewrite returns the tree's text where the records' text declares fewer functions and the two
-/// texts are proved to build alike (`ConstructionBisimulation.buildsAlike(_:_:)`): run on symbols, both initializers
-/// make the same constructions, in the same order, with the same arguments, sharing the same instances, and every pair
-/// of builders they hand on, invoked with the same arguments, does so again. A text either side spells in a form the
-/// proof does not read is never rewritten.
-enum ReenteredVariantRewrite {
+/// Entry 69, the two initializers build the same constructions, instances and order, event by event (lead, 2026-12-01).
+/// The rewrite returns the tree's text where the records' text declares fewer functions and the two texts are proved to
+/// build alike (`ConstructionBisimulation.buildsAlike(_:_:)`): run on symbols, both initializers make the same
+/// constructions, in the same order, with the same arguments, sharing the same instances, and every pair of builders
+/// they hand on, invoked with the same arguments, does so again. A text either side spells in a form the proof does not
+/// read is never rewritten. The shape that started it: where a cycle builds a variant again beneath a builder of its own,
+/// under another place, node records write one function a variant and pass what differs between its places as
+/// arguments, where the tree writes a function apart for the root's place and a family of copies per path
+/// (`__safeDI_…_`). The rule also holds roots another entry's rewrite leaves apart while they build alike, such as
+/// functions of a cycle's members the tree nests otherwise than entry 42 reads, or an erased builder reused (entry 56's
+/// kind).
+enum BuildsAlikeRewrite {
 	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
 		guard nodeRecordsText != treeText,
 		      let records = ConstructionText(nodeRecordsText),

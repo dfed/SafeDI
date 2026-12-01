@@ -58,10 +58,10 @@ enum ApprovedDifferences {
 
 	/// The approved differences that are proved of a root whole rather than rewritten a change at a time: each is tried
 	/// on the records' own text, never on a text another entry rewrote, and only where the rewrites of `all` leave the
-	/// texts apart, so a root those name keeps their entries. Entry 69 (a re-entered variant's one function) proves the
-	/// two roots build alike (`ReenteredVariantRewrite`).
+	/// texts apart, so a root those name keeps their entries. Entry 69 proves the two roots build alike
+	/// (`BuildsAlikeRewrite`).
 	static let provedWhole: [ApprovedDifference] = [
-		ApprovedDifference(entry: 69, name: "a re-entered variant’s one function", rewrite: ReenteredVariantRewrite.rewritten),
+		ApprovedDifference(entry: 69, name: "the two initializers build the same constructions, instances and order, event by event", rewrite: BuildsAlikeRewrite.rewritten),
 	]
 
 	/// The records' text after each approved difference that it holds is rewritten as the tree writes it, and the entries

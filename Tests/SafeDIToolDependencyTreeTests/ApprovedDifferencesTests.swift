@@ -876,7 +876,7 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: Self.sharedCycleFunctionBesideSendableReaderTreeText) == nil)
 	}
 
-	// MARK: Tests – entry 69, a re-entered variant’s one function
+	// MARK: Tests – entry 69, the two initializers build the same constructions, instances and order, event by event
 
 	@Test
 	func normalized_provesEntry69_whenRecordsWriteOneFunctionForVariantTheTreeCopiesPerPath() {
@@ -944,20 +944,20 @@ struct ApprovedDifferencesTests: ~Copyable {
 		    }
 		}
 		"""
-		#expect(ReenteredVariantRewrite.rewritten(nodeRecordsText, treeText: treeText) == nil)
-		#expect(ReenteredVariantRewrite.rewritten(nodeRecordsText.replacingOccurrences(of: "right: first", with: "right: second"), treeText: treeText) == treeText)
+		#expect(BuildsAlikeRewrite.rewritten(nodeRecordsText, treeText: treeText) == nil)
+		#expect(BuildsAlikeRewrite.rewritten(nodeRecordsText.replacingOccurrences(of: "right: first", with: "right: second"), treeText: treeText) == treeText)
 	}
 
 	@Test
 	func rewrite_returnsNil_whenRecordsDeclareAsManyFunctionsAsTheTree() {
-		#expect(ReenteredVariantRewrite.rewritten(Self.reenteredVariantTree.replacingOccurrences(of: "Logger()", with: "Logger( )"), treeText: Self.reenteredVariantTree) == nil)
+		#expect(BuildsAlikeRewrite.rewritten(Self.reenteredVariantTree.replacingOccurrences(of: "Logger()", with: "Logger( )"), treeText: Self.reenteredVariantTree) == nil)
 	}
 
 	@Test
 	func rewrite_returnsNil_whenTextHoldsAStatementTheProofDoesNotRead() {
 		let unread = Self.reenteredVariantRecords.replacingOccurrences(of: "        let logger = Logger()\n        func __safeDI_office", with: "        var logger = Logger()\n        func __safeDI_office")
 		#expect(unread != Self.reenteredVariantRecords)
-		#expect(ReenteredVariantRewrite.rewritten(unread, treeText: Self.reenteredVariantTree) == nil)
+		#expect(BuildsAlikeRewrite.rewritten(unread, treeText: Self.reenteredVariantTree) == nil)
 	}
 
 	// MARK: Private
