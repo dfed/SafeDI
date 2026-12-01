@@ -327,6 +327,15 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsRecordFacts`), so it hashes a fixed number of values per declaration. Not counted: the map
 		/// from its labels' text to their IDs, which the order of a lazy cycle's parameters looks labels up in.
 		case hashingWorldValues
+		/// Sharing the fields a call's fills bind as prefixes (`PublicMockCall.FilledPlaceFieldRuns`): each field a run holds,
+		/// once per called type per module, so the fields every mock world interns for a call are flat in the mock roots and
+		/// linear in the call's places, where each fill's own list held the fields bound before its place.
+		case sharingFillFieldsAsPrefixes
+		/// Building a world's graph of per-type facts: each world ID it gives a property, type, label, module name or
+		/// declaration location, by class or by value, once per world (`TypeFactsWorldIDs`). Every world gives its own IDs,
+		/// so a value many worlds read is given an ID in each: counted so that a module's mock roots' interning shows in the
+		/// counts that double the roots.
+		case givingWorldIDs
 		/// Folding the module's `Sendable` configuration names over its mock worlds
 		/// (`TypeFactsSendableConfigurations.typeNames(ofWorldsRootedAt:folds:)`): each fold of a declaration on no cycle of
 		/// keys, of a component of keys as one, or of a component laid out per path, each at most once per context for the

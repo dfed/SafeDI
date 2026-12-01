@@ -1214,6 +1214,7 @@ extension DependencyTreeGenerator {
 			if !fills.filledHoles.isEmpty {
 				for (calledType, holes) in fills.filledHoles {
 					publicMockCalls[calledType]?.filledHoles = holes
+					publicMockCalls[calledType]?.filledPlaceFieldRuns = PublicMockCall.FilledPlaceFieldRuns(of: holes, interningIn: internerSpace)
 				}
 				typeDescriptionToScopeMap = createMockTypeDescriptionToScopeMapping(publicMockCalls: publicMockCalls)
 			}

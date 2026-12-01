@@ -364,7 +364,7 @@ struct TypeFactsGraph: Sendable {
 			let kinds = nodes.map(TypeFactsGraph.kind(of:))
 			let constructions = nodes.map { TypeFactsGraph.construction(of: $0, forMockGeneration: forMockGeneration) }
 
-			let receiveColumns = TypeFactsGraph.receiveColumns(of: walk, forMockGeneration: forMockGeneration, seeds: seeds, nodeProperties: nodeProperties, ids: &ids, recordFacts: &recordFactsByRecord)
+			let receiveColumns = TypeFactsGraph.receiveColumns(of: walk, forMockGeneration: forMockGeneration, seeds: seeds, nodeProperties: nodeProperties, builtTypes: builtTypes, ids: &ids, recordFacts: &recordFactsByRecord)
 			let ownOnlyIfAvailable = receiveColumns.ownOnlyIfAvailable
 			let comparesForms = receiveColumns.comparesForms
 			let propertyFactsOfNodes = receiveColumns.propertyFactsOfNodes
@@ -498,6 +498,7 @@ struct TypeFactsGraph: Sendable {
 			}
 			self.labelIDsByText = GenerationWork.Shared(labelIDsByText)
 			let valuesHashed = ids.valuesHashed
+			let worldIDsGiven = ids.properties.values.count + ids.types.values.count + ids.labels.values.count + ids.modules.values.count + ids.locations.values.count
 			fillKeyTexts = fillKeys.values
 			let readAndLabelColumns = TypeFactsGraph.readAndLabelColumns(of: graph, reads: reads, readTable: readInterner.values, labelCount: ids.labels.values.count)
 			let readColumn = readAndLabelColumns.readColumn
@@ -522,6 +523,7 @@ struct TypeFactsGraph: Sendable {
 					comparesForms: comparesForms,
 					onlyIfAvailable: onlyIfAvailableRows,
 					onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired,
+					firstFieldPositionByLabelByRunStart: fillColumns.firstFieldPositionByLabelByRunStart,
 				),
 				reads: reads,
 				readTable: readInterner.values,
@@ -559,6 +561,7 @@ struct TypeFactsGraph: Sendable {
 			loopMembersSharedApart = seedAnswers.joined.loopMembersSharedApart
 			outcomes = seedAnswers.outcomes
 			GenerationWork.record(valuesHashed, by: .hashingWorldValues)
+			GenerationWork.record(worldIDsGiven, by: .givingWorldIDs)
 		}
 	}
 
@@ -1190,6 +1193,9 @@ struct TypeFactsGraph: Sendable {
 		var comparesForms = false
 		var onlyIfAvailable = BitRows(rowCount: 0, columnCount: 0) { _, _ in }
 		var onlyIfAvailableUnwrappedIncludingRequired = BitRows(rowCount: 0, columnCount: 0) { _, _ in }
+		/// The first position of each label in each run of fill fields a call's fills share, by where the world lays the run
+		/// out in its fill fields: the module's, made once (`PublicMockCall.FilledPlaceFieldRuns`).
+		var firstFieldPositionByLabelByRunStart = [Int32: [String: Int32]]()
 	}
 
 	/// The facts joined over every call into a variant, which only the final set of seeds decides.
@@ -1470,15 +1476,30 @@ struct TypeFactsGraph: Sendable {
 				edgeTargets.append(contentsOf: graph.edges(from: index))
 			}
 			self.edgeTargets = edgeTargets
-			var fieldsByEdge = [Int: [Int32: (property: Property, id: Int32)]]()
+			// Fills of one call share a run of fields, each a prefix of it (`PublicMockCall.FilledPlaceFieldRuns`), whose first
+			// position of each label the module found once, and a fill reads its label's field where that position is in its
+			// prefix. A fill of fields no call's run holds, a seam's, has its first field of each label found here.
+			var longestFieldCountByStart = [Int32: Int32]()
+			var fieldsByEdge = [Int: (start: Int32, count: Int32)]()
 			for fill in fills {
-				var fields = [Int32: (property: Property, id: Int32)]()
-				for field in fillFields[Int(fill.fieldStart)..<Int(fill.fieldStart + fill.fieldCount)] where fields[field.label] == nil {
-					fields[field.label] = (ids.properties.values[Int(field.property)], field.property)
+				fieldsByEdge[Int(fill.edge)] = (fill.fieldStart, fill.fieldCount)
+				guard inputs.firstFieldPositionByLabelByRunStart[fill.fieldStart] == nil else { continue }
+				longestFieldCountByStart[fill.fieldStart] = max(longestFieldCountByStart[fill.fieldStart] ?? 0, fill.fieldCount)
+			}
+			self.fillFields = fillFields
+			firstFieldPositionByLabelByRunStart = inputs.firstFieldPositionByLabelByRunStart
+			fillFieldLabelTexts = ids.labels.values
+			fillFieldPropertyTable = ids.properties.values
+			var fieldsByLabelByStart = [Int32: [Int32: (property: Property, id: Int32, position: Int32)]]()
+			for (start, count) in longestFieldCountByStart {
+				var fields = [Int32: (property: Property, id: Int32, position: Int32)]()
+				for (offset, field) in fillFields[Int(start)..<Int(start + count)].enumerated() where fields[field.label] == nil {
+					fields[field.label] = (ids.properties.values[Int(field.property)], field.property, Int32(offset))
 				}
-				fieldsByEdge[Int(fill.edge)] = fields
+				fieldsByLabelByStart[start] = fields
 			}
 			self.fieldsByEdge = fieldsByEdge
+			self.fieldsByLabelByStart = fieldsByLabelByStart
 			// Each set's rebound labels, with the member's node and the property and forms the loop's parent declares the
 			// member's own property with: a mock's root can declare one label in two forms, and the member rebinds the one it
 			// is built as. Every member of a set is a child of one parent.
@@ -1729,7 +1750,7 @@ struct TypeFactsGraph: Sendable {
 				return rebinding
 			}
 			let node = Int(sourceByEdge[edge])
-			if let field = fieldsByEdge[edge]?[read.label] {
+			if let fields = fieldsByEdge[edge], let field = fillField(at: fields, labeled: read.label) {
 				let text = "\(read.channel.name) fill field \(formsText(of: field.property))"
 				return VariantBinding(answer: answer(text: text, beingBuilt: false, keyText: text, kind: field.property.propertyType, property: field.id), declaration: Int32(node))
 			}
@@ -1925,7 +1946,29 @@ struct TypeFactsGraph: Sendable {
 		private let sourceByEdge: [Int32]
 		private let declarationsByLabelByNode: [[Int32: [(property: Property, worldProperty: Int32, forms: String)]]]
 		private let edgeTargets: [Int32]
-		private let fieldsByEdge: [Int: [Int32: (property: Property, id: Int32)]]
+		/// Each fill edge's run of `fillFields`: where it starts and how many of its fields the fill binds.
+		private let fieldsByEdge: [Int: (start: Int32, count: Int32)]
+		/// The first field of each label in each run of `fillFields`, by where the run starts, with its position in the run.
+		private let fieldsByLabelByStart: [Int32: [Int32: (property: Property, id: Int32, position: Int32)]]
+		/// The world's fill fields, which a fill of a call's run reads at its label's first position in the run.
+		private let fillFields: [TypeFactsFillField]
+		/// The module's first position of each label in each run of a call's fill fields, by where the run starts.
+		private let firstFieldPositionByLabelByRunStart: [Int32: [String: Int32]]
+		/// The world's label texts and properties when the table is made, which name every fill field and every read's label.
+		private let fillFieldLabelTexts: [String]
+		private let fillFieldPropertyTable: [Property]
+
+		/// The first field labeled `label` among a fill's `fields`, with its property and the world's ID of it.
+		private func fillField(at fields: (start: Int32, count: Int32), labeled label: Int32) -> (property: Property, id: Int32)? {
+			if let firstPositionByLabel = firstFieldPositionByLabelByRunStart[fields.start] {
+				guard let position = firstPositionByLabel[fillFieldLabelTexts[Int(label)]], position < fields.count else { return nil }
+				let id = fillFields[Int(fields.start + position)].property
+				return (fillFieldPropertyTable[Int(id)], id)
+			} else {
+				guard let field = fieldsByLabelByStart[fields.start]?[label], field.position < fields.count else { return nil }
+				return (field.property, field.id)
+			}
+		}
 		private let reboundByLabelBySet: [[Int32: Rebound]]
 		private let rootDeclarationByLabel: [Int32: (property: Property, id: Int32)]
 		private let isOptionalRead: [Bool]
@@ -2685,6 +2728,24 @@ struct TypeFactsGraph: Sendable {
 		// What the fold including fills counts already holds what a fill's caller requires: only sibling order reads the
 		// rows made again.
 		return TypeFactsReceives(received: received, required: required, requiredIncludingFills: receives.requiredIncludingFills, fillRows: receives.fillRows, onlyIfAvailableUnwrapped: receives.onlyIfAvailableUnwrapped, requiredAliasFulfilling: receives.requiredAliasFulfilling)
+	}
+
+	/// A run of a call's fill fields in one world: the type the call calls, which names its `PublicMockCall` in the module,
+	/// and the run's index.
+	struct FillFieldRunKey: Hashable {
+		let calledType: Int32
+		let run: Int
+	}
+
+	/// Where the fields of the fill of `hole` made by `node`, a call of another module's public mock, are among the call's
+	/// runs (`PublicMockCall.FilledPlaceFieldRuns`), or `nil` for a fill whose fields are no call's run: a seam's, or one
+	/// whose hole is not the one the module settled for its site.
+	static func fillFieldRun(of hole: SeamSignature.Hole, madeBy node: TypeFactsDeclaration, calledType: Int32) -> (key: FillFieldRunKey, placement: PublicMockCall.FilledPlaceFieldRuns.Placement, runs: PublicMockCall.FilledPlaceFieldRuns)? {
+		guard let runs = node.scope.publicMockCall?.filledPlaceFieldRuns,
+		      let placement = runs.placementBySite[hole.site],
+		      placement.unfilteredCount == hole.fields.count
+		else { return nil }
+		return (FillFieldRunKey(calledType: calledType, run: placement.run), placement, runs)
 	}
 
 	/// The node an edge leaves.

@@ -29,6 +29,7 @@ extension TypeFactsGraph {
 		let fillHandedMemos: [TypeFactsHandedMemo]
 		let fillCaseKeys: TypeFactsInterner<String>
 		let fillCaseKeyIDs: [Int32]
+		let firstFieldPositionByLabelByRunStart: [Int32: [String: Int32]]
 	}
 
 	/// The fills each call of a world passes, with their fill paths, fields, refusals and handed memos, and whether each
@@ -67,6 +68,10 @@ extension TypeFactsGraph {
 		var fills = [TypeFactsFill]()
 		var fillPathEntries = [TypeFactsFillPathEntry]()
 		var fillFields = [TypeFactsFillField]()
+		// Where each run of a call's fill fields starts in `fillFields`, laid out at its first fill.
+		var fillFieldRunStarts = [TypeFactsGraph.FillFieldRunKey: Int32]()
+		// The first position of each label in each run laid out, by where the run starts, which the module made once.
+		var firstFieldPositionByLabelByRunStart = [Int32: [String: Int32]]()
 		var fillSitePathLabels = [Int32]()
 		var fillHandedMemos = [TypeFactsHandedMemo]()
 		// Each fill's case nested by type, which one fill of a call generates the code of (`TypeFactsDrawnFills`); a place with
@@ -86,9 +91,28 @@ extension TypeFactsGraph {
 			// caller's scope as inline does, unless the place is passed up from a seam the seam calls, whose memo it reads
 			// from the struct (`ScopeGeneratorUnderConstruction.fillUnderConstruction`).
 			let bindsDeferredFields = hole.innerSeamType != nil && !isPublicMock
-			let fieldStart = Int32(fillFields.count)
-			for field in hole.fields where !field.isDeferredParameter || bindsDeferredFields {
-				fillFields.append(TypeFactsFillField(label: ids.id(ofLabel: field.property.label), property: ids.id(of: field.property), declaringType: ids.id(ofType: field.declaringType)))
+			let fieldStart: Int32
+			let fieldCount: Int32
+			// A fill of a call whose fields the module shares as runs binds a prefix of its run, which the world lays out once
+			// per call, reading the fields' IDs by class (`PublicMockCall.FilledPlaceFieldRuns`).
+			if let run = TypeFactsGraph.fillFieldRun(of: hole, madeBy: nodes[source], calledType: builtTypes[source]) {
+				let (key, placement, runs) = (run.key, run.placement, run.runs)
+				fieldStart = fillFieldRunStarts[key] ?? {
+					let start = Int32(fillFields.count)
+					for field in runs.internedRuns[placement.run] {
+						fillFields.append(TypeFactsFillField(label: ids.id(of: field.label), property: ids.id(of: field.property), declaringType: ids.id(of: field.declaringType)))
+					}
+					fillFieldRunStarts[key] = start
+					firstFieldPositionByLabelByRunStart[start] = runs.firstPositionByLabelByRun[placement.run]
+					return start
+				}()
+				fieldCount = Int32(placement.count)
+			} else {
+				fieldStart = Int32(fillFields.count)
+				for field in hole.fields where !field.isDeferredParameter || bindsDeferredFields {
+					fillFields.append(TypeFactsFillField(label: ids.id(ofLabel: field.property.label), property: ids.id(of: field.property), declaringType: ids.id(ofType: field.declaringType)))
+				}
+				fieldCount = Int32(fillFields.count) - fieldStart
 			}
 			let refusal: TypeFactsFillRefusal? = if forMockGeneration {
 				.mockWorld
@@ -117,7 +141,7 @@ extension TypeFactsGraph {
 				stackStart: stackStart,
 				stackCount: Int32(fillPathEntries.count) - stackStart,
 				fieldStart: fieldStart,
-				fieldCount: Int32(fillFields.count) - fieldStart,
+				fieldCount: fieldCount,
 				refusal: refusal,
 				sitePathStart: sitePathStart,
 				sitePathCount: Int32(fillSitePathLabels.count) - sitePathStart,
@@ -128,6 +152,6 @@ extension TypeFactsGraph {
 				handedMemoCount: Int32(fillHandedMemos.count) - handedMemoStart,
 			))
 		}
-		return FillColumns(sendability: sendability, fills: fills, fillPathEntries: fillPathEntries, fillFields: fillFields, fillSitePathLabels: fillSitePathLabels, fillHandedMemos: fillHandedMemos, fillCaseKeys: fillCaseKeys, fillCaseKeyIDs: fillCaseKeyIDs)
+		return FillColumns(sendability: sendability, fills: fills, fillPathEntries: fillPathEntries, fillFields: fillFields, fillSitePathLabels: fillSitePathLabels, fillHandedMemos: fillHandedMemos, fillCaseKeys: fillCaseKeys, fillCaseKeyIDs: fillCaseKeyIDs, firstFieldPositionByLabelByRunStart: firstFieldPositionByLabelByRunStart)
 	}
 }
