@@ -139,6 +139,87 @@ def normalize(block, counts, laid_out):
     return block
 
 
+DECLARATION = re.compile(r"^( *)(@Sendable nonisolated )?func (__safeDI_\w+)\(\) -> (.+) \{$")
+
+
+def declarations(block):
+    """Each function the normalized block declares: (line index, indentation, marker, name, return type, body lines), the
+    body stripped of indentation and without the functions declared in it."""
+    lines = block.split("\n")
+    found = []
+    for index, line in enumerate(lines):
+        match = DECLARATION.match(line)
+        if not match:
+            continue
+        close = next((k for k in range(index + 1, len(lines)) if lines[k] == match.group(1) + "}"), None)
+        if close is None:
+            continue
+        # A function nested in it is its own entry: its lines are not this body's, which are the lines at its own depth.
+        depth = len(match.group(1)) + 4
+        body = []
+        position = index + 1
+        while position < close:
+            nested = DECLARATION.match(lines[position])
+            if nested and len(nested.group(1)) == depth:
+                position = next((k for k in range(position + 1, close) if lines[k] == nested.group(1) + "}"), close) + 1
+                continue
+            body.append(lines[position].strip())
+            position += 1
+        found.append((index, match.group(1), match.group(2) or "", match.group(3), match.group(4), body))
+    return found
+
+
+def renamed(block, old, new):
+    return re.sub(r"(?<![\w])" + re.escape(old) + r"(?![\w])", new, block)
+
+
+def hoisted_function_forms(off, on, counts):
+    """The forms of a function the records hoist to the mock's body (lead, 12-01 01:50Z), undone in both texts:
+    24: a hoisted function marked `@Sendable nonisolated` in the laid-out text, where the walk declares its name only plain:
+        one function serves a `@Sendable` caller and a plain one, and the walk nests a plain copy where it is called.
+    11 and 28: functions of one body under two names. The records name a hoisted function apart with a trailing `_`
+        (`__safeDI_r1_`, 11) or hand one function where the walk declares another of the same body under another name
+        (`Instantiator<R0>(__safeDI_r0)` for the walk's `__safeDI_r0Builder`, 28). Each function that declares no other,
+        in either text, is named for its marker, return type and body, in rounds, so that a body calling such functions
+        is compared once they are named; a name is replaced only where two names of the two texts share one body. A
+        function that nests another (the walk's nesting) keeps its name, so the caller it serves is still compared."""
+    off_declarations = declarations(off)
+    off_names = set(re.findall(r"__safeDI_\w+", off))
+    off_declared = set(d[3] for d in off_declarations)
+    for name in sorted(set(re.findall(r"__safeDI_\w+_\b", on)), key=len, reverse=True):
+        if name not in off_names and name.rstrip("_") in off_declared:
+            on = renamed(on, name, name.rstrip("_"))
+            counts[11] += 1
+    sendable_in_off = set(d[3] for d in off_declarations if d[2])
+    plain_in_off = set(d[3] for d in off_declarations if not d[2])
+    for _, indentation, marker, name, _, _ in declarations(on):
+        if marker and name in plain_in_off and name not in sendable_in_off:
+            on = on.replace(indentation + marker + "func " + name + "(", indentation + "func " + name + "(", 1)
+            counts[24] += 1
+    for _ in range(32):
+        groups = {}
+        for text in (off, on):
+            for _, _, marker, name, built, body in declarations(text):
+                if not name.startswith("__safeDI_body"):
+                    groups.setdefault((marker, built, tuple(body)), set()).add(name)
+        renames = {}
+        for key, names in groups.items():
+            if len(names) < 2:
+                continue
+            digest = 14695981039346656037
+            for byte in "\n".join((key[0], key[1]) + key[2]).encode():
+                digest = ((digest ^ byte) * 1099511628211) & 0xFFFFFFFFFFFFFFFF
+            for name in names:
+                renames[name] = "__safeDI_body%x" % digest
+        if not renames:
+            break
+        for name in sorted(renames, key=len, reverse=True):
+            counts[28] += 1
+            off = renamed(off, name, renames[name])
+            on = renamed(on, name, renames[name])
+    return off, on
+
+
 def main():
     off_text = open(sys.argv[1]).read()
     on_text = open(sys.argv[2]).read()
@@ -153,7 +234,7 @@ def main():
     if len(off_blocks) != len(on_blocks):
         print("UNAPPROVED mock-count")
         return 1
-    counts = {number: 0 for number in (1, 2, 3, 4, 5, 6)}
+    counts = {number: 0 for number in (1, 2, 3, 4, 5, 6, 11, 24, 28)}
     off_lines_total = on_lines_total = wrapper_closures = 0
     for off_block, on_block in zip(off_blocks, on_blocks):
         off_lines_total += off_block.count("\n")
@@ -163,6 +244,9 @@ def main():
             continue
         off_normalized = normalize(off_block, counts, laid_out=False)
         on_normalized = normalize(on_block, counts, laid_out=True)
+        if off_normalized == on_normalized:
+            continue
+        off_normalized, on_normalized = hoisted_function_forms(off_normalized, on_normalized, counts)
         if off_normalized == on_normalized:
             continue
         # 2: each node's function declared once in the root's body, where the walk declares it in each parent: the same
