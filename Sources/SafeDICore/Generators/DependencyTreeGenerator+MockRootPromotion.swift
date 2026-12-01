@@ -386,7 +386,7 @@ extension DependencyTreeGenerator {
 			))
 		}
 		// The root of the mock root's world, which node records are made of
-		// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`), where a test observes them.
+		// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`), where a test observes them.
 		let worldRoot = ConstructionScope(table: mockRootTable, record: mockRootRecord)
 		NodeRecordsObservation.recordsMockWorldRoot?(instantiable.concreteInstantiable, MockWorldRoot(scope: worldRoot, receivesPassedNil: receivesPassedNil))
 		return PromotedMockRoot(
@@ -890,7 +890,7 @@ extension DependencyTreeGenerator {
 		return MockRootWorldAnswers(
 			findsSendableCapture: asksSendableCapture ? !clearance.clearsSendableCapture && worldFindsSendableCapture == true : nil,
 			mayHoldUnpassableCycleLabel: asksCycleLabel ? !clearance.clearsCycleLabel && worldMayHoldUnpassableCycleLabel == true : nil,
-			worldComparedForFillFindings: FillFindingsObservation.observer == nil ? nil : builtWorld(),
+			worldComparedForFillFindings: FillFindingsObservation.boundObserver == nil ? nil : builtWorld(),
 		)
 	}
 

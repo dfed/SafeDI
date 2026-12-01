@@ -1,0 +1,75 @@
+#if DEBUG
+extension S3225_NestRoot {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            nestOuterBuilder: S3225_NestOuter.SafeDIMockConfiguration = .init(),
+            nestLabel: S3225_NestLabel? = nil
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                nestOuterBuilder: nestOuterBuilder
+            )
+            self.nestLabel = nestLabel
+        }
+
+        var nestOuterBuilder: S3225_NestOuter.SafeDIMockConfiguration { __safeDI_storage.nestOuterBuilder }
+        let nestLabel: S3225_NestLabel?
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage: Sendable {
+            init(
+                nestOuterBuilder: S3225_NestOuter.SafeDIMockConfiguration
+            ) {
+                self.nestOuterBuilder = nestOuterBuilder
+            }
+
+            let nestOuterBuilder: S3225_NestOuter.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S3225_NestRoot {
+        let nestLabel: S3225_NestLabel? = safeDIOverrides.nestLabel
+        let __safeDI_nestOuterBuilder__overrides = safeDIOverrides.nestOuterBuilder
+        @Sendable nonisolated func __safeDI_nestOuterBuilder(nestLabel: S3225_NestLabel?) -> S3225_NestOuter {
+            @Sendable nonisolated func __safeDI_nestInnerBuilder(nestLabel: S3225_NestLabel?) -> S3225_NestInner {
+                let nestOuterBuilder = SendableInstantiator<S3225_NestOuter> {
+                    __safeDI_nestOuterBuilder(nestLabel: nestLabel)
+                }
+                @Sendable nonisolated func __safeDI_nestThirdBuilder(nestLabel: S3225_NestLabel?) -> S3225_NestThird {
+                    @Sendable nonisolated func __safeDI_nestRedeclarerBuilder() -> S3225_NestRedeclarer {
+                        let nestLabel = S3225_NestLabel()
+                        let nestThirdBuilder = SendableInstantiator<S3225_NestThird> {
+                            __safeDI_nestThirdBuilder(nestLabel: nestLabel)
+                        }
+                        return S3225_NestRedeclarer(nestLabel: nestLabel, nestThirdBuilder: nestThirdBuilder)
+                    }
+                    let nestRedeclarerBuilder = SendableInstantiator<S3225_NestRedeclarer>(__safeDI_nestRedeclarerBuilder)
+                    let nestInnerBuilder = SendableInstantiator<S3225_NestInner> {
+                        __safeDI_nestInnerBuilder(nestLabel: nestLabel)
+                    }
+                    return S3225_NestThird(nestRedeclarerBuilder: nestRedeclarerBuilder, nestInnerBuilder: nestInnerBuilder)
+                }
+                let nestThirdBuilder = SendableInstantiator<S3225_NestThird> {
+                    __safeDI_nestThirdBuilder(nestLabel: nestLabel)
+                }
+                return S3225_NestInner(nestOuterBuilder: nestOuterBuilder, nestThirdBuilder: nestThirdBuilder)
+            }
+            let nestInnerBuilder = SendableInstantiator<S3225_NestInner> {
+                __safeDI_nestInnerBuilder(nestLabel: nestLabel)
+            }
+            @Sendable nonisolated func __safeDI_nestReaderBuilder() -> S3225_NestReader {
+                if let safeDIBuilder = __safeDI_nestOuterBuilder__overrides.nestReaderBuilder { safeDIBuilder(nestLabel) } else { S3225_NestReader(nestLabel: nestLabel) }
+            }
+            let nestReaderBuilder = SendableInstantiator<S3225_NestReader>(__safeDI_nestReaderBuilder)
+            return if let safeDIBuilder = __safeDI_nestOuterBuilder__overrides.safeDIBuilder { safeDIBuilder(nestInnerBuilder, nestReaderBuilder) } else { S3225_NestOuter(nestInnerBuilder: nestInnerBuilder, nestReaderBuilder: nestReaderBuilder) }
+        }
+        let nestOuterBuilder = SendableInstantiator<S3225_NestOuter> {
+            __safeDI_nestOuterBuilder(nestLabel: nestLabel)
+        }
+        return S3225_NestRoot(nestOuterBuilder: nestOuterBuilder)
+    }
+}
+#endif

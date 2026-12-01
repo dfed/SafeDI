@@ -537,6 +537,12 @@ func generateUnderTestObservers(
 	homeClaimsObserver: TaskLocalFunction<@Sendable ([TypeDescription: MockHomeClaims]) -> Void>?,
 ) async throws -> Generate.Output {
 	var observers = [ObserverOfGenerate]()
+	// The observers a run reads on its production path are read only where a test binds observers (`TestObservation`).
+	observers.append { generate in
+		try await TestObservation.$bindsObservers.withValue(true) {
+			try await generate()
+		}
+	}
 	observers.append { generate in
 		try await HoleSiteRecordObservation.$observer.withValue(HoleSiteRecordObservation.checkingRecords(handingOn: HoleSiteRecordObservation.observer)) {
 			try await generate()
@@ -693,7 +699,9 @@ func generateUnderTestObservers(
 		try await generatesAsRunNoTestObserves
 			? NodeRecordsObservation.$observer.withValue(nil) {
 				try await NodeRecordsOracleObservation.$observer.withValue(nil) {
-					try await NodeRecordsObservation.$laysOutRoots.withValue(false) { try await tool.generate() }
+					try await TestObservation.$bindsObservers.withValue(false) {
+						try await NodeRecordsObservation.$laysOutRoots.withValue(false) { try await tool.generate() }
+					}
 				}
 			}
 			: tool.generate()

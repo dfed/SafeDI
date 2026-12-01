@@ -2,7 +2,7 @@
 """Self-test of node-records-mock-approved-differences.py: for each rewrite that restructures text (entries 4 where the walk states the type, 48's annotation of a child bound first from mock()'s value, 5 bound at another point of mock(), 13, 16 with a
 loop at two levels, with a member that takes the places a mock’s cycles entered, with its level’s argument named apart and with two loops at one level, 19, 20 in its four forms, with a loop member’s `_received` function, with two mocks in one file, with the places a combined file declares at its scope and with the places alone in a module's file, which the walk declares or not, 21, 23, 30 with a public mock call's guard line, 36, 41 with each family's
 function, with one family, and read per mock where two mocks each declare a function of one name, 48 with a hand-written mock's construction function, 49 with the walk taking the instance as optional, 50, 57, 13 where a cycle closes on the copy
-that was handed nil, 63 with its nil argument and a parameter its binding hides, 65 with a fill body each of two places writes in place, 68 with a function whose block binds the label it takes, 70 with a name handed to an optional parameter as the walk hands it, and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
+that was handed nil, 63 with its nil argument and a parameter its binding hides, 65 with a fill body each of two places writes in place, 68 with a function whose block binds the label it takes, 23 read the other way (a local the records bind before a @Sendable function), 35 with a call that hands a wrapper made of its value, 70 with a name handed to an optional parameter as the walk hands it, 73 with a deferred read in a function handed a Sendable `__safeDI_Entered`, and 1+2's reading of every call against the signature of the function it calls), one real pair the rewrite makes equal,
 and hand edits of the records' text after each of which the pair
 must differ, and pairs that must differ as they are (an override read in place, in a function handed to a wrapper, of a configuration that is not Sendable; read so in
 a function the records build in Sendable places, it is approved: 23-sendable-places, the root both actor-on-cycle tests of SafeDIToolNodeRecordsMockActorTests lay out). Prints one line per case and exits 1 when a pair is not equal before an edit or still equal after one.
@@ -191,6 +191,20 @@ def each_everywhere(*pairs):
     return edit
 
 
+def rebinds_overrides_local_in_reader(text):
+    """entry 23 read the other way: the reader's function of the fixture binds `__safeDI_nestOuterBuilder__overrides`
+    again before the statement that builds the reader, in the records' text and in the walk's"""
+    for statement in ('if let safeDIBuilder = safeDIOverrides { safeDIBuilder(nestLabel) }',
+                      'if let safeDIBuilder = __safeDI_nestOuterBuilder__overrides.nestReaderBuilder { safeDIBuilder(nestLabel) }'):
+        at = text.find(statement)
+        if at < 0:
+            continue
+        line_start = text.rfind('\n', 0, at) + 1
+        indentation = text[line_start:at]
+        return text[:line_start] + indentation + 'let __safeDI_nestOuterBuilder__overrides = S3225_NestOuter.SafeDIMockConfiguration()\n' + text[line_start:]
+    raise SystemExit('the fixture no longer holds the reader’s statement')
+
+
 CASES = [
     # entry 1+2 within a hoisted function: an override-taking function a hoisted function declares, written where the
     # walk nests it with the overrides its call hands
@@ -305,6 +319,10 @@ CASES = [
      once('let session: Session = if let session { session }', 'let session: any Sendable = if let session { session }')),
     ('4-stated', 'a binding whose type the walk states leaves it out',
      once('let otherBuilder: Instantiator<A> = Instantiator<A> {', 'let otherBuilder = Instantiator<A> {')),
+    ('16-unbound', 'a member’s function no longer takes the loop configuration that its body still reads (C1 11-30)',
+     every(('func __safeDI_bBuilder(__safeDI_Root_loopConfiguration: SafeDIOverrides) -> B {', 'func __safeDI_bBuilder() -> B {'),
+           ('__safeDI_bBuilder(__safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)', '__safeDI_bBuilder()'),
+           ('__safeDI_bBuilder(__safeDI_Root_loopConfiguration: safeDIOverrides)', '__safeDI_bBuilder()'))),
     ('16', 'a member hands another member its own configuration under the wrong label',
      once('__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration.bBuilder,',
           '__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration.cBuilder,')),
@@ -431,6 +449,23 @@ CASES = [
           '            let token: Token? = nil\n            let api: any Api = if let safeDIBuilder = safeDIOverrides.api { safeDIBuilder(token) }')),
     ('13', 'the function writes nil where it read its parameter',
      once('LiveApi(token: token)', 'LiveApi(token: nil)')),
+    # entry 20: a fresh public configuration's override read where it was handed is `nil` (cycles' twins, 12-01)
+    ('20-fresh-override', 'a cut child is handed a configuration the caller holds instead of a fresh one',
+     once('__safeDI_entered.entering(0, __safeDI_FuzzFeature_Z10_TwinModel_MockConfiguration()))',
+          '__safeDI_entered.entering(0, safeDIOverrides.twinFirstBuilder.twinModel))')),
+    ('3-moved-out', 'a moved-out function reads another configuration’s field in place',
+     once('safeDIOverrides.actorStore.actorWorker.actorHelper.actorChild {', 'safeDIOverrides.actorOther.actorHelper.actorChild {')),
+    ('3-moved-out', 'a moved-out function reads the mock’s own overrides where the walk reads the local',
+     once('safeDIOverrides.actorStore.actorWorker.actorToken {', 'safeDIOverrides.actorToken {')),
+    ('3-moved-out', 'a function the walk does not read the local in reads the path',
+     once('let actorOther = if let safeDIBuilder = safeDIOverrides.actorOther {', 'let actorOther = if let safeDIBuilder = safeDIOverrides.actorStore.actorWorker.actorOther {')),
+    ('13-optional-chain', 'the place that hands nothing hands the wrapper',
+     once('__safeDI_t5Builder(lazyT0: nil, safeDIOverrides: safeDIOverrides.t5Builder)',
+          '__safeDI_t5Builder(lazyT0: lazyT0, safeDIOverrides: safeDIOverrides.t5Builder)')),
+    ('13-optional-chain', 'the function hands its override nil where it read the wrapper’s instance',
+     once('{ safeDIBuilder(lazyT0?.instance) }', '{ safeDIBuilder(nil) }')),
+    ('13-optional-chain', 'the wrapper the calls hand is bound optional',
+     once('let lazyT0 = LazilyInstantiated<S156_T9> {', 'let lazyT0: LazilyInstantiated<S156_T9>? = LazilyInstantiated<S156_T9> {')),
     ('16-named-apart', 'a member named apart from its level’s argument hands another member its own configuration under the wrong label',
      once('__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration_.bBuilder,',
           '__safeDI_bBuilder(safeDIOverrides: __safeDI_Holder_loopConfiguration_.aBuilder,')),
@@ -559,6 +594,27 @@ CASES = [
     ('35', 'a closure’s parameter binds the label again before the call that closes on the function, in both texts',
      closure_parameter_rebinds, 'both'),
     # the pair is equal only because entry 35 leaves alone a function whose walk's form captures the wrapper
+    # entry 23 read the other way: the records read a node's override closure into a local before its @Sendable
+    # function, where the walk's function reads the path in place (seed 3225 of the everything-on base corpus)
+    ('23-reverse', 'the local reads another override than the walk’s function',
+     once('let __safeDI_nestReaderBuilder__safeDIBuilder = __safeDI_entered.configuration.nestReaderBuilder',
+          'let __safeDI_nestReaderBuilder__safeDIBuilder = __safeDI_entered.configuration.nestInnerBuilder')),
+    ('23-reverse', 'the function is handed no override',
+     once('safeDIOverrides: __safeDI_nestReaderBuilder__safeDIBuilder)', 'safeDIOverrides: nil)')),
+    ('23-reverse', 'the local is read again after the function',
+     once('            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(nestInnerBuilder, nestReaderBuilder) }',
+          '            _ = __safeDI_nestReaderBuilder__safeDIBuilder\n            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(nestInnerBuilder, nestReaderBuilder) }')),
+    # with the path's head bound again inside the function in both texts, the walk's read is of the new binding, so
+    # the records' local, read from the outer one, is another value
+    ('23-reverse', 'the function binds the path’s head again before it reads the local, in both texts',
+     rebinds_overrides_local_in_reader, 'both'),
+    # entry 35 widened: a call that holds the value hands a wrapper made of it (seed 3224)
+    ('35-fresh-wrapper', 'the wrapper made at the call builds a value of its own',
+     once('LazilyInstantiated<S3224_TwinTheme> { twinTheme }', 'LazilyInstantiated<S3224_TwinTheme> { S3224_TwinTheme() }')),
+    ('35-fresh-wrapper', 'the wrapper made at the call wraps another value',
+     once('LazilyInstantiated<S3224_TwinTheme> { twinTheme }', 'LazilyInstantiated<S3224_TwinTheme> { twinTheme_ }')),
+    ('35-fresh-wrapper', 'the call hands the value without a wrapper',
+     once('__safeDI_twinModel(twinTheme: LazilyInstantiated<S3224_TwinTheme> { twinTheme },', '__safeDI_twinModel(twinTheme: twinTheme,')),
     ('35-captured', 'a call hands the function another wrapper than the one the walk’s function captures',
      once('__safeDI_r0Builder(x0: x0, safeDIOverrides: safeDIOverrides.r0Builder)',
           '__safeDI_r0Builder(x0: x0_, safeDIOverrides: safeDIOverrides.r0Builder)')),
@@ -743,6 +799,19 @@ CASES = [
            ('                            __safeDI_routerBuilder(filter: filter)', '                            __safeDI_routerBuilder(filter: otherFilter)')), 'walk'),
     ('70', 'the name the records hand is declared another type than the parameter’s',
      once('let filter: any FilterProtocol = if let', 'let filter: AppFilter = if let'), 'both'),
+    ('73', 'the mock declares its places without Sendable, as the generator does for a configuration that is not, so the deferred read captures the configuration',
+     every(('        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {', '        struct __safeDI_Configured<Configuration> {'),
+           ('        nonisolated final class __safeDI_Place: Sendable {', '        final class __safeDI_Place {'),
+           ('            let configured: any Sendable', '            let configured: Any'),
+           ('configured: any Sendable, above:', 'configured: Any, above:'),
+           ('        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {', '        struct __safeDI_Entered<Configuration> {'),
+           ('func nearest<Handed: Sendable>(', 'func nearest<Handed>('),
+           ('func entering<Handed: Sendable>(', 'func entering<Handed>('),
+           ('func enteringNearest<Handed: Sendable>(', 'func enteringNearest<Handed>('))),
+    ('73', 'the nested function enters a fresh configuration, not the nearest place of its type',
+     once('entering(1, S114_T2.SafeDIMockConfiguration(), nearestOfType: true)', 'entering(1, S114_T2.SafeDIMockConfiguration())')),
+    ('73', 'the walk’s local reads another place’s override',
+     once('let __safeDI_t3Builder__t2_safeDIBuilder = safeDIOverrides.t2.safeDIBuilder', 'let __safeDI_t3Builder__t2_safeDIBuilder = safeDIOverrides.t5Builder.safeDIBuilder'), 'walk'),
 ]
 
 

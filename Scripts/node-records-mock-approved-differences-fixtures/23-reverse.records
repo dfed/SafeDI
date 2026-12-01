@@ -1,0 +1,153 @@
+#if DEBUG
+extension S3225_NestRoot {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            nestOuterBuilder: S3225_NestOuter.SafeDIMockConfiguration = .init(),
+            nestLabel: S3225_NestLabel? = nil
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                nestOuterBuilder: nestOuterBuilder
+            )
+            self.nestLabel = nestLabel
+        }
+
+        var nestOuterBuilder: S3225_NestOuter.SafeDIMockConfiguration { __safeDI_storage.nestOuterBuilder }
+        let nestLabel: S3225_NestLabel?
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage: Sendable {
+            init(
+                nestOuterBuilder: S3225_NestOuter.SafeDIMockConfiguration
+            ) {
+                self.nestOuterBuilder = nestOuterBuilder
+            }
+
+            let nestOuterBuilder: S3225_NestOuter.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S3225_NestRoot {
+        let nestLabel: S3225_NestLabel? = safeDIOverrides.nestLabel
+        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+            let configuration: Configuration
+        }
+        nonisolated final class __safeDI_Place: Sendable {
+            let slot: Int?
+            let isNearestOfType: Bool
+            let configured: any Sendable
+            let above: __safeDI_Place?
+            let jump: __safeDI_Place?
+            let nearestOfTypeAbove: __safeDI_Place?
+            let configuredType: ObjectIdentifier
+            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+            let depth: Int
+            let entered0: UInt64
+            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
+                self.slot = slot
+                self.isNearestOfType = isNearestOfType
+                self.configured = configured
+                self.above = above
+                let depthAbove = above?.depth ?? 0
+                let near = above?.jump
+                let nearDepth = near?.depth ?? 0
+                depth = depthAbove + 1
+                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+                nearestOfTypeAbove = nearestAbove
+                configuredType = ObjectIdentifier(type(of: configured))
+                if isNearestOfType, let nearestAbove {
+                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+                    nearestOfEachTypeAbove = nearestOfEachType
+                } else {
+                    nearestOfEachTypeAbove = [:]
+                }
+                let word = slot.map { $0 >> 6 } ?? -1
+                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+            }
+            func has(_ slot: Int) -> Bool {
+                let bit: UInt64 = 1 << UInt64(slot & 63)
+                switch slot >> 6 {
+                case 0: return entered0 & bit != 0
+                default: return false
+                }
+            }
+        }
+        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+            let configuration: Configuration
+            var top: __safeDI_Place?
+            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+                if let candidate = place, candidate.configuredType != type {
+                    place = candidate.nearestOfEachTypeAbove[type]
+                }
+                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+                return found.configuration
+            }
+            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+                if var place = top, place.has(slot) {
+                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+                        place = next
+                    }
+                    if let found = place.configured as? __safeDI_Configured<Handed> {
+                        return .init(configuration: found.configuration, top: place)
+                    }
+                }
+                if nearestOfType, let nearest = nearest(Handed.self) {
+                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+                }
+                let configuration = handed()
+                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+            }
+        }
+        let __safeDI_entered = __safeDI_Entered(configuration: ())
+        let __safeDI_nestOuterBuilder__overrides = safeDIOverrides.nestOuterBuilder
+        @Sendable nonisolated func __safeDI_nestOuterBuilder(nestLabel: S3225_NestLabel?, __safeDI_entered: __safeDI_Entered<S3225_NestOuter.SafeDIMockConfiguration>) -> S3225_NestOuter {
+            let nestInnerBuilder = SendableInstantiator<S3225_NestInner> {
+                __safeDI_nestInnerBuilder(nestLabel: nestLabel, __safeDI_entered: __safeDI_entered.entering(1, S3225_NestInner.SafeDIMockConfiguration()))
+            }
+            let __safeDI_nestReaderBuilder__safeDIBuilder = __safeDI_entered.configuration.nestReaderBuilder
+            let nestReaderBuilder = SendableInstantiator<S3225_NestReader> {
+                __safeDI_nestReaderBuilder(nestLabel: nestLabel, safeDIOverrides: __safeDI_nestReaderBuilder__safeDIBuilder)
+            }
+            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(nestInnerBuilder, nestReaderBuilder) } else { S3225_NestOuter(nestInnerBuilder: nestInnerBuilder, nestReaderBuilder: nestReaderBuilder) }
+        }
+        @Sendable nonisolated func __safeDI_nestInnerBuilder(nestLabel: S3225_NestLabel?, __safeDI_entered: __safeDI_Entered<S3225_NestInner.SafeDIMockConfiguration>) -> S3225_NestInner {
+            let nestOuterBuilder = SendableInstantiator<S3225_NestOuter> {
+                __safeDI_nestOuterBuilder(nestLabel: nestLabel, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.nestOuterBuilder))
+            }
+            let nestThirdBuilder = SendableInstantiator<S3225_NestThird> {
+                __safeDI_nestThirdBuilder(nestLabel: nestLabel, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.nestThirdBuilder))
+            }
+            return S3225_NestInner(nestOuterBuilder: nestOuterBuilder, nestThirdBuilder: nestThirdBuilder)
+        }
+        @Sendable nonisolated func __safeDI_nestThirdBuilder(nestLabel: S3225_NestLabel?, __safeDI_entered: __safeDI_Entered<S3225_NestThird.SafeDIMockConfiguration>) -> S3225_NestThird {
+            let nestRedeclarerBuilder = SendableInstantiator<S3225_NestRedeclarer> { __safeDI_nestRedeclarerBuilder(__safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.nestRedeclarerBuilder)) }
+            let nestInnerBuilder = SendableInstantiator<S3225_NestInner> {
+                __safeDI_nestInnerBuilder(nestLabel: nestLabel, __safeDI_entered: __safeDI_entered.entering(1, S3225_NestInner.SafeDIMockConfiguration()))
+            }
+            return S3225_NestThird(nestRedeclarerBuilder: nestRedeclarerBuilder, nestInnerBuilder: nestInnerBuilder)
+        }
+        @Sendable nonisolated func __safeDI_nestRedeclarerBuilder(__safeDI_entered: __safeDI_Entered<S3225_NestRedeclarer.SafeDIMockConfiguration>) -> S3225_NestRedeclarer {
+            let nestLabel = S3225_NestLabel()
+            let nestThirdBuilder = SendableInstantiator<S3225_NestThird> {
+                __safeDI_nestThirdBuilder(nestLabel: nestLabel, __safeDI_entered: __safeDI_entered.entering(2, S3225_NestThird.SafeDIMockConfiguration()))
+            }
+            return S3225_NestRedeclarer(nestLabel: nestLabel, nestThirdBuilder: nestThirdBuilder)
+        }
+        @Sendable nonisolated func __safeDI_nestReaderBuilder(nestLabel: S3225_NestLabel?, safeDIOverrides: (@Sendable (S3225_NestLabel?) -> S3225_NestReader)?) -> S3225_NestReader {
+            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(nestLabel) } else { S3225_NestReader(nestLabel: nestLabel) }
+        }
+        let nestOuterBuilder = SendableInstantiator<S3225_NestOuter> {
+            __safeDI_nestOuterBuilder(nestLabel: nestLabel, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_nestOuterBuilder__overrides))
+        }
+        return S3225_NestRoot(nestOuterBuilder: nestOuterBuilder)
+    }
+}
+#endif

@@ -161,9 +161,11 @@ extension NodeRecords {
 
 extension FilledCallRecords.Fill {
 	/// The declarations around the fill's body: what the fill binds of its case and takes as a function's parameters, and
-	/// what it reads of the caller's scope and takes no parameter of, which it captures as the caller declares it.
+	/// what it reads of the caller's scope and takes no parameter of, which it captures as the caller declares it. A field
+	/// bound or taken as a deferred parameter's memo is declared as the memo, whose instance the body reads.
 	var outerDeclarations: [Property] {
-		let taken = signature.bound.map(\.field.property) + signature.fieldsTakenUnbound.map(\.property) + signature.parameters.map(\.property)
+		let bound = signature.bound.map { $0.bindsMemo ? $0.field.bindingItsMemo.memoProperty : $0.field.property }
+		let taken = bound + (signature.fieldsTakenUnbound + signature.parameters).map { $0.bindsMemo ? $0.memoProperty : $0.property }
 		let takenLabels = Set(taken.map(\.label))
 		let captured = callerDeclarations.filter { !takenLabels.contains($0.label) }
 		let capturedLabels = Set(captured.map(\.label))
