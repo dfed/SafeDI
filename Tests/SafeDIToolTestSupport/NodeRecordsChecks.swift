@@ -515,7 +515,7 @@ enum NodeRecordsChecks {
 		let lines = text.components(separatedBy: "\n")
 		let ranges = functionRanges(in: lines, within: lines.indices)
 		let topLevel = ranges.filter { lines[$0.lowerBound].prefix { $0 == " " }.count == 8 }
-		for function in topLevel {
+		functions: for function in topLevel {
 			let line = lines[function.lowerBound]
 			guard let header = localFunctionWithParameters.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) else { continue }
 			let name = (line as NSString).substring(with: header.range(at: 2))
@@ -617,7 +617,7 @@ enum NodeRecordsChecks {
 				if let call = handed.first(where: { $0.line == index }) {
 					let original = name + "(" + call.arguments.joined(separator: ", ") + ")"
 					let replaced = named[index]! + "(" + zip(call.arguments, call.values).filter { $1 == nil }.map(\.0).joined(separator: ", ") + ")"
-					guard line.contains(original) else { return nil }
+					guard line.contains(original) else { continue functions }
 					result.append(line.replacingOccurrences(of: original, with: replaced))
 				} else {
 					result.append(line)
