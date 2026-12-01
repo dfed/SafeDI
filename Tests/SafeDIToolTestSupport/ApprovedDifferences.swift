@@ -653,8 +653,9 @@ struct FunctionText {
 /// of the fill's body. The rewrite takes every function out of both texts, innermost first (`FlattenedFunctionText`),
 /// and returns the tree's text where the records' text is the tree's but for where it declares its functions, in one of
 /// two ways. Either the two texts leave the same text and take out the same distinct functions keeping each
-/// declaration's parameters and each call's arguments; or they do so once every argument list is emptied, and each call
-/// in either text, its functions named apart, hands each parameter its own name
+/// declaration's parameters and each call's arguments; or they do so once every argument list is emptied, each function
+/// of the records takes every parameter the tree's function of its name takes, and each call in either text, its
+/// functions named apart, hands each parameter its own name
 /// (`RenameByTypeRewrite.handsEachParameterItsOwnName(_:orNil:besideText:)`), the value the tree's nested copy captures
 /// under that label, of the type the parameter declares (`RenameByTypeRewrite.declaresEachParameterOfTheTypeItIsHanded(_:)`).
 /// Either way, no function of the records may read a name it neither declares, nor takes, nor sees in an enclosing
@@ -670,15 +671,39 @@ enum FilledCallFunctionsRewrite {
 		return treeText
 	}
 
-	/// Whether the two texts are equal once every argument list is emptied, and each call in either, its functions named
-	/// apart, hands each parameter its own name, of the type the parameter declares: the hoisted function is handed what
-	/// the tree's nested copy captures.
+	/// Whether the two texts are equal once every argument list is emptied, each function of the records takes every
+	/// parameter the tree's function of its name takes (`takesEveryParameterTheTreeTakes(_:treeText:)`), and each call in
+	/// either, its functions named apart, hands each parameter its own name, of the type the parameter declares: the hoisted
+	/// function is handed what the tree's nested copy captures.
 	static func handsEachValueItsOwnName(_ nodeRecordsText: String, treeText: String) -> Bool {
 		let nodeRecordsNamedApart = RenameByTypeRewrite.withEachDeclarationNamedApart(nodeRecordsText)
 		return FlattenedFunctionText(nodeRecordsText) == FlattenedFunctionText(treeText)
+			&& takesEveryParameterTheTreeTakes(nodeRecordsText, treeText: treeText)
 			&& RenameByTypeRewrite.handsEachParameterItsOwnName(nodeRecordsNamedApart, besideText: treeText)
 			&& RenameByTypeRewrite.handsEachParameterItsOwnName(RenameByTypeRewrite.withEachDeclarationNamedApart(treeText), orNil: true, besideText: nodeRecordsText)
 			&& RenameByTypeRewrite.declaresEachParameterOfTheTypeItIsHanded(nodeRecordsNamedApart)
+	}
+
+	/// Whether each records function of a name the tree's text declares takes every parameter label the tree's declaration
+	/// of it takes, and maybe more for what the tree's copy captures. A records function that drops a parameter the tree
+	/// hands its function still reads the label in its body, from whatever binding of the label is in scope where it is
+	/// declared, not the value the call hands: flattening empties every parameter list, and each remaining call still hands
+	/// each parameter its own name, so only the parameter lists tell the two apart.
+	static func takesEveryParameterTheTreeTakes(_ nodeRecordsText: String, treeText: String) -> Bool {
+		let nodeRecordsLabelsByName = parameterLabelsByName(in: nodeRecordsText)
+		return parameterLabelsByName(in: treeText).allSatisfy { name, treeLabels in
+			treeLabels.allSatisfy { labels in nodeRecordsLabelsByName[name]?.contains { labels.isSubset(of: $0) } ?? true }
+		}
+	}
+
+	/// The parameter labels of each declaration of each function `text` declares, by the function's name.
+	private static func parameterLabelsByName(in text: String) -> [String: [Set<String>]] {
+		var labelsByName = [String: [Set<String>]]()
+		for line in text.components(separatedBy: "\n") {
+			guard let name = FlattenedFunctionText.declaredName(in: line), let parameters = RenameByTypeRewrite.argumentList(following: name, in: line) else { continue }
+			labelsByName[name, default: []].append(Set(parameters.map { String($0.prefix { $0 != ":" }).replacingOccurrences(of: "`", with: "") }))
+		}
+		return labelsByName
 	}
 
 	/// Whether every name a function of the records' text reads out of scope (`NamesInScope`) is one the tree's text,
@@ -984,7 +1009,7 @@ enum RenameByTypeRewrite {
 	}
 
 	/// The arguments, or parameters, of the first `name(` in `line`, split at its top-level commas.
-	private static func argumentList(following name: String, in line: String) -> [String]? {
+	static func argumentList(following name: String, in line: String) -> [String]? {
 		guard let range = line.range(of: name + "(") else { return nil }
 		var arguments = [String]()
 		var depth = 0

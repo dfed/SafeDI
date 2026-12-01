@@ -199,6 +199,23 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(FilledCallFunctionsRewrite.rewritten(records, treeText: Self.fillsReaderNested) == nil)
 	}
 
+	@Test
+	func rewrite_writesTheTreesText_whenRecordsHoistAFunctionTakingEveryParameterTheTreesFunctionTakes() {
+		let records = Self.readerTakingSessionHoisted(parameters: "token: Token, session: Token", arguments: "token: token, session: session")
+		#expect(FilledCallFunctionsRewrite.rewritten(records, treeText: Self.readerTakingSessionNested) == Self.readerTakingSessionNested)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenRecordsHoistAFunctionDroppingAParameterTheTreesFunctionTakes() {
+		// The checks lead's mutation of C1-keepsPlaceInPlainEnum-Root: the records' function stops taking `session`, and its body
+		// reads the root's `session` instead of the one its call hands. Every remaining call hands each parameter its own name,
+		// and the name is in scope.
+		let records = Self.readerTakingSessionHoisted(parameters: "token: Token", arguments: "token: token")
+		#expect(FlattenedFunctionText(records) == FlattenedFunctionText(Self.readerTakingSessionNested))
+		#expect(FilledCallFunctionsRewrite.readsOnlyNamesTheTreeReads(records, treeText: Self.readerTakingSessionNested))
+		#expect(FilledCallFunctionsRewrite.rewritten(records, treeText: Self.readerTakingSessionNested) == nil)
+	}
+
 	/// Fuzzer pair 1154's differing extension: a seam's own root whose records declare a rename's two functions at the top of
 	/// its body where the tree nests the second in the first. It fills no place, so entry 24 leaves it, and entry 52 rewrites
 	/// it. Judged with the whole generated file, entry 24 took it, because another root of the file declares a fill's
@@ -304,6 +321,42 @@ struct ApprovedDifferencesTests: ~Copyable {
 		        let backup: Token = Token()
 		        let session: Token = Token()
 		        func __safeDI_reader(token: Token, session: Token) -> Reader {
+		            Reader(token: token, session: session)
+		        }
+		        func __safeDI_fillReader() -> Seam.__safeDI_ReaderCarrier<Reader> {
+		            let reader: Reader = __safeDI_reader(\(arguments))
+		            return .init(reader: reader)
+		        }
+		        self.init(seam: Seam(reader: __safeDI_fillReader()))
+		    }
+		"""
+	}
+
+	/// A root that fills a seam's hole as the tree lays it out: the fill's function nests the reader's function, which
+	/// captures `token` and takes `session` as a parameter, handed by its call.
+	private static let readerTakingSessionNested = """
+	    public init() {
+	        let token: Token = Token()
+	        let session: Token = Token()
+	        func __safeDI_fillReader() -> Seam.__safeDI_ReaderCarrier<Reader> {
+	            func __safeDI_reader(session: Token) -> Reader {
+	                Reader(token: token, session: session)
+	            }
+	            let reader: Reader = __safeDI_reader(session: session)
+	            return .init(reader: reader)
+	        }
+	        self.init(seam: Seam(reader: __safeDI_fillReader()))
+	    }
+	"""
+
+	/// The root of `readerTakingSessionNested` as node records lay it out: the reader's function declared at the top of the
+	/// root's body, declaring `parameters`, called with `arguments`.
+	private static func readerTakingSessionHoisted(parameters: String, arguments: String) -> String {
+		"""
+		    public init() {
+		        let token: Token = Token()
+		        let session: Token = Token()
+		        func __safeDI_reader(\(parameters)) -> Reader {
 		            Reader(token: token, session: session)
 		        }
 		        func __safeDI_fillReader() -> Seam.__safeDI_ReaderCarrier<Reader> {
