@@ -481,25 +481,44 @@ enum NodeRecordsChecks {
 	}
 
 	/// `text` with one parameter of a local function that every call of it hands one value, a name or a read of one,
-	/// removed: its body reads that value in its place, and its calls hand nothing for it. `nil` where there is none.
+	/// removed: its body reads that value in its place, and its calls hand nothing for it. `nil` where there is none. A
+	/// function is looked up as Swift looks it up: its calls are those in the block that declares it, outside any function
+	/// there that declares another of its name; and its body reads the value only outside functions that declare a
+	/// parameter of the same name.
 	private static func parameterHandedOneValue(in text: String) -> String? {
 		var lines = text.components(separatedBy: "\n")
 		for (start, line) in lines.enumerated() {
-			guard let header = localFunctionWithParameters.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)), let end = lines[(start + 1)...].firstIndex(of: "        }") else { continue }
-			let name = (line as NSString).substring(with: header.range(at: 1))
-			let parameters = topLevelParts(of: (line as NSString).substring(with: header.range(at: 2)))
-			let outside = (lines[..<start] + lines[(end + 1)...]).joined(separator: "\n")
+			guard let header = localFunctionWithParameters.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)) else { continue }
+			let indent = (line as NSString).substring(with: header.range(at: 1))
+			guard let end = lines[(start + 1)...].firstIndex(of: indent + "}") else { continue }
+			let name = (line as NSString).substring(with: header.range(at: 2))
+			let parameters = topLevelParts(of: (line as NSString).substring(with: header.range(at: 3)))
+			// The block that declares the function: the whole text for a function of a `mock()`'s body, else the body of
+			// the function around it.
+			var block = lines.indices
+			if indent.count > 8 {
+				// The nearest line before it at one level further out is the header of the function around it.
+				let outerIndent = String(indent.dropLast(4))
+				guard let outerStart = lines[..<start].lastIndex(where: { $0.hasPrefix(outerIndent) && !$0.hasPrefix(indent) && !$0.isEmpty }), functionName(of: lines[outerStart], indentation: outerIndent.count) != nil, let outerEnd = lines[(start + 1)...].firstIndex(of: outerIndent + "}") else { continue }
+				block = (outerStart + 1)..<outerEnd
+			}
+			let shadows = shadowingFunctions(of: name, in: lines, within: block)
+			let visible = block.filter { index in
+				!(start...end).contains(index) && !shadows.contains { $0.contains(index) }
+			}
+			let outside = visible.map { lines[$0] }.joined(separator: "\n")
 			for (index, parameter) in parameters.enumerated() {
 				let label = String(parameter.prefix { $0 != ":" })
 				let handed = Set(argumentLists(ofCallsOf: name, in: outside).map { arguments in arguments.first { $0.hasPrefix(label + ": ") } })
 				guard handed.count == 1, let argument = handed.first ?? nil else { continue }
 				let value = String(argument.dropFirst(label.count + 2))
-				guard matches(nameOrRead, value), !isParameterOfFunctionCalling(name, root: String(value.prefix { $0 != "." }), in: lines, outside: start...end) else { continue }
+				guard matches(nameOrRead, value), !isParameterOfFunctionCalling(name, root: String(value.prefix { $0 != "." }), in: lines, at: visible) else { continue }
 				var kept = parameters
 				kept.remove(at: index)
-				lines[start] = (line as NSString).replacingCharacters(in: header.range(at: 2), with: kept.joined(separator: ", "))
+				lines[start] = (line as NSString).replacingCharacters(in: header.range(at: 3), with: kept.joined(separator: ", "))
 				let parameterName = expression("(?<![\\w.])\(NSRegularExpression.escapedPattern(for: label))(?![\\w:])")
-				for inner in (start + 1)..<end {
+				let redeclaring = functionsDeclaringParameter(label, in: lines, within: (start + 1)..<end)
+				for inner in (start + 1)..<end where !redeclaring.contains(where: { $0.contains(inner) }) {
 					lines[inner] = parameterName.stringByReplacingMatches(in: lines[inner], range: NSRange(location: 0, length: (lines[inner] as NSString).length), withTemplate: NSRegularExpression.escapedTemplate(for: value))
 				}
 				let escapedName = NSRegularExpression.escapedPattern(for: name)
@@ -509,7 +528,7 @@ enum NodeRecordsChecks {
 					(expression("(\\b\(escapedName)\\((?:[^()]|\\([^()]*\\))*?), \(escapedArgument)(?=[,)])"), "$1"),
 				]
 				// A call of the function inside its own body hands the value, the parameter it now reads in its place, too.
-				for other in lines.indices where other != start && other != end {
+				for other in visible + Array((start + 1)..<end) {
 					for (handedArgument, template) in handedArguments {
 						lines[other] = handedArgument.stringByReplacingMatches(in: lines[other], range: NSRange(location: 0, length: (lines[other] as NSString).length), withTemplate: template)
 					}
@@ -520,14 +539,42 @@ enum NodeRecordsChecks {
 		return nil
 	}
 
-	/// Whether a local function of `lines`, outside `excluded`, that calls `name` takes a parameter named `root`: a value
-	/// read of it there is that function's own, which the called function, moved out beside it, could not read.
-	private static func isParameterOfFunctionCalling(_ name: String, root: String, in lines: [String], outside excluded: ClosedRange<Int>) -> Bool {
+	/// The lines of each function in `block`, beneath its top level, that declares a function named `name`, header to
+	/// closing brace: a call of `name` there calls that function.
+	private static func shadowingFunctions(of name: String, in lines: [String], within block: Range<Int>) -> [ClosedRange<Int>] {
+		functionRanges(in: lines, within: block).filter { range in
+			lines[(range.lowerBound + 1)..<range.upperBound].contains { functionName(of: $0, indentation: $0.prefix { $0 == " " }.count) == name }
+		}
+	}
+
+	/// The lines of each function in `block` that declares a parameter labeled `label`, header to closing brace: the
+	/// label names that parameter there.
+	private static func functionsDeclaringParameter(_ label: String, in lines: [String], within block: Range<Int>) -> [ClosedRange<Int>] {
+		functionRanges(in: lines, within: block).filter { range in
+			guard let header = localFunctionWithParameters.firstMatch(in: lines[range.lowerBound], range: NSRange(location: 0, length: (lines[range.lowerBound] as NSString).length)) else { return false }
+			return topLevelParts(of: (lines[range.lowerBound] as NSString).substring(with: header.range(at: 3))).contains { $0.hasPrefix(label + ": ") }
+		}
+	}
+
+	/// The lines of each local function in `block`, at any depth, header to closing brace.
+	private static func functionRanges(in lines: [String], within block: Range<Int>) -> [ClosedRange<Int>] {
+		block.compactMap { start in
+			let indentation = lines[start].prefix { $0 == " " }.count
+			guard functionName(of: lines[start], indentation: indentation) != nil, lines[start].hasSuffix("{"), let end = lines[(start + 1)..<block.upperBound].firstIndex(of: String(repeating: " ", count: indentation) + "}") else { return nil }
+			return start...end
+		}
+	}
+
+	/// Whether a local function whose lines are among `visible` and that calls `name` takes a parameter named `root`: a
+	/// value read of it there is that function's own, which the called function, moved out beside it, could not read.
+	private static func isParameterOfFunctionCalling(_ name: String, root: String, in lines: [String], at visible: [Int]) -> Bool {
 		let call = expression("(?<![\\w.])\(NSRegularExpression.escapedPattern(for: name))\\(")
-		for (start, line) in lines.enumerated() where !excluded.contains(start) {
-			guard let header = localFunctionWithParameters.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)), let end = lines[(start + 1)...].firstIndex(of: "        }") else { continue }
-			let declaresRoot = topLevelParts(of: (line as NSString).substring(with: header.range(at: 2))).contains { $0.hasPrefix(root + ": ") }
-			if declaresRoot, lines[(start + 1)..<end].contains(where: { matches(call, $0) }) {
+		let visibleLines = Set(visible)
+		for start in visible {
+			let line = lines[start]
+			guard let header = localFunctionWithParameters.firstMatch(in: line, range: NSRange(location: 0, length: (line as NSString).length)), let end = lines[(start + 1)...].firstIndex(of: (line as NSString).substring(with: header.range(at: 1)) + "}") else { continue }
+			let declaresRoot = topLevelParts(of: (line as NSString).substring(with: header.range(at: 3))).contains { $0.hasPrefix(root + ": ") }
+			if declaresRoot, ((start + 1)..<end).contains(where: { visibleLines.contains($0) && matches(call, lines[$0]) }) {
 				return true
 			}
 		}
@@ -579,15 +626,21 @@ enum NodeRecordsChecks {
 		try! NSRegularExpression(pattern: pattern)
 	}
 
-	private static let localFunctionWithParameters = expression(#"^ {8}func (\w+)\((.+)\) -> .+ \{$"#)
+	private static let localFunctionWithParameters = expression(#"^( {8,})(?:@Sendable nonisolated )?func (\w+)\((.+)\) -> .+ \{$"#)
 	private static let nameOrRead = expression(#"^\w+(?:\.\w+)*$"#)
 	private static let zeroArgumentInstantiator = expression(#"(\b(?:Sendable)?(?:(?:Erased)?Instantiator|LazilyInstantiated)<[^\n]*>) \{\n *(__safeDI_\w+)\(\)\n *\}"#)
 
 	/// `lines`, a block whose statements sit at `indentation`, as its parts in order: each line that is no local function
 	/// at that indentation, and each local function, with the functions declared inside it before it, all at `indentation`.
-	private static func hoisted(_ lines: ArraySlice<String>, indentation: Int) -> [[String]] {
+	/// `namesDeclaredAbove` are the functions the blocks around `lines` declare, which a function moved out into `lines`
+	/// would hide.
+	private static func hoisted(_ lines: ArraySlice<String>, indentation: Int, namesDeclaredAbove: Set<String> = []) -> [[String]] {
 		let indent = String(repeating: " ", count: indentation)
 		var parts = [[String]]()
+		// The functions this block and the blocks around it declare: a function moved out beside another of its name, or
+		// beneath one, would be taken for it, or take its calls, so it stays inside the function around it.
+		let declaredNames = namesDeclaredAbove.union(lines.compactMap { functionName(of: $0, indentation: indentation) })
+		var movedOut = [String: [String]]()
 		var index = lines.startIndex
 		while index < lines.endIndex {
 			let line = lines[index]
@@ -597,21 +650,56 @@ enum NodeRecordsChecks {
 				index += 1
 				continue
 			}
-			var body = [String]()
 			let takesOverrides = line.contains("safeDIOverrides: ")
-			for part in hoisted(lines[(index + 1)..<end], indentation: indentation + 4) {
-				// A function that reads the overrides the function around it is handed stays inside it: moved out, it
-				// would read the mock's own.
-				guard part.count > 1, !takesOverrides || !readsEnclosingOverrides(part) else {
+			let innerParts = hoisted(lines[(index + 1)..<end], indentation: indentation + 4, namesDeclaredAbove: declaredNames)
+			// A function that reads the overrides the function around it is handed stays inside it: moved out, it would
+			// read the mock's own. So does one that calls a function that stays, which, moved out, it would no longer see.
+			var staying = Set<String>()
+			var moves = [Bool]()
+			var decided = false
+			while !decided {
+				var movedHere = movedOut
+				moves = innerParts.map { part in
+					let movedPart = part.map { String($0.dropFirst(4)) }
+					guard part.count > 1, !takesOverrides || !readsEnclosingOverrides(part), let name = functionName(of: movedPart[0], indentation: indentation), !declaredNames.contains(name), movedHere[name].map({ $0 == movedPart }) ?? true, !part.dropFirst().contains(where: { line in staying.contains { calls($0, in: line) } }) else {
+						return false
+					}
+					movedHere[name] = movedPart
+					return true
+				}
+				let stayingNow = Set(zip(innerParts, moves).compactMap { part, moves in moves ? nil : functionName(of: part[0], indentation: indentation + 4) })
+				decided = stayingNow == staying
+				staying = stayingNow
+			}
+			var body = [String]()
+			for (part, moves) in zip(innerParts, moves) {
+				guard moves else {
 					body += part
 					continue
 				}
-				parts.append(part.map { String($0.dropFirst(4)) })
+				let movedPart = part.map { String($0.dropFirst(4)) }
+				if let name = functionName(of: movedPart[0], indentation: indentation) {
+					movedOut[name] = movedPart
+				}
+				parts.append(movedPart)
 			}
 			parts.append([line] + body + [lines[end]])
 			index = end + 1
 		}
 		return parts
+	}
+
+	/// Whether `line` names the function `name` (a call, or a function handed by name).
+	private static func calls(_ name: String, in line: String) -> Bool {
+		line.range(of: "(?<![\\w.])\(NSRegularExpression.escapedPattern(for: name))(?![\\w])", options: .regularExpression) != nil
+	}
+
+	/// The name of the local function `line` declares at `indentation`, or `nil` where it declares none there.
+	private static func functionName(of line: String, indentation: Int) -> String? {
+		guard line.hasPrefix(String(repeating: " ", count: indentation)) else { return nil }
+		let declaration = line.dropFirst(indentation).replacingOccurrences(of: "@Sendable nonisolated ", with: "")
+		guard declaration.hasPrefix("func "), let open = declaration.firstIndex(of: "(") else { return nil }
+		return String(declaration[declaration.index(declaration.startIndex, offsetBy: 5)..<open])
 	}
 
 	/// Whether `function` reads `safeDIOverrides` without declaring it: the overrides of the function around it.

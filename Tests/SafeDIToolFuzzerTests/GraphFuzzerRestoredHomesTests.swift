@@ -202,6 +202,151 @@ struct GraphFuzzerRestoredHomesTests {
 	}
 
 	@Test
+	func comparableWithHomesRestored_keepsFunctionNested_whenEnclosingLevelDeclaresFunctionOfItsName() {
+		let text = """
+		extension Root {
+		    static func mock() -> Root {
+		        func __safeDI_t0() -> T0 {
+		            T0()
+		        }
+		        func __safeDI_t2() -> T2 {
+		            func __safeDI_t0() -> T0 {
+		                T0(x: 1)
+		            }
+		            func __safeDI_leaf() -> Leaf {
+		                Leaf()
+		            }
+		            return T2(t0: __safeDI_t0(), leaf: __safeDI_leaf())
+		        }
+		        let t0 = __safeDI_t0()
+		        let t2 = __safeDI_t2()
+		        return Root(t0: t0, t2: t2)
+		    }
+		}
+		"""
+
+		#expect(NodeRecordsChecks.comparableWithHomesRestored(text) == """
+		extension Root {
+		    static func mock() -> Root {
+		        func __safeDI_leaf() -> Leaf {
+		            Leaf()
+		        }
+		        func __safeDI_t0() -> T0 {
+		            T0()
+		        }
+		        func __safeDI_t2() -> T2 {
+		            func __safeDI_t0() -> T0 {
+		                T0(x: 1)
+		            }
+		            return T2(t0: __safeDI_t0(), leaf: __safeDI_leaf())
+		        }
+		        let t0 = __safeDI_t0()
+		        let t2 = __safeDI_t2()
+		        return Root(t0: t0, t2: t2)
+		    }
+		}
+		""")
+	}
+
+	@Test
+	func comparableWithHomesRestored_readsNestedFunctionsOwnParameter_whenItRedeclaresParameterReadInPlace() {
+		let text = """
+		extension Root {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {
+		        func __safeDI_t0() -> T0 {
+		            T0()
+		        }
+		        func __safeDI_t2(safeDIOverrides: T2.SafeDIMockConfiguration) -> T2 {
+		            func __safeDI_t0(safeDIOverrides: (() -> T0)?) -> T0 {
+		                if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { T0() }
+		            }
+		            let t0Builder = Instantiator<T0> {
+		                __safeDI_t0(safeDIOverrides: safeDIOverrides.t0Builder)
+		            }
+		            return T2(t0Builder: t0Builder)
+		        }
+		        let t0 = __safeDI_t0()
+		        let t2 = __safeDI_t2(safeDIOverrides: safeDIOverrides.t2)
+		        return Root(t0: t0, t2: t2)
+		    }
+		}
+		"""
+
+		#expect(NodeRecordsChecks.comparableWithHomesRestored(text) == """
+		extension Root {
+		    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {
+		        func __safeDI_t0() -> T0 {
+		            T0()
+		        }
+		        func __safeDI_t2() -> T2 {
+		            func __safeDI_t0() -> T0 {
+		                if let safeDIBuilder = safeDIOverrides.t2.t0Builder { safeDIBuilder() } else { T0() }
+		            }
+		            let t0Builder = Instantiator<T0>(__safeDI_t0)
+		            return T2(t0Builder: t0Builder)
+		        }
+		        let t0 = __safeDI_t0()
+		        let t2 = __safeDI_t2()
+		        return Root(t0: t0, t2: t2)
+		    }
+		}
+		""")
+	}
+
+	@Test
+	func comparableWithHomesRestored_keepsFunctionNested_whenItCallsSiblingThatStaysNested() {
+		let text = """
+		extension Root {
+		    static func mock() -> Root {
+		        func __safeDI_t0() -> T2 {
+		            T2()
+		        }
+		        func __safeDI_lazyT1() -> T1 {
+		            func __safeDI_t0() -> T0 {
+		                T0()
+		            }
+		            func __safeDI_t3() -> T3 {
+		                T3(t0: __safeDI_t0())
+		            }
+		            func __safeDI_leaf() -> Leaf {
+		                Leaf()
+		            }
+		            return T1(t3: __safeDI_t3(), leaf: __safeDI_leaf())
+		        }
+		        let t0 = __safeDI_t0()
+		        let lazyT1 = __safeDI_lazyT1()
+		        return Root(t0: t0, lazyT1: lazyT1)
+		    }
+		}
+		"""
+
+		#expect(NodeRecordsChecks.comparableWithHomesRestored(text) == """
+		extension Root {
+		    static func mock() -> Root {
+		        func __safeDI_lazyT1() -> T1 {
+		            func __safeDI_t0() -> T0 {
+		                T0()
+		            }
+		            func __safeDI_t3() -> T3 {
+		                T3(t0: __safeDI_t0())
+		            }
+		            return T1(t3: __safeDI_t3(), leaf: __safeDI_leaf())
+		        }
+		        func __safeDI_leaf() -> Leaf {
+		            Leaf()
+		        }
+		        func __safeDI_t0() -> T2 {
+		            T2()
+		        }
+		        let t0 = __safeDI_t0()
+		        let lazyT1 = __safeDI_lazyT1()
+		        return Root(t0: t0, lazyT1: lazyT1)
+		    }
+		}
+		""")
+	}
+
+	@Test
 	func comparableWithHomesRestored_keepsParameter_whenEveryCallHandsReadOfCallingFunctionsOwnParameter() {
 		let text = """
 		extension Root {

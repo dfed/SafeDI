@@ -360,8 +360,18 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
                     # walk's spelling of the parameter
                     keep_p.append(pp+'?');kept_labels.append(lab)
                     ALSO_USED.append('20 optional')
-                elif ident in alist: alist.remove(ident)
-                elif bare in alist: alist.remove(bare)
+                elif ident in alist or bare in alist:
+                    alist.remove(ident if ident in alist else bare)
+                    if pp.endswith('?') and OPTIONAL_PARAMETER.search(pp):
+                        # entry 13's channel, the call that hands the value: one function with an optional parameter
+                        # also serves a call that hands nil, and reads it through an optional chain; the walk's copy
+                        # for this call captures the name and reads it without one. The walk's copy reads the same
+                        # binding, which its compared lines declare, so a chain dropped where that binding is
+                        # optional leaves the texts different, never equal
+                        chain=re.compile(r'(?<![\w.`])'+re.escape(lab)+r'\?\.')
+                        if any(chain.search(x) for x in body):
+                            body=[chain.sub(lab+'.',x) for x in body]
+                            ALSO_USED.append('13 value')
                 elif how and absent in alist and pp in WALK_PARAMETERS.get((base_indent,name),()):
                     # entry 57: a function on a cycle that the walk declares at this place with the parameter, as
                     # the records do, though this call hands it nil, keeps it: the walk's copy serves this call and
@@ -375,7 +385,8 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
                     # literal argument of the call; a body that declares the name again is not rewritten; a read
                     # handed on to a nested call is that call's "label: nil", which goes through this rule there
                     alist.remove(absent)
-                    read=re.compile(r'(?<![\w.`])'+re.escape(lab)+r'(?![\w:`])')
+                    # an optional chain on the read (`label?.instance`) is nil too, as the walk writes it
+                    read=re.compile(r'(?<![\w.`])'+re.escape(lab)+r'(?:\?\.\w+)*(?![\w:`?.])')
                     body=[read.sub('nil',x) for x in body]
                     nil_labels.append(lab)
                     ALSO_USED.append('13')
@@ -2889,12 +2900,23 @@ def check_mock_signatures(body,header,extension,structs):
 
 
 
-def hoisted_parts(lines, indentation):
+def function_name(line, indentation):
+    """`NodeRecordsChecks.functionName`: the local function `line` declares at `indentation`, or None"""
+    if not line.startswith(' ' * indentation): return None
+    m = re.match(r'func ([^(]+)\(', line[indentation:].replace('@Sendable nonisolated ', ''))
+    return m.group(1) if m else None
+
+
+def hoisted_parts(lines, indentation, names_declared_above=frozenset()):
     """`NodeRecordsChecks.hoisted`: `lines` as its parts in order, each line that is no local function at
     `indentation`, and each local function there, with the functions declared inside it before it, all at
     `indentation`"""
     indent = ' ' * indentation
     parts = []
+    # a function moved out beside another of its name, or beneath one, would be taken for it, so it stays inside the
+    # function around it
+    declared_names = set(names_declared_above) | set(n for n in (function_name(x, indentation) for x in lines) if n)
+    moved_out = {}
     index = 0
     while index < len(lines):
         line = lines[index]
@@ -2904,12 +2926,30 @@ def hoisted_parts(lines, indentation):
             parts.append([line])
             index += 1
             continue
-        body = []
         takes_overrides = 'safeDIOverrides: ' in line
-        for part in hoisted_parts(lines[index + 1:end], indentation + 4):
-            reads_enclosing = 'safeDIOverrides: ' not in part[0] and any(re.search(r'(?<![\w.])safeDIOverrides(?![\w:])', x) for x in part[1:])
-            if len(part) > 1 and not (takes_overrides and reads_enclosing):
-                parts.append([x[4:] for x in part])
+        inner = hoisted_parts(lines[index + 1:end], indentation + 4, frozenset(declared_names))
+        # a function that calls a function that stays inside stays too: moved out, it would no longer see it
+        staying = set()
+        while True:
+            moved_here = dict(moved_out)
+            moves = []
+            for part in inner:
+                reads_enclosing = 'safeDIOverrides: ' not in part[0] and any(re.search(r'(?<![\w.])safeDIOverrides(?![\w:])', x) for x in part[1:])
+                moved = [x[4:] for x in part]
+                name = function_name(moved[0], indentation)
+                calls_staying = any(re.search(r'(?<![\w.])' + re.escape(n) + r'(?!\w)', x) for n in staying for x in part[1:])
+                ok = len(part) > 1 and not (takes_overrides and reads_enclosing) and name and name not in declared_names and moved_here.get(name, moved) == moved and not calls_staying
+                if ok: moved_here[name] = moved
+                moves.append(ok)
+            staying_now = set(n for part, ok in zip(inner, moves) if not ok for n in [function_name(part[0], indentation + 4)] if n)
+            if staying_now == staying: break
+            staying = staying_now
+        body = []
+        for part, ok in zip(inner, moves):
+            if ok:
+                moved = [x[4:] for x in part]
+                moved_out[function_name(moved[0], indentation)] = moved
+                parts.append(moved)
             else:
                 body += part
         parts.append([line] + body + [lines[end]])
