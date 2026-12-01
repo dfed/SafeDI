@@ -388,7 +388,7 @@ public struct GenerationWork: Sendable {
 		case askingMockRootWorld
 		/// Answering whether a mock root's calls that fill builders need its tree
 		/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callerModule:compilesGeneratedMocks:)`): each declaration of
-		/// the root's world, and, once per call's key for the module or per root whose calls the module did not answer, each
+		/// the root's world outside the fills of the calls the module answered by key, whose trees the answer covers, and, once per call's key for the module or per root whose calls the module did not answer, each
 		/// declaration the judgement of the fills visits (`FillFindingsFromFacts.Answer`).
 		case answeringFilledCalls
 		/// Expanding the mock worlds' rows for the module's pass of rows (`MockWorldsExpandedRows`): each row expanded, its

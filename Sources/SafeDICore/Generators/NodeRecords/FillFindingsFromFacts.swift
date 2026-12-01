@@ -1009,14 +1009,27 @@ extension TypeFactsGraph {
 	/// reached on one route, those answers stand for the world's, which then judges no fill again: the work is the world's
 	/// declarations, never its fills' trees. Any other world answers for itself.
 	func filledCallsNeedNoTree(answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Bool {
+		// From the root down, never into the fills of a call the module answered `true`, whose answer covers their trees
+		// (`filledCallFindsNothing(_:callerModule:compilesGeneratedMocks:)`): the work is the world's declarations outside
+		// such fills.
 		var callsPassingFills = [DeclarationID]()
-		for declaration in 0..<Int32(declarationCount) {
+		var visited: Set<DeclarationID> = [rootDeclaration]
+		var pending = [rootDeclaration]
+		while let declaration = pending.popLast() {
 			guard !graph.isOnCycle(Int(declaration)), !MockWorldsSharedColumns.holdsSendableWrapper(declaration, in: self) else { return false }
-			if edges(from: declaration).contains(where: { construction(of: $0) == .fill }) {
+			let targets = edges(from: declaration)
+			var entersFills = true
+			if targets.contains(where: { construction(of: $0) == .fill }) {
 				callsPassingFills.append(declaration)
+				if let key = callParts.key(ofCallOf: scope(of: declaration)), answeredByCall[key] == true, !FillInnerScopes.isInsideFill(declaration, in: self) {
+					entersFills = false
+				}
+			}
+			for target in targets where (entersFills || construction(of: target) != .fill) && visited.insert(target).inserted {
+				pending.append(target)
 			}
 		}
-		GenerationWork.record(declarationCount, by: .answeringFilledCalls)
+		GenerationWork.record(visited.count, by: .answeringFilledCalls)
 		if !answeredByCall.isEmpty {
 			let routeCounts = FillFacts.routeCounts(in: self)
 			var everyCallIsAnswered = true
@@ -1041,11 +1054,18 @@ extension TypeFactsGraph {
 	/// tree's check of fills would report, read of nothing above the call, so that the answer stands for every world that
 	/// makes a call of the same key (`PublicMockCallKey`); `nil` where a fill binds a declaration from an argument of the
 	/// call's caller, whose answer is each caller's own.
+	///
+	/// It also answers what a world's scan would ask of the fills' trees (`filledCallsNeedNoTree(answeredByCall:callParts:callerModule:compilesGeneratedMocks:)`,
+	/// `MockWorldJoin.filledCallsNeedNoTree(answeredByCall:callParts:)`), so that a world visits no declaration of the fills
+	/// of a call answered `true`: `false` where a declaration of the trees is on a cycle or holds a `Sendable` wrapper, or a
+	/// call inside them is reached on more than one route of the trees, as each would make the world keep its tree.
 	func filledCallFindsNothing(_ call: DeclarationID, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Bool? {
 		var calls = [call]
 		var visited = Set(calls)
 		var pending = edges(from: call).filter { construction(of: $0) == .fill }
+		var routesInTrees = [DeclarationID: Int]()
 		while let declaration = pending.popLast() {
+			routesInTrees[declaration, default: 0] += 1
 			guard visited.insert(declaration).inserted else { continue }
 			let targets = edges(from: declaration)
 			if targets.contains(where: { construction(of: $0) == .fill }) {
@@ -1053,6 +1073,9 @@ extension TypeFactsGraph {
 			}
 			pending.append(contentsOf: targets)
 		}
+		let treesNeedNoTree = !visited.contains { declaration in
+			declaration != call && (graph.isOnCycle(Int(declaration)) || MockWorldsSharedColumns.holdsSendableWrapper(declaration, in: self))
+		} && calls.dropFirst().allSatisfy { routesInTrees[$0, default: 0] <= 1 }
 		for judged in calls {
 			for case let .fill(hole, _, _) in scope(of: judged).holeArguments where hole.uncarriedDeclarations.contains(where: \.isBoundFromCallersArgument) {
 				return nil
@@ -1061,6 +1084,6 @@ extension TypeFactsGraph {
 		// A call the world declines to judge keeps the tree of every root that makes it.
 		guard case let .findings(findings, work) = FillFindingsFromFacts.answer(in: self, beneath: call, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks) else { return false }
 		GenerationWork.record(visited.count + work, by: .answeringFilledCalls)
-		return findings.isEmpty
+		return findings.isEmpty && treesNeedNoTree
 	}
 }

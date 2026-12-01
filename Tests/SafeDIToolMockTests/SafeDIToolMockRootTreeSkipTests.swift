@@ -1129,9 +1129,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		}
 		let fewer = try await work(rootCount: 6, sharesMockWorlds: true)
 		let more = try await work(rootCount: 7, sharesMockWorlds: true)
-		// The top graph of the root added, which answers for its call with no world built: the root, its call, the fill and
-		// the frontier beneath it.
-		#expect(more.work - fewer.work == 4)
+		// The top graph of the root added, which answers for its call with no world built: the root and its call, never the
+		// fill or the frontier beneath it, which the module's answer for the call covers.
+		#expect(more.work - fewer.work == 2)
 		// No world is built whole for the root added, to name it or to lower it: the module builds the one that answers for
 		// the call.
 		#expect(more.worldDeclarationsBuilt == fewer.worldDeclarationsBuilt)

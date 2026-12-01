@@ -106,7 +106,6 @@ struct SafeDIToolMockRootScalingTests: ~Copyable {
 	/// The counted steps whose work still grows with the roots times what they share, each with the lane that owns making it
 	/// flat. An entry is removed when its step passes.
 	private static let stepsGrowingPerRootTimesShared: [GenerationWork.Step: String] = [
-		.answeringFilledCalls: "fills: answers per world until the 2.4.7 content split",
 		.answeringWorldParents: "facts core: the 2.4.7 content split",
 		.askingMockWorldsRowQuestions: "facts core: the 2.4.7 content split",
 		.buildingTypeFactsGraphs: "facts core: the top graph reads the module set (M1)",

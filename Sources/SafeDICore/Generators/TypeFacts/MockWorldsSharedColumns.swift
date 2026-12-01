@@ -173,22 +173,33 @@ struct MockWorldJoin: Sendable {
 	///
 	/// A cycle, a fill, a call of another module's public mock and every declaration that reaches one are the world's own
 	/// (`MockWorldsTable`), so the top graph holds each call with every route to it, and each cycle; a frontier's entry
-	/// stands for whether its subtree holds a `Sendable` wrapper. The work is the top graph's declarations, never a
-	/// frontier's subtree nor a fill's tree.
+	/// stands for whether its subtree holds a `Sendable` wrapper. The work is the top graph's declarations outside the
+	/// fills of the calls answered `true`, never a frontier's subtree nor a fill's tree.
 	func filledCallsNeedNoTree(answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts) -> Bool? {
+		// From the root down, never into the fills of a call the module answered `true`, whose answer covers their trees and
+		// every call inside them (`TypeFactsGraph.filledCallFindsNothing(_:callerModule:compilesGeneratedMocks:)`).
 		var callsPassingFills = [DeclarationID]()
-		for declaration in 0..<Int32(topGraph.declarationCount) {
+		var visited: Set<DeclarationID> = [topGraph.rootDeclaration]
+		var pending = [topGraph.rootDeclaration]
+		while let declaration = pending.popLast() {
 			let sharedNode = sharedNodeByTopNode[Int(declaration)]
+			var entersFills = true
 			if sharedNode >= 0 {
 				guard !columns.holdsSendableWrapper[Int(sharedNode)] else { return false }
 			} else {
 				guard !topGraph.isOnCycle(declaration), !MockWorldsSharedColumns.holdsSendableWrapper(declaration, in: topGraph) else { return false }
 				if topGraph.edges(from: declaration).contains(where: { topGraph.construction(of: $0) == .fill }) {
 					callsPassingFills.append(declaration)
+					if let key = callParts.key(ofCallOf: topGraph.scope(of: declaration)), answeredByCall[key] == true {
+						entersFills = false
+					}
 				}
 			}
+			for target in topGraph.edges(from: declaration) where (entersFills || topGraph.construction(of: target) != .fill) && visited.insert(target).inserted {
+				pending.append(target)
+			}
 		}
-		GenerationWork.record(topGraph.declarationCount, by: .answeringFilledCalls)
+		GenerationWork.record(visited.count, by: .answeringFilledCalls)
 		let routeCounts = FillFacts.routeCounts(in: topGraph)
 		for call in callsPassingFills {
 			guard routeCounts[Int(call)] <= 1 else { return false }
