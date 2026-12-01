@@ -29,26 +29,26 @@ struct ReadsFromAboveTests {
 		let graph = OrderedGraph(root: 0) { node in
 			[0: [1, 2], 1: [2]][node, default: []]
 		}
-		let space = BitColumnSpace(ids: [1000, 70000, 5, 1000])
+		let space = BitColumnSpace(ids: [1_000, 70_000, 5, 1_000])
 		let own = BitRows(rowCount: 3, space: space) { row, insert in
-			[[1000], [], [5, 70000, 5]][row].forEach(insert)
+			[[1_000], [], [5, 70_000, 5]][row].forEach(insert)
 		}
 		let hidden = BitRows(rowCount: 3, space: space) { row, insert in
-			[[], [70000], []][row].forEach(insert)
+			[[], [70_000], []][row].forEach(insert)
 		}
 		let reads = ReadsFromAbove(graph: graph, own: own, hidden: hidden)
 
-		#expect(space.ids == [5, 1000, 70000])
+		#expect(space.ids == [5, 1_000, 70_000])
 		#expect(own.columnCount == 3)
-		#expect(graph.nodes.indices.map { reads.reads(of: $0) } == [[5, 1000, 70000], [5], [5, 70000]])
-		#expect(reads.rows.contains(70000, inRow: 2))
-		#expect(!reads.rows.contains(1000, inRow: 2))
-		#expect(reads.rows.rank(of: 70000, inRow: 0) == 2)
+		#expect(graph.nodes.indices.map { reads.reads(of: $0) } == [[5, 1_000, 70_000], [5], [5, 70_000]])
+		#expect(reads.rows.contains(70_000, inRow: 2))
+		#expect(!reads.rows.contains(1_000, inRow: 2))
+		#expect(reads.rows.rank(of: 70_000, inRow: 0) == 2)
 		var ranked = [Int32: Int]()
 		reads.rows.forEachColumn(inRow: 0) { id, rank in
 			ranked[id] = rank
 		}
-		#expect(ranked == [5: 0, 1000: 1, 70000: 2])
+		#expect(ranked == [5: 0, 1_000: 1, 70_000: 2])
 	}
 
 	@Test
