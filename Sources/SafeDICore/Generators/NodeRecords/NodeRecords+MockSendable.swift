@@ -188,9 +188,48 @@ extension NodeRecords {
 	/// the local too, and reads its field of its parent's field (`mockOverridesOfChildren(of:in:slots:)`). A world that
 	/// takes rows refuses such a node (`mockSendableRefusals(of:in:filledCalls:)`).
 	private static func readsOverridesOfChildCapturingLocal(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
+		let answers = world.overridesLocalParentChainAnswers
+		guard answers.isEmpty else { return answers[Int(declaration)] }
+		GenerationWork.record(1, by: .readingOverridesLocalParentChain)
+		guard let parent = overridesLocalChainParent(of: declaration, in: world) else { return false }
+		return world.firstParentCapturesOverridesLocal(parent) || readsOverridesOfChildCapturingLocal(parent, in: world)
+	}
+
+	/// The answers of `readsOverridesOfChildCapturingLocal(_:in:)` for every declaration of `world`, folding each chain of
+	/// parents once: a declaration whose chain continues answers as its parent does, unless that parent's first parent
+	/// captures the local, so each declaration is read once however many declarations beneath it ask.
+	static func overridesLocalParentChainAnswers(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [Bool] {
+		var answers = [Bool?](repeating: nil, count: world.declarationCount)
+		for start in 0..<Int32(world.declarationCount) {
+			var chain = [DeclarationID]()
+			var declaration = start
+			var answer = false
+			while let unanswered = answers[Int(declaration)] == nil ? declaration : nil {
+				GenerationWork.record(1, by: .readingOverridesLocalParentChain)
+				chain.append(unanswered)
+				guard let parent = overridesLocalChainParent(of: unanswered, in: world) else { break }
+				guard !world.firstParentCapturesOverridesLocal(parent) else {
+					answer = true
+					break
+				}
+				declaration = parent
+			}
+			if let known = answers[Int(declaration)] {
+				answer = known
+			}
+			for member in chain {
+				answers[Int(member)] = answer
+			}
+		}
+		return answers.map { $0 ?? false }
+	}
+
+	/// The parent through which `declaration` may read its overrides beneath a child of a `@Sendable` function that captures
+	/// the local: its one parent, where that is no root and has one parent itself, in a world that takes no rows.
+	private static func overridesLocalChainParent(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> DeclarationID? {
 		guard !world.takesRows,
-		      world.hasExactlyOneParent(declaration), let parent = world.parents(of: declaration).first?.parent, parent != world.rootDeclaration else { return false }
-		return world.hasExactlyOneParent(parent) && (world.firstParentCapturesOverridesLocal(parent) || readsOverridesOfChildCapturingLocal(parent, in: world))
+		      world.hasExactlyOneParent(declaration), let parent = world.parents(of: declaration).first?.parent, parent != world.rootDeclaration, world.hasExactlyOneParent(parent) else { return nil }
+		return parent
 	}
 
 	/// Whether a mock root's node on no cycle is a child of a node on no cycle built in a `@Sendable` function, and has
