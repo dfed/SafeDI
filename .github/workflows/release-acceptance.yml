@@ -28,17 +28,23 @@ on:
         type: string
         required: false
         default: ''
+      base_release:
+        description: The older release to compare with, a tag such as `2.3.0` or `2.4.5`. Every graph it accepts must still be accepted, compile and build the same values. Seeds listed for it in SafeDIToolReleaseAcceptanceTests.listedSeedsByRelease are its expected breaks; a release with none listed has none.
+        type: string
+        required: false
+        default: '2.3.0'
 
 permissions: {}
 
 jobs:
   # Builds the
   # older release's tool, macros and runtime sources, which every comparing
-  # shard needs and none rebuilds. It builds the commit tag 2.3.0 names, which
-  # this file fixes, never one an input names, so the cache it writes holds
-  # only that release's build.
+  # shard needs and none rebuilds. It builds the commit this file fixes for
+  # the `base_release` tag, never one an input names, so the cache it writes
+  # (keyed by release and commit) holds only that release's build; a release
+  # this file fixes no commit for fails here.
   release-acceptance-older-release:
-    name: Build SafeDI 2.3.0 for Release Acceptance on Linux
+    name: Build SafeDI ${{ inputs.base_release }} for Release Acceptance on Linux
     runs-on: ubuntu-latest
     container: swift:6.2
     permissions:
@@ -47,14 +53,20 @@ jobs:
       run:
         shell: bash
     env:
-      OLDER_RELEASE: 2.3.0
-      # The commit tag 2.3.0 names.
-      OLDER_RELEASE_COMMIT: d2afff7db1fe2f11d386d69416988c2a7f00a7c9
+      OLDER_RELEASE: ${{ inputs.base_release }}
+      # The commit each release's tag names.
+      OLDER_RELEASE_COMMIT: ${{ inputs.base_release == '2.3.0' && 'd2afff7db1fe2f11d386d69416988c2a7f00a7c9' || inputs.base_release == '2.4.5' && 'ae642c3f5d49c86b32afde775f72ebe0d3a9100a' || 'unknown' }}
     steps:
+      - name: Check the Older Release's Commit
+        run: |
+          if [ "$OLDER_RELEASE_COMMIT" = unknown ]; then
+            echo "::error::release-acceptance.yml fixes no commit for release '$OLDER_RELEASE': add the commit its tag names to OLDER_RELEASE_COMMIT"
+            exit 1
+          fi
       # This commit, for its retry action.
       - name: Checkout Repo
         uses: actions/checkout@v7
-      - name: Checkout SafeDI 2.3.0
+      - name: Checkout the Older Release
         uses: actions/checkout@v7
         with:
           ref: ${{ env.OLDER_RELEASE_COMMIT }}
@@ -85,7 +97,7 @@ jobs:
         uses: ./.github/actions/retry
         with:
           command: swift package resolve --package-path older-release
-      # Only the tool and the macros, never 2.3.0's tests, which write into the
+      # Only the tool and the macros, never the release's tests, which write into the
       # system temporary directory. Measured on CI (run 44690981519): 8 min 13 s
       # for the tool and 8 min 49 s for the macros, so each limit is about twice
       # its time.
@@ -170,7 +182,7 @@ jobs:
   # combine-release-acceptance checks that each corpus's shards cover it once,
   # so a change to a corpus's shard count changes its argument there too.
   release-acceptance:
-    name: Compare with SafeDI 2.3.0 on Linux (${{ matrix.corpus }} shard ${{ matrix.shard }} of ${{ matrix.shards }})
+    name: Compare with SafeDI ${{ inputs.base_release }} on Linux (${{ matrix.corpus }} shard ${{ matrix.shard }} of ${{ matrix.shards }})
     needs: [release-acceptance-older-release, release-acceptance-build]
     if: ${{ !cancelled() && needs.release-acceptance-older-release.result == 'success' && (needs.release-acceptance-build.result == 'success' || inputs.bundle) }}
     runs-on: ubuntu-latest
@@ -233,7 +245,7 @@ jobs:
       # mock corpus's two of 500 7 min 33 s and 7 min 47 s.
       - name: Compare with the Older Release
         env:
-          SAFEDI_RELEASE_ACCEPTANCE_RELEASE: '2.3.0'
+          SAFEDI_RELEASE_ACCEPTANCE_RELEASE: ${{ inputs.base_release }}
           SAFEDI_RELEASE_ACCEPTANCE_TOOL: ${{ github.workspace }}/older-release-package/SafeDITool
           SAFEDI_RELEASE_ACCEPTANCE_MACROS_TOOL: ${{ github.workspace }}/older-release-package/SafeDIMacros-tool
           SAFEDI_RELEASE_ACCEPTANCE_RUNTIME_SOURCES: ${{ github.workspace }}/older-release-package/SafeDIRuntimeSources
