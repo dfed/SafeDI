@@ -333,8 +333,13 @@ private struct GeneratedCodeBytes: GeneratedCodeOutput {
 /// Writes a plan's text, keeping for each level around the current piece whether its current line has begun, so each line
 /// is written once, after the indentation of every level around it, and no level's text is written again.
 private struct GeneratedCodeWriter<Output: GeneratedCodeOutput> {
-	private static var lineFeed: UInt8 { UInt8(ascii: "\n") }
-	private static var carriageReturn: UInt8 { UInt8(ascii: "\r") }
+	private static var lineFeed: UInt8 {
+		UInt8(ascii: "\n")
+	}
+
+	private static var carriageReturn: UInt8 {
+		UInt8(ascii: "\r")
+	}
 
 	/// A level that indents its code's lines.
 	private struct Level {
