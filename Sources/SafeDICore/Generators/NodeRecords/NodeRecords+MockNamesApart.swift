@@ -91,8 +91,9 @@ extension NodeRecords {
 		/// then takes the name as a parameter, which a call beneath the pin passes `nil` and every other call the mock
 		/// root's binding, where the walk writes two functions, one of which passes `nil`. A parameter in place of a
 		/// rebinding, for mocks only, since production rejects the receive that makes the pin.
-		/// The mock root binds nothing to `nil`: it has no builder function, and calls beneath its own pin only before it
-		/// binds the name (`OnlyIfAvailableAnswers`), so they pass `nil` for a name not declared yet.
+		/// The mock root binds nothing to `nil`: it has no builder function. A call beneath its own pin made before it binds
+		/// the name passes `nil` for a name not declared yet, and the function of one made after binds it
+		/// (`OnlyIfAvailableAnswers`).
 		/// - Throws: `onlyIfAvailableAnsweredApart` where the receive reads no name of its own unwrapped form or its
 		///   optional, such as a lazy wrapper's, or its variant is a call of another module's public mock, whose record
 		///   passes no name.
