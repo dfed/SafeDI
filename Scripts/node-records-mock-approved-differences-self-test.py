@@ -866,6 +866,12 @@ CASES = [
      once('let erasedFirstScreenBuilder = ErasedInstantiator<(), any S3_ErasedFirstScreenApi>(__safeDI_erasedFirstScreenBuilder)', 'let erasedFirstScreenBuilder = Instantiator<S3_ErasedFirstScreen>(__safeDI_erasedFirstScreenBuilder)'), 'both'),
     ('73', 'the walk’s local reads another place’s override',
      once('let __safeDI_t3Builder__t2_safeDIBuilder = safeDIOverrides.t2.safeDIBuilder', 'let __safeDI_t3Builder__t2_safeDIBuilder = safeDIOverrides.t5Builder.safeDIBuilder'), 'walk'),
+    # byte-identical texts read equal before any rewrite: 1+2 moves a fill body the mock hoists on the records' side only,
+    # so rewriting such a pair made it differ (2.4.7 gen3 seeds 10, 13 and 60); an edit to either side still differs
+    ('identical-fill-body', 'the fill body builds another value',
+     once('let kitPart: any KitPartApi = KitPartImpl()', 'let kitPart: any KitPartApi = KitGadgetPartImpl()')),
+    ('identical-fill-body', 'the walk’s fill body builds another value',
+     once('let kitPart: any KitPartApi = KitPartImpl()', 'let kitPart: any KitPartApi = KitGadgetPartImpl()'), 'walk'),
 ]
 
 

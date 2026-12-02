@@ -3750,6 +3750,10 @@ def rewritten(text, walk):
 def compare(records_path, walk_path):
     records = open(records_path).read()
     walk = open(walk_path).read()
+    if records == walk:
+        # byte-identical texts are equal as they are; the rewrites expect the records' form, and one (1+2 with a fill body
+        # the mock hoists, 2.4.7 gen3 seeds 10, 13 and 60) moves text on the records' side only
+        return [], None
     DROPPED_24.clear()
     E23_RECORDS[0] = records
     del E11_BEFORE[:]
