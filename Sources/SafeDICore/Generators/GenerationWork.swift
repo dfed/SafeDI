@@ -417,6 +417,10 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsModuleGraph`): the elements each world's build adds, which a declaration an earlier world reached adds
 		/// nothing to.
 		case holdingModuleGraphColumns
+		/// Numbering the declarations no freeze numbers (`TypeFactsModuleIDs.DeclarationBuilder`): a world's root, its own
+		/// slots, and a record a table holds beyond its map's, counted as each world first gives one, so that the builder
+		/// grows only by what each root itself adds.
+		case numberingDeclarationsBeyondFreeze
 		/// Holding what each declaration is and how it builds its edges: its kind and construction, and each edge's child,
 		/// build position and opened function. A world counts what it holds itself, once per world, and the module what each
 		/// world's build adds to its rows of clean declarations (`TypeFactsModuleEdges`).

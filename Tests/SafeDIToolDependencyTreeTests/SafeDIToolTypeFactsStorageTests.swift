@@ -117,6 +117,112 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		#expect(firstLeaf.module == secondLeaf.module)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_writesSameCodeDiagnosticsAndModuleInfo_whenFreezeNumbersModuleDeclarationsInAnotherOrder(isRejected: Bool) async throws {
+		// Each freeze numbers its map's declarations in record order (`FrozenModuleDeclarations`): production's map, the
+		// seam's, and the mocks'. A world reads a module declaration ID only to find the module's rows of a declaration, so
+		// numbering every freeze's declarations in reverse, or rotated by one, changes no byte of the code, no diagnostic,
+		// and no byte of the module info. The rejected module reports a received property no path provides.
+		let types = Self.moduleDeclarationFixture(rejecting: isRejected)
+		var outcomes = [ModuleDeclarationOutcome]()
+		for order in ModuleDeclarationIDOrder.allCases {
+			let outcome = try await FrozenModuleDeclarationsObservation.$idOrder.withValue(TaskLocalFunction { count in order.positions(count: count) }) {
+				try await Self.outcome(of: types, swiftFileContentByFilePath: [:], namesModule: true)
+			}
+			outcomes.append(outcome)
+		}
+		#expect(outcomes[0].isRejected == isRejected)
+		#expect(outcomes[1] == outcomes[0])
+		#expect(outcomes[2] == outcomes[0])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_givesSameModuleIDsToFrozenDeclarationsAndWritesSameOutput_whenSixFilesAreReadInEveryRotationOrReversed() async throws {
+		// Six files, whose worlds share declarations across parents, are read in each rotation of their order and in
+		// reverse. The freeze numbers records in their sorted order, never in the order files are read, so every
+		// declaration a freeze numbers has one module ID in every order, and the code and diagnostics are the same bytes.
+		// The IDs the tables' serial builder gives follow the order the worlds are built in, and are compared only through
+		// what they produce. Without mocks or a seam, so that every root's world is built in the module's set, which a test
+		// observes.
+		let contents = Self.moduleDeclarationFixture(rejecting: false).map { content in
+			content
+				.replacingOccurrences(of: "(generateDependencyTree: true, generateMock: true)", with: "(isRoot: true)")
+				.replacingOccurrences(of: ", generateMock: true", with: "")
+				.replacingOccurrences(of: "(generateMock: true)", with: "")
+		}
+		#expect(contents.count == 6)
+		var orders = (0..<6).map { rotation in (0..<6).map { (rotation + $0) % 6 } }
+		orders.append(Array((0..<6).reversed()))
+		var outcomes = [ModuleDeclarationOutcome]()
+		var frozenIDsByOrder = [[String: [String: [Int32]]]]()
+		for order in orders {
+			var contentByFilePath = [String: String]()
+			for (position, content) in order.map({ contents[$0] }).enumerated() {
+				contentByFilePath["File\(position).swift"] = content
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsModuleIDsObservation.self)
+			let outcome = try await TypeFactsModuleIDsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await Self.outcome(of: [], swiftFileContentByFilePath: contentByFilePath, namesModule: false)
+			}
+			continuation.finish()
+			// By root, each property label's module IDs where the freeze gave them, in the world's node order.
+			var frozenIDsByRoot = [String: [String: [Int32]]]()
+			for await observation in stream {
+				for (label, ids) in observation.declarations where ids.module >= 0 {
+					frozenIDsByRoot[observation.root, default: [:]][label, default: []].append(ids.module)
+				}
+			}
+			outcomes.append(outcome)
+			frozenIDsByOrder.append(frozenIDsByRoot)
+		}
+		#expect(!frozenIDsByOrder[0].isEmpty)
+		for index in orders.indices.dropFirst() {
+			#expect(outcomes[index] == outcomes[0], "order \(orders[index])")
+			#expect(frozenIDsByOrder[index] == frozenIDsByOrder[0], "order \(orders[index])")
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_givesRootsChildrenFreezeIDsAndRootBuilderID_whenRootIsFrozenAgainstTable() async throws {
+		// A root's world is built from a record frozen against the table, never from the map's own record of the root, so
+		// no freeze numbers the root's declaration: the tables' serial builder gives it an ID of its own, below -1. Its
+		// children are the children of the map's record of `Root`, so the freeze numbers them: `shared: Shared`, which
+		// `Other` builds too as `shared`, has one freeze ID in both worlds, and so do `only: Only` and `Leaf` beneath
+		// `Shared`.
+		let types = [
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let shared: Shared", "@Instantiated let only: Only"]),
+			seamFixtureType(named: "Other", isRoot: true, declarations: ["@Instantiated let shared: Shared"]),
+			seamFixtureType(named: "Shared", declarations: ["@Instantiated let leaf: Leaf"]),
+			seamFixtureType(named: "Only", declarations: []),
+			seamFixtureType(named: "Leaf", declarations: []),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsModuleIDsObservation.self)
+		_ = try await TypeFactsModuleIDsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		continuation.finish()
+		var observationsByRoot = [String: TypeFactsModuleIDsObservation]()
+		for await observation in stream {
+			observationsByRoot[observation.root] = observation
+		}
+		let root = try #require(observationsByRoot["Root"])
+		let other = try #require(observationsByRoot["Other"])
+		let rootShared = try #require(root.declarations.first { $0.label == "shared" }?.ids.module)
+		let otherShared = try #require(other.declarations.first { $0.label == "shared" }?.ids.module)
+		let rootOnly = try #require(root.declarations.first { $0.label == "only" }?.ids.module)
+		let rootLeaf = try #require(root.declarations.first { $0.label == "leaf" }?.ids.module)
+		#expect(rootShared >= 0)
+		#expect(rootShared == otherShared)
+		#expect(rootOnly >= 0)
+		#expect(rootLeaf >= 0)
+		#expect(root.rootModuleID < -1)
+		#expect(other.rootModuleID < -1)
+		#expect(root.rootModuleID != other.rootModuleID)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generate_writesEachRootsCodeAlike_whenRootsSharingCycleAreReadInEitherFileOrderOrJoinedByAnother() async throws {
@@ -1134,5 +1240,165 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		@unknown default:
 			return true
 		}
+	}
+	// MARK: Private
+
+	/// What one run of `generate` produced, compared whole: the generated files, the warnings and the error, each as
+	/// text, and the module info written, as JSON with its fixture directory and the checksum that spells it set aside.
+	private struct ModuleDeclarationOutcome: Equatable {
+		let generatedFiles: [String: String]
+		let warnings: [String]
+		let error: String?
+		let moduleInfo: String?
+
+		var isRejected: Bool {
+			error != nil
+		}
+	}
+
+	/// The orders the module declaration ID renumbering test numbers in: as the freeze does, reversed, and rotated by one.
+	private enum ModuleDeclarationIDOrder: CaseIterable {
+		case identity
+		case reversed
+		case rotated
+
+		func positions(count: Int) -> [Int] {
+			switch self {
+			case .identity:
+				Array(0..<count)
+			case .reversed:
+				Array((0..<count).reversed())
+			case .rotated:
+				(0..<count).map { ($0 + 1) % count }
+			}
+		}
+	}
+
+	/// Six types whose worlds share declarations across parents: a root with a mock, a seam with a mock, two types each
+	/// built by two parents, and a leaf, so that production's, the seam's and the mocks' freezes each number shared
+	/// declarations. Where `rejecting`, the leaf receives a property no path provides.
+	private static func moduleDeclarationFixture(rejecting: Bool) -> [String] {
+		[
+			"""
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class AppRoot: Instantiable {
+			    public init(feature: Feature, settings: Settings, seam: SeamScreen) {
+			        self.feature = feature
+			        self.settings = settings
+			        self.seam = seam
+			    }
+
+			    @Instantiated let feature: Feature
+			    @Instantiated let settings: Settings
+			    @Instantiated let seam: SeamScreen
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class Feature: Instantiable {
+			    public init(store: Store, settings: Settings) {
+			        self.store = store
+			        self.settings = settings
+			    }
+
+			    @Instantiated let store: Store
+			    @Received let settings: Settings
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class Settings: Instantiable {
+			    public init(store: Store) {
+			        self.store = store
+			    }
+
+			    @Instantiated let store: Store
+			}
+			""",
+			"""
+			@Instantiable(generateDependencyTree: true, generateMock: true)
+			public final class SeamScreen: Instantiable {
+			    public init(store: Store, settings: Settings) {
+			        self.store = store
+			        self.settings = settings
+			    }
+
+			    @Instantiated let store: Store
+			    @Instantiated let settings: Settings
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class Store: Instantiable {
+			    public init(leaf: Leaf) {
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			rejecting
+				? """
+				@Instantiable(generateMock: true)
+				public final class Leaf: Instantiable {
+				    public init(missing: Missing) {
+				        self.missing = missing
+				    }
+
+				    @Received let missing: Missing
+				}
+				"""
+				: """
+				@Instantiable(generateMock: true)
+				public final class Leaf: Instantiable {
+				    public init() {}
+				}
+				""",
+		]
+	}
+
+	/// What `generate` produces for `types`, and for the files of `swiftFileContentByFilePath`: in a module named `App`,
+	/// which writes its module info, where `namesModule`. Generated files are keyed by the type each extends, since a
+	/// file's name follows the fixture file that declares the type.
+	private static func outcome(of types: [String], swiftFileContentByFilePath: [String: String], namesModule: Bool) async throws -> ModuleDeclarationOutcome {
+		var filesToDelete = [URL]()
+		defer {
+			for file in filesToDelete {
+				try? FileManager.default.removeItem(at: file)
+			}
+		}
+		do {
+			let output = try await executeSafeDIToolTest(
+				swiftFileContent: types,
+				swiftFileContentByFilePath: swiftFileContentByFilePath,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				skipCompileVerification: true,
+				moduleMembershipArguments: namesModule ? ["--module-name", "App"] : [],
+			)
+			// Each run writes its fixtures in a directory of its own, which the module info and diagnostics spell.
+			let fixtureDirectory = try #require(output.fixtures.writtenPaths.first.map { URL(fileURLWithPath: $0).deletingLastPathComponent().path })
+			// The module info as JSON, without the checksum of its own entry, which the fixture directory's spelling moves.
+			let moduleInfo = try output.moduleInfoFile.map { file in
+				var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(file)) as? [String: Any])
+				object["ownEntryChecksum"] = nil
+				let json = try String(decoding: JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes]), as: UTF8.self)
+				return json.replacingOccurrences(of: fixtureDirectory, with: "FIXTURES")
+			}
+			var generatedFiles = [String: String]()
+			for (fileName, code) in output.generatedFiles ?? [:] {
+				let kind = fileName.hasSuffix("+SafeDIMock.swift") ? "mock" : "code"
+				let extendedType = code.firstMatch(of: #/extension (\w+) \{/#).map { String($0.output.1) } ?? fileName
+				generatedFiles["\(extendedType) \(kind)"] = code
+			}
+			return ModuleDeclarationOutcome(generatedFiles: generatedFiles, warnings: output.warnings.map { withoutFixtureDirectories("\($0)") }, error: nil, moduleInfo: moduleInfo)
+		} catch {
+			return ModuleDeclarationOutcome(generatedFiles: [:], warnings: [], error: withoutFixtureDirectories("\(error)"), moduleInfo: nil)
+		}
+	}
+
+	/// `text` with the directory of each Swift file it spells left out, which differs from run to run.
+	private static func withoutFixtureDirectories(_ text: String) -> String {
+		text.replacing(#/[^\s:"]*/(?=[^/\s:"]+\.swift)/#, with: "")
 	}
 }

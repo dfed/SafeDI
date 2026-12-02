@@ -283,9 +283,9 @@ struct TypeFactsWorldIDs: Sendable {
 		return tables
 	}
 
-	/// The module's ID of `declaration` (`TypeFactsModuleTables.moduleDeclarationID(of:)`).
-	mutating func moduleDeclarationID(of declaration: TypeFactsDeclaration) -> Int32 {
-		tables.moduleDeclarationID(of: declaration)
+	/// The module ID of each of `nodes`, in order (`TypeFactsModuleTables.moduleDeclarationIDs(of:)`).
+	mutating func moduleDeclarationIDs(of nodes: [TypeFactsDeclaration]) -> [Int32] {
+		tables.moduleDeclarationIDs(of: nodes)
 	}
 
 	/// Changes the module's rows of clean declarations' edges in the world's mode (`TypeFactsModuleEdges`), which the
