@@ -13,8 +13,9 @@ and DEBUG where they hold neither DEBUG nor NDEBUG, so that the mocks are those 
 
 Each module's combined output is split into its top-level blocks. For each mocked type whose blocks the two tools write
 differently, OUT/pairs/<seed>-<UUID>-<module>-<type>/ holds:
-  records.swift               ON_TOOL's extension blocks of the type
-  walk.swift                  OFF_TOOL's extension blocks of the type
+  records.swift               ON_TOOL's extension blocks of the type, but a production root's initializer, which is no
+                              mock and goes to production.swift alone
+  walk.swift                  OFF_TOOL's extension blocks of the type, but a production root's initializer
   home<N>.swift               every other block ON_TOOL writes, in any module of the graph, that declares a function
                               and no mock(): each distinct home once, and where modules write one home (type and
                               functions) apart, the copy the pair's module resolves to (its own, else a dependency's)
@@ -55,6 +56,11 @@ import sys
 FUNCTION = re.compile(r'\bfunc\s+(\w+)')
 INITIALIZER = re.compile(r'^\s+(?:(?:public|internal|package|private|fileprivate) )?(?:convenience )?init[(<]', re.M)
 PRODUCTION_ROOT_INITIALIZER = re.compile(r'^\s*(?:(?:public|internal|package) )?(?:convenience )?init\(\) \{', re.M)
+
+
+def is_production_root(block):
+    """Whether an extension block is a production root's initializer: it declares `init()` and no mock()."""
+    return 'func mock(' not in block and PRODUCTION_ROOT_INITIALIZER.search(block) is not None
 EXTENSION = re.compile(r'^(?:(?:public|internal|package|private|fileprivate) )?extension ([\w.]+)')
 FILE_SCOPE_TYPE = re.compile(r'^(?:(?:public|internal|package|private|fileprivate) )?(?:final )?(?:struct|class|enum|actor) ')
 
@@ -183,8 +189,10 @@ def prove(job):
         declarations = on_blocks[module][1]
         mocked = [name for extensions in (on_extensions, off_extensions) for name, type_blocks in extensions.items() if any('func mock(' in block for block in type_blocks)]
         for name in dict.fromkeys(mocked):
-            records = '\n\n'.join(on_extensions.get(name, []))
-            walk = '\n\n'.join(off_extensions.get(name, []))
+            # A production root's initializer is no mock: the proof compares mocks, and production's text against 2.4.5 is
+            # slice.sh's to judge ("same as 2.4.5 or registered"), so its block goes to production.swift alone.
+            records = '\n\n'.join(block for block in on_extensions.get(name, []) if not is_production_root(block))
+            walk = '\n\n'.join(block for block in off_extensions.get(name, []) if not is_production_root(block))
             if records == walk:
                 continue
             pair = os.path.join(out, 'pairs', f'{identity}-{module}-{name}')
@@ -196,7 +204,7 @@ def prove(job):
                 for number, home in enumerate(home for home in side_homes if home not in own.get(name, [])):
                     with open(os.path.join(pair, f'{prefix}{number}.swift'), 'w') as file:
                         file.write(home + '\n')
-            production = [block for block in on_extensions.get(name, []) if 'func mock(' not in block and PRODUCTION_ROOT_INITIALIZER.search(block)]
+            production = [block for block in on_extensions.get(name, []) if is_production_root(block)]
             if production:
                 with open(os.path.join(pair, 'production.swift'), 'w') as file:
                     file.write('\n\n'.join(production) + '\n')
