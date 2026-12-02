@@ -3548,6 +3548,87 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		#expect(roots == [])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsNoMockRootOfAnEarlierModuleToTheObserver_whenALaterModuleRejectsTheGraph() async {
+		// `Feed`'s run generates its mock root and returns; `App`'s then rejects `MyService`, which its hand-written mock and
+		// its initializer build with one configuration. The graph generates nothing, so no observer reads `Feed`'s report.
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true)
+				public struct FeedRoot: Instantiable {
+				    public init(feedChild: FeedChild) {
+				        self.feedChild = feedChild
+				    }
+				    @Instantiated let feedChild: FeedChild
+				}
+				""",
+				"""
+				@Instantiable
+				public struct FeedChild: Instantiable {
+				    public init() {}
+				}
+				""",
+			]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true)
+				public struct Parent: Instantiable {
+				    public init(service: ServiceProtocol, concreteService: MyService) {
+				        self.service = service
+				        self.concreteService = concreteService
+				    }
+				    @Instantiated let service: ServiceProtocol
+				    @Instantiated let concreteService: MyService
+				}
+				""",
+				"""
+				public protocol ServiceProtocol {}
+				""",
+				"""
+				@Instantiable
+				public struct Logger: Instantiable {
+				    public init() {}
+				}
+				""",
+				"""
+				@Instantiable(fulfillingAdditionalTypes: [ServiceProtocol.self])
+				public struct MyService: ServiceProtocol, Instantiable {
+				    public init(feedChild: FeedChild, logger: Logger) {
+				        self.feedChild = feedChild
+				        self.logger = logger
+				    }
+				    @Instantiated let feedChild: FeedChild
+				    @Instantiated let logger: Logger
+				}
+				""",
+				"""
+				@Instantiable(fulfillingAdditionalTypes: [ServiceProtocol.self], mockOnly: true)
+				extension MyService {
+				    public static func mock(feedChild: FeedChild = FeedChild()) -> ServiceProtocol { MyService(feedChild: feedChild, logger: Logger()) }
+				}
+				""",
+			], dependencies: ["Feed"]),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		await assertThrowsError(containing: "Generated mocks build `MyService`") {
+			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+				}
+			}
+		}
+		filesToDelete += filesMade
+		continuation.finish()
+		var roots = [String]()
+		for await report in stream {
+			roots.append(report.root)
+		}
+		#expect(roots == [])
+	}
+
 	/// Dependencies the mock cannot build, instantiated by the root and by a node, which share a label and so are named apart,
 	/// received beneath the node by a lazy type and a type built in a `@Sendable` function.
 	/// A root that instantiates two values no declaration fulfills, which `mock()` takes, and receives a `Garage` whose
