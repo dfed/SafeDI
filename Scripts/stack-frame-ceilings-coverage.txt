@@ -1,0 +1,9 @@
+# What Scripts/async-frame-check.py holds the Linux test bundle to, the release build with coverage that the tests run
+# in. Coverage counters make a frame about three times its size in the plain release build, so this build is where a
+# frame first passes what a task group's thread has: its stack is 512 KB. Every generator function's stack frame is
+# held to 64 KB whether or not a line names it; a `stack ` line lists a function that is over, with its frame rounded
+# up to a multiple of 512 bytes, and such a ceiling only falls. The plain release build's lines are in
+# async-frame-ceilings.txt.
+#
+# The deepest path of direct calls beneath the lowering of a mock root, at half of a task thread's stack.
+262144 deepest SafeDICore.ScopeGenerator.lowerMockRoot

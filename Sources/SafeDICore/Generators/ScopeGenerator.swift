@@ -3290,6 +3290,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 
 	/// The extension a root of the dependency tree declares around `statements`, the body the type key laid out; nothing
 	/// for a root without dependencies.
+	@inline(never)
 	static func rootCode(of instantiable: Instantiable, writing statements: [GeneratedCode]) throws -> GeneratedCode {
 		try rootInitializer(of: instantiable)?.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim))) ?? .empty
 	}
@@ -5340,6 +5341,10 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// this run generates, from its module's configuration (`SeamResolution.generatesPlainDependencyTreeInitializers`).
 		/// No signature, call or guard reads it, so no caller depends on another module's setting.
 		var generatesPlainInitializers = false
+		/// The path of each of the seam's own sites, in the order the seam's tree reaches them, a site's key (`SeamSiteID`)
+		/// being its position (`SeamBuilderParameters.HolesAndPlaces.sitePathsInWalkOrder`). As `callRoutes`, only the
+		/// generation of the seam's own tree reads it, so no signature holds it and no module info file stores it.
+		var sitePathsInWalkOrder = [[Property]]()
 
 		/// The call of each deferred parameter's autoclosure that an alias the seam declares, keeping the parameter's
 		/// label, is bound from, by label. Such an alias is the parameter's only reader – every declaration beneath it
@@ -5398,6 +5403,15 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// The public mocks other modules generate, by type, whose declarations decide which places of one the mock builds
 		/// inline are holes of its module (`ScopeGenerator.holeBuildersByInlinePlace(in:buildersByFamily:foreignPublicMocks:)`).
 		let foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock]
+		/// The call parts of the module's filled calls of other modules' public mocks, made once for the module, which each
+		/// mock root's world reads rather than makes (`MockWorldsGraph.callParts`); empty where the module builds no mock
+		/// worlds' graph. Set again only in the driver's serial phase, once the first roots of its shared calls spelled their
+		/// fills' functions (`MockWorldsCallParts.store(fillFunctionCode:for:of:)`).
+		var publicMockCallParts: MockWorldsCallParts
+		/// The facts of every record the driver's serial phase reached in the module's mock graphs, frozen, which each
+		/// root's lowering reads rather than makes again (`TypeFactsRecordFacts.ByRecord.init(reading:)`). It holds those
+		/// records and their facts for as long as the context lives, which ends with the mock pass.
+		let moduleRecordFacts: TypeFactsRecordFacts.ByRecord.Frozen
 	}
 
 	let scopeData: ScopeData
@@ -6978,60 +6992,29 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		}
 	}
 
-	/// The lines that bind the run structs the box's arguments read, before the box.
-	nonisolated private var runStructBindingLinesBeforeBox: String {
-		valuesBindings.filter { $0.formsRunAfter != nil }.map { "\($0.line(readingInstancesOf: callSiteLazilyInstantiatedInstanceProperties))\n" }.joined()
+	/// What `valuesBindingArguments` reads, as a text place lists its reads (`SeamHoles.ValuesBinding.reads(readingInstancesOf:)`).
+	nonisolated private var valuesBindingArgumentReads: [PlaceRead] {
+		valuesBindings.filter { $0.formsRunAfter == nil }.flatMap { $0.reads(readingInstancesOf: callSiteLazilyInstantiatedInstanceProperties) }
 	}
 
-	/// The lines at the top of a boxed loop member's builder function that unbox its own payloads under their names, so
-	/// everything beneath reads them as it reads a payload bound before the function.
-	nonisolated private func loopLevelsUnboxingLines(from loopLevelsName: String) -> [String] {
-		valuesBindings.filter { $0.formsRunAfter == nil }.map { "\(Self.standardIndent)let \($0.bindingName) = \(loopLevelsName).\($0.bindingName)" }
+	/// The payloads this scope binds where it is a member of a loop that is not boxed, each a place of its own, which its
+	/// parent writes before the loop's first member (`BodyChildren.valuesBindingPlacesByLoop`).
+	nonisolated private var loopValuesBindingPlaces: [GeneratedCode] {
+		HoleSitePlaces.valuesBindingPlaces(of: valuesBindings, readingInstancesOf: callSiteLazilyInstantiatedInstanceProperties, bindsLoopPayloads: true) ?? []
 	}
 
-	/// The binding of a boxed loop's box, `name`, an instance of `typeName` made of `arguments`, the payloads of the loop's
-	/// members in the order the body generates them (see `boxedLoops`).
-	private static func loopLevelsBinding(named name: String, ofType typeName: String, arguments: [String]) -> String {
-		var lines = ["let \(name) = \(typeName)("]
-		lines.append(arguments.map { "\(standardIndent)\($0)" }.joined(separator: ",\n"))
-		lines.append(")")
-		return lines.joined(separator: "\n") + "\n"
+	/// The run structs the box's arguments read, each a place of its own, bound before the box.
+	nonisolated private var runStructBindingPlacesBeforeBox: [GeneratedCode] {
+		HoleSitePlaces.valuesBindingPlaces(of: valuesBindings.filter { $0.formsRunAfter != nil }, readingInstancesOf: callSiteLazilyInstantiatedInstanceProperties, bindsLoopPayloads: true) ?? []
 	}
 
-	/// The private class a boxed loop's box is (`boxedLoops`), which the seam whose tree it is declares beside its
-	/// initializers: a local type cannot be declared in a generic context, which a seam's initializer can be, and a type
-	/// nested in the seam reaches the generic parameters of an enclosing generic type. Each binding is a stored property of
-	/// its own, so that a member's function reads its own in constant time; a tuple held behind a generic parameter was
-	/// copied whole on each read, and a walk of the loop grew with its square.
-	struct LoopLevelsType {
-		/// The class that holds `bindings`, the payloads of a loop's members, in the order the body generates them.
-		init(holding bindings: [SeamHoles.ValuesBinding]) {
-			// Named after what it holds, so that two loops that hold the same bindings share one declaration, and no other loop
-			// of the seam's tree, nor any tier, can declare another class of the name.
-			var hash = SeamSignatureHash()
-			for binding in bindings {
-				hash.combine(binding.bindingName)
-				hash.combine(binding.boundType.asSource)
-			}
-			name = "\(ReservedName.loopLevelsTypeName)_\(hash.hexadecimal)"
-			let memberIndent = ScopeGenerator.standardIndent + ScopeGenerator.standardIndent
-			var lines = [
-				"\(ScopeGenerator.standardIndent)/// Holds the payloads of a loop of builders, so that each builder function of the loop captures one reference.",
-				"\(ScopeGenerator.standardIndent)nonisolated private final class \(name) {",
-				"\(memberIndent)init(",
-			]
-			lines.append(bindings.map { "\(memberIndent)\(ScopeGenerator.standardIndent)\($0.bindingName): \($0.boundType.asSource)" }.joined(separator: ",\n"))
-			lines.append("\(memberIndent)) {")
-			lines += bindings.map { "\(memberIndent)\(ScopeGenerator.standardIndent)self.\($0.bindingName) = \($0.bindingName)" }
-			lines += ["\(memberIndent)}", ""]
-			lines += bindings.map { "\(memberIndent)let \($0.bindingName): \($0.boundType.asSource)" }
-			lines.append("\(ScopeGenerator.standardIndent)}")
-			declaration = lines.joined(separator: "\n")
+	/// The places at the top of a boxed loop member's builder function that unbox its own payloads under their names, so
+	/// everything beneath reads them as it reads a payload bound before the function, each reading the box, as a member
+	/// call's place reads its struct (`memberCallPlaces`).
+	nonisolated private func loopLevelsUnboxingPlaces(from loopLevelsName: String) -> [GeneratedCode] {
+		valuesBindings.filter { $0.formsRunAfter == nil }.map { binding in
+			LoopLevelsType.unboxingPlace(of: binding.bindingName, boundType: binding.boundType, from: loopLevelsName)
 		}
-
-		let name: String
-		/// The class's declaration, indented as a member of the seam's extension.
-		let declaration: String
 	}
 
 	/// The labels two or more of this scope's children declare, each as another property. Only a mock root has any: it
@@ -7514,6 +7497,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 
 	/// The `propertiesGeneratedLater` of the scopes this scope's builder function builds, given those of this scope: the
 	/// forms the function's parameters provide are bound inside it.
+	@inline(never)
 	nonisolated private func bodyPropertiesGeneratedLater(_ propertiesGeneratedLater: Set<Property>) -> Set<Property> {
 		guard declaresCycleParameters || !reboundProperties.isEmpty, !propertiesGeneratedLater.isEmpty else { return propertiesGeneratedLater }
 		return propertiesGeneratedLater.subtracting(bodyProvidedForms.map(\.asUnwrappedProperty))
@@ -7742,8 +7726,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// call by where it lives: a root function the root declares (`calledRootFunctionNames`), or a function the call's
 	/// builder function declares in place (`keptFunctionNames`). A builder's forwarded values are bound inside its
 	/// text, so a read of one of `forwardedProperties`' labels is no read outside it. Where a test observes it
-	/// (`SeamCallRecordObservation`) and the call forwards nothing, the place's record as the engine is to spell it is handed
-	/// to the test beside its text.
+	/// (`SeamCallRecordObservation`), a filled call's record as the engine is to spell it is handed to the test beside its
+	/// text (`observeFilledCall`), and so is a call's that forwards nothing and fills no place.
 	nonisolated private func seamCallRecord(
 		of property: Property,
 		instantiable: Instantiable,
@@ -7761,7 +7745,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		inPlaceStatements: (before: [GeneratedCode], after: [GeneratedCode])?,
 		lineEnd: String,
 	) throws(Initializer.GenerationError) -> PlaceRecord? {
-		if SeamCallRecordObservation.observer != nil, forwardedProperties.isEmpty {
+		if SeamCallRecordObservation.observer != nil {
 			try observeFilledCall(of: property, instantiable: instantiable, seamCall: seamCall, erasedToConcreteExistential: erasedToConcreteExistential, code: code, unavailableProperties: unavailableProperties, builderFunctionNames: builderFunctionNames, inlinePlaceBuilder: inlinePlaceBuilder)
 		}
 		guard isPlannedByTypeKey(builderFunctionNames: builderFunctionNames, fillPlaceBindings: fillPlaceBindings, separatesValuesBindings: separatesValuesBindings),
@@ -7857,16 +7841,14 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		var record = AliasPlaceRecord(property: property, fulfillingProperty: nil, text: text, reads: reads)
 		record.declaredFunctionNames = declaredFunctionName.map { [$0] } ?? []
 		record.calledRootFunctionNames = rootFunctionNames
+		record.listsEveryRootFunctionOfPlan = true
 		record.keptFunctionNames = keptFunctionNames
-		// A call that passes every place up and reaches no root function is spelled by the engine from its record where its
-		// text is written: the guard line, and a construction that hands each builder the member of the struct it passes up.
-		// A call that fills a place keeps its text, whose dispatchers the record does not hold, and so does a call whose text
-		// keeps functions in place (`keptFunctionNames`): the level functions a builder argument's closure declares, which no
-		// closure argument of the record spells. A call that makes a member of a loop of builders again is a built place, as
-		// node records make it (`NodeRecords.seamCallRecord`): its function's statements are the rebindings, which the engine
-		// reads, so the construction reads each one, then the guard line; it keeps its text where it builds anything after
-		// its guard line.
-		if let inPlaceStatements, !fillsAPlace, rootFunctionNames.isEmpty, keptFunctionNames.isEmpty, reboundProperties.isEmpty || inPlaceStatements.after.isEmpty, let declaredFunctionName {
+		// A call that passes every place up and reaches no root function, outside a loop of builders, is spelled by the
+		// engine from its record where its text is written: the guard line, and a construction that hands each builder the
+		// member of the struct it passes up. A call that fills a place keeps its text, whose dispatchers the record does not
+		// hold, and so does a call whose text keeps functions in place (`keptFunctionNames`): the level functions a builder
+		// argument's closure declares, which no closure argument of the record spells.
+		if let inPlaceStatements, !fillsAPlace, rootFunctionNames.isEmpty, keptFunctionNames.isEmpty, reboundProperties.isEmpty, let declaredFunctionName {
 			var arguments = argumentReads
 			var argumentValues = [Int: ValuePath]()
 			var closureArguments = [ClosureArgumentEntry]()
@@ -7982,9 +7964,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// seam call, and no member call, but where the payloads or the member calls are places of their own
 	/// (`separatesValuesBindings`, `separatesMemberCalls`).
 	nonisolated private func isPlannedByTypeKey(builderFunctionNames: BuilderFunctionNames, fillPlaceBindings: FillPlaceBindings, separatesValuesBindings: Bool = false, separatesMemberCalls: Bool = false, isBuiltByFillPlanned: Bool = false) -> Bool {
-		(valuesBindingLines.isEmpty || separatesValuesBindings)
-			&& builderFunctionNames.loopValuesBindingLines?.isEmpty != false
-			&& builderFunctionNames.loopLevelsName == nil
+		// A loop member's payloads are places its parent writes before the loop (`BodyChildren.valuesBindingPlacesByLoop`).
+		(valuesBindingLines.isEmpty || separatesValuesBindings || builderFunctionNames.loopBindsPayloads)
 			&& builderFunctionNames.receivedFunctionName == nil
 			&& rebindingsArePlannedByTypeKey(builderFunctionNames: builderFunctionNames)
 			&& (memberCallLines.isEmpty || separatesMemberCalls)
@@ -8176,9 +8157,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		let loopMemberDeclarationsByLoop: [Int: [Property: LoopRebinding]]
 		/// The `_received` function of each member, by its index among `orderedChildren`, that takes cycle parameters.
 		let receivedFunctionNameByIndex: [Int: String]
-		/// Per loop: the lines binding its members' payloads, the index of the member that binds them, and the name of a
-		/// boxed loop's box.
-		let valuesBindingLinesByLoop: [Int: String]
+		/// Per loop: the places binding its members' payloads (a boxed loop's run structs, then its box), which the body writes
+		/// before the member at the index that follows, and the name of a boxed loop's box.
+		let valuesBindingPlacesByLoop: [Int: [GeneratedCode]]
 		let valuesBindingMemberIndexByLoop: [Int: Int]
 		let loopLevelsNameByLoop: [Int: String]
 		/// The fills an override closure of the call is handed a function over.
@@ -8265,10 +8246,11 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		var memberFunctionByProperty = [Property: (property: Property, generator: ScopeGenerator, functionName: String)]()
 		// The payloads of each loop's members, in the order the body generates them, and the index of the member that binds
 		// them all: the loop's first. A boxed loop (`boxedLoops`) binds them in its box, named in `loopLevelsNameByLoop`.
-		var valuesBindingLinesByLoop = [Int: String]()
+		var valuesBindingPlacesByLoop = [Int: [GeneratedCode]]()
 		var valuesBindingMemberIndexByLoop = [Int: Int]()
 		var boxedArgumentsByLoop = [Int: [String]]()
-		var runStructLinesByLoop = [Int: String]()
+		var boxedReadsByLoop = [Int: [PlaceRead]]()
+		var runStructPlacesByLoop = [Int: [GeneratedCode]]()
 		var loopLevelsNameByLoop = [Int: String]()
 		if !receivedBuilderLoops.loopByChildIndex.isEmpty {
 			// A child is told apart from its siblings by its index, never by its generator, which a sibling can hold too.
@@ -8277,9 +8259,10 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				guard let loop = loopByChildIndex[child.index] else { continue }
 				if boxedLoops[loop] != nil {
 					boxedArgumentsByLoop[loop, default: []] += child.generator.valuesBindingArguments
-					runStructLinesByLoop[loop, default: ""] += child.generator.runStructBindingLinesBeforeBox
+					boxedReadsByLoop[loop, default: []] += child.generator.valuesBindingArgumentReads
+					runStructPlacesByLoop[loop, default: []] += child.generator.runStructBindingPlacesBeforeBox
 				} else {
-					valuesBindingLinesByLoop[loop, default: ""] += child.generator.valuesBindingLines
+					valuesBindingPlacesByLoop[loop, default: []] += child.generator.loopValuesBindingPlaces
 				}
 				if valuesBindingMemberIndexByLoop[loop] == nil {
 					valuesBindingMemberIndexByLoop[loop] = index
@@ -8314,7 +8297,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				)
 				if let loopLevelsName = claimedNames.loopLevelsName, let box {
 					loopLevelsNameByLoop[loop] = loopLevelsName
-					valuesBindingLinesByLoop[loop] = runStructLinesByLoop[loop, default: ""] + Self.loopLevelsBinding(named: loopLevelsName, ofType: box.typeName, arguments: box.arguments)
+					valuesBindingPlacesByLoop[loop] = runStructPlacesByLoop[loop, default: []] + [LoopLevelsType.place(named: loopLevelsName, ofType: box.typeName, arguments: box.arguments, reads: boxedReadsByLoop[loop, default: []])]
 				}
 				if let receivedFunctionName = claimedNames.receivedFunctionName {
 					functionName = receivedFunctionName
@@ -8406,7 +8389,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			childBuilderFunctionNames: childBuilderFunctionNames,
 			loopMemberDeclarationsByLoop: loopMemberDeclarationsByLoop,
 			receivedFunctionNameByIndex: receivedFunctionNameByIndex,
-			valuesBindingLinesByLoop: valuesBindingLinesByLoop,
+			valuesBindingPlacesByLoop: valuesBindingPlacesByLoop,
 			valuesBindingMemberIndexByLoop: valuesBindingMemberIndexByLoop,
 			loopLevelsNameByLoop: loopLevelsNameByLoop,
 			overrideFillKeys: overrideFillKeys,
@@ -8451,7 +8434,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			builderFunctionNames.loopMemberDeclarations = body.loopMemberDeclarationsByLoop[loop, default: [:]]
 			builderFunctionNames.receivedFunctionName = body.receivedFunctionNameByIndex[index]
 			if !child.generator.isAlias {
-				builderFunctionNames.loopValuesBindingLines = body.valuesBindingMemberIndexByLoop[loop] == index ? body.valuesBindingLinesByLoop[loop, default: ""] : ""
+				builderFunctionNames.loopBindsPayloads = true
 				builderFunctionNames.loopLevelsName = body.loopLevelsNameByLoop[loop]
 			}
 		}
@@ -8489,7 +8472,14 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 					body.seamCallBody.readsWhatNoRecordLists = true
 				}
 			}
-			body.generatedProperties.append(code)
+			// The first member of a loop of builders follows the places that bind every member's payloads.
+			if let loop = receivedBuilderLoops.loopByChildIndex[child.index], body.valuesBindingMemberIndexByLoop[loop] == index, let places = body.valuesBindingPlacesByLoop[loop], !places.isEmpty {
+				// Each a statement of the body, indented as the child's code is (`generateCode(codeGeneration:leadingWhitespace:…)`).
+				body.generatedProperties += leadingMemberWhitespace.isEmpty ? places : places.map { GeneratedCode.indented($0, by: leadingMemberWhitespace) }
+				body.generatedProperties.append(code)
+			} else {
+				body.generatedProperties.append(code)
+			}
 		}
 	}
 
@@ -8553,16 +8543,21 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// itself (`rootFunctionFillKeys`), such a dispatcher of the call, or a function of an enclosing call, which it calls by
 	/// name (and which the root declares beside it or keeps it in place), with no struct of an enclosing call's level to
 	/// hand on. `ownFillKeys` are the keys of the call's fills.
-	nonisolated private static func rootFunctionDispatcherKeys(of dispatchers: [FillDispatcher], inlinedFills: [String: FillDispatcher.InlinedFill], rootFunctionFillKeys: Set<String>, ownFillKeys: Set<String>, capturingCallerDeclarations capturingKeys: Set<String>) -> Set<String> {
+	///
+	/// `inlinedFills` counts only where `inlinedFillKeysReadingCallersDeclarations` does not hold the key, and `ownFillKeys`
+	/// is asked only where some dispatcher may still capture nothing.
+	nonisolated private static func rootFunctionDispatcherKeys(of dispatchers: [FillDispatcher], inlinedFills: [String: FillDispatcher.InlinedFill], inlinedFillKeysReadingCallersDeclarations: Set<String>, rootFunctionFillKeys: Set<String>, ownFillKeys: () -> Set<String>, capturingCallerDeclarations capturingKeys: Set<String>) -> Set<String> {
 		var keys = Set(dispatchers.filter { !$0.takesPassUp && $0.carriedInnerScopes.isEmpty && !capturingKeys.contains($0.key) }.map(\.key))
-		let ownKeys = ownFillKeys.union(dispatchers.map(\.key))
+		guard !keys.isEmpty else { return keys }
+		let ownKeys = ownFillKeys().union(dispatchers.map(\.key))
 		var changed = true
 		while changed {
 			changed = false
 			for dispatcher in dispatchers where keys.contains(dispatcher.key) {
 				let capturesNothing = dispatcher.cases.allSatisfy { dispatcherCase in
 					guard let target = dispatcherCase.target else { return false }
-					return target.reusedCarriedInnerScopes.isEmpty && (inlinedFills[target.key] != nil || rootFunctionFillKeys.contains(target.key) || keys.contains(target.key) || !ownKeys.contains(target.key))
+					let isInlinedFillReadingNoCallersDeclaration = inlinedFills[target.key] != nil && !inlinedFillKeysReadingCallersDeclarations.contains(target.key)
+					return target.reusedCarriedInnerScopes.isEmpty && (isInlinedFillReadingNoCallersDeclaration || rootFunctionFillKeys.contains(target.key) || keys.contains(target.key) || !ownKeys.contains(target.key))
 				}
 				if !capturesNothing {
 					keys.remove(dispatcher.key)
@@ -8664,7 +8659,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				capturingKeys.insert(dispatcher.key)
 			}
 		}
-		let rootFunctionKeys = Self.rootFunctionDispatcherKeys(of: body.callDispatchers, inlinedFills: body.inlinedFills.filter { !body.inlinedFillKeysReadingCallersDeclarations.contains($0.key) }, rootFunctionFillKeys: body.rootFunctionFillKeys, ownFillKeys: Set(body.orderedChildren.compactMap(\.generator.fillKey)), capturingCallerDeclarations: capturingKeys)
+		let rootFunctionKeys = Self.rootFunctionDispatcherKeys(of: body.callDispatchers, inlinedFills: body.inlinedFills, inlinedFillKeysReadingCallersDeclarations: body.inlinedFillKeysReadingCallersDeclarations, rootFunctionFillKeys: body.rootFunctionFillKeys, ownFillKeys: { Set(body.orderedChildren.compactMap(\.generator.fillKey)) }, capturingCallerDeclarations: capturingKeys)
 		if let observer = FillEmissionDecisionsObservation.observer {
 			observeFillEmissionDecisions(of: body, rootFunctionKeys: rootFunctionKeys, capturingKeys: capturingKeys, fillPlaceBindings: fillPlaceBindings, labelsHiddenByReenteringCalls: labelsHiddenByReenteringCalls, observer: observer.function)
 		}
@@ -8852,9 +8847,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		FillDispatcher.InlinedFill(hole: fill.fillHole, carrierUse: fill.fillCarrierUse, builtProperty: fill.propertiesToGenerate.first?.property, code: code, leadingMemberWhitespace: leadingMemberWhitespace)
 	}
 
-	/// The facts the tree builds each fill of a seam call no fill encloses with, by the fill's key, as projections
-	/// (`FillFacts.projection`).
-	nonisolated func fillFactsProjectionsOfCallsOutsideFills() -> [String: String] {
+	/// The facts the tree builds each fill of a seam call with, a call inside a fill's tree too, by the fill's key, as
+	/// projections (`FillFacts.projection`).
+	nonisolated func fillFactsProjections() -> [String: String] {
 		var projections = [String: String]()
 		var pending = [self]
 		while let generator = pending.popLast() {
@@ -8891,6 +8886,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 					readsInnerScopes: treeReads.readsInnerScopes,
 					innerScopeParameters: child.fillCallerReads.innerScopeParameters,
 				).projection + "; sources: " + child.fillCallerReads.parameterByLabel.keys.sorted().map { "\($0) \((child.fillCallerReads.argumentByLabel[$0] ?? .nil).spelled)" }.joined(separator: ", ")
+				// A call inside the fill's tree fills places of its own.
+				pending.append(filled)
 			}
 		}
 		return projections
@@ -9024,12 +9021,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// that calls it, on one line where `onOneLine` holds.
 	///
 	/// `unwrappedTypeDescription` is the property's unwrapped type as a construction spells it (`spelledForConstruction`),
-	/// which a caller that spells it already hands in rather than spelling it again.
-	private static func instantiatorExpression(of property: Property, spelledForConstruction unwrappedTypeDescription: String? = nil, isErased erasedToConcreteExistential: Bool, handing functionName: String, forwardedArguments: String, onOneLine: Bool) -> String {
-		let unwrappedTypeDescription = unwrappedTypeDescription ?? property
-			.typeDescription
-			.unwrapped
-			.spelledForConstruction
+	/// which the caller spells already.
+	private static func instantiatorExpression(of property: Property, spelledForConstruction unwrappedTypeDescription: String, isErased erasedToConcreteExistential: Bool, handing functionName: String, forwardedArguments: String, onOneLine: Bool) -> String {
 		guard !forwardedArguments.isEmpty || erasedToConcreteExistential else { return "\(unwrappedTypeDescription)(\(functionName))" }
 		let call: Expression = .call(function: functionName, arguments: forwardedArguments)
 		let closureBody = erasedToConcreteExistential ? Expression.erasure(call, as: property.typeDescription.unwrapped.asInstantiatedType).spelled : call.spelled
@@ -9176,11 +9169,11 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// For a member of a loop of builders whose function takes parameters a lazy cycle needs, the name of the function
 		/// of no such parameters its wrappers hand, which passes them; `nil` for every other scope.
 		var receivedFunctionName: String?
-		/// For a member of a loop of builders, the lines that bind the payloads of every member of its loop, which the first
-		/// member emits before its declarations and every other member leaves out: a member's function can call any other
-		/// member's, which reads that member's payload, so each is bound before the loop's first function. `nil` for every
-		/// other scope, which binds its own payloads before its builder function.
-		var loopValuesBindingLines: String?
+		/// Whether the scope is a member of a loop of builders, whose payloads its parent binds with every other member's
+		/// before the loop's first member, each a place of its own (`BodyChildren.valuesBindingPlacesByLoop`): a member's
+		/// function can call any other member's, which reads that member's payload. Every other scope binds its own
+		/// payloads before its builder function.
+		var loopBindsPayloads = false
 		/// For a member of a loop its parent boxes (`boxedLoops`), the name of the box, from which its builder function
 		/// first unboxes its own payloads and levels under their names; `nil` for every other scope.
 		var loopLevelsName: String?
@@ -9365,6 +9358,51 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 
 	// MARK: Code Generation
 
+	/// The code of a root scope, a seam's or the dependency tree's, in an async frame of its own: each scope's task holds
+	/// `generatePropertyCode`'s frame, which holds a slot for each of its branches, so the branch only a root takes is kept
+	/// out of it (`.claude/rules/emission-decisions.md`).
+	@inline(never)
+	private func generateRootCode(
+		of instantiable: Instantiable,
+		seamRoot: SeamRoot?,
+		codeGeneration: CodeGeneration,
+		unavailableProperties: Set<Property>,
+		propertiesGeneratedLater: Set<Property>,
+		builderFunctionNames: BuilderFunctionNames,
+		fillPlaceBindings: FillPlaceBindings,
+	) async throws -> GeneratedCode {
+		switch codeGeneration {
+		case .dependencyTree:
+			if let seamRoot {
+				// Only a seam’s tree declares its local functions `@inline(never)` (`LocalFunctionInlining`).
+				return try await LocalFunctionInlining.$isNeverInlined.withValue(true) {
+					try await .text(generateSeamRootCode(
+						instantiable: instantiable,
+						seamRoot: seamRoot,
+						unavailableProperties: unavailableProperties,
+						propertiesGeneratedLater: propertiesGeneratedLater,
+						builderFunctionNames: builderFunctionNames,
+						fillPlaceBindings: fillPlaceBindings,
+					))
+				}
+			}
+			guard let rootInitializer = try Self.rootInitializer(of: instantiable) else { return .empty }
+			// A root’s tree keeps its local functions inlinable, where a seam’s does not (`LocalFunctionInlining`).
+			// A root of the dependency tree plans its children at once (`ConcurrentChildCode`).
+			let childCode = try await ConcurrentChildCode.$plansChildrenAtOnce.withValue(true) {
+				try await generateProperties(
+					propertiesGeneratedLater: propertiesGeneratedLater,
+					enclosingFunctionNames: builderFunctionNames.enclosingFunctionNames,
+					leadingMemberWhitespace: "        ",
+					fillPlaceBindings: fillPlaceBindings,
+				).statements
+			}
+			// A test that observes node records compares this body with theirs.
+			NodeRecordsObservation.rootBodyObserver?(childCode)
+			return Self.rootCode(of: rootInitializer, writing: consume childCode)
+		}
+	}
+
 	/// Generates code for this scope. Dependency-tree mode emits the full subtree
 	/// recursively. Mock mode only reaches this function for `.root` scopes, which
 	/// delegate to `generateMockRootCode`; non-root mock code is produced by
@@ -9382,36 +9420,15 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	) async throws -> GeneratedCode {
 		switch scopeData {
 		case let .root(instantiable, seamRoot):
-			switch codeGeneration {
-			case .dependencyTree:
-				if let seamRoot {
-					// Only a seam’s tree declares its local functions `@inline(never)` (`LocalFunctionInlining`).
-					return try await LocalFunctionInlining.$isNeverInlined.withValue(true) {
-						try await .text(generateSeamRootCode(
-							instantiable: instantiable,
-							seamRoot: seamRoot,
-							unavailableProperties: unavailableProperties,
-							propertiesGeneratedLater: propertiesGeneratedLater,
-							builderFunctionNames: builderFunctionNames,
-							fillPlaceBindings: fillPlaceBindings,
-						))
-					}
-				}
-				guard let rootInitializer = try Self.rootInitializer(of: instantiable) else { return .empty }
-				// A root’s tree keeps its local functions inlinable, where a seam’s does not (`LocalFunctionInlining`).
-				// A root of the dependency tree plans its children at once (`ConcurrentChildCode`).
-				let childCode = try await ConcurrentChildCode.$plansChildrenAtOnce.withValue(true) {
-					try await generateProperties(
-						propertiesGeneratedLater: propertiesGeneratedLater,
-						enclosingFunctionNames: builderFunctionNames.enclosingFunctionNames,
-						leadingMemberWhitespace: "        ",
-						fillPlaceBindings: fillPlaceBindings,
-					).statements
-				}
-				// A test that observes node records compares this body with theirs.
-				NodeRecordsObservation.rootBodyObserver?(childCode)
-				return Self.rootCode(of: rootInitializer, writing: consume childCode)
-			}
+			return try await generateRootCode(
+				of: instantiable,
+				seamRoot: seamRoot,
+				codeGeneration: codeGeneration,
+				unavailableProperties: unavailableProperties,
+				propertiesGeneratedLater: propertiesGeneratedLater,
+				builderFunctionNames: builderFunctionNames,
+				fillPlaceBindings: fillPlaceBindings,
+			)
 		case let .property(
 			instantiable,
 			property,
@@ -9474,7 +9491,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				valuesBindings: valuesBindings,
 				carrierUse: siteCarrierUse,
 				readingInstancesOf: callSiteLazilyInstantiatedInstanceProperties,
-				loopBindsPayloads: builderFunctionNames.loopValuesBindingLines != nil,
+				loopBindsPayloads: builderFunctionNames.loopBindsPayloads,
 			)
 		case let .fill(hole, functionName):
 			let fillCode = try await generateFillCode(
@@ -9488,7 +9505,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				enclosingFunctionNames: builderFunctionNames.enclosingFunctionNames,
 				fillPlaceBindings: fillPlaceBindings,
 			)
-			return .place(PlacePlan(code: fillCode))
+			return Self.fillPlace(fillCode)
 		case let .alias(property, fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable, declarationReference):
 			return aliasPlace(
 				of: property,
@@ -9506,6 +9523,13 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	// grew that frame by about 5.6 KB, and the peak memory of a module of 1,200 seams by about 15 MB.
 
 	/// The place of a scope that closes a cycle, written as `closingCode`.
+	/// The place of a fill, `code`, which is hosted as its text until fills are planned (`.claude/rules/emission-decisions.md`).
+	/// Never inlined, as the functions below are not, so that the place's plan takes no slot in `generatePropertyCode`'s frame.
+	@inline(never)
+	private static func fillPlace(_ code: GeneratedCode) -> GeneratedCode {
+		.place(PlacePlan(code: code))
+	}
+
 	@inline(never)
 	private func closingPlace(
 		closingCode: String,
@@ -9570,7 +9594,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// reads, so the type key lays them out as the scope's parent's statements; `nil` where there are none, or where a
 	/// loop's box holds them.
 	nonisolated private func valuesBindingPlaces(builderFunctionNames: BuilderFunctionNames) -> [GeneratedCode]? {
-		guard builderFunctionNames.loopValuesBindingLines == nil else { return nil }
+		guard !builderFunctionNames.loopBindsPayloads else { return nil }
 		return HoleSitePlaces.valuesBindingPlaces(of: valuesBindings, readingInstancesOf: callSiteLazilyInstantiatedInstanceProperties)
 	}
 
@@ -9754,11 +9778,11 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				cycleArguments: cycleParameterArguments(unavailableProperties: unavailableProperties).joined(separator: ", "),
 				erasedToConcreteExistential: erasedToConcreteExistential,
 			)
-			return "\(builderFunctionNames.loopValuesBindingLines ?? valuesBindingLines)\(BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled) = \(lazilyInstantiatedInstantiation)"
+			return "\(builderFunctionNames.loopBindsPayloads ? "" : valuesBindingLines)\(BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled) = \(lazilyInstantiatedInstantiation)"
 		case .constant:
 			// It is typed as a constant with content is. A closer builds nothing, so it holds no seam's site and
 			// `valuesBindingLines` is empty, as it is for every closer.
-			let valuesBindingLines = builderFunctionNames.loopValuesBindingLines ?? valuesBindingLines
+			let valuesBindingLines = builderFunctionNames.loopBindsPayloads ? "" : valuesBindingLines
 			let callArguments = cycleParameterArguments(unavailableProperties: unavailableProperties).joined(separator: ", ")
 			let call = Expression.call(function: closedOnFunctionName(builtFor: property, enclosingFunctionNames: builderFunctionNames.enclosingFunctionNames), arguments: callArguments)
 			return if erasedToConcreteExistential {
@@ -9853,7 +9877,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		// The payloads of the cases on the routes to the places beneath this scope, bound before its builder function, where
 		// the scope's parent binds its labels: each field read as the parent's receivers read it.
 		// Where they are places of their own (`valuesBindingPlaces`), the scope's parent holds them before this place.
-		let valuesBindingLines = separatesValuesBindings ? "" : builderFunctionNames.loopValuesBindingLines ?? valuesBindingLines
+		let valuesBindingLines = separatesValuesBindings || builderFunctionNames.loopBindsPayloads ? "" : valuesBindingLines
 		// What ends the line that constructs the type, after the construction. A seam built inline here is built with the
 		// caller's isolation; across modules, its generated initializer builds its tree with the type's isolation, or the
 		// one `generatedInitializerAttributes` spells. A deliberate gap, which
@@ -9884,6 +9908,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		let isBuiltPlacePlannedByTypeKey = seamCall == nil && isPlannedByTypeKey(builderFunctionNames: builderFunctionNames, fillPlaceBindings: fillPlaceBindings, separatesValuesBindings: separatesValuesBindings, separatesMemberCalls: separatesMemberCalls, isBuiltByFillPlanned: property.propertyType == .constant)
 		let isPlannedByTypeKey = seamCall == nil && isPlannedByTypeKey(builderFunctionNames: builderFunctionNames, fillPlaceBindings: fillPlaceBindings, separatesValuesBindings: separatesValuesBindings)
 		// A member of a loop of builders writes its rebindings, places of their own, between its member calls and its children.
+		// A member of a boxed loop first unboxes its own payloads, which the scope bound in the loop's box.
+		let unboxingPlaces = builderFunctionNames.loopLevelsName.map(loopLevelsUnboxingPlaces(from:)) ?? []
 		func builtRecord(functionName: String, hasFunction: Bool, rebindings: [GeneratedCode] = []) throws(Initializer.GenerationError) -> PlaceRecord? {
 			guard isBuiltPlacePlannedByTypeKey, let arguments = try constructionReads(of: instantiable, unavailableProperties: unavailableProperties) else { return nil }
 			return .built(BuiltPlaceRecord(
@@ -9901,7 +9927,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				typesDeclaredEscaping: typesDeclaredEscaping,
 				lineEnd: constructionLineEnd,
 				hasFunction: hasFunction,
-				children: memberCallCode + rebindings + childCode,
+				children: unboxingPlaces + memberCallCode + rebindings + childCode,
 				node: PlanNode(),
 			))
 		}
@@ -9953,8 +9979,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 					}
 				}
 			}
-			// A member of a boxed loop first unboxes its own payloads, which the scope bound in the loop's box.
-			let unboxingLines = builderFunctionNames.loopLevelsName.map(loopLevelsUnboxingLines(from:)) ?? []
 			// A fill that returns the builder the wrapper keeps is handed, for each struct of its own level, the function the inner
 			// seam's member returns, which takes the forwarded value: the builder function calls it with what it was forwarded,
 			// `()` where it forwards nothing, one value as itself, several as the labeled tuple the wrapper forwards.
@@ -9969,7 +9993,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			}
 			// Appended part by part: Linux's Swift 6.2 cannot type-check these parts joined with `+` in one expression ("the
 			// compiler is unable to type-check this expression in reasonable time").
-			var generatedProperties = unboxingLines.map(GeneratedCode.text)
+			var generatedProperties = unboxingPlaces
 			generatedProperties += forwardedInnerScopeLines.map(GeneratedCode.text)
 			generatedProperties += memberCallCode
 			generatedProperties += rebindingLines
@@ -10063,7 +10087,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				// and its function takes the values the wrapper is forwarded. Laid out by the type key, a root that holds a call
 				// forwarded values declares a lazily instantiated builder function that reads nothing in the root's body, where
 				// its text nests it in the function that uses it: a stated difference of the type key's form, the same values.
-				try seamCallRecord(of: property, instantiable: instantiable, seamCall: seamCall, erasedToConcreteExistential: erasedToConcreteExistential, code: code, seamCallBody: seamCallBody, declaredFunctionName: functionName, forwardedProperties: forwardedProperties, unavailableProperties: unavailableProperties, builderFunctionNames: builderFunctionNames, fillPlaceBindings: fillPlaceBindings, inlinePlaceBuilder: inlinePlaceBuilder, separatesValuesBindings: separatesValuesBindings, inPlaceStatements: valuesBindingLines.isEmpty && unboxingLines.isEmpty && forwardedInnerScopeLines.isEmpty ? (before: memberCallCode + rebindingLines, after: fillPlaceBindingLines + childCode) : nil, lineEnd: constructionLineEnd)
+				try seamCallRecord(of: property, instantiable: instantiable, seamCall: seamCall, erasedToConcreteExistential: erasedToConcreteExistential, code: code, seamCallBody: seamCallBody, declaredFunctionName: functionName, forwardedProperties: forwardedProperties, unavailableProperties: unavailableProperties, builderFunctionNames: builderFunctionNames, fillPlaceBindings: fillPlaceBindings, inlinePlaceBuilder: inlinePlaceBuilder, separatesValuesBindings: separatesValuesBindings, inPlaceStatements: valuesBindingLines.isEmpty && unboxingPlaces.isEmpty && forwardedInnerScopeLines.isEmpty && rebindingLines.isEmpty ? (before: memberCallCode, after: fillPlaceBindingLines + childCode) : nil, lineEnd: constructionLineEnd)
 			} else {
 				try builtRecord(functionName: functionName, hasFunction: true, rebindings: rebindingLines)
 			}
@@ -10539,6 +10563,41 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		fillPlaceBindings: FillPlaceBindings,
 	) async throws -> GeneratedCode {
 		guard let child = propertiesToGenerate.first, let property = child.property else { return .empty }
+		let childCode = try await generateProperties(
+			codeGeneration: codeGeneration,
+			propertiesGeneratedLater: fillBodyPropertiesGeneratedLater(propertiesGeneratedLater),
+			enclosingFunctionNames: enclosingFunctionNames,
+			leadingMemberWhitespace: Self.standardIndent,
+			fillPlaceBindings: fillPlaceBindings,
+		).statements
+		return fillCode(
+			of: hole,
+			child: child,
+			property: property,
+			functionName: functionName,
+			isSendable: isSendable,
+			takesPayloadFields: takesPayloadFields,
+			sharesFillBody: sharesFillBody,
+			fillPlaceBindings: fillPlaceBindings,
+			writing: childCode,
+		)
+	}
+
+	/// The function `generateFillCode` returns, around `childCode`, its tree's code. Never inlined: the task that plans the fill
+	/// holds `generateFillCode`'s async frame while its tree is planned, and what this function decides and spells, inlined
+	/// there, grew that frame from 5.9 to 11.2 KB.
+	@inline(never)
+	private func fillCode(
+		of hole: SeamSignature.Hole,
+		child: ScopeGenerator,
+		property: Property,
+		functionName: String,
+		isSendable: Bool,
+		takesPayloadFields: Bool,
+		sharesFillBody: Bool,
+		fillPlaceBindings: FillPlaceBindings,
+		writing childCode: [GeneratedCode],
+	) -> GeneratedCode {
 		let sharesBody = sharesFillBody
 		// A field is bound where the tree reads it, or where a site inside the fill – one of the seam whose tree the fill
 		// is generated in – carries this binding in its own struct, unless the fill reads it from the caller's scope: one bound
@@ -10578,13 +10637,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				scopeParameterNameFromRecord: scopeParameterNameFromRecord,
 			))
 		}
-		let childCode = try await generateProperties(
-			codeGeneration: codeGeneration,
-			propertiesGeneratedLater: fillBodyPropertiesGeneratedLater(propertiesGeneratedLater),
-			enclosingFunctionNames: enclosingFunctionNames,
-			leadingMemberWhitespace: indent,
-			fillPlaceBindings: fillPlaceBindings,
-		).statements
 		// A caller's own value the fill reads from its mock root's binding is bound under its label from the name the root binds
 		// it under, where that is not the label.
 		let rebindings = fillCallerReads.mockRootRebindings(rootBindingNames: fillPlaceBindings.rootBindingNames).map { GeneratedCode.text("\(indent)let \($0.label) = \($0.rootBindingName)") }
@@ -10859,9 +10911,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		builderFunctionNames: BuilderFunctionNames,
 		fillPlaceBindings: FillPlaceBindings,
 	) async throws -> String {
-		// The narrowest tier builds the tree, which reads each builder by its internal name, its parameter's name.
-		// A seam's root body plans its children at once, as a root of the dependency tree does, where its module plans
-		// few trees (`ConcurrentChildCode`).
+		// The narrowest tier's body holds the tree, the one thing awaited here. A seam's root body plans its children at once,
+		// as a root of the dependency tree does, where its module plans few trees (`ConcurrentChildCode`).
 		let generatedProperties = try await ConcurrentChildCode.$plansChildrenAtOnce.withValue(ConcurrentChildCode.seamRootsPlanChildrenAtOnce) {
 			try await generateProperties(
 				propertiesGeneratedLater: propertiesGeneratedLater,
@@ -10870,6 +10921,20 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				fillPlaceBindings: fillPlaceBindings,
 			).statements
 		}
+		return try laidOutSeamRootCode(instantiable: instantiable, seamRoot: seamRoot, unavailableProperties: unavailableProperties, writing: generatedProperties)
+	}
+
+	/// The code `generateSeamRootCode` returns around `generatedProperties`, the narrowest tier's tree, laid out by the type
+	/// key. Never inlined: the task that plans a seam's root holds `generateSeamRootCode`'s async frame while its tree is
+	/// planned, and what this function decides and spells, inlined there, grew that frame from 7.8 to 11.5 KB, held by every
+	/// seam of a module at once.
+	@inline(never)
+	private func laidOutSeamRootCode(
+		instantiable: Instantiable,
+		seamRoot: SeamRoot,
+		unavailableProperties: Set<Property>,
+		writing generatedProperties: [GeneratedCode],
+	) throws -> String {
 		// A test that observes node records compares this body with theirs.
 		NodeRecordsObservation.rootBodyObserver?(generatedProperties)
 		// A seam lays its body out by the type key, as a root does, reading its parameters and builders as the
@@ -11220,6 +11285,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// For the internal mock of a type that generates its dependency tree, the builders `mock()` takes in place of the
 		/// parameters of the places they build (`ScopeGenerator.seamMockBuilders(of:otherParameterLabels:builderFunctionNames:namesBoundInTheTree:)`).
 		let seamMockBuilders: [SeamMockBuilder]
+		/// The builder `mock()` takes for each family, as the records of its calls read it, where `seamMockBuilders` are the
+		/// ones the driver made once for the root's one filled call (`SharedFilledCallBuilders.buildersByFamily`).
+		var filledCallBuildersByFamilyOfSharedCall: [MockFilledCallBuilder.Family: MockFilledCallBuilder]?
 		/// The lazily instantiated dependencies the tree receives and the mock cannot build.
 		let lazilyInstantiatedReceivedProperties: [Property]
 		/// The `LazilyInstantiated`, among `lazilyInstantiatedReceivedProperties`, that each entry of
@@ -11253,7 +11321,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// the builder its initializer takes. The mock builds every seam inline, so it hands no struct on. An internal mock whose
 		/// tree calls other modules' public mocks takes one too for each hole type and family those calls pass up, as its
 		/// production tree's initializer takes one, which the calls are handed.
-		struct SeamMockBuilder {
+		struct SeamMockBuilder: Sendable {
 			/// The parameter's label.
 			let label: String
 			/// The name the body calls the builder by: `label`, or a name apart where a binding of the tree has the label.
@@ -11281,8 +11349,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			var isOptional = false
 
 			/// A builder of a call of another module's public mock whose places the call fills.
-			struct FilledCallBuilder {
-				/// The generator of the call.
+			struct FilledCallBuilder: Sendable {
+				/// The generator of the call, or, where the builders are read from the root's world, which holds no generator,
+				/// the call's scope record (`FilledFamily.families(ofCallsFillingEveryBuilder:)`), which no reader looks a call up by.
 				let call: ObjectIdentifier
 				/// The called builder's label.
 				let label: String
@@ -11330,7 +11399,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 
 			/// A hole type, and whether its places are built inside a `@Sendable` function or held in a `Sendable` wrapper,
 			/// whose builder the seam takes in its `@Sendable` family.
-			struct Family: Hashable {
+			struct Family: Hashable, Sendable {
 				let holeType: SeamSignature.HoleType
 				let isSendable: Bool
 
@@ -11351,7 +11420,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			}
 		}
 
-		struct UncoveredParameter {
+		struct UncoveredParameter: Sendable {
 			/// The dependency's property.
 			let property: Property
 			/// The parameter's name, the dependency's label unless it is named apart from another name in scope.
@@ -11430,7 +11499,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// spelling can be a hole (`DependencyTreeGenerator.canBeHole`). The mock binds it from a builder it takes
 	/// (`MockRootParameters.SeamMockBuilder`), as a seam's internal mock binds its hole, where the twin's fill calls the
 	/// builder its seam initializer takes.
-	struct FillPlace {
+	struct FillPlace: Sendable {
 		/// The generator of the type that instantiates the place, whose builder function binds it.
 		let generator: ObjectIdentifier
 		let dependency: Dependency
@@ -11916,6 +11985,12 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		var namesDeclaredInFills = Set<String>()
 		/// The calls of other modules' public mocks that fill builders, at the root's level or inside fills (`FilledCall`).
 		var filledCalls = [FilledCall]()
+		/// The families those calls fill places of, where the names are read from the root's world, which holds no
+		/// generator for `filledCalls` to name (`MockTreeNamesFromWorld`); `nil` where they are read from the tree.
+		var filledFamiliesOfWorld: [FilledFamily]?
+		/// The builders the driver made once for the root's one filled call, where the module's roots share it and
+		/// `filledFamiliesOfWorld` is its list (`SharedFilledCallBuilders`); `nil` otherwise.
+		var sharedFilledCallBuilders: SharedFilledCallBuilders?
 		/// The family of each builder the tree's calls pass up, by the property each call's leaf receives it as.
 		var passedUpBuilderFamilies = [Property: MockLowering.PassedUpBuilderFamily]()
 		/// Every node of the tree that builds a type, a node that closes a cycle included, each before its children, depth
@@ -12289,18 +12364,38 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		} else {
 			Self.onlyIfAvailableReceivedProperties(onlyIfAvailableReceivedProperties, receivedOnlyBy: receivedOnlyByPublicMockCalls)
 		}
-		let seamMockBuilders = instantiable.generateMock != .public
-			? Self.seamMockBuilders(
+		let seamMockBuilderLabelsOfOtherParameters = Set(forwardedDependencies.map(\.property.label))
+			.union(rootDefaultParameters.map(\.label))
+			.union(onlyIfAvailableReceivedProperties.lazy.filter { !onlyIfAvailableReceivedPropertiesOnlyPublicMockCallsReceive.contains($0) }.map(\.label))
+			.union(instantiable.generatesDependencyTree ? [] : uncoveredParameters.map(\.label))
+			.union([ReservedName.mockOverridesParameterName])
+		// The builders the driver made once for the root's one filled call are the root's where the root adds no builder of
+		// its own and none of its names is one of their labels: every claim then gives the label the driver's gave, and no
+		// builder is called by a name apart (`SharedFilledCallBuilders`).
+		let sharedFilledCallBuilders: SharedFilledCallBuilders? = if instantiable.generateMock != .public,
+		                                                             let shared = treeNames.sharedFilledCallBuilders,
+		                                                             !instantiable.generatesDependencyTree || uncoveredParameters.isEmpty,
+		                                                             treeNames.fillPlaces.isEmpty,
+		                                                             flatReceivedProperties.allSatisfy({ treeNames.passedUpBuilderFamilies[$0] == nil && !shared.labels.contains($0.label) }),
+		                                                             shared.labels.isDisjoint(with: seamMockBuilderLabelsOfOtherParameters),
+		                                                             shared.labels.isDisjoint(with: treeBindingNames),
+		                                                             shared.labels.isDisjoint(with: namesDeclaredInBuilderFunctions),
+		                                                             shared.labels.isDisjoint(with: treeNames.namesDeclaredInFills)
+		{
+			shared
+		} else {
+			nil
+		}
+		let seamMockBuilders: [MockRootParameters.SeamMockBuilder] = if let sharedFilledCallBuilders {
+			sharedFilledCallBuilders.builders
+		} else if instantiable.generateMock != .public {
+			Self.seamMockBuilders(
 				of: instantiable.generatesDependencyTree ? uncoveredParameters : [],
 				fillPlaces: treeNames.fillPlaces,
 				passedUpBuilders: treeNames.passedUpBuilderFamilies,
-				otherParameterLabels: Set(forwardedDependencies.map(\.property.label))
-					.union(rootDefaultParameters.map(\.label))
-					.union(onlyIfAvailableReceivedProperties.lazy.filter { !onlyIfAvailableReceivedPropertiesOnlyPublicMockCallsReceive.contains($0) }.map(\.label))
-					.union(instantiable.generatesDependencyTree ? [] : uncoveredParameters.map(\.label))
-					.union([ReservedName.mockOverridesParameterName]),
+				otherParameterLabels: seamMockBuilderLabelsOfOtherParameters,
 				flatReceivedProperties: flatReceivedProperties,
-				filledCalls: treeNames.filledCalls,
+				filledFamilies: treeNames.filledFamiliesOfWorld ?? Self.filledFamilies(of: treeNames.filledCalls),
 				typesDeclaredEscaping: typesDeclaredEscaping,
 				builderFunctionNames: treeNames.builderFunctionNames,
 				// The fills' labels name the builders apart only where a fill calls one; a builder `mock()` takes optional is
@@ -12308,13 +12403,15 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				namesBoundInTheTree: treeBindingNames.union(namesDeclaredInBuilderFunctions).union(treeNames.fillPlaces.isEmpty ? [] : treeNames.namesDeclaredInFills),
 				namesBoundInTheFills: treeNames.namesDeclaredInFills,
 			)
-			: []
+		} else {
+			[]
+		}
 		let passedUpPropertiesBuiltBySeamMockBuilders = Set(seamMockBuilders.flatMap(\.passedUpProperties))
 		flatReceivedProperties.removeAll { passedUpPropertiesBuiltBySeamMockBuilders.contains($0) }
 		let builtProperties = Set(seamMockBuilders.flatMap(\.places).map(\.property))
 		let flatUncoveredParameters = uncoveredParameters.filter { !builtProperties.contains($0.property) }
 
-		return MockRootParameters(
+		var parameters = MockRootParameters(
 			treeNames: treeNames,
 			rootLabelMap: rootLabelMap,
 			forwardedDependencies: forwardedDependencies,
@@ -12343,6 +12440,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			mockBuilders: mockBuilders,
 		)
+		parameters.filledCallBuildersByFamilyOfSharedCall = sharedFilledCallBuilders?.buildersByFamily
+		return parameters
 	}
 
 	/// The wrapper a public mock takes in place of each of `parameters`, the received values it takes, that is the
@@ -12433,13 +12532,13 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// builder serves every place of a hole type and family, and add families of their own.
 	/// - Parameter passedUpBuilders: The family of each builder the calls pass up, by the property each call's leaf receives
 	///   it as, with whether a `@Sendable` builder function captures it, which `mock()` takes `@Sendable`.
-	private static func seamMockBuilders(
+	static func seamMockBuilders(
 		of uncoveredParameters: [MockRootParameters.UncoveredParameter],
 		fillPlaces: [FillPlace],
 		passedUpBuilders: [Property: MockLowering.PassedUpBuilderFamily],
 		otherParameterLabels: Set<String>,
 		flatReceivedProperties: [Property],
-		filledCalls: [FilledCall],
+		filledFamilies: [FilledFamily],
 		typesDeclaredEscaping: Set<TypeDescription>,
 		builderFunctionNames: Set<String>,
 		namesBoundInTheTree: Set<String>,
@@ -12482,8 +12581,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		}
 		// Each builder a call fills places of joins the builder of its family where the mock takes one; every other family is a
 		// builder `mock()` takes optional, which replaces the calls' fills of its places where it is passed.
-		let filledFamilies = Self.filledFamilies(of: filledCalls)
 		guard !familiesInOrder.isEmpty || !filledFamilies.isEmpty else { return [] }
+		GenerationWork.record(filledFamilies.count, by: .makingBuildersOfFilledFamilies)
 		let requiredFamilies = Set(familiesInOrder)
 		let optionalFamilies = filledFamilies.filter { !requiredFamilies.contains($0.family) }
 		var holeTypes = [SeamSignature.HoleType]()
@@ -12569,17 +12668,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		return builders
 	}
 
-	/// A family of hole type whose places the calls of other modules' public mocks in a mock's tree fill (`FilledCall`), with
-	/// the calls' builders of it, the properties of the places they reach, and the property a call would receive the builder
-	/// as if it passed it up, the first in sorted order, which orders the family's stem and label among the builders a call
-	/// passes up.
-	struct FilledFamily {
-		let family: MockRootParameters.SeamMockBuilder.Family
-		var callBuilders: [MockRootParameters.SeamMockBuilder.FilledCallBuilder]
-		var placeProperties: [Property]
-		var receivedProperty: Property
-	}
-
 	/// The families `filledCalls` fill places of, in the sorted order of the properties the calls would receive their
 	/// builders as (`FilledFamily.receivedProperty`), as a lifted gate would pass them up.
 	static func filledFamilies(of filledCalls: [FilledCall]) -> [FilledFamily] {
@@ -12618,7 +12706,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				}
 			}
 		}
-		return filledFamilies.sorted { ($0.receivedProperty, $0.family.isSendable ? 1 : 0) < ($1.receivedProperty, $1.family.isSendable ? 1 : 0) }
+		return FilledFamily.sortedByReceivedProperty(filledFamilies)
 	}
 
 	/// The stems of the hole types of the builders `mock()` takes optional, each with the property a call would receive its

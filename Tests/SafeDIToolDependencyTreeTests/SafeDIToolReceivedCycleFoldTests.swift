@@ -121,7 +121,7 @@ struct SafeDIToolReceivedCycleFoldTests: ~Copyable {
 		// The draw of `SafeDIToolReceivedPropertiesByComponentTests`, whose graphs close cycles through values, through
 		// instantiators and through renames, required or only if available. The counts are the validations the walk
 		// rejects, those the fold finds a received cycle or a renamed receive in, and those it finds no route that may fail
-		// in; none of the last is rejected. A fold that asks only what a place's own scope requires, by hand, clears
+		// in; none of the last is rejected. A validation with no tree to validate folds nothing and is not counted. A fold that asks only what a place's own scope requires, by hand, clears
 		// rejected trees at seeds 10, 79, 96, 108 and 127.
 		var rejectedCount = 0
 		var receivedCycleCount = 0
@@ -143,7 +143,7 @@ struct SafeDIToolReceivedCycleFoldTests: ~Copyable {
 			}
 		}
 		let counts: [Int] = [rejectedCount, receivedCycleCount, clearedCount]
-		#expect(counts == [103, 50, 180])
+		#expect(counts == [103, 50, 53])
 	}
 
 	// MARK: Internal

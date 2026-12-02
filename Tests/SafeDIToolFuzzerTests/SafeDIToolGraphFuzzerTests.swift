@@ -405,6 +405,28 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func seamSmokeSeeds_reportGeneratedLineCounts_forEverySeedTheToolAccepts() async throws {
+		// One `seam-smoke-lines` line per smoke seed, in seed order: the lines of every file the tool generated for the
+		// graph, and of its mock files alone. Train heads compare these with their base's
+		// (`train-smoke-check.sh`), which catches a head that writes more code for a graph while every pinned count holds.
+		var report = [String]()
+		for result in try await seamSmokeResults.value.sorted(by: { $0.fixture.seed < $1.fixture.seed }) {
+			switch result.outcome {
+			case let .accepted(generatedFiles, _):
+				let lineCount = generatedFiles.values.reduce(0) { $0 + $1.split(separator: "\n", omittingEmptySubsequences: false).count }
+				let mockLineCount = generatedFiles.filter { $0.key.contains("SafeDIMock") }.values.reduce(0) { $0 + $1.split(separator: "\n", omittingEmptySubsequences: false).count }
+				#expect(lineCount > 0, "seed \(result.fixture.seed)")
+				report.append("seam-smoke-lines seed=\(result.fixture.seed) files=\(generatedFiles.count) lines=\(lineCount) mock-lines=\(mockLineCount)")
+			case .rejected:
+				report.append("seam-smoke-lines seed=\(result.fixture.seed) rejected")
+			}
+		}
+		#expect(report.count == Self.seamSmokeSeeds.count)
+		print(report.joined(separator: "\n"))
+	}
+
+	@Test
 	func seamSmokeKnownIssuesBeyondTheCorpus_listOnlySmokeSeedsBeyondTheCorpusOnce() {
 		let seeds = Self.seamSmokeKnownIssuesBeyondTheCorpus.flatMap(\.seeds)
 		#expect(seeds == seeds.sorted() && Set(seeds).count == seeds.count)
@@ -2405,6 +2427,57 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	@Test
+	func differences_areNone_whenRenamingMovesHomeOfTypeWithNoMockBetweenCallersFiles() {
+		let renaming = GraphFuzzerRenaming.all[0]
+		let moved = GraphFuzzerToolOutcome.differences(between: Self.hostedHomeOutcome(homeIn: "S47_T0", homeBody: "S47_T5()"), and: Self.hostedHomeOutcome(homeIn: "S47_T1", homeBody: "S47_T5()"), renaming: renaming)
+
+		#expect(moved.isEmpty)
+	}
+
+	@Test
+	func differences_holdHomesOfTypesWithNoMock_whenRenamingChangesHostedHomesText() {
+		let renaming = GraphFuzzerRenaming.all[0]
+		let changed = GraphFuzzerToolOutcome.differences(between: Self.hostedHomeOutcome(homeIn: "S47_T0", homeBody: "S47_T5()"), and: Self.hostedHomeOutcome(homeIn: "S47_T1", homeBody: "S47_T5(other: ())"), renaming: renaming)
+
+		#expect(changed.map { $0.description } == ["its generated mock code, in the homes written for types with no mock of their own"])
+	}
+
+	@Test
+	func differences_holdHomesOfTypesWithNoMock_whenRenamingDropsHostedHome() {
+		let renaming = GraphFuzzerRenaming.all[0]
+		let dropped = GraphFuzzerToolOutcome.differences(between: Self.hostedHomeOutcome(homeIn: "S47_T0", homeBody: "S47_T5()"), and: Self.hostedHomeOutcome(homeIn: nil, homeBody: "S47_T5()"), renaming: renaming)
+
+		#expect(dropped.map { $0.description } == ["its generated mock code, in the homes written for types with no mock of their own"])
+	}
+
+	/// Two mock files, of `S47_T0` and `S47_T1`, the one `homeIn` names also holding the home of `S47_T5`, which has no mock
+	/// of its own, whose body is `homeBody`; neither file holds it where `homeIn` is `nil`.
+	private static func hostedHomeOutcome(homeIn host: String?, homeBody: String) -> GraphFuzzerToolOutcome {
+		let home = """
+
+		#if DEBUG
+		extension S47_T5 {
+		    static func __safeDI_mockBuilder(safeDIOverrides: S47_T5.SafeDIMockConfiguration) -> S47_T5 {
+		        \(homeBody)
+		    }
+		}
+		#endif
+		"""
+		func file(of type: String) -> String {
+			"""
+			#if DEBUG
+			extension \(type) {
+			    static func mock() -> \(type) {
+			        S47_T5.__safeDI_mockBuilder(safeDIOverrides: .init())
+			    }
+			}
+			#endif
+			""" + (type == host ? home : "")
+		}
+		return .accepted(generatedFiles: ["S47_T0+SafeDIMock.swift": file(of: "S47_T0"), "S47_T1+SafeDIMock.swift": file(of: "S47_T1")], warnings: [])
+	}
+
+	@Test
 	func finding_isFailure_whenKnownValueOracleRejectionIsFollowedByRenameFailureTheKnownIssueDoesNotDocument() {
 		// A known rejection of the value-oracle fixture masks nothing: the comparison does not run, and the wrapper and
 		// rename oracles judge the drawn graph, so a renamed graph that gives other results is reported as it would be alone.
@@ -2656,7 +2729,11 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(Self.seamCorpusSeedsOfOtherShapes.subtracting(Self.knownIssuesBesideReportedIssueShapes.flatMap(\.seeds)) == [])
 		// A seed added to an inherited shape must name a shape, and be one its list lacks, or the entry adds nothing.
 		#expect(Set(Self.seamCorpusSeedsAddedToInheritedShapes.keys).subtracting(Self.knownIssuesBesideReportedIssueShapes.map(\.reason)) == [])
-		#expect(Set(Self.seamCorpusSeedsAddedToInheritedShapes.values.joined()).intersection(Self.knownIssuesBesideReportedIssueShapes.flatMap(\.seeds)) == [])
+		// A seed the base corpus lists under another shape can be added (1049: the base corpus's compile-time assertions, which
+		// `seamCorpusSeedsOfOtherShapes` leaves out here, and this corpus's lazy cycle configuration field).
+		#expect(Self.knownIssuesBesideReportedIssueShapes.filter { knownIssue in
+			Set(Self.seamCorpusSeedsAddedToInheritedShapes[knownIssue.reason] ?? []).intersection(knownIssue.seeds) != []
+		}.map(\.reason) == [])
 	}
 
 	@Test
@@ -6870,28 +6947,40 @@ struct SafeDIToolGraphFuzzerTests {
 
 	// MARK: Long run
 
+	/// Binds the long run's sharing and homes switches around `body`. Swift 6.2.4's release builds on Linux abort in
+	/// `swift_task_dealloc` ("freed pointer was not the last allocation") when these two nested async `withValue` calls
+	/// are inlined into the long run's frame (graph-fuzzer.yml run 46279045661, every slice), so they stay out of line
+	/// and unoptimized here.
+	@inline(never) @_optimize(none)
+	private static func bindingMockWorldSwitches(_ body: () async throws -> Void) async throws {
+		try await NodeRecordsObservation.$sharesMockWorlds.withValue(NodeRecordsObservation.sharesMockWorlds || GraphFuzzerLongRunConfiguration.sharesMockWorlds) {
+			try await MockBuilderHomesObservation.$writesHomes.withValue(MockBuilderHomesObservation.writesHomes || GraphFuzzerLongRunConfiguration.writesHomes) {
+				// Where the mocks call their homes, each module's layout of its mock worlds is observed, and its oracle's
+				// differences (`MockWorldsLayoutReport.differences`: the rows, the homes, and each root's candidacy from facts
+				// against its names) fail the run.
+				guard GraphFuzzerLongRunConfiguration.writesHomes else { return try await body() }
+				let (layoutStream, layoutContinuation) = AsyncStream.makeStream(of: [String].self)
+				try await MockWorldsLayoutObservation.$observer.withValue(TaskLocalFunction { layoutContinuation.yield($0.differences) }) {
+					try await body()
+				}
+				layoutContinuation.finish()
+				var layoutDifferences = [String]()
+				for await differences in layoutStream {
+					layoutDifferences += differences
+				}
+				#expect(layoutDifferences == [], "The layout oracle of the mock worlds differs")
+			}
+		}
+	}
+
 	@Test(.enabled(if: GraphFuzzerLongRunConfiguration.current != nil, "Set SAFEDI_GRAPH_FUZZER_ITERATIONS or SAFEDI_GRAPH_FUZZER_SEEDS to run"))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func longRun_findsNoUnknownFailures_whenEnabledByEnvironment() async throws {
-		// The runs of the tool in this process report each production root that reaches a cycle with its plan's bodies
-		// (`PlanBodiesObservation`): the report's last line counts those roots, those that hold a twin, which stay built
-		// per path, and the bodies their plans build. A graph is run several times, so the counts are of roots of runs.
-		let (planStream, planContinuation) = AsyncStream.makeStream(of: (bodyCount: Int, holdsTwin: Bool).self)
-		try await PlanBodiesObservation.$observer.withValue(TaskLocalFunction { _, bodiesOfPlan, _, twinValues in
-			planContinuation.yield((bodiesOfPlan.count, !twinValues.isEmpty))
-		}) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(NodeRecordsObservation.laysOutMockRoots || GraphFuzzerLongRunConfiguration.laysOutMockRoots) {
+		try await NodeRecordsObservation.$laysOutMockRoots.withValue(NodeRecordsObservation.laysOutMockRoots || GraphFuzzerLongRunConfiguration.laysOutMockRoots) {
+			try await Self.bindingMockWorldSwitches {
 				try await longRun()
 			}
 		}
-		planContinuation.finish()
-		var (cyclicRootCount, twinRootCount, bodyCount) = (0, 0, 0)
-		for await plan in planStream {
-			cyclicRootCount += 1
-			twinRootCount += plan.holdsTwin ? 1 : 0
-			bodyCount += plan.bodyCount
-		}
-		GraphFuzzerReport(path: GraphFuzzerLongRunConfiguration.current?.reportPath).append("per-type-plan cyclic-roots=\(cyclicRootCount) twin-roots=\(twinRootCount) bodies=\(bodyCount)")
 	}
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -7411,7 +7500,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// one compile and one link.
 	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
 
-	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x84444E7F27A5A025
+	static let smokeAndKnownIssueFixtureHash: UInt64 = 0xC45648BC29501CD2
 
 	/// The remedies the remedy oracle applies in the smoke batch's rejected graphs. `SafeDIToolGraphFuzzerRemedyTests`
 	/// holds a representative of every kind.
@@ -7421,15 +7510,15 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0x20C233625BE10531
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0x358BA9B6D1B84AC4
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
 	static let corpusSeedCount = 5_000
 
-	static let corpusFixtureHash: UInt64 = 0x71AEAF6E81ADBD52
+	static let corpusFixtureHash: UInt64 = 0xA793E05ADD90EC7F
 
-	static let corpusPartitionHash: UInt64 = 0x36886E316CBAB515
+	static let corpusPartitionHash: UInt64 = 0xB0AAC60BBF6E3D32
 
 	/// How many of the corpus's graphs the tool accepts, and which ones, as a `GraphFuzzerSeedSetSum`, which
 	/// shards of the corpus can add up.
@@ -7441,12 +7530,12 @@ struct SafeDIToolGraphFuzzerTests {
 	/// corpus, so a generator change that stops drawing a feature, or a tool change that stops accepting the graphs that
 	/// draw it, changes these and must update them deliberately, with the hashes and the accepted-seed pins.
 	static let corpusAcceptedFeatureCounts: [GraphFuzzerFeature: Int] = [
-		.constantProperty: 2_630,
+		.constantProperty: 2_634,
 		.erasedConstantProperty: 560,
-		.instantiatorProperty: 2_209,
-		.sendableInstantiatorProperty: 924,
-		.erasedInstantiatorProperty: 1_421,
-		.sendableErasedInstantiatorProperty: 493,
+		.instantiatorProperty: 2_214,
+		.sendableInstantiatorProperty: 931,
+		.erasedInstantiatorProperty: 1_487,
+		.sendableErasedInstantiatorProperty: 524,
 		.lazilyInstantiatedProperty: 968,
 		.sendableLazilyInstantiatedProperty: 218,
 		.erasedLazilyInstantiatedProperty: 216,
@@ -7454,7 +7543,7 @@ struct SafeDIToolGraphFuzzerTests {
 		.receivedLazilyInstantiatedInstance: 363,
 		.forwardedProperty: 1_714,
 		.optionalForwardedProperty: 889,
-		.requiredReceive: 2_535,
+		.requiredReceive: 2_546,
 		.requiredOptionalReceive: 371,
 		.onlyIfAvailableReceive: 2_293,
 		.requiredAlias: 1_365,
@@ -7487,7 +7576,7 @@ struct SafeDIToolGraphFuzzerTests {
 		.forwardedPropertiesTypealiasArgument: 156,
 		.forwardedTupleBuilderReceivedByMockedType: 137,
 		.multipleRoots: 2_134,
-		.generateMock: 2_507,
+		.generateMock: 2_528,
 		.lazyCycle: 1_524,
 		.constantCycleCloser: 301,
 		.builderReceivedInsideItsTree: 179,
@@ -7503,7 +7592,7 @@ struct SafeDIToolGraphFuzzerTests {
 		.dependencyMockCannotBuildReceivedBeneathItsOwner: 267,
 		.dependencyMockCannotBuildReceivedLazilyBesideItsMockedOwner: 68,
 		.dependencyMockCannotBuildLazilyInstantiatedReceivedAsOtherKindBesideItsMockedOwner: 9,
-		.sendableAndNonSendableWrappers: 587,
+		.sendableAndNonSendableWrappers: 591,
 		.mockedTypeOnLazyCycle: 704,
 		.typesReceivingEachOtherOnlyIfAvailable: 298,
 		.labelReceivedAsInstanceAndAsInstantiator: 244,
@@ -7675,8 +7764,8 @@ struct SafeDIToolGraphFuzzerTests {
 	static let corpusValueOracleCounts = GraphFuzzerValueOracleCounts(
 		rootPairCount: 6_441,
 		rootPairsSum: GraphFuzzerSeedSetSum(value: 0xA1002BC9DE105045),
-		mirroredPairCount: 5_641,
-		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0x6248615DE537301D),
+		mirroredPairCount: 6_825,
+		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0xCFD5A9DE3C2D61F5),
 		skipCounts: [
 			.requiredParameter: 1_666,
 			.twoFormsOfOneLabel: 182,
@@ -7694,22 +7783,23 @@ struct SafeDIToolGraphFuzzerTests {
 			.onlyIfAvailableReceiveInMockedTypesTreeLeftUnbuilt: 723,
 		],
 		drawnMocksMatchingOnlyAfterNormalizationCount: 954,
+		drawnMocksMatchingOnlyAfterMergingHomesCount: 0,
 		mirroredPairsTakingSamplesCount: 972,
 		forwardedPropertiesSampleCount: 2_818,
-		overridePairCount: 7_751,
-		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x44E8098B590A2D06),
+		overridePairCount: 8_935,
+		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x45CD2E97DB835639),
 		overrideFieldKindCounts: [
-			.builder: 4_678,
-			.configuration: 3_073,
+			.builder: 5_727,
+			.configuration: 3_208,
 		],
 		// Not pinned yet: the corpus run that first judges the every-depth override oracle writes these seven.
-		everyDepthOverridePairCount: 6_885,
-		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0xDC76D6A8759E9DC3),
-		everyDepthOverrideFieldCount: 25_092,
-		everyDepthOverrideNestedFieldCount: 8_103,
-		everyDepthOverrideInstantiatedFieldCount: 12_638,
+		everyDepthOverridePairCount: 7_637,
+		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0xAD1F937D9A028010),
+		everyDepthOverrideFieldCount: 26_957,
+		everyDepthOverrideNestedFieldCount: 8_464,
+		everyDepthOverrideInstantiatedFieldCount: 12_977,
 		everyDepthOverrideEveryLapFieldCount: 5_987,
-		everyDepthOverrideLeafPairCount: 3_952,
+		everyDepthOverrideLeafPairCount: 4_198,
 		pinnedPlacePairCount: 105,
 		nestedCyclePairCount: 92,
 	)
@@ -8113,7 +8203,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// rejects as it rejects the seam whose own tree receives both forms. Pinned by `seamSmokeAndKnownIssueFixtureHash`.
 	static let seamSmokeSeeds: [UInt64] = [0, 1, 16, 24, 31, 68, 78, 84, 92, 93, 151, 153, 164, 180, 215, 227, 273, 277, 304, 309, 347, 468, 594, 605, 705, 743, 850, 881, 892, 934, 969, 1_010, 1_020, 1_450, 1_815, 1_837, 1_890, 1_986, 2_006, 3_575, 4_668]
 
-	static let seamSmokeAndKnownIssueFixtureHash: UInt64 = 0x313A025E26635184
+	static let seamSmokeAndKnownIssueFixtureHash: UInt64 = 0xB56D9ABC27F3DA4E
 
 	/// How many of the seam corpus's graphs each shape of `addingSeam` lands in, exactly, as the corpus run observed,
 	/// so a draw that stops landing, or a change in a shape's share, fails
@@ -8687,7 +8777,7 @@ struct SafeDIToolGraphFuzzerTests {
 	]
 
 	/// `seamKnownIssuesBesideBuilderSurface` with each part of the builder surface added for its seeds.
-	static let seamKnownIssues = addingLaidOutMockShapes(seeds: seamCycleEdgeChosenByNameSeeds, to: addingBuilderSurfaceShapes(seeds: seamBuilderSurfaceSeeds, to: seamKnownIssuesBesideBuilderSurface))
+	static let seamKnownIssues = addingSeamCreationOrderShapes(to: addingLaidOutMockShapes(seeds: seamCycleEdgeChosenByNameSeeds, to: addingBuilderSurfaceShapes(seeds: seamBuilderSurfaceSeeds, to: seamKnownIssuesBesideBuilderSurface)))
 
 	/// `seamKnownIssues` and `seamSmokeKnownIssuesBeyondTheCorpus`, with the smoke seeds beyond the seam corpus that fail
 	/// the builder surface, which the corpus's list, bounded by its size, cannot hold.
@@ -9319,12 +9409,13 @@ struct SafeDIToolGraphFuzzerTests {
 	/// base corpus only. Seed 1329 failed the remedy oracle's seam fill shape that forwards a value into a lazy wrapper's type
 	/// instead, which the fill error's advice to declare that wrapper as an instantiator fixed. The hole draw's value outside a `@Sendable` function lands
 	/// in 338, 1042, 1072 and 1492, which the tool rejects, 338 and 1072 with that draw's error: 338 failed its inherited
-	/// shape before the draw, and 1042, 1072 and 1492 failed theirs no longer.
+	/// shape before the draw, and 1042, 1072 and 1492 failed theirs no longer. 1049 fails only the base corpus's split
+	/// across modules (the compile-time assertions of a module that generates nothing else), which this corpus does not run.
 	private static let seamCorpusSeedsOfOtherShapes: Set<UInt64> = [
 		7, 14, 21, 27, 35, 45, 51, 107, 114, 116, 157, 167, 204, 264, 265, 272, 281, 300, 309, 323, 338, 342, 364,
 		371, 381, 383, 431, 434, 455, 461, 476, 508, 525, 527, 545, 548, 567, 577, 593, 595, 617, 624, 628, 632, 634,
 		657, 695, 714, 728, 735, 742, 749, 751, 768, 772, 774, 786, 801, 808, 836, 840, 847, 848, 886, 903, 912, 940,
-		948, 953, 993, 1_024, 1_029, 1_035, 1_042, 1_044, 1_051, 1_061, 1_072, 1_073, 1_081, 1_084, 1_092, 1_139, 1_145, 1_147,
+		948, 953, 993, 1_024, 1_029, 1_035, 1_042, 1_044, 1_049, 1_051, 1_061, 1_072, 1_073, 1_081, 1_084, 1_092, 1_139, 1_145, 1_147,
 		1_149, 1_163, 1_300, 1_301, 1_322, 1_329, 1_335, 1_352, 1_362, 1_366, 1_369, 1_372, 1_432, 1_433, 1_434, 1_436,
 		1_447, 1_464, 1_483, 1_492, 1_504, 1_521, 1_524, 1_525, 1_531, 1_559, 1_561, 1_563, 1_567, 1_572, 1_580, 1_602,
 		1_633, 1_646, 1_659, 1_664, 1_724, 1_742, 1_758, 1_784, 1_804, 1_805, 1_816, 1_832, 1_857, 1_864, 1_867, 1_896,
@@ -10032,21 +10123,65 @@ struct SafeDIToolGraphFuzzerTests {
 	/// mock root laid out. Most are listed under another shape too, which the run without layout shows alone. The change that
 	/// stops choosing a cycle edge by name deletes this list.
 	static let cycleEdgeChosenByNameSeeds: [UInt64] = [
-		24, 168, 508, 991, 1_366, 1_677, 1_857, 1_970, 2_013, 2_553, 2_669, 3_049, 3_180, 3_577, 4_117, 4_428, 4_549, 4_603, 4_640,
-		4_781, 4_786, 4_795,
+		24, 168, 204, 508, 991, 1_366, 1_447, 1_677, 1_857, 1_970, 2_013, 2_518, 2_553, 2_669, 3_049, 3_180, 3_577, 3_579, 3_584,
+		3_894, 4_117, 4_206, 4_428, 4_549, 4_567, 4_603, 4_640, 4_781, 4_783, 4_786, 4_795,
 	]
+
+	/// Why a laid-out mock's configuration file changes under a renaming beyond its fields, in the seeds listed by seed
+	/// alone (lead, 2026-12-01): the cycle edge chosen by name also moves what the module's configuration file declares.
+	static let cycleEdgeChosenByNameConfigurationCodeReason = "With every mock root laid out from node records, the cycle edge chosen by name also changes the code of the mock configuration file, while the values both namings build are equal"
+
+	/// The seeds listed one by one beside `cycleEdgeChosenByNameReason` (lead, 2026-12-01), each where the value oracle,
+	/// run in every naming with every switch on, finds the values equal, and each kept under seed 114's debt for 2.4.7 or
+	/// later; never a rule for any other seed. The base corpus's 204 is in `cycleEdgeChosenByNameSeeds`, and 2669 and 4206
+	/// also change the configuration file's code (these two); the seam corpus's 595 and 1145 are in
+	/// `seamCycleEdgeChosenByNameSeeds`.
+	static let cycleEdgeChosenByNameConfigurationCodeSeeds: [UInt64] = [2_669, 4_206]
 
 	/// The seam corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, observed with every mock root laid
 	/// out: 311's `T6` enters one back-edge of its cycle with its configuration's field and the other with a configuration
-	/// built afresh, and the renaming swaps them.
-	static let seamCycleEdgeChosenByNameSeeds: [UInt64] = [311]
+	/// built afresh, and the renaming swaps them; 991's `T4` and `T6` likewise, in the cycle through `AnyT6`. 595's `T4`
+	/// enters `T3` with a configuration built afresh under one naming, so `T3`'s function reads neither its own override
+	/// nor its child `seamLink`'s, which the other naming reads; 1145's `T0`, entered as the nearest place of its type,
+	/// likewise reads no override of its own under one naming. Each also shows `lazyCycleConfigurationFieldReason` without
+	/// layout, in both namings, and is listed there too.
+	static let seamCycleEdgeChosenByNameSeeds: [UInt64] = [311, 595, 991, 1_145]
+
+	/// Why a seam corpus graph's hole build creates a hole's fill, or a value beside it, at another point than its visible
+	/// build and its inline build: a seam's body builds a hole's fill once every value the hole's builder is handed exists, after its later
+	/// siblings (gap A4), in shapes `DifferentialValueHoleFills` does not leave out of the comparison. 2.4.5 generates the
+	/// same code for these graphs' hole builds.
+	static let seamHoleFillCreationOrderReason = "A seam’s body builds a hole’s fill after its later siblings, once every value the hole’s builder is handed exists, as 2.4.5 does, so the hole build creates values in another order than its visible build and its inline build"
+
+	/// The seam corpus's seeds that show `seamHoleFillCreationOrderReason`, from the corpus of the seam line's freeze head.
+	static let seamHoleFillCreationOrderSeeds: [UInt64] = [627, 1_163, 1_320]
+
+	/// Why a seam corpus graph's seam build creates a value at another point than its inline build: the seam's call reads
+	/// the instance of a lazily built value the seam is handed, so the seam build creates it at the call, where the inline
+	/// build creates it where it is first read (gap A5). 2.4.5 generates the same code for these graphs' seam builds.
+	static let seamLazyInstanceAtCallCreationOrderReason = "A seam’s call reads the instance of a lazily built value it is handed, as 2.4.5 does, so the seam build creates that value at the call, where the inline build creates it where it is first read"
+
+	/// The seam corpus's seeds that show `seamLazyInstanceAtCallCreationOrderReason`, from the corpus of the seam line's
+	/// freeze head.
+	static let seamLazyInstanceAtCallCreationOrderSeeds: [UInt64] = [958, 1_453]
+
+	/// `issues` with the seam corpus's creation-order shapes added, each documenting only differences of creation order,
+	/// combined with its seeds' other shapes.
+	private static func addingSeamCreationOrderShapes(to issues: [GraphFuzzerKnownIssue]) -> [GraphFuzzerKnownIssue] {
+		GraphFuzzerKnownIssue.adding(
+			.seamBuildsOtherValuesThanInline(containing: "at creation order"),
+			reason: seamLazyInstanceAtCallCreationOrderReason,
+			seeds: seamLazyInstanceAtCallCreationOrderSeeds,
+			to: GraphFuzzerKnownIssue.adding([.holeBuildsOtherValuesThanVisibleBuild(containing: "at creation order"), .seamBuildsOtherValuesThanInline(containing: "at creation order")], reason: seamHoleFillCreationOrderReason, seeds: seamHoleFillCreationOrderSeeds, to: issues),
+		)
+	}
 
 	/// The public mock corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, each in the pass-through
 	/// ring's `RingScreen` (`drawPassThroughRingPublicMock`), observed with every mock root laid out. Each is listed under
 	/// `lazyCycleConfigurationFieldReason` too, which the run without layout shows alone.
 	static let publicMockCycleEdgeChosenByNameSeeds: [UInt64] = [
 		6, 171, 212, 219, 241, 265, 296, 319, 343, 362, 372, 406, 425, 440, 498, 516, 562, 571, 646, 674, 681, 786, 814, 823,
-		917,
+		887, 917,
 	]
 
 	/// `issues` with `cycleEdgeChosenByNameReason`'s shape, combined with its seeds' other shapes, where the run lays out
@@ -10054,7 +10189,31 @@ struct SafeDIToolGraphFuzzerTests {
 	/// `SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS=1`; or `GraphFuzzerLongRunConfiguration.laysOutMockRoots`); `issues` unchanged
 	/// otherwise.
 	private static func addingLaidOutMockShapes(to issues: [GraphFuzzerKnownIssue]) -> [GraphFuzzerKnownIssue] {
-		addingLaidOutMockShapes(seeds: cycleEdgeChosenByNameSeeds, to: issues)
+		let issues = addingLaidOutMockShapes(seeds: cycleEdgeChosenByNameSeeds, to: issues)
+		guard NodeRecordsChecks.laysOutMockRoots || GraphFuzzerLongRunConfiguration.laysOutMockRoots else { return issues }
+		let withConfigurationCode = GraphFuzzerKnownIssue.adding(.renamedGraphDiffers(.mockConfigurationCode), reason: cycleEdgeChosenByNameConfigurationCodeReason, seeds: cycleEdgeChosenByNameConfigurationCodeSeeds, to: issues)
+		return removingConfigurationFieldPresence(fromSeeds: cycleEdgeChosenByNameConfigurationCodeSeeds, of: withConfigurationCode)
+	}
+
+	/// `issues` with `.renamedGraphDiffers(.mockConfigurationFieldPresence)` taken from the entries of `seeds`, each such
+	/// seed moved to an entry of its own without it: laid out, the seeds listed one by one beside the cycle edge chosen by
+	/// name show the configuration file's code changing in its place, and no field present under one naming only.
+	private static func removingConfigurationFieldPresence(fromSeeds seeds: [UInt64], of issues: [GraphFuzzerKnownIssue]) -> [GraphFuzzerKnownIssue] {
+		let fieldPresence = GraphFuzzerKnownIssue.Signature.renamedGraphDiffers(.mockConfigurationFieldPresence)
+		let movedSeeds = Set(seeds)
+		var result = [GraphFuzzerKnownIssue]()
+		for issue in issues {
+			guard issue.signatures.contains(fieldPresence), issue.seeds.contains(where: movedSeeds.contains) else {
+				result.append(issue)
+				continue
+			}
+			let otherSeeds = issue.seeds.filter { !movedSeeds.contains($0) }
+			if !otherSeeds.isEmpty {
+				result.append(GraphFuzzerKnownIssue(reason: issue.reason, signatures: issue.signatures, seeds: otherSeeds))
+			}
+			result.append(GraphFuzzerKnownIssue(reason: issue.reason, signatures: issue.signatures.filter { $0 != fieldPresence }, seeds: issue.seeds.filter(movedSeeds.contains)))
+		}
+		return result
 	}
 
 	/// `issues` with `cycleEdgeChosenByNameReason`'s shape added for `seeds`, where the run lays out every mock root.
@@ -10233,7 +10392,7 @@ struct SafeDIToolGraphFuzzerTests {
 		GraphFuzzerKnownIssue(
 			reason: compileTimeAssertionsDifferBetweenIntegrationsReason,
 			signatures: [.integrationsDiffer(containing: "<compile-time assertions>")],
-			seeds: [2_787, 3_019, 4_622, 4_839],
+			seeds: [1_049, 3_019, 4_622, 4_839],
 		),
 	]
 
@@ -10494,6 +10653,22 @@ struct GraphFuzzerLongRunConfiguration {
 	/// sources, so that it can run the tests Verify built.
 	static var laysOutMockRoots: Bool {
 		!(ProcessInfo.processInfo.environment["SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS"] ?? "").isEmpty
+	}
+
+	/// Whether the long run shares a module's mock worlds (`NodeRecordsObservation.sharesMockWorlds` bound to `true` around
+	/// the whole run): `SAFEDI_GRAPH_FUZZER_SHARES_MOCK_WORLDS` is set to anything but the empty string. Set beside
+	/// `SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS`, so that the value oracle compiles and compares the mocks the worlds'
+	/// pre-pass lays out, until production's sharing switch flips.
+	static var sharesMockWorlds: Bool {
+		!(ProcessInfo.processInfo.environment["SAFEDI_GRAPH_FUZZER_SHARES_MOCK_WORLDS"] ?? "").isEmpty
+	}
+
+	/// Whether the long run's mocks call their types' homes (`MockBuilderHomesObservation.writesHomes` bound to `true` around
+	/// the whole run): `SAFEDI_GRAPH_FUZZER_WRITES_HOMES` is set to anything but the empty string. Homes are written only by
+	/// the worlds' pre-pass, so it is set beside `SAFEDI_GRAPH_FUZZER_SHARES_MOCK_WORLDS`; the mock corpora run once with
+	/// it and once without, so that the value oracle judges both forms.
+	static var writesHomes: Bool {
+		!(ProcessInfo.processInfo.environment["SAFEDI_GRAPH_FUZZER_WRITES_HOMES"] ?? "").isEmpty
 	}
 
 	/// The process's settings: `configuration(inEnvironment:)` of its environment.

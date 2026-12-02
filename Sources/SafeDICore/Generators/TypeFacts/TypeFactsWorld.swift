@@ -218,20 +218,14 @@ struct TypeFactsOwedFacts: OptionSet, Sendable {
 	static let mockRootBinding = TypeFactsOwedFacts(rawValue: 1 << 3)
 }
 
-/// What every track reads of one world.
-protocol TypeFactsWorld {
+/// What a variant's record reads of a world's facts, and all a row of the mock worlds' shared graph answers
+/// (`MockWorldsRowWorld`): a row is made in no world of its own, so it answers only what every world that takes it
+/// reads alike. Every other track reads the whole world (`TypeFactsWorld`).
+protocol TypeFactsRecordReads {
 	var declarationCount: Int { get }
 	func kind(of declaration: DeclarationID) -> TypeFactsKind
 	func construction(of declaration: DeclarationID) -> TypeFactsConstruction
-	/// The `PropertyID.raw` of the property the declaration is built as, -1 for the root.
-	func propertyID(of declaration: DeclarationID) -> Int32
-	func builtType(of declaration: DeclarationID) -> TypeID
-	func cycle(of declaration: DeclarationID) -> CycleID
-	func component(of declaration: DeclarationID) -> ComponentID
 	func isOnCycle(_ declaration: DeclarationID) -> Bool
-	/// The first route from the root in declaration order, root first: diagnostics only.
-	func firstRoute(to declaration: DeclarationID) -> [DeclarationID]
-
 	func edges(from declaration: DeclarationID) -> ArraySlice<Int32>
 	/// The members of loops of builders the variant's body makes again at its top, in the order it rebinds them: the set
 	/// of the parent's edge that made the variant, a column of its own beside `calls(of:)`, which the reads closure and
@@ -247,15 +241,36 @@ protocol TypeFactsWorld {
 	func madeAgainProperties(of variant: VariantID) -> [Property]
 	/// Until node records write per variant: `madeAgain(of:)` of every variant of the declaration, empty where they differ.
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32>
-	/// The label the declaration rebinds each member of `madeAgain(from:)` as, in that order.
-	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID>
 	/// The loop members whose variants make different sets again, which a stage that writes from nodes refuses.
 	var loopMembersSharedApart: [Int32] { get }
 	func edgeFacts(from declaration: DeclarationID) -> ArraySlice<TypeFactsEdge>
+	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent>
+	/// What the node's subtree reads from above it, by read ID in increasing order.
+	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID>
+	func read(_ read: ReadID) -> Read
+	func declaration(of variant: VariantID) -> DeclarationID
+	/// The key every call into the variant shares, one per read of `reads(of:)` of its declaration, in that order: an
+	/// answer ID with what a parameter carries left out. A call's own answers are `sources(ofCall:of:)`.
+	func keys(of variant: VariantID) -> ArraySlice<AnswerID>
+	/// What each read of the variant comes to, parallel to `keys(of:)` (the outcomes fold).
+	func outcomes(of variant: VariantID) -> ArraySlice<TypeFactsOutcome>
+}
+
+/// What every track reads of one world.
+protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordVariantCount {
+	/// The `PropertyID.raw` of the property the declaration is built as, -1 for the root.
+	func propertyID(of declaration: DeclarationID) -> Int32
+	func builtType(of declaration: DeclarationID) -> TypeID
+	func cycle(of declaration: DeclarationID) -> CycleID
+	func component(of declaration: DeclarationID) -> ComponentID
+	/// The first route from the root in declaration order, root first: diagnostics only.
+	func firstRoute(to declaration: DeclarationID) -> [DeclarationID]
+
+	/// The label the declaration rebinds each member of `madeAgain(from:)` as, in that order.
+	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID>
 	/// Owed: the graph's bindings carry the world's IDs (`TypeFactsGraph.worldBindings(of:)`) until the snapshot looks a
 	/// value up to its run ID.
 	func bindings(of declaration: DeclarationID) -> ArraySlice<TypeFactsBinding>
-	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent>
 	/// Owed by the table-side columns.
 	func hole(_ declaration: DeclarationID) -> TypeFactsHole?
 	/// The union fact of what the subtree receives from above. Owed: the graph's union rows carry the world's IDs
@@ -265,9 +280,6 @@ protocol TypeFactsWorld {
 	/// table-side columns.
 	func receives(of declaration: DeclarationID) -> ArraySlice<TypeFactsReceive>
 
-	/// What the node's subtree reads from above it, by read ID in increasing order.
-	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID>
-	func read(_ read: ReadID) -> Read
 	/// The labels the node's subtree reads from above it, each once, in read order.
 	func labels(of declaration: DeclarationID) -> ArraySlice<WorldLabelID>
 
@@ -278,15 +290,10 @@ protocol TypeFactsWorld {
 	var rootCount: Int { get }
 	/// The variant a root's body is.
 	func rootVariant(_ root: Int) -> VariantID
-	var variantCount: Int { get }
-	func declaration(of variant: VariantID) -> DeclarationID
 	func family(of variant: VariantID) -> VariantFamily
 	/// Whether a call builds the variant's body inside a `@Sendable` function, folded over every call into it, so that its
 	/// function is `@Sendable` once any call needs it (`TypeFactsGraph.sendableMarks(of:graph:edgeOpens:)`). Not on the key.
 	func buildsInSendableFunction(_ variant: VariantID) -> Bool
-	/// The key every call into the variant shares, one per read of `reads(of:)` of its declaration, in that order: an
-	/// answer ID with what a parameter carries left out. A call's own answers are `sources(ofCall:of:)`.
-	func keys(of variant: VariantID) -> ArraySlice<AnswerID>
 	func answer(_ answer: AnswerID) -> TypeFactsAnswer
 	/// The forms an answer's declaration provides, by value, interned apart from the channel that reads them. Owed with
 	/// answers interned by ID (answers are interned by text tonight).
@@ -304,8 +311,6 @@ protocol TypeFactsWorld {
 	func sources(ofMadeAgainCall index: Int, of variant: VariantID) -> ArraySlice<AnswerSource>
 	/// Called by exactly one call and off every cycle; not whether the body is a function (`BuiltPlaceRecord.hasFunction`).
 	func isCalledOnce(_ variant: VariantID) -> Bool
-	/// What each read of the variant comes to, parallel to `keys(of:)` (the outcomes fold).
-	func outcomes(of variant: VariantID) -> ArraySlice<TypeFactsOutcome>
 	/// For each read of the variant, parallel to `keys(of:)`: the offset of the edge that opens the `@Sendable` function a
 	/// `readBeforeSendableFunction` read is bound before (the outermost such edge), -1 for every other outcome.
 	func boundBefore(of variant: VariantID) -> ArraySlice<Int32>
@@ -327,9 +332,6 @@ protocol TypeFactsWorld {
 	/// received, never on their spelling.
 	/// Walked when asked, never while the world is built, and only of a world that holds a cycle (`cycleFacts`).
 	func parameterOrder(of declaration: DeclarationID, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID]
-	/// `parameterOrder(of:in:)` filtered to `labels`, walked only until each of them is met, so that a caller asking about a
-	/// few labels pays for the part of the body that comes before them, not for the whole body each time it asks.
-	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID]
 
 	// The fill channel: the fills each call passes, in edge order.
 	var fillCount: Int { get }
@@ -593,8 +595,19 @@ extension TypeFactsGraph: TypeFactsWorld {
 		parameterOrder(of: declaration, among: nil, walking: [], in: cycleFacts)
 	}
 
+	/// `parameterOrder(of:in:)` filtered to `labels`, walked only until each of them is met, so that a caller asking about a
+	/// few labels pays for the part of the body that comes before them, not for the whole body each time it asks. Only the
+	/// graph's own callers ask, so it is the graph's and not the world's.
 	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
 		parameterOrder(of: declaration, among: labels, walking: [], in: cycleFacts)
+	}
+
+	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, joining joined: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
+		parameterOrder(of: declaration, among: labels, joining: joined, walking: [], in: cycleFacts)
+	}
+
+	func labelID(spelled text: String) -> WorldLabelID? {
+		GenerationWork.taking(labelIDsByText, by: .orderingCycleParameters).existingID(of: text)
 	}
 
 	func parameterType(of variant: VariantID, _ read: ReadID, arrivals: TypeFactsReadArrivals) -> TypeFactsParameter? {
@@ -667,10 +680,12 @@ extension TypeFactsGraph: TypeFactsWorld {
 		let reads = reads(of: declaration)
 		let keys = keys(of: variant)
 		let outcomes = outcomes(of: variant)
-		// One pass over the reads: for each label, its first read that comes to a parameter, or the first of those a
-		// wrapper answers, since a function takes one parameter per label and the wrapper serves every read of it.
+		// One pass over the reads: for each label, its first read of the label's value that comes to a parameter, or the
+		// first of those a wrapper answers, since a function takes one parameter per label and the wrapper serves every
+		// read of it. A read of another channel types no parameter (`parameterType(of:_:arrivals:)`), so choosing one
+		// would drop the label's parameter wherever the graph's walk meets that read first.
 		var readByLabel = [WorldLabelID: (read: ReadID, isAnsweredByWrapper: Bool)]()
-		for offset in 0..<reads.count where outcomes[outcomes.startIndex + offset] == .parameter {
+		for offset in 0..<reads.count where outcomes[outcomes.startIndex + offset] == .parameter && readTable[Int(reads[reads.startIndex + offset])].channel.readsValueOfLabel {
 			let read = reads[reads.startIndex + offset]
 			let isAnsweredByWrapper = switch answer(keys[keys.startIndex + offset]).form {
 			case .optionalLazilyInstantiatedParameter, .optionalSendableLazilyInstantiatedParameter:
@@ -682,41 +697,38 @@ extension TypeFactsGraph: TypeFactsWorld {
 			guard readByLabel[label].map({ isAnsweredByWrapper && !$0.isAnsweredByWrapper }) ?? true else { continue }
 			readByLabel[label] = (read, isAnsweredByWrapper)
 		}
-		let madeAgainParameters = madeAgainParameters(of: declaration)
+		// A loop mate the function takes (`madeAgainParameterLabels(of:)`) is a label its body reads, and the declaration
+		// between that declares it makes that read come to a parameter, so `readByLabel` holds it and types it.
 		// Only the labels the function takes are ordered: the walk stops once each is met, so a declaration that takes none
 		// walks nothing.
-		let takenLabels = Set(readByLabel.keys).union(madeAgainParameters.keys)
+		let takenLabels = Set(readByLabel.keys).union(madeAgainParameterLabels(of: declaration))
 		guard !takenLabels.isEmpty else { return [] }
 		return parameterOrder(of: declaration, among: takenLabels, in: cycleFacts).compactMap { label in
-			if let read = readByLabel[label] {
-				parameterType(of: variant, read.read, arrivals: arrivals)
-			} else {
-				madeAgainParameters[label].map { TypeFactsParameter(property: $0, readsInstanceOfWrapper: false) }
-			}
+			readByLabel[label].flatMap { parameterType(of: variant, $0.read, arrivals: arrivals) }
 		}
 	}
 
-	/// The loop mates the function of `declaration` takes as parameters where it would otherwise make them again at its
-	/// top, by label, each as the property its loop declares it as: a mate whose label a declaration between the
+	/// The labels of the loop mates the function of `declaration` takes as parameters where it would otherwise make them
+	/// again at its top, each read as the property its loop declares it as: a mate whose label a declaration between the
 	/// function and a call that closes a cycle on it declares. The function a cycle closes on then takes the mate, and
 	/// each call rebinds it before the call. A declaration is between where the function reaches it and it reaches the
 	/// function: one of the function's component. The member's own label is never one: a loop of one rebinds itself.
 	///
 	/// Read from the mates a declaration makes again whatever parent builds it (`madeAgain(from:)`), which is every
 	/// variant's set except for the declarations of `loopMembersSharedApart`.
-	private func madeAgainParameters(of declaration: DeclarationID) -> [WorldLabelID: Property] {
+	private func madeAgainParameterLabels(of declaration: DeclarationID) -> Set<WorldLabelID> {
 		let mates = madeAgain(from: declaration)
-		guard !mates.isEmpty, isOnCycle(declaration) else { return [:] }
+		guard !mates.isEmpty, isOnCycle(declaration) else { return [] }
 		let mateLabels = madeAgainLabels(from: declaration)
 		let ownLabel = graph.nodes[Int(declaration)].property.map(\.label)
 		let labelsDeclaredBetween = labelsDeclaredBetweenFunctionAndItsClosers(of: declaration)
-		var parameters = [WorldLabelID: Property]()
+		var labels = Set<WorldLabelID>()
 		// Each mate as the property it is rebound as: a rename of a member is taken as the rename.
 		let reboundProperties = (madeAgainSet(of: declaration).map { madeAgain?.reboundDeclarations(ofSet: $0) ?? [] } ?? []).compactMap { graph.nodes[Int($0)].property }
 		for (label, property) in zip(mateLabels, reboundProperties) where property.label != ownLabel && labelsDeclaredBetween.contains(property.label) {
-			parameters[label] = property
+			labels.insert(label)
 		}
-		return parameters
+		return labels
 	}
 
 	/// The labels a declaration between the function of `declaration` and a call that closes a cycle on it declares: those
@@ -734,17 +746,18 @@ extension TypeFactsGraph: TypeFactsWorld {
 		return labels
 	}
 
-	/// `parameterOrder(of:in:)` filtered to `among` where it is set, inside the walks of `walking`, whose orders a call that
-	/// closes on one of them meets in `labels(of:)` order instead. Filtering keeps the order of the labels it keeps, since
-	/// each comes where the walk first meets it, so a call that closes a cycle asks the closed-on declaration only for the
-	/// labels this walk has yet to meet.
-	private func parameterOrder(of declaration: DeclarationID, among wanted: Set<WorldLabelID>?, walking: Set<DeclarationID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
+	/// `parameterOrder(of:in:)` filtered to `among` where it is set, with `joined` (`parameterOrder(of:among:joining:in:)`),
+	/// inside the walks of `walking`, whose orders a call that closes on one of them meets in `labels(of:)` order instead.
+	/// Filtering keeps the order of the labels it keeps, since each comes where the walk first meets it, so a call that
+	/// closes a cycle asks the closed-on declaration only for the labels this walk has yet to meet.
+	private func parameterOrder(of declaration: DeclarationID, among wanted: Set<WorldLabelID>?, joining joined: Set<WorldLabelID> = [], walking: Set<DeclarationID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
 		// The declaration's own label is no parameter: every call is made where a declaration of it is being built.
 		let ownLabel = graph.nodes[Int(declaration)].property.map(\.label)
-		var unmet = Set(labels(of: declaration).filter { labelTexts[Int($0)] != ownLabel }).union(madeAgainParameters(of: declaration).keys)
+		var unmet = Set(labels(of: declaration).filter { labelTexts[Int($0)] != ownLabel }).union(madeAgainParameterLabels(of: declaration))
 		if let wanted {
 			unmet.formIntersection(wanted)
 		}
+		unmet.formUnion(joined)
 		var order = [WorldLabelID]()
 		func meet(_ label: WorldLabelID) {
 			if unmet.remove(label) != nil {
@@ -761,6 +774,11 @@ extension TypeFactsGraph: TypeFactsWorld {
 		// last: a call that closes a cycle is met where the walk reaches it among its siblings, after the earlier siblings'
 		// subtrees, as the plan meets a closing scope.
 		var pending = [(node: Int(declaration), isCall: false)]
+		// Where the walk first meets a call that closes on `declaration` itself: such a call receives this function's own
+		// parameters in the order this walk finds, so it orders none of them. The tree meets them there in the order its pass
+		// before found, which is the order the rest of the body gives them, so a label the body receives after the call comes
+		// where the body receives it. Only a label the walk meets nowhere else comes at the call, in `labels(of:)` order.
+		var ownClosingCallPosition: Int?
 		while !unmet.isEmpty, let (reached, isCall) = pending.popLast() {
 			// A call targets a node on a cycle, which is its own target, as every node is where only twins close on each other.
 			let node = cycleFacts.orderWalkTargets.isEmpty ? reached : Int(cycleFacts.orderWalkTargets[reached])
@@ -768,7 +786,9 @@ extension TypeFactsGraph: TypeFactsWorld {
 				// A call that closes a cycle receives the closed-on declaration's parameters, in their order, where its body does.
 				if isCall {
 					let closedOn = Int32(node)
-					if walking.contains(closedOn) {
+					if closedOn == declaration {
+						ownClosingCallPosition = ownClosingCallPosition ?? order.count
+					} else if walking.contains(closedOn) {
 						labels(of: closedOn).forEach(meet)
 					} else {
 						parameterOrder(of: closedOn, among: unmet, walking: walking, in: cycleFacts).forEach(meet)
@@ -782,6 +802,9 @@ extension TypeFactsGraph: TypeFactsWorld {
 			let targets = graph.edges(from: node)
 			let facts = edgeFacts(from: Int32(node))
 			pending.append(contentsOf: zip(targets, facts).reversed().map { (node: Int($0.0), isCall: $0.1.isCallEdge) })
+		}
+		if let ownClosingCallPosition, !unmet.isEmpty {
+			order.insert(contentsOf: labels(of: declaration).filter { unmet.contains($0) }, at: ownClosingCallPosition)
 		}
 		return order
 	}

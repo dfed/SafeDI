@@ -213,10 +213,11 @@ extension ScopeGenerator {
 }
 
 extension ScopeGenerator {
-	/// The nodes at a mock root's level that the mock builds for dependencies the mocked type's tree receives, which a
-	/// public mock takes as parameters that default to `nil`: every node but those of the mocked type's own
-	/// `@Instantiated` dependencies, including one the mock builds as the `LazilyInstantiated` its tree receives.
-	static func publicMockPromotedNodes(of instantiable: Instantiable, in nodes: [MockTreeNames.PropertyNode]) -> [MockTreeNames.PropertyNode] {
+	/// The properties of the nodes at a mock root's level, `properties`, that the mock builds for dependencies the mocked
+	/// type's tree receives, which a public mock takes as parameters that default to `nil`: every node's but those of the
+	/// mocked type's own `@Instantiated` dependencies, including one the mock builds as the `LazilyInstantiated` its tree
+	/// receives.
+	static func publicMockPromotedProperties(of instantiable: Instantiable, amongRootLevelProperties properties: [Property]) -> [Property] {
 		let ownProperties = Set(instantiable.dependencies.lazy.filter { dependency in
 			switch dependency.source {
 			case .instantiated:
@@ -225,10 +226,10 @@ extension ScopeGenerator {
 				false
 			}
 		}.map(\.property))
-		return nodes.filter { node in
-			!ownProperties.contains(node.property)
-				&& !(node.property.propertyType.isLazilyInstantiated && node.property.typeDescription.lazilyInstantiatedInstanceType.map {
-					ownProperties.contains(Property(label: node.property.label, typeDescription: $0))
+		return properties.filter { property in
+			!ownProperties.contains(property)
+				&& !(property.propertyType.isLazilyInstantiated && property.typeDescription.lazilyInstantiatedInstanceType.map {
+					ownProperties.contains(Property(label: property.label, typeDescription: $0))
 				} ?? false)
 		}
 	}
@@ -407,7 +408,30 @@ extension ScopeGenerator {
 		context: PublicMockContext,
 	) -> PublicMockPlan {
 		let treePropertyNodes = parameters.treeNames.propertyNodes
-		let rootPropertyNodes = treePropertyNodes.filter { $0.parentIndex == nil }
+		return publicMockPlan(
+			of: instantiable,
+			parameters: parameters,
+			parameterNames: parameterNames,
+			rootLevelProperties: treePropertyNodes.filter { $0.parentIndex == nil }.map(\.property),
+			builtInstantiables: treePropertyNodes.map(\.instantiable),
+			treePropertyNodes: treePropertyNodes,
+			context: context,
+		)
+	}
+
+	/// The same, from the properties of the nodes the root's level builds, `rootLevelProperties`, the declarations the
+	/// tree's nodes build their types from in the order the nodes first meet them, `builtInstantiables`, and the tree's
+	/// nodes, `treePropertyNodes`, which only its calls of other modules' public mocks are read from: a mock root's world
+	/// that answers holds no call (`MockTreeNamesFromWorld`), so it answers the plan with none.
+	static func publicMockPlan(
+		of instantiable: Instantiable,
+		parameters: MockRootParameters,
+		parameterNames: MockRootParameterNames,
+		rootLevelProperties: [Property],
+		builtInstantiables: [Instantiable],
+		treePropertyNodes: [MockTreeNames.PropertyNode],
+		context: PublicMockContext,
+	) -> PublicMockPlan {
 		var plan = publicMockPlan(
 			of: instantiable,
 			forwardedDependencies: parameters.forwardedDependencies,
@@ -417,8 +441,8 @@ extension ScopeGenerator {
 			flatReceivedParameterMockDefaults: parameters.flatReceivedParameterMockDefaults,
 			flatUncoveredParameters: parameters.flatUncoveredParameters,
 			// D1 lane hook (lane C): a promoted node is passed as its property, which the mock lowering can name too.
-			promotedNodes: publicMockPromotedNodes(of: instantiable, in: rootPropertyNodes).map { node in
-				(property: node.property, name: disambiguatedLabel(for: node.property, labelMap: parameters.rootLabelMap))
+			promotedNodes: publicMockPromotedProperties(of: instantiable, amongRootLevelProperties: rootLevelProperties).map { property in
+				(property: property, name: disambiguatedLabel(for: property, labelMap: parameters.rootLabelMap))
 			},
 			onlyIfAvailableOverrides: parameterNames.onlyIfAvailableOverrides,
 			wrapperParameterByInstance: parameters.publicMockWrapperParameterByInstance,
@@ -426,9 +450,9 @@ extension ScopeGenerator {
 			builders: parameters.mockBuilders,
 			// A public mock takes each property received only if available as a parameter, so only the tree's nodes make
 			// a `SafeDIOverrides`.
-			hasOverrides: !rootPropertyNodes.isEmpty,
+			hasOverrides: !rootLevelProperties.isEmpty,
 			typesDeclaredEscaping: parameters.typesDeclaredEscaping,
-			receiverModulesByLabel: receiverModules(in: parameters.treeNames.propertyNodes, context: context),
+			receiverModulesByLabel: receiverModules(ofTypesBuiltFrom: builtInstantiables, context: context),
 			context: context,
 		)
 		plan.noTierParameters = noTierParameters(in: treePropertyNodes, leftOut: parameters.receivedOnlyByPublicMockCallsLeftOut)
@@ -512,7 +536,7 @@ extension ScopeGenerator {
 		typesDeclaredEscaping: Set<TypeDescription>,
 		receiverModulesByLabel: [String: Set<String?>],
 		// D1 lane hook (lane C): and the families its calls fill, with the names the narrowest tier's body declares.
-		filledFamilies givenFilledFamilies: (families: [ScopeGenerator.FilledFamily], namesInBody: Set<String>)? = nil,
+		filledFamilies givenFilledFamilies: (families: [FilledFamily], namesInBody: Set<String>)? = nil,
 		context: PublicMockContext,
 	) -> PublicMockPlan {
 		let typeName = instantiable.concreteInstantiable.asSource
@@ -835,10 +859,16 @@ extension ScopeGenerator {
 	/// whose declaration receives a dependency of that label, required or only if available. A type with no entry is
 	/// proven by the mentions of the mocked type's module and of these modules.
 	static func receiverModules(in nodes: [MockTreeNames.PropertyNode], context: PublicMockContext) -> [String: Set<String?>] {
+		receiverModules(ofTypesBuiltFrom: nodes.map(\.instantiable), context: context)
+	}
+
+	/// The same, of the declarations the tree's nodes build their types from, `instantiables`, which a mock root's world
+	/// answers without its tree (`MockTreeNamesFromWorld.builtInstantiables(ofWorld:)`).
+	static func receiverModules(ofTypesBuiltFrom instantiables: [Instantiable], context: PublicMockContext) -> [String: Set<String?>] {
 		var modulesByLabel = [String: Set<String?>]()
-		for node in nodes {
-			let moduleName = context.moduleNameByType[node.instantiable.concreteInstantiable]
-			for dependency in node.instantiable.dependencies {
+		for instantiable in instantiables {
+			let moduleName = context.moduleNameByType[instantiable.concreteInstantiable]
+			for dependency in instantiable.dependencies {
 				switch dependency.source {
 				case .received:
 					modulesByLabel[dependency.property.label, default: []].insert(moduleName)
@@ -1167,6 +1197,20 @@ extension ScopeGenerator {
 	/// - Parameter mockDefaults: The hand-written mock a flat parameter of each type defaults to, which the mock then
 	///   takes as `T? = nil`.
 	func publicMockFindings(of instantiable: Instantiable, context: PublicMockContext, mockDefaults: [TypeDescription: FlatParameterMockDefault]) async -> [PublicMockFinding] {
+		if let enclosingTypeFindings = Self.publicMockEnclosingTypeFindings(of: instantiable, context: context) {
+			return enclosingTypeFindings
+		}
+		let parameters = mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults)
+		var findings = Self.publicMockParameterFindings(of: instantiable, parameters: parameters, builtInstantiables: parameters.treeNames.propertyNodes.map(\.instantiable), context: context)
+		if let holeSiteBoundApartFinding = publicMockHoleSiteBoundApartFinding(of: instantiable, parameters: parameters) {
+			findings.append(holeSiteBoundApartFinding)
+		}
+		return findings
+	}
+
+	/// What keeps `instantiable`'s public mock from being generated whatever its parameters, where something does: the type
+	/// itself narrower than `public`, which the macro rejects, or the innermost narrower type enclosing it.
+	static func publicMockEnclosingTypeFindings(of instantiable: Instantiable, context: PublicMockContext) -> [PublicMockFinding]? {
 		// The type's own declaration, the types enclosing it in its file and, for a type declared inside an extension,
 		// the declarations of the type the extension extends that SafeDI records, outermost first, each with its own
 		// level. The macro requires the type itself to be `public` or `open`, or directly inside a `public extension`, but
@@ -1186,13 +1230,20 @@ extension ScopeGenerator {
 				continue
 			}
 		}
-		if let narrowerEnclosingType {
-			return [PublicMockFinding.narrowerEnclosingType(of: instantiable, enclosingTypeName: narrowerEnclosingType.type.asSource, enclosingLevel: narrowerEnclosingType.level)]
+		return narrowerEnclosingType.map { narrowerEnclosingType in
+			[PublicMockFinding.narrowerEnclosingType(of: instantiable, enclosingTypeName: narrowerEnclosingType.type.asSource, enclosingLevel: narrowerEnclosingType.level)]
 		}
-		let parameters = mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults)
+	}
+
+	/// Each required parameter of `instantiable`'s public mock, whose root's parameters are `parameters`, that no `public`
+	/// tier can take, proven with the modules of the types that receive it, read from `builtInstantiables`: the
+	/// declarations the tree's nodes build their types from, in the order the nodes first meet them
+	/// (`MockTreeNames.propertyNodes`), which a mock root's world answers without its tree
+	/// (`MockTreeNamesFromWorld.builtInstantiables(ofWorld:)`).
+	static func publicMockParameterFindings(of instantiable: Instantiable, parameters: MockRootParameters, builtInstantiables: [Instantiable], context: PublicMockContext) -> [PublicMockFinding] {
 		let ownModules: Set<String?> = [context.moduleName, instantiable.moduleName]
-		let receiverModulesByLabel = Self.receiverModules(in: parameters.treeNames.propertyNodes, context: context)
-		let treeReceivers = Self.treeReceivers(in: parameters.treeNames.propertyNodes, mockedType: instantiable)
+		let receiverModulesByLabel = Self.receiverModules(ofTypesBuiltFrom: builtInstantiables, context: context)
+		let treeReceivers = Self.treeReceivers(ofTypesBuiltFrom: builtInstantiables, mockedType: instantiable)
 		var omittedParameters = [PublicMockFinding.OmittedRequiredParameter]()
 		func check(_ property: Property, kind: PublicMockFinding.OmittedRequiredParameter.Kind) {
 			let isForwarded = if case .forwarded = kind {
@@ -1237,11 +1288,7 @@ extension ScopeGenerator {
 				receivers: [(declaringType: hole.ownerType, dependency: Dependency(property: hole.property, source: .instantiated(fulfillingTypeDescription: nil, erasedToConcreteExistential: hole.erasedToConcreteExistential), declarationLocation: hole.declarationLocation))],
 			))
 		}
-		var findings = omittedParameters.map { PublicMockFinding.omittedRequiredParameter($0, of: instantiable) }
-		if let holeSiteBoundApartFinding = publicMockHoleSiteBoundApartFinding(of: instantiable, parameters: parameters) {
-			findings.append(holeSiteBoundApartFinding)
-		}
-		return findings
+		return omittedParameters.map { PublicMockFinding.omittedRequiredParameter($0, of: instantiable) }
 	}
 
 	/// A site of a hole of the mocked type that the mock would bind apart from its label (`renamingAliases`), because a type
@@ -1325,11 +1372,17 @@ extension ScopeGenerator {
 	/// seam's receivers are (`DependencyTreeGenerator.receivers(in:of:instantiables:)`): a diagnostic names it once, and
 	/// the list never follows the number of paths.
 	static func treeReceivers(in nodes: [MockTreeNames.PropertyNode], mockedType: Instantiable) -> [(declaringType: TypeDescription, dependency: Dependency)] {
+		treeReceivers(ofTypesBuiltFrom: nodes.map(\.instantiable), mockedType: mockedType)
+	}
+
+	/// The same, of the declarations the tree's nodes build their types from, `instantiables`, in the order the nodes first
+	/// meet them, which a mock root's world answers without its tree (`MockTreeNamesFromWorld.builtInstantiables(ofWorld:)`).
+	static func treeReceivers(ofTypesBuiltFrom instantiables: [Instantiable], mockedType: Instantiable) -> [(declaringType: TypeDescription, dependency: Dependency)] {
 		var receivers = mockedType.dependencies.map { (declaringType: mockedType.concreteInstantiable, dependency: $0) }
 		var declarations = Set(receivers.map { TreeReceiverDeclaration(declaringType: $0.declaringType, dependency: $0.dependency) })
-		for node in nodes {
-			let declaringType = node.instantiable.concreteInstantiable
-			for dependency in node.instantiable.dependencies
+		for instantiable in instantiables {
+			let declaringType = instantiable.concreteInstantiable
+			for dependency in instantiable.dependencies
 				where declarations.insert(TreeReceiverDeclaration(declaringType: declaringType, dependency: dependency)).inserted
 			{
 				receivers.append((declaringType: declaringType, dependency: dependency))
@@ -1487,6 +1540,11 @@ struct PublicMockCall: Sendable {
 	/// The places the call fills (`DependencyTreeGenerator.holesFilled(byCallsOf:in:)`), each
 	/// with a fill on every route; the call passes every other place up.
 	var filledHoles = [SeamSignature.Hole]()
+
+	/// The fields the fills of `filledHoles` bind, shared as prefixes of runs, which each mock world reads once per call
+	/// rather than once per fill (`TypeFactsGraph`'s fill fields). Set where the module settles `filledHoles` for its mock
+	/// trees (`generateMockCode`); `nil` before, and for a call whose places the gates' passes only try.
+	var filledPlaceFieldRuns: FilledPlaceFieldRuns?
 	/// The types of the passed parameters that the mock's tree declares `@escaping` (`ScopeGenerator.typesDeclaredEscaping`).
 	/// The calling tree's scope for the type is a leaf, with no scopes for that tree, so a function the calling tree
 	/// declares with such a parameter learns the name here.
@@ -1496,6 +1554,11 @@ struct PublicMockCall: Sendable {
 	/// or none, and its builders reach a called mock's places only where it passes them up; its `builders` the builders the
 	/// mock takes (`PublicMockPlan.builders`); and its `scopeEnums` every enum they reach (`PublicMockPlan.scopeEnums`).
 	let calledBuilders: CalledBuilders
+	/// The parameter types of the closure that overrides the call where the mock takes no overrides and the call is made
+	/// through the leaf's mock method (`NodeRecords.publicMockCallOverrideClosureType(of:instantiable:calledFunction:builtAs:)`), spelled from
+	/// the arguments that method takes (`DependencyTreeGenerator.publicMockLeafMockArguments(of:)`) once for the module's
+	/// calls of the type, never once per mock root that makes one. Memory: one string per called type, held with the call.
+	let leafMockOverrideClosureParameterTypes: String
 
 	/// Every place the mock's builders reach (see `calledBuilders`).
 	var holes: [SeamSignature.Hole] {
@@ -1529,6 +1592,85 @@ struct PublicMockCall: Sendable {
 }
 
 extension PublicMockCall {
+	/// The fields each fill of a call binds, shared as prefixes: the places of one type's tree are filled in order, and a
+	/// later place's fields are those of an earlier place followed by the values bound between the two, so one run of fields
+	/// holds every such place's, each place a prefix of it. A call's fills bind no field bound from a parameter its called
+	/// mock defers (a public mock takes every value as it is), so a run holds only the fields that are not
+	/// (`SeamSignature.Hole.Field.isDeferredParameter`). Two fields are one where a world gives them one ID: their properties
+	/// and declaring types are `==`.
+	///
+	/// Holds every field once per run, and a placement per filled place, for as long as the call: the module's mock
+	/// generation. Made once per called type per module (`GenerationWork.Step.sharingFillFieldsAsPrefixes` counts each field
+	/// a run holds), so each world interns a run's fields once per call, flat in the mock roots and linear in the places,
+	/// where interning each place's fields grew with the places squared.
+	struct FilledPlaceFieldRuns: Sendable {
+		/// Where a place's fields are: the first `count` fields of run `run`, which the place's hole holds as
+		/// `unfilteredCount` fields before the deferred ones are left out.
+		struct Placement: Sendable {
+			let run: Int
+			let count: Int
+			let unfilteredCount: Int
+		}
+
+		/// A field of a run as the module's ID space names it: the IDs a world reads by class, as it reads a record's.
+		struct InternedField: Sendable {
+			let label: LabelID
+			let property: PropertyID
+			let declaringType: TypeID
+		}
+
+		/// The runs of fields, each in the order the places bind them.
+		let runs: [[SeamSignature.Hole.Field]]
+		/// The runs, each field interned once for the module, so no world interns a field by value.
+		let internedRuns: [[InternedField]]
+		/// Each filled place's placement, by its site.
+		let placementBySite: [SeamSignature.Hole.Site: Placement]
+		/// Each run's first position of each label its fields have, made once for the module: a fill reads its label's field
+		/// where that position is in its prefix, so no world makes a map of a run's fields of its own.
+		let firstPositionByLabelByRun: [[String: Int32]]
+
+		init(of holes: [SeamSignature.Hole], interningIn space: ConstructionInternerSpace) {
+			var runs = [[SeamSignature.Hole.Field]]()
+			var placementBySite = [SeamSignature.Hole.Site: Placement]()
+			for hole in holes {
+				let fields = hole.fields.filter { !$0.isDeferredParameter }
+				// Compared with the last run only, so the runs cost the fields they hold: a place whose fields are no prefix of
+				// the last run, and that the last run is no prefix of, starts a run of its own.
+				if let last = runs.indices.last, Self.sharePrefix(runs[last], fields) {
+					if fields.count > runs[last].count {
+						runs[last].append(contentsOf: fields[runs[last].count...])
+					}
+					placementBySite[hole.site] = Placement(run: last, count: fields.count, unfilteredCount: hole.fields.count)
+				} else {
+					placementBySite[hole.site] = Placement(run: runs.count, count: fields.count, unfilteredCount: hole.fields.count)
+					runs.append(fields)
+				}
+			}
+			GenerationWork.record(runs.reduce(0) { $0 + $1.count }, by: .sharingFillFieldsAsPrefixes)
+			internedRuns = space.interning(countingMissesIn: .internedAtFreeze) {
+				runs.map { run in
+					run.map { field in
+						InternedField(label: space.intern(label: field.property.label), property: space.intern(field.property), declaringType: space.intern(field.declaringType))
+					}
+				}
+			}
+			self.runs = runs
+			self.placementBySite = placementBySite
+			firstPositionByLabelByRun = runs.map { run in
+				var firstPositionByLabel = [String: Int32]()
+				for (position, field) in run.enumerated() where firstPositionByLabel[field.property.label] == nil {
+					firstPositionByLabel[field.property.label] = Int32(position)
+				}
+				return firstPositionByLabel
+			}
+		}
+
+		/// Whether the shorter of `run` and `fields` is a prefix of the longer, by property and declaring type.
+		private static func sharePrefix(_ run: [SeamSignature.Hole.Field], _ fields: [SeamSignature.Hole.Field]) -> Bool {
+			zip(run, fields).allSatisfy { $0.property == $1.property && $0.declaringType == $1.declaringType }
+		}
+	}
+
 	/// A parameter of the called tier that stands for a dependency: the mocked type's forwarded property, or a dependency
 	/// its tree receives, which the leaf declares as it is passed.
 	struct PassedParameter: Sendable {

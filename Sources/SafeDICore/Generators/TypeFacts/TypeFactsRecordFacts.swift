@@ -25,26 +25,41 @@
 struct TypeFactsRecordFacts {
 	init(of scope: ConstructionScope) {
 		let instantiable = scope.instantiable
-		var dependencyByLabel = [String: Dependency]()
-		for dependency in instantiable.dependencies where dependencyByLabel[dependency.property.label] == nil {
-			dependencyByLabel[dependency.property.label] = dependency
+		let dependencies = instantiable.dependencies
+		// The index of the first dependency of each label, which a world's binding of the label names by its location; a
+		// map of indices, so no dependency is copied.
+		var firstIndexByLabel = [String: Int]()
+		firstIndexByLabel.reserveCapacity(dependencies.count)
+		for (index, dependency) in dependencies.enumerated() where firstIndexByLabel[dependency.property.label] == nil {
+			firstIndexByLabel[dependency.property.label] = index
 		}
-		// The location of the first dependency of `label`, which a world's binding of the label names.
+		// The location of the first dependency of `label`.
 		func location(ofLabel label: String) -> Dependency.DeclarationLocation? {
-			dependencyByLabel[label]?.declarationLocation
+			firstIndexByLabel[label].flatMap { dependencies[$0].declarationLocation }
 		}
+		// Only an alias asks which labels the scope creates, so a scope without one builds no set of them.
 		var createdLabels = Set<String>()
-		for dependency in instantiable.dependencies {
-			switch dependency.source {
-			case .instantiated, .forwarded:
-				createdLabels.insert(dependency.property.label)
-			case .received, .aliased:
-				break
+		if dependencies.contains(where: {
+			if case .aliased = $0.source {
+				true
+			} else {
+				false
+			}
+		}) {
+			for dependency in dependencies {
+				switch dependency.source {
+				case .instantiated, .forwarded:
+					createdLabels.insert(dependency.property.label)
+				case .received, .aliased:
+					break
+				}
 			}
 		}
 		var aliasFulfillingLabelIsCreated = [Bool]()
 		var dependencyLocations = [Dependency.DeclarationLocation?]()
-		for dependency in instantiable.dependencies {
+		aliasFulfillingLabelIsCreated.reserveCapacity(dependencies.count)
+		dependencyLocations.reserveCapacity(dependencies.count)
+		for dependency in dependencies {
 			dependencyLocations.append(location(ofLabel: dependency.property.label))
 			if case let .aliased(fulfillingProperty, _, _) = dependency.source {
 				aliasFulfillingLabelIsCreated.append(createdLabels.contains(fulfillingProperty.label))
@@ -79,6 +94,7 @@ struct TypeFactsRecordFacts {
 		self.aliasIsDeclaredAtRoot = aliasIsDeclaredAtRoot
 		self.aliasIsDeclaredBeneathRoot = aliasIsDeclaredBeneathRoot
 		ownTypesDeclaredEscaping = Self.ownTypesDeclaredEscaping(of: scope)
+		declaredPropertyFormsTexts = scope.sortedDeclaredPropertyForms.map(\.forms.spelledInOrder)
 		var entryLocations = [Dependency.DeclarationLocation?]()
 		for propertyToGenerate in scope.identity.propertiesToGenerate {
 			switch propertyToGenerate {
@@ -88,6 +104,14 @@ struct TypeFactsRecordFacts {
 		}
 		self.entryLocations = entryLocations
 		notGeneratedLocations = scope.instantiatedDependenciesNotGenerated.map { location(ofLabel: $0.property.label) }
+		var publicMockCallFillStructBindings = [ScopeGenerator.FillStructBindings]()
+		if scope.publicMockCall != nil {
+			let labelsSomeInnerRouteLacksBySite = scope.labelsSomeInnerRouteLacksBySite
+			for case let .fill(hole, _, _) in scope.holeArguments {
+				publicMockCallFillStructBindings.append(ScopeGenerator.structBindings(ofFillOf: hole, passedByPublicMockCall: true, labelsSomeInnerRouteLacks: labelsSomeInnerRouteLacksBySite[hole.site, default: []]))
+			}
+		}
+		self.publicMockCallFillStructBindings = publicMockCallFillStructBindings
 	}
 
 	/// Whether each dependency is an alias whose fulfilling label the scope instantiates or forwards, which the alias then
@@ -105,26 +129,106 @@ struct TypeFactsRecordFacts {
 	let aliasIsDeclaredBeneathRoot: [Bool]
 	/// The names the scope's own construction declares `@escaping`, sorted.
 	let ownTypesDeclaredEscaping: [TypeDescription]
+	/// The forms each of the scope's declarations provides, as an answer's text spells them, in the order of
+	/// `ConstructionScope.sortedDeclaredPropertyForms`: spelled once per record, where each world's answers spelled them
+	/// again (`TypeFactsGraph.AnswerTable`).
+	let declaredPropertyFormsTexts: [String]
 	/// The location of the first dependency of each property to generate's label, in their order.
 	let entryLocations: [Dependency.DeclarationLocation?]
+	/// For a call of another module's public mock, what each of its fills binds from its site's scope struct, in the order
+	/// of the call's fill arguments (`FillsOfCall.structBindings(receivedByFillTarget:publicMockCallFillStructBindings:)`),
+	/// and empty for any other scope. A public mock's caller hands its fills no memo and reads no case's caller reads, so
+	/// what a fill binds reads the call's record alone: made once per record, it is made once per module however many
+	/// worlds reach the call, where each world made it again, which grew with the fills times their fields in every world.
+	let publicMockCallFillStructBindings: [ScopeGenerator.FillStructBindings]
 
-	/// Each record's facts, made the first time a world being built reaches the record, by the record's identity: a
+	/// Each record's facts, and the dispatchers of each call record (`fillSendabilityDispatchers(of:)`), made the first
+	/// time a world being built reaches the record, by the record's identity: a
 	/// record's facts read the record alone, which every table frozen from one map shares, so a world of any of them reads
-	/// the same facts. It keeps each record alive, so no other record takes its address while it lives, and it lives as
-	/// long as the world being built, or the module's type facts that hand it to every world they build
-	/// (`TypeFactsModuleSet.Builder`).
+	/// the same facts, and the order records are reached in reaches no fact. It keeps each record alive, so no other record
+	/// takes its address while it lives, and it lives as long as the world being built, or its owner that hands it to every
+	/// world it builds: the module's type facts (`TypeFactsModuleSet.Builder`), and the mock driver's serial phase, which
+	/// hands one to the mock worlds' shared graph and every world it names a root from, then freezes it for the lowering
+	/// (`frozen()`).
 	struct ByRecord {
+		init() {
+			module = nil
+		}
+
+		/// A store that reads `module`'s facts first and makes, for this store alone, only those of a record `module` lacks,
+		/// each counted (`GenerationWork.Step.makingRecordFactsMissingFromModule`): a lowering task's, which stores nothing
+		/// in the module's.
+		init(reading module: Frozen) {
+			self.module = module
+		}
+
 		mutating func facts(of scope: ConstructionScope) -> TypeFactsRecordFacts {
+			if let facts = module?.facts(of: scope) {
+				return facts
+			}
 			let key = ObjectIdentifier(scope.identity)
 			if let entry = factsByRecord[key] {
 				return entry.facts
 			}
 			let facts = TypeFactsRecordFacts(of: scope)
+			GenerationWork.record(1, by: module == nil ? .makingRecordFacts : .makingRecordFactsMissingFromModule)
 			factsByRecord[key] = (scope.identity, facts)
 			return facts
 		}
 
+		/// The dispatchers of the call `scope`'s record makes (`TypeFactsFillSendability.recordDispatchers(of:)`), made the
+		/// first time a walk reaches the record, as its facts are. `frozen()` leaves them out: a lowering task's store makes
+		/// those of the calls its world reaches, which the serial phase's worlds already decided. The mock worlds' top
+		/// graphs, built in tasks of their own, read them frozen (`frozenWithFillSendabilityDispatchers()`).
+		mutating func fillSendabilityDispatchers(of scope: ConstructionScope) -> [TypeFactsFillSendability.RecordDispatcher] {
+			if let dispatchers = module?.fillSendabilityDispatchers(of: scope) {
+				return dispatchers
+			}
+			let key = ObjectIdentifier(scope.identity)
+			if let entry = dispatchersByRecord[key] {
+				return entry.dispatchers
+			}
+			let dispatchers = TypeFactsFillSendability.recordDispatchers(of: scope)
+			dispatchersByRecord[key] = (scope.identity, dispatchers)
+			return dispatchers
+		}
+
+		/// The facts this store made, and those of the store it reads, which take no more: read by tasks that run at once.
+		func frozen() -> Frozen {
+			var factsByRecord = module?.factsByRecord ?? [:]
+			factsByRecord.merge(self.factsByRecord) { module, _ in module }
+			return Frozen(factsByRecord: factsByRecord, dispatchersByRecord: [:])
+		}
+
+		/// The facts and the call dispatchers this store made, for the mock worlds' top graphs, which tasks build at once
+		/// (`MockWorldsSharedGraph`), with those of the store it reads.
+		func frozenWithFillSendabilityDispatchers() -> Frozen {
+			var dispatchersByRecord = module?.dispatchersByRecord ?? [:]
+			dispatchersByRecord.merge(self.dispatchersByRecord) { module, _ in module }
+			return Frozen(factsByRecord: frozen().factsByRecord, dispatchersByRecord: dispatchersByRecord)
+		}
+
+		/// Each record's facts, frozen: every record a store reached, kept alive with its facts for as long as a holder
+		/// keeps this. The mock driver's lives until its last lowering task returns.
+		struct Frozen: Sendable {
+			/// The facts of `scope`'s record, or `nil` where no world the store built reached it.
+			func facts(of scope: ConstructionScope) -> TypeFactsRecordFacts? {
+				factsByRecord[ObjectIdentifier(scope.identity)]?.facts
+			}
+
+			/// The dispatchers of `scope`'s record's call, or `nil` where the store froze none of it.
+			func fillSendabilityDispatchers(of scope: ConstructionScope) -> [TypeFactsFillSendability.RecordDispatcher]? {
+				dispatchersByRecord[ObjectIdentifier(scope.identity)]?.dispatchers
+			}
+
+			fileprivate let factsByRecord: [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]
+			fileprivate let dispatchersByRecord: [ObjectIdentifier: (record: ScopeRecord, dispatchers: [TypeFactsFillSendability.RecordDispatcher])]
+		}
+
+		private let module: Frozen?
 		private var factsByRecord = [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]()
+		/// The dispatchers of each call record a walk this store served reached, each kept with its record, as the facts are.
+		private var dispatchersByRecord = [ObjectIdentifier: (record: ScopeRecord, dispatchers: [TypeFactsFillSendability.RecordDispatcher])]()
 	}
 
 	/// The location of the first dependency of each `@Instantiated` dependency no scope builds, in
@@ -223,29 +327,6 @@ struct TypeFactsWorldIDs: Sendable {
 			id(of: propertyID)
 		} else if let property = declaration.property {
 			id(of: property)
-		} else {
-			nil
-		}
-	}
-
-	/// `id(ofPropertyOf:)`, when the world has given it one.
-	mutating func existingID(ofPropertyOf declaration: TypeFactsDeclaration) -> Int32? {
-		if let propertyID = declaration.propertyID {
-			existingID(of: propertyID)
-		} else if let property = declaration.property {
-			existingID(of: property)
-		} else {
-			nil
-		}
-	}
-
-	/// The world's ID of the label of the property `declaration` is built as, or of a leaf's own property, when the world
-	/// has given it one.
-	mutating func existingLabelID(ofPropertyOf declaration: TypeFactsDeclaration) -> Int32? {
-		if let propertyID = declaration.propertyID {
-			existingLabelID(of: propertyID)
-		} else if let property = declaration.property {
-			existingID(ofLabel: property.label)
 		} else {
 			nil
 		}

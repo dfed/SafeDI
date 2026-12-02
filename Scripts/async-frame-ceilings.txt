@@ -1,0 +1,30 @@
+# The async frames Scripts/async-frame-check.py holds to a ceiling: those a task keeps while the code of what it plans
+# is planned, once for each root, seam, scope or fill at the peak of a wide module. Each ceiling is the frame measured
+# in a release build on Linux with Swift 6.2 when the line was written, rounded up to a multiple of 512 bytes, so that
+# a compiler's patch release passes and a frame that grows by a kilobyte, as these did, fails. 2.4.3's frames are in
+# parentheses. A change that shrinks a frame lowers its ceiling.
+#
+# Every root's task (`plannedCode(of:rootsOfOtherModules:)`), which holds `plannedRootCode`'s frame while the root's tree
+# is planned: 80 and 496 bytes (288 and 5,200).
+512 closure #1 () async throws -> SafeDICore.DependencyTreeGenerator.PlannedRoot? in closure #1 (inout Swift.ThrowingTaskGroup<
+512 static SafeDICore.DependencyTreeGenerator.plannedRootCode(
+# A root's tree (`generatePlan`), then each scope's: the task `generateCode` starts, `generatePropertyCode` and the body
+# it awaits its children in. A root's code (`generateRootCode`) and a fill's function (`fillCode`) are kept out of
+# `generatePropertyCode`'s frame: 800, 128, 4,800 and 2,800 bytes (800, 128, 8,288 with the two apart at 7,840 and
+# 5,856, and 2,368).
+1024 SafeDICore.ScopeGenerator.generatePlan(
+512 closure #1 () async throws -> SafeDICore.GeneratedCode in SafeDICore.ScopeGenerator.(generateCode in
+5120 SafeDICore.ScopeGenerator.(generatePropertyCode in
+3072 SafeDICore.ScopeGenerator.(generateProperties in
+# Synchronous stack frames (`stack ` lines) of the mock lowering a clean world passes through, which runs on a task
+# group's threads, whose stacks are smaller than the main thread's: with the clean world held by value (16 KB), the
+# first frame was 192,712 bytes and a 150-root mock module crashed (SIGBUS); held by reference, 49,816, 33,608, 11,336
+# and 9,448 bytes. Each line fails on that build (whose frames were 192,712, 58,280, 43,080 and 57,080).
+50176 stack static SafeDICore.ScopeGenerator.nodeRecordsMockStatements(of: SafeDICore.Instantiable, world:
+33792 stack SafeDICore.MockWorldsSharing.cleanWorld(ofMockedType:
+11776 stack static SafeDICore.ScopeGenerator.nodeRecordsMockStatements(of: SafeDICore.Instantiable, worldRoot:
+9728 stack static SafeDICore.ScopeGenerator.lowerUnbuiltMockRoot(
+# The deepest path of direct calls beneath the lowering of a mock root (a `deepest ` line), at half of the 512 KB stack
+# of the task group's thread it runs on. 2.4.5's path held 61,792 bytes in this build; the test bundle, whose frames
+# coverage counters make larger, has its own lines in stack-frame-ceilings-coverage.txt.
+262144 deepest SafeDICore.ScopeGenerator.lowerMockRoot

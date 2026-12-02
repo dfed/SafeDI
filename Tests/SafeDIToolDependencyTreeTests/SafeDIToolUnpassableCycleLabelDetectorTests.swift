@@ -107,8 +107,9 @@ struct SafeDIToolUnpassableCycleLabelDetectorTests: ~Copyable {
 	mutating func generate_leavesRootToPlan_whenNoTypeOnCycleReceivesLabel() async throws {
 		// Screens open each other through builders whose labels each screen declares again, and no screen receives
 		// anything: no label is passed around the cycle, so the detector leaves the root to its plan. Each screen is built
-		// along one path, so the root keeps its tree, which the detector is checked against.
-		let (_, detections) = try await detections(of: """
+		// along one path, so the root keeps its tree, which the detector is checked against. The run draws trees, which
+		// keeps the root off its node records.
+		let (_, detections) = try await detections(drawingTrees: true, of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
 		    @Instantiated let home: S0
 		    public init(home: S0) { self.home = home }
@@ -143,7 +144,7 @@ struct SafeDIToolUnpassableCycleLabelDetectorTests: ~Copyable {
 	}
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func detections(of swiftFileContent: String) async throws -> (TestOutput, [String: Detection]) {
+	private mutating func detections(drawingTrees: Bool = false, of swiftFileContent: String) async throws -> (TestOutput, [String: Detection]) {
 		let (stream, continuation) = AsyncStream.makeStream(of: (String, Detection).self)
 		let output = try await UnpassableCycleLabelObservation.$observer.withValue(TaskLocalFunction { root, detectorFires, todaysTreeReports in
 			continuation.yield((root, Detection(detectorFires: detectorFires, todaysTreeReports: todaysTreeReports)))
@@ -151,6 +152,7 @@ struct SafeDIToolUnpassableCycleLabelDetectorTests: ~Copyable {
 			try await executeSafeDIToolTest(
 				swiftFileContent: [swiftFileContent],
 				buildSwiftOutputDirectory: true,
+				buildDOTFileOutput: drawingTrees,
 				filesToDelete: &filesToDelete,
 			)
 		}

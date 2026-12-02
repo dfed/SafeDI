@@ -4,12 +4,15 @@
 import CompilerPluginSupport
 import PackageDescription
 
-let safeDICoreDependencies: [PackageDescription.Target.Dependency] = [
-	.product(name: "SwiftDiagnostics", package: "swift-syntax"),
-	.product(name: "SwiftParser", package: "swift-syntax"),
-	.product(name: "SwiftSyntax", package: "swift-syntax"),
-	.product(name: "SwiftSyntaxBuilder", package: "swift-syntax"),
-]
+/// The SwiftSyntax products that SafeDICore's sources use, on the platforms `condition` names.
+func safeDICoreDependencies(condition: PackageDescription.TargetDependencyCondition? = nil) -> [PackageDescription.Target.Dependency] {
+	["SwiftDiagnostics", "SwiftParser", "SwiftSyntax", "SwiftSyntaxBuilder"].map { product in
+		.product(name: product, package: "swift-syntax", condition: condition)
+	}
+}
+
+/// The platforms a build runs `SafeDITool` on.
+let whereSafeDIToolRuns = PackageDescription.TargetDependencyCondition.when(platforms: [.macOS, .linux, .windows])
 
 /// Compiles a test target without optimization in every configuration. CI builds the tests in release, and the
 /// optimizer spent about 40% of the build of the five `SafeDITool` test targets on test bodies that only call helpers
@@ -82,7 +85,7 @@ let package = Package(
 			dependencies: [
 				.product(name: "SwiftCompilerPlugin", package: "swift-syntax"),
 				.product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
-			] + safeDICoreDependencies,
+			] + safeDICoreDependencies(),
 			// Every project that uses SafeDI compiles this macro plugin from source, and no file that uses SafeDI's
 			// macros can compile until it is built, so its compile time adds to every clean build. The macros compile
 			// SafeDICore's sources through the `SafeDICore` symbolic link. This list leaves out the ones only
@@ -172,8 +175,8 @@ let package = Package(
 		),
 		.binaryTarget(
 			name: "SafeDIToolBinary",
-			url: "https://github.com/dfed/SafeDI/releases/download/2.4.4/SafeDITool.artifactbundle.zip",
-			checksum: "131e216af6321033c6b28f5de963e173b8424fe082c9691782c810a4635a6591",
+			url: "https://github.com/dfed/SafeDI/releases/download/2.4.5/SafeDITool.artifactbundle.zip",
+			checksum: "b80099a0aa34a75c555125842953604fd35d300e2f838630eb41415eb0c6a68c",
 		),
 		// The tool's commands live in a library, and the executable only runs them, so that
 		// what tests the commands depends on a library, which every build system builds
@@ -184,11 +187,16 @@ let package = Package(
 		// than after it. The executable target keeps the name `SafeDITool`, which names the
 		// tool the plugin asks for and the binary the release ships, so the library's module
 		// is `SafeDIToolLibrary`.
+		// Xcode builds every product of the package for the platform it is asked for, this executable too, and links
+		// into it every target that the targets beneath it depend on, so each of those dependencies names the platforms
+		// that run the tool, and a build for a device compiles neither SafeDICore nor swift-syntax. Xcode 26.2 could
+		// not link a debug SafeDICore for watchOS's 32-bit armv7k: "ld: scattered reloc r_address too large for
+		// architecture armv7k".
 		.executableTarget(
 			name: "SafeDITool",
 			dependencies: [
-				.product(name: "ArgumentParser", package: "swift-argument-parser"),
-				"SafeDIToolLibrary",
+				.product(name: "ArgumentParser", package: "swift-argument-parser", condition: whereSafeDIToolRuns),
+				.target(name: "SafeDIToolLibrary", condition: whereSafeDIToolRuns),
 			],
 			swiftSettings: [
 				.swiftLanguageMode(.v6),
@@ -197,9 +205,9 @@ let package = Package(
 		.target(
 			name: "SafeDIToolLibrary",
 			dependencies: [
-				.product(name: "ArgumentParser", package: "swift-argument-parser"),
-				.product(name: "SwiftParser", package: "swift-syntax"),
-				"SafeDICore",
+				.product(name: "ArgumentParser", package: "swift-argument-parser", condition: whereSafeDIToolRuns),
+				.product(name: "SwiftParser", package: "swift-syntax", condition: whereSafeDIToolRuns),
+				.target(name: "SafeDICore", condition: whereSafeDIToolRuns),
 			],
 			swiftSettings: [
 				.swiftLanguageMode(.v6),
@@ -318,7 +326,7 @@ let package = Package(
 		// Core
 		.target(
 			name: "SafeDICore",
-			dependencies: safeDICoreDependencies,
+			dependencies: safeDICoreDependencies(condition: whereSafeDIToolRuns),
 			swiftSettings: [
 				.swiftLanguageMode(.v6),
 			],

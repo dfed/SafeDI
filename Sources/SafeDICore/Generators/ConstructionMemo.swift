@@ -908,6 +908,11 @@ public enum ConstructionMemoOracle {
 	/// beside the tree's graph of per-type facts, for the test to compare.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ treeBuiltWithMemo: any Sendable, _ treeBuiltWithoutMemo: any Sendable, _ typeFacts: TypeFactsReport) -> Void>?
 
+	/// `observer`, read only where a test binds observers (`TestObservation`).
+	static var boundObserver: TaskLocalFunction<@Sendable (_ treeBuiltWithMemo: any Sendable, _ treeBuiltWithoutMemo: any Sendable, _ typeFacts: TypeFactsReport) -> Void>? {
+		TestObservation.bindsObservers ? observer : nil
+	}
+
 	/// Whether `DependencyTreeGenerator` creates its mock roots in reverse type order, so that a memo shared between them
 	/// carries other trees' generators to each; what it generates must not change.
 	@TaskLocal public static var buildsMockRootsInReverseOrder = false

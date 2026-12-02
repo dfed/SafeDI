@@ -35,26 +35,29 @@ enum FillFindingFacts {
 		for fill in facts {
 			let hole = fill.hole
 			guard hole.reenteringCallDeclarations.isEmpty, hole.reenteringPlaceFields.isEmpty else { return true }
-			let readLabels = Set(fill.readLabels)
+			let formsByLabel = receivedForms(beneath: fill.declaration, ofLabels: Set(fill.readLabels), in: world)
+			// Inline, a receive only if available of the property the fill builds, or of its instance, finds it still being
+			// built and is handed `nil`, as the fill's tree is, unless the property is an instantiator, which is handed a
+			// wrapper of its own: the check judges nothing else of such a receive, so a label read only so is judged by none.
+			let readLabels = Set(fill.readLabels).filter { label in
+				guard let forms = formsByLabel[label] else { return true }
+				return forms.contains { !$0.isOnlyIfAvailable || ScopeGenerator.isBuilder(hole.property) || !isOwnProperty($0.property, of: hole) }
+			}
 			let unreadableLabels = Set(hole.uncarriedDeclarations.map(\.property.label))
 				.union(hole.cycleReentryDeclarations.map(\.property.label))
 				.union(hole.declarationsHiddenByFields.map(\.property.label))
 			guard readLabels.isDisjoint(with: unreadableLabels) else { return true }
-			let formsByLabel = receivedForms(beneath: fill.declaration, ofLabels: readLabels, in: world)
 			let caseKey = ScopeGenerator.fillCaseKey(of: hole)
 			// A label the routes to the case's places declare in forms one value cannot carry.
 			guard readLabels.isDisjoint(with: fill.irreconcilableLabels) else { return true }
 			for field in hole.fields where readLabels.contains(field.property.label) {
 				let label = field.property.label
 				fieldFormsByCaseAndLabel["\(caseKey)\u{0}\(label)", default: []].insert(field.property.typeDescription.unwrapped)
-				let isReadable = switch field.access {
-				case .open, .public:
-					true
-				case .package, .internal:
-					rootModuleName != nil && rootModuleName == hole.scopeSeamModule.moduleName
-				case .fileprivate, .private:
-					false
-				}
+				// A field is as visible as its type's proof (`TypeAccessProof`), and no field's type is `fileprivate` or `private`:
+				// Swift rejects an initializer less private than a type it takes, and the macro rejects an `@Instantiable` type whose
+				// initializer is `fileprivate` or `private` (`FixableInstantiableError.missingRequiredInitializer`), so every
+				// type a declaration of the seam's tree takes is at least `internal`. Below `public`, only the seam's own module reads it.
+				let isReadable = field.access >= .public || (rootModuleName != nil && rootModuleName == hole.scopeSeamModule.moduleName)
 				guard isReadable else { return true }
 				for form in formsByLabel[label, default: []] {
 					// As `validateFills` asks whether a field gives a receive its value.
@@ -67,6 +70,14 @@ enum FillFindingFacts {
 			}
 		}
 		return fieldFormsByCaseAndLabel.values.contains { $0.count > 1 }
+	}
+
+	/// Whether `property`, which a type in a fill's tree receives, is `hole`'s own property or its instance, as
+	/// `validateFills` asks (`findingsOfFill`).
+	private static func isOwnProperty(_ property: Property, of hole: SeamSignature.Hole) -> Bool {
+		[hole.property, hole.property.asLazilyInstantiatedInstanceProperty]
+			.compactMap(\.self)
+			.contains { $0 == property || $0 == property.asUnwrappedProperty }
 	}
 
 	/// The forms of each of `labels` the tree beneath `fill` receives, each with whether it is received only if available,

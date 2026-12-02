@@ -240,18 +240,20 @@ public struct SeamSignature: Sendable {
 		/// A value in scope at the site, which the scope struct the builder is handed carries.
 		public struct Field: Codable, Hashable, Sendable {
 			public init(property: Property, access: AccessLevel, accessCause: TypeAccessProof.Cause? = nil, declaringType: TypeDescription, declarationLocation: Dependency.DeclarationLocation?, isReceivedOnlyIfAvailable: Bool = false, parameterTakingType: TypeDescription? = nil, deferral: Parameter.Deferral = .none, bindsMemo: Bool = false, isSeamParameter: Bool = false, isBoundByPublicMockRoot: Bool = false, seamParameterOrigin: SeamParameterOrigin? = nil) {
-				self.property = property
-				self.isBoundByPublicMockRoot = isBoundByPublicMockRoot
-				self.bindsMemo = bindsMemo
-				self.deferral = deferral
-				self.isSeamParameter = isSeamParameter
-				self.access = access
-				self.accessCause = accessCause
-				self.declaringType = declaringType
-				self.declarationLocation = declarationLocation
-				self.isReceivedOnlyIfAvailable = isReceivedOnlyIfAvailable
-				self.parameterTakingType = parameterTakingType
-				self.seamParameterOrigin = seamParameterOrigin
+				storage = Storage(Values(
+					property: property,
+					access: access,
+					accessCause: accessCause,
+					declaringType: declaringType,
+					declarationLocation: declarationLocation,
+					isReceivedOnlyIfAvailable: isReceivedOnlyIfAvailable,
+					parameterTakingType: parameterTakingType,
+					deferral: deferral,
+					bindsMemo: bindsMemo,
+					isSeamParameter: isSeamParameter,
+					isBoundByPublicMockRoot: isBoundByPublicMockRoot,
+					seamParameterOrigin: seamParameterOrigin,
+				))
 			}
 
 			/// What a field bound from a parameter of a seam says about that parameter: which seam it is and where it is
@@ -291,46 +293,126 @@ public struct SeamSignature: Sendable {
 			}
 
 			/// The value's label and the type of its declaration.
-			public let property: Property
+			public var property: Property {
+				storage.values.property
+			}
+
 			/// The access the struct declares the field at: as visible as the narrowest type the field names, as the
 			/// declarations the signature is computed from prove it (`TypeAccessProof`), capped at the seam's type.
-			public let access: AccessLevel
+			public var access: AccessLevel {
+				storage.values.access
+			}
+
 			/// How the narrowest type the field names is proven, which a diagnostic explains, or `nil` when every type it
 			/// names is `public`.
-			public let accessCause: TypeAccessProof.Cause?
+			public var accessCause: TypeAccessProof.Cause? {
+				storage.values.accessCause
+			}
+
 			/// The type whose declaration of the value the field carries: for a parameter that passes a receive through
 			/// the seam, the first type in the tree that receives it, and for a parameter of a builder function a lazy cycle
 			/// closes on, the first type in the function's body that receives it.
-			public let declaringType: TypeDescription
-			public let declarationLocation: Dependency.DeclarationLocation?
+			public var declaringType: TypeDescription {
+				storage.values.declaringType
+			}
+
+			public var declarationLocation: Dependency.DeclarationLocation? {
+				storage.values.declarationLocation
+			}
+
 			/// Whether the field passes through a parameter the seam's tree receives only if available, so a caller
 			/// may pass `nil` for it.
-			public let isReceivedOnlyIfAvailable: Bool
+			public var isReceivedOnlyIfAvailable: Bool {
+				storage.values.isReceivedOnlyIfAvailable
+			}
+
 			/// For a parameter of a builder function a lazy cycle closes on (`CycleParameter`), the type whose builder
 			/// function takes it, else `nil`.
-			public let parameterTakingType: TypeDescription?
+			public var parameterTakingType: TypeDescription? {
+				storage.values.parameterTakingType
+			}
+
 			/// How the seam takes the parameter the field is bound from (`SeamSignature.Parameter.deferral`): `.none` for a
 			/// field bound from a declaration inside the seam's tree, or from a parameter taken by value. The seam's tree
 			/// holds a deferred parameter in a `LazilyInstantiated` (`SendableLazilyInstantiated` when `@Sendable`), which
 			/// it hands the struct, so the value is created when a fill first reads the field, as inline.
-			public let deferral: Parameter.Deferral
+			public var deferral: Parameter.Deferral {
+				storage.values.deferral
+			}
+
 			/// Whether a fill that reads this deferred parameter's field from the struct binds its memo, read under `memoName`,
 			/// whose instance the fill's tree reads where it reads the value. The field keeps its own property, which decides
 			/// what it satisfies.
-			public let bindsMemo: Bool
+			public var bindsMemo: Bool {
+				storage.values.bindsMemo
+			}
+
 			/// Whether the field is bound from a parameter of the seam, which the seam's caller passes: a call that opens the
 			/// seam again inside a fill passes it the nearest declaration of its label there, which a place of the seam opened
 			/// again carries too.
-			public let isSeamParameter: Bool
+			public var isSeamParameter: Bool {
+				storage.values.isSeamParameter
+			}
+
 			/// Whether the field is bound by a public mock's root, before its tree, from a value it receives: a parameter of
 			/// `mock()`, or a received dependency the mock builds where its caller passes `nil`. A call of the mock from another
 			/// module's generated mock hands it such a value from the caller's scope, whose own declaration a fill then reads
 			/// (`Scope`'s `callersOwnLabels(amongLabelsOf:at:reading:handedFrom:by:)`).
-			public let isBoundByPublicMockRoot: Bool
+			public var isBoundByPublicMockRoot: Bool {
+				storage.values.isBoundByPublicMockRoot
+			}
+
 			/// For a field bound from a parameter of a seam, or a value a public mock's root level binds from what it receives
 			/// (`isBoundByPublicMockRoot`), that parameter's receives and the seam's or mocked type's declaration; `nil` for a
 			/// field bound from a declaration inside the tree.
-			public let seamParameterOrigin: SeamParameterOrigin?
+			public var seamParameterOrigin: SeamParameterOrigin? {
+				storage.values.seamParameterOrigin
+			}
+
+			/// A field's stored values, in the order the field declared them when it stored them itself.
+			fileprivate struct Values: Codable, Hashable, Sendable {
+				let property: Property
+				let access: AccessLevel
+				let accessCause: TypeAccessProof.Cause?
+				let declaringType: TypeDescription
+				let declarationLocation: Dependency.DeclarationLocation?
+				let isReceivedOnlyIfAvailable: Bool
+				let parameterTakingType: TypeDescription?
+				let deferral: Parameter.Deferral
+				let bindsMemo: Bool
+				let isSeamParameter: Bool
+				let isBoundByPublicMockRoot: Bool
+				let seamParameterOrigin: SeamParameterOrigin?
+			}
+
+			/// The immutable holder of a field's values, which every copy of the field shares: a signature, each place's
+			/// fields and each fill's case fields (`ScopeRecord.caseFieldsByCaseKey`) repeat one field many times, and a copy
+			/// holds one reference rather than every value. Held for as long as any copy of the field is.
+			private final class Storage: Sendable {
+				init(_ values: Values) {
+					self.values = values
+				}
+
+				let values: Values
+			}
+
+			private let storage: Storage
+
+			public init(from decoder: any Decoder) throws {
+				storage = try Storage(Values(from: decoder))
+			}
+
+			public func encode(to encoder: any Encoder) throws {
+				try storage.values.encode(to: encoder)
+			}
+
+			public static func == (lhs: Field, rhs: Field) -> Bool {
+				lhs.storage === rhs.storage || lhs.storage.values == rhs.storage.values
+			}
+
+			public func hash(into hasher: inout Hasher) {
+				storage.values.hash(into: &hasher)
+			}
 
 			/// Whether the field is bound from a deferred parameter (`SeamSignature.Parameter.isDeferred`).
 			public var isDeferredParameter: Bool {
@@ -1495,7 +1577,7 @@ public struct SeamSignature: Sendable {
 	/// it is no field of a signature, which a module info file stores: the root of the seam's tree holds the seam's routes
 	/// (`ScopeGenerator.SeamRoot.callRoutes`), and neither the call shape nor the guard covers them.
 	public struct CallRoute: Sendable {
-		public init(sitePath: [Property], innerKey: ScopeEnum.Key, rootKey: ScopeEnum.Key, route: [Hole.RouteStep], routeMembers: [Hole.RouteStep.Member?], caseName: String, memberValuesType: TypeDescription? = nil, handsFillLevelStruct: Bool = false, reentersEnclosingFill: Bool = false) {
+		public init(sitePath: [Property], innerKey: ScopeEnum.Key, rootKey: ScopeEnum.Key, route: [Hole.RouteStep], routeMembers: [Hole.RouteStep.Member?], caseName: String, memberValuesType: TypeDescription? = nil, handsFillLevelStruct: Bool = false, reentersEnclosingFill: Bool = false, callLevel: Int? = nil) {
 			self.sitePath = sitePath
 			self.innerKey = innerKey
 			self.rootKey = rootKey
@@ -1505,6 +1587,7 @@ public struct SeamSignature: Sendable {
 			self.memberValuesType = memberValuesType
 			self.handsFillLevelStruct = handsFillLevelStruct
 			self.reentersEnclosingFill = reentersEnclosingFill
+			self.callLevel = callLevel
 		}
 
 		/// The properties from the seam's root to the call's property.
@@ -1529,6 +1612,10 @@ public struct SeamSignature: Sendable {
 		/// call's level function, under the name of the fill's parameter it stands for (`SeamHoles.carriedStruct`). It has no
 		/// case of its own (`caseName` is empty) and hands up nothing.
 		public let reentersEnclosingFill: Bool
+		/// The level of the seam's place graph the call's case is in, from the seam's facts
+		/// (`SeamSiteWalk.callLevelsBySitePath(of:view:)`): a fulfilling or re-entering call's is the fill's level it ends on.
+		/// `nil` where the facts are not built. Each call case has one call route (`SeamHoles.CallCase`).
+		public let callLevel: Int?
 	}
 
 	/// The seam's concrete type.
@@ -1603,10 +1690,44 @@ public struct SeamSignature: Sendable {
 		public init(instantiatedType: TypeDescription, builtType: TypeDescription) {
 			self.instantiatedType = instantiatedType
 			self.builtType = builtType
+			var hasher = Hasher()
+			hasher.combine(instantiatedType)
+			hasher.combine(builtType)
+			hashOfTypes = hasher.finalize()
+		}
+
+		public init(from decoder: Decoder) throws {
+			let container = try decoder.container(keyedBy: CodingKeys.self)
+			try self.init(
+				instantiatedType: container.decode(TypeDescription.self, forKey: .instantiatedType),
+				builtType: container.decode(TypeDescription.self, forKey: .builtType),
+			)
 		}
 
 		public let instantiatedType: TypeDescription
 		public let builtType: TypeDescription
+
+		public static func == (lhs: HoleType, rhs: HoleType) -> Bool {
+			// Equal hole types hash alike, so the hash each computes once rejects nearly every unequal pair before the type
+			// descriptions, whose comparison walks their trees, are compared.
+			guard lhs.hashOfTypes == rhs.hashOfTypes else { return false }
+			return lhs.instantiatedType == rhs.instantiatedType && lhs.builtType == rhs.builtType
+		}
+
+		/// Feeds the hash of the two types, computed once when the hole type is created: a seam's signature keys its places,
+		/// builders and enums by hole type many times over, and hashing a type description walks its whole tree.
+		public func hash(into hasher: inout Hasher) {
+			hasher.combine(hashOfTypes)
+		}
+
+		enum CodingKeys: String, CodingKey {
+			case instantiatedType
+			case builtType
+		}
+
+		/// The hash of `instantiatedType` and `builtType`, computed once by the initializer every hole type is created
+		/// through. Not encoded, and not compared by `==`.
+		private let hashOfTypes: Int
 	}
 
 	/// The enum a family's builder of one hole type is handed: which place of the seam, or which inner seam, wants a value.
@@ -1624,6 +1745,22 @@ public struct SeamSignature: Sendable {
 				self.holeType = holeType
 				self.isSendable = isSendable
 				self.describedType = describedType
+				var hasher = Hasher()
+				hasher.combine(seamType)
+				hasher.combine(holeType)
+				hasher.combine(isSendable)
+				hasher.combine(describedType)
+				hashOfFields = hasher.finalize()
+			}
+
+			public init(from decoder: Decoder) throws {
+				let container = try decoder.container(keyedBy: CodingKeys.self)
+				try self.init(
+					seamType: container.decode(TypeDescription.self, forKey: .seamType),
+					holeType: container.decode(HoleType.self, forKey: .holeType),
+					isSendable: container.decode(Bool.self, forKey: .isSendable),
+					describedType: container.decodeIfPresent(TypeDescription.self, forKey: .describedType),
+				)
 			}
 
 			public let seamType: TypeDescription
@@ -1631,6 +1768,30 @@ public struct SeamSignature: Sendable {
 			public let isSendable: Bool
 			/// The type of the seam's tree whose enum this is, or `nil` for a root enum, which a builder is handed.
 			public let describedType: TypeDescription?
+
+			public static func == (lhs: Key, rhs: Key) -> Bool {
+				// Equal keys hash alike, so the hash each computes once rejects nearly every unequal pair before the type
+				// descriptions, whose comparison walks their trees, are compared.
+				guard lhs.hashOfFields == rhs.hashOfFields else { return false }
+				return lhs.isSendable == rhs.isSendable && lhs.holeType == rhs.holeType && lhs.seamType == rhs.seamType && lhs.describedType == rhs.describedType
+			}
+
+			/// Feeds the hash of the fields, computed once when the key is created: a seam's signature keys its enums, levels
+			/// and cases by enum key many times over, and hashing a type description walks its whole tree.
+			public func hash(into hasher: inout Hasher) {
+				hasher.combine(hashOfFields)
+			}
+
+			enum CodingKeys: String, CodingKey {
+				case seamType
+				case holeType
+				case isSendable
+				case describedType
+			}
+
+			/// The hash of the fields, computed once by the initializer every key is created through. Not encoded, and not
+			/// compared by `==`.
+			private let hashOfFields: Int
 
 			/// The key's spelling, which orders the enums a guard hashes.
 			var spelling: String {
@@ -3107,6 +3268,14 @@ public enum SeamCallComment: Hashable, Sendable {
 }
 
 // MARK: - CustomReflectable
+
+/// Reflects each stored value of a field under its own name, as when each was stored in the struct rather than in
+/// `Storage`.
+extension SeamSignature.Hole.Field: CustomReflectable {
+	public var customMirror: Mirror {
+		Mirror(self, children: Mirror(reflecting: storage.values).children, displayStyle: .struct)
+	}
+}
 
 /// Reflects each stored field of a hole under its own name, as when each was stored in the struct rather than in `Storage`.
 extension SeamSignature.Hole: CustomReflectable {

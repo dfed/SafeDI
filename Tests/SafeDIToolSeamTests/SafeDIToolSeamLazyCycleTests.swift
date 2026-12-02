@@ -742,10 +742,10 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 	mutating func generate_throwsErrorAtScopeBetween_whenSeamsOwnTreeBuildsTypeTakingCycleParameterAlongTwoRoutes() async {
 		// The seam `Root` builds `T` and `C`, each of which builds the other: `T` is built in line beneath `Root` and beneath
 		// `Root`'s `C`, and beneath `Root`'s `T` the `C` that builds `T` again closes the cycle on it, passing its `theme` to
-		// `T`'s builder function. `T` calls `Service`'s `public` tier, which omits `theme`. The seam's place graph holds one
-		// level of `T` for both routes, whose functions could take different parameters, so the walk of its tree judges it
-		// (`SeamTierOmissionsFromPlaces.Fallback.cycleParameterReachedAlongSeveralRoutes`): `C`'s `theme` is dropped on
-		// both, and reported once.
+		// `T`'s builder function. `T` calls `Service`'s `public` tier, which omits `theme`. The value the tier omits is a
+		// parameter of `T`'s builder function, so the walk of the seam's tree judges it
+		// (`SeamTierOmissionsFromPlaces.Fallback.providerIsCycleParameter`): `C`'s `theme` is dropped on both routes, and
+		// reported once.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			Self.tierOmissionError(provider: "C", fixtures)
 		}) {
@@ -786,6 +786,43 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		#expect(fallbacks == [
 			.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes: 0,
 			.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter: 2,
+			.judgingSeamTierOmissionsByWalkForProviderInUnreadableFile: 0,
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_judgesSeamsOwnTreeByWalk_whenFunctionCycleClosesOnTakesDifferentParametersAtPlacesOfLevelReachedAlongSeveralRoutes() async {
+		// The seam `Root` builds a ring of three members, each declaring a mark of its own, receiving the other two's,
+		// building the other two and calling `Service`'s `public` tier, which omits `theme`. Where a member's function is
+		// entered decides which members above a call closes the cycle on, and so where its body ends: each member's function
+		// takes different marks at different places, while its level, reached along several routes, holds one list of them.
+		// The place graph hands the judgement to the walk
+		// (`SeamTierOmissionsFromPlaces.Fallback.cycleParameterReachedAlongSeveralRoutes`), and no other fallback.
+		let members = ["M0", "M1", "M2"]
+		var appFiles = [seamFixtureType(named: "Root", isSeam: true, declarations: members.map { "@Instantiated let mark\($0): Mark\($0)" } + members.map { "@Instantiated let \($0.lowercased())Builder: Instantiator<\($0)>" })]
+		for member in members {
+			let others = members.filter { $0 != member }
+			appFiles.append(seamFixtureType(named: "Mark\(member)", isFinalClass: true, declarations: []))
+			appFiles.append(seamFixtureType(named: member, declarations: ["@Instantiated let mark\(member): Mark\(member)"] + others.map { "@Received let mark\($0): Mark\($0)" } + others.map { "@Instantiated let \($0.lowercased())Builder: Instantiator<\($0)>" } + ["@Instantiated let service: Service"]))
+		}
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			_ = try? await executeSafeDIToolMultiModuleTest(modules: Self.tierOmissionModules(appPackage: "Other", appFiles: appFiles), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		continuation.finish()
+		let fallbackSteps: [GenerationWork.Step] = [
+			.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes,
+			.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter,
+			.judgingSeamTierOmissionsByWalkForProviderInUnreadableFile,
+		]
+		var fallbacks = Dictionary(uniqueKeysWithValues: fallbackSteps.map { ($0, 0) })
+		for await work in stream where fallbackSteps.contains(work.step) {
+			fallbacks[work.step, default: 0] += work.elementCount
+		}
+		#expect(fallbacks == [
+			.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes: 1,
+			.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter: 0,
 			.judgingSeamTierOmissionsByWalkForProviderInUnreadableFile: 0,
 		])
 	}

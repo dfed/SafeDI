@@ -217,6 +217,12 @@ public enum RootFunctionHoisting {
 		let declarations: [GeneratedCode]
 		/// The body, without the root functions the root declares at its top.
 		let body: [GeneratedCode]
+		/// The root functions the body reaches, once per name, as the walk that found them reached them; empty where the
+		/// hoisting was not found by walking the body (`TypeKeyBody.statements(ofFunctionBody:…)`).
+		var reachedRecords: [RootFunctionRecord] = []
+		/// How many times the body reaches each root function, by name, once per call that reaches it; empty where
+		/// `reachedRecords` is.
+		var reachedOccurrenceCountByName: [String: Int] = [:]
 
 		/// The body preceded by the root functions it declares once.
 		var hoistedStatements: [GeneratedCode] {
@@ -276,7 +282,7 @@ public enum RootFunctionHoisting {
 		// A body written in its fill declares no function, so its name is in scope nowhere.
 		let rootFunctionNames = Set(records.map(\.name))
 		guard !declared.isEmpty else {
-			return Hoisting(rootFunctionNames: rootFunctionNames, declaredNames: [], declarations: [], body: statements)
+			return Hoisting(rootFunctionNames: rootFunctionNames, declaredNames: [], declarations: [], body: statements, reachedRecords: found.records, reachedOccurrenceCountByName: found.occurrenceCountByName)
 		}
 		let declaredNames = Set(declared.map(\.name))
 		// A fill the root declares holds the root functions its tree declares, which the root declares beside it.
@@ -287,17 +293,22 @@ public enum RootFunctionHoisting {
 				.omittingRootFunctions(record.hoisted(atIndentation: indentation, isSendable: sendable.contains(record.name), omittingRootFunctionsNamed: declaredNames), named: declaredNames)
 			},
 			body: [.omittingRootFunctions(.lines(statements), named: declaredNames)],
+			reachedRecords: found.records,
+			reachedOccurrenceCountByName: found.occurrenceCountByName,
 		)
 	}
 
-	/// Whether two fills `codes` hold that the root declares once each (`RootFunctionRecord.sharedFill`) write one body
-	/// after their declarations' first lines, apart from binding what they are handed (`let x = scope_x`): the tree then
-	/// declares that body once more, as a function named by its text in the path key's layout
-	/// (`ScopeGenerator.sharedFillBodyFunction`), which no record names.
-	static func holdsFillsWritingOneBody(_ codes: [GeneratedCode]) -> Bool {
+	/// Whether two fills that the body `hoisting` was found in holds, and that the root declares once each
+	/// (`RootFunctionRecord.sharedFill`), write one body after their declarations' first lines, apart from binding what
+	/// they are handed (`let x = scope_x`): the tree then declares that body once more, as a function named by its text in
+	/// the path key's layout (`ScopeGenerator.sharedFillBodyFunction`), which no record names. So does one such fill the
+	/// body reaches through two calls (a place two seam calls pass up), each of whose copies in the tree calls that body.
+	/// It reads the records the hoisting's walk found, so the body is walked once.
+	static func holdsFillsWritingOneBody(_ hoisting: Hoisting) -> Bool {
 		var bodies = Set<String>()
-		for record in records(in: codes) where record.key.calledSeam != nil {
+		for record in hoisting.reachedRecords where record.key.calledSeam != nil {
 			guard let text = record.key.text else { continue }
+			guard hoisting.reachedOccurrenceCountByName[record.name, default: 0] < 2 else { return true }
 			// safedi-source-rule: allow stringScan — reads the text of each fill the root declares once, once per laid-out root.
 			let body = text.split(separator: "\n", omittingEmptySubsequences: false).dropFirst().filter { line in
 				// safedi-source-rule: allow stringScan — one line of a fill's text, once per laid-out root.
@@ -335,13 +346,81 @@ public enum RootFunctionHoisting {
 		return names
 	}
 
-	/// The root functions `codes` hold, once per name, in the order they are reached, each keyed with the family a
-	/// `@Sendable` function around it gives it.
-	static func records(in codes: [GeneratedCode]) -> [RootFunctionRecord] {
-		recordsAndConflicts(in: codes).records
+	/// The names of the root functions `codes` hold, once each, in the order they are reached, as `recordsAndConflicts(in:)`
+	/// lists their records, by the same walk, which keys no record, so a place's text without its root functions costs no
+	/// record or key per root function. A place whose record lists the root functions of its plan
+	/// (`AliasPlaceRecord.listsEveryRootFunctionOfPlan`) is not read again: a seam call's place lists those of the calls
+	/// nested in it, so reading every nested call's plan at each call read the calls nested k deep k times.
+	static func names(in codes: [GeneratedCode]) -> [String] {
+		var names = [String]()
+		var seenNames = Set<String>()
+		var work = Array(codes.reversed())
+		var levelsRead = 0
+		while let code = work.popLast() {
+			levelsRead += 1
+			switch code.node {
+			case .text:
+				break
+			case let .sequence(pieces), let .lines(pieces):
+				work.append(contentsOf: pieces.reversed())
+			case let .indented(inner, _),
+			     let .omittingRootFunctions(inner, _),
+			     let .sendableFunction(inner):
+				work.append(inner)
+			case let .place(plan) where plan.code.holdsRootFunction:
+				if case let .alias(record)? = plan.record, record.listsEveryRootFunctionOfPlan {
+					for name in record.calledRootFunctionNames where seenNames.insert(name).inserted {
+						names.append(name)
+					}
+				} else {
+					work.append(plan.code)
+				}
+			case .place:
+				break
+			case let .rootFunction(record, inPlace):
+				if seenNames.insert(record.name).inserted {
+					names.append(record.name)
+				}
+				if record.declaresCode, inPlace.holdsRootFunction {
+					work.append(inPlace)
+				}
+			}
+		}
+		GenerationWork.record(levelsRead, by: .findingRootFunctions)
+		return names
 	}
 
-	/// The root functions `codes` hold that can be declared once wherever they are reached, as `records(in:)` lists them:
+	/// The root functions `codes` hold outside every other root function, once per name, in the order `names(in:)` reaches
+	/// them, each as the code that holds it, with the root functions its own plan holds.
+	static func outermostRootFunctions(in codes: [GeneratedCode]) -> [GeneratedCode] {
+		var rootFunctions = [GeneratedCode]()
+		var seenNames = Set<String>()
+		var work = Array(codes.reversed())
+		var levelsRead = 0
+		while let code = work.popLast() {
+			levelsRead += 1
+			switch code.node {
+			case let .sequence(pieces), let .lines(pieces):
+				work.append(contentsOf: pieces.reversed())
+			case let .indented(inner, _),
+			     let .omittingRootFunctions(inner, _),
+			     let .sendableFunction(inner):
+				work.append(inner)
+			case let .place(plan) where plan.code.holdsRootFunction:
+				work.append(plan.code)
+			case .text, .place:
+				break
+			case let .rootFunction(record, _):
+				if seenNames.insert(record.name).inserted {
+					rootFunctions.append(code)
+				}
+			}
+		}
+		GenerationWork.record(levelsRead, by: .findingRootFunctions)
+		return rootFunctions
+	}
+
+	/// The root functions `codes` hold that can be declared once wherever they are reached, as `names(in:)` lists them:
 	/// none reached with two keys, nor inside a `@Sendable` function where it cannot be declared `@Sendable`, since its
 	/// declaration was written for code that is not `@Sendable`.
 	static func recordsDeclarableWhereReached(in codes: [GeneratedCode]) -> (records: [RootFunctionRecord], occurrenceCountByName: [String: Int]) {

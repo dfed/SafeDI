@@ -55,7 +55,8 @@ extension TypeKeyLayout {
 		for body in bodies.indices.dropFirst() {
 			for statement in bodies[body].statements {
 				switch statement {
-				case let .built(child):
+				case let .built(child),
+				     let .function(_, child):
 					dependents[child].append(body)
 				case let .closer(_, target):
 					dependents[target].append(body)
@@ -67,11 +68,21 @@ extension TypeKeyLayout {
 		return dependents
 	}
 
-	/// Whether no variant of the per-type plan reads a declaration from above that it does not take as a cycle parameter: a
-	/// variant has no place of its own, so every read it makes from above is one each call passes, or one no declaration
-	/// answers, which its body is built with `nil` for.
+	/// Whether no variant of the per-type plan reads a declaration from above that it does not take as a cycle parameter,
+	/// but a statement of the root's body: a variant has no place of its own, so every read it makes from above is one each
+	/// call passes, one no declaration answers, which its body is built with `nil` for, or a statement of the root's body,
+	/// which is on no cycle, so every call of the variant sees that one declaration. Its function captures such a statement
+	/// where it is declared after it (`variantsCaptureTheRootStatementsTheyRead`).
 	func variantsReadOnlyTheirCycleParameters() -> Bool {
-		variantBodies.allSatisfy { escapingReads[$0].values.allSatisfy { $0 == PathValue.none } }
+		variantBodies.allSatisfy { variant in
+			escapingReads[variant].values.allSatisfy { value in
+				if case let .statement(body, _) = value {
+					body == 0
+				} else {
+					value == PathValue.none
+				}
+			}
+		}
 	}
 
 	/// The views other than the root's, each after every view its body builds or, for a variant of the per-type plan, first
@@ -94,7 +105,8 @@ extension TypeKeyLayout {
 			frames[frames.count - 1].next += 1
 			switch statements[frame.next] {
 			case let .built(child),
-			     let .closer(_, child):
+			     let .closer(_, child),
+			     let .function(_, child):
 				if !isVisited[child] {
 					isVisited[child] = true
 					frames.append((body: child, next: 0))
@@ -170,6 +182,9 @@ extension TypeKeyLayout {
 
 	/// The labels of `body`'s reads that some read inside it requires a value of, as a non-optional receive does.
 	func requiredReadsOfBody(_ body: Int) -> Set<String> {
+		if let skeleton = skeletonsByBody[body] {
+			return skeleton.requiredReads
+		}
 		var required = Set<String>()
 		func note(_ read: PlaceRead) {
 			if !read.property.typeDescription.isOptional {
@@ -180,7 +195,7 @@ extension TypeKeyLayout {
 		for statement in bodies[body].statements {
 			switch statement {
 			case let .built(child):
-				required.formUnion(requiredReads[child])
+				required.formUnion(bodies[child].record?.declaresOnlyItsFunction == true ? requiredReads[child].subtracting(bodies[child].cycleParameterLabels) : requiredReads[child])
 				bodies[child].record?.callSiteReads.forEach(note)
 			case let .inline(record):
 				record.constructionReads.forEach(note)
@@ -191,6 +206,9 @@ extension TypeKeyLayout {
 				if let fulfillingProperty = record.fulfillingProperty, !fulfillingProperty.typeDescription.isOptional, !record.readsOnlyIfAvailable {
 					required.insert(fulfillingProperty.label)
 				}
+				record.listedReads.forEach(note)
+			case let .function(record, function):
+				required.formUnion(requiredReads[function])
 				record.listedReads.forEach(note)
 			}
 		}
@@ -208,6 +226,9 @@ extension TypeKeyLayout {
 	/// The labels `body`'s statements read from outside it: each read the body does not answer (`bodyAnswers`). A
 	/// label-keeping rename (`let x = x`) reads its label before binding it, so its read stays one from outside.
 	func readsOfBody(_ body: Int) -> [String] {
+		if let skeleton = skeletonsByBody[body] {
+			return skeleton.reads
+		}
 		var seen = Set<String>()
 		var list = [String]()
 		var variantCallSiteReads = [String]()
@@ -222,7 +243,11 @@ extension TypeKeyLayout {
 		for (index, statement) in bodies[body].statements.enumerated() {
 			switch statement {
 			case let .built(child):
-				reads[child].forEach { add($0) }
+				// A place that declares only its function makes no call of it: what its function takes as cycle parameters, the
+				// functions that call it pass.
+				for label in reads[child] where bodies[child].record?.declaresOnlyItsFunction != true || !bodies[child].cycleParameterLabels.contains(label) {
+					add(label)
+				}
 				for argument in bodies[child].record?.callSiteReads ?? [] {
 					add(argument.label)
 				}
@@ -248,6 +273,9 @@ extension TypeKeyLayout {
 					add(fulfillingProperty.label, readByAliasAt: index)
 				}
 				record.listedReads.forEach { add($0.label, readByAliasAt: index) }
+			case let .function(record, function):
+				reads[function].forEach { add($0) }
+				record.listedReads.forEach { add($0.label) }
 			}
 		}
 		variantCallSiteReads.forEach { add($0) }
@@ -257,6 +285,10 @@ extension TypeKeyLayout {
 	/// Where the reads `readsOfBody` lists escape `body`: a label a rename reads before a binding of it keeps the value
 	/// of its first read from outside.
 	func escapingReadsOfBody(_ body: Int) -> [String: PathValue] {
+		// A leaf's reads escape it nowhere: the module's pass of rows resolved each to a parameter of the row's function, a
+		// capture of the root's, or nothing, which the row's text key holds (`RowTextKey.parameters`), and its rows' reads
+		// are its own.
+		guard !leafBodies.contains(body) else { return [:] }
 		let statements = bodies[body].statements
 		var escaping = [String: PathValue]()
 		func note(_ label: String, readByAliasAt aliasIndex: Int? = nil, _ value: @autoclosure () -> PathValue) {
@@ -302,8 +334,17 @@ extension TypeKeyLayout {
 				for read in record.listedReads {
 					note(read.label, readByAliasAt: index, pathValue(of: read, inBody: body, before: index))
 				}
+			case let .function(record, function):
+				for (label, value) in escapingReads[function].sorted(by: { $0.key < $1.key }) {
+					note(label, value)
+				}
+				for read in record.listedReads {
+					note(read.label, readByAliasAt: index, pathValue(of: read, inBody: body, before: index))
+				}
 			}
 		}
-		return escaping.filter { !bodies[body].forwardedLabels.contains($0.key) && !bodies[body].cycleParameterLabels.contains($0.key) }
+		let forwardedLabels = bodies[body].forwardedLabels
+		let cycleParameterLabels = bodies[body].cycleParameterLabels
+		return escaping.filter { !forwardedLabels.contains($0.key) && !cycleParameterLabels.contains($0.key) }
 	}
 }

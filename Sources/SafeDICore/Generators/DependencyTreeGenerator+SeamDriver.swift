@@ -103,7 +103,7 @@ extension DependencyTreeGenerator {
 			}
 		}
 		let foreignModulesByName = seamsByModuleName.map { moduleName, seamsByType in
-			ReachedForeignModule(moduleName: moduleName, seams: seamsByType.sorted { $0.key < $1.key }.map { (type: $0.key, seam: $0.value) })
+			ReachedForeignModule(moduleName: moduleName, seams: seamsByType.map { (order: TypeDescription.SpellingOrderKey($0.key), type: $0.key, seam: $0.value) }.sorted { $0.order < $1.order }.map { (type: $0.type, seam: $0.seam) })
 		}
 		func foreignModules(reachedFrom roots: Set<TypeDescription>, in instantiables: [TypeDescription: Instantiable], seenBy moduleName: String?) -> [ReachedForeignModule] {
 			let foreignSeams = moduleName.map { seams.foreignDeclarations(seenByModuleNamed: $0).seams } ?? seams.foreignSeams
@@ -124,6 +124,7 @@ extension DependencyTreeGenerator {
 		var decodedStoredSignaturesByModuleName = try await Dictionary(
 			zip(
 				modulesWithStoredSignatures.map(\.moduleName),
+				// safedi-source-rule: allow outsideRead — the processor count decides only how many tasks decode at once; the result is keyed by module, in no completion order.
 				BoundedConcurrency.map(modulesWithStoredSignatures.map(\.storedSignatures), width: ProcessInfo.processInfo.activeProcessorCount) { storedSignatures, _ in
 					try storedSignatures.read()
 				},
@@ -968,6 +969,7 @@ extension DependencyTreeGenerator {
 			keepsFirstPassTrees: keepsFirstPassTrees,
 			seamsReachingThemselves: seamComponents.seamsReachingThemselves,
 		)
+		// safedi-source-rule: allow outsideRead — the processor count decides only how many tasks run a level at once; what they produce depends on no completion order.
 		let width = SeamSignatureObservation.width ?? ProcessInfo.processInfo.activeProcessorCount
 		// Made only when a level runs on more than one task: each task freezes its passes in an ID space of its own.
 		var base: FrozenScopeMap.Base?
@@ -2212,10 +2214,14 @@ extension DependencyTreeGenerator {
 		/// For each site of a hole, the labels the scopes enclosing it declare: the site reads every parameter whose label
 		/// none of them declares.
 		var siteDeclaredLabels = [Set<String>]()
+		/// Where the facts find a site the root reaches, the labels no site reads, of those a node binds or a fill binds from
+		/// its site's struct: a site reads every other label (`ParameterReads(facts:)`). `nil` in the tree's value, which
+		/// lists each site's declared labels instead.
+		var sitesReadEveryLabelExcept: Set<String>?
 
 		/// Whether the tree reads the parameter labeled `label`.
 		func reads(_ label: String) -> Bool {
-			labelsRead.contains(label) || siteDeclaredLabels.contains { !$0.contains(label) }
+			labelsRead.contains(label) || siteDeclaredLabels.contains { !$0.contains(label) } || sitesReadEveryLabelExcept.map { !$0.contains(label) } == true
 		}
 
 		/// Whether the tree reads the parameter labeled `label` inside a `@Sendable` function.
@@ -2425,20 +2431,29 @@ extension DependencyTreeGenerator {
 			}
 			return SeamSignature.Parameter(property: parameter.property, isPassThrough: parameter.isPassThrough, access: parameter.access, tierAccess: min(parameter.access, seamTypeAccess), isOnlyIfAvailable: parameter.isOnlyIfAvailable, requiredThroughAlias: parameter.requiredThroughAlias, deferral: parameter.deferral, internalName: internalName, receivers: parameter.receivers, accessCause: parameter.accessCause, otherInitializerArgumentsAccess: parameter.otherInitializerArgumentsAccess)
 		}
-		// The place graph the seam's facts drafts assemble, built only where a test observes the place graph
+		// The seam's facts, and the place graph its drafts assemble, built only where a test observes the place graph
 		// (`SeamPlaceLevels.observer`), and there only for a seam whose tree holds a place or passes a builder up, as
-		// `holes(of:)` builds holes only there. A plain run builds no world of the seam's root for it: the facts world is the
-		// root's own until the seam world reads the module's set. It is handed to `holes(of:)`, never stored: the readers of a
-		// signature's places read the walk's graph, whose cases carry the additions the facts do not give yet.
-		let assembledPlaces: SeamAssembledPlaces? = if SeamPlaceLevels.observer != nil, generator.containsBuildSite || generator.passesUpBuilder, let rootScope {
-			// The work of assembling it is no run's, so the tests that count a run's work count none of it.
+		// `holes(of:)` builds holes only there. Where they are built, the holes of the seam's own sites and the places its
+		// calls pass up take their contents from the facts' walk of its tree (`SeamSiteWalk`), which the tests compare with
+		// the tree's walk. A plain run builds no world of the seam's root for it, and walks the tree alone: building the facts
+		// beside the tree's walk costs a seam with a place on every screen a third of its generation, which the facts' walk
+		// saves only once it replaces the tree's. The facts world is the root's own until the seam world reads the module's
+		// set. It is handed to `holes(of:)`, never stored: the readers of a signature's places read the walk's graph, whose
+		// cases carry the additions the facts do not give yet.
+		let factsView: SeamFactsView? = if SeamPlaceLevels.observer != nil, generator.containsBuildSite || generator.passesUpBuilder, let rootScope {
+			// The work of building it is no run's, so the tests that count a run's work count none of it.
 			GenerationWork.$observer.withValue(nil) {
-				SeamPlacesDrafts(world: TypeFactsGraph(root: rootScope, forMockGeneration: false)).assembledPlaces(parameters: parameters, access: SeamPlacesFieldAccess(proof: proof, seam: seam, instantiables: instantiables))
+				SeamFactsView(ofSeamWorld: TypeFactsGraph(root: rootScope, forMockGeneration: false))
 			}
 		} else {
 			nil
 		}
-		var holesAndPlaces = Self.holes(of: seam, generator: generator, parameters: parameters, assembledPlaces: assembledPlaces, proof: proof, instantiables: instantiables)
+		let assembledPlaces = factsView.map { factsView in
+			GenerationWork.$observer.withValue(nil) {
+				SeamPlacesDrafts(world: factsView.world).assembledPlaces(parameters: parameters, access: SeamPlacesFieldAccess(proof: proof, seam: seam, instantiables: instantiables))
+			}
+		}
+		var holesAndPlaces = Self.holes(of: seam, generator: generator, parameters: parameters, assembledPlaces: assembledPlaces, factsView: factsView, proof: proof, instantiables: instantiables)
 		// Where a test turns the switch on, the place graph is the one the facts drafts assemble, presented as outside the
 		// observation: the laps of a place are one case, which reads what differs between them through the cycle parameter.
 		if let (places, caseIndexBySite) = holesAndPlaces.assembledBesideWalk {
@@ -2454,6 +2469,7 @@ extension DependencyTreeGenerator {
 			proof: proof,
 			instantiables: instantiables,
 			ownScopeEnums: ownScopeEnums,
+			factsView: factsView,
 		)
 		holesAndPlaces.handOnObservedPlaceLevels(with: shapedBuilders, isPublicMock: false)
 		let holes = shapedBuilders.holes
@@ -2562,6 +2578,7 @@ extension DependencyTreeGenerator {
 			),
 			callRoutes: shapedBuilders.callRoutes,
 			routeMembersBySite: shapedBuilders.routeMembersBySite,
+			sitePathsInWalkOrder: holesAndPlaces.sitePathsInWalkOrder,
 		)
 	}
 

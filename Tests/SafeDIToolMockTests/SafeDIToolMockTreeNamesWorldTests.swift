@@ -331,6 +331,100 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		#expect(report.worldValue(of: "uncoveredDependencies") == "engine: Engine instantiates Engine hidden: false sendable: false creatingTypes: [Root, Child]")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_equalTreesFindings_whenPublicMocksRequiredReceivedParameterIsNarrower() async throws {
+		// `Left` and `Right` each receive an `internal` `Token`, which `Service`'s `public` tier cannot take, so the mock is
+		// not generated: its world names both receivers, as its tree does.
+		let reports = try await observingReports { filesToDelete in
+			do {
+				_ = try await executeSafeDIToolTest(swiftFileContent: [
+					"""
+					@Instantiable(generateMock: .public)
+					public struct Service: Instantiable {
+					    init(left: Left, right: Right) {
+					        self.left = left
+					        self.right = right
+					    }
+
+					    @Instantiated let left: Left
+					    @Instantiated let right: Right
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Left: Instantiable {
+					    init(token: Token) {
+					        self.token = token
+					    }
+
+					    @Received let token: Token
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Right: Instantiable {
+					    init(token: Token) {
+					        self.token = token
+					    }
+
+					    @Received let token: Token
+					}
+					""",
+					"struct Token {}",
+				], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+				Issue.record("The public mock of `Service` was generated")
+			} catch {}
+		}
+		let report = try #require(reports.first { $0.root == "Service" })
+		#expect(reports.count { $0.root == "Service" } == 1)
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+		#expect(report.worldValue(of: "publicMockFindings")?.contains("cannot take `token: Token`, which the initializers of `Left` and `Right` receive") == true)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_refusesFindings_whenPublicMockThatIsNotGeneratedBuildsAPlace() async throws {
+		// `Service`'s `public` tier cannot take `token: Token`, so the mock is not generated, and its `Widget`, which no
+		// declaration fulfills, is a place of its own tree, which the world does not answer.
+		let reports = try await observingReports { filesToDelete in
+			do {
+				_ = try await executeSafeDIToolTest(swiftFileContent: [
+					"""
+					@Instantiable(generateMock: .public)
+					public struct Service: Instantiable {
+					    init(left: Left, widget: Widget) {
+					        self.left = left
+					        self.widget = widget
+					    }
+
+					    @Instantiated let left: Left
+					    @Instantiated let widget: Widget
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Left: Instantiable {
+					    init(token: Token) {
+					        self.token = token
+					    }
+
+					    @Received let token: Token
+					}
+					""",
+					"struct Token {}",
+					"public struct Widget {}",
+				], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+				Issue.record("The public mock of `Service` was generated")
+			} catch {}
+		}
+		let report = try #require(reports.first { $0.root == "Service" })
+		#expect(reports.count { $0.root == "Service" } == 1)
+		#expect(report.refusal == "callOrPlace")
+		#expect(report.differences == [])
+	}
+
 	// MARK: Answered on a cycle
 
 	@Test
@@ -674,13 +768,12 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		#expect(report.worldValue(of: "flatReceivedParameters") == "shared: any Service = none for shared: any Service")
 	}
 
-	// MARK: Refused
-
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func treeNames_refuses_whenTreeReceivesValueTheMockedTypeForwards() async throws {
+	mutating func treeNames_equalTreesNames_whenTreeReceivesValueTheMockedTypeForwards() async throws {
 		// `Child` receives the `name` `Root` forwards, which the mock root binds as `mock()`'s forwarded parameter and so
-		// never among what it binds of its tree's receives: the world has no spelling of it to hand the signature.
+		// never among what it binds of its tree's receives: the world takes the receive's own spelling, which the
+		// classification reads as forwarded, as it reads the tree's.
 		let report = try await report(of: "Root", in: [
 			"""
 			@Instantiable(generateMock: true)
@@ -704,9 +797,13 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(report.refusal == "spelling")
-		#expect(report.fields == [])
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+		#expect(report.worldValue(of: "forwardedParameters") == "name: String = none for name: String")
+		#expect(report.worldValue(of: "flatReceivedParameters") == "")
 	}
+
+	// MARK: Refused
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -1100,7 +1197,9 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func treeNames_refuses_whenMockIsPublic() async throws {
+	mutating func treeNames_equalTreesNames_whenMockIsPublic() async throws {
+		// `Panel`'s public mock builds `Child`, which receives the `Logger` the mock promotes, and holds no hole, so its
+		// world answers its names and what its plan reads of the types its tree builds.
 		let report = try await report(of: "Panel", in: [
 			"""
 			@Instantiable(generateMock: .public)
@@ -1115,16 +1214,31 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 			"""
 			@Instantiable
 			public final class Child: Instantiable {
+			    public init(logger: Logger) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Received let logger: Logger
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Logger: Instantiable {
 			    public init() {}
 			}
 			""",
 		])
-		#expect(report.refusal == "publicMockRoot")
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+		#expect(report.worldValue(of: "publicMockReceiverModules") == "logger: none")
+		#expect(report.worldValue(of: "publicMockTreeReceivers") == "Panel child: Child; Child logger: Logger")
+		#expect(report.worldValue(of: "publicMockParameters") == "logger: Logger? = nil public; safeDIOverrides: SafeDIOverrides = .init() public")
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func treeNames_refuses_whenTreeCallsAnotherModulesPublicMock() async throws {
+	mutating func treeNames_answers_whenTreeCallsAnotherModulesPublicMockThatBindsNothing() async throws {
+		// The call fills no builder, passes none up and receives nothing only if available, so the world names it as a leaf.
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
 			import SafeDI
@@ -1160,7 +1274,7 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		let reports = try await observingReports { filesToDelete in
 			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.filter { $0.root == "Root" }.map(\.refusal) == ["callOrPlace"])
+		#expect(reports.filter { $0.root == "Root" }.map(\.refusal) == [nil])
 	}
 
 	// MARK: Private

@@ -188,7 +188,7 @@ extension DependencyTreeGenerator {
 	/// module's trees reach.
 	private func foreignSeamTypesWithHoles(among foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> [TypeDescription] {
 		guard !seams.foreignSeams.isEmpty else { return [] }
-		return foreignSeamRoots.keys.filter { (foreignSeamRoots[$0] ?? nil)?.signature.holes.isEmpty == false }.sorted()
+		return foreignSeamRoots.keys.filter { (foreignSeamRoots[$0] ?? nil)?.signature.holes.isEmpty == false }.sortedBySpelling()
 	}
 
 	/// The labels no one parameter can pass in the inline world of each foreign seam whose initializer takes a builder,
@@ -200,12 +200,8 @@ extension DependencyTreeGenerator {
 	/// same error. A hole this module does not fill has no scope, and its world ends there.
 	///
 	/// The per-type facts of the seam's inline world find the labels (`TypeFactsGraph.cycleFunctionParameters(in:)`, read
-	/// as the diagnostic reports them by `unpassableCycleLabelValues(of:)`), so no tree of the seam is built. A test builds
-	/// the tree too, and compares the labels and parameters the facts find with those it holds
-	/// (`UnpassableCycleLabelObservation.factsObserver`).
-	func unpassableCycleLabelsOfForeignSeamsWithHoles(in typeDescriptionToScopeMap: [TypeDescription: Scope], validatedWorld: ValidatedWorld, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) throws -> [UnpassableCycleLabel] {
-		let factsObserver = UnpassableCycleLabelObservation.factsObserver
-		var constructionMemo = ConstructionMemo()
+	/// as the diagnostic reports them by `unpassableCycleLabelValues(of:)`), so no tree of the seam is built.
+	func unpassableCycleLabelsOfForeignSeamsWithHoles(in typeDescriptionToScopeMap: [TypeDescription: Scope], validatedWorld: ValidatedWorld, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> [UnpassableCycleLabel] {
 		var labels = [UnpassableCycleLabel]()
 		// A world no scope of which receives, in two forms, a label a scope of it declares holds no label to report, so its
 		// facts are not folded (`canHoldUnpassableCycleLabel(inTreeRootedAt:)`).
@@ -217,17 +213,6 @@ extension DependencyTreeGenerator {
 			let world = TypeFactsGraph(root: ConstructionScope(table: table, record: record), forMockGeneration: false)
 			if let cycleFacts = world.cycleFacts {
 				labels.append(contentsOf: world.unpassableCycleLabelValues(of: world.cycleFunctionParameters(in: cycleFacts)))
-			}
-			if let factsObserver {
-				let tree = try record.createScopeGenerator(
-					in: table,
-					lazilyInstantiatedInstanceProperties: [],
-					erasedToConcreteExistential: false,
-					validatesForwardedProperties: false,
-					declaredTypeNames: declaredTypeNames,
-					constructionMemo: &constructionMemo,
-				)
-				world.compareCycleFunctionParameters(of: "\(scope.instantiable.concreteInstantiable.asSource) inline in \(seams.currentModule.moduleName ?? "nil")", with: tree, observer: factsObserver.function)
 			}
 		}
 		return labels
@@ -825,19 +810,38 @@ extension DependencyTreeGenerator {
 	///   `additionalMocksToGenerate` lists them. Their trees are validated for hidden received dependencies only.
 	///
 	/// The fold over the facts of each type decides first (`FulfillmentFold`): where it finds no route that may fail, no
-	/// route is walked. Otherwise the walk of every route judges the trees and reports what it finds.
+	/// route is walked. Otherwise the walk of every route judges the trees and reports what it finds. With no tree to
+	/// validate, nothing is folded or walked.
+	/// - Parameter receivedCycleFacts: The facts of `typeDescriptionToScopeMap`'s scopes, folded once for every call that
+	///   shares them, or `nil` for the fold to fold them itself.
 	func validatePropertiesAreFulfillable(
 		onRootScopes rootScopes: [ValidatedRootScope],
 		additionalMockRootScopes: [ValidatedRootScope] = [],
 		typeDescriptionToScopeMap: [TypeDescription: Scope],
 		cyclesOnly: Bool,
+		receivedCycleFacts: FulfillmentFold.ReceivedCycleFacts? = nil,
 	) throws {
+		guard !rootScopes.isEmpty || !additionalMockRootScopes.isEmpty else { return }
 		let routeThatMayFail = FulfillmentFold(
 			rootScopes: rootScopes,
 			additionalMockRootScopes: additionalMockRootScopes,
 			typeDescriptionToScopeMap: typeDescriptionToScopeMap,
 			cyclesOnly: cyclesOnly,
+			receivedCycleFacts: receivedCycleFacts,
 		).firstRouteThatMayFail()
+		// The fold that folds the map's facts itself, uncounted, beside the one that reads them shared, where a test compares
+		// the two.
+		if receivedCycleFacts != nil, let factsComparison = ValidationWalkObservation.receivedCycleFactsComparison {
+			let routeFoldingItsOwnFacts = GenerationWork.$observer.withValue(nil) {
+				FulfillmentFold(
+					rootScopes: rootScopes,
+					additionalMockRootScopes: additionalMockRootScopes,
+					typeDescriptionToScopeMap: typeDescriptionToScopeMap,
+					cyclesOnly: cyclesOnly,
+				).firstRouteThatMayFail()
+			}
+			factsComparison(ReceivedCycleFactsComparison(routeReadingSharedFacts: routeThatMayFail?.rawValue, routeFoldingItsOwnFacts: routeFoldingItsOwnFacts?.rawValue))
+		}
 		let comparison = ValidationWalkObservation.foldComparison
 		guard routeThatMayFail != nil || comparison != nil else { return }
 		do {

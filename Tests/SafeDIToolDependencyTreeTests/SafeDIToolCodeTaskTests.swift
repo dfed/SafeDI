@@ -74,7 +74,8 @@ struct SafeDIToolCodeTaskTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_holdsNoFinishedCodeTask_whenRootIsLaidOutFromItsPlan() async throws {
 		// Past the limit, a root that reaches a cycle is laid out from the bodies of its plan, with no tree built per
-		// path: each body's tree is counted as a root's tree is.
+		// path: each body's tree is counted as a root's tree is. The run draws trees, which keeps the root off its node
+		// records, so the plan lays it out.
 		let (stream, continuation) = AsyncStream.makeStream(of: Int.self)
 		_ = try await RootTreeChoiceObservation.$scopeGeneratorLimitOverride.withValue(0) {
 			try await HeldCodeTasks.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
@@ -98,6 +99,7 @@ struct SafeDIToolCodeTaskTests: ~Copyable {
 						""",
 					],
 					buildSwiftOutputDirectory: true,
+					buildDOTFileOutput: true,
 					filesToDelete: &filesToDelete,
 					// The root's code is what the tests of its shape compare; this one counts how it is generated.
 					skipCompileVerification: true,
@@ -197,6 +199,9 @@ struct SafeDIToolCodeTaskTests: ~Copyable {
 			try await executeSafeDIToolTest(
 				swiftFileContent: Self.sixChildrenDeclaredLargestFirst,
 				buildSwiftOutputDirectory: true,
+				// A root laid out from its node records plans no code task; the DOT graph reads every root's tree, which
+				// then writes the code.
+				buildDOTFileOutput: true,
 				filesToDelete: &filesToDelete,
 				// `generate_writesChildrenInTheirDeclarationOrder_whenTheirCodeIsPlannedAtOnce` compiles this tree's code.
 				skipCompileVerification: true,
@@ -265,6 +270,9 @@ struct SafeDIToolCodeTaskTests: ~Copyable {
 			try await executeSafeDIToolTest(
 				swiftFileContent: Self.twentyChildren,
 				buildSwiftOutputDirectory: true,
+				// A root laid out from its node records plans no code task; the DOT graph reads every root's tree, which
+				// then writes the code.
+				buildDOTFileOutput: true,
 				filesToDelete: &filesToDelete,
 			)
 		}

@@ -175,14 +175,61 @@ final class ScopeRecord: Sendable {
 
 /// One scope map, frozen: a record per scope, found by its `ScopeID`, and the map's keys. Built once, serially, from a
 /// complete map (`FrozenScopeMap`), and read by every tree built from that map.
+///
+/// Every `ConstructionScope` holds its table, and the scopes are copied into every node a tree or a shared graph keeps, so
+/// the table is one reference to an immutable box of what it holds (`Box`): a copy retains the box alone, where a table
+/// that held its interner's chunked tables and its records by value retained and released each of them. A table is never
+/// changed in place: `FrozenScopeMap` makes a new box from the old one's contents (`changing(_:)`) each time it freezes
+/// more of a map, so a box is shared only once made, and value semantics hold with no uniqueness check. A box holds its
+/// contents as long as some table refers to it: the tables of a map and its roots' tables, for as long as a tree, a
+/// construction memo or the mock worlds' graph keeps a scope of them; a box a freeze replaced is freed with its last table.
 struct ScopeTable: Sendable {
 	fileprivate init(interner: ConstructionInterner) {
-		self.interner = interner
+		box = Box(Contents(interner: interner))
+	}
+
+	private init(_ contents: Contents) {
+		box = Box(contents)
+	}
+
+	/// What a table holds, by value, inside its box.
+	fileprivate struct Contents: Sendable {
+		/// The IDs the records hold, and what each projects: the snapshot published once the table was made, which holds every
+		/// ID its records hold.
+		var interner: ConstructionInterner
+		/// See `ScopeTable.storage`.
+		var storage = Storage(records: [], idByKey: [:])
+		/// See `ScopeTable.overlaidRecords`.
+		var overlaidRecords = [Int: ScopeRecord]()
+		/// See `ScopeTable.count`.
+		var count = 0
+		/// See `ScopeTable.reachableKeys`.
+		var reachableKeys: Set<TypeDescription>?
+	}
+
+	/// The contents of one table, never changed once made.
+	private final class Box: Sendable {
+		init(_ contents: Contents) {
+			self.contents = contents
+		}
+
+		let contents: Contents
+	}
+
+	private let box: Box
+
+	/// This table with `change` made to a copy of its contents, in a box of its own.
+	fileprivate func changing(_ change: (inout Contents) -> Void) -> ScopeTable {
+		var contents = box.contents
+		change(&contents)
+		return ScopeTable(contents)
 	}
 
 	/// The IDs the records hold, and what each projects: the snapshot published once the table was made, which holds every
 	/// ID its records hold.
-	fileprivate(set) var interner: ConstructionInterner
+	var interner: ConstructionInterner {
+		box.contents.interner
+	}
 
 	/// The record at `id`, which this table gave.
 	subscript(id: ScopeID) -> ScopeRecord {
@@ -195,7 +242,9 @@ struct ScopeTable: Sendable {
 	}
 
 	/// How many records the table holds: `storage`'s, then those `overlaidRecords` holds after them.
-	fileprivate(set) var count = 0
+	fileprivate var count: Int {
+		box.contents.count
+	}
 
 	/// The position of the scope the map held under `key`, or `nil` when it held none: for a signature pass's table, when
 	/// the pass's map holds no `key`, whatever the base holds.
@@ -221,14 +270,22 @@ struct ScopeTable: Sendable {
 		let idByKey: [TypeDescription: ScopeID]
 	}
 
-	fileprivate var storage = Storage(records: [], idByKey: [:])
+	fileprivate var storage: Storage {
+		box.contents.storage
+	}
+
 	/// The records a table holds beyond `storage`, by position: those a signature pass puts in place of the base's
 	/// (`FrozenScopeMap.overlaying`), and those of the scopes given positions after `storage`'s, which a freeze makes here
 	/// first (`FrozenScopeMap.freezePendingScopes`) and a map's freeze then moves into `storage`.
-	fileprivate var overlaidRecords = [Int: ScopeRecord]()
+	fileprivate var overlaidRecords: [Int: ScopeRecord] {
+		box.contents.overlaidRecords
+	}
+
 	/// For a signature pass's table, the keys the pass's map holds, which its reachable types fulfill
 	/// (`FrozenScopeMap.overlaying`): a key outside them names no record. `nil` for a table frozen from a map, whose keys are its own.
-	fileprivate(set) var reachableKeys: Set<TypeDescription>?
+	fileprivate var reachableKeys: Set<TypeDescription>? {
+		box.contents.reachableKeys
+	}
 }
 
 /// A complete scope map frozen into a `ScopeTable`, with what names each of its scopes there: used where the map lives, to
@@ -259,18 +316,41 @@ struct FrozenScopeMap {
 			}
 			firstKeyByScope[identifier] = entry
 		}
-		let keyedScopes = firstKeyByScope.values.map { entry in
+		// The sort compares positions over keys made once, never the entries themselves, which are costly to copy: each scope's
+		// concrete type is spelled once, two concrete types are compared for equality as the numbers of their groups, and a
+		// key is spelled only for a scope that shares its concrete type with another, the only ones whose keys are compared.
+		let firstEntries = Array(firstKeyByScope.values)
+		var groupByConcreteType = [TypeDescription: Int]()
+		var scopeCountByGroup = [Int]()
+		var groups = [Int]()
+		var concreteTypeOrders = [TypeDescription.ScopeOrderKey]()
+		groups.reserveCapacity(firstEntries.count)
+		concreteTypeOrders.reserveCapacity(firstEntries.count)
+		for entry in firstEntries {
 			let concreteType = entry.scope.instantiable.concreteInstantiable
-			return (concreteType: concreteType, concreteTypeOrder: TypeDescription.ScopeOrderKey(concreteType), keyOrder: TypeDescription.ScopeOrderKey(entry.key), scope: entry.scope)
-		}.sorted { lhs, rhs in
-			if lhs.concreteType == rhs.concreteType {
-				lhs.keyOrder.precedes(rhs.keyOrder)
+			if let group = groupByConcreteType[concreteType] {
+				groups.append(group)
+				scopeCountByGroup[group] += 1
 			} else {
-				lhs.concreteTypeOrder.precedes(rhs.concreteTypeOrder)
+				groupByConcreteType[concreteType] = scopeCountByGroup.count
+				groups.append(scopeCountByGroup.count)
+				scopeCountByGroup.append(1)
+			}
+			concreteTypeOrders.append(TypeDescription.ScopeOrderKey(concreteType))
+		}
+		// A scope alone in its group has no key to compare, so its place holds its concrete type's spelling, never read.
+		let keyOrders = firstEntries.indices.map { index in
+			scopeCountByGroup[groups[index]] > 1 ? TypeDescription.ScopeOrderKey(firstEntries[index].key) : concreteTypeOrders[index]
+		}
+		let sortedIndices = firstEntries.indices.sorted { lhs, rhs in
+			if groups[lhs] == groups[rhs] {
+				keyOrders[lhs].precedes(keyOrders[rhs])
+			} else {
+				concreteTypeOrders[lhs].precedes(concreteTypeOrders[rhs])
 			}
 		}
-		for (_, _, _, scope) in keyedScopes {
-			_ = id(of: scope)
+		for index in sortedIndices {
+			_ = id(of: firstEntries[index].scope)
 		}
 		var idByKey = [TypeDescription: ScopeID]()
 		for (key, scope) in entries {
@@ -278,9 +358,12 @@ struct FrozenScopeMap {
 		}
 		freezePendingScopes()
 		// Every table made from this one shares what it holds now.
-		table.storage = ScopeTable.Storage(records: (0..<table.count).compactMap { table.overlaidRecords[$0] }, idByKey: idByKey)
-		table.overlaidRecords = [:]
-		table.interner = internerSpace.snapshot()
+		let interner = internerSpace.snapshot()
+		table = table.changing { contents in
+			contents.storage = ScopeTable.Storage(records: (0..<contents.count).compactMap { contents.overlaidRecords[$0] }, idByKey: idByKey)
+			contents.overlaidRecords = [:]
+			contents.interner = interner
+		}
 		scopeStorage = ScopeStorage(scopes: addedScopes, idByScope: addedIDByScope)
 		baseScopeCount = addedScopes.count
 		addedScopes = []
@@ -339,7 +422,8 @@ struct FrozenScopeMap {
 		fulfillingKey: (SeamSignature.Hole) -> TypeDescription?,
 	) -> FrozenScopeMap {
 		var frozenScopeMap = self
-		frozenScopeMap.table.reachableKeys = Set(passScopeMap.keys)
+		let reachableKeys = Set(passScopeMap.keys)
+		frozenScopeMap.table = table.changing { $0.reachableKeys = reachableKeys }
 		var passEntries = Array(passScopeMap)
 		if let entryOrder = ScopeTableObservation.entryOrder {
 			passEntries = entryOrder(passEntries.count).map { passEntries[$0] }
@@ -364,6 +448,9 @@ struct FrozenScopeMap {
 		}
 		// The pass's scopes are held for as long as their identifiers name positions.
 		frozenScopeMap.overlaidScopes = Array(passScopeMap.values)
+		// Looking a key up reads neither the records overlaid nor the scopes given positions here, so the pass's records are
+		// put in the table together, after the last is made.
+		var passRecords = [Int: ScopeRecord]()
 		for (id, scope) in callScopeByID.sorted(by: { $0.key.index < $1.key.index }) {
 			let holeArguments = (scope.seamCall?.holes ?? []).map { hole -> ScopeRecord.HoleArgument in
 				if let key = fulfillingKey(hole), let fillID = frozenScopeMap.table.id(forKey: key) {
@@ -372,13 +459,16 @@ struct FrozenScopeMap {
 					.passUp(hole)
 				}
 			}
-			frozenScopeMap.table.overlaidRecords[Int(id.index)] = frozenScopeMap.recordCountingMisses(freezing: scope, holeArguments: holeArguments)
+			passRecords[Int(id.index)] = frozenScopeMap.recordCountingMisses(freezing: scope, holeArguments: holeArguments)
+		}
+		frozenScopeMap.table = frozenScopeMap.table.changing { contents in
+			contents.overlaidRecords.merge(passRecords) { _, passRecord in passRecord }
 		}
 		if let overlaidCallRecords = ScopeTableObservation.overlaidCallRecords {
 			overlaidCallRecords(callScopeByID.values.map(\.instantiable.concreteInstantiable.asSource).sorted())
 		}
 		frozenScopeMap.freezePendingScopes()
-		frozenScopeMap.table.interner = internerSpace.snapshot()
+		frozenScopeMap.publishInterner()
 		if let observer = ScopeTableObservation.observer {
 			observer(frozenScopeMap.table.projection)
 		}
@@ -424,7 +514,7 @@ struct FrozenScopeMap {
 			_ = frozenScopeMap.id(of: scope)
 		}
 		frozenScopeMap.freezePendingScopes()
-		frozenScopeMap.table.interner = internerSpace.snapshot()
+		frozenScopeMap.publishInterner()
 		return frozenScopeMap
 	}
 
@@ -436,7 +526,7 @@ struct FrozenScopeMap {
 		// What a root's promotion respells is interned with its record, before any tree is built from the table.
 		let record = internerSpace.interning(countingMissesIn: .internedAtFreeze) { frozenScopeMap.record(freezing: scope) }
 		frozenScopeMap.freezePendingScopes()
-		frozenScopeMap.table.interner = internerSpace.snapshot()
+		frozenScopeMap.publishInterner()
 		return (frozenScopeMap.table, record)
 	}
 
@@ -476,11 +566,25 @@ struct FrozenScopeMap {
 	}
 
 	/// Makes the record of every scope given a position but no record yet, in `ScopeID` order; each can give more positions.
+	/// Making a record reads nothing of the table, so the records are put in it together, after the last is made.
 	private mutating func freezePendingScopes() {
-		while table.count < baseScopeCount + addedScopes.count {
-			table.overlaidRecords[table.count] = recordCountingMisses(freezing: addedScopes[table.count - baseScopeCount])
-			table.count += 1
+		var count = table.count
+		guard count < baseScopeCount + addedScopes.count else { return }
+		var pendingRecords = [Int: ScopeRecord]()
+		while count < baseScopeCount + addedScopes.count {
+			pendingRecords[count] = recordCountingMisses(freezing: addedScopes[count - baseScopeCount])
+			count += 1
 		}
+		table = table.changing { contents in
+			contents.overlaidRecords.merge(pendingRecords) { _, pendingRecord in pendingRecord }
+			contents.count = count
+		}
+	}
+
+	/// Publishes the snapshot of the ID space in the table, which then holds every ID its records hold.
+	private mutating func publishInterner() {
+		let interner = internerSpace.snapshot()
+		table = table.changing { $0.interner = interner }
 	}
 
 	/// The record of `scope`, giving a position to each scope it refers to: with `holeArguments` where they are given.
@@ -640,8 +744,9 @@ extension TypeDescription {
 	}
 
 	/// A type with the spellings `precedesInScopeOrder` compares, spelled once, so that a sort of many types spells each
-	/// once rather than at every comparison. Held only for the sort that makes it.
-	struct ScopeOrderKey {
+	/// once rather than at every comparison. Held only for the sort that makes it, and a class, so that the sort
+	/// copies a reference where it reads one.
+	final class ScopeOrderKey {
 		init(_ type: TypeDescription) {
 			self.type = type
 			spellings = (withoutAny: type.withoutAny.asSource, asSource: type.asSource)

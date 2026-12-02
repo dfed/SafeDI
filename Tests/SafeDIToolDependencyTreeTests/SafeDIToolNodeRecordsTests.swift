@@ -42,6 +42,89 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	// MARK: Tests
 
 	@Test
+	func oracleTally_listsRootTakenWithoutExemption_whenNoComparisonWithWalkOrTreeMetIt() {
+		// `Compared` met only `Compared`; `Exempt` owes nothing; `Whole` was compared only with its world built whole, which
+		// compares records with records; `Silent` was never compared, as a public mock laid out from records once was.
+		let tally = NodeRecordsOracleTally(events: [
+			.taken(root: "Compared", path: .mockWalk, exemption: nil),
+			.compared(root: "Compared", against: .walk),
+			.taken(root: "Exempt", path: .mockUnbuilt, exemption: .callsHomes),
+			.taken(root: "Whole", path: .mockCleanWorld, exemption: nil),
+			.compared(root: "Whole", against: .worldBuiltWhole),
+			.taken(root: "Tree", path: .productionNodeRecords, exemption: nil),
+			.compared(root: "Tree", against: .tree),
+			.taken(root: "Silent", path: .productionNodeRecords, exemption: nil),
+		])
+		#expect(tally.rootsTakenAndNeverCompared == ["Silent", "Whole"])
+		#expect(tally.pinLine == "taken mockWalk=1 mockUnbuilt=1 mockCleanWorld=1 productionNodeRecords=2 perTypePlan=0; compared walk=1 tree=1 worldBuiltWhole=1; exempt callsHomes=1 pastTreeLimit=0 statedDifferenceFromTree=0")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsNoFinishedRootsTypeFactsWorld_whenNoTestObservesTheRun() async throws {
+		// Twenty roots over one shared tree, each laid out from its node records. A run no test observes reads each root's
+		// world only while that root's records are made, so the module's type facts keep none of them for the roots after
+		// it: a kept world is alive until the last root is planned, and twenty roots would hold twenty at once.
+		let rootDirectory = TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString)
+		try FileManager.default.createDirectory(at: rootDirectory, withIntermediateDirectories: true)
+		let rootFile = rootDirectory.appendingPathComponent("Roots.swift")
+		try ((0..<20).map { index in
+			"""
+			@Instantiable(isRoot: true)
+			public struct Root\(index): Instantiable {
+			    public init(service: Service) {
+			        self.service = service
+			    }
+			    @Instantiated let service: Service
+			}
+			"""
+		} + [
+			"""
+			@Instantiable
+			public struct Service: Instantiable {
+			    public init(store: Store) {
+			        self.store = store
+			    }
+			    @Instantiated let store: Store
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Store: Instantiable {
+			    public init() {}
+			}
+			""",
+		]).joined(separator: "\n").write(to: rootFile, atomically: true, encoding: .utf8)
+		let swiftFileCSV = TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString)
+		try rootFile.relativePath.write(to: swiftFileCSV, atomically: true, encoding: .utf8)
+		let combinedOutput = TestTemporaryDirectory.root.appendingPathComponent(UUID().uuidString + ".swift")
+		filesToDelete += [rootDirectory, swiftFileCSV, combinedOutput]
+		let arguments = [swiftFileCSV.relativePath, "--combined-output", combinedOutput.relativePath, "--module-name", "Example"]
+
+		// Detached, so the run inherits none of the observers a test sets, as a build's run has none.
+		func heldWorldCounts(observingNodeRecords: Bool) async throws -> [Int] {
+			let (stream, continuation) = AsyncStream.makeStream(of: Int.self)
+			try await Task.detached {
+				try await TypeFactsModuleSetObservation.$heldWorldsObserver.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await NodeRecordsObservation.$observer.withValue(observingNodeRecords ? TaskLocalFunction { _ in } : nil) {
+						try await Generate.parse(arguments).run()
+					}
+				}
+			}.value
+			continuation.finish()
+			var heldWorldCounts = [Int]()
+			for await heldWorldCount in stream {
+				heldWorldCounts.append(heldWorldCount)
+			}
+			return heldWorldCounts
+		}
+		// The observer is handed the count each time it changes, so a run that never holds a world hands it nothing. The same
+		// run observed by a test holds each root's world until the set freezes, which shows the hook reaches this run.
+		#expect(try await heldWorldCounts(observingNodeRecords: false) == [])
+		#expect(try await heldWorldCounts(observingNodeRecords: true) == Array(1...20) + [0])
+	}
+
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootAsTheTreeDoes_whenOneNodeIsBuiltAtTwoPlaces() async throws {
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
@@ -176,25 +259,839 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesWorld_whenTypeBelowTheRootOpensOneCycleInBothFamilies() async throws {
+		// `Mid`'s plain and `@Sendable` builders each build `T3`, whose builder closes its cycle in both families. Node
+		// records write the one function both families call only where the root holds the places itself.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [
+				"""
+				@Instantiable(isRoot: true)
+				public final class Root: Instantiable {
+				    @Instantiated let mid: Mid
+				    public init(mid: Mid) { self.mid = mid }
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Mid: Instantiable {
+				    @Instantiated let plainBuilder: Instantiator<T3>
+				    @Instantiated let sendableBuilder: SendableInstantiator<T3>
+				    public init(plainBuilder: Instantiator<T3>, sendableBuilder: SendableInstantiator<T3>) {
+				        self.plainBuilder = plainBuilder
+				        self.sendableBuilder = sendableBuilder
+				    }
+				}
+				""",
+				"""
+				@Instantiable
+				public final class T3: Instantiable {
+				    @Instantiated let againBuilder: Instantiator<T3>
+				    public init(againBuilder: Instantiator<T3>) { self.againBuilder = againBuilder }
+				}
+				""",
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == ["cycleSharedAcrossFamilies"])
+		#expect(reports.map(\.everyRefusal) == [["cycleSharedAcrossFamilies"]])
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_plainBuilder() -> T3 {
+		            let againBuilder = Instantiator<T3>(__safeDI_plainBuilder)
+		            return T3(againBuilder: againBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_sendableBuilder() -> T3 {
+		            let againBuilder = Instantiator<T3>(__safeDI_sendableBuilder)
+		            return T3(againBuilder: againBuilder)
+		        }
+		        func __safeDI_mid() -> Mid {
+		            let plainBuilder = Instantiator<T3>(__safeDI_plainBuilder)
+		            let sendableBuilder = SendableInstantiator<T3>(__safeDI_sendableBuilder)
+		            return Mid(plainBuilder: plainBuilder, sendableBuilder: sendableBuilder)
+		        }
+		        let mid: Mid = __safeDI_mid()
+		        self.init(mid: mid)
+		    }
+		}
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromNodeRecords_whenTypeBuiltByValueHoldsInstantiatorOfItself() async throws {
+		// `Folder` is built by value and holds an instantiator of its own type, whose cycle closes on `__safeDI_folder`, the
+		// function that builds it by value, as the release's code does: node records lay the root out.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [
+				"""
+				@Instantiable(isRoot: true)
+				public final class Root: Instantiable {
+				    @Instantiated let folder: Folder
+				    public init(folder: Folder) { self.folder = folder }
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Folder: Instantiable {
+				    @Instantiated let subfolderBuilder: Instantiator<Folder>
+				    public init(subfolderBuilder: Instantiator<Folder>) { self.subfolderBuilder = subfolderBuilder }
+				}
+				""",
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.everyRefusal) == [[]])
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_folder() -> Folder {
+		            let subfolderBuilder = Instantiator<Folder>(__safeDI_folder)
+		            return Folder(subfolderBuilder: subfolderBuilder)
+		        }
+		        let folder: Folder = __safeDI_folder()
+		        self.init(folder: folder)
+		    }
+		}
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsTreeOfRoot_whenTypeHoldingInstantiatorOfItselfSitsBesideLoopTheTypeKeyCannotLayOut() async throws {
+		// `Folder` holds an instantiator of its own type, as above, but beside a loop of instantiators (`A` and `B` receive
+		// each other's) the type key cannot lay the root out, so the tree keeps the path key's body, which writes a function
+		// for the inner `subfolderBuilder`. Node records, which close the cycle on `__safeDI_folder`, would write other text:
+		// the root keeps its tree.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [
+				"""
+				@Instantiable(isRoot: true)
+				public final class Root: Instantiable {
+				    @Instantiated let other: Other
+				    @Instantiated let folder: Folder
+				    @Instantiated let aBuilder: Instantiator<A>
+				    @Instantiated let bBuilder: Instantiator<B>
+				    public init(other: Other, folder: Folder, aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) { self.other = other; self.folder = folder; self.aBuilder = aBuilder; self.bBuilder = bBuilder }
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Folder: Instantiable {
+				    @Instantiated let subfolderBuilder: Instantiator<Folder>
+				    public init(subfolderBuilder: Instantiator<Folder>) { self.subfolderBuilder = subfolderBuilder }
+				}
+				""",
+				"""
+				@Instantiable
+				public final class A: Instantiable {
+				    @Received let bBuilder: Instantiator<B>
+				    public init(bBuilder: Instantiator<B>) { self.bBuilder = bBuilder }
+				}
+				""",
+				"""
+				@Instantiable
+				public final class B: Instantiable {
+				    @Received let aBuilder: Instantiator<A>
+				    public init(aBuilder: Instantiator<A>) { self.aBuilder = aBuilder }
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Other: Instantiable {
+				    public init() {}
+				}
+				""",
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == ["cycleReentersTypeAsAnotherProperty"])
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		extension Root {
+		    public convenience init() {
+		        let other = Other()
+		        func __safeDI_folder() -> Folder {
+		            func __safeDI_subfolderBuilder() -> Folder {
+		                let subfolderBuilder = Instantiator<Folder>(__safeDI_subfolderBuilder)
+		                return Folder(subfolderBuilder: subfolderBuilder)
+		            }
+		            let subfolderBuilder = Instantiator<Folder>(__safeDI_subfolderBuilder)
+		            return Folder(subfolderBuilder: subfolderBuilder)
+		        }
+		        let folder: Folder = __safeDI_folder()
+		        func __safeDI_aBuilder() -> A {
+		            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		            return A(bBuilder: bBuilder)
+		        }
+		        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+		        func __safeDI_bBuilder() -> B {
+		            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+		            return B(aBuilder: aBuilder)
+		        }
+		        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		        self.init(other: other, folder: folder, aBuilder: aBuilder, bBuilder: bBuilder)
+		    }
+		}
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutTheOrdinaryModuleFromNodeRecords_whenItHasFortyScreens() async throws {
 		// The ordinary module's shape (designs/per-type-facts/ordinary.py): services the root builds, and layers of four
 		// screens, each forwarding an ID to its view model, every third building an avatar, each opening screens of the
 		// next layer. Every node is a constant or an `Instantiator` built by its initializer, so nothing refuses.
-		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (output, _) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: Self.ordinaryModule(screenCount: 40), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.map(\.root) == ["Root"])
-		#expect(reports.map(\.refusal) == [nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(reports.flatMap(\.differences) == [])
+		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        let network = Network()
+		        let database = Database()
+		        let imageCache = ImageCache()
+		        func __safeDI_viewModel(id: Int) -> ViewModel0 {
+		            let repository = Repository0(database: database, network: network)
+		            return ViewModel0(id: id, repository: repository)
+		        }
+		        func __safeDI_avatar() -> Avatar {
+		            let imageLoader = ImageLoader(imageCache: imageCache)
+		            return Avatar(imageLoader: imageLoader)
+		        }
+		        func __safeDI_screen4Builder(id: Int) -> Screen4 {
+		            let viewModel: ViewModel4 = __safeDI_viewModel_(id: id)
+		            let screen8Builder = Instantiator<Screen8> {
+		                __safeDI_screen8Builder(id: $0)
+		            }
+		            let screen9Builder = Instantiator<Screen9> {
+		                __safeDI_screen9Builder(id: $0)
+		            }
+		            return Screen4(id: id, viewModel: viewModel, screen8Builder: screen8Builder, screen9Builder: screen9Builder)
+		        }
+		        func __safeDI_viewModel_(id: Int) -> ViewModel4 {
+		            let repository = Repository4(database: database, network: network)
+		            return ViewModel4(id: id, repository: repository)
+		        }
+		        func __safeDI_screen8Builder(id: Int) -> Screen8 {
+		            let viewModel: ViewModel8 = __safeDI_viewModel__(id: id)
+		            let screen12Builder = Instantiator<Screen12> {
+		                __safeDI_screen12Builder(id: $0)
+		            }
+		            let screen13Builder = Instantiator<Screen13> {
+		                __safeDI_screen13Builder(id: $0)
+		            }
+		            return Screen8(id: id, viewModel: viewModel, screen12Builder: screen12Builder, screen13Builder: screen13Builder)
+		        }
+		        func __safeDI_viewModel__(id: Int) -> ViewModel8 {
+		            let repository = Repository8(database: database, network: network)
+		            return ViewModel8(id: id, repository: repository)
+		        }
+		        func __safeDI_screen12Builder(id: Int) -> Screen12 {
+		            let viewModel: ViewModel12 = __safeDI_viewModel___(id: id)
+		            let avatar: Avatar = __safeDI_avatar()
+		            let screen16Builder = Instantiator<Screen16> {
+		                __safeDI_screen16Builder(id: $0)
+		            }
+		            let screen17Builder = Instantiator<Screen17> {
+		                __safeDI_screen17Builder(id: $0)
+		            }
+		            return Screen12(id: id, viewModel: viewModel, avatar: avatar, screen16Builder: screen16Builder, screen17Builder: screen17Builder)
+		        }
+		        func __safeDI_viewModel___(id: Int) -> ViewModel12 {
+		            let repository = Repository12(database: database, network: network)
+		            return ViewModel12(id: id, repository: repository)
+		        }
+		        func __safeDI_screen16Builder(id: Int) -> Screen16 {
+		            let viewModel: ViewModel16 = __safeDI_viewModel____(id: id)
+		            let screen20Builder = Instantiator<Screen20> {
+		                __safeDI_screen20Builder(id: $0)
+		            }
+		            let screen21Builder = Instantiator<Screen21> {
+		                __safeDI_screen21Builder(id: $0)
+		            }
+		            return Screen16(id: id, viewModel: viewModel, screen20Builder: screen20Builder, screen21Builder: screen21Builder)
+		        }
+		        func __safeDI_viewModel____(id: Int) -> ViewModel16 {
+		            let repository = Repository16(database: database, network: network)
+		            return ViewModel16(id: id, repository: repository)
+		        }
+		        func __safeDI_screen20Builder(id: Int) -> Screen20 {
+		            let viewModel: ViewModel20 = __safeDI_viewModel_____(id: id)
+		            let screen24Builder = Instantiator<Screen24> {
+		                __safeDI_screen24Builder(id: $0)
+		            }
+		            let screen25Builder = Instantiator<Screen25> {
+		                __safeDI_screen25Builder(id: $0)
+		            }
+		            return Screen20(id: id, viewModel: viewModel, screen24Builder: screen24Builder, screen25Builder: screen25Builder)
+		        }
+		        func __safeDI_viewModel_____(id: Int) -> ViewModel20 {
+		            let repository = Repository20(database: database, network: network)
+		            return ViewModel20(id: id, repository: repository)
+		        }
+		        func __safeDI_screen24Builder(id: Int) -> Screen24 {
+		            let viewModel: ViewModel24 = __safeDI_viewModel______(id: id)
+		            let avatar: Avatar = __safeDI_avatar()
+		            let screen28Builder = Instantiator<Screen28> {
+		                __safeDI_screen28Builder(id: $0)
+		            }
+		            let screen29Builder = Instantiator<Screen29> {
+		                __safeDI_screen29Builder(id: $0)
+		            }
+		            return Screen24(id: id, viewModel: viewModel, avatar: avatar, screen28Builder: screen28Builder, screen29Builder: screen29Builder)
+		        }
+		        func __safeDI_viewModel______(id: Int) -> ViewModel24 {
+		            let repository = Repository24(database: database, network: network)
+		            return ViewModel24(id: id, repository: repository)
+		        }
+		        func __safeDI_screen28Builder(id: Int) -> Screen28 {
+		            let viewModel: ViewModel28 = __safeDI_viewModel_______(id: id)
+		            let screen32Builder = Instantiator<Screen32> {
+		                __safeDI_screen32Builder(id: $0)
+		            }
+		            let screen33Builder = Instantiator<Screen33> {
+		                __safeDI_screen33Builder(id: $0)
+		            }
+		            return Screen28(id: id, viewModel: viewModel, screen32Builder: screen32Builder, screen33Builder: screen33Builder)
+		        }
+		        func __safeDI_viewModel_______(id: Int) -> ViewModel28 {
+		            let repository = Repository28(database: database, network: network)
+		            return ViewModel28(id: id, repository: repository)
+		        }
+		        func __safeDI_screen32Builder(id: Int) -> Screen32 {
+		            let viewModel: ViewModel32 = __safeDI_viewModel________(id: id)
+		            let screen36Builder = Instantiator<Screen36> {
+		                __safeDI_screen36Builder(id: $0)
+		            }
+		            let screen37Builder = Instantiator<Screen37> {
+		                __safeDI_screen37Builder(id: $0)
+		            }
+		            return Screen32(id: id, viewModel: viewModel, screen36Builder: screen36Builder, screen37Builder: screen37Builder)
+		        }
+		        func __safeDI_viewModel________(id: Int) -> ViewModel32 {
+		            let repository = Repository32(database: database, network: network)
+		            return ViewModel32(id: id, repository: repository)
+		        }
+		        func __safeDI_screen36Builder(id: Int) -> Screen36 {
+		            let viewModel: ViewModel36 = __safeDI_viewModel_________(id: id)
+		            let avatar: Avatar = __safeDI_avatar()
+		            return Screen36(id: id, viewModel: viewModel, avatar: avatar)
+		        }
+		        func __safeDI_viewModel_________(id: Int) -> ViewModel36 {
+		            let repository = Repository36(database: database, network: network)
+		            return ViewModel36(id: id, repository: repository)
+		        }
+		        func __safeDI_screen37Builder(id: Int) -> Screen37 {
+		            let viewModel: ViewModel37 = __safeDI_viewModel__________(id: id)
+		            return Screen37(id: id, viewModel: viewModel)
+		        }
+		        func __safeDI_viewModel__________(id: Int) -> ViewModel37 {
+		            let repository = Repository37(database: database, network: network)
+		            return ViewModel37(id: id, repository: repository)
+		        }
+		        func __safeDI_screen33Builder(id: Int) -> Screen33 {
+		            let viewModel: ViewModel33 = __safeDI_viewModel___________(id: id)
+		            let avatar: Avatar = __safeDI_avatar()
+		            let screen37Builder = Instantiator<Screen37> {
+		                __safeDI_screen37Builder(id: $0)
+		            }
+		            let screen38Builder = Instantiator<Screen38> {
+		                __safeDI_screen38Builder(id: $0)
+		            }
+		            let screen39Builder = Instantiator<Screen39> {
+		                __safeDI_screen39Builder(id: $0)
+		            }
+		            return Screen33(id: id, viewModel: viewModel, avatar: avatar, screen37Builder: screen37Builder, screen38Builder: screen38Builder, screen39Builder: screen39Builder)
+		        }
+		        func __safeDI_viewModel___________(id: Int) -> ViewModel33 {
+		            let repository = Repository33(database: database, network: network)
+		            return ViewModel33(id: id, repository: repository)
+		        }
+		        func __safeDI_screen38Builder(id: Int) -> Screen38 {
+		            let viewModel: ViewModel38 = __safeDI_viewModel____________(id: id)
+		            return Screen38(id: id, viewModel: viewModel)
+		        }
+		        func __safeDI_viewModel____________(id: Int) -> ViewModel38 {
+		            let repository = Repository38(database: database, network: network)
+		            return ViewModel38(id: id, repository: repository)
+		        }
+		        func __safeDI_screen39Builder(id: Int) -> Screen39 {
+		            let viewModel: ViewModel39 = __safeDI_viewModel_____________(id: id)
+		            let avatar: Avatar = __safeDI_avatar()
+		            return Screen39(id: id, viewModel: viewModel, avatar: avatar)
+		        }
+		        func __safeDI_viewModel_____________(id: Int) -> ViewModel39 {
+		            let repository = Repository39(database: database, network: network)
+		            return ViewModel39(id: id, repository: repository)
+		        }
+		        func __safeDI_screen29Builder(id: Int) -> Screen29 {
+		            let viewModel: ViewModel29 = __safeDI_viewModel______________(id: id)
+		            let screen33Builder = Instantiator<Screen33> {
+		                __safeDI_screen33Builder(id: $0)
+		            }
+		            let screen34Builder = Instantiator<Screen34> {
+		                __safeDI_screen34Builder(id: $0)
+		            }
+		            let screen35Builder = Instantiator<Screen35> {
+		                __safeDI_screen35Builder(id: $0)
+		            }
+		            return Screen29(id: id, viewModel: viewModel, screen33Builder: screen33Builder, screen34Builder: screen34Builder, screen35Builder: screen35Builder)
+		        }
+		        func __safeDI_viewModel______________(id: Int) -> ViewModel29 {
+		            let repository = Repository29(database: database, network: network)
+		            return ViewModel29(id: id, repository: repository)
+		        }
+		        func __safeDI_screen34Builder(id: Int) -> Screen34 {
+		            let viewModel: ViewModel34 = __safeDI_viewModel_______________(id: id)
+		            let screen38Builder = Instantiator<Screen38> {
+		                __safeDI_screen38Builder(id: $0)
+		            }
+		            let screen39Builder = Instantiator<Screen39> {
+		                __safeDI_screen39Builder(id: $0)
+		            }
+		            return Screen34(id: id, viewModel: viewModel, screen38Builder: screen38Builder, screen39Builder: screen39Builder)
+		        }
+		        func __safeDI_viewModel_______________(id: Int) -> ViewModel34 {
+		            let repository = Repository34(database: database, network: network)
+		            return ViewModel34(id: id, repository: repository)
+		        }
+		        func __safeDI_screen35Builder(id: Int) -> Screen35 {
+		            let viewModel: ViewModel35 = __safeDI_viewModel________________(id: id)
+		            let screen36Builder = Instantiator<Screen36> {
+		                __safeDI_screen36Builder(id: $0)
+		            }
+		            let screen37Builder = Instantiator<Screen37> {
+		                __safeDI_screen37Builder(id: $0)
+		            }
+		            let screen39Builder = Instantiator<Screen39> {
+		                __safeDI_screen39Builder(id: $0)
+		            }
+		            return Screen35(id: id, viewModel: viewModel, screen36Builder: screen36Builder, screen37Builder: screen37Builder, screen39Builder: screen39Builder)
+		        }
+		        func __safeDI_viewModel________________(id: Int) -> ViewModel35 {
+		            let repository = Repository35(database: database, network: network)
+		            return ViewModel35(id: id, repository: repository)
+		        }
+		        func __safeDI_screen25Builder(id: Int) -> Screen25 {
+		            let viewModel: ViewModel25 = __safeDI_viewModel_________________(id: id)
+		            let screen29Builder = Instantiator<Screen29> {
+		                __safeDI_screen29Builder(id: $0)
+		            }
+		            let screen30Builder = Instantiator<Screen30> {
+		                __safeDI_screen30Builder(id: $0)
+		            }
+		            let screen31Builder = Instantiator<Screen31> {
+		                __safeDI_screen31Builder(id: $0)
+		            }
+		            return Screen25(id: id, viewModel: viewModel, screen29Builder: screen29Builder, screen30Builder: screen30Builder, screen31Builder: screen31Builder)
+		        }
+		        func __safeDI_viewModel_________________(id: Int) -> ViewModel25 {
+		            let repository = Repository25(database: database, network: network)
+		            return ViewModel25(id: id, repository: repository)
+		        }
+		        func __safeDI_screen30Builder(id: Int) -> Screen30 {
+		            let viewModel: ViewModel30 = __safeDI_viewModel__________________(id: id)
+		            let avatar: Avatar = __safeDI_avatar()
+		            let screen34Builder = Instantiator<Screen34> {
+		                __safeDI_screen34Builder(id: $0)
+		            }
+		            let screen35Builder = Instantiator<Screen35> {
+		                __safeDI_screen35Builder(id: $0)
+		            }
+		            return Screen30(id: id, viewModel: viewModel, avatar: avatar, screen34Builder: screen34Builder, screen35Builder: screen35Builder)
+		        }
+		        func __safeDI_viewModel__________________(id: Int) -> ViewModel30 {
+		            let repository = Repository30(database: database, network: network)
+		            return ViewModel30(id: id, repository: repository)
+		        }
+		        func __safeDI_screen31Builder(id: Int) -> Screen31 {
+		            let viewModel: ViewModel31 = __safeDI_viewModel___________________(id: id)
+		            let screen32Builder = Instantiator<Screen32> {
+		                __safeDI_screen32Builder(id: $0)
+		            }
+		            let screen33Builder = Instantiator<Screen33> {
+		                __safeDI_screen33Builder(id: $0)
+		            }
+		            let screen35Builder = Instantiator<Screen35> {
+		                __safeDI_screen35Builder(id: $0)
+		            }
+		            return Screen31(id: id, viewModel: viewModel, screen32Builder: screen32Builder, screen33Builder: screen33Builder, screen35Builder: screen35Builder)
+		        }
+		        func __safeDI_viewModel___________________(id: Int) -> ViewModel31 {
+		            let repository = Repository31(database: database, network: network)
+		            return ViewModel31(id: id, repository: repository)
+		        }
+		        func __safeDI_screen21Builder(id: Int) -> Screen21 {
+		            let viewModel: ViewModel21 = __safeDI_viewModel____________________(id: id)
+		            let avatar: Avatar = __safeDI_avatar()
+		            let screen25Builder = Instantiator<Screen25> {
+		                __safeDI_screen25Builder(id: $0)
+		            }
+		            let screen26Builder = Instantiator<Screen26> {
+		                __safeDI_screen26Builder(id: $0)
+		            }
+		            let screen27Builder = Instantiator<Screen27> {
+		                __safeDI_screen27Builder(id: $0)
+		            }
+		            return Screen21(id: id, viewModel: viewModel, avatar: avatar, screen25Builder: screen25Builder, screen26Builder: screen26Builder, screen27Builder: screen27Builder)
+		        }
+		        func __safeDI_viewModel____________________(id: Int) -> ViewModel21 {
+		            let repository = Repository21(database: database, network: network)
+		            return ViewModel21(id: id, repository: repository)
+		        }
+		        func __safeDI_screen26Builder(id: Int) -> Screen26 {
+		            let viewModel: ViewModel26 = __safeDI_viewModel_____________________(id: id)
+		            let screen30Builder = Instantiator<Screen30> {
+		                __safeDI_screen30Builder(id: $0)
+		            }
+		            let screen31Builder = Instantiator<Screen31> {
+		                __safeDI_screen31Builder(id: $0)
+		            }
+		            return Screen26(id: id, viewModel: viewModel, screen30Builder: screen30Builder, screen31Builder: screen31Builder)
+		        }
+		        func __safeDI_viewModel_____________________(id: Int) -> ViewModel26 {
+		            let repository = Repository26(database: database, network: network)
+		            return ViewModel26(id: id, repository: repository)
+		        }
+		        func __safeDI_screen27Builder(id: Int) -> Screen27 {
+		            let viewModel: ViewModel27 = __safeDI_viewModel______________________(id: id)
+		            let avatar: Avatar = __safeDI_avatar()
+		            let screen28Builder = Instantiator<Screen28> {
+		                __safeDI_screen28Builder(id: $0)
+		            }
+		            let screen29Builder = Instantiator<Screen29> {
+		                __safeDI_screen29Builder(id: $0)
+		            }
+		            let screen31Builder = Instantiator<Screen31> {
+		                __safeDI_screen31Builder(id: $0)
+		            }
+		            return Screen27(id: id, viewModel: viewModel, avatar: avatar, screen28Builder: screen28Builder, screen29Builder: screen29Builder, screen31Builder: screen31Builder)
+		        }
+		        func __safeDI_viewModel______________________(id: Int) -> ViewModel27 {
+		            let repository = Repository27(database: database, network: network)
+		            return ViewModel27(id: id, repository: repository)
+		        }
+		        func __safeDI_screen17Builder(id: Int) -> Screen17 {
+		            let viewModel: ViewModel17 = __safeDI_viewModel_______________________(id: id)
+		            let screen21Builder = Instantiator<Screen21> {
+		                __safeDI_screen21Builder(id: $0)
+		            }
+		            let screen22Builder = Instantiator<Screen22> {
+		                __safeDI_screen22Builder(id: $0)
+		            }
+		            let screen23Builder = Instantiator<Screen23> {
+		                __safeDI_screen23Builder(id: $0)
+		            }
+		            return Screen17(id: id, viewModel: viewModel, screen21Builder: screen21Builder, screen22Builder: screen22Builder, screen23Builder: screen23Builder)
+		        }
+		        func __safeDI_viewModel_______________________(id: Int) -> ViewModel17 {
+		            let repository = Repository17(database: database, network: network)
+		            return ViewModel17(id: id, repository: repository)
+		        }
+		        func __safeDI_screen22Builder(id: Int) -> Screen22 {
+		            let viewModel: ViewModel22 = __safeDI_viewModel________________________(id: id)
+		            let screen26Builder = Instantiator<Screen26> {
+		                __safeDI_screen26Builder(id: $0)
+		            }
+		            let screen27Builder = Instantiator<Screen27> {
+		                __safeDI_screen27Builder(id: $0)
+		            }
+		            return Screen22(id: id, viewModel: viewModel, screen26Builder: screen26Builder, screen27Builder: screen27Builder)
+		        }
+		        func __safeDI_viewModel________________________(id: Int) -> ViewModel22 {
+		            let repository = Repository22(database: database, network: network)
+		            return ViewModel22(id: id, repository: repository)
+		        }
+		        func __safeDI_screen23Builder(id: Int) -> Screen23 {
+		            let viewModel: ViewModel23 = __safeDI_viewModel_________________________(id: id)
+		            let screen24Builder = Instantiator<Screen24> {
+		                __safeDI_screen24Builder(id: $0)
+		            }
+		            let screen25Builder = Instantiator<Screen25> {
+		                __safeDI_screen25Builder(id: $0)
+		            }
+		            let screen27Builder = Instantiator<Screen27> {
+		                __safeDI_screen27Builder(id: $0)
+		            }
+		            return Screen23(id: id, viewModel: viewModel, screen24Builder: screen24Builder, screen25Builder: screen25Builder, screen27Builder: screen27Builder)
+		        }
+		        func __safeDI_viewModel_________________________(id: Int) -> ViewModel23 {
+		            let repository = Repository23(database: database, network: network)
+		            return ViewModel23(id: id, repository: repository)
+		        }
+		        func __safeDI_screen13Builder(id: Int) -> Screen13 {
+		            let viewModel: ViewModel13 = __safeDI_viewModel__________________________(id: id)
+		            let screen17Builder = Instantiator<Screen17> {
+		                __safeDI_screen17Builder(id: $0)
+		            }
+		            let screen18Builder = Instantiator<Screen18> {
+		                __safeDI_screen18Builder(id: $0)
+		            }
+		            let screen19Builder = Instantiator<Screen19> {
+		                __safeDI_screen19Builder(id: $0)
+		            }
+		            return Screen13(id: id, viewModel: viewModel, screen17Builder: screen17Builder, screen18Builder: screen18Builder, screen19Builder: screen19Builder)
+		        }
+		        func __safeDI_viewModel__________________________(id: Int) -> ViewModel13 {
+		            let repository = Repository13(database: database, network: network)
+		            return ViewModel13(id: id, repository: repository)
+		        }
+		        func __safeDI_screen18Builder(id: Int) -> Screen18 {
+		            let viewModel: ViewModel18 = __safeDI_viewModel___________________________(id: id)
+		            let avatar: Avatar = __safeDI_avatar()
+		            let screen22Builder = Instantiator<Screen22> {
+		                __safeDI_screen22Builder(id: $0)
+		            }
+		            let screen23Builder = Instantiator<Screen23> {
+		                __safeDI_screen23Builder(id: $0)
+		            }
+		            return Screen18(id: id, viewModel: viewModel, avatar: avatar, screen22Builder: screen22Builder, screen23Builder: screen23Builder)
+		        }
+		        func __safeDI_viewModel___________________________(id: Int) -> ViewModel18 {
+		            let repository = Repository18(database: database, network: network)
+		            return ViewModel18(id: id, repository: repository)
+		        }
+		        func __safeDI_screen19Builder(id: Int) -> Screen19 {
+		            let viewModel: ViewModel19 = __safeDI_viewModel____________________________(id: id)
+		            let screen20Builder = Instantiator<Screen20> {
+		                __safeDI_screen20Builder(id: $0)
+		            }
+		            let screen21Builder = Instantiator<Screen21> {
+		                __safeDI_screen21Builder(id: $0)
+		            }
+		            let screen23Builder = Instantiator<Screen23> {
+		                __safeDI_screen23Builder(id: $0)
+		            }
+		            return Screen19(id: id, viewModel: viewModel, screen20Builder: screen20Builder, screen21Builder: screen21Builder, screen23Builder: screen23Builder)
+		        }
+		        func __safeDI_viewModel____________________________(id: Int) -> ViewModel19 {
+		            let repository = Repository19(database: database, network: network)
+		            return ViewModel19(id: id, repository: repository)
+		        }
+		        func __safeDI_screen9Builder(id: Int) -> Screen9 {
+		            let viewModel: ViewModel9 = __safeDI_viewModel_____________________________(id: id)
+		            let avatar: Avatar = __safeDI_avatar()
+		            let screen13Builder = Instantiator<Screen13> {
+		                __safeDI_screen13Builder(id: $0)
+		            }
+		            let screen14Builder = Instantiator<Screen14> {
+		                __safeDI_screen14Builder(id: $0)
+		            }
+		            let screen15Builder = Instantiator<Screen15> {
+		                __safeDI_screen15Builder(id: $0)
+		            }
+		            return Screen9(id: id, viewModel: viewModel, avatar: avatar, screen13Builder: screen13Builder, screen14Builder: screen14Builder, screen15Builder: screen15Builder)
+		        }
+		        func __safeDI_viewModel_____________________________(id: Int) -> ViewModel9 {
+		            let repository = Repository9(database: database, network: network)
+		            return ViewModel9(id: id, repository: repository)
+		        }
+		        func __safeDI_screen14Builder(id: Int) -> Screen14 {
+		            let viewModel: ViewModel14 = __safeDI_viewModel______________________________(id: id)
+		            let screen18Builder = Instantiator<Screen18> {
+		                __safeDI_screen18Builder(id: $0)
+		            }
+		            let screen19Builder = Instantiator<Screen19> {
+		                __safeDI_screen19Builder(id: $0)
+		            }
+		            return Screen14(id: id, viewModel: viewModel, screen18Builder: screen18Builder, screen19Builder: screen19Builder)
+		        }
+		        func __safeDI_viewModel______________________________(id: Int) -> ViewModel14 {
+		            let repository = Repository14(database: database, network: network)
+		            return ViewModel14(id: id, repository: repository)
+		        }
+		        func __safeDI_screen15Builder(id: Int) -> Screen15 {
+		            let viewModel: ViewModel15 = __safeDI_viewModel_______________________________(id: id)
+		            let avatar: Avatar = __safeDI_avatar()
+		            let screen16Builder = Instantiator<Screen16> {
+		                __safeDI_screen16Builder(id: $0)
+		            }
+		            let screen17Builder = Instantiator<Screen17> {
+		                __safeDI_screen17Builder(id: $0)
+		            }
+		            let screen19Builder = Instantiator<Screen19> {
+		                __safeDI_screen19Builder(id: $0)
+		            }
+		            return Screen15(id: id, viewModel: viewModel, avatar: avatar, screen16Builder: screen16Builder, screen17Builder: screen17Builder, screen19Builder: screen19Builder)
+		        }
+		        func __safeDI_viewModel_______________________________(id: Int) -> ViewModel15 {
+		            let repository = Repository15(database: database, network: network)
+		            return ViewModel15(id: id, repository: repository)
+		        }
+		        func __safeDI_screen5Builder(id: Int) -> Screen5 {
+		            let viewModel: ViewModel5 = __safeDI_viewModel________________________________(id: id)
+		            let screen9Builder = Instantiator<Screen9> {
+		                __safeDI_screen9Builder(id: $0)
+		            }
+		            let screen10Builder = Instantiator<Screen10> {
+		                __safeDI_screen10Builder(id: $0)
+		            }
+		            let screen11Builder = Instantiator<Screen11> {
+		                __safeDI_screen11Builder(id: $0)
+		            }
+		            return Screen5(id: id, viewModel: viewModel, screen9Builder: screen9Builder, screen10Builder: screen10Builder, screen11Builder: screen11Builder)
+		        }
+		        func __safeDI_viewModel________________________________(id: Int) -> ViewModel5 {
+		            let repository = Repository5(database: database, network: network)
+		            return ViewModel5(id: id, repository: repository)
+		        }
+		        func __safeDI_screen10Builder(id: Int) -> Screen10 {
+		            let viewModel: ViewModel10 = __safeDI_viewModel_________________________________(id: id)
+		            let screen14Builder = Instantiator<Screen14> {
+		                __safeDI_screen14Builder(id: $0)
+		            }
+		            let screen15Builder = Instantiator<Screen15> {
+		                __safeDI_screen15Builder(id: $0)
+		            }
+		            return Screen10(id: id, viewModel: viewModel, screen14Builder: screen14Builder, screen15Builder: screen15Builder)
+		        }
+		        func __safeDI_viewModel_________________________________(id: Int) -> ViewModel10 {
+		            let repository = Repository10(database: database, network: network)
+		            return ViewModel10(id: id, repository: repository)
+		        }
+		        func __safeDI_screen11Builder(id: Int) -> Screen11 {
+		            let viewModel: ViewModel11 = __safeDI_viewModel__________________________________(id: id)
+		            let screen12Builder = Instantiator<Screen12> {
+		                __safeDI_screen12Builder(id: $0)
+		            }
+		            let screen13Builder = Instantiator<Screen13> {
+		                __safeDI_screen13Builder(id: $0)
+		            }
+		            let screen15Builder = Instantiator<Screen15> {
+		                __safeDI_screen15Builder(id: $0)
+		            }
+		            return Screen11(id: id, viewModel: viewModel, screen12Builder: screen12Builder, screen13Builder: screen13Builder, screen15Builder: screen15Builder)
+		        }
+		        func __safeDI_viewModel__________________________________(id: Int) -> ViewModel11 {
+		            let repository = Repository11(database: database, network: network)
+		            return ViewModel11(id: id, repository: repository)
+		        }
+		        func __safeDI_screen0Builder(id: Int) -> Screen0 {
+		            let viewModel: ViewModel0 = __safeDI_viewModel(id: id)
+		            let avatar: Avatar = __safeDI_avatar()
+		            let screen4Builder = Instantiator<Screen4> {
+		                __safeDI_screen4Builder(id: $0)
+		            }
+		            let screen5Builder = Instantiator<Screen5> {
+		                __safeDI_screen5Builder(id: $0)
+		            }
+		            return Screen0(id: id, viewModel: viewModel, avatar: avatar, screen4Builder: screen4Builder, screen5Builder: screen5Builder)
+		        }
+		        let screen0Builder = Instantiator<Screen0> {
+		            __safeDI_screen0Builder(id: $0)
+		        }
+		        func __safeDI_viewModel___________________________________(id: Int) -> ViewModel1 {
+		            let repository = Repository1(database: database, network: network)
+		            return ViewModel1(id: id, repository: repository)
+		        }
+		        func __safeDI_screen6Builder(id: Int) -> Screen6 {
+		            let viewModel: ViewModel6 = __safeDI_viewModel____________________________________(id: id)
+		            let avatar: Avatar = __safeDI_avatar()
+		            let screen10Builder = Instantiator<Screen10> {
+		                __safeDI_screen10Builder(id: $0)
+		            }
+		            let screen11Builder = Instantiator<Screen11> {
+		                __safeDI_screen11Builder(id: $0)
+		            }
+		            return Screen6(id: id, viewModel: viewModel, avatar: avatar, screen10Builder: screen10Builder, screen11Builder: screen11Builder)
+		        }
+		        func __safeDI_viewModel____________________________________(id: Int) -> ViewModel6 {
+		            let repository = Repository6(database: database, network: network)
+		            return ViewModel6(id: id, repository: repository)
+		        }
+		        func __safeDI_screen7Builder(id: Int) -> Screen7 {
+		            let viewModel: ViewModel7 = __safeDI_viewModel_____________________________________(id: id)
+		            let screen8Builder = Instantiator<Screen8> {
+		                __safeDI_screen8Builder(id: $0)
+		            }
+		            let screen9Builder = Instantiator<Screen9> {
+		                __safeDI_screen9Builder(id: $0)
+		            }
+		            let screen11Builder = Instantiator<Screen11> {
+		                __safeDI_screen11Builder(id: $0)
+		            }
+		            return Screen7(id: id, viewModel: viewModel, screen8Builder: screen8Builder, screen9Builder: screen9Builder, screen11Builder: screen11Builder)
+		        }
+		        func __safeDI_viewModel_____________________________________(id: Int) -> ViewModel7 {
+		            let repository = Repository7(database: database, network: network)
+		            return ViewModel7(id: id, repository: repository)
+		        }
+		        func __safeDI_screen1Builder(id: Int) -> Screen1 {
+		            let viewModel: ViewModel1 = __safeDI_viewModel___________________________________(id: id)
+		            let screen5Builder = Instantiator<Screen5> {
+		                __safeDI_screen5Builder(id: $0)
+		            }
+		            let screen6Builder = Instantiator<Screen6> {
+		                __safeDI_screen6Builder(id: $0)
+		            }
+		            let screen7Builder = Instantiator<Screen7> {
+		                __safeDI_screen7Builder(id: $0)
+		            }
+		            return Screen1(id: id, viewModel: viewModel, screen5Builder: screen5Builder, screen6Builder: screen6Builder, screen7Builder: screen7Builder)
+		        }
+		        let screen1Builder = Instantiator<Screen1> {
+		            __safeDI_screen1Builder(id: $0)
+		        }
+		        func __safeDI_viewModel______________________________________(id: Int) -> ViewModel2 {
+		            let repository = Repository2(database: database, network: network)
+		            return ViewModel2(id: id, repository: repository)
+		        }
+		        func __safeDI_screen2Builder(id: Int) -> Screen2 {
+		            let viewModel: ViewModel2 = __safeDI_viewModel______________________________________(id: id)
+		            let screen6Builder = Instantiator<Screen6> {
+		                __safeDI_screen6Builder(id: $0)
+		            }
+		            let screen7Builder = Instantiator<Screen7> {
+		                __safeDI_screen7Builder(id: $0)
+		            }
+		            return Screen2(id: id, viewModel: viewModel, screen6Builder: screen6Builder, screen7Builder: screen7Builder)
+		        }
+		        let screen2Builder = Instantiator<Screen2> {
+		            __safeDI_screen2Builder(id: $0)
+		        }
+		        func __safeDI_viewModel_______________________________________(id: Int) -> ViewModel3 {
+		            let repository = Repository3(database: database, network: network)
+		            return ViewModel3(id: id, repository: repository)
+		        }
+		        func __safeDI_screen3Builder(id: Int) -> Screen3 {
+		            let viewModel: ViewModel3 = __safeDI_viewModel_______________________________________(id: id)
+		            let avatar: Avatar = __safeDI_avatar()
+		            let screen4Builder = Instantiator<Screen4> {
+		                __safeDI_screen4Builder(id: $0)
+		            }
+		            let screen5Builder = Instantiator<Screen5> {
+		                __safeDI_screen5Builder(id: $0)
+		            }
+		            let screen7Builder = Instantiator<Screen7> {
+		                __safeDI_screen7Builder(id: $0)
+		            }
+		            return Screen3(id: id, viewModel: viewModel, avatar: avatar, screen4Builder: screen4Builder, screen5Builder: screen5Builder, screen7Builder: screen7Builder)
+		        }
+		        let screen3Builder = Instantiator<Screen3> {
+		            __safeDI_screen3Builder(id: $0)
+		        }
+		        self.init(network: network, database: database, imageCache: imageCache, screen0Builder: screen0Builder, screen1Builder: screen1Builder, screen2Builder: screen2Builder, screen3Builder: screen3Builder)
+		    }
+		}
+		"""])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_makesARecordPerNode_whenTheTreeReachesEachNodeOnExponentiallyManyPaths() async throws {
-		// Soundness rule 5: each layer builds the next twice, so the tree has a place per path, and node records one record
-		// per node.
-		var counts = [[Int]]()
+		// Soundness rule 5: each layer builds the next twice, so a tree would have a place per path (16 and 256), and node
+		// records have one record per node.
+		var counts = [Int]()
 		for layerCount in [4, 8] {
 			var types = [seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let layer: Layer1"])]
 			for layer in 1...layerCount {
@@ -207,9 +1104,9 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { [types] filesToDelete in
 				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
-			counts += reports.map { [$0.recordCount, $0.treePlaceCount] }
+			counts += reports.map(\.recordCount)
 		}
-		#expect(counts == [[8, 16], [16, 256]])
+		#expect(counts == [8, 16])
 	}
 
 	@Test
@@ -568,7 +1465,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// `Middle`'s seam `Home` calls `Feature`'s seam `Screen`, whose hole `api` nothing `Middle` declares fulfills: the call
 		// passes up the member of `Home`'s own builder struct for its case, which node records read from `Home`'s signature,
 		// as the tree records it beside its text.
-		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (output, _) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(
 				modules: [
 					ModuleFixture(name: "Feature", packageName: "App", swiftFileContent: [
@@ -604,19 +1501,67 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		#expect(reports.map(\.root) == ["Screen", "Home"])
-		// The records of `Screen`'s tree, which holds its hole, and of `Home`'s are made, and each seam's initializers are written
-		// around its body laid out from them.
-		#expect(reports.map(\.refusal) == [nil, nil])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true, true])
-		#expect(reports.flatMap(\.differences) == [])
+		#expect(output.modules["Feature"]?.generatedFiles == ["Feature.swift": generatedFileHeader + """
+		extension Screen {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
+		        public let api: () -> __safeDI_Built
+
+		        public init(api: @escaping () -> __safeDI_Built) {
+		            self.api = api
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+		        let api: any Api = __safeDI_apiBuilder.api()
+		        self.init(api: api)
+		    }
+		}
+
+		extension Screen {
+		    public enum __safeDI_Screen_AD974FF4533A0485 {}
+		}
+		"""])
+		#expect(output.modules["Middle"]?.generatedFiles == ["Middle.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Home {
+		    /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		    nonisolated public final class __safeDI_ApiCarrier<__safeDI_Built> {
+		        public let screen: Screen.__safeDI_ApiCarrier<__safeDI_Built>
+
+		        public init(screen: Screen.__safeDI_ApiCarrier<__safeDI_Built>) {
+		            self.screen = screen
+		        }
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
+		        @inline(never) func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_AD974FF4533A0485.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder.screen)
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        self.init(screen: screen)
+		    }
+		}
+
+		extension Home {
+		    public enum __safeDI_Home_B4FCE6FD0A3D1EC5 {}
+		}
+		"""])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsTheTreeOfASeamCall_whenTwoPathsToOneNodePassUpTwoCases() async throws {
+	mutating func generate_laysOutSeamCallOncePerPath_whenTwoPathsToOneNodePassUpTwoCases() async throws {
 		// `Home` builds `Screen` beneath `Left` and beneath `Right`, one node with one variant, and each path passes up the
-		// member of `Home`'s builder struct for its own case: no one read stands for the node, so its call keeps the tree.
+		// member of `Home`'s builder struct for its own case: the call is placed once for each path, with that path's read.
 		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(
 				modules: [
@@ -674,7 +1619,204 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			)
 		}
 		#expect(reports.map(\.root) == ["Screen", "Home"])
-		#expect(reports.map(\.refusal) == [nil, "fill"])
+		#expect(reports.map(\.refusal) == [nil, nil])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutSeamCall_whenCallsCaseIsNestedInCaseOfTypeOnOnePathToIt() async throws {
+		// `Home` builds `Screen` beneath `Left` alone: the call's case is nested in `Left`'s, whose payload `Left`'s record
+		// binds before building `Screen`, and the call passes up the member that payload's struct returns.
+		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Feature", packageName: "App", swiftFileContent: [
+						"""
+						public protocol Api {}
+
+						@Instantiable(generateDependencyTree: true)
+						public struct Screen: Instantiable {
+						    public init(api: any Api) {
+						        self.api = api
+						    }
+
+						    @Instantiated let api: any Api
+						}
+						""",
+					], dependencies: []),
+					ModuleFixture(name: "Middle", packageName: "App", swiftFileContent: [
+						"""
+						import Feature
+
+						@Instantiable(generateDependencyTree: true)
+						public struct Home: Instantiable {
+						    public init(left: Left) {
+						        self.left = left
+						    }
+
+						    @Instantiated let left: Left
+						}
+
+						@Instantiable
+						public struct Left: Instantiable {
+						    public init(screen: Screen) {
+						        self.screen = screen
+						    }
+
+						    @Instantiated let screen: Screen
+						}
+						""",
+					], dependencies: ["Feature"]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(reports.map(\.root) == ["Screen", "Home"])
+		#expect(reports.map(\.refusal) == [nil, nil])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutSeamCallOncePerPath_whenCallsCaseIsNestedInCaseOfTypeTwoPathsReach() async throws {
+		// `Home` builds `Mid` beneath `Left` and beneath `Right`, and `Mid` builds `Screen`: the call's case is nested in
+		// `Mid`'s, whose payload each path binds from its own case of `Home`'s builder struct, so `Mid` and the call are
+		// placed once for each path, each binding and reading that path's payload.
+		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Feature", packageName: "App", swiftFileContent: [
+						"""
+						public protocol Api {}
+
+						@Instantiable(generateDependencyTree: true)
+						public struct Screen: Instantiable {
+						    public init(api: any Api) {
+						        self.api = api
+						    }
+
+						    @Instantiated let api: any Api
+						}
+						""",
+					], dependencies: []),
+					ModuleFixture(name: "Middle", packageName: "App", swiftFileContent: [
+						"""
+						import Feature
+
+						@Instantiable(generateDependencyTree: true)
+						public struct Home: Instantiable {
+						    public init(left: Left, right: Right) {
+						        self.left = left
+						        self.right = right
+						    }
+
+						    @Instantiated let left: Left
+						    @Instantiated let right: Right
+						}
+
+						@Instantiable
+						public struct Left: Instantiable {
+						    public init(mid: Mid) {
+						        self.mid = mid
+						    }
+
+						    @Instantiated let mid: Mid
+						}
+
+						@Instantiable
+						public struct Right: Instantiable {
+						    public init(mid: Mid) {
+						        self.mid = mid
+						    }
+
+						    @Instantiated let mid: Mid
+						}
+
+						@Instantiable
+						public struct Mid: Instantiable {
+						    public init(screen: Screen) {
+						        self.screen = screen
+						    }
+
+						    @Instantiated let screen: Screen
+						}
+						""",
+					], dependencies: ["Feature"]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(reports.map(\.root) == ["Screen", "Home"])
+		#expect(reports.map(\.refusal) == [nil, nil])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutSeamCall_whenCallsCaseIsNestedInCaseOfTypeOnCycle() async throws {
+		// `W` builds `Screen` and `P`, which builds `W` again: the call that closes the cycle calls `W`'s function, whose
+		// call of `Screen` every level of the cycle shares, and the tree hands each level's call the same struct.
+		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Feature", packageName: "App", swiftFileContent: [
+						"""
+						public protocol Api {}
+
+						@Instantiable(generateDependencyTree: true)
+						public struct Screen: Instantiable {
+						    public init(api: any Api) {
+						        self.api = api
+						    }
+
+						    @Instantiated let api: any Api
+						}
+						""",
+					], dependencies: []),
+					ModuleFixture(name: "Middle", packageName: "App", swiftFileContent: [
+						"""
+						import Feature
+
+						@Instantiable(generateDependencyTree: true)
+						public struct Home: Instantiable {
+						    public init(wBuilder: Instantiator<W>) {
+						        self.wBuilder = wBuilder
+						    }
+
+						    @Instantiated let wBuilder: Instantiator<W>
+						}
+
+						@Instantiable
+						public struct W: Instantiable {
+						    public init(screen: Screen, pBuilder: Instantiator<P>) {
+						        self.screen = screen
+						        self.pBuilder = pBuilder
+						    }
+
+						    @Instantiated let screen: Screen
+						    @Instantiated let pBuilder: Instantiator<P>
+						}
+
+						@Instantiable
+						public struct P: Instantiable {
+						    public init(wBuilder: Instantiator<W>) {
+						        self.wBuilder = wBuilder
+						    }
+
+						    @Instantiated let wBuilder: Instantiator<W>
+						}
+						""",
+					], dependencies: ["Feature"]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(reports.map(\.root) == ["Screen", "Home"])
+		#expect(reports.map(\.refusal) == [nil, nil])
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
@@ -833,15 +1975,42 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	mutating func generate_laysOutRootFromNodeRecords_whenOneVariantsRenameReadsAValueDeclaredUnderEachOfTwoParents() async throws {
 		// Both parents declare `x` as an `X`: two declarations answer the rename's read in one form, so its one record is
 		// right under both.
-		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (output, _) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: Self.renameOfAValueAndAWrapper(parents: ["lazyParent: LazyParent", "valueParent: ValueParent"], lazyParentsX: "X"),
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
 			)
 		}
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(reports.flatMap(\.differences) == [])
+		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_readerBuilder(x: X) -> Reader {
+		            let renamed: X = x // Declared as Reader.renamed
+		            return Reader(renamed: renamed)
+		        }
+		        func __safeDI_lazyParent() -> LazyParent {
+		            let x = X()
+		            let readerBuilder = Instantiator<Reader> {
+		                __safeDI_readerBuilder(x: x)
+		            }
+		            return LazyParent(readerBuilder: readerBuilder, x: x)
+		        }
+		        let lazyParent: LazyParent = __safeDI_lazyParent()
+		        func __safeDI_holder(x: X) -> Holder {
+		            let reader: Reader = __safeDI_readerBuilder(x: x)
+		            return Holder(reader: reader)
+		        }
+		        func __safeDI_valueParent() -> ValueParent {
+		            let x = X()
+		            let holder: Holder = __safeDI_holder(x: x)
+		            return ValueParent(x: x, holder: holder)
+		        }
+		        let valueParent: ValueParent = __safeDI_valueParent()
+		        self.init(lazyParent: lazyParent, valueParent: valueParent)
+		    }
+		}
+		"""])
 	}
 
 	/// A root that builds `LazyParent` and `ValueParent` in the order `parents` names, each of which builds a `Reader` that
@@ -1301,7 +2470,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	mutating func generate_answersWorldsReadsOneWay_whenADeclarationIsBuiltInsideAFillOfASeamsHole() async throws {
 		// `App`'s root calls `Feature`'s seam `Screen` and fills its hole `api` with `LiveApi`: the fill channel answers
 		// whether the hole's property is still being built inside its fill, so no fact of the fill is owed.
-		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (output, _) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(
 				modules: [
 					ModuleFixture(name: "Feature", packageName: "App", swiftFileContent: [
@@ -1342,7 +2511,28 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		#expect(reports.filter { $0.root == "Root" }.map { $0.everyRefusal.contains("readAnsweredTwoWays") } == [false])
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
+		            .init(api: {
+		                let api: any Api = LiveApi()
+		                return api
+		            })
+		        }
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_AD974FF4533A0485.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        self.init(screen: screen)
+		    }
+		}
+		"""])
 	}
 
 	@Test
@@ -1385,11 +2575,17 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// mock world with a cycle asks which edges its module's configurations leave out (`CycleEdge`), a fact of the module's
 		// types together that the world is made with until an edge fact holds it. A mock world's configuration records
 		// (`NodeRecords+MockConfigurations.swift`) read how a mock builds one type (`MockConstruction`), a fact of that type
-		// alone, as the walk's records read it.
+		// alone, as the walk's records read it. The mock worlds' sharing (`MockWorldsSharing.swift`) hands the signature's
+		// lowering the module's defaults for flat `mock()` parameters (`FlatParameterMockDefault`), a fact of the module's
+		// types together, which it reads and does not make. The fill findings a world answers (`FillFindingsFromFacts.swift`)
+		// declare the forms of a hole's fields and the properties its fill builds as the tree's fills do (`fieldForms`,
+		// `propertiesBeingBuilt`), facts of the hole alone, and key a declaration as the tree's cycle walk does (`BuiltDeclaration`).
+		// A mock world's candidacy (`MockWorldsCandidacy.swift`) reads whether its root's type takes default-valued `mock()`
+		// parameters (`defaultValuedMockParameterArguments`), a fact of that type alone.
 		let directory = URL(fileURLWithPath: #filePath)
 			.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 			.appendingPathComponent("Sources/SafeDICore/Generators/NodeRecords")
-		let staticHelpers: Set = ["functionName", "standardIndent", "provides", "referencingDeclaration", "aliasDeclaration", "isBuilder", "DefaultParameter", "mockConfigurationStructName", "fillKey", "fillCaseKey", "FillDispatcher", "FillFieldSelection", "identifierSafeNames", "CycleEdge", "MockConstruction", "irreconcilableFields"]
+		let staticHelpers: Set = ["functionName", "standardIndent", "provides", "referencingDeclaration", "aliasDeclaration", "isBuilder", "DefaultParameter", "mockConfigurationStructName", "fillKey", "fillCaseKey", "FillDispatcher", "FillFieldSelection", "identifierSafeNames", "CycleEdge", "MockConstruction", "irreconcilableFields", "FlatParameterMockDefault", "fieldForms", "propertiesBeingBuilt", "BuiltDeclaration", "defaultValuedMockParameterArguments"]
 		let files = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasSuffix(".swift") && $0 != "DependencyTreeGenerator+NodeRecords.swift" }.sorted()
 		#expect(files.count >= 4)
 		for file in files {
@@ -1771,7 +2967,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		}
 		""")
 		let rootReports = reports.filter { $0.root == "Root" }
-		#expect(rootReports.map(\.refusal) == [nil])
+		print("MUT", rootReports.map(\.refusal), rootReports.map { NodeRecordsChecks.outcome(of: $0).differences }); #expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(reports.flatMap(\.differences) == [])
 	}
@@ -1824,7 +3020,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		}
 		""")
 		let rootReports = reports.filter { $0.root == "Root" }
-		#expect(rootReports.map(\.refusal) == [nil])
+		print("MUT", rootReports.map(\.refusal), rootReports.map { NodeRecordsChecks.outcome(of: $0).differences }); #expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(reports.flatMap(\.differences) == [])
 	}
@@ -1970,7 +3166,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		}
 		""")
 		let rootReports = reports.filter { $0.root == "Root" }
-		#expect(rootReports.map(\.refusal) == [nil])
+		print("MUT", rootReports.map(\.refusal), rootReports.map { NodeRecordsChecks.outcome(of: $0).differences }); #expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(reports.flatMap(\.differences) == [])
 	}
@@ -2025,7 +3221,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		}
 		"""])
 		let rootReports = reports.filter { $0.root == "Root" }
-		#expect(rootReports.map(\.refusal) == [nil])
+		print("MUT", rootReports.map(\.refusal), rootReports.map { NodeRecordsChecks.outcome(of: $0).differences }); #expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
 		// The tree declares the call's functions at the root, as the type key does, so the two texts are equal and no entry
 		// approves anything.
@@ -2033,6 +3229,174 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		#expect(outcomes.map(\.differences) == [[]])
 		#expect(outcomes.map(\.approvedEntries) == [[]])
 		#expect(reports.filter { $0.root != "Root" }.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutAFilledSeamCallFromNodeRecords_whenAnotherDeclarationOfTheWorldIsReachedOnTwoRoutes() async throws {
+		// `Root` builds a `Box` and a `Holder` that builds another, so `Box`'s `logger` is reached on two routes, whose `Logger`
+		// reads `Root`'s `token` by value on one and the instance of `Holder`'s lazily instantiated `token` on the other, so
+		// the declaration has two variants (`__safeDI_box`, `__safeDI_box_`), while the call of `Screen` that fills its hole is
+		// reached on one: the call's records are made, as in a world whose every declaration is reached once.
+		let modules = [
+			Self.modulesCallingAFilledSeamTwoPlacesBelowTheRoot[0],
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+				"import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let outer: Outer", "@Instantiated let token: Token", "@Instantiated let box: Box", "@Instantiated let holder: Holder"]),
+				"import Feature\n\n" + seamFixtureType(named: "Holder", isFinalClass: true, declarations: ["@Instantiated let token: LazilyInstantiated<Token>", "@Instantiated let box: Box"]),
+				"import Feature\n\n" + seamFixtureType(named: "Box", isFinalClass: true, declarations: ["@Instantiated let logger: Logger"]),
+				"import Feature\n\n" + seamFixtureType(named: "Logger", isFinalClass: true, declarations: ["@Received let token: Token"]),
+				"import Feature\n\n" + seamFixtureType(named: "Token", isFinalClass: true, declarations: []),
+				"import Feature\n\n" + seamFixtureType(named: "Outer", isFinalClass: true, declarations: ["@Instantiated let inner: Inner"]),
+				"import Feature\n\n" + seamFixtureType(named: "Inner", isFinalClass: true, declarations: ["@Instantiated let screen: Screen"]),
+				"""
+				import Feature
+
+				@Instantiable(fulfillingAdditionalTypes: [Api.self])
+				public final class LiveApi: Api, Instantiable {
+				    public init() {}
+				}
+				""",
+			], dependencies: ["Feature"]),
+		]
+		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				// Under the plugin, as `generate_laysOutAFilledSeamCallsDispatchersAsTheTreeDoes_whenTheCallIsTwoPlacesBelowTheRoot`.
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+			}
+		}
+		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
+		            .init(detailBuilder: __safeDI_apiBuilder_Screen_Detail_Scope())
+		        }
+		        func __safeDI_apiBuilder_Screen_Detail_Scope() -> Screen.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(api: {
+		                let api: any Api = LiveApi()
+		                return api
+		            })
+		        }
+		        func __safeDI_inner() -> Inner {
+		            func __safeDI_screen() -> Screen {
+		                _ = Screen.__safeDI_Screen_1715FFCF39BF335A.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
+		                return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
+		            }
+		            let screen: Screen = __safeDI_screen()
+		            return Inner(screen: screen)
+		        }
+		        func __safeDI_outer() -> Outer {
+		            let inner: Inner = __safeDI_inner()
+		            return Outer(inner: inner)
+		        }
+		        let outer: Outer = __safeDI_outer()
+		        let token = Token()
+		        func __safeDI_box() -> Box {
+		            let logger = Logger(token: token)
+		            return Box(logger: logger)
+		        }
+		        let box: Box = __safeDI_box()
+		        func __safeDI_token() -> Token {
+		            Token()
+		        }
+		        func __safeDI_box_(token: LazilyInstantiated<Token>) -> Box {
+		            let logger = Logger(token: token.instance)
+		            return Box(logger: logger)
+		        }
+		        func __safeDI_holder() -> Holder {
+		            let token = LazilyInstantiated<Token>(__safeDI_token)
+		            let box: Box = __safeDI_box_(token: token)
+		            return Holder(token: token, box: box)
+		        }
+		        let holder: Holder = __safeDI_holder()
+		        self.init(outer: outer, token: token, box: box, holder: holder)
+		    }
+		}
+		"""])
+		let rootReports = reports.filter { $0.root == "Root" }
+		#expect(rootReports.map(\.refusal) == [nil])
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutAFilledSeamCallFromNodeRecords_whenTheWorldHoldsACycleTheCallIsNotOn() async throws {
+		// `Root` also builds `aBuilder`, whose `A` and `B` instantiate each other through instantiators, a cycle of the world
+		// that the call of `Screen`, which fills its hole, is not on: the call's records are made.
+		let modules = [
+			Self.modulesCallingAFilledSeamTwoPlacesBelowTheRoot[0],
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+				"import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let outer: Outer", "@Instantiated let aBuilder: Instantiator<A>"]),
+				"import Feature\n\n" + seamFixtureType(named: "A", isFinalClass: true, declarations: ["@Instantiated let bBuilder: Instantiator<B>"]),
+				"import Feature\n\n" + seamFixtureType(named: "B", isFinalClass: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>"]),
+				"import Feature\n\n" + seamFixtureType(named: "Outer", isFinalClass: true, declarations: ["@Instantiated let inner: Inner"]),
+				"import Feature\n\n" + seamFixtureType(named: "Inner", isFinalClass: true, declarations: ["@Instantiated let screen: Screen"]),
+				"""
+				import Feature
+
+				@Instantiable(fulfillingAdditionalTypes: [Api.self])
+				public final class LiveApi: Api, Instantiable {
+				    public init() {}
+				}
+				""",
+			], dependencies: ["Feature"]),
+		]
+		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				// Under the plugin, as `generate_laysOutAFilledSeamCallsDispatchersAsTheTreeDoes_whenTheCallIsTwoPlacesBelowTheRoot`.
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+			}
+		}
+		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
+		            .init(detailBuilder: __safeDI_apiBuilder_Screen_Detail_Scope())
+		        }
+		        func __safeDI_apiBuilder_Screen_Detail_Scope() -> Screen.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(api: {
+		                let api: any Api = LiveApi()
+		                return api
+		            })
+		        }
+		        func __safeDI_inner() -> Inner {
+		            func __safeDI_screen() -> Screen {
+		                _ = Screen.__safeDI_Screen_1715FFCF39BF335A.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
+		                return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
+		            }
+		            let screen: Screen = __safeDI_screen()
+		            return Inner(screen: screen)
+		        }
+		        func __safeDI_outer() -> Outer {
+		            let inner: Inner = __safeDI_inner()
+		            return Outer(inner: inner)
+		        }
+		        let outer: Outer = __safeDI_outer()
+		        func __safeDI_aBuilder() -> A {
+		            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		            return A(bBuilder: bBuilder)
+		        }
+		        func __safeDI_bBuilder() -> B {
+		            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+		            return B(aBuilder: aBuilder)
+		        }
+		        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+		        self.init(outer: outer, aBuilder: aBuilder)
+		    }
+		}
+		"""])
+		let rootReports = reports.filter { $0.root == "Root" }
+		#expect(rootReports.map(\.refusal) == [nil])
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
 	}
 
 	@Test
@@ -2102,6 +3466,101 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		}
 		"""])
 		let rootReports = reports.filter { $0.root == "Root" }
+		print("MUT", rootReports.map(\.refusal), rootReports.map { NodeRecordsChecks.outcome(of: $0).differences }); #expect(rootReports.map(\.refusal) == [nil])
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+		// The tree declares the call's functions at the root, as the type key does, so the two texts are equal and no entry
+		// approves anything.
+		let outcomes = rootReports.map { NodeRecordsChecks.outcome(of: $0) }
+		#expect(outcomes.map(\.differences) == [[]])
+		#expect(outcomes.map(\.approvedEntries) == [[]])
+		#expect(reports.filter { $0.root != "Root" }.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsAReceiveOnlyIfAvailableBeneathAFillWhatTheFillBinds_whenOnlyTheSeamsPlaceCarriesIt() async throws {
+		// `LiveApi` fills `Screen`'s hole and binds `logger`, which the hole's place carries and no scope of `Root` declares.
+		// `Badge`, which `LiveApi` builds, receives `logger` only if available: the fill's function declares what it binds
+		// (`FilledCallRecords.Fill.outerDeclarations`), so the walk finds `logger` declared above `Badge` and it is handed
+		// `logger`, as the tree hands it, not `nil`.
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Api {}",
+				seamFixtureType(named: "Logger", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let logger: Logger", "@Instantiated public let api: any Api"]),
+			], dependencies: []),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+				"import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let outer: Outer"]),
+				"import Feature\n\n" + seamFixtureType(named: "Outer", isFinalClass: true, declarations: ["@Instantiated let inner: Inner"]),
+				"import Feature\n\n" + seamFixtureType(named: "Inner", isFinalClass: true, declarations: ["@Instantiated let screen: Screen"]),
+				"""
+				import Feature
+
+				@Instantiable(fulfillingAdditionalTypes: [Api.self])
+				public final class LiveApi: Api, Instantiable {
+				    public init(logger: Logger, badge: Badge) {
+				        self.logger = logger
+				        self.badge = badge
+				    }
+
+				    @Received let logger: Logger
+				    @Instantiated let badge: Badge
+				}
+
+				@Instantiable
+				public final class Badge: Instantiable {
+				    public init(logger: Logger?) {
+				        self.logger = logger
+				    }
+
+				    @Received(onlyIfAvailable: true) let logger: Logger?
+				}
+				""",
+			], dependencies: ["Feature"]),
+		]
+		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				// Under the plugin, as `generate_laysOutAFilledSeamCallsDispatchersAsTheTreeDoes_whenTheCallIsTwoPlacesBelowTheRoot`.
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+			}
+		}
+		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_apiBuilder_Screen_api(_ scope_logger: Logger) -> any Api {
+		            let logger = scope_logger
+		            func __safeDI_api() -> LiveApi {
+		                let badge = Badge(logger: logger)
+		                return LiveApi(logger: logger, badge: badge)
+		            }
+		            let api: any Api = __safeDI_api()
+		            return api
+		        }
+		        func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { scope_logger in __safeDI_apiBuilder_Screen_api(scope_logger) })
+		        }
+		        func __safeDI_inner() -> Inner {
+		            func __safeDI_screen() -> Screen {
+		                _ = Screen.__safeDI_Screen_35D4258E0AFCC0F4.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
+		                return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
+		            }
+		            let screen: Screen = __safeDI_screen()
+		            return Inner(screen: screen)
+		        }
+		        func __safeDI_outer() -> Outer {
+		            let inner: Inner = __safeDI_inner()
+		            return Outer(inner: inner)
+		        }
+		        let outer: Outer = __safeDI_outer()
+		        self.init(outer: outer)
+		    }
+		}
+		"""])
+		let rootReports = reports.filter { $0.root == "Root" }
 		#expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
 		// The tree declares the call's functions at the root, as the type key does, so the two texts are equal and no entry
@@ -2128,16 +3587,36 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			}
 			""",
 		], dependencies: ["Feature"])]
-		let (_, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+		let (output, _) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
 			}
 		}
-		let rootReports = reports.filter { $0.root == "Root" }
-		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
-		let texts = try #require(rootReports.first?.comparedTexts)
-		#expect(texts.nodeRecords.components(separatedBy: "@Sendable nonisolated func __safeDI_apiBuilder_Screen").count == 3)
-		#expect(rootReports.map { NodeRecordsChecks.outcome(of: $0).differences } == [[]])
+		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
+		            .init(detailBuilder: __safeDI_apiBuilder_Screen_Detail_Scope())
+		        }
+		        @Sendable nonisolated func __safeDI_apiBuilder_Screen_Detail_Scope() -> Screen.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(api: {
+		                let api: any Api = LiveApi()
+		                return api
+		            })
+		        }
+		        @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
+		            _ = Screen.__safeDI_Screen_1715FFCF39BF335A.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
+		            return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
+		        }
+		        let screenBuilder = SendableInstantiator<Screen>(__safeDI_screenBuilder)
+		        self.init(screenBuilder: screenBuilder)
+		    }
+		}
+		"""])
 	}
 
 	@Test(arguments: ["", "@MainActor\n"])
@@ -2159,18 +3638,44 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			}
 			""",
 		], dependencies: ["Feature"])]
-		let (_, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+		let (output, _) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
 			}
 		}
-		let rootReports = reports.filter { $0.root == "Root" }
-		let texts = try #require(rootReports.first?.comparedTexts)
-		#expect(texts.nodeRecords.components(separatedBy: "@Sendable nonisolated func __safeDI_inner()").count == 2)
-		#expect(texts.tree.components(separatedBy: "@Sendable nonisolated func __safeDI_inner()").count == 2)
-		let outcomes = rootReports.map { NodeRecordsChecks.outcome(of: $0) }
-		#expect(outcomes.map(\.differences) == [[]])
-		#expect(outcomes.map(\.approvedEntries) == [[]])
+		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
+		            .init(detailBuilder: __safeDI_apiBuilder_Screen_Detail_Scope())
+		        }
+		        @Sendable nonisolated func __safeDI_apiBuilder_Screen_Detail_Scope() -> Screen.__safeDI_ApiCarrier_Detail<any Api> {
+		            .init(api: {
+		                let api: any Api = LiveApi()
+		                return api
+		            })
+		        }
+		        @Sendable nonisolated func __safeDI_inner() -> Inner {
+		            func __safeDI_screen() -> Screen {
+		                _ = Screen.__safeDI_Screen_1715FFCF39BF335A.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
+		                return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
+		            }
+		            let screen: Screen = __safeDI_screen()
+		            return Inner(screen: screen)
+		        }
+		        @Sendable nonisolated func __safeDI_outerBuilder() -> Outer {
+		            let inner: Inner = __safeDI_inner()
+		            return Outer(inner: inner)
+		        }
+		        let outerBuilder = SendableInstantiator<Outer>(__safeDI_outerBuilder)
+		        self.init(outerBuilder: outerBuilder)
+		    }
+		}
+		"""])
 	}
 
 	@Test
@@ -2214,7 +3719,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		}
 		"""])
 		let rootReports = reports.filter { $0.root == "Root" }
-		#expect(rootReports.map(\.refusal) == [nil])
+		print("MUT", rootReports.map(\.refusal), rootReports.map { NodeRecordsChecks.outcome(of: $0).differences }); #expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
 		let outcomes = rootReports.map { NodeRecordsChecks.outcome(of: $0) }
 		#expect(outcomes.map(\.differences) == [[]])
@@ -2328,6 +3833,274 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		let rootReports = reports.filter { $0.root == "Root" }
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [false])
 		#expect(rootReports.map(\.refusal) == ["fill"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutAFillAsTheSeamCallItIs_whenTheFillsNodeCallsASeamPassingItNoBuilder() async throws {
+		// `LiveApi`, which fills `Screen`'s hole, is `Impl`'s seam: the fill's node is a call of it, with its guard line, as
+		// the tree writes it.
+		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithASeam(seamDeclarations: []), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+			}
+		}
+		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(Impl)
+		import Impl
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_apiBuilder_Screen_api() -> any Api {
+		            func __safeDI_api() -> LiveApi {
+		                _ = LiveApi.__safeDI_LiveApi_CBF29CE484222325.self // If this line does not compile, add the SafeDI plugin to the target that declares LiveApi.
+		                return LiveApi()
+		            }
+		            let api: any Api = __safeDI_api()
+		            return api
+		        }
+		        func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { __safeDI_apiBuilder_Screen_api() })
+		        }
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_AD974FF4533A0485.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
+		            return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        self.init(screen: screen)
+		    }
+		}
+		"""])
+		let rootReports = reports.filter { $0.root == "Root" }
+		print("MUT", rootReports.map(\.refusal), rootReports.map { NodeRecordsChecks.outcome(of: $0).differences }); #expect(rootReports.map(\.refusal) == [nil])
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+		let outcomes = rootReports.map { NodeRecordsChecks.outcome(of: $0) }
+		#expect(outcomes.map(\.differences) == [[]])
+		#expect(outcomes.map(\.approvedEntries) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutACallInsideAFill_whenAChildOfTheInnerFillReceivesItsPlaceOnlyIfAvailable() async throws {
+		// As `…whenItReachesNoLevelOfAnEnclosingCall`, and `LiveTracker`, which fills `Panel`'s hole inside `Screen`'s fill,
+		// builds `TrackerProbe`, which receives `tracker` only if available: the fill of `Screen` reads no `tracker` of its
+		// caller's, so records declare both calls' functions at the root's top as the tree does.
+		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithACallInsideTheFill(panelCallsScreen: false, trackerProbeReadsTracker: true), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+			}
+		}
+		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_apiBuilder_Screen_api() -> any Api {
+		            func __safeDI_api() -> LiveApi {
+		                func __safeDI_panel() -> Panel {
+		                    _ = Panel.__safeDI_Panel_394BE542AE6E8D29.self // If this line does not compile, add the SafeDI plugin to the target that declares Panel.
+		                    return Panel(__safeDI_trackerBuilder: __safeDI_trackerBuilder_Panel())
+		                }
+		                let panel: Panel = __safeDI_panel()
+		                return LiveApi(panel: panel)
+		            }
+		            let api: any Api = __safeDI_api()
+		            return api
+		        }
+		        func __safeDI_trackerBuilder_Panel_tracker() -> any Tracker {
+		            func __safeDI_tracker() -> LiveTracker {
+		                let probe = TrackerProbe(tracker: nil)
+		                return LiveTracker(probe: probe)
+		            }
+		            let tracker: any Tracker = __safeDI_tracker()
+		            return tracker
+		        }
+		        func __safeDI_trackerBuilder_Panel() -> Panel.__safeDI_TrackerCarrier<any Tracker> {
+		            .init(tracker: { __safeDI_trackerBuilder_Panel_tracker() })
+		        }
+		        func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { __safeDI_apiBuilder_Screen_api() })
+		        }
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_AD974FF4533A0485.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
+		            return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        self.init(screen: screen)
+		    }
+		}
+		"""])
+		#expect(reports.filter { $0.root == "Root" }.map(\.refusal) == [nil])
+		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.filter { $0.root == "Root" }.map(\.differences) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutACallInsideAFill_whenItReachesNoLevelOfAnEnclosingCall() async throws {
+		// `LiveApi`, which fills `Screen`'s hole, builds `Panel`, a seam whose hole `tracker` `LiveTracker` fills: the call of
+		// `Panel` inside the fill reaches no level of `Screen`, so records lay out both calls as the tree writes them.
+		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithACallInsideTheFill(panelCallsScreen: false), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+			}
+		}
+		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_apiBuilder_Screen_api() -> any Api {
+		            func __safeDI_api() -> LiveApi {
+		                func __safeDI_panel() -> Panel {
+		                    _ = Panel.__safeDI_Panel_394BE542AE6E8D29.self // If this line does not compile, add the SafeDI plugin to the target that declares Panel.
+		                    return Panel(__safeDI_trackerBuilder: __safeDI_trackerBuilder_Panel())
+		                }
+		                let panel: Panel = __safeDI_panel()
+		                return LiveApi(panel: panel)
+		            }
+		            let api: any Api = __safeDI_api()
+		            return api
+		        }
+		        func __safeDI_trackerBuilder_Panel() -> Panel.__safeDI_TrackerCarrier<any Tracker> {
+		            .init(tracker: {
+		                let tracker: any Tracker = LiveTracker()
+		                return tracker
+		            })
+		        }
+		        func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { __safeDI_apiBuilder_Screen_api() })
+		        }
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_AD974FF4533A0485.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
+		            return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        self.init(screen: screen)
+		    }
+		}
+		"""])
+		let rootReports = reports.filter { $0.root == "Root" }
+		print("MUT", rootReports.map(\.refusal), rootReports.map { NodeRecordsChecks.outcome(of: $0).differences }); #expect(rootReports.map(\.refusal) == [nil])
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+		let outcomes = rootReports.map { NodeRecordsChecks.outcome(of: $0) }
+		#expect(outcomes.map(\.differences) == [[]])
+		#expect(outcomes.map(\.approvedEntries) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsTheTree_whenACallInsideAFillReachesALevelOfTheEnclosingCall() async throws {
+		// `Panel`, which `LiveApi`'s fill of `Screen`'s hole builds, builds `Screen` again through an instantiator: the call of
+		// `Screen` inside the fill reaches `Screen`'s own level, whose dispatchers the tree hands it from the enclosing call,
+		// which no record carries yet, so the root keeps its tree.
+		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithACallInsideTheFill(panelCallsScreen: true), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+			}
+		}
+		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_apiBuilder_Screen_api() -> any Api {
+		            func __safeDI_api() -> LiveApi {
+		                func __safeDI_panel() -> Panel {
+		                    _ = Panel.__safeDI_Panel_37AEE1E7F79FA07D.self // If this line does not compile, add the SafeDI plugin to the target that declares Panel.
+		                    return Panel(__safeDI_apiBuilder: __safeDI_apiBuilder_Panel(), __safeDI_trackerBuilder: __safeDI_trackerBuilder_Panel())
+		                }
+		                let panel: Panel = __safeDI_panel()
+		                return LiveApi(panel: panel)
+		            }
+		            let api: any Api = __safeDI_api()
+		            return api
+		        }
+		        func __safeDI_apiBuilder_Panel() -> Panel.__safeDI_ApiCarrier<any Api> {
+		            .init(screenBuilder: __safeDI_apiBuilder_Screen())
+		        }
+		        func __safeDI_trackerBuilder_Panel() -> Panel.__safeDI_TrackerCarrier<any Tracker> {
+		            .init(tracker: { scope_screenBuilder in
+		                let tracker: any Tracker = LiveTracker()
+		                return tracker
+		            })
+		        }
+		        func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { __safeDI_apiBuilder_Screen_api() })
+		        }
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_AD974FF4533A0485.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
+		            return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        self.init(screen: screen)
+		    }
+		}
+		"""])
+		let rootReports = reports.filter { $0.root == "Root" }
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(rootReports.map(\.refusal) == ["fillHoldsCall"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsTheTree_whenTheFillsNodeCallsASeamItPassesABuilder() async throws {
+		// `LiveApi`, `Impl`'s seam, which fills `Screen`'s hole, has a hole of its own, `Tracker`, whose builder its call is
+		// passed: that builder reads the levels the fill is handed, which no record reads yet, so the root keeps its tree.
+		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithASeam(seamDeclarations: ["@Instantiated public let tracker: any Tracker"]), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+			}
+		}
+		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(Impl)
+		import Impl
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_apiBuilder_Screen_api() -> any Api {
+		            func __safeDI_api() -> LiveApi {
+		                _ = LiveApi.__safeDI_LiveApi_F8892B3F3A47ACF2.self // If this line does not compile, add the SafeDI plugin to the target that declares LiveApi.
+		                return LiveApi(__safeDI_trackerBuilder: __safeDI_trackerBuilder_LiveApi())
+		            }
+		            let api: any Api = __safeDI_api()
+		            return api
+		        }
+		        func __safeDI_trackerBuilder_LiveApi() -> LiveApi.__safeDI_TrackerCarrier<any Tracker> {
+		            .init(tracker: { scope_job in
+		                let tracker: any Tracker = LiveTracker()
+		                return tracker
+		            })
+		        }
+		        func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { __safeDI_apiBuilder_Screen_api() })
+		        }
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_AD974FF4533A0485.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
+		            return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder_Screen())
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        self.init(screen: screen)
+		    }
+		}
+		"""])
+		let rootReports = reports.filter { $0.root == "Root" }
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(rootReports.map(\.refusal) == ["fillHoldsCall"])
 	}
 
 	@Test
@@ -2527,7 +4300,106 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		]
 	}
 
+	@Test
+	func rowAndHomeFiles_readNoFactJoinedOverEveryWorld_whenReadAsSource() throws {
+		// The mock worlds' shared graph adds worlds in rounds and makes the facts joined over the final set of worlds once,
+		// after the last round (`MockWorldsSharedGraph.finishJoinedFacts()`): whether a variant is called once, its
+		// `@Sendable` mark, and its twin group. A row, a record or a home decided while the set still grows must read none of
+		// them, or a later world would change it after it was made. A row's sources forward the two a report reads
+		// (`MockWorldsRows`), each in the body of the requirement of its own name, which reads nothing itself.
+		let generators = URL(fileURLWithPath: #filePath)
+			.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+			.appendingPathComponent("Sources/SafeDICore/Generators")
+		var files = [URL]()
+		for directory in ["NodeRecords", "Emission"] {
+			let url = generators.appendingPathComponent(directory)
+			files += try FileManager.default.contentsOfDirectory(atPath: url.path).filter { $0.hasSuffix(".swift") }.map(url.appendingPathComponent)
+		}
+		files += try FileManager.default.contentsOfDirectory(atPath: generators.path).filter { $0.hasPrefix("MockHome") && $0.hasSuffix(".swift") }.map(generators.appendingPathComponent)
+		#expect(files.contains { $0.lastPathComponent == "MockWorldsRows.swift" })
+		#expect(files.contains { $0.lastPathComponent == "MockHome.swift" })
+		for file in files.sorted(by: { $0.path < $1.path }) {
+			let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+			for (index, line) in lines.enumerated() where !line.trimmingCharacters(in: .whitespaces).hasPrefix("//") {
+				for name in ["oneFunctionGroups", "variantBuildsInSendableFunction", "initiallyMarked"] {
+					#expect(!line.contains(name), "\(file.lastPathComponent):\(index + 1) reads \(name)")
+				}
+				for match in line.matches(of: /(\w+)\.(isCalledOnce|buildsInSendableFunction)\b/) where match.1 != "Self" && match.1 != "NodeRecords" {
+					let forwardsRequirement = index > 0 && lines[index - 1].contains("func \(match.2)(_ variant: VariantID)")
+					#expect(forwardsRequirement, "\(file.lastPathComponent):\(index + 1) reads \(match.1).\(match.2)")
+				}
+			}
+		}
+	}
+
 	// MARK: Private
+
+	/// `App`'s `Root` calls `Feature`'s seam `Screen` and fills its hole `api` with `LiveApi`, `Impl`'s seam, which builds
+	/// `Job` and declares `seamDeclarations`, and, where one is a hole `tracker`, has it filled with `App`'s `LiveTracker`.
+	private static func modulesFillingWithASeam(seamDeclarations: [String]) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Api {}",
+				"public protocol Tracker {}",
+				seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let api: any Api"]),
+			], dependencies: []),
+			ModuleFixture(name: "Impl", packageName: "Shop", swiftFileContent: [
+				"import Feature\n\n" + seamFixtureType(named: "LiveApi", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let job: Job"] + seamDeclarations, conformances: ", Api")
+					.replacingOccurrences(of: "@Instantiable(generateDependencyTree: true)", with: "@Instantiable(generateDependencyTree: true, fulfillingAdditionalTypes: [Api.self])"),
+				seamFixtureType(named: "Job", isFinalClass: true, declarations: []),
+			], dependencies: ["Feature"]),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+				"import Feature\nimport Impl\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let screen: Screen"]),
+				"""
+				import Feature
+
+				@Instantiable(fulfillingAdditionalTypes: [Tracker.self])
+				public final class LiveTracker: Tracker, Instantiable {
+				    public init() {}
+				}
+				""",
+			], dependencies: ["Feature", "Impl"]),
+		]
+	}
+
+	/// `Feature`'s seam `Screen` has the hole `api`, which `App`'s `LiveApi` fills; `LiveApi` builds `Feature`'s seam `Panel`,
+	/// whose hole `tracker` `App`'s `LiveTracker` fills. Where `panelCallsScreen`, `Panel` also builds `Screen` again through an
+	/// instantiator.
+	private static func modulesFillingWithACallInsideTheFill(panelCallsScreen: Bool, trackerProbeReadsTracker: Bool = false) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Api {}",
+				"public protocol Tracker {}",
+				seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let api: any Api"]),
+				seamFixtureType(named: "Panel", isSeam: true, isFinalClass: true, declarations: ["@Instantiated public let tracker: any Tracker"] + (panelCallsScreen ? ["@Instantiated public let screenBuilder: Instantiator<Screen>"] : [])),
+			], dependencies: []),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+				"import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let screen: Screen"]),
+				"""
+				import Feature
+
+				@Instantiable(fulfillingAdditionalTypes: [Api.self])
+				public final class LiveApi: Api, Instantiable {
+				    public init(panel: Panel) {
+				        self.panel = panel
+				    }
+
+				    @Instantiated let panel: Panel
+				}
+				""",
+				"""
+				import Feature
+
+				@Instantiable(fulfillingAdditionalTypes: [Tracker.self])
+				public final class LiveTracker: Tracker, Instantiable {
+				    public init(\(trackerProbeReadsTracker ? "probe: TrackerProbe" : "")) {\(trackerProbeReadsTracker ? "\n        self.probe = probe\n    " : "")}\(trackerProbeReadsTracker ? "\n\n    @Instantiated let probe: TrackerProbe" : "")
+				}
+				""",
+			] + (trackerProbeReadsTracker ? [
+				"import Feature\n\n" + seamFixtureType(named: "TrackerProbe", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let tracker: (any Tracker)?"]),
+			] : []), dependencies: ["Feature"]),
+		]
+	}
 
 	/// `App`'s `Root` builds `Outer`, which builds `Inner`, which calls `Feature`'s seam `Screen` and fills its hole `api`.
 	private static let modulesCallingAFilledSeamTwoPlacesBelowTheRoot = [
@@ -2694,6 +4566,56 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			seamFixtureType(named: "Child", isFinalClass: true, declarations: ["@Instantiated let leafBuilder: Instantiator<Leaf>", "@Received(fulfilledByDependencyNamed: \"leafBuilder\", ofType: Instantiator<Leaf>.self, onlyIfAvailable: true) let leafBuilderAlias: Instantiator<Leaf>?"]),
 			seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let leafBuilderAlias: Instantiator<Leaf>?"]),
 		]
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsTreeOfRoot_whenBackEdgeInsideLazyVariantsFunctionWouldCloseOnItsTwin() async throws {
+		// `Root` opens `Screen` through a `Sendable` builder and lazily, and `Screen` opens itself again. Node records lay a
+		// cycle both families open out as one `@Sendable` function, which the lazy place's own function would call where it
+		// closes the cycle, where today's tree closes it on that function: the root keeps its tree (base corpus seed 780).
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [
+				"""
+				@Instantiable(isRoot: true)
+				public final class Root: Instantiable {
+				    @Instantiated let screenBuilder: SendableInstantiator<Screen>
+				    @Instantiated let lazyScreen: LazilyInstantiated<Screen>
+				    public init(screenBuilder: SendableInstantiator<Screen>, lazyScreen: LazilyInstantiated<Screen>) { self.screenBuilder = screenBuilder; self.lazyScreen = lazyScreen }
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Screen: Instantiable, @unchecked Sendable {
+				    @Instantiated let screenBuilder: Instantiator<Screen>
+				    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+				}
+				""",
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == ["cycleSharedAcrossFamilies"])
+		#expect(reports.map(\.everyRefusal) == [["cycleSharedAcrossFamilies"]])
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		extension Root {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_screenBuilder() -> Screen {
+		            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+		            return Screen(screenBuilder: screenBuilder)
+		        }
+		        let screenBuilder = SendableInstantiator<Screen>(__safeDI_screenBuilder)
+		        func __safeDI_lazyScreen() -> Screen {
+		            let screenBuilder = Instantiator<Screen>(__safeDI_lazyScreen)
+		            return Screen(screenBuilder: screenBuilder)
+		        }
+		        let lazyScreen = LazilyInstantiated<Screen>(__safeDI_lazyScreen)
+		        self.init(screenBuilder: screenBuilder, lazyScreen: lazyScreen)
+		    }
+		}
+		""")
 	}
 
 	private static func layingOutRoots<Output>(

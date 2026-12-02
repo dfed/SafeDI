@@ -1,0 +1,53 @@
+#if DEBUG
+extension S3_T0 {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            t2Builder: S3_T2.SafeDIMockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                t2Builder: t2Builder
+            )
+        }
+
+        var t2Builder: S3_T2.SafeDIMockConfiguration { __safeDI_storage.t2Builder }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                t2Builder: S3_T2.SafeDIMockConfiguration
+            ) {
+                self.t2Builder = t2Builder
+            }
+
+            let t2Builder: S3_T2.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        t6_S3_Unbuildable1: S3_Unbuildable1,
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S3_T0 {
+        func __safeDI_t2Builder(t6: S3_Unbuildable1?) -> S3_T2 {
+            let t6: S3_Unbuildable1? = t6_S3_Unbuildable1
+            func __safeDI_t1Builder() -> S3_T1 {
+                func __safeDI_t0Builder() -> S3_T0 {
+                    let t2Builder = Instantiator<S3_T2> {
+                        __safeDI_t2Builder(t6: t6_S3_Unbuildable1)
+                    }
+                    return S3_T0(t2Builder: t2Builder, t6: t6_S3_Unbuildable1)
+                }
+                let t0Builder = Instantiator<S3_T0>(__safeDI_t0Builder)
+                return if let safeDIBuilder = safeDIOverrides.t2Builder.t1Builder.safeDIBuilder { safeDIBuilder(t0Builder) } else { S3_T1(t0Builder: t0Builder) }
+            }
+            let t1Builder = Instantiator<S3_T1>(__safeDI_t1Builder)
+            return if let safeDIBuilder = safeDIOverrides.t2Builder.safeDIBuilder { safeDIBuilder(t1Builder, t6) } else { S3_T2(t1Builder: t1Builder, t6: t6) }
+        }
+        let t2Builder = Instantiator<S3_T2> {
+            __safeDI_t2Builder(t6: t6_S3_Unbuildable1)
+        }
+        return S3_T0(t2Builder: t2Builder, t6: t6_S3_Unbuildable1)
+    }
+}
+#endif

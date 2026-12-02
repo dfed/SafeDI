@@ -28,9 +28,14 @@ import Foundation
 /// beside the new code: CI builds the base's tool, and each graph of the fuzzer's corpora runs through both tools with
 /// the same arguments over the same files, in the same directories, one tool after the other. Everything either tool
 /// writes, and how each run ends, is compared byte for byte: each step's exit status and standard error, every
-/// generated file, the DOT graph of each `generate` (`--dot-file-output`, so a change that draws the graph another way
-/// shows), every `.safedi` file, and the manifest `scan` writes. Only the scan cache is left out, which a run
+/// generated file, every `.safedi` file, and the manifest `scan` writes. Only the scan cache is left out, which a run
 /// reads to save work and which no build compiles or hands another module.
+///
+/// Each tool builds the graph twice in the same directory. First as an integration builds it, with no
+/// `--dot-file-output`: those files are compared under their own paths, since they are what a build ships. Then each
+/// `generate` runs again with the DOT graph (steps named `… with DOT`), so a change that draws the graph another way
+/// shows; that option makes the tool keep the tree, so what that pass writes, the DOT graphs and the tree path's files,
+/// is compared under `WithDot/` (`withDOTPrefix`). A plugin graph whose `scan` failed runs no second pass.
 ///
 /// A graph in one module runs as the SwiftPM plugin runs the tool (`scan`, then `generate --swift-manifest`); a graph
 /// split across modules (`GraphFuzzerFixture.modules`) runs as Bazel's rule runs it, one `generate` per module in
@@ -42,6 +47,9 @@ import Foundation
 /// these arguments. A base whose tool rejects an argument the head passes (or the reverse), which ArgumentParser
 /// reports with exit status 64, is a problem of the comparison, not a difference (`GraphFuzzerBaseComparison.Result`).
 enum GraphFuzzerBaseComparison {
+	/// The prefix of the path of each file the pass that writes the DOT graph left, in a record's outputs.
+	static let withDOTPrefix = "WithDot/"
+
 	/// How the graph was run.
 	enum Flow: String, Sendable {
 		/// `scan`, then `generate --swift-manifest`, over one module.
@@ -137,8 +145,11 @@ enum GraphFuzzerBaseComparison {
 	static let argumentErrorExitCode: Int32 = 64
 
 	/// Runs `fixture` through `base` and then `head`, in the same directories, and compares what each did.
+	/// - Parameter keepDirectory: Where to keep both tools' bytes of each `.safedi` file of the plain build whose bytes
+	///   differ, so each can be read with its own tool's `dump` (`keepDifferingModuleInfoFiles(base:head:seed:in:)`);
+	///   `nil` keeps none.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	static func compare(_ fixture: GraphFuzzerFixture, base: URL, head: URL) async throws -> Result {
+	static func compare(_ fixture: GraphFuzzerFixture, base: URL, head: URL, keepDirectory: URL? = nil) async throws -> Result {
 		for tool in [base, head] where !FileManager.default.isExecutableFile(atPath: tool.path) {
 			throw GraphFuzzerInfrastructureError(description: "No SafeDITool executable at \(tool.path).")
 		}
@@ -149,6 +160,9 @@ enum GraphFuzzerBaseComparison {
 		let headRecord = try await layout.record(running: head)
 		if let problem = argumentProblem(in: baseRecord, side: "base") ?? argumentProblem(in: headRecord, side: "head") {
 			return Result(seed: fixture.seed, flow: layout.flow, differences: [], problem: problem, filePaths: [])
+		}
+		if let keepDirectory {
+			try keepDifferingModuleInfoFiles(base: baseRecord, head: headRecord, seed: fixture.seed, in: keepDirectory)
 		}
 		return Result(
 			seed: fixture.seed,
@@ -197,6 +211,20 @@ enum GraphFuzzerBaseComparison {
 		return differences
 	}
 
+	/// Writes both records' bytes of each `.safedi` file of the plain build that both wrote and whose bytes differ, as
+	/// `<directory>/<seed>/<path, "/" as "_">.base` and `.head`. The byte difference is reported as any other; these copies
+	/// let each side be decoded with its own tool, so a change of format or schema alone can be told from one of content.
+	static func keepDifferingModuleInfoFiles(base: Record, head: Record, seed: UInt64, in directory: URL) throws {
+		for (path, baseBytes) in base.outputs.sorted(by: { $0.key < $1.key }) where path.hasSuffix(".safedi") && !path.hasPrefix(withDOTPrefix) {
+			guard let headBytes = head.outputs[path], headBytes != baseBytes else { continue }
+			let seedDirectory = directory.appendingPathComponent(String(seed))
+			try FileManager.default.createDirectory(at: seedDirectory, withIntermediateDirectories: true)
+			let name = path.replacingOccurrences(of: "/", with: "_")
+			try baseBytes.write(to: seedDirectory.appendingPathComponent(name + ".base"))
+			try headBytes.write(to: seedDirectory.appendingPathComponent(name + ".head"))
+		}
+	}
+
 	/// Why `record` cannot be compared: a step whose command line the tool rejected.
 	static func argumentProblem(in record: Record, side: String) -> String? {
 		record.steps.first { $0.exitCode == argumentErrorExitCode }.map { step in
@@ -210,7 +238,11 @@ enum GraphFuzzerBaseComparison {
 		let directory: URL
 		/// Where every step writes, emptied before each tool runs.
 		let workDirectory: URL
-		let commands: [(name: String, arguments: [String])]
+		/// The build as an integration runs it, which passes no `--dot-file-output`.
+		let plainCommands: [(name: String, arguments: [String])]
+		/// Each `generate` of `plainCommands` again, writing the DOT graph too. The option makes the tool keep the tree, so
+		/// these steps write what the tree path writes, which a build that asks for the graph still ships.
+		let dotCommands: [(name: String, arguments: [String])]
 
 		init(writing fixture: GraphFuzzerFixture, into directory: URL) throws {
 			let workDirectory = directory.appendingPathComponent("Work")
@@ -218,6 +250,7 @@ enum GraphFuzzerBaseComparison {
 			let inputsDirectory = directory.appendingPathComponent("Inputs")
 			self.directory = directory
 			self.workDirectory = workDirectory
+			let commands: [Command]
 			if let modules = fixture.modules {
 				flow = .moduleInfo
 				commands = try Self.moduleInfoCommands(of: fixture, modules: modules, fixtureDirectory: fixtureDirectory, workDirectory: workDirectory, inputsDirectory: inputsDirectory)
@@ -225,14 +258,35 @@ enum GraphFuzzerBaseComparison {
 				flow = .plugin
 				commands = try Self.pluginCommands(of: fixture, fixtureDirectory: fixtureDirectory, workDirectory: workDirectory, inputsDirectory: inputsDirectory)
 			}
+			plainCommands = commands.map { ($0.name, $0.arguments) }
+			dotCommands = commands.compactMap { command in
+				command.dotFile.map { dotFile in ("\(command.name) with DOT", command.arguments + ["--dot-file-output", dotFile]) }
+			}
 		}
 
-		/// Runs `tool` through every step, in an emptied work directory, and reads what the steps wrote.
+		/// Runs `tool` through every step, in an emptied work directory, and reads what the steps wrote: first the plain
+		/// build, whose files keep their paths, then each `generate` again with the DOT graph, in the same directory, whose
+		/// files are read again under `withDOTPrefix`. A plugin graph whose `scan` failed has no manifest to generate from,
+		/// so it runs no second pass; a graph whose plain `generate` failed runs it, so both paths' diagnostics compare.
 		func record(running tool: URL) async throws -> Record {
 			try? FileManager.default.removeItem(at: workDirectory)
 			for outputDirectory in ["Output", "ModuleInfo"] {
 				try FileManager.default.createDirectory(at: workDirectory.appendingPathComponent(outputDirectory), withIntermediateDirectories: true)
 			}
+			var steps = try await run(tool, through: plainCommands)
+			var outputs = try Self.files(in: workDirectory)
+			guard flow == .moduleInfo || steps.first?.exitCode == 0 else {
+				return Record(steps: steps, outputs: outputs)
+			}
+			steps += try await run(tool, through: dotCommands)
+			for (path, bytes) in try Self.files(in: workDirectory) {
+				outputs[GraphFuzzerBaseComparison.withDOTPrefix + path] = bytes
+			}
+			return Record(steps: steps, outputs: outputs)
+		}
+
+		/// Runs `tool` through `commands` in order, stopping after the first that fails.
+		private func run(_ tool: URL, through commands: [(name: String, arguments: [String])]) async throws -> [Record.Step] {
 			var steps = [Record.Step]()
 			for command in commands {
 				let result = try await runProcess(tool, arguments: command.arguments)
@@ -244,15 +298,27 @@ enum GraphFuzzerBaseComparison {
 				))
 				guard result.exitCode == 0 else { break }
 			}
-			return Record(steps: steps, outputs: try Self.files(in: workDirectory))
+			return steps
 		}
 
-		/// Every file under `directory` but a scan cache, by its path relative to `directory`.
+		/// The extensions of the files a flow writes that are caches of a run, not what a build ships.
+		private static let uncomparedExtensions: Set<String> = ["safediScanCache", "safediGenerateRecord"]
+
+		/// A step of a flow, and where it writes the DOT graph when it is run again with it: `nil` for `scan`.
+		private struct Command {
+			let name: String
+			let arguments: [String]
+			let dotFile: String?
+		}
+
+		/// Every file under `directory` but a scan cache or a skip record, by its path relative to `directory`. A skip
+		/// record (`GenerateSkip.Record`) holds a digest of the build of the tool that wrote it, so two tools never write
+		/// the same one, and no build reads it but the next `generate` of the same tool.
 		private static func files(in directory: URL) throws -> [String: Data] {
 			var files = [String: Data]()
 			guard let enumerator = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: [.isRegularFileKey]) else { return files }
 			let prefix = directory.resolvingSymlinksInPath().path + "/"
-			for case let file as URL in enumerator where file.pathExtension != "safediScanCache" {
+			for case let file as URL in enumerator where !Self.uncomparedExtensions.contains(file.pathExtension) {
 				guard try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
 				let path = file.resolvingSymlinksInPath().path
 				files[path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) : path] = try Data(contentsOf: file)
@@ -262,7 +328,7 @@ enum GraphFuzzerBaseComparison {
 
 		/// The plugin's steps over a graph in one module: `scan` over a CSV of every file, each mock-scoped, then
 		/// `generate` with the manifest `scan` wrote, each told the graph's conditions.
-		private static func pluginCommands(of fixture: GraphFuzzerFixture, fixtureDirectory: URL, workDirectory: URL, inputsDirectory: URL) throws -> [(name: String, arguments: [String])] {
+		private static func pluginCommands(of fixture: GraphFuzzerFixture, fixtureDirectory: URL, workDirectory: URL, inputsDirectory: URL) throws -> [Command] {
 			var usedNames = Set<String>()
 			var paths = [String]()
 			for (index, (fileName, content)) in zip(fixture.fileNames, fixture.swiftFileContent).enumerated() {
@@ -276,27 +342,27 @@ enum GraphFuzzerBaseComparison {
 			let manifestFile = workDirectory.appendingPathComponent("manifest.json")
 			let conditions = fixture.activeCompilationConditions.isEmpty ? [] : ["--active-compilation-conditions"] + fixture.activeCompilationConditions
 			return [
-				("scan", [
+				Command(name: "scan", arguments: [
 					"scan",
 					"--input-sources-file", inputsFile.path,
 					"--project-root", fixtureDirectory.path,
 					"--output-directory", workDirectory.appendingPathComponent("Output").path,
 					"--manifest-file", manifestFile.path,
 					"--mock-scoped-files",
-				] + paths + conditions),
-				("generate", ["generate", inputsFile.path, "--swift-manifest", manifestFile.path, "--dot-file-output", workDirectory.appendingPathComponent("Output").appendingPathComponent("graph.dot").path] + conditions),
+				] + paths + conditions, dotFile: nil),
+				Command(name: "generate", arguments: ["generate", inputsFile.path, "--swift-manifest", manifestFile.path] + conditions, dotFile: workDirectory.appendingPathComponent("Output").appendingPathComponent("graph.dot").path),
 			]
 		}
 
 		/// Bazel's steps over a graph split across modules: per module, in dependency order, `generate` over a CSV of the
 		/// module's files, naming the module and its package, reading the `.safedi` of each module it lists, and writing
 		/// its own and one combined output.
-		private static func moduleInfoCommands(of fixture: GraphFuzzerFixture, modules: [GraphFuzzerModule], fixtureDirectory: URL, workDirectory: URL, inputsDirectory: URL) throws -> [(name: String, arguments: [String])] {
+		private static func moduleInfoCommands(of fixture: GraphFuzzerFixture, modules: [GraphFuzzerModule], fixtureDirectory: URL, workDirectory: URL, inputsDirectory: URL) throws -> [Command] {
 			let presentModules = Set(modules)
 			let dependencyLists = fixture.dependencyLists(modules: modules, integration: .moduleInfo, listsTransitiveDependencies: false)
 			let fileNames = fixture.fileNames
 			let moduleInfoDirectory = workDirectory.appendingPathComponent("ModuleInfo")
-			var commands = [(name: String, arguments: [String])]()
+			var commands = [Command]()
 			for module in GraphFuzzerModule.allCases where presentModules.contains(module) {
 				let sourceDirectory = fixtureDirectory.appendingPathComponent(module.packageName).appendingPathComponent("Sources").appendingPathComponent(module.name)
 				var contentByFileName = [String: String]()
@@ -314,7 +380,6 @@ enum GraphFuzzerBaseComparison {
 					"--compiler-receives-input-paths-unchanged",
 					"--module-info-output", moduleInfoDirectory.appendingPathComponent("\(module.name).safedi").path,
 					"--module-name", module.name,
-					"--dot-file-output", workDirectory.appendingPathComponent("Output").appendingPathComponent("\(module.name).dot").path,
 				]
 				if !fixture.modulesOmittingPackageName.contains(module) {
 					arguments += ["--package-name", module.packageName]
@@ -325,7 +390,7 @@ enum GraphFuzzerBaseComparison {
 					_ = try write(dependencies.map { moduleInfoDirectory.appendingPathComponent("\($0.name).safedi").path }.joined(separator: ","), to: dependenciesFile)
 					arguments += ["--dependent-module-info-file-path", dependenciesFile.path]
 				}
-				commands.append(("generate \(module.name)", arguments))
+				commands.append(Command(name: "generate \(module.name)", arguments: arguments, dotFile: workDirectory.appendingPathComponent("Output").appendingPathComponent("\(module.name).dot").path))
 			}
 			return commands
 		}

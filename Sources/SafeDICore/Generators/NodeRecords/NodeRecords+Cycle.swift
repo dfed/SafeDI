@@ -33,11 +33,11 @@ extension NodeRecords {
 	static func cycleRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
-		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts,
+		in world: some NodeRecordVariantFacts,
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children: [GeneratedCode],
-	) throws -> BuiltPlaceRecord {
+	) throws(NodeRecordRefusal) -> BuiltPlaceRecord {
 		try builtByInitializerRecord(
 			of: declaration,
 			variant: variant,
@@ -48,13 +48,8 @@ extension NodeRecords {
 		)
 	}
 
-	/// Refuses `world`, which holds a cycle, where one cycle identity (`cycle(of:)`) is built both as a lazily instantiated
-	/// wrapper and otherwise: a twin. A read only if available of a member of a cycle is one body in the tree as in the
-	/// records, whose function takes the label where a place between it and a call that closes on it declares the label,
-	/// and each call passes it what that call sees: `nil` where nothing above answers it in a form it reads or the answer
-	/// is still being built (`cycleArguments(of:holding:at:inBodyOf:)`). A label today's function takes that the facts do
-	/// not keeps the world's tree (`NodeRecords.init`).
-	static func checkVariantsPartitionAlike(inWorldWithCycle world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts & TypeFactsWorld) throws(NodeRecordRefusal) {
+	/// Whether a cycle of the world builds one cycle identity lazily at one declaration and by value at another.
+	static func cycleBuildsIdentityLazilyAndByValue(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) -> Bool {
 		var isLazyByIdentity = [CycleID: Bool]()
 		// A mock's function on a cycle reads its configuration from the place it is handed, whatever form built that place
 		// (`mockPlace`), so one cycle identity built lazily and by value lays out alike there.
@@ -65,13 +60,14 @@ extension NodeRecords {
 			case .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .alias, .hole:
 				false
 			}
-			guard isLazyByIdentity[world.cycle(of: declaration), default: isLazy] == isLazy else { throw .cycleVariantsPartitionApart }
+			guard isLazyByIdentity[world.cycle(of: declaration), default: isLazy] == isLazy else { return true }
 			isLazyByIdentity[world.cycle(of: declaration)] = isLazy
 		}
+		return false
 	}
 
 	/// Whether `declaration` is built in a `@Sendable` function of its own.
-	static func buildsInSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) -> Bool {
+	static func buildsInSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
 		switch world.kind(of: declaration) {
 		case .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy:
 			true
@@ -169,7 +165,7 @@ extension NodeRecords {
 	/// `SendableLazilyInstantiated` declaration of one label and type on each other (`ScopeGenerator.closedOnDeclaration`),
 	/// where the facts' variants hold two nodes: a twin, which the walk refuses (`cycleVariantsPartitionApart`) where a
 	/// place of one is built beneath a place of the other.
-	struct TwinsOnPath<World: NodeRecordSources> {
+	struct TwinsOnPath<World: NodeRecordWholeWorld> {
 		init(world: World, holdsCycle: Bool) {
 			self.world = world
 			self.holdsCycle = holdsCycle
@@ -183,6 +179,7 @@ extension NodeRecords {
 			guard holdsCycle else { return }
 			guard placesOnPath[Int(declaration), default: 0] == 0 else { throw .cycleVariantsPartitionApart }
 			placesOnPath[Int(declaration), default: 0] += 1
+			placesOnPathByCycleIdentity[world.cycle(of: declaration), default: 0] += 1
 			guard let twin = twinKey(of: declaration) else { return }
 			var counts = countsOnPath[twin.key, default: [0, 0, 0]]
 			guard counts.indices.allSatisfy({ $0 == twin.form || counts[$0] == 0 }) else { throw .cycleVariantsPartitionApart }
@@ -203,10 +200,18 @@ extension NodeRecords {
 			return counts.indices.contains { $0 != twin.form && counts[$0] > 0 }
 		}
 
+		/// Whether a place of a declaration of `declaration`'s cycle identity (`cycle(of:)`: the property as cycle
+		/// validation sees it and the concrete type built) is on the path: its own, a twin's, or another spelling's of one
+		/// property.
+		func holdsPlaceOfItsCycleIdentity(_ declaration: DeclarationID) -> Bool {
+			placesOnPathByCycleIdentity[world.cycle(of: declaration), default: 0] > 0
+		}
+
 		/// Notes that the walk leaves the place of `declaration` it entered.
 		mutating func leave(_ declaration: DeclarationID) {
 			guard holdsCycle else { return }
 			placesOnPath[Int(declaration), default: 0] -= 1
+			placesOnPathByCycleIdentity[world.cycle(of: declaration), default: 0] -= 1
 			guard let twin = twinKey(of: declaration) else { return }
 			countsOnPath[twin.key, default: [0, 0, 0]][twin.form] -= 1
 		}
@@ -223,6 +228,8 @@ extension NodeRecords {
 		private var countsOnPath = [LabelAndType: [Int]]()
 		/// By declaration, how many of its places are on the path.
 		private var placesOnPath = [Int: Int]()
+		/// By cycle identity, how many places of its declarations are on the path.
+		private var placesOnPathByCycleIdentity = [CycleID: Int]()
 
 		/// The label and type `declaration` builds, and its form's index in `countsOnPath`, or `nil` where it is neither a
 		/// constant nor lazily instantiated.
@@ -244,11 +251,12 @@ extension NodeRecords {
 
 	/// What a place's body holds, in the order it builds it: the place of a variant it calls, or a call that closes a cycle
 	/// on a variant whose place is being built above it.
-	enum BodyEntry {
+	enum BodyEntry: Equatable {
 		case place(VariantID)
 		/// A call that closes a cycle on `closingOn`'s place, building `building`: the closed-on variant's declaration, or,
-		/// in a mock's world, its twin (`TwinsOnPath.isTwin(_:of:)`), whose call hands its own wrapper the function of the
-		/// twin's place, as today's tree closes a constant and a lazy declaration of one label and type on each other.
+		/// in a mock's world, another declaration of its cycle identity (`TwinsOnPath.holdsPlaceOfItsCycleIdentity(_:)`),
+		/// whose call hands its own wrapper the function of that place, as today's tree closes a constant and a lazy
+		/// declaration of one label and type, or two spellings of one property, on each other.
 		case closer(closingOn: VariantID, building: DeclarationID)
 	}
 
@@ -268,7 +276,7 @@ extension NodeRecords {
 		///   - entries: What each variant's body holds (`BodyEntry`), by variant.
 		///   - variantsClosedOn: The variants above each variant's place that a call in its tree closes a cycle on, by
 		///     variant.
-		init(entries: [[BodyEntry]], variantsClosedOn: [Set<VariantID>], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) throws(NodeRecordRefusal) {
+		init(entries: [[BodyEntry]], variantsClosedOn: [Set<VariantID>], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCycleFacts & NodeRecordRootBody) throws(NodeRecordRefusal) {
 			functionNames = Array(repeating: nil, count: world.variantCount)
 			enclosingFunctionNames = Array(repeating: [:], count: world.variantCount)
 			var isNamed = [Bool](repeating: false, count: world.variantCount)
@@ -285,7 +293,7 @@ extension NodeRecords {
 			// The name a place's function takes before any body renames it: a child of the mock root's level that the mock
 			// names apart is built in a function named after that name (`mockConstructionRecord`).
 			func unrenamedFunctionName(of declaration: DeclarationID, property: Property) -> String {
-				let nameApart = isMockWorld && world.edges(from: world.rootDeclaration).contains(declaration) ? world.mockRootNames.nameApart(of: property) : nil
+				let nameApart = isMockWorld && world.edges(from: world.rootDeclaration).contains(declaration) ? world.rootLevelNames.nameApart(of: property) : nil
 				return ScopeGenerator.functionName(toBuildPropertyNamed: nameApart ?? property.label)
 			}
 			func callee(of entry: BodyEntry) -> VariantID {
@@ -326,8 +334,8 @@ extension NodeRecords {
 				}
 				return candidates
 			}
-			// Whether a mock's variant took a name apart that only some of the bodies that hold its place give it.
-			var isNamedApartByOnlySomeBodies = false
+			// The mock's variants that took a name apart that only some of the bodies that hold their places give them.
+			var variantsNamedApartByOnlySomeBodies = Set<VariantID>()
 			var bodies = [world.rootVariant]
 			while let variant = bodies.popLast() {
 				let enclosing = enclosingFunctionNames[Int(variant)]
@@ -365,16 +373,17 @@ extension NodeRecords {
 						childEnclosing[child] = declaredName
 					}
 					if isNamed[Int(child)] {
-						// A mock's place serves every body that holds it, so its function takes the name apart that any of them
-						// gives it, in whatever order the bodies are read; today's tree, which production's records are compared
-						// with, names the function in each body.
-						let takesNameApart = isMockWorld && functionNames[Int(child)] != functionName && (functionNames[Int(child)] == nil || functionName == nil)
+						// A place serves every body that holds it, so its function takes the name apart that any of them gives it,
+						// in whatever order the bodies are read. Today's tree names the function in each body, and its place in a
+						// body that gives no name apart calls the function its shared generator declares under the name apart,
+						// so the two write the same code (`NodeRecordsReport.functionNamedApartByAnotherBodyDifferenceName`).
+						let takesNameApart = functionNames[Int(child)] != functionName && (functionNames[Int(child)] == nil || functionName == nil)
 						guard functionNames[Int(child)] == functionName || takesNameApart, enclosingFunctionNames[Int(child)] == childEnclosing else {
 							throw .cycleBuilderNameShared
 						}
 						if takesNameApart {
 							functionNames[Int(child)] = functionNames[Int(child)] ?? functionName
-							isNamedApartByOnlySomeBodies = true
+							variantsNamedApartByOnlySomeBodies.insert(child)
 						}
 					} else {
 						isNamed[Int(child)] = true
@@ -385,21 +394,45 @@ extension NodeRecords {
 				}
 			}
 			// A name apart that a body did not give must meet no other function that body declares, and none it refers to.
-			if isNamedApartByOnlySomeBodies {
+			// Where it meets one, the variant takes a name apart that no body of the world gives any function or refers to
+			// (approved mock difference 54): the walk names the function in each body, which one place cannot.
+			func variantWhoseNameApartMeetsAnotherFunction() -> VariantID?? {
 				for variant in 0..<VariantID(world.variantCount) where isNamed[Int(variant)] {
 					let variantsByReferencedName = variantsReferenced(inBodyOf: variant, enclosing: enclosingFunctionNames[Int(variant)])
-					var declaredNames = Set<String>()
+					var childByDeclaredName = [String: VariantID]()
 					for candidate in functionCandidates(inBodyOf: variant) {
 						switch entries[Int(variant)][candidate.index] {
 						case let .place(child):
 							let name = functionNames[Int(child)] ?? candidate.name
-							guard declaredNames.insert(name).inserted, variantsByReferencedName[name].map({ $0 == [child] }) ?? true else {
-								throw .cycleBuilderNameShared
+							guard childByDeclaredName[name] == nil, variantsByReferencedName[name].map({ $0 == [child] }) ?? true else {
+								// Of the two functions that meet, the one that took its name apart from another body is renamed.
+								let met = [childByDeclaredName[name], child].compactMap(\.self)
+								return .some(met.first { variantsNamedApartByOnlySomeBodies.contains($0) })
 							}
+							childByDeclaredName[name] = child
 						case .closer:
 							break
 						}
 					}
+				}
+				return .none
+			}
+			var renamedAgain = Set<VariantID>()
+			while !variantsNamedApartByOnlySomeBodies.isEmpty, case let .some(clashing) = variantWhoseNameApartMeetsAnotherFunction() {
+				guard let child = clashing, renamedAgain.insert(child).inserted, let oldName = functionNames[Int(child)] else { throw .cycleBuilderNameShared }
+				var takenNames = Set<String>()
+				for variant in 0..<VariantID(world.variantCount) where isNamed[Int(variant)] {
+					takenNames.formUnion(variantsReferenced(inBodyOf: variant, enclosing: enclosingFunctionNames[Int(variant)]).keys)
+					takenNames.formUnion(functionCandidates(inBodyOf: variant).map(\.name))
+					takenNames.formUnion(functionNames.compactMap(\.self))
+				}
+				var name = oldName
+				while takenNames.contains(name) {
+					name += "_"
+				}
+				functionNames[Int(child)] = name
+				for variant in 0..<world.variantCount where enclosingFunctionNames[variant][child] == oldName {
+					enclosingFunctionNames[variant][child] = name
 				}
 			}
 		}

@@ -148,6 +148,7 @@ struct AdditionalDirectory: Codable, Hashable {
 	func unreadableWarning(at location: Dependency.DeclarationLocation?) -> SourceDiagnostic? {
 		let unreadableDescription: String
 		var isDirectory: ObjCBool = false
+		// safedi-source-rule: allow outsideRead — words a warning about an additional directory, before the module is assembled, which every run makes again, one the generate skip admits included.
 		if !FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) {
 			let relativePathExplanation = (entry as NSString).isAbsolutePath ? "" : " SafeDI resolves a relative path against the directory SafeDITool runs in."
 			unreadableDescription = "nothing exists at `\(path)`, so SafeDI reads no Swift files from it.\(relativePathExplanation) Correct the path"
@@ -262,6 +263,7 @@ func findSwiftFiles(inDirectories directories: [String]) async throws -> Set<Nor
 				}
 				// An entry may name a single Swift file. One that names nothing contributes no files, as a missing
 				// directory does, rather than failing when the file is read: `generate` warns about it.
+				// safedi-source-rule: allow outsideRead — finds the files an additional directory adds, before the module is assembled, which every run makes again, one the generate skip admits included; the digest covers the files found (`GenerateSkip.Digest.Entry.inputFiles`) and the module parsed from them (`module`).
 				let includedFile = FileManager.default.fileExists(atPath: includedURL.path) ? [includedURL] : []
 				return (files + includedFile).compactMap {
 					if $0.pathExtension == "swift" {
@@ -310,6 +312,9 @@ func findSwiftFiles(inDirectories directories: [String]) async throws -> Set<Nor
 ///   - isReadingModuleFile: Whether the file at a path among `filePaths` is one of the module's own files, rather than one
 ///     of a module it depends on: a mention in the module names an `internal` declaration of its own files only, so a
 ///     decision about another module's is that module's to assert.
+///   - fileNamesByParsedPath: The name of each file parsed under another path (`FileScan.relocated(to:)`), as `generate`
+///     names a file it parses under the path `scan` parses it under: its declarations keep the locations of the path it
+///     was parsed under, as in scan's cache.
 /// - Returns: The module, and what each file contributed to it.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 public func parseModule(
@@ -318,6 +323,7 @@ public func parseModule(
 	activeCompilationConditions: Set<String>,
 	keepsTypeDeclarationsOtherModulesCanName: Bool = false,
 	isReadingModuleFile: (String) -> Bool = { _ in true },
+	fileNamesByParsedPath: [String: String] = [:],
 ) async throws -> (module: ParsedModule, fileScans: [FileScan]) {
 	let parsed = try await parseModuleKeepingPlainTypeNames(
 		filePaths: filePaths,
@@ -325,6 +331,7 @@ public func parseModule(
 		activeCompilationConditions: activeCompilationConditions,
 		keepsTypeDeclarationsOtherModulesCanName: keepsTypeDeclarationsOtherModulesCanName,
 		isReadingModuleFile: isReadingModuleFile,
+		fileNamesByParsedPath: fileNamesByParsedPath,
 	)
 	return (parsed.module, parsed.fileScans)
 }
@@ -342,6 +349,7 @@ func parseModuleKeepingPlainTypeNames(
 	activeCompilationConditions: Set<String>,
 	keepsTypeDeclarationsOtherModulesCanName: Bool,
 	isReadingModuleFile: (String) -> Bool,
+	fileNamesByParsedPath: [String: String] = [:],
 ) async throws -> (module: ParsedModule, fileScans: [FileScan], keptPlainTypeNames: KeptPlainTypeNames) {
 	let defaultEvaluator = ConditionalCompilationEvaluator(activeCompilationConditions: activeCompilationConditions)
 
@@ -435,10 +443,19 @@ func parseModuleKeepingPlainTypeNames(
 				isInReadingModule: file.isInReadingModule,
 			)
 		}
+	// Named after the declarations are kept, which ask `isReadingModuleFile` by the path each file was parsed under.
+	let namedFileScans = fileNamesByParsedPath.isEmpty ? moduleFileScans : moduleFileScans.map { fileScan in
+		fileNamesByParsedPath[fileScan.path].map(fileScan.relocated(to:)) ?? fileScan
+	}
+	let namedConfiguration = configuration.map { configuration in
+		var namedConfiguration = configuration
+		namedConfiguration.sourceFilePath = configuration.sourceFilePath.map { fileNamesByParsedPath[$0] ?? $0 }
+		return namedConfiguration
+	}
 	return (
 		ParsedModule(
-			moduleInfo: ModuleInfo(moduleFileScans),
-			configuration: configuration,
+			moduleInfo: ModuleInfo(namedFileScans),
+			configuration: namedConfiguration,
 			conditionalCompilationEvaluator: evaluator,
 			additionalDirectories: configuration?.additionalDirectoriesToInclude.map(AdditionalDirectory.init(entry:)) ?? [],
 			reservedTypeNameDeclarations: (finalFileScans + skippedFileScans)
@@ -446,7 +463,7 @@ func parseModuleKeepingPlainTypeNames(
 				.flatMap(\.reservedTypeNameDeclarations)
 				.sortedInSourceOrder(),
 		),
-		moduleFileScans,
+		namedFileScans,
 		keptTypeNames,
 	)
 }
@@ -495,6 +512,7 @@ func parseSwiftFilesDeclaringTypes(
 /// The modules the file at `filePath` imports in the clauses `evaluator` selects, or `nil` when the file cannot be read.
 /// Read only on the path of an error, so the file is read and parsed again rather than kept from the module's scan.
 func importedModuleNames(ofFileAt filePath: String, conditionalCompilation evaluator: ConditionalCompilationEvaluator) -> Set<String>? {
+	// safedi-source-rule: allow outsideRead — reads an importing file again only to word an error; a run that throws leaves no generate record.
 	(try? String(contentsOfFile: filePath, encoding: .utf8)).map { source in
 		let fileVisitor = FileVisitor(conditionalCompilationEvaluator: evaluator)
 		fileVisitor.walk(Parser.parse(source: source))
@@ -503,43 +521,73 @@ func importedModuleNames(ofFileAt filePath: String, conditionalCompilation evalu
 }
 
 /// What the files at `filePaths` that can be read say in the clauses `evaluator` selects that decides an import added for a
-/// fulfiller: the imports each spells and the top-level types each declares that code in another file can name. Each file
+/// fulfiller: the imports each spells and the top-level types each declares that code in another file can name, beside
+/// a checksum of the bytes read from each, which a run the skip admits records (`GenerateSkip.OwnFilesRead`). Each file
 /// is read once, in parallel, and what `FulfillerImports.OwnFiles` keeps of them depends on no order, so nothing generated
 /// from it depends on the order the reads finish in.
-func ownFiles(at filePaths: [String], conditionalCompilation evaluator: ConditionalCompilationEvaluator) async -> FulfillerImports.OwnFiles {
+func ownFiles(at filePaths: [String], conditionalCompilation evaluator: ConditionalCompilationEvaluator) async -> OwnFilesAndRead {
 	await withTaskGroup(
-		of: OwnFile?.self,
-		returning: FulfillerImports.OwnFiles.self,
+		of: OwnFile.self,
+		returning: OwnFilesAndRead.self,
 	) { taskGroup in
 		for filePath in filePaths {
 			taskGroup.addTask {
-				(try? String(contentsOfFile: filePath, encoding: .utf8)).map { source in
-					let fileVisitor = FileVisitor(conditionalCompilationEvaluator: evaluator)
-					fileVisitor.walk(Parser.parse(source: source))
-					return OwnFile(
-						typeNames: fileVisitor.plainTypeDeclarations
-							.filter { $0.enclosingTypeAccess.isEmpty && $0.extendedType == nil && $0.isVisibleOutsideItsFile }
-							.map(\.typeDescription.plainDeclarationKey),
-						importStatements: fileVisitor.imports + fileVisitor.mockImports,
-					)
-				}
+				// safedi-source-rule: allow outsideRead — the module’s own files a generated file’s imports read, logged and checksummed into the generate record (`GenerateSkip.OwnFilesRead`), which a skip compares.
+				let contents = FileManager.default.contents(atPath: filePath)
+				return OwnFile(
+					path: filePath,
+					contents: contents,
+					declarations: contents.flatMap { String(data: $0, encoding: .utf8) }.map { source in
+						let fileVisitor = FileVisitor(conditionalCompilationEvaluator: evaluator)
+						fileVisitor.walk(Parser.parse(source: source))
+						return OwnFile.Declarations(
+							typeNames: fileVisitor.plainTypeDeclarations
+								.filter { $0.enclosingTypeAccess.isEmpty && $0.extendedType == nil && $0.isVisibleOutsideItsFile }
+								.map(\.typeDescription.plainDeclarationKey),
+							importStatements: fileVisitor.imports + fileVisitor.mockImports,
+						)
+					},
+				)
 			}
 		}
 		var typeNames = Set<String>()
 		var importStatements = [ImportStatement]()
-		for await case let file? in taskGroup {
-			typeNames.formUnion(file.typeNames)
-			importStatements += file.importStatements
+		var paths = [String]()
+		var contents = [Data?]()
+		for await file in taskGroup {
+			paths.append(file.path)
+			contents.append(file.contents)
+			if let declarations = file.declarations {
+				typeNames.formUnion(declarations.typeNames)
+				importStatements += declarations.importStatements
+			}
 		}
-		return FulfillerImports.OwnFiles(typeNames: typeNames, importStatements: importStatements)
+		return OwnFilesAndRead(
+			ownFiles: FulfillerImports.OwnFiles(typeNames: typeNames, importStatements: importStatements),
+			read: GenerateSkip.OwnFilesRead(paths: paths, contents: contents),
+		)
 	}
+}
+
+/// What `ownFiles(at:conditionalCompilation:)` returns.
+struct OwnFilesAndRead: Sendable {
+	let ownFiles: FulfillerImports.OwnFiles
+	let read: GenerateSkip.OwnFilesRead
 }
 
 /// What `ownFiles(at:conditionalCompilation:)` reads of one file. A struct, never a tuple (`taskGroupTupleElement` in
 /// `.claude/rules/source-rules.md`).
 private struct OwnFile: Sendable {
-	let typeNames: [String]
-	let importStatements: [ImportStatement]
+	/// What the file declares, where it can be read as UTF-8 text.
+	struct Declarations: Sendable {
+		let typeNames: [String]
+		let importStatements: [ImportStatement]
+	}
+
+	let path: String
+	/// The bytes read, or `nil` where none could be.
+	let contents: Data?
+	let declarations: Declarations?
 }
 
 /// What one file contributed to the module.
@@ -1147,6 +1195,7 @@ struct UnreadableSwiftFileError: Error, CustomStringConvertible {
 	/// The error of reading `path`, which failed with `error`.
 	init(path: String, failure error: any Error) {
 		self.path = path
+		// safedi-source-rule: allow outsideRead — words an error about a file that cannot be read.
 		reason = if !FileManager.default.fileExists(atPath: path) {
 			.missing
 		} else if let code = (error as? CocoaError)?.code, code == .fileReadInapplicableStringEncoding || code == .fileReadCorruptFile {
@@ -1185,6 +1234,7 @@ struct UnreadableSwiftFileError: Error, CustomStringConvertible {
 /// - Throws: `UnreadableSwiftFileError` when the file cannot be read as UTF-8 text.
 func swiftFileContents(atPath path: String) throws(UnreadableSwiftFileError) -> String {
 	do {
+		// safedi-source-rule: allow outsideRead — reads a Swift file to parse it before the module is assembled, which every run makes again, one the generate skip admits included, whose result the digest covers (`GenerateSkip.Digest.Entry.module`, `configuration`), or, through `DiagnosticLocator`, to locate a diagnostic, which every run locates again.
 		return try String(contentsOfFile: path, encoding: .utf8)
 	} catch {
 		throw UnreadableSwiftFileError(path: path, failure: error)

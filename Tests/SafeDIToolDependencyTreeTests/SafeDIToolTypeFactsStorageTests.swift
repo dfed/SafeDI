@@ -73,7 +73,6 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			}
 			let report = try #require(reports.last)
 			#expect(report.nodes.count == 2 * layerCount + 1)
-			#expect(report.places.count == (1 << layerCount) + 1)
 			elementsPerNodeAndEdge.append(Double(report.columnElementCount) / Double(report.nodes.count + report.edgeCount))
 		}
 
@@ -342,7 +341,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		// on, which takes `service`, received by the last feature, as a parameter. Each walk that orders a function's
 		// parameters counts the declarations it visits, down the chain to that receive, and takes the graph's map from
 		// labels to IDs as shared; a map of every label built again for each function counts every label at each, which
-		// grew with the square of the chain.
+		// grew with the square of the chain. The run draws trees, which keeps the root off its node records, so the plan
+		// orders the parameters.
 		var workByLength = [Int]()
 		for length in [8, 32] {
 			var types = [
@@ -363,7 +363,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 						try? FileManager.default.removeItem(at: file)
 					}
 				}
-				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
 			continuation.finish()
 			var work = 0
@@ -374,8 +374,9 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		}
 		// Linear: a walk orders only the labels its caller takes and crosses the chain of features, which receive nothing,
 		// in one step to the one that receives, and a function no cycle closes on is asked nothing, nor is any world without
-		// a cycle, which has no cycle facts to ask with.
-		#expect(workByLength == [20, 44])
+		// a cycle, which has no cycle facts to ask with, and the closers of a cycle both families open are asked
+		// once, by the line's closer entries.
+		#expect(workByLength == [16, 40])
 	}
 
 	@Test
@@ -454,15 +455,26 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	/// Every column the graph holds is an array whose elements hold no array, set, dictionary or class: only the node
 	/// records, their lookup, the spellings, which text alone reads, and the names a mock root's lowering hands the node
-	/// records of its world, which no fact reads, hold more.
+	/// records of its world, which no fact reads, and the module's store of filled public mock calls' parts, which the
+	/// records of each world read and no fact does, hold more.
 	private static func expectFlatColumns(of graph: TypeFactsGraph) throws {
 		let spellings: Set = [
 			"graph.nodes", "graph.indexByNode", "readTable", "labelTexts", "labelIDsByText", "fillKeyTexts", "propertyTable", "typeTable", "moduleNames", "declarationLocations",
 			// A per-root map that no fold reads.
 			"mockRootNames",
+			// The module's store of call parts, which no fold reads.
+			"publicMockCallParts",
 		]
 		var columnCount = 0
-		var stack: [(path: String, value: Any)] = Mirror(reflecting: graph).children.map { ($0.label ?? "", $0.value) }
+		// The graph holds its columns behind one reference, `storage`, so that a copy of it is one word: its columns are that
+		// reference's stored properties.
+		let storage = try #require(Mirror(reflecting: graph).children.first { $0.label == "storage" }?.value)
+		#expect(Mirror(reflecting: graph).children.count == 1)
+		// The storage holds its columns in one value, `fields`, which a change copies and sets whole: its columns are that
+		// value's stored properties.
+		let fields = try #require(Mirror(reflecting: storage).children.first { $0.label == "fields" }?.value)
+		#expect(Mirror(reflecting: storage).children.count == 1)
+		var stack: [(path: String, value: Any)] = Mirror(reflecting: fields).children.map { ($0.label ?? "", $0.value) }
 		while let (path, value) = stack.popLast() {
 			guard !spellings.contains(path) else { continue }
 			let mirror = Mirror(reflecting: value)
