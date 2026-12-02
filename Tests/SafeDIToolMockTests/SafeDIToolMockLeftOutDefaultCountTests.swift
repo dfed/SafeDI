@@ -1,0 +1,339 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// How often a mock laid out from node records evaluates a default beneath an edge the configurations leave out, against
+/// the mock's walk (`MockKindsAcceptance`). Each default of these fixtures counts itself (`DefaultCount`), and each
+/// probe is the number of defaults one call of a mock evaluates. The walk makes no configuration beneath such an edge: it
+/// leaves each construction there to its initializer's own defaults, so a laid-out mock that makes a configuration
+/// there and reads it, or makes one and never reads it, evaluates defaults the walk never does.
+struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_evaluatesWalksDefaults_whenLeftOutEdgeEntersTypeThatBuildsBadge() async throws {
+		// `Alpha` builds `Badge` and sorts first, so the configurations leave out `Bravo` → `Alpha`.
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
+			fixtureFiles: Self.twoTypeCycle(entry: "Bravo", badgeHolder: "Alpha"),
+			probes: Self.cycleProbes(names: ["Bravo", "Alpha"], badgeHolder: "Alpha"),
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_evaluatesWalksDefaults_whenThreeTypeCycleIsNamedInEveryOrder() async throws {
+		for names in Self.permutations(of: ["Alpha", "Bravo", "Charlie"]) {
+			try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
+				fixtureFiles: Self.threeTypeCycle(names: names),
+				probes: Self.cycleProbes(names: names, badgeHolder: names[1]),
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_evaluatesWalksDefaults_whenCycleIsReenteredBeneathSiblingWithDefault() async throws {
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
+			fixtureFiles: Self.reenteredCycle(followers: "followersBuilder: Instantiator<Followers>", followersRead: "followersBuilder.instantiate()"),
+			probes: Self.reenteredProbes(followersRead: "followersBuilder.instantiate()"),
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_evaluatesWalksDefaults_whenCycleIsReenteredThroughLazyWrapperBeneathSiblingWithDefault() async throws {
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
+			fixtureFiles: Self.reenteredCycle(followers: "followers: LazilyInstantiated<Followers>", followersRead: "followers.instance"),
+			probes: Self.reenteredProbes(followersRead: "followers.instance"),
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_evaluatesWalksDefaults_whenTypeWithDefaultIsBuiltAlongLeftOutEdge() async throws {
+		let fixture = [
+			"Counter.swift": Self.counter + Self.state,
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(parentBuilder: Instantiator<Parent>, childBuilder: Instantiator<Child>) {
+			        self.parentBuilder = parentBuilder
+			        self.childBuilder = childBuilder
+			    }
+
+			    @Instantiated let parentBuilder: Instantiator<Parent>
+			    @Instantiated let childBuilder: Instantiator<Child>
+			}
+			""",
+			"Parent.swift": """
+			@Instantiable
+			public final class Parent: Instantiable {
+			    public init(childBuilder: Instantiator<Child>) {
+			        self.childBuilder = childBuilder
+			    }
+
+			    @Instantiated let childBuilder: Instantiator<Child>
+			}
+			""",
+			"Child.swift": """
+			@Instantiable
+			public final class Child: Instantiable {
+			    public init(parentBuilder: Instantiator<Parent>, state: State = State()) {
+			        self.parentBuilder = parentBuilder
+			        self.state = state
+			    }
+
+			    @Instantiated let parentBuilder: Instantiator<Parent>
+			    let state: State
+			}
+			""",
+		]
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixture, probes: [
+			Self.countProbe("Root.mock().parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate()"),
+			Self.countProbe("Root.mock().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate()"),
+			Self.countProbe("Root.mock(safeDIOverrides: .init(childBuilder: .init(state: State()))).childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate()"),
+		], filesToDelete: &filesToDelete)
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// A count of the defaults evaluated: each default of the fixtures takes the next.
+	private static let counter = """
+	public enum DefaultCount {
+	    nonisolated(unsafe) public static var value = 0
+	    public static func next() -> Int {
+	        value += 1
+	        return value
+	    }
+	}
+
+	"""
+
+	private static let state = """
+	public final class State {
+	    public init() {
+	        serial = DefaultCount.next()
+	    }
+
+	    public let serial: Int
+	}
+
+	"""
+
+	/// A probe whose value is the number of defaults `expression` evaluates.
+	private static func countProbe(_ expression: String) -> DifferentialValueProbe {
+		DifferentialValueProbe(name: "defaults evaluated by \(expression)", expression: "{ let before = DefaultCount.value; _ = \(expression); return DefaultCount.value - before }()")
+	}
+
+	/// Every order of `elements`, in a fixed order.
+	private static func permutations(of elements: [String]) -> [[String]] {
+		guard elements.count > 1 else { return [elements] }
+		var result = [[String]]()
+		for (index, element) in elements.enumerated() {
+			var rest = elements
+			rest.remove(at: index)
+			for tail in permutations(of: rest) {
+				result.append([element] + tail)
+			}
+		}
+		return result
+	}
+
+	private static let badge = """
+	@Instantiable
+	public final class Badge: Instantiable {
+	    public init(title: String = "default#\\(DefaultCount.next())") {
+	        self.title = title
+	    }
+
+	    public let title: String
+	}
+	"""
+
+	private static func root(entry: String) -> String {
+		"""
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(entryBuilder: Instantiator<\(entry)>) {
+		        self.entryBuilder = entryBuilder
+		    }
+
+		    @Instantiated public let entryBuilder: Instantiator<\(entry)>
+		}
+		"""
+	}
+
+	/// A cycle link: `name` builds `next` lazily, and `Badge` too when `buildsBadge`.
+	private static func link(_ name: String, next: String, buildsBadge: Bool) -> String {
+		if buildsBadge {
+			"""
+			@Instantiable(generateMock: true)
+			public final class \(name): Instantiable {
+			    public init(nextBuilder: Instantiator<\(next)>, badge: Badge) {
+			        self.nextBuilder = nextBuilder
+			        self.badge = badge
+			    }
+
+			    @Instantiated public let nextBuilder: Instantiator<\(next)>
+			    @Instantiated public let badge: Badge
+			}
+			"""
+		} else {
+			"""
+			@Instantiable(generateMock: true)
+			public final class \(name): Instantiable {
+			    public init(nextBuilder: Instantiator<\(next)>) {
+			        self.nextBuilder = nextBuilder
+			    }
+
+			    @Instantiated public let nextBuilder: Instantiator<\(next)>
+			}
+			"""
+		}
+	}
+
+	/// `Root` → `entry` ↔ `badgeHolder` through `Instantiator`s, with `badgeHolder` building `Badge`.
+	private static func twoTypeCycle(entry: String, badgeHolder: String) -> [String: String] {
+		[
+			"Counter.swift": counter,
+			"Badge.swift": badge,
+			"Root.swift": root(entry: entry),
+			"\(entry).swift": link(entry, next: badgeHolder, buildsBadge: false),
+			"\(badgeHolder).swift": link(badgeHolder, next: entry, buildsBadge: true),
+		]
+	}
+
+	/// `Root` → `names[0]` → `names[1]` → `names[2]` → `names[0]` through `Instantiator`s, with `names[1]` building
+	/// `Badge`.
+	private static func threeTypeCycle(names: [String]) -> [String: String] {
+		[
+			"Counter.swift": counter,
+			"Badge.swift": badge,
+			"Root.swift": root(entry: names[0]),
+			"\(names[0]).swift": link(names[0], next: names[1], buildsBadge: false),
+			"\(names[1]).swift": link(names[1], next: names[2], buildsBadge: true),
+			"\(names[2]).swift": link(names[2], next: names[0], buildsBadge: false),
+		]
+	}
+
+	/// Counts of the defaults evaluated by a lap and by several laps of a cycle of `names`, entered from `Root` and from
+	/// each type's own mock, with no override, with the badge's title set, and with its builder set.
+	private static func cycleProbes(names: [String], badgeHolder: String) -> [DifferentialValueProbe] {
+		let laps = 2 * names.count + 1
+		func instantiations(_ count: Int) -> String {
+			String(repeating: ".nextBuilder.instantiate()", count: count)
+		}
+		var probes = [
+			countProbe("Root.mock().entryBuilder.instantiate()\(instantiations(laps))"),
+		]
+		for name in names {
+			probes.append(countProbe("\(name).mock()\(instantiations(laps))"))
+		}
+		probes.append(countProbe("\(badgeHolder).mock(safeDIOverrides: .init(badge: .init(title: \"holder\")))\(instantiations(laps))"))
+		probes.append(countProbe("\(badgeHolder).mock(safeDIOverrides: .init(badge: .init { _ in Badge(title: \"built\") }))\(instantiations(laps))"))
+		return probes
+	}
+
+	/// `AppScreen` → `Profile`, which builds `Followers`, which builds `Profile` again, and `Settings`, whose `state` has a
+	/// default.
+	private static func reenteredCycle(followers: String, followersRead: String) -> [String: String] {
+		let followersLabel = followers.prefix { $0 != ":" }
+		return [
+			"Counter.swift": counter + state,
+			"AppScreen.swift": """
+			@Instantiable(generateMock: true)
+			public final class AppScreen: Instantiable {
+			    public init(profile: Profile) {
+			        self.profile = profile
+			    }
+
+			    @Instantiated let profile: Profile
+			}
+			""",
+			"Profile.swift": """
+			@Instantiable(generateMock: true)
+			public final class Profile: Instantiable {
+			    public init(\(followers), settingsBuilder: Instantiator<Settings>) {
+			        self.\(followersLabel) = \(followersLabel)
+			        self.settingsBuilder = settingsBuilder
+			    }
+
+			    @Instantiated let \(followers)
+			    @Instantiated let settingsBuilder: Instantiator<Settings>
+			}
+			""",
+			"Followers.swift": """
+			@Instantiable
+			public final class Followers: Instantiable {
+			    public init(profileBuilder: Instantiator<Profile>) {
+			        self.profileBuilder = profileBuilder
+			    }
+
+			    @Instantiated let profileBuilder: Instantiator<Profile>
+			}
+			""",
+			"Settings.swift": """
+			@Instantiable
+			public final class Settings: Instantiable {
+			    public init(state: State = State()) {
+			        self.state = state
+			    }
+
+			    let state: State
+			}
+			""",
+		]
+	}
+
+	private static func reenteredProbes(followersRead: String) -> [DifferentialValueProbe] {
+		let lap = ".\(followersRead).profileBuilder.instantiate()"
+		return [
+			countProbe("AppScreen.mock().profile\(lap)\(lap)"),
+			countProbe("AppScreen.mock().profile\(lap)\(lap).settingsBuilder.instantiate()"),
+			countProbe("Profile.mock()\(lap)\(lap)"),
+			countProbe("Profile.mock()\(lap)\(lap).settingsBuilder.instantiate()"),
+			countProbe("Profile.mock(safeDIOverrides: .init(settingsBuilder: .init(state: State())))\(lap).settingsBuilder.instantiate()"),
+		]
+	}
+}
