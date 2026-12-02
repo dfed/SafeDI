@@ -3867,38 +3867,39 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let renamed: X? = safeDIOverrides.renamed
-		        func __safeDI_aBuilder(renamed: X?) -> A {
-		            func __safeDI_midBuilder() -> Mid {
-		                func __safeDI_source() -> X {
-		                    func __safeDI_leaf() -> Leaf {
-		                        let renamed: X? = nil // Declared as Leaf.renamed
-		                        let leaf2 = if let safeDIBuilder = safeDIOverrides.aBuilder.midBuilder.source.leaf.leaf2 { safeDIBuilder(renamed) } else { Leaf2(renamed: renamed) }
-		                        return if let safeDIBuilder = safeDIOverrides.aBuilder.midBuilder.source.leaf.safeDIBuilder { safeDIBuilder(renamed, leaf2) } else { Leaf(renamed: renamed, leaf2: leaf2) }
-		                    }
-		                    let leaf: Leaf = __safeDI_leaf()
-		                    return if let safeDIBuilder = safeDIOverrides.aBuilder.midBuilder.source.safeDIBuilder { safeDIBuilder(leaf) } else { X(leaf: leaf) }
-		                }
-		                let source: X = __safeDI_source()
-		                func __safeDI_renamed() -> X {
-		                    func __safeDI_leaf() -> Leaf {
-		                        let renamed: X? = source // Declared as Leaf.renamed
-		                        let leaf2 = if let safeDIBuilder = safeDIOverrides.aBuilder.midBuilder.renamed.leaf.leaf2 { safeDIBuilder(renamed) } else { Leaf2(renamed: renamed) }
-		                        return if let safeDIBuilder = safeDIOverrides.aBuilder.midBuilder.renamed.leaf.safeDIBuilder { safeDIBuilder(renamed, leaf2) } else { Leaf(renamed: renamed, leaf2: leaf2) }
-		                    }
-		                    let leaf: Leaf = __safeDI_leaf()
-		                    return if let safeDIBuilder = safeDIOverrides.aBuilder.midBuilder.renamed.safeDIBuilder { safeDIBuilder(leaf) } else { X(leaf: leaf) }
-		                }
-		                let renamed: X = __safeDI_renamed()
-		                let aBuilder = Instantiator<A> {
-		                    __safeDI_aBuilder(renamed: renamed)
-		                }
-		                return if let safeDIBuilder = safeDIOverrides.aBuilder.midBuilder.safeDIBuilder { safeDIBuilder(source, renamed, aBuilder) } else { Mid(source: source, renamed: renamed, aBuilder: aBuilder) }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_aBuilder(renamed: X?, __safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
+		            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(renamed, midBuilder) } else { A(renamed: renamed, midBuilder: midBuilder) }
+		        }
+		        func __safeDI_midBuilder(__safeDI_entered: __safeDI_Entered<Mid.SafeDIMockConfiguration>) -> Mid {
+		            let source: X = __safeDI_source(safeDIOverrides: __safeDI_entered.configuration.source)
+		            let renamed: X = __safeDI_renamed(source: source, safeDIOverrides: __safeDI_entered.configuration.renamed)
+		            let aBuilder = Instantiator<A> {
+		                __safeDI_aBuilder(renamed: renamed, __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
 		            }
-		            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-		            return if let safeDIBuilder = safeDIOverrides.aBuilder.safeDIBuilder { safeDIBuilder(renamed, midBuilder) } else { A(renamed: renamed, midBuilder: midBuilder) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(source, renamed, aBuilder) } else { Mid(source: source, renamed: renamed, aBuilder: aBuilder) }
+		        }
+		        func __safeDI_source(safeDIOverrides: X.SafeDIMockConfiguration) -> X {
+		            let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { X(leaf: leaf) }
+		        }
+		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
+		            let renamed: X? = nil // Declared as Leaf.renamed
+		            let leaf2 = if let safeDIBuilder = safeDIOverrides.leaf2 { safeDIBuilder(renamed) } else { Leaf2(renamed: renamed) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(renamed, leaf2) } else { Leaf(renamed: renamed, leaf2: leaf2) }
+		        }
+		        func __safeDI_renamed(source: X, safeDIOverrides: X.SafeDIMockConfiguration) -> X {
+		            let leaf: Leaf = __safeDI_leaf_(source: source, safeDIOverrides: safeDIOverrides.leaf)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { X(leaf: leaf) }
+		        }
+		        func __safeDI_leaf_(source: X, safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
+		            let renamed: X? = source // Declared as Leaf.renamed
+		            let leaf2 = if let safeDIBuilder = safeDIOverrides.leaf2 { safeDIBuilder(renamed) } else { Leaf2(renamed: renamed) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(renamed, leaf2) } else { Leaf(renamed: renamed, leaf2: leaf2) }
 		        }
 		        let aBuilder = Instantiator<A> {
-		            __safeDI_aBuilder(renamed: renamed)
+		            __safeDI_aBuilder(renamed: renamed, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder))
 		        }
 		        return Root(aBuilder: aBuilder)
 		    }
