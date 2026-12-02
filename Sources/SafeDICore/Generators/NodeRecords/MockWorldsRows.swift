@@ -836,6 +836,18 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.outcomes(of: variant)
 	}
 
+	func sourceIsPinned(ofCall edgeIndex: Int, of variant: VariantID, at position: Int) -> Bool {
+		graph.sourceIsPinned(ofCall: edgeIndex, of: variant, at: position)
+	}
+
+	func pinnedReads(of variant: VariantID, at position: Int) -> TypeFactsPinnedReads {
+		graph.pinnedReads(of: variant, at: position)
+	}
+
+	func pinIsUndecided(of variant: VariantID, at position: Int) -> Bool {
+		graph.pinIsUndecided(of: variant, at: position)
+	}
+
 	func declaredProperty(ofKey key: AnswerID) -> Property? {
 		graph.declaredProperty(ofKey: key)
 	}
