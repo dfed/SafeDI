@@ -112,7 +112,6 @@ actor TypeFactsModuleSet {
 
 	/// The driver's builder of the set, used only in its serial phase.
 	struct Builder {
-
 		/// The view of the world `scope` roots, built now unless the builder holds it already: a root several of the
 		/// driver's steps read is built once. `walk`, the walk of the world's declarations a step made to decide whether
 		/// to build it, is handed to the world rather than walked again. The builder holds a world it builds only where
