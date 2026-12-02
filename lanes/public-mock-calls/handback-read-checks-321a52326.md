@@ -58,3 +58,10 @@ heap peak: E24-public-mock: head 87.8 MB against main 87.8 MB = 1.000 (massif; p
 heap peak: E24-public-mock: head 87.8 MB against line 87.8 MB = 1.000 (massif; python3 -I /mnt/project-files/productivity/tools/shape-cost.py head=<head tool> main=<main tool> line=<line tool> -- LPB:5 M80x80-calling-mocks E24-public-mock)
 
 head = 321a52326 with switches on via lay-out-mocks all; main = e160ab6ac; line = 22aad6a8f; all release, --static-swift-stdlib. Against the line: instructions 1.000, 1.000, 1.001; heap peak 1.005 (LPB), 1.043 (M80: 20.3 against 19.5 MB), 1.000 (E24). Against the line before (5b47dd77b) the same step measured M80 heap 1.001, so the 0.8 MB is how step 1 meets 22aad6a8f's module tables, not yet explained.
+
+## M80 heap 1.043: re-measured (integrator's ask, 21:10Z)
+Two more runs back to back, head 321a52326 against line 22aad6a8f, same static tools ("main" in these lines is the line tool):
+heap peak: M80x80-calling-mocks: head 20.1 MB against line 20.3 MB = 0.990 (massif; run 1)
+heap peak: M80x80-calling-mocks: head 20.1 MB against line 20.0 MB = 1.002 (massif; run 2)
+instructions: M80x80-calling-mocks: head 5513.5 M against line 5518.5 M = 0.999; run 2 5515.3 M against 5515.9 M = 1.000 (callgrind)
+The line's own M80 massif peak read 19.5, 20.3 and 20.0 MB across three runs, and the head's 20.3, 20.1 and 20.1, so the 1.043 was run-to-run spread in the line's measurement (the threaded generate's peak snapshot moves by about 0.8 MB), not this step.
