@@ -3081,6 +3081,7 @@ enum GraphFuzzerGenerator {
 			twinRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.twinRandomSeedMask)
 			renamedLazyReaderRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.renamedLazyReaderRandomSeedMask)
 			renameSplitRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.renameSplitRandomSeedMask)
+			lazyInstanceNamedApartRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.lazyInstanceNamedApartRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3180,6 +3181,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingMockRootEnteringDenseCycleTwice(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingErasedBuilderFirstReachingMockedType(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingLazyInstanceReadBesideLabelNamedApart(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3717,6 +3720,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingRenameFulfilledByValueAndWrapper`'s choices: whether a graph gains `RenameSplitRoot`'s tree, and
 		/// every shape of that tree.
 		private var renameSplitRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingLazyInstanceReadBesideLabelNamedApart`'s choices: whether a graph gains `ApartScreen`'s tree,
+		/// and every shape of that tree.
+		private var lazyInstanceNamedApartRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -9276,6 +9282,55 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let renamedLazyReaderRandomSeedMask: UInt64 = 0x52656E4C617A79
+
+		// MARK: A lazy instance read beside a label its mock names apart
+
+		/// The base corpus's draw, in one graph of sixteen, of a rename of a lazy instance whose label a mock names apart.
+		/// `ApartScreen`, whose mock is generated, instantiates or receives `apartValue` as an `ApartLegacy` and receives
+		/// `ApartLogger` and `ApartTracker` (built beneath the screen, a type receiving `apartValue` in another form would be
+		/// hidden by the screen's, which the plugin rejects). The tracker receives `apartValue` as a
+		/// `LazilyInstantiated<ApartValue>` (its `Sendable` kind in a `Sendable` graph), which the mock promotes and names
+		/// apart from the screen's `ApartLegacy`. The logger receives the same wrapper only if available, as an optional,
+		/// and renames its instance, `@Received(fulfilledByDependencyNamed: "apartValue", ofType: ApartValue.self)`. The
+		/// rename must read the instance through the wrapper the mock names apart, never through the logger's optional
+		/// binding, which does not compile. The logger's and the screen's properties come in orders of their own.
+		/// `lazyInstanceNamedApartRandom` draws only for this pass, after every other, and only in the base corpus.
+		private mutating func addingLazyInstanceReadBesideLabelNamedApart(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, lazyInstanceNamedApartRandom.percentChance(6) else { return declarations }
+			var declarations = declarations
+			let screenInstantiatesLegacy = lazyInstanceNamedApartRandom.percentChance(50)
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			func append(_ name: String, arguments: [String] = [], _ properties: [PropertyDeclaration]) {
+				var properties = properties
+				for index in properties.indices.reversed() {
+					properties.swapAt(index, lazyInstanceNamedApartRandom.integer(in: 0...index))
+				}
+				declarations.append(TypeDeclaration(
+					name: "\(prefix)\(name)",
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: conformances,
+				))
+			}
+			let valueName = "\(prefix)ApartValue"
+			let wrapped = "\(lazilyInstantiatedWrapper(isSendable: sendability == .sendable))<\(valueName)>"
+			append("ApartValue", [])
+			append("ApartLegacy", [])
+			append("ApartTracker", [PropertyDeclaration(attribute: "@Received", label: "apartValue", type: wrapped)])
+			append("ApartLogger", [
+				PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "apartValue", type: "\(wrapped)?"),
+				PropertyDeclaration(attribute: "@Received(fulfilledByDependencyNamed: \"apartValue\", ofType: \(valueName).self)", label: "apartRenamed", type: valueName),
+			])
+			append("ApartScreen", arguments: ["generateMock: true"], [
+				PropertyDeclaration(attribute: screenInstantiatesLegacy ? "@Instantiated" : "@Received", label: "apartValue", type: "\(prefix)ApartLegacy"),
+				PropertyDeclaration(attribute: "@Received", label: "apartLogger", type: "\(prefix)ApartLogger"),
+				PropertyDeclaration(attribute: "@Received", label: "apartTracker", type: "\(prefix)ApartTracker"),
+			])
+			return declarations
+		}
+
+		private static let lazyInstanceNamedApartRandomSeedMask: UInt64 = 0x4170617274
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
