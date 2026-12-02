@@ -18,6 +18,10 @@ if [ ! -d "$on_source" ]; then
   git fetch -q --depth 1 origin "$on_commit"
   git worktree add -q --detach "$on_source" "$on_commit"
 fi
+if [ "${FLIP_RECORDS_FILLED_CALLS:-}" = 1 ]; then  # the control: the ship set with recordsFilledCalls off
+  sed -i 's/@TaskLocal public static var recordsFilledCalls = true/@TaskLocal public static var recordsFilledCalls = false/' "$on_source/Sources/SafeDICore/Generators/NodeRecords/NodeRecordsObservation.swift"
+  grep -q 'recordsFilledCalls = false' "$on_source/Sources/SafeDICore/Generators/NodeRecords/NodeRecordsObservation.swift"
+fi
 ( cd "$on_source" && swift build -c release --traits sourceBuild --product SafeDITool && swift build --traits sourceBuild --target SafeDI )
 cp "$on_source/.build/release/SafeDITool" "$prepared/on/SafeDITool"
 cp "$on_source/.build/debug/SafeDIMacros-tool" "$prepared/plugin/SafeDIMacros-tool"

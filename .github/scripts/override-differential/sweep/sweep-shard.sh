@@ -1,5 +1,6 @@
 #!/bin/bash
-# sweep-shard.sh SHARD SHARDS PREPARED RESULTS
+# sweep-shard.sh SHARD SHARDS PREPARED RESULTS [h]
+# With `h`: gen3 seeds 0...499 (flag wech) and 500...999 (flag mwech), the holder draw, both orders: 2,000 graphs.
 # For .github/workflows/sweep.yml: this shard's graphs of the counted-defaults override differential, the seeds that
 # leave SHARD when divided by SHARDS, of gen3 0...249 (flag wec), gen3 250...499 (flag mwec) and gen2 0...499 (flag
 # mv), each in both orders: 2,000 graphs over all shards. One line per graph in RESULTS/graphs.txt, and for each graph
@@ -22,9 +23,14 @@ batch() { # batch SRC FIRST LAST FLAG
   done | xargs -P "$jobs" -L 1 bash "$here/run-graph.sh" >> "$results/graphs.txt" 2>&1
 }
 : > "$results/graphs.txt"; : > "$results/counts.txt"
-batch gen3 0 249 wec
-batch gen3 250 499 mwec
-batch gen2 0 499 mv
+if [ "${5:-}" = h ]; then
+  batch gen3 0 499 wech
+  batch gen3 500 999 mwech
+else
+  batch gen3 0 249 wec
+  batch gen3 250 499 mwec
+  batch gen2 0 499 mv
+fi
 # The evaluations and kept order of every probed graph: a probe can differ in its count of evaluations, or in the
 # order of the instances it keeps, with every printed value equal, so counts.py reads each graph, not only differing ones.
 # Only a graph with something to report gets lines in counts.txt.
