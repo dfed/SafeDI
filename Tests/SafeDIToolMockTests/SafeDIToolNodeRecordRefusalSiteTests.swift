@@ -434,7 +434,8 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesSendableAutoclosureArgumentSite_whenChildTakesSendableAutoclosureDefault() async throws {
+	mutating func mock_namesSendableAutoclosureArgumentSite_whenChildTakingSendableAutoclosureDefaultBuildsChildOfItsOwn() async throws {
+		// `Leaf` builds `Detail`, so the walk's locals cover `Detail`'s configuration too, which no record reads yet.
 		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -442,11 +443,19 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 					"""
 					@Instantiable
 					public final class Leaf: Instantiable, Sendable {
-					    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+					    public init(detail: Detail, tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+					        self.detail = detail
 					        self.tag = tag
 					    }
 
+					    @Instantiated let detail: Detail
 					    let tag: @Sendable () -> String
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Detail: Instantiable, Sendable {
+					    public init() {}
 					}
 					""",
 				],

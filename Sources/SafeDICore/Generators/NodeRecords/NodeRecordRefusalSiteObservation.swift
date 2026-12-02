@@ -53,8 +53,8 @@ public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 	/// A call of another module's public mock in a variant where `mock()` passes a wrapper it makes by a name apart, which
 	/// the call's record does not read (`NodeRecords.mockNamesReadApart(in:)`).
 	case callPassedWrapperNamedApart = "B7"
-	/// A construction that takes a `@Sendable` `@autoclosure` default-valued argument
-	/// (`NodeRecords.passesValueNoRecordMakes(_:given:)`).
+	/// A construction that takes a `@Sendable` `@autoclosure` default-valued argument, where its node starts no extraction of
+	/// its own (`NodeRecords.startsSendableAutoclosureExtraction(_:in:)`).
 	case sendableAutoclosureArgument = "C1a"
 	/// A construction that takes an argument a dependency's label names without fulfilling it.
 	case argumentNamedLikeDependencyItDoesNotTake = "C1b"

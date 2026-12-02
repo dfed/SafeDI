@@ -238,7 +238,23 @@ extension NodeRecords {
 			}
 			record.alternatives.insert(leftOut, at: 0)
 		}
-		guard let publicMock else { return record }
+		guard let publicMock else {
+			// An internal mock's node that passes a field to a `@Sendable` `@autoclosure` reads the locals its parent's body
+			// binds before its function, which captures them, and is handed nothing (`startsSendableAutoclosureExtraction(_:in:)`).
+			guard startsSendableAutoclosureExtraction(declaration, in: world), let locals = publicMockActorLocals(of: declaration, startedBy: declaration, in: world) else { return record }
+			record.passedArguments = []
+			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
+				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
+			}
+			record.alternatives = [ConstructionAlternative(
+				closure: .read(locals.builder.local),
+				bindingName: ReservedName.configurationBuilderPropertyName,
+				requiresAbsent: [],
+				use: .calledWithConstructionArguments,
+				resultWrapper: nil,
+			)]
+			return record
+		}
 		if let start = publicMockActorExtractionStart(of: declaration, in: world), let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) {
 			// A node built for an actor's argument reads the locals of its extraction (`NodeRecords+PublicMockActor.swift`),
 			// which its function captures, and is handed nothing.

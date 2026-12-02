@@ -21,18 +21,14 @@
 // The mock kind `mockDefaultValuedParameter`: a node whose construction takes a parameter with a default value, which a
 // mock holds as a field of the type's configuration and the node's construction reads.
 extension NodeRecords {
-	/// Whether a call of `construction` a mock writes passes a value no record makes yet. An argument a dependency of
-	/// `dependencies` fulfills is that dependency's read, a default-valued one no dependency's label names is a field of the
-	/// node's configuration (`mockConfigurationFieldArguments(of:in:)`) or left to its default
-	/// (`Initializer.Argument.isLeftToItsDefault`), and every other one is refused: an argument a dependency's label names
-	/// without fulfilling it, which the mock's walk passes that dependency, and a `@Sendable` `@autoclosure`, which it
-	/// passes a local the node's function reads the configuration into.
-	static func passesValueNoRecordMakes(_ construction: Initializer, given dependencies: [Dependency]) -> Bool {
-		construction.arguments.contains { site(ofValueNoRecordMakes: $0, given: dependencies) != nil }
-	}
-
-	/// The site of each argument of `construction` a call passes a value no record makes for, in the order of the
-	/// arguments, each site once (`passesValueNoRecordMakes(_:given:)`), for a test that observes the sites.
+	/// The site of each argument of `construction` a call a mock writes passes a value no record makes for, in the order of
+	/// the arguments, each site once. An argument a dependency of `dependencies` fulfills is that dependency's read, a
+	/// default-valued one no dependency's label names is a field of the node's configuration
+	/// (`mockConfigurationFieldArguments(of:in:)`) or left to its default (`Initializer.Argument.isLeftToItsDefault`), and
+	/// every other one has a site: an argument a dependency's label names without fulfilling it, which the mock's walk
+	/// passes that dependency, and a `@Sendable` `@autoclosure`, which it passes a local the node's parent reads the
+	/// configuration into, a site the records lift where the node starts an extraction of its own
+	/// (`startsSendableAutoclosureExtraction(_:in:)`).
 	static func sitesOfValuesNoRecordMakes(_ construction: Initializer, given dependencies: [Dependency]) -> [NodeRecordRefusalSite] {
 		var sites = [NodeRecordRefusalSite]()
 		for site in construction.arguments.compactMap({ site(ofValueNoRecordMakes: $0, given: dependencies) }) where !sites.contains(site) {

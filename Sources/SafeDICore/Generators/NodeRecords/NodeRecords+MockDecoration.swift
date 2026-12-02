@@ -94,9 +94,16 @@ extension NodeRecords {
 		// function is handed, so its override is read into a local before it (`isWrapperSentToActor(_:in:)`).
 		// The root's own default-valued parameters are parameters of `mock()`, which the root's lowering judges
 		// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:bindsOnlyNodesBesideNames:sitesOfBindingsBeforeNodes:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`).
-		if declaration != world.rootDeclaration, let construction = mockConstructionFunction(of: declaration, in: world), passesValueNoRecordMakes(construction, given: instantiable.dependencies) {
-			NodeRecordRefusalSiteObservation.observe(in: world, sites: sitesOfValuesNoRecordMakes(construction, given: instantiable.dependencies))
-			refusals.append(.mockDefaultValuedParameter)
+		// A `@Sendable` `@autoclosure` argument is the records' where the node starts an extraction of its own
+		// (`startsSendableAutoclosureExtraction(_:in:)`).
+		if declaration != world.rootDeclaration, let construction = mockConstructionFunction(of: declaration, in: world) {
+			let sites = sitesOfValuesNoRecordMakes(construction, given: instantiable.dependencies).filter { site in
+				site != .sendableAutoclosureArgument || !startsSendableAutoclosureExtraction(declaration, in: world)
+			}
+			if !sites.isEmpty {
+				NodeRecordRefusalSiteObservation.observe(in: world, sites: sites)
+				refusals.append(.mockDefaultValuedParameter)
+			}
 		}
 		// A child the mock root names apart reads the root's field under that name, where every read of its label is one
 		// the records make (`NodeRecords+MockOverrideNotParentField.swift`).
