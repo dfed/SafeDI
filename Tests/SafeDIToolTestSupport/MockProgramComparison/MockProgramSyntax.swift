@@ -256,6 +256,44 @@ struct MockProgramText {
 	/// texts hold it unresolved, and it is read as a comment on both sides.
 	static let unreadTypesMarker = "\u{1}UnreadTypes\u{1}"
 
+	/// `production`, the root's generated production file, with its initializer spelled as the `mock()` of the root that
+	/// `records` mocks: the signature becomes `static func mock() -> Root` and the closing `self.init(` becomes
+	/// `return Root(`, on the lines they held, so that a verdict's line numbers are production's.
+	static func productionInitializerAsMock(_ production: String, rootTypeOf records: String) throws -> String {
+		guard let rootType = extensions(in: parsed(records)).first(where: { extensionDeclaration in
+			extensionDeclaration.memberBlock.members.contains { $0.decl.as(FunctionDeclSyntax.self)?.name.text == "mock" }
+		})?.extendedType.trimmedDescription else {
+			throw MockProgramFault(stage: "parse", line: nil, reason: "the records declare no mock()")
+		}
+		let file = parsed(production)
+		guard !file.hasError else { throw MockProgramFault(stage: "parse", line: nil, reason: "the production text does not parse") }
+		let initializers = extensions(in: file).filter { $0.extendedType.trimmedDescription == rootType }.flatMap { extensionDeclaration in
+			extensionDeclaration.memberBlock.members.compactMap { $0.decl.as(InitializerDeclSyntax.self) }
+		}
+		guard initializers.count == 1, let initializer = initializers.first, let body = initializer.body else {
+			throw MockProgramFault(stage: "parse", line: nil, reason: "the production text declares \(initializers.count) initializers of \(rootType)")
+		}
+		guard initializer.signature.parameterClause.parameters.isEmpty else {
+			throw MockProgramFault(stage: "parse", line: nil, reason: "the production initializer of \(rootType) takes arguments")
+		}
+		guard let last = body.statements.last?.item.as(FunctionCallExprSyntax.self),
+		      let callee = last.calledExpression.as(MemberAccessExprSyntax.self),
+		      callee.base?.trimmedDescription == "self", callee.declName.baseName.text == "init"
+		else {
+			throw MockProgramFault(stage: "parse", line: nil, reason: "the production initializer of \(rootType) does not end in self.init(…)")
+		}
+		let utf8 = Array(production.utf8)
+		func text(_ start: AbsolutePosition, _ end: AbsolutePosition) -> String {
+			String(decoding: utf8[start.utf8Offset..<end.utf8Offset], as: UTF8.self)
+		}
+		let signatureStart = initializer.modifiers.first?.positionAfterSkippingLeadingTrivia ?? initializer.initKeyword.positionAfterSkippingLeadingTrivia
+		return text(AbsolutePosition(utf8Offset: 0), signatureStart)
+			+ "static func mock() -> \(rootType) "
+			+ text(body.leftBrace.positionAfterSkippingLeadingTrivia, callee.positionAfterSkippingLeadingTrivia)
+			+ "return \(rootType)"
+			+ text(callee.endPositionBeforeTrailingTrivia, AbsolutePosition(utf8Offset: utf8.count))
+	}
+
 	static func parsed(_ text: String) -> SourceFileSyntax {
 		// Each marker line is emptied rather than removed, so that every line a verdict names keeps its number.
 		let text = text.split(separator: "\n", omittingEmptySubsequences: false)
