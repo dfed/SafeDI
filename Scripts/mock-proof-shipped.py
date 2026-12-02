@@ -34,7 +34,8 @@ of each module that declares an initializer and no mock(), one file per module t
   OUT/releases/<seed>-<UUID>/production-off/<module>.swift   OFF_TOOL's
   OUT/releases/<seed>-<UUID>/meta.tsv                        seed, graph file
   OUT/releases/<seed>-<UUID>/modules.txt                     the graph's modules in its order, one a line
-and the same production-on/ and production-off/ in each of the graph's pair folders.
+and the same production-on/ and production-off/ in each of the graph's pair folders, beside
+walk-module-declarations.swift, OFF_TOOL's file-scope type declarations in the pair's module.
 
 OUT/graphs.tsv lists every graph: seed, graph file, and `pairs N`, `identical`, `rejected by both`, `rejected by ON`
 or `rejected by OFF` with the first error. OUT/seeds.tsv lists every seed of --seeds (or every seed a graph names):
@@ -200,6 +201,10 @@ def prove(job):
                 with open(os.path.join(pair, 'production.swift'), 'w') as file:
                     file.write('\n\n'.join(production) + '\n')
             if release:
+                # The older release's mocks read its own file-scope declarations (its entered places), as the newer's read
+                # module-declarations.swift.
+                with open(os.path.join(pair, 'walk-module-declarations.swift'), 'w') as file:
+                    file.write('\n\n'.join(off_blocks[module][1]) + '\n')
                 write_production(pair, production_sides, list(on_outputs))
             with open(os.path.join(pair, 'meta.tsv'), 'w') as file:
                 file.write('\t'.join([str(graph['seed']), os.path.basename(path), module, name]) + '\n')

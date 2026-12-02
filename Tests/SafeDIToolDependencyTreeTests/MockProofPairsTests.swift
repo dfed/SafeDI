@@ -83,7 +83,8 @@ struct MockProofPairsTests {
 	/// its output folder, and doing nothing where it is unset. For each graph's folder under `releases/`, it compares the
 	/// older release's production (`production-off/`) with the newer's (`production-on/`), module by module in the graph's
 	/// order (`modules.txt`), and writes a line per root to `releases.production.tsv`: folder, root, verdict. For each pair
-	/// folder under `pairs/`, it compares the older release's mock (`walk.swift`, `walk-home*.swift`, its production) with
+	/// folder under `pairs/`, it compares the older release's mock (`walk.swift`, `walk-home*.swift`,
+	/// `walk-module-declarations.swift`, its production) with
 	/// the newer's (`records.swift`, `home*.swift`, `module-declarations.swift`, its production), and writes
 	/// `pairs.releases.tsv`: folder, verdict. In a verdict, "records" is the older release and "walk" the newer. Records an
 	/// issue for every verdict not EQUAL.
@@ -133,7 +134,7 @@ struct MockProofPairsTests {
 				)
 				let older = try (
 					root: String(contentsOfFile: folder + "/walk.swift", encoding: .utf8),
-					homes: texts(in: folder) { $0.hasPrefix("walk-home") },
+					homes: texts(in: folder) { $0.hasPrefix("walk-home") || $0 == "walk-module-declarations.swift" },
 					production: production(of: folder, side: "production-off"),
 				)
 				verdict = MockProgramComparison.compareReleases(first: older, second: newer).description
