@@ -6477,6 +6477,124 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutCallFromNodeRecords_whenCallInSendableFunctionReceivesValueOnlyIfAvailableMockTakesNoOverrideOf() async throws {
+		// `Wrapper` is built in the `@Sendable` builder function of a `SendableInstantiator`, which would capture an override of
+		// `session`, which is not `Sendable`: `mock()` takes none, and the call passes `nil`, as the walk passes it.
+		let (output, reports) = try await mockOfRoot(
+			feed: Self.screen(receivesSessionOnlyIfAvailable: true),
+			app: """
+			@Instantiable
+			public struct Wrapper: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(wrapperBuilder: SendableInstantiator<Wrapper>) {
+			        self.wrapperBuilder = wrapperBuilder
+			    }
+
+			    @Instantiated let wrapperBuilder: SendableInstantiator<Wrapper>
+			}
+			""",
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            wrapperBuilder: Wrapper.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                wrapperBuilder: wrapperBuilder
+		            )
+		        }
+
+		        var wrapperBuilder: Wrapper.SafeDIMockConfiguration { __safeDI_storage.wrapperBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                wrapperBuilder: Wrapper.SafeDIMockConfiguration
+		            ) {
+		                self.wrapperBuilder = wrapperBuilder
+		            }
+
+		            let wrapperBuilder: Wrapper.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_wrapperBuilder__overrides = safeDIOverrides.wrapperBuilder
+		        @Sendable nonisolated func __safeDI_wrapperBuilder() -> Wrapper {
+		            _ = Screen.__safeDI_Screen_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            let screen = Screen.__safeDI_mock(session: nil, safeDIOverrides: __safeDI_wrapperBuilder__overrides.screen?() ?? .init())
+		            return if let safeDIBuilder = __safeDI_wrapperBuilder__overrides.safeDIBuilder { safeDIBuilder(screen) } else { Wrapper(screen: screen) }
+		        }
+		        let wrapperBuilder = SendableInstantiator<Wrapper>(__safeDI_wrapperBuilder)
+		        return Root(wrapperBuilder: wrapperBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Wrapper {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            screen: (@Sendable () -> Screen.SafeDIOverrides)? = nil,
+		            _ safeDIBuilder: (@Sendable (Screen) -> Wrapper)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var screen: (@Sendable () -> Screen.SafeDIOverrides)? { __safeDI_storage.screen }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (Screen) -> Wrapper)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                screen: (@Sendable () -> Screen.SafeDIOverrides)?,
+		                safeDIBuilder: (@Sendable (Screen) -> Wrapper)?
+		            ) {
+		                self.screen = screen
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let screen: (@Sendable () -> Screen.SafeDIOverrides)?
+		            let safeDIBuilder: (@Sendable (Screen) -> Wrapper)?
+		        }
+		    }
+		}
+		#endif
+
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCall_whenRootNamesApartLabelCalledMockReceives() async throws {
 		// `Root`’s mock promotes `session` as a `Session` and as a `Token` and names the two apart, so the call’s function
 		// binds the `Session` under its label before the call passes it, as the receive of any node named apart is bound

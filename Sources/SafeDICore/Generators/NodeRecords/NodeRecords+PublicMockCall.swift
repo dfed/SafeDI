@@ -265,7 +265,9 @@ extension NodeRecords {
 			// own, which `mock()` binds under its label too.
 			guard isCalled || (world.isMockWorld && callee == world.rootVariant) else { throw .onlyIfAvailable }
 			readsMockRootsReceive = readsMockRootsReceive || !isCalled
-			readsOverrideTheRootDoesNotReceive = readsOverrideTheRootDoesNotReceive || (!isCalled && !world.scope(of: world.rootDeclaration).instantiable.dependencies.contains(where: { $0.source == .received(onlyIfAvailable: true) && $0.property == dependency.property }))
+			// A value `mock()` takes no override of, such as one only a call inside a `@Sendable` function receives whose type is
+			// not `Sendable`, is passed `nil` there, as the walk passes it, wherever the call is made.
+			readsOverrideTheRootDoesNotReceive = readsOverrideTheRootDoesNotReceive || (!isCalled && !world.scope(of: world.rootDeclaration).instantiable.dependencies.contains(where: { $0.source == .received(onlyIfAvailable: true) && $0.property == dependency.property }) && world.rootLevelNames.onlyIfAvailableOverrideProperties.contains(dependency.property))
 		}
 		// A call the root's body makes reads the override by the name the root binds it under; a call inside a function reads
 		// the parameter its function takes under the label.
