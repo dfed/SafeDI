@@ -2,7 +2,9 @@
 """Usage: generate-time-check.py [--runs N] [--large-memory-runs N] [--limit RATIO] [--memory-limit RATIO]
                                 [--large-memory-limit RATIO] [--size-limit RATIO] [--shapes NAME,…]
                                 [--growth NAME,…] [--growth-runs N] [--growth-limit RATIO] [--summary FILE]
-                                [--same-sources] BASE_TOOL HEAD_TOOL DIRECTORY
+                                [--same-sources] [--report-time] [--report-growth-time] [--report-only]
+                                [--base-name NAME]
+                                BASE_TOOL HEAD_TOOL DIRECTORY
        generate-time-check.py --self-test DIRECTORY
 
 Compares how long two builds of `SafeDITool` take to `generate` synthetic dependency graphs, and exits 1 when
@@ -12,6 +14,15 @@ peak with one allocator arena.
 "Check Generate Time on Linux"
 in ci.yml runs it with main's tool as BASE_TOOL and the change's as HEAD_TOOL, so a change that makes generation several
 times slower is seen before it lands, not when an adopter's build slows down.
+
+With `--report-time`, a shape's wall time over its limit against the base is listed apart and printed as a warning,
+and does not make the check exit 1: one tool's wall time differs between runners and between runs of one runner, so
+such a finding is settled by reading the figures, never by running again. `--report-growth-time` does the same for a
+growth row's wall time at more layers, which CI does not pass: a row's time is the one measure that sees work that
+grows and writes nothing more. Peak memory, `.safedi` size, generated code and a shape the head tool cannot generate
+fail as before. With
+`--report-only` no finding fails, which is how CI compares the change's tool with the newest release's (`--base-name`
+names that base in the report's first line). CI posts the reports as one comment on the pull request.
 
 It also compares the size of each module's `.safedi` file, which every build system that runs `generate` per module
 stores, uploads to its cache and reads back for each module above it, and exits 1 when a module's file from HEAD_TOOL
@@ -1710,6 +1721,18 @@ def generated_code(modules, output, under_plugin=None):
 # MARK: Comparing
 
 
+class Timing(str):
+    """A finding about wall time alone, which differs between runners and between runs of one runner: listed with the
+    failures, and under `--report-time` reported without failing the check."""
+
+
+class GrowthTiming(Timing):
+    """A growth row's wall time over its limit, which `--report-time` leaves a failure and `--report-growth-time`
+    reports: wall time is the only measure that sees work which grows and writes nothing more, so a row's time stays
+    a failure until another measure of that work, which is the same on every run, has a limit."""
+
+
+
 def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, size_limit, large_memory_limit=1.1, large_memory_shapes=LARGE_MEMORY_SHAPES, large_memory_runs=LARGE_MEMORY_RUNS, accepted_sizes=ACCEPTED_MODULE_INFO_BYTES, one_arena_only_shapes=ONE_ARENA_ONLY_SHAPES):
     """Returns (the time and memory table's rows, the size table's rows, the failures)."""
     rows = []
@@ -1763,7 +1786,7 @@ def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, 
         ratio = median["head"][0] / median["base"][0]
         over = ratio >= shape_limit and median["head"][0] - median["base"][0] > NOISE_FLOOR_SECONDS
         if over:
-            failures.append(f"{shape}: `generate` took {ratio:.2f} times as long as the base tool ({median['head'][0]:.3f} s against {median['base'][0]:.3f} s, median wall of {runs}); the limit is {shape_limit:g}")
+            failures.append(Timing(f"{shape}: `generate` took {ratio:.2f} times as long as the base tool ({median['head'][0]:.3f} s against {median['base'][0]:.3f} s, median wall of {runs}); the limit is {shape_limit:g}"))
         memory_ratio = median["head"][2] / median["base"][2]
         memory_over = not one_arena_only and memory_ratio >= shape_memory_limit and median["head"][2] - median["base"][2] > MEMORY_NOISE_FLOOR_BYTES
         if memory_over:
@@ -1852,15 +1875,25 @@ def grow(head_tool, directory, growth_rows, runs, limit, time_limit=GROWTH_TIME_
             measure_limit = row_limits.get(measure, limit)
             if ratio >= measure_limit and larger - smaller > floor:
                 over.append(measure)
-                failures.append(f"{name}: at {depths[1]} layers `generate` {phrase.format(ratio=ratio, fewer=depths[0])} ({printed(larger)} against {printed(smaller)}); the limit is {measure_limit:g}, and the graph has {depths[1] / depths[0]:.2f} times the layers")
+                failure = f"{name}: at {depths[1]} layers `generate` {phrase.format(ratio=ratio, fewer=depths[0])} ({printed(larger)} against {printed(smaller)}); the limit is {measure_limit:g}, and the graph has {depths[1] / depths[0]:.2f} times the layers"
+                failures.append(GrowthTiming(failure) if measure == "time" else failure)
             cells.append(f"{printed(smaller)}, {printed(larger)}, {ratio:.2f}" + (f" (limit {measure_limit:g})" if measure in row_limits else ""))
         rows.append(f"| {name} | {depths[0]} and {depths[1]} | {' | '.join(cells)} | {'**' + ' and '.join(over) + ' over the limit**' if over else 'within the limits'} |")
         print(f"{name}: at {depths[0]} and {depths[1]} layers, " + "; ".join(f"{measure} {cell}" for (measure, _, _, _, _), cell in zip(measures, cells)), flush=True)
     return rows, failures
 
 
-def report(rows, size_rows, failures, runs, limit, memory_limit, size_limit, summary, large_memory_limit=1.1, large_memory_runs=LARGE_MEMORY_RUNS, growth_rows=[], growth_runs=GROWTH_RUNS, growth_limit=2.0):
-    lines = [f"`generate` time and peak memory, head against base: median of {runs} alternating runs; a shape fails at {limit:g} times the base's wall time or {memory_limit:g} times its peak memory, and {', '.join(sorted(LARGE_MEMORY_SHAPES))} also at {min(memory_limit, large_memory_limit):g} times the base's median peak of {large_memory_runs} more runs with one allocator arena. {', '.join(sorted(ONE_ARENA_ONLY_SHAPES))} are compared on their runs with one arena alone, at {memory_limit:g} or at the shape's own memory limit.", "",
+def report(rows, size_rows, failures, runs, limit, memory_limit, size_limit, summary, large_memory_limit=1.1, large_memory_runs=LARGE_MEMORY_RUNS, growth_rows=[], growth_runs=GROWTH_RUNS, growth_limit=2.0, reported=lambda failure: False, base="base"):
+    """Prints the tables and the findings, appends them to `summary`, and returns the findings that fail the check:
+    those `reported` is false of. The others are listed apart. `base` names the base tool in the headline."""
+    listed = [failure for failure in failures if reported(failure)]
+    failing = [failure for failure in failures if not reported(failure)]
+    headline = f"**`generate`, head against {base}: {len(failing)} failure(s)" + (f", and {len(listed)} finding(s) reported and not failed" if listed else "") + ".**"
+    # The findings first and the tables folded, so that a comment made of this report reads in a few lines.
+    lines = [headline, ""] + [f"- {failure}" for failure in failing]
+    if listed:
+        lines += ["", "Reported and not failed:", ""] + [f"- {failure}" for failure in listed]
+    lines += ["", "<details><summary>Every shape and row</summary>", "", f"`generate` time and peak memory, head against base: median of {runs} alternating runs; a shape fails at {limit:g} times the base's wall time or {memory_limit:g} times its peak memory, and {', '.join(sorted(LARGE_MEMORY_SHAPES))} also at {min(memory_limit, large_memory_limit):g} times the base's median peak of {large_memory_runs} more runs with one allocator arena. {', '.join(sorted(ONE_ARENA_ONLY_SHAPES))} are compared on their runs with one arena alone, at {memory_limit:g} or at the shape's own memory limit.", "",
              "| Shape | Runs | Base wall / CPU | Head wall / CPU | Head / base (wall) | Base peak | Head peak | Head / base (peak) | Generated code | Verdict |",
              "|---|---|---|---|---|---|---|---|---|---|"] + rows
     lines += ["", f"`.safedi` size, head against base: a module fails at {size_limit:g} times the base's bytes.", "",
@@ -1868,15 +1901,18 @@ def report(rows, size_rows, failures, runs, limit, memory_limit, size_limit, sum
     if growth_rows:
         lines += ["", f"Growth, the head tool alone: each row at its layers and at {GROWTH_STEP} more, or at the two numbers it names; median of {growth_runs} alternating runs for time, and of {growth_runs} more with one allocator arena for peak memory. A measure fails at {growth_limit:g} times the smaller graph's, or at the limit beside it.", "",
                   "| Row | Layers | Wall: fewer layers, more, ratio | Peak memory | `.safedi` bytes | Generated code | Verdict |", "|---|---|---|---|---|---|---|"] + growth_rows
-    lines += [""] + [f"- {failure}" for failure in failures]
+    lines += ["", "</details>"]
     text = "\n".join(lines) + "\n"
     print(text)
     if summary:
         with open(summary, "a") as handle:
             handle.write(text)
-    for failure in failures:
-        if os.environ.get("GITHUB_ACTIONS") == "true":
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        for failure in failing:
             print(f"::error::{failure.splitlines()[0]}")
+        for failure in listed:
+            print(f"::warning::{failure.splitlines()[0]}")
+    return failing
 
 
 # MARK: Self-test
@@ -2038,6 +2074,21 @@ def self_test(directory):
     expect_growth_under_plugin("growth-under-the-plugin-of-code-with-their-cube", tool("cubic-code-under-the-plugin", 0.0, grows={"code": 3}), 1, "**code over the limit**")
     expect_growth_under_plugin("growth-under-the-plugin-scan-refused", tool("scan-refuses", 0.0, refuses=True), 1, "**failed**")
     expect_growth_under_plugin("growth-under-the-plugin-never-ends", tool("never-ends-under-the-plugin", 30.0), 1, "**failed**", time_limit=1)
+    # A wall time over its limit is a `Timing`, against the base and in a growth row alike, and nothing else is: a
+    # report told to list those apart returns only the other findings, which still fail the check.
+    _, _, found = compare(fast, tool("slower-and-more-memory", 0.2, allocates=64 * 1024 * 1024), f"{directory}/reported-against-the-base", ["E16-seam"], 3, 2.0, 1.3, 2.0, large_memory_shapes=frozenset(), one_arena_only_shapes=frozenset())
+    _, growth_found = grow(tool("cubic-time-and-code", 0.00001, grows={"time": 3, "code": 3}), f"{directory}/reported-growth", {"P": (shape_p, 4, {})}, 3, 2.0)
+    kinds = [[isinstance(finding, Timing) for finding in findings] for findings in (found, growth_found)]
+    if kinds != [[True, False], [True, False]] or isinstance(found[0], GrowthTiming) or not isinstance(growth_found[0], GrowthTiming):
+        failures.append(f"a slower head that needs more memory, and a row whose time and code grow, gave {found} and {growth_found}, whose wall times are {kinds}")
+    for name, reported, expected, lines in (("all-fail", lambda finding: False, 4, ["head against base: 4 failure(s).**"]),
+                                            ("times-reported", lambda finding: isinstance(finding, Timing), 2, ["head against base: 2 failure(s), and 2 finding(s) reported and not failed.**", "Reported and not failed:"]),
+                                            ("all-reported", lambda finding: True, 0, ["head against base: 0 failure(s), and 4 finding(s) reported and not failed.**"])):
+        failing = report([], [], found + growth_found, 3, 2.0, 1.3, 2.0, f"{directory}/summary-{name}.md", reported=reported)
+        with open(f"{directory}/summary-{name}.md") as handle:
+            text = handle.read()
+        if len(failing) != expected or any(reported(finding) for finding in failing) or not all(line in text for line in lines):
+            failures.append(f"report {name}: of two wall times and two other findings it returned {failing} and wrote {text!r}")
     for row, parts in GROWTH_ROWS.items():
         build, (fewer, more), row_limits, timed_module = row_parts(parts)
         if not set(row_limits) <= {"time", "memory", "size", "code"}:
@@ -2124,6 +2175,10 @@ def main(arguments):
     growth_limit = 2.0
     summary = None
     same_sources = False
+    report_time = False
+    report_growth_time = False
+    report_only = False
+    base_name = "base"
     positional = []
     self_testing = False
     while arguments:
@@ -2132,7 +2187,13 @@ def main(arguments):
             self_testing = True
         elif argument == "--same-sources":
             same_sources = True
-        elif argument in ("--runs", "--large-memory-runs", "--limit", "--memory-limit", "--large-memory-limit", "--size-limit", "--shapes", "--growth", "--growth-runs", "--growth-limit", "--summary") and arguments:
+        elif argument == "--report-time":
+            report_time = True
+        elif argument == "--report-growth-time":
+            report_growth_time = True
+        elif argument == "--report-only":
+            report_only = True
+        elif argument in ("--runs", "--large-memory-runs", "--limit", "--memory-limit", "--large-memory-limit", "--size-limit", "--shapes", "--growth", "--growth-runs", "--growth-limit", "--summary", "--base-name") and arguments:
             value = arguments.pop(0)
             if argument == "--runs":
                 runs = int(value)
@@ -2154,6 +2215,8 @@ def main(arguments):
                 growth_runs = int(value)
             elif argument == "--growth-limit":
                 growth_limit = float(value)
+            elif argument == "--base-name":
+                base_name = value
             else:
                 summary = value
         else:
@@ -2180,8 +2243,9 @@ def main(arguments):
             rows, size_rows, failures = compare(os.path.abspath(positional[0]), os.path.abspath(positional[1]), directory, shapes, runs, limit, memory_limit, size_limit, large_memory_limit, large_memory_runs=large_memory_runs)
         growth_rows, growth_failures = grow(os.path.abspath(positional[1]), directory, {row: GROWTH_ROWS[row] for row in growth}, growth_runs, growth_limit)
         failures += growth_failures
-        report(rows, size_rows, failures, runs, limit, memory_limit, size_limit, summary, large_memory_limit, large_memory_runs, growth_rows, growth_runs, growth_limit)
-        return 1 if failures else 0
+        failing = report(rows, size_rows, failures, runs, limit, memory_limit, size_limit, summary, large_memory_limit, large_memory_runs, growth_rows, growth_runs, growth_limit,
+                         reported=lambda failure: report_only or (report_growth_time if isinstance(failure, GrowthTiming) else report_time and isinstance(failure, Timing)), base=base_name)
+        return 1 if failing else 0
 
 
 if __name__ == "__main__":
