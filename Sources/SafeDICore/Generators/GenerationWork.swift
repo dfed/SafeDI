@@ -367,9 +367,10 @@ public struct GenerationWork: Sendable {
 		/// elements as the declarations squared, which no generation read.
 		case holdingWorldFacts
 		/// Holding what the declarations of a module's worlds of per-type facts read and receive from above: the 32-bit
-		/// elements of the reads table, the read and label columns, the rows of what each subtree reads and receives, and
-		/// the property facts they read, once per world (`TypeFactsGraph.readColumnsElementCount`). Each world held them
-		/// for every declaration it reaches, so roots that share declarations held them once per root.
+		/// elements of each world's read and label columns with their offsets and its rows of what each subtree reads and
+		/// receives (`TypeFactsGraph.readColumnsElementCount`), and of the reads table once for the module's tables, as
+		/// each world adds to it (`TypeFactsModuleTables.publishedReads()`). Each world held them for every declaration it
+		/// reaches, so roots that share declarations held them once per root.
 		case holdingReadColumns
 		/// Sizing the bit-set folds of a world's graph whose columns are the module's read or label IDs (`TypeFactsGraph.readColumns`,
 		/// `ReadsBeneathFills`): the columns of each such fold, and the entries of the column space that numbers the module's

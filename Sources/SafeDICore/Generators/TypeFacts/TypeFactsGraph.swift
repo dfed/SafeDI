@@ -2446,9 +2446,13 @@ struct TypeFactsGraph: Sendable {
 		return count
 	}
 
-	/// The elements of `columnElementCount` that hold what the declarations read and receive from above.
+	/// The elements of `columnElementCount` that hold what the declarations read and receive from above, of those the world
+	/// owns: its read and label columns with their offsets, and its rows of reads and receives. The read table is the
+	/// tables', recorded once where the tables publish it (`TypeFactsModuleTables.publishedReads()`), and the property
+	/// facts are the tables', recorded by `makingModulePropertyFacts`: storage the module holds is recorded once, by the
+	/// module, never by each world that sees it.
 	var readColumnsElementCount: Int {
-		var count = propertyFacts.columnElementCount + readTable.count + readColumn.count + readOffsets.count + labelColumn.count + labelOffsets.count
+		var count = readColumn.count + readOffsets.count + labelColumn.count + labelOffsets.count
 		count += 2 * (reads.wordCount + receives.wordCount)
 		return count
 	}
