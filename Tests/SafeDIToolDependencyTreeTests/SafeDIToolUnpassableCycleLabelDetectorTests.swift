@@ -201,7 +201,7 @@ struct SafeDIToolUnpassableCycleLabelDetectorTests: ~Copyable {
 			)
 		}
 		continuation.finish()
-		return (output, await Self.detections(in: stream))
+		return await (output, Self.detections(in: stream))
 	}
 
 	/// The detections of a graph whose generation throws, with the error it throws.
@@ -223,7 +223,7 @@ struct SafeDIToolUnpassableCycleLabelDetectorTests: ~Copyable {
 			message = "\(error)"
 		}
 		continuation.finish()
-		return (message, await Self.detections(in: stream))
+		return await (message, Self.detections(in: stream))
 	}
 
 	private static func detections(in stream: AsyncStream<(String, Detection)>) async -> [String: Detection] {
