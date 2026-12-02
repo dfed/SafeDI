@@ -309,14 +309,16 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			)
 			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 			_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
-					var filesMade = [URL]()
-					defer {
-						for file in filesMade {
-							try? FileManager.default.removeItem(at: file)
+				try await NodeRecordsObservation.$laysOutPublicMockPlaces.withValue(true) {
+					try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
+						var filesMade = [URL]()
+						defer {
+							for file in filesMade {
+								try? FileManager.default.removeItem(at: file)
+							}
 						}
+						return try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 					}
-					return try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 				}
 			}
 			continuation.finish()
