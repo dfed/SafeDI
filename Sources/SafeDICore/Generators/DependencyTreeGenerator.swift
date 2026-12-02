@@ -1139,6 +1139,9 @@ public actor DependencyTreeGenerator {
 			// the limit is built, checked and generated exactly as before any root was planned by type. So is a root
 			// past it whose tree reaches no cycle or holds a shape outside the plan: the tree is built on, and nothing
 			// built is thrown away, so only a root the plan can take pays for a tree abandoned.
+			for forcer in treeForcers {
+				TreeFallbackObservation.record(.productionRootTree(forcer), root: scope.instantiable.concreteInstantiable.asSource)
+			}
 			var todaysTree: ScopeGenerator?
 			do {
 				todaysTree = try record.createScopeGenerator(
@@ -1231,6 +1234,9 @@ public actor DependencyTreeGenerator {
 						constructionMemo: &constructionMemo,
 					)
 					drawnTree = scopeGenerator
+					if drawsTrees {
+						TreeFallbackObservation.record(.drawnGraphTree, root: scope.instantiable.concreteInstantiable.asSource)
+					}
 					if comparesWithTodaysTree {
 						todaysTree = scopeGenerator
 					}

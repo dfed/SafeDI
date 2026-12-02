@@ -659,6 +659,7 @@ extension DependencyTreeGenerator {
 		var instancesReadThroughWrapperParameters = Set<Property>()
 		// A public mock's tree built with builders has holes, whose places no memo holds, so only the tree built without
 		// them shares the mock roots' memo.
+		TreeFallbackObservation.record(.mockRootTree, root: instantiable.concreteInstantiable.asSource)
 		func mockRootGenerator(builders: ShapedBuilders?, constructionMemo: inout ConstructionMemo) throws -> ScopeGenerator {
 			try mockRootRecord.createScopeGenerator(
 				in: mockRootTable,
