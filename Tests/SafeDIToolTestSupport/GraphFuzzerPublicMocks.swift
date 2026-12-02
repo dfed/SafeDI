@@ -826,6 +826,10 @@ struct GraphFuzzerPublicMockDraw {
 		drawTwinsPublicMock(random: &twinRandom)
 		var passThroughRingRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockPassThroughRingRandomSeedMask)
 		drawPassThroughRingPublicMock(random: &passThroughRingRandom)
+		if Self.drawsCallerValueFormsOfSharedCall {
+			var sharedCallRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.publicMockSharedCallCallerFormsRandomSeedMask)
+			drawCallerValueFormsOfSharedCall(random: &sharedCallRandom)
+		}
 	}
 
 	/// The files of the graph, each beginning with its module's marker: as drawn, or, for the known-right path of the
@@ -1011,6 +1015,12 @@ struct GraphFuzzerPublicMockDraw {
 	/// Draws only a place a public mock's tree instantiates only if available (`drawOptionalPlacePublicMock`): rolls added
 	/// after the rest of the draw was pinned, so that its other shapes are drawn as before.
 	static let publicMockOptionalPlaceRandomSeedMask: UInt64 = 0x7075626D6B6F7074
+	/// Draws only two mocked consumers that call one public mock whose fill captures a value they declare in two forms
+	/// (`drawCallerValueFormsOfSharedCall`), where `drawsCallerValueFormsOfSharedCall` is on.
+	static let publicMockSharedCallCallerFormsRandomSeedMask: UInt64 = 0x7075626D6B736366
+	/// Whether the draw adds `drawCallerValueFormsOfSharedCall`'s types. The corpus draws none, so that its pins stand;
+	/// `SafeDIToolGraphFuzzerSharedCallCallerFormsTests` switches it on for the seeds it names.
+	@TaskLocal static var drawsCallerValueFormsOfSharedCall = false
 	/// What begins the comment in `T6`'s file that holds its hand-written caller's call, after the caller's module:
 	/// `// publicMockCaller in FuzzOther: S1_T6.mock(s1_HoleBuilder: …)`. `GraphFuzzerOracle.addingPublicMockCallers` reads it.
 	static let publicMockCallerMarker = "// publicMockCaller in "
@@ -2393,6 +2403,48 @@ struct GraphFuzzerPublicMockDraw {
 		}
 		files.append(File(module: .seamModule, declarations: declaringModuleDeclarations))
 		files.append(File(module: consumerModule, declarations: consumerDeclarations))
+	}
+
+	/// Two mocked consumers that call one public mock whose fill captures a value they declare in two forms, in three graphs
+	/// in five: `ShareCall`, a `.public` type of the declaring module with an `internal` initializer, holds a place of
+	/// `ShareApi`, which `ShareLive`, beside the consumers, fills; `ShareLive` receives `shareToken`, which `ShareCall` does
+	/// not hold, so that the fill captures the caller's declaration. `ShareValueRoot` declares `shareToken` by value and
+	/// `ShareLazyRoot` as a `LazilyInstantiated`, or, in half the `Sendable` graphs, a `SendableLazilyInstantiated`; each
+	/// declares it before or after `shareCall`, and either root is declared first, so that either is the first world to
+	/// make the call. With mock worlds shared, a part of the call made in one world and read in the other spells the first
+	/// world's form. Every roll is made before any is read.
+	private mutating func drawCallerValueFormsOfSharedCall(random: inout GraphFuzzerRandomNumberGenerator) {
+		let drawsShape = random.percentChance(60)
+		let consumerModuleRoll = random.integer(in: 0...1)
+		let valueRootFirst = random.percentChance(50)
+		let valueRootDeclaresTokenFirst = random.percentChance(50)
+		let lazyRootDeclaresTokenFirst = random.percentChance(50)
+		let wrapperIsSendable = random.percentChance(50)
+		let consumerModules = consumerModules
+		guard drawsShape, !consumerModules.isEmpty, !hasDifferingMockCondition else { return }
+		let consumerModule = consumerModules[consumerModuleRoll % consumerModules.count]
+		let conformances = isSendableGraph ? ["@unchecked Sendable"] : []
+		let apiName = name("ShareApi")
+		let tokenName = name("ShareToken")
+		var call = InstantiableClass(name: name("ShareCall"), conformances: conformances)
+		call.mockGeneration = ".public"
+		call.initializerAccess = .internal
+		call.properties = [Property(attribute: "@Instantiated", label: "shareApi", type: "any \(apiName)")]
+		var live = InstantiableClass(name: name("ShareLive"), conformances: [apiName] + conformances)
+		live.arguments = ["fulfillingAdditionalTypes: [\(apiName).self]"]
+		live.properties = [Property(attribute: "@Received", label: "shareToken", type: tokenName)]
+		let callProperty = Property(attribute: "@Instantiated", label: "shareCall", type: call.name)
+		let valueToken = Property(attribute: "@Instantiated", label: "shareToken", type: tokenName)
+		let lazyToken = Property(attribute: "@Instantiated", label: "shareToken", type: "\(isSendableGraph && wrapperIsSendable ? "SendableLazilyInstantiated" : "LazilyInstantiated")<\(tokenName)>")
+		var valueRoot = InstantiableClass(name: name("ShareValueRoot"), conformances: conformances)
+		valueRoot.mockGeneration = "true"
+		valueRoot.properties = valueRootDeclaresTokenFirst ? [valueToken, callProperty] : [callProperty, valueToken]
+		var lazyRoot = InstantiableClass(name: name("ShareLazyRoot"), conformances: conformances)
+		lazyRoot.mockGeneration = "true"
+		lazyRoot.properties = lazyRootDeclaresTokenFirst ? [lazyToken, callProperty] : [callProperty, lazyToken]
+		let roots = valueRootFirst ? [valueRoot, lazyRoot] : [lazyRoot, valueRoot]
+		files.append(File(module: .seamModule, declarations: [protocolDeclaration(apiName), Self.renderer(of: call)]))
+		files.append(File(module: consumerModule, declarations: roots.map(Self.renderer(of:)) + [Self.renderer(of: live), Self.renderer(of: InstantiableClass(name: tokenName, conformances: conformances))]))
 	}
 
 	/// A place inside a public mock's fill, in two graphs in five: `PlaceInFillInner`, a `.public` type of the module

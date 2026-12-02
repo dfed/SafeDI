@@ -1918,10 +1918,10 @@ struct NodeRecords: Sendable {
 	}
 
 	/// Whether a producer of the facts still owes `declaration`'s answers (`TypeFactsWorld.owedFacts(of:)`), which refuses
-	/// its world as `readAnsweredTwoWays`. The mock root's records and bindings are not owed where a test lays mock roots out from their
-	/// records (`NodeRecordsObservation.laysOutMockRoots`), a mode no run of `generate` turns on; every run of it refuses
-	/// every mock world. Nor, where a test also turns on records of filled calls (`NodeRecordsObservation.recordsFilledCalls`),
-	/// is the fill channel's bit of any world's declaration, which the channel owes beneath every fill it refuses
+	/// its world as `readAnsweredTwoWays`. The mock root's records and bindings are not owed where mock roots are laid out
+	/// from their records (`NodeRecordsObservation.laysOutMockRoots`, on by default); with it off, every mock world is
+	/// refused. Nor, where records of filled calls are on too (`NodeRecordsObservation.recordsFilledCalls`), is the fill
+	/// channel's bit of any world's declaration, which the channel owes beneath every fill it refuses
 	/// (`TypeFactsFillRefusal`: every fill of a mock world, and a production fill that closes a cycle on its seam's path or is
 	/// built again by a cycle): the one call whose fills the records make reads nothing of the caller's scope in them
 	/// (`filledCallRefusal(of:in:filledCalls:)`), and every other refuses its world, a call on a cycle among them.
@@ -2219,6 +2219,7 @@ extension NodeRecords {
 						// The root declares no rename through a variant of its own, so it is the scope of each rename among its edges.
 						autoclosureCall: world.edges(from: world.rootDeclaration).contains(declaration) ? world.property(of: declaration).flatMap { autoclosureCallByLabel[$0.label] } : nil,
 						nameReadApart: mockNamesReadApart.namesReadByRenames[variant],
+						wrapperReadApart: mockNamesReadApart.wrapperNamesReadByRenames[variant],
 					))
 				case .cycle:
 					try .built(NodeRecords.cycleRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, children: children))
