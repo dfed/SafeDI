@@ -2411,8 +2411,8 @@ extension DependencyTreeGenerator {
 extension DependencyTreeGenerator {
 	/// Reports to the test that observes node records how the whole mock of `mockedType` laid out from its records,
 	/// `laidOut`, differs from the mock its walk writes, `walked`, as texts (`textDifferences(tree:nodeRecords:)`): nothing
-	/// where they are equal. The test approves a difference only where the approved differences rewrite the laid-out
-	/// text into the walk's. The comparison itself is reported to the oracle's observer whatever it finds
+	/// where they are equal. The test approves a difference only where the mock proof finds the two texts EQUAL
+	/// (`NodeRecordsChecks.outcomeJudgingMockText`). The comparison itself is reported to the oracle's observer whatever it finds
 	/// (`NodeRecordsOracleObservation`), so a test can tell a mock compared and equal from one never compared.
 	/// Where `laidOut` calls homes, `homesToRestore` puts them back, which only a test does: the texts are reported whether
 	/// or not they are equal, since a root that calls homes never writes the walk's text.

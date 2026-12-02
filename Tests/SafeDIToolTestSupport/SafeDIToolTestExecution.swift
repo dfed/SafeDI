@@ -438,6 +438,43 @@ func executeSafeDIToolTest(
 			var outputs = (generatedFiles ?? [:]).sorted { $0.key < $1.key }.map {
 				ExpectationRecording.Output(integration: nil, module: nil, outputName: $0.key, content: $0.value, homeClaims: ExpectationRecording.homeClaims(of: $0.value, among: homeClaimsByType))
 			}
+			// With `MockProductionTwin.environmentVariable` set, a mock root that is not a production root also records its
+			// production twin's initializer: the same sources with only `isRoot: true` added, generated without recording or
+			// compiling. A root the twin cannot be made or generated for records none.
+			if ProcessInfo.processInfo.environment[MockProductionTwin.environmentVariable] != nil, swiftFileContentAfterScan == nil, pluginTargetGraph == nil {
+				for mockOutputName in (generatedFiles ?? [:]).keys.sorted() where mockOutputName.hasSuffix(MockProductionTwin.mockOutputNameSuffix) {
+					let typeName = String(mockOutputName.dropLast(MockProductionTwin.mockOutputNameSuffix.count))
+					guard generatedFiles?[typeName + MockProductionTwin.productionOutputNameSuffix] == nil,
+					      let twinSources = MockProductionTwin.sources(swiftFileContent + swiftFileContentByFilePath.keys.sorted().compactMap { swiftFileContentByFilePath[$0] }, makingRoot: typeName)
+					else { continue }
+					// Detached, so that the twin's run reaches none of the observers this test's tasks carry.
+					let (twinFiles, twinFilesToDelete) = await Task.detached { [swiftFileContent, swiftFileContentByFilePath, additionalDirectorySwiftFileContent, dependentModuleInfoPaths, additionalImportedModules, pluginInvocation, includeFolders, activeCompilationConditions, buildSettingArguments, moduleMembershipArguments, sourceLocation] in
+						var filesToDelete = [URL]()
+						let twin = try? await executeSafeDIToolTest(
+							swiftFileContent: Array(twinSources.prefix(swiftFileContent.count)),
+							swiftFileContentByFilePath: Dictionary(uniqueKeysWithValues: zip(swiftFileContentByFilePath.keys.sorted(), twinSources.dropFirst(swiftFileContent.count))),
+							additionalDirectorySwiftFileContent: additionalDirectorySwiftFileContent,
+							dependentModuleInfoPaths: dependentModuleInfoPaths,
+							additionalImportedModules: additionalImportedModules,
+							buildSwiftOutputDirectory: true,
+							pluginInvocation: pluginInvocation,
+							filesToDelete: &filesToDelete,
+							includeFolders: includeFolders,
+							skipCompileVerification: true,
+							activeCompilationConditions: activeCompilationConditions,
+							buildSettingArguments: buildSettingArguments,
+							moduleMembershipArguments: moduleMembershipArguments,
+							recordDirectory: nil,
+							sourceLocation: sourceLocation,
+						)
+						return (twin?.generatedFiles, filesToDelete)
+					}.value
+					filesToDelete += twinFilesToDelete
+					if let production = twinFiles?[typeName + MockProductionTwin.productionOutputNameSuffix] {
+						outputs.append(ExpectationRecording.Output(integration: nil, module: nil, outputName: typeName + MockProductionTwin.outputNameSuffix, content: production))
+					}
+				}
+			}
 			if buildDOTFileOutput, let dotTree = try String(data: Data(contentsOf: dotTreeOutput), encoding: .utf8) {
 				outputs.append(ExpectationRecording.Output(integration: nil, module: nil, outputName: ExpectationRecording.dotTreeOutputName, content: dotTree))
 			}

@@ -151,16 +151,16 @@ struct SafeDIToolMockWrapperKindsOrderTests: ~Copyable {
 		            if let safeDIBuilder = safeDIOverrides.token_LazilyInstantiated__Token { safeDIBuilder() } else { Token() }
 		        }
 		        let token_LazilyInstantiated__Token = LazilyInstantiated<Token>(__safeDI_token_LazilyInstantiated__Token)
-		        func __safeDI_source() -> Source {
-		            let token: LazilyInstantiated<Token> = token_LazilyInstantiated__Token
-		            func __safeDI_leaf() -> Leaf {
-		                let token: SendableLazilyInstantiated<Token> = token_SendableLazilyInstantiated__Token
-		                return if let safeDIBuilder = safeDIOverrides.source.leaf { safeDIBuilder(token) } else { Leaf(token: token) }
-		            }
-		            let leaf: Leaf = __safeDI_leaf()
-		            return if let safeDIBuilder = safeDIOverrides.source.safeDIBuilder { safeDIBuilder(token.instance, leaf) } else { Source(token: token.instance, leaf: leaf) }
+		        func __safeDI_leaf(safeDIOverrides: ((SendableLazilyInstantiated<Token>) -> Leaf)?) -> Leaf {
+		            let token: SendableLazilyInstantiated<Token> = token_SendableLazilyInstantiated__Token
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(token) } else { Leaf(token: token) }
 		        }
-		        let source: Source = __safeDI_source()
+		        func __safeDI_source(safeDIOverrides: Source.SafeDIMockConfiguration) -> Source {
+		            let token: LazilyInstantiated<Token> = token_LazilyInstantiated__Token
+		            let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token.instance, leaf) } else { Source(token: token.instance, leaf: leaf) }
+		        }
+		        let source: Source = __safeDI_source(safeDIOverrides: safeDIOverrides.source)
 		        func __safeDI_pinner() -> Pinner {
 		            let token: LazilyInstantiated<Token> = token_LazilyInstantiated__Token
 		            return if let safeDIBuilder = safeDIOverrides.pinner { safeDIBuilder(token) } else { Pinner(token: token) }

@@ -2408,14 +2408,16 @@ struct GraphFuzzerValueOracleRun {
 			let comparableValueOracleFile = GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleFile, againstCorpusRuns: drawnFile)
 			let comparableDrawnFile = GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnFile)
 			return comparableValueOracleFile != comparableDrawnFile
-				&& !GraphFuzzerMockOverrides.matchOnceHomesMerge(comparableValueOracleFile, comparableDrawnFile)
+				&& !GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(comparableValueOracleFile, comparableDrawnFile)
 		}
 	}
 
 	/// The drawn graph's mock files, by name, that R6 passes only because they match once
-	/// `GraphFuzzerMockOverrides.matchOnceHomesMerge(_:_:)` merges a type's identical homes: a type the value-oracle
-	/// graph builds at more or fewer places can have more or fewer homes, which hold one construction, so the mocks
-	/// build the same values in the same order. The corpus pins their count, so that the allowance stays visible.
+	/// `GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(_:_:)` merges a type's identical homes or splits
+	/// a builder function several places share: a type the value-oracle graph builds at more or fewer places can have
+	/// more or fewer homes, which hold one construction, and a module that generates more mocks can make two places share
+	/// one builder function, which builds for each what a function of its own would, so the mocks build the same values
+	/// in the same order. The corpus pins their count, so that the allowance stays visible.
 	var drawnMockFileNamesMatchingOnlyAfterMergingHomes: [String] {
 		guard let (drawnMockFiles, valueOracleFiles) = filesWithHomesRestored else { return [] }
 		return drawnMockFiles.keys.sorted().filter { fileName in
@@ -2423,7 +2425,7 @@ struct GraphFuzzerValueOracleRun {
 			let comparableValueOracleFile = GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleFile, againstCorpusRuns: drawnFile)
 			let comparableDrawnFile = GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnFile)
 			return comparableValueOracleFile != comparableDrawnFile
-				&& GraphFuzzerMockOverrides.matchOnceHomesMerge(comparableValueOracleFile, comparableDrawnFile)
+				&& GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(comparableValueOracleFile, comparableDrawnFile)
 		}
 	}
 
@@ -2488,6 +2490,17 @@ extension GraphFuzzerMockOverrides {
 		let typesWhoseHomeCountChanged = Set(firstCounts.keys).union(secondCounts.keys).filter { firstCounts[$0] != secondCounts[$0] }
 		guard !typesWhoseHomeCountChanged.isEmpty else { return false }
 		return mergingHomes(of: typesWhoseHomeCountChanged, in: first) == mergingHomes(of: typesWhoseHomeCountChanged, in: second)
+	}
+
+	/// Whether `first` and `second`, two runs' mock files with their homes restored as local functions, are equal once
+	/// each merges a type's identical homes (`matchOnceHomesMerge(_:_:)`), or once each declares its builder functions in
+	/// one form whichever places share them (`GraphFuzzerRestoredHomes.splittingSharedBuilderFunctions(_:)`), then merging
+	/// homes too: every construction stays compared, each where one place builds it.
+	static func matchOnceBuilderFunctionsAreShapedAlike(_ first: String, _ second: String) -> Bool {
+		guard !matchOnceHomesMerge(first, second) else { return true }
+		let splitFirst = GraphFuzzerRestoredHomes.splittingSharedBuilderFunctions(first)
+		let splitSecond = GraphFuzzerRestoredHomes.splittingSharedBuilderFunctions(second)
+		return splitFirst == splitSecond || matchOnceHomesMerge(splitFirst, splitSecond)
 	}
 
 	/// A local function that `GraphFuzzerRestoredHomes` put back: its name, the type it returns, the indentation of its
