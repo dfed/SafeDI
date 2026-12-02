@@ -184,6 +184,15 @@ struct MockProgramRun {
 	/// Each lazy cell's type and builder, and the instance its first read made.
 	var lazyCells = [(type: String, builder: MockProgramValue)]()
 	var lazyInstances = [Int: MockProgramValue]()
+	/// Whether a lazy cell's first read records what its builder does apart from the events around the read, in
+	/// `lazyBuilds`: the proof then compares that build where its value is first compared, so a cell read earlier on one
+	/// side than the other, which changes only when its value is created, is no difference. Against production, where
+	/// the order is what is judged, the build stays in place.
+	var detachesLazyBuilds = false
+	/// What each detached first read of a lazy cell did, and the value it made.
+	var lazyBuilds = [(events: [MockProgramEvent], result: MockProgramValue)]()
+	/// The detached build that made each instance a lazy cell holds.
+	var lazyBuildOfInstance = [Int: Int]()
 	/// The types the text declares each value with, as a binding's or a parameter's.
 	var declaredTypes = [MockProgramValue: Set<String>]()
 	/// The type of the parameter the argument being evaluated is handed to, which names the configuration type of an
@@ -382,6 +391,21 @@ struct MockProgramRun {
 					common += 1
 				}
 				events += thenEvents.prefix(common)
+				// A cell both branches read first, each building it apart alike, is one value after the `if`, whichever ran.
+				for (cell, thenInstance) in thenLazyInstances where outerLazyInstances[cell] == nil {
+					guard case let .instance(thenMade) = thenInstance, case let .instance(elseMade)? = elseLazyInstances[cell],
+					      let thenBuild = lazyBuildOfInstance[thenMade], let elseBuild = lazyBuildOfInstance[elseMade],
+					      lazyBuilds[thenBuild].events.count == lazyBuilds[elseBuild].events.count
+					else { continue }
+					var buildAligned = aligned
+					var alike = true
+					for (thenEvent, elseEvent) in zip(lazyBuilds[thenBuild].events, lazyBuilds[elseBuild].events) where alike {
+						alike = sameEvent(thenEvent, elseEvent, aligning: &buildAligned)
+					}
+					guard alike else { continue }
+					aligned = buildAligned
+					aligned[elseMade] = thenMade
+				}
 				// A lazy cell keeps an instance after the `if` only where both branches read it alike.
 				lazyInstances = outerLazyInstances
 				for (cell, instance) in thenLazyInstances where outerLazyInstances[cell] == nil {
@@ -485,7 +509,19 @@ struct MockProgramRun {
 			if let instance = lazyInstances[cell] {
 				return instance
 			}
+			guard detachesLazyBuilds else {
+				let instance = try invoke(index, labels: nil, with: [], line: line)
+				lazyInstances[cell] = instance
+				return instance
+			}
+			let outerEvents = events
+			events = []
 			let instance = try invoke(index, labels: nil, with: [], line: line)
+			lazyBuilds.append((events, instance))
+			events = outerEvents
+			if case let .instance(made) = instance {
+				lazyBuildOfInstance[made] = lazyBuilds.count - 1
+			}
 			lazyInstances[cell] = instance
 			return instance
 		case .instance, .literal:
