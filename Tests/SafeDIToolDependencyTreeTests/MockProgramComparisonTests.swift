@@ -26,6 +26,27 @@ import Testing
 /// The comparator of a root's two mock texts (`MockProgramComparison`), on texts the graph fuzzer's corpora generated:
 /// the records' mock and the walk's of one root, then each with one edit of the kinds the oracles must catch.
 struct MockProgramComparisonTests {
+	// MARK: Size bound
+
+	@Test
+	func judgment_runsTheProof_whenWalkIsWithinTheBound() {
+		#expect(MockProofSizeBound.judgment(walkByteCount: MockProofSizeBound.largestWalkByteCount, testName: "anyTest()") == .runs)
+	}
+
+	@Test
+	func judgment_skipsTheProof_whenTestTheBoundNamesHasWalkAboveIt() {
+		for testName in MockProofSizeBound.testsSkippingWalksAboveBound {
+			#expect(MockProofSizeBound.judgment(walkByteCount: MockProofSizeBound.largestWalkByteCount + 1, testName: testName) == .skips)
+		}
+	}
+
+	@Test
+	func judgment_fails_whenTestTheBoundDoesNotNameHasWalkAboveIt() {
+		// A corpus run, or any fixture whose walk grows past the bound, fails rather than skipping the proof.
+		#expect(MockProofSizeBound.judgment(walkByteCount: MockProofSizeBound.largestWalkByteCount + 1, testName: "longRun()") == .failsUnlisted("the mock proof skips a walk of 1048577 bytes, above its bound of 1048576, only in a test MockProofSizeBound names, not in longRun()"))
+		#expect(MockProofSizeBound.judgment(walkByteCount: MockProofSizeBound.largestWalkByteCount + 1, testName: nil) == .failsUnlisted("the mock proof skips a walk of 1048577 bytes, above its bound of 1048576, only in a test MockProofSizeBound names, not in a run no test names"))
+	}
+
 	// MARK: Equal
 
 	@Test
@@ -181,6 +202,46 @@ struct MockProgramComparisonTests {
 	func compare_isDifferent_whenALazyValueIsBuiltEagerly() {
 		let walk = Self.edited(Self.actorStoreWalk, replacing: "S3169_ActorHelper(actorChild: actorChild)", with: "S3169_ActorHelper(actorChild: LazilyInstantiated(actorChild.instance))")
 		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.actorStoreRecords, Self.actorStoreHomes), walk: (walk, []))))
+	}
+
+	@Test
+	func compare_isEqual_whenOneSideReadsADefaultThroughTheEnteredPlacesAndTheOtherSpellsItsConfiguration() {
+		#expect(MockProgramComparison.compare(records: (Self.enteredDefaultRecords, []), walk: (Self.enteredDefaultWalk, [])) == .equal)
+	}
+
+	@Test
+	func compare_isDifferent_whenADefaultReadThroughTheEnteredPlacesIsAnotherConfigurationsDefault() {
+		let walk = Self.edited(Self.enteredDefaultWalk, replacing: "flag: S1311_RepeatBadge.SafeDIMockConfiguration().flag()", with: "flag: S1311_RepeatScreen.SafeDIMockConfiguration().flag()")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.enteredDefaultRecords, []), walk: (walk, []))))
+	}
+
+	@Test
+	func compare_isEqual_whenOneSideHandsInstantiateItsConfigurationsDefaultAndTheOtherElidesIt() {
+		#expect(MockProgramComparison.compare(records: (Self.instantiateDefaultRecords, []), walk: (Self.instantiateDefaultWalk, [])) == .equal)
+	}
+
+	@Test
+	func compare_isDifferent_whenOneSideHandsInstantiateAnOverrideTheOtherElides() {
+		let walk = Self.edited(Self.instantiateDefaultWalk, replacing: "                            return S4781_Ext.instantiate()\n", with: "                            return S4781_Ext.instantiate(title: safeDIOverrides.t1.ext.title)\n")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.instantiateDefaultRecords, []), walk: (walk, []))))
+	}
+
+	@Test
+	func compare_isEqual_whenOneSideReadsALazyCellFirstBeforeItsCycleFunctionAndTheOtherWhereAValueBeneathIsBuilt() {
+		#expect(MockProgramComparison.compare(records: (Self.lazyLabelRecords, []), walk: (Self.lazyLabelWalk, [])) == .equal)
+	}
+
+	@Test
+	func compare_isDifferent_whenALazyCellReadFirstElsewhereBuildsAnotherValue() {
+		let walk = Self.edited(Self.lazyLabelWalk, replacing: "if let safeDIBuilder = safeDIOverrides.tag { safeDIBuilder() } else { Tag() }", with: "if let safeDIBuilder = safeDIOverrides.tag { safeDIBuilder() } else { Log() }")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.lazyLabelRecords, []), walk: (walk, []))))
+	}
+
+	@Test
+	func compare_isDifferent_whenALazyCellReadFirstElsewhereIsReadOnOneSideOnly() {
+		let walk = Self.edited(Self.lazyLabelWalk, replacing: "let reader = if let safeDIBuilder = safeDIOverrides.a.reader { safeDIBuilder(tag) } else { Reader(tag: tag) }", with: "let reader = if let safeDIBuilder = safeDIOverrides.a.reader { safeDIBuilder(nil) } else { Reader(tag: nil) }")
+		let unread = Self.edited(walk, replacing: "let a: A = __safeDI_a(tag: tag.instance)\n        return Root", with: "let a: A = __safeDI_a(tag: nil)\n        return Root")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.lazyLabelRecords, []), walk: (unread, []))))
 	}
 
 	@Test
@@ -364,6 +425,736 @@ struct MockProgramComparisonTests {
 	        self.init(log: log, session: session)
 	    }
 	}
+	"""
+
+	/// A mock whose cycle leaves a type's configuration out, so the records read its default through the entered places,
+	/// `__safeDI_entered.configuration.flag()`.
+	private static let enteredDefaultRecords = """
+	#if DEBUG
+	extension S1311_RepeatRoot {
+	    /// Overrides for the mock dependency tree.
+	    struct SafeDIOverrides {
+	        init(
+	            repeatScreen: S1311_RepeatScreen.SafeDIMockConfiguration = .init()
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                repeatScreen: repeatScreen
+	            )
+	        }
+
+	        var repeatScreen: S1311_RepeatScreen.SafeDIMockConfiguration { __safeDI_storage.repeatScreen }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage: Sendable {
+	            init(
+	                repeatScreen: S1311_RepeatScreen.SafeDIMockConfiguration
+	            ) {
+	                self.repeatScreen = repeatScreen
+	            }
+
+	            let repeatScreen: S1311_RepeatScreen.SafeDIMockConfiguration
+	        }
+	    }
+
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S1311_RepeatRoot {
+	        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+	            let configuration: Configuration
+	        }
+	        nonisolated final class __safeDI_Place: Sendable {
+	            let slot: Int?
+	            let isNearestOfType: Bool
+	            let configured: any Sendable
+	            let above: __safeDI_Place?
+	            let jump: __safeDI_Place?
+	            let nearestOfTypeAbove: __safeDI_Place?
+	            let configuredType: ObjectIdentifier
+	            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+	            let depth: Int
+	            let isLeftOut: Bool
+	            let entered0: UInt64
+	            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, isLeftOut: Bool, above: __safeDI_Place?) {
+	                self.slot = slot
+	                self.isNearestOfType = isNearestOfType
+	                self.configured = configured
+	                self.above = above
+	                self.isLeftOut = isLeftOut
+	                let depthAbove = above?.depth ?? 0
+	                let near = above?.jump
+	                let nearDepth = near?.depth ?? 0
+	                depth = depthAbove + 1
+	                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+	                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+	                nearestOfTypeAbove = nearestAbove
+	                configuredType = ObjectIdentifier(type(of: configured))
+	                if isNearestOfType, let nearestAbove {
+	                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+	                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+	                    nearestOfEachTypeAbove = nearestOfEachType
+	                } else {
+	                    nearestOfEachTypeAbove = [:]
+	                }
+	                let word = slot.map { $0 >> 6 } ?? -1
+	                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+	                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+	            }
+	            func has(_ slot: Int) -> Bool {
+	                let bit: UInt64 = 1 << UInt64(slot & 63)
+	                switch slot >> 6 {
+	                case 0: return entered0 & bit != 0
+	                default: return false
+	                }
+	            }
+	        }
+	        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+	            let configuration: Configuration
+	            var top: __safeDI_Place?
+	            var isLeftOut = false
+	            var leavingOut: __safeDI_Entered<Configuration> { .init(configuration: configuration, top: top, isLeftOut: true) }
+	            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+	                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+	                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+	                if let candidate = place, candidate.configuredType != type {
+	                    place = candidate.nearestOfEachTypeAbove[type]
+	                }
+	                guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
+	                return found.configuration
+	            }
+	            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+	                if var place = top, place.has(slot) {
+	                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+	                        place = next
+	                    }
+	                    if let found = place.configured as? __safeDI_Configured<Handed> {
+	                        return .init(configuration: place.isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
+	                    }
+	                }
+	                if nearestOfType, let nearest = nearest(Handed.self) {
+	                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), isLeftOut: false, above: top))
+	                }
+	                let configuration = handed()
+	                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+	            }
+	            func passing<Handed: Sendable>(_ handed: Handed) -> __safeDI_Entered<Handed> {
+	                .init(configuration: handed, top: top, isLeftOut: isLeftOut)
+	            }
+	        }
+	        let __safeDI_entered = __safeDI_Entered(configuration: ())
+	        @Sendable nonisolated func __safeDI_repeatFlow(__safeDI_entered: __safeDI_Entered<S1311_RepeatFlow.SafeDIMockConfiguration>) -> S1311_RepeatFlow {
+	            let repeatScreenBuilder = SendableInstantiator<S1311_RepeatScreen> { __safeDI_repeatScreenBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.isLeftOut ? S1311_RepeatScreen.SafeDIMockConfiguration() : __safeDI_entered.configuration.repeatScreenBuilder)) }
+	            return S1311_RepeatFlow(repeatScreenBuilder: repeatScreenBuilder)
+	        }
+	        @Sendable nonisolated func __safeDI_repeatScreenBuilder(__safeDI_entered: __safeDI_Entered<S1311_RepeatScreen.SafeDIMockConfiguration>) -> S1311_RepeatScreen {
+	            let repeatFlow = SendableInstantiator<S1311_RepeatFlow> { __safeDI_repeatFlow(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, S1311_RepeatFlow.SafeDIMockConfiguration())) }
+	            let repeatBadge: S1311_RepeatBadge = __safeDI_repeatBadge(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? S1311_RepeatBadge.SafeDIMockConfiguration() : __safeDI_entered.configuration.repeatBadge))
+	            return S1311_RepeatScreen(repeatFlow: repeatFlow, repeatBadge: repeatBadge)
+	        }
+	        @Sendable nonisolated func __safeDI_repeatBadge(__safeDI_entered: __safeDI_Entered<S1311_RepeatBadge.SafeDIMockConfiguration>) -> S1311_RepeatBadge {
+	            let repeatBadgeDetail: S1311_RepeatBadgeDetail = __safeDI_repeatBadgeDetail(safeDIOverrides: __safeDI_entered.configuration.repeatBadgeDetail)
+	            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(repeatBadgeDetail, __safeDI_entered.configuration.flag()) } else { S1311_RepeatBadge(repeatBadgeDetail: repeatBadgeDetail, flag: __safeDI_entered.configuration.flag()) }
+	        }
+	        @Sendable nonisolated func __safeDI_repeatBadgeDetail(safeDIOverrides: S1311_RepeatBadgeDetail.SafeDIMockConfiguration) -> S1311_RepeatBadgeDetail {
+	            let repeatBadgePart = if let safeDIBuilder = safeDIOverrides.repeatBadgePart { safeDIBuilder() } else { S1311_RepeatBadgePart() }
+	            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(repeatBadgePart) } else { S1311_RepeatBadgeDetail(repeatBadgePart: repeatBadgePart) }
+	        }
+	        func __safeDI_repeatBadge_(__safeDI_entered: __safeDI_Entered<S1311_RepeatBadge.SafeDIMockConfiguration>) -> S1311_RepeatBadge {
+	            let repeatBadgeDetail: S1311_RepeatBadgeDetail = __safeDI_repeatBadgeDetail_(safeDIOverrides: __safeDI_entered.configuration.repeatBadgeDetail)
+	            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(repeatBadgeDetail, __safeDI_entered.configuration.flag()) } else { S1311_RepeatBadge(repeatBadgeDetail: repeatBadgeDetail, flag: __safeDI_entered.configuration.flag()) }
+	        }
+	        func __safeDI_repeatBadgeDetail_(safeDIOverrides: S1311_RepeatBadgeDetail.SafeDIMockConfiguration) -> S1311_RepeatBadgeDetail {
+	            let repeatBadgePart = if let safeDIBuilder = safeDIOverrides.repeatBadgePart { safeDIBuilder() } else { S1311_RepeatBadgePart() }
+	            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(repeatBadgePart) } else { S1311_RepeatBadgeDetail(repeatBadgePart: repeatBadgePart) }
+	        }
+	        func __safeDI_repeatScreen(safeDIOverrides: S1311_RepeatScreen.SafeDIMockConfiguration) -> S1311_RepeatScreenProtocol {
+	            let repeatFlow = SendableInstantiator<S1311_RepeatFlow> { __safeDI_repeatFlow(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, S1311_RepeatFlow.SafeDIMockConfiguration())) }
+	            let repeatBadge: S1311_RepeatBadge = __safeDI_repeatBadge_(__safeDI_entered: __safeDI_entered.passing(safeDIOverrides.repeatBadge))
+	            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(repeatFlow, repeatBadge) } else { S1311_RepeatScreen.mock(repeatFlow: repeatFlow, repeatBadge: repeatBadge) }
+	        }
+	        let repeatScreen: S1311_RepeatScreenProtocol = __safeDI_repeatScreen(safeDIOverrides: safeDIOverrides.repeatScreen)
+	        return S1311_RepeatRoot(repeatScreen: repeatScreen)
+	    }
+	}
+	#endif
+	"""
+
+	/// The same root's walk, which spells the configuration whose default it reads.
+	private static let enteredDefaultWalk = """
+	#if DEBUG
+	extension S1311_RepeatRoot {
+	    /// Overrides for the mock dependency tree.
+	    struct SafeDIOverrides {
+	        init(
+	            repeatScreen: S1311_RepeatScreen.SafeDIMockConfiguration = .init()
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                repeatScreen: repeatScreen
+	            )
+	        }
+
+	        var repeatScreen: S1311_RepeatScreen.SafeDIMockConfiguration { __safeDI_storage.repeatScreen }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage: Sendable {
+	            init(
+	                repeatScreen: S1311_RepeatScreen.SafeDIMockConfiguration
+	            ) {
+	                self.repeatScreen = repeatScreen
+	            }
+
+	            let repeatScreen: S1311_RepeatScreen.SafeDIMockConfiguration
+	        }
+	    }
+
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S1311_RepeatRoot {
+	        func __safeDI_repeatScreen() -> S1311_RepeatScreenProtocol {
+	            @Sendable nonisolated func __safeDI_repeatFlow() -> S1311_RepeatFlow {
+	                @Sendable nonisolated func __safeDI_repeatScreenBuilder() -> S1311_RepeatScreen {
+	                    let repeatFlow = SendableInstantiator<S1311_RepeatFlow>(__safeDI_repeatFlow)
+	                    func __safeDI_repeatBadge() -> S1311_RepeatBadge {
+	                        func __safeDI_repeatBadgeDetail() -> S1311_RepeatBadgeDetail {
+	                            let repeatBadgePart = S1311_RepeatBadgePart()
+	                            return S1311_RepeatBadgeDetail(repeatBadgePart: repeatBadgePart)
+	                        }
+	                        let repeatBadgeDetail: S1311_RepeatBadgeDetail = __safeDI_repeatBadgeDetail()
+	                        return S1311_RepeatBadge(repeatBadgeDetail: repeatBadgeDetail, flag: S1311_RepeatBadge.SafeDIMockConfiguration().flag())
+	                    }
+	                    let repeatBadge: S1311_RepeatBadge = __safeDI_repeatBadge()
+	                    return S1311_RepeatScreen(repeatFlow: repeatFlow, repeatBadge: repeatBadge)
+	                }
+	                let repeatScreenBuilder = SendableInstantiator<S1311_RepeatScreen>(__safeDI_repeatScreenBuilder)
+	                return S1311_RepeatFlow(repeatScreenBuilder: repeatScreenBuilder)
+	            }
+	            let repeatFlow = SendableInstantiator<S1311_RepeatFlow>(__safeDI_repeatFlow)
+	            func __safeDI_repeatBadge() -> S1311_RepeatBadge {
+	                func __safeDI_repeatBadgeDetail() -> S1311_RepeatBadgeDetail {
+	                    let repeatBadgePart = if let safeDIBuilder = safeDIOverrides.repeatScreen.repeatBadge.repeatBadgeDetail.repeatBadgePart { safeDIBuilder() } else { S1311_RepeatBadgePart() }
+	                    return if let safeDIBuilder = safeDIOverrides.repeatScreen.repeatBadge.repeatBadgeDetail.safeDIBuilder { safeDIBuilder(repeatBadgePart) } else { S1311_RepeatBadgeDetail(repeatBadgePart: repeatBadgePart) }
+	                }
+	                let repeatBadgeDetail: S1311_RepeatBadgeDetail = __safeDI_repeatBadgeDetail()
+	                return if let safeDIBuilder = safeDIOverrides.repeatScreen.repeatBadge.safeDIBuilder { safeDIBuilder(repeatBadgeDetail, safeDIOverrides.repeatScreen.repeatBadge.flag()) } else { S1311_RepeatBadge(repeatBadgeDetail: repeatBadgeDetail, flag: safeDIOverrides.repeatScreen.repeatBadge.flag()) }
+	            }
+	            let repeatBadge: S1311_RepeatBadge = __safeDI_repeatBadge()
+	            return if let safeDIBuilder = safeDIOverrides.repeatScreen.safeDIBuilder { safeDIBuilder(repeatFlow, repeatBadge) } else { S1311_RepeatScreen.mock(repeatFlow: repeatFlow, repeatBadge: repeatBadge) }
+	        }
+	        let repeatScreen: S1311_RepeatScreenProtocol = __safeDI_repeatScreen()
+	        return S1311_RepeatRoot(repeatScreen: repeatScreen)
+	    }
+	}
+	#endif
+	"""
+
+	/// A mock whose records hand `instantiate(title:)` the title of a configuration made with every default.
+	private static let instantiateDefaultRecords = """
+	#if DEBUG
+	extension S4781_Root0 {
+	    /// Overrides for the mock dependency tree.
+	    struct SafeDIOverrides {
+	        init(
+	            service: (() -> S4781_Service)? = nil,
+	            t1: S4781_T1.SafeDIMockConfiguration = .init(),
+	            t2: S4781_T2.SafeDIMockConfiguration = .init()
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                service: service,
+	                t1: t1,
+	                t2: t2
+	            )
+	        }
+
+	        var service: (() -> S4781_Service)? { __safeDI_storage.service }
+	        var t1: S4781_T1.SafeDIMockConfiguration { __safeDI_storage.t1 }
+	        var t2: S4781_T2.SafeDIMockConfiguration { __safeDI_storage.t2 }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                service: (() -> S4781_Service)?,
+	                t1: S4781_T1.SafeDIMockConfiguration,
+	                t2: S4781_T2.SafeDIMockConfiguration
+	            ) {
+	                self.service = service
+	                self.t1 = t1
+	                self.t2 = t2
+	            }
+
+	            let service: (() -> S4781_Service)?
+	            let t1: S4781_T1.SafeDIMockConfiguration
+	            let t2: S4781_T2.SafeDIMockConfiguration
+	        }
+	    }
+
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S4781_Root0 {
+	        struct __safeDI_Configured<Configuration> {
+	            let configuration: Configuration
+	        }
+	        final class __safeDI_Place {
+	            let slot: Int?
+	            let isNearestOfType: Bool
+	            let configured: Any
+	            let above: __safeDI_Place?
+	            let jump: __safeDI_Place?
+	            let nearestOfTypeAbove: __safeDI_Place?
+	            let configuredType: ObjectIdentifier
+	            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+	            let depth: Int
+	            let isLeftOut: Bool
+	            let entered0: UInt64
+	            init(slot: Int?, isNearestOfType: Bool, configured: Any, isLeftOut: Bool, above: __safeDI_Place?) {
+	                self.slot = slot
+	                self.isNearestOfType = isNearestOfType
+	                self.configured = configured
+	                self.above = above
+	                self.isLeftOut = isLeftOut
+	                let depthAbove = above?.depth ?? 0
+	                let near = above?.jump
+	                let nearDepth = near?.depth ?? 0
+	                depth = depthAbove + 1
+	                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+	                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+	                nearestOfTypeAbove = nearestAbove
+	                configuredType = ObjectIdentifier(type(of: configured))
+	                if isNearestOfType, let nearestAbove {
+	                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+	                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+	                    nearestOfEachTypeAbove = nearestOfEachType
+	                } else {
+	                    nearestOfEachTypeAbove = [:]
+	                }
+	                let word = slot.map { $0 >> 6 } ?? -1
+	                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+	                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+	            }
+	            func has(_ slot: Int) -> Bool {
+	                let bit: UInt64 = 1 << UInt64(slot & 63)
+	                switch slot >> 6 {
+	                case 0: return entered0 & bit != 0
+	                default: return false
+	                }
+	            }
+	        }
+	        struct __safeDI_Entered<Configuration> {
+	            let configuration: Configuration
+	            var top: __safeDI_Place?
+	            var isLeftOut = false
+	            var leavingOut: __safeDI_Entered<Configuration> { .init(configuration: configuration, top: top, isLeftOut: true) }
+	            func nearest<Handed>(_: Handed.Type) -> Handed? {
+	                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+	                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+	                if let candidate = place, candidate.configuredType != type {
+	                    place = candidate.nearestOfEachTypeAbove[type]
+	                }
+	                guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
+	                return found.configuration
+	            }
+	            func entering<Handed>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+	                if var place = top, place.has(slot) {
+	                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+	                        place = next
+	                    }
+	                    if let found = place.configured as? __safeDI_Configured<Handed> {
+	                        return .init(configuration: place.isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
+	                    }
+	                }
+	                if nearestOfType, let nearest = nearest(Handed.self) {
+	                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), isLeftOut: false, above: top))
+	                }
+	                let configuration = handed()
+	                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+	            }
+	            func enteringNearest<Handed>(_ handed: Handed) -> __safeDI_Entered<Handed> {
+	                .init(configuration: handed, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(configuration: handed), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+	            }
+	            func passing<Handed>(_ handed: Handed) -> __safeDI_Entered<Handed> {
+	                .init(configuration: handed, top: top, isLeftOut: isLeftOut)
+	            }
+	        }
+	        let __safeDI_entered = __safeDI_Entered(configuration: ())
+	        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { S4781_Service.preview() }
+	        func __safeDI_t2Builder(__safeDI_entered: __safeDI_Entered<S4781_T2.SafeDIMockConfiguration>) -> S4781_T2 {
+	            let t0Builder = Instantiator<S4781_T0> { __safeDI_t0Builder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.isLeftOut ? S4781_T0.SafeDIMockConfiguration() : __safeDI_entered.configuration.t0Builder)) }
+	            let t2Builder = Instantiator<S4781_T2> { __safeDI_t2Builder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, S4781_T2.SafeDIMockConfiguration(), nearestOfType: true)) }
+	            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t0Builder, t2Builder, service) } else { S4781_T2(t0Builder: t0Builder, t2Builder: t2Builder, service: service) }
+	        }
+	        func __safeDI_t0Builder(__safeDI_entered: __safeDI_Entered<S4781_T0.SafeDIMockConfiguration>) -> S4781_T0 {
+	            let t1Builder = Instantiator<S4781_T1> { __safeDI_t1Builder(__safeDI_entered: __safeDI_entered.leavingOut.entering(2, S4781_T1.SafeDIMockConfiguration(), nearestOfType: true)) }
+	            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t1Builder, service) } else { S4781_T0(t1Builder: t1Builder, service: service) }
+	        }
+	        func __safeDI_t1Builder(__safeDI_entered: __safeDI_Entered<S4781_T1.SafeDIMockConfiguration>) -> S4781_T1 {
+	            let t2Builder = Instantiator<S4781_T2> { __safeDI_t2Builder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? S4781_T2.SafeDIMockConfiguration() : __safeDI_entered.configuration.t2Builder, nearestOfType: true)) }
+	            let t0Builder = Instantiator<S4781_T0> { __safeDI_t0Builder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.isLeftOut ? S4781_T0.SafeDIMockConfiguration() : __safeDI_entered.configuration.t0Builder)) }
+	            let ext: S4781_Ext = __safeDI_ext(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? S4781_Ext.SafeDIMockConfiguration() : __safeDI_entered.configuration.ext))
+	            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t2Builder, t0Builder, ext, service) } else { S4781_T1(t2Builder: t2Builder, t0Builder: t0Builder, ext: ext, service: service) }
+	        }
+	        func __safeDI_ext(__safeDI_entered: __safeDI_Entered<S4781_Ext.SafeDIMockConfiguration>) -> S4781_Ext {
+	            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.title) } else { S4781_Ext.instantiate(title: __safeDI_entered.configuration.title) }
+	        }
+	        func __safeDI_t1(__safeDI_entered: __safeDI_Entered<S4781_T1.SafeDIMockConfiguration>) -> S4781_T1 {
+	            let t2Builder = Instantiator<S4781_T2> { __safeDI_t2Builder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.t2Builder, nearestOfType: true)) }
+	            let t0Builder = Instantiator<S4781_T0> { __safeDI_t0Builder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.t0Builder)) }
+	            let ext: S4781_Ext = __safeDI_ext(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.ext))
+	            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t2Builder, t0Builder, ext, service) } else { S4781_T1(t2Builder: t2Builder, t0Builder: t0Builder, ext: ext, service: service) }
+	        }
+	        let t1: S4781_T1 = __safeDI_t1(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.t1))
+	        func __safeDI_t2(__safeDI_entered: __safeDI_Entered<S4781_T2.SafeDIMockConfiguration>) -> S4781_T2 {
+	            let t0Builder = Instantiator<S4781_T0> { __safeDI_t0Builder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.t0Builder)) }
+	            let t2Builder = Instantiator<S4781_T2> { __safeDI_t2Builder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, S4781_T2.SafeDIMockConfiguration(), nearestOfType: true)) }
+	            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t0Builder, t2Builder, service) } else { S4781_T2(t0Builder: t0Builder, t2Builder: t2Builder, service: service) }
+	        }
+	        let t2: S4781_T2 = __safeDI_t2(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.t2))
+	        return S4781_Root0(t1: t1, t2: t2, service: service)
+	    }
+	}
+	#endif
+	"""
+
+	/// The same root's walk, which calls `instantiate()` where the configuration is left out.
+	private static let instantiateDefaultWalk = """
+	#if DEBUG
+	extension S4781_Root0 {
+	    /// Overrides for the mock dependency tree.
+	    struct SafeDIOverrides {
+	        init(
+	            service: (() -> S4781_Service)? = nil,
+	            t1: S4781_T1.SafeDIMockConfiguration = .init(),
+	            t2: S4781_T2.SafeDIMockConfiguration = .init()
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                service: service,
+	                t1: t1,
+	                t2: t2
+	            )
+	        }
+
+	        var service: (() -> S4781_Service)? { __safeDI_storage.service }
+	        var t1: S4781_T1.SafeDIMockConfiguration { __safeDI_storage.t1 }
+	        var t2: S4781_T2.SafeDIMockConfiguration { __safeDI_storage.t2 }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                service: (() -> S4781_Service)?,
+	                t1: S4781_T1.SafeDIMockConfiguration,
+	                t2: S4781_T2.SafeDIMockConfiguration
+	            ) {
+	                self.service = service
+	                self.t1 = t1
+	                self.t2 = t2
+	            }
+
+	            let service: (() -> S4781_Service)?
+	            let t1: S4781_T1.SafeDIMockConfiguration
+	            let t2: S4781_T2.SafeDIMockConfiguration
+	        }
+	    }
+
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S4781_Root0 {
+	        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { S4781_Service.preview() }
+	        func __safeDI_t1() -> S4781_T1 {
+	            func __safeDI_t2Builder() -> S4781_T2 {
+	                func __safeDI_t0Builder() -> S4781_T0 {
+	                    func __safeDI_t1Builder() -> S4781_T1 {
+	                        let t2Builder = Instantiator<S4781_T2>(__safeDI_t2Builder)
+	                        let t0Builder = Instantiator<S4781_T0>(__safeDI_t0Builder)
+	                        func __safeDI_ext() -> S4781_Ext {
+	                            return if let safeDIBuilder = safeDIOverrides.t1.ext.safeDIBuilder { safeDIBuilder(safeDIOverrides.t1.ext.title) } else { S4781_Ext.instantiate(title: safeDIOverrides.t1.ext.title) }
+	                        }
+	                        let ext: S4781_Ext = __safeDI_ext()
+	                        return if let safeDIBuilder = safeDIOverrides.t1.safeDIBuilder { safeDIBuilder(t2Builder, t0Builder, ext, service) } else { S4781_T1(t2Builder: t2Builder, t0Builder: t0Builder, ext: ext, service: service) }
+	                    }
+	                    let t1Builder = Instantiator<S4781_T1>(__safeDI_t1Builder)
+	                    return if let safeDIBuilder = safeDIOverrides.t1.t2Builder.t0Builder.safeDIBuilder { safeDIBuilder(t1Builder, service) } else { S4781_T0(t1Builder: t1Builder, service: service) }
+	                }
+	                let t0Builder = Instantiator<S4781_T0>(__safeDI_t0Builder)
+	                let t2Builder = Instantiator<S4781_T2>(__safeDI_t2Builder)
+	                return if let safeDIBuilder = safeDIOverrides.t1.t2Builder.safeDIBuilder { safeDIBuilder(t0Builder, t2Builder, service) } else { S4781_T2(t0Builder: t0Builder, t2Builder: t2Builder, service: service) }
+	            }
+	            let t2Builder = Instantiator<S4781_T2>(__safeDI_t2Builder)
+	            func __safeDI_t0Builder() -> S4781_T0 {
+	                func __safeDI_t1Builder() -> S4781_T1 {
+	                    func __safeDI_t2Builder() -> S4781_T2 {
+	                        let t0Builder = Instantiator<S4781_T0>(__safeDI_t0Builder)
+	                        let t2Builder = Instantiator<S4781_T2>(__safeDI_t2Builder)
+	                        return if let safeDIBuilder = safeDIOverrides.t1.t2Builder.safeDIBuilder { safeDIBuilder(t0Builder, t2Builder, service) } else { S4781_T2(t0Builder: t0Builder, t2Builder: t2Builder, service: service) }
+	                    }
+	                    let t2Builder = Instantiator<S4781_T2>(__safeDI_t2Builder)
+	                    let t0Builder = Instantiator<S4781_T0>(__safeDI_t0Builder)
+	                    func __safeDI_ext() -> S4781_Ext {
+	                        return if let safeDIBuilder = safeDIOverrides.t1.ext.safeDIBuilder { safeDIBuilder(safeDIOverrides.t1.ext.title) } else { S4781_Ext.instantiate(title: safeDIOverrides.t1.ext.title) }
+	                    }
+	                    let ext: S4781_Ext = __safeDI_ext()
+	                    return if let safeDIBuilder = safeDIOverrides.t1.safeDIBuilder { safeDIBuilder(t2Builder, t0Builder, ext, service) } else { S4781_T1(t2Builder: t2Builder, t0Builder: t0Builder, ext: ext, service: service) }
+	                }
+	                let t1Builder = Instantiator<S4781_T1>(__safeDI_t1Builder)
+	                return if let safeDIBuilder = safeDIOverrides.t1.t0Builder.safeDIBuilder { safeDIBuilder(t1Builder, service) } else { S4781_T0(t1Builder: t1Builder, service: service) }
+	            }
+	            let t0Builder = Instantiator<S4781_T0>(__safeDI_t0Builder)
+	            func __safeDI_ext() -> S4781_Ext {
+	                return if let safeDIBuilder = safeDIOverrides.t1.ext.safeDIBuilder { safeDIBuilder(safeDIOverrides.t1.ext.title) } else { S4781_Ext.instantiate(title: safeDIOverrides.t1.ext.title) }
+	            }
+	            let ext: S4781_Ext = __safeDI_ext()
+	            return if let safeDIBuilder = safeDIOverrides.t1.safeDIBuilder { safeDIBuilder(t2Builder, t0Builder, ext, service) } else { S4781_T1(t2Builder: t2Builder, t0Builder: t0Builder, ext: ext, service: service) }
+	        }
+	        let t1: S4781_T1 = __safeDI_t1()
+	        func __safeDI_t2() -> S4781_T2 {
+	            func __safeDI_t0Builder() -> S4781_T0 {
+	                func __safeDI_t1Builder() -> S4781_T1 {
+	                    func __safeDI_t2Builder() -> S4781_T2 {
+	                        let t0Builder = Instantiator<S4781_T0>(__safeDI_t0Builder)
+	                        let t2Builder = Instantiator<S4781_T2>(__safeDI_t2Builder)
+	                        return if let safeDIBuilder = safeDIOverrides.t2.safeDIBuilder { safeDIBuilder(t0Builder, t2Builder, service) } else { S4781_T2(t0Builder: t0Builder, t2Builder: t2Builder, service: service) }
+	                    }
+	                    let t2Builder = Instantiator<S4781_T2>(__safeDI_t2Builder)
+	                    let t0Builder = Instantiator<S4781_T0>(__safeDI_t0Builder)
+	                    func __safeDI_ext() -> S4781_Ext {
+	                        return S4781_Ext.instantiate()
+	                    }
+	                    let ext: S4781_Ext = __safeDI_ext()
+	                    return S4781_T1(t2Builder: t2Builder, t0Builder: t0Builder, ext: ext, service: service)
+	                }
+	                let t1Builder = Instantiator<S4781_T1>(__safeDI_t1Builder)
+	                return if let safeDIBuilder = safeDIOverrides.t2.t0Builder.safeDIBuilder { safeDIBuilder(t1Builder, service) } else { S4781_T0(t1Builder: t1Builder, service: service) }
+	            }
+	            let t0Builder = Instantiator<S4781_T0>(__safeDI_t0Builder)
+	            func __safeDI_t2Builder() -> S4781_T2 {
+	                func __safeDI_t0Builder() -> S4781_T0 {
+	                    func __safeDI_t1Builder() -> S4781_T1 {
+	                        let t2Builder = Instantiator<S4781_T2>(__safeDI_t2Builder)
+	                        let t0Builder = Instantiator<S4781_T0>(__safeDI_t0Builder)
+	                        func __safeDI_ext() -> S4781_Ext {
+	                            return S4781_Ext.instantiate()
+	                        }
+	                        let ext: S4781_Ext = __safeDI_ext()
+	                        return S4781_T1(t2Builder: t2Builder, t0Builder: t0Builder, ext: ext, service: service)
+	                    }
+	                    let t1Builder = Instantiator<S4781_T1>(__safeDI_t1Builder)
+	                    return if let safeDIBuilder = safeDIOverrides.t2.t0Builder.safeDIBuilder { safeDIBuilder(t1Builder, service) } else { S4781_T0(t1Builder: t1Builder, service: service) }
+	                }
+	                let t0Builder = Instantiator<S4781_T0>(__safeDI_t0Builder)
+	                let t2Builder = Instantiator<S4781_T2>(__safeDI_t2Builder)
+	                return if let safeDIBuilder = safeDIOverrides.t2.safeDIBuilder { safeDIBuilder(t0Builder, t2Builder, service) } else { S4781_T2(t0Builder: t0Builder, t2Builder: t2Builder, service: service) }
+	            }
+	            let t2Builder = Instantiator<S4781_T2>(__safeDI_t2Builder)
+	            return if let safeDIBuilder = safeDIOverrides.t2.safeDIBuilder { safeDIBuilder(t0Builder, t2Builder, service) } else { S4781_T2(t0Builder: t0Builder, t2Builder: t2Builder, service: service) }
+	        }
+	        let t2: S4781_T2 = __safeDI_t2()
+	        return S4781_Root0(t1: t1, t2: t2, service: service)
+	    }
+	}
+	#endif
+	"""
+
+	/// A mock whose cycle function takes a lazy cell that a node beneath receives only if available: the records hand
+	/// the cell along and read it where `Reader` is built, after `Log`, as production does.
+	private static let lazyLabelRecords = """
+	#if DEBUG
+	extension Root {
+	    /// Overrides for the mock dependency tree.
+	    struct SafeDIOverrides {
+	        init(
+	            tag: (() -> Tag)? = nil,
+	            a: A.SafeDIMockConfiguration = .init()
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                tag: tag,
+	                a: a
+	            )
+	        }
+
+	        var tag: (() -> Tag)? { __safeDI_storage.tag }
+	        var a: A.SafeDIMockConfiguration { __safeDI_storage.a }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                tag: (() -> Tag)?,
+	                a: A.SafeDIMockConfiguration
+	            ) {
+	                self.tag = tag
+	                self.a = a
+	            }
+
+	            let tag: (() -> Tag)?
+	            let a: A.SafeDIMockConfiguration
+	        }
+	    }
+
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Root {
+	        struct __safeDI_Configured<Configuration> {
+	            let configuration: Configuration
+	        }
+	        final class __safeDI_Place {
+	            let slot: Int?
+	            let isNearestOfType: Bool
+	            let configured: Any
+	            let above: __safeDI_Place?
+	            let jump: __safeDI_Place?
+	            let nearestOfTypeAbove: __safeDI_Place?
+	            let configuredType: ObjectIdentifier
+	            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+	            let depth: Int
+	            let entered0: UInt64
+	            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+	                self.slot = slot
+	                self.isNearestOfType = isNearestOfType
+	                self.configured = configured
+	                self.above = above
+	                let depthAbove = above?.depth ?? 0
+	                let near = above?.jump
+	                let nearDepth = near?.depth ?? 0
+	                depth = depthAbove + 1
+	                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+	                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+	                nearestOfTypeAbove = nearestAbove
+	                configuredType = ObjectIdentifier(type(of: configured))
+	                if isNearestOfType, let nearestAbove {
+	                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+	                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+	                    nearestOfEachTypeAbove = nearestOfEachType
+	                } else {
+	                    nearestOfEachTypeAbove = [:]
+	                }
+	                let word = slot.map { $0 >> 6 } ?? -1
+	                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+	                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+	            }
+	            func has(_ slot: Int) -> Bool {
+	                let bit: UInt64 = 1 << UInt64(slot & 63)
+	                switch slot >> 6 {
+	                case 0: return entered0 & bit != 0
+	                default: return false
+	                }
+	            }
+	        }
+	        struct __safeDI_Entered<Configuration> {
+	            let configuration: Configuration
+	            var top: __safeDI_Place?
+	            func nearest<Handed>(_: Handed.Type) -> Handed? {
+	                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+	                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+	                if let candidate = place, candidate.configuredType != type {
+	                    place = candidate.nearestOfEachTypeAbove[type]
+	                }
+	                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+	                return found.configuration
+	            }
+	            func entering<Handed>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+	                if var place = top, place.has(slot) {
+	                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+	                        place = next
+	                    }
+	                    if let found = place.configured as? __safeDI_Configured<Handed> {
+	                        return .init(configuration: found.configuration, top: place)
+	                    }
+	                }
+	                if nearestOfType, let nearest = nearest(Handed.self) {
+	                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+	                }
+	                let configuration = handed()
+	                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+	            }
+	        }
+	        let __safeDI_entered = __safeDI_Entered(configuration: ())
+	        func __safeDI_tag(safeDIOverrides: (() -> Tag)?) -> Tag {
+	            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Tag() }
+	        }
+	        let tag = LazilyInstantiated<Tag> {
+	            __safeDI_tag(safeDIOverrides: safeDIOverrides.tag)
+	        }
+	        func __safeDI_a(tag: LazilyInstantiated<Tag>, __safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
+	            let log = if let safeDIBuilder = __safeDI_entered.configuration.log { safeDIBuilder() } else { Log() }
+	            let reader = if let safeDIBuilder = __safeDI_entered.configuration.reader { safeDIBuilder(tag.instance) } else { Reader(tag: tag.instance) }
+	            let bBuilder = Instantiator<B> { __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.bBuilder)) }
+	            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(log, reader, bBuilder) } else { A(log: log, reader: reader, bBuilder: bBuilder) }
+	        }
+	        func __safeDI_bBuilder(__safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>) -> B {
+	            let tag = LazilyInstantiated<Tag> {
+	                __safeDI_tag(safeDIOverrides: __safeDI_entered.configuration.tag)
+	            }
+	            let a: A = __safeDI_a(tag: tag, __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
+	            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(tag, a) } else { B(tag: tag, a: a) }
+	        }
+	        let a: A = __safeDI_a(tag: tag, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
+	        return Root(tag: tag, a: a)
+	    }
+	}
+	#endif
+	"""
+
+	/// The same root's walk, which reads the cell at each call of the cycle function, before `Log`.
+	private static let lazyLabelWalk = """
+	#if DEBUG
+	extension Root {
+	    /// Overrides for the mock dependency tree.
+	    struct SafeDIOverrides {
+	        init(
+	            tag: (() -> Tag)? = nil,
+	            a: A.SafeDIMockConfiguration = .init()
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                tag: tag,
+	                a: a
+	            )
+	        }
+
+	        var tag: (() -> Tag)? { __safeDI_storage.tag }
+	        var a: A.SafeDIMockConfiguration { __safeDI_storage.a }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                tag: (() -> Tag)?,
+	                a: A.SafeDIMockConfiguration
+	            ) {
+	                self.tag = tag
+	                self.a = a
+	            }
+
+	            let tag: (() -> Tag)?
+	            let a: A.SafeDIMockConfiguration
+	        }
+	    }
+
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Root {
+	        func __safeDI_tag() -> Tag {
+	            if let safeDIBuilder = safeDIOverrides.tag { safeDIBuilder() } else { Tag() }
+	        }
+	        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
+	        func __safeDI_a(tag: Tag?) -> A {
+	            let log = if let safeDIBuilder = safeDIOverrides.a.log { safeDIBuilder() } else { Log() }
+	            let reader = if let safeDIBuilder = safeDIOverrides.a.reader { safeDIBuilder(tag) } else { Reader(tag: tag) }
+	            func __safeDI_bBuilder() -> B {
+	                func __safeDI_tag() -> Tag {
+	                    if let safeDIBuilder = safeDIOverrides.a.bBuilder.tag { safeDIBuilder() } else { Tag() }
+	                }
+	                let tag = LazilyInstantiated<Tag>(__safeDI_tag)
+	                let a: A = __safeDI_a(tag: tag.instance)
+	                return if let safeDIBuilder = safeDIOverrides.a.bBuilder.safeDIBuilder { safeDIBuilder(tag, a) } else { B(tag: tag, a: a) }
+	            }
+	            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+	            return if let safeDIBuilder = safeDIOverrides.a.safeDIBuilder { safeDIBuilder(log, reader, bBuilder) } else { A(log: log, reader: reader, bBuilder: bBuilder) }
+	        }
+	        let a: A = __safeDI_a(tag: tag.instance)
+	        return Root(tag: tag, a: a)
+	    }
+	}
+	#endif
 	"""
 
 	/// A mock that hands another type's public mock, which no text here declares, a builder of its places made from the
