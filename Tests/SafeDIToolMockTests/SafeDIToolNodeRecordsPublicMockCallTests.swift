@@ -1590,6 +1590,156 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#expect(wholeTextDifferences == [[]])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_returnsPlacesTypeFromCallSpelledInPlace_whenOverrideClosureOfPublicMockFulfillingAdditionalTypeReturnsPlacesType() async throws {
+		// As above, but `App` fills `KitGadget`'s place of `KitPartApi`, so the call is spelled in place with its fill: its
+		// function returns the place's type too.
+		let (output, reports, _, wholeTextDifferences) = try await mockOfRootUnderMockGateSwitches(
+			feed: """
+			import SafeDI
+
+			public protocol GadgetApi {}
+			public protocol KitPartApi {}
+
+			@Instantiable(fulfillingAdditionalTypes: [GadgetApi.self], generateMock: .public)
+			public final class KitGadget: Instantiable, GadgetApi {
+			    init(kitPart: any KitPartApi) {
+			        self.kitPart = kitPart
+			    }
+
+			    @Instantiated let kitPart: any KitPartApi
+			}
+			""",
+			app: """
+			@Instantiable(fulfillingAdditionalTypes: [KitPartApi.self])
+			public final class KitPartImpl: Instantiable, KitPartApi {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Widget: Instantiable {
+			    public init(gadget: any GadgetApi) {
+			        self.gadget = gadget
+			    }
+
+			    @Instantiated let gadget: any GadgetApi
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(widgetBuilder: Instantiator<Widget>) {
+			        self.widgetBuilder = widgetBuilder
+			    }
+
+			    @Instantiated let widgetBuilder: Instantiator<Widget>
+			}
+			""",
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            widgetBuilder: Widget.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                widgetBuilder: widgetBuilder
+		            )
+		        }
+
+		        var widgetBuilder: Widget.SafeDIMockConfiguration { __safeDI_storage.widgetBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                widgetBuilder: Widget.SafeDIMockConfiguration
+		            ) {
+		                self.widgetBuilder = widgetBuilder
+		            }
+
+		            let widgetBuilder: Widget.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        kitPartApiBuilder: (() -> any KitPartApi)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_widgetBuilder(safeDIOverrides: Widget.SafeDIMockConfiguration) -> Widget {
+		            func __safeDI_gadget() -> any GadgetApi {
+		                func __safeDI_kitPartApiBuilder_KitGadget_kitPart() -> any KitPartApi {
+		                    let kitPart: any KitPartApi = KitPartImpl()
+		                    return kitPart
+		                }
+		                func __safeDI_kitPartApiBuilder_KitGadget() -> KitGadget.SafeDIMockScope_KitPartApi.__safeDI_Builder<any KitPartApi> {
+		                    .init(kitPart: { _ in __safeDI_kitPartApiBuilder_KitGadget_kitPart() })
+		                }
+		                _ = KitGadget.__safeDI_KitGadget_mock_C05ED1ABFC2E67AE.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return if let safeDIBuilder = safeDIOverrides.gadget { safeDIBuilder({ if let kitPartApiBuilder { kitPartApiBuilder() } else { __safeDI_kitPartApiBuilder_KitGadget_kitPart() } }) } else { KitGadget.__safeDI_mock(kitPartApiBuilder: kitPartApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_kitPartApiBuilder_KitGadget()) }
+		            }
+		            let gadget: any GadgetApi = __safeDI_gadget()
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(gadget) } else { Widget(gadget: gadget) }
+		        }
+		        let widgetBuilder = Instantiator<Widget> {
+		            __safeDI_widgetBuilder(safeDIOverrides: safeDIOverrides.widgetBuilder)
+		        }
+		        return Root(widgetBuilder: widgetBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Widget {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            gadget: ((@escaping () -> any KitPartApi) -> any GadgetApi)? = nil,
+		            _ safeDIBuilder: ((any GadgetApi) -> Widget)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                gadget: gadget,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var gadget: ((@escaping () -> any KitPartApi) -> any GadgetApi)? { __safeDI_storage.gadget }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((any GadgetApi) -> Widget)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                gadget: ((@escaping () -> any KitPartApi) -> any GadgetApi)?,
+		                safeDIBuilder: ((any GadgetApi) -> Widget)?
+		            ) {
+		                self.gadget = gadget
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let gadget: ((@escaping () -> any KitPartApi) -> any GadgetApi)?
+		            let safeDIBuilder: ((any GadgetApi) -> Widget)?
+		        }
+		    }
+		}
+		#endif
+
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(wholeTextDifferences == [[]])
+	}
+
 	// MARK: Refused
 
 	@Test
