@@ -573,10 +573,17 @@ struct MockProgramRun {
 			}
 			if case let .name(typeName, _) = base, scope.resolve(typeName) == nil {
 				guard Self.namesAType(typeName) else { throw defect(line, "a call of \(typeName).\(member), bound nowhere") }
-				// A static member of a type, such as a hand-written mock: an event, compared by name.
-				let values = try arguments.map { try evaluate($0.value, in: scope) }
+				// A static member of a type, such as a hand-written mock or `instantiate()`: an event, compared by name. An
+				// argument of `instantiate()` that hands the parameter of its label the default a configuration made with
+				// every default gives that field is the parameter's own default, which the configuration copies from the
+				// declaration, so it is left out, as a call that elides the argument leaves it.
+				var passed = [MockProgramArgument]()
+				for argument in arguments where try member != "instantiate" || !handsConfigurationDefault(argument, in: scope) {
+					passed.append(argument)
+				}
+				let values = try passed.map { try evaluate($0.value, in: scope) }
 				let instance = newInstance()
-				events.append(.callMember(base: .literal(typeName), member: member, labels: labels, arguments: values, instance: instance, line: line))
+				events.append(.callMember(base: .literal(typeName), member: member, labels: passed.map(\.label), arguments: values, instance: instance, line: line))
 				return .instance(instance)
 			}
 			let baseValue = try evaluate(base, in: scope)
@@ -780,6 +787,21 @@ struct MockProgramRun {
 		let instance = newInstance()
 		events.append(.construct(type: type, labels: arguments.map(\.label), arguments: values, instance: instance, line: line))
 		return .instance(instance)
+	}
+
+	/// Whether `argument` reads, by its own label, the field of a configuration made with every default
+	/// (`title: __safeDI_entered.configuration.title` where the places hold `.init()`): the default that configuration
+	/// gives the field. Only a chain of names and members is read, which does nothing.
+	mutating func handsConfigurationDefault(_ argument: MockProgramArgument, in scope: MockProgramScope) throws -> Bool {
+		guard let label = argument.label, case let .member(base, member, _) = argument.value, member == label else { return false }
+		var current = base
+		while case let .member(inner, _, _) = current {
+			current = inner
+		}
+		guard case let .name(name, _) = current, scope.resolve(name) != nil else { return false }
+		let eventCount = events.count
+		defer { events.removeSubrange(eventCount...) }
+		return try evaluate(base, in: scope) == .defaultConfiguration
 	}
 
 	/// The home `member` names on the type `base` spells, by the labels of the call where the type declares several of its
