@@ -52,6 +52,10 @@ enum TypeKeyBody {
 	/// - Parameter nestsFunctionsWhereNoLoopIs: Whether, under `declaresLoopMembersAsThePathKeyDoes`, a body with no loop of
 	///   builders declares each function in the body that calls it too, as the path key nests a fill's functions, rather than
 	///   in the root's body, as the path key declares a root's.
+	/// - Parameter writesKeptRootFunctionsWhereTheirCallsAre: Whether a statement of the root's body that holds a root
+	///   function the root cannot declare once (`keptRootFunctionNames`) is laid out by type, the function written where
+	///   the call written in place that holds it declares it (`spelledInPlace(_:inClass:at:)`), rather than kept as the path
+	///   key's code: a root laid out from node records, whose places hold no path key text.
 	static func statements(
 		ofRootBody rootBody: [GeneratedCode],
 		outerDeclarations: [Property] = [],
@@ -62,10 +66,12 @@ enum TypeKeyBody {
 		declaresLoopMembersAsThePathKeyDoes: Bool = false,
 		nestsFunctionsWhereNoLoopIs: Bool = false,
 		hoisting: RootFunctionHoisting.Hoisting? = nil,
+		writesKeptRootFunctionsWhereTheirCallsAre: Bool = false,
 		indentation: String = rootStatementIndentation,
 		variants: [CycleVariantRecord] = [],
 	) -> [GeneratedCode]? {
 		var layout = TypeKeyLayout()
+		layout.writesKeptRootFunctionsWhereTheirCallsAre = writesKeptRootFunctionsWhereTheirCallsAre
 		layout.hidesDeclarationsAboveLaterOnes = hidesDeclarationsAboveLaterOnes
 		layout.declareOuter(outerDeclarations)
 		layout.namesInScope = namesInScope.union(rootPassedArgumentNames)
@@ -94,16 +100,18 @@ enum TypeKeyBody {
 	/// different declarations, captures what they all resolve to the declaration visible where it is declared, and reads
 	/// `nil` where none provides it, by the rules the path key's plan is laid out by; its name is the layout's, claimed as
 	/// every other function's is. A root with a variant whose body reads a label it does not take as a cycle parameter, or a
-	/// call of a variant `variants` does not hold, keeps the path key's body.
-	static func statements(ofRootBody rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property] = [], namesInScope: Set<String> = [], hoisting: RootFunctionHoisting.Hoisting? = nil) -> [GeneratedCode]? {
-		guard case let .success(statements) = layOut(rootBody, variants: variants, outerDeclarations: outerDeclarations, namesInScope: namesInScope, hoisting: hoisting) else { return nil }
+	/// call of a variant `variants` does not hold, keeps the path key's body. `writesKeptRootFunctionsWhereTheirCallsAre` is
+	/// `statements(ofRootBody:…)`'s.
+	static func statements(ofRootBody rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property] = [], namesInScope: Set<String> = [], hoisting: RootFunctionHoisting.Hoisting? = nil, writesKeptRootFunctionsWhereTheirCallsAre: Bool = false) -> [GeneratedCode]? {
+		guard case let .success(statements) = layOut(rootBody, variants: variants, outerDeclarations: outerDeclarations, namesInScope: namesInScope, hoisting: hoisting, writesKeptRootFunctionsWhereTheirCallsAre: writesKeptRootFunctionsWhereTheirCallsAre) else { return nil }
 		return statements
 	}
 
 	/// `statements(ofRootBody:variants:outerDeclarations:namesInScope:)`, or the stage of the layout that kept the path
 	/// key's body.
-	static func layOut(_ rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property], namesInScope: Set<String>, hoisting: RootFunctionHoisting.Hoisting? = nil) -> Result<[GeneratedCode], TypeKeyRefusal> {
+	static func layOut(_ rootBody: [GeneratedCode], variants: [CycleVariantRecord], outerDeclarations: [Property], namesInScope: Set<String>, hoisting: RootFunctionHoisting.Hoisting? = nil, writesKeptRootFunctionsWhereTheirCallsAre: Bool = false) -> Result<[GeneratedCode], TypeKeyRefusal> {
 		var layout = TypeKeyLayout()
+		layout.writesKeptRootFunctionsWhereTheirCallsAre = writesKeptRootFunctionsWhereTheirCallsAre
 		layout.declareOuter(outerDeclarations)
 		layout.namesInScope = namesInScope
 		layout.variants = variants
@@ -381,8 +389,13 @@ struct TypeKeyLayout {
 	/// leaves out.
 	var rootFunctionNames = Set<String>()
 	/// The root functions the path key keeps where their calls declare them (`RootFunctionHoisting`): a statement of the
-	/// root's body that holds one keeps the path key's code.
+	/// root's body that holds one keeps the path key's code, but under `writesKeptRootFunctionsWhereTheirCallsAre`.
 	var keptRootFunctionNames = Set<String>()
+	/// Whether a statement of the root's body that holds a kept root function is laid out by type, each kept function
+	/// written where the call written in place that holds it declares it (`spelledInPlace(_:inClass:at:)`): a root laid out
+	/// from node records, whose places hold no path key text, and whose records hold such a function only in such a call
+	/// (`DependencyTreeGenerator.hoistingEveryRootFunction(of:)`).
+	var writesKeptRootFunctionsWhereTheirCallsAre = false
 	/// The names bound around the root's body, which no function the layout declares takes.
 	var namesInScope = Set<String>()
 	/// Whether a body that declares a label after a read of it answers the read, as the tree does (`bodyAnswers`), so that

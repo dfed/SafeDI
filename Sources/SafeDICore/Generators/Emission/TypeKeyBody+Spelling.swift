@@ -434,6 +434,15 @@ extension TypeKeyLayout {
 		).spelled()
 	}
 
+	/// The statements `call` writes after its leading statement, without the root functions the root declares before its
+	/// statements, `names`: a filled call's fills and dispatchers, which the root finds where the call is spelled
+	/// (`RootFunctionHoisting`). A root function the root cannot declare once stays where the call declares it, as the
+	/// tree keeps it.
+	static func statementsAfterLeadingStatement(of call: InPlaceCall, omittingRootFunctionsNamed names: Set<String>) -> [GeneratedCode] {
+		guard !names.isEmpty else { return call.statementsAfterLeadingStatement }
+		return call.statementsAfterLeadingStatement.map { .omittingRootFunctions($0, named: names) }
+	}
+
 	/// The text of a call written where its place is, at `index` of `owner`'s body: its builder function, then the binding
 	/// of its result. Each argument is read as the declaration visible there, which the function captures, but a value the
 	/// call is forwarded, which the function takes as a parameter.
@@ -447,7 +456,7 @@ extension TypeKeyLayout {
 		if let leadingStatement = record.leadingStatement {
 			statements.append(.text("\(ScopeGenerator.standardIndent)\(leadingStatement.spelled)"))
 		}
-		statements += call.statementsAfterLeadingStatement
+		statements += Self.statementsAfterLeadingStatement(of: call, omittingRootFunctionsNamed: rootFunctionNames)
 		// A function that returns the property's type erases an erased place's value itself, so its binding does not
 		// (`bindingOfInPlaceCall(of:)`), as a built place's function does (`spelledFunction(ofClass:functionCode:)`).
 		let returnType = record.returnsPropertyType ? record.property.typeDescription.asInstantiatedTypeSpelledAsDeclared : record.concreteType

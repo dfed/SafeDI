@@ -273,7 +273,7 @@ extension TypeKeyLayout {
 			shape.append("argument|\(argument.argumentLabel)|\(argument.label)|\(argument.property.asSource)|\(record.argumentValues[position].map { "\($0)" } ?? "")")
 		}
 		shape.append("before|\(call.statementsBeforeLeadingStatement.map { $0.spelled() }.joined())")
-		shape.append("after|\(call.statementsAfterLeadingStatement.map { $0.spelled() }.joined())")
+		shape.append("after|\(Self.statementsAfterLeadingStatement(of: call, omittingRootFunctionsNamed: rootFunctionNames).map { $0.spelled() }.joined())")
 		return shape.joined(separator: ";")
 	}
 

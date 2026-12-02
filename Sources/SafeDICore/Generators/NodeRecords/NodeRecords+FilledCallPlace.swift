@@ -139,20 +139,21 @@ extension NodeRecords {
 				{
 					inlinedFills[fill.facts.key] = inlinedFill
 				} else if records.decisions.rootFunctionFillKeys.contains(fill.facts.key) {
-					// A fill that is a function of what it is handed alone, which the root declares once for every call and the call
-					// leaves out where it is spelled, as the tree's `fillRootFunction(of:code:in:leadingMemberWhitespace:)` records it.
+					// A fill that is a function of what it is handed alone, which the root declares once for every call, as the tree's
+					// `fillRootFunction(of:code:in:leadingMemberWhitespace:)` records it. The root leaves out where the call is
+					// spelled each root function it declares (`TypeKeyLayout.spelledInPlace(_:inClass:at:)`), and keeps one it
+					// cannot declare once where the call declares it, as the tree does.
 					let record = try fill.rootFunctionRecord(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, indent: indent)
-					statements.append(.omittingRootFunctions(.rootFunction(record), named: [record.name]))
+					statements.append(.rootFunction(record))
 				} else {
 					try statements.append(.indented(fill.functionCode(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope), by: indent))
 				}
 			}
 		}
-		// A dispatcher the root declares once is left out where the call is spelled, and found there by the root
-		// (`RootFunctionHoisting`), which keeps the path key's body where it cannot declare one once.
-		let dispatcherDeclarations = records.dispatcherDeclarations(inlinedFills: inlinedFills, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping)
-		let rootFunctionNames = Set(RootFunctionHoisting.names(in: dispatcherDeclarations))
-		statements.append(rootFunctionNames.isEmpty ? .lines(dispatcherDeclarations) : .omittingRootFunctions(.lines(dispatcherDeclarations), named: rootFunctionNames))
+		// A dispatcher is found by the root (`RootFunctionHoisting`), which declares it once and leaves it out where the call
+		// is spelled (`TypeKeyLayout.spelledInPlace(_:inClass:at:)`), or, where two dispatchers of its name differ, keeps it
+		// where the call declares it, as the tree does.
+		statements.append(.lines(records.dispatcherDeclarations(inlinedFills: inlinedFills, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping)))
 		// The construction hands each builder it fills the call of its root dispatcher, which reads nothing but what the
 		// dispatcher's declaration reads.
 		var arguments = construction.arguments

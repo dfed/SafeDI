@@ -541,10 +541,10 @@ extension DependencyTreeGenerator {
 	/// cannot lay out every statement of the body.
 	static func laidOutRootCode(of instantiable: Instantiable, body: [GeneratedCode], cycleVariants: [CycleVariantRecord] = []) throws -> GeneratedCode? {
 		guard let rootInitializer = try ScopeGenerator.rootInitializer(of: instantiable) else { return .empty }
-		guard let hoisting = hoistingEveryRootFunction(of: body) else { return nil }
+		let hoisting = hoistingEveryRootFunction(of: body)
 		// A root whose cycle members are called by index is laid out from the per-type plan of its cycles.
 		guard cycleVariants.isEmpty else {
-			guard let statements = TypeKeyBody.statements(ofRootBody: body, variants: cycleVariants, hoisting: hoisting) else { return nil }
+			guard let statements = TypeKeyBody.statements(ofRootBody: body, variants: cycleVariants, hoisting: hoisting, writesKeptRootFunctionsWhereTheirCallsAre: true) else { return nil }
 			return rootInitializer.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim)))
 		}
 		// A statement the engine cannot lay out would be copied as its text, which a node records place does not hold, so
@@ -553,19 +553,19 @@ extension DependencyTreeGenerator {
 		// layout.
 		guard body.allSatisfy(\.statementsAreLaidOutByTypeKey),
 		      !RootFunctionHoisting.holdsFillsWritingOneBody(hoisting),
-		      let statements = TypeKeyBody.statements(ofRootBody: body, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, hoisting: hoisting)
+		      let statements = TypeKeyBody.statements(ofRootBody: body, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, hoisting: hoisting, writesKeptRootFunctionsWhereTheirCallsAre: true)
 		else { return nil }
 		return rootInitializer.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim)))
 	}
 
-	/// The root functions `body`, a root's body laid out from node records, reaches, or `nil` where the root keeps one of them
-	/// in place: two root functions of one name that the root cannot declare once (`RootFunctionHoisting`) leave the
-	/// statements that hold them to the path key's code, whose text a node records place does not hold, so the root keeps
-	/// its tree.
-	private static func hoistingEveryRootFunction(of body: [GeneratedCode]) -> RootFunctionHoisting.Hoisting? {
-		let hoisting = RootFunctionHoisting.hoisting(body, indentation: TypeKeyBody.rootStatementIndentation)
-		guard hoisting.rootFunctionNames.isSubset(of: hoisting.declaredNames) else { return nil }
-		return hoisting
+	/// The root functions `body`, a root's body laid out from node records, reaches. Two root functions of one name that the
+	/// root cannot declare once (`RootFunctionHoisting`) stay where their calls declare them, as the tree keeps them: a
+	/// record holds a root function only among the statements of a call written where its place is (a filled seam call's
+	/// fills and dispatchers, `filledSeamCallRecord`), which the layout spells without the root functions the root declares
+	/// and with the ones it keeps (`TypeKeyLayout.spelledInPlace(_:inClass:at:)`), so the layout writes such a statement by
+	/// type (`writesKeptRootFunctionsWhereTheirCallsAre`) where the tree keeps the path key's code, and the two texts are one.
+	private static func hoistingEveryRootFunction(of body: [GeneratedCode]) -> RootFunctionHoisting.Hoisting {
+		RootFunctionHoisting.hoisting(body, indentation: TypeKeyBody.rootStatementIndentation)
 	}
 
 	/// The code of `rootInfo` laid out from `nodeRecords`, its world's records, where `NodeRecordsObservation.laysOutRoots`
@@ -608,15 +608,23 @@ extension DependencyTreeGenerator {
 		// Only a seam’s tree declares its local functions `@inline(never)` (`LocalFunctionInlining`).
 		try LocalFunctionInlining.$isNeverInlined.withValue(true) { () throws -> GeneratedCode? in
 			let declarations = ScopeGenerator.seamRootBodyDeclarations(of: instantiable, seamRoot: seamRoot)
-			guard let hoisting = hoistingEveryRootFunction(of: nodeRecords.rootBody) else { return nil }
+			let hoisting = hoistingEveryRootFunction(of: nodeRecords.rootBody)
 			// A root whose cycle members are called by index is laid out from the per-type plan of its cycles, as a root's is
 			// (`laidOutRootCode(of:body:cycleVariants:)`).
+			func laidOutStatements(nestingFunctionsWhereNoLoopIs nestsFunctions: Bool) -> [GeneratedCode]? {
+				TypeKeyBody.statements(ofRootBody: nodeRecords.rootBody, outerDeclarations: declarations.outerDeclarations, namesInScope: declarations.namesInScope, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, nestsFunctionsWhereNoLoopIs: nestsFunctions, hoisting: hoisting, writesKeptRootFunctionsWhereTheirCallsAre: true)
+			}
+			// Where the layout that declares every function in the root's body refuses it, as where two builds of one type
+			// read a label as declarations of two types (the seam's memo of `Cart?`, and the `Cart` a screen forwards, which
+			// a text place such as the seam's call of itself reads as written: `readsDeclarationOfSameType`), the tree keeps
+			// the path key's body, which declares each function in the body that calls it. The records write that nesting
+			// (`nestsFunctionsWhereNoLoopIs`), whose text is the path key's.
 			let laidOutStatements: [GeneratedCode]? = if nodeRecords.cycleVariants.isEmpty {
 				nodeRecords.rootBody.allSatisfy(\.statementsAreLaidOutByTypeKey)
-					? TypeKeyBody.statements(ofRootBody: nodeRecords.rootBody, outerDeclarations: declarations.outerDeclarations, namesInScope: declarations.namesInScope, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, hoisting: hoisting)
+					? laidOutStatements(nestingFunctionsWhereNoLoopIs: false) ?? laidOutStatements(nestingFunctionsWhereNoLoopIs: true)
 					: nil
 			} else {
-				TypeKeyBody.statements(ofRootBody: nodeRecords.rootBody, variants: nodeRecords.cycleVariants, outerDeclarations: declarations.outerDeclarations, namesInScope: declarations.namesInScope, hoisting: hoisting)
+				TypeKeyBody.statements(ofRootBody: nodeRecords.rootBody, variants: nodeRecords.cycleVariants, outerDeclarations: declarations.outerDeclarations, namesInScope: declarations.namesInScope, hoisting: hoisting, writesKeptRootFunctionsWhereTheirCallsAre: true)
 			}
 			guard let statements = laidOutStatements else { return nil }
 			return try .text(ScopeGenerator.seamRootCode(

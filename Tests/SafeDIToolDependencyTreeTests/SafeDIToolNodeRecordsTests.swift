@@ -4144,10 +4144,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsTheTree_whenTwoRootFunctionsOfOneNameStayWithTheirCalls() async throws {
+	mutating func generate_laysOutRootFromNodeRecords_whenTwoRootFunctionsOfOneNameStayWithTheirCalls() async throws {
 		// `Home`'s dispatcher of its `Detail` level and the fill builder of the seam `Home_Detail_Scope`, which `Holder` calls,
-		// share a name and differ, so the root declares neither once and each stays with its call, in the path key's code,
-		// whose text no record holds: the root keeps its tree.
+		// share a name and differ, so the root declares neither once and each stays with its call. The records write each
+		// where the call written in place declares it, as the tree's path key code does, so the root is laid out from them.
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesWithDispatchersOfTwoSeamsSharingAName, integration: .moduleInfo, filesToDelete: &filesToDelete)
@@ -4219,8 +4219,140 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		}
 		""")
 		let rootReports = reports.filter { $0.root == "Root" }
-		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(rootReports.map(\.refusal) == ["notLaidOut"])
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(rootReports.map(\.refusal) == [nil])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutSeamRootFromNodeRecords_whenTwoBuildsOfOneTypeReadLabelAsTwoTypes() async throws {
+		// `Checkout` builds `LivePayments` at its root, where `cart` is its parameter's memo of `Cart?`, and beneath
+		// `CartScreen`, which forwards a `Cart`; each build calls `Checkout` again, a text place that reads `cart` as written.
+		// The layout that declares every function in the root's body refuses one function for both builds, so the tree keeps
+		// the path key's body, which nests each function where its call is, and the records write that nesting.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Shared", packageName: "Shop", swiftFileContent: [
+						"""
+						import SafeDI
+
+						public final class Cart {
+						    public init() {}
+						}
+
+						public protocol Payments: AnyObject {}
+
+						@Instantiable(generateDependencyTree: true)
+						public struct Checkout: Instantiable {
+						    public init(payments: any Payments, cartScreenBuilder: Instantiator<CartScreen>) {
+						        self.payments = payments
+						        self.cartScreenBuilder = cartScreenBuilder
+						    }
+
+						    @Instantiated public let payments: any Payments
+						    @Instantiated public let cartScreenBuilder: Instantiator<CartScreen>
+						}
+
+						@Instantiable
+						public struct CartScreen: Instantiable {
+						    public init(cart: Cart, payments: any Payments) {
+						        self.cart = cart
+						        self.payments = payments
+						    }
+
+						    @Forwarded public let cart: Cart
+						    @Instantiated public let payments: any Payments
+						}
+						""",
+						"""
+						import SafeDI
+
+						@Instantiable(fulfillingAdditionalTypes: [(any Payments).self])
+						public final class LivePayments: Payments, Instantiable {
+						    public init(cart: Cart?, retryBuilder: Instantiator<Checkout>) {
+						        self.cart = cart
+						        self.retryBuilder = retryBuilder
+						    }
+
+						    @Received(onlyIfAvailable: true) public let cart: Cart?
+						    @Instantiated public let retryBuilder: Instantiator<Checkout>
+						}
+						""",
+						"""
+						import SafeDI
+
+						@Instantiable(isRoot: true)
+						public struct Root: Instantiable {
+						    public init(checkout: Checkout) {
+						        self.checkout = checkout
+						    }
+
+						    @Instantiated public let checkout: Checkout
+						}
+						""",
+					]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.modules["Shared"]?.generatedFiles["Shared.swift"] == generatedFileHeader + #"""
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Checkout {
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public init(__safeDI_cart: @autoclosure @escaping () -> Cart?) {
+		        let cart = LazilyInstantiated<Cart?>(__safeDI_cart)
+		        @inline(never) func __safeDI_payments() -> LivePayments {
+		            @inline(never) func __safeDI_retryBuilder() -> Checkout {
+		                _ = Checkout.__safeDI_Checkout_EF7D77798DF123F5.self
+		                return Checkout(__safeDI_cart: cart.instance)
+		            }
+		            let retryBuilder = Instantiator<Checkout>(__safeDI_retryBuilder)
+		            return LivePayments(cart: cart.instance, retryBuilder: retryBuilder)
+		        }
+		        let payments: any Payments = __safeDI_payments()
+		        @inline(never) func __safeDI_cartScreenBuilder(cart: Cart) -> CartScreen {
+		            @inline(never) func __safeDI_payments() -> LivePayments {
+		                @inline(never) func __safeDI_retryBuilder() -> Checkout {
+		                    _ = Checkout.__safeDI_Checkout_EF7D77798DF123F5.self
+		                    return Checkout(__safeDI_cart: cart)
+		                }
+		                let retryBuilder = Instantiator<Checkout>(__safeDI_retryBuilder)
+		                return LivePayments(cart: cart, retryBuilder: retryBuilder)
+		            }
+		            let payments: any Payments = __safeDI_payments()
+		            return CartScreen(cart: cart, payments: payments)
+		        }
+		        let cartScreenBuilder = Instantiator<CartScreen> {
+		            __safeDI_cartScreenBuilder(cart: $0)
+		        }
+		        self.init(payments: payments, cartScreenBuilder: cartScreenBuilder)
+		    }
+		}
+
+		extension Checkout {
+		    public enum __safeDI_Checkout_EF7D77798DF123F5 {}
+		}
+
+		extension Root {
+		    public init() {
+		        func __safeDI_checkout() -> Checkout {
+		            _ = Checkout.__safeDI_Checkout_EF7D77798DF123F5.self
+		            return Checkout(__safeDI_cart: nil)
+		        }
+		        let checkout: Checkout = __safeDI_checkout()
+		        self.init(checkout: checkout)
+		    }
+		}
+		"""#)
+		let checkoutReports = reports.filter { $0.root == "Checkout" }
+		#expect(checkoutReports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(checkoutReports.flatMap(\.differences) == [])
 	}
 
 	/// `Seam`'s seam `Home` fills `Api` beneath the levels of its `Screen` and its `Sendable` `Work`, each of which builds
