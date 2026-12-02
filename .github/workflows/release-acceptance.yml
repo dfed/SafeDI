@@ -87,8 +87,7 @@ jobs:
           command: swift package resolve --package-path older-release
       # Only the tool and the macros, never 2.3.0's tests, which write into the
       # system temporary directory. Measured on CI (run 44690981519): 8 min 13 s
-      # for the tool and 8 min 49 s for the macros, so each limit is about twice
-      # its time.
+      # for the tool and 8 min 49 s for the macros.
       - name: Build Older Release Tool
         if: ${{ steps.older-release-cache.outputs.cache-hit != 'true' }}
         run: swift build -c release --traits sourceBuild --package-path older-release --product SafeDITool
@@ -175,9 +174,6 @@ jobs:
     if: ${{ !cancelled() && needs.release-acceptance-older-release.result == 'success' && (needs.release-acceptance-build.result == 'success' || inputs.bundle) }}
     runs-on: ubuntu-latest
     container: swift:6.2
-    # The job's parts sum to about 38 minutes at their longest: the
-    # container's start (11 minutes once, run 43879263598), two downloads
-    # and an unpack, and the comparison under its own limit of 25.
     permissions:
       contents: read
     strategy:
@@ -212,7 +208,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:

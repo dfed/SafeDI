@@ -258,6 +258,13 @@ protocol TypeFactsRecordReads {
 
 /// What every track reads of one world.
 protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordVariantCount {
+	/// Whether the source of the variant's call at `edgeIndex` for the callee's read at `position` is pinned by a required
+	/// receive of the variant's type: the callee is passed `nil` where the variant's answer is the mock root's binding
+	/// (`TypeFactsOutcomes.Input.sourceIsPinned`).
+	func sourceIsPinned(ofCall edgeIndex: Int, of variant: VariantID, at position: Int) -> Bool
+	/// What reaches the variant's read at `position` where the mock root's pins can pin it, over every call into it
+	/// (`TypeFactsOutcomes.pinnedReads(of:at:)`).
+	func pinnedReads(of variant: VariantID, at position: Int) -> TypeFactsPinnedReads
 	/// The `PropertyID.raw` of the property the declaration is built as, -1 for the root.
 	func propertyID(of declaration: DeclarationID) -> Int32
 	func builtType(of declaration: DeclarationID) -> TypeID
@@ -571,6 +578,14 @@ extension TypeFactsGraph: TypeFactsWorld {
 
 	func boundBefore(of variant: VariantID) -> ArraySlice<Int32> {
 		outcomes.boundBefore(of: variant)
+	}
+
+	func sourceIsPinned(ofCall edgeIndex: Int, of variant: VariantID, at position: Int) -> Bool {
+		outcomes.sourceIsPinned(ofCall: edgeIndex, of: variant, at: position)
+	}
+
+	func pinnedReads(of variant: VariantID, at position: Int) -> TypeFactsPinnedReads {
+		outcomes.pinnedReads(of: variant, at: position)
 	}
 
 	var rootReadArrivals: TypeFactsArrivals {

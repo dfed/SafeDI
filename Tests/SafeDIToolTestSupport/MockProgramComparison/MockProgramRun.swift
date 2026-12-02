@@ -98,6 +98,8 @@ final class MockProgramScope {
 	/// reads an outer binding of the name where one exists (`let analytics = analytics` in a nested function reads the
 	/// enclosing function's), and refuses the read ("use of local variable before its declaration") where none does.
 	var declaredLater = Set<String>()
+	/// The type each parameter of the function this scope runs is declared with, by name.
+	var parameterTypes = [String: String]()
 
 	init(identifier: Int, parent: MockProgramScope?) {
 		self.identifier = identifier
@@ -106,6 +108,12 @@ final class MockProgramScope {
 
 	func resolve(_ name: String) -> Binding? {
 		bindings[name] ?? parent?.resolve(name)
+	}
+
+	/// The type the parameter `name` resolves to is declared with, where `name` resolves to a parameter.
+	func declaredParameterType(of name: String) -> String? {
+		guard bindings[name] == nil else { return parameterTypes[name] }
+		return parent?.declaredParameterType(of: name)
 	}
 
 	/// Whether `name`, read here, names a `let` not declared yet.
@@ -184,6 +192,15 @@ struct MockProgramRun {
 	/// Each lazy cell's type and builder, and the instance its first read made.
 	var lazyCells = [(type: String, builder: MockProgramValue)]()
 	var lazyInstances = [Int: MockProgramValue]()
+	/// Whether a lazy cell's first read records what its builder does apart from the events around the read, in
+	/// `lazyBuilds`: the proof then compares that build where its value is first compared, so a cell read earlier on one
+	/// side than the other, which changes only when its value is created, is no difference. Against production, where
+	/// the order is what is judged, the build stays in place.
+	var detachesLazyBuilds = false
+	/// What each detached first read of a lazy cell did, and the value it made.
+	var lazyBuilds = [(events: [MockProgramEvent], result: MockProgramValue)]()
+	/// The detached build that made each instance a lazy cell holds.
+	var lazyBuildOfInstance = [Int: Int]()
 	/// The types the text declares each value with, as a binding's or a parameter's.
 	var declaredTypes = [MockProgramValue: Set<String>]()
 	/// The type of the parameter the argument being evaluated is handed to, which names the configuration type of an
@@ -244,6 +261,11 @@ struct MockProgramRun {
 		}
 		return instanceCount
 	}
+
+	/// The Optional types parameters of functions the mock declares, only ever called, declare values that are not `nil`
+	/// with: such a parameter takes the value as its type with one Optional level fewer would (`declaredTypes` keeps them as
+	/// written).
+	var optionalParameterTypes = [MockProgramValue: Set<String>]()
 
 	/// The values the text declares with a type no other declaration of them shares: a text that does not compile.
 	var typeConflicts = [String]()
@@ -382,6 +404,21 @@ struct MockProgramRun {
 					common += 1
 				}
 				events += thenEvents.prefix(common)
+				// A cell both branches read first, each building it apart alike, is one value after the `if`, whichever ran.
+				for (cell, thenInstance) in thenLazyInstances where outerLazyInstances[cell] == nil {
+					guard case let .instance(thenMade) = thenInstance, case let .instance(elseMade)? = elseLazyInstances[cell],
+					      let thenBuild = lazyBuildOfInstance[thenMade], let elseBuild = lazyBuildOfInstance[elseMade],
+					      lazyBuilds[thenBuild].events.count == lazyBuilds[elseBuild].events.count
+					else { continue }
+					var buildAligned = aligned
+					var alike = true
+					for (thenEvent, elseEvent) in zip(lazyBuilds[thenBuild].events, lazyBuilds[elseBuild].events) where alike {
+						alike = sameEvent(thenEvent, elseEvent, aligning: &buildAligned)
+					}
+					guard alike else { continue }
+					aligned = buildAligned
+					aligned[elseMade] = thenMade
+				}
 				// A lazy cell keeps an instance after the `if` only where both branches read it alike.
 				lazyInstances = outerLazyInstances
 				for (cell, instance) in thenLazyInstances where outerLazyInstances[cell] == nil {
@@ -485,7 +522,19 @@ struct MockProgramRun {
 			if let instance = lazyInstances[cell] {
 				return instance
 			}
+			guard detachesLazyBuilds else {
+				let instance = try invoke(index, labels: nil, with: [], line: line)
+				lazyInstances[cell] = instance
+				return instance
+			}
+			let outerEvents = events
+			events = []
 			let instance = try invoke(index, labels: nil, with: [], line: line)
+			lazyBuilds.append((events, instance))
+			events = outerEvents
+			if case let .instance(made) = instance {
+				lazyBuildOfInstance[made] = lazyBuilds.count - 1
+			}
 			lazyInstances[cell] = instance
 			return instance
 		case .instance, .literal:
@@ -529,10 +578,17 @@ struct MockProgramRun {
 			}
 			if case let .name(typeName, _) = base, scope.resolve(typeName) == nil {
 				guard Self.namesAType(typeName) else { throw defect(line, "a call of \(typeName).\(member), bound nowhere") }
-				// A static member of a type, such as a hand-written mock: an event, compared by name.
-				let values = try arguments.map { try evaluate($0.value, in: scope) }
+				// A static member of a type, such as a hand-written mock or `instantiate()`: an event, compared by name. An
+				// argument of `instantiate()` that hands the parameter of its label the default a configuration made with
+				// every default gives that field is the parameter's own default, which the configuration copies from the
+				// declaration, so it is left out, as a call that elides the argument leaves it.
+				var passed = [MockProgramArgument]()
+				for argument in arguments where try member != "instantiate" || !handsConfigurationDefault(argument, in: scope) {
+					passed.append(argument)
+				}
+				let values = try passed.map { try evaluate($0.value, in: scope) }
 				let instance = newInstance()
-				events.append(.callMember(base: .literal(typeName), member: member, labels: labels, arguments: values, instance: instance, line: line))
+				events.append(.callMember(base: .literal(typeName), member: member, labels: passed.map(\.label), arguments: values, instance: instance, line: line))
 				return .instance(instance)
 			}
 			let baseValue = try evaluate(base, in: scope)
@@ -550,10 +606,10 @@ struct MockProgramRun {
 				return .instance(instance)
 			case .defaultConfiguration:
 				// A field of a configuration made with every default, called: the default the configuration declares, named
-				// by the configuration's type where the text spells it.
+				// by the configuration's type where the text spells it, or where the entered places it is read from type it.
 				let values = try arguments.map { try evaluate($0.value, in: scope) }
 				let instance = newInstance()
-				events.append(.callInput(input: "\(Self.configurationType(of: base) ?? "a default configuration").\(member)", labels: labels, arguments: values, instance: instance, line: line))
+				events.append(.callInput(input: "\(defaultConfigurationType(of: base, in: scope) ?? "a default configuration").\(member)", labels: labels, arguments: values, instance: instance, line: line))
 				return .instance(instance)
 			case let .configuration(fields) where fields[MockProgramScopeBuilderField.noScopeLabel] != nil:
 				return try invokeNoScopeField(member, of: fields, arguments: arguments, in: scope, line: line)
@@ -630,8 +686,15 @@ struct MockProgramRun {
 			}
 			for (parameter, value) in zip(function.parameters, values) {
 				let bound = try bound(value, toParameterOfType: parameter.type, line: line)
+				// A parameter of a function the mock declares, which is only ever called, declares a value that is not `nil` with
+				// one Optional level fewer: `T?` takes it as `T` would, so the other side's `T` declares the same value. A
+				// caller handing `nil` gives another value, which the comparison sees.
 				declare(bound, type: parameter.type)
+				if function.isOnlyCalled, let type = parameter.type, type.hasSuffix("?"), !type.hasSuffix("??"), bound != .none {
+					optionalParameterTypes[bound, default: []].insert(type)
+				}
 				scope.bindings[parameter.name] = .value(bound)
+				scope.parameterTypes[parameter.name] = parameter.type
 			}
 			functionStack.append(function)
 			defer { functionStack.removeLast() }
@@ -723,8 +786,8 @@ struct MockProgramRun {
 	static let wrapperTypeNames: Set<String> = ["Instantiator", "ErasedInstantiator", "SendableInstantiator", "SendableErasedInstantiator", "LazilyInstantiated", "SendableLazilyInstantiated"]
 
 	private mutating func construct(_ type: String, _ arguments: [MockProgramArgument], in scope: MockProgramScope, line: Int) throws -> MockProgramValue {
-		let values = try arguments.map { try evaluate($0.value, in: scope) }
 		if let open = type.firstIndex(of: "<"), Self.wrapperTypeNames.contains(String(type[..<open])) {
+			let values = try arguments.map { try evaluate($0.value, in: scope) }
 			if type.hasPrefix("LazilyInstantiated<") || type.hasPrefix("SendableLazilyInstantiated<") {
 				guard values.count == 1 else { throw fault(line, "a lazy wrapper made with \(values.count) arguments") }
 				lazyCells.append((type, values[0]))
@@ -732,9 +795,42 @@ struct MockProgramRun {
 			}
 			return .wrapper(type, values)
 		}
+		// An initializer handed the field of its configuration made with every default, by the parameter's label, is handed
+		// the parameter's own default, which the configuration copies from the declaration: it is left out, as a call that
+		// elides the argument leaves it (as for `instantiate()`, `handsConfigurationDefault(_:in:)`).
+		var passed = [MockProgramArgument]()
+		for argument in arguments where try !handsConfigurationDefault(argument, in: scope) {
+			passed.append(argument)
+		}
+		let values = try passed.map { try evaluate($0.value, in: scope) }
 		let instance = newInstance()
-		events.append(.construct(type: type, labels: arguments.map(\.label), arguments: values, instance: instance, line: line))
+		events.append(.construct(type: type, labels: passed.map(\.label), arguments: values, instance: instance, line: line))
 		return .instance(instance)
+	}
+
+	/// Whether `argument` reads, by its own label, the field of a configuration made with every default
+	/// (`title: __safeDI_entered.configuration.title` where the places hold `.init()`, or
+	/// `flag: Badge.SafeDIMockConfiguration().flag`): the default that configuration gives the field. Only a chain of
+	/// members is read, rooted at a name or at a configuration made with no argument, which does nothing.
+	mutating func handsConfigurationDefault(_ argument: MockProgramArgument, in scope: MockProgramScope) throws -> Bool {
+		guard let label = argument.label, case let .member(base, member, _) = argument.value, member == label else { return false }
+		var current = base
+		while case let .member(inner, _, _) = current {
+			current = inner
+		}
+		switch current {
+		case let .name(name, _):
+			guard scope.resolve(name) != nil else { return false }
+		case let .call(.member(_, callee, _), arguments, _) where arguments.isEmpty && (callee == "SafeDIMockConfiguration" || callee == "init"):
+			break
+		case let .call(.implicitMember("init"), arguments, _) where arguments.isEmpty:
+			break
+		case .name, .literal, .nilLiteral, .member, .optionalMember, .implicitMember, .call, .typeName, .closure, .ifLet, .conditional:
+			return false
+		}
+		let eventCount = events.count
+		defer { events.removeSubrange(eventCount...) }
+		return try evaluate(base, in: scope) == .defaultConfiguration
 	}
 
 	/// The home `member` names on the type `base` spells, by the labels of the call where the type declares several of its
@@ -986,6 +1082,20 @@ struct MockProgramRun {
 	/// A public mock's configuration of a type, which its module declares: `__safeDI_T_MockConfiguration`.
 	static func namesModuleConfiguration(_ name: String) -> Bool {
 		name.hasPrefix("__safeDI_") && name.hasSuffix("_MockConfiguration")
+	}
+
+	/// The type of the configuration made with every default that `expression` reads: the type its text spells, or the
+	/// configuration type of the entered places whose `configuration` it reads (`__safeDI_entered.configuration`), as the
+	/// function parameter that holds them declares it, so that a default read through the places is named as the same
+	/// default spelled out is.
+	func defaultConfigurationType(of expression: MockProgramExpression, in scope: MockProgramScope) -> String? {
+		if let type = Self.configurationType(of: expression) {
+			return type
+		}
+		guard case let .member(.name(name, _), "configuration", _) = expression, let type = scope.declaredParameterType(of: name),
+		      let form = enteredForms.values.first(where: { type.hasPrefix($0.enteredTypeName + "<") }), type.hasSuffix(">")
+		else { return nil }
+		return String(type.dropFirst(form.enteredTypeName.count + 1).dropLast())
 	}
 
 	static func configurationType(of expression: MockProgramExpression) -> String? {

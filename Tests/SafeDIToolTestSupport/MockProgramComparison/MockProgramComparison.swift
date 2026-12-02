@@ -197,6 +197,8 @@ public enum MockProgramComparison {
 		}
 		proof.first.fieldDefaults = fieldDefaults
 		proof.second.fieldDefaults = fieldDefaults
+		proof.first.detachesLazyBuilds = !againstProduction
+		proof.second.detachesLazyBuilds = !againstProduction
 		proof.first.scopeBuilderFields = first.scopeBuilderFields
 		proof.second.scopeBuilderFields = second.scopeBuilderFields
 		proof.firstMockIsolation = first.mockIsolation
@@ -394,6 +396,13 @@ public enum MockProgramComparison {
 		mutating func relate(_ firstValue: MockProgramValue, _ secondValue: MockProgramValue, at place: String) throws {
 			switch (firstValue, secondValue) {
 			case let (.instance(firstInstance), .instance(secondInstance)):
+				// Two values lazy cells built apart, first compared here: their builds are compared now, wherever each side
+				// read its cell first.
+				if firstToSecond[firstInstance] == nil, secondToFirst[secondInstance] == nil,
+				   let firstBuild = first.lazyBuildOfInstance.removeValue(forKey: firstInstance), let secondBuild = second.lazyBuildOfInstance.removeValue(forKey: secondInstance)
+				{
+					try matchEvents(first.lazyBuilds[firstBuild].events[...], second.lazyBuilds[secondBuild].events[...])
+				}
 				guard firstToSecond[firstInstance] == secondInstance else { throw Difference(reason: place + ": another instance") }
 				try checkDeclaredTypes(firstValue, secondValue, at: place)
 			case let (.builder(firstBuilder), .builder(secondBuilder)):
@@ -434,12 +443,22 @@ public enum MockProgramComparison {
 		/// Where both sides declare one value with a type, they must declare it with one type they share.
 		func checkDeclaredTypes(_ firstValue: MockProgramValue, _ secondValue: MockProgramValue, at place: String) throws {
 			guard let firstTypes = first.declaredTypes[firstValue], let secondTypes = second.declaredTypes[secondValue], firstTypes.isDisjoint(with: secondTypes) else { return }
+			// A parameter of a function the mock declares, only ever called and handed a value that is not `nil`, declares it
+			// as its type with one Optional level fewer would (`MockProgramRun.optionalParameterTypes`).
+			func unwrapped(_ types: Set<String>, _ optionalParameterTypes: Set<String>) -> Set<String> {
+				Set(types.map { optionalParameterTypes.contains($0) ? String($0.dropLast()) : $0 })
+			}
+			let firstUnwrapped = unwrapped(firstTypes, first.optionalParameterTypes[firstValue] ?? [])
+			let secondUnwrapped = unwrapped(secondTypes, second.optionalParameterTypes[secondValue] ?? [])
+			guard firstUnwrapped.isDisjoint(with: secondUnwrapped) else { return }
 			throw Difference(reason: place + ": declared \(firstTypes.sorted()) against \(secondTypes.sorted())")
 		}
 
 		/// Whether the functions two paired instances, or two builders, were made in carry attributes that agree: alike, or
 		/// the records' gaining over the walk's under the attribute condition (`mock()`'s own body, `nil`, carries none).
-		/// (a) The records' attributes are a superset of the walk's, gaining only `@Sendable` and `nonisolated`.
+		/// (a) The records' attributes are a superset of the walk's, gaining only `@Sendable` and `nonisolated`. They may
+		/// instead drop only those two, gaining nothing, where the records' function is synchronous, escapes only into
+		/// non-`Sendable` `Instantiator<T>`s (`MockProgramFunction.escapesOnlyIntoInstantiators`) and runs where the walk's does.
 		/// (b) Where the records' function escapes (`MockProgramFunction.escapes`), where it runs does not change.
 		/// (c) In the mock of a type a global actor isolates, no gaining function's body awaits or names that type. An
 		/// actor's static `mock()` runs nonisolated, and no function is `async`, so an actor's mock gives nothing to (c).
@@ -448,10 +467,19 @@ public enum MockProgramComparison {
 			let secondAttributes = Set(secondFunction?.attributes ?? [])
 			guard firstAttributes != secondAttributes else { return }
 			let dropped = secondAttributes.subtracting(firstAttributes)
-			guard dropped.isEmpty else { throw Difference(reason: place + " (clause a: the records drop \(dropped.sorted()))") }
 			let gained = firstAttributes.subtracting(secondAttributes)
 			let firstIsolation = firstFunction?.isolation ?? firstMockIsolation
 			let secondIsolation = secondFunction?.isolation ?? secondMockIsolation
+			if !dropped.isEmpty {
+				// A records function may drop `@Sendable` and `nonisolated` only where nothing it is handed to can tell: it is
+				// synchronous (an effectful function is no text the reader takes), it escapes only into non-`Sendable`
+				// `Instantiator<T>`s, and it runs where the walk's does.
+				guard gained.isEmpty, dropped.isSubset(of: ["@Sendable", "nonisolated"]), let firstFunction, firstFunction.escapesOnlyIntoInstantiators, firstIsolation == secondIsolation else {
+					throw Difference(reason: place + " (clause a: the records drop \(dropped.sorted()))")
+				}
+				gains.append("records \(firstFunction.name) line \(firstFunction.line) drops \(dropped.sorted()) of walk \(secondFunction?.name ?? "mock()") line \(secondFunction?.line ?? 0): synchronous, handed only to Instantiator<T>, runs \(firstIsolation) on both sides")
+				return
+			}
 			// A global actor the records spell that the walk's function runs on already, unspelled, as a function local to a
 			// `mock()` takes the `mock()`'s isolation, changes nothing the function does. A `@Sendable` local function inherits
 			// no isolation (Swift 6.2 makes it nonisolated), which the syntax reader does not model, so a walk's `@Sendable`
