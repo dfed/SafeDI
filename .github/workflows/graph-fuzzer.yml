@@ -158,13 +158,19 @@ jobs:
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
+      # Before the build, so that a dispatch with a name the later "Apply
+      # Switches" refuses stops in seconds, not after the build.
+      - name: Check Switches
+        env:
+          SWITCHES: ${{ inputs.switches }}
+        run: .github/scripts/apply-test-switches.sh --check
       # The tests run Scripts/node-records-mock-approved-differences.py, and
       # the image has no Python. Retried for the reason "Install curl for
       # Codecov" in ci.yml gives.
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Resolve Package Dependencies
         uses: ./.github/actions/retry
         with:
@@ -375,6 +381,12 @@ jobs:
       # nothing.
       - name: Checkout Repo
         uses: actions/checkout@v7
+      # Before the build, so that a dispatch with a name the later "Apply
+      # Switches" refuses stops in seconds, not after the build.
+      - name: Check Switches
+        env:
+          SWITCHES: ${{ inputs.switches }}
+        run: .github/scripts/apply-test-switches.sh --check
       - name: Stamp Source Times
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -451,7 +463,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:
@@ -571,7 +583,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:
@@ -668,7 +680,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Report
         env:
           BASE: ${{ inputs.base }}

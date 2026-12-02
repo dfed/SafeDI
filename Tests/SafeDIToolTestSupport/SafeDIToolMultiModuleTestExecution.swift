@@ -374,6 +374,48 @@ func executeSafeDIToolMultiModuleTest(
 	placeGraphComparison: PlaceGraphComparison = .lastSettlingPass,
 	sourceLocation: SourceLocation = #_sourceLocation,
 ) async throws -> MultiModuleTestOutput {
+	// A module's `generate` that returns hands on its node records reports only once every module's has: where a later
+	// module rejects the graph, the graph generates nothing (`NodeRecordsChecks.handingOnReportsOnlyIfEveryGenerateReturns`).
+	try await NodeRecordsChecks.handingOnReportsOnlyIfEveryGenerateReturns {
+		try await executeSafeDIToolMultiModuleTestHoldingReports(
+			modules: modules,
+			integration: integration,
+			compileVerification: compileVerification,
+			writesTargetGraph: writesTargetGraph,
+			scansDuringGenerate: scansDuringGenerate,
+			moduleInfoOverrides: moduleInfoOverrides,
+			discardsStoredSeamSignatures: discardsStoredSeamSignatures,
+			writesDOTTrees: writesDOTTrees,
+			modulesBeneath: modulesBeneath,
+			viewsReferToModules: viewsReferToModules,
+			writesModuleTypes: writesModuleTypes,
+			filesToDelete: &filesToDelete,
+			recordDirectory: recordDirectory,
+			placeGraphComparison: placeGraphComparison,
+			sourceLocation: sourceLocation,
+		)
+	}
+}
+
+/// See `executeSafeDIToolMultiModuleTest`, which runs this with the node records reports of each module's `generate` held.
+@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+private func executeSafeDIToolMultiModuleTestHoldingReports(
+	modules: [ModuleFixture],
+	integration: MultiModuleIntegration,
+	compileVerification: MultiModuleCompileVerification,
+	writesTargetGraph: Bool,
+	scansDuringGenerate: Bool,
+	moduleInfoOverrides: [String: String],
+	discardsStoredSeamSignatures: Bool,
+	writesDOTTrees: Bool,
+	modulesBeneath: ((_ moduleNames: [String]) -> [String])?,
+	viewsReferToModules: Bool,
+	writesModuleTypes: Bool,
+	filesToDelete: inout [URL],
+	recordDirectory: URL?,
+	placeGraphComparison: PlaceGraphComparison,
+	sourceLocation: SourceLocation,
+) async throws -> MultiModuleTestOutput {
 	await ProcessSlots.shared.takePlaceInLine(for: Test.current?.id)
 	let transitiveDependencies = try transitiveDependenciesByModuleName(of: modules)
 

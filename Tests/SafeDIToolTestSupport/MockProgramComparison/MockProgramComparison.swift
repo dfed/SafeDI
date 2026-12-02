@@ -448,7 +448,9 @@ public enum MockProgramComparison {
 
 		/// Whether the functions two paired instances, or two builders, were made in carry attributes that agree: alike, or
 		/// the records' gaining over the walk's under the attribute condition (`mock()`'s own body, `nil`, carries none).
-		/// (a) The records' attributes are a superset of the walk's, gaining only `@Sendable` and `nonisolated`.
+		/// (a) The records' attributes are a superset of the walk's, gaining only `@Sendable` and `nonisolated`. They may
+		/// instead drop only those two, gaining nothing, where the records' function is synchronous, escapes only into
+		/// non-`Sendable` `Instantiator<T>`s (`MockProgramFunction.escapesOnlyIntoInstantiators`) and runs where the walk's does.
 		/// (b) Where the records' function escapes (`MockProgramFunction.escapes`), where it runs does not change.
 		/// (c) In the mock of a type a global actor isolates, no gaining function's body awaits or names that type. An
 		/// actor's static `mock()` runs nonisolated, and no function is `async`, so an actor's mock gives nothing to (c).
@@ -457,10 +459,19 @@ public enum MockProgramComparison {
 			let secondAttributes = Set(secondFunction?.attributes ?? [])
 			guard firstAttributes != secondAttributes else { return }
 			let dropped = secondAttributes.subtracting(firstAttributes)
-			guard dropped.isEmpty else { throw Difference(reason: place + " (clause a: the records drop \(dropped.sorted()))") }
 			let gained = firstAttributes.subtracting(secondAttributes)
 			let firstIsolation = firstFunction?.isolation ?? firstMockIsolation
 			let secondIsolation = secondFunction?.isolation ?? secondMockIsolation
+			if !dropped.isEmpty {
+				// A records function may drop `@Sendable` and `nonisolated` only where nothing it is handed to can tell: it is
+				// synchronous (an effectful function is no text the reader takes), it escapes only into non-`Sendable`
+				// `Instantiator<T>`s, and it runs where the walk's does.
+				guard gained.isEmpty, dropped.isSubset(of: ["@Sendable", "nonisolated"]), let firstFunction, firstFunction.escapesOnlyIntoInstantiators, firstIsolation == secondIsolation else {
+					throw Difference(reason: place + " (clause a: the records drop \(dropped.sorted()))")
+				}
+				gains.append("records \(firstFunction.name) line \(firstFunction.line) drops \(dropped.sorted()) of walk \(secondFunction?.name ?? "mock()") line \(secondFunction?.line ?? 0): synchronous, handed only to Instantiator<T>, runs \(firstIsolation) on both sides")
+				return
+			}
 			// A global actor the records spell that the walk's function runs on already, unspelled, as a function local to a
 			// `mock()` takes the `mock()`'s isolation, changes nothing the function does. A `@Sendable` local function inherits
 			// no isolation (Swift 6.2 makes it nonisolated), which the syntax reader does not model, so a walk's `@Sendable`

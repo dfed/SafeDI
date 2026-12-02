@@ -50,6 +50,10 @@ final class MockProgramFunction {
 	/// Whether the function is used as a value (stored, or handed to an instantiator or a builder parameter), or called
 	/// inside a closure, which the generated code always hands on: where its isolation is kept beyond the call.
 	var escapes = false
+	/// Whether every use that lets the function escape is inside a non-`Sendable` `Instantiator<T>` it is handed to, which
+	/// keeps it on the isolation it is made in: where a function that states no `@Sendable` or `nonisolated` stays
+	/// callable as it was.
+	var escapesOnlyIntoInstantiators = false
 	/// Whether the root's file declares the function, rather than a home's file: what a report of the root's functions a
 	/// run called names by line.
 	let isInRootFile: Bool
@@ -207,8 +211,12 @@ struct MockProgramEnteredForm: Hashable {
 	let noneEnteredName: String
 
 	var declaredNames: Set<String> {
-		[configuredTypeName, placeTypeName, enteredTypeName, noneEnteredName]
+		[configuredTypeName, placeTypeName, enteredTypeName, noneEnteredName, Self.madeTypeName]
 	}
+
+	/// The class the plain form holds each configuration in, made the first time it is read; the `Sendable` forms
+	/// declare none, so the name is the plain form's alone.
+	static let madeTypeName = "__safeDI_Made"
 
 	static let plain = MockProgramEnteredForm(configuredTypeName: "__safeDI_Configured", placeTypeName: "__safeDI_Place", enteredTypeName: "__safeDI_Entered", noneEnteredName: "__safeDI_entered")
 	static let sendableBesidePlain = MockProgramEnteredForm(configuredTypeName: "__safeDI_SendableConfigured", placeTypeName: "__safeDI_SendablePlace", enteredTypeName: "__safeDI_SendableEntered", noneEnteredName: "__safeDI_enteredSendable")
@@ -449,6 +457,8 @@ struct MockProgramText {
 		var escapingNames = Set<String>()
 		final class EscapeVisitor: SyntaxVisitor {
 			var escapingNames = Set<String>()
+			/// The names that escape anywhere other than into a non-`Sendable` `Instantiator<T>`.
+			var namesEscapingElsewhere = Set<String>()
 			override func visit(_ node: DeclReferenceExprSyntax) -> SyntaxVisitorContinueKind {
 				var callee = Syntax(node)
 				if let member = node.parent?.as(MemberAccessExprSyntax.self), member.declName.id == node.id {
@@ -456,27 +466,47 @@ struct MockProgramText {
 				}
 				let isCalled = callee.parent?.as(FunctionCallExprSyntax.self).map { $0.calledExpression.id == callee.id } ?? false
 				var ancestor = node.parent
-				var isInClosure = false
+				var closure: ClosureExprSyntax?
 				while let current = ancestor {
-					if current.is(ClosureExprSyntax.self) {
-						isInClosure = true
+					if let found = current.as(ClosureExprSyntax.self) {
+						closure = found
 						break
 					}
 					ancestor = current.parent
 				}
-				if !isCalled || isInClosure {
+				if !isCalled || closure != nil {
 					escapingNames.insert(node.baseName.unescapedText)
+					// Handed to an instantiator: called in the closure an `Instantiator<T> { … }` takes, or passed as its argument.
+					// A use as a value inside that closure hands the function on to whatever the closure gives it to.
+					let handedTo: FunctionCallExprSyntax? = if let closure {
+						isCalled ? closure.parent?.as(FunctionCallExprSyntax.self) : nil
+					} else {
+						callee.parent?.as(LabeledExprSyntax.self)?.parent?.parent?.as(FunctionCallExprSyntax.self)
+					}
+					let isHandedToInstantiator = handedTo.map { Self.isNonSendableInstantiator($0.calledExpression) } ?? false
+					if !isHandedToInstantiator {
+						namesEscapingElsewhere.insert(node.baseName.unescapedText)
+					}
 				}
 				return .visitChildren
 			}
+
+			/// Whether `type` is `Instantiator<T>`, the instantiator that is not `Sendable`.
+			static func isNonSendableInstantiator(_ type: ExprSyntax) -> Bool {
+				guard let specialized = type.as(GenericSpecializationExprSyntax.self) else { return false }
+				return specialized.expression.as(DeclReferenceExprSyntax.self)?.baseName.text == "Instantiator"
+			}
 		}
+		var namesEscapingElsewhere = Set<String>()
 		for syntax in [Syntax(body)] + homeFiles.map(Syntax.init) {
 			let visitor = EscapeVisitor(viewMode: .sourceAccurate)
 			visitor.walk(syntax)
 			escapingNames.formUnion(visitor.escapingNames)
+			namesEscapingElsewhere.formUnion(visitor.namesEscapingElsewhere)
 		}
 		for function in reader.functions {
 			function.escapes = escapingNames.contains(function.name)
+			function.escapesOnlyIntoInstantiators = function.escapes && !namesEscapingElsewhere.contains(function.name)
 		}
 		declarationTexts += reader.localStructureTexts
 		declarationTexts += reader.guardTexts.sorted()
@@ -764,8 +794,8 @@ struct MockProgramSyntaxReader {
 		return statements
 	}
 
-	/// The lines of an entered places' declaration, unindented: a struct or class named `__safeDI_…Configured`, `…Place` or
-	/// `…Entered`, or the `let` of `__safeDI_entered` or `__safeDI_sendableEntered`.
+	/// The lines of an entered places' declaration, unindented: a struct or class named `__safeDI_…Configured`, `…Place`,
+	/// `…Entered` or `__safeDI_Made`, or the `let` of `__safeDI_entered` or `__safeDI_sendableEntered`.
 	static func enteredPlacesLines(of item: CodeBlockItemSyntax.Item) -> [String]? {
 		let names = MockProgramEnteredForm.plain.declaredNames.union(MockProgramEnteredForm.sendableBesidePlain.declaredNames)
 		let name: String? = if let structure = item.as(StructDeclSyntax.self) {
@@ -783,6 +813,14 @@ struct MockProgramSyntaxReader {
 		guard let indentation = lines.dropFirst().map({ $0.prefix(while: { $0 == " " }).count }).min() else { return lines }
 		let outer = lines.dropFirst().last.map { $0.prefix(while: { $0 == " " }).count } ?? indentation
 		return [lines[0]] + lines.dropFirst().map { String($0.dropFirst(min(outer, $0.prefix(while: { $0 == " " }).count))) }
+	}
+
+	/// The value of a block of one expression, a branch of an `if` whose condition is a value.
+	mutating func onlyValue(of items: CodeBlockItemListSyntax, in node: ExprSyntax) throws -> MockProgramExpression {
+		guard items.count == 1, let item = items.first, case let .expression(statement) = try statement(item.item) else {
+			throw fault(node, "an `if` branch other than one value")
+		}
+		return statement
 	}
 
 	mutating func statement(_ item: CodeBlockItemSyntax.Item) throws -> MockProgramStatement {
@@ -867,6 +905,14 @@ struct MockProgramSyntaxReader {
 		}
 		if let closure = node.as(ClosureExprSyntax.self) {
 			return try .closure(self.closure(closure))
+		}
+		// `if condition { value } else …`, whose condition the run knows: a place entered left out builds as the walk does.
+		if let conditional = node.as(IfExprSyntax.self), conditional.conditions.count == 1, case let .expression(condition)? = conditional.conditions.first?.condition, let elseBody = conditional.elseBody {
+			let otherwise: MockProgramExpression = switch elseBody {
+			case let .codeBlock(block): try onlyValue(of: block.statements, in: node)
+			case let .ifExpr(nested): try expression(ExprSyntax(nested))
+			}
+			return try .conditional(expression(condition), then: onlyValue(of: conditional.body.statements, in: node), else: otherwise, line: line(of: node))
 		}
 		if let conditional = node.as(IfExprSyntax.self) {
 			guard conditional.conditions.count == 1, let binding = conditional.conditions.first?.condition.as(OptionalBindingConditionSyntax.self),
