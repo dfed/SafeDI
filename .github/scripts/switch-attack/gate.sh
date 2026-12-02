@@ -20,6 +20,10 @@
 # `approved-production-differences` beside ON_TOOL (a CI run builds it there from the commit under test), else one
 # built here from the checkout this script is in (GATE_REGISTRY_CHECKOUT names another). A reader that is
 # missing or does not build is an error (exit 4, below).
+# Production mode compares and reads only the text outside `#if DEBUG` (outside-debug.py), where the whole files
+# differ: a graph whose mock text alone differs is SAME, logged with `debug-text-differs` and counted in the summary, and
+# mocks mode judges that text. The exit status and standard error are compared whole, as before, and a DIFF's
+# `texts=` hashes are of the whole files, so a GATE_KNOWN line written before this still names its graph.
 # With GATE_PREVIOUS_TOOL, the previous cut's off build, every graph is also run through that tool, and the summary
 # counts, by refusal kind, the roots the previous cut refused and how many of them ON lays out now. GATE_LIFTS is then
 # required: a file of the lifts ON's commit makes, one per line, tab-separated: the refusal kind, the draw that reaches
@@ -114,9 +118,13 @@ worker() { # worker INDEX
         esac
       fi
     else
+      # Production mode judges production text: the lines outside `#if DEBUG`. Mock text that alone differs is mocks
+      # mode's to judge, and kept a graph as a DIFF here on a head that lays mocks out.
       r=DIFF
-      if [ -n "$reader" ]; then
-        w=$("$reader" "$d/on.swift" "$d/off.swift" 2>/dev/null | head -1)
+      python3 -I "$here/outside-debug.py" "$d/on.swift" "$d/on-outside.swift"; python3 -I "$here/outside-debug.py" "$d/off.swift" "$d/off-outside.swift"
+      if [ -s "$d/on-outside.swift" ] && cmp -s "$d/on-outside.swift" "$d/off-outside.swift"; then r=SAME; v="debug-text-differs"
+      elif [ -n "$reader" ]; then
+        w=$("$reader" "$d/on-outside.swift" "$d/off-outside.swift" 2>/dev/null | head -1)
         case $w in "equal after rewrite (entries: "*) r=APPROVED; v="entries=$(printf '%s' "${w#*entries: }" | tr -d ') ' )";; esac
       fi
     fi
@@ -138,6 +146,7 @@ echo "graphs $graphs of $expected (seeds $first...$last, two orders)"
 echo "SAME $same  APPROVED $approved  ERRSAME $errsame  DIFF $diff  EXITDIFF $exitdiff  ERRDIFF $errdiff"
 [ -z "$known" ] || echo "KNOWN, by GATE_KNOWN (differences a ruling approved graph by graph): $known"
 echo "accepted graphs with every root laid out from records: $records of $same"
+[ $mode = mocks ] || echo "of SAME, graphs whose production text is equal and whose text inside #if DEBUG differs (not judged in this mode): $(grep -c ' debug-text-differs' "$out/all.log")"
 if [ $mode = mocks ]; then
   echo "graphs the reader leaves: $diff"
 fi
