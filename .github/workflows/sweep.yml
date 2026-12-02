@@ -66,16 +66,6 @@ on:
         required: false
         default: ''
         type: string
-      prepare-minutes:
-        description: The limit of the prepare script, in minutes.
-        required: false
-        default: '45'
-        type: string
-      shard-minutes:
-        description: The limit of one shard's script, in minutes.
-        required: false
-        default: '30'
-        type: string
 
 permissions:
   contents: read
@@ -107,8 +97,6 @@ jobs:
           PREPARE: ${{ inputs.prepare }}
           SUMMARY: ${{ inputs.summary }}
           SHARDS: ${{ inputs.shards }}
-          PREPARE_MINUTES: ${{ inputs.prepare-minutes }}
-          SHARD_MINUTES: ${{ inputs.shard-minutes }}
         run: |
           status=0
           for path in "$SCRIPT" "$PREPARE" "$SUMMARY"; do
@@ -118,7 +106,7 @@ jobs:
               *) [ -f "$path" ] || { echo "::error::$path is not a file of $GITHUB_REF_NAME."; status=1; } ;;
             esac
           done
-          for number in "$SHARDS" "$PREPARE_MINUTES" "$SHARD_MINUTES"; do
+          for number in "$SHARDS"; do
             case "$number" in
               '' | *[!0-9]*) echo "::error::'$number' is not a whole number."; status=1 ;;
             esac
@@ -136,7 +124,6 @@ jobs:
           command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
       - name: Run the Prepare Script
         if: ${{ inputs.prepare != '' }}
-        timeout-minutes: ${{ fromJSON(inputs.prepare-minutes) }}
         env:
           PREPARE: ${{ inputs.prepare }}
         run: |
@@ -189,7 +176,6 @@ jobs:
           tar -xzf sweep-prepared.tar.gz -C "$RUNNER_TEMP/prepared"
           rm sweep-prepared.tar.gz
       - name: Run the Script
-        timeout-minutes: ${{ fromJSON(inputs.shard-minutes) }}
         env:
           SCRIPT: ${{ inputs.script }}
           ARGUMENTS: ${{ inputs.arguments }}
@@ -259,7 +245,6 @@ jobs:
           retention-days: 7
       - name: Run the Summary Script
         if: ${{ inputs.summary != '' }}
-        timeout-minutes: 10
         env:
           SUMMARY: ${{ inputs.summary }}
         run: |
