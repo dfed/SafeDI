@@ -238,7 +238,22 @@ def field_paths(struct_name, structs, seen, maker, path):
         if nested:
             if nested in seen or len(path) >= 5: continue
             for inner_tag, inner, labels, leaf, kind in field_paths(nested, structs, seen | {nested}, maker, path + [label]):
-                yield inner_tag, f"{label}: .init({inner})", [label] + labels, leaf, kind
+                yield inner_tag, f"{label}: .init({inner})", [label] + labels if leaf is not None else [], leaf, kind
+            continue
+        shape = closure_shape(type_text)
+        returned = struct_of(shape[1], structs) if shape and not shape[0] else None
+        if returned and returned not in seen and len(path) < 5:
+            # A closure that returns a nested mock's overrides (a public mock's `widget`): a closure returning each of
+            # its fields alone, then every field at once. Only the last joins the mock's every-field probe.
+            inner_fields = list(field_paths(returned, structs, seen | {returned}, maker, path + [label]))
+            name = label.split()[-1]
+            for inner_tag, inner, _, _, kind in inner_fields:
+                argument = f"{label}: {{ .init({inner}) }}"
+                yield inner_tag, argument, [], None, kind + ", override closure returning overrides"
+            if inner_fields:
+                every = merged([(labels, leaf) for _, _, labels, leaf, _ in inner_fields if leaf is not None])
+                argument = f"{label}: {{ .init({every}) }}"
+                yield ".".join(path + [name, "every field"]), argument, [], argument, "override closure returning overrides, every field"
             continue
         if closure_shape(type_text) is None:  # a stored value (a hand-written default parameter): a value unlike its default
             value = maker.build(type_text, {}, tag)
@@ -261,6 +276,7 @@ def merged(fields):
     struct's arguments in the order its initializer declares them (the order field_paths yields them)."""
     tree = {}
     for labels, leaf in fields:
+        if leaf is None: continue  # one of several closures for one field: only its every-field closure merges
         node = tree
         for label in labels: node = node.setdefault(("struct", label), {})
         node[("leaf", leaf)] = None
