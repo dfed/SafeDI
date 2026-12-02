@@ -23,11 +23,12 @@
 extension NodeRecords {
 	/// The site of each argument of `construction` a call a mock writes passes a value no record makes for, in the order of
 	/// the arguments, each site once. An argument a dependency of `dependencies` fulfills is that dependency's read, a
-	/// default-valued one no dependency's label names is a field of the node's configuration
-	/// (`mockConfigurationFieldArguments(of:in:)`) or left to its default (`Initializer.Argument.isLeftToItsDefault`), and
-	/// every other one has a site: an argument a dependency's label names without fulfilling it, which the mock's walk
-	/// passes that dependency, and a `@Sendable` `@autoclosure`, which it passes a local the node's parent reads the
-	/// configuration into, a site the records lift where the node starts an extraction of its own
+	/// argument a dependency's label names without fulfilling it is passed that dependency, as the mock's walk passes it
+	/// (`argumentsPassedDependencyOfTheirLabel(of:given:)`), a default-valued one no dependency's label names is a field of
+	/// the node's configuration (`mockConfigurationFieldArguments(of:in:)`) or left to its default
+	/// (`Initializer.Argument.isLeftToItsDefault`), and every other one has a site: an argument without a default nothing
+	/// fulfills, and a `@Sendable` `@autoclosure`, which the walk passes a local the node's parent reads the configuration
+	/// into, a site the records lift where the node starts an extraction of its own
 	/// (`startsSendableAutoclosureExtraction(_:in:)`).
 	static func sitesOfValuesNoRecordMakes(_ construction: Initializer, given dependencies: [Dependency]) -> [NodeRecordRefusalSite] {
 		var sites = [NodeRecordRefusalSite]()
@@ -39,15 +40,44 @@ extension NodeRecords {
 
 	/// The site of `argument` where a call passes it a value no record makes, and `nil` where a record makes its value.
 	private static func site(ofValueNoRecordMakes argument: Initializer.Argument, given dependencies: [Dependency]) -> NodeRecordRefusalSite? {
-		guard !dependencies.contains(where: argument.isFulfilled(by:)) else { return nil }
-		guard !dependencies.contains(where: { $0.property.label == argument.innerLabel }) else { return .argumentNamedLikeDependencyItDoesNotTake }
+		guard MockLowering.dependency(passedTo: argument, among: dependencies) == nil else { return nil }
 		guard argument.hasDefaultValue else { return .argumentNothingFulfills }
 		return !argument.isLeftToItsDefault && MockLowering.isSendableAutoclosure(argument.typeDescription) ? .sendableAutoclosureArgument : nil
 	}
 
+	/// The arguments of `construction`, the function that builds a node of a type with `dependencies` in a mock, that a
+	/// dependency's label names without fulfilling it, each with that dependency and its position among the arguments the
+	/// call passes, in the function's order: the mock's walk passes an argument the dependency of its label, whatever its
+	/// type (`MockLowering.dependency(passedTo:among:)`), as a hand-written mock that takes `shared: Shared? = nil` beside
+	/// `@Received let shared: Shared` is passed the received value. The positions count as
+	/// `mockConfigurationFieldArguments(of:builtBy:)` counts them.
+	static func argumentsPassedDependencyOfTheirLabel(of construction: Initializer?, given dependencies: [Dependency]) -> [(position: Int, argument: Initializer.Argument, dependency: Dependency)] {
+		guard let construction else { return [] }
+		// The first dependency of each label, as the walk takes it, looked up by label: searching every dependency for each
+		// argument would make a type of many dependencies quadratic.
+		var dependencyByLabel = [String: Dependency]()
+		for dependency in dependencies where dependencyByLabel[dependency.property.label] == nil {
+			dependencyByLabel[dependency.property.label] = dependency
+		}
+		var passed = [(position: Int, argument: Initializer.Argument, dependency: Dependency)]()
+		var position = 0
+		for argument in construction.arguments {
+			if let dependency = dependencyByLabel[argument.innerLabel] {
+				if !argument.isFulfilled(by: dependency) {
+					passed.append((position: position, argument: argument, dependency: dependency))
+				}
+				position += 1
+			} else if argument.hasDefaultValue, !argument.isLeftToItsDefault {
+				position += 1
+			}
+		}
+		return passed
+	}
+
 	/// The arguments of the function that builds `declaration`'s node in a mock whose values are fields of the node's
-	/// configuration: each default-valued one no dependency fulfills that the call does not leave to its default, with its
-	/// position among the arguments the call passes, in the function's order. A node with such a field is configured,
+	/// configuration: each default-valued one no dependency's label names that the call does not leave to its default, with
+	/// its position among the arguments the call passes, in the function's order. An argument a dependency's label names is
+	/// passed that dependency (`argumentsPassedDependencyOfTheirLabel(of:given:)`). A node with such a field is configured,
 	/// though it builds no child, and is always built in a function of its own, as the mock's walk builds it. Read from
 	/// the world, which finds them once per scope and construction (`MockConfigurationFieldArgumentColumn`).
 	static func mockConfigurationFieldArguments(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> [(position: Int, argument: Initializer.Argument)] {
@@ -66,7 +96,8 @@ extension NodeRecords {
 		for argument in mockConstructionFunction(of: instantiable, builtBy: construction)?.arguments ?? [] {
 			let dependenciesOfLabel = dependenciesByLabel[argument.innerLabel] ?? []
 			GenerationWork.record(dependenciesOfLabel.count, by: .askingConfigurationFieldArgument)
-			if dependenciesOfLabel.contains(where: argument.isFulfilled(by:)) {
+			if !dependenciesOfLabel.isEmpty {
+				// The walk passes the dependency of the argument's label, whatever its type (`MockLowering.dependency(passedTo:among:)`).
 				position += 1
 			} else if argument.hasDefaultValue, !argument.isLeftToItsDefault {
 				fieldArguments.append((position: position, argument: argument))

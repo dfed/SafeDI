@@ -469,45 +469,6 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesArgumentNamedLikeDependencySite_whenMockOnlyMockTakesDependencysLabelOptionally() async throws {
-		// `Leaf`'s `mockOnly` mock takes `shared: Shared?`, which the dependency `shared: Shared` names but does not fulfill.
-		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(
-				swiftFileContent: [
-					Self.rootInstantiatingLeaf,
-					"""
-					@Instantiable
-					public struct Leaf: Instantiable {
-					    public init(shared: Shared) {
-					        self.shared = shared
-					    }
-
-					    @Received let shared: Shared
-					}
-
-					@Instantiable(mockOnly: true)
-					extension Leaf {
-					    public static func mock(shared: Shared? = nil) -> Leaf {
-					        Leaf(shared: shared ?? Shared())
-					    }
-					}
-
-					@Instantiable
-					public struct Shared: Instantiable {
-					    public init() {}
-					}
-					""",
-				],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
-		}
-
-		#expect(sites == ["Root C1b mockDefaultValuedParameter NodeRecords/NodeRecords+MockDefaultValuedParameter.swift"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_namesArgumentNothingFulfillsSite_whenHandWrittenMockTakesDependencyOnlyAnInactiveClauseDeclares() async throws {
 		// Only `#if DEBUG`, which a release build leaves inactive, declares `analytics`, which `DefaultUserService`'s
 		// hand-written mock, outside the `#if`, takes with no default.
