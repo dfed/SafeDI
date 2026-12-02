@@ -145,6 +145,12 @@ struct MockProgramComparisonTests {
 	}
 
 	@Test
+	func compare_isEqual_whenAHomeAndTheWalkHandAnInitializerOneTuple() {
+		let (homes, walk) = Self.tupleHanding(walkTuple: Self.handedTuple)
+		#expect(MockProgramComparison.compare(records: (Self.actorStoreRecords, homes), walk: (walk, [])) == .equal)
+	}
+
+	@Test
 	func compare_isEqual_whenABindingOfAValueToItselfIsDropped() {
 		let walk = Self.edited(Self.ifAvailableWalk, replacing: "        let ifAvailableScreen: S3201_IfAvailableScreen = __safeDI_ifAvailableScreen()\n        return S3201_IfAvailableRoot(ifAvailableScreen: ifAvailableScreen)", with: "        return S3201_IfAvailableRoot(ifAvailableScreen: __safeDI_ifAvailableScreen())")
 		#expect(MockProgramComparison.compare(records: (Self.ifAvailableRecords, []), walk: (walk, [])) == .equal)
@@ -156,6 +162,18 @@ struct MockProgramComparisonTests {
 	func compare_isDifferent_whenAnOverrideIsHandedSwappedArguments() {
 		let walk = Self.edited(Self.ifAvailableWalk, replacing: "safeDIBuilder(ifAvailableLeaf, ifAvailableToken)", with: "safeDIBuilder(ifAvailableToken, ifAvailableLeaf)")
 		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.ifAvailableRecords, []), walk: (walk, []))))
+	}
+
+	@Test
+	func compare_isDifferent_whenOneSidesTupleHoldsAnotherElement() {
+		let (homes, walk) = Self.tupleHanding(walkTuple: "(onTap: {}, count: 2)")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.actorStoreRecords, homes), walk: (walk, []))))
+	}
+
+	@Test
+	func compare_isDifferent_whenOneSidesTupleLabelsAnElementAnotherWay() {
+		let (homes, walk) = Self.tupleHanding(walkTuple: "(onTap: {}, total: 1)")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.actorStoreRecords, homes), walk: (walk, []))))
 	}
 
 	@Test
@@ -349,6 +367,16 @@ struct MockProgramComparisonTests {
 	private static func edited(_ text: String, replacing old: String, with new: String) -> String {
 		#expect(text.components(separatedBy: old).count == 2, "the edit names one place: \(old)")
 		return text.replacingOccurrences(of: old, with: new)
+	}
+
+	/// A tuple a home spells, as a parameter's default with a closure element does (`(onTap: {}, count: 1)`).
+	private static let handedTuple = "(onTap: {}, count: 1)"
+
+	/// `actorStoreHomes`, whose helper's home hands the initializer `handedTuple`, and `actorStoreWalk`, whose helper hands it `walkTuple`.
+	private static func tupleHanding(walkTuple: String) -> (homes: [String], walk: String) {
+		let construction = "S3169_ActorHelper(actorChild: actorChild) }"
+		let homes = [actorStoreHomes[0], edited(actorStoreHomes[1], replacing: construction, with: "S3169_ActorHelper(actorChild: actorChild, spelled: \(handedTuple)) }")]
+		return (homes, edited(actorStoreWalk, replacing: construction, with: "S3169_ActorHelper(actorChild: actorChild, spelled: \(walkTuple)) }"))
 	}
 
 	private static func isDifferent(_ verdict: MockProgramComparison.Verdict) -> Bool {

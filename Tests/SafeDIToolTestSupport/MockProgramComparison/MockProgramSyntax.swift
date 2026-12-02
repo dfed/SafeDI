@@ -134,6 +134,8 @@ indirect enum MockProgramExpression {
 	case ifLet(name: String, value: MockProgramExpression, then: [MockProgramStatement], else: [MockProgramStatement], line: Int)
 	/// `condition ? then : else`, whose condition the run knows: `__safeDI_entered.isLeftOut`.
 	case conditional(MockProgramExpression, then: MockProgramExpression, else: MockProgramExpression, line: Int)
+	/// `(label: value, …)`: a tuple of two or more elements, such as a parameter's default a home spells.
+	case tuple([MockProgramArgument])
 }
 
 enum MockProgramStatement {
@@ -170,6 +172,10 @@ enum MockProgramStatement {
 			collectNames(in: callee, into: &names)
 			for argument in arguments {
 				collectNames(in: argument.value, into: &names)
+			}
+		case let .tuple(elements):
+			for element in elements {
+				collectNames(in: element.value, into: &names)
 			}
 		case let .closure(closure):
 			names.formUnion(closure.freeNames)
@@ -927,8 +933,11 @@ struct MockProgramSyntaxReader {
 			if tuple.elements.isEmpty {
 				return .literal("()")
 			}
-			guard tuple.elements.count == 1, let only = tuple.elements.first, only.label == nil else { throw fault(node, "a tuple") }
-			return try expression(only.expression)
+			if tuple.elements.count == 1, let only = tuple.elements.first {
+				guard only.label == nil else { throw fault(node, "a tuple of one labeled element") }
+				return try expression(only.expression)
+			}
+			return try .tuple(tuple.elements.map { try MockProgramArgument(label: Self.label($0.label), value: expression($0.expression)) })
 		}
 		if let type = node.as(TypeExprSyntax.self) {
 			return .typeName(Self.spelled(type.type))

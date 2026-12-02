@@ -422,6 +422,9 @@ public enum MockProgramComparison {
 			case let (.wrapper(firstType, firstArguments), .wrapper(secondType, secondArguments)):
 				guard firstType == secondType else { throw Difference(reason: place + ": \(firstType) against \(secondType)") }
 				try relate(firstArguments, secondArguments, at: place + ", in \(firstType)")
+			case let (.tuple(firstLabels, firstElements), .tuple(secondLabels, secondElements)):
+				guard firstLabels == secondLabels else { throw Difference(reason: place + ": a tuple labeled \(firstLabels) against \(secondLabels)") }
+				try relate(firstElements, secondElements, at: place + ", in a tuple")
 			case let (.lazy(firstCell), .lazy(secondCell)):
 				// A lazy cell is one object on each side: the first relation pairs the two, and every later one must agree.
 				if firstLazyToSecond[firstCell] == nil, secondLazyToFirst[secondCell] == nil {
@@ -435,7 +438,7 @@ public enum MockProgramComparison {
 				} else {
 					guard firstLazyToSecond[firstCell] == secondCell else { throw Difference(reason: place + ": a lazy instance shared on one side and not the other") }
 				}
-			case (.lazy, _), (.instance, _), (.builder, _), (.configuration, _), (.symbol, _), (.literal, _), (.none, _), (.defaultConfiguration, _), (.entered, _), (.wrapper, _):
+			case (.lazy, _), (.instance, _), (.builder, _), (.configuration, _), (.symbol, _), (.literal, _), (.none, _), (.defaultConfiguration, _), (.entered, _), (.wrapper, _), (.tuple, _):
 				throw Difference(reason: place + ": \(firstValue) against \(secondValue)")
 			}
 		}
@@ -507,6 +510,9 @@ public enum MockProgramComparison {
 			case let (.wrapper(firstType, firstArguments), .wrapper(secondType, secondArguments)):
 				guard firstType == secondType, firstArguments.count == secondArguments.count else { return "≠" }
 				return try zip(firstArguments, secondArguments).map { try pairing($0, $1, depth: depth) }.joined()
+			case let (.tuple(firstLabels, firstElements), .tuple(secondLabels, secondElements)):
+				guard firstLabels == secondLabels, firstElements.count == secondElements.count else { return "≠" }
+				return try "(" + zip(firstElements, secondElements).map { try pairing($0, $1, depth: depth) }.joined(separator: ",") + ")"
 			case let (.configuration(firstFields), .configuration(secondFields)):
 				let fields = firstFields.keys.sorted()
 				guard fields == secondFields.keys.sorted() else { return "≠" }
@@ -520,7 +526,7 @@ public enum MockProgramComparison {
 				return Self.enteredShape(first.entered[firstIndex]) == Self.enteredShape(second.entered[secondIndex]) ? "=" : "≠"
 			case let (.lazy(firstCell), .lazy(secondCell)):
 				return firstLazyToSecond[firstCell] == secondCell ? "=" : firstLazyToSecond[firstCell] == nil && secondLazyToFirst[secondCell] == nil ? "?" : "≠"
-			case (.lazy, _), (.instance, _), (.builder, _), (.configuration, _), (.symbol, _), (.literal, _), (.none, _), (.defaultConfiguration, _), (.entered, _), (.wrapper, _):
+			case (.lazy, _), (.instance, _), (.builder, _), (.configuration, _), (.symbol, _), (.literal, _), (.none, _), (.defaultConfiguration, _), (.entered, _), (.wrapper, _), (.tuple, _):
 				return firstValue == secondValue ? "=" : "≠"
 			}
 		}
@@ -554,6 +560,7 @@ public enum MockProgramComparison {
 			func shape(of value: MockProgramValue) -> String {
 				switch value {
 				case .builder, .wrapper: "b"
+				case let .tuple(_, elements): "(" + elements.map(shape(of:)).joined(separator: ",") + ")"
 				case let .lazy(cell): "l\(run.lazyInstances[cell] == nil ? "" : "!")"
 				// One side's own numbering of its places, so that builders capturing different places key apart.
 				case let .entered(index): "e\(run.entered[index].top.map(String.init) ?? "-")\(run.entered[index].isLeftOut ? "l" : "")"
