@@ -356,6 +356,9 @@ struct TypeFactsWorldIDs: Sendable {
 		return property
 	}
 
+	/// Called with an ID found beforehand, never with a lookup in the tables as its argument: the call reads the world's IDs
+	/// before its argument, and an argument that changes them then copies them, with every reference they hold to the
+	/// module's tables, once per call.
 	private func givenByThisWorld(property: Int32?) -> Int32? {
 		property.flatMap { isPropertyGiven.contains($0) ? $0 : nil }
 	}
@@ -443,23 +446,27 @@ struct TypeFactsWorldIDs: Sendable {
 
 	/// The world's ID of `property`, when the world has given it one.
 	mutating func existingID(of property: Property) -> Int32? {
-		givenByThisWorld(property: tables.properties.existingID(ofValue: property, hashed: &valuesHashed))
+		let id = tables.properties.existingID(ofValue: property, hashed: &valuesHashed)
+		return givenByThisWorld(property: id)
 	}
 
 	/// The world's ID of `label`, when the world has given it one.
 	mutating func existingID(ofLabel label: String) -> Int32? {
-		givenByThisWorld(tables.labels.existingID(ofValue: label, hashed: &valuesHashed))
+		let id = tables.labels.existingID(ofValue: label, hashed: &valuesHashed)
+		return givenByThisWorld(id)
 	}
 
 	/// The world's ID of `property`, when the world has given it one.
 	mutating func existingID(of property: PropertyID) -> Int32? {
-		givenByThisWorld(property: tables.properties.existingID(ofClass: interner.classID(of: property).raw, hashed: &valuesHashed) { interner.property(property) })
+		let id = tables.properties.existingID(ofClass: interner.classID(of: property).raw, hashed: &valuesHashed) { interner.property(property) }
+		return givenByThisWorld(property: id)
 	}
 
 	/// The world's ID of `property`'s label, when the world has given it one.
 	mutating func existingLabelID(of property: PropertyID) -> Int32? {
 		let label = interner.labelID(of: property)
-		return givenByThisWorld(tables.labels.existingID(ofClass: interner.classID(of: label).raw, hashed: &valuesHashed) { interner.label(label) })
+		let id = tables.labels.existingID(ofClass: interner.classID(of: label).raw, hashed: &valuesHashed) { interner.label(label) }
+		return givenByThisWorld(id)
 	}
 
 	/// Each property of the tables, by ID, which holds the world's own: for the world's build alone, as `labelValues` is.
