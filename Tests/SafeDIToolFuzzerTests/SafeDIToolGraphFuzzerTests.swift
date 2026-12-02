@@ -7550,7 +7550,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// one compile and one link.
 	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
 
-	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x795E38E5CF56036E
+	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x9F68A12D8B0C97CE
 
 	/// The remedies the remedy oracle applies in the smoke batch's rejected graphs. `SafeDIToolGraphFuzzerRemedyTests`
 	/// holds a representative of every kind.
@@ -7560,7 +7560,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xCF8DCA1C7DC6489A
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0x93E20EBCF61C3B6A
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
@@ -7812,10 +7812,10 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// What the base corpus's value oracle compares and skips over the whole corpus (`GraphFuzzerValueOracleCounts`).
 	static let corpusValueOracleCounts = GraphFuzzerValueOracleCounts(
-		rootPairCount: 6_433,
-		rootPairsSum: GraphFuzzerSeedSetSum(value: 0xD6EFF3D6A68E3B76),
-		mirroredPairCount: 6_813,
-		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0xB449FB497CB939DA),
+		rootPairCount: 6_438,
+		rootPairsSum: GraphFuzzerSeedSetSum(value: 0x348CA18D41B5BE14),
+		mirroredPairCount: 6_821,
+		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0x7B416BB2685E9920),
 		skipCounts: [
 			.requiredParameter: 1_666,
 			.twoFormsOfOneLabel: 182,
@@ -7827,30 +7827,30 @@ struct SafeDIToolGraphFuzzerTests {
 			.rootTreeLabelDeclaredAtTwoDepthsAboveReceiver: 285,
 			.promotedDependencyReceivedByTwoOrMoreTypes: 564,
 			.onlyIfAvailableAliasOfPromotedDependency: 122,
-			.requiredAliasOfPromotedDependency: 400,
+			.requiredAliasOfPromotedDependency: 401,
 			.promotedWrapperReceivedInAnotherForm: 66,
 			.instanceOfPromotedWrapperPassedToMockedType: 4,
-			.onlyIfAvailableReceiveInMockedTypesTreeLeftUnbuilt: 721,
+			.onlyIfAvailableReceiveInMockedTypesTreeLeftUnbuilt: 723,
 		],
 		drawnMocksMatchingOnlyAfterNormalizationCount: 953,
 		drawnMocksMatchingOnlyAfterMergingHomesCount: 3,
 		mirroredPairsTakingSamplesCount: 972,
-		forwardedPropertiesSampleCount: 2_816,
-		overridePairCount: 8_921,
-		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x2C63E8485E3E5F77),
+		forwardedPropertiesSampleCount: 2_817,
+		overridePairCount: 8_930,
+		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x6807281FD6B22EE6),
 		overrideFieldKindCounts: [
-			.builder: 5_717,
-			.configuration: 3_204,
+			.builder: 5_724,
+			.configuration: 3_206,
 		],
 		// Not pinned yet: the corpus run that first judges the every-depth override oracle writes these seven.
-		everyDepthOverridePairCount: 7_622,
-		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0xA31AEF1C4B82B128),
-		everyDepthOverrideFieldCount: 26_912,
-		everyDepthOverrideNestedFieldCount: 8_448,
-		everyDepthOverrideInstantiatedFieldCount: 12_952,
-		everyDepthOverrideEveryLapFieldCount: 5_983,
-		everyDepthOverrideLeafPairCount: 4_187,
-		pinnedPlacePairCount: 104,
+		everyDepthOverridePairCount: 7_632,
+		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0x0A35710B13F5746F),
+		everyDepthOverrideFieldCount: 26_940,
+		everyDepthOverrideNestedFieldCount: 8_457,
+		everyDepthOverrideInstantiatedFieldCount: 12_968,
+		everyDepthOverrideEveryLapFieldCount: 5_985,
+		everyDepthOverrideLeafPairCount: 4_194,
+		pinnedPlacePairCount: 105,
 		nestedCyclePairCount: 91,
 	)
 
@@ -7958,7 +7958,7 @@ struct SafeDIToolGraphFuzzerTests {
 	static let publicMockCorpusRetentionCounts = GraphFuzzerRetentionCounts(judged: 722, judgedDrawingRetentionShape: 131, judgedThroughHandWrittenBuilder: 92, unpairedExperiments: 0)
 
 	static let seamCorpusSeedCount = 2_000
-	static let seamCorpusFixtureHash: UInt64 = 0x264AC0E1C2EDB27B
+	static let seamCorpusFixtureHash: UInt64 = 0xA2DFC61CD88A5D0C
 	static let seamCorpusAcceptedSeedCount = 609
 	static let seamCorpusAcceptedSeedsSum: UInt64 = 0x38D97AC726E69107
 	/// How many of the seam corpus's graphs the tool accepts with their seams and without them, which the value
@@ -8098,6 +8098,7 @@ struct SafeDIToolGraphFuzzerTests {
 		.holeScreenValueReceivedBySeam: 19,
 		.holeScreenValueRequiredLostOnReentry: 0,
 		.reenteredFillCallThroughSeamPassingPlaceUpByTypeOfAnotherModule: 13,
+		.nestedCallChain: 40,
 		.nestedCycleHole: 57,
 		.nestedCycleHoleLabelDeclaredAfterCloser: 30,
 		.nestedCycleHoleLabelReceivedBySeamPassingPlaceUp: 21,
@@ -8253,7 +8254,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// rejects as it rejects the seam whose own tree receives both forms. Pinned by `seamSmokeAndKnownIssueFixtureHash`.
 	static let seamSmokeSeeds: [UInt64] = [0, 1, 16, 24, 31, 68, 78, 84, 92, 93, 151, 153, 164, 180, 215, 227, 273, 277, 304, 309, 347, 468, 594, 605, 705, 743, 850, 881, 892, 934, 969, 1_010, 1_020, 1_450, 1_815, 1_837, 1_890, 1_986, 2_006, 3_575, 4_668]
 
-	static let seamSmokeAndKnownIssueFixtureHash: UInt64 = 0xD20E1E353F18E7FC
+	static let seamSmokeAndKnownIssueFixtureHash: UInt64 = 0x39B3249EC9AAFEA3
 
 	/// How many of the seam corpus's graphs each shape of `addingSeam` lands in, exactly, as the corpus run observed,
 	/// so a draw that stops landing, or a change in a shape's share, fails
@@ -8604,6 +8605,7 @@ struct SafeDIToolGraphFuzzerTests {
 		.holeScreenValueReadWithoutReentry: 116,
 		.reenteredFillCallThroughSeamPassingPlaceUpInSendableFill: 64,
 		.reenteredFillCallThroughSeamPassingPlaceUpByTypeOfAnotherModule: 62,
+		.nestedCallChain: 40,
 		.nestedCycleHole: 263,
 		.nestedCycleHoleLabelDeclaredAfterCloser: 132,
 		.nestedCycleHoleLabelNoFunctionTakes: 16,
