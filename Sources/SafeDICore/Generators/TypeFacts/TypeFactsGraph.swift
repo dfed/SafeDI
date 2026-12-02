@@ -226,6 +226,7 @@ struct TypeFactsGraph: Sendable {
 		let frontierTreeNames: [FrontierRows.TreeNames?]
 		let frontierRequiredSetsBeneath: [[MockWorldsPinColumns.RequiredSet]]
 		var parentsAcrossSharedGraph: [MockWorldsSharedGraph.ParentsAcrossSharedGraph?] = .init()
+		var overridesLocalParentChainAnswers = [Bool]()
 		var variants: TypeFactsVariants
 		var oneFunctionGroups: [[Int]]
 		var variantBuildsInSendableFunction: [Bool]
@@ -648,6 +649,13 @@ struct TypeFactsGraph: Sendable {
 	var parentsAcrossSharedGraph: [MockWorldsSharedGraph.ParentsAcrossSharedGraph?] {
 		get { storage.fields.parentsAcrossSharedGraph }
 		set { changeFields { $0.parentsAcrossSharedGraph = newValue } }
+	}
+
+	/// Whether each declaration reads its overrides beneath a child of a `@Sendable` function that captures the local, folded
+	/// once ahead of a walk (`NodeRecordParentFacts.overridesLocalParentChainAnswers`); empty until then.
+	var overridesLocalParentChainAnswers: [Bool] {
+		get { storage.fields.overridesLocalParentChainAnswers }
+		set { changeFields { $0.overridesLocalParentChainAnswers = newValue } }
 	}
 
 	/// The variants of the world's bodies, answered by what each node binds at its edges (`answers(of:reads:…)`).
