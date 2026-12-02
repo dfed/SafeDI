@@ -239,7 +239,6 @@ extension NodeRecords {
 		var pending = [VariantPosition(variant: variant, position: position - reads.startIndex)]
 		var followed = Set(pending)
 		var readsMockRootsReceive = false
-		var readsOverrideTheRootDoesNotReceive = false
 		while let next = pending.popLast() {
 			let callee = next.variant
 			var isCalled = false
@@ -265,16 +264,14 @@ extension NodeRecords {
 			// own, which `mock()` binds under its label too.
 			guard isCalled || (world.isMockWorld && callee == world.rootVariant) else { throw .onlyIfAvailable }
 			readsMockRootsReceive = readsMockRootsReceive || !isCalled
-			// A value `mock()` takes no override of, such as one only a call inside a `@Sendable` function receives whose type is
-			// not `Sendable`, is passed `nil` there, as the walk passes it, wherever the call is made.
-			readsOverrideTheRootDoesNotReceive = readsOverrideTheRootDoesNotReceive || (!isCalled && !world.scope(of: world.rootDeclaration).instantiable.dependencies.contains(where: { $0.source == .received(onlyIfAvailable: true) && $0.property == dependency.property }) && world.rootLevelNames.onlyIfAvailableOverrideProperties.contains(dependency.property))
 		}
 		// A call the root's body makes reads the override by the name the root binds it under; a call inside a function reads
 		// the parameter its function takes under the label.
+		// An override field the root does not receive reaches a call inside a function as a parameter the function takes,
+		// as the walk passes it (`passesOverrideWhereClosedOnFunctionIsDeclared`), and a value `mock()` takes no override
+		// of, such as one only a call inside a `@Sendable` function receives whose type is not `Sendable`, is no
+		// declaration there, so the call is passed `nil`, as the walk passes it.
 		let isMadeInRootsBody = readsMockRootsReceive && world.calls(of: world.rootVariant).contains(variant)
-		// An override field of its own reaches only a call the root's body makes: the walk passes it to a function that
-		// makes the call as a parameter of its own (`passesOverrideWhereClosedOnFunctionIsDeclared`), which no record takes.
-		guard !readsOverrideTheRootDoesNotReceive || isMadeInRootsBody else { throw .onlyIfAvailable }
 		return .binding(label: isMadeInRootsBody ? world.rootLevelNames.nameApart(of: dependency.property) ?? dependency.property.label : dependency.property.label)
 	}
 

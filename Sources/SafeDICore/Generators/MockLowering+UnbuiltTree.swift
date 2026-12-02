@@ -398,7 +398,6 @@ extension UnbuiltMockRoot {
 		sendableConfigurationTypeNames: Set<String>,
 	) -> UnbuiltMockRootNames {
 		var names = MockRootNames(
-			onlyIfAvailableOverrideProperties: Set(signature.onlyIfAvailableOverrides.map(\.receivedProperty)),
 			unavailableDependencyOverrides: signature.onlyIfAvailableOverrides.compactMap { override in signature.unavailableDependencyOverrideNames[override.receivedProperty].map { (override.receivedProperty, $0) } },
 			passedUpBuilderNames: signature.passedUpBuilderNames,
 			uncoveredParameterNames: Dictionary(

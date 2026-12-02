@@ -284,7 +284,6 @@ extension ScopeGenerator {
 			// under the name it binds it by.
 			let declarationsAfterReceivesBoundAgain = signature.lazilyInstantiatedBindings.map { Property(label: $0.name, typeDescription: $0.boundType) }
 			let rootNames = MockRootNames(
-				onlyIfAvailableOverrideProperties: Set(signature.onlyIfAvailableOverrides.map(\.receivedProperty)),
 				unavailableDependencyOverrides: signature.onlyIfAvailableOverrides.compactMap { override in signature.unavailableDependencyOverrideNames[override.receivedProperty].map { (override.receivedProperty, $0) } },
 				passedUpBuilderNames: signature.passedUpBuilderNames,
 				uncoveredParameterNames: Dictionary(
