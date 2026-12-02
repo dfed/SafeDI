@@ -857,11 +857,11 @@ struct SafeDIToolKeywordLabelTests: ~Copyable {
 		    ) -> Root {
 		        let `inout` = if let safeDIBuilder = safeDIOverrides.`inout` { safeDIBuilder() } else { Leaf() }
 		        let `_` = if let safeDIBuilder = safeDIOverrides.`_` { safeDIBuilder() } else { Leaf() }
-		        func `__safeDI_my leaf`() -> Thing {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.`my leaf`.leaf { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = safeDIOverrides.`my leaf`.safeDIBuilder { safeDIBuilder(leaf) } else { Thing(leaf: leaf) }
+		        func `__safeDI_my leaf`(safeDIOverrides: Thing.SafeDIMockConfiguration) -> Thing {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Thing(leaf: leaf) }
 		        }
-		        let `my leaf`: Thing = `__safeDI_my leaf`()
+		        let `my leaf`: Thing = `__safeDI_my leaf`(safeDIOverrides: safeDIOverrides.`my leaf`)
 		        return Root(`inout`: `inout`, `_`: `_`, `my leaf`: `my leaf`)
 		    }
 		}

@@ -1187,6 +1187,14 @@ struct SafeDIToolNamespaceNestedTypeTests: ~Copyable {
 			    }
 			}
 			#endif
+
+			#if DEBUG
+			extension Feature.Gadget {
+			    static func __safeDI_mockBuilder(mode: Mode, safeDIOverrides: Feature.Gadget.SafeDIMockConfiguration) -> Feature.Gadget {
+			        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(mode, safeDIOverrides.style) } else { Feature.Gadget.instantiate(mode: mode, style: safeDIOverrides.style) }
+			    }
+			}
+			#endif
 			""",
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -1309,15 +1317,12 @@ struct SafeDIToolNamespaceNestedTypeTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_parentBuilder(mode: Mode) -> Parent {
-			            func __safeDI_gadget() -> Feature.Gadget {
-			                return if let safeDIBuilder = safeDIOverrides.parentBuilder.gadget.safeDIBuilder { safeDIBuilder(mode, safeDIOverrides.parentBuilder.gadget.style) } else { Feature.Gadget.instantiate(mode: mode, style: safeDIOverrides.parentBuilder.gadget.style) }
-			            }
-			            let gadget: Feature.Gadget = __safeDI_gadget()
-			            return if let safeDIBuilder = safeDIOverrides.parentBuilder.safeDIBuilder { safeDIBuilder(mode, gadget) } else { Parent(mode: mode, gadget: gadget) }
+			        func __safeDI_parentBuilder(mode: Mode, safeDIOverrides: Parent.SafeDIMockConfiguration) -> Parent {
+			            let gadget: Feature.Gadget = Feature.Gadget.__safeDI_mockBuilder(mode: mode, safeDIOverrides: safeDIOverrides.gadget)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(mode, gadget) } else { Parent(mode: mode, gadget: gadget) }
 			        }
 			        let parentBuilder = Instantiator<Parent> {
-			            __safeDI_parentBuilder(mode: $0)
+			            __safeDI_parentBuilder(mode: $0, safeDIOverrides: safeDIOverrides.parentBuilder)
 			        }
 			        return Root(parentBuilder: parentBuilder)
 			    }
