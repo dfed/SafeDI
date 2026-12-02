@@ -270,6 +270,9 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                of the layer above; each last-layer screen's leaf instantiates `any Api`, which only
                                module `App` fulfills, so every leaf is a place of the seam's hole, reached again
                                beneath every link up.
+  LST-layered-screens-opening-screen-above-over-twin-cycle
+                               one module: LS's layers of two screens over a cycle whose member is declared twice,
+                               lazily and by value, beneath every last-layer screen. It compares four layers with six.
   TS-leaves-reached-from-two-screens
                                one module: a root that instantiates `First`, `Even`, `Odd` and `Third`. `First` and
                                `Third` each instantiate every leaf, eight hundred for each of the row's number, and
@@ -308,6 +311,11 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                types every feature opens. Each entry instantiates 5 values, and at the larger size
                                25, under labels every feature declares with types of its own, which its screens
                                receive.
+  LPB-lifelike-chain-with-back-edges
+                               LP's chain (`shape_lifelike_chain` with `back_edges`) in which a tenth of the screens
+                               below a feature's first layer hold an `Instantiator` of a screen of a layer above,
+                               and each feature's last screen opens itself: the navigation cycles of an app, which
+                               most mock roots of the chain then enter.
   MB-calling-mocks-of-many-hole-types
                                `shape_m`: eighty mocks in module `App` that each call the public mock of `F` in
                                `Feat`, which takes a builder for each of the row's number of hole types, 40 and 80,
@@ -665,6 +673,8 @@ def shape_public_mock_seam_chain(depth, fan=3):
 
 # How often, in a hundred screens, a screen of `shape_lifelike_chain` has each trait.
 LIFELIKE_TRAITS = {"forwarded": 33, "sendable-worker": 25, "lazy": 30, "default-valued": 30, "optional": 15, "erased": 10, "hand-written": 40}
+# How often, in a hundred screens below the first layer, a screen of the chain with back edges opens a screen of a layer above.
+LIFELIKE_BACK_EDGES = 10
 
 
 def lifelike_declaration(attribute, name, properties, conformances="Instantiable", defaults=(), members=""):
@@ -676,7 +686,7 @@ def lifelike_declaration(attribute, name, properties, conformances="Instantiable
     return f"{attribute}\npublic final class {name}: {conformances} {{\n    public init({', '.join(parameters)}) {{\n{body}\n    }}\n\n{stored}\n{members}}}\n\n"
 
 
-def shape_lifelike_chain(features, screens=30, layers=4, seed=11):
+def shape_lifelike_chain(features, screens=30, layers=4, seed=11, back_edges=False):
     """An app as its authors would write one: module `Core`, feature modules `F0` to `F{features-1}`, each depending
     on `Core` and on every feature before it, and `App`. A chain of fewer features is the same modules without the
     last ones, so `F4` is one module in a chain of five and in a chain of ten.
@@ -690,8 +700,14 @@ def shape_lifelike_chain(features, screens=30, layers=4, seed=11):
     `SendableInstantiator` of a worker, a `LazilyInstantiated` formatter, a parameter with a default value, or a
     `Session` received only if available; it opens a child through an `ErasedInstantiator`; its repository receives
     the logger and the analytics client. `App`: the type that fulfills `any AnalyticsClient` and a mocked root that
-    opens every entry."""
+    opens every entry.
+
+    With `back_edges`, screens also open screens above them, as an app's screens open the one they came from: in each
+    feature a share of the screens below the first layer (`LIFELIKE_BACK_EDGES`) holds an `Instantiator` of a screen
+    of an earlier layer, and the feature's last screen opens itself, so most mock roots enter a cycle. Those draws
+    come from a stream of their own, so every other part of the graph is the chain's without them."""
     generator = random.Random(seed)
+    back_edge_generator = random.Random(seed + 1)
     drawn = lambda trait: generator.randrange(100) < LIFELIKE_TRAITS[trait]
     core = "import SafeDI\n\n"
     for service in ("Network", "Database", "Session", "ImageCache"):
@@ -742,6 +758,13 @@ def shape_lifelike_chain(features, screens=30, layers=4, seed=11):
                     properties.append((f'@Instantiated(fulfilledByType: "Screen{feature}_{child}")', f"screen{child}Builder", "ErasedInstantiator<(), any ScreenProtocol>"))
                 else:
                     properties.append(("@Instantiated", f"screen{child}Builder", f"Instantiator<Screen{feature}_{child}>"))
+            if back_edges:
+                earlier = [other for other in range(screens) if layer_of[other] < layer_of[screen]]
+                if earlier and back_edge_generator.randrange(100) < LIFELIKE_BACK_EDGES:
+                    above = back_edge_generator.choice(earlier)
+                    properties.append(("@Instantiated", f"screen{above}BackBuilder", f"Instantiator<Screen{feature}_{above}>"))
+                if screen == screens - 1:
+                    properties.append(("@Instantiated", "sameScreenBuilder", f"Instantiator<Screen{name}>"))
             source += lifelike_declaration("@Instantiable(generateMock: true)", f"Screen{name}", properties, conformances="Instantiable, ScreenProtocol")
         entry = [("@Received", "network", "Network"), ("@Received", "database", "Database"), ("@Received", "logger", "Logger"),
                  ("@Received", "analytics", "any AnalyticsClient"), ("@Instantiated", "session", "Session")]
@@ -1146,6 +1169,27 @@ def shape_screens_opening_screen_above(layers, width=2):
     return [("App", [], source)]
 
 
+def shape_screens_opening_screen_above_over_twin_cycle(layers, width=2):
+    """One module: `shape_screens_opening_screen_above`'s layers of screens over a cycle whose member is declared twice,
+    lazily and by value. Each last-layer screen instantiates `TwinFirst`, which instantiates `model` as a
+    `LazilyInstantiated<Model>`; `Model` holds an `Instantiator<TwinSecond>`, and `TwinSecond` instantiates `model` by
+    value. The two declarations of `model` partition the cycle's variants apart, so node records refuse the root
+    (`cycleVariantsPartitionApart`), its tree passes the tree limit, and the per-type plan's layout refuses it too
+    (`bodyBuildsNoPlace`): the tree is built again whole, with a place per path through the links up."""
+    source = "import SafeDI\n\n"
+    source += declaration("@Instantiable", "TwinFirst", [("@Instantiated", "model", "LazilyInstantiated<Model>")])
+    source += declaration("@Instantiable", "TwinSecond", [("@Instantiated", "model", "Model")])
+    source += declaration("@Instantiable", "Model", [("@Instantiated", "secondBuilder", "Instantiator<TwinSecond>")])
+    for layer in range(layers):
+        for position in range(width):
+            properties = [("@Instantiated", f"next{child}", f"Layer{layer + 1}Screen{child}") for child in range(width)] if layer < layers - 1 else [("@Instantiated", "first", "TwinFirst")]
+            if layer > 0:
+                properties.append(("@Instantiated", "parentFlowBuilder", f"Instantiator<Layer{layer - 1}Screen0>"))
+            source += declaration("@Instantiable", f"Layer{layer}Screen{position}", properties)
+    source += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", f"next{child}", f"Layer0Screen{child}") for child in range(width)])
+    return [("App", [], source)]
+
+
 def shape_seam_screens_opening_screen_above(layers, width=2):
     """Module `Feature`: `Home`, a seam, over `layers` layers of `width` screens, each screen instantiating every
     screen of the next layer, and each screen below the first holding an `Instantiator` of the first screen of the layer
@@ -1406,6 +1450,14 @@ GROWTH_ROWS = {
     # LS's screens are each built beneath every screen below them, so today's tree of its root grows with every path to
     # each screen (L8 took 15.0 s and 614 MB with 2.4.2); the root is laid out from one function per screen instead.
     "LS-layered-screens-opening-screen-above": (lambda layers: shape_screens_opening_screen_above(layers, width=4), 6, {}),
+    # LST is LS's layers over a cycle whose member is declared twice, lazily and by value: node records refuse the root
+    # (`cycleVariantsPartitionApart`), its tree passes the tree limit, and the per-type plan's layout refuses it too
+    # (`bodyBuildsNoPlace`), so the tree is built again whole, with a place per path through the links up. It is the
+    # 2.4.5 release's debt, the growth sweep's twin draws (seed 155): from four layers to six, the 2.4.5 release grows
+    # 7.01 times in time and 1.69 in peak memory, and a tool with the cycles lane's fold fix 0.145 s and 1.021 s (7.06;
+    # 9.64 in another run, whose four layers took 0.114 s), 48.4 MB and 79.7 MB (1.65), on a four-core Linux machine.
+    # The limit is that tool's with room; laying the type key's body out where it builds no place deletes it.
+    "LST-layered-screens-opening-screen-above-over-twin-cycle": (lambda layers: shape_screens_opening_screen_above_over_twin_cycle(layers), 4, {"time": 13.0}),
     # LSH is LS inside a seam with a hole at every leaf. Its seam's own root still emits a function for each path
     # through the links up, so the code and the `.safedi` grow by a factor per layer. On a four-core Linux machine, one
     # run each, release builds, wall time, peak memory and `Feature`'s generated code at three, four, five and six
@@ -1508,6 +1560,15 @@ GROWTH_ROWS = {
     # dispatchers of such a call asked, for each enum and place case, for its family's root enum by scanning every builder.
     "MB-calling-mocks-of-many-hole-types": (lambda builders: shape_m(builders, 80), (40, 80), {"time": 2.2, "code": 2.2}),
     "LP-lifelike-chain-under-the-plugin": (lambda features: shape_lifelike_chain(features), (5, 10), {"time": 2.35, "code": 2.2}, lambda features: f"F{features - 1}"),
+    # LPB: LP's chain whose screens also open screens above them, as an app's navigation does, so most mock roots
+    # enter a cycle. `F4` of five features and `F9` of ten, in a four-core container, three runs: the 2.4.4 release
+    # built from source measured 1.82 s and 3.45 s (1.90 times), 131 MB and 216 MB (1.65), and 15.7 MB and 26.4 MB of
+    # code (1.68); a tool that lays mocks out from per-type facts 2.14 s and 4.11 s (1.92), 147 MB and 249 MB (1.70),
+    # and 15.4 MB and 26.0 MB (1.68). LP's `F4` writes 3.4 MB: a tenth of the screens opening a screen above makes the
+    # same module write nearly five times the code, the tree a mock root writes for each path into a cycle, listed
+    # debt. Its time grows slightly faster than linear, about 2.1 times at the doubling in CI's container, as it has
+    # since the 2.4.5 release: listed debt, so its limits are CH's, a doubling's with room.
+    "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
 }
 GROWTH_STEP = 2
 GROWTH_RUNS = 3

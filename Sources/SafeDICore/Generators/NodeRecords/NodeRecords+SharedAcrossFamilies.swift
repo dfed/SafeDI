@@ -42,7 +42,7 @@ extension NodeRecords {
 		/// - Throws: `cycleSharedAcrossFamilies` where one has, in a shape other than the one this lays out: one such variant,
 		///   outside a seam's tree, whose function takes no cycle parameter, held by places the root builds itself of its
 		///   concrete type, one of them built in a `@Sendable` function whose body is the variant's own.
-		init?(entries: [[BodyEntry]], isInSeamTree: Bool, arrivals: @autoclosure () -> TypeFactsReadArrivals, in world: some NodeRecordSources) throws(NodeRecordRefusal) {
+		init?(entries: [[BodyEntry]], isInSeamTree: Bool, arrivals: @autoclosure () -> TypeFactsReadArrivals, in world: some NodeRecordWholeWorld) throws(NodeRecordRefusal) {
 			var closedOn = Set<VariantID>()
 			for case let .closer(closingOn: callee, building: _) in entries.joined() {
 				closedOn.insert(callee)
@@ -86,6 +86,11 @@ extension NodeRecords {
 			      // A world that holds no cycle takes no parameter (`cycleFacts`).
 			      world.cycleFacts.map({ world.parameters(of: sharedVariant, arrivals: arrivals(), in: $0).isEmpty }) != false,
 			      holders[Int(sharedVariant)].allSatisfy({ placesOfRoot.contains($0) && world.scope(of: world.declaration(of: $0)).instantiable.concreteInstantiable == concreteType }),
+			      // A lazily instantiated place's function keeps its own body, whose call that closes the cycle would call the
+			      // `@Sendable` function, where today's tree closes it on the lazy place's own: the plan's text then differs from
+			      // the tree's by more than the approved one function (base corpus seed 780, a back edge inside a lazy variant's
+			      // function closing on its alike twin).
+			      !holders[Int(sharedVariant)].contains(where: { [.lazy, .sendableLazy].contains(world.kind(of: world.declaration(of: $0))) }),
 			      let sendableHolder
 			else { throw .cycleSharedAcrossFamilies }
 			self.sharedVariant = sharedVariant

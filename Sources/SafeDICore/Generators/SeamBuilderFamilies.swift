@@ -91,6 +91,12 @@ extension DependencyTreeGenerator {
 		/// A public mock's place graph, and each own place's case in it, which its plan stores beside `holes`.
 		var places = SeamSignature.Places(levels: [], cases: [])
 		var caseIndexBySite = [SeamSignature.Hole.Site: Int]()
+		/// The places and calls the builders are shaped from, from the tree beside from the seam's facts (`SeamSiteWalk`), while
+		/// the tests observe the seam's places and the seam's facts graph is built.
+		var placesAndCallsFromFacts: SeamPlacesAndCallsComparison?
+		/// The builders shaped from the tree beside the same builders shaped from the seam's facts (`SeamFactsNode`), while the
+		/// tests observe the seam's places and the seam's facts graph is built.
+		var composedFromFacts: SeamComposedBuildersComparison?
 	}
 
 	/// What the scope types a seam or a public mock declares for its builders are named by, and how its builders spell them.
@@ -138,9 +144,9 @@ extension DependencyTreeGenerator {
 	///   - bindsReceivesAgain: Whether the tree is a public mock's, whose levels hold the receives it binds again (see
 	///     `mockBindsAgain(receiving:beneath:)`).
 	///   - namesApartAtRoot: For a public mock, what its root binds only under names apart, which no level declares.
-	static func shapedBuilders(
+	static func shapedBuilders<Node: SeamShapingNode>(
 		of seam: Instantiable,
-		generator: ScopeGenerator,
+		generator: Node,
 		holesAndPlaces: HolesAndPlaces,
 		parameters: [SeamSignature.Parameter],
 		otherParameters: [(label: String, access: AccessLevel)] = [],
@@ -151,6 +157,7 @@ extension DependencyTreeGenerator {
 		scopeTypeNames: ScopeTypeNames = .seam,
 		bindsReceivesAgain: Bool = false,
 		namesApartAtRoot: PublicMockRootLevel.NamesApart = .init(),
+		factsView: SeamFactsView? = nil,
 	) -> ShapedBuilders {
 		let flatHoles = holesAndPlaces.holes
 		guard !flatHoles.isEmpty else { return ShapedBuilders(holes: [], builders: [], scopeEnums: [], builderBySite: [:]) }
@@ -189,11 +196,13 @@ extension DependencyTreeGenerator {
 		}
 		// The places and calls of a seam's or a public mock's tree, by hole type, whose enums are nested by type
 		// (`scopeEnumsByType`), a place inside a fill included.
-		var reachedByHoleType = [SeamSignature.HoleType: [ReachedPlace]]()
-		var reenteringCalls = [ReachedPlace]()
+		var reachedByHoleType = [SeamSignature.HoleType: [ReachedPlace<Node>]]()
+		var reenteringCalls = [ReachedPlace<Node>]()
 		// The fills a call inside a fill of the same call can re-enter, found once for the tree.
 		let reenteredFillsByKey = emittingFillsByKey(inTreeRootedAt: generator)
-		for reached in placesAndCalls(in: generator, reenteredFillsByKey: reenteredFillsByKey) {
+		let placesAndCallsOfTree = placesAndCalls(in: generator, reenteredFillsByKey: reenteredFillsByKey)
+		let placesAndCallsFromFacts = SeamPlaceLevels.observer != nil ? factsView.map { SeamPlacesAndCallsComparison(tree: placesAndCallsOfTree.map(spelling(of:)), facts: placesAndCallsSpelled(fromFactsOf: $0)) } : nil
+		for reached in placesAndCallsOfTree {
 			switch reached {
 			case let .reenteringCall(sitePath, steps):
 				reenteringCalls.append(ReachedPlace(sitePath: sitePath, steps: steps, call: nil, reentersEnclosingFill: true))
@@ -504,6 +513,7 @@ extension DependencyTreeGenerator {
 				memberValuesType: callRoute.memberValuesType,
 				handsFillLevelStruct: callRoute.handsFillLevelStruct,
 				reentersEnclosingFill: callRoute.reentersEnclosingFill,
+				callLevel: holesAndPlaces.callLevelBySitePath[callRoute.sitePath],
 			)
 		}
 
@@ -565,7 +575,27 @@ extension DependencyTreeGenerator {
 				keysToVisit.append(contentsOf: innerKeys.reversed())
 			}
 		}
-		return ShapedBuilders(holes: orderedHoles, builders: builders, scopeEnums: scopeEnums, builderBySite: builderBySite, holesWithBuilders: holesWithBuilders, callRoutes: callRoutes, routeMembersBySite: routeMembersBySite, routeStepObservations: routeStepObservations)
+		var shaped = ShapedBuilders(holes: orderedHoles, builders: builders, scopeEnums: scopeEnums, builderBySite: builderBySite, holesWithBuilders: holesWithBuilders, callRoutes: callRoutes, routeMembersBySite: routeMembersBySite, routeStepObservations: routeStepObservations)
+		shaped.placesAndCallsFromFacts = placesAndCallsFromFacts
+		// The builders shaped again from the seam's facts, for the tests to compare with the tree's.
+		if SeamPlaceLevels.observer != nil, let factsView {
+			let fromFacts = shapedBuilders(
+				of: seam,
+				generator: SeamFactsNode.root(of: factsView),
+				holesAndPlaces: holesAndPlaces,
+				parameters: parameters,
+				otherParameters: otherParameters,
+				treeFunctionNames: treeFunctionNames,
+				proof: proof,
+				instantiables: instantiables,
+				ownScopeEnums: ownScopeEnums,
+				scopeTypeNames: scopeTypeNames,
+				bindsReceivesAgain: bindsReceivesAgain,
+				namesApartAtRoot: namesApartAtRoot,
+			)
+			shaped.composedFromFacts = SeamComposedBuildersComparison(tree: SeamComposedBuildersComparison.Parts(of: shaped), facts: SeamComposedBuildersComparison.Parts(of: fromFacts))
+		}
+		return shaped
 	}
 
 	/// A call whose fill leads to a place, the builder filled, and the type of the scope value it hands: what one inner scope's
@@ -976,15 +1006,29 @@ extension DependencyTreeGenerator {
 
 	// MARK: Private
 
-	private enum PlaceOrCall {
+	private enum PlaceOrCall<Node: SeamShapingNode> {
 		/// A place, with the cases on its path (see `ReachedPlace.steps`).
 		case place(sitePath: [Property], steps: [ReachedStep])
 		/// A call that passes a builder up, with the cases on its path, and whether any `@Sendable` function, a fill's
 		/// included, encloses it.
-		case call(sitePath: [Property], generator: ScopeGenerator, steps: [ReachedStep], isInSendableFunction: Bool)
+		case call(sitePath: [Property], generator: Node, steps: [ReachedStep], isInSendableFunction: Bool)
 		/// A seam's call inside a fill that re-enters an enclosing call's fill by name, with the cases on its path,
 		/// the last its case for the builder the reused fill is passed for.
 		case reenteringCall(sitePath: [Property], steps: [ReachedStep])
+	}
+
+	/// A scope `placesAndCalls(in:reenteredFillsByKey:)` walks, and how far its walk of the scope's children has come.
+	private struct PlacesAndCallsFrame<Node: SeamShapingNode> {
+		let generator: Node
+		let orderedChildren: [SeamShapingChild<Node>]
+		var nextPosition: Int
+		let path: [Property]
+		/// The cases on the path to this scope's children (see `ReachedPlace.steps`).
+		let steps: [ReachedStep]
+		/// Whether a `@Sendable` function, a fill's included, encloses this scope's children.
+		let isInSendableFunction: Bool
+		/// The type that declares this scope's children, or `nil` for a call and a fill, whose children no case stands for.
+		let type: TypeDescription?
 	}
 
 	/// Every place and every call that passes a builder up in the tree `generator` roots, in the order the generated code
@@ -993,27 +1037,15 @@ extension DependencyTreeGenerator {
 	/// enum (`filledRootKey(of:in:)`).
 	/// - Parameter reenteredFillsByKey: The fills a call inside a fill can re-enter (`emittingFillsByKey(inTreeRootedAt:)`):
 	///   a call that re-enters one takes the called seam's struct from a member of its own case.
-	private static func placesAndCalls(in generator: ScopeGenerator, reenteredFillsByKey: [String: ScopeGenerator]) -> [PlaceOrCall] {
+	private static func placesAndCalls<Node: SeamShapingNode>(in generator: Node, reenteredFillsByKey: [String: Node]) -> [PlaceOrCall<Node>] {
 		/// Whether the walk enters `child`: its tree leads to a place, or to a call that re-enters a fill whose tree does.
-		func leadsOn(_ child: ScopeGenerator) -> Bool {
+		func leadsOn(_ child: Node) -> Bool {
 			child.containsBuildSite || child.passesUpBuilder || (child.holdsCallReenteringEnclosingFill && !reenteredFillsByKey.isEmpty)
 		}
-		struct Frame {
-			let generator: ScopeGenerator
-			let orderedChildren: [ScopeGenerator.OrderedChild]
-			var nextPosition: Int
-			let path: [Property]
-			/// The cases on the path to this scope's children (see `ReachedPlace.steps`).
-			let steps: [ReachedStep]
-			/// Whether a `@Sendable` function, a fill's included, encloses this scope's children.
-			let isInSendableFunction: Bool
-			/// The type that declares this scope's children, or `nil` for a call and a fill, whose children no case stands for.
-			let type: TypeDescription?
-		}
-		var reached = [PlaceOrCall]()
-		var frames = [Frame(
+		var reached = [PlaceOrCall<Node>]()
+		var frames = [PlacesAndCallsFrame(
 			generator: generator,
-			orderedChildren: generator.orderedChildrenComputedAfresh(propertiesGeneratedLater: []),
+			orderedChildren: generator.shapingChildren(propertiesGeneratedLater: []),
 			nextPosition: 0,
 			path: [],
 			steps: [],
@@ -1043,7 +1075,7 @@ extension DependencyTreeGenerator {
 			}
 			frames[frames.count - 1].nextPosition += 1
 			let child = frame.orderedChildren[frame.nextPosition]
-			if let holeSite = child.generator.holeSite {
+			if let holeSite = child.node.holeSite {
 				guard let type = frame.type else { continue }
 				let isSendableWrapper = holeSite.property.propertyType.isSendable
 				let sitePath = frame.path + [holeSite.property]
@@ -1051,20 +1083,20 @@ extension DependencyTreeGenerator {
 					sitePath: sitePath,
 					steps: frame.steps + [ReachedStep(type: type, property: holeSite.property, pathLength: sitePath.count, buildsInSendableFunction: isSendableWrapper, filledBuilder: nil)],
 				))
-			} else if leadsOn(child.generator), child.generator.fillEmitsCode {
-				if child.generator.fillHole != nil {
+			} else if leadsOn(child.node), child.node.fillEmitsCode {
+				if child.node.fillHole != nil {
 					// A fill of the call this frame is: the call's step becomes its case for the builder filled, on which the fill's
 					// `@Sendable` function counts. The filled place's path in the inner seam's tree has no case of this seam's.
-					guard let callStep = frame.steps.last, let innerKey = filledRootKey(of: child.generator, in: frame.generator) else { continue }
+					guard let callStep = frame.steps.last, let innerKey = filledRootKey(of: child.node, in: frame.generator) else { continue }
 					// A place inside a fill that builds its type in a `@Sendable` builder function of the type's own carries no inner
 					// scope, a value bound outside that function.
-					let fulfillerBuildsInSendableFunction = child.generator.children.first?.buildsInSendableFunction ?? false
-					let fillIsSendable = frame.generator.buildsInSendableFunction(ofFill: child.generator)
-					frames.append(Frame(
-						generator: child.generator,
-						orderedChildren: child.generator.orderedChildrenComputedAfresh(propertiesGeneratedLater: child.propertiesGeneratedLater),
+					let fulfillerBuildsInSendableFunction = child.node.children.first?.buildsInSendableFunction ?? false
+					let fillIsSendable = frame.generator.buildsInSendableFunction(ofFill: child.node)
+					frames.append(PlacesAndCallsFrame(
+						generator: child.node,
+						orderedChildren: child.node.shapingChildren(propertiesGeneratedLater: child.propertiesGeneratedLater),
 						nextPosition: 0,
-						path: frame.path + (child.generator.fillHole?.pathBeforePropertyInItsFill ?? []),
+						path: frame.path + (child.node.fillHole?.pathBeforePropertyInItsFill ?? []),
 						steps: frame.steps.dropLast() + [ReachedStep(
 							type: callStep.type,
 							property: callStep.property,
@@ -1079,34 +1111,127 @@ extension DependencyTreeGenerator {
 					// What a fill builds: the type the call's case for the builder filled holds the enum of. Its builder function, a
 					// `Sendable` wrapper's, counts on the call's step too.
 					var steps = frame.steps
-					if child.generator.buildsInSendableFunction, let callStep = steps.popLast() {
+					if child.node.buildsInSendableFunction, let callStep = steps.popLast() {
 						steps.append(ReachedStep(type: callStep.type, property: callStep.property, pathLength: callStep.pathLength, buildsInSendableFunction: true, filledBuilder: callStep.filledBuilder))
 					}
-					frames.append(Frame(
-						generator: child.generator,
-						orderedChildren: child.generator.orderedChildrenComputedAfresh(propertiesGeneratedLater: child.propertiesGeneratedLater),
+					frames.append(PlacesAndCallsFrame(
+						generator: child.node,
+						orderedChildren: child.node.shapingChildren(propertiesGeneratedLater: child.propertiesGeneratedLater),
 						nextPosition: 0,
-						path: frame.path + (child.generator.property.map { [$0] } ?? []),
+						path: frame.path + (child.node.property.map { [$0] } ?? []),
 						steps: steps,
-						isInSendableFunction: frame.isInSendableFunction || child.generator.buildsInSendableFunction,
-						type: child.generator.builtInstantiable?.concreteInstantiable,
+						isInSendableFunction: frame.isInSendableFunction || child.node.buildsInSendableFunction,
+						type: child.node.builtInstantiable?.concreteInstantiable,
 					))
-				} else if let type = frame.type, let property = child.generator.property {
+				} else if let type = frame.type, let property = child.node.property {
 					let path = frame.path + [property]
-					frames.append(Frame(
-						generator: child.generator,
-						orderedChildren: child.generator.orderedChildrenComputedAfresh(propertiesGeneratedLater: child.propertiesGeneratedLater),
+					frames.append(PlacesAndCallsFrame(
+						generator: child.node,
+						orderedChildren: child.node.shapingChildren(propertiesGeneratedLater: child.propertiesGeneratedLater),
 						nextPosition: 0,
 						path: path,
-						steps: frame.steps + [ReachedStep(type: type, property: property, pathLength: path.count, buildsInSendableFunction: child.generator.buildsInSendableFunction, filledBuilder: nil)],
-						isInSendableFunction: frame.isInSendableFunction || child.generator.buildsInSendableFunction,
+						steps: frame.steps + [ReachedStep(type: type, property: property, pathLength: path.count, buildsInSendableFunction: child.node.buildsInSendableFunction, filledBuilder: nil)],
+						isInSendableFunction: frame.isInSendableFunction || child.node.buildsInSendableFunction,
 						// A call's children are its fills, which no case of its own stands for.
-						type: child.generator.calledBuilders == nil ? child.generator.builtInstantiable?.concreteInstantiable : nil,
+						type: child.node.calledBuilders == nil ? child.node.builtInstantiable?.concreteInstantiable : nil,
 					))
 				}
 			}
 		}
 		return reached
+	}
+
+	/// `placeOrCall` as `placesAndCallsSpelled(fromFactsOf:)` spells what the facts walk reaches: its kind, its site path,
+	/// and each step's type, property, path length, family and whether a fill leads on from it.
+	private static func spelling(of placeOrCall: PlaceOrCall<some SeamShapingNode>) -> String {
+		switch placeOrCall {
+		case let .place(sitePath, steps):
+			"place \(spelling(ofPath: sitePath)) \(spelling(of: steps))"
+		case let .call(sitePath, _, steps, isInSendableFunction):
+			"call \(spelling(ofPath: sitePath)) \(spelling(of: steps))\(isInSendableFunction ? " in @Sendable" : "")"
+		case let .reenteringCall(sitePath, steps):
+			"reentering call \(spelling(ofPath: sitePath)) \(spelling(of: steps))"
+		}
+	}
+
+	private static func spelling(of steps: [ReachedStep]) -> String {
+		steps.map { spelling(ofStepOn: $0.type.asSource, label: $0.property.label, pathLength: $0.pathLength, buildsInSendableFunction: $0.buildsInSendableFunction, leadsThroughFill: $0.filledBuilder != nil) }.joined(separator: " / ")
+	}
+
+	private static func spelling(ofStepOn type: String, label: String, pathLength: Int, buildsInSendableFunction: Bool, leadsThroughFill: Bool) -> String {
+		"\(type).\(label)@\(pathLength)\(buildsInSendableFunction ? " @Sendable" : "")\(leadsThroughFill ? " filled" : "")"
+	}
+
+	private static func spelling(ofPath path: [Property]) -> String {
+		path.map(\.label).joined(separator: ".")
+	}
+
+	/// The places and calls of the seam `view` shows the facts of, spelled as `spelling(of:)` spells the tree's, in the
+	/// order the facts walk reaches them (`SeamSiteWalk`): what the tests compare with the tree's, until the builders are
+	/// shaped from the walk.
+	static func placesAndCallsSpelled(fromFactsOf view: SeamFactsView) -> [String] {
+		let world = view.world
+		struct Step {
+			let type: String
+			let label: String
+			let pathLength: Int
+			var buildsInSendableFunction: Bool
+			var leadsThroughFill: Bool
+		}
+		func spelling(of steps: [Step]) -> String {
+			steps.map { Self.spelling(ofStepOn: $0.type, label: $0.label, pathLength: $0.pathLength, buildsInSendableFunction: $0.buildsInSendableFunction, leadsThroughFill: $0.leadsThroughFill) }.joined(separator: " / ")
+		}
+		func typeSpelling(of declaration: DeclarationID) -> String {
+			declaration < 0 ? "?" : world.graph.nodes[Int(declaration)].scope.instantiable.concreteInstantiable.asSource
+		}
+		var walk = SeamSiteWalk(view: view)
+		// The steps and the site path after each step of the walk's route, as the tree's frames hold them: a call's are read
+		// after the walk pops its step.
+		var stepsByRouteStep = [[Step]]()
+		var pathByRouteStep = [[Property]]()
+		var isInSendableFunctionByRouteStep = [Bool]()
+		var spellings = [String]()
+		while let event = walk.next() {
+			switch event {
+			case .enter:
+				guard let entered = walk.route.last else { continue }
+				var steps = stepsByRouteStep.last ?? []
+				switch entered.kind {
+				case .property:
+					steps.append(Step(type: typeSpelling(of: entered.declaringDeclaration), label: walk.sitePathSegment(of: entered).last?.label ?? "", pathLength: Int(entered.sitePathLength), buildsInSendableFunction: entered.opensSendableFunction, leadsThroughFill: false))
+				case .fill:
+					if !steps.isEmpty {
+						steps[steps.count - 1].buildsInSendableFunction = steps[steps.count - 1].buildsInSendableFunction || entered.opensSendableFunction
+						steps[steps.count - 1].leadsThroughFill = true
+					}
+				case .filled:
+					if entered.opensSendableFunction, !steps.isEmpty {
+						steps[steps.count - 1].buildsInSendableFunction = true
+					}
+				}
+				stepsByRouteStep.append(steps)
+				pathByRouteStep.append((pathByRouteStep.last ?? []) + walk.sitePathSegment(of: entered))
+				isInSendableFunctionByRouteStep.append(entered.isInSendableFunction)
+			case let .place(_, hole):
+				let sitePath = walk.sitePath(to: hole)
+				let steps = (stepsByRouteStep.last ?? []) + [Step(type: typeSpelling(of: hole.declaringDeclaration), label: sitePath.last?.label ?? "", pathLength: sitePath.count, buildsInSendableFunction: hole.opensSendableFunction, leadsThroughFill: false)]
+				spellings.append("place \(Self.spelling(ofPath: sitePath)) \(spelling(of: steps))")
+			case .call:
+				spellings.append("call \(Self.spelling(ofPath: pathByRouteStep.last ?? [])) \(spelling(of: stepsByRouteStep.last ?? []))\(isInSendableFunctionByRouteStep.last == true ? " in @Sendable" : "")")
+			case .reenteringCall:
+				// The call's step leads through the fill the call re-enters, as its case for the builder that fill is passed for.
+				var steps = stepsByRouteStep.last ?? []
+				if !steps.isEmpty {
+					steps[steps.count - 1].leadsThroughFill = true
+				}
+				spellings.append("reentering call \(Self.spelling(ofPath: pathByRouteStep.last ?? [])) \(spelling(of: steps))")
+			case .leave:
+				stepsByRouteStep.removeLast()
+				pathByRouteStep.removeLast()
+				isInSendableFunctionByRouteStep.removeLast()
+			}
+		}
+		return spellings
 	}
 
 	/// Marks each case of `seamRoots`' enums that holds an enum of its own strongly connected component `indirect`. Every
@@ -1125,7 +1250,9 @@ extension DependencyTreeGenerator {
 			// The enums are marked in a copy, assigned once, since each assignment computes the signature's call shape again.
 			var signature = seamRoot.signature
 			signature.scopeEnums = markingIndirectCases(of: seamRoot.signature.scopeEnums, componentByKey: componentByKey)
-			return ScopeGenerator.SeamRoot(signature: signature, callRoutes: seamRoot.callRoutes, routeMembersBySite: seamRoot.routeMembersBySite, unreadTypeComment: seamRoot.unreadTypeComment)
+			var marked = ScopeGenerator.SeamRoot(signature: signature, callRoutes: seamRoot.callRoutes, routeMembersBySite: seamRoot.routeMembersBySite, unreadTypeComment: seamRoot.unreadTypeComment)
+			marked.sitePathsInWalkOrder = seamRoot.sitePathsInWalkOrder
+			return marked
 		}
 	}
 

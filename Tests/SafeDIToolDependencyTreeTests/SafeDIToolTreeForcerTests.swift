@@ -201,10 +201,11 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsTreeForSeamsOwnRoot_whenCycleMemberMayBeBuiltTwoWaysAndTypeReceivesOnlyIfAvailable() async throws {
 		let (forcers, _) = try await treeForcers(of: Self.seamWithLinkBack(leafReceivesOnlyIfAvailable: true), moduleMembershipArguments: ["--module-name", "Feature"])
-		// The per-type plan of cycles answers a read only if available alike at every call of a variant, so the world keeps
-		// its tree, as a root's does, and the records name the refusal.
+		// Node records accept the world, whose variants' functions take a read only if available as a parameter, but a seam's
+		// own world where a type reads a value only if available still keeps its tree (`ownSeamRootLayout`), so the root is
+		// built from it with no refusal of the records to name.
 		#expect(forcers == """
-		Home\tseam world, kind cycleMemberBuiltTwoWays
+		Home\tseam world
 		roots that built a tree: 1 of 1
 
 		""")
@@ -301,6 +302,31 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesKindNodeRecordsRefuse_whenSeamsOwnWorldBuildsItsTree() async throws {
+		// `Screen`'s tree builds `Step` by value and again through an `Instantiator` that `Detail` receives: every cycle
+		// member is built one way, so the seam's own root keeps its tree (`ownSeamRootLayout`), and the report names, after
+		// the seam world, the kind node records refuse its world with
+		// (`nodeRecordRefusal(ofSeamWorldRoot:typeFacts:declaredTypeNames:)`): the cycle closes on `Step`'s place, built as
+		// another property above it.
+		let (forcers, _) = try await treeForcers(
+			of: [
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
+				seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let step: Step"]),
+				seamFixtureType(named: "Step", declarations: ["@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"]),
+				seamFixtureType(named: "Detail", declarations: ["@Received let stepBuilder: Instantiator<Step>"]),
+			],
+			moduleMembershipArguments: ["--module-name", "Feature"],
+		)
+		#expect(forcers == """
+		Root\tnone
+		Screen\tseam world, kind cycleReentersTypeAsAnotherProperty
+		roots that built a tree: 1 of 2
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRoot_whenRootHasNoDependencies() async throws {
 		// A root with no dependencies has no generated initializer, which the engine lays out from its records as the tree
 		// writes it.
@@ -380,12 +406,64 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		""")
 	}
 
+	@Test(arguments: [3, 4, 5, 6, 7])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsNoTree_whenLayersThatEachBuildTheLayerAboveAgainReachSendableBuilder(depth: Int) async throws {
+		// Two screens a layer, each building both screens of the layer beneath it and, below the top, an `Instantiator` of
+		// the first screen of the layer above; the last layer builds a `SendableInstantiator` of `Leaf`. The facts' fold of
+		// closing calls meets a variant again on a path that lacks the place it closed on, so node records once refused the
+		// world (`closingOfVariantMetAgainDropped`): the root then built its tree, which holds a place per path up to the
+		// tree limit, at several times 2.4.5's work (the growth sweep's back draws). The records lay the root out at every
+		// depth, as 2.4.5 did, so no root builds a tree.
+		let (forcers, _) = try await treeForcers(of: [Self.layersBuildingTheLayerAboveAgain(depth: depth)])
+		#expect(forcers == """
+		Layer0_0\tnone
+		roots that built a tree: 0 of 1
+
+		""")
+	}
+
+	/// `depth` layers of two screens, `Layer0_0` the root: each screen builds both screens of the next layer and, below the
+	/// top, `upBuilder`, an `Instantiator` of the first screen of the layer above; each screen of the last layer builds
+	/// `leafBuilder`, a `SendableInstantiator` of `Leaf`.
+	private static func layersBuildingTheLayerAboveAgain(depth: Int) -> String {
+		var declarations = [
+			"""
+			@Instantiable public final class Leaf: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+		]
+		for layer in 0..<depth {
+			for screen in 0..<2 {
+				var dependencies = layer + 1 < depth
+					? [("next0", "Layer\(layer + 1)_0"), ("next1", "Layer\(layer + 1)_1")]
+					: [("leafBuilder", "SendableInstantiator<Leaf>")]
+				if layer > 0 {
+					dependencies.append(("upBuilder", "Instantiator<Layer\(layer - 1)_0>"))
+				}
+				let attribute = layer == 0 && screen == 0 ? "@Instantiable(isRoot: true)" : "@Instantiable"
+				declarations.append("""
+				\(attribute) public final class Layer\(layer)_\(screen): Instantiable {
+				\(dependencies.map { "    @Instantiated let \($0.0): \($0.1)" }.joined(separator: "\n"))
+				    public init(\(dependencies.map { "\($0.0): \($0.1)" }.joined(separator: ", "))) {
+				\(dependencies.map { "        self.\($0.0) = \($0.0)" }.joined(separator: "\n"))
+				    }
+				}
+				""")
+			}
+		}
+		return declarations.joined(separator: "\n\n")
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsTree_whenCycleMemberIsBuiltBeneathTwoScreensThroughSendableBuilder() async throws {
+	mutating func generate_laysOutRoot_whenCycleMemberIsBuiltBeneathTwoScreensThroughSendableBuilder() async throws {
 		// `S2` is built beneath `S0` through a `SendableInstantiator` and beneath `S1` through an `Instantiator`, on a cycle
-		// that closes on `S1` through a `SendableInstantiator`: today's tree builds `S2` in a `@Sendable` function and in one
-		// that is not, where the per-type plan holds one function per screen, so the root keeps its tree.
+		// that closes on `S1` through a `SendableInstantiator`: the plan's one function of `S2` is `@Sendable`, as the facts
+		// mark it, but beneath `S0` the tree builds again the `S1` it closed on beneath `S1`, a closing no shared variant
+		// says. The records read no closing-call mark: the cycle's members are built two ways, from the per-type plan, so the root
+		// is laid out from them.
 		let (forcers, _) = try await treeForcers(of: [
 			"""
 			@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -411,8 +489,8 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 			""",
 		])
 		#expect(forcers == """
-		Root\tkind cycleMemberBuiltTwoWays
-		roots that built a tree: 1 of 1
+		Root\tnone
+		roots that built a tree: 0 of 1
 
 		""")
 	}

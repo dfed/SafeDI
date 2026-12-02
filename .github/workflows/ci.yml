@@ -1571,6 +1571,19 @@ jobs:
           ) &
           sampler=$!
           status=0
+          # The test bundle first, then the rest: SwiftPM compiles SafeDICore
+          # twice, in the form the tests link and in the form the SafeDITool
+          # product links, and `--build-tests` runs the two compiles side by
+          # side. One compile holds 5.5 to 6.6 GB and this runner has 7 GB:
+          # side by side they swapped (up to 1.2 GB of swap in use) and took
+          # 42.5 and 43.6 minutes of this step's 55 in runs 46782400275 and
+          # 46767555731, against 20.2 without swap in main's run 46726447301.
+          # Building the test product alone compiles the first form only, and
+          # the second command then finds it built and compiles the other. A
+          # compiler that refuses to build the test product by name leaves
+          # the whole build to the second command, as before.
+          # shellcheck disable=SC2086 # The arguments are words to split.
+          xcrun swift build $SWIFT_TEST_ARGUMENTS --product SafeDIPackageTests || echo "::warning::Building the test product alone failed, so SafeDICore's two compiles run side by side in the build below."
           # shellcheck disable=SC2086 # The arguments are words to split.
           xcrun swift build --build-tests $SWIFT_TEST_ARGUMENTS || status=$?
           kill "$sampler" 2>/dev/null || true
@@ -2067,9 +2080,9 @@ jobs:
           identity: ${{ needs.spm-tests.outputs.compile-check-identity }}
           operating-system: macOS
 
-  # Builds the test bundle that "Build and Test on Linux", the graph fuzzer's
-  # shards and "Repeat Tests on Linux" all run, in a job of its own so that
-  # the three start together when the build ends. While the build and the
+  # Builds the test bundle that "Build and Test on Linux"'s parts, the graph
+  # fuzzer's shards and "Repeat Tests on Linux" all run, in a job of its own so
+  # that the three start together when the build ends. While the build and the
   # tests were one job, the shards and the repeated passes started only after
   # the tests, 28.7 to 38.4 minutes into a run of which the tests were 13.5
   # to 17.8 (runs 43760851366, 43721724778, 43755152593, 43671437925).
@@ -2083,6 +2096,8 @@ jobs:
     container: swift:6.2
     permissions:
       contents: read
+    outputs:
+      tests: ${{ steps.count.outputs.tests }}
     env: &linux-test-environment
       # What the build passes `swift build --build-tests`, which the compile
       # check identity of "Build and Test on Linux" hashes too.
@@ -2147,6 +2162,21 @@ jobs:
         with:
           path: .build
           key: ${{ steps.build-cache.outputs.cache-primary-key }}
+      # What "Build and Test on Linux" compares its parts' counts with. A
+      # listing ignores `--filter` and `--skip`, so a part cannot list what
+      # it would run; it reports what it ran. The listing's own profile goes
+      # to the runner's temporary directory, since the bundle is built for
+      # coverage.
+      - name: Count the Bundle's Tests
+        id: count
+        env:
+          LLVM_PROFILE_FILE: ${{ runner.temp }}/linux-list-%p.profraw
+        run: |
+          .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest --testing-library swift-testing --list-tests > "$RUNNER_TEMP/linux-tests.txt"
+          tests=$(LC_ALL=C sort -u "$RUNNER_TEMP/linux-tests.txt" | wc -l)
+          test "$tests" -gt 0
+          echo "tests=$tests" >> "$GITHUB_OUTPUT"
+          echo "The bundle lists $tests tests."
       # What a job that runs the tests needs of the build: the bundle,
       # SafeDITool and the macro plugin (which compile checks and the
       # fuzzer's compiler runs use), SafeDI's module, and the build's record
@@ -2368,15 +2398,30 @@ jobs:
           done
 
   # Runs the suite once, with compile checks and coverage, from the bundle
-  # "Build Tests on Linux" built. It keeps the name it had when it also
-  # built, which is the name of a required check.
-  linux:
-    name: Build and Test on Linux
+  # "Build Tests on Linux" built, as five parts, each in a job of its own.
+  # In one process the suite took 45.6 to 77.4 minutes over nine runs with
+  # every compile check skipped (runs 46403561576 and 46407669685 among
+  # them): about 7,300 of its 8,490 tests ended in the first 20 minutes, and
+  # the rest of the step was the seam smoke seeds and a few other long tests
+  # sharing four cores, on a runner whose speed varied 1.7 times. The parts
+  # are groups of verify.yml's "Verify Tests on Linux", with its selections:
+  # the seam smoke seeds, the other smoke tests and every test no other
+  # selection names each get a part, the seam target has one and three other
+  # large targets share one. One seam suite, SafeDIToolSeamScopeByTypeTests,
+  # runs with the tests no selection names instead: its twenty-four-screen
+  # test is one thread of work that ended 10 to 19 minutes after every other
+  # test of whatever job ran it (28.4 and 37.4 minutes in Verify's seam
+  # group, where the others ended by 11.8 and 18.3; runs 46805991481 and
+  # 46805622253), so it goes where the cores are least shared.
+  # Keep the selections in step with verify.yml's; a selection that drops or
+  # repeats a test fails "Build and Test on Linux" below either way. The
+  # last part runs every test the others' filters leave out, so a new
+  # swift-testing target or suite runs without an edit here.
+  linux-tests:
+    name: Build and Test on Linux (${{ matrix.part }})
     needs: [changes, linux-build, stack-position]
-    # Also runs on every push to main, Markdown-only or not, so the
-    # Codecov report behind the README badge always comes from a real
-    # test run. It runs when the build failed too, and fails in its first
-    # step: a skipped job would satisfy the required check.
+    # The condition of "Build and Test on Linux", which says why it also
+    # runs on a push to main and when the build failed.
     if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && (needs.changes.outputs.source != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
     runs-on: ubuntu-latest
     container: swift:6.2
@@ -2385,6 +2430,22 @@ jobs:
       # To read the passed compile checks other runs uploaded.
       actions: read
     env: *linux-test-environment
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: targets
+            selection: --filter ^SafeDIToolMockTests\. --filter ^SafeDIToolDependencyTreeTests\. --filter ^SafeDIToolTests\.
+          - part: seams
+            selection: --filter ^SafeDIToolSeamTests\. --skip ^SafeDIToolSeamTests\.SafeDIToolSeamScopeByTypeTests(/|$)
+          - part: fuzzer-seam-smoke
+            selection: --filter ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/seamSmokeSeeds
+          - part: fuzzer-smoke
+            selection: --filter ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/ --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/seamSmokeSeeds
+          # Skips the seam target but for the suite named above; `(/|$)` keeps
+          # the suite itself, which a skip of its name alone would drop.
+          - part: others
+            selection: --skip ^SafeDIToolMockTests\. --skip ^SafeDIToolSeamTests\.(?!SafeDIToolSeamScopeByTypeTests(/|$)) --skip ^SafeDIToolDependencyTreeTests\. --skip ^SafeDIToolTests\. --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/
     steps:
       - name: Require the Build
         env:
@@ -2400,7 +2461,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:
@@ -2421,6 +2482,8 @@ jobs:
           identity=$(.github/scripts/compile-check-identity.sh $SWIFT_TEST_ARGUMENTS)
           test "${#identity}" -eq 64
           echo "identity=$identity" >> "$GITHUB_OUTPUT"
+      # Restored by every part and saved once, by "Build and Test on Linux",
+      # which joins what the parts passed.
       - name: Restore Passed Compile Checks
         uses: actions/cache/restore@v6
         with:
@@ -2441,24 +2504,74 @@ jobs:
         uses: ./.github/actions/restore-shared-compile-checks
         with:
           identity: ${{ steps.compile-check-identity.outputs.identity }}
-      # Runs the bundle as `swift test` would, in one process. Only that
-      # process writes to the profile folder: every process a test starts gets
-      # an LLVM_PROFILE_FILE of its own in the test's temporary directory.
-      # A time limit for the macOS job's reason: twice the slowest suite.
-      # It took 13.5 to 17.8 minutes with every compile check compiling (the
-      # runs "Build Tests on Linux" names; 15 to 20 in Verify's runs of the
-      # suite in one process, as verify.yml says) and 7.5 with the checks
-      # skipped (run 43765011597); the 2.3.0 stack's suite took 34.9 (run
-      # 44545790927), and run 44573505588 passed 40 still running. Over
-      # nine later runs it took 23.2 to 60.5 minutes (runs 45880961000 and
-      # 45757312407; 45.5 in 45766677692), so the limit is twice 60.
+      # Runs the part's tests of the bundle as `swift test` would, in one
+      # process. Only that process writes to the profile folder: every
+      # process a test starts gets an LLVM_PROFILE_FILE of its own in the
+      # test's temporary directory.
+      # A time limit for the macOS job's reason, and the limit of a group of
+      # "Verify Tests on Linux", whose tests these are: with every compile
+      # check skipped its groups took 17.3 and 20.1 minutes for the seam
+      # smoke seeds, 19.3 and 12.9 for the other smoke tests, 16.2 and 16.7
+      # for the tests no selection names, and 23.3 and 31.4 together for the
+      # four targets that share a part here, each in a job of its own (runs
+      # 46393825793 and 46409013933). As the parts of this job they took 9.2
+      # minutes for the tests no selection names, 16.3 for the seam smoke
+      # seeds, 16.6 for the other smoke tests and 19.1 for the four targets
+      # (run 46437366910), so the limit is about twice the slowest. The seam
+      # target has had a part of its own since, and one of its suites runs
+      # with the tests no selection names (the job's comment says why).
       - name: Test
         id: tests
-        timeout-minutes: 120
+        timeout-minutes: 42
+        shell: bash
         env:
+          SELECTION: ${{ matrix.selection }}
+          PART: ${{ matrix.part }}
           SAFEDI_COMPILE_CHECK_PASSED_CACHE: ${{ github.workspace }}/.compile-check-cache/passed.txt
           LLVM_PROFILE_FILE: ${{ runner.temp }}/unit-suite-profiles/unit-suite-%p.profraw
-        run: .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest --testing-library swift-testing
+        run: |
+          set -o pipefail
+          # A selection is a regular expression, whose `?` and `*` are not
+          # for the shell to match against file names.
+          set -f
+          # shellcheck disable=SC2086 # The selection is words to split.
+          .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest --testing-library swift-testing $SELECTION 2>&1 | tee "$RUNNER_TEMP/linux-test-output.txt"
+          # The count of tests the run's last line reports, which "Build and
+          # Test on Linux" adds up and compares with the bundle's listing.
+          mkdir -p linux-test-count
+          grep -oE 'Test run with [0-9]+ tests? in [0-9]+ suites?' "$RUNNER_TEMP/linux-test-output.txt" | tail -1 | grep -oE '[0-9]+' | head -1 > "linux-test-count/$PART.txt"
+          test -s "linux-test-count/$PART.txt"
+      - name: Upload the Part's Test Count
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-test-count-${{ matrix.part }}
+          path: linux-test-count
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+      # A part whose tests wrote no profile fails here, as the one process
+      # did: "Build and Test on Linux" merges exactly five.
+      - name: Merge the Part's Coverage Profile
+        shell: bash
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          shopt -s nullglob
+          profiles=("$RUNNER_TEMP"/unit-suite-profiles/*.profraw)
+          if [ ${#profiles[@]} -eq 0 ]; then
+            echo "::error::The part's tests wrote no coverage profile."
+            exit 1
+          fi
+          mkdir -p linux-test-profile
+          llvm-profdata merge -sparse "${profiles[@]}" -o "linux-test-profile/$PART.profdata"
+      - name: Upload the Part's Coverage Profile
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-test-profile-${{ matrix.part }}
+          path: linux-test-profile
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
       # As in "Build and Test on Xcode 26": a test step stopped at its limit
       # leaves its processes writing the directory the next steps save
       # (.github/scripts/stop-test-processes.sh names the run that lost its
@@ -2468,43 +2581,178 @@ jobs:
         continue-on-error: true
         timeout-minutes: 3
         run: .github/scripts/stop-test-processes.sh .compile-check-cache
-      # A run keeps in its branch's cache only the value comparison outputs it
-      # read or printed and those the newest artifacts of its identity hold,
-      # since the restore adds other runs' outputs to the directory, and keeps
-      # them all when its tests did not run to their end
+      # A part keeps only the value comparison outputs it read or printed
+      # and those the newest artifacts of its identity hold, since the
+      # restore adds other runs' outputs to the directory, and keeps them
+      # all when its tests did not run to their end
       # (.github/scripts/keep-value-outputs-used-in-run.sh says why). The
       # cache only saves time, so this cannot fail the job.
-      - name: Keep the Value Comparison Outputs This Run Used
+      - name: Keep the Value Comparison Outputs the Part Used
         if: ${{ always() && hashFiles('.compile-check-cache/passed.txt') != '' }}
         continue-on-error: true
         timeout-minutes: 5
         env:
           TEST_OUTCOME: ${{ steps.tests.outcome }}
         run: .github/scripts/keep-value-outputs-used-in-run.sh .compile-check-cache "$GITHUB_RUN_ID" "$TEST_OUTCOME"
-      - name: Save Passed Compile Checks
+      # What "Build and Test on Linux" joins and saves, as "Save Passed
+      # Compile Checks of Verify" does for Verify's groups.
+      - name: Upload Passed Compile Checks of the Part
         if: ${{ always() && hashFiles('.compile-check-cache/passed.txt') != '' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-passed-compile-checks-${{ matrix.part }}
+          path: |
+            .compile-check-cache/passed.txt
+            .compile-check-cache/passed-in-run-${{ github.run_id }}.txt
+            .compile-check-cache/value-outputs/
+            .compile-check-cache/value-outputs-written-in-run-${{ github.run_id }}.txt
+          retention-days: 1
+          include-hidden-files: true
+          overwrite: true
+
+  # The verdict of the parts above, under the name the job had when it ran
+  # the suite in one process, which is the name of a required check. It is
+  # no matrix job, so a Markdown-only change that skips it reports success
+  # under that name and it needs no stand-in. It fails unless every part
+  # passed and the parts' test counts add up to the count of tests the
+  # bundle lists; then it merges the parts' coverage into the one report
+  # the one process made. It also saves the compile checks the parts
+  # passed, which cannot fail it. In the test jobs' container, for the
+  # coverage tools and because a cache restores only where the compression
+  # matches.
+  linux:
+    name: Build and Test on Linux
+    needs: [changes, linux-build, linux-tests, stack-position]
+    # Also runs on every push to main, Markdown-only or not, so the
+    # Codecov report behind the README badge always comes from a real
+    # test run. It runs when the build failed too, and fails in its first
+    # step: a skipped job would satisfy the required check.
+    if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && (needs.changes.outputs.source != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    permissions:
+      contents: read
+    env: *linux-test-environment
+    steps:
+      - name: Require the Build and Every Part
+        env:
+          BUILD_RESULT: ${{ needs.linux-build.result }}
+          PARTS_RESULT: ${{ needs.linux-tests.result }}
+        run: |
+          echo "Build Tests on Linux: $BUILD_RESULT"
+          echo "Build and Test on Linux, every part: $PARTS_RESULT"
+          test "$BUILD_RESULT" = success
+          test "$PARTS_RESULT" = success
+      - name: Checkout Repo
+        if: ${{ !cancelled() }}
+        uses: actions/checkout@v7
+      # The parts' lists of passed compile checks, joined into the one list
+      # this run saves for its branch and uploads to share, as the one
+      # process saved it, whatever the parts' verdicts. The limits only stop
+      # a stalled transfer, as in "Save Passed Compile Checks of Verify",
+      # whose steps these are.
+      - name: Compute Compile Check Identity
+        id: compile-check-identity
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          # shellcheck disable=SC2086 # The arguments are words to split.
+          identity=$(.github/scripts/compile-check-identity.sh $SWIFT_TEST_ARGUMENTS)
+          test "${#identity}" -eq 64
+          echo "identity=$identity" >> "$GITHUB_OUTPUT"
+      - name: Download the Parts' Passed Compile Checks
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: linux-passed-compile-checks-*
+          path: part-compile-checks
+      - name: Join the Parts' Passed Compile Checks
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          mkdir -p .compile-check-cache
+          parts=$(find part-compile-checks -name passed.txt 2>/dev/null | wc -l)
+          if [ "$parts" -gt 0 ]; then
+            find part-compile-checks -name passed.txt -exec cat {} + | LC_ALL=C sort -u > .compile-check-cache/passed.txt
+            # The checks the parts themselves passed, which is all that
+            # "Upload Passed Compile Checks to Share" uploads.
+            find part-compile-checks -name "passed-in-run-$GITHUB_RUN_ID.txt" -exec cat {} + | LC_ALL=C sort -u > ".compile-check-cache/passed-in-run-$GITHUB_RUN_ID.txt"
+            echo "Passed compile checks of $parts parts: $(wc -l < .compile-check-cache/passed.txt) together, $(wc -l < ".compile-check-cache/passed-in-run-$GITHUB_RUN_ID.txt") of them passed in this run."
+            .github/scripts/join-value-outputs.sh part-compile-checks .compile-check-cache
+            find part-compile-checks -name "value-outputs-written-in-run-$GITHUB_RUN_ID.txt" -exec cat {} + | LC_ALL=C sort -u > ".compile-check-cache/value-outputs-written-in-run-$GITHUB_RUN_ID.txt"
+            echo "Value comparison outputs of $parts parts: $(find .compile-check-cache/value-outputs -type f | wc -l) used, $(wc -l < ".compile-check-cache/value-outputs-written-in-run-$GITHUB_RUN_ID.txt") of them printed in this run."
+          else
+            echo "No part uploaded passed compile checks."
+          fi
+          rm -rf part-compile-checks
+      - name: Save Passed Compile Checks
+        if: ${{ !cancelled() && steps.compile-check-identity.outcome == 'success' && hashFiles('.compile-check-cache/passed.txt') != '' }}
+        timeout-minutes: 5
+        continue-on-error: true
         uses: actions/cache/save@v6
         with:
           path: .compile-check-cache
           key: compile-checks-v1-${{ runner.os }}-${{ steps.compile-check-identity.outputs.identity }}-${{ github.run_id }}-${{ github.run_attempt }}
-      # Not when the job stopped before the identity was computed, as it does
-      # when the build failed: there is then no checkout to take the action
-      # from.
       - name: Upload Passed Compile Checks to Share
-        if: ${{ always() && steps.compile-check-identity.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.compile-check-identity.outcome == 'success' }}
         continue-on-error: true
         uses: ./.github/actions/upload-passed-compile-checks
         with:
           identity: ${{ steps.compile-check-identity.outputs.identity }}
+      # Every test of the bundle ran once: a selection that drops a test
+      # makes the sum smaller than the listing, and one that repeats a test
+      # makes it larger. A part that did not report is a missing count.
+      - name: Download the Parts' Test Counts
+        uses: ./.github/actions/download-artifact
+        with:
+          pattern: linux-test-count-*
+          path: linux-test-counts
+          merge-multiple: true
+      - name: Compare the Parts' Tests With the Bundle's
+        env:
+          BUNDLE_TESTS: ${{ needs.linux-build.outputs.tests }}
+          # The count of parts in "Build and Test on Linux (…)"'s matrix.
+          EXPECTED_PARTS: 5
+        run: |
+          parts=$(find linux-test-counts -name '*.txt' | wc -l)
+          sum=0
+          for count in linux-test-counts/*.txt; do
+            echo "$(basename "$count" .txt): $(cat "$count") tests"
+            sum=$((sum + $(cat "$count")))
+          done
+          echo "The $parts parts ran $sum tests; the bundle lists $BUNDLE_TESTS."
+          test "$parts" -eq "$EXPECTED_PARTS"
+          test "$sum" -eq "$BUNDLE_TESTS"
+      - name: Download Test Bundle
+        uses: ./.github/actions/download-artifact
+        with:
+          name: graph-fuzzer-test-bundle
+      - name: Unpack Test Bundle
+        run: tar -xzf graph-fuzzer-test-bundle.tar.gz
+      - name: Download the Parts' Coverage Profiles
+        uses: ./.github/actions/download-artifact
+        with:
+          pattern: linux-test-profile-*
+          path: linux-test-profiles
+          merge-multiple: true
       # The profile `swift test` would have left where the steps below read
-      # it.
+      # it. Fewer profiles than parts is a report with tests missing, so it
+      # fails here and no report is uploaded, which fails "Check Line
+      # Coverage on Linux" too.
       - name: Merge Coverage Profile
         shell: bash
+        env:
+          # The count of parts in "Build and Test on Linux (…)"'s matrix.
+          EXPECTED_PARTS: 5
         run: |
           shopt -s nullglob
-          profiles=("$RUNNER_TEMP"/unit-suite-profiles/*.profraw)
-          if [ ${#profiles[@]} -eq 0 ]; then
-            echo "::error::The suite wrote no coverage profile."
+          profiles=(linux-test-profiles/*.profdata)
+          echo "Coverage profiles of ${#profiles[@]} parts: ${profiles[*]}"
+          if [ ${#profiles[@]} -ne "$EXPECTED_PARTS" ]; then
+            echo "::error::Expected the coverage profiles of $EXPECTED_PARTS parts."
             exit 1
           fi
           mkdir -p .build/x86_64-unknown-linux-gnu/release/codecov
@@ -2539,13 +2787,23 @@ jobs:
           name: unit-suite-profile
           path: .build/x86_64-unknown-linux-gnu/release/codecov/default.profdata
           retention-days: 1
-      # Retried because the runner sometimes cannot resolve Ubuntu's package
+      # Retried because the runner sometimes cannot reach Ubuntu's package
       # servers. `apt-get update` exits 0 when it cannot fetch an index, so the
-      # retry covers the install, which is what fails.
+      # retry covers the install, which is what fails. An attempt gives a
+      # server 20 seconds where apt's own limit is 120 for each address it
+      # tries, and a failed attempt points the next ones at the mirror the
+      # hosted runners themselves use: with apt's limits and no other
+      # mirror, the step took 16.8 minutes after every test had passed, until
+      # the servers answered (run 46407669685). Every "Install Python" step
+      # does the same, and bounds each apt-get at 120 seconds besides: with
+      # neither, one such step printed nothing for the six hours a job may
+      # run and another for the hour its job may, each holding a runner and
+      # ending its run cancelled (run 46581942843), while a third took 7.5
+      # minutes.
       - name: Install curl for Codecov
         uses: ./.github/actions/retry
         with:
-          command: apt-get update && apt-get install -y --no-install-recommends curl ca-certificates
+          command: apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends curl ca-certificates || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Upload Coverage Reports
         if: success()
         uses: codecov/codecov-action@v7
@@ -2801,8 +3059,52 @@ jobs:
           "$RUNNER_TEMP/main/Scripts/release-checks/written-calls.sh" --keep-going \
             --tool "$products/SafeDITool" --output "$RUNNER_TEMP/written-calls"
 
+  # Holds every generator function's stack frame in the test bundle to
+  # 64 KB, and the deepest path of direct calls beneath the lowering of a
+  # mock root to half of a task thread's 512 KB stack
+  # (Scripts/async-frame-check.py with
+  # Scripts/stack-frame-ceilings-coverage.txt). The bundle is the release
+  # build with coverage, where a frame is about three times its size in the
+  # plain release build: a 280 KB frame there killed the test process with
+  # signal 11 on a task group's thread while the plain tool ran. It reuses
+  # the bundle "Build Tests on Linux" uploads, so it builds nothing, and it
+  # is a job of its own so that a frame that grew does not keep the tests
+  # from running.
+  stack-frames:
+    name: Check Stack Frame Sizes of the Tests on Linux
+    needs: [changes, linux-build, stack-position]
+    if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && needs.changes.outputs.source != 'false' && needs.linux-build.result == 'success' }}
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+      # Retried for the reason "Install curl for Codecov" gives.
+      - name: Install Python
+        uses: ./.github/actions/retry
+        with:
+          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+      - name: Download Test Bundle
+        uses: ./.github/actions/download-artifact
+        with:
+          name: graph-fuzzer-test-bundle
+      - name: Unpack Test Bundle
+        run: tar -xzf graph-fuzzer-test-bundle.tar.gz
+      # Reading 72,554 functions' frames and the bundle's direct calls took
+      # 83 seconds on a 4-core Linux machine; the limit is three times that.
+      - name: Check Stack Frame Sizes
+        timeout-minutes: 4
+        run: |
+          python3 -I Scripts/async-frame-check.py --summary "$GITHUB_STEP_SUMMARY" \
+            .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest Scripts/stack-frame-ceilings-coverage.txt
+
   linux-repeat-pass:
-    name: Repeat Tests on Linux (pass ${{ matrix.pass }})
+    name: Repeat Tests on Linux (pass ${{ matrix.pass }}, ${{ matrix.half }})
     # On main it skips when a pull request's run passed the four passes on the same tree ("Find Builds a Pull
     # Request Passed on This Tree").
     needs: [changes, linux-build, passed-on-this-tree, stack-position]
@@ -2813,8 +3115,20 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
+      # Each pass is two jobs, because every test starts when its process
+      # does and shares four cores, so a pass takes its work over its
+      # cores: the graph fuzzer's suite, whose seam smoke tests ended every
+      # pass, and every other test. One pattern selects the first and is
+      # skipped by the second, so no test is left out or run in both, and
+      # each test still runs once in each of the four passes.
       matrix:
         pass: [1, 2, 3, 4]
+        half: [fuzzer, others]
+        include:
+          - half: fuzzer
+            selection: --filter ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/
+          - half: others
+            selection: --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
@@ -2824,7 +3138,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:
@@ -2842,13 +3156,20 @@ jobs:
       # test failed; over the nine runs before it a pass took 17.1 to 32.0.
       # The limit is twice 36. Every test starts when the pass does, and the
       # seam smoke tests end it: they took 1,923 of that 32.3 minute pass's
-      # 1,932 seconds.
+      # 1,932 seconds. With 9,782 tests a pass in one job took 36 to 70
+      # minutes on one commit (run 46742648025), and 59 in run 46794023888,
+      # whose pass 3 the limit cut off with those smoke tests still running
+      # and every test a third slower than in the pass beside it; the pass
+      # was then split in two ("matrix" above), and this comment carries the
+      # halves' times once a run has measured them.
       - name: Run Tests
         timeout-minutes: 72
         env:
           SAFEDI_SKIP_COMPILE_CHECK: 1
           LLVM_PROFILE_FILE: ${{ runner.temp }}/repeat-tests-%p.profraw
-        run: .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest --testing-library swift-testing
+          SELECTION: ${{ matrix.selection }}
+        # shellcheck disable=SC2086 # The selection is words to split.
+        run: .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest --testing-library swift-testing $SELECTION
 
   # Reports the four passes under the name the one job that ran them had. It
   # only reads their result, so it needs no container. It fails when a pass
@@ -2866,7 +3187,7 @@ jobs:
         env:
           PASSES_RESULT: ${{ needs.linux-repeat-pass.result }}
         run: |
-          echo "Repeat Tests on Linux (pass 1 to 4): $PASSES_RESULT"
+          echo "Repeat Tests on Linux (pass 1 to 4, both halves): $PASSES_RESULT"
           test "$PASSES_RESULT" = success
 
   # Builds SafeDITool exactly as publish.yml's Linux jobs build the release
@@ -3036,7 +3357,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Check the Script
         run: python3 -I Scripts/generate-time-check.py --self-test "$RUNNER_TEMP/generate-time-self-test"
       # Scripts/compile-time-check.py imports this job's script, and its timed
@@ -3155,12 +3476,20 @@ jobs:
       # Scripts/async-frame-ceilings.txt (Scripts/async-frame-check.py): a
       # frame that grew from 5.2 to 13.7 KB held 8 MB more at the peak of
       # 1,200 seams, and a byte-identical change passes every other check.
-      # It reads symbols only, so it needs no limit of more than a minute.
+      # Its `stack ` lines hold the stack frames of mock lowering, which runs
+      # on a task group's smaller stacks: one of 192 KB crashed a 150-root
+      # mock module. It also holds every generator function's stack frame to
+      # 64 KB and the deepest path of direct calls beneath the lowering of a
+      # mock root to half of a task thread's stack, which reads every
+      # function's prologue and the tool's direct calls: about 13 seconds on
+      # a 4-core Linux machine, so the self-test, which compiles a small
+      # program, is a step of its own and neither needs more than a minute.
+      - name: Test the Frame Size Check
+        timeout-minutes: 1
+        run: python3 -I Scripts/async-frame-check.py --self-test "$RUNNER_TEMP/async-frame-self-test"
       - name: Check Async Frame Sizes
         timeout-minutes: 1
-        run: |
-          python3 -I Scripts/async-frame-check.py --self-test "$RUNNER_TEMP/async-frame-self-test"
-          python3 -I Scripts/async-frame-check.py --summary "$GITHUB_STEP_SUMMARY" .generate-time/head/SafeDITool
+        run: python3 -I Scripts/async-frame-check.py --summary "$GITHUB_STEP_SUMMARY" .generate-time/head/SafeDITool
       # The comparison of every shape took 5.6 minutes in this container
       # (run 44968921336, comparing a tool with itself). Before the four
       # large-memory shapes it took 3.9 minutes for eight shapes (probe run
@@ -3412,7 +3741,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Check the Script
         run: python3 -I Scripts/function-compile-time-check.py --self-test "$RUNNER_TEMP/function-compile-time-self-test"
       # A pull request is compared with the default branch, as `changes`
@@ -3651,7 +3980,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:
@@ -4011,7 +4340,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Report
         env:
           BEFORE: ${{ github.event.before }}
@@ -4096,7 +4425,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       # For the reason "Build Tests on Linux" gives: without it, a restored
       # build directory rebuilds every target of this package, in each of
       # the seven groups.
@@ -4429,6 +4758,14 @@ jobs:
       - name: Check the Step Limits Script Against Its Fixtures
         if: ${{ !cancelled() }}
         run: python3 -I .claude/skills/ci-step-limits/step-limits.py --self-test
+      # Scripts/node-records-mock-approved-differences.py rewrites the mock
+      # differences approved between node records and the walk, so it proves
+      # on its fixtures that each rewrite makes its real pair equal and that a
+      # hand edit after it makes the pair differ again. It goes when the tree's
+      # deletion removes the walk it compares with.
+      - name: Check the Approved Mock Differences Script Against Its Fixtures
+        if: ${{ !cancelled() }}
+        run: TMPDIR="$RUNNER_TEMP" python3 -I Scripts/node-records-mock-approved-differences-self-test.py
       # This job has no container, so it does not run as the superuser, and
       # the script's read-only file case runs here.
       - name: Check the Edit Script Against Its Fixtures

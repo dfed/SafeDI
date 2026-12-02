@@ -1,0 +1,106 @@
+#if DEBUG
+extension S327_T0 {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            t6_S327_T3: (() -> S327_Leaf)? = nil,
+            t6: (() -> S327_T3)? = nil,
+            t5Builder: ((S327_T3?) -> S327_T4)? = nil,
+            t9Builder: S327_T0.SafeDIMockConfiguration = .init(),
+            anyT8Builder: S327_T1.SafeDIMockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                t6_S327_T3: t6_S327_T3,
+                t6: t6,
+                t5Builder: t5Builder,
+                t9Builder: t9Builder,
+                anyT8Builder: anyT8Builder
+            )
+        }
+
+        var t6_S327_T3: (() -> S327_Leaf)? { __safeDI_storage.t6_S327_T3 }
+        var t6: (() -> S327_T3)? { __safeDI_storage.t6 }
+        var t5Builder: ((S327_T3?) -> S327_T4)? { __safeDI_storage.t5Builder }
+        var t9Builder: S327_T0.SafeDIMockConfiguration { __safeDI_storage.t9Builder }
+        var anyT8Builder: S327_T1.SafeDIMockConfiguration { __safeDI_storage.anyT8Builder }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                t6_S327_T3: (() -> S327_Leaf)?,
+                t6: (() -> S327_T3)?,
+                t5Builder: ((S327_T3?) -> S327_T4)?,
+                t9Builder: S327_T0.SafeDIMockConfiguration,
+                anyT8Builder: S327_T1.SafeDIMockConfiguration
+            ) {
+                self.t6_S327_T3 = t6_S327_T3
+                self.t6 = t6
+                self.t5Builder = t5Builder
+                self.t9Builder = t9Builder
+                self.anyT8Builder = anyT8Builder
+            }
+
+            let t6_S327_T3: (() -> S327_Leaf)?
+            let t6: (() -> S327_T3)?
+            let t5Builder: ((S327_T3?) -> S327_T4)?
+            let t9Builder: S327_T0.SafeDIMockConfiguration
+            let anyT8Builder: S327_T1.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S327_T0 {
+        let t6_S327_T3 = if let safeDIBuilder = safeDIOverrides.t6_S327_T3 { safeDIBuilder() } else { S327_Leaf() }
+        let t6 = if let safeDIBuilder = safeDIOverrides.t6 { safeDIBuilder() } else { S327_T3() }
+        func __safeDI_t5Builder() -> S327_T4 {
+            if let safeDIBuilder = safeDIOverrides.t5Builder { safeDIBuilder(t6) } else { S327_T4(t6: t6) }
+        }
+        let t5Builder = Instantiator<S327_T4>(__safeDI_t5Builder)
+        func __safeDI_t9Builder() -> S327_T0 {
+            let t6_S327_T3 = if let safeDIBuilder = safeDIOverrides.t9Builder.t6_S327_T3 { safeDIBuilder() } else { S327_Leaf() }
+            let t9Builder = Instantiator<S327_T0>(__safeDI_t9Builder)
+            func __safeDI_anyT8Builder() -> S327_AnyT1 {
+                func __safeDI_t5Builder() -> S327_T4 {
+                    if let safeDIBuilder = safeDIOverrides.t9Builder.anyT8Builder.t5Builder { safeDIBuilder(t6) } else { S327_T4(t6: t6) }
+                }
+                let t5Builder = Instantiator<S327_T4>(__safeDI_t5Builder)
+                func __safeDI_anyT4Builder() -> S327_AnyT5 {
+                    func __safeDI_t4Builder() -> S327_T5 {
+                        let t4Builder = Instantiator<S327_T5>(__safeDI_t4Builder)
+                        return if let safeDIBuilder = safeDIOverrides.t9Builder.anyT8Builder.anyT4Builder.safeDIBuilder { safeDIBuilder(t4Builder, t6) } else { S327_T5(t4Builder: t4Builder, t6: t6) }
+                    }
+                    let t4Builder = Instantiator<S327_T5>(__safeDI_t4Builder)
+                    return if let safeDIBuilder = safeDIOverrides.t9Builder.anyT8Builder.anyT4Builder.safeDIBuilder { S327_AnyT5(safeDIBuilder(t4Builder, t6)) } else { S327_AnyT5(S327_T5(t4Builder: t4Builder, t6: t6)) }
+                }
+                let anyT4Builder = ErasedInstantiator<(), S327_AnyT5>(__safeDI_anyT4Builder)
+                return if let safeDIBuilder = safeDIOverrides.t9Builder.anyT8Builder.safeDIBuilder { S327_AnyT1(safeDIBuilder(t5Builder, anyT4Builder, t6)) } else { S327_AnyT1(S327_T1(t5Builder: t5Builder, anyT4Builder: anyT4Builder, t6: t6)) }
+            }
+            let anyT8Builder = ErasedInstantiator<(), S327_AnyT1>(__safeDI_anyT8Builder)
+            let t5BuilderAlias: Instantiator<S327_T4> = t5Builder // Declared as S327_T0.t5BuilderAlias
+            return if let safeDIBuilder = safeDIOverrides.t9Builder.safeDIBuilder { safeDIBuilder(t6_S327_T3, t9Builder, anyT8Builder, t5BuilderAlias) } else { S327_T0(t6_S327_T3: t6_S327_T3, t9Builder: t9Builder, anyT8Builder: anyT8Builder, t5BuilderAlias: t5BuilderAlias) }
+        }
+        let t9Builder = Instantiator<S327_T0>(__safeDI_t9Builder)
+        func __safeDI_anyT8Builder() -> S327_AnyT1 {
+            func __safeDI_t5Builder() -> S327_T4 {
+                if let safeDIBuilder = safeDIOverrides.anyT8Builder.t5Builder { safeDIBuilder(t6) } else { S327_T4(t6: t6) }
+            }
+            let t5Builder = Instantiator<S327_T4>(__safeDI_t5Builder)
+            func __safeDI_anyT4Builder() -> S327_AnyT5 {
+                func __safeDI_t4Builder() -> S327_T5 {
+                    let t4Builder = Instantiator<S327_T5>(__safeDI_t4Builder)
+                    return if let safeDIBuilder = safeDIOverrides.anyT8Builder.anyT4Builder.safeDIBuilder { safeDIBuilder(t4Builder, t6) } else { S327_T5(t4Builder: t4Builder, t6: t6) }
+                }
+                let t4Builder = Instantiator<S327_T5>(__safeDI_t4Builder)
+                return if let safeDIBuilder = safeDIOverrides.anyT8Builder.anyT4Builder.safeDIBuilder { S327_AnyT5(safeDIBuilder(t4Builder, t6)) } else { S327_AnyT5(S327_T5(t4Builder: t4Builder, t6: t6)) }
+            }
+            let anyT4Builder = ErasedInstantiator<(), S327_AnyT5>(__safeDI_anyT4Builder)
+            return if let safeDIBuilder = safeDIOverrides.anyT8Builder.safeDIBuilder { S327_AnyT1(safeDIBuilder(t5Builder, anyT4Builder, t6)) } else { S327_AnyT1(S327_T1(t5Builder: t5Builder, anyT4Builder: anyT4Builder, t6: t6)) }
+        }
+        let anyT8Builder = ErasedInstantiator<(), S327_AnyT1>(__safeDI_anyT8Builder)
+        let t5BuilderAlias: Instantiator<S327_T4> = t5Builder // Declared as S327_T0.t5BuilderAlias
+        return S327_T0(t6_S327_T3: t6_S327_T3, t9Builder: t9Builder, anyT8Builder: anyT8Builder, t5BuilderAlias: t5BuilderAlias)
+    }
+}
+#endif

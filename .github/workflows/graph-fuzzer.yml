@@ -63,7 +63,7 @@ on:
         required: false
         default: 'corpus'
       shards:
-        description: The number of jobs to split the graphs across, or `auto` for four with the seam feature (`generateDependencyTree`), whose graphs cost the most, and one otherwise. Choose up to eight when a seam corpus shard nears its job's 90-minute limit.
+        description: The number of jobs to split the graphs across, or `auto` for eight with `switches`, four with the seam feature (`generateDependencyTree`), whose graphs cost the most, and one otherwise. Choose up to eight when a shard nears its job's 90-minute limit.
         type: choice
         options: ['auto', '1', '2', '3', '4', '5', '6', '7', '8']
         default: 'auto'
@@ -135,9 +135,14 @@ jobs:
       # holds: with four, three shards passed the 90-minute limit on
       # 2026-11-29, so a dispatch may ask for up to eight, which halve a
       # shard's graphs again while each still pays the build, rather than the
-      # limit growing.
+      # limit growing. `auto` gives eight to any corpus run with `switches`:
+      # a switch turns on work the default build does not do. With every
+      # node records switch on, the base corpus in one shard was cancelled
+      # at the 90-minute limit twice, and in four shards two were cancelled
+      # at the limit and two ended after 78 and 82 minutes (run
+      # 46554859971).
       matrix:
-        shard: ${{ fromJSON('{"1":[0],"2":[0,1],"3":[0,1,2],"4":[0,1,2,3],"5":[0,1,2,3,4],"6":[0,1,2,3,4,5],"7":[0,1,2,3,4,5,6],"8":[0,1,2,3,4,5,6,7]}')[(inputs.shards || 'auto') == 'auto' && (inputs.features == 'generateDependencyTree' && '4' || '1') || inputs.shards] }}
+        shard: ${{ fromJSON('{"1":[0],"2":[0,1],"3":[0,1,2],"4":[0,1,2,3],"5":[0,1,2,3,4],"6":[0,1,2,3,4,5],"7":[0,1,2,3,4,5,6],"8":[0,1,2,3,4,5,6,7]}')[(inputs.shards || 'auto') == 'auto' && (inputs.switches != '' && '8' || inputs.features == 'generateDependencyTree' && '4' || '1') || inputs.shards] }}
     defaults:
       run:
         shell: bash
@@ -148,13 +153,19 @@ jobs:
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
+      # Before the build, so that a dispatch with a name the later "Apply
+      # Switches" refuses stops in seconds, not after the build.
+      - name: Check Switches
+        env:
+          SWITCHES: ${{ inputs.switches }}
+        run: .github/scripts/apply-test-switches.sh --check
       # The tests run Scripts/node-records-mock-approved-differences.py, and
       # the image has no Python. Retried for the reason "Install curl for
       # Codecov" in ci.yml gives.
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Resolve Package Dependencies
         uses: ./.github/actions/retry
         with:
@@ -219,6 +230,12 @@ jobs:
       # nothing.
       - name: Checkout Repo
         uses: actions/checkout@v7
+      # Before the build, so that a dispatch with a name the later "Apply
+      # Switches" refuses stops in seconds, not after the build.
+      - name: Check Switches
+        env:
+          SWITCHES: ${{ inputs.switches }}
+        run: .github/scripts/apply-test-switches.sh --check
       - name: Stamp Source Times
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -299,7 +316,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:
@@ -419,7 +436,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:
@@ -519,7 +536,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Report
         env:
           BASE: ${{ inputs.base }}

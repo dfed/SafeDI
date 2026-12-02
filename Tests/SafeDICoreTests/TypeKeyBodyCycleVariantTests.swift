@@ -157,8 +157,9 @@ struct TypeKeyBodyCycleVariantTests {
 	}
 
 	@Test
-	func statements_keepsThePathKeysBody_whenAVariantReadsALabelItTakesNoCycleParameterOf() {
-		#expect(TypeKeyBody.statements(
+	func statements_capturesStatementOfRootsBody_whenAVariantReadsALabelItTakesNoCycleParameterOf() throws {
+		// The root's body is on no cycle, so every call of the variant reads its `q`, which the function captures.
+		let statements = try #require(TypeKeyBody.statements(
 			ofRootBody: [
 				Self.alias("q", "Q"),
 				Self.call("aBuilder", building: "A", variant: 0, reading: []),
@@ -166,6 +167,38 @@ struct TypeKeyBodyCycleVariantTests {
 			variants: [
 				Self.variant("aBuilder", building: "A", reading: [], children: [
 					Self.call("aBuilder", building: "A", variant: 0, reading: []),
+					Self.inline("k", "K", reading: "q", "Q"),
+				]),
+			],
+		))
+		#expect(GeneratedCode.lines(statements).spelled() == """
+		        let q = Q()
+		        func __safeDI_aBuilder() -> A {
+		            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+		            let k = K(q: q)
+		            return A(aBuilder: aBuilder, k: k)
+		        }
+		        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+		""")
+	}
+
+	@Test
+	func statements_keepsThePathKeysBody_whenVariantsOfOneFunctionReadTheRootsStatementOnlyAfterItsFirstCall() {
+		// The two variants share one function, declared at the first call, before the root's body declares `q`: the second
+		// variant's call reads that `q`, which the function cannot capture, and no call passes it as a parameter.
+		#expect(TypeKeyBody.statements(
+			ofRootBody: [
+				Self.call("aBuilder", building: "A", variant: 0, reading: []),
+				Self.alias("q", "Q"),
+				Self.call("bBuilder", building: "A", variant: 1, reading: []),
+			],
+			variants: [
+				Self.variant("aBuilder", building: "A", reading: [], children: [
+					Self.call("aBuilder", building: "A", variant: 0, reading: []),
+					Self.inline("k", "K", reading: "q", "Q"),
+				]),
+				Self.variant("aBuilder", building: "A", reading: [], children: [
+					Self.call("aBuilder", building: "A", variant: 1, reading: []),
 					Self.inline("k", "K", reading: "q", "Q"),
 				]),
 			],
@@ -574,13 +607,15 @@ struct TypeKeyBodyCycleVariantTests {
 	}
 
 	@Test
-	func statementsOfPlan_throwsVariantReadsLabelItTakesNoParameterOf_whenAVariantReadsALabelItTakesNoParameterOf() {
+	func statementsOfPlan_throwsVariantReadsLabelItTakesNoParameterOf_whenAVariantReadsADeclarationOfABodyOtherThanTheRoots() {
+		// The variant's first call is made in `C`'s function, whose `q` it reads: a call made elsewhere could read another
+		// `q`, which no parameter passes it.
 		let plan = FakePlan(
-			rootStatements: [Self.alias("q", "Q"), Self.leaf("aBuilder", building: "A")],
+			rootStatements: [Self.built("cBuilder", "C", children: [Self.alias("q", "Q"), Self.leaf("aBuilder", building: "A")])],
 			records: [1: Self.variant("aBuilder", building: "A", reading: [], children: [Self.leaf("aBuilder", building: "A"), Self.inline("k", "K", reading: "q", "Q")]).record],
-			childIndices: [0: [[]: [0, 1]], 1: [[]: [0, 1]]],
+			childIndices: [0: [[]: [0], [0]: [0, 1]], 1: [[]: [0, 1]]],
 			calls: [
-				0: [Self.variantCall("aBuilder", building: "A", at: [1], calling: 1, reading: [])],
+				0: [Self.variantCall("aBuilder", building: "A", at: [0, 1], calling: 1, reading: [])],
 				1: [Self.variantCall("aBuilder", building: "A", at: [0], calling: 1, reading: [])],
 			],
 			labels: [1: []],
@@ -629,6 +664,18 @@ struct TypeKeyBodyCycleVariantTests {
 		#expect(throws: TypeKeyRefusal.passedArgumentsDifferFromParameters(body: 0, path: [0])) {
 			try TypeKeyBody.statements(ofPlan: plan)
 		}
+	}
+
+	@Test
+	func prelaidRowsComparison_namesTheWorld_whenItsBodyReadWithRowsLaysOutOtherwiseThanItsBodyBuiltWhole() {
+		// The comparison is the oracle of the module's pass of rows: a world whose body read with rows spells other text
+		// than its body built whole is a difference it names.
+		let comparison = TypeKeyBody.prelaidRowsComparison(
+			of: [PrelaidRowsWorld(mockedType: "Root", rootBody: [Self.alias("a", "A")], wholeRootBody: [Self.alias("b", "B")], outerDeclarations: [])],
+			prelaid: PrelaidRows(texts: [:], skeletons: [:], domains: [:], classes: []),
+		)
+		#expect(comparison.differences == ["Root: the world reading the module’s prelaid rows lays out otherwise than the world built whole"])
+		#expect(comparison.laidOutAgainWholeCount == 0)
 	}
 
 	/// A call place of the plan for `label`, an `Instantiator` of `type`, as a body's generator builds it: a place with no

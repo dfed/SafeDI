@@ -70,6 +70,22 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(OptionalChannelRewrite.rewritten(treeText, treeText: treeText) == nil)
 	}
 
+	@Test(arguments: [
+		// A read dropped, `nil` passed, another value passed, and two arguments swapped.
+		["let twig = Twig(theme: theme)", "let twig = Twig()"],
+		["let twig = Twig(theme: theme)", "let twig = Twig(theme: nil)"],
+		["return Leaf(theme: theme, twig: twig)", "return Leaf(theme: other, twig: twig)"],
+		["return Leaf(theme: theme, twig: twig)", "return Leaf(theme: twig, twig: theme)"],
+	])
+	mutating func rewrite_returnsNil_whenFunctionOfDeclaredFormBuildsOtherwiseThanTheWrappers(mutation: [String]) async throws {
+		let treeText = try await treeText(of: Self.wrapperAndNilFixture)
+		// The function of the declared form, which the rewrite removes, builds another value than the wrapper's function.
+		let nodeRecordsText = (Self.generatedFilePreamble + Self.wrapperAndNilUnderRuleA).replacingOccurrences(of: mutation[0], with: mutation[1])
+		#expect(nodeRecordsText != Self.generatedFilePreamble + Self.wrapperAndNilUnderRuleA)
+		#expect(OptionalChannelRewrite.rewritten(nodeRecordsText, treeText: treeText) == nil)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: treeText) == nil)
+	}
+
 	@Test
 	mutating func normalized_returnsNil_whenRewrittenTextStillDiffersFromTrees() async throws {
 		let treeText = try await treeText(of: Self.wrapperAndNilFixture)
@@ -77,6 +93,15 @@ struct ApprovedDifferencesTests: ~Copyable {
 		let nodeRecordsText = (Self.generatedFilePreamble + Self.wrapperAndNilUnderRuleA).replacingOccurrences(of: "self.init(first: first, third: third)", with: "self.init(first: first, third: __safeDI_third())")
 		#expect(OptionalChannelRewrite.rewritten(nodeRecordsText, treeText: treeText) != nil)
 		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: treeText) == nil)
+	}
+
+	@Test
+	func normalized_stopsAtTheTreesText_whenALaterEntryWouldRewriteItAgain() {
+		let differences = [
+			ApprovedDifference(entry: 1, name: "writes the tree's text", rewrite: { _, treeText in treeText }),
+			ApprovedDifference(entry: 2, name: "rewrites any text", rewrite: { text, _ in text + "\n// rewritten" }),
+		]
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: "let a = B()", treeText: "let a = A()", by: differences)?.entries == [1])
 	}
 
 	@Test
@@ -119,6 +144,230 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(FilledCallFunctionsRewrite.rewritten(flat, treeText: nested) == nil)
 	}
 
+	@Test
+	func rewrite_writesTheTreesText_whenRecordsDeclareAtTheRootsTopAFillAndDispatcherTheTreeNestsInTheCall() {
+		#expect(NamesInScope.namesReadOutOfScope(in: Self.fillAndDispatcherInTheCall) == [])
+		#expect(FilledCallFunctionsRewrite.rewritten(Self.fillAndDispatcherAtTheRootsTop, treeText: Self.fillAndDispatcherInTheCall) == Self.fillAndDispatcherInTheCall)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenRecordsFillReadsAParameterItNoLongerTakes() {
+		// Erasing what each function takes, the two texts compare equal; the records' fill reads the stage its dispatcher no
+		// longer hands it, which no scope around it declares, and does not compile.
+		let fillDroppingItsStage = Self.fillAndDispatcherAtTheRootsTop
+			.replacingOccurrences(of: "__safeDI_widgetBuilder_Inner_widget(__safeDI_inner_widgetBuilder: Stage)", with: "__safeDI_widgetBuilder_Inner_widget()")
+			.replacingOccurrences(of: "__safeDI_widgetBuilder_Inner_widget(__safeDI_inner_widgetBuilder: up.widget())", with: "__safeDI_widgetBuilder_Inner_widget()")
+		#expect(FlattenedFunctionText(fillDroppingItsStage) == FlattenedFunctionText(Self.fillAndDispatcherInTheCall))
+		#expect(NamesInScope.namesReadOutOfScope(in: fillDroppingItsStage) == ["__safeDI_inner_widgetBuilder"])
+		#expect(FilledCallFunctionsRewrite.rewritten(fillDroppingItsStage, treeText: Self.fillAndDispatcherInTheCall) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenRecordsHandAFunctionAnotherValueInScope() {
+		// Erasing what each call hands, the two texts compare equal, and every name each function reads is in scope.
+		let dispatcherHandedAnotherValue = Self.fillAndDispatcherAtTheRootsTop.replacingOccurrences(
+			of: "__safeDI_widgetBuilder_Inner(up: __safeDI_gadgetBuilder_inner)",
+			with: "__safeDI_widgetBuilder_Inner(up: __safeDI_gadgetBuilder)",
+		)
+		#expect(FlattenedFunctionText(dispatcherHandedAnotherValue) == FlattenedFunctionText(Self.fillAndDispatcherInTheCall))
+		#expect(NamesInScope.namesReadOutOfScope(in: dispatcherHandedAnotherValue) == [])
+		#expect(FilledCallFunctionsRewrite.rewritten(dispatcherHandedAnotherValue, treeText: Self.fillAndDispatcherInTheCall) == nil)
+	}
+
+	@Test
+	func rewrite_writesTheTreesText_whenRecordsHoistAFillsFunctionHandingEachParameterItsOwnName() {
+		let records = Self.fillsReaderHoisted(handing: "token: token, session: session")
+		#expect(FilledCallFunctionsRewrite.rewritten(records, treeText: Self.fillsReaderNested) == Self.fillsReaderNested)
+	}
+
+	@Test(arguments: [
+		// Another value in scope of the parameter's type.
+		"token: backup, session: session",
+		// Two parameters swapped.
+		"token: session, session: token",
+		// A parameter dropped.
+		"token: token",
+		// A parameter handed `nil`, which the tree's nested copy never reads.
+		"token: nil, session: session",
+		// A parameter more than the function declares.
+		"token: token, session: session, backup: backup",
+	])
+	func rewrite_returnsNil_whenHoistedFillsFunctionIsHandedAnotherValue(arguments: String) {
+		let records = Self.fillsReaderHoisted(handing: arguments)
+		// Flattening empties every argument list, so it alone cannot tell the call apart from one that hands each parameter its own name.
+		#expect(FlattenedFunctionText(records) == FlattenedFunctionText(Self.fillsReaderNested))
+		#expect(FilledCallFunctionsRewrite.rewritten(records, treeText: Self.fillsReaderNested) == nil)
+	}
+
+	@Test
+	func rewrite_writesTheTreesText_whenRecordsHoistAFunctionTakingEveryParameterTheTreesFunctionTakes() {
+		let records = Self.readerTakingSessionHoisted(parameters: "token: Token, session: Token", arguments: "token: token, session: session")
+		#expect(FilledCallFunctionsRewrite.rewritten(records, treeText: Self.readerTakingSessionNested) == Self.readerTakingSessionNested)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenRecordsHoistAFunctionDroppingAParameterTheTreesFunctionTakes() {
+		// The checks lead's mutation of C1-keepsPlaceInPlainEnum-Root: the records' function stops taking `session`, and its body
+		// reads the root's `session` instead of the one its call hands. Every remaining call hands each parameter its own name,
+		// and the name is in scope.
+		let records = Self.readerTakingSessionHoisted(parameters: "token: Token", arguments: "token: token")
+		#expect(FlattenedFunctionText(records) == FlattenedFunctionText(Self.readerTakingSessionNested))
+		#expect(FilledCallFunctionsRewrite.readsOnlyNamesTheTreeReads(records, treeText: Self.readerTakingSessionNested))
+		#expect(FilledCallFunctionsRewrite.rewritten(records, treeText: Self.readerTakingSessionNested) == nil)
+	}
+
+	/// Fuzzer pair 1154's differing extension: a seam's own root whose records declare a rename's two functions at the top of
+	/// its body where the tree nests the second in the first. It fills no place, so entry 24 leaves it, and entry 52 rewrites
+	/// it. Judged with the whole generated file, entry 24 took it, because another root of the file declares a fill's
+	/// dispatcher; the gate and the tests' observer judge each root's text on its own.
+	@Test
+	func normalized_rewritesByTheRenameEntry_whenSeamsRootHoistsARenamesFunctionsAndFillsNoPlace() {
+		let tree = """
+		extension AliasSeam {
+		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
+		    public convenience init(aliasToken: AliasValue?) {
+		        self.init(__safeDI_aliasToken: aliasToken)
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// From code you write, call the initializer above instead.
+		    public convenience init(__safeDI_aliasToken: @autoclosure @escaping () -> AliasValue?) {
+		        let aliasToken = LazilyInstantiated<AliasValue?>(__safeDI_aliasToken)
+		        @inline(never) func __safeDI_aliasLeft() -> AliasLeft {
+		            @inline(never) func __safeDI_aliasDetail() -> AliasDetail {
+		                let aliasAuth: AliasValue? = aliasToken.instance // Declared as AliasDetail.aliasAuth
+		                @inline(never) func __safeDI_aliasReader() -> AliasReader {
+		                    let aliasAuth: (any AliasProto)? = aliasAuth // Declared as AliasReader.aliasAuth
+		                    return AliasReader(aliasAuth: aliasAuth)
+		                }
+		                let aliasReader: AliasReader = __safeDI_aliasReader()
+		                return AliasDetail(aliasAuth: aliasAuth, aliasReader: aliasReader)
+		            }
+		            let aliasDetail: AliasDetail = __safeDI_aliasDetail()
+		            return AliasLeft(aliasDetail: aliasDetail)
+		        }
+		        let aliasLeft: AliasLeft = __safeDI_aliasLeft()
+		        self.init(aliasLeft: aliasLeft)
+		    }
+		}
+
+		extension AliasSeam {
+		    public enum __safeDI_AliasSeam_877E4A82A6EAE7D8 {}
+		}
+		"""
+		let records = """
+		extension AliasSeam {
+		    /// For code you write: each argument is evaluated at the call, and nothing of the calling code is retained.
+		    public convenience init(aliasToken: AliasValue?) {
+		        self.init(__safeDI_aliasToken: aliasToken)
+		    }
+
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// From code you write, call the initializer above instead.
+		    public convenience init(__safeDI_aliasToken: @autoclosure @escaping () -> AliasValue?) {
+		        let aliasToken = LazilyInstantiated<AliasValue?>(__safeDI_aliasToken)
+		        @inline(never) func __safeDI_aliasDetail() -> AliasDetail {
+		            let aliasAuth: AliasValue? = aliasToken.instance // Declared as AliasDetail.aliasAuth
+		            let aliasReader: AliasReader = __safeDI_aliasReader(aliasAuth: aliasAuth)
+		            return AliasDetail(aliasAuth: aliasAuth, aliasReader: aliasReader)
+		        }
+		        @inline(never) func __safeDI_aliasReader(aliasAuth: AliasValue?) -> AliasReader {
+		            let aliasAuth: (any AliasProto)? = aliasAuth // Declared as AliasReader.aliasAuth
+		            return AliasReader(aliasAuth: aliasAuth)
+		        }
+		        @inline(never) func __safeDI_aliasLeft() -> AliasLeft {
+		            let aliasDetail: AliasDetail = __safeDI_aliasDetail()
+		            return AliasLeft(aliasDetail: aliasDetail)
+		        }
+		        let aliasLeft: AliasLeft = __safeDI_aliasLeft()
+		        self.init(aliasLeft: aliasLeft)
+		    }
+		}
+
+		extension AliasSeam {
+		    public enum __safeDI_AliasSeam_877E4A82A6EAE7D8 {}
+		}
+		"""
+		#expect(FilledCallFunctionsRewrite.rewritten(records, treeText: tree) == nil)
+		let normalized = ApprovedDifferences.normalized(nodeRecordsText: records, treeText: tree)
+		#expect(normalized?.text == tree)
+		#expect(normalized?.entries == [52])
+	}
+
+	/// A root that fills a seam's hole as the tree lays it out: the fill's function nests the reader's function, which
+	/// captures `token` and `session`.
+	private static let fillsReaderNested = """
+	    public init() {
+	        let token: Token = Token()
+	        let backup: Token = Token()
+	        let session: Token = Token()
+	        func __safeDI_fillReader() -> Seam.__safeDI_ReaderCarrier<Reader> {
+	            func __safeDI_reader() -> Reader {
+	                Reader(token: token, session: session)
+	            }
+	            let reader: Reader = __safeDI_reader()
+	            return .init(reader: reader)
+	        }
+	        self.init(seam: Seam(reader: __safeDI_fillReader()))
+	    }
+	"""
+
+	/// The root of `fillsReaderNested` as node records lay it out: the reader's function declared at the top of the root's
+	/// body, taking what the tree's copy captures, called with `arguments`.
+	private static func fillsReaderHoisted(handing arguments: String) -> String {
+		"""
+		    public init() {
+		        let token: Token = Token()
+		        let backup: Token = Token()
+		        let session: Token = Token()
+		        func __safeDI_reader(token: Token, session: Token) -> Reader {
+		            Reader(token: token, session: session)
+		        }
+		        func __safeDI_fillReader() -> Seam.__safeDI_ReaderCarrier<Reader> {
+		            let reader: Reader = __safeDI_reader(\(arguments))
+		            return .init(reader: reader)
+		        }
+		        self.init(seam: Seam(reader: __safeDI_fillReader()))
+		    }
+		"""
+	}
+
+	/// A root that fills a seam's hole as the tree lays it out: the fill's function nests the reader's function, which
+	/// captures `token` and takes `session` as a parameter, handed by its call.
+	private static let readerTakingSessionNested = """
+	    public init() {
+	        let token: Token = Token()
+	        let session: Token = Token()
+	        func __safeDI_fillReader() -> Seam.__safeDI_ReaderCarrier<Reader> {
+	            func __safeDI_reader(session: Token) -> Reader {
+	                Reader(token: token, session: session)
+	            }
+	            let reader: Reader = __safeDI_reader(session: session)
+	            return .init(reader: reader)
+	        }
+	        self.init(seam: Seam(reader: __safeDI_fillReader()))
+	    }
+	"""
+
+	/// The root of `readerTakingSessionNested` as node records lay it out: the reader's function declared at the top of the
+	/// root's body, declaring `parameters`, called with `arguments`.
+	private static func readerTakingSessionHoisted(parameters: String, arguments: String) -> String {
+		"""
+		    public init() {
+		        let token: Token = Token()
+		        let session: Token = Token()
+		        func __safeDI_reader(\(parameters)) -> Reader {
+		            Reader(token: token, session: session)
+		        }
+		        func __safeDI_fillReader() -> Seam.__safeDI_ReaderCarrier<Reader> {
+		            let reader: Reader = __safeDI_reader(\(arguments))
+		            return .init(reader: reader)
+		        }
+		        self.init(seam: Seam(reader: __safeDI_fillReader()))
+		    }
+		"""
+	}
+
 	// MARK: Tests – entry 55, an inner builder declared apart
 
 	@Test
@@ -132,6 +381,22 @@ struct ApprovedDifferencesTests: ~Copyable {
 		// The texts declare the same functions, but nothing the entry describes tells them apart.
 		#expect(RenameByTypeRewrite.declaresTheTreesFunctions(Self.innerBuilderShadowingTheOuter, treeText: Self.innerBuilderShadowingTheOuter))
 		#expect(ShadowedBuilderRewrite.rewritten(Self.innerBuilderShadowingTheOuter, treeText: Self.innerBuilderShadowingTheOuter) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenRecordsChangeTheTypeOfAParameterTheBuilderNamedApartTakes() {
+		// Naming the functions for their bodies folds the forwarded `t5` into the wrapper's call, so only the declarations
+		// tell the two types apart.
+		let changedParameterType = Self.outerBuilderNamedApart.replacingOccurrences(of: "func __safeDI_t5Builder_(t5: T5?)", with: "func __safeDI_t5Builder_(t5: T5)")
+		#expect(RenameByTypeRewrite.declaresTheTreesFunctions(changedParameterType, treeText: Self.innerBuilderShadowingTheOuter))
+		#expect(ShadowedBuilderRewrite.rewritten(changedParameterType, treeText: Self.innerBuilderShadowingTheOuter) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenRecordsPassTheBuilderNamedApartAnotherArgument() {
+		// The wrapper's closure hands the builder named apart another value than the tree's.
+		let changedArgument = Self.outerBuilderNamedApart.replacingOccurrences(of: "__safeDI_t5Builder_(t5: $0)", with: "__safeDI_t5Builder_(t5: t5Builder)")
+		#expect(ShadowedBuilderRewrite.rewritten(changedArgument, treeText: Self.innerBuilderShadowingTheOuter) == nil)
 	}
 
 	// MARK: Tests – entry 56, a function reused where the tree nests a fresh copy
@@ -221,6 +486,86 @@ struct ApprovedDifferencesTests: ~Copyable {
 	}
 
 	@Test
+	func rewrite_returnsNil_whenCallDropsItsArgumentWhereTheTreeDeclaresTheFunctionWithNone() {
+		// The tree's nested copy declares `__safeDI_r0Builder()`, the text the dropped call spells.
+		let dropped = Self.sharedFunctionHandedItsRead.replacingOccurrences(of: "Instantiator<R0> {\n                __safeDI_r0Builder(x0: x0)", with: "Instantiator<R0> {\n                __safeDI_r0Builder()")
+		#expect(dropped != Self.sharedFunctionHandedItsRead)
+		#expect(RenameByTypeRewrite.rewritten(dropped, treeText: Self.functionForEachPropertyNested) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenCallDropsItsArgumentWhereTheTreeCallsTheFunctionWithNone() {
+		// The tree calls `__safeDI_m0()`, which takes nothing there.
+		let dropped = Self.sharedFunctionHandedItsRead.replacingOccurrences(of: "let m0: M0 = __safeDI_m0(x0: x0)", with: "let m0: M0 = __safeDI_m0()")
+		#expect(dropped != Self.sharedFunctionHandedItsRead)
+		#expect(RenameByTypeRewrite.rewritten(dropped, treeText: Self.functionForEachPropertyNested) == nil)
+	}
+
+	@Test
+	func rewrite_writesTheTreesText_whenBothTextsCallAFunctionOfTheirsPassingNil() {
+		func addingSharedNilCall(_ text: String) -> String {
+			text.replacingOccurrences(of: "        let detail: Detail = __safeDI_detail()\n", with: """
+			        func __safeDI_extra(token: Secret?) -> Extra {
+			            Extra(token: token)
+			        }
+			        let extra: Extra = __safeDI_extra(token: nil)
+			        let detail: Detail = __safeDI_detail()
+
+			""")
+			.replacingOccurrences(of: "self.init(reader: reader, detail: detail)", with: "self.init(reader: reader, extra: extra, detail: detail)")
+		}
+		let records = addingSharedNilCall(Self.renameHandedItsRead)
+		let tree = addingSharedNilCall(Self.renameNestedBesideItsRead)
+		#expect(records.contains("__safeDI_extra(token: nil)") && tree.contains("__safeDI_extra(token: nil)"))
+		#expect(RenameByTypeRewrite.rewritten(records, treeText: tree) == tree)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenFunctionOfARenameDeclaresItsParameterOfAnotherType() {
+		// Flattening empties the parameter list, so only the check of declared types sees `x0` declared as `(any Q0)?`.
+		let retyped = Self.sharedFunctionHandedItsRead.replacingOccurrences(of: "func __safeDI_r0Builder(x0: X0) -> R0", with: "func __safeDI_r0Builder(x0: (any Q0)?) -> R0")
+		#expect(retyped != Self.sharedFunctionHandedItsRead)
+		#expect(RenameByTypeRewrite.rewritten(retyped, treeText: Self.functionForEachPropertyNested) == nil)
+	}
+
+	@Test(arguments: [
+		"SendableLazilyInstantiated<X0>(X0.init)",
+		"SendableLazilyInstantiated<X0> {\n            X0()\n        }",
+	])
+	func rewrite_returnsNil_whenFunctionOfARenameDeclaresTheSendableWrapperItIsHandedPlain(construction: String) {
+		// A wrapper built generic, with its arguments or with a trailing closure, is handed as its own type, whose `Sendable`
+		// form the parameter keeps: the records' function would not compile made plain, which flattening does not see.
+		let plainType = "LazilyInstantiated<X0>"
+		let sendableType = "Sendable" + plainType
+		func handingTheWrapper(_ text: String) -> String {
+			text.replacingOccurrences(of: "let x0 = X0()", with: "let x0 = \(construction)")
+				.replacingOccurrences(of: "let x0: any Q0 = x0 //", with: "let x0: any Q0 = x0.instance //")
+		}
+		func declaringEachParameter(_ type: String) -> String {
+			handingTheWrapper(Self.sharedFunctionHandedItsRead)
+				.replacingOccurrences(of: "func __safeDI_m0(x0: X0) -> M0", with: "func __safeDI_m0(x0: \(type)) -> M0")
+				.replacingOccurrences(of: "func __safeDI_r0Builder(x0: X0) -> R0", with: "func __safeDI_r0Builder(x0: \(type)) -> R0")
+		}
+		let tree = handingTheWrapper(Self.functionForEachPropertyNested)
+		#expect(RenameByTypeRewrite.rewritten(declaringEachParameter(sendableType), treeText: tree) == tree)
+		// Each function hands the next its own parameter's type, so only the wrapper's construction tells `x0`'s type.
+		let madePlain = declaringEachParameter(plainType)
+		#expect(madePlain.contains("func __safeDI_m0(x0: \(plainType)) -> M0"))
+		#expect(RenameByTypeRewrite.rewritten(madePlain, treeText: tree) == nil)
+	}
+
+	@Test
+	func rewrite_writesTheTreesText_whenFunctionOfARenameTakesItsReadAsAnOptional() {
+		func readingAnOptional(_ text: String) -> String {
+			text.replacingOccurrences(of: "let x0: any Q0 = x0", with: "let x0: (any Q0)? = x0")
+		}
+		let records = readingAnOptional(Self.sharedFunctionHandedItsRead).replacingOccurrences(of: "func __safeDI_r0Builder(x0: X0) -> R0", with: "func __safeDI_r0Builder(x0: X0?) -> R0")
+		let tree = readingAnOptional(Self.functionForEachPropertyNested)
+		#expect(records.contains("func __safeDI_r0Builder(x0: X0?) -> R0"))
+		#expect(RenameByTypeRewrite.rewritten(records, treeText: tree) == tree)
+	}
+
+	@Test
 	func rewrite_writesTheTreesText_whenLazyWrapperAndBuilderOfARenameShareOneFunction() {
 		#expect(RenameByTypeRewrite.rewritten(Self.sharedFunctionHandedItsRead, treeText: Self.functionForEachPropertyNested) == Self.functionForEachPropertyNested)
 	}
@@ -302,20 +647,20 @@ struct ApprovedDifferencesTests: ~Copyable {
 		// Files are read in path order, so the two orders of the root's file and its types' file show that the function is
 		// named by the root's declaration order alone.
 		let fixtureFiles = Self.twentyPropertiesFixtureFiles(labels: labels, rootFileIsReadFirst: rootFileIsReadFirst)
-		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		// The DOT graph reads every root's tree, which then writes the code.
+		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete)
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(reports.map { NodeRecordsChecks.outcome(of: $0).approvedEntries } == [[28]])
 		let rootFile = try #require(output.generatedFiles?.values.first { $0.contains("extension Root {") })
 		// The records declare one function, named for the property declared first, never for the label that sorts first,
 		// and every property calls it.
 		#expect(rootFile.components(separatedBy: ") -> Shared {").count - 1 == 1)
 		#expect(rootFile.contains("func __safeDI_\(labels[0])() -> Shared {"))
-		// The tree’s generated code shares the function too, where its type key lays the root out: only the place tree’s
-		// own spelling, which the check of node records compares, writes a copy for each property.
-		#expect(output.generatedFiles == treeOutput.generatedFiles)
+		// The tree writes a copy of the function for each property, which approved difference 28 alone tells apart.
+		let treeRootFile = try #require(treeOutput.generatedFiles?.values.first { $0.contains("extension Root {") })
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: rootFile, treeText: treeRootFile)?.entries == [28])
 		try await expectDifferentialValuesAgree(
 			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: output.generatedFiles ?? [:]),
 			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: treeOutput.generatedFiles ?? [:]),
@@ -360,24 +705,22 @@ struct ApprovedDifferencesTests: ~Copyable {
 	@Test(arguments: [true, false])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_sharesSendableFunction_whenASendableLazyWrapperAndASendableBuilderOfOneTypeShareIt(lazyWrapperIsDeclaredFirst: Bool) async throws {
-		let (output, treeOutput, entries) = try await layOutWrapperPair(first: lazyWrapperIsDeclaredFirst ? "SendableLazilyInstantiated" : "SendableInstantiator", second: lazyWrapperIsDeclaredFirst ? "SendableInstantiator" : "SendableLazilyInstantiated")
-		#expect(entries == [[28]])
+		let (output, treeOutput) = try await layOutWrapperPair(first: lazyWrapperIsDeclaredFirst ? "SendableLazilyInstantiated" : "SendableInstantiator", second: lazyWrapperIsDeclaredFirst ? "SendableInstantiator" : "SendableLazilyInstantiated")
 		let rootFile = try #require(output.generatedFiles?.values.first { $0.contains("extension Root {") })
 		// The one function both wrappers call is `@Sendable`, as each of them needs.
 		#expect(rootFile.components(separatedBy: ") -> Shared {").count - 1 == 1)
 		#expect(rootFile.components(separatedBy: "@Sendable nonisolated func __safeDI_firstShared() -> Shared {").count - 1 == 1)
-		// The tree’s generated code shares the function too, where its type key lays the root out: only the place tree’s
-		// own spelling, which the check of node records compares, writes a copy for each property.
-		#expect(output.generatedFiles == treeOutput.generatedFiles)
+		// The tree writes a copy of the function for each property, which approved difference 28 alone tells apart.
+		let treeRootFile = try #require(treeOutput.generatedFiles?.values.first { $0.contains("extension Root {") })
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: rootFile, treeText: treeRootFile)?.entries == [28])
 	}
 
 	@Test(arguments: [true, false])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_writesAFunctionForEachWrapper_whenASendableBuilderAndABuilderOfOneTypeAreDeclared(sendableBuilderIsDeclaredFirst: Bool) async throws {
-		let (output, treeOutput, entries) = try await layOutWrapperPair(first: sendableBuilderIsDeclaredFirst ? "SendableInstantiator" : "Instantiator", second: sendableBuilderIsDeclaredFirst ? "Instantiator" : "SendableInstantiator")
+		let (output, treeOutput) = try await layOutWrapperPair(first: sendableBuilderIsDeclaredFirst ? "SendableInstantiator" : "Instantiator", second: sendableBuilderIsDeclaredFirst ? "Instantiator" : "SendableInstantiator")
 		// A `@Sendable` function and one that is not differ beyond their names, so the records share neither: each wrapper
 		// keeps the function its own kind needs, as the tree writes them.
-		#expect(entries == [[]])
 		let rootFile = try #require(output.generatedFiles?.values.first { $0.contains("extension Root {") })
 		#expect(rootFile.components(separatedBy: ") -> Shared {").count - 1 == 2)
 		#expect(rootFile.components(separatedBy: "@Sendable nonisolated func __safeDI_").count - 1 == 1)
@@ -417,12 +760,12 @@ struct ApprovedDifferencesTests: ~Copyable {
 		// The type key names each function by the body that declares it, as the tree does, so the function another body
 		// nests one of its name beside keeps the tree's name, and the root needs no approved difference.
 		let fixtureFiles = ["Fixture.swift": Self.nameKeptApartFixture(nestingBodyIsDeclaredFirst: nestingBodyIsDeclaredFirst)]
-		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		// The DOT graph reads every root's tree, which then writes the code.
+		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete)
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(reports.map { NodeRecordsChecks.outcome(of: $0).approvedEntries } == [[]])
 		#expect(output.generatedFiles == treeOutput.generatedFiles)
 	}
 
@@ -520,6 +863,14 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: Self.flattenedCycleTreeText) == nil)
 	}
 
+	@Test(arguments: ["__safeDI_panelBuilder", "__safeDI_itemBuilder"])
+	func normalized_returnsNil_whenSideBySideFunctionDeclaresParameterOfAnotherTypeThanItCaptures(function: String) {
+		// The tree's nested function captures the enclosing `item: Item`, so a records' parameter of another type is not it.
+		let nodeRecordsText = Self.flattenedCycleRecordsText.replacingOccurrences(of: "func \(function)(item: Item)", with: "func \(function)(item: OtherItem)")
+		#expect(nodeRecordsText != Self.flattenedCycleRecordsText)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: Self.flattenedCycleTreeText) == nil)
+	}
+
 	@Test
 	func normalized_returnsNil_whenBindingCallsSideBySideFunctionBeforeItIsDeclared() {
 		// Swift rejects a statement that uses a local function declared after it.
@@ -551,16 +902,164 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: Self.sharedCycleFunctionBesideSendableReaderTreeText) == nil)
 	}
 
+	// MARK: Tests – entry 69, the two initializers build the same constructions, instances and order, event by event
+
+	@Test
+	func normalized_provesEntry69_whenRecordsWriteOneFunctionForVariantTheTreeCopiesPerPath() {
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.reenteredVariantRecords, treeText: Self.reenteredVariantTree)?.entries == [69])
+	}
+
+	@Test(arguments: [
+		// Middle's builder hands `nil` where the tree hands Middle's `tag`: another argument.
+		(
+			"            let officeBuilder = Instantiator<Office> {\n                __safeDI_office(tag: tag, logger: logger)\n            }\n            let relayBuilder",
+			"            let officeBuilder = Instantiator<Office> {\n                __safeDI_office(tag: nil, logger: logger)\n            }\n            let relayBuilder",
+		),
+		// Office makes its screen builder before its owner builder: another creation order.
+		(
+			"            let ownerBuilder = Instantiator<Owner> {\n                __safeDI_ownerBuilder(tag: tag, logger: logger)\n            }\n            let screenBuilder = Instantiator<Screen> {\n                __safeDI_screenBuilder(tag: $0, logger: logger)\n            }",
+			"            let screenBuilder = Instantiator<Screen> {\n                __safeDI_screenBuilder(tag: $0, logger: logger)\n            }\n            let ownerBuilder = Instantiator<Owner> {\n                __safeDI_ownerBuilder(tag: tag, logger: logger)\n            }",
+		),
+		// A screen builds a second service: another construction.
+		("return Screen(tag: tag, service: service)", "return Screen(tag: tag, service: __safeDI_service(tag: tag, logger: logger))"),
+		// Middle hands its office builder where the tree hands its relay builder: another builder.
+		("relayBuilder: relayBuilder)", "relayBuilder: officeBuilder)"),
+		// The root's office is handed a logger of its own: another instance.
+		("__safeDI_office(tag: nil, logger: logger)", "__safeDI_office(tag: nil, logger: Logger())"),
+	])
+	func normalized_returnsNil_whenRecordsBuildOtherwiseThanTheTree(mutation: (String, String)) {
+		let mutated = Self.reenteredVariantRecords.replacingOccurrences(of: mutation.0, with: mutation.1)
+		#expect(mutated != Self.reenteredVariantRecords)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: mutated, treeText: Self.reenteredVariantTree) == nil)
+	}
+
+	@Test
+	func normalized_returnsNil_whenTreesCopyTwoLapsDeepHandsAnotherValue() {
+		// Only the tree’s copy for the second lap differs, so the proof must compare builders built again to see it.
+		let mutated = Self.reenteredVariantTree.replacingOccurrences(
+			of: "            let officeBuilder = Instantiator<Office> {\n                __safeDI_officeBuilder_(tag: tag, logger: logger)\n            }\n            return Relay",
+			with: "            let officeBuilder = Instantiator<Office> {\n                __safeDI_officeBuilder_(tag: nil, logger: logger)\n            }\n            return Relay",
+		)
+		#expect(mutated != Self.reenteredVariantTree)
+		#expect(ApprovedDifferences.normalized(nodeRecordsText: Self.reenteredVariantRecords, treeText: mutated) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenRecordsShareAnInstanceTheTreeBuildsTwice() {
+		// The same constructions in the same order, but the second argument is the first instance again.
+		let treeText = """
+		extension Root {
+		    public convenience init() {
+		        let first = Logger()
+		        let second = Logger()
+		        func __safeDI_pair() -> Pair {
+		            Pair(left: first, right: second)
+		        }
+		        let pair: Pair = __safeDI_pair()
+		        self.init(pair: pair)
+		    }
+		}
+		"""
+		let nodeRecordsText = """
+		extension Root {
+		    public convenience init() {
+		        let first = Logger()
+		        let second = Logger()
+		        let pair = Pair(left: first, right: first)
+		        self.init(pair: pair)
+		    }
+		}
+		"""
+		#expect(BuildsAlikeRewrite.rewritten(nodeRecordsText, treeText: treeText) == nil)
+		#expect(BuildsAlikeRewrite.rewritten(nodeRecordsText.replacingOccurrences(of: "right: first", with: "right: second"), treeText: treeText) == treeText)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenRecordsDeclareMoreFunctionsThanTheTree() {
+		// The texts build alike, but here the records’ side holds the tree’s text, which declares more functions.
+		#expect(BuildsAlikeRewrite.rewritten(Self.reenteredVariantTree, treeText: Self.reenteredVariantRecords) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenTextHoldsAStatementTheProofDoesNotRead() {
+		let unread = Self.reenteredVariantRecords.replacingOccurrences(of: "        let logger = Logger()\n        func __safeDI_office", with: "        var logger = Logger()\n        func __safeDI_office")
+		#expect(unread != Self.reenteredVariantRecords)
+		#expect(BuildsAlikeRewrite.rewritten(unread, treeText: Self.reenteredVariantTree) == nil)
+	}
+
+	@Test
+	func rewrite_provesEntry69_whenRecordsWriteOneSendableFunctionTheTreeWritesInPlace() {
+		#expect(BuildsAlikeRewrite.rewritten(Self.sendableVariantRecords, treeText: Self.sendableVariantTree) == Self.sendableVariantTree)
+	}
+
+	@Test(arguments: [
+		// The function the root's office is built in drops `@Sendable`: other isolation.
+		("@Sendable nonisolated func __safeDI_office(", "nonisolated func __safeDI_office("),
+		// It drops `nonisolated`.
+		("@Sendable nonisolated func __safeDI_office(", "@Sendable func __safeDI_office("),
+		// Its parameter takes a builder that is not sendable.
+		("officeBuilder: SendableInstantiator<Office>?) -> Office", "officeBuilder: Instantiator<Office>?) -> Office"),
+		// The builder is bound to a name that declares it not sendable.
+		("let builder: SendableInstantiator<Office>? = officeBuilder", "let builder: Instantiator<Office>? = officeBuilder"),
+	])
+	func rewrite_returnsNil_whenRecordsDeclareOtherIsolationOrTypesThanTheTree(mutation: (String, String)) {
+		let mutated = Self.sendableVariantRecords.replacingOccurrences(of: mutation.0, with: mutation.1)
+		#expect(mutated != Self.sendableVariantRecords)
+		#expect(BuildsAlikeRewrite.rewritten(mutated, treeText: Self.sendableVariantTree) == nil)
+	}
+
+	@Test
+	func rewrite_provesEntry69_whenRecordsDeclareAsManyFunctionsAsTheTree() {
+		// A cycle's back-edge closes on a twin of its function, which builds alike in code of the same isolation.
+		let treeText = Self.backEdgeTree.replacingOccurrences(of: "@Sendable nonisolated func __safeDI_t2Builder", with: "func __safeDI_t2Builder")
+		let nodeRecordsText = treeText.replacingOccurrences(of: "Instantiator<T2>(__safeDI_lazyT2)", with: "Instantiator<T2>(__safeDI_t2Builder)")
+		#expect(nodeRecordsText != treeText)
+		#expect(BuildsAlikeRewrite.rewritten(nodeRecordsText, treeText: treeText) == treeText)
+	}
+
+	@Test
+	func rewrite_provesEntry69_whenBackEdgeClosesOnSendableTwinWhereTreeClosesOnPlainFunction() {
+		// The records build the lazy T2's next laps in the `@Sendable nonisolated` function the tree declares too, the
+		// tree's in the initializer's code: entry 24 lets a plain caller call the one `@Sendable` function of a cycle both
+		// families open (lead, 12-01, base corpus seed 3134), which runs on its caller's executor.
+		let nodeRecordsText = Self.backEdgeTree.replacingOccurrences(of: "Instantiator<T2>(__safeDI_lazyT2)", with: "Instantiator<T2>(__safeDI_t2Builder)")
+		#expect(nodeRecordsText != Self.backEdgeTree)
+		#expect(BuildsAlikeRewrite.rewritten(nodeRecordsText, treeText: Self.backEdgeTree) == Self.backEdgeTree)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenBackEdgeClosesOnSendableFunctionTheTreeDoesNotDeclare() {
+		// The records mark the lazy T2's function `@Sendable`, where the tree declares no `@Sendable` function of that
+		// declaration: entry 24 permits calling the tree's `@Sendable` function, never adding one.
+		let nodeRecordsText = Self.backEdgeTree
+			.replacingOccurrences(of: "        func __safeDI_lazyT2() -> T2 {", with: "        @Sendable nonisolated func __safeDI_lazyT2() -> T2 {")
+		#expect(nodeRecordsText != Self.backEdgeTree)
+		#expect(BuildsAlikeRewrite.rewritten(nodeRecordsText, treeText: Self.backEdgeTree) == nil)
+	}
+
+	@Test
+	func rewrite_provesEntry69_whenRecordsHandOnFunctionWithMoreAttributesThanTheTrees() {
+		// The records hand one `@Sendable` function to an erased and a sendable builder, where the tree writes a plain
+		// function for the erased one.
+		#expect(BuildsAlikeRewrite.rewritten(Self.sharedBuilderRecords(officeAttributes: "@Sendable nonisolated "), treeText: Self.sharedBuilderTree) == Self.sharedBuilderTree)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenRecordsHandOnFunctionWithFewerAttributesThanTheTrees() {
+		#expect(BuildsAlikeRewrite.rewritten(Self.sharedBuilderRecords(officeAttributes: ""), treeText: Self.sharedBuilderTree) == nil)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
 
 	/// Lays out `Root`, which builds `Shared` through a `first` and a `second` wrapper, and compares its values, compiled,
-	/// with the tree's; returns both outputs and the entries the check of node records approved for each report.
+	/// with the tree's; returns both outputs.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func layOutWrapperPair(first: String, second: String) async throws -> (output: TestOutput, treeOutput: TestOutput, entries: [[Int]]) {
+	private mutating func layOutWrapperPair(first: String, second: String) async throws -> (output: TestOutput, treeOutput: TestOutput) {
 		let fixtureFiles = ["Fixture.swift": Self.wrapperPairFixture(first: first, second: second)]
-		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		// The DOT graph reads every root's tree, which then writes the code.
+		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete)
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -571,7 +1070,7 @@ struct ApprovedDifferencesTests: ~Copyable {
 			probes: [DifferentialValueProbe("Root()")],
 			filesToDelete: &filesToDelete,
 		)
-		return (output, treeOutput, reports.map { NodeRecordsChecks.outcome(of: $0).approvedEntries })
+		return (output, treeOutput)
 	}
 
 	/// `Root` builds `Shared` through `first` and then `second`, each a wrapper of `Shared`, and a loop of builders.
@@ -707,12 +1206,19 @@ struct ApprovedDifferencesTests: ~Copyable {
 		return rootFileIsReadFirst ? ["A_Root.swift": root, "B_Types.swift": types] : ["B_Root.swift": root, "A_Types.swift": types]
 	}
 
-	/// The texts the check of node records compared for `Root` of `twentyPropertiesFixtureFiles(labels:rootFileIsReadFirst:)`.
-	private static func sharedFunctionTexts(labels: [String], filesToDelete: inout [URL]) async throws -> NodeRecordsComparedTexts {
-		let (_, reports) = try await layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: twentyPropertiesFixtureFiles(labels: labels, rootFileIsReadFirst: true), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+	/// The code generated for `Root` of `twentyPropertiesFixtureFiles(labels:rootFileIsReadFirst:)` from its tree and laid
+	/// out from its node records: no tree is built beside a root laid out from its records, so the tree's text is that of
+	/// a run whose DOT graph reads every root's tree.
+	private static func sharedFunctionTexts(labels: [String], filesToDelete: inout [URL]) async throws -> (tree: String, nodeRecords: String) {
+		let fixtureFiles = twentyPropertiesFixtureFiles(labels: labels, rootFileIsReadFirst: true)
+		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete)
+		let (output, _) = try await layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		return try #require(reports.first { $0.root == "Root" }?.comparedTexts)
+		return try (
+			tree: #require(treeOutput.generatedFiles?.values.first { $0.contains("extension Root {") }),
+			nodeRecords: #require(output.generatedFiles?.values.first { $0.contains("extension Root {") }),
+		)
 	}
 
 	private static func layingOutRoots<Output>(
@@ -1577,6 +2083,45 @@ struct ApprovedDifferencesTests: ~Copyable {
 	    }
 	"""
 
+	/// A seam's own root whose call of `Inner` fills its hole, as the tree writes it: the fill and its dispatcher nested in
+	/// the call's function, the fill handed the stage of the builder its seam passes up.
+	private static let fillAndDispatcherInTheCall = """
+	    public init(__safeDI_gadgetBuilder: Builder) {
+	        let __safeDI_gadgetBuilder_inner = __safeDI_gadgetBuilder.inner(Values())
+	        @inline(never) func __safeDI_inner() -> Inner {
+	            @inline(never) func __safeDI_widgetBuilder_Inner_widget(__safeDI_inner_widgetBuilder: Stage) -> any Widget {
+	                let gadget = __safeDI_inner_widgetBuilder.gadget()
+	                return DefaultWidget(gadget: gadget)
+	            }
+	            @inline(never) func __safeDI_widgetBuilder_Inner(up: Carrier) -> Inner.__safeDI_WidgetCarrier<any Widget> {
+	                .init(widget: { __safeDI_widgetBuilder_Inner_widget(__safeDI_inner_widgetBuilder: up.widget()) })
+	            }
+	            return Inner(__safeDI_widgetBuilder: __safeDI_widgetBuilder_Inner(up: __safeDI_gadgetBuilder_inner))
+	        }
+	        let inner: Inner = __safeDI_inner()
+	        self.init(inner: inner)
+	    }
+	"""
+
+	/// `fillAndDispatcherInTheCall` as node records lay it out: the fill and its dispatcher declared at the root's top.
+	private static let fillAndDispatcherAtTheRootsTop = """
+	    public init(__safeDI_gadgetBuilder: Builder) {
+	        let __safeDI_gadgetBuilder_inner = __safeDI_gadgetBuilder.inner(Values())
+	        @inline(never) func __safeDI_widgetBuilder_Inner_widget(__safeDI_inner_widgetBuilder: Stage) -> any Widget {
+	            let gadget = __safeDI_inner_widgetBuilder.gadget()
+	            return DefaultWidget(gadget: gadget)
+	        }
+	        @inline(never) func __safeDI_widgetBuilder_Inner(up: Carrier) -> Inner.__safeDI_WidgetCarrier<any Widget> {
+	            .init(widget: { __safeDI_widgetBuilder_Inner_widget(__safeDI_inner_widgetBuilder: up.widget()) })
+	        }
+	        @inline(never) func __safeDI_inner() -> Inner {
+	            return Inner(__safeDI_widgetBuilder: __safeDI_widgetBuilder_Inner(up: __safeDI_gadgetBuilder_inner))
+	        }
+	        let inner: Inner = __safeDI_inner()
+	        self.init(inner: inner)
+	    }
+	"""
+
 	private static let outerBuilderNamedApart = """
 	    public convenience init() {
 	        func __safeDI_t5Builder_(t5: T5?) -> T0 {
@@ -1674,5 +2219,263 @@ struct ApprovedDifferencesTests: ~Copyable {
 	        let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
 	        self.init(t0: t0, t1Builder: t1Builder)
 	    }
+	"""
+
+	/// Node records’ text for a root that builds `Office`, which takes `tag` only if available, and whose cycle builds
+	/// `Office` again beneath `Middle`, under another place: one function a variant.
+	/// Records that write the root's office in one `@Sendable` function also called by its builder, where the tree writes
+	/// a function for each.
+	private static let sendableVariantRecords = """
+	extension Root {
+	    public convenience init() {
+	        let logger = Logger()
+	        @Sendable nonisolated func __safeDI_office(tag: Tag?, officeBuilder: SendableInstantiator<Office>?) -> Office {
+	            let builder: SendableInstantiator<Office>? = officeBuilder
+	            return Office(tag: tag, logger: logger, builder: builder)
+	        }
+	        let officeBuilder = SendableInstantiator<Office> {
+	            __safeDI_office(tag: nil, officeBuilder: nil)
+	        }
+	        let office: Office = __safeDI_office(tag: Tag(), officeBuilder: officeBuilder)
+	        self.init(office: office)
+	    }
+	}
+	"""
+
+	private static let sendableVariantTree = """
+	extension Root {
+	    public convenience init() {
+	        let logger = Logger()
+	        @Sendable nonisolated func __safeDI_officeBuilder() -> Office {
+	            Office(tag: nil, logger: logger, builder: nil)
+	        }
+	        let officeBuilder = SendableInstantiator<Office>(__safeDI_officeBuilder)
+	        let tag = Tag()
+	        @Sendable nonisolated func __safeDI_office(tag: Tag) -> Office {
+	            let builder: SendableInstantiator<Office>? = officeBuilder
+	            return Office(tag: tag, logger: logger, builder: builder)
+	        }
+	        let office: Office = __safeDI_office(tag: tag)
+	        self.init(office: office)
+	    }
+	}
+	"""
+
+	/// A root whose lazy T2 builds itself again through a back-edge to its own function, where a builder of T2 has a
+	/// `@Sendable` twin.
+	private static let backEdgeTree = """
+	extension Root1 {
+	    public convenience init() {
+	        let service = Service()
+	        let t1 = T3()
+	        @Sendable nonisolated func __safeDI_t2Builder() -> T2 {
+	            let t4Builder = SendableInstantiator<T4>(__safeDI_t4Builder)
+	            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+	            return T2(t4Builder: t4Builder, t2Builder: t2Builder, t1: t1)
+	        }
+	        @Sendable nonisolated func __safeDI_t4Builder() -> T4 {
+	            T4(t4: nil, service: service)
+	        }
+	        let t2Builder = SendableInstantiator<T2>(__safeDI_t2Builder)
+	        let t4_T2 = Leaf()
+	        let t1_T3 = Leaf()
+	        func __safeDI_lazyT2() -> T2 {
+	            let t4Builder = SendableInstantiator<T4>(__safeDI_t4Builder)
+	            let t2Builder = Instantiator<T2>(__safeDI_lazyT2)
+	            return T2(t4Builder: t4Builder, t2Builder: t2Builder, t1: t1)
+	        }
+	        let lazyT2 = LazilyInstantiated<T2>(__safeDI_lazyT2)
+	        func __safeDI_t4Builder_() -> T3 {
+	            T3()
+	        }
+	        let t4Builder = Instantiator<T3>(__safeDI_t4Builder_)
+	        self.init(t2Builder: t2Builder, t4_T2: t4_T2, t1_T3: t1_T3, lazyT2: lazyT2, t4Builder: t4Builder, service: service, t1: t1)
+	    }
+	}
+	"""
+
+	/// Records that hand one function, written with `officeAttributes`, to an erased and a sendable builder.
+	private static func sharedBuilderRecords(officeAttributes: String) -> String {
+		"""
+		extension Root {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_holder() -> Holder {
+		            \(officeAttributes)func __safeDI_office() -> Office {
+		                Office()
+		            }
+		            let erased = ErasedInstantiator<Office>(__safeDI_office)
+		            let sendable = SendableInstantiator<Office>(__safeDI_office)
+		            return Holder(erased: erased, sendable: sendable)
+		        }
+		        let holder: Holder = __safeDI_holder()
+		        self.init(holder: holder)
+		    }
+		}
+		"""
+	}
+
+	private static let sharedBuilderTree = """
+	extension Root {
+	    public convenience init() {
+	        @Sendable nonisolated func __safeDI_holder() -> Holder {
+	            func __safeDI_erased() -> Office {
+	                Office()
+	            }
+	            let erased = ErasedInstantiator<Office>(__safeDI_erased)
+	            @Sendable nonisolated func __safeDI_sendable() -> Office {
+	                Office()
+	            }
+	            let sendable = SendableInstantiator<Office>(__safeDI_sendable)
+	            return Holder(erased: erased, sendable: sendable)
+	        }
+	        let holder: Holder = __safeDI_holder()
+	        self.init(holder: holder)
+	    }
+	}
+	"""
+
+	private static let reenteredVariantRecords = """
+	extension Root {
+	    public convenience init() {
+	        let logger = Logger()
+	        func __safeDI_office(tag: Tag?, logger: Logger) -> Office {
+	            let ownerBuilder = Instantiator<Owner> {
+	                __safeDI_ownerBuilder(tag: tag, logger: logger)
+	            }
+	            let screenBuilder = Instantiator<Screen> {
+	                __safeDI_screenBuilder(tag: $0, logger: logger)
+	            }
+	            return Office(ownerBuilder: ownerBuilder, screenBuilder: screenBuilder, tag: tag, logger: logger)
+	        }
+	        func __safeDI_ownerBuilder(tag: Tag?, logger: Logger) -> Owner {
+	            let service: Service = __safeDI_service(tag: tag, logger: logger)
+	            return Owner(service: service)
+	        }
+	        func __safeDI_service(tag: Tag?, logger: Logger) -> Service {
+	            let middle: Middle = __safeDI_middle(tag: tag)
+	            return Service(middle: middle, tag: tag, logger: logger)
+	        }
+	        func __safeDI_middle(tag: Tag?) -> Middle {
+	            let logger = Logger()
+	            let officeBuilder = Instantiator<Office> {
+	                __safeDI_office(tag: tag, logger: logger)
+	            }
+	            let relayBuilder = Instantiator<Relay> {
+	                __safeDI_relayBuilder(tag: tag)
+	            }
+	            return Middle(logger: logger, officeBuilder: officeBuilder, relayBuilder: relayBuilder)
+	        }
+	        func __safeDI_screenBuilder(tag: Tag, logger: Logger) -> Screen {
+	            let service: Service = __safeDI_service(tag: tag, logger: logger)
+	            return Screen(tag: tag, service: service)
+	        }
+	        func __safeDI_relayBuilder(tag: Tag?) -> Relay {
+	            let logger = Logger()
+	            let officeBuilder = Instantiator<Office> {
+	                __safeDI_office(tag: tag, logger: logger)
+	            }
+	            return Relay(logger: logger, officeBuilder: officeBuilder)
+	        }
+	        let office: Office = __safeDI_office(tag: nil, logger: logger)
+	        self.init(logger: logger, office: office)
+	    }
+	}
+	"""
+
+	/// The tree’s text for the same root, 2.4.5’s: the root’s `__safeDI_office()` apart, and the builders’ functions once
+	/// per path.
+	private static let reenteredVariantTree = """
+	extension Root {
+	    public convenience init() {
+	        let logger = Logger()
+	        func __safeDI_ownerBuilder(tag: Tag?, logger: Logger) -> Owner {
+	            let service: Service = __safeDI_service(tag: tag, logger: logger)
+	            return Owner(service: service)
+	        }
+	        func __safeDI_service(tag: Tag?, logger: Logger) -> Service {
+	            let middle: Middle = __safeDI_middle(tag: tag)
+	            return Service(middle: middle, tag: tag, logger: logger)
+	        }
+	        func __safeDI_middle(tag: Tag?) -> Middle {
+	            let logger = Logger()
+	            let officeBuilder = Instantiator<Office> {
+	                __safeDI_officeBuilder(tag: tag, logger: logger)
+	            }
+	            let relayBuilder = Instantiator<Relay> {
+	                __safeDI_relayBuilder(tag: tag)
+	            }
+	            return Middle(logger: logger, officeBuilder: officeBuilder, relayBuilder: relayBuilder)
+	        }
+	        func __safeDI_officeBuilder(tag: Tag?, logger: Logger) -> Office {
+	            let ownerBuilder = Instantiator<Owner> {
+	                __safeDI_ownerBuilder(tag: tag, logger: logger)
+	            }
+	            let screenBuilder = Instantiator<Screen> {
+	                __safeDI_screenBuilder(tag: $0, logger: logger)
+	            }
+	            return Office(ownerBuilder: ownerBuilder, screenBuilder: screenBuilder, tag: tag, logger: logger)
+	        }
+	        func __safeDI_screenBuilder(tag: Tag, logger: Logger) -> Screen {
+	            let service: Service = __safeDI_service(tag: tag, logger: logger)
+	            return Screen(tag: tag, service: service)
+	        }
+	        func __safeDI_relayBuilder(tag: Tag?) -> Relay {
+	            let logger = Logger()
+	            let officeBuilder = Instantiator<Office> {
+	                __safeDI_officeBuilder(tag: tag, logger: logger)
+	            }
+	            return Relay(logger: logger, officeBuilder: officeBuilder)
+	        }
+	        func __safeDI_screenBuilder_(tag: Tag, logger: Logger) -> Screen {
+	            let service: Service = __safeDI_service_(tag: tag, logger: logger)
+	            return Screen(tag: tag, service: service)
+	        }
+	        func __safeDI_service_(tag: Tag?, logger: Logger) -> Service {
+	            let middle: Middle = __safeDI_middle_(tag: tag)
+	            return Service(middle: middle, tag: tag, logger: logger)
+	        }
+	        func __safeDI_middle_(tag: Tag?) -> Middle {
+	            let logger = Logger()
+	            let officeBuilder = Instantiator<Office> {
+	                __safeDI_officeBuilder_(tag: tag, logger: logger)
+	            }
+	            let relayBuilder = Instantiator<Relay> {
+	                __safeDI_relayBuilder_(tag: tag)
+	            }
+	            return Middle(logger: logger, officeBuilder: officeBuilder, relayBuilder: relayBuilder)
+	        }
+	        func __safeDI_officeBuilder_(tag: Tag?, logger: Logger) -> Office {
+	            let ownerBuilder = Instantiator<Owner> {
+	                __safeDI_ownerBuilder_(logger: logger, tag: tag)
+	            }
+	            let screenBuilder = Instantiator<Screen> {
+	                __safeDI_screenBuilder_(tag: $0, logger: logger)
+	            }
+	            return Office(ownerBuilder: ownerBuilder, screenBuilder: screenBuilder, tag: tag, logger: logger)
+	        }
+	        func __safeDI_ownerBuilder_(logger: Logger, tag: Tag?) -> Owner {
+	            let service: Service = __safeDI_service_(tag: tag, logger: logger)
+	            return Owner(service: service)
+	        }
+	        func __safeDI_relayBuilder_(tag: Tag?) -> Relay {
+	            let logger = Logger()
+	            let officeBuilder = Instantiator<Office> {
+	                __safeDI_officeBuilder_(tag: tag, logger: logger)
+	            }
+	            return Relay(logger: logger, officeBuilder: officeBuilder)
+	        }
+	        func __safeDI_office() -> Office {
+	            let ownerBuilder = Instantiator<Owner> {
+	                __safeDI_ownerBuilder(tag: nil, logger: logger)
+	            }
+	            let screenBuilder = Instantiator<Screen> {
+	                __safeDI_screenBuilder_(tag: $0, logger: logger)
+	            }
+	            return Office(ownerBuilder: ownerBuilder, screenBuilder: screenBuilder, tag: nil, logger: logger)
+	        }
+	        let office: Office = __safeDI_office()
+	        self.init(logger: logger, office: office)
+	    }
+	}
 	"""
 }
