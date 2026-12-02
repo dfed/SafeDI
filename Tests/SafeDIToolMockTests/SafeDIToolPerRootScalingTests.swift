@@ -84,6 +84,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"givingWorldIDs": 36, // IDs given per world, until module-wide IDs
 			"hashingWorldValues": 234, // world values hashed per world, until the content split
 			"holdingWorldFacts": 918, // variants, outcomes and answers held per world, until they are made once per module
+			"readingOverridesLocalParentChain": 9, // parent chains folded per mock world, until the content split
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
 		])
 		#expect(verdict.debt == [
@@ -133,6 +134,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"hashingWorldValues": 243, // world values hashed per world, until the content split
 			"holdingWorldFacts": 927, // variants, outcomes and answers held per world, until they are made once per module
 			"matchingMockWorldsRows": 9, // rows matched per world, until the content split
+			"readingOverridesLocalParentChain": 18, // parent chains folded per mock world, until the content split
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
 			"writingMockWorldsRowColumns": 18, // row columns written per world, until the content split
 		])
@@ -269,6 +271,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.makingMockWorldTopGraphBatches: Unit(of: .module, asserting: .flatInRoots),
 		.rebuildingTopGraphInputs: Unit(of: .world, asserting: .noInteraction),
 		.readingParameterLabelsOfFacts: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.readingOverridesLocalParentChain: Unit(of: .world, asserting: .noInteraction),
 		.askingConfigurationFieldArgument: Unit(of: .world, asserting: .noInteraction),
 		.collectingImportsOfLaidOutRoots: Unit(of: .world, asserting: .noInteraction),
 		.collectingImportsOfHostedRows: Unit(of: .record, asserting: .flatInRoots),
