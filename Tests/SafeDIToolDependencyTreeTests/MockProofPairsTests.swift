@@ -30,7 +30,9 @@ import Testing
 /// functions its mocks call (`walk-home*.swift`), such as a seam's `__safeDI_init`. It writes the folder's verdicts
 /// to `<folder>.verdicts.tsv`, the attribute gains each EQUAL passed to `<folder>.gains.tsv`, and the lines of the
 /// functions of `records.swift` its run called to `<folder>.called.tsv`, all in pair order, and
-/// records an issue for every pair not EQUAL.
+/// records an issue for every pair not EQUAL. For each pair not EQUAL whose folder holds the root's production
+/// initializer (`production.swift`), it writes whether the records' events come in production's order to
+/// `<folder>.production-order.tsv`, which an entry's allowance reads (`Scripts/mock-proof-report.py`).
 struct MockProofPairsTests {
 	@Test
 	func compare_provesEveryPair_inTheFolderTheEnvironmentNames() throws {
@@ -40,10 +42,10 @@ struct MockProofPairsTests {
 		}
 		// Each pair is compared on a thread of its own (`MockProgramComparison.compare`), so pairs run side by side; each
 		// result lands in its pair's slot, and the files are written in pair order.
-		let results = Mutex([(verdict: String, gains: [String], called: [Int])?](repeating: nil, count: folders.count))
+		let results = Mutex([(verdict: String, gains: [String], called: [Int], productionOrder: String?)?](repeating: nil, count: folders.count))
 		DispatchQueue.concurrentPerform(iterations: folders.count) { index in
 			let path = directory + "/" + folders[index]
-			let result: (verdict: String, gains: [String], called: [Int])
+			let result: (verdict: String, gains: [String], called: [Int], productionOrder: String?)
 			do {
 				let records = try String(contentsOfFile: path + "/records.swift", encoding: .utf8)
 				let walk = try String(contentsOfFile: path + "/walk.swift", encoding: .utf8)
@@ -51,13 +53,18 @@ struct MockProofPairsTests {
 				let homes = try files.filter { $0.hasPrefix("home") || $0 == "module-declarations.swift" }.map { try String(contentsOfFile: path + "/" + $0, encoding: .utf8) }
 				let walkHomes = try files.filter { $0.hasPrefix("walk-home") }.map { try String(contentsOfFile: path + "/" + $0, encoding: .utf8) }
 				let (verdict, gains, called) = MockProgramComparison.comparedNotingReach(records: (records, homes), walk: (walk, walkHomes))
-				result = (verdict.description, gains, called)
+				let productionOrder: String? = if verdict != .equal, files.contains("production.swift") {
+					try MockProgramComparison.compareWithProduction(records: (records, homes), production: String(contentsOfFile: path + "/production.swift", encoding: .utf8)).description
+				} else {
+					nil
+				}
+				result = (verdict.description, gains, called, productionOrder)
 			} catch {
-				result = ("HARNESS FAULT: the pair’s files: \(error)", [], [])
+				result = ("HARNESS FAULT: the pair’s files: \(error)", [], [], nil)
 			}
 			results.withLock { $0[index] = result }
 		}
-		let verdicts = results.withLock { $0 }.map { $0 ?? ("HARNESS FAULT: no verdict", [], []) }
+		let verdicts = results.withLock { $0 }.map { $0 ?? ("HARNESS FAULT: no verdict", [], [], nil) }
 		let verdictLines = zip(folders, verdicts).map { "\($0)\t\($1.verdict.replacingOccurrences(of: "\n", with: " "))" }
 		let gainLines = zip(folders, verdicts).flatMap { folder, result in result.gains.map { "\(folder)\t\($0)" } }
 		try (verdictLines.joined(separator: "\n") + "\n").write(toFile: directory + ".verdicts.tsv", atomically: true, encoding: .utf8)
@@ -65,6 +72,8 @@ struct MockProofPairsTests {
 		// The lines of the functions of each pair's records.swift its run called, for a mutation's reach.
 		let calledLines = zip(folders, verdicts).map { "\($0)\t\($1.called.map(String.init).joined(separator: ","))" }
 		try (calledLines.joined(separator: "\n") + "\n").write(toFile: directory + ".called.tsv", atomically: true, encoding: .utf8)
+		let productionOrderLines = zip(folders, verdicts).compactMap { folder, result in result.productionOrder.map { "\(folder)\t\($0.replacingOccurrences(of: "\n", with: " "))" } }
+		try (productionOrderLines.map { $0 + "\n" }.joined()).write(toFile: directory + ".production-order.tsv", atomically: true, encoding: .utf8)
 		for (folder, result) in zip(folders, verdicts) where result.verdict != MockProgramComparison.Verdict.equal.description {
 			Issue.record("\(folder): \(result.verdict)")
 		}

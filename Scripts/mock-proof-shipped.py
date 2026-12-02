@@ -20,6 +20,9 @@ differently, OUT/pairs/<seed>-<UUID>-<module>-<type>/ holds:
                               functions) apart, the copy the pair's module resolves to (its own, else a dependency's)
   walk-home<N>.swift          the same of OFF_TOOL's blocks
   module-declarations.swift   ON_TOOL's file-scope type declarations in the pair's module (`__safeDI_Entered`, …)
+  production.swift            ON_TOOL's production root initializer of the type (an extension block declaring `init()`
+                              and no mock()), where the type is a production root: the mock proof compares the records'
+                              event order with it (`MockProgramComparison.compareWithProduction`)
   meta.tsv                    seed, graph file, module, type
 A mocked type both tools write byte for byte alike is proved without a pair.
 
@@ -39,6 +42,7 @@ import subprocess
 import sys
 
 FUNCTION = re.compile(r'\bfunc\s+(\w+)')
+PRODUCTION_ROOT_INITIALIZER = re.compile(r'^\s*(?:(?:public|internal|package) )?(?:convenience )?init\(\) \{', re.M)
 EXTENSION = re.compile(r'^(?:(?:public|internal|package|private|fileprivate) )?extension ([\w.]+)')
 FILE_SCOPE_TYPE = re.compile(r'^(?:(?:public|internal|package|private|fileprivate) )?(?:final )?(?:struct|class|enum|actor) ')
 
@@ -153,6 +157,10 @@ def prove(job):
                 for number, home in enumerate(home for home in side_homes if home not in own.get(name, [])):
                     with open(os.path.join(pair, f'{prefix}{number}.swift'), 'w') as file:
                         file.write(home + '\n')
+            production = [block for block in on_extensions.get(name, []) if 'func mock(' not in block and PRODUCTION_ROOT_INITIALIZER.search(block)]
+            if production:
+                with open(os.path.join(pair, 'production.swift'), 'w') as file:
+                    file.write('\n\n'.join(production) + '\n')
             with open(os.path.join(pair, 'meta.tsv'), 'w') as file:
                 file.write('\t'.join([str(graph['seed']), os.path.basename(path), module, name]) + '\n')
             pairs += 1
