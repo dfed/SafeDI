@@ -163,7 +163,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsTreeForSeamsOwnRoot_whenItsWorldCallsAnotherSeam() async throws {
+	mutating func generate_buildsNoTreeForSeamsOwnRoot_whenItsWorldCallsAnotherSeam() async throws {
 		let (forcers, _) = try await treeForcers(
 			of: [
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
@@ -173,12 +173,14 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 			],
 			moduleMembershipArguments: ["--module-name", "Feature"],
 		)
-		// A call of a seam is checked on the tree of the seam that makes it (`validateNoSeamTierOmitsProvidedValue`).
+		// Node records answer a call of a seam as the tree's checks would: they refuse a filled call, and their reads refuse a
+		// call whose tier omits a value the world provides (`ownSeamRootLayout`), so the seam that makes the call builds no
+		// tree either.
 		#expect(forcers == """
 		Root\tnone
 		Panel\tnone
-		Screen\tseam world
-		roots that built a tree: 1 of 3
+		Screen\tnone
+		roots that built a tree: 0 of 3
 
 		""")
 	}
