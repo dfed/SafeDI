@@ -63,6 +63,31 @@ struct MockProgramComparisonTests {
 	}
 
 	@Test
+	func compareWithProduction_isEqual_whenTheMockWithNoOverrideBuildsInProductionsOrder() {
+		#expect(MockProgramComparison.compareWithProduction(records: (Self.ifAvailableRecords, []), production: Self.ifAvailableProduction) == .equal)
+	}
+
+	@Test
+	func compareWithProduction_isEqual_whenOverridesAreCheckedBeforeEachConstruction() {
+		#expect(MockProgramComparison.compareWithProduction(records: (Self.siblingsRecords, []), production: Self.siblingsProduction) == .equal)
+	}
+
+	@Test
+	func compareWithProduction_isDifferent_whenProductionBuildsTwoSiblingsInTheOtherOrder() {
+		let production = Self.edited(Self.siblingsProduction, replacing: "let log = S9001_Log()\n        let session = S9001_Session()", with: "let session = S9001_Session()\n        let log = S9001_Log()")
+		#expect(Self.isDifferent(MockProgramComparison.compareWithProduction(records: (Self.siblingsRecords, []), production: production)))
+	}
+
+	@Test
+	func compareWithProduction_isHarnessFault_whenProductionsInitializerDoesNotEndInSelfInit() {
+		let production = Self.edited(Self.siblingsProduction, replacing: "self.init(log: log, session: session)", with: "_ = (log, session)")
+		guard case .harnessFault = MockProgramComparison.compareWithProduction(records: (Self.siblingsRecords, []), production: production) else {
+			Issue.record("a production initializer that does not end in self.init(…) is a harness fault")
+			return
+		}
+	}
+
+	@Test
 	func compare_isEqual_whenABindingOfAValueToItselfIsDropped() {
 		let walk = Self.edited(Self.ifAvailableWalk, replacing: "        let ifAvailableScreen: S3201_IfAvailableScreen = __safeDI_ifAvailableScreen()\n        return S3201_IfAvailableRoot(ifAvailableScreen: ifAvailableScreen)", with: "        return S3201_IfAvailableRoot(ifAvailableScreen: __safeDI_ifAvailableScreen())")
 		#expect(MockProgramComparison.compare(records: (Self.ifAvailableRecords, []), walk: (walk, [])) == .equal)
@@ -222,6 +247,45 @@ struct MockProgramComparisonTests {
 	    }
 	}
 	#endif
+	"""
+
+	/// The same root's production initializer.
+	private static let ifAvailableProduction = """
+	extension S3201_IfAvailableRoot {
+	    public init() {
+	        func __safeDI_ifAvailableScreen() -> S3201_IfAvailableScreen {
+	            let ifAvailableToken = S3201_AnyIfAvailableToken(S3201_IfAvailableToken())
+	            let ifAvailableLeaf = S3201_IfAvailableLeaf(ifAvailableToken: ifAvailableToken)
+	            return S3201_IfAvailableScreen(ifAvailableLeaf: ifAvailableLeaf, ifAvailableToken: ifAvailableToken)
+	        }
+	        let ifAvailableScreen: S3201_IfAvailableScreen = __safeDI_ifAvailableScreen()
+	        self.init(ifAvailableScreen: ifAvailableScreen)
+	    }
+	}
+	"""
+
+	/// A root with two siblings that need nothing, each behind its override.
+	private static let siblingsRecords = """
+	extension S9001_Root {
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S9001_Root {
+	        let log = if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { S9001_Log() }
+	        let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { S9001_Session() }
+	        return S9001_Root(log: log, session: session)
+	    }
+	}
+	"""
+
+	/// The same root's production initializer.
+	private static let siblingsProduction = """
+	extension S9001_Root {
+	    public init() {
+	        let log = S9001_Log()
+	        let session = S9001_Session()
+	        self.init(log: log, session: session)
+	    }
+	}
 	"""
 
 	/// The same root's walk, whose function captures the configuration.

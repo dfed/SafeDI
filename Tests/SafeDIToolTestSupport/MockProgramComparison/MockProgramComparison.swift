@@ -82,18 +82,42 @@ public enum MockProgramComparison {
 		comparedNotingGains(records: records, walk: walk, acceptsEnteredPlaces: acceptsEnteredPlaces, keepingCalledLines: false)
 	}
 
+	/// Whether the records' mock, with no override supplied, makes the root's instances in the order its production
+	/// initializer does: entry 35 of the approved differences holds only where it does. The production text is the root's
+	/// generated production file; its initializer, which ends in `self.init(…)`, runs as a `mock()` that returns the root.
+	/// The records' run binds `safeDIOverrides` to the default configuration, so every `if let` on an override takes its
+	/// `else`.
+	public static func compareWithProduction(
+		records: (root: String, homes: [String]),
+		production: String,
+		acceptsEnteredPlaces: @escaping @Sendable ([String]) -> MockProgramEnteredFormName? = MockProgramEnteredPlaces.form(declaredBy:),
+	) -> Verdict {
+		let productionMock: String
+		do {
+			productionMock = try MockProgramText.productionInitializerAsMock(production, rootTypeOf: records.root)
+		} catch {
+			return .harnessFault("production: \(error)")
+		}
+		return switch comparedNotingGains(records: records, walk: (productionMock, []), acceptsEnteredPlaces: acceptsEnteredPlaces, keepingCalledLines: false, againstProduction: true).verdict {
+		case .equal: .equal
+		case let .different(reason): .different(reason.replacingOccurrences(of: " against walk ", with: " against production ").replacingOccurrences(of: "walk’s text", with: "production’s text"))
+		case let .harnessFault(reason): .harnessFault(reason)
+		}
+	}
+
 	private static func comparedNotingGains(
 		records: (root: String, homes: [String]),
 		walk: (root: String, homes: [String]),
 		acceptsEnteredPlaces: @escaping @Sendable ([String]) -> MockProgramEnteredFormName? = MockProgramEnteredPlaces.form(declaredBy:),
 		keepingCalledLines: Bool,
+		againstProduction: Bool = false,
 	) -> (verdict: Verdict, gains: [String]) {
 		// The run inlines every call, so a cycle's builders called eagerly nest as deep as `MockProgramRun.callDepthLimit`
 		// before it gives up: deeper than a test thread's stack holds. The comparison runs on a thread of its own with room.
 		let verdict = ComparisonOutcome()
 		let finished = DispatchSemaphore(value: 0)
 		let thread = Thread {
-			verdict.set(comparing(records: records, walk: walk, acceptsEnteredPlaces: acceptsEnteredPlaces))
+			verdict.set(comparing(records: records, walk: walk, acceptsEnteredPlaces: acceptsEnteredPlaces, againstProduction: againstProduction))
 			finished.signal()
 		}
 		thread.stackSize = 1 << 30
@@ -107,6 +131,7 @@ public enum MockProgramComparison {
 		records: (root: String, homes: [String]),
 		walk: (root: String, homes: [String]),
 		acceptsEnteredPlaces: @escaping ([String]) -> MockProgramEnteredFormName?,
+		againstProduction: Bool,
 	) -> (verdict: Verdict, gains: [String]) {
 		let accepts: ([String]) -> MockProgramEnteredForm? = { lines in
 			acceptsEnteredPlaces(lines).map { $0 == .plain ? .plain : .sendableBesidePlain }
@@ -115,7 +140,9 @@ public enum MockProgramComparison {
 		var mockIndex = 0
 		var gains = [String]()
 		while true {
-			let (verdict, mockCount, mockGains) = comparing(records: records, walk: walk, accepts: accepts, mockIndex: mockIndex)
+			let (verdict, mockCount, mockGains) = comparing(records: records, walk: walk, accepts: accepts, mockIndex: mockIndex, againstProduction: againstProduction)
+			// Production builds the root one way: the first `mock()` stands for every tier's.
+			guard !againstProduction else { return (verdict, mockGains) }
 			gains += mockGains.map { mockIndex > 0 ? "mock() \(mockIndex + 1): \($0)" : $0 }
 			guard verdict == .equal, let mockCount, mockIndex + 1 < mockCount else {
 				guard mockIndex > 0 else { return (verdict, gains) }
@@ -134,6 +161,7 @@ public enum MockProgramComparison {
 		walk: (root: String, homes: [String]),
 		accepts: @escaping ([String]) -> MockProgramEnteredForm?,
 		mockIndex: Int,
+		againstProduction: Bool,
 	) -> (Verdict, mockCount: Int?, gains: [String]) {
 		let firstRead = Result { try MockProgramText(rootText: records.root, homeTexts: records.homes, acceptsEnteredPlaces: accepts, mockIndex: mockIndex) }
 		let secondRead = Result { try MockProgramText(rootText: walk.root, homeTexts: walk.homes, acceptsEnteredPlaces: accepts, mockIndex: mockIndex) }
@@ -150,16 +178,17 @@ public enum MockProgramComparison {
 		case let (.failure(error), .failure):
 			return (.harnessFault("records: \(error)"), nil, [])
 		}
-		guard first.mockCount == second.mockCount else {
+		guard againstProduction || first.mockCount == second.mockCount else {
 			return (.different("the records declare \(first.mockCount) mock() against \(second.mockCount)"), nil, [])
 		}
-		for (firstText, secondText) in zip(first.declarationTexts, second.declarationTexts) where firstText != secondText {
+		for (firstText, secondText) in zip(first.declarationTexts, second.declarationTexts) where !againstProduction && firstText != secondText {
 			return (.different("the extensions declare \(firstText.prefix(80)) against \(secondText.prefix(80))"), nil, [])
 		}
-		guard first.declarationTexts.count == second.declarationTexts.count else {
+		guard againstProduction || first.declarationTexts.count == second.declarationTexts.count else {
 			return (.different("the extensions declare \(first.declarationTexts.count) members against \(second.declarationTexts.count)"), nil, [])
 		}
 		var proof = Proof(first: MockProgramRun(homes: first.homes), second: MockProgramRun(homes: second.homes))
+		proof.firstTakesNoOverride = againstProduction
 		// Both runs read one table of defaults, from both sides' declarations: a field whose defaults differ by text reads
 		// as one value both sides share, and only an edit that replaces the read with another value tells them apart.
 		var fieldDefaults = [String: MockProgramExpression?]()
@@ -198,6 +227,8 @@ public enum MockProgramComparison {
 		var invocations = 0
 		var firstMockIsolation = "nonisolated"
 		var secondMockIsolation = "nonisolated"
+		/// Whether the records' `safeDIOverrides` is the default configuration rather than a symbol: production's order.
+		var firstTakesNoOverride = false
 		/// A line for each place the records' builder function gains attributes over the walk's and passes the condition.
 		var gains = [String]()
 
@@ -210,7 +241,7 @@ public enum MockProgramComparison {
 			let firstScope = first.newScope(parent: nil)
 			let secondScope = second.newScope(parent: nil)
 			for parameter in firstText.mockParameters {
-				firstScope.bindings[parameter.name] = .value(.symbol(parameter.name))
+				firstScope.bindings[parameter.name] = .value(firstTakesNoOverride && parameter.name == "safeDIOverrides" ? .defaultConfiguration : .symbol(parameter.name))
 			}
 			for parameter in secondText.mockParameters {
 				secondScope.bindings[parameter.name] = .value(.symbol(parameter.name))
