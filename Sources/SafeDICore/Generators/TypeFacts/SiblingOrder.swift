@@ -18,32 +18,72 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// What the folds of a world's graph compare of its properties, by the world's property ID: each property's label, its
-/// unwrapped form, the instance a lazy wrapper creates, whether it is an instantiator of any kind, the forms a receive of
-/// it only if available reads (`Property.formsReadByOnlyIfAvailableReceive`) and the forms a declaration of it provides
-/// (`CycleParameter.forms(providedBy:)`), each a run in one flat column. Built where the graph is built, from the
-/// properties' spellings, so no fold reads one. It holds its columns for as long as its graph does.
+/// What the folds of a world's graph compare of its properties, by the property ID of the tables the world numbers its
+/// properties in (`TypeFactsModuleTables`): each property's label, its unwrapped form, the instance a lazy wrapper creates,
+/// whether it is an instantiator of any kind, the forms a receive of it only if available reads
+/// (`Property.formsReadByOnlyIfAvailableReceive`) and the forms a declaration of it provides
+/// (`CycleParameter.forms(providedBy:)`), each a run in one flat column. Made once per property of the tables, from the
+/// properties' spellings, so no fold reads one, and published in runs every world of the tables shares
+/// (`TypeFactsModuleTables.publishedPropertyFacts(hashed:)`).
 struct TypeFactsPropertyFacts: Sendable {
-	let labels: [Int32]
-	let unwrapped: [Int32]
-	let isOptional: [Bool]
+	private(set) var labels = TypeFactsSharedValues<Int32>()
+	private(set) var unwrapped = TypeFactsSharedValues<Int32>()
+	private(set) var isOptional = TypeFactsSharedValues<Bool>()
 	/// The instance a lazily instantiated property creates, which a receive by value reads, or -1.
-	let instances: [Int32]
-	let isBuilder: [Bool]
-	let formsReadOffsets: [Int32]
-	let formsRead: [Int32]
-	let formsProvidedOffsets: [Int32]
-	let formsProvided: [Int32]
+	private(set) var instances = TypeFactsSharedValues<Int32>()
+	private(set) var isBuilder = TypeFactsSharedValues<Bool>()
+	/// Where each property's run of forms read starts in `formsRead`: the run ends where the next property's starts, or at
+	/// the column's end.
+	private(set) var formsReadStarts = TypeFactsSharedValues<Int32>()
+	private(set) var formsRead = TypeFactsSharedValues<Int32>()
+	/// Where each property's run of forms provided starts in `formsProvided`, as `formsReadStarts`.
+	private(set) var formsProvidedStarts = TypeFactsSharedValues<Int32>()
+	private(set) var formsProvided = TypeFactsSharedValues<Int32>()
+	/// Whether the world that reads the facts compares forms: without, each property's runs of forms are empty, since
+	/// nothing compares them.
+	var comparesForms = true
 
-	/// The facts of no property, which a graph's facts extend.
-	static let empty = TypeFactsPropertyFacts(labels: [], unwrapped: [], isOptional: [], instances: [], isBuilder: [], formsReadOffsets: [0], formsRead: [], formsProvidedOffsets: [0], formsProvided: [])
-
-	func formsRead(by property: Int32) -> ArraySlice<Int32> {
-		formsRead[Int(formsReadOffsets[Int(property)])..<Int(formsReadOffsets[Int(property) + 1])]
+	/// How many properties the facts describe.
+	var count: Int {
+		labels.count
 	}
 
-	func formsProvided(by property: Int32) -> ArraySlice<Int32> {
-		formsProvided[Int(formsProvidedOffsets[Int(property)])..<Int(formsProvidedOffsets[Int(property) + 1])]
+	/// The facts extended by those of the properties after the last they describe, made of each property's columns.
+	mutating func append(
+		labels: [Int32],
+		unwrapped: [Int32],
+		isOptional: [Bool],
+		instances: [Int32],
+		isBuilder: [Bool],
+		formsRead: [[Int32]],
+		formsProvided: [[Int32]],
+	) {
+		self.labels.append(contentsOf: labels[...])
+		self.unwrapped.append(contentsOf: unwrapped[...])
+		self.isOptional.append(contentsOf: isOptional[...])
+		self.instances.append(contentsOf: instances[...])
+		self.isBuilder.append(contentsOf: isBuilder[...])
+		func appendRuns(_ runs: [[Int32]], to column: inout TypeFactsSharedValues<Int32>, starts: inout TypeFactsSharedValues<Int32>) {
+			var runStarts = [Int32]()
+			runStarts.reserveCapacity(runs.count)
+			var start = Int32(column.count)
+			for run in runs {
+				runStarts.append(start)
+				start += Int32(run.count)
+			}
+			starts.append(contentsOf: runStarts[...])
+			column.append(contentsOf: runs.joined().map(\.self)[...])
+		}
+		appendRuns(formsRead, to: &self.formsRead, starts: &formsReadStarts)
+		appendRuns(formsProvided, to: &self.formsProvided, starts: &formsProvidedStarts)
+	}
+
+	func formsRead(by property: Int32) -> Slice<TypeFactsSharedValues<Int32>> {
+		formsRead[run(of: property, starts: formsReadStarts, columnCount: formsRead.count)]
+	}
+
+	func formsProvided(by property: Int32) -> Slice<TypeFactsSharedValues<Int32>> {
+		formsProvided[run(of: property, starts: formsProvidedStarts, columnCount: formsProvided.count)]
 	}
 
 	/// `ScopeGenerator.provides(_:aFormReadBy:)`: whether a declaration of `declared` provides a form a receive of
@@ -53,9 +93,10 @@ struct TypeFactsPropertyFacts: Sendable {
 		return formsRead(by: fulfilling).contains(where: provided.contains)
 	}
 
-	/// The 32-bit elements the columns hold, booleans counted as one each.
-	var columnElementCount: Int {
-		labels.count + unwrapped.count + isOptional.count + instances.count + isBuilder.count + formsReadOffsets.count + formsRead.count + formsProvidedOffsets.count + formsProvided.count
+	private func run(of property: Int32, starts: TypeFactsSharedValues<Int32>, columnCount: Int) -> Range<Int> {
+		guard comparesForms else { return 0..<0 }
+		let next = Int(property) + 1
+		return Int(starts[Int(property)])..<(next < starts.count ? Int(starts[next]) : columnCount)
 	}
 }
 

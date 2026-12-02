@@ -564,6 +564,55 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_sizesEachWorldsFoldsByWhatItReads_whenUnrelatedRootDoublesModulesLabels() async throws {
+		// Every root instantiates the first link of one chain of 64, and `AUnrelated`, built first, instantiates 128 labels no
+		// other root reads, twice the labels and reads the chain's worlds share. A world numbers its reads and labels with the
+		// module's IDs, so a fold whose columns spanned the module's IDs grew with that root in every world built after it: the
+		// unrelated root adds its own world's columns alone, at 4 roots as at 16.
+		let length = 64
+		let unrelatedLabelCount = 128
+		var unrelatedRootsColumns = [Int]()
+		for rootCount in [4, 16] {
+			var columnsByShape = [Int]()
+			for hasUnrelatedRoot in [false, true] {
+				var types = [String]()
+				if hasUnrelatedRoot {
+					types.append(seamFixtureType(named: "AUnrelated", isRoot: true, isFinalClass: true, declarations: (0..<unrelatedLabelCount).map { "@Instantiated let unrelated\($0): Leaf" }))
+					types.append(seamFixtureType(named: "Leaf", isFinalClass: true, declarations: []))
+				}
+				for root in 0..<rootCount {
+					types.append(seamFixtureType(named: "Root\(root)", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let link0: Link0"]))
+				}
+				for link in 0..<length {
+					let declarations = link + 1 < length ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []
+					types.append(seamFixtureType(named: "Link\(link)", isFinalClass: true, declarations: declarations))
+				}
+				let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+				_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+					var filesToDelete = [URL]()
+					defer {
+						for file in filesToDelete {
+							try? FileManager.default.removeItem(at: file)
+						}
+					}
+					return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+				}
+				continuation.finish()
+				var columns = 0
+				for await work in stream where work.step == .sizingWorldFoldColumns {
+					columns += work.elementCount
+				}
+				columnsByShape.append(columns)
+			}
+			#expect(columnsByShape[0] > 0)
+			unrelatedRootsColumns.append(columnsByShape[1] - columnsByShape[0])
+		}
+		#expect(unrelatedRootsColumns[0] > 0)
+		#expect(unrelatedRootsColumns[1] == unrelatedRootsColumns[0], "\(unrelatedRootsColumns)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_holdsBindingsOncePerDeclaration_whenRootsSharingChainOfDeclarationsGrow() async throws {
 		// Every root instantiates the first link of one chain of 256, so each root's world reaches every link, each of
 		// which binds the next: the module holds each link's bindings once, and a later world holds only its root's, so
@@ -976,7 +1025,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	/// Every column the graph holds is an array whose elements hold no array, set, dictionary or class: only the node
 	/// records, their lookup, the spellings, which text alone reads, and the names a mock root's lowering hands the node
 	/// records of its world, which no fact reads, and the module's store of filled public mock calls' parts, which the
-	/// records of each world read and no fact does, hold more.
+	/// records of each world read and no fact does, and the facts of the module's properties, which every world of its tables
+	/// shares, hold more.
 	private static func expectFlatColumns(of graph: TypeFactsGraph) throws {
 		let spellings: Set = [
 			"graph.nodes", "graph.indexByNode", "readTable", "labelTexts", "labelIDsByText", "fillKeyTexts", "propertyTable", "typeTable", "moduleNames", "declarationLocations",
@@ -986,6 +1036,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			"publicMockCallParts",
 			// The module's columns of the world's mode, one reference every world of the mode shares once its set freezes.
 			"moduleColumns",
+			// The facts of the module's properties, in runs every world of the module's tables shares.
+			"propertyFacts",
 		]
 		var columnCount = 0
 		// The graph holds its columns behind one reference, `storage`, so that a copy of it is one word: its columns are that

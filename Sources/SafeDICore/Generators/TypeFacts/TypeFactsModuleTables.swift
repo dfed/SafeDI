@@ -18,8 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// The tables of values the worlds of a module number alike (`TypeFactsWorldIDs`), so that a world's ID of a label is the
-/// module's: one per store of record facts (`TypeFactsRecordFacts.ByRecord`), which the module's type facts hand every
+/// The tables of values the worlds of a module number alike (`TypeFactsWorldIDs`), so that a world's ID of a label, read, type or property is
+/// the module's: one per store of record facts (`TypeFactsRecordFacts.ByRecord`), which the module's type facts hand every
 /// world they build in the driver's serial phase (`TypeFactsModuleSet.Builder`), and which a world built on its own owns
 /// alone. Each world borrows the tables while it is built and gives them back with what it added
 /// (`TypeFactsWorldIDs.init(interner:tables:)`, `returningTables()`), and reads the texts through `labelTexts`, which
@@ -29,6 +29,10 @@ struct TypeFactsModuleTables: Sendable {
 	var labels = TypeFactsClassInterner<String>()
 	/// Each read by its ID: its channel and its label's ID in `labels`.
 	var reads = TypeFactsInterner<Read>()
+	/// Each type by its ID: by the generator's class of a type a record holds an ID of, and by its value otherwise.
+	var types = TypeFactsClassInterner<TypeDescription>()
+	/// Each property by its ID: by the generator's class of a property a record holds an ID of, and by its value otherwise.
+	var properties = TypeFactsClassInterner<Property>()
 	/// The module's columns of the worlds built over the tables, production's and then mocks' (`TypeFactsModuleColumns`),
 	/// by the IDs above: here rather than beside the tables, so that a world being built holds every row a world before
 	/// it gave, as it holds their labels and reads. A world is only ever in one mode.
@@ -46,8 +50,64 @@ struct TypeFactsModuleTables: Sendable {
 		return publishedReadTable
 	}
 
+	/// Each type the tables hold, published as each world is built.
+	mutating func publishedTypes() -> TypeFactsSharedValues<TypeDescription> {
+		publishedTypeTable.append(contentsOf: types.values[publishedTypeTable.count...])
+		return publishedTypeTable
+	}
+
+	/// Each property the tables hold, published as each world is built.
+	mutating func publishedProperties() -> TypeFactsSharedValues<Property> {
+		publishedPropertyTable.append(contentsOf: properties.values[publishedPropertyTable.count...])
+		return publishedPropertyTable
+	}
+
+	/// The facts of every property the tables hold (`TypeFactsPropertyFacts`), each made once for every world of the
+	/// tables: those of the properties since the last call, and of the forms and properties they name, which the tables
+	/// then hold too. Each property's forms are made, whether or not a world compares them, so the facts of a property are
+	/// the same for every world.
+	mutating func publishedPropertyFacts(hashed: inout Int) -> TypeFactsPropertyFacts {
+		var labelIDs = [Int32]()
+		var unwrapped = [Int32]()
+		var isOptional = [Bool]()
+		var instances = [Int32]()
+		var isBuilder = [Bool]()
+		var formsRead = [[Int32]]()
+		var formsProvided = [[Int32]]()
+		var index = propertyFacts.count
+		while index < properties.values.count {
+			let property = properties.values[index]
+			isOptional.append(property.typeDescription.isOptional)
+			isBuilder.append(ScopeGenerator.isBuilder(property))
+			labelIDs.append(labels.id(ofValue: property.label, hashed: &hashed))
+			unwrapped.append(properties.id(ofValue: property.asUnwrappedProperty, hashed: &hashed))
+			if let instance = property.asLazilyInstantiatedInstanceProperty {
+				instances.append(properties.id(ofValue: instance, hashed: &hashed))
+			} else {
+				instances.append(-1)
+			}
+			var read = [Int32]()
+			for form in property.formsReadByOnlyIfAvailableReceive {
+				read.append(properties.id(ofValue: form, hashed: &hashed))
+			}
+			formsRead.append(read)
+			var provided = [Int32]()
+			for form in CycleParameter.forms(providedBy: property).sorted() {
+				provided.append(properties.id(ofValue: form, hashed: &hashed))
+			}
+			formsProvided.append(provided)
+			index += 1
+		}
+		GenerationWork.record(labelIDs.count, by: .makingModulePropertyFacts)
+		propertyFacts.append(labels: labelIDs, unwrapped: unwrapped, isOptional: isOptional, instances: instances, isBuilder: isBuilder, formsRead: formsRead, formsProvided: formsProvided)
+		return propertyFacts
+	}
+
 	private var labelTexts = TypeFactsSharedValues<String>()
+	private var publishedPropertyTable = TypeFactsSharedValues<Property>()
+	private var propertyFacts = TypeFactsPropertyFacts()
 	private var publishedReadTable = TypeFactsSharedValues<Read>()
+	private var publishedTypeTable = TypeFactsSharedValues<TypeDescription>()
 }
 
 /// Values appended in runs and read by position, each run held once in a chunk no later run copies: a world holds every
