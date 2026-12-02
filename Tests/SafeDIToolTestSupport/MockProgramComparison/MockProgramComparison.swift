@@ -251,6 +251,8 @@ public enum MockProgramComparison {
 		}
 		proof.first.fieldDefaults = fieldDefaults
 		proof.second.fieldDefaults = fieldDefaults
+		proof.first.scopeBuilderFields = first.scopeBuilderFields
+		proof.second.scopeBuilderFields = second.scopeBuilderFields
 		proof.firstMockIsolation = first.mockIsolation
 		proof.secondMockIsolation = second.mockIsolation
 		do {
