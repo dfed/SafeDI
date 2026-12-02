@@ -7245,6 +7245,9 @@ struct SafeDIToolGraphFuzzerTests {
 								if result.passes(butForRetentionDocumentedBy: knownIssuesBySeed[seed], butForBuilderOrderDocumentedBy: Self.seamBuilderOrderShape(listedBy: knownIssuesBySeed[seed])) {
 									acceptedSpellingDrawFeatures.formUnion(GraphFuzzerFeature.seamDrawFeatures(of: result.fixture).intersection(corpus.spellingDrawFeatures))
 								}
+							} else {
+								// The shipped mock proof names the seed and has none of its graphs to prove.
+								try GraphFuzzerAcceptedFixtures.writeRejected(seed: seed)
 							}
 							if result.isInspectedByValueOracle {
 								valueOracleInspectedCount += 1
