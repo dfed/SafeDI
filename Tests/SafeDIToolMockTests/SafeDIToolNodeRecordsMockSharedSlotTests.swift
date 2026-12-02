@@ -419,7 +419,7 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 				"Charlie.swift": "import SafeDI\n\n" + Self.type("Charlie", building: ["Alpha"]),
 			], dependencies: ["Feed"]),
 		]
-		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete) }
 		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}
@@ -490,7 +490,7 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 				"Bravo.swift": "import SafeDI\n\n" + Self.type("Bravo", building: ["Alpha"]),
 			], dependencies: ["Feed"]),
 		]
-		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 		}

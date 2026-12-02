@@ -1078,15 +1078,17 @@ struct SafeDIToolSeamOwnMockBuilderTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Service {
 		        let __safeDI_userServiceBuilder_ = userServiceBuilder
-		        func __safeDI_badge() -> Badge {
-		            let userService: any UserService = __safeDI_userServiceBuilder_()
-		            func __safeDI_userServiceBuilder() -> Analytics {
-		                if let safeDIBuilder = safeDIOverrides.badge.userServiceBuilder { safeDIBuilder() } else { Analytics() }
-		            }
-		            let userServiceBuilder = Instantiator<Analytics>(__safeDI_userServiceBuilder)
-		            return if let safeDIBuilder = safeDIOverrides.badge.safeDIBuilder { safeDIBuilder(userService, userServiceBuilder) } else { Badge(userService: userService, userServiceBuilder: userServiceBuilder) }
+		        func __safeDI_userServiceBuilder(safeDIOverrides: (() -> Analytics)?) -> Analytics {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Analytics() }
 		        }
-		        let badge: Badge = __safeDI_badge()
+		        func __safeDI_badge(safeDIOverrides: Badge.SafeDIMockConfiguration) -> Badge {
+		            let userService: any UserService = __safeDI_userServiceBuilder_()
+		            let userServiceBuilder = Instantiator<Analytics> {
+		                __safeDI_userServiceBuilder(safeDIOverrides: safeDIOverrides.userServiceBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(userService, userServiceBuilder) } else { Badge(userService: userService, userServiceBuilder: userServiceBuilder) }
+		        }
+		        let badge: Badge = __safeDI_badge(safeDIOverrides: safeDIOverrides.badge)
 		        return Service(badge: badge)
 		    }
 		}

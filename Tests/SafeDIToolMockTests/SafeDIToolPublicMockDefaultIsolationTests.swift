@@ -371,15 +371,15 @@ struct SafeDIToolPublicMockDefaultIsolationTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Home {
 			        let title = title ?? ("home")
-			        func __safeDI_screen() -> Screen {
-			            func __safeDI_service() -> Service {
-			                return Service.__safeDI_init(name: safeDIOverrides.screen.service.name, safeDIBuilder: safeDIOverrides.screen.service.safeDIBuilder)
-			            }
-			            let service: Service = __safeDI_service()
-			            let leaf = if let safeDIBuilder = safeDIOverrides.screen.leaf { safeDIBuilder(service) } else { Leaf(service: service) }
-			            return Screen.__safeDI_init(service: service, leaf: leaf, safeDIBuilder: safeDIOverrides.screen.safeDIBuilder)
+			        func __safeDI_service(safeDIOverrides: __safeDI_App_Service_MockConfiguration) -> Service {
+			            return Service.__safeDI_init(name: safeDIOverrides.name, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let screen: Screen = __safeDI_screen()
+			        func __safeDI_screen(safeDIOverrides: __safeDI_App_Screen_MockConfiguration) -> Screen {
+			            let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
+			            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(service) } else { Leaf(service: service) }
+			            return Screen.__safeDI_init(service: service, leaf: leaf, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+			        }
+			        let screen: Screen = __safeDI_screen(safeDIOverrides: safeDIOverrides.screen)
 			        return Home(screen: screen, title: title)
 			    }
 			}
@@ -605,12 +605,12 @@ struct SafeDIToolPublicMockDefaultIsolationTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Page {
-			        func __safeDI_panel() -> Panel {
+			        func __safeDI_panel(safeDIOverrides: __safeDI_App_Panel_MockConfiguration) -> Panel {
 			            _ = Card.__safeDI_Card_mock_546AE63BE69A02EC.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            let card = Card.__safeDI_mock(safeDIOverrides: safeDIOverrides.panel.card)
-			            return Panel.__safeDI_init(card: card, name: safeDIOverrides.panel.name, safeDIBuilder: safeDIOverrides.panel.safeDIBuilder)
+			            let card = Card.__safeDI_mock(safeDIOverrides: safeDIOverrides.card)
+			            return Panel.__safeDI_init(card: card, name: safeDIOverrides.name, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let panel: Panel = __safeDI_panel()
+			        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
 			        return Page(panel: panel)
 			    }
 			}

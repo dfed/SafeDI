@@ -257,15 +257,18 @@ struct MockHomes: Sendable {
 		return String(name[..<end])
 	}
 
-	/// Whether code whose `mock()` or home spells `callerAttributes` may call `home`: the two spell the same attributes, or
-	/// the home spells none (a nonisolated caller cannot call a home on an actor).
+	/// Whether code whose `mock()` or home spells `callerAttributes` may call `home`: the two spell the same attributes,
+	/// compared as written, none and none alike. A home that spells none takes its type's isolation, which need not be its
+	/// caller's: in a module whose declarations default to the main actor, a home of a type that spells no attributes is
+	/// isolated as its type is, while a caller spelling `@MainActor` reads its configuration's fields there, so a caller
+	/// of other attributes builds the row in a local function of its own `mock()`, which takes the `mock()`'s isolation.
 	static func may(callFromAttributes callerAttributes: String, _ home: Home) -> Bool {
 		may(callFromAttributes: callerAttributes, homeAttributes: home.mockAttributes)
 	}
 
 	/// The same, for a home that spells `homeAttributes`.
 	static func may(callFromAttributes callerAttributes: String, homeAttributes: String) -> Bool {
-		homeAttributes.isEmpty || homeAttributes == callerAttributes
+		homeAttributes == callerAttributes
 	}
 
 	/// The call of `home` that replaces a call of the function named `name`: `name(` becomes this text, which hands the
@@ -829,7 +832,7 @@ extension MockHomes {
 		/// deciding before the signature counts it laid out (`OneCallRefusal.captureBoundByNode`).
 		func oneCallRowFacts(ofRow row: Int32, mockAttributes: String) -> OneCallDecision {
 			guard let home = homeByRow[row] else { return .laidOut(.noHome) }
-			guard home.mockAttributes.isEmpty || home.mockAttributes == mockAttributes else { return .laidOut(.mockAttributesDiffer) }
+			guard MockHomes.may(callFromAttributes: mockAttributes, homeAttributes: home.mockAttributes) else { return .laidOut(.mockAttributesDiffer) }
 			guard home.capturedParameters.isEmpty else { return .laidOut(.captureBoundByNode) }
 			return .oneCall
 		}

@@ -1,0 +1,8 @@
+# The pairs an existing entry is claimed for in the shipped mock proof (Scripts/mock-proof-report.py): a pattern of the
+# pair folder's name (`<seed>-*-<module>-<type>` for a corpus root, the pair's own name for a test's), entry, why. A claim
+# allows a DIFFERENT pair only where the proof shows the mock's events in production's order for that root; order may
+# follow production, and nothing else may differ (the lead, 12-02).
+# 0221: SafeDIToolNodeRecordsMockCycleWalkTests mock_buildsEagerSiblingBeforeReadingNearestLazyWrapperAsProductionDoes_whenFunctionReceivesItsLabelByValue, root Root (one module); the records read session.instance after Log, as production does.
+0221	35	a lazy wrapper handed as the wrapper, its instance read where production reads it
+# 0508: SafeDIToolNodeRecordsMockCycleWalkTests mock_readsInstanceWhereProductionDoes_whenCycleFunctionTakesLazyLabelNodeBeneathReceivesOnlyIfAvailable, root Root (one module); tag in place of session, after A's log.
+0508	35	a lazy wrapper handed as the wrapper, its instance read where production reads it
