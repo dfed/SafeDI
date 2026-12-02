@@ -989,7 +989,7 @@ extension DependencyTreeGenerator {
 		}
 
 		// The roots laid out with no tree, their imports read before the pre-pass was released, join the others in type order.
-		var loweredRoots = ((consume loweredTreeRoots) + (consume laidOutLoweredRoots)).sorted { $0.root.typeDescription < $1.root.typeDescription }
+		var loweredRoots = (consume loweredTreeRoots + consume laidOutLoweredRoots).sorted { $0.root.typeDescription < $1.root.typeDescription }
 		// Where the pre-pass ran, the configuration records of every root in mocked type order, once for the module: each
 		// root laid out from its clean world expands the entries its walk took, each entry at most once in the module, and
 		// every other root keeps its own records (`MockWorldsConfigurationRecords.configurationRecordsInRootOrder(of:)`).
