@@ -196,6 +196,38 @@ struct ConstructionScope: Sendable {
 		return scopes
 	}
 
+	/// Whether the world this scope roots holds a call of another module's public mock (`publicMockCall`) beneath a type with
+	/// no generated mock, or inside a `@Sendable` function: a scope built between this one and the call whose type
+	/// generates no mock, or an edge on the way that opens a `@Sendable` function (a `SendableInstantiator`, erased or not,
+	/// or a `SendableLazilyInstantiated`). Read from the records alone, each record once with each of the two answers of
+	/// what is above it, whatever the number of paths: linear in the world's records and edges.
+	var holdsPublicMockCallBeneathUnmockedTypeOrInsideSendableFunction: Bool {
+		// The records met with each answer.
+		var metUnflagged = Set<ObjectIdentifier>()
+		var metFlagged = Set<ObjectIdentifier>()
+		// Each scope with whether something above it, beneath this scope, is a type with no mock or a `@Sendable` function.
+		var pending = [(scope: self, isBeneathUnmockedTypeOrInsideSendableFunction: false)]
+		while let (scope, isFlagged) = pending.popLast() {
+			var children = [(scope: ConstructionScope, opensSendableFunction: Bool)]()
+			for case let .instantiated(property, child, _, _) in scope.propertiesToGenerate {
+				children.append((child, property.propertyType.isSendable))
+			}
+			for case let .fill(_, child, _) in scope.holeArguments {
+				children.append((child, false))
+			}
+			for (child, opensSendableFunction) in children {
+				let isChildFlagged = isFlagged || opensSendableFunction
+				guard child.publicMockCall == nil || !isChildFlagged else { return true }
+				let isBeneathChildFlagged = isChildFlagged || !child.instantiable.generatesMock
+				let isFirstMet = isBeneathChildFlagged ? metFlagged.insert(ObjectIdentifier(child.record)).inserted : metUnflagged.insert(ObjectIdentifier(child.record)).inserted
+				if isFirstMet {
+					pending.append((child, isBeneathChildFlagged))
+				}
+			}
+		}
+		return false
+	}
+
 	/// Whether a call of this scope fills a hole (`HoleArgument.fill`), read from the record without making the fill's scope.
 	var fillsAHole: Bool {
 		record.holeArguments.contains { argument in

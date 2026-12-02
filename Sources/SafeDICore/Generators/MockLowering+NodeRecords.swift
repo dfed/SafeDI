@@ -96,6 +96,13 @@ extension ScopeGenerator {
 			report.isMockRoot = true
 			observer(report)
 		}
+		// A call of another module's public mock beneath a type with no mock, or inside a `@Sendable` function, keeps the
+		// walk's statements, as 2.4.5 writes them, whatever world or home would lay the root out: its scopes decide it, which
+		// a clean world's top graph shares with the world built whole.
+		guard !world.scope(of: world.rootDeclaration).holdsPublicMockCallBeneathUnmockedTypeOrInsideSendableFunction else {
+			report(refusal: .mockPublicMockCallBeneathUnmockedTypeOrInsideSendableFunction, everyRefusal: { [.mockPublicMockCallBeneathUnmockedTypeOrInsideSendableFunction] }, isLaidOut: false, recordCount: 0)
+			return nil
+		}
 		// A root whose own type's home builds what its body would, and which binds nothing before its nodes but what its
 		// signature binds, is one call of that home, handed each value the home captures and a configuration of its
 		// overrides' members (`MockLowering.ownHomeCallStatements(ownHome:bindings:bindsOnlyNodes:homeWorld:)`).

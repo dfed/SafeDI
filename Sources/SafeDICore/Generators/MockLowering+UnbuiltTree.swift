@@ -546,7 +546,9 @@ extension ScopeGenerator {
 			// `mock_leavesWorldOutOfRows_whenRootIsOneCallOfOwnHome` among them, has its home spelled. So the optional flows on as it is, with no branch of its own, and a root it leaves `nil` is built from
 			// its tree (`DependencyTreeGenerator.lowering(of:of:names:nameRoot:cleanWorld:ownHomeCallWorld:prelaidRows:context:oracle:)`).
 			let bindings = rootBindings(levelNames)
-			laidOut = ownHome.flatMap { ownHome in
+			// A call of another module's public mock beneath a type with no mock, or inside a `@Sendable` function, keeps the
+			// walk's statements (`NodeRecordRefusal.mockPublicMockCallBeneathUnmockedTypeOrInsideSendableFunction`).
+			laidOut = root.worldRoot.scope.holdsPublicMockCallBeneathUnmockedTypeOrInsideSendableFunction ? nil : ownHome.flatMap { ownHome in
 				homeWorld.flatMap { MockLowering.ownHomeCallStatements(ownHome: ownHome, bindings: bindings, bindsOnlyNodes: MockLowering.bindsOnlyNodes(besideNames: bindsOnlyNodesBesideNames, bindings: bindings), homeWorld: $0) }
 			}
 		} else {
