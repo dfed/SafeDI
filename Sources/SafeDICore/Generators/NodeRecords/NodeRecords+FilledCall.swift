@@ -51,6 +51,9 @@ struct FilledCallRecords: Sendable {
 	/// each struct it carries, in the order of the closure's `carriedStructs` (`BuiltClosure.spelled(dispatcherName:structNames:)`).
 	let carriedStructNames: [[String]]
 
+	/// What the call hands each builder of `closureArguments`, in its order, as the tree spells it.
+	let spelledClosureArguments: [String]
+
 	/// The records of `call`, a node of `world` that calls a seam and fills a place of it, whose variant is `variant`.
 	/// - Parameters:
 	///   - seamTree: What `world`'s root, where it is a seam, is handed, whose holes the places of the call's fills are: the
@@ -144,26 +147,40 @@ struct FilledCallRecords: Sendable {
 		var closureArguments = [ClosureArgumentEntry]()
 		var builtClosures = [BuiltClosure]()
 		var carriedStructNames = [[String]]()
-		for closure in levels.builtClosures {
-			carriedStructNames.append(closure.carriedStructBindings)
-			closureArguments.append(ClosureArgumentEntry(label: closure.label, value: .built(BuiltClosureID(builtClosures.count))))
-			builtClosures.append(BuiltClosure(
-				rootDispatcherKey: closure.rootDispatcherKey,
-				dispatchers: closure.dispatcherKeys.compactMap { dispatcherByKey[$0] },
-				fillChildIndices: closure.fillKeys.compactMap { key in fills.firstIndex { $0.facts.key == key } },
-				carriedStructs: closure.carriedStructs,
-			))
+		var spelledClosureArguments = [String]()
+		let closuresByLabel = Dictionary(levels.builtClosures.map { ($0.label, $0) }, uniquingKeysWith: { first, _ in first })
+		// In the order of the called seam's builders: a closure for each builder the call fills, and for each it fills no place
+		// of whose places are only if available, the levels built from a builder that returns `nil` (`LevelsWithoutScope`).
+		let calledBuilders = world.scope(of: call).calledBuilders
+		let dispatcherNames = Dictionary(names.dispatchers.map { ($0.key, $0.functionName) }, uniquingKeysWith: { first, _ in first })
+		for builder in calledBuilders?.builders ?? [] {
+			if let closure = closuresByLabel[builder.generatedOnlyArgumentLabel] {
+				carriedStructNames.append(closure.carriedStructBindings)
+				closureArguments.append(ClosureArgumentEntry(label: closure.label, value: .built(BuiltClosureID(builtClosures.count))))
+				let builtClosure = BuiltClosure(
+					rootDispatcherKey: closure.rootDispatcherKey,
+					dispatchers: closure.dispatcherKeys.compactMap { dispatcherByKey[$0] },
+					fillChildIndices: closure.fillKeys.compactMap { key in fills.firstIndex { $0.facts.key == key } },
+					carriedStructs: closure.carriedStructs,
+				)
+				builtClosures.append(builtClosure)
+				spelledClosureArguments.append(builtClosure.spelled(dispatcherName: dispatcherNames[closure.rootDispatcherKey] ?? "", structNames: closure.carriedStructBindings))
+			} else if let calledBuilders, builder.enumKey.holeType.builtType.isOptional {
+				closureArguments.append(ClosureArgumentEntry(label: builder.generatedOnlyArgumentLabel, value: .passingNil(builder.enumKey)))
+				spelledClosureArguments.append(ScopeGenerator.LevelsWithoutScope.passingNil(toLevelOf: builder.enumKey, scopeEnums: calledBuilders.scopeEnums).value)
+			}
 		}
 		return FilledCallRecords(
 			call: call,
 			fills: fills,
 			dispatchers: dispatchers,
-			dispatcherNames: Dictionary(names.dispatchers.map { ($0.key, $0.functionName) }, uniquingKeysWith: { first, _ in first }),
+			dispatcherNames: dispatcherNames,
 			decisions: decisions,
 			fields: FilledCallFields(callerArguments: callerArguments, callerMemoArguments: [:], labelsHiddenByReenteringCalls: []),
 			closureArguments: closureArguments,
 			builtClosures: builtClosures,
 			carriedStructNames: carriedStructNames,
+			spelledClosureArguments: spelledClosureArguments,
 		)
 	}
 
@@ -337,8 +354,8 @@ public struct FilledCallRecordsObservation: Sendable {
 			// what the call reads, nor of a call that is itself a member, which makes its rebindings again in its body
 			// (`ScopeGenerator.observeFilledCall`).
 			let writesNoRecord = holdsBuilderLoop || !world.madeAgain(from: declaration).isEmpty
-			for (argument, (closure, structNames)) in zip(records.closureArguments, zip(records.builtClosures, records.carriedStructNames)) where !writesNoRecord {
-				closureArguments.append("\(argument.label): \(closure.spelled(dispatcherName: records.dispatcherNames[closure.rootDispatcherKey] ?? "", structNames: structNames))")
+			for (argument, spelled) in zip(records.closureArguments, records.spelledClosureArguments) where !writesNoRecord {
+				closureArguments.append("\(argument.label): \(spelled)")
 			}
 		}
 		observer(FilledCallRecordsObservation(root: root, functions: functions, closureArguments: closureArguments))

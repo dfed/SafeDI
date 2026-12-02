@@ -7661,7 +7661,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		      cycleParameters.isEmpty,
 		      inlinePlaceBuilder == nil,
 		      builderCallArguments.contains(where: { $0.builtCall != nil }),
-		      builderCallArguments.allSatisfy({ $0.builtCall != nil || $0.passedUpStruct != nil }),
+		      builderCallArguments.allSatisfy({ $0.builtCall != nil || $0.passedUpStruct != nil || !$0.levelFunctionNames.isEmpty }),
 		      let argumentReads = try initializerArgumentReads(of: instantiable, unavailableProperties: unavailableProperties)
 		else { return }
 		var closureArguments = [ClosureArgumentEntry]()
@@ -7682,6 +7682,10 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				closureArguments.append(ClosureArgumentEntry(label: builderCallArgument.label, value: .built(BuiltClosureID(builtClosures.count))))
 				builtClosures.append(builtClosure)
 				spelledArguments.append("\(builderCallArgument.label): \(builtClosure.spelled(dispatcherName: builtCall.dispatcherName, structNames: builtCall.carriedStructs.map(\.name)))")
+			} else {
+				// The levels of a builder whose places are only if available, built from one that returns `nil`.
+				closureArguments.append(ClosureArgumentEntry(label: builderCallArgument.label, value: .passingNil(builder.enumKey)))
+				spelledArguments.append("\(builderCallArgument.label): \(LevelsWithoutScope.passingNil(toLevelOf: builder.enumKey, scopeEnums: seamCall.calledBuilders.scopeEnums).value)")
 			}
 		}
 		// Observing a call counts none of the generator's work (`GenerationWork`): a test that counts it, such as
