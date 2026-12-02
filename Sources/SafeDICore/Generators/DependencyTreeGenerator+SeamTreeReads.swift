@@ -22,7 +22,7 @@ extension DependencyTreeGenerator {
 	/// What `seamRoot(of:reads:generator:…)` reads of a seam's tree for the seam's parameters, the builder function names
 	/// it names them apart from, and the escaping types of its signature. Two producers make it: the seam's root generator
 	/// (`init(tree:of:instantiables:)`), and the per-type facts of the pass's root (`init(facts:instantiables:workObserver:)`),
-	/// which every run reads for a seam whose tree holds no place (`placelessTree(of:declaredTypeNames:)`), building no tree,
+	/// which every run reads for a seam whose tree they can read (`treeReadFromFacts(of:declaredTypeNames:)`), building no tree,
 	/// and a test observing or selecting it makes beside the tree's for every other seam (`SeamTreeReadsObservation`), so
 	/// that the two are compared on every seam of every test and fuzzer graph, with the signatures `seamRoot` reads from
 	/// each where the run reads the facts'. Every field of the facts' value is a `SeamTreeReadsObservation.FactsField`.
@@ -696,9 +696,11 @@ public struct SeamTreeReadsComparison: Sendable {
 
 	/// The signatures `seamRoot` reads from a seam's tree and from its facts.
 	public struct Signatures: Sendable {
-		/// What `seamRoot` read: a signature, `nil` for a seam equal to its own initializer, or the diagnostics it threw.
+		/// What `seamRoot` read: a signature, `nil` for a seam equal to its own initializer, with what emission reads of the
+		/// root beside it (its own sites' paths in walk order and each site's route members, spelled), or the diagnostics it
+		/// threw.
 		public enum Outcome: Sendable {
-			case signature(StoredSeamSignature)
+			case signature(StoredSeamSignature, emission: [String])
 			case threw([SourceDiagnostic])
 		}
 

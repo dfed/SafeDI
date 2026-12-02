@@ -65,15 +65,16 @@ enum SeamTreeReadsChecks {
 	}
 
 	/// What `seamRoot` read, as the comparison compares it: a signature encoded with sorted keys, as the skipped confirming
-	/// pass's oracle encodes one, `nil` included, or the messages of the diagnostics it threw, at their locations.
+	/// pass's oracle encodes one, `nil` included, followed by what emission reads of the root beside it; or the messages of
+	/// the diagnostics it threw, at their locations.
 	static func spelling(of outcome: SeamTreeReadsComparison.Signatures.Outcome) -> String {
 		switch outcome {
-		case let .signature(signature):
+		case let .signature(signature, emission):
 			let encoder = JSONEncoder()
 			encoder.outputFormatting = [.sortedKeys]
 			// A signature encodes whatever it holds; an encoding failure is itself a difference worth seeing.
 			guard let data = try? encoder.encode(signature) else { return "(unencodable)" }
-			return String(decoding: data, as: UTF8.self)
+			return ([String(decoding: data, as: UTF8.self)] + emission).joined(separator: "\n")
 		case let .threw(diagnostics):
 			return "threw " + diagnostics.map { diagnostic in
 				"\(diagnostic.severity.rawValue) at \(diagnostic.location.map { "\($0)" } ?? "no location"): \(diagnostic.message)"

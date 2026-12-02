@@ -137,11 +137,82 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_readsSignatureFromTree_whenSeamsTreeHoldsHoleSiteOrCallThatPassesBuilders(integration: MultiModuleIntegration) async throws {
-		// `Inner` builds a hole site, and `Top` calls `Inner`, which passes it a builder: both read their trees.
+	mutating func generate_readsSignatureOfHoleSiteFromFactsAlone_whenSeamsTreeHoldsHoleSiteAndCallsNoSeam(integration: MultiModuleIntegration) async throws {
+		// `Inner` builds a hole site and calls no seam, so its signature, holes included, is read from the facts too, and the
+		// two encode alike, with the sites and routes emission reads; `Top` calls `Inner`, which it passes a builder, so it
+		// reads its tree alone.
 		let comparisons = try await observedComparisons(of: Self.holeAndFillModules, under: integration)
 		#expect(Set(comparisons.map(\.seam)) == ["Inner", "Top"])
-		#expect(comparisons.allSatisfy { $0.signatures == nil })
+		#expect(comparisons.filter { $0.seam == "Top" }.allSatisfy { $0.signatures == nil })
+		// A pass that builds `Inner`'s tree compares its fields too, with no signature.
+		let innerSignatures = comparisons.filter { $0.seam == "Inner" }.compactMap(\.signatures)
+		#expect(!innerSignatures.isEmpty)
+		for signatures in innerSignatures {
+			#expect(SeamTreeReadsChecks.spelling(of: signatures.tree) == SeamTreeReadsChecks.spelling(of: signatures.facts))
+			#expect(SeamTreeReadsChecks.spelling(of: signatures.facts).contains("\nsite: [\"service\"]"))
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesSameCode_whenRunNoTestObservesReadsHoleSitesFromFacts() async throws {
+		// `Inner` holds its own places, `service` and `child`'s `service`, and calls no seam: a run no test observes reads its
+		// signature, holes included, from the facts alone and builds no signature tree, so every comparison it hands on
+		// carries a signature, and writes the code the run a test observes, which reads the tree, writes.
+		let files = [
+			"""
+			public protocol Service {}
+			""",
+			"""
+			@Instantiable
+			public final class Token: Instantiable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Child: Instantiable {
+			    public init(token: Token, service: any Service) { self.token = token; self.service = service }
+			    @Received public let token: Token
+			    @Instantiated public let service: any Service
+			}
+			""",
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class Inner: Instantiable {
+			    public init(child: Child, service: any Service) { self.child = child; self.service = service }
+			    @Instantiated public let child: Child
+			    @Instantiated public let service: any Service
+			}
+			""",
+		]
+		let (observedComparisons, observedFiles) = try await comparisonsAndGeneratedFiles(of: files, generatesAsRunNoTestObserves: false)
+		let (unobservedComparisons, unobservedFiles) = try await comparisonsAndGeneratedFiles(of: files, generatesAsRunNoTestObserves: true)
+		#expect(observedComparisons.contains { $0.seam == "Inner" && $0.signatures == nil })
+		#expect(!unobservedComparisons.isEmpty)
+		#expect(unobservedComparisons.allSatisfy { $0.seam == "Inner" && $0.signatures != nil })
+		#expect(unobservedFiles != nil)
+		#expect(unobservedFiles == observedFiles)
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsSignatureDifference_whenBuilderFunctionNamesOfSeamWithHoleSiteArePerturbed(integration: MultiModuleIntegration) async throws {
+		// The harness records an issue for each signature that differs, which is what this test makes happen: `Inner`'s
+		// builder for its hole `service` is named apart from the builder function `__safeDI_serviceBuilder` of its
+		// `serviceBuilder`, which the facts, emptied, no longer name.
+		var comparisons = [SeamTreeReadsComparison]()
+		try await withKnownIssue {
+			comparisons = try await SeamTreeReadsObservation.$perturbsFactsField.withValue(.builderFunctionNames) {
+				try await observedComparisons(of: Self.holeNamedLikeBuilderFunctionModules, under: integration)
+			}
+		}
+		let innerSignatures = comparisons.filter { $0.seam == "Inner" }.compactMap(\.signatures)
+		#expect(!innerSignatures.isEmpty)
+		for signatures in innerSignatures {
+			#expect(SeamTreeReadsChecks.spelling(of: signatures.tree).contains("\"__safeDI_serviceBuilder_\""))
+			#expect(!SeamTreeReadsChecks.spelling(of: signatures.facts).contains("\"__safeDI_serviceBuilder_\""))
+		}
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
@@ -549,6 +620,28 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 		}
 	}
 
+	/// The comparisons a run of `files` in a module named `Feature` hands on, and the files it generates, from the run a test
+	/// observes or from one no test observes.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func comparisonsAndGeneratedFiles(of files: [String], generatesAsRunNoTestObserves: Bool) async throws -> (comparisons: [SeamTreeReadsComparison], generatedFiles: [String: String]?) {
+		let (stream, continuation) = AsyncStream.makeStream(of: SeamTreeReadsComparison.self)
+		let testOutput = try await SeamTreeReadsObservation.$comparesFacts.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: files,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				moduleMembershipArguments: ["--module-name", "Feature"],
+				generatesAsRunNoTestObserves: generatesAsRunNoTestObserves,
+			)
+		}
+		continuation.finish()
+		var comparisons = [SeamTreeReadsComparison]()
+		for await comparison in stream {
+			comparisons.append(comparison)
+		}
+		return (comparisons, testOutput.generatedFiles)
+	}
+
 	/// Every comparison the oracle makes while `modules`, `App` and `Feature` by default, generate.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func observedComparisons(of modules: [ModuleFixture] = Self.modules, under integration: MultiModuleIntegration) async throws -> [SeamTreeReadsComparison] {
@@ -734,6 +827,28 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 		    @Instantiated public let inner: Inner
 		}
 		"""], dependencies: ["Core"]),
+	]
+
+	/// `Inner`, a seam of `Core`, takes a builder for its hole `service`, named `serviceBuilder`, the label of a property it
+	/// instantiates, whose builder function `__safeDI_serviceBuilder` the builder's internal name is named apart from.
+	private static let holeNamedLikeBuilderFunctionModules = [
+		ModuleFixture(name: "Core", packageName: "Hub", swiftFileContent: ["""
+		import SafeDI
+
+		public protocol Service {}
+
+		@Instantiable
+		public final class Leaf: Instantiable {
+		    public init() {}
+		}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Inner: Instantiable {
+		    public init(serviceBuilder: Instantiator<Leaf>, service: any Service) { self.serviceBuilder = serviceBuilder; self.service = service }
+		    @Instantiated public let serviceBuilder: Instantiator<Leaf>
+		    @Instantiated public let service: any Service
+		}
+		"""]),
 	]
 
 	/// `Inner`, a seam of `Core`, takes a builder for `service`; `Outer`, a seam of `Session`, declares `token` and calls

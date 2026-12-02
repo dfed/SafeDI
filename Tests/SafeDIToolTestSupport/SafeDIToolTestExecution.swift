@@ -768,7 +768,10 @@ func generateUnderTestObservers(
 			? NodeRecordsObservation.$observer.withValue(nil) {
 				try await NodeRecordsOracleObservation.$observer.withValue(nil) {
 					try await TestObservation.$bindsObservers.withValue(false) {
-						try await NodeRecordsObservation.$laysOutRoots.withValue(false) { try await tool.generate() }
+						try await NodeRecordsObservation.$laysOutRoots.withValue(false) {
+							// Nor observes the place graph, so it reads a seam whose tree holds its own place from the facts, as a build does.
+							try await SeamPlaceLevels.$observer.withValue(nil) { try await tool.generate() }
+						}
 					}
 				}
 			}
