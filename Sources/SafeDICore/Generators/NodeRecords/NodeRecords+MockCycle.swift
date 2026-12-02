@@ -219,6 +219,26 @@ extension NodeRecords {
 			// edge the configurations leave out alone, reads no field of the configuration that body was handed: the walk
 			// calls the mock with no override there (`MockLowering.Walk.publicMockCallNode`).
 			return .place(PlacePlan(code: .empty, record: .built(built.callingPublicMockWithNoOverride)))
+		} else if built.hasFunction, takesMockEnteredPlaces(parent, in: slots), slots.mayBeEnteredLeftOutByDeclaration[Int(parent)], !isConfigured(declaration, in: world) {
+			// A node a closure overrides, built in its own function in the body of a place that may be entered along an edge
+			// the configurations leave out, is built there as the walk builds it, with no override: reading its field would
+			// make that body's configuration afresh and evaluate defaults no construction keeps. So the call hands `nil`
+			// where the place was entered so.
+			built.passedArguments = built.passedArguments.map { argument in
+				argument.parameterName == ReservedName.mockOverridesParameterName
+					? PassedArgument(
+						parameterName: argument.parameterName,
+						type: argument.type,
+						value: .choice(
+							byMember: ReservedName.mockEnteredIsLeftOutMemberName,
+							of: .passedArgument(ReservedName.mockEnteredPlacesParameterName),
+							whenSet: .spliced([.text("nil")]),
+							otherwise: argument.value,
+						),
+						staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions,
+					)
+					: argument
+			}
 		} else {
 			guard overrides != mockOverridesOfChildren(of: firstParent, in: world, slots: slots) else { return place }
 		}
