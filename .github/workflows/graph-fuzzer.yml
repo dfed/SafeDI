@@ -76,9 +76,13 @@ on:
         required: false
         default: ''
       release_acceptance:
-        description: Instead of the fuzzing above, check that every graph of the base, seam and public mock corpora that SafeDI 2.3.0 accepts still compiles and builds the same values. The inputs above are ignored.
+        description: Instead of the fuzzing above, check that every graph of the base, seam and public mock corpora that the older release (release_acceptance_base) accepts still compiles and builds the same values. The inputs above are ignored.
         type: boolean
         default: false
+      release_acceptance_base:
+        description: With release_acceptance, the older release to compare with, `2.3.0` or `2.4.5`.
+        required: false
+        default: '2.3.0'
       switches:
         description: Environment variables to set for the tests, separated by spaces, to test a branch with a switch its tests read turned on. `SAFEDI_NAME` sets it to 1 and `SAFEDI_NAME=VALUE` to VALUE (.github/scripts/apply-test-switches.sh says which names and values it takes). Empty for none.
         required: false
@@ -759,6 +763,8 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/release-acceptance.yml
+    with:
+      base_release: ${{ inputs.release_acceptance_base || '2.3.0' }}
 
   # Deletes the branch this run was dispatched on when it is a scratch ref:
   # one a tool pushed only to run this workflow on a commit, named
