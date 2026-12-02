@@ -2879,6 +2879,69 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsTheWalk_whenRenameOnlyIfAvailableInsidePromotedDependencyIsBeneathReceiveOfAnotherTypeInSharedWorlds() async throws {
+		// As above, with the module's mock worlds shared: `OtherScreen` makes a second world, and `HiddenChild`, built
+		// inside the promoted `HiddenPromoted`, renames `hidden` as `HiddenLeaf` only if available beneath
+		// `HiddenPromoted`'s receive of `hidden` only if available as `HiddenOther?`. `HiddenScreen`'s mock binds the
+		// rename to its own `hidden`, as the walk does.
+		let fixture: [String] = [
+			"""
+			public final class HiddenOther: Sendable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class HiddenLeaf: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class HiddenChild: Instantiable, Sendable {
+			    public init(hiddenAlias: HiddenLeaf?) { self.hiddenAlias = hiddenAlias }
+			    @Received(fulfilledByDependencyNamed: "hidden", ofType: HiddenLeaf.self, onlyIfAvailable: true) let hiddenAlias: HiddenLeaf?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class HiddenPromoted: Instantiable, Sendable {
+			    public init(hidden: HiddenOther?, hiddenChild: HiddenChild) { self.hidden = hidden; self.hiddenChild = hiddenChild }
+			    @Received(onlyIfAvailable: true) let hidden: HiddenOther?
+			    @Instantiated let hiddenChild: HiddenChild
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class HiddenScreen: Instantiable, Sendable {
+			    public init(hidden: HiddenLeaf, hiddenPromoted: HiddenPromoted) { self.hidden = hidden; self.hiddenPromoted = hiddenPromoted }
+			    @Instantiated let hidden: HiddenLeaf
+			    @Received let hiddenPromoted: HiddenPromoted
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class OtherScreen: Instantiable, Sendable {
+			    public init(leaf: HiddenLeaf) { self.leaf = leaf }
+			    @Instantiated let leaf: HiddenLeaf
+			}
+			""",
+		]
+		let walkOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) {
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		let (output, _) = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			}
+		}
+		let hiddenScreenMock = try #require(walkOutput.mockFiles["HiddenScreen+SafeDIMock.swift"])
+		#expect(output.mockFiles["HiddenScreen+SafeDIMock.swift"] == hiddenScreenMock)
+		#expect(output.mockFiles == walkOutput.mockFiles)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenTypeBuiltInsidePromotedDependencyRenamesLabelOnlyIfAvailableThatPromotedDependencyReceivesAsAnotherType() async throws {
 		// `Child`, built inside the promoted `Promoted`, renames `leaf` as `Leaf` only if available beneath `Promoted`'s required
 		// receive of `leaf` as `Unbuildable`, which pins the label at every call of `Child`. The records bind the rename to

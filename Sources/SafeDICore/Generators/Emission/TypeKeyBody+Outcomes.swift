@@ -52,20 +52,6 @@ extension TypeKeyLayout {
 		}
 	}
 
-	/// The declaration a call made before the statement at `index` of `owner`'s body passes `callee`'s parameter `label`:
-	/// the nearest declaration of the label, or none where that declaration provides no form of the optional parameter's
-	/// type. Hiding is by label, so the nearest declaration hides every one above it whatever its form, and a forward of
-	/// `mark: Mark?` above a parameter `mark: Stamp?` passes `nil`, as today's tree does.
-	func passedDeclaration(_ label: String, toParameterOf callee: Int, inClass owner: Int, before index: Int) -> TypeDeclaration {
-		let declaration = servingLookUp(label, readInClass: callee, inClass: owner, before: index)
-		guard let parameterType = parameterTypes[callee][label],
-		      parameterType.isOptional,
-		      let declaredType = type(of: declaration, label: label),
-		      !Self.provides(declaredType, parameterType)
-		else { return declaration }
-		return .none
-	}
-
 	/// The nearest declaration of `label` before the statement at `index` of `owner`'s body (`typeLookUp`) that serves
 	/// some read of the label in the function of class `callee`, which a call made there hands it: none where the nearest
 	/// is a rename bound as an optional lazy wrapper and every read in the function reads the instance
@@ -312,7 +298,7 @@ extension TypeKeyLayout {
 		guard let argument = cycleArgumentsByCloser[CallSite(owner: closer.body, index: closer.index)]?[label] else { return .none }
 		let value = pathValue(of: argument, inBody: closer.body, before: closer.index)
 		// A declaration of the label that provides no form of an optional parameter's type hands it `nil`, as today's tree
-		// passes it and as the layout's call does (`passedDeclaration(_:toParameterOf:inClass:before:)`): a call of a
+		// passes it and as the layout's call does (`servingLookUp(_:readInClass:inClass:before:)`): a call of a
 		// variant of the per-type plan lists the label's nearest declaration whatever its type. A lazy wrapper provides its
 		// instance, which today's tree passes through `instance`.
 		let parameterType = argument.property.typeDescription

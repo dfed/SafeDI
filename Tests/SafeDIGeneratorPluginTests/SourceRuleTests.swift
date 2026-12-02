@@ -442,7 +442,7 @@ struct SourceRuleTests {
 	@Test
 	func generatorActor_assignsNoStoredPropertyInAnAsyncFunction() throws {
 		let files = try Self.checkedFiles.get().map(\.file)
-		#expect(ActorStateRuleCheck.coveredActors(in: files).keys.sorted() == ["DependencyTreeGenerator", "TypeFactsModuleSet"])
+		#expect(ActorStateRuleCheck.coveredActors(in: files).keys.sorted() == ["DependencyTreeGenerator", "MockWorldsHandedOut", "TypeFactsModuleSet"])
 		#expect(ActorStateRuleCheck.findings(in: files) == [])
 	}
 

@@ -107,13 +107,10 @@ extension DependencyTreeGenerator {
 				if let property = key.property {
 					description.append(" as \(property.asSource)")
 				}
-				for (label, answer) in zip(labels, answers) {
-					if let answer {
-						let properties = Set(answer.bindings.values.map(\.asSource)).sorted().joined(separator: " or ")
-						description.append(" [\(label) = \(properties)\(answer.formsBeingBuilt.isEmpty ? "" : ", being built")\(labelsTakenOptionally.contains(label) ? ", optional" : "")]")
-					} else {
-						description.append(" [\(label) = nil]")
-					}
+				// A label no declaration answers is left out.
+				for case let (label, answer?) in zip(labels, answers) {
+					let properties = Set(answer.bindings.values.map(\.asSource)).sorted().joined(separator: " or ")
+					description.append(" [\(label) = \(properties)\(answer.formsBeingBuilt.isEmpty ? "" : ", being built")\(labelsTakenOptionally.contains(label) ? ", optional" : "")]")
 				}
 				for twin in key.twinsBeingBuilt.values.map(\.asSource).sorted() {
 					description.append(" [building \(twin)]")
@@ -383,8 +380,8 @@ extension DependencyTreeGenerator {
 			// producer lands, two places of one variant of such a declaration can answer a read apart.
 			let keyingVariant = variant.flatMap { variant in facts.flatMap { $0.owedFacts(of: $0.variants.node(of: variant)).isEmpty ? variant : nil } }
 			let positionByPlansKey = positionsByKey[key]?.first(where: { bodies[$0].answers == answers && bodies[$0].lazilyInstantiatedInstanceProperties == lazilyInstantiatedInstanceProperties && bodies[$0].labelsTakenOptionally == labelsTakenOptionally })
-			// A body a comparison with today's tree built before the plan has no variant yet: the first call of the plan
-			// the plan's key answers with it gives it one.
+			// A body built where the facts give the call's path no variant keeps none: a call the plan's key answers alike
+			// shares it.
 			let position = keyingVariant.map { bodiesByVariant[$0] ?? positionByPlansKey.flatMap { variantsByBody[$0] == nil ? $0 : nil } } ?? positionByPlansKey
 			if keyingVariant != nil, let observer = PlanFactsKeyObservation.observer {
 				observer(
@@ -394,10 +391,6 @@ extension DependencyTreeGenerator {
 				)
 			}
 			if let position {
-				if let keyingVariant, bodiesByVariant[keyingVariant] == nil {
-					variantsByBody[position] = keyingVariant
-					bodiesByVariant[keyingVariant] = position
-				}
 				return position
 			} else {
 				let generator: ScopeGenerator

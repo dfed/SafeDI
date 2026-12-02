@@ -2970,7 +2970,7 @@ extension DependencyTreeGenerator {
 				// constant, so an instantiation of an instantiator closes no cycle it could report.
 				guard closingReceive != nil || propertyForDependency.propertyType.isConstant, let cycleIndex = Self.indexOfEntryClosedOn(
 					by: declaredPropertyForDependency,
-					of: scope,
+					builtType: { Self.concreteTypeBuilt(for: $0, by: scope) },
 					receivedForms: [propertyForDependency],
 					closesByReceive: closingReceive != nil,
 					propertyStack: childPropertyStack,

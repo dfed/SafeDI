@@ -239,9 +239,10 @@ struct SafeDIToolReceivedPropertiesByComponentTests: ~Copyable {
 		#expect(inPasses.outcome == alongPaths.outcome)
 		#expect(inPasses.outcome.isGenerated)
 		// The two passes over `A` and `B`, then the walk of them along their paths with the fill and the call: with the
-		// passes' results kept, or the fill and the call not left to the walk, fewer scopes are collected.
+		// passes' results kept, or the fill and the call not left to the walk, fewer scopes are collected. The mock root's
+		// promotion reads its records' facts, so its own scope is not collected.
 		let counts = [inPasses.collectedScopeCount, alongPaths.collectedScopeCount]
-		#expect(counts == [70, 34])
+		#expect(counts == [69, 33])
 	}
 
 	@Test

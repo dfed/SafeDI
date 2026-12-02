@@ -275,7 +275,10 @@ extension TypeKeyLayout {
 			siblingEdges = edges
 		}
 		for label in reads[membersByClass[callee][0]] where outcomes[callee][label] == .passed {
-			let declaration = passedDeclaration(label, toParameterOf: callee, inClass: owner, before: index)
+			// The nearest declaration of the label, which hides every one above it whatever its form. A nearest declaration
+			// that provides no form of an optional parameter's type would read a receive beneath the call hidden from a
+			// declaration above that provides it, which validation rejects (`HiddenReceivedProperty`).
+			let declaration = servingLookUp(label, readInClass: callee, inClass: owner, before: index)
 			let actual = normalized(evaluate(declaration, inBody: body))
 			if let siblingEdges {
 				// A member of a loop of builders calls a sibling's function: at each of its own places, the sibling its body's

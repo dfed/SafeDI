@@ -302,6 +302,31 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_namesKindNodeRecordsRefuse_whenSeamsOwnWorldBuildsItsTree() async throws {
+		// `Screen`'s tree builds `Step` by value and again through an `Instantiator` that `Detail` receives: every cycle
+		// member is built one way, so the seam's own root keeps its tree (`ownSeamRootLayout`), and the report names, after
+		// the seam world, the kind node records refuse its world with
+		// (`nodeRecordRefusal(ofSeamWorldRoot:typeFacts:declaredTypeNames:)`): the cycle closes on `Step`'s place, built as
+		// another property above it.
+		let (forcers, _) = try await treeForcers(
+			of: [
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
+				seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let step: Step"]),
+				seamFixtureType(named: "Step", declarations: ["@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"]),
+				seamFixtureType(named: "Detail", declarations: ["@Received let stepBuilder: Instantiator<Step>"]),
+			],
+			moduleMembershipArguments: ["--module-name", "Feature"],
+		)
+		#expect(forcers == """
+		Root\tnone
+		Screen\tseam world, kind cycleReentersTypeAsAnotherProperty
+		roots that built a tree: 1 of 2
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRoot_whenRootHasNoDependencies() async throws {
 		// A root with no dependencies has no generated initializer, which the engine lays out from its records as the tree
 		// writes it.

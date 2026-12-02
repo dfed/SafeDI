@@ -187,14 +187,13 @@ extension ScopeGenerator {
 		// A root whose own type's home also captures values its level binds as nodes keeps the statements that bind them,
 		// where they are its body's first, and calls the home after them; its overrides stay the laid out root's, which hold
 		// the members those statements read beside the home's.
-		guard let ownHome, !ownHome.promotedCaptures.isEmpty else { return layout }
-		let homeCall: String? = if let cleanWorld, let layout, bindings.receiverBindingLines.isEmpty, let homeSurface = cleanWorld.configurations.ownHomeSurface(ofRow: ownHome.home.row) {
-			MockHomes.ownHomeCall(of: ownHome, after: layout.statements, fields: homeSurface.overridesFields, indent: TypeKeyBody.rootStatementIndentation)
-		} else {
-			nil
-		}
+		// Its root has a clean world: `ownHome` is found only where the world the home is called in is, which for a named root
+		// is its clean world's (`MockLowering+UnbuiltTree`'s `homeWorld`). A root whose layout, receives bound again or home
+		// surface keep it from the call is laid out as any other root.
+		guard let ownHome, !ownHome.promotedCaptures.isEmpty, let layout, bindings.receiverBindingLines.isEmpty, let homeSurface = cleanWorld?.configurations.ownHomeSurface(ofRow: ownHome.home.row) else { return layout }
+		let homeCall = MockHomes.ownHomeCall(of: ownHome, after: layout.statements, fields: homeSurface.overridesFields, indent: TypeKeyBody.rootStatementIndentation)
 		MockOneCallObservation.observed(callsOwnHome: homeCall != nil, root: instantiable.concreteInstantiable)
-		guard let homeCall, let layout else { return layout }
+		guard let homeCall else { return layout }
 		return (statements: homeCall, surface: layout.surface, bindings: bindings, calledHomeRows: layout.calledHomeRows + [ownHome.home.row], homeClaims: !MockHomeClaimsObservation.recordsClaims ? nil : MockHomeClaims(order: [], calls: [], homes: [:], callsOwnHome: true), callsOwnHome: true, moduleEnteredPlacesUse: nil)
 	}
 }

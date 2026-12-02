@@ -648,11 +648,6 @@ struct TypeFactsWorldReads: Sendable {
 		fold.rows.wordCount
 	}
 
-	/// The words the world's fold read from its edges' targets (`ReadsFromAbove.work`).
-	var work: Int {
-		fold.work
-	}
-
 	private let fold: ReadsFromAbove
 	private let served: ServedReadRows?
 }
