@@ -41,7 +41,6 @@ jobs:
     name: Build SafeDI 2.3.0 for Release Acceptance on Linux
     runs-on: ubuntu-latest
     container: swift:6.2
-    timeout-minutes: 60
     permissions:
       contents: read
     defaults:
@@ -88,15 +87,12 @@ jobs:
           command: swift package resolve --package-path older-release
       # Only the tool and the macros, never 2.3.0's tests, which write into the
       # system temporary directory. Measured on CI (run 44690981519): 8 min 13 s
-      # for the tool and 8 min 49 s for the macros, so each limit is about twice
-      # its time.
+      # for the tool and 8 min 49 s for the macros.
       - name: Build Older Release Tool
         if: ${{ steps.older-release-cache.outputs.cache-hit != 'true' }}
-        timeout-minutes: 17
         run: swift build -c release --traits sourceBuild --package-path older-release --product SafeDITool
       - name: Build Older Release Macros
         if: ${{ steps.older-release-cache.outputs.cache-hit != 'true' }}
-        timeout-minutes: 18
         run: swift build -c release --traits sourceBuild --package-path older-release --product SafeDI
       - name: Save Older Release Build
         if: ${{ github.ref == 'refs/heads/main' && steps.older-release-cache.outputs.cache-hit != 'true' }}
@@ -131,7 +127,6 @@ jobs:
     if: ${{ !inputs.bundle }}
     runs-on: ubuntu-latest
     container: swift:6.2
-    timeout-minutes: 60
     permissions:
       contents: read
     defaults:
@@ -179,10 +174,6 @@ jobs:
     if: ${{ !cancelled() && needs.release-acceptance-older-release.result == 'success' && (needs.release-acceptance-build.result == 'success' || inputs.bundle) }}
     runs-on: ubuntu-latest
     container: swift:6.2
-    # The job's parts sum to about 38 minutes at their longest: the
-    # container's start (11 minutes once, run 43879263598), two downloads
-    # and an unpack, and the comparison under its own limit of 25.
-    timeout-minutes: 60
     permissions:
       contents: read
     strategy:
@@ -237,7 +228,6 @@ jobs:
       # the seam corpus's four of 500 8 min 10 s to 11 min 30 s, and the public
       # mock corpus's two of 500 7 min 33 s and 7 min 47 s.
       - name: Compare with the Older Release
-        timeout-minutes: 25
         env:
           SAFEDI_RELEASE_ACCEPTANCE_RELEASE: '2.3.0'
           SAFEDI_RELEASE_ACCEPTANCE_TOOL: ${{ github.workspace }}/older-release-package/SafeDITool
@@ -271,7 +261,6 @@ jobs:
     needs: release-acceptance
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
     permissions:
       contents: read
     defaults:

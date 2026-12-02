@@ -1,0 +1,265 @@
+name: Sweep
+
+# Runs one script of a branch over many items on many Linux runners at once,
+# by hand: a sweep that compiles thousands of generated graphs under a
+# compiler setting took an hour and a half in one four-core machine, three
+# compiles at a time, and its items do not depend on one another. Dispatch
+# it on the branch that holds the scripts, for example
+#
+#     gh workflow run sweep.yml --ref my-branch \
+#       -f prepare=path/to/prepare.sh -f script=path/to/sweep.sh \
+#       -f summary=path/to/summarize.py -f shards=20
+#
+# Pull request checks are unaffected, and nothing here gates a change: a
+# sweep answers a question, and whoever asked reads its result.
+#
+# What the three scripts are given (each runs from the checkout's root, with
+# bash, or with python3 when its name ends in `.py`):
+#
+#   prepare  PREPARED            once, before the shards. Builds what every
+#                                shard needs (tools, a macro plugin, a
+#                                module) into the directory PREPARED, which
+#                                each shard then receives as it was left.
+#                                Without it PREPARED is empty.
+#   script   SHARD SHARDS PREPARED RESULTS [ARGUMENTS…]
+#                                once per shard, SHARD from 0 to SHARDS - 1.
+#                                It chooses its own items, those whose
+#                                number leaves SHARD when divided by SHARDS,
+#                                and writes one line per item into files in
+#                                the directory RESULTS. A script that exits
+#                                with a failure fails its shard and the run;
+#                                its RESULTS are kept either way. An item's
+#                                verdict belongs in its line, not in the
+#                                exit status.
+#   summary  RESULTS_FILE        once, after the shards, with every shard's
+#                                lines in one file, shard 0's first. What it
+#                                prints is the run's summary.
+#
+# Dispatching takes write access to the repository, and the ref must be a
+# branch or tag of this repository, so a fork's code cannot run here. The
+# jobs read the repository and write nothing to it.
+
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: The script each shard runs, a path in the checkout.
+        required: true
+        type: string
+      arguments:
+        description: Words passed to the script after its four arguments.
+        required: false
+        default: ''
+        type: string
+      shards:
+        description: How many runners share the items, 1 to 40.
+        required: false
+        default: '10'
+        type: string
+      prepare:
+        description: A script run once before the shards, a path in the checkout; empty for none.
+        required: false
+        default: ''
+        type: string
+      summary:
+        description: A script run once on every shard's lines, a path in the checkout; empty for none.
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sweep-${{ github.ref }}-${{ inputs.script }}-${{ inputs.arguments }}
+  cancel-in-progress: true
+
+jobs:
+  # Checks the inputs before a runner builds for them, lists the shards, and
+  # runs the prepare script. In the container of "Build Tests on Linux" in
+  # ci.yml, as every job that builds SafeDI on Linux is.
+  prepare:
+    name: Prepare the Sweep
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      shards: ${{ steps.inputs.outputs.shards }}
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+      - name: Check the Inputs
+        id: inputs
+        env:
+          SCRIPT: ${{ inputs.script }}
+          PREPARE: ${{ inputs.prepare }}
+          SUMMARY: ${{ inputs.summary }}
+          SHARDS: ${{ inputs.shards }}
+        run: |
+          status=0
+          for path in "$SCRIPT" "$PREPARE" "$SUMMARY"; do
+            case "$path" in
+              '') ;;
+              /* | *..*) echo "::error::$path is not a path inside the checkout."; status=1 ;;
+              *) [ -f "$path" ] || { echo "::error::$path is not a file of $GITHUB_REF_NAME."; status=1; } ;;
+            esac
+          done
+          for number in "$SHARDS"; do
+            case "$number" in
+              '' | *[!0-9]*) echo "::error::'$number' is not a whole number."; status=1 ;;
+            esac
+          done
+          [ "$status" = 0 ] || exit 1
+          if [ "$SHARDS" -lt 1 ] || [ "$SHARDS" -gt 40 ]; then
+            echo "::error::$SHARDS shards: the account runs 40 Linux jobs at once, so 1 to 40."
+            exit 1
+          fi
+          echo "shards=[$(seq -s , 0 $((SHARDS - 1)))]" >> "$GITHUB_OUTPUT"
+      # Retried for the reason "Install curl for Codecov" in ci.yml gives.
+      - name: Install Python
+        uses: ./.github/actions/retry
+        with:
+          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+      - name: Run the Prepare Script
+        if: ${{ inputs.prepare != '' }}
+        env:
+          PREPARE: ${{ inputs.prepare }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          mkdir -p "$RUNNER_TEMP/prepared"
+          case "$PREPARE" in
+            *.py) python3 -I "$PREPARE" "$RUNNER_TEMP/prepared" ;;
+            *) bash "$PREPARE" "$RUNNER_TEMP/prepared" ;;
+          esac
+      # One archive, so that what the script made executable stays so.
+      - name: Pack What Was Prepared
+        run: |
+          mkdir -p "$RUNNER_TEMP/prepared"
+          tar -czf "$RUNNER_TEMP/sweep-prepared.tar.gz" -C "$RUNNER_TEMP/prepared" .
+          ls -l "$RUNNER_TEMP/sweep-prepared.tar.gz"
+      - name: Upload What Was Prepared
+        uses: actions/upload-artifact@v7
+        with:
+          name: sweep-prepared
+          path: ${{ runner.temp }}/sweep-prepared.tar.gz
+          retention-days: 3
+
+  shard:
+    name: Sweep (shard ${{ matrix.shard }})
+    needs: prepare
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.prepare.outputs.shards) }}
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+      # Retried for the reason "Install curl for Codecov" in ci.yml gives.
+      - name: Install Python
+        uses: ./.github/actions/retry
+        with:
+          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+      - name: Download What Was Prepared
+        uses: ./.github/actions/download-artifact
+        with:
+          name: sweep-prepared
+      - name: Unpack What Was Prepared
+        run: |
+          mkdir -p "$RUNNER_TEMP/prepared" "$RUNNER_TEMP/results"
+          tar -xzf sweep-prepared.tar.gz -C "$RUNNER_TEMP/prepared"
+          rm sweep-prepared.tar.gz
+      - name: Run the Script
+        env:
+          SCRIPT: ${{ inputs.script }}
+          ARGUMENTS: ${{ inputs.arguments }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ inputs.shards }}
+        # shellcheck disable=SC2086 # The arguments are words to split.
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          case "$SCRIPT" in
+            *.py) python3 -I "$SCRIPT" "$SHARD" "$SHARDS" "$RUNNER_TEMP/prepared" "$RUNNER_TEMP/results" $ARGUMENTS ;;
+            *) bash "$SCRIPT" "$SHARD" "$SHARDS" "$RUNNER_TEMP/prepared" "$RUNNER_TEMP/results" $ARGUMENTS ;;
+          esac
+      # Whatever the script's result: the lines a stopped shard wrote are
+      # still items that need no second run.
+      - name: Upload the Shard's Results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: sweep-results-${{ matrix.shard }}
+          path: ${{ runner.temp }}/results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Joins the shards' lines into one file, shard 0's first and each shard's
+  # files by name, runs the summary script on it, and fails unless every
+  # shard passed. It has no container: it reads files, and the runner has
+  # the python3 and bash a summary script runs with.
+  results:
+    name: Join the Sweep's Results
+    needs: [prepare, shard]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+      - name: Download the Shards' Results
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: sweep-results-*
+          path: shards
+      - name: Join the Results
+        env:
+          SHARDS: ${{ inputs.shards }}
+        run: |
+          : > "$RUNNER_TEMP/sweep-results.txt"
+          missing=
+          for shard in $(seq 0 $((SHARDS - 1))); do
+            if [ -d "shards/sweep-results-$shard" ]; then
+              find "shards/sweep-results-$shard" -type f | LC_ALL=C sort | while read -r file; do
+                cat "$file" >> "$RUNNER_TEMP/sweep-results.txt"
+              done
+            else
+              missing="$missing $shard"
+            fi
+          done
+          echo "$(wc -l < "$RUNNER_TEMP/sweep-results.txt") lines from $SHARDS shards." | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -n "$missing" ]; then
+            echo "::warning::No results from shard(s)$missing."
+            echo "No results from shard(s)$missing." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload the Joined Results
+        uses: actions/upload-artifact@v7
+        with:
+          name: sweep-results
+          path: ${{ runner.temp }}/sweep-results.txt
+          retention-days: 7
+      - name: Run the Summary Script
+        if: ${{ inputs.summary != '' }}
+        env:
+          SUMMARY: ${{ inputs.summary }}
+        run: |
+          set -o pipefail
+          {
+            echo '```'
+            case "$SUMMARY" in
+              *.py) python3 -I "$SUMMARY" "$RUNNER_TEMP/sweep-results.txt" ;;
+              *) bash "$SUMMARY" "$RUNNER_TEMP/sweep-results.txt" ;;
+            esac
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Require Every Shard
+        env:
+          SHARDS_RESULT: ${{ needs.shard.result }}
+        run: |
+          echo "Sweep (every shard): $SHARDS_RESULT"
+          test "$SHARDS_RESULT" = success
