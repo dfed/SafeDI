@@ -292,7 +292,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.holdingWorldFacts: Unit(of: .world, asserting: .noInteraction),
 		.holdingWorldBindings: Unit(of: .world, asserting: .noInteraction),
 		.holdingWorldIDsOfModuleIDs: Unit(of: .world, asserting: .noInteraction),
-		.holdingOwnRowsOfCleanDeclarations: Unit(of: .world, asserting: .noInteraction),
 		.holdingModuleBindingColumns: Unit(of: .record, asserting: .flatInRoots),
 		// Provisional, until the growth fuzzer confirms it: a fold's columns and its space are the IDs one world touches.
 		.sizingWorldFoldColumns: Unit(of: .world, asserting: .noInteraction),

@@ -729,15 +729,9 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			}
 			continuation.finish()
 			var elements = 0
-			var cleanOwnRows = 0
-			for await work in stream {
-				if work.step == .holdingWorldBindings || work.step == .holdingModuleBindingColumns {
-					elements += work.elementCount
-				} else if work.step == .holdingOwnRowsOfCleanDeclarations {
-					cleanOwnRows += work.elementCount
-				}
+			for await work in stream where work.step == .holdingWorldBindings || work.step == .holdingModuleBindingColumns {
+				elements += work.elementCount
 			}
-			#expect(cleanOwnRows == 0)
 			elementsPerDeclaration.append(Double(elements) / Double(length + rootCount))
 		}
 		#expect(elementsPerDeclaration[0] > 0)
@@ -770,15 +764,9 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			}
 			continuation.finish()
 			var elements = 0
-			var cleanOwnRows = 0
-			for await work in stream {
-				if work.step == .holdingWorldBindings || work.step == .holdingModuleBindingColumns {
-					elements += work.elementCount
-				} else if work.step == .holdingOwnRowsOfCleanDeclarations {
-					cleanOwnRows += work.elementCount
-				}
+			for await work in stream where work.step == .holdingWorldBindings || work.step == .holdingModuleBindingColumns {
+				elements += work.elementCount
 			}
-			#expect(cleanOwnRows == 0)
 			elementsPerDeclaration.append(Double(elements) / Double(valueCount + 1 + rootCount))
 		}
 		#expect(elementsPerDeclaration[0] > 0)

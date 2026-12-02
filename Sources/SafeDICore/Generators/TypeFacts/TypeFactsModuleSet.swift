@@ -158,7 +158,6 @@ actor TypeFactsModuleSet {
 			GenerationWork.record(heldByWorld, by: .holdingWorldBindings)
 			GenerationWork.record(heldByWorld, by: .holdingWorldFacts)
 			GenerationWork.record(servedWorld.bindingIDMapElementCount, by: .holdingWorldIDsOfModuleIDs)
-			GenerationWork.record(servedWorld.cleanOwnBindingRowCount, by: .holdingOwnRowsOfCleanDeclarations)
 			if let observer = TypeFactsServedBindingsObservation.observer {
 				observer(TypeFactsServedBindingsObservation(world: world.description(ofNode: 0), served: servedWorld.bindingRowsDescription, own: world.bindingRowsDescription))
 			}

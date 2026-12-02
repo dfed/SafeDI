@@ -395,11 +395,6 @@ public struct GenerationWork: Sendable {
 		/// world reaches (`TypeFactsWorldIDsOfModuleIDs`), by which it reads the module's rows: two elements each, once per
 		/// world. It mirrors the world's own tables of those values, which hold its own IDs.
 		case holdingWorldIDsOfModuleIDs
-		/// Holding, in a world whose bindings the module serves, its own row of a clean declaration the module holds none of:
-		/// one a world built earlier gave its module ID where it was not clean. Each such row a world holds counts once. None
-		/// on the set today, where a declaration's cleanness follows from its own record; a count here is a declaration whose
-		/// row depends on which root reached it first (`TypeFactsModuleBindings`).
-		case holdingOwnRowsOfCleanDeclarations
 		/// Making the facts of each property of a module's tables (`TypeFactsModuleTables.publishedPropertyFacts(hashed:)`),
 		/// once per property for the module however many worlds give it an ID: each property whose facts are made.
 		case makingModulePropertyFacts

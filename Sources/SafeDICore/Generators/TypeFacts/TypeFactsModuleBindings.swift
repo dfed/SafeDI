@@ -32,8 +32,9 @@
 /// a declaration's row in the build that gives the declaration its module ID, where that world finds it clean. On the set,
 /// whether a declaration is clean follows from its own record, the same in every world, so no row depends on which root
 /// reached the declaration first: a type built as one world's root and beneath another root is two declarations, the
-/// root's never clean. A world that finds a declaration clean that holds no row keeps its own, and counts it
-/// (`GenerationWork.Step.holdingOwnRowsOfCleanDeclarations`), which is none on the set today.
+/// root's never clean. A world that finds a declaration clean that holds no row keeps its own; the oracle
+/// (`TypeFactsModuleBindingsObservation`) reports each such declaration as a row the module does not hold, since none
+/// exists while cleanness follows from the record.
 /// Each store is appended in runs (`TypeFactsSharedValues`), one run a build, so a world that holds the column, built or
 /// not yet frozen, holds every row given before it by one reference per run, and the next build copies none of it.
 ///
@@ -110,6 +111,8 @@ struct TypeFactsModuleBindings: Sendable {
 		var newRows = [Row](repeating: none, count: worldModuleIDs.declarations.count(where: { $0 >= firstNewDeclaration }))
 		var newBindings = [Binding]()
 		var newBindingsBefore = [Int32]()
+		// What the tables hash finding a value the world gave its ID already, by class, is recorded by no step, as the
+		// module IDs' hashing never was: the world's hashing of each value is `GenerationWork.Step.hashingWorldValues`.
 		var valuesHashed = 0
 		func declaredEdges(from index: Int) -> [Int] {
 			graph.edgeIndices(from: index).filter { !world.edgeFacts[$0].isFill }
@@ -172,9 +175,11 @@ struct TypeFactsModuleBindings: Sendable {
 		guard let observer = TypeFactsModuleBindingsObservation.observer else { return }
 		// Each clean node's own bindings in the world, by the module's IDs, beside the row the module holds of it.
 		for index in graph.nodes.indices where world.isCleanNode[index] {
-			guard let row = row(of: worldModuleIDs.declarations[index]) else { continue }
 			let declaredEdges = declaredEdges(from: index)
-			let held = description(of: bindings(of: row), before: bindingsBefore(of: row, edgeCount: declaredEdges.count), module: row.declaringModule, moduleIDs: moduleIDs, tables: tables)
+			// A clean declaration the module holds no row of is one whose row would depend on which root reached it first.
+			let held = row(of: worldModuleIDs.declarations[index]).map { row in
+				description(of: bindings(of: row), before: bindingsBefore(of: row, edgeCount: declaredEdges.count), module: row.declaringModule, moduleIDs: moduleIDs, tables: tables)
+			} ?? ["no row the module holds"]
 			let worldBindings = world.worldBindings(of: index)
 			let folded = description(
 				of: worldBindings.map { binding in

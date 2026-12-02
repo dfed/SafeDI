@@ -2407,11 +2407,6 @@ struct TypeFactsGraph: Sendable {
 		return builtTypes.indices.map { "\($0): \(Array(worldBindings(of: $0)))" } + ["every row: \(everyRow.bindings) at \(everyRow.offsets)"]
 	}
 
-	/// How many clean nodes the graph keeps its own rows of bindings of, which the module holds no row of.
-	var cleanOwnBindingRowCount: Int {
-		storage.fields.bindingRows.cleanOwnRowCount
-	}
-
 	/// The 32-bit elements of the world's IDs of the module's, by which the graph reads the module's rows of bindings.
 	var bindingIDMapElementCount: Int {
 		storage.fields.bindingRows.idMapElementCount
