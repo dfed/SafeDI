@@ -94,11 +94,13 @@ struct SafeDIToolTypeFactsFamilyTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_plainBuilder() -> Plain {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.plainBuilder.leaf { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = safeDIOverrides.plainBuilder.safeDIBuilder { safeDIBuilder(leaf) } else { Plain(leaf: leaf) }
+		        func __safeDI_plainBuilder(safeDIOverrides: Plain.SafeDIMockConfiguration) -> Plain {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Plain(leaf: leaf) }
 		        }
-		        let plainBuilder = Instantiator<Plain>(__safeDI_plainBuilder)
+		        let plainBuilder = Instantiator<Plain> {
+		            __safeDI_plainBuilder(safeDIOverrides: safeDIOverrides.plainBuilder)
+		        }
 		        let __safeDI_sharedBuilder__overrides = safeDIOverrides.sharedBuilder
 		        @Sendable nonisolated func __safeDI_sharedBuilder() -> Shared {
 		            let leaf = if let safeDIBuilder = __safeDI_sharedBuilder__overrides.leaf { safeDIBuilder() } else { Leaf() }

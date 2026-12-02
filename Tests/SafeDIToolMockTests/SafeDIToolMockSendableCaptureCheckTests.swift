@@ -44,7 +44,7 @@ struct SafeDIToolMockSendableCaptureCheckTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test
+	@Test(.mocksByTheWalk)
 	mutating func mock_findsNoCaptureOfForwardedValue_whenRootAlsoPromotesLazyWrapperOfItsLabelWhoseTypeSortsEitherSide() async {
 		// Each root forwards `value` and promotes a `LazilyInstantiated` of the same label and type for the panel it
 		// receives; the worker built in a `@Sendable` function reads the forwarded value, which the tree looks up first,
@@ -216,7 +216,7 @@ struct SafeDIToolMockSendableCaptureCheckTests: ~Copyable {
 		"""])
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	mutating func mock_findsNoCapture_whenAliasKeepingItsLabelInsideSendableFunctionAnswersChildBesideRootLazyWrapperOfAliasedType() async {
 		// `Middle`'s alias keeps the label `token` and answers `Leaf`'s receive of the protocol; the wrapper of the protocol
 		// the root promotes for the gauge it receives answers nothing beneath the call, since `Middle` reads the concrete
@@ -278,7 +278,7 @@ struct SafeDIToolMockSendableCaptureCheckTests: ~Copyable {
 		#expect(findings == ["Screen": SendableCaptureFinding(world: false, tree: false)])
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	mutating func mock_findsNoCapture_whenWrapperOnlyPublicMockCallReceivesInsideSendableFunctionIsLeftOutOfMock() async throws {
 		// Only `Cache`'s public mock receives `filter`, inside the `@Sendable` builder of `Wrapper`: promotion leaves it out of
 		// what the internal mock binds, so the call passes `nil` and nothing is captured.

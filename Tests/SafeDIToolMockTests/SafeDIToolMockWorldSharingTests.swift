@@ -5165,10 +5165,13 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockWorldSharingReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let sharedOutput = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await MockWorldSharingObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await body(&filesMade)
+		// Homes are written only where worlds are shared, so both runs write none, and the comparison is of sharing alone.
+		let sharedOutput = try await MockBuilderHomesObservation.$writesHomes.withValue(false) {
+			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+					try await MockWorldSharingObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await body(&filesMade)
+					}
 				}
 			}
 		}
@@ -5189,9 +5192,11 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		// from its tree whatever the report finds.
 		#expect(report.cleanWorldsLoweredCount <= report.worlds.count { $0.builtWholeReason == nil })
 		#expect(report.worldsBuiltWholeForCleanRootsCount == 0)
-		let unsharedOutput = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(false) {
-				try await body(&filesMade)
+		let unsharedOutput = try await MockBuilderHomesObservation.$writesHomes.withValue(false) {
+			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+				try await NodeRecordsObservation.$sharesMockWorlds.withValue(false) {
+					try await body(&filesMade)
+				}
 			}
 		}
 		let sharedFiles = try #require(sharedOutput.generatedFilesByName)
