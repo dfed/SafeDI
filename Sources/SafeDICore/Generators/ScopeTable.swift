@@ -107,6 +107,9 @@ final class ScopeRecord: Sendable {
 	let declaredLazilyInstantiatedInstanceProperties: Set<Property>
 	/// See `Scope.createdBindings`.
 	private let createdBindings: [Property: Property]
+	/// What a mock root's pins read of the scope's type (`DependencyTreeGenerator.mockRootPinReads(of:publicMockCall:)`),
+	/// computed once here so that no mock world walks the type's dependencies again.
+	let mockRootPinReads: DependencyTreeGenerator.MockRootPinReads
 
 	/// See `Scope.calledBuilders`.
 	var calledBuilders: CalledBuilders? {
@@ -170,6 +173,7 @@ final class ScopeRecord: Sendable {
 		sortedDeclaredPropertyForms = scope.sortedDeclaredPropertyForms
 		declaredLazilyInstantiatedInstanceProperties = scope.declaredLazilyInstantiatedInstanceProperties
 		createdBindings = scope.createdBindings
+		mockRootPinReads = DependencyTreeGenerator.mockRootPinReads(of: scope.instantiable, publicMockCall: scope.publicMockCall)
 	}
 }
 

@@ -48,11 +48,11 @@ struct MockWorldsPinColumns: Sendable {
 		// Each declaration's own required receives as keys, by ID, in node order; then the labels each declares, of those
 		// some required receive names, since a key of no other label meets the declaration.
 		let ownByNode = nodes.map { node in
-			let required = node.key.leaf == .none ? DependencyTreeGenerator.propertiesReadByRequiredReceivesFromAbove(of: node.scope.instantiable, publicMockCall: node.scope.publicMockCall) : []
+			let required = node.key.leaf == .none ? node.scope.mockRootPinReads.required : []
 			return Self.sortedUnique(required.map { Self.key(label: labels.id(of: $0.label), set: sets.id(of: $0.propertiesRead)) })
 		}
 		let declaredByNode = nodes.map { node in
-			node.key.leaf == .none ? DependencyTreeGenerator.labelsDeclared(by: node.scope).compactMap(labels.existingID(of:)).sorted() : []
+			node.key.leaf == .none ? node.scope.mockRootPinReads.declaredLabels.compactMap(labels.existingID(of:)).sorted() : []
 		}
 
 		var nodesByComponent = [[Int]](repeating: [], count: graph.componentCount)

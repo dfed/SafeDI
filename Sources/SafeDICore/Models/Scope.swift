@@ -4025,13 +4025,20 @@ extension NearestDeclarations {
 	/// before any change: a construction memo logs each, since a declaration this changes is made at the scope's depth, inside
 	/// its subtree, from one above it.
 	mutating func recordRequiredReceives(of scope: ConstructionScope, reading: (_ label: String, _ declaration: NearestDeclaration?, _ depth: Int) -> Void) {
-		recordRequiredReceives(of: scope.instantiable, publicMockCall: scope.publicMockCall, reading: reading)
+		recordRequiredReceives(scope.mockRootPinReads.required, reading: reading)
 	}
 
 	/// Records what each required receive of `instantiable`, built as `publicMockCall` where it is one, reads, as
 	/// `recordRequiredReceives(of:reading:)` does for a scope of a frozen table.
 	mutating func recordRequiredReceives(of instantiable: Instantiable, publicMockCall: PublicMockCall?, reading: (_ label: String, _ declaration: NearestDeclaration?, _ depth: Int) -> Void = { _, _, _ in }) {
-		for (label, propertiesRead) in DependencyTreeGenerator.propertiesReadByRequiredReceivesFromAbove(of: instantiable, publicMockCall: publicMockCall) {
+		recordRequiredReceives(DependencyTreeGenerator.mockRootPinReads(of: instantiable, publicMockCall: publicMockCall).required, reading: reading)
+	}
+
+	/// Records what each of `requiredReceives` reads, as `recordRequiredReceives(of:reading:)` describes.
+	private mutating func recordRequiredReceives(_ requiredReceives: [DependencyTreeGenerator.MockRootPinReads.Required], reading: (_ label: String, _ declaration: NearestDeclaration?, _ depth: Int) -> Void) {
+		for requiredReceive in requiredReceives {
+			let label = requiredReceive.label
+			let propertiesRead = requiredReceive.propertiesRead
 			let (declaration, depth) = resolving(label)
 			reading(label, declaration, depth)
 			if var nearestDeclaration = declaration,

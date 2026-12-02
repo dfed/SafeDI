@@ -54,26 +54,51 @@ struct TypeFactsMockRootPins: Sendable {
 		countingWorkAs step: GenerationWork.Step? = nil,
 	) {
 		let nodes = graph.nodes
-		var pinSets = TypeFactsInterner<Set<Property>>()
-		// Each node's required receives of a label and its receives of one only if available, as the walk judges them, and
-		// the required receives beneath a frontier.
-		var requiredByNode = [[(label: String, set: Int32)]]()
-		var requiredBeneathByNode = [[(label: String, set: Int32)]]()
-		var onlyIfAvailableByNode = [[(property: Property, dependency: Dependency)]]()
+		// Each node's reads, from its scope's record, which made them once for every world.
+		var onlyIfAvailableByNode = [[DependencyTreeGenerator.MockRootPinReads.OnlyIfAvailable]]()
 		var declaredLabelsByNode = [Set<String>]()
-		requiredByNode.reserveCapacity(nodes.count)
-		for (index, node) in nodes.enumerated() {
-			requiredBeneathByNode.append(requiredSetsBeneath(index).map { ($0.label, pinSets.id(of: $0.propertiesRead)) })
+		var requiredReadsByNode = [[DependencyTreeGenerator.MockRootPinReads.Required]]()
+		onlyIfAvailableByNode.reserveCapacity(nodes.count)
+		declaredLabelsByNode.reserveCapacity(nodes.count)
+		requiredReadsByNode.reserveCapacity(nodes.count)
+		// Only a label some receive only if available of the world reads can be pinned, so only its required read sets are
+		// interned: a world with no such receive interns nothing.
+		var onlyIfAvailableLabels = Set<String>()
+		for node in nodes {
 			guard node.key.leaf == .none else {
-				requiredByNode.append([])
 				onlyIfAvailableByNode.append([])
 				declaredLabelsByNode.append([])
+				requiredReadsByNode.append([])
 				continue
 			}
 			let reads = DependencyTreeGenerator.mockRootPinReads(of: node.scope)
-			requiredByNode.append(reads.required.map { ($0.label, pinSets.id(of: $0.propertiesRead)) })
 			onlyIfAvailableByNode.append(reads.onlyIfAvailable)
 			declaredLabelsByNode.append(reads.declaredLabels)
+			requiredReadsByNode.append(reads.required)
+			for receive in reads.onlyIfAvailable {
+				onlyIfAvailableLabels.insert(receive.property.label)
+			}
+		}
+		var pinSets = TypeFactsInterner<Set<Property>>()
+		// Each node's required receives of a label some receive only if available reads, as the walk judges them, and the
+		// required receives beneath a frontier.
+		var requiredByNode = [[(label: String, set: Int32)]]()
+		var requiredBeneathByNode = [[(label: String, set: Int32)]]()
+		requiredByNode.reserveCapacity(nodes.count)
+		requiredBeneathByNode.reserveCapacity(nodes.count)
+		for (index, requiredReads) in requiredReadsByNode.enumerated() {
+			var requiredBeneath = [(label: String, set: Int32)]()
+			if !onlyIfAvailableLabels.isEmpty {
+				for required in requiredSetsBeneath(index) where onlyIfAvailableLabels.contains(required.label) {
+					requiredBeneath.append((required.label, pinSets.id(of: required.propertiesRead)))
+				}
+			}
+			requiredBeneathByNode.append(requiredBeneath)
+			var required = [(label: String, set: Int32)]()
+			for read in requiredReads where onlyIfAvailableLabels.contains(read.label) {
+				required.append((read.label, pinSets.id(of: read.propertiesRead)))
+			}
+			requiredByNode.append(required)
 		}
 
 		// A label is pinnable where some required receive of it in the world pins some receive of it only if available.
@@ -268,6 +293,6 @@ struct TypeFactsMockRootPins: Sendable {
 	private let requiredSetsByNodeAndLabel: [[String: [Int32]]]
 	/// The root's children it promotes, whose trees production builds above the mocked type.
 	private let promotedChildren: Set<Int>
-	private let onlyIfAvailableByNode: [[(property: Property, dependency: Dependency)]]
+	private let onlyIfAvailableByNode: [[DependencyTreeGenerator.MockRootPinReads.OnlyIfAvailable]]
 	private let declaredLabelsByNode: [Set<String>]
 }

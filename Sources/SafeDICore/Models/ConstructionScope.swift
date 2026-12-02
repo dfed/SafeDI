@@ -46,6 +46,11 @@ struct ConstructionScope: Sendable {
 		table.interner
 	}
 
+	/// See `ScopeRecord.mockRootPinReads`.
+	var mockRootPinReads: DependencyTreeGenerator.MockRootPinReads {
+		record.mockRootPinReads
+	}
+
 	var builtInlineSeamComment: String? {
 		record.builtInlineSeamComment
 	}

@@ -1421,45 +1421,52 @@ extension DependencyTreeGenerator {
 		return receivesPassedNil
 	}
 
-	/// The properties each required receive of `instantiable`, built as `publicMockCall` where it is one, reads from above
-	/// it, by label, as
-	/// `receivesPassedNilInMockTree` walks them: each pins the declaration of its label that every receive of it beneath
-	/// the type reads, back to a type that declares the label.
-	static func propertiesReadByRequiredReceivesFromAbove(of instantiable: Instantiable, publicMockCall: PublicMockCall?) -> [(label: String, propertiesRead: Set<Property>)] {
-		declaredLabelsAndReceivesFromAbove(of: instantiable, publicMockCall: publicMockCall).receives.compactMap { receive in
-			receive.isRequired ? (receive.property.label, receive.propertiesRead) : nil
+	/// What `receivesPassedNilInMockTree` reads of a type's receives from above it and the labels it declares, from one walk
+	/// of its dependencies: computed once per scope of a frozen scope map, when its `ScopeRecord` is made, and read by every
+	/// mock root's pins, pin columns and records (`mockRootPinReads(of:)`), so no world walks a type's dependencies again.
+	/// It holds, for the record's lifetime, one entry per receive from above and the type's declared labels.
+	struct MockRootPinReads: Sendable {
+		/// A required receive: its label, and the properties it reads, which pin the declaration of the label.
+		struct Required: Sendable {
+			let label: String
+			let propertiesRead: Set<Property>
 		}
+
+		/// A receive only if available: the property it receives (an alias's fulfilling property) and its dependency.
+		struct OnlyIfAvailable: Sendable {
+			let property: Property
+			let dependency: Dependency
+		}
+
+		/// The required receives, in declaration order.
+		let required: [Required]
+		/// The receives only if available, in declaration order.
+		let onlyIfAvailable: [OnlyIfAvailable]
+		/// The labels the type declares, which the types it builds receive from it.
+		let declaredLabels: Set<String>
 	}
 
-	/// The receives only if available of the type of `scope` that read from above it, as `receivesPassedNilInMockTree`
-	/// walks them: each with the property it receives (an alias's fulfilling property) and its dependency.
-	static func onlyIfAvailableReceivesFromAbove(of scope: ConstructionScope) -> [(property: Property, dependency: Dependency)] {
-		declaredLabelsAndReceivesFromAbove(of: scope.instantiable, publicMockCall: scope.publicMockCall).receives.compactMap { receive in
-			receive.isRequired ? nil : (receive.property, receive.dependency)
-		}
-	}
-
-	/// What a mock root's pins read of the type of `scope` (`TypeFactsMockRootPins`), from one walk of its dependencies:
-	/// `propertiesReadByRequiredReceivesFromAbove(of:publicMockCall:)`, `onlyIfAvailableReceivesFromAbove(of:)` and
-	/// `labelsDeclared(by:)`, in that order.
-	static func mockRootPinReads(of scope: ConstructionScope) -> (required: [(label: String, propertiesRead: Set<Property>)], onlyIfAvailable: [(property: Property, dependency: Dependency)], declaredLabels: Set<String>) {
-		let (declaredLabels, receives) = declaredLabelsAndReceivesFromAbove(of: scope.instantiable, publicMockCall: scope.publicMockCall)
-		var required = [(label: String, propertiesRead: Set<Property>)]()
-		var onlyIfAvailable = [(property: Property, dependency: Dependency)]()
+	/// What a mock root's pins read of the type `instantiable` declares, built by `publicMockCall`, from one walk of its
+	/// dependencies, which `ScopeRecord` makes once per scope.
+	static func mockRootPinReads(of instantiable: Instantiable, publicMockCall: PublicMockCall?) -> MockRootPinReads {
+		let (declaredLabels, receives) = declaredLabelsAndReceivesFromAbove(of: instantiable, publicMockCall: publicMockCall)
+		var required = [MockRootPinReads.Required]()
+		var onlyIfAvailable = [MockRootPinReads.OnlyIfAvailable]()
 		for receive in receives {
 			if receive.isRequired {
-				required.append((receive.property.label, receive.propertiesRead))
+				required.append(.init(label: receive.property.label, propertiesRead: receive.propertiesRead))
 			} else {
-				onlyIfAvailable.append((receive.property, receive.dependency))
+				onlyIfAvailable.append(.init(property: receive.property, dependency: receive.dependency))
 			}
 		}
-		return (required, onlyIfAvailable, declaredLabels)
+		return MockRootPinReads(required: required, onlyIfAvailable: onlyIfAvailable, declaredLabels: declaredLabels)
 	}
 
-	/// The labels the type of `scope` declares, as `receivesPassedNilInMockTree` walks them: the types it builds receive
-	/// those from it, so no receive of one beneath it reads the declaration above it.
-	static func labelsDeclared(by scope: ConstructionScope) -> Set<String> {
-		declaredLabelsAndReceivesFromAbove(of: scope.instantiable, publicMockCall: scope.publicMockCall).declaredLabels
+	/// What a mock root's pins read of the type of `scope` (`TypeFactsMockRootPins`): its required receives from above it,
+	/// with what each reads, its receives only if available from above it, and the labels it declares, as
+	/// `receivesPassedNilInMockTree` walks them. Read from the scope's record, which computed them once.
+	static func mockRootPinReads(of scope: ConstructionScope) -> MockRootPinReads {
+		scope.mockRootPinReads
 	}
 
 	/// Whether a required receive that reads `requiredReceivePropertiesRead` pins the declaration a receive only if

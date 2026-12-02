@@ -140,11 +140,12 @@ struct MockWorldsTable: Sendable {
 				if declaration.key.isFill || scope.publicMockCall != nil {
 					isExcluded[index] = true
 				}
-				for receive in DependencyTreeGenerator.onlyIfAvailableReceivesFromAbove(of: scope) {
+				let pinReads = scope.mockRootPinReads
+				for receive in pinReads.onlyIfAvailable {
 					onlyIfAvailableLabels[index].insert(receive.property.label)
 				}
-				for (label, _) in DependencyTreeGenerator.propertiesReadByRequiredReceivesFromAbove(of: scope.instantiable, publicMockCall: scope.publicMockCall) {
-					requiredLabels.insert(label)
+				for required in pinReads.required {
+					requiredLabels.insert(required.label)
 				}
 				for (property, _) in scope.sortedDeclaredPropertyForms {
 					if property.propertyType.isLazilyInstantiated {
