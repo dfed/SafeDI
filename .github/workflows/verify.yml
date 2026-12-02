@@ -359,8 +359,7 @@ jobs:
       # From a stamped build of the same commit the step took about 10
       # seconds (run 43762598351), after a change to one test file about 2
       # minutes (43763818802), and from nothing 23 to 26 minutes (runs
-      # 43772841709, 43774444496, 43774447047). The limit is twice the
-      # slowest cold build.
+      # 43772841709, 43774444496, 43774447047).
       #
       # A `release` run with a filter builds here too and then runs the
       # bundle, as the split run's test jobs do. `swift test` does not reuse
@@ -489,10 +488,10 @@ jobs:
           else
             swift test $SWIFT_TEST_ARGUMENTS
           fi
-      # As in "Build and Test on Xcode 26": a test step stopped at its limit
+      # As in "Build and Test on Xcode 26": a test step that is stopped
       # leaves its processes writing the directory the next steps save
       # (.github/scripts/stop-test-processes.sh names the run that lost its
-      # checks to that). Three minutes is about twice the longest it can take.
+      # checks to that).
       - name: Stop What the Tests Left Running
         if: ${{ always() && steps.tests.outcome != 'skipped' }}
         continue-on-error: true
@@ -545,7 +544,6 @@ jobs:
     if: ${{ needs.verify.outputs.split == 'true' }}
     runs-on: ubuntu-latest
     container: swift:6.2
-    # Above the test step's limit by more than the job's other steps take.
     permissions:
       contents: read
       # To read the passed compile checks other runs uploaded.
@@ -602,16 +600,16 @@ jobs:
           identity: ${{ needs.verify.outputs.identity }}
       # The bundle is built for coverage, and "Report Changed Lines No Verify
       # Test Executed on Linux" reads the profiles its processes write.
-      # The limit is twice the slowest group's time with every compile check
-      # compiling: the seam tests took 5.5 minutes, the mock tests 5.0, the
+      # With every compile check
+      # compiling, the seam tests took 5.5 minutes, the mock tests 5.0, the
       # seam smoke seeds 3.4, the other smoke tests 1.9 and the other three
       # groups 1.2 to 1.3 (run 43766692766). The seam tests have since taken
       # 6.5 (run 44097575826), and on the 2.3.0 stack the fuzzer smoke tests
-      # took 10.1 (run 44595917463), so the limit was twice that, rounded
-      # up. Over eight later runs the slowest group took 9.6 to 18.2 minutes
+      # took 10.1 (run 44595917463).
+      # Over eight later runs the slowest group took 9.6 to 18.2 minutes
       # (runs 45850201388 and 45815169776, the seam smoke seeds both times),
       # and the old limit of 21 cut off the seam tests of run 45801718822,
-      # which take 1.4 to 9.6 in the others; the limit is twice 21.
+      # which take 1.4 to 9.6 in the others.
       # After the checkout, whose script it runs, and before the tests.
       - name: Apply Switches
         env:
@@ -670,10 +668,10 @@ jobs:
           retention-days: 1
           # A re-run of the job replaces what an earlier attempt uploaded.
           overwrite: true
-      # As in "Build and Test on Xcode 26": a test step stopped at its limit
+      # As in "Build and Test on Xcode 26": a test step that is stopped
       # leaves its processes writing the directory the next steps save
       # (.github/scripts/stop-test-processes.sh names the run that lost its
-      # checks to that). Three minutes is about twice the longest it can take.
+      # checks to that).
       - name: Stop What the Tests Left Running
         if: ${{ always() && steps.tests.outcome != 'skipped' }}
         continue-on-error: true
@@ -753,7 +751,6 @@ jobs:
     if: ${{ !cancelled() && inputs.pins && needs.verify.result == 'success' && needs.verify.outputs.split == 'true' }}
     runs-on: ubuntu-latest
     container: swift:6.2
-    # That job's limit.
     permissions:
       contents: read
     defaults:
@@ -851,9 +848,7 @@ jobs:
   # is never failed for lines its filter left out. It runs when a group's
   # tests failed, and it reads Linux alone, so the check stays the gate
   # (.github/scripts/report-verify-coverage.sh says what it cannot see).
-  # The job's limit is "Report Changed Lines No Fuzzer Graph Executed on
-  # Linux"'s, which does the same work over more profiles; neither step that
-  # can hang here has been measured in this job yet.
+  # Neither step that can hang here has been measured in this job yet.
   verify-coverage:
     name: Report Changed Lines No Verify Test Executed on Linux
     needs: [verify, verify-tests]
@@ -1030,8 +1025,8 @@ jobs:
   # reads the repository and nothing else, and saving a cache takes no token
   # permission. The step took 23.9 minutes from nothing (run 43772841709),
   # and the job above about 10 seconds from the same commit's build and 2
-  # minutes after a change to one test file; its limit is twice the 25.5
-  # minutes of the slowest full release build (43774444496).
+  # minutes after a change to one test file; the slowest full release build
+  # took 25.5 minutes (43774444496).
   warm-release-cache:
     name: Warm the Release Verify Build Cache
     if: ${{ github.event_name == 'push' || inputs.mode == 'warm' }}
@@ -1198,7 +1193,7 @@ jobs:
   # It always times, whatever the branch changed, since asking for it is the
   # reason to run it. Keep its container, its build command and its check in
   # step with ci.yml's job, whose comments hold the measurements: the build
-  # took 537 to 733 s there, so the limit is the same 25 minutes.
+  # took 537 to 733 s there.
   function-compile-time:
     name: Verify Function Compile Time on Linux
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'function-compile-time' }}
