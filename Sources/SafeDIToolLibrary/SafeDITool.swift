@@ -85,9 +85,8 @@ extension Data {
 	/// Whether the file at `filePath` holds exactly these bytes. It reads the file a chunk at a time, so no copy of an
 	/// output of megabytes is held beside the bytes about to be written: a module's generated file is the largest
 	/// allocation `generate` makes, and reading it whole set the run's peak.
-	/// This reads the disk outside the source rule's patterns: it compares an output with the bytes about to be written,
-	/// which the record checksums as produced, and decides only whether the file is rewritten.
 	private func isHeld(byFileAtPath filePath: String) throws -> Bool {
+		// safedi-source-rule: allow outsideRead — compares an output with the bytes about to be written, which the record checksums as produced; it decides only whether the file is rewritten.
 		guard let file = FileHandle(forReadingAtPath: filePath) else { return false }
 		defer { try? file.close() }
 		var offset = startIndex
