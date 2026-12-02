@@ -44,6 +44,25 @@ struct MockProgramComparisonTests {
 	}
 
 	@Test
+	func compare_isEqual_whenANestedFunctionsLetReadsTheOuterValueItShadows() {
+		let token = "let ifAvailableToken = if let safeDIBuilder = safeDIOverrides.ifAvailableScreen.ifAvailableToken { safeDIBuilder() } else { S3201_AnyIfAvailableToken(S3201_IfAvailableToken()) }"
+		let shadowing = "\(token)\n            func __safeDI_shadowingToken() -> S3201_AnyIfAvailableToken {\n                let ifAvailableToken: S3201_AnyIfAvailableToken = ifAvailableToken\n                return ifAvailableToken\n            }\n            let shadowedToken = __safeDI_shadowingToken()"
+		let walk = Self.edited(Self.ifAvailableWalk, replacing: token, with: shadowing)
+		#expect(MockProgramComparison.compare(records: (Self.ifAvailableRecords, []), walk: (walk, [])) == .equal)
+	}
+
+	/// FAULT 0447's shape: a configuration made fresh reads its field's default, which names a static member of the
+	/// type the configuration's struct is nested in. The run reads field defaults by the field's name.
+	@Test
+	func compare_isEqual_whenAFieldDefaultNamesAStaticMemberOfTheRoot() {
+		func labeled(_ text: String) -> String {
+			let declared = Self.edited(text, replacing: "ifAvailableScreen: S3201_IfAvailableScreen.SafeDIMockConfiguration = .init()\n        ) {", with: "ifAvailableScreen: S3201_IfAvailableScreen.SafeDIMockConfiguration = .init(),\n            label: String = mockLabel\n        ) {")
+			return Self.edited(declared, replacing: "S3201_IfAvailableRoot(ifAvailableScreen: ifAvailableScreen)", with: "S3201_IfAvailableRoot(ifAvailableScreen: ifAvailableScreen, label: S3201_IfAvailableScreen.SafeDIMockConfiguration().label)")
+		}
+		#expect(MockProgramComparison.compare(records: (labeled(Self.ifAvailableRecords), []), walk: (labeled(Self.ifAvailableWalk), [])) == .equal)
+	}
+
+	@Test
 	func compare_isEqual_whenABindingOfAValueToItselfIsDropped() {
 		let walk = Self.edited(Self.ifAvailableWalk, replacing: "        let ifAvailableScreen: S3201_IfAvailableScreen = __safeDI_ifAvailableScreen()\n        return S3201_IfAvailableRoot(ifAvailableScreen: ifAvailableScreen)", with: "        return S3201_IfAvailableRoot(ifAvailableScreen: __safeDI_ifAvailableScreen())")
 		#expect(MockProgramComparison.compare(records: (Self.ifAvailableRecords, []), walk: (walk, [])) == .equal)

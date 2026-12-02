@@ -19,7 +19,6 @@
 // SOFTWARE.
 
 import Foundation
-import Synchronization
 
 /// One definition of "these two mocks are the same program" (the harness audit of 2026-12-01, section 6.1), computed from
 /// parsed Swift. Both `mock()`s run on symbols with every local function and home inlined, so where a function is declared,
@@ -91,16 +90,16 @@ public enum MockProgramComparison {
 	) -> (verdict: Verdict, gains: [String]) {
 		// The run inlines every call, so a cycle's builders called eagerly nest as deep as `MockProgramRun.callDepthLimit`
 		// before it gives up: deeper than a test thread's stack holds. The comparison runs on a thread of its own with room.
-		let verdict = Mutex<(verdict: Verdict, gains: [String])?>(nil)
+		let verdict = ComparisonOutcome()
 		let finished = DispatchSemaphore(value: 0)
 		let thread = Thread {
-			verdict.withLock { $0 = comparing(records: records, walk: walk, acceptsEnteredPlaces: acceptsEnteredPlaces) }
+			verdict.set(comparing(records: records, walk: walk, acceptsEnteredPlaces: acceptsEnteredPlaces))
 			finished.signal()
 		}
 		thread.stackSize = 1 << 30
 		thread.start()
 		finished.wait()
-		let result = verdict.withLock { $0 } ?? (.harnessFault("the comparison gave no verdict"), [])
+		let result = verdict.value ?? (.harnessFault("the comparison gave no verdict"), [])
 		return keepingCalledLines ? result : (result.verdict, result.gains.filter { !$0.hasPrefix(calledLinePrefix) })
 	}
 
@@ -587,4 +586,19 @@ public enum MockProgramComparison {
 public enum MockProgramEnteredFormName: Sendable {
 	case plain
 	case sendableBesidePlain
+}
+
+/// The verdict a comparison's own thread hands back to the thread that waits for it.
+private final class ComparisonOutcome: Sendable {
+	// An `NSLock` rather than a `Mutex`, which needs macOS 15: this target compiles for the package’s `platforms`.
+	private let lock = NSLock()
+	nonisolated(unsafe) private var outcome: (verdict: MockProgramComparison.Verdict, gains: [String])?
+
+	func set(_ outcome: (verdict: MockProgramComparison.Verdict, gains: [String])) {
+		lock.withLock { self.outcome = outcome }
+	}
+
+	var value: (verdict: MockProgramComparison.Verdict, gains: [String])? {
+		lock.withLock { outcome }
+	}
 }
