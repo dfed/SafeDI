@@ -32,7 +32,7 @@ WRAP_PLAIN = ("Instantiator", "LazilyInstantiated")
 WRAP_SENDABLE = ("SendableInstantiator", "SendableLazilyInstantiated")
 
 
-def gen(seed, reverse=False, mocks=False, wide=False, erased=False, cycle_leaf=False):
+def gen(seed, reverse=False, mocks=False, wide=False, erased=False, cycle_leaf=False, holder=False):
     r = random.Random(seed ^ 0x47656E33)
     sendable = r.random() < 0.3  # every wrapper `Sendable`, so a place can be in the `@Sendable` family
     wrappers = WRAP_SENDABLE if sendable else WRAP_PLAIN
@@ -40,6 +40,7 @@ def gen(seed, reverse=False, mocks=False, wide=False, erased=False, cycle_leaf=F
     wr = random.Random(seed ^ 0x57696465)  # `w` only
     er = random.Random(seed ^ 0x45726173)  # `e` only
     cr = random.Random(seed ^ 0x43796C65)  # `c` only
+    hr = random.Random(seed ^ 0x486F6C64)  # `h` only
 
     def mocked(chance):
         return mr.random() < (0.7 if mocks else chance)
@@ -240,6 +241,31 @@ def gen(seed, reverse=False, mocks=False, wide=False, erased=False, cycle_leaf=F
     if r.random() < 0.3:
         cls("App", "AppHub", [("@Instantiated", "appScreen", "AppScreen"), form("widget", "Widget", ["val", "inst"])], attrs="(generateMock: true)")
         drawn.append("hubBuildsScreenAndWidget")
+    if holder:
+        # An unmocked type between a mock and the public mock's call, built through a wrapper of either family whatever
+        # the graph's own: the call is then made inside a `@Sendable` function, or not, apart from its family (a filled
+        # call inside a `@Sendable` function read its own family's builder and override, lane 7's shape).
+        holder_wrapper = hr.choice(WRAP_PLAIN + WRAP_SENDABLE + ("value",))
+        holds = [("@Instantiated", "widget", "Widget") if hr.random() < 0.75 else ("@Instantiated", "widgetBuilder", hr.choice(WRAP_PLAIN[:1] + WRAP_SENDABLE[:1]) + "<Widget>")]
+        if hr.random() < 0.3: holds.insert(0, ("@Received(onlyIfAvailable: true)", "token", "Token?")); drawn.append("holderReadsToken")
+        if hr.random() < 0.6:
+            # A public mock whose only dependency is a place App fills: its call's override is a builder of the filled
+            # value (`plug: { plugApi in … }`), the form whose `@Sendable` family a call inside a `@Sendable` function reads.
+            modules["Lib"].append("public protocol PlugApi: Sendable {}")
+            cls("Lib", "Plug", [("@Instantiated", "plugApi", "any PlugApi")], attrs="(generateMock: .public)", access="")
+            cls("App", "PlugImpl", [], attrs="(fulfillingAdditionalTypes: [PlugApi.self])", conformances=", PlugApi")
+            holds.insert(hr.randrange(len(holds) + 1), ("@Instantiated", "plug", "Plug")); drawn.append("holderHoldsPlug")
+        holder_mocked = hr.random() < 0.2
+        cls("App", "WidgetHolder", holds, attrs="(generateMock: true)" if holder_mocked else "")
+        drawn.append("holderWrapper:" + holder_wrapper + (":mocked" if holder_mocked else ""))
+        host = [("@Instantiated", "widgetHolder", "WidgetHolder") if holder_wrapper == "value" else
+                ("@Instantiated", "widgetHolderBuilder" if "Instantiator" in holder_wrapper else "widgetHolder", f"{holder_wrapper}<WidgetHolder>")]
+        if hr.random() < 0.3:
+            cls("App", "Gauge", [])
+            host.append(("@Instantiated", hr.choice(["plugApiSendableBuilder", "plugApiBuilder", "gadgetApiSendableBuilder"]), "Gauge")); drawn.append("hostLabelTaken:" + host[-1][1])
+        cls("App", "HolderHost", host, attrs="(generateMock: true)")
+        if hr.random() < 0.5:
+            cls("App", "HolderSibling", [("@Instantiated", "widgetHolder", "WidgetHolder")], attrs="(generateMock: true)"); drawn.append("holderSibling")
     if sendable: drawn.append("sendableWrappers")
     text = []
     for name in ("Lib", "App"):
@@ -250,6 +276,6 @@ def gen(seed, reverse=False, mocks=False, wide=False, erased=False, cycle_leaf=F
 
 if __name__ == "__main__":
     flags = "".join(sys.argv[2:])
-    text, drawn = gen(int(sys.argv[1]), "r" in flags, "m" in flags, "w" in flags, "e" in flags, "c" in flags)
+    text, drawn = gen(int(sys.argv[1]), "r" in flags, "m" in flags, "w" in flags, "e" in flags, "c" in flags, "h" in flags)
     if "d" in flags: print(" ".join(drawn))
     else: print(text, end="")
