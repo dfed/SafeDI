@@ -84,7 +84,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"givingWorldIDs": 36, // IDs given per world, until module-wide IDs
 			"hashingWorldValues": 234, // world values hashed per world, until the content split
 			"holdingWorldFacts": 918, // variants, outcomes and answers held per world, until they are made once per module
-			"readingOverridesLocalParentChain": 9, // parent chains folded per mock world, until the content split
+			"readingOverridesLocalParentChain": 18, // parent chains folded per mock world (its walk, the prelay's top graph), until the content split
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
 		])
 		#expect(verdict.debt == [
@@ -134,7 +134,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"hashingWorldValues": 243, // world values hashed per world, until the content split
 			"holdingWorldFacts": 927, // variants, outcomes and answers held per world, until they are made once per module
 			"matchingMockWorldsRows": 9, // rows matched per world, until the content split
-			"readingOverridesLocalParentChain": 18, // parent chains folded per mock world, until the content split
+			"readingOverridesLocalParentChain": 27, // parent chains folded per mock world (its walk, the world built whole beside it, the prelay's top graph), until the content split
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
 			"writingMockWorldsRowColumns": 18, // row columns written per world, until the content split
 		])
