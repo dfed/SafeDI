@@ -26,10 +26,12 @@ extension PluginTargetGraph {
 	/// there, as for the Xcode project plugin, a SafeDIGenerator plugin that predates the file, or a script.
 	init?(besideInputSourcesFileAt inputSourcesFilePath: String) throws {
 		let filePath = inputSourcesFilePath + Self.fileNameSuffix
+		// safedi-source-rule: allow outsideRead — the target graph, before the module is assembled, which every run makes again, one the generate skip admits included; the digest covers its bytes (`GenerateSkip.Digest.Entry.targetGraph`).
 		guard FileManager.default.fileExists(atPath: filePath) else {
 			return nil
 		}
 		do {
+			// safedi-source-rule: allow outsideRead — the target graph, before the module is assembled, which every run makes again, one the generate skip admits included; the digest covers its bytes (`GenerateSkip.Digest.Entry.targetGraph`).
 			self = try JSONDecoder().decode(Self.self, from: Data(contentsOf: URL(fileURLWithPath: filePath)))
 		} catch {
 			throw UnreadableTargetGraphError(path: filePath)

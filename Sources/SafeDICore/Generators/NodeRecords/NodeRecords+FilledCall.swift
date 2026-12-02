@@ -338,12 +338,12 @@ public struct FilledCallRecordsObservation: Sendable {
 	}
 }
 
-/// The records of each filled call of one world (`NodeRecordSources.filledCallRecords(of:)`), each made once: a call's claim
+/// The records of each filled call of one world (`NodeRecordWholeWorldFacts.filledCallRecords(of:)`), each made once: a call's claim
 /// (`NodeRecords.filledSeamCallClaim(of:in:filledCalls:)`) and its place (`NodeRecords.filledSeamCallRecord`) both read
 /// them, and made for each, every filled call's records were made twice.
 struct FilledCallRecordsMemo {
 	/// The records of `call`, a filled seam call of `world`, made the first time they are asked for.
-	mutating func records(of call: DeclarationID, in world: some NodeRecordVariantFacts) -> Result<FilledCallRecords, NodeRecordRefusal> {
+	mutating func records(of call: DeclarationID, in world: some NodeRecordWholeWorldFacts) -> Result<FilledCallRecords, NodeRecordRefusal> {
 		if let records = recordsByCall[call] {
 			return records
 		} else {
@@ -356,7 +356,7 @@ struct FilledCallRecordsMemo {
 	/// The records of `call`, a call of another module's public mock in `world` that fills places, made the first time they
 	/// are asked for: the call's claim (`NodeRecords.publicMockCallClaim(of:in:filledCalls:)`) and its place
 	/// (`NodeRecords.publicMockFilledCallRecord`) both read them.
-	mutating func publicMockRecords(of call: DeclarationID, in world: some NodeRecordVariantFacts) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
+	mutating func publicMockRecords(of call: DeclarationID, in world: some NodeRecordWholeWorldFacts) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
 		if let records = publicMockRecordsByCall[call] {
 			return records
 		} else {
@@ -405,7 +405,22 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
+	/// The labels and functions of every node of `world` but the root (`NodeRecords.takenNames(in:)`), found the first time
+	/// they are asked: each node a mock root's world builds in a `@Sendable` function asks whether a name of the local its
+	/// override is read into is among them (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`), and found for each,
+	/// every such node read every node of the world.
+	mutating func takenNames(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Set<String> {
+		if let takenNames {
+			return takenNames
+		} else {
+			let names = NodeRecords.takenNames(in: world)
+			takenNames = names
+			return names
+		}
+	}
+
 	private var fillCountByType: [TypeDescription: Int]?
+	private var takenNames: Set<String>?
 	private var isBeneathFillByDeclaration: [Bool]?
 	private var recordsByCall = [DeclarationID: Result<FilledCallRecords, NodeRecordRefusal>]()
 	private var publicMockRecordsByCall = [DeclarationID: Result<PublicMockFilledCallRecords, NodeRecordRefusal>]()

@@ -2916,6 +2916,172 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		return (made, missing, dispatchersMade, topGraphsMade, topGraphsBuiltInTasks, topGraphBatches, topGraphsMadeBeforeNames, topGraphsMadeBeforeNamesRead, rebuiltTopGraphInputs, standingInForWorldsNotAdded, topGraphsHandedOut, reports.filter { $0.root.hasPrefix("Root") })
 	}
 
+	@Test
+	mutating func mock_makesCallsPlaceRecordOnceForTheModule_whenTwentyRootsMakeTheCall() async throws {
+		// Twenty roots, each left unbuilt, call `Screen`'s public mock and fill its two builders with equal inputs: the first
+		// root makes the record of the call's place, and every other root reads it from the module's call parts.
+		let roots = (0..<20).map { Self.rootBuildingScreen(named: "Root\($0)") }
+		let shared = try await placeRecordsMade(roots: roots, sharesMockWorlds: true)
+		let apart = try await placeRecordsMade(roots: roots, sharesMockWorlds: false)
+		#expect(shared.recordsMade == 1)
+		#expect(apart.recordsMade == 20)
+		#expect(shared.files == apart.files)
+	}
+
+	@Test
+	mutating func mock_findsBuildersCallPassesUpOnceForTheModule_whenTwentyRootsMakeTheCall() async throws {
+		// Twenty roots claim one call that passes `Screen`'s public mock its builders: the first root finds which builders
+		// the call passes up, and every other root reads them from the module's call parts.
+		let roots = (0..<20).map { Self.rootBuildingScreen(named: "Root\($0)") }
+		let shared = try await placeRecordsMade(roots: roots, sharesMockWorlds: true)
+		let apart = try await placeRecordsMade(roots: roots, sharesMockWorlds: false)
+		#expect(shared.passedUpBuildersFound == 1)
+		#expect(apart.passedUpBuildersFound == 20)
+		#expect(shared.files == apart.files)
+	}
+
+	@Test
+	mutating func mock_readsCallsPlaceRecordOfAnotherRoot_whenRootMakesTheCallBeneathAChild() async throws {
+		// `Root1` makes the call beneath a child of its own, whose configuration its override is read from: the record
+		// reads its override from the configuration the body that places it hands, so both roots read one record.
+		let roots = [Self.rootBuildingScreen(named: "Root0"), Self.rootBuildingScreen(named: "Root1", throughHolder: true)]
+		let shared = try await placeRecordsMade(roots: roots, sharesMockWorlds: true)
+		let apart = try await placeRecordsMade(roots: roots, sharesMockWorlds: false)
+		#expect(shared.recordsMade == 1)
+		#expect(shared.files == apart.files)
+	}
+
+	@Test
+	mutating func mock_makesCallsPlaceRecordOfItsOwn_whenRootBuildsCallUnderAnotherLabel() async throws {
+		// The record's property and the names in scope where the call declares its fills follow the label the call is
+		// built as (`PublicMockCallInputs.Key.propertyLabel`, `ClosedCallKey`).
+		let roots = [Self.rootBuildingScreen(named: "Root0"), Self.rootBuildingScreen(named: "Root1", label: "feedScreen")]
+		let shared = try await placeRecordsMade(roots: roots, sharesMockWorlds: true)
+		let apart = try await placeRecordsMade(roots: roots, sharesMockWorlds: false)
+		#expect(shared.recordsMade == 2)
+		#expect(shared.files == apart.files)
+	}
+
+	@Test
+	mutating func mock_makesCallsPlaceRecordOfItsOwn_whenRootNamesFilledBuilderApart() async throws {
+		// `Root1` forwards a value under the label of the builder `mock()` takes for `Service`'s places, so it names the
+		// builder apart, and the call hands the called builder that name (`FilledCallPlaceKey.FilledBuilder.builderName`).
+		let roots = [Self.rootBuildingScreen(named: "Root0"), Self.rootBuildingScreen(named: "Root1", forwardsBuildersLabel: true)]
+		let shared = try await placeRecordsMade(roots: roots, sharesMockWorlds: true)
+		let apart = try await placeRecordsMade(roots: roots, sharesMockWorlds: false)
+		#expect(shared.recordsMade == 2)
+		#expect(shared.files == apart.files)
+		#expect(shared.files.values.joined().components(separatedBy: "serviceBuilder_: ").count == 2)
+	}
+
+	@Test
+	mutating func mock_makesCallsPlaceRecordOfItsOwn_whenRootBuildsCallAsAnotherType() async throws {
+		// `Root1` builds the call as an instantiator of the called type: the record's property spells another type
+		// (`PublicMockCallInputs.Key.propertyType`).
+		let roots = [Self.rootBuildingScreen(named: "Root0"), Self.rootBuildingScreen(named: "Root1", type: "Instantiator<Screen>")]
+		let shared = try await placeRecordsMade(roots: roots, sharesMockWorlds: true)
+		let apart = try await placeRecordsMade(roots: roots, sharesMockWorlds: false)
+		#expect(shared.files == apart.files)
+	}
+
+	/// A mock root named `name` that instantiates `Screen`, the called public mock, as the property `label` of `type`:
+	/// itself where `throughHolder` is `false`, and otherwise through a `Holder` of its own. Where `forwardsBuildersLabel`,
+	/// it forwards a value under the label of the builder `mock()` takes for `Service`'s places.
+	private static func rootBuildingScreen(named name: String, label: String = "screen", type: String = "Screen", throughHolder: Bool = false, forwardsBuildersLabel: Bool = false) -> String {
+		let forwarded = forwardsBuildersLabel ? ["serviceBuilder: String"] : []
+		let built = throughHolder ? "holder: \(name)Holder" : "\(label): \(type)"
+		let holder = throughHolder ? """
+
+		@Instantiable
+		public final class \(name)Holder: Instantiable {
+		    public init(\(label): \(type)) {
+		        self.\(label) = \(label)
+		    }
+
+		    @Instantiated let \(label): \(type)
+		}
+		""" : ""
+		let parameters = (forwarded + [built]).joined(separator: ", ")
+		let assignments = (forwarded + [built]).map { parameter in
+			let parameterLabel = parameter.components(separatedBy: ":")[0]
+			return "        self.\(parameterLabel) = \(parameterLabel)"
+		}.joined(separator: "\n")
+		let properties = (forwardsBuildersLabel ? ["    @Forwarded let serviceBuilder: String"] : []) + ["    @Instantiated let \(built)"]
+		return """
+
+		@Instantiable(generateMock: true)
+		public final class \(name): Instantiable {
+		    public init(\(parameters)) {
+		\(assignments)
+		    }
+
+		\(properties.joined(separator: "\n"))
+		}
+		""" + holder
+	}
+
+	/// The files `roots`, each a mock root of the module `App` that calls `Screen`'s public mock, of module `Feed`, and fills
+	/// its builders of `Service` and `Logger`, generate, and how many records of a call's place they make
+	/// (`GenerationWork.Step.makingFilledCallPlaceRecord`). Every root is left unbuilt.
+	private mutating func placeRecordsMade(roots: [String], sharesMockWorlds: Bool) async throws -> (files: [String: String], recordsMade: Int, passedUpBuildersFound: Int) {
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
+			import SafeDI
+
+			public protocol Service {}
+
+			public protocol Logger {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service, logger: Logger) {
+			        self.service = service
+			        self.logger = logger
+			    }
+
+			    @Instantiated let service: Service
+			    @Instantiated let logger: Logger
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Feed
+			import SafeDI
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Logger.self])
+			public final class DefaultLogger: Logger, Instantiable {
+			    public init() {}
+			}
+			""" + roots.joined()], dependencies: ["Feed"]),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let (files, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(sharesMockWorlds) {
+				try await observingSkipReports(leavesTreesUnbuilt: true, sharesMockWorlds: sharesMockWorlds) { filesToDelete in
+					try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: sharesMockWorlds ? .recordingIssues : .skipped, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
+					}
+				}
+			}
+		}
+		continuation.finish()
+		var recordsMade = 0
+		var passedUpBuildersFound = 0
+		for await counted in stream {
+			if counted.step == .makingFilledCallPlaceRecord {
+				recordsMade += counted.elementCount
+			} else if counted.step == .findingBuildersCallPassesUp {
+				passedUpBuildersFound += counted.elementCount
+			}
+		}
+		#expect(reports.filter { $0.outcome == MockRootTreeSkipReport.leftUnbuilt }.count >= roots.count)
+		return (files, recordsMade, passedUpBuildersFound)
+	}
+
 	private mutating func observingSkipReports<Output>(leavesTreesUnbuilt: Bool, sharesMockWorlds: Bool = false, _ body: (inout [URL]) async throws -> Output) async throws -> (Output, [MockRootTreeSkipReport]) {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
 		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
