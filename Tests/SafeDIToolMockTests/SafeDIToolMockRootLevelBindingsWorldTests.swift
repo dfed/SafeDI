@@ -41,7 +41,7 @@ struct SafeDIToolMockRootLevelBindingsWorldTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func rootLevelBindings_bindOnlyNodes_whenRootLevelNamesNothingApart() async throws {
 		let report = try await report(of: "Root", in: [
@@ -72,7 +72,7 @@ struct SafeDIToolMockRootLevelBindingsWorldTests: ~Copyable {
 		#expect(report.worldValue(of: "bindsOnlyNodes") == "true")
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func rootLevelBindings_nameSiblingsApart_whenMockPromotesLabelInTwoForms() async throws {
 		// `First` receives `log` by value and `Second` an instantiator of it, so the mock promotes both forms of `log`, which

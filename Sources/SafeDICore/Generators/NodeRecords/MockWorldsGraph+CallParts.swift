@@ -21,8 +21,9 @@
 extension MockWorldsGraph {
 	/// Makes, into `callParts`, the call part of each filled call of another module's public mock that two worlds or more
 	/// make, once for the module: in the top graph of the first of them in the order of the worlds, at its first call of the
-	/// key outside any fill, in the order of that world's declarations. A call whose fills read the caller's scope, or
-	/// whose part is refused, is left to each world, as is a key one world alone makes, which no other world would read.
+	/// key outside any fill, in the order of that world's declarations. A call whose fills read the caller's scope (a
+	/// declaration of the caller's, which another world may declare in another form), or whose part is refused, is left to
+	/// each world, as is a key one world alone makes, which no other world would read.
 	/// Called once, in the driver's serial phase, before any root is named.
 	///
 	/// Beside each part made, whether the call's fills have no finding the tree's check of fills would report is answered
@@ -82,7 +83,9 @@ extension MockWorldsGraph {
 			var readsCallersScope = false
 			let part = Result { () throws(NodeRecordRefusal) -> PublicMockCallFillRecords in
 				try PublicMockCallFillRecords.of(call: call, in: world, mockRootHoles: nil) { facts in
-					readsCallersScope = readsCallersScope || !facts.callerReads.isEmpty
+					// A fill that reads a declaration of the caller's, through the root dispatcher or captured where the call declares
+					// the fill, spells the read as that world's caller declares it, a value or a lazy wrapper's instance.
+					readsCallersScope = readsCallersScope || !facts.callerReads.isEmpty || callerSources.readsCallersDeclaration(facts: facts, call: call)
 					return callerSources.of(facts: facts, call: call, variant: variant)
 				}
 			}

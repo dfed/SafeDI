@@ -257,6 +257,9 @@ extension TypeKeyLayout {
 			record.concreteType.asSource,
 			record.target.callee,
 			"\(record.isErased)",
+			// Whether the function returns the property's type, which decides its return type and where it erases
+			// (`spelledInPlace(_:inClass:at:)`).
+			"\(record.returnsPropertyType)",
 			"\(record.isExtension)",
 			"\(record.isSendable)",
 			record.functionName,

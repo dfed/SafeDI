@@ -706,11 +706,6 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 		return fileHeader + lines.joined(separator: "\n")
 	}
 
-	/// The path in `safeDIOverrides` of the configuration of the feature at `index`.
-	private static func overridePath(toFeatureAt index: Int) -> String {
-		(["safeDIOverrides"] + (0...index).map { "feature\($0)" }).joined(separator: ".")
-	}
-
 	/// The mock of `Root` for a chain of `depth` features instantiated through an `Instantiator`.
 	private static func instantiatorChainMock(depth: Int) -> String {
 		var lines = [
@@ -752,17 +747,32 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 			"    ) -> Root {",
 			"        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { Service() }",
 		]
-		for index in 0..<depth {
-			lines.append("\(indentation(2 + index))func __safeDI_feature\(index)() -> Feature\(index) {")
+		// Laid out from node records, each feature but the last is a function at the mock's top level that builds the next
+		// feature's `Instantiator`, the last feature's function reads its override closure, and `Feature0`'s comes last.
+		for index in 1..<(depth - 1) {
+			lines += [
+				"        func __safeDI_feature\(index)(safeDIOverrides: Feature\(index).SafeDIMockConfiguration) -> Feature\(index) {",
+				"            let feature\(index + 1) = Instantiator<Feature\(index + 1)> {",
+				"                __safeDI_feature\(index + 1)(safeDIOverrides: safeDIOverrides.feature\(index + 1))",
+				"            }",
+				"            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, feature\(index + 1)) } else { Feature\(index)(service: service, feature\(index + 1): feature\(index + 1)) }",
+				"        }",
+			]
 		}
-		lines.append("\(indentation(2 + depth))if let safeDIBuilder = \(overridePath(toFeatureAt: depth - 1)) { safeDIBuilder(service) } else { Feature\(depth - 1)(service: service) }")
-		for index in (0..<depth).reversed() {
-			lines.append("\(indentation(2 + index))}")
-			lines.append("\(indentation(2 + index))let feature\(index) = Instantiator<Feature\(index)>(__safeDI_feature\(index))")
-			if index > 0 {
-				lines.append("\(indentation(2 + index))return if let safeDIBuilder = \(overridePath(toFeatureAt: index - 1)).safeDIBuilder { safeDIBuilder(service, feature\(index)) } else { Feature\(index - 1)(service: service, feature\(index): feature\(index)) }")
-			}
-		}
+		lines += [
+			"        func __safeDI_feature\(depth - 1)(safeDIOverrides: ((Service) -> Feature\(depth - 1))?) -> Feature\(depth - 1) {",
+			"            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(service) } else { Feature\(depth - 1)(service: service) }",
+			"        }",
+			"        func __safeDI_feature0(safeDIOverrides: Feature0.SafeDIMockConfiguration) -> Feature0 {",
+			"            let feature1 = Instantiator<Feature1> {",
+			"                __safeDI_feature1(safeDIOverrides: safeDIOverrides.feature1)",
+			"            }",
+			"            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, feature1) } else { Feature0(service: service, feature1: feature1) }",
+			"        }",
+			"        let feature0 = Instantiator<Feature0> {",
+			"            __safeDI_feature0(safeDIOverrides: safeDIOverrides.feature0)",
+			"        }",
+		]
 		lines += [
 			"        return Root(service: service, feature0: feature0)",
 			"    }",
