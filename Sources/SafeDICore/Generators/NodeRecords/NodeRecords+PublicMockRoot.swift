@@ -50,7 +50,7 @@ extension NodeRecords {
 	/// rename, and is neither built in a `@Sendable` function, unless it builds no child and no name its locals take is
 	/// taken (`isPublicMockSendableLeaf(_:in:takenNames:)`), built for an actor's argument where the records make no extraction of
 	/// it (`NodeRecords+PublicMockActor.swift`), nor a property nothing fulfills, and is no place, or, where
-	/// `NodeRecordsObservation.laysOutPublicMockPlaces` holds (2.4.7), no place the records write other than as the walk
+	/// `NodeRecordsObservation.laysOutPublicMockPlaces` holds (a test, until debt row 47), no place the records write other than as the walk
 	/// does (`isPlaceLaidOutAsWalkWritesIt(_:in:)`)
 	/// (a default-valued parameter is read from the node's configuration, as its construction function takes it); a child
 	/// the root promotes is a constant built by its initializer or its hand-written mock and overridden by a closure, in place and by no other

@@ -38,9 +38,10 @@ extension NodeRecords {
 	/// The arguments of the function that builds `declaration`'s node in a mock whose values are fields of the node's
 	/// configuration: each default-valued one no dependency fulfills that the call does not leave to its default, with its
 	/// position among the arguments the call passes, in the function's order. A node with such a field is configured,
-	/// though it builds no child, and is always built in a function of its own, as the mock's walk builds it.
+	/// though it builds no child, and is always built in a function of its own, as the mock's walk builds it. Read from
+	/// the world, which finds them once per scope and construction (`MockConfigurationFieldArgumentColumn`).
 	static func mockConfigurationFieldArguments(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> [(position: Int, argument: Initializer.Argument)] {
-		mockConfigurationFieldArguments(of: world.scope(of: declaration).instantiable, builtBy: world.construction(of: declaration))
+		world.mockConfigurationFieldArguments(of: declaration)
 	}
 
 	/// The fields of the configuration of a node of `instantiable` built by `construction`, as
