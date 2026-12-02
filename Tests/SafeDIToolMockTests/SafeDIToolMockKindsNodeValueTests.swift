@@ -165,6 +165,50 @@ struct SafeDIToolMockKindsNodeValueTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	/// The source of a type that takes each of `properties` in its initializer.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutWalksValues_whenPromotedTypeIsBuiltAgainBeneathMockedTypesPin() async throws {
+		// `Root` requires `token: Instantiator<Token>`, which pins the `Leaf` beneath its own `Holder`'s `Source` to `nil`.
+		// The `Source` it promotes for its `source` receive is built above `Root` in production, where nothing pins its
+		// `Leaf`, which reads the mock's `token: Token?`. One variant of `Source` serves both calls, so its function takes
+		// the read as a parameter, which the call beneath the pin passes `nil` (the facts' pinned reads).
+		let fixtureFiles = [
+			"Root.swift": Self.type("Root", generateMock: true, properties: ["@Received let token: Instantiator<Token>", "@Received let source: Source", "@Instantiated let holder: Holder"]),
+			"Holder.swift": Self.type("Holder", properties: ["@Instantiated let source: Source"]),
+			"Source.swift": Self.type("Source", properties: ["@Instantiated let leaf: Leaf"]),
+			"Leaf.swift": Self.type("Leaf", properties: ["@Received(onlyIfAvailable: true) let token: Token?"]),
+			"Token.swift": Self.type("Token", properties: []),
+		]
+		let reports = try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+			DifferentialValueProbe("Root.mock().holder.source.leaf.token == nil"),
+			DifferentialValueProbe("{ let token = Token(); return Root.mock(safeDIOverrides: .init(token_Token: token)).source.leaf.token === token }()"),
+			DifferentialValueProbe("{ let token = Token(); return Root.mock(safeDIOverrides: .init(token_Token: token)).holder.source.leaf.token == nil }()"),
+		], filesToDelete: &filesToDelete)
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutWalksValues_whenMockedTypesPinReachesItsOwnPlaceButNotThePromotedTreesOnACycle() async throws {
+		// `Screen` requires `value: Value`, which pins its own `Detail`'s `value: Draft?` to `nil`, but not the `Detail` of
+		// the `Feed` it promotes, whose tree production builds above `Screen`, and which a loop of `Feed` and `Next` builds
+		// again.
+		let fixtureFiles = [
+			"Screen.swift": Self.type("Screen", generateMock: true, properties: ["@Received let value: Value", "@Received let feed: Feed", "@Instantiated let detail: Detail"]),
+			"Value.swift": Self.type("Value", properties: []),
+			"Draft.swift": "public final class Draft {}",
+			"Detail.swift": Self.type("Detail", properties: ["@Received(onlyIfAvailable: true) let value: Draft?"]),
+			"Feed.swift": Self.type("Feed", properties: ["@Instantiated let detail: Detail", "@Instantiated let nextBuilder: Instantiator<Next>"]),
+			"Next.swift": Self.type("Next", properties: ["@Instantiated let feedBuilder: Instantiator<Feed>"]),
+		]
+		let reports = try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+			DifferentialValueProbe("Screen.mock(value: Value()).detail.value == nil"),
+			DifferentialValueProbe("Screen.mock(value: Value()).feed.detail.value == nil"),
+			DifferentialValueProbe("Screen.mock(value: Value()).feed.nextBuilder.instantiate().feedBuilder.instantiate().detail.value == nil"),
+		], filesToDelete: &filesToDelete)
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
+	}
+
 	private static func type(_ name: String, kind: String = "final class", generateMock: Bool = false, conformances: String = "", properties: [String]) -> String {
 		let labelsAndTypes = properties.map { property -> (label: String, type: String) in
 			let declaration = property.components(separatedBy: " let ").last ?? property
