@@ -1108,7 +1108,8 @@ public enum MockProofSizeBound {
 		"run_writesMock_whenTypeWhoseMockIsGeneratedStartsAChainOfFifteenHundredFeaturesEachInstantiatingTheNext()",
 		"run_keepsReadLogsGrowingWithTheChain_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachInstantiatingTheNext()",
 		// Layers of three screens, each building every screen of the next: the walk nests a copy of each layer's builders in
-		// every caller, so its text grows threefold a layer (7 MB at eight). The same test proves the shape at four layers.
+		// every caller, so its text grows threefold a layer (7 MB at eight). The four-layer case of the same test proves the
+		// shape, and expects its walk to run the proof; eight layers are there for the cost of fan-out.
 		"generate_visitsEachGeneratorOnceCollectingTypesOfMock_whenEveryScreenBuildsEveryScreenOfNextLayer()",
 	]
 
