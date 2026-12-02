@@ -14,23 +14,34 @@ import random, sys
 # Flags: `r` reverses every type's declaration order (as gen2.py's `r`); `m` mocks more types (the seam, the panel, the
 # root), as gen2.py's mock mode; `w` widens the public mock's draws from a stream of its own (so a graph without `w`
 # is unchanged): `Widget` is `.public` or a plain mock with a public initializer, its token is held by value or lazily,
-# and `WidgetStep` builds it again through either instantiator, held by value or lazily. Every draw is from the seed's own streams, so a
-# seed names one graph on every machine.
+# and `WidgetStep` builds it again through either instantiator, held by value or lazily. `t` adds a third module from a
+# stream of its own (so a graph without `t` is unchanged), between Lib and App:
+#   Kit  (package shop, imports Lib): `KitGadget`, a `.public` mock whose initializer App cannot call, fulfills
+#        `GadgetApi`, so App fills `Widget`'s place of it with a call of `KitGadget`'s public mock; `KitGadget` holds a
+#        place of `KitPartApi`, a protocol App fulfills one graph in three (`KitPartImpl`), so the fill's call fills its
+#        own place, and otherwise passes its builder up to App's mock (the fill's node is a call of another module's public
+#        mock that passes a builder up). `Widget` always holds the `GadgetApi` place under `t`, and App declares no
+#        `GadgetImpl`, which would fulfill `GadgetApi` twice.
+# Every draw is from the seed's own streams, so a seed names one graph on every machine.
 WRAP_PLAIN = ("Instantiator", "LazilyInstantiated")
 WRAP_SENDABLE = ("SendableInstantiator", "SendableLazilyInstantiated")
 
 
-def gen(seed, reverse=False, mocks=False, wide=False):
+def gen(seed, reverse=False, mocks=False, wide=False, three=False):
     r = random.Random(seed ^ 0x47656E33)
     sendable = r.random() < 0.3  # every wrapper `Sendable`, so a place can be in the `@Sendable` family
     wrappers = WRAP_SENDABLE if sendable else WRAP_PLAIN
     mr = random.Random(seed ^ 0x6D6F636B33)
     wr = random.Random(seed ^ 0x57696465)  # `w` only
+    tr = random.Random(seed ^ 0x4B697433)  # `t` only
 
     def mocked(chance):
         return mr.random() < (0.7 if mocks else chance)
 
     modules = {"Lib": ["import SafeDI"], "App": ["import SafeDI", "import Lib"]}
+    if three:
+        modules["Kit"] = ["import SafeDI", "import Lib"]
+        modules["App"].append("import Kit")
     drawn = []
 
     def form(label, type_name, choices):
@@ -79,7 +90,7 @@ def gen(seed, reverse=False, mocks=False, wide=False):
     if r.random() < 0.3: part.append(("@Received(onlyIfAvailable: true)", "session", "Session?")); drawn.append("widgetPartReadsSession")
     cls("Lib", "WidgetPart", part)
     widget = [form("widgetPart", "WidgetPart", ["val", "val", "inst", "lazy"])]
-    gadget = r.random() < 0.5
+    gadget = r.random() < 0.5 or three  # the draw is made either way, so `r` reads the same values
     if gadget:
         widget.append(("@Instantiated", "gadget", "any GadgetApi")); drawn.append("widgetHoldsPlace")
     if r.random() < 0.4:
@@ -98,6 +109,19 @@ def gen(seed, reverse=False, mocks=False, wide=False):
     if plain_mock: drawn.append("widgetPlainMock")
     cls("Lib", "Widget", widget, attrs="(generateMock: true)" if plain_mock else "(generateMock: .public)", access="public" if plain_mock else "")
 
+    # Kit (`t` only): another module's public mock that fills `Widget`'s place and holds a place of its own.
+    kit_part_filled = False
+    if three:
+        modules["Kit"].append("public protocol KitPartApi: Sendable {}")
+        kind = tr.choice(["val", "val", "val", "inst", "lazy"])  # from `tr`, as every Kit draw, so App's draws read `r` as without `t`
+        kit = [("@Instantiated", "kitPart", "any KitPartApi") if kind == "val" else ("@Instantiated", "kitPartBuilder", f"{wrappers[0]}<any KitPartApi>") if kind == "inst" else ("@Instantiated", "kitPart", f"{wrappers[1]}<any KitPartApi>")]
+        drawn.append("kitPart:" + ("value" if kit[0][2] == "any KitPartApi" else kit[0][2].split("<")[0]))
+        if tr.random() < 0.4:
+            kit.insert(tr.randrange(2), ("@Received(onlyIfAvailable: true)", "token", "Token?")); drawn.append("kitGadgetReadsToken")
+        cls("Kit", "KitGadget", kit, attrs="(fulfillingAdditionalTypes: [GadgetApi.self], generateMock: .public)", conformances=", GadgetApi", access="")
+        kit_part_filled = tr.random() < 1 / 3
+        drawn.append("kitPartFilled" if kit_part_filled else "kitPartPassedUp")
+
     # App: the fills, the root and the mocked consumers.
     other_package = r.random() < 0.25
     if other_package: drawn.append("appInOtherPackage")
@@ -107,10 +131,12 @@ def gen(seed, reverse=False, mocks=False, wide=False):
     elif hole_reads == "token": fill.append(("@Received(onlyIfAvailable: true)", "token", "Token?"))
     drawn.append("holeFillReads:" + hole_reads)
     cls("App", "HoleImpl", fill, attrs="(fulfillingAdditionalTypes: [HoleApi.self])", conformances=", HoleApi")
-    gadget_filled = gadget and r.random() < 0.6
+    gadget_filled = gadget and r.random() < 0.6 and not three  # under `t`, Kit's `KitGadget` fulfills `GadgetApi`
+    if three and kit_part_filled:
+        cls("App", "KitPartImpl", [], attrs="(fulfillingAdditionalTypes: [KitPartApi.self])", conformances=", KitPartApi")
     if gadget_filled:
         cls("App", "GadgetImpl", [], attrs="(fulfillingAdditionalTypes: [GadgetApi.self])", conformances=", GadgetApi"); drawn.append("gadgetFilled")
-    elif gadget: drawn.append("gadgetPassedUp")
+    elif gadget and not three: drawn.append("gadgetPassedUp")
     root = [("@Instantiated", "session", "Session")] if session_read == "required" or r.random() < 0.5 else []
     root.append(form("featureSeam", "FeatureSeam", ["val", "val", "inst"]))
     cls("App", "AppRoot", root, attrs="(isRoot: true" + (", generateMock: true)" if mocked(0.3) else ")"))
@@ -127,7 +153,7 @@ def gen(seed, reverse=False, mocks=False, wide=False):
         drawn.append("hubBuildsScreenAndWidget")
     if sendable: drawn.append("sendableWrappers")
     text = []
-    for name in ("Lib", "App"):
+    for name in ("Lib", "Kit", "App") if three else ("Lib", "App"):
         package = "other" if name == "App" and other_package else "shop"
         text += [f"// module: {name} package: {package}"] + modules[name]
     return "\n".join(text) + "\n", drawn
@@ -135,6 +161,6 @@ def gen(seed, reverse=False, mocks=False, wide=False):
 
 if __name__ == "__main__":
     flags = "".join(sys.argv[2:])
-    text, drawn = gen(int(sys.argv[1]), "r" in flags, "m" in flags, "w" in flags)
+    text, drawn = gen(int(sys.argv[1]), "r" in flags, "m" in flags, "w" in flags, "t" in flags)
     if "d" in flags: print(" ".join(drawn))
     else: print(text, end="")

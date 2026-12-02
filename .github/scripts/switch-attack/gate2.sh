@@ -16,6 +16,9 @@ case $mode in production) gflag="" ;; mocks) gflag=m ;; *) echo "GATE_MODE is pr
 # GATE_WIDE=1 adds gen3.py's `w` draws (plain or `.public` Widget, lazy token and step, either instantiator).
 # GATE_KEEP_APPROVED=1 keeps reader-approved graphs too, for drawer-every-field.sh's value probes.
 [ "${GATE_WIDE:-0}" = 1 ] && gflag="${gflag}w"
+# GATE_THREE=1 adds gen3.py's `t` draws (a third module, Kit, whose public mock fills Widget's place and holds a place of
+# its own, which App fills or the fill's call passes up).
+[ "${GATE_THREE:-0}" = 1 ] && gflag="${gflag}t"
 # gen3.py draws accepted graphs without a repair (98 of its first 100 seeds with the c0752c562 tool), so GATE_DRAWS has
 # no meaning here.
 if [ $# -lt 5 ]; then echo "usage: gate2.sh ON_TOOL OFF_TOOL FIRST_SEED LAST_SEED WORKERS [OUTPUT_DIRECTORY]" >&2; exit 2; fi
