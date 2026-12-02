@@ -35,8 +35,10 @@ extension MockLowering {
 		mockConditionalCompilation: String?,
 		sendableConfigurationTypeNames: Set<String>,
 		publicMockContext: PublicMockContext?,
-	) -> (mergedCodes: [String], configurationCode: String?, fulfillers: Set<FulfillerImports.Fulfiller>) {
-		let loweredRoots = roots.map { (code: $0.lowered.code, records: $0.lowered.configurations) }
+	) -> (rootedConfigurationCodes: [String?], configurationCode: String?, fulfillers: Set<FulfillerImports.Fulfiller>) {
+		// Only the records: the roots' code, the largest text of the module's mocks, is the caller's, which appends each root's
+		// own configuration to it in place rather than holding a merged copy beside it.
+		let recordsByRoot = roots.map(\.lowered.configurations)
 		// A configuration `@Sendable`-typed, as a type a `Sendable` wrapper builds anywhere in the module has, takes
 		// `@Sendable` closures (`configurationStruct(amongConfigurationsTypedSendable:)`); a public mock's, and a public mock's
 		// module-level one too (`publicConfigurationDeclarations`).
@@ -44,9 +46,9 @@ extension MockLowering {
 		var seenTypeNames = Set<String>()
 		var rootedStructs = [String: String]()
 		var sharedExtensions = [(typeName: String, structCode: String)]()
-		let rootsInOrder = zip(roots, loweredRoots).sorted { $0.0.mockedType < $1.0.mockedType }
-		let recordsInRootOrder = rootsInOrder.map(\.1.records)
-		let recordsReadingConfiguration = Self.recordsReadingConfiguration(of: loweredRoots.map(\.records))
+		let rootsInOrder = zip(roots, recordsByRoot).sorted { $0.0.mockedType < $1.0.mockedType }
+		let recordsInRootOrder = rootsInOrder.map(\.1)
+		let recordsReadingConfiguration = Self.recordsReadingConfiguration(of: recordsByRoot)
 		// The declarations the shared file's configurations build, with the mocked type of each root
 		// one comes from, as `generateMockCode`'s `recordFulfillers(configuredBy:inMockOf:)` records them.
 		var fulfillers = Set<FulfillerImports.Fulfiller>()
@@ -54,7 +56,7 @@ extension MockLowering {
 			fulfillers.formUnion(record.fulfillers)
 			fulfillers.formUnion([root.mockedTypeFulfiller].compactMap(\.self))
 		}
-		for (root, records) in rootsInOrder.map({ ($0.0, $0.1.records) }) {
+		for (root, records) in rootsInOrder {
 			// A public mock's records describe its module-level configurations, which are lowered after these.
 			for record in records where record.publicConstruction == nil && record.beneathRepeatedAncestor == nil && seenTypeNames.insert(record.concreteType.asSource).inserted {
 				let typeName = record.concreteType.asSource
@@ -90,19 +92,19 @@ extension MockLowering {
 				}
 			}
 		}
-		let mergedCodes = zip(roots, loweredRoots).map { root, loweredRoot in
-			let code = loweredRoot.code
-			guard let structCode = rootedStructs[root.mockedType.asSource] else { return code }
-			let configurationCode = Self.configurationCode(
-				extensions: [(typeName: root.mockedType.asSource, structCode: structCode)],
-				publicDeclarations: [],
-				mockConditionalCompilation: mockConditionalCompilation,
-			)
-			return code + "\n\n" + configurationCode.trimmingCharacters(in: .whitespacesAndNewlines)
+		// Each root's own configuration, which follows its code in its file.
+		let rootedConfigurationCodes = roots.map { root in
+			rootedStructs[root.mockedType.asSource].map { structCode in
+				Self.configurationCode(
+					extensions: [(typeName: root.mockedType.asSource, structCode: structCode)],
+					publicDeclarations: [],
+					mockConditionalCompilation: mockConditionalCompilation,
+				).trimmingCharacters(in: .whitespacesAndNewlines)
+			}
 		}
 		// Each construction carries the mocked type of the root whose walk recorded it.
-		let publicRecords = rootsInOrder.flatMap { root, loweredRoot in
-			loweredRoot.records.compactMap { record in
+		let publicRecords = rootsInOrder.flatMap { root, records in
+			records.compactMap { record in
 				record.publicConstruction.map { publicConstruction in
 					var publicConstruction = publicConstruction
 					publicConstruction.mockedTypeFulfiller = root.mockedTypeFulfiller
@@ -119,7 +121,7 @@ extension MockLowering {
 		let configurationCode = sharedExtensions.isEmpty && publicDeclarations.isEmpty && moduleDeclarations.isEmpty
 			? nil
 			: Self.configurationCode(extensions: sharedExtensions, publicDeclarations: publicDeclarations + moduleDeclarations, mockConditionalCompilation: mockConditionalCompilation)
-		return (mergedCodes: mergedCodes, configurationCode: configurationCode, fulfillers: fulfillers)
+		return (rootedConfigurationCodes: rootedConfigurationCodes, configurationCode: configurationCode, fulfillers: fulfillers)
 	}
 
 	/// For each type, the first record, across `recordsByRoot` in the roots' order and each root's records in the order its

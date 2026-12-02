@@ -945,26 +945,21 @@ extension DependencyTreeGenerator {
 		}
 
 		// The roots laid out with no tree, their imports read before the pre-pass was released, join the others in type order.
-		var loweredRoots = (loweredTreeRoots + laidOutLoweredRoots).sorted { $0.root.typeDescription < $1.root.typeDescription }
+		var loweredRoots = ((consume loweredTreeRoots) + (consume laidOutLoweredRoots)).sorted { $0.root.typeDescription < $1.root.typeDescription }
 		// Where the pre-pass ran, the configuration records of every root in mocked type order, once for the module: each
 		// root laid out from its clean world expands the entries its walk took, each entry at most once in the module, and
 		// every other root keeps its own records (`MockWorldsConfigurationRecords.configurationRecordsInRootOrder(of:)`).
+		// Only the clean roots are passed, in the same order: another root's records expand no entry, and copying them,
+		// while every root's code is held, would raise the module's peak for a list equal to the one the root holds.
 		var configurationEntriesExpandedCount = 0
 		if let moduleConfigurations {
-			let (recordsByRoot, expandedEntryCount) = moduleConfigurations.configurationRecordsInRootOrder(of: loweredRoots.map { root in
-				cleanConfigurationSurfaces[root.lowered.mockedType]?.items ?? root.lowered.lowered.configurations.map(MockWorldConfigurationSurface.Item.record)
-			})
+			let cleanRoots = loweredRoots.indices.compactMap { index in
+				cleanConfigurationSurfaces[loweredRoots[index].lowered.mockedType].map { (index: index, items: $0.items) }
+			}
+			let (recordsByCleanRoot, expandedEntryCount) = moduleConfigurations.configurationRecordsInRootOrder(of: cleanRoots.map(\.items))
 			configurationEntriesExpandedCount = expandedEntryCount
-			loweredRoots = zip(loweredRoots, recordsByRoot).map { root, records in
-				(
-					root: root.root,
-					lowered: MockLowering.LoweredRoot(
-						mockedType: root.lowered.mockedType,
-						lowered: MockLowering.Result(code: root.lowered.lowered.code, configurations: records, moduleEnteredPlacesUse: root.lowered.lowered.moduleEnteredPlacesUse),
-						emittedMergedCode: root.lowered.emittedMergedCode,
-						mockedTypeFulfiller: root.lowered.mockedTypeFulfiller,
-					),
-				)
+			for (cleanRoot, records) in zip(cleanRoots, recordsByCleanRoot) {
+				loweredRoots[cleanRoot.index].lowered.replaceConfigurations(with: records)
 			}
 		}
 
@@ -1019,13 +1014,6 @@ extension DependencyTreeGenerator {
 			leavesOut: enteredPlacesUses.contains(where: \.leavesOut),
 			slotCount: enteredPlacesUses.map(\.slotCount).max() ?? 0,
 		).dropLast().joined(separator: "\n")
-		let (mergedCodes, mockConfigurationCode, mockConfigurationFulfillers) = MockLowering.configurationCode(
-			of: loweredRoots.map(\.lowered),
-			moduleDeclarations: enteredPlacesDeclaration.map { [$0] } ?? [],
-			mockConditionalCompilation: mockConditionalCompilation,
-			sendableConfigurationTypeNames: sendableConfigurationTypeNames,
-			publicMockContext: publicMockContext,
-		)
 		if let claimsObserver = MockHomeClaimsObservation.observer {
 			var claimsByType = [TypeDescription: MockHomeClaims]()
 			for root in laidOutUnbuiltMockRoots {
@@ -1033,14 +1021,30 @@ extension DependencyTreeGenerator {
 			}
 			claimsObserver(claimsByType)
 		}
+		// The roots' code is read no more but from `loweredRoots`, which hands each root's to its file below.
+		laidOutUnbuiltMockRoots = []
+		let (rootedConfigurationCodes, mockConfigurationCode, mockConfigurationFulfillers) = MockLowering.configurationCode(
+			of: loweredRoots.map(\.lowered),
+			moduleDeclarations: enteredPlacesDeclaration.map { [$0] } ?? [],
+			mockConditionalCompilation: mockConditionalCompilation,
+			sendableConfigurationTypeNames: sendableConfigurationTypeNames,
+			publicMockContext: publicMockContext,
+		)
 		// The extensions that declare each host's homes, as its file writes them.
 		func homeExtensions(_ homeTexts: [(type: TypeDescription, text: String, rows: [Int32])]) -> [String] {
 			Dictionary(grouping: homeTexts, by: \.type).sorted(by: { $0.key < $1.key }).map { homedType, texts in
 				["extension \(homedType.asSource) {", texts.map(\.text).joined(separator: "\n\n"), "}"].joined(separator: "\n")
 			}
 		}
-		let generatedRoots = zip(loweredRoots.map(\.root), mergedCodes).map { root, code in
-			var code = code
+		// Each root's code is moved out of `loweredRoots` and its configuration and homes appended to it in place, so that at
+		// the module's peak no root's code is held twice, as a merged copy would be beside the code it copies.
+		let generatedRoots = zip(loweredRoots.indices, rootedConfigurationCodes).map { index, rootedConfigurationCode in
+			let root = loweredRoots[index].root
+			var code = loweredRoots[index].lowered.takeCode()
+			if let rootedConfigurationCode {
+				code += "\n\n"
+				code += rootedConfigurationCode
+			}
 			if let homeTexts = homeTextsByHost[root.typeDescription] {
 				let extensionText = homeExtensions(homeTexts).joined(separator: "\n\n")
 				if let mockConditionalCompilation {
