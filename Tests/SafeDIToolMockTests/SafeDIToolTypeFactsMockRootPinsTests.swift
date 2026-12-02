@@ -343,6 +343,87 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mockRootPins_layOutFromNodeRecords_whenRequiredReceiveBelowMockRootPinsReadOfFunctionAnotherCallAnswers() async throws {
+		// `Holder`, built beneath `Root`, requires `token: Instantiator<Token>`, which pins `Leaf`'s `token: Token?` beneath
+		// it to `nil`; `Source`, promoted above `Root`, builds `Leaf` reading the mock's `token`. The pin is at `Holder`'s
+		// call of `Source`, below the root, so that call passes `nil` and the root's passes the override.
+		let fixture = Self.pinBelowRootFixture
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil], "\(reports.map(\.everyRefusal))")
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            token: (() -> Token)? = nil,
+		            holder: Holder.SafeDIMockConfiguration = .init(),
+		            source: Source.SafeDIMockConfiguration = .init(),
+		            token_Token: Token? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                token: token,
+		                holder: holder,
+		                source: source
+		            )
+		            self.token_Token = token_Token
+		        }
+
+		        var token: (() -> Token)? { __safeDI_storage.token }
+		        var holder: Holder.SafeDIMockConfiguration { __safeDI_storage.holder }
+		        var source: Source.SafeDIMockConfiguration { __safeDI_storage.source }
+		        let token_Token: Token?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                token: (() -> Token)?,
+		                holder: Holder.SafeDIMockConfiguration,
+		                source: Source.SafeDIMockConfiguration
+		            ) {
+		                self.token = token
+		                self.holder = holder
+		                self.source = source
+		            }
+
+		            let token: (() -> Token)?
+		            let holder: Holder.SafeDIMockConfiguration
+		            let source: Source.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let token_Token: Token? = safeDIOverrides.token_Token
+		        func __safeDI_token() -> Token {
+		            if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        }
+		        let token = Instantiator<Token>(__safeDI_token)
+		        func __safeDI_source(token_Token: Token?, safeDIOverrides: Source.SafeDIMockConfiguration) -> Source {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token_Token) } else { Leaf(token: token_Token) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Source(leaf: leaf) }
+		        }
+		        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+		            let token_Token: Token? = nil
+		            let source: Source = __safeDI_source(token_Token: token_Token, safeDIOverrides: safeDIOverrides.source)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, source) } else { Holder(token: token, source: source) }
+		        }
+		        let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
+		        let source: Source = __safeDI_source(token_Token: token_Token, safeDIOverrides: safeDIOverrides.source)
+		        return Root(source: source, holder: holder)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
+	}
+
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mockRootPins_pinEveryLabel_whenTwentyRequiredReceivesPinTwentyLabels(reversed: Bool) async throws {
@@ -480,6 +561,59 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 		}
 		return (output, reports.sorted { $0.root < $1.root })
 	}
+
+	private static let pinBelowRootFixture: [String: String] = [
+		"Root.swift": """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(source: Source, holder: Holder) {
+		        self.source = source
+		        self.holder = holder
+		    }
+
+		    @Received let source: Source
+		    @Instantiated let holder: Holder
+		}
+		""",
+		"Holder.swift": """
+		@Instantiable
+		public final class Holder: Instantiable {
+		    public init(token: Instantiator<Token>, source: Source) {
+		        self.token = token
+		        self.source = source
+		    }
+
+		    @Received let token: Instantiator<Token>
+		    @Instantiated let source: Source
+		}
+		""",
+		"Source.swift": """
+		@Instantiable
+		public final class Source: Instantiable {
+		    public init(leaf: Leaf) {
+		        self.leaf = leaf
+		    }
+
+		    @Instantiated let leaf: Leaf
+		}
+		""",
+		"Leaf.swift": """
+		@Instantiable
+		public final class Leaf: Instantiable {
+		    public init(token: Token?) {
+		        self.token = token
+		    }
+
+		    @Received(onlyIfAvailable: true) let token: Token?
+		}
+		""",
+		"Token.swift": """
+		@Instantiable
+		public final class Token: Instantiable {
+		    public init() {}
+		}
+		""",
+	]
 
 	private static let secondLapRingFixture: [String: String] = [
 		"Root.swift": """
