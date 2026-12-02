@@ -10,8 +10,9 @@
 set -u
 src=$(cd "$1" && pwd); label=$2; out=$(mkdir -p "$3" && cd "$3" && pwd); here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d "${TMPDIR:-/tmp}/adopter-$label.XXXX"); mkdir -p "$work/links"; ln -s "$src" "$work/links/SafeDI"
-# The Xcode examples name their package "../../../SafeDI", so they build from a path where the checkout is called SafeDI.
-ln -s "$src" "$work/SafeDI"
+# The Xcode examples name their package "../../../SafeDI", which Xcode resolves from the project's real path, so a symlink
+# named SafeDI does not do: they build from a copy of the checkout in a real directory called SafeDI.
+rsync -a --exclude .build --exclude .git "$src/" "$work/SafeDI/"
 { sw_vers; xcodebuild -version; swift --version; git -C "$src" rev-parse HEAD; git -C "$src" diff --stat -- Sources Plugins; } > "$out/environment.txt" 2>&1
 cp -R "$here/shopfront" "$work/shopfront"; sed "s#@SAFEDI@#$work/links/SafeDI#" "$here/shopfront/Package.swift.in" > "$work/shopfront/Package.swift"; rm "$work/shopfront/Package.swift.in"
 (cd "$work/shopfront" && swift build > "$out/shopfront-build.log" 2>&1 && ./.build/debug/Probe > "$out/probe.txt" 2>&1); echo "shopfront exit $?" | tee -a "$out/summary.txt"
