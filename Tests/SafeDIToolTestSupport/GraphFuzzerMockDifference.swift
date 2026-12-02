@@ -986,7 +986,9 @@ private struct Rendering {
 	/// could set an override, once each dropped field reads as a new configuration: every call hands
 	/// `__safeDI_entered.entering` a new configuration of the function's type, a dropped field of that type, or a field
 	/// of the configuration handed to a function that is itself one of these; and a dropped field reaches the function,
-	/// directly or through such a function. In the other outcome no field reaches its node, and so no configuration.
+	/// directly or through such a function. A call that enters the nearest place of its type (`nearestOfType: true`)
+	/// counts only where every function taking that type's configuration is one, since the nearest place's configuration
+	/// was handed to one of them. In the other outcome no field reaches its node, and so no configuration.
 	/// A function declared twice with different configurations, called any other way, or referred to uncalled is not one.
 	func functionsEnteredOnlyWithNewConfigurations(in file: SourceFileSyntax) -> Set<String> {
 		let collector = EnteredFunctionCollector(viewMode: .sourceAccurate)
@@ -997,6 +999,7 @@ private struct Rendering {
 			candidates.remove(name)
 		}
 		var handsDroppedField = Set<String>()
+		var configurationsEnteredAtNearestPlace = [String: String]()
 		// The functions whose handed configuration each candidate is handed a field of.
 		var handedFieldsOfFunctions = [String: Set<String>]()
 		for call in collector.calls {
@@ -1007,13 +1010,17 @@ private struct Rendering {
 			      let callee = handed.calledExpression.as(MemberAccessExprSyntax.self),
 			      Self.isEnteredPlaces(callee.base),
 			      callee.declName.baseName.text == Self.enteringFunctionName,
-			      // A call that enters the nearest place of its type takes that place's configuration where there is one,
-			      // which may set an override, whatever configuration it hands.
-			      handed.arguments.count == 2,
-			      let handedConfiguration = handed.arguments.dropFirst().first, handedConfiguration.label == nil
+			      let handedConfiguration = handed.arguments.dropFirst().first, handedConfiguration.label == nil,
+			      handed.arguments.count == 2 || Self.entersNearestPlaceOfType(handed)
 			else {
 				candidates.remove(name)
 				continue
+			}
+			if handed.arguments.count == 3 {
+				// A call that enters the nearest place of its type takes that place's configuration where there is one,
+				// which a call of a function taking a configuration of that type handed: one of these only when every
+				// such function is one.
+				configurationsEnteredAtNearestPlace[name] = configuration
 			}
 			if let field = droppedFieldOfHandedConfiguration(readBy: handedConfiguration.expression) ?? leftOutEntryOfDroppedField(handed)?.field, field.type == configuration {
 				handsDroppedField.insert(name)
@@ -1033,6 +1040,11 @@ private struct Rendering {
 				candidates.remove(name)
 				changed = true
 			}
+			for (name, configuration) in configurationsEnteredAtNearestPlace where candidates.contains(name) {
+				guard collector.configurationsByFunction.contains(where: { $0.value.contains(configuration) && !candidates.contains($0.key) }) else { continue }
+				candidates.remove(name)
+				changed = true
+			}
 		}
 		// Of those, the ones a dropped field reaches.
 		var reached = handsDroppedField.intersection(candidates)
@@ -1045,6 +1057,12 @@ private struct Rendering {
 			}
 		}
 		return reached
+	}
+
+	/// Whether `entering` is `__safeDI_entered.entering(slot, configuration, nearestOfType: true)`.
+	private static func entersNearestPlaceOfType(_ entering: FunctionCallExprSyntax) -> Bool {
+		guard entering.arguments.count == 3, let last = entering.arguments.last else { return false }
+		return last.label?.text == nearestOfTypeArgumentLabel && last.expression.as(BooleanLiteralExprSyntax.self)?.literal.tokenKind == .keyword(.true)
 	}
 
 	/// The name of the nearest function around `position` that takes the places entered.
