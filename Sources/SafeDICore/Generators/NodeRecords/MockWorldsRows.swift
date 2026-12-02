@@ -809,8 +809,8 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.madeAgainProperties(of: variant)
 	}
 
-	func edgeFacts(from declaration: DeclarationID) -> ArraySlice<TypeFactsEdge> {
-		declaration == TypeFactsGraph.noRoot ? [] : graph.edgeFacts(from: declaration)
+	func edgeFacts(from declaration: DeclarationID) -> TypeFactsNodeEdges {
+		declaration == TypeFactsGraph.noRoot ? TypeFactsNodeEdges(column: graph.edgeFacts, node: 0, edges: 0..<0) : graph.edgeFacts(from: declaration)
 	}
 
 	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent> {
