@@ -497,8 +497,12 @@ extension NodeRecords {
 		// does (`mockConstructionRecord`), and as the walk passes it (`ScopeGenerator.passing(_:orBuilding:)`).
 		let promotedAlternatives = inputs.promotedParameterName.map { [publicMockPromotedAlternative(named: $0, of: property.typeDescription.unwrapped)] } ?? []
 		record.sharingFields = PlaceSharingFields(passedArguments: passedArguments, constructionValue: nil, alternatives: promotedAlternatives + alternatives, argumentValues: argumentValues, functionReturnType: nil)
-		// An erased call's function returns the property's type, as an erased construction's does.
-		return inputs.isMockErased ? mockErasedDecoration(of: record) : record
+		// An erased call's function returns the property's type, as an erased construction's does. So does a call's function
+		// that tries a value of the property's type first, the override closure's or the one `mock()` takes for a call it
+		// promotes, as the walk's builder function does (`MockLowering.Walk`'s `builderFunctionDeclarationLine`): a call
+		// that fills a place of a type the called mock's type fulfills, such as a protocol it names in
+		// `fulfillingAdditionalTypes`, could return neither from a function that returns the called type.
+		return inputs.isMockErased || !record.alternatives.isEmpty ? mockErasedDecoration(of: record) : record
 	}
 }
 
