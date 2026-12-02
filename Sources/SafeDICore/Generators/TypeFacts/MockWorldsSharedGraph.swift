@@ -226,13 +226,15 @@ extension TypeFactsGraph {
 	/// leaf whose subtree is the mock worlds' shared graph's (`MockWorldsSharedGraph`). Its variants of a frontier are the
 	/// calls the world makes into the shared graph, keyed as the world built whole keys them.
 	/// Its records' facts are read from, and made into, `recordFacts`, the mock driver's store.
-	init(topOf root: ConstructionScope, forMockGeneration: Bool, recordFacts: inout TypeFactsRecordFacts.ByRecord, frontierRows: (TypeFactsDeclaration) -> FrontierRows?) {
+	/// Each declaration it reaches is held as `sharedDeclaration` gives it (`TypeFactsWalk.init(roots:frontierRows:sharedDeclaration:recordFacts:)`).
+	init(topOf root: ConstructionScope, forMockGeneration: Bool, recordFacts: inout TypeFactsRecordFacts.ByRecord, sharedDeclaration: (TypeFactsDeclaration) -> TypeFactsDeclaration = { $0 }, frontierRows: (TypeFactsDeclaration) -> FrontierRows?) {
 		self.init(
 			roots: [TypeFactsDeclaration(scope: root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false)],
 			forMockGeneration: forMockGeneration,
 			mockRootNames: MockRootNames(),
 			seeds: nil,
 			frontierRows: frontierRows,
+			sharedDeclaration: sharedDeclaration,
 			recordFacts: &recordFacts,
 		)
 	}
@@ -469,7 +471,10 @@ struct MockWorldsSharedGraph: Sendable {
 		let unseeded = inputs.unseeded
 		let frontierRowsByNode = inputs.frontierRowsByNode
 		var recordFacts = TypeFactsRecordFacts.ByRecord(reading: inputs.recordFacts)
-		let topGraph = TypeFactsGraph(topOf: table.declaration(ofID: table.rootDeclaration(ofWorld: world)).scope, forMockGeneration: true, recordFacts: &recordFacts) { declaration in
+		// The world's graph holds the table's declarations, which every world's top graph shares, never its own copies: on a
+		// module of many mock roots, a copy per world of each declaration its top graph reaches was most of the worlds'
+		// small allocations while they wait to be lowered.
+		let topGraph = TypeFactsGraph(topOf: table.declaration(ofID: table.rootDeclaration(ofWorld: world)).scope, forMockGeneration: true, recordFacts: &recordFacts, sharedDeclaration: { declaration in table.declarationID(of: declaration).map(table.declaration(ofID:)) ?? declaration }) { declaration in
 			guard let id = table.declarationID(of: declaration), !top.contains(id), let node = unseeded.graph.index(of: declaration) else { return nil }
 			return frontierRowsByNode[node]
 		}

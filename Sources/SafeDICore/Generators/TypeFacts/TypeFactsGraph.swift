@@ -184,8 +184,8 @@ struct TypeFactsGraph: Sendable {
 	/// hid what they hide there (`init(topOf:forMockGeneration:mockRootNames:frontierRows:)`).
 	///
 	/// Its records' facts are read from, and made into, `recordFacts`, the mock driver's store (`TypeFactsRecordFacts.ByRecord`).
-	init(roots: [TypeFactsDeclaration], forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, frontierRows: (TypeFactsDeclaration) -> FrontierRows? = { _ in nil }, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
-		let walk = TypeFactsWalk(roots: roots, frontierRows: frontierRows, recordFacts: &recordFacts)
+	init(roots: [TypeFactsDeclaration], forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, frontierRows: (TypeFactsDeclaration) -> FrontierRows? = { _ in nil }, sharedDeclaration: (TypeFactsDeclaration) -> TypeFactsDeclaration = { $0 }, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
+		let walk = TypeFactsWalk(roots: roots, frontierRows: frontierRows, sharedDeclaration: sharedDeclaration, recordFacts: &recordFacts)
 		self.init(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, recordFacts: &recordFacts)
 	}
 
@@ -3544,8 +3544,10 @@ struct TypeFactsWalk {
 	}
 
 	/// The walk from each of `roots` in order; a declaration `frontierRows` gives rows of is a leaf of it. The dispatchers
-	/// of each call it reaches are read from, and made into, `recordFacts`.
-	init(roots: [TypeFactsDeclaration], frontierRows: (TypeFactsDeclaration) -> TypeFactsGraph.FrontierRows?, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
+	/// of each call it reaches are read from, and made into, `recordFacts`. Each node the walk reaches is held as
+	/// `sharedDeclaration` gives it: an equal declaration that every world of a module can hold, so that the world's graph
+	/// holds no declaration of its own where the module holds one (the mock worlds' table, `MockWorldsTable`).
+	init(roots: [TypeFactsDeclaration], frontierRows: (TypeFactsDeclaration) -> TypeFactsGraph.FrontierRows?, sharedDeclaration: (TypeFactsDeclaration) -> TypeFactsDeclaration = { $0 }, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
 		// Building the graph is an edge: it reads each record's properties and labels once per node, and interns them. The
 		// walk asks for a node's edges once, when it first reaches the node, so in node order, and each edge's entry among
 		// its scope's properties to generate, or among its fills, is appended in edge order.
@@ -3562,7 +3564,7 @@ struct TypeFactsWalk {
 		var frontiers = [TypeFactsGraph.FrontierRows?]()
 		// The walk asks for a node's edges once, in node order, so this counts the nodes.
 		var nodeIndex: Int32 = -1
-		let graph = OrderedGraph(roots: roots) { declaration in
+		let graph = OrderedGraph(roots: roots.map(sharedDeclaration)) { declaration in
 			nodeIndex += 1
 			let frontier = frontierRows(declaration)
 			frontiers.append(frontier)
@@ -3581,7 +3583,7 @@ struct TypeFactsWalk {
 				fillsOfCalls.append(FillsOfCall(scope: declaration.scope, fillEdges: fillEdges))
 				sendabilityCalls.append(TypeFactsGraph.sendabilityCall(at: nodeIndex, fillEdges: fillEdges, dispatchers: recordFacts.fillSendabilityDispatchers(of: declaration.scope), keys: &fillKeys))
 			}
-			return edges.map(\.target)
+			return edges.map { sharedDeclaration($0.target) }
 		}
 		self.graph = graph
 		self.edgeEntries = edgeEntries
