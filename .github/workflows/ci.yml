@@ -1952,8 +1952,39 @@ jobs:
       # uploads. codecov.yml holds its status for one `macos` upload, so with
       # several parts the status, which gates nothing, is first posted from
       # one part and then corrected by the others.
+      # The upload is tried up to three times, five minutes each. The action
+      # fetches Codecov's uploader on every run, with no retry and no limit of
+      # its own: one fetch of its 20 MB stalled for 12.5 minutes and failed a
+      # job whose every test had passed (run 46901180705). An attempt that
+      # fails or reaches its limit does not fail the job; the last one does.
+      # An upload that reached Codecov before its attempt failed is sent
+      # again, which changes nothing: Codecov sums a flag's uploads of a
+      # commit, and the same report adds no line.
       - name: Upload Coverage Reports
+        id: coverage-upload
         if: success()
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: codecov/codecov-action@v7
+        with:
+          fail_ci_if_error: true
+          verbose: true
+          os: macos
+          flags: macos
+      - name: Upload Coverage Reports Again
+        id: coverage-upload-again
+        if: success() && steps.coverage-upload.outcome == 'failure'
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: codecov/codecov-action@v7
+        with:
+          fail_ci_if_error: true
+          verbose: true
+          os: macos
+          flags: macos
+      - name: Upload Coverage Reports a Third Time
+        if: success() && steps.coverage-upload-again.outcome == 'failure'
+        timeout-minutes: 5
         uses: codecov/codecov-action@v7
         with:
           # Codecov may refuse the upload of a fork's own run, which has no token for it, after every test has
@@ -2770,8 +2801,33 @@ jobs:
         uses: ./.github/actions/retry
         with:
           command: apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends curl ca-certificates || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
+      # Tried up to three times for the reason the Xcode job's "Upload
+      # Coverage Reports" gives.
       - name: Upload Coverage Reports
+        id: coverage-upload
         if: success()
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: codecov/codecov-action@v7
+        with:
+          fail_ci_if_error: true
+          verbose: true
+          os: linux
+          flags: linux
+      - name: Upload Coverage Reports Again
+        id: coverage-upload-again
+        if: success() && steps.coverage-upload.outcome == 'failure'
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: codecov/codecov-action@v7
+        with:
+          fail_ci_if_error: true
+          verbose: true
+          os: linux
+          flags: linux
+      - name: Upload Coverage Reports a Third Time
+        if: success() && steps.coverage-upload-again.outcome == 'failure'
+        timeout-minutes: 5
         uses: codecov/codecov-action@v7
         with:
           # Codecov may refuse the upload of a fork's own run, which has no token for it, after every test has
