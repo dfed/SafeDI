@@ -2822,7 +2822,7 @@ jobs:
             .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest Scripts/stack-frame-ceilings-coverage.txt
 
   linux-repeat-pass:
-    name: Repeat Tests on Linux (pass ${{ matrix.pass }}, ${{ matrix.half }})
+    name: Repeat Tests on Linux (pass ${{ matrix.pass }}, ${{ matrix.part }})
     # On main it skips when a pull request's run passed the four passes on the same tree ("Find Builds a Pull
     # Request Passed on This Tree").
     needs: [changes, linux-build, passed-on-this-tree, stack-position]
@@ -2833,20 +2833,23 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
-      # Each pass is two jobs, because every test starts when its process
+      # Each pass is three jobs, because every test starts when its process
       # does and shares four cores, so a pass takes its work over its
       # cores: the graph fuzzer's suite, whose seam smoke tests ended every
-      # pass, and every other test. One pattern selects the first and is
-      # skipped by the second, so no test is left out or run in both, and
-      # each test still runs once in each of the four passes.
+      # pass, the four largest test targets, and every other test. The last
+      # part skips exactly the patterns the first two select, so no test is
+      # left out or run twice, a new target or suite runs without an edit
+      # here, and each test still runs once in each of the four passes.
       matrix:
         pass: [1, 2, 3, 4]
-        half: [fuzzer, others]
+        part: [fuzzer, targets, others]
         include:
-          - half: fuzzer
+          - part: fuzzer
             selection: --filter ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/
-          - half: others
-            selection: --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/
+          - part: targets
+            selection: --filter ^SafeDIToolMockTests\. --filter ^SafeDIToolSeamTests\. --filter ^SafeDIToolDependencyTreeTests\. --filter ^SafeDIToolTests\.
+          - part: others
+            selection: --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/ --skip ^SafeDIToolMockTests\. --skip ^SafeDIToolSeamTests\. --skip ^SafeDIToolDependencyTreeTests\. --skip ^SafeDIToolTests\.
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
@@ -2878,8 +2881,10 @@ jobs:
       # minutes on one commit (run 46742648025), and 59 in run 46794023888,
       # whose pass 3 its limit then cut off with those smoke tests still running
       # and every test a third slower than in the pass beside it; the pass
-      # was then split in two ("matrix" above), and this comment carries the
-      # halves' times once a run has measured them.
+      # was then split in two, the fuzzer's suite and the rest, which took
+      # 26 to 36 and 35 to 39 minutes a job (run 46807705220), and then in
+      # three ("matrix" above), whose times this comment carries once a run
+      # has measured them.
       - name: Run Tests
         env:
           SAFEDI_SKIP_COMPILE_CHECK: 1
@@ -2904,7 +2909,7 @@ jobs:
         env:
           PASSES_RESULT: ${{ needs.linux-repeat-pass.result }}
         run: |
-          echo "Repeat Tests on Linux (pass 1 to 4, both halves): $PASSES_RESULT"
+          echo "Repeat Tests on Linux (pass 1 to 4, every part): $PASSES_RESULT"
           test "$PASSES_RESULT" = success
 
   # Builds SafeDITool exactly as publish.yml's Linux jobs build the release
