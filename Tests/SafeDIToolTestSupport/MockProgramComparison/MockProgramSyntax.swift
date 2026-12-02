@@ -566,6 +566,10 @@ struct MockProgramSyntaxReader {
 	private(set) var functionCount = 0
 	/// Every function read, for the facts that need the whole text.
 	private(set) var functions = [MockProgramFunction]()
+	/// Whether each function read so far reads the mocked type or awaits, by its declaration, nested functions' included:
+	/// an enclosing function takes a nested function's answer instead of walking its body again, so reading a mock whose
+	/// functions nest as deep as its tree stays linear in its text.
+	private var touchesRootIsolationByDeclaration = [SyntaxIdentifier: Bool]()
 	/// The type whose mock is read, and where its `mock()` runs.
 	var rootTypeName: String?
 	var mockIsolation = "nonisolated"
@@ -627,11 +631,16 @@ struct MockProgramSyntaxReader {
 		}
 		// A home is a static function of a type no fuzzer graph isolates, so where it states nothing it runs nonisolated.
 		let isolation = attributes.contains("nonisolated") ? "nonisolated" : Self.globalActor(in: attributes) ?? (homeType != nil ? "nonisolated" : isolationStack.last ?? mockIsolation)
+		isolationStack.append(isolation)
+		let bodyStatements = try statements(body.statements)
+		isolationStack.removeLast()
 		final class RootIsolationVisitor: SyntaxVisitor {
 			let rootTypeName: String?
+			let touchesByNestedFunction: [SyntaxIdentifier: Bool]
 			var touches = false
-			init(rootTypeName: String?) {
+			init(rootTypeName: String?, touchesByNestedFunction: [SyntaxIdentifier: Bool]) {
 				self.rootTypeName = rootTypeName
+				self.touchesByNestedFunction = touchesByNestedFunction
 				super.init(viewMode: .sourceAccurate)
 			}
 
@@ -646,12 +655,21 @@ struct MockProgramSyntaxReader {
 				}
 				return .visitChildren
 			}
+
+			override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
+				// A nested function the reader read has its answer already, read from the same text.
+				guard let nestedTouches = touchesByNestedFunction[node.id] else { return .visitChildren }
+				touches = touches || nestedTouches
+				return .skipChildren
+			}
 		}
-		let rootIsolationVisitor = RootIsolationVisitor(rootTypeName: rootTypeName)
-		rootIsolationVisitor.walk(body)
-		isolationStack.append(isolation)
-		let bodyStatements = try statements(body.statements)
-		isolationStack.removeLast()
+		// The visitor is gone before the answers change, so recording this one copies none of them.
+		let touchesRootIsolation = {
+			let visitor = RootIsolationVisitor(rootTypeName: rootTypeName, touchesByNestedFunction: touchesRootIsolationByDeclaration)
+			visitor.walk(body)
+			return visitor.touches
+		}()
+		touchesRootIsolationByDeclaration[declaration.id] = touchesRootIsolation
 		let function = try MockProgramFunction(
 			identifier: identifier(),
 			name: declaration.name.unescapedText,
@@ -661,7 +679,7 @@ struct MockProgramSyntaxReader {
 			line: line(of: declaration),
 			homeType: homeType,
 			isolation: isolation,
-			touchesRootIsolation: rootIsolationVisitor.touches,
+			touchesRootIsolation: touchesRootIsolation,
 			isInRootFile: isReadingRootFile,
 		)
 		functions.append(function)

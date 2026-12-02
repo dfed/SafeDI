@@ -396,6 +396,14 @@ enum NodeRecordsChecks {
 			return (report.differences + unreadOverrides.map { "\($0) declares \(ReservedName.mockOverridesParameterName) and never reads it" }, [])
 		}
 		guard texts.nodeRecords != texts.tree else { return ([], []) }
+		switch MockProofSizeBound.judgment(walkByteCount: texts.tree.utf8.count, testName: Test.current?.name) {
+		case .runs:
+			break
+		case .skips:
+			return ([], [])
+		case let .failsUnlisted(reason):
+			return (report.differences + [reason], [])
+		}
 		let verdict = MockProgramComparison.compare(records: (texts.nodeRecords, report.homesToRestore?.homeDeclarations ?? []), walk: (texts.tree, []))
 		guard verdict == .equal else {
 			return (report.differences + ["the mock proof: \(verdict)"], [])
@@ -1020,5 +1028,39 @@ private final class NodeRecordsOracleEvents: Sendable {
 
 	func tally() -> NodeRecordsOracleTally {
 		lock.withLock { NodeRecordsOracleTally(events: events) }
+	}
+}
+
+/// The bound on the walk text the mock proof runs (`NodeRecordsChecks.outcomeJudgingMockText(of:)`). A walk nests one
+/// builder function per level of its tree, indented one level deeper each, so its text grows with the square of a chain's
+/// depth (2.8 MB at 400 features, 37 MB at 1,600), and reading and running it grows faster still. Only the tests named
+/// here, whose subject is the generator's depth and whose chain of twenty is proved and compiled by its own test, skip the
+/// proof above the bound; any other root above it fails, so no fixture or corpus graph is ever skipped quietly. The tool's
+/// own time on the chain (`Scripts/generate-time-check.py`) checks its growth.
+public enum MockProofSizeBound {
+	/// The largest walk text, in UTF-8 bytes, the proof runs.
+	public static let largestWalkByteCount = 1 << 20
+
+	/// The tests that may skip the proof of a walk above `largestWalkByteCount`, by their names.
+	public static let testsSkippingWalksAboveBound: Set<String> = [
+		"run_writesMock_whenTypeWhoseMockIsGeneratedStartsAChainOfFifteenHundredFeaturesEachInstantiatingTheNext()",
+		"run_keepsReadLogsGrowingWithTheChain_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachInstantiatingTheNext()",
+	]
+
+	public enum Judgment: Equatable {
+		/// The proof runs.
+		case runs
+		/// A test named in `testsSkippingWalksAboveBound` skips the proof of a walk above the bound.
+		case skips
+		/// Any other run fails with the reason.
+		case failsUnlisted(String)
+	}
+
+	public static func judgment(walkByteCount: Int, testName: String?) -> Judgment {
+		guard walkByteCount > largestWalkByteCount else { return .runs }
+		guard let testName, testsSkippingWalksAboveBound.contains(testName) else {
+			return .failsUnlisted("the mock proof skips a walk of \(walkByteCount) bytes, above its bound of \(largestWalkByteCount), only in a test MockProofSizeBound names, not in \(testName ?? "a run no test names")")
+		}
+		return .skips
 	}
 }
