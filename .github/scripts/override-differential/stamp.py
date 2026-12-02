@@ -16,7 +16,9 @@ i = 0
 while i < len(text):
     line = text[i]
     if line.lstrip().startswith("@Instantiable"):
-        state = 1
+        # `@Instantiable public final class X: ...` on one line (gen2's graphs) is the type itself: its init is next.
+        # Read as an attribute line alone, every gen2 graph went unstamped.
+        state = 2 if re.search(r"\b(?:class|struct|actor) \w", line) else 1
         if not declared: out.extend(decl if creation else [decl[0], decl[2]]); declared = True
     elif type_line.match(line):
         state = 2 if state == 1 else 0
