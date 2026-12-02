@@ -229,6 +229,17 @@ extension DependencyTreeGenerator {
 	/// The cycles are the strongly connected components of the records and their instantiated children, which Tarjan's
 	/// algorithm finds, on an explicit stack, each before every component that reaches it. Listed debt: a cycle of k
 	/// records walks it once from each, k² visits.
+	/// The one index among `indices` that `predicate` holds for, listed once or more, or `nil` where it holds for none or for
+	/// two different ones.
+	private static func soleIndex(among indices: [Int], where predicate: (Int) -> Bool) -> Int? {
+		var sole: Int?
+		for index in indices where predicate(index) {
+			guard sole == nil || sole == index else { return nil }
+			sole = index
+		}
+		return sole
+	}
+
 	private static func foldTreeOrders(of records: [ScopeRecord], table: ScopeTable, into facts: inout PromotionRecordFacts) {
 		var indexByRecord = [ObjectIdentifier: Int]()
 		for (index, record) in records.enumerated() {
@@ -306,15 +317,23 @@ extension DependencyTreeGenerator {
 			}
 			if component.count == 1 {
 				let index = component[0]
-				var lists = Lists()
-				lists.add(receives: ownReceives[index], fills: ownFills[index])
 				// A record that instantiates itself has visited itself.
-				for childIndex in childIndices[index] where childIndex != index {
-					work += receivesByIndex[childIndex].count + fillsByIndex[childIndex].count
-					lists.add(receives: receivesByIndex[childIndex], fills: fillsByIndex[childIndex])
+				let children = childIndices[index].filter { $0 != index }
+				// Where the record's own list of a kind is empty and one child alone has any, the record's list is that child's,
+				// shared, not copied: so the mock roots of a module, each of which builds a call or a subtree the others build too,
+				// do not each copy what that call or subtree holds, which made the fold grow with the roots times what they share.
+				let soleReceivesChild = ownReceives[index].isEmpty ? Self.soleIndex(among: children, where: { !receivesByIndex[$0].isEmpty }) : nil
+				let soleFillsChild = ownFills[index].isEmpty ? Self.soleIndex(among: children, where: { !fillsByIndex[$0].isEmpty }) : nil
+				var lists = Lists()
+				lists.add(receives: soleReceivesChild == nil ? ownReceives[index] : [], fills: soleFillsChild == nil ? ownFills[index] : [])
+				for childIndex in children {
+					let receives = soleReceivesChild == nil ? receivesByIndex[childIndex] : []
+					let fills = soleFillsChild == nil ? fillsByIndex[childIndex] : []
+					work += 1 + receives.count + fills.count
+					lists.add(receives: receives, fills: fills)
 				}
-				receivesByIndex[index] = lists.receives
-				fillsByIndex[index] = lists.fills
+				receivesByIndex[index] = soleReceivesChild.map { receivesByIndex[$0] } ?? lists.receives
+				fillsByIndex[index] = soleFillsChild.map { fillsByIndex[$0] } ?? lists.fills
 			} else {
 				for start in component {
 					var lists = Lists()

@@ -115,12 +115,6 @@ extension DependencyTreeGenerator {
 		let allReceived = plan.allReceived
 		let surfacedByPublicMockCalls = plan.surfacedByPublicMockCalls
 		let promotedProperties = Set(plan.promoted.map(\.property))
-		// A forwarded property is a bare mock parameter, which the mock neither promotes nor binds apart.
-		let forwardedProperties = instantiable.forwardedReceivableProperties
-		func isForwarded(_ property: Property) -> Bool {
-			// A forwarded `x: X` fulfills an `x: X?` too.
-			forwardedProperties.contains(property) || forwardedProperties.contains(property.asUnwrappedProperty)
-		}
 		// The scope of each promoted child: the map's scope of its type, whose record the plan promotes.
 		let promotedScopes = plan.promoted.compactMap { promotedChild in
 			Self.scopeToPromote(for: promotedChild.property, in: typeDescriptionToScopeMap, erasedToConcreteTypeMap: erasedToConcreteTypeMap)

@@ -627,25 +627,6 @@ struct MockRootPromotionCheckOutcomes {
 	/// What a check that throws nothing finds.
 	static let passes = "passes"
 
-	/// What `check` finds: `passes`, or the error it throws.
-	static func outcome(_ check: () throws -> Void) -> String {
-		do {
-			try check()
-			return passes
-		} catch {
-			return "\(error)"
-		}
-	}
-
-	/// What `check` finds: the text it returns, or the error it throws.
-	static func outcome(returning check: () throws -> String) -> String {
-		do {
-			return try check()
-		} catch {
-			return "\(error)"
-		}
-	}
-
 	/// `receivesPassedNil` as text: the checks of the promoted trees pass on it.
 	static func text(of receivesPassedNil: MockReceivesPassedNil) -> String {
 		var lines = [passes]
