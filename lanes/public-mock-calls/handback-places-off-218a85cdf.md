@@ -31,7 +31,7 @@ switch on: the lift as on the line before this change, 855.9M on M80 Feat (1.11x
 waits on: the integrator's 2.4.7 cut; the Mac batch's full mocks slice.
 fails on: not run with a binding removed. The loop test expects Inner laid out (true), which only the binding gives now; the six public mock root tests expect the layout, as they did on 2.4.6 with the switch off (6a57dd645).
 bytes: slice above, DIFF 0. Production text, seam signatures and .safedi files are unchanged.
-changed-line coverage: running (the one changed code line is the switch's default; NodeRecords+PublicMockRoot.swift:80 reads it both ways in the tests above). The count follows.
+changed-line coverage: 0 unexecuted (Scripts/changed-line-coverage.sh --first SafeDIToolNodeRecordsPublicMockRoot|SafeDIToolNodeRecordsPublicMockLoop, base 79d815279: 29 tests execute every changed line)
 match-the-tree debt: 47 (turns the switch on; a deletion blocker per the lead)
 runs stopped: yes
 rooted sites: 73 on head, 73 on base
