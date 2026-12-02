@@ -101,6 +101,8 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			.validatingMockRootChildrenRequiringEachOther: t - 3,
 			// The root promotes nothing.
 			.foldingPromotedTreesHiddenReceives: 0,
+			// No label of the module is received in two forms, so the reach of unpassable cycle labels keeps none.
+			.foldingMockRootCycleLabelReach: 0,
 		])
 		#expect(reports == (0...rootCount).map { MockRootTreeSkipReport(root: "Screen\($0)", outcome: MockRootTreeSkipReport.leftUnbuilt) })
 		#expect(sharingDifferences == [])
@@ -194,6 +196,8 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			.validatingMockRootChildrenRequiringEachOther: t - 3,
 			// The root promotes nothing.
 			.foldingPromotedTreesHiddenReceives: 0,
+			// No label of the module is received in two forms, so the reach of unpassable cycle labels keeps none.
+			.foldingMockRootCycleLabelReach: 0,
 		])
 		#expect(reports == (0...rootCount).map { MockRootTreeSkipReport(root: "Screen\($0)", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused) })
 		#expect(sharingDifferences == [])
@@ -321,6 +325,17 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		// `theme` it declares (1 each), each record keeping its largest child's sets: S + 3. Keeping every label, the links
 		// inserted the labels of the next link too, and `Shared` and the roots theirs: 2S + 8.
 		#expect(work[.foldingMockRootCycleLabelReach] == s + 3)
+	}
+
+	@Test(arguments: [2, 4], [16, 64])
+	mutating func generate_foldsCycleLabelReachPerAddedMockRoot_whenEveryLinkReceivesLabelInTwoForms(rootCount: Int, chainLength: Int) async throws {
+		let (work, _, sharingDifferences, _) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, themeReceivedInTwoForms: true)
+		#expect(sharingDifferences == [])
+		// The reach of unpassable cycle labels is folded once per module (`MockRootCycleSubtrees.CycleLabelReach`), over the
+		// records of the map: the added root's record keeps its largest child's sets, `Shared`'s, and inserts only the
+		// `theme` it declares: 1, at every chain length and number of roots. Copying `Shared`'s sets, which hold the form of
+		// `theme` each link receives, into the root's, it grew with the chain for every root.
+		#expect(work[.foldingMockRootCycleLabelReach] == 1)
 	}
 
 	@Test(arguments: [2, 4], [4, 16, 64])
@@ -667,6 +682,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		.foldingMockWorldColumns,
 		.validatingMockRootChildrenRequiringEachOther,
 		.foldingPromotedTreesHiddenReceives,
+		.foldingMockRootCycleLabelReach,
 	]
 
 	/// The work each loop step does for the mock root added to `rootCount` roots over a chain of `chainLength`, the
