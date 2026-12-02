@@ -627,14 +627,15 @@ public struct TypeFactsReport: Sendable {
 			let calls = world.calls(of: variant)
 			let sources = calls.indices.map { index in
 				let callee = world.declaration(of: calls[index])
-				let described = zip(world.sources(ofCall: index - calls.startIndex, of: variant), world.reads(of: callee)).map { source, read in
-					Self.description(of: source, read: read, beneath: callee, in: world)
+				let described = zip(world.sources(ofCall: index - calls.startIndex, of: variant), world.reads(of: callee)).enumerated().map { position, sourceAndRead in
+					Self.description(of: sourceAndRead.0, read: sourceAndRead.1, beneath: callee, in: world)
+						+ (world.sourceIsPinned(ofCall: index - calls.startIndex, of: variant, at: position) ? " pinned" : "")
 				}
 				return "\(described)"
 			}
 			line += " calls \(Array(calls)) sources [\(sources.joined(separator: ", "))]"
 			line += world.isCalledOnce(variant) ? " once" : ""
-			line += " outcomes \(world.outcomes(of: variant).map { "\($0)" }) bound before \(Array(world.boundBefore(of: variant)))"
+			line += " outcomes \(world.outcomes(of: variant).enumerated().map { "\($1)\(Self.pinDescription(of: variant, at: $0, in: world))" }) bound before \(Array(world.boundBefore(of: variant)))"
 			lines.append(line)
 			let madeAgainCalls = world.madeAgainCalls(of: variant)
 			if !madeAgainCalls.isEmpty {
@@ -642,6 +643,24 @@ public struct TypeFactsReport: Sendable {
 			}
 		}
 		return lines.joined(separator: "\n")
+	}
+
+	/// What the mock root's pins make of a variant's read, as the projection spells it after its outcome: what reaches it;
+	/// nothing for a read no pin reaches.
+	private static func pinDescription(of variant: VariantID, at position: Int, in world: some TypeFactsWorld) -> String {
+		let reads = world.pinnedReads(of: variant, at: position)
+		guard !reads.isEmpty else { return "" }
+		var names = [String]()
+		if reads.contains(.mockRootValue) {
+			names.append("mock root")
+		}
+		if reads.contains(.nilValue) {
+			names.append("nil")
+		}
+		if reads.contains(.otherValue) {
+			names.append("other")
+		}
+		return " pins \(names.joined(separator: "+"))"
 	}
 
 	/// A call's source as the projection spells it: its kind, and for a bound answer its form, and whether it provides a

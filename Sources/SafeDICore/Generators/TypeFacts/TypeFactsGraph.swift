@@ -311,6 +311,11 @@ struct TypeFactsGraph: Sendable {
 			recordFactsByRecord.tables = TypeFactsModuleTables()
 			// Each node's frontier rows, from the walk's one call of the frontier closure per node.
 			let frontiers = walk.frontiers
+			// A mock root's world, whose root is its first node: the mock root's pins, made once for the root's level and the
+			// outcomes' pinned sources.
+			let mockRootPins = forMockGeneration && seeds == nil
+				? TypeFactsMockRootPins(graph: graph, root: 0, edgeIsFill: edgeIsFill, requiredSetsBeneath: { frontiers[$0]?.requiredSetsBeneath ?? [] })
+				: nil
 
 			// Per node: the property it is built as, the type it builds, and its kind.
 			let nodeProperties = nodes.map { node in ids.id(ofPropertyOf: node) ?? -1 }
@@ -327,7 +332,7 @@ struct TypeFactsGraph: Sendable {
 			let constructions = nodes.map { TypeFactsGraph.construction(of: $0, forMockGeneration: forMockGeneration) }
 			let mockConfigurationFieldArguments = MockConfigurationFieldArgumentColumn(of: nodes, builtBy: constructions, forMockGeneration: forMockGeneration)
 
-			let receiveColumns = TypeFactsGraph.receiveColumns(of: walk, forMockGeneration: forMockGeneration, seeds: seeds, nodeProperties: nodeProperties, builtTypes: builtTypes, ids: &ids, recordFacts: &recordFactsByRecord)
+			let receiveColumns = TypeFactsGraph.receiveColumns(of: walk, forMockGeneration: forMockGeneration, seeds: seeds, mockRootPins: mockRootPins, nodeProperties: nodeProperties, builtTypes: builtTypes, ids: &ids, recordFacts: &recordFactsByRecord)
 			// The texts of the declarations' forms of each record whose facts the world reads, which the answers read.
 			var declaredPropertyFormsTextsByRecord = [ObjectIdentifier: [String]]()
 			for (index, node) in nodes.enumerated() where node.key.leaf == .none && walk.frontiers[index] == nil {
@@ -527,6 +532,7 @@ struct TypeFactsGraph: Sendable {
 				twins: twins,
 				cycleIDs: cycleIDs,
 				readRows: readAndLabelColumns,
+				mockRootPins: mockRootPins,
 			)
 			seedInputs = seedAnswers.inputs
 			answerIsBeingBuilt = seedAnswers.isBeingBuilt
@@ -1131,6 +1137,7 @@ struct TypeFactsGraph: Sendable {
 		twins: [Int32],
 		cycleIDs: [CycleID],
 		readRows: ReadAndLabelColumns,
+		mockRootPins: TypeFactsMockRootPins?,
 	) -> SeedAnswers {
 		let edgeOpens = edgeFacts.map(\.opens)
 		let (variants, answers) = Self.answers(
@@ -1162,7 +1169,9 @@ struct TypeFactsGraph: Sendable {
 			seeds: seeds,
 		)
 		let joined = Self.joinedFacts(of: variants, seeds: seeds ?? [], graph: graph, edgeFacts: edgeFacts, madeAgain: madeAgain, cycleIDs: cycleIDs, twins: twins, readRow: readRows.readRow(ofNode:))
-		let outcomes = Self.outcomes(of: variants, seeds: seeds, isBeingBuilt: answers.isBeingBuilt, graph: graph, readTable: readTable, readRows: readRows)
+		let outcomes = Self.outcomes(of: variants, seeds: seeds, isBeingBuilt: answers.isBeingBuilt, graph: graph, readTable: readTable, readRows: readRows, sourcePin: mockRootPins.flatMap { pins in
+			Self.sourcePin(by: pins, variants: variants, graph: graph, edgeIsFill: edgeFacts.map(\.isFill), readTable: readTable, labels: inputs.ids.labelValues, properties: inputs.ids.propertyValues, onlyIfAvailableReceivesByLabel: inputs.onlyIfAvailableReceivesByLabel, readRows: readRows)
+		})
 		return SeedAnswers(
 			inputs: inputs,
 			variants: variants,
@@ -1218,7 +1227,7 @@ struct TypeFactsGraph: Sendable {
 
 	/// Every variant's outcomes, from the root where `seeds` is `nil`, else, for the shared graph's rows, whose `seeds` are
 	/// empty, from no seed: the shared graph's seeds offer their outcomes round by round (`TypeFactsOutcomes.Rounds.add`).
-	private static func outcomes(of variants: TypeFactsVariants, seeds: [Seed]?, isBeingBuilt: [Bool], graph: OrderedGraph<TypeFactsDeclaration>, readTable: TypeFactsSharedValues<Read>, readRows: ReadAndLabelColumns) -> TypeFactsOutcomes {
+	private static func outcomes(of variants: TypeFactsVariants, seeds: [Seed]?, isBeingBuilt: [Bool], graph: OrderedGraph<TypeFactsDeclaration>, readTable: TypeFactsSharedValues<Read>, readRows: ReadAndLabelColumns, sourcePin: ((_ variant: Int, _ edgeIndex: Int, _ position: Int) -> TypeFactsOutcomes.Input.SourcePin)?) -> TypeFactsOutcomes {
 		TypeFactsOutcomes(.init(
 			variants: variants,
 			cellRule: { variant, position in
@@ -1231,7 +1240,40 @@ struct TypeFactsGraph: Sendable {
 			buildsInCallersBody: { _, _ in false },
 			edgeOffset: { graph.edgeOffset(of: $0) },
 			hasRoot: seeds == nil,
+			sourcePin: sourcePin,
 		))
+	}
+
+	/// What the mock root's pins make of each source of a mock root's world (`TypeFactsOutcomes.Input.sourcePins`): a
+	/// call's source of a read only if available of a label some required receive can pin is pinnable, and pinned at an
+	/// edge that is no fill and not the root's edge to a child it promotes, whose caller's type requires the label in a
+	/// form that pins every receive only if available of it beneath the callee. `nil` where the world pins nothing.
+	private static func sourcePin(
+		by pins: TypeFactsMockRootPins,
+		variants: TypeFactsVariants,
+		graph: OrderedGraph<TypeFactsDeclaration>,
+		edgeIsFill: [Bool],
+		readTable: TypeFactsSharedValues<Read>,
+		labels: [String],
+		properties: [Property],
+		onlyIfAvailableReceivesByLabel: [[Int32: [Int32]]],
+		readRows: ReadAndLabelColumns,
+	) -> ((_ variant: Int, _ edgeIndex: Int, _ position: Int) -> TypeFactsOutcomes.Input.SourcePin)? {
+		guard pins.pinsAnyReceive else { return nil }
+		return { variant, edgeIndex, position in
+			let node = Int(variants.node(of: variant))
+			let edge = graph.edgeOffset(of: node) + edgeIndex
+			let target = Int(graph.edgeTargets[edge])
+			let reads = readRows.readRow(ofNode: target)
+			let read = readTable[Int(reads[reads.startIndex + position])]
+			guard read.channel == .optional || read.channel == .optionalValue, pins.isPinnable(labels[Int(read.label)]) else { return .unpinnable }
+			guard !edgeIsFill[edge], node != 0 || !pins.isPromotedChild(target),
+			      let receives = onlyIfAvailableReceivesByLabel[target][read.label],
+			      !receives.isEmpty,
+			      receives.allSatisfy({ pins.requiredReceive(of: node, pinsEveryReceiveOf: properties[Int($0)]) })
+			else { return .pinnable }
+			return .pinned
+		}
 	}
 
 	private static func answers(
@@ -3354,6 +3396,17 @@ struct FillsOfCall {
 		labelsSomeInnerRouteLacksBySite = scope.labelsSomeInnerRouteLacksBySite
 	}
 
+	/// For a call of another module's public mock, what each fill edge's fill binds from its site's scope struct, by the
+	/// generator's ID of each property, made once with the call's record (`ScopeRecord.publicMockCallFillStructBindingIDs`),
+	/// in the order of the call's fill arguments, which is the order of its fill edges.
+	func publicMockCallBindingIDsByEdge() -> [Int32: ScopeRecord.FillStructBindingIDs] {
+		var bindingIDsByEdge = [Int32: ScopeRecord.FillStructBindingIDs]()
+		for ((edge, _), bindingIDs) in zip(fillEdges, scope.publicMockCallFillStructBindingIDs) {
+			bindingIDsByEdge[edge] = bindingIDs
+		}
+		return bindingIDsByEdge
+	}
+
 	/// What each fill edge's fill binds from its site's scope struct, and the memo it takes of each label some route hands
 	/// it one of, by the edge's position: `receivedByFillTarget` gives what the subtree of an edge's target reads from above
 	/// it, along the edges that are no fills.
@@ -3374,17 +3427,8 @@ struct FillsOfCall {
 	/// fill edge's received row is read once.
 	///
 	/// A call of another module's public mock hands its fills no memo, so each fill binds what its place's fields give it,
-	/// which the call's record decides alone: `publicMockCallFillStructBindings`, made once per record for the module
-	/// (`TypeFactsRecordFacts.publicMockCallFillStructBindings`), in the order of the call's fill arguments, which is the
-	/// order of its fill edges.
-	func structBindings(receivedByFillTarget: (_ edge: Int32) -> Set<Property>, publicMockCallFillStructBindings: [ScopeGenerator.FillStructBindings]) -> (bindingsByEdge: [Int32: ScopeGenerator.FillStructBindings], handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]) {
-		guard !isPublicMockCall else {
-			var bindingsByEdge = [Int32: ScopeGenerator.FillStructBindings]()
-			for ((edge, _), bindings) in zip(fillEdges, publicMockCallFillStructBindings) {
-				bindingsByEdge[edge] = bindings
-			}
-			return (bindingsByEdge, [:])
-		}
+	/// which the call's record decides alone (`publicMockCallBindingIDsByEdge()`): this is asked only of a seam's call.
+	func structBindings(receivedByFillTarget: (_ edge: Int32) -> Set<Property>) -> (bindingsByEdge: [Int32: ScopeGenerator.FillStructBindings], handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]) {
 		var handedMemosByKey = [String: ScopeGenerator.FillDispatcher.HandedMemos]()
 		var emittedFills = [(fill: ScopeGenerator.FillDispatcher.EmittedFill, edge: Int32, placeFields: [SeamSignature.Hole.Field])]()
 		// The labels the one fill of each case nested by type reads of the caller's scope on a route no level of which
@@ -3473,7 +3517,7 @@ struct FillsOfCall {
 	/// The call, whose record's facts hold what a public mock call's fills bind.
 	let scope: ConstructionScope
 	private let fillEdges: [(edge: Int32, hole: SeamSignature.Hole)]
-	private let isPublicMockCall: Bool
+	let isPublicMockCall: Bool
 	private let calledBuilders: CalledBuilders?
 	/// See `ScopeRecord.caseFieldsByCaseKey`.
 	private let caseFieldsByCaseKey: [String: ScopeGenerator.CaseFields]
