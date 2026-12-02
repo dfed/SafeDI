@@ -181,7 +181,9 @@ struct SafeDIToolFulfillerImportTests: ~Copyable {
 	mutating func generate_visitsEachGeneratorOnceCollectingTypesOfMock_whenEveryScreenBuildsEveryScreenOfNextLayer() async throws {
 		// The same layers of screens under a root with a generated mock, in a module that sees another module's public
 		// mock: the mock's tree is walked for the types it names and again for the public mocks it reaches, as the root's
-		// own tree is walked once. The three walks visit 43 generators at four layers and 79 at eight, 9 more a layer.
+		// own tree is walked once. The three walks visit 43 generators at four layers and 79 at eight, 9 more a layer. A
+		// mock laid out from node records builds no tree: its imports are read once from the declarations its world's walk
+		// ordered, so two walks visit 29 and 53, 6 more a layer.
 		var generatorsVisited = [Int]()
 		for layerCount in [4, 8] {
 			var fixture = [seamFixtureType(named: "Root", isRoot: true, declarations: (0..<3).map { "@Instantiated let screen0x\($0)Builder: Instantiator<Screen0x\($0)>" })
@@ -217,7 +219,7 @@ struct SafeDIToolFulfillerImportTests: ~Copyable {
 			}
 			generatorsVisited.append(visited)
 		}
-		#expect(generatorsVisited == [43, 79])
+		#expect(generatorsVisited == (NodeRecordsChecks.laysOutMockRoots ? [29, 53] : [43, 79]))
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases, FulfilledProperty.allCases)
