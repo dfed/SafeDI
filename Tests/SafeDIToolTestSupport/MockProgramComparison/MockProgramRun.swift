@@ -262,6 +262,11 @@ struct MockProgramRun {
 		return instanceCount
 	}
 
+	/// The Optional types parameters of functions the mock declares, only ever called, declare values that are not `nil`
+	/// with: such a parameter takes the value as its type with one Optional level fewer would (`declaredTypes` keeps them as
+	/// written).
+	var optionalParameterTypes = [MockProgramValue: Set<String>]()
+
 	/// The values the text declares with a type no other declaration of them shares: a text that does not compile.
 	var typeConflicts = [String]()
 
@@ -681,7 +686,13 @@ struct MockProgramRun {
 			}
 			for (parameter, value) in zip(function.parameters, values) {
 				let bound = try bound(value, toParameterOfType: parameter.type, line: line)
+				// A parameter of a function the mock declares, which is only ever called, declares a value that is not `nil` with
+				// one Optional level fewer: `T?` takes it as `T` would, so the other side's `T` declares the same value. A
+				// caller handing `nil` gives another value, which the comparison sees.
 				declare(bound, type: parameter.type)
+				if function.isOnlyCalled, let type = parameter.type, type.hasSuffix("?"), !type.hasSuffix("??"), bound != .none {
+					optionalParameterTypes[bound, default: []].insert(type)
+				}
 				scope.bindings[parameter.name] = .value(bound)
 				scope.parameterTypes[parameter.name] = parameter.type
 			}

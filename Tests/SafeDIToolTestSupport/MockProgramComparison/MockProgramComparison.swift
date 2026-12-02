@@ -443,6 +443,14 @@ public enum MockProgramComparison {
 		/// Where both sides declare one value with a type, they must declare it with one type they share.
 		func checkDeclaredTypes(_ firstValue: MockProgramValue, _ secondValue: MockProgramValue, at place: String) throws {
 			guard let firstTypes = first.declaredTypes[firstValue], let secondTypes = second.declaredTypes[secondValue], firstTypes.isDisjoint(with: secondTypes) else { return }
+			// A parameter of a function the mock declares, only ever called and handed a value that is not `nil`, declares it
+			// as its type with one Optional level fewer would (`MockProgramRun.optionalParameterTypes`).
+			func unwrapped(_ types: Set<String>, _ optionalParameterTypes: Set<String>) -> Set<String> {
+				Set(types.map { optionalParameterTypes.contains($0) ? String($0.dropLast()) : $0 })
+			}
+			let firstUnwrapped = unwrapped(firstTypes, first.optionalParameterTypes[firstValue] ?? [])
+			let secondUnwrapped = unwrapped(secondTypes, second.optionalParameterTypes[secondValue] ?? [])
+			guard firstUnwrapped.isDisjoint(with: secondUnwrapped) else { return }
 			throw Difference(reason: place + ": declared \(firstTypes.sorted()) against \(secondTypes.sorted())")
 		}
 
