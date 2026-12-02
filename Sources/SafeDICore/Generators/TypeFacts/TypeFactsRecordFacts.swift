@@ -274,6 +274,17 @@ struct TypeFactsWorldIDs: Sendable {
 		return tables
 	}
 
+	/// The module's ID of `declaration` (`TypeFactsModuleTables.moduleDeclarationID(of:)`).
+	mutating func moduleDeclarationID(of declaration: TypeFactsDeclaration) -> Int32 {
+		tables.moduleDeclarationID(of: declaration)
+	}
+
+	/// Changes the module's rows of clean declarations' edges in the world's mode (`TypeFactsModuleEdges`), which the
+	/// world reads and fills while it is built.
+	mutating func changeModuleEdges<Result>(forMockGeneration: Bool, _ change: (inout TypeFactsModuleEdges) -> Result) -> Result {
+		change(&tables.columns[forMockGeneration ? 1 : 0].edges)
+	}
+
 	/// Each label the world gave an ID, by that ID, in the order the world first gave each.
 	private(set) var labelsGiven = [Int32]()
 	/// Each read the world gave an ID, by that ID, in the order the world first gave each.
