@@ -109,6 +109,13 @@ struct MockProgramComparisonTests {
 	}
 
 	@Test
+	func compare_isEqual_whenRecordsSpellTheGlobalActorTheWalksFunctionInheritsFromItsMock() {
+		let walk = Self.edited(Self.actorStoreWalk, replacing: "    static func mock(", with: "    @MainActor static func mock(")
+		let records = Self.edited(walk, replacing: "        func __safeDI_actorWorker() -> S3169_ActorWorker {", with: "        @MainActor func __safeDI_actorWorker() -> S3169_ActorWorker {")
+		#expect(MockProgramComparison.compare(records: (records, []), walk: (walk, [])) == .equal)
+	}
+
+	@Test
 	func compare_isEqual_whenABindingOfAValueToItselfIsDropped() {
 		let walk = Self.edited(Self.ifAvailableWalk, replacing: "        let ifAvailableScreen: S3201_IfAvailableScreen = __safeDI_ifAvailableScreen()\n        return S3201_IfAvailableRoot(ifAvailableScreen: ifAvailableScreen)", with: "        return S3201_IfAvailableRoot(ifAvailableScreen: __safeDI_ifAvailableScreen())")
 		#expect(MockProgramComparison.compare(records: (Self.ifAvailableRecords, []), walk: (walk, [])) == .equal)
@@ -154,6 +161,12 @@ struct MockProgramComparisonTests {
 	func compare_isDifferent_whenAFunctionAnInstanceIsMadeInGainsAnActor() {
 		let walk = Self.edited(Self.actorStoreWalk, replacing: "            func __safeDI_actorHelper() -> S3169_ActorHelper {", with: "            @MainActor func __safeDI_actorHelper() -> S3169_ActorHelper {")
 		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.actorStoreRecords, Self.actorStoreHomes), walk: (walk, []))))
+	}
+
+	@Test
+	func compare_isDifferent_whenRecordsSpellAGlobalActorTheWalksFunctionDoesNotInherit() {
+		let records = Self.edited(Self.actorStoreWalk, replacing: "        func __safeDI_actorWorker() -> S3169_ActorWorker {", with: "        @MainActor func __safeDI_actorWorker() -> S3169_ActorWorker {")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (records, []), walk: (Self.actorStoreWalk, []))))
 	}
 
 	@Test
