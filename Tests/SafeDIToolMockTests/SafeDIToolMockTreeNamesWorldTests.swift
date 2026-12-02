@@ -255,7 +255,7 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		#expect(report.worldValue(of: "uncoveredDependencies") == "gauge: Gauge instantiates Gauge hidden: false sendable: false creatingTypes: [D]; engine: Engine instantiates Engine hidden: false sendable: false creatingTypes: [A, C]")
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func treeNames_equalTreesNames_whenTwentyPromotedSiblingsAreReceivedInAnOrderTheirNamesDoNotSort() async throws {
 		// The mock promotes each dependency `Root` receives, in the order `Root` declares them, which is not their labels'
@@ -287,7 +287,7 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		#expect(report.worldValue(of: "rootProperties") == zip(labels, types).map { "\($0): \($1)" }.joined(separator: ", "))
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func treeNames_equalTreesNames_whenMockedTypeAndTypeOfItsTreeInstantiateDependencyNothingFulfills() async throws {
 		// `Root` instantiates an `Engine` no declaration fulfills, as does `Child`, which `Root` builds after a lazily
@@ -331,7 +331,7 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		#expect(report.worldValue(of: "uncoveredDependencies") == "engine: Engine instantiates Engine hidden: false sendable: false creatingTypes: [Root, Child]")
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func treeNames_equalTreesFindings_whenPublicMocksRequiredReceivedParameterIsNarrower() async throws {
 		// `Left` and `Right` each receive an `internal` `Token`, which `Service`'s `public` tier cannot take, so the mock is
@@ -685,7 +685,7 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		}
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func treeNames_equalTreesSignature_whenTreeReceivesValueAndValueOnlyIfAvailableThatMockCannotBuild() async throws {
 		// `Child` requires a `Service` and receives a `Log` only if available, neither of which any declaration fulfills:
@@ -723,7 +723,7 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		#expect(report.worldValue(of: "onlyIfAvailableOverrides") == "log: Log? for log: Log?")
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func treeNames_spellsSignatureAsMockRootBindsValue_whenTwoReceiversSpellProtocolApart() async throws {
 		// `First` spells the protocol without `any` and `Second` with it: the mock root binds the most explicit spelling,
@@ -768,7 +768,7 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		#expect(report.worldValue(of: "flatReceivedParameters") == "shared: any Service = none for shared: any Service")
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func treeNames_equalTreesNames_whenTreeReceivesValueTheMockedTypeForwards() async throws {
 		// `Child` receives the `name` `Root` forwards, which the mock root binds as `mock()`'s forwarded parameter and so
@@ -882,7 +882,7 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		#expect(report.refusal == "sendableCycle")
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	mutating func treeNames_equalTreesInputs_whenMockRootListsPropertyAgainThatPromotedDependencyReceives() async throws {
 		// The mock root lists `bBuilder` again where the promoted `xBuilder`'s tree receives it, and builds only the first
 		// listing, as the world's build order does once it drops the second.
@@ -1195,7 +1195,7 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		#expect(report.refusal == "hiddenOnCycle")
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func treeNames_equalTreesNames_whenMockIsPublic() async throws {
 		// `Panel`'s public mock builds `Child`, which receives the `Logger` the mock promotes, and holds no hole, so its
@@ -1235,7 +1235,7 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		#expect(report.worldValue(of: "publicMockParameters") == "logger: Logger? = nil public; safeDIOverrides: SafeDIOverrides = .init() public")
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func treeNames_answers_whenTreeCallsAnotherModulesPublicMockThatBindsNothing() async throws {
 		// The call fills no builder, passes none up and receives nothing only if available, so the world names it as a leaf.

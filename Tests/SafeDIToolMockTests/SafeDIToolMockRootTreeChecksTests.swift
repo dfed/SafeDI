@@ -52,7 +52,7 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 		#expect(needingTreeByRoot == ["RingA": [], "RingB": [], "RingC": []])
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	mutating func mock_needsNoTreeForAnyCheck_whenWorldFindsNoCaptureInTreeBuildingSendableInstantiator() async throws {
 		let needingTreeByRoot = try await needingTreeByRoot(of: [
 			"""
@@ -113,7 +113,7 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 		#expect(needingTreeByRoot == ["Screen": [.sendableCaptures]])
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	mutating func mock_needsNoTreeForCycleLabels_whenTreeDeclaresLabelItReceivesInTwoFormsOnNoCycle() async throws {
 		// `Screen` declares `token`, which its children receive as `Token` and as `Token?`, but no cycle closes around the
 		// declaration, so the world holds no label a cycle's function could not pass.

@@ -44,7 +44,7 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test
+	@Test(.mocksByTheWalk)
 	mutating func mock_worldAnswersNoToBothQuestions_whenRootCallsPublicMockWhoseFillHoldsNoWrapper() async throws {
 		// `Root` calls `F`'s public mock, filling its hole with `Live`: no `@Sendable` function and no cycle anywhere. The
 		// fold leaves a call to the world, which answers no to both.
@@ -63,7 +63,7 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		))
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	mutating func mock_worldMayHoldUnpassableCycleLabel_whenFillClosesLazyCycleRedeclaringLabelItsFunctionReceivesInTwoForms() async throws {
 		// The fill `A` requires `x: X`, and `B` beneath it receives `x: X?`; `S` declares `x` again on the cycle that closes
 		// on `A`: the world may hold a label no one parameter passes, so the tree's walk judges it.
@@ -98,7 +98,7 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		))
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	mutating func mock_worldFindsSendableCapture_whenFillBuildsSendableInstantiatorReadingInstantiatorRootBuilds() async throws {
 		// The fill `Live` builds `Worker` in a `@Sendable` function, and `Worker` receives `Root`'s `Instantiator`.
 		let answers = try await answersOfRoot(feat: Self.featHoldingHole, app: """
@@ -146,7 +146,7 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		))
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	mutating func mock_worldFindsSendableCapture_whenHoleIsBeneathSendableWrapperAndFillReadsInstantiatorRootBuilds() async throws {
 		// `F` builds `G` in a `@Sendable` function, and `G` holds the hole, so `Root`'s fill `Live`, which receives `Root`'s
 		// `Instantiator`, is built inside it.

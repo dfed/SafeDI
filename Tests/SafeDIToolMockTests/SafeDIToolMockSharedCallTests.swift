@@ -218,7 +218,7 @@ struct SafeDIToolMockSharedCallTests: ~Copyable {
 			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["AppTypes.swift": app], dependencies: ["Feat"]),
 		]
 		// Each mode is pinned, so that the cell compares the walk with the records whatever the sweep's switches say.
-		let walkOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) { [modules] in
+		let walkOutput = try await generatingMocksByTheWalk { [modules] in
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
 		let recordsOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(true) { [modules] in
@@ -337,7 +337,7 @@ struct SafeDIToolMockSharedCallTests: ~Copyable {
 			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["AppTypes.swift": app], dependencies: ["Feat"]),
 		]
 		// Each mode is pinned, so that the cell compares the walk with the records whatever the sweep's switches say.
-		let walkOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) { [modules] in
+		let walkOutput = try await generatingMocksByTheWalk { [modules] in
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
 		let recordsOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(true) { [modules] in
@@ -452,7 +452,7 @@ struct SafeDIToolMockSharedCallTests: ~Copyable {
 			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["AppTypes.swift": app], dependencies: ["Feat"]),
 		]
 		// Each mode is pinned, so that the cell compares the walk with the records whatever the sweep's switches say.
-		let walkOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) { [modules] in
+		let walkOutput = try await generatingMocksByTheWalk { [modules] in
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
 		let recordsOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(true) { [modules] in
