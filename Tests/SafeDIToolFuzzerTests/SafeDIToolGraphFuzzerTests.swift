@@ -5724,6 +5724,17 @@ struct SafeDIToolGraphFuzzerTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutMocksAlternativeForAPlaceLeftOutBuildsOtherwiseThanANewConfiguration() async throws {
+		let prefix = Self.mockDifferencePrefix
+		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
+			Self.replacing("if __safeDI_entered.isLeftOut { \(prefix)T7(t8Builder: t8Builder, t4: t4, t5: t5) }", with: "if __safeDI_entered.isLeftOut { \(prefix)T7(t8Builder: t8Builder, t4: t5, t5: t4) }", in: $0)
+		}
+
+		#expect(aspects == [.mockCode])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenALaidOutMockEntersADroppedFieldsPlaceNotLeftOutWhereItLeavesPlacesOut() async throws {
 		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
 			Self.replacing("__safeDI_entered.leavingOut.entering(0, \(Self.mockDifferencePrefix)T8.SafeDIMockConfiguration())", with: "__safeDI_entered.entering(0, \(Self.mockDifferencePrefix)T8.SafeDIMockConfiguration())", in: $0)
