@@ -32,7 +32,7 @@ WRAP_PLAIN = ("Instantiator", "LazilyInstantiated")
 WRAP_SENDABLE = ("SendableInstantiator", "SendableLazilyInstantiated")
 
 
-def gen(seed, reverse=False, mocks=False, wide=False, erased=False, cycle_leaf=False, holder=False):
+def gen(seed, reverse=False, mocks=False, wide=False, erased=False, cycle_leaf=False, holder=False, public_rows=False):
     r = random.Random(seed ^ 0x47656E33)
     sendable = r.random() < 0.3  # every wrapper `Sendable`, so a place can be in the `@Sendable` family
     wrappers = WRAP_SENDABLE if sendable else WRAP_PLAIN
@@ -41,6 +41,7 @@ def gen(seed, reverse=False, mocks=False, wide=False, erased=False, cycle_leaf=F
     er = random.Random(seed ^ 0x45726173)  # `e` only
     cr = random.Random(seed ^ 0x43796C65)  # `c` only
     hr = random.Random(seed ^ 0x486F6C64)  # `h` only
+    pr = random.Random(seed ^ 0x50756273)  # `p` only
 
     def mocked(chance):
         return mr.random() < (0.7 if mocks else chance)
@@ -266,6 +267,35 @@ def gen(seed, reverse=False, mocks=False, wide=False, erased=False, cycle_leaf=F
         cls("App", "HolderHost", host, attrs="(generateMock: true)")
         if hr.random() < 0.5:
             cls("App", "HolderSibling", [("@Instantiated", "widgetHolder", "WidgetHolder")], attrs="(generateMock: true)"); drawn.append("holderSibling")
+    if public_rows:
+        # The table's public mock rows: `Socket`, a public mock in Lib, holds a mock, another public mock and now and then
+        # the seam, each by value, through an instantiator or lazily, of either family; App reaches `Socket` lazily or by
+        # value inside a `@Sendable` function, from a mock and from an unmocked type, in either module.
+        def held(label, type_name):
+            kind = pr.choice(["val", "inst", "lazy"]); family = pr.choice([WRAP_PLAIN, WRAP_SENDABLE])
+            drawn.append(f"socketHolds:{type_name}:{kind}:{family[0][:8]}")
+            if kind == "val": return ("@Instantiated", label, type_name)
+            if kind == "inst": return ("@Instantiated", label + "Builder", f"{family[0]}<{type_name}>")
+            return ("@Instantiated", label, f"{family[1]}<{type_name}>")
+        cls("Lib", "SocketPart", [("@Received(onlyIfAvailable: true)", "token", "Token?")] if pr.random() < 0.4 else [], attrs="(generateMock: true)")
+        cls("Lib", "SocketPlug", [], attrs="(generateMock: .public)", access="")
+        socket = [held("socketPart", "SocketPart"), held("socketPlug", "SocketPlug")]
+        if pr.random() < 0.3 and session_read != "required": socket.append(held("featureSeam", "FeatureSeam"))
+        pr.shuffle(socket)
+        cls("Lib", "Socket", socket, attrs="(generateMock: .public)", access="")
+        lib_reach = pr.choice(WRAP_PLAIN[1:] + WRAP_SENDABLE[1:] + ("sendableValue",))
+        def reach(kind):
+            if kind == "sendableValue": return ("@Instantiated", "socketHolderBuilder", "SendableInstantiator<SocketHolder>")
+            return ("@Instantiated", "socket", f"{kind}<Socket>")
+        app_reach = pr.choice(WRAP_PLAIN[1:] + WRAP_SENDABLE[1:] + ("sendableValue",))
+        if app_reach == "sendableValue": cls("App", "SocketHolder", [("@Instantiated", "socket", "Socket")])
+        cls("App", "SocketHost", [reach(app_reach)], attrs="(generateMock: true)" if pr.random() < 0.7 else "")
+        drawn.append("socketReach:" + app_reach)
+        if pr.random() < 0.5:
+            cls("App", "SocketShelf", [("@Instantiated", "socketHost", "SocketHost")], attrs="(generateMock: true)"); drawn.append("socketShelf")
+        if pr.random() < 0.5:
+            cls("Lib", "LibSocketHost", [("@Instantiated", "socket", f"{lib_reach}<Socket>") if lib_reach != "sendableValue" else ("@Instantiated", "socketBuilder", "SendableInstantiator<Socket>")], attrs="(generateMock: true)")
+            drawn.append("libSocketReach:" + lib_reach)
     if sendable: drawn.append("sendableWrappers")
     text = []
     for name in ("Lib", "App"):
@@ -276,6 +306,6 @@ def gen(seed, reverse=False, mocks=False, wide=False, erased=False, cycle_leaf=F
 
 if __name__ == "__main__":
     flags = "".join(sys.argv[2:])
-    text, drawn = gen(int(sys.argv[1]), "r" in flags, "m" in flags, "w" in flags, "e" in flags, "c" in flags, "h" in flags)
+    text, drawn = gen(int(sys.argv[1]), "r" in flags, "m" in flags, "w" in flags, "e" in flags, "c" in flags, "h" in flags, "p" in flags)
     if "d" in flags: print(" ".join(drawn))
     else: print(text, end="")
