@@ -146,7 +146,8 @@ class Maker:
         if type_text.endswith("?"):
             inner = type_text[:-1]
             # below the field's own value, a cycle ends at an optional: nil
-            return available.get(inner) or self.build(inner, available, tag, depth) or ("nil" if tag.startswith("sample") or depth > 0 else None)
+            # a required optional parameter the writer cannot build (a type that needs itself) takes nil, so its mock root is probed
+            return available.get(inner) or self.build(inner, available, tag, depth) or "nil"
         m = re.match(r"(Sendable)?ErasedInstantiator<(.+)>$", type_text)
         if m:
             parts = split_top(m.group(2))
@@ -174,7 +175,8 @@ class Maker:
                 if not tag.startswith("sample"): return None
                 inner = 'fatalError("a builder of a probe sample")'
             return f"{type_text}({{ {inner} }})" if m.group(2) == "LazilyInstantiated" else f"{type_text} {{ {argument}{inner} }}"
-        literals = {"Bool": "true", "Int": "4242", "String": '"probe"', "Double": "42.5"}
+        literals = {"Bool": "true", "Int": "4242", "String": '"probe"', "Double": "42.5", "Void": "()", "()": "()"}
+        literals.update({"Swift." + name: value for name, value in list(literals.items()) if name[0].isupper() and name != "Void"})
         if type_text in literals: return literals[type_text]
         name = type_text[4:] if type_text.startswith("any ") else type_text
         if name in self.protocols: return f'__mark(__Probe{name}(), "{tag}")'
@@ -185,7 +187,8 @@ class Maker:
             arguments = []
             for label, parameter_type in self.classes[name]:
                 value = self.build(parameter_type, available, tag + "/" + label, depth + 1)
-                if value is None: return None
+                if value is None:  # a type its initializer cannot reach the end of: its mock, when that needs no argument
+                    return f'__mark({name}.mock(), "{tag}")' if name in self.mockable else None
                 arguments.append(value if label == "_" else f"{label}: {value}")
             return f'__mark({name}({", ".join(arguments)}), "{tag}")'
         return None
