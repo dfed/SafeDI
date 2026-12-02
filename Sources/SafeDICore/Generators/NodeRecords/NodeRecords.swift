@@ -825,7 +825,8 @@ struct NodeRecords: Sendable {
 		var postOrder = [VariantID]()
 		var isWalked = [Bool](repeating: false, count: world.variantCount)
 		var variantsClosedOn = [Set<VariantID>](repeating: [], count: world.variantCount)
-		var cycleVariantsBuilt = [Set<VariantID>](repeating: [], count: world.variantCount)
+		var cycleVariantsBuilt = CycleVariantsBuilt(variantCount: world.variantCount)
+		let isOnCycle = { (variant: VariantID) in world.isOnCycle(world.declaration(of: variant)) }
 		var isOnPath = [Bool](repeating: false, count: world.variantCount)
 		// A mock world whose cycle builds one identity lazily and by value keeps its places: the per-type plan's one function
 		// of such twins would build the lazy one's body where the value twin is built, while a mock's place serves each twin
@@ -1021,7 +1022,8 @@ struct NodeRecords: Sendable {
 					// entered slots (`MockEnteredSlot.nearestOfTypeSlotName`), as the walk does. A mock that keeps the places of
 					// twins (`mockKeepsPlacesOfTwins`) declares the twins' concrete type twice, so its new places read so too. A
 					// production world lays the member built two ways out from the per-type plan of its cycles.
-					if !mockKeepsPlacesOfTwins, !variantsClosedOn[Int(callee)].allSatisfy({ isOnPath[Int($0)] }) || cycleVariantsBuilt[Int(callee)].contains(where: { isOnPath[Int($0)] }) {
+					let calleesCycleVariantsBuilt = cycleVariantsBuilt.variants(builtBy: callee, isOnCycle: isOnCycle)
+					if !mockKeepsPlacesOfTwins, !variantsClosedOn[Int(callee)].allSatisfy({ isOnPath[Int($0)] }) || calleesCycleVariantsBuilt.contains(where: { isOnPath[Int($0)] }) {
 						isBuiltTwoWays = true
 					}
 					// Today's tree closes the cycle on a place of the declaration, or of its twin, above, where the shared place
@@ -1031,7 +1033,7 @@ struct NodeRecords: Sendable {
 					// a `@Sendable` and a plain function of the member (seed 1497), the tree lays out a copy for one twin that
 					// the shared place would not, and a seam's own tree closes on the seam's cycle parameters (seam corpus seeds
 					// 35 and 84).
-					guard cycleVariantsBuilt[Int(callee)].allSatisfy({ !twins.holdsPlaceOfItOrItsTwin(world.declaration(of: $0)) }) else {
+					guard calleesCycleVariantsBuilt.allSatisfy({ !twins.holdsPlaceOfItOrItsTwin(world.declaration(of: $0)) }) else {
 						throw NodeRecordRefusal.cycleVariantsPartitionApart
 					}
 					// The shared place's closers close on places above on this path too, so what this path's places between
@@ -1052,7 +1054,7 @@ struct NodeRecords: Sendable {
 						merge(receivedBy: callee, into: &stack[stack.count - 1])
 					}
 					stack[stack.count - 1].variantsClosedOn.formUnion(variantsClosedOn[Int(callee)])
-					stack[stack.count - 1].cycleVariantsBuilt.formUnion(cycleVariantsBuilt[Int(callee)])
+					stack[stack.count - 1].cycleVariantsBuiltFoldedIn.append(callee)
 				} else {
 					if holdsCycle {
 						let calleeDeclaration = world.declaration(of: callee)
@@ -1088,11 +1090,7 @@ struct NodeRecords: Sendable {
 			var closedOn = top.variantsClosedOn
 			closedOn.remove(top.variant)
 			variantsClosedOn[Int(top.variant)] = closedOn
-			var built = top.cycleVariantsBuilt
-			if world.isOnCycle(world.declaration(of: top.variant)) {
-				built.insert(top.variant)
-			}
-			cycleVariantsBuilt[Int(top.variant)] = built
+			cycleVariantsBuilt.record(top.variant, foldingIn: top.cycleVariantsBuiltFoldedIn)
 			stack[parent].entries.append(.place(top.variant))
 			if !followedLabels.isEmpty {
 				if let property = followedProperty(of: world.declaration(of: top.variant)) {
@@ -1102,7 +1100,7 @@ struct NodeRecords: Sendable {
 				merge(receivedBy: top.variant, into: &stack[parent])
 			}
 			stack[parent].variantsClosedOn.formUnion(closedOn)
-			stack[parent].cycleVariantsBuilt.formUnion(built)
+			stack[parent].cycleVariantsBuiltFoldedIn.append(top.variant)
 		}
 		// The names each body gives the functions it declares and refers to, as today's tree names them.
 		// The per-type plan names its variants' functions itself, and calls them by index rather than by name.
@@ -1843,8 +1841,9 @@ struct NodeRecords: Sendable {
 		var entries = [BodyEntry]()
 		/// The variants on a cycle above the place that its tree closes on.
 		var variantsClosedOn = Set<VariantID>()
-		/// The variants on a cycle the place's tree builds.
-		var cycleVariantsBuilt = Set<VariantID>()
+		/// The places walked beneath the place and the walked places it shares, whose variants on a cycle its tree builds
+		/// (`CycleVariantsBuilt`).
+		var cycleVariantsBuiltFoldedIn = [VariantID]()
 		/// What the body sees so far of each label a receive only if available reads, where its tree reads one.
 		var nearestFollowedDeclarations: [String: NearestDeclaration]
 		/// The labels the place's tree walked so far receives only if available from above it, with the forms they read.
