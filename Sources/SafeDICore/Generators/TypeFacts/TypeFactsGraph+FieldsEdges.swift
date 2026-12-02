@@ -179,11 +179,6 @@ struct TypeFactsEdgeColumn: RandomAccessCollection, Sendable {
 		TypeFactsNodeEdges(column: self, node: node, edges: graph.edgeIndices(from: node))
 	}
 
-	/// No edges: the facts of the edges from no node.
-	var noEdges: TypeFactsNodeEdges {
-		TypeFactsNodeEdges(column: self, node: 0, edges: 0..<0)
-	}
-
 	func makeIterator() -> Iterator {
 		Iterator(column: self)
 	}
@@ -230,7 +225,7 @@ struct TypeFactsEdgeColumn: RandomAccessCollection, Sendable {
 
 /// One node's edges' facts (`TypeFactsEdgeColumn.from(_:)`), indexed by edge as the whole column is.
 struct TypeFactsNodeEdges: RandomAccessCollection, Sendable {
-	fileprivate init(column: TypeFactsEdgeColumn, node: Int, edges: Range<Int>) {
+	init(column: TypeFactsEdgeColumn, node: Int, edges: Range<Int>) {
 		self.column = column
 		self.node = node
 		startIndex = edges.lowerBound
@@ -249,16 +244,8 @@ struct TypeFactsNodeEdges: RandomAccessCollection, Sendable {
 }
 
 /// Each node's kind, by node, read from the world's row of the node or the module's (`TypeFactsWorldEdgeRows`).
-struct TypeFactsNodeKinds: RandomAccessCollection, Sendable {
+struct TypeFactsNodeKinds: Sendable {
 	let rows: TypeFactsWorldEdgeRows
-
-	var startIndex: Int {
-		0
-	}
-
-	var endIndex: Int {
-		rows.addressByNode.count
-	}
 
 	subscript(node: Int) -> TypeFactsKind {
 		rows.header(of: node).kind
@@ -266,16 +253,8 @@ struct TypeFactsNodeKinds: RandomAccessCollection, Sendable {
 }
 
 /// Each node's construction, by node, read from the world's row of the node or the module's (`TypeFactsWorldEdgeRows`).
-struct TypeFactsNodeConstructions: RandomAccessCollection, Sendable {
+struct TypeFactsNodeConstructions: Sendable {
 	let rows: TypeFactsWorldEdgeRows
-
-	var startIndex: Int {
-		0
-	}
-
-	var endIndex: Int {
-		rows.addressByNode.count
-	}
 
 	subscript(node: Int) -> TypeFactsConstruction {
 		rows.header(of: node).construction
