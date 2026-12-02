@@ -614,6 +614,32 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		""")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromPerTypePlan_whenEntryAboveRingDeclaresLabelInTypeRingsReceiveOnlyIfAvailableDoesNotTake() async throws {
+		// `Ring1` receives `mark: Mark?` only if available, inside a ring of instantiators the root enters three ways:
+		// through `Entry1`, which declares `mark: Mark`, through `Entry0`, which declares `mark: OtherMark`, and directly,
+		// with no `mark`. Today's tree passes `Ring1` the first `mark` and `nil` beneath the other two, and the per-type
+		// plan's calls do the same: the call beneath `Entry0` lists its nearest `mark`, which provides no `Mark?`, so it
+		// passes `nil`, and the root is laid out from node records rather than keeping its tree.
+		let (forcers, _) = try await treeForcers(of: [
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let entry1Builder: Instantiator<Entry1>", "@Instantiated let entry0: Entry0", "@Instantiated let ring3Builder: Instantiator<Ring3>"]),
+			seamFixtureType(named: "Entry1", declarations: ["@Instantiated let ring0Builder: Instantiator<Ring0>", "@Instantiated let mark: Mark"]),
+			seamFixtureType(named: "Entry0", declarations: ["@Instantiated let mark: OtherMark", "@Instantiated let ring3Builder: Instantiator<Ring3>"]),
+			seamFixtureType(named: "Ring0", declarations: ["@Instantiated let ring2Builder: Instantiator<Ring2>", "@Instantiated let ring1Builder: Instantiator<Ring1>"]),
+			seamFixtureType(named: "Ring1", declarations: ["@Instantiated let ring2Builder: Instantiator<Ring2>", "@Received(onlyIfAvailable: true) let mark: Mark?"]),
+			seamFixtureType(named: "Ring2", declarations: ["@Instantiated let ring3Builder: Instantiator<Ring3>"]),
+			seamFixtureType(named: "Ring3", declarations: ["@Instantiated let ring0Builder: Instantiator<Ring0>"]),
+			seamFixtureType(named: "Mark", declarations: []),
+			seamFixtureType(named: "OtherMark", declarations: []),
+		])
+		#expect(forcers == """
+		Root\tnone
+		roots that built a tree: 0 of 1
+
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

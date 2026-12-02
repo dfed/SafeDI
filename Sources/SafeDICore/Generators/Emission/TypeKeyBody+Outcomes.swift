@@ -310,7 +310,15 @@ extension TypeKeyLayout {
 	func closerValue(of label: String, closing closer: (body: Int, index: Int), onPlace place: Int) -> PathValue {
 		guard bodies[place].cycleParameterLabels.contains(label) else { return resolution(of: label, atPlace: place) }
 		guard let argument = cycleArgumentsByCloser[CallSite(owner: closer.body, index: closer.index)]?[label] else { return .none }
-		return pathValue(of: argument, inBody: closer.body, before: closer.index)
+		let value = pathValue(of: argument, inBody: closer.body, before: closer.index)
+		// A declaration of the label that provides no form of an optional parameter's type hands it `nil`, as today's tree
+		// passes it and as the layout's call does (`passedDeclaration(_:toParameterOf:inClass:before:)`): a call of a
+		// variant of the per-type plan lists the label's nearest declaration whatever its type.
+		guard argument.property.typeDescription.isOptional,
+		      let declaredType = type(of: value, label: label),
+		      !Self.provides(declaredType, argument.property.typeDescription)
+		else { return value }
+		return .none
 	}
 
 	// MARK: Parameter types
