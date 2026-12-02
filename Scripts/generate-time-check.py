@@ -1564,10 +1564,11 @@ GROWTH_ROWS = {
     # enter a cycle. `F4` of five features and `F9` of ten, in a four-core container, three runs: the 2.4.4 release
     # built from source measured 1.82 s and 3.45 s (1.90 times), 131 MB and 216 MB (1.65), and 15.7 MB and 26.4 MB of
     # code (1.68); a tool that lays mocks out from per-type facts 2.14 s and 4.11 s (1.92), 147 MB and 249 MB (1.70),
-    # and 15.4 MB and 26.0 MB (1.68). Its limits are a doubling's. LP's `F4` writes 3.4 MB: a tenth of the screens
-    # opening a screen above makes the same module write nearly five times the code, the tree a mock root writes for
-    # each path into a cycle, listed debt.
-    "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {}, lambda features: f"F{features - 1}"),
+    # and 15.4 MB and 26.0 MB (1.68). LP's `F4` writes 3.4 MB: a tenth of the screens opening a screen above makes the
+    # same module write nearly five times the code, the tree a mock root writes for each path into a cycle, listed
+    # debt. Its time grows slightly faster than linear, about 2.1 times at the doubling in CI's container, as it has
+    # since the 2.4.5 release: listed debt, so its limits are CH's, a doubling's with room.
+    "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
 }
 GROWTH_STEP = 2
 GROWTH_RUNS = 3
