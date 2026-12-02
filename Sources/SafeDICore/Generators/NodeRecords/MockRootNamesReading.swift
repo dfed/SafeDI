@@ -25,6 +25,9 @@
 /// root-level names, unlogged (`NodeRecordVariantFacts.rootLevelNames`).
 protocol MockRootNamesReading {
 	func unavailableDependencyOverrideName(of property: Property) -> String?
+	/// Whether what the mock's body is declared inside (`MockRootNames.outerDeclarations`) declares `property`'s label with
+	/// its type, `@escaping` aside.
+	func hasOuterDeclaration(of property: Property) -> Bool
 	func uncoveredParameterName(of property: Property) -> String?
 	func placeBuilderBinding(of property: Property) -> MockPlaceBuilderBinding?
 	var namesBoundAgain: [String: [TypeDescription: String]] { get }
@@ -43,6 +46,7 @@ extension MockRootNames: MockRootNamesReading {}
 /// One question a record asks of a mock root's names (`MockRootNamesReading`), with its argument.
 enum MockRootNamesQuestion: Hashable, Sendable {
 	case unavailableDependencyOverrideName(Property)
+	case hasOuterDeclaration(Property)
 	case uncoveredParameterName(Property)
 	case placeBuilderBinding(Property)
 	case namesBoundAgain
@@ -55,6 +59,7 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 	var name: String {
 		switch self {
 		case .unavailableDependencyOverrideName: "unavailableDependencyOverrideName"
+		case .hasOuterDeclaration: "hasOuterDeclaration"
 		case .uncoveredParameterName: "uncoveredParameterName"
 		case .placeBuilderBinding: "placeBuilderBinding"
 		case .namesBoundAgain: "namesBoundAgain"
@@ -68,7 +73,7 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 	/// The question's argument, as a report spells it: empty for a question of the names as a whole.
 	var argument: String {
 		switch self {
-		case let .unavailableDependencyOverrideName(property), let .uncoveredParameterName(property), let .placeBuilderBinding(property):
+		case let .unavailableDependencyOverrideName(property), let .hasOuterDeclaration(property), let .uncoveredParameterName(property), let .placeBuilderBinding(property):
 			property.asSource
 		case .namesBoundAgain, .labelsOfUncoveredParametersNamedApart, .wrapperBindingNames, .edgesConfigurationsLeaveOut, .sendableConfigurationTypeNames:
 			""
@@ -81,6 +86,8 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 		switch self {
 		case let .unavailableDependencyOverrideName(property):
 			Self.spelled(names.unavailableDependencyOverrideName(of: property))
+		case let .hasOuterDeclaration(property):
+			"\(names.hasOuterDeclaration(of: property))"
 		case let .uncoveredParameterName(property):
 			Self.spelled(names.uncoveredParameterName(of: property))
 		case let .placeBuilderBinding(property):
@@ -134,6 +141,10 @@ struct LoggedMockRootNames: MockRootNamesReading {
 
 	func unavailableDependencyOverrideName(of property: Property) -> String? {
 		logged(.unavailableDependencyOverrideName(property), names.unavailableDependencyOverrideName(of: property))
+	}
+
+	func hasOuterDeclaration(of property: Property) -> Bool {
+		logged(.hasOuterDeclaration(property), names.hasOuterDeclaration(of: property))
 	}
 
 	func uncoveredParameterName(of property: Property) -> String? {

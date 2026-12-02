@@ -2180,8 +2180,9 @@ extension NodeRecords {
 			// no dependency of the type is passed to (one only an `#if` clause the build does not select declares, in a build
 			// that compiles no generated mock) is passed the value of its own name by the walk
 			// (`Initializer.createHandWrittenMockArgumentList`), which the world records no read of, so the records leave the
-			// root to the walk. A read of that name in the world's facts would lift it.
-			guard NodeRecords.fillTreeHandWrittenMock(of: declaration, in: world).map({ $0.function.argumentsWithoutDefaultFulfilledByNone(of: world.scope(of: declaration).instantiable.dependencies).isEmpty }) != false else {
+			// root to the walk. A read of that name in the world's facts would lift it. A fill's node that is a call of
+			// another module's public mock (`isFillsNode(_:in:)`) is built by that call, never by a hand-written mock.
+			guard kind == .publicMockCall || NodeRecords.fillTreeHandWrittenMock(of: declaration, in: world).map({ $0.function.argumentsWithoutDefaultFulfilledByNone(of: world.scope(of: declaration).instantiable.dependencies).isEmpty }) != false else {
 				throw NodeRecordRefusal.construction
 			}
 			func makeRecord(children: [GeneratedCode]) throws(NodeRecordRefusal) -> PlaceRecord {

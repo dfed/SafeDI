@@ -199,6 +199,11 @@ struct MockRootNames: Sendable {
 	/// (`FillCallerSources`). A fact of the root's lowering, which its world does not hold.
 	var outerDeclarations: [Property] = []
 
+	/// Whether what the mock's body is declared inside declares `property`'s label with its type, `@escaping` aside.
+	func hasOuterDeclaration(of property: Property) -> Bool {
+		outerDeclarations.contains { $0.label == property.label && $0.typeDescription.strippingEscaping == property.typeDescription.strippingEscaping }
+	}
+
 	/// The name of the parameter `mock()` takes as a plain value for `property`, a dependency a type of the tree instantiates
 	/// that the mock cannot build, and `nil` where it takes none so.
 	func uncoveredParameterName(of property: Property) -> String? {

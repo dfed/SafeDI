@@ -340,6 +340,92 @@ struct SafeDIToolSeamNestedUnfilledHoleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutFillsNodeAsCallOfPublicMock_whenCalledPublicMocksFillIsPublicMockWithHoleNothingFulfills() async throws {
+		// The node records make `S1`'s call, the node of the fill of `S0`'s place, in the fill's function, as the walk's fill
+		// writes it: no guard and no override, handed the builder `mock()` takes, under its label.
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		let output = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(
+						modules: Self.modules(depth: 2, app: [Self.screen], publicMocks: true),
+						integration: .moduleInfo,
+						filesToDelete: &filesToDelete,
+					)
+				}
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream where report.isMockRoot && report.root == "Screen" {
+			reports.append(report)
+		}
+		#expect(output.modules["App"]?.generatedFiles["App.swift"] == generatedFileHeader + """
+		#if canImport(Base)
+		import Base
+		#endif
+		#if canImport(M0)
+		import M0
+		#endif
+		#if canImport(M1)
+		import M1
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            s: ((@escaping () -> any P0) -> S0)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                s: s
+		            )
+		        }
+
+		        var s: ((@escaping () -> any P0) -> S0)? { __safeDI_storage.s }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                s: ((@escaping () -> any P0) -> S0)?
+		            ) {
+		                self.s = s
+		            }
+
+		            let s: ((@escaping () -> any P0) -> S0)?
+		        }
+		    }
+
+		    static func mock(
+		        p0Builder: (() -> any P0)? = nil,
+		        p1Builder: @escaping () -> any P1,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        func __safeDI_s() -> S0 {
+		            func __safeDI_p0Builder_S0_p() -> any P0 {
+		                let p: any P0 = S1.__safeDI_mock(p1Builder: .init(__safeDI_noScope: p1Builder))
+		                return p
+		            }
+		            func __safeDI_p0Builder_S0() -> S0.SafeDIMockScope_P0.__safeDI_Builder<any P0> {
+		                .init(p: { _ in __safeDI_p0Builder_S0_p() })
+		            }
+		            _ = S0.__safeDI_S0_mock_A1594E767333DFEF.self // If this line does not compile, compile the code SafeDI generates for module M0 into M0: under Bazel, add M0’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return if let safeDIBuilder = safeDIOverrides.s { safeDIBuilder({ if let p0Builder { p0Builder() } else { __safeDI_p0Builder_S0_p() } }) } else { S0.__safeDI_mock(p0Builder: p0Builder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_p0Builder_S0()) }
+		        }
+		        let s: S0 = __safeDI_s()
+		        return Screen(s: s)
+		    }
+		}
+		#endif
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_generatesModule_whenRootOfModuleItListsFillsPlaceWithSeamWhosePlaceOnlyThatModuleSeesFulfilled() async throws {
 		// `Other`'s root fills `S0`'s place with `S1`, whose place `Impl`, in a module `Other` lists and `App` does not,
 		// fills. `Other` judged its root; `App`, which reads `Other`'s root but never generates it, does not judge it again.
