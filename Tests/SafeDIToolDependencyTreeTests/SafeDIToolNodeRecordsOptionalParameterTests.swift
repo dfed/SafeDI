@@ -427,24 +427,31 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootFromRecordsAsTheTreeWritesIt_whenTwoCallsSeeLabelApartThatNothingBeneathReads() async throws {
-		// `Page` is built through the root’s `pageBuilder`, still being built there, and through `Screen`’s, still being
-		// built there beside the root’s, already built: the two calls see `pageBuilder` apart. Only `Screen`’s rename reads
-		// the label, and nothing `Page` builds does, so one function serves both calls, as in the tree.
+		// `Shared` is built by `First`, whose own `token` is built after it and hides the root’s, and by `Second`, which sees
+		// the root’s: the two calls see `token` apart. Only `Second` reads the label, and nothing `Shared` builds does, so one
+		// function serves both calls, as in the tree.
 		let fixture = """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
-		    @Instantiated let pageBuilder: Instantiator<Page>
-		    @Instantiated let screenBuilder: Instantiator<Screen>
-		    public init(pageBuilder: Instantiator<Page>, screenBuilder: Instantiator<Screen>) { self.pageBuilder = pageBuilder; self.screenBuilder = screenBuilder }
+		    @Instantiated let token: Token
+		    @Instantiated let first: First
+		    @Instantiated let second: Second
+		    public init(token: Token, first: First, second: Second) { self.token = token; self.first = first; self.second = second }
 		}
-		@Instantiable public final class Screen: Instantiable {
-		    @Forwarded let page: Page
-		    @Instantiated let pageBuilder: Instantiator<Page>
-		    @Received(fulfilledByDependencyNamed: "pageBuilder", ofType: Instantiator<Page>.self, onlyIfAvailable: true) let pageBuilderAlias: Instantiator<Page>?
-		    public init(page: Page, pageBuilder: Instantiator<Page>, pageBuilderAlias: Instantiator<Page>?) { self.page = page; self.pageBuilder = pageBuilder; self.pageBuilderAlias = pageBuilderAlias }
+		@Instantiable public final class First: Instantiable {
+		    @Instantiated let shared: Shared
+		    @Instantiated let token: Token
+		    public init(shared: Shared, token: Token) { self.shared = shared; self.token = token }
 		}
-		@Instantiable public final class Page: Instantiable {
-		    @Forwarded let screen: Screen
-		    public init(screen: Screen) { self.screen = screen }
+		@Instantiable public final class Second: Instantiable {
+		    @Received(onlyIfAvailable: true) let token: Token?
+		    @Instantiated let shared: Shared
+		    public init(token: Token?, shared: Shared) { self.token = token; self.shared = shared }
+		}
+		@Instantiable public final class Shared: Instantiable {
+		    public init() {}
+		}
+		@Instantiable public final class Token: Instantiable {
+		    public init() {}
 		}
 		"""
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
@@ -455,23 +462,19 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
-		        func __safeDI_pageBuilder(screen: Screen) -> Page {
-		            Page(screen: screen)
+		        let token = Token()
+		        func __safeDI_first() -> First {
+		            let shared = Shared()
+		            let token = Token()
+		            return First(shared: shared, token: token)
 		        }
-		        let pageBuilder = Instantiator<Page> {
-		            __safeDI_pageBuilder(screen: $0)
+		        let first: First = __safeDI_first()
+		        func __safeDI_second() -> Second {
+		            let shared = Shared()
+		            return Second(token: token, shared: shared)
 		        }
-		        func __safeDI_screenBuilder(page: Page) -> Screen {
-		            let pageBuilder = Instantiator<Page> {
-		                __safeDI_pageBuilder(screen: $0)
-		            }
-		            let pageBuilderAlias: Instantiator<Page>? = pageBuilder // Declared as Screen.pageBuilderAlias
-		            return Screen(page: page, pageBuilder: pageBuilder, pageBuilderAlias: pageBuilderAlias)
-		        }
-		        let screenBuilder = Instantiator<Screen> {
-		            __safeDI_screenBuilder(page: $0)
-		        }
-		        self.init(pageBuilder: pageBuilder, screenBuilder: screenBuilder)
+		        let second: Second = __safeDI_second()
+		        self.init(token: token, first: first, second: second)
 		    }
 		}
 		"""])
