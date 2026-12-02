@@ -10,8 +10,8 @@
 
 Compares how long two builds of `SafeDITool` take to `generate` synthetic dependency graphs, and exits 1 when
 HEAD_TOOL takes RATIO (default 2) times as long as BASE_TOOL, or longer, on any of them, or needs MEMORY-LIMIT (default
-1.3) times its peak memory with one allocator arena, or, on the shapes whose peak is the largest, LARGE-MEMORY-LIMIT
-(default 1.1) times it.
+1.3) times its peak memory, in the timed runs or in runs with one allocator arena, or, on the shapes whose peak is the
+largest, LARGE-MEMORY-LIMIT (default 1.1) times its peak with one allocator arena.
 "Check Generate Time on Linux"
 in ci.yml runs it with main's tool as BASE_TOOL and the change's as HEAD_TOOL, so a change that makes generation several
 times slower is seen before it lands, not when an adopter's build slows down.
@@ -124,8 +124,8 @@ has not adopted seams writes its graph. They are also held to the tighter memory
                        shape has one root, so a release that held each root's work until the module was done grew
                        this shape's peak memory 1.8 times and no shape saw it.
 The ORD and APP shapes fail at 1.15 times the base's wall time or peak memory (`SHAPE_LIMITS`), MR20x1000-many-roots
-at 1.15 times its peak memory, the others at the limits above. Every shape's memory limit is held on its runs with
-one allocator arena alone ("Peak memory" below says why the timed runs cannot carry one).
+at 1.15 times its peak memory, the others at the limits above. A memory limit of a shape's own is held on its runs
+with one allocator arena alone, as E24-public-mock's is ("Peak memory" below says why the timed runs cannot carry it).
 
 A head tool that is the base tool is not compared with it: when the two files hold the same bytes, or the caller
 passes `--same-sources` because no file the tool is built from differs between the two commits, the table says so and
@@ -164,20 +164,28 @@ So the large shapes take LARGE-MEMORY-RUNS (default 5) more runs of each tool, a
 in the tool's environment, and the figure held to LARGE-MEMORY-LIMIT is the median peak of those. They are runs of
 their own because one arena makes the tool's threads wait on one another (E32-inline-mocks took 2.4 s where it takes
 1.3 s), so their times are not compared. Their peaks are printed, lowest first, beside the median of the timed
-runs, which is printed and not compared. What this figure cannot see: a change that allocates no more but leaves
-more unused in the arenas, as by allocating from more threads at once.
+runs, which is held to MEMORY-LIMIT as every shape's is. What this figure cannot see: a change that allocates no
+more but leaves more unused in the arenas, as by allocating from more threads at once, is seen only at MEMORY-LIMIT.
 The variable is glibc's, so on macOS these runs measure what the timed runs do. Where a large shape peaks under 80 MB,
 a tenth of it is under the 8 MB, which then decides the shape: S16 peaked at 67 MB with one arena on that machine and
 failed from about 1.12 times, and at 146.7 MB in CI's container, where the tenth decides. Why the two machines differ
 on that shape is not known.
 
-Every other shape is judged on runs with one arena alone too, at MEMORY-LIMIT or its own limit, and no shape's timed
-peak is compared; it is still printed. A timed peak moves by more than the limit between runs of one tool on one
-machine: on one commit E24-public-mock's base tool read a median of 186.5 MB and, half an hour later, 143.5 MB, which
-failed a check of a change that had not touched memory, twice; one binary compared with itself read 1.27 to 1.47
-times its own peak on the ORD and APP shapes; and CH1500-chain sat at about 76 MB or about 100 MB with one tool,
-which read as a tenth over its limit. A tool that holds more, such as a second copy of a graph, peaks higher with
-one arena as with many, and is over its limit there.
+Every other shape takes those runs with one arena too, and is held to MEMORY-LIMIT, or its own memory limit, on their
+median as well as on its timed runs' (`ONE_ARENA_SHAPES`). Neither figure does the other's work. The timed runs' peak
+sits at one of several levels for one tool on one graph: CH1500-chain read about 76 MB or about 100 MB with one tool,
+and so 1.34 times a base that used as much; its figure with one arena says whether the tool allocated more. And one
+arena reuses what a tool freed, so it hides what the timed runs show: a tool made to generate twice and hold the first
+result read 1.02 times its base with one arena on CH1500-chain and 1.01 on APP300x3000x3, and 1.23 and 1.32 in the
+timed runs; of six shapes only S12-mocks was over its limit with one arena (1.24 against 1.1). A tool that held a
+second parse of the module was under every memory limit on both figures (1.02 to 1.11). One arena is not level
+either: one tool's CH1500-chain median read 75.3 MB and, in another hour, 71.8 MB. So a reader of a row over its
+limit on one figure reads the other beside it.
+
+E24-public-mock is judged on the runs with one arena alone, at MEMORY-LIMIT. Its timed runs' peak moves by more than
+the limit between runs of one tool on one machine: on one commit its base tool's median peak read 186.5 MB and, half
+an hour later, 143.5 MB, and that difference failed a check of a change that had not touched memory, twice. Its timed
+peak is still printed, and is not compared.
 
 Growth: the comparison above holds a change to what main does, so it passes a shape that main already generates in
 time that grows by a factor with each layer of the graph, and such a shape cannot be made large enough to matter
@@ -1414,11 +1422,15 @@ LARGE_MEMORY_SHAPES = frozenset(["S12-mocks", "S16", "E32-inline-mocks", "C1500-
 # How many runs with one allocator arena those shapes take of each tool ("Peak memory" in the header says why).
 LARGE_MEMORY_RUNS = 5
 ONE_ARENA = {"MALLOC_ARENA_MAX": "1"}
-# The shapes whose peak memory is judged only on the runs with one allocator arena, at `--memory-limit`, at the
-# shape's own memory limit in `SHAPE_LIMITS` where it has one, or at `--large-memory-limit` for a large shape: every
-# shape ("Peak memory" in the header says why). The timed runs' peak, with glibc's arenas, sits at one of several
-# levels for one tool on one graph, so a limit held on it failed changes that used no more memory.
-ONE_ARENA_ONLY_SHAPES = frozenset(SHAPES)
+# The shapes whose peak memory is judged only on the runs with one allocator arena, at `--memory-limit` or at the
+# shape's own memory limit in `SHAPE_LIMITS` where it has one ("Peak memory" in the header says why). Every shape with
+# a memory limit of its own is one: a limit of 1.15 cannot be held on the timed runs, where one binary compared with
+# itself read 1.27 to 1.47 times its own peak on the ORD and APP shapes.
+ONE_ARENA_ONLY_SHAPES = frozenset(["E24-public-mock", "ORD400-ordinary", "APP100x800x3", "APP300x3000x3", "MR20x1000-many-roots"])
+# The shapes that take the runs with one allocator arena and are held on them to `--memory-limit`, or to a tighter
+# limit above: every shape. One not named above is held to `--memory-limit` on its timed runs as well, since each
+# figure shows a tool the other hides ("Peak memory" in the header).
+ONE_ARENA_SHAPES = frozenset(SHAPES)
 
 # The growth rows ("Growth" in the header): name -> (the shape at a number of layers, the smaller number of layers,
 # the limits that differ from `--growth-limit`, by measure: "time", "memory", "size" or "code"). A row with limits of
@@ -1747,7 +1759,7 @@ class GrowthTiming(Timing):
 
 
 
-def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, size_limit, large_memory_limit=1.1, large_memory_shapes=LARGE_MEMORY_SHAPES, large_memory_runs=LARGE_MEMORY_RUNS, accepted_sizes=ACCEPTED_MODULE_INFO_BYTES, one_arena_only_shapes=ONE_ARENA_ONLY_SHAPES):
+def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, size_limit, large_memory_limit=1.1, large_memory_shapes=LARGE_MEMORY_SHAPES, large_memory_runs=LARGE_MEMORY_RUNS, accepted_sizes=ACCEPTED_MODULE_INFO_BYTES, one_arena_only_shapes=ONE_ARENA_ONLY_SHAPES, one_arena_shapes=ONE_ARENA_SHAPES):
     """Returns (the time and memory table's rows, the size table's rows, the failures)."""
     rows = []
     size_rows = []
@@ -1755,7 +1767,7 @@ def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, 
     for shape in shapes:
         modules = SHAPES[shape]()
         one_arena_only = shape in one_arena_only_shapes
-        one_arena_runs = large_memory_runs if shape in large_memory_shapes or one_arena_only else 0
+        one_arena_runs = large_memory_runs if shape in large_memory_shapes or one_arena_only or shape in one_arena_shapes else 0
         one_arena_limit = min(memory_limit, large_memory_limit) if shape in large_memory_shapes else min(memory_limit, SHAPE_LIMITS.get(shape, {}).get("memory", memory_limit))
         refers = {"views_refer_to_modules": shape in REFERRING_SHAPES}
         sources = f"{directory}/{shape}/sources"
@@ -1907,7 +1919,7 @@ def report(rows, size_rows, failures, runs, limit, memory_limit, size_limit, sum
     lines = [headline, ""] + [f"- {failure}" for failure in failing]
     if listed:
         lines += ["", "Reported and not failed:", ""] + [f"- {failure}" for failure in listed]
-    lines += ["", "<details><summary>Every shape and row</summary>", "", f"`generate` time and peak memory, head against base: median of {runs} alternating runs; a shape is over its limit at {limit:g} times the base's wall time, or at {memory_limit:g} times the base's median peak memory of {large_memory_runs} more runs with one allocator arena, or its own memory limit there; {', '.join(sorted(LARGE_MEMORY_SHAPES))} at {min(memory_limit, large_memory_limit):g} times. The timed runs' peak is printed and not compared.", "",
+    lines += ["", "<details><summary>Every shape and row</summary>", "", f"`generate` time and peak memory, head against base: median of {runs} alternating runs; a shape fails at {limit:g} times the base's wall time or {memory_limit:g} times its peak memory, there or on the median peak of {large_memory_runs} more runs with one allocator arena, and {', '.join(sorted(LARGE_MEMORY_SHAPES))} at {min(memory_limit, large_memory_limit):g} times with one arena. {', '.join(sorted(ONE_ARENA_ONLY_SHAPES))} are compared on their runs with one arena alone, at {memory_limit:g} or at the shape's own memory limit.", "",
              "| Shape | Runs | Base wall / CPU | Head wall / CPU | Head / base (wall) | Base peak | Head peak | Head / base (peak) | Generated code | Verdict |",
              "|---|---|---|---|---|---|---|---|---|---|"] + rows
     lines += ["", f"`.safedi` size, head against base: a module fails at {size_limit:g} times the base's bytes.", "",
@@ -1972,8 +1984,8 @@ def self_test(directory):
         os.chmod(path, 0o755)
         return path
 
-    def expect(name, base, head, expected_failures, expected_row, expected_size_row=None, memory_limit=1.3, large_memory_shapes=frozenset(), large_memory_runs=3, accepted_sizes={}, one_arena_only_shapes=frozenset()):
-        rows, size_rows, found = compare(base, head, f"{directory}/{name}", ["E16-seam"], 3, 2.0, memory_limit, 2.0, large_memory_shapes=large_memory_shapes, large_memory_runs=large_memory_runs, accepted_sizes=accepted_sizes, one_arena_only_shapes=one_arena_only_shapes)
+    def expect(name, base, head, expected_failures, expected_row, expected_size_row=None, memory_limit=1.3, large_memory_shapes=frozenset(), large_memory_runs=3, accepted_sizes={}, one_arena_only_shapes=frozenset(), one_arena_shapes=frozenset()):
+        rows, size_rows, found = compare(base, head, f"{directory}/{name}", ["E16-seam"], 3, 2.0, memory_limit, 2.0, large_memory_shapes=large_memory_shapes, large_memory_runs=large_memory_runs, accepted_sizes=accepted_sizes, one_arena_only_shapes=one_arena_only_shapes, one_arena_shapes=one_arena_shapes)
         if len(found) != expected_failures or expected_row not in rows[0] or (expected_size_row and expected_size_row not in size_rows[0]):
             failures.append(f"{name}: expected {expected_failures} failure(s), a row with {expected_row!r} and a size row with {expected_size_row!r}, got {found}, {rows} and {size_rows}")
 
@@ -2016,6 +2028,14 @@ def self_test(directory):
     expect("a-fifth-more-with-one-arena-of-a-one-arena-shape-with-a-limit-of-its-own", held, holds_more, 1, "**memory over the limit**", one_arena_only_shapes=frozenset(["E16-seam"]))
     expect("twice-the-memory-without-one-arena-of-a-one-arena-shape-with-a-limit-of-its-own", held, tool("holds-twice-in-arenas-under-a-limit", 0.0, allocates=64 * 1024 * 1024, allocates_without_one_arena=64 * 1024 * 1024), 0, "within the limits", one_arena_only_shapes=frozenset(["E16-seam"]))
     del SHAPE_LIMITS["E16-seam"]
+    # A shape held on both figures: more in the timed runs alone is over the limit, more with one arena alone is
+    # too, more on both is two findings, and a fifth more is none at the ordinary limit.
+    expect("twice-the-memory-without-one-arena-of-a-shape-held-on-both", held, tool("holds-twice-in-arenas-on-both", 0.0, allocates=64 * 1024 * 1024, allocates_without_one_arena=64 * 1024 * 1024), 1, "**memory over the limit**", one_arena_shapes=frozenset(["E16-seam"]))
+    expect("half-more-with-one-arena-alone-of-a-shape-held-on-both", tool("holds-half-more-in-arenas", 0.0, allocates=64 * 1024 * 1024, allocates_without_one_arena=32 * 1024 * 1024), tool("holds-half-more-on-both", 0.0, allocates=96 * 1024 * 1024), 1, "**memory over the limit**", one_arena_shapes=frozenset(["E16-seam"]))
+    expect("half-more-of-a-shape-held-on-both", held, tool("holds-half-more-held-on-both", 0.0, allocates=96 * 1024 * 1024), 2, "**memory over the limit**", one_arena_shapes=frozenset(["E16-seam"]))
+    expect("a-fifth-more-of-a-shape-held-on-both", held, holds_more, 0, "| E16-seam | 3, and 3 with one arena |", one_arena_shapes=frozenset(["E16-seam"]))
+    if ONE_ARENA_SHAPES != frozenset(SHAPES):
+        failures.append("a shape takes no runs with one arena")
     if not set(shape for shape, limits in SHAPE_LIMITS.items() if "memory" in limits) <= ONE_ARENA_ONLY_SHAPES:
         failures.append("a shape with a memory limit of its own is not judged on its runs with one arena alone")
     # A tool is the same file as itself and as its copy, and no other tool's.
@@ -2090,10 +2110,10 @@ def self_test(directory):
     expect_growth_under_plugin("growth-under-the-plugin-never-ends", tool("never-ends-under-the-plugin", 30.0), 1, "**failed**", time_limit=1)
     # A wall time over its limit is a `Timing`, against the base and in a growth row alike, and nothing else is: a
     # report told to list those apart returns only the other findings, which still fail the check.
-    _, _, found = compare(fast, tool("slower-and-more-memory", 0.2, allocates=64 * 1024 * 1024), f"{directory}/reported-against-the-base", ["E16-seam"], 3, 2.0, 1.3, 2.0, large_memory_shapes=frozenset(), one_arena_only_shapes=frozenset())
+    _, _, found = compare(fast, tool("slower-and-more-memory", 0.2, allocates=64 * 1024 * 1024), f"{directory}/reported-against-the-base", ["E16-seam"], 3, 2.0, 1.3, 2.0, large_memory_shapes=frozenset(), one_arena_only_shapes=frozenset(), one_arena_shapes=frozenset())
     _, growth_found = grow(tool("cubic-time-and-code", 0.00001, grows={"time": 3, "code": 3}), f"{directory}/reported-growth", {"P": (shape_p, 4, {})}, 3, 2.0)
     kinds = [[isinstance(finding, Timing) for finding in findings] for findings in (found, growth_found)]
-    refused = compare(fast, tool("refuses-and-is-no-measure", 0.01, refuses=True), f"{directory}/refused-is-no-measure", ["E16-seam"], 3, 2.0, 1.3, 2.0, large_memory_shapes=frozenset(), one_arena_only_shapes=frozenset())[2]
+    refused = compare(fast, tool("refuses-and-is-no-measure", 0.01, refuses=True), f"{directory}/refused-is-no-measure", ["E16-seam"], 3, 2.0, 1.3, 2.0, large_memory_shapes=frozenset(), one_arena_only_shapes=frozenset(), one_arena_shapes=frozenset())[2]
     if not all(isinstance(finding, Measure) for finding in found + growth_found) or len(refused) != 1 or isinstance(refused[0], Measure):
         failures.append(f"every finding over a limit is a measure and a shape the head tool refuses is none, but {found}, {growth_found} and {refused} gave {[type(finding).__name__ for finding in found + growth_found + refused]}")
     if kinds != [[True, False], [True, False]] or isinstance(found[0], GrowthTiming) or not isinstance(growth_found[0], GrowthTiming):
