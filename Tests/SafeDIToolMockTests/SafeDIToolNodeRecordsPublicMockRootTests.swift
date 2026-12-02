@@ -674,7 +674,8 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		}
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 		#expect(comparisons.map(\.root) == ["Panel"])
-		#expect(comparisons.map(\.approvedEntries) == [["48"]])
+		// The mock proof judges the whole text, so no approved difference is read to make the two texts equal.
+		#expect(comparisons.map(\.approvedEntries) == [[]])
 		#expect(comparisons.map(\.differences) == [[]])
 	}
 
