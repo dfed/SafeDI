@@ -43,7 +43,8 @@ extension TypeFactsGraph {
 	static func receiveColumns(
 		of walk: TypeFactsWalk,
 		forMockGeneration: Bool,
-		seeds: [Seed]?,
+		seeds _: [Seed]?,
+		mockRootPins: TypeFactsMockRootPins?,
 		nodeProperties: [Int32],
 		builtTypes: [Int32],
 		ids: inout TypeFactsWorldIDs,
@@ -407,9 +408,10 @@ extension TypeFactsGraph {
 		// A mock root's world, whose root is its first node, with the mock root's pins applied at the root's level: to what
 		// the root's level receives, and to what orders its children, which adds what its calls' fills require.
 		func applyingRootLevelPins(to receives: TypeFactsReceives) -> TypeFactsReceives? {
-			guard forMockGeneration, seeds == nil else { return nil }
+			guard let mockRootPins else { return nil }
 			return TypeFactsGraph.rootLevelReceives(
 				of: graph,
+				pins: mockRootPins,
 				edgeIsFill: edgeIsFill,
 				receives: receives,
 				onlyIfAvailable: onlyIfAvailableRows,
@@ -417,7 +419,6 @@ extension TypeFactsGraph {
 				ownOnlyIfAvailableReceives: ownOnlyIfAvailableReceives,
 				properties: ids.propertyValues,
 				unwrapped: propertyFactsOfNodes.unwrapped,
-				requiredSetsBeneath: { frontiers[$0]?.requiredSetsBeneath ?? [] },
 				hiddenExactly: { node, insert in
 					provided(by: node, insert)
 					providesAFormRead(by: node, insert)
