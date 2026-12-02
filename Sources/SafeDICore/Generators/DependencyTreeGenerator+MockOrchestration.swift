@@ -668,8 +668,9 @@ extension DependencyTreeGenerator {
 		// The pre-pass's state is handed in rather than captured, so that no closure holds it past the lowerings.
 		// Where no test reads the pre-pass after the roots are lowered, each world's top graph is handed to its root's
 		// lowering (`MockWorldsSharing.takingWorlds()`), which drops it once the root is lowered and its own imports read,
-		// so that the module never holds every world's top graph while the last roots are lowered.
-		let handedOutWorlds: MockWorldsHandedOut? = if rowsObserver == nil, sharingObserver == nil, MockFileImportsObservation.observer == nil, cleanLoweringOracle == nil {
+		// so that the module never holds every world's top graph while the last roots are lowered. The oracle of a clean
+		// lowering reads the world its root is handed, and the oracle of the files' imports what each root read of it.
+		let handedOutWorlds: MockWorldsHandedOut? = if rowsObserver == nil, sharingObserver == nil {
 			sharing?.takingWorlds()
 		} else {
 			nil
@@ -760,7 +761,7 @@ extension DependencyTreeGenerator {
 		var worldsWalkedForImports = 0
 		var sharedDeclarationsVisitedForImports = 0
 		var laidOutLoweredRoots = [(root: GeneratedRoot, lowered: MockLowering.LoweredRoot)]()
-		var laidOutRootsForImportsReport = [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot, lowered: MockLowering.Result)]()
+		var laidOutRootsForImportsReport = [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot, lowered: MockLowering.Result, ownImportsOfTopGraph: MockWorldsSharing.OwnImportsOfTopGraph?)]()
 		for (((instantiable, unbuilt, _), lowering), ownImportsOfTopGraph) in zip(zip(unbuiltMockRoots, unbuiltLowerings), ownImportsOfTopGraphs) {
 			guard let lowered = lowering.result else { continue }
 			let fulfillersOfWorld: Set<FulfillerImports.Fulfiller>
@@ -787,7 +788,7 @@ extension DependencyTreeGenerator {
 				),
 			))
 			if MockFileImportsObservation.observer != nil {
-				laidOutRootsForImportsReport.append((instantiable: instantiable, unbuilt: unbuilt, lowered: lowered))
+				laidOutRootsForImportsReport.append((instantiable: instantiable, unbuilt: unbuilt, lowered: lowered, ownImportsOfTopGraph: ownImportsOfTopGraph))
 			}
 		}
 		// Each home a mock calls, and each home a home calls, is declared once, in its type's extension: in the file of the

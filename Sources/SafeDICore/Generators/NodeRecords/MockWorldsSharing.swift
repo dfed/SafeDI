@@ -443,17 +443,23 @@ struct MockWorldsSharing: Sendable {
 	/// shared declaration beneath each of its frontiers, whichever file spells it. Read only by the tests' oracles
 	/// (`MockRootNamesFromFactsObservation`, `MockWorldImportsObservation`), which compare it with the world built whole
 	/// and with the files' own imports.
-	func importsBeneathFrontiers(ofCleanMockedType mockedType: TypeDescription) -> Set<FulfillerImports.Fulfiller>? {
+	///
+	/// `ownImportsOfTopGraph` is what the world's own declarations need imported, read while its root held the world it was
+	/// handed (`ownImportsOfTopGraph(of:)`), where the driver handed the worlds out.
+	func importsBeneathFrontiers(ofCleanMockedType mockedType: TypeDescription, ownImportsOfTopGraph: OwnImportsOfTopGraph? = nil) -> Set<FulfillerImports.Fulfiller>? {
 		guard let index = indexByMockedType[mockedType], reasonWorldIsBuiltWhole(ofWorld: index) == nil else { return nil }
-		let sharedWorld = shared.standInWorld(ofWorld: index)
-		let isFrontier = sharedWorld.isFrontier
-		var fulfillers = Set<FulfillerImports.Fulfiller>()
-		for (node, declaration) in sharedWorld.topGraph.graph.nodes.enumerated() where !isFrontier[node] {
-			fulfillers.formUnion(MockWorldsOwnImports.fulfillers(of: declaration))
+		var fulfillers: Set<FulfillerImports.Fulfiller>
+		var pending: [Int32]
+		if let ownImportsOfTopGraph, let handedOut = handedOutWorlds?[index] {
+			fulfillers = ownImportsOfTopGraph.fulfillers
+			pending = handedOut.frontierSharedNodes
+		} else {
+			let sharedWorld = shared.standInWorld(ofWorld: index)
+			fulfillers = Self.ownImportsOfTopGraph(of: sharedWorld).fulfillers
+			pending = sharedWorld.frontiers.map(\.sharedNode)
 		}
 		let graph = shared.graph.graph
 		var isVisited = [Bool](repeating: false, count: graph.nodes.count)
-		var pending = sharedWorld.frontiers.map(\.sharedNode)
 		while let node = pending.popLast() {
 			guard !isVisited[Int(node)] else { continue }
 			isVisited[Int(node)] = true
@@ -584,6 +590,8 @@ struct MockWorldsSharing: Sendable {
 	private struct HandedOutWorld: Sendable {
 		let builtWholeReason: MockWorldSharingReport.BuiltWholeReason?
 		let frontierCalls: [MockWorldsSharedGraph.FrontierCall]
+		/// The node in the shared graph of each of the world's frontiers, which a test's oracle of imports reads.
+		let frontierSharedNodes: [Int32]
 	}
 
 	/// Hands each world out of the shared graph (`MockWorldsSharedGraph.takingWorlds()`), keeping of each only why it is
@@ -595,7 +603,7 @@ struct MockWorldsSharing: Sendable {
 		let taken = shared.takingWorlds()
 		namingLater?.droppingTopGraphs()
 		handedOutWorlds = taken.indices.map { index in
-			taken[index].map { HandedOutWorld(builtWholeReason: reasonWorldIsBuiltWhole(ofWorld: index, sharedWorld: $0), frontierCalls: $0.frontierCalls) }
+			taken[index].map { HandedOutWorld(builtWholeReason: reasonWorldIsBuiltWhole(ofWorld: index, sharedWorld: $0), frontierCalls: $0.frontierCalls, frontierSharedNodes: $0.frontiers.map(\.sharedNode)) }
 		}
 		return MockWorldsHandedOut(worlds: taken)
 	}

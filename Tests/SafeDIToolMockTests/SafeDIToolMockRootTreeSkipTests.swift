@@ -1186,6 +1186,18 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_handsEachWorldsTopGraphToItsRootOnce_whenManyRootsLowerFromTheirWorlds() async throws {
+		// Each world's top graph is handed to its own root's lowering, once per module, so that no world's top graph is held
+		// once its root is lowered; no reader after the hand-out stands in for a world handed out.
+		let fewer = try await workOfRootsMakingOneCall(rootCount: 20)
+		let more = try await workOfRootsMakingOneCall(rootCount: 21)
+		#expect(fewer.topGraphsHandedOut == 20)
+		#expect(more.topGraphsHandedOut == 21)
+		#expect(fewer.standingInForWorldsNotAdded == 0)
+		#expect(more.standingInForWorldsNotAdded == 0)
+	}
+
+	@Test
 	mutating func mock_buildsOnlyTheWorldsAskedForInOneBatchEachInATaskOfItsOwn_whenManyRootsMakeOneCall() async throws {
 		// A world's top graph is made only where a reader before the rounds or a round asks for it: here each root, named
 		// answering its filled call from its world's join, asks for its own world, which the round that lays it out takes.
@@ -2798,7 +2810,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	/// What generating a module of `rootCount` mock roots, each calling `Screen`'s public mock with one fill, works: the record
 	/// facts made for the module, those a lowering made that the module's store lacked, the call dispatchers made, the top
 	/// graphs built in tasks of their own, and each root's skip report.
-	private mutating func workOfRootsMakingOneCall(rootCount: Int, mocksCache: Bool = false) async throws -> (made: Int, missing: Int, dispatchersMade: Int, topGraphsMade: Int, topGraphsBuiltInTasks: Int, topGraphBatches: Int, topGraphsMadeBeforeNames: Int, topGraphsMadeBeforeNamesRead: Int, rebuiltTopGraphInputs: Int, standingInForWorldsNotAdded: Int, reports: [MockRootTreeSkipReport]) {
+	private mutating func workOfRootsMakingOneCall(rootCount: Int, mocksCache: Bool = false) async throws -> (made: Int, missing: Int, dispatchersMade: Int, topGraphsMade: Int, topGraphsBuiltInTasks: Int, topGraphBatches: Int, topGraphsMadeBeforeNames: Int, topGraphsMadeBeforeNamesRead: Int, rebuiltTopGraphInputs: Int, standingInForWorldsNotAdded: Int, topGraphsHandedOut: Int, reports: [MockRootTreeSkipReport]) {
 		let roots = (0..<rootCount).map { index in
 			"""
 			@Instantiable(generateMock: true)
@@ -2875,6 +2887,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		var topGraphsMadeBeforeNamesRead = 0
 		var rebuiltTopGraphInputs = 0
 		var standingInForWorldsNotAdded = 0
+		var topGraphsHandedOut = 0
 		for await work in workStream {
 			if work.step == .makingRecordFacts {
 				made += work.elementCount
@@ -2896,9 +2909,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 				rebuiltTopGraphInputs += work.elementCount
 			} else if work.step == .standingInForWorldsNotAdded {
 				standingInForWorldsNotAdded += work.elementCount
+			} else if work.step == .handingOutMockWorldTopGraphs {
+				topGraphsHandedOut += work.elementCount
 			}
 		}
-		return (made, missing, dispatchersMade, topGraphsMade, topGraphsBuiltInTasks, topGraphBatches, topGraphsMadeBeforeNames, topGraphsMadeBeforeNamesRead, rebuiltTopGraphInputs, standingInForWorldsNotAdded, reports.filter { $0.root.hasPrefix("Root") })
+		return (made, missing, dispatchersMade, topGraphsMade, topGraphsBuiltInTasks, topGraphBatches, topGraphsMadeBeforeNames, topGraphsMadeBeforeNamesRead, rebuiltTopGraphInputs, standingInForWorldsNotAdded, topGraphsHandedOut, reports.filter { $0.root.hasPrefix("Root") })
 	}
 
 	private mutating func observingSkipReports<Output>(leavesTreesUnbuilt: Bool, sharesMockWorlds: Bool = false, _ body: (inout [URL]) async throws -> Output) async throws -> (Output, [MockRootTreeSkipReport]) {
