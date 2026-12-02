@@ -10223,9 +10223,12 @@ struct SafeDIToolGraphFuzzerTests {
 	/// built afresh, and the renaming swaps them; 991's `T4` and `T6` likewise, in the cycle through `AnyT6`. 595's `T4`
 	/// enters `T3` with a configuration built afresh under one naming, so `T3`'s function reads neither its own override
 	/// nor its child `seamLink`'s, which the other naming reads; 1145's `T0`, entered as the nearest place of its type,
-	/// likewise reads no override of its own under one naming. Each also shows `lazyCycleConfigurationFieldReason` without
-	/// layout, in both namings, and is listed there too.
-	static let seamCycleEdgeChosenByNameSeeds: [UInt64] = [595]
+	/// likewise reads no override of its own under one naming. 869's `T2` mock leaves out `t2Builder`'s place, entered as
+	/// the nearest of its type, under one naming and `t1Builder`'s under the other, so its overrides hold `t1Builder` under
+	/// one naming only; Kinds found 2.4.5's mocks change the same way under the same renamings and the values both namings
+	/// build equal (lead, 2026-12-02). Each also shows `lazyCycleConfigurationFieldReason` without layout, in both namings,
+	/// and is listed there too.
+	static let seamCycleEdgeChosenByNameSeeds: [UInt64] = [595, 869]
 
 	/// Why a seam corpus graph's hole build creates a hole's fill, or a value beside it, at another point than its visible
 	/// build and its inline build: a seam's body builds a hole's fill once every value the hole's builder is handed exists, after its later
