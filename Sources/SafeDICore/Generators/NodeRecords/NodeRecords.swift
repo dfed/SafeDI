@@ -2168,6 +2168,12 @@ extension NodeRecords {
 			// A wrapper `mock()` binds around a value it takes is passed to each receiver by a name apart from its label, which
 			// a public mock's call does not read (`mockNamesReadApart(in:)`).
 			guard kind != .publicMockCall || mockNamesReadApart.wrapperArgumentNames[Int(variant)].isEmpty else { throw NodeRecordRefusal.mockRootBindsOtherThanNodes }
+			// A fill, or a node a fill's tree builds, in a mock root's world passes each receive only if available the
+			// declaration the world finds (`fillOnlyIfAvailableDischarges(in:)`); every other node of the kinds its record serves
+			// that receives one is refused by its claim.
+			if kind == .builtByInitializer {
+				try NodeRecords.requireReceivesOnlyIfAvailableAnswered(of: declaration, variant: variant, in: world, answers: onlyIfAvailableAnswers)
+			}
 			func makeRecord(children: [GeneratedCode]) throws(NodeRecordRefusal) -> PlaceRecord {
 				switch kind {
 				// A hole's place is made above, from no record.
