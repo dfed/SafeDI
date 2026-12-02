@@ -33,6 +33,10 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// A mock root's node's type takes, in its initializer or its hand-written mock, a value no dependency fulfills, as a
 	/// parameter with a default value is, which a mock holds in the type's configuration.
 	case mockDefaultValuedParameter
+	/// A mock root's world whose call along an edge its configurations leave out hands a new configuration, whose
+	/// initializer evaluates a default, its nested configurations' included, on every lap, where the walk evaluates it
+	/// once (`NodeRecords+MockCycle.swift`).
+	case mockLeftOutEdgeEvaluatesDefault
 	/// A mock root's node is a wrapper an actor is sent, whose override is read into a local before it, and another
 	/// node's label or function takes the local's name. Also an actor that is sent a value built by a function that is
 	/// handed the places the world's cycles enter (`NodeRecords+MockCycle.swift`).

@@ -101,6 +101,89 @@ extension NodeRecords {
 		return [mockEnteredPlacesArgument(to: declaration, handing: configuration, from: entered, in: world, slots: slots)]
 	}
 
+	/// The configuration types a call of the world hands new, made by their initializer that takes no argument, along an
+	/// edge the configurations leave out or from a place that may be entered left out (`mockArgumentsHanded(to:labeled:by:in:slots:)`).
+	var mockConfigurationTypesHandedNew: Set<TypeDescription> {
+		var types = Set<TypeDescription>()
+		func collect(_ value: ValuePath) {
+			switch value {
+			case let .emptyInitialization(type):
+				types.insert(type)
+			case let .spliced(segments):
+				for case let .value(inner) in segments {
+					collect(inner)
+				}
+			case .rootDeclaration, .read, .passedArgument, .memberRead, .call, .implicitMemberCall:
+				break
+			}
+		}
+		for record in records {
+			switch record {
+			case let .built(built):
+				for argument in built.passedArguments {
+					collect(argument.value)
+				}
+			case let .closer(closer):
+				for argument in closer.passedArguments {
+					collect(argument.value)
+				}
+			case .alias, nil:
+				break
+			}
+		}
+		return types
+	}
+
+	/// The configuration types of `world` whose initializer evaluates a default, a nested configuration's included: a
+	/// default-valued field the initializer takes as a value, not an `@autoclosure`, or the configuration of a child the
+	/// type's configuration holds whose initializer does. A type whose configuration is handed new on every lap of a cycle
+	/// evaluates the default on every lap, where the walk evaluates it once.
+	static func mockConfigurationTypesEvaluatingDefaults(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Set<TypeDescription> {
+		let sendableTypeNames = world.mockRootNames.sendableConfigurationTypeNames
+		func evaluatesOwnDefault(_ declaration: DeclarationID) -> Bool {
+			let instantiable = world.scope(of: declaration).instantiable
+			let construction = ScopeGenerator.MockConstruction(instantiable: instantiable, useMockInitializer: usesHandWrittenMock(declaration, in: world), builderTypesDeclaredEscaping: [])
+			let fieldLabels = Set(mockConfigurationFieldArguments(of: declaration, in: world).map(\.argument.label))
+			let storesValuesAsClosures = sendableTypeNames.contains(instantiable.concreteInstantiable.asSource)
+			return construction.defaultParameters.contains { parameter in
+				fieldLabels.contains(parameter.label) && !parameter.isAutoclosure && (parameter.isClosureType || !storesValuesAsClosures)
+			}
+		}
+		// The children whose configuration a declaration's configuration holds: none along an edge the configurations
+		// leave out.
+		func configuredChildren(of declaration: DeclarationID) -> [DeclarationID] {
+			world.edges(from: declaration).filter { child in
+				!mockConfigurationLeavesOut(child, builtBy: declaration, in: world) && isOverriddenByConfiguration(child, in: world)
+			}
+		}
+		// Each declaration after the children its configuration holds, without recursion: a mock's tree can be thousands
+		// of types deep. A configuration a path reaches again, around a cycle, evaluates what its other fields do.
+		var evaluatesByDeclaration = [Bool?](repeating: nil, count: world.declarationCount)
+		var visiting = [Bool](repeating: false, count: world.declarationCount)
+		for start in 0..<Int32(world.declarationCount) where evaluatesByDeclaration[Int(start)] == nil {
+			var pending: [(declaration: DeclarationID, childrenDone: Bool)] = [(start, false)]
+			while let (declaration, childrenDone) = pending.popLast() {
+				guard evaluatesByDeclaration[Int(declaration)] == nil else { continue }
+				let children = configuredChildren(of: declaration)
+				if childrenDone {
+					visiting[Int(declaration)] = false
+					evaluatesByDeclaration[Int(declaration)] = evaluatesOwnDefault(declaration) || children.contains { evaluatesByDeclaration[Int($0)] == true }
+				} else if !visiting[Int(declaration)] {
+					visiting[Int(declaration)] = true
+					pending.append((declaration, true))
+					for child in children where evaluatesByDeclaration[Int(child)] == nil && !visiting[Int(child)] {
+						pending.append((child, false))
+					}
+				}
+			}
+		}
+		var types = Set<TypeDescription>()
+		for declaration in 0..<Int32(world.declarationCount) where evaluatesByDeclaration[Int(declaration)] == true {
+			types.insert(mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world))
+		}
+		return types
+	}
+
 	/// The argument a call of the function of `declaration`, which takes the places entered, hands it: `configuration`
 	/// with the places `entered`, looking the node's slot up among them where a path can close on the node, entering the
 	/// nearest place of its type where only that is entered beneath it, and otherwise only handing them on.
