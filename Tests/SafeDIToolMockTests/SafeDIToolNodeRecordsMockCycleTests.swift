@@ -2396,6 +2396,65 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		""")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutCycleFunctionsParametersInBodysOrder_whenRenameOfValueFromAboveIsDeclaredBeforeAnotherReceive() async throws {
+		// `T1` renames `t1`, which `T6` forwards, before it receives `t4`, which `T0` declares, so the function the cycle
+		// closes on takes `t1` first, as today's walk of `T1`'s declarations meets them. The harness compares the records'
+		// text with the walk's, after the approved mock differences, for every test.
+		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: [
+					"T0.swift": """
+					@Instantiable(generateMock: true)
+					public final class T0: Instantiable {
+					    public init(t4: T4, t1Builder: Instantiator<T1>) {
+					        self.t4 = t4
+					        self.t1Builder = t1Builder
+					    }
+					    @Instantiated let t4: T4
+					    @Instantiated let t1Builder: Instantiator<T1>
+					}
+					""",
+					"T1.swift": """
+					@Instantiable
+					public final class T1: Instantiable {
+					    public init(t1Alias: T1?, t4: T4, t6Builder: Instantiator<T6>) {
+					        self.t1Alias = t1Alias
+					        self.t4 = t4
+					        self.t6Builder = t6Builder
+					    }
+					    @Received(fulfilledByDependencyNamed: "t1", ofType: T1.self, onlyIfAvailable: true) let t1Alias: T1?
+					    @Received let t4: T4
+					    @Instantiated let t6Builder: Instantiator<T6>
+					}
+					""",
+					"T4.swift": """
+					@Instantiable
+					public final class T4: Instantiable {
+					    public init() {}
+					}
+					""",
+					"T6.swift": """
+					@Instantiable
+					public final class T6: Instantiable {
+					    public init(t1: T1, t0Builder: Instantiator<T0>) {
+					        self.t1 = t1
+					        self.t0Builder = t0Builder
+					    }
+					    @Forwarded let t1: T1
+					    @Instantiated let t0Builder: Instantiator<T0>
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
