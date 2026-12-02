@@ -280,6 +280,21 @@ struct MockProgramComparisonTests {
 		#expect(MockProgramComparison.compare(records: (Self.lazyLabelRecords, []), walk: (Self.lazyLabelWalk, [])) == .equal)
 	}
 
+	/// Both branches of an `if` read the last of a chain of lazy cells first, each cell's build reading the one before, and
+	/// the other side reads it before the `if`: the branches' builds are aligned in the order they finished, whatever order
+	/// a dictionary of the cells holds them in, so the six-cell chain is equal on every run.
+	@Test
+	func compare_isEqual_whenBothBranchesOfAnIfBuildAChainOfLazyCellsTheOtherSideReadsBefore() {
+		let leaf = "let ifAvailableLeaf = if let safeDIBuilder = safeDIOverrides.ifAvailableLeaf { safeDIBuilder(ifAvailableToken) } else { S3201_IfAvailableLeaf(ifAvailableToken: ifAvailableToken) }"
+		let chain = (0..<6).map { index in
+			let built = index == 0 ? "S3201_Link0()" : "S3201_Link\(index)(link: link\(index - 1).instance)"
+			return "let link\(index) = LazilyInstantiated<S3201_Link\(index)> { \(built) }\n            "
+		}.joined()
+		let records = Self.edited(Self.ifAvailableRecords, replacing: leaf, with: chain + "let ifAvailableLeaf = if let safeDIBuilder = safeDIOverrides.ifAvailableLeaf { safeDIBuilder(ifAvailableToken, link5.instance) } else { S3201_IfAvailableLeaf(ifAvailableToken: ifAvailableToken, link: link5.instance) }")
+		let walk = Self.edited(Self.ifAvailableRecords, replacing: leaf, with: chain + "let link = link5.instance\n            let ifAvailableLeaf = if let safeDIBuilder = safeDIOverrides.ifAvailableLeaf { safeDIBuilder(ifAvailableToken, link) } else { S3201_IfAvailableLeaf(ifAvailableToken: ifAvailableToken, link: link) }")
+		#expect(MockProgramComparison.compare(records: (records, []), walk: (walk, [])) == .equal)
+	}
+
 	@Test
 	func compare_isDifferent_whenALazyCellReadFirstElsewhereBuildsAnotherValue() {
 		let walk = Self.edited(Self.lazyLabelWalk, replacing: "if let safeDIBuilder = safeDIOverrides.tag { safeDIBuilder() } else { Tag() }", with: "if let safeDIBuilder = safeDIOverrides.tag { safeDIBuilder() } else { Log() }")

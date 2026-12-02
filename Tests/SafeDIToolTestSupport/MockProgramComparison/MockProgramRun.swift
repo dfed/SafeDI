@@ -406,12 +406,20 @@ struct MockProgramRun {
 					common += 1
 				}
 				events += thenEvents.prefix(common)
-				// A cell both branches read first, each building it apart alike, is one value after the `if`, whichever ran.
+				// A cell both branches read first, each building it apart alike, is one value after the `if`, whichever ran. A
+				// cell's build can read another cell the branches built, so the cells are aligned in the order their builds
+				// finished, which puts each cell a build reads before the cell that build makes; a dictionary's order would
+				// leave a cell unaligned on some runs.
+				var newlyBuilt = [(thenBuild: Int, elseBuild: Int, thenMade: Int, elseMade: Int)]()
 				for (cell, thenInstance) in thenLazyInstances where outerLazyInstances[cell] == nil {
 					guard case let .instance(thenMade) = thenInstance, case let .instance(elseMade)? = elseLazyInstances[cell],
-					      let thenBuild = lazyBuildOfInstance[thenMade], let elseBuild = lazyBuildOfInstance[elseMade],
-					      lazyBuilds[thenBuild].events.count == lazyBuilds[elseBuild].events.count
+					      let thenBuild = lazyBuildOfInstance[thenMade], let elseBuild = lazyBuildOfInstance[elseMade]
 					else { continue }
+					newlyBuilt.append((thenBuild, elseBuild, thenMade, elseMade))
+				}
+				for (thenBuild, elseBuild, thenMade, elseMade) in newlyBuilt.sorted(by: { $0.thenBuild < $1.thenBuild })
+					where lazyBuilds[thenBuild].events.count == lazyBuilds[elseBuild].events.count
+				{
 					var buildAligned = aligned
 					var alike = true
 					for (thenEvent, elseEvent) in zip(lazyBuilds[thenBuild].events, lazyBuilds[elseBuild].events) where alike {
