@@ -560,6 +560,34 @@ def shape_s(count, seed, mocks):
     return [("App", [], source)]
 
 
+def shape_s_layers(layers, count=8, seed=5):
+    """One module: `shape_s`'s graph of `count` screens `layers` times, each layer drawn with the same `seed`, and each
+    screen of a layer but the last also holding a builder of its twin in the next layer, beneath a root with a
+    generated mock. The types grow with the layers, and the paths through the cycles multiply with them."""
+    attribute = "@Instantiable(generateMock: true)"
+    source = "import SafeDI\n\n"
+    for layer in range(layers):
+        generator = random.Random(seed)
+        for screen in range(count):
+            targets = generator.sample([other for other in range(count) if other != screen], 3)
+            properties = [("@Forwarded", "id", "String"), ("@Received", "service", "Service")]
+            role = generator.choice(["declares", "receives", "receivesIfAvailable", "none"])
+            if role == "declares":
+                properties.append(("@Instantiated", "context", "Context"))
+            elif role == "receives":
+                properties.append(("@Received", "context", "Context"))
+            elif role == "receivesIfAvailable":
+                properties.append(("@Received(onlyIfAvailable: true)", "context", "Context?"))
+            builders = [("@Instantiated", f"screen{layer}x{target}Builder", f"Instantiator<Screen{layer}x{target}>") for target in sorted(targets)]
+            if layer + 1 < layers:
+                builders.append(("@Instantiated", f"screen{layer + 1}x{screen}Builder", f"Instantiator<Screen{layer + 1}x{screen}>"))
+            source += declaration(attribute, f"Screen{layer}x{screen}", properties + builders)
+    root = [("@Instantiated", "service", "Service"), ("@Instantiated", "context", "Context"), ("@Instantiated", "screen0x0Builder", "Instantiator<Screen0x0>")]
+    source += declaration("@Instantiable(isRoot: true, generateMock: true)", "Root", root)
+    source += declaration(attribute, "Service", []) + declaration(attribute, "Context", [])
+    return [("App", [], source)]
+
+
 def shape_c(depth, mock=True):
     """One module: a root above a chain of `depth` features, each building the next through an `Instantiator`; the root
     has a generated mock where `mock` is true, and is the module's root otherwise."""
@@ -1568,6 +1596,14 @@ GROWTH_ROWS = {
     # same module write nearly five times the code, the tree a mock root writes for each path into a cycle, listed
     # debt. Its time grows slightly faster than linear, about 2.1 times at the doubling in CI's container, as it has
     # since the 2.4.5 release: listed debt, so its limits are CH's, a doubling's with room.
+    # SL: S12-mocks' kind of graph, screens holding builders of three others at random, some declaring and some
+    # receiving `Context`, as one layer of eight screens and as two layers linked twin to twin (11 and 19 types). The
+    # paths through its cycles multiply with the layers, so a mock written once for each path grows by a factor per
+    # layer: the 2.4.5 release wrote 2.96 MB and 561 MB of code. Laid out from node records on the 2.4.7 line,
+    # 133,543 and 361,217 bytes (2.70; the mocks' names and configurations grow with the screens above each), 1,806
+    # and 3,500 bytes of `.safedi` (1.94), on a four-core Linux machine. Its code is held to 3.0 and its `.safedi`
+    # to 2.3, so a change that lays these roots out by writing a copy for each path fails here.
+    "SL-linked-layers-of-random-screens": (lambda layers: shape_s_layers(layers), (1, 2), {"code": 3.0, "size": 2.3}),
     "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
 }
 GROWTH_STEP = 2
