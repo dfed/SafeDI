@@ -54,6 +54,11 @@ struct MockBuilderHome: Equatable, Sendable {
 		/// places it (`MockWorldsExpandedRows.expand(_:rows:mockRootNames:reusing:into:countingWorkAs:)`) and no home can
 		/// be spelled of it: only a world built whole reaches it.
 		case callsRowWithoutRecord
+		/// The row builds, itself or beneath a row it calls, a property nothing fulfills, whose value each mock root takes
+		/// as a parameter of `mock()` (`NodeRecords.mockUnavailableDependencyRecord(of:in:)`) and binds before its nodes: a
+		/// home is declared outside every mock, where no such binding is, and takes only what its rows read from above, so
+		/// it could hand the property no value. Each world's mock builds the row itself, where the binding is.
+		case buildsPropertyNothingFulfills
 
 		var description: String {
 			switch self {
@@ -66,6 +71,7 @@ struct MockBuilderHome: Equatable, Sendable {
 			case .nonisolatedInitializer: "nonisolated initializer"
 			case .sendableFamily: "built in the Sendable family"
 			case .callsRowWithoutRecord: "calls a row with no record"
+			case .buildsPropertyNothingFulfills: "builds a property nothing fulfills"
 			}
 		}
 	}
@@ -99,7 +105,13 @@ extension MockWorldsSharing {
 
 	/// The same, of `rows`, rows of `shared`, whose module's mocked types are the keys of `indexByMockedType`.
 	static func homeDecisions(rows: MockWorldsRows, shared: MockWorldsSharedGraph, indexByMockedType: [TypeDescription: Int], isDeclaredInModule: (Instantiable) -> Bool) -> [MockBuilderHome.Decision] {
-		let callsRowWithoutRecord = rows.callsRowWithoutRecord
+		let callsRowWithoutRecord = rows.callsRow { row in
+			guard case .success = row.content else { return true }
+			return false
+		}
+		let buildsPropertyNothingFulfills = rows.callsRow(includingItself: true) { row in
+			instantiatesPropertyNothingFulfills(shared.graph.declaration(of: row.sharedVariant), in: shared.graph)
+		}
 		return rows.rows.enumerated().map { index, row in
 			guard case let .success(.built(record)) = row.content, record.hasFunction else { return .local(.noFunction) }
 			let declaration = shared.graph.declaration(of: row.sharedVariant)
@@ -122,6 +134,7 @@ extension MockWorldsSharing {
 			guard MockHome.typeRefusal(of: instantiable) == nil else { return .local(.nonisolatedInitializer) }
 			guard !row.isInSendableFamily else { return .local(.sendableFamily) }
 			guard !callsRowWithoutRecord[index] else { return .local(.callsRowWithoutRecord) }
+			guard !buildsPropertyNothingFulfills[index] else { return .local(.buildsPropertyNothingFulfills) }
 			return .home(MockBuilderHome(
 				type: instantiable.concreteInstantiable,
 				mockAttributes: instantiable.mockAttributes,
@@ -136,6 +149,17 @@ extension MockWorldsSharing {
 					}
 					+ record.passedArguments.map { Property(label: $0.parameterName, typeDescription: $0.type) },
 			))
+		}
+	}
+
+	/// Whether `declaration`, of the mock worlds' shared graph, instantiates a property that no declaration of the graph
+	/// builds: one nothing in the module fulfills, whose value each mock root takes as a parameter of `mock()` and binds
+	/// before its nodes (`NodeRecords.isBoundBeforeMockNodes(_:in:)`), so the graph holds no node of it.
+	private static func instantiatesPropertyNothingFulfills(_ declaration: DeclarationID, in graph: TypeFactsGraph) -> Bool {
+		let builtLabels = Set(graph.edges(from: declaration).compactMap { graph.property(of: $0)?.label })
+		return graph.scope(of: declaration).instantiable.dependencies.contains { dependency in
+			guard case .instantiated = dependency.source else { return false }
+			return !builtLabels.contains(dependency.property.label)
 		}
 	}
 
@@ -181,29 +205,29 @@ public enum MockBuilderHomesObservation {
 }
 
 extension MockWorldsRows {
-	/// Whether each row calls, directly or beneath a callee, a row that holds no record, which the module's pass of rows
-	/// never places (`MockWorldsExpandedRows.expand(_:rows:mockRootNames:reusing:into:countingWorkAs:)`), so neither is
-	/// the row. Each row is asked once, callees first.
-	var callsRowWithoutRecord: [Bool] {
-		var callsRowWithoutRecord = [Bool?](repeating: nil, count: rows.count)
+	/// Whether each row calls, directly or beneath a callee, a row `isMarked` holds of: a row that holds no record, which
+	/// the module's pass of rows never places (`MockWorldsExpandedRows.expand(_:rows:mockRootNames:reusing:into:countingWorkAs:)`),
+	/// so neither is the row; or one that builds a property nothing fulfills, which no home can hand a value. A row
+	/// `isMarked` holds of is marked itself where `includingItself`. Each row is asked once, callees first.
+	func callsRow(includingItself: Bool = false, where isMarked: (Row) -> Bool) -> [Bool] {
+		var calls = [Bool?](repeating: nil, count: rows.count)
 		// A row is entered once, so a loop of callees, which no row is a member of, could not walk forever.
 		var entered = Set<Int>()
 		for start in rows.indices {
 			var pending = [(row: start, calleesAsked: false)]
 			while let (row, calleesAsked) = pending.popLast() {
-				guard callsRowWithoutRecord[row] == nil, calleesAsked || entered.insert(row).inserted else { continue }
+				guard calls[row] == nil, calleesAsked || entered.insert(row).inserted else { continue }
 				let callees = rows[row].callees.map(Int.init)
 				guard calleesAsked else {
 					pending.append((row, true))
 					pending += callees.map { (row: $0, calleesAsked: false) }
 					continue
 				}
-				callsRowWithoutRecord[row] = callees.contains { callee in
-					guard case .success = rows[callee].content else { return true }
-					return callsRowWithoutRecord[callee] == true
+				calls[row] = (includingItself && isMarked(rows[row])) || callees.contains { callee in
+					isMarked(rows[callee]) || calls[callee] == true
 				}
 			}
 		}
-		return callsRowWithoutRecord.map { $0 == true }
+		return calls.map { $0 == true }
 	}
 }
