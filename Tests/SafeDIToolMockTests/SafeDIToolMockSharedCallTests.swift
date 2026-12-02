@@ -484,6 +484,107 @@ struct SafeDIToolMockSharedCallTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValues_whenOverrideBuildsCallerValueThatMockRootsDeclareInDifferentForms() async throws {
+		// `Live`, the fill of `F`'s `api`, receives `token`, which `F` does not hold, so the fill reads the caller's: `Root0`
+		// declares the value and `Root1` declares it lazily, so `Root1`'s fill reads the wrapper's instance. The mock worlds
+		// are shared, so the call's part is made once for both roots where its fills read nothing of the caller's. The probes
+		// set the override of `token`, whose instance `Live` must hold beside the root's. Every class is stamped when it is
+		// built (`DifferentialValueCreationStamp`).
+		let stamp = DifferentialValueCreationStamp.property(counterNamed: "TokenStamp")
+		let feat = """
+		import SafeDI
+
+		\(DifferentialValueCreationStamp.counterDeclaration(named: "TokenStamp"))
+
+		public protocol Api: AnyObject {}
+
+		@Instantiable(generateMock: .public)
+		public final class F: Instantiable {
+		    init(api: any Api) {
+		        self.api = api
+		    }
+
+		    @Instantiated let api: any Api
+		    \(stamp)
+		}
+		"""
+		let app = """
+		import Feat
+		import SafeDI
+
+		@Instantiable
+		public final class Token: Instantiable {
+		    public init() {}
+		    \(stamp)
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [Api.self])
+		public final class Live: Instantiable, Api {
+		    public init(token: Token) {
+		        self.token = token
+		    }
+
+		    @Received let token: Token
+		    \(stamp)
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Root0: Instantiable {
+		    public init(token: Token, f: F) {
+		        self.token = token
+		        self.f = f
+		    }
+
+		    @Instantiated let token: Token
+		    @Instantiated let f: F
+		    \(stamp)
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Root1: Instantiable {
+		    public init(token: LazilyInstantiated<Token>, f: F) {
+		        self.token = token
+		        self.f = f
+		        tokenInstance = token.instance
+		    }
+
+		    @Instantiated let token: LazilyInstantiated<Token>
+		    @Instantiated let f: F
+		    let tokenInstance: Token
+		    \(stamp)
+		}
+		"""
+		let modules = [
+			ModuleFixture(name: "Feat", packageName: "Feat", swiftFileContentByFilePath: ["FeatTypes.swift": feat]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["AppTypes.swift": app], dependencies: ["Feat"]),
+		]
+		// Each mode is pinned, so that the cell compares the walk with the shared worlds' records whatever the sweep's
+		// switches say.
+		let walkOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) { [modules] in
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		let recordsOutput = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(true) { [modules] in
+			try await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(true) {
+				try await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(true) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+				}
+			}
+		}
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(output: recordsOutput, modules: modules),
+			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
+			probes: [
+				DifferentialValueProbe("Root0.mock()"),
+				DifferentialValueProbe("Root1.mock()"),
+				DifferentialValueProbe("Root0.mock(safeDIOverrides: .init(token: { Token() }))"),
+				DifferentialValueProbe("Root1.mock(safeDIOverrides: .init(token: { Token() }))"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	// MARK: Private
 
 	/// How the module's mock roots share the construction memo.
