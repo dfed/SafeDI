@@ -424,6 +424,59 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		"""])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromRecordsAsTheTreeWritesIt_whenTwoCallsSeeLabelApartThatNothingBeneathReads() async throws {
+		// `Page` is built through the root’s `pageBuilder`, still being built there, and through `Screen`’s, still being
+		// built there beside the root’s, already built: the two calls see `pageBuilder` apart. Only `Screen`’s rename reads
+		// the label, and nothing `Page` builds does, so one function serves both calls, as in the tree.
+		let fixture = """
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		    @Instantiated let pageBuilder: Instantiator<Page>
+		    @Instantiated let screenBuilder: Instantiator<Screen>
+		    public init(pageBuilder: Instantiator<Page>, screenBuilder: Instantiator<Screen>) { self.pageBuilder = pageBuilder; self.screenBuilder = screenBuilder }
+		}
+		@Instantiable public final class Screen: Instantiable {
+		    @Forwarded let page: Page
+		    @Instantiated let pageBuilder: Instantiator<Page>
+		    @Received(fulfilledByDependencyNamed: "pageBuilder", ofType: Instantiator<Page>.self, onlyIfAvailable: true) let pageBuilderAlias: Instantiator<Page>?
+		    public init(page: Page, pageBuilder: Instantiator<Page>, pageBuilderAlias: Instantiator<Page>?) { self.page = page; self.pageBuilder = pageBuilder; self.pageBuilderAlias = pageBuilderAlias }
+		}
+		@Instantiable public final class Page: Instantiable {
+		    @Forwarded let screen: Screen
+		    public init(screen: Screen) { self.screen = screen }
+		}
+		"""
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_pageBuilder(screen: Screen) -> Page {
+		            Page(screen: screen)
+		        }
+		        let pageBuilder = Instantiator<Page> {
+		            __safeDI_pageBuilder(screen: $0)
+		        }
+		        func __safeDI_screenBuilder(page: Page) -> Screen {
+		            let pageBuilder = Instantiator<Page> {
+		                __safeDI_pageBuilder(screen: $0)
+		            }
+		            let pageBuilderAlias: Instantiator<Page>? = pageBuilder // Declared as Screen.pageBuilderAlias
+		            return Screen(page: page, pageBuilder: pageBuilder, pageBuilderAlias: pageBuilderAlias)
+		        }
+		        let screenBuilder = Instantiator<Screen> {
+		            __safeDI_screenBuilder(page: $0)
+		        }
+		        self.init(pageBuilder: pageBuilder, screenBuilder: screenBuilder)
+		    }
+		}
+		"""])
+	}
+
 	@Test(arguments: ShapeRefused.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_refusesWorldAsOnlyIfAvailableAnsweredApart_whenOneOptionalParameterCannotServeEveryCall(shape: ShapeRefused) async throws {
