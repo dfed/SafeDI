@@ -135,6 +135,17 @@ struct MockProgramComparisonTests {
 	}
 
 	@Test
+	func compare_isEqual_whenABuilderOfPlacesThatTakesNothingIsHandedToAnotherTypesMock() {
+		#expect(MockProgramComparison.compare(records: (Self.handedPlacesRecords, []), walk: (Self.handedPlacesWalk, [])) == .equal)
+	}
+
+	@Test
+	func compare_isDifferent_whenABuilderOfPlacesHandedToAnotherTypesMockWrapsAnotherBuilder() {
+		let walk = Self.edited(Self.handedPlacesWalk, replacing: "s6_OverriddenPlace1ApiBuilder.map { .init(__safeDI_noScope: $0) }", with: "s6_OverriddenPlace1ApiBuilder.map { _ in .init(__safeDI_noScope: __safeDI_s6_OverriddenPlace1ApiBuilder_S6_OverriddenDetail_overriddenApi) }")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.handedPlacesRecords, []), walk: (walk, []))))
+	}
+
+	@Test
 	func compare_isDifferent_whenAPublicMocksPlaceCallsItsBuilderThatTakesNothingTwice() {
 		let walk = Self.edited(Self.publicPlacesWalk, replacing: "return Row.__safeDI_init(service: service,", with: "return Row.__safeDI_init(service: __safeDI_serviceBuilder_row.service(SafeDIMockScope_Service.Row_Scope.service_Values()),")
 		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.publicPlacesRecords, []), walk: (walk, []))))
@@ -353,6 +364,123 @@ struct MockProgramComparisonTests {
 	        self.init(log: log, session: session)
 	    }
 	}
+	"""
+
+	/// A mock that hands another type's public mock, which no text here declares, a builder of its places made from the
+	/// closure the mock takes.
+	private static let handedPlacesRecords = """
+	#if DEBUG
+	extension S6_OverriddenScreen {
+	    /// Overrides for the mock dependency tree.
+	    struct SafeDIOverrides {
+	        init(
+	            overriddenSession: (() -> S6_OverriddenSession)? = nil,
+	            overriddenDetail: ((S6_OverriddenSession, @escaping () -> any S6_OverriddenPlace1Api) -> S6_OverriddenDetail)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                overriddenSession: overriddenSession,
+	                overriddenDetail: overriddenDetail
+	            )
+	        }
+
+	        var overriddenSession: (() -> S6_OverriddenSession)? { __safeDI_storage.overriddenSession }
+	        var overriddenDetail: ((S6_OverriddenSession, @escaping () -> any S6_OverriddenPlace1Api) -> S6_OverriddenDetail)? { __safeDI_storage.overriddenDetail }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                overriddenSession: (() -> S6_OverriddenSession)?,
+	                overriddenDetail: ((S6_OverriddenSession, @escaping () -> any S6_OverriddenPlace1Api) -> S6_OverriddenDetail)?
+	            ) {
+	                self.overriddenSession = overriddenSession
+	                self.overriddenDetail = overriddenDetail
+	            }
+
+	            let overriddenSession: (() -> S6_OverriddenSession)?
+	            let overriddenDetail: ((S6_OverriddenSession, @escaping () -> any S6_OverriddenPlace1Api) -> S6_OverriddenDetail)?
+	        }
+	    }
+
+	    static func mock(
+	        s6_OverriddenPlace1ApiBuilder: (() -> any S6_OverriddenPlace1Api)? = nil,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S6_OverriddenScreen {
+	        let overriddenSession: S6_OverriddenSession = if let safeDIBuilder = safeDIOverrides.overriddenSession { safeDIBuilder() } else { S6_OverriddenSession.instantiate() }
+	        func __safeDI_overriddenDetail() -> S6_OverriddenDetail {
+	            func __safeDI_s6_OverriddenPlace1ApiBuilder_S6_OverriddenDetail_overriddenApi() -> any S6_OverriddenPlace1Api {
+	                let overriddenApi: any S6_OverriddenPlace1Api = S6_OverriddenLive()
+	                return overriddenApi
+	            }
+	            func __safeDI_s6_OverriddenPlace1ApiBuilder_S6_OverriddenDetail() -> S6_OverriddenDetail.SafeDIMockScope_S6_OverriddenPlace1Api.__safeDI_Builder<any S6_OverriddenPlace1Api> {
+	                .init(overriddenApi: { _ in __safeDI_s6_OverriddenPlace1ApiBuilder_S6_OverriddenDetail_overriddenApi() })
+	            }
+	            _ = S6_OverriddenDetail.__safeDI_S6_OverriddenDetail_mock_2D5FDF86027E0A43.self // If this line does not compile, add the SafeDI plugin to the target that declares S6_OverriddenDetail.
+	            return if let safeDIBuilder = safeDIOverrides.overriddenDetail { safeDIBuilder(overriddenSession, { if let s6_OverriddenPlace1ApiBuilder { s6_OverriddenPlace1ApiBuilder() } else { __safeDI_s6_OverriddenPlace1ApiBuilder_S6_OverriddenDetail_overriddenApi() } }) } else { S6_OverriddenDetail.__safeDI_mock(overriddenSession: overriddenSession, s6_OverriddenPlace1ApiBuilder: s6_OverriddenPlace1ApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_s6_OverriddenPlace1ApiBuilder_S6_OverriddenDetail()) }
+	        }
+	        let overriddenDetail: S6_OverriddenDetail = __safeDI_overriddenDetail()
+	        return S6_OverriddenScreen(overriddenSession: overriddenSession, overriddenDetail: overriddenDetail)
+	    }
+	}
+	#endif
+	"""
+
+	/// The same root's walk.
+	private static let handedPlacesWalk = """
+	#if DEBUG
+	extension S6_OverriddenScreen {
+	    /// Overrides for the mock dependency tree.
+	    struct SafeDIOverrides {
+	        init(
+	            overriddenSession: (() -> S6_OverriddenSession)? = nil,
+	            overriddenDetail: ((S6_OverriddenSession, @escaping () -> any S6_OverriddenPlace1Api) -> S6_OverriddenDetail)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                overriddenSession: overriddenSession,
+	                overriddenDetail: overriddenDetail
+	            )
+	        }
+
+	        var overriddenSession: (() -> S6_OverriddenSession)? { __safeDI_storage.overriddenSession }
+	        var overriddenDetail: ((S6_OverriddenSession, @escaping () -> any S6_OverriddenPlace1Api) -> S6_OverriddenDetail)? { __safeDI_storage.overriddenDetail }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                overriddenSession: (() -> S6_OverriddenSession)?,
+	                overriddenDetail: ((S6_OverriddenSession, @escaping () -> any S6_OverriddenPlace1Api) -> S6_OverriddenDetail)?
+	            ) {
+	                self.overriddenSession = overriddenSession
+	                self.overriddenDetail = overriddenDetail
+	            }
+
+	            let overriddenSession: (() -> S6_OverriddenSession)?
+	            let overriddenDetail: ((S6_OverriddenSession, @escaping () -> any S6_OverriddenPlace1Api) -> S6_OverriddenDetail)?
+	        }
+	    }
+
+	    static func mock(
+	        s6_OverriddenPlace1ApiBuilder: (() -> any S6_OverriddenPlace1Api)? = nil,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S6_OverriddenScreen {
+	        let overriddenSession = if let safeDIBuilder = safeDIOverrides.overriddenSession { safeDIBuilder() } else { S6_OverriddenSession.instantiate() }
+	        func __safeDI_overriddenDetail() -> S6_OverriddenDetail {
+	            func __safeDI_s6_OverriddenPlace1ApiBuilder_S6_OverriddenDetail_overriddenApi() -> any S6_OverriddenPlace1Api {
+	                let overriddenApi: any S6_OverriddenPlace1Api = S6_OverriddenLive()
+	                return overriddenApi
+	            }
+	            func __safeDI_s6_OverriddenPlace1ApiBuilder_S6_OverriddenDetail() -> S6_OverriddenDetail.SafeDIMockScope_S6_OverriddenPlace1Api.__safeDI_Builder<any S6_OverriddenPlace1Api> {
+	                .init(overriddenApi: { _ in __safeDI_s6_OverriddenPlace1ApiBuilder_S6_OverriddenDetail_overriddenApi() })
+	            }
+	            _ = S6_OverriddenDetail.__safeDI_S6_OverriddenDetail_mock_2D5FDF86027E0A43.self // If this line does not compile, add the SafeDI plugin to the target that declares S6_OverriddenDetail.
+	            return if let safeDIBuilder = safeDIOverrides.overriddenDetail { safeDIBuilder(overriddenSession, { if let s6_OverriddenPlace1ApiBuilder { s6_OverriddenPlace1ApiBuilder() } else { __safeDI_s6_OverriddenPlace1ApiBuilder_S6_OverriddenDetail_overriddenApi() } }) } else { S6_OverriddenDetail.__safeDI_mock(overriddenSession: overriddenSession, s6_OverriddenPlace1ApiBuilder: s6_OverriddenPlace1ApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_s6_OverriddenPlace1ApiBuilder_S6_OverriddenDetail()) }
+	        }
+	        let overriddenDetail: S6_OverriddenDetail = __safeDI_overriddenDetail()
+	        return S6_OverriddenScreen(overriddenSession: overriddenSession, overriddenDetail: overriddenDetail)
+	    }
+	}
+	#endif
 	"""
 
 	/// A public mock laid out from node records whose place beneath a child is built by the builder of places `mock()`
