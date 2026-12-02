@@ -296,10 +296,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 					receivesAboveCallee[dependency.property.label] = [dependency.property]
 				}
 				onlyIfAvailableReceivesAboveByVariant[Int(callee)].merge(receivesAboveCallee) { $0.union($1) }
-				// A fill's body is a function of its own, which declares what the fill binds, takes and captures around it
-				// (`FilledCallRecords.Fill.outerDeclarations`).
+				// A fill's body is a function of its own, which declares what the fill binds and takes around it
+				// (`FilledCallRecords.Fill.outerDeclarations`). What it captures is the caller's declaration, which the call
+				// sees as the caller's scope holds it: one built after the call, or being built, gives a read nothing, and the
+				// tree passes it `nil`.
 				if world.construction(of: world.declaration(of: callee)) == .fill, let fill = filledCallRecords?.fills.first(where: { $0.facts.declaration == world.declaration(of: callee) }) {
-					for property in fill.outerDeclarations where labels.contains(property.label) {
+					let capturedLabels = Set(fill.capturedCallerDeclarations.map(\.label))
+					for property in fill.outerDeclarations where labels.contains(property.label) && !capturedLabels.contains(property.label) {
 						calleeContext[property.label] = [Binding(property: property, state: .available)]
 					}
 				}

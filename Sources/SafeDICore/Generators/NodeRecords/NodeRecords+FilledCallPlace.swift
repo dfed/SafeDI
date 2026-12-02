@@ -195,12 +195,24 @@ extension FilledCallRecords.Fill {
 	/// what it reads of the caller's scope and takes no parameter of, which it captures as the caller declares it. A field
 	/// bound or taken as a deferred parameter's memo is declared as the memo, whose instance the body reads.
 	var outerDeclarations: [Property] {
-		let bound = signature.bound.map { $0.bindsMemo ? $0.field.bindingItsMemo.memoProperty : $0.field.property }
-		let taken = bound + (signature.fieldsTakenUnbound + signature.parameters).map { $0.bindsMemo ? $0.memoProperty : $0.property }
+		let taken = takenDeclarations
 		let takenLabels = Set(taken.map(\.label))
-		let captured = callerDeclarations.filter { !takenLabels.contains($0.label) }
+		let captured = capturedCallerDeclarations
 		let capturedLabels = Set(captured.map(\.label))
 		return captured + facts.parametersTakenOfCallerReads.filter { !takenLabels.contains($0.label) && !capturedLabels.contains($0.label) } + taken
+	}
+
+	/// The declarations of the caller's scope the fill captures, as the caller declares them: those it reads and neither
+	/// binds of its case nor takes as a function's parameters.
+	var capturedCallerDeclarations: [Property] {
+		let takenLabels = Set(takenDeclarations.map(\.label))
+		return callerDeclarations.filter { !takenLabels.contains($0.label) }
+	}
+
+	/// What the fill binds of its case and takes as a function's parameters.
+	private var takenDeclarations: [Property] {
+		let bound = signature.bound.map { $0.bindsMemo ? $0.field.bindingItsMemo.memoProperty : $0.field.property }
+		return bound + (signature.fieldsTakenUnbound + signature.parameters).map { $0.bindsMemo ? $0.memoProperty : $0.property }
 	}
 }
 
