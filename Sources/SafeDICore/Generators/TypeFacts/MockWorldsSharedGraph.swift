@@ -121,7 +121,7 @@ extension TypeFactsGraph {
 	///   - seedVariants: The variant each seed is, in the order of `seeds`.
 	///   - statements: The statements offered so far, by entry, which this extends: a round's seeds name the statements
 	///     the seeds of the rounds before them named by the same IDs.
-	static func seedOutcomes(of seeds: some Collection<Seed>, seedVariants: some Collection<Int32>, statements: inout TypeFactsInterner<Seed.Entry>, variants: TypeFactsVariants, readTable: TypeFactsSharedValues<Read>, labels: [String], readRow: (_ node: Int) -> ArraySlice<Int32>) -> [(variant: Int32, outcomes: [TypeFactsOutcomes.Outcome])] {
+	static func seedOutcomes(of seeds: some Collection<Seed>, seedVariants: some Collection<Int32>, statements: inout TypeFactsInterner<Seed.Entry>, variants: TypeFactsVariants, readTable: TypeFactsSharedValues<Read>, labels: TypeFactsTableValues<String>, readRow: (_ node: Int) -> ArraySlice<Int32>) -> [(variant: Int32, outcomes: [TypeFactsOutcomes.Outcome])] {
 		zip(seeds, seedVariants).map { seed, variant in
 			var offeredByRead = [Seed.Read: (entry: Seed.Entry, outcome: Seed.Outcome)]()
 			for (entry, outcome) in zip(seed.keys, seed.outcomes) {
@@ -407,9 +407,10 @@ struct MockWorldsSharedGraph: Sendable {
 	/// what they read dies here.
 	private static func topGraphInputs(of build: RowsBuild, table: MockWorldsTable, recordFacts: inout TypeFactsRecordFacts.ByRecord) -> TopGraphInputs {
 		for id in 0..<Int32(table.declarationCount) {
-			let scope = table.declaration(ofID: id).scope
-			_ = recordFacts.facts(of: scope)
-			_ = recordFacts.fillSendabilityDispatchers(of: scope)
+			let declaration = table.declaration(ofID: id)
+			_ = recordFacts.facts(of: declaration.scope)
+			_ = recordFacts.fillSendabilityDispatchers(of: declaration.scope)
+			recordFacts.givingModuleIDs(toPropertiesOf: declaration)
 		}
 		let rowsGraph = build.rowsGraph
 		var frontierRowsByNode = [TypeFactsGraph.FrontierRows?](repeating: nil, count: rowsGraph.graph.nodes.count)

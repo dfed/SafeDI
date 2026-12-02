@@ -82,9 +82,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"findingOwedFacts": 18, // owed facts found per world, until the content split
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 36, // IDs given per world, until module-wide IDs
-			"hashingWorldValues": 234, // world values hashed per world, until the content split
+			"hashingWorldValues": 135, // world values hashed per world, until the content split
 			"holdingWorldFacts": 729, // variants, outcomes and answers held per world, until they are made once per module
-			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set
 			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
 		])
@@ -132,9 +131,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"findingOwedFacts": 18, // owed facts found per world, until the content split
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 45, // IDs given per world, until module-wide IDs
-			"hashingWorldValues": 243, // world values hashed per world, until the content split
+			"hashingWorldValues": 144, // world values hashed per world, until the content split
 			"holdingWorldFacts": 738, // variants, outcomes and answers held per world, until they are made once per module
-			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set
 			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
 			"matchingMockWorldsRows": 9, // rows matched per world, until the content split
 			"scanningMockWorldForErased": 9, // the erased scan per mock world

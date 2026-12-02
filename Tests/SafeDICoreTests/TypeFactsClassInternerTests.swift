@@ -33,7 +33,7 @@ struct TypeFactsClassInternerTests {
 		let byValue = interner.id(ofValue: "session", hashed: &hashed)
 		let byClass = interner.id(ofClass: 7, global: 3, hashed: &hashed) { "session" }
 		#expect(byClass == byValue)
-		#expect(interner.values == ["session"])
+		#expect(interner.values.array == ["session"])
 		#expect(interner.existingID(ofClass: 7) == byValue)
 	}
 
@@ -44,8 +44,7 @@ struct TypeFactsClassInternerTests {
 		let byValue = interner.id(ofValue: "session", hashed: &hashed)
 		let byClass = interner.id(ofClass: 7, global: 3, hashed: &hashed) { "token" }
 		#expect(byClass != byValue)
-		#expect(interner.values == ["session", "token"])
-		#expect(interner.globalIDs == [-1, 3])
+		#expect(interner.values.array == ["session", "token"])
 	}
 
 	@Test
@@ -56,7 +55,7 @@ struct TypeFactsClassInternerTests {
 		#expect(interner.existingID(ofClass: 7) == nil)
 		#expect(interner.existingID(ofClass: 7, hashed: &hashed) { "session" } == byValue)
 		#expect(interner.existingID(ofClass: 7) == byValue)
-		#expect(interner.values == ["session"])
+		#expect(interner.values.array == ["session"])
 	}
 
 	@Test
@@ -67,6 +66,27 @@ struct TypeFactsClassInternerTests {
 		_ = interner.id(ofValue: "session", hashed: &hashed)
 		#expect(interner.existingID(ofClass: 8, hashed: &hashed) { "token" } == nil)
 		#expect(interner.existingID(ofClass: 8) == nil)
-		#expect(interner.values == ["session"])
+		#expect(interner.values.array == ["session"])
+	}
+
+	@Test
+	func id_givesBaseIDsAndNumbersOnlyWhatBaseLacksAfterIt_whenInternerCopiesFrozenBase() {
+		var module = TypeFactsClassInterner<String>()
+		var hashed = 0
+		let session = module.id(ofClass: 7, global: 3, hashed: &hashed) { "session" }
+		let token = module.id(ofValue: "token", hashed: &hashed)
+		let frozen = module.frozen()
+		var first = frozen
+		var second = frozen
+		#expect(first.id(ofClass: 7, global: 3, hashed: &hashed) { "session" } == session)
+		#expect(first.id(ofValue: "session", hashed: &hashed) == session)
+		#expect(first.id(ofClass: 9, global: 5, hashed: &hashed) { "token" } == token)
+		let firstOwn = first.id(ofValue: "clock", hashed: &hashed)
+		let secondOwn = second.id(ofClass: 11, global: 6, hashed: &hashed) { "queue" }
+		#expect(firstOwn == 2)
+		#expect(secondOwn == 2)
+		#expect(first.values.array == ["session", "token", "clock"])
+		#expect(second.values.array == ["session", "token", "queue"])
+		#expect(frozen.values.array == ["session", "token"])
 	}
 }

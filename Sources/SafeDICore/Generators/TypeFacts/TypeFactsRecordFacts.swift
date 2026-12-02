@@ -160,6 +160,7 @@ struct TypeFactsRecordFacts {
 		/// in the module's.
 		init(reading module: Frozen) {
 			self.module = module
+			tables = module.tables
 		}
 
 		mutating func facts(of scope: ConstructionScope) -> TypeFactsRecordFacts {
@@ -174,6 +175,24 @@ struct TypeFactsRecordFacts {
 			GenerationWork.record(1, by: module == nil ? .makingRecordFacts : .makingRecordFactsMissingFromModule)
 			factsByRecord[key] = (scope.identity, facts)
 			return facts
+		}
+
+		/// Gives the module's IDs, in the store's tables, to the property `declaration` is built as and to each its record
+		/// declares or receives, and makes their facts (`TypeFactsModuleTables.publishedPropertyFacts(hashed:)`): for the
+		/// mock worlds' top graphs, built in tasks that read the tables frozen, so that a property many worlds give has its
+		/// facts made once, for the module, and no task makes them again.
+		mutating func givingModuleIDs(toPropertiesOf declaration: TypeFactsDeclaration) {
+			var ids = TypeFactsWorldIDs(interner: declaration.scope.interner, tables: tables)
+			tables = TypeFactsModuleTables()
+			_ = ids.id(ofPropertyOf: declaration)
+			for dependency in declaration.scope.instantiable.dependencies {
+				_ = ids.id(of: dependency.property)
+				if case let .aliased(fulfillingProperty, _, _) = dependency.source {
+					_ = ids.id(of: fulfillingProperty)
+				}
+			}
+			_ = ids.propertyFacts(comparesForms: true)
+			tables = ids.returningTables()
 		}
 
 		/// The dispatchers of the call `scope`'s record makes (`TypeFactsFillSendability.recordDispatchers(of:)`), made the
@@ -197,7 +216,7 @@ struct TypeFactsRecordFacts {
 		func frozen() -> Frozen {
 			var factsByRecord = module?.factsByRecord ?? [:]
 			factsByRecord.merge(self.factsByRecord) { module, _ in module }
-			return Frozen(factsByRecord: factsByRecord, dispatchersByRecord: [:])
+			return Frozen(factsByRecord: factsByRecord, dispatchersByRecord: [:], tables: tables.frozen())
 		}
 
 		/// The facts and the call dispatchers this store made, for the mock worlds' top graphs, which tasks build at once
@@ -205,7 +224,8 @@ struct TypeFactsRecordFacts {
 		func frozenWithFillSendabilityDispatchers() -> Frozen {
 			var dispatchersByRecord = module?.dispatchersByRecord ?? [:]
 			dispatchersByRecord.merge(self.dispatchersByRecord) { module, _ in module }
-			return Frozen(factsByRecord: frozen().factsByRecord, dispatchersByRecord: dispatchersByRecord)
+			let frozen = frozen()
+			return Frozen(factsByRecord: frozen.factsByRecord, dispatchersByRecord: dispatchersByRecord, tables: frozen.tables)
 		}
 
 		/// Each record's facts, frozen: every record a store reached, kept alive with its facts for as long as a holder
@@ -223,10 +243,14 @@ struct TypeFactsRecordFacts {
 
 			fileprivate let factsByRecord: [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]
 			fileprivate let dispatchersByRecord: [ObjectIdentifier: (record: ScopeRecord, dispatchers: [TypeFactsFillSendability.RecordDispatcher])]
+			/// The store's tables, frozen (`TypeFactsModuleTables.frozen()`): a store reading this one serves its worlds the
+			/// module's IDs, and each world numbers only what they lack.
+			fileprivate let tables: TypeFactsModuleTables
 		}
 
-		/// The tables every world this store serves numbers its labels in (`TypeFactsModuleTables`), so that their IDs mean one
-		/// label in each of them.
+		/// The tables every world this store serves numbers its labels, reads, types and properties in
+		/// (`TypeFactsModuleTables`), so that their IDs mean one value in each of them: for a store reading a frozen one,
+		/// that store's tables, frozen, which the store's own worlds number after.
 		var tables = TypeFactsModuleTables()
 
 		private let module: Frozen?
@@ -307,7 +331,7 @@ struct TypeFactsWorldIDs: Sendable {
 	}
 
 	/// Each read of the tables, by ID, which holds the world's own: for the world's build alone, as `labelValues` is.
-	var readValues: [Read] {
+	var readValues: TypeFactsTableValues<Read> {
 		tables.reads.values
 	}
 
@@ -318,7 +342,7 @@ struct TypeFactsWorldIDs: Sendable {
 
 	/// The text of each label of the tables, by ID, which holds the world's own: for the world's build alone, which keeps
 	/// no reference to it (`TypeFactsModuleTables.publishedLabelTexts()` gives the texts a world keeps).
-	var labelValues: [String] {
+	var labelValues: TypeFactsTableValues<String> {
 		tables.labels.values
 	}
 
@@ -443,7 +467,7 @@ struct TypeFactsWorldIDs: Sendable {
 	}
 
 	/// Each property of the tables, by ID, which holds the world's own: for the world's build alone, as `labelValues` is.
-	var propertyValues: [Property] {
+	var propertyValues: TypeFactsTableValues<Property> {
 		tables.properties.values
 	}
 
@@ -493,13 +517,21 @@ struct TypeFactsWorldIDs: Sendable {
 }
 
 /// A world's dense IDs of one kind of value, keyed by the class ID the generator gives each value, in the order the
-/// graph's build first gives each, with the generator's ID of the first value of each, or -1 for one given by value.
+/// graph's build first gives each. Over a frozen base (`frozen()`), which every world of a phase built at once shares
+/// without copying, it gives the base's IDs and numbers only what the base lacks, after them.
 struct TypeFactsClassInterner<Value: Hashable & Sendable>: Sendable {
-	mutating func id(ofClass classID: Int32, global: Int32, hashed: inout Int, _ value: () -> Value) -> Int32 {
-		if let id = idByClass[classID] {
+	mutating func id(ofClass classID: Int32, global _: Int32, hashed: inout Int, _ value: () -> Value) -> Int32 {
+		if let id = base?.idByClass[classID] ?? idByClass[classID] {
 			return id
 		}
 		let value = value()
+		if let base, base.holdsValuesGivenByValue {
+			hashed += 1
+			if let id = base.idByValue[value] {
+				idByClass[classID] = id
+				return id
+			}
+		}
 		if idByValue != nil {
 			hashed += 1
 			if let id = idByValue?[value] {
@@ -507,25 +539,24 @@ struct TypeFactsClassInterner<Value: Hashable & Sendable>: Sendable {
 				return id
 			}
 		}
-		let id = Int32(values.count)
+		let id = Int32(baseCount + localValues.count)
 		idByClass[classID] = id
 		idByValue?[value] = id
-		values.append(value)
-		globalIDs.append(global)
+		localValues.append(value)
 		return id
 	}
 
 	func existingID(ofClass classID: Int32) -> Int32? {
-		idByClass[classID]
+		base?.idByClass[classID] ?? idByClass[classID]
 	}
 
 	/// The ID of the value of class `classID`, when the world has given it one, by class or by value: a value given its ID
 	/// by value is found by value, and its class then remembered.
 	mutating func existingID(ofClass classID: Int32, hashed: inout Int, _ value: () -> Value) -> Int32? {
-		if let id = idByClass[classID] {
+		if let id = existingID(ofClass: classID) {
 			return id
 		}
-		guard !values.isEmpty, let id = existingID(ofValue: value(), hashed: &hashed) else { return nil }
+		guard baseCount + localValues.count > 0, let id = existingID(ofValue: value(), hashed: &hashed) else { return nil }
 		idByClass[classID] = id
 		return id
 	}
@@ -534,29 +565,106 @@ struct TypeFactsClassInterner<Value: Hashable & Sendable>: Sendable {
 		if let id = existingID(ofValue: value, hashed: &hashed) {
 			return id
 		}
-		let id = Int32(values.count)
+		let id = Int32(baseCount + localValues.count)
 		idByValue?[value] = id
-		values.append(value)
-		globalIDs.append(-1)
+		localValues.append(value)
+		holdsValuesGivenByValue = true
 		return id
 	}
 
 	mutating func existingID(ofValue value: Value, hashed: inout Int) -> Int32? {
+		if let base {
+			hashed += 1
+			if let id = base.idByValue[value] {
+				return id
+			}
+		}
 		if idByValue == nil {
 			var idByValue = [Value: Int32]()
-			for (id, value) in values.enumerated() {
-				idByValue[value] = Int32(id)
+			let baseCount = baseCount
+			for (offset, value) in localValues.enumerated() {
+				idByValue[value] = Int32(baseCount + offset)
 			}
-			hashed += values.count
+			hashed += localValues.count
 			self.idByValue = idByValue
 		}
 		hashed += 1
 		return idByValue?[value]
 	}
 
-	private(set) var values = [Value]()
-	private(set) var globalIDs = [Int32]()
+	/// Each value by its ID: the base's, then this interner's own.
+	var values: TypeFactsTableValues<Value> {
+		TypeFactsTableValues(base: base?.values ?? [], local: localValues)
+	}
+
+	/// The interner with every value it holds frozen into a base, looked up by class and by value, which copies of it share
+	/// and number after: made once per freeze, in time and space linear in the values.
+	func frozen() -> TypeFactsClassInterner<Value> {
+		var values = base?.values ?? []
+		values.append(contentsOf: localValues)
+		var idByClass = base?.idByClass ?? [:]
+		idByClass.merge(self.idByClass) { base, _ in base }
+		var idByValue = [Value: Int32](minimumCapacity: values.count)
+		for (id, value) in values.enumerated() {
+			idByValue[value] = Int32(id)
+		}
+		var frozen = TypeFactsClassInterner<Value>()
+		frozen.base = Base(values: values, idByClass: idByClass, idByValue: idByValue, holdsValuesGivenByValue: holdsValuesGivenByValue || (base?.holdsValuesGivenByValue ?? false))
+		return frozen
+	}
+
+	private final class Base: Sendable {
+		init(values: [Value], idByClass: [Int32: Int32], idByValue: [Value: Int32], holdsValuesGivenByValue: Bool) {
+			self.values = values
+			self.idByClass = idByClass
+			self.idByValue = idByValue
+			self.holdsValuesGivenByValue = holdsValuesGivenByValue
+		}
+
+		let values: [Value]
+		let idByClass: [Int32: Int32]
+		let idByValue: [Value: Int32]
+		/// Whether some value was given its ID by value: only then can a value of a class the base lacks equal one it holds.
+		let holdsValuesGivenByValue: Bool
+	}
+
+	private var baseCount: Int {
+		base?.values.count ?? 0
+	}
+
+	private var base: Base?
+	private var localValues = [Value]()
 	private var idByClass = [Int32: Int32]()
-	/// Built on the first lookup by value, and kept up to date after it.
+	/// Built on the first lookup by value, and kept up to date after it: this interner's own values alone.
 	private var idByValue: [Value: Int32]?
+	/// Whether this interner gave some value its ID by value.
+	private var holdsValuesGivenByValue = false
+}
+
+/// The values of a table by ID: those of a frozen base every world of a phase shares, then the world's own.
+struct TypeFactsTableValues<Value: Sendable>: RandomAccessCollection, Sendable {
+	init(base: [Value], local: [Value]) {
+		self.base = base
+		self.local = local
+	}
+
+	var startIndex: Int {
+		0
+	}
+
+	var endIndex: Int {
+		base.count + local.count
+	}
+
+	subscript(position: Int) -> Value {
+		position < base.count ? base[position] : local[position - base.count]
+	}
+
+	/// The values as one array: the world's own alone, uncopied, where there is no base.
+	var array: [Value] {
+		base.isEmpty ? local : base + local
+	}
+
+	private let base: [Value]
+	private let local: [Value]
 }

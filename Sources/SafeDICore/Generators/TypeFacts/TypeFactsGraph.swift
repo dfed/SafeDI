@@ -424,8 +424,8 @@ struct TypeFactsGraph: Sendable {
 			owedFactsByNode = TypeFactsGraph.owedFacts(of: graph, forMockGeneration: forMockGeneration, refusedFillDeclarations: refusedFillDeclarations)
 			propertyTable = ids.publishedProperties()
 			typeIDs = ids.typesGiven
-			moduleNames = ids.modules.values
-			declarationLocations = ids.locations.values
+			moduleNames = ids.modules.values.array
+			declarationLocations = ids.locations.values.array
 			let reads = ReadsFromAbove(graph: graph, own: readColumns.own, hidden: readColumns.hidden, hiddenAtEdge: readColumns.hiddenAtEdge, madeAgain: madeAgain)
 			self.reads = reads
 			// A world folds its declarations once per world; the module folds a clean one once (`TypeFactsModuleReads`). A root,
@@ -928,7 +928,7 @@ struct TypeFactsGraph: Sendable {
 				if let extendedPropertyFacts, let labelIDsByText {
 					fields.propertyFacts = extendedPropertyFacts
 					fields.propertyTable = ids.publishedProperties()
-					fields.labelTexts = TypeFactsSharedValues(labelValues)
+					fields.labelTexts = TypeFactsSharedValues(labelValues.array)
 					fields.labelIDsByText = labelIDsByText
 				}
 				fields.variants = TypeFactsVariants(roundOf: TypeFactsVariants.Worklist(tracksOffered: true, rootSources: []))
@@ -1184,7 +1184,7 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// Every variant's outcomes, from the root where `seeds` is `nil`, else from what the seeds offer.
-	private static func outcomes(of variants: TypeFactsVariants, seeds: [Seed]?, isBeingBuilt: [Bool], graph: OrderedGraph<TypeFactsDeclaration>, readTable: TypeFactsSharedValues<Read>, labels: [String], readColumn: [Int32], readOffsets: [Int32]) -> TypeFactsOutcomes {
+	private static func outcomes(of variants: TypeFactsVariants, seeds: [Seed]?, isBeingBuilt: [Bool], graph: OrderedGraph<TypeFactsDeclaration>, readTable: TypeFactsSharedValues<Read>, labels: TypeFactsTableValues<String>, readColumn: [Int32], readOffsets: [Int32]) -> TypeFactsOutcomes {
 		var statements = TypeFactsInterner<Seed.Entry>()
 		return TypeFactsOutcomes(.init(
 			variants: variants,
@@ -1812,7 +1812,7 @@ struct TypeFactsGraph: Sendable {
 		/// The module's first position of each label in each run of a call's fill fields, by where the run starts.
 		private let firstFieldPositionByLabelByRunStart: [Int32: [String: Int32]]
 		/// The world's label texts and properties when the table is made, which name every fill field and every read's label.
-		private let fillFieldLabelTexts: [String]
+		private let fillFieldLabelTexts: TypeFactsTableValues<String>
 		private let fillFieldPropertyTable: TypeFactsSharedValues<Property>
 
 		/// The first field labeled `label` among a fill's `fields`, with its property and the world's ID of it.

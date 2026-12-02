@@ -54,7 +54,7 @@ extension TypeFactsGraph {
 		onlyIfAvailable: BitRows,
 		onlyIfAvailableUnwrappedIncludingRequired: BitRows,
 		ownOnlyIfAvailableReceives: [[OwnOnlyIfAvailableReceive]],
-		properties: [Property],
+		properties: TypeFactsTableValues<Property>,
 		unwrapped: TypeFactsSharedValues<Int32>,
 		requiredSetsBeneath: (Int) -> [MockWorldsPinColumns.RequiredSet],
 		hiddenExactly: (_ node: Int, _ insert: (Int32) -> Void) -> Void,

@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+
 /// The tables of values the worlds of a module number alike (`TypeFactsWorldIDs`), so that a world's ID of a label, read, type or property is
 /// the module's: one per store of record facts (`TypeFactsRecordFacts.ByRecord`), which the module's type facts hand every
 /// world they build in the driver's serial phase (`TypeFactsModuleSet.Builder`), and which a world built on its own owns
@@ -28,7 +29,7 @@ struct TypeFactsModuleTables: Sendable {
 	/// Each label by its ID: by the generator's class of a label a record holds an ID of, and by its text otherwise.
 	var labels = TypeFactsClassInterner<String>()
 	/// Each read by its ID: its channel and its label's ID in `labels`.
-	var reads = TypeFactsInterner<Read>()
+	var reads = TypeFactsLayeredInterner<Read>()
 	/// Each type by its ID: by the generator's class of a type a record holds an ID of, and by its value otherwise.
 	var types = TypeFactsClassInterner<TypeDescription>()
 	/// Each property by its ID: by the generator's class of a property a record holds an ID of, and by its value otherwise.
@@ -37,6 +38,19 @@ struct TypeFactsModuleTables: Sendable {
 	/// by the IDs above: here rather than beside the tables, so that a world being built holds every row a world before
 	/// it gave, as it holds their labels and reads. A world is only ever in one mode.
 	var columns = [TypeFactsModuleColumns(), TypeFactsModuleColumns()]
+
+	/// The tables with every value they hold frozen into bases that copies share and number after
+	/// (`TypeFactsClassInterner.frozen()`): what a store that tasks read at once hands each world it serves
+	/// (`TypeFactsRecordFacts.ByRecord.Frozen`), so that a world built in a task gives the module's IDs to what the module's
+	/// worlds gave, makes no fact of a property they gave again, and numbers only what they lacked, after them, for itself.
+	func frozen() -> TypeFactsModuleTables {
+		var tables = self
+		tables.labels = labels.frozen()
+		tables.reads = reads.frozen()
+		tables.types = types.frozen()
+		tables.properties = properties.frozen()
+		return tables
+	}
 
 	/// The text of each label the tables hold, published as each world is built.
 	mutating func publishedLabelTexts() -> TypeFactsSharedValues<String> {
@@ -142,7 +156,7 @@ struct TypeFactsSharedValues<Value: Sendable>: RandomAccessCollection, Sendable 
 	}
 
 	/// Appends `values` as one run, unless there are none.
-	mutating func append(contentsOf values: ArraySlice<Value>) {
+	mutating func append(contentsOf values: some Collection<Value>) {
 		guard !values.isEmpty else { return }
 		runs.append(Run(values: Array(values)))
 		runStarts.append(endIndex)
@@ -178,4 +192,57 @@ struct TypeFactsLabelIDsByText: Sendable {
 	}
 
 	private let idByText: [String: Int32]
+}
+
+/// Dense IDs of values by value, over a frozen base (`frozen()`) that copies share without copying, numbering only what
+/// the base lacks, after it: the tables' reads (`TypeFactsModuleTables`).
+struct TypeFactsLayeredInterner<Value: Hashable & Sendable>: Sendable {
+	mutating func id(of value: Value) -> Int32 {
+		if let id = existingID(of: value) {
+			return id
+		}
+		let id = Int32(baseCount + localValues.count)
+		idByValue[value] = id
+		localValues.append(value)
+		return id
+	}
+
+	func existingID(of value: Value) -> Int32? {
+		base?.idByValue[value] ?? idByValue[value]
+	}
+
+	/// Each value by its ID: the base's, then this interner's own.
+	var values: TypeFactsTableValues<Value> {
+		TypeFactsTableValues(base: base?.values ?? [], local: localValues)
+	}
+
+	/// The interner with every value it holds frozen into a base that copies share: made once per freeze, in time and
+	/// space linear in the values.
+	func frozen() -> TypeFactsLayeredInterner<Value> {
+		var values = base?.values ?? []
+		values.append(contentsOf: localValues)
+		var idByValue = base?.idByValue ?? [:]
+		idByValue.merge(self.idByValue) { base, _ in base }
+		var frozen = TypeFactsLayeredInterner<Value>()
+		frozen.base = Base(values: values, idByValue: idByValue)
+		return frozen
+	}
+
+	private final class Base: Sendable {
+		init(values: [Value], idByValue: [Value: Int32]) {
+			self.values = values
+			self.idByValue = idByValue
+		}
+
+		let values: [Value]
+		let idByValue: [Value: Int32]
+	}
+
+	private var baseCount: Int {
+		base?.values.count ?? 0
+	}
+
+	private var base: Base?
+	private var localValues = [Value]()
+	private var idByValue = [Value: Int32]()
 }
