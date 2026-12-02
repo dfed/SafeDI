@@ -820,64 +820,7 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_keepsEachCallsDispatchersInItsCall_whenTwoCallsOfOneLevelCallFillsOfTwoNames() async throws {
 		let output = try await executeSafeDIToolMultiModuleTest(
-			modules: [
-				ModuleFixture(name: "Session", packageName: "pkg", swiftFileContentByFilePath: ["Deep.swift": """
-				import SafeDI
-				public protocol DeepService: Sendable {}
-				@Instantiable(generateDependencyTree: true)
-				public final class Deep: Instantiable, Sendable {
-				    public init(deepService: any DeepService) { self.deepService = deepService }
-				    @Instantiated public let deepService: any DeepService
-				}
-				"""]),
-				ModuleFixture(name: "Feature", packageName: "pkg", swiftFileContentByFilePath: ["Types.swift": """
-				import SafeDI
-				import Session
-				public protocol Service: Sendable {}
-				@Instantiable public final class Analytics: Instantiable, Sendable { public init() {} }
-				@Instantiable public final class StageOwner: Instantiable, Sendable {
-				    public init(analytics: Analytics, service: any Service) { self.analytics = analytics; self.service = service }
-				    @Instantiated public let analytics: Analytics
-				    @Instantiated public let service: any Service
-				}
-				@Instantiable(generateDependencyTree: true) public final class Stager: Instantiable, Sendable {
-				    public init(ownerBuilder: SendableInstantiator<StageOwner>) { self.ownerBuilder = ownerBuilder }
-				    @Instantiated public let ownerBuilder: SendableInstantiator<StageOwner>
-				}
-				@Instantiable(fulfillingAdditionalTypes: [DeepService.self]) public final class DeepImpl: Instantiable, Sendable, DeepService {
-				    public init(analytics: Analytics, service: any Service) { self.analytics = analytics; self.service = service }
-				    @Instantiated public let analytics: Analytics
-				    @Instantiated public let service: any Service
-				}
-				@Instantiable(generateDependencyTree: true) public final class Home: Instantiable, Sendable {
-				    public init(stagerBuilder: SendableInstantiator<Stager>, deepBuilder: SendableInstantiator<Deep>) { self.stagerBuilder = stagerBuilder; self.deepBuilder = deepBuilder }
-				    @Instantiated public let stagerBuilder: SendableInstantiator<Stager>
-				    @Instantiated public let deepBuilder: SendableInstantiator<Deep>
-				}
-				@Instantiable(generateDependencyTree: true) public final class Both: Instantiable, Sendable {
-				    public init(homeBuilder: SendableInstantiator<Home>) { self.homeBuilder = homeBuilder }
-				    @Instantiated public let homeBuilder: SendableInstantiator<Home>
-				}
-				@Instantiable(generateDependencyTree: true) public final class Top: Instantiable, Sendable {
-				    public init(both: Both) { self.both = both }
-				    @Instantiated public let both: Both
-				}
-				"""], dependencies: ["Session"]),
-				ModuleFixture(name: "App", packageName: "pkg", swiftFileContentByFilePath: ["Root.swift": """
-				import Feature
-				import SafeDI
-				import Session
-				@Instantiable(fulfillingAdditionalTypes: [Service.self]) public final class LiveService: Instantiable, Sendable, Service {
-				    public init(stats: Analytics) { self.stats = stats }
-				    @Received(fulfilledByDependencyNamed: "analytics", ofType: Analytics.self) public let stats: Analytics
-				}
-				@Instantiable(isRoot: true) public final class Root: Instantiable, Sendable {
-				    public init(home: Home, top: Top) { self.home = home; self.top = top }
-				    @Instantiated public let home: Home
-				    @Instantiated public let top: Top
-				}
-				"""], dependencies: ["Feature", "Session"]),
-			],
+			modules: Self.modulesWhoseCallsCallFillsOfTwoNames,
 			integration: .moduleInfo,
 			filesToDelete: &filesToDelete,
 		)
@@ -968,6 +911,37 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 		""")
 	}
 
+	/// The records lay the root of `generate_keepsEachCallsDispatchersInItsCall_whenTwoCallsOfOneLevelCallFillsOfTwoNames`,
+	/// whose fill receives `Analytics` by its own label, out as its tree does: the dispatchers of one level that the two calls name apart (`RootFunctionKey.calledFunctionNames`)
+	/// are written in each call's function, which the answer per call decides.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutEachCallsDispatchersInItsCallFromNodeRecords_whenTwoCallsOfOneLevelCallFillsOfTwoNames() async throws {
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesWhoseCallsCallFillsOfTwoNames(liveService: """
+				    public init(analytics: Analytics, tracker: Tracker) { self.analytics = analytics; self.tracker = tracker }
+				    @Received public let analytics: Analytics
+				    @Instantiated public let tracker: Tracker
+				}
+				@Instantiable public final class Tracker: Instantiable, Sendable {
+				    public init(analytics: Analytics) { self.analytics = analytics }
+				    @Received public let analytics: Analytics
+				"""), integration: .moduleInfo, filesToDelete: &filesToDelete)
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream where report.root == "Root" {
+			reports.append(report)
+		}
+
+		#expect(reports.map(\.everyRefusal) == [[]])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
 	/// The code generated for module `App`, whose root is `root`, built on `Seam`.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func generate(root: String, seamAddition: String = "") async throws -> String? {
@@ -983,6 +957,74 @@ struct SafeDIToolSeamRootFunctionTests: ~Copyable {
 	}
 
 	// MARK: Fixtures
+
+	/// `Top` calls `Home` through `Both`, and the root calls `Home` itself, each call's fills of one level named apart.
+	/// `LiveService`, the fill, receives `Analytics` as `stats`.
+	private static let modulesWhoseCallsCallFillsOfTwoNames = modulesWhoseCallsCallFillsOfTwoNames(liveService: """
+	    public init(stats: Analytics) { self.stats = stats }
+	    @Received(fulfilledByDependencyNamed: "analytics", ofType: Analytics.self) public let stats: Analytics
+	""")
+
+	/// `modulesWhoseCallsCallFillsOfTwoNames`, whose `LiveService` is declared by `liveService`.
+	private static func modulesWhoseCallsCallFillsOfTwoNames(liveService: String) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Session", packageName: "pkg", swiftFileContentByFilePath: ["Deep.swift": """
+			import SafeDI
+			public protocol DeepService: Sendable {}
+			@Instantiable(generateDependencyTree: true)
+			public final class Deep: Instantiable, Sendable {
+			    public init(deepService: any DeepService) { self.deepService = deepService }
+			    @Instantiated public let deepService: any DeepService
+			}
+			"""]),
+			ModuleFixture(name: "Feature", packageName: "pkg", swiftFileContentByFilePath: ["Types.swift": """
+			import SafeDI
+			import Session
+			public protocol Service: Sendable {}
+			@Instantiable public final class Analytics: Instantiable, Sendable { public init() {} }
+			@Instantiable public final class StageOwner: Instantiable, Sendable {
+			    public init(analytics: Analytics, service: any Service) { self.analytics = analytics; self.service = service }
+			    @Instantiated public let analytics: Analytics
+			    @Instantiated public let service: any Service
+			}
+			@Instantiable(generateDependencyTree: true) public final class Stager: Instantiable, Sendable {
+			    public init(ownerBuilder: SendableInstantiator<StageOwner>) { self.ownerBuilder = ownerBuilder }
+			    @Instantiated public let ownerBuilder: SendableInstantiator<StageOwner>
+			}
+			@Instantiable(fulfillingAdditionalTypes: [DeepService.self]) public final class DeepImpl: Instantiable, Sendable, DeepService {
+			    public init(analytics: Analytics, service: any Service) { self.analytics = analytics; self.service = service }
+			    @Instantiated public let analytics: Analytics
+			    @Instantiated public let service: any Service
+			}
+			@Instantiable(generateDependencyTree: true) public final class Home: Instantiable, Sendable {
+			    public init(stagerBuilder: SendableInstantiator<Stager>, deepBuilder: SendableInstantiator<Deep>) { self.stagerBuilder = stagerBuilder; self.deepBuilder = deepBuilder }
+			    @Instantiated public let stagerBuilder: SendableInstantiator<Stager>
+			    @Instantiated public let deepBuilder: SendableInstantiator<Deep>
+			}
+			@Instantiable(generateDependencyTree: true) public final class Both: Instantiable, Sendable {
+			    public init(homeBuilder: SendableInstantiator<Home>) { self.homeBuilder = homeBuilder }
+			    @Instantiated public let homeBuilder: SendableInstantiator<Home>
+			}
+			@Instantiable(generateDependencyTree: true) public final class Top: Instantiable, Sendable {
+			    public init(both: Both) { self.both = both }
+			    @Instantiated public let both: Both
+			}
+			"""], dependencies: ["Session"]),
+			ModuleFixture(name: "App", packageName: "pkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Feature
+			import SafeDI
+			import Session
+			@Instantiable(fulfillingAdditionalTypes: [Service.self]) public final class LiveService: Instantiable, Sendable, Service {
+			\(liveService)
+			}
+			@Instantiable(isRoot: true) public final class Root: Instantiable, Sendable {
+			    public init(home: Home, top: Top) { self.home = home; self.top = top }
+			    @Instantiated public let home: Home
+			    @Instantiated public let top: Top
+			}
+			"""], dependencies: ["Feature", "Session"]),
+		]
+	}
 
 	/// `SafeDIToolSeamCarrierIsolationTests`’ seam, and `Outer`, a seam that calls it.
 	private static let seam = """

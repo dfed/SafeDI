@@ -139,20 +139,18 @@ extension NodeRecords {
 				{
 					inlinedFills[fill.facts.key] = inlinedFill
 				} else if records.decisions.rootFunctionFillKeys.contains(fill.facts.key) {
-					// A fill that is a function of what it is handed alone, which the root declares once for every call and the call
-					// leaves out where it is spelled, as the tree's `fillRootFunction(of:code:in:leadingMemberWhitespace:)` records it.
-					let record = try fill.rootFunctionRecord(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, indent: indent)
-					statements.append(.omittingRootFunctions(.rootFunction(record), named: [record.name]))
+					// A fill that is a function of what it is handed alone, which the root declares once for every call where it can and
+					// the call leaves out where it is spelled, and the call writes in its function otherwise, as the tree's
+					// `fillRootFunction(of:code:in:leadingMemberWhitespace:)` records it.
+					try statements.append(.rootFunction(fill.rootFunctionRecord(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, indent: indent)))
 				} else {
 					try statements.append(.indented(fill.functionCode(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope), by: indent))
 				}
 			}
 		}
 		// A dispatcher the root declares once is left out where the call is spelled, and found there by the root
-		// (`RootFunctionHoisting`), which keeps the path key's body where it cannot declare one once.
-		let dispatcherDeclarations = records.dispatcherDeclarations(inlinedFills: inlinedFills, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping)
-		let rootFunctionNames = Set(RootFunctionHoisting.names(in: dispatcherDeclarations))
-		statements.append(rootFunctionNames.isEmpty ? .lines(dispatcherDeclarations) : .omittingRootFunctions(.lines(dispatcherDeclarations), named: rootFunctionNames))
+		// (`RootFunctionHoisting`); one it cannot declare once is written in the call's function, where the tree writes it.
+		statements.append(.lines(records.dispatcherDeclarations(inlinedFills: inlinedFills, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping)))
 		// The construction hands each builder it fills the call of its root dispatcher, which reads nothing but what the
 		// dispatcher's declaration reads.
 		var arguments = construction.arguments

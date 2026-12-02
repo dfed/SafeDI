@@ -616,9 +616,10 @@ extension TypeKeyLayout {
 	}
 
 	/// Whether `code`, a statement of the root's body, holds a root function the path key keeps in place
-	/// (`keptRootFunctionNames`).
+	/// (`keptRootFunctionNames`) outside every call the engine spells where its place is, which writes the function in its
+	/// own function (`spelledInPlace(_:inClass:at:)`).
 	func holdsKeptRootFunction(_ code: GeneratedCode) -> Bool {
-		!keptRootFunctionNames.isEmpty && RootFunctionHoisting.names(in: [code]).contains { keptRootFunctionNames.contains($0) }
+		!keptRootFunctionNames.isEmpty && RootFunctionHoisting.names(in: [code], outsideCallsWrittenInPlace: true).contains { keptRootFunctionNames.contains($0) }
 	}
 
 	/// The text of a statement of the root's body without the indentation the root gives it, which the type key's spelling

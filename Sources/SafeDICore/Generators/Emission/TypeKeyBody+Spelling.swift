@@ -448,6 +448,10 @@ extension TypeKeyLayout {
 			statements.append(.text("\(ScopeGenerator.standardIndent)\(leadingStatement.spelled)"))
 		}
 		statements += call.statementsAfterLeadingStatement
+		// The root functions the root declares at its top are left out; one it keeps in place is written here.
+		if !rootFunctionNames.isEmpty {
+			statements = [.omittingRootFunctions(.lines(statements), named: rootFunctionNames)]
+		}
 		var value = Expression.construction(record.target, arguments: Self.labeled(argumentValues, of: record.arguments))
 		if !record.alternatives.isEmpty {
 			// A closure the call tries first is called with the call's arguments, but those the alternative makes of the
