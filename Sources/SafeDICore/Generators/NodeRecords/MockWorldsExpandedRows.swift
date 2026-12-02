@@ -115,7 +115,10 @@ struct MockWorldsExpandedRows: Sendable {
 				let boundPlace: GeneratedCode = binding.map { .sequence([.place(PlacePlan(code: .empty, record: .built($0.resolvingHandedToChildrenByPlacingBody(to: overrides)))), place]) } ?? place
 				children.append(.indented(boundPlace, by: ScopeGenerator.standardIndent))
 			}
-			built.children = children
+			// The places the record binds before its children, a value `mock()` takes as a `@Sendable` autoclosure read from
+			// its local (`NodeRecords.mockPlaceBuilderBindings(of:in:)`), stay before them: the row's record was made with a
+			// placeholder per callee after them.
+			built.children = built.children.dropLast(row.callees.count) + children
 			// Whether `mock()` binds a rename before its nodes is a fact of the world's names, which the row's identity does
 			// not hold yet, so a row that calls one is spelled by each world that takes it.
 			let callsRename = row.callees.contains { callee in
