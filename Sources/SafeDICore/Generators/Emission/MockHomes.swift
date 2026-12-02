@@ -257,15 +257,18 @@ struct MockHomes: Sendable {
 		return String(name[..<end])
 	}
 
-	/// Whether code whose `mock()` or home spells `callerAttributes` may call `home`: the two spell the same attributes, or
-	/// the home spells none (a nonisolated caller cannot call a home on an actor).
+	/// Whether code whose `mock()` or home spells `callerAttributes` may call `home`: the two spell the same attributes,
+	/// compared as written, none and none alike. A home that spells none takes its type's isolation, which need not be its
+	/// caller's: in a module whose declarations default to the main actor, a home of a type that spells no attributes is
+	/// isolated as its type is, while a caller spelling `@MainActor` reads its configuration's fields there, so a caller
+	/// of other attributes builds the row in a local function of its own `mock()`, which takes the `mock()`'s isolation.
 	static func may(callFromAttributes callerAttributes: String, _ home: Home) -> Bool {
 		may(callFromAttributes: callerAttributes, homeAttributes: home.mockAttributes)
 	}
 
 	/// The same, for a home that spells `homeAttributes`.
 	static func may(callFromAttributes callerAttributes: String, homeAttributes: String) -> Bool {
-		homeAttributes.isEmpty || homeAttributes == callerAttributes
+		homeAttributes == callerAttributes
 	}
 
 	/// The call of `home` that replaces a call of the function named `name`: `name(` becomes this text, which hands the
@@ -663,7 +666,7 @@ extension TypeKeyBody {
 	/// as leaves may (`MockHomes.world(laidText:references:mockAttributes:texts:)`), with the rows of the homes it calls.
 	static func spelledStatementsReadingPrelaidRows(ofRootBody rootBody: [GeneratedCode], leadingStatements: [GeneratedCode], outerDeclarations: [Property], prelaid: PrelaidRows, mockAttributes: String) -> (text: String, calledHomeRows: [Int32], homeClaims: MockHomeClaims?)? {
 		// A world reads each row it may call the home of as that call, never walking it or naming what is beneath it,
-		// unless one such row is laid out under another key than its home's, which the world then reads as a row again.
+		// unless one such row is laid out under another key than its home's, where the world keeps every row's function.
 		let readsRowAsCall: (@Sendable (Int32) -> Bool)? = if let homes = prelaid.homes {
 			{ @Sendable row in homes.homeByRow[row].map { MockHomes.may(callFromAttributes: mockAttributes, $0) } == true }
 		} else {
@@ -684,10 +687,8 @@ extension TypeKeyBody {
 			}
 			return (world.text, world.calledRows, claims)
 		}
+		// A world that cannot read its rows as calls of their homes keeps every row's function, as a world without homes does.
 		guard let laid = laidWorldReadingPrelaidRows(ofRootBody: rootBody, leadingStatements: leadingStatements, outerDeclarations: outerDeclarations, prelaid: prelaid) else { return nil }
-		if laid.readsRowsAsLeaves, let homes = prelaid.homes, let world = homes.world(laidText: laid.text, references: laid.references, mockAttributes: mockAttributes, texts: prelaid.texts) {
-			return (world.text, world.calledRows, world.claims)
-		}
 		return NameSlots.replacingRowReferences(in: laid.text, references: laid.references, texts: prelaid.texts).map { ($0, [], nil) }
 	}
 }
@@ -831,7 +832,7 @@ extension MockHomes {
 		/// deciding before the signature counts it laid out (`OneCallRefusal.captureBoundByNode`).
 		func oneCallRowFacts(ofRow row: Int32, mockAttributes: String) -> OneCallDecision {
 			guard let home = homeByRow[row] else { return .laidOut(.noHome) }
-			guard home.mockAttributes.isEmpty || home.mockAttributes == mockAttributes else { return .laidOut(.mockAttributesDiffer) }
+			guard MockHomes.may(callFromAttributes: mockAttributes, homeAttributes: home.mockAttributes) else { return .laidOut(.mockAttributesDiffer) }
 			guard home.capturedParameters.isEmpty else { return .laidOut(.captureBoundByNode) }
 			return .oneCall
 		}

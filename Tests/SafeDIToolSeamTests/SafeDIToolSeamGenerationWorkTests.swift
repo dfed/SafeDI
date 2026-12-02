@@ -84,6 +84,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// `generate_writesRowColumnsGrowingWithTheWorldsNotTheRows_whenEachOfKRootsSharesChainOfKLinks`. Folding the module's
 		// `Sendable` configuration names over its mock worlds runs there too: `SafeDIToolMockRootNamesFromFactsTests` counts it
 		// in `generate_foldsRingWithChordsAsOneComponent_whenRingGrows`.
+		// Ordering a mock root's promoted children on promotion's records path, and folding the facts that path reads once per
+		// mock scope map, run for mock roots alone: `SafeDIToolMockRootPromotionRecordsTests` counts both on mock roots over a
+		// growing chain.
 		// Folding a per-type plan's `@Sendable` captures runs only for a root laid out from its plan, which no seam's tree is:
 		// `SafeDIToolPerTypePlanShapesTests` counts it on layers of screens that open the layer above.
 		// The steps of the loop over a module's mock roots count what each mock root added to a module costs, which grows
@@ -132,7 +135,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// `SafeDIToolMockRootTreeSkipTests` counts it on twenty roots that make one call
 		// (`mock_spellsCallsStatementsOnceForTwentyRootsLeftUnbuilt_whenEachRootMakesTheCall`), which counts the listing of
 		// the families such calls fill, and the making of the builders `mock()` takes for them, too.
-		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.claimingNamesBeneathHomes, .layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .findingCarrierASiblingRequires, .findingSeamTierOmissions, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts, .foldingMockRootPinColumns, .findingMockRootPins, .buildingTypeFactsGraphs, .walkingMockWorldsForRows, .namingMockRoots, .namingMockRootsLeftOutOfRows, .buildingMockWorldsSharedGraph, .addingRoundToSharedGraph, .findingSharedGraphOutcomes, .foldingSharedDeclarationParents, .answeringWorldParents, .makingMockWorldTopGraphs, .standingInForWorldsNotAdded, .findingMockWorldsRowArrivals, .walkingMockWorldsRows, .matchingMockWorldsRows, .askingMockWorldsRowQuestions, .writingMockWorldsRowColumns, .foldingPlanCaptures, .foldingReceivedCycleFacts, .askingMockRootWorld, .foldingMockWorldColumns, .buildingMockRootWorld, .readingMockTreeNamesReach, .readingMockTreeNamesInGenerationOrder, .readingMockTreeNamesInDeclarationOrder, .readingMockTreeNamesHidden, .readingMockRootInputs, .scanningMockWorldForErased, .foldingMockSendableConfigurations, .findingMockSendableCapture, .promotingMockRoot, .expandingPrelayRows, .expandingCleanWorldRows, .orderingCycleParameters, .walkingCycleFunctionBodies, .holdingWorldFacts, .hashingWorldValues, .sharingFillFieldsAsPrefixes, .givingWorldIDs, .hidingOnlyIfAvailableReceives, .findingRootEnumOfAFamily, .judgingSeamTierOmissionsFromPlaces, .judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes, .judgingSeamTierOmissionsByWalkForProviderIsCycleParameter, .judgingSeamTierOmissionsByWalkForProviderInUnreadableFile, .findingDispatchersOfAFilledCall, .makingRecordsOfAFilledCall, .readingHandedMemosOfFilledCall, .foldingMockWorldsSendableNames, .foldingMockRootWorldAnswers, .collectingImportsOfLaidOutRoots, .collectingImportsOfHostedRows, .presentingPassedUpPlacesByTreeWalk, .collectingCycleReentriesFromFacts, .placingHolesOnSeveralPaths, .placingRoutesToHolesOnSeveralPaths, .joiningCapturesOfCalledFunctions, .foldingTwoWaysParameters, .joiningCycleLabelsNoCallAnswers, .answeringFilledCalls, .makingRecordFactsMissingFromModule, .buildingMockWorldTopGraphInTask, .makingMockWorldTopGraphBatches, .rebuildingTopGraphInputs, .spellingFillFunction, .spellingFilledCallStatements, .makingFilledCallPlaceRecord, .findingBuildersCallPassesUp, .findingMockLoopMembers, .makingPublicMockCallKey, .listingFilledFamiliesOfCalls, .makingBuildersOfFilledFamilies, .foldingRowsGraphForCandidacy, .refusingMockWorldCandidatesForWantOfFact, .readingTopGraphsBeforeNames, .askingWhetherFileIsOwn, .askingConfigurationFieldArgument, .standingInForTests, .readingParameterLabelsOfFacts])
+		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.holdingModuleGraphColumns, .holdingModuleReadColumns, .holdingReadColumns, .claimingNamesBeneathHomes, .layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .findingCarrierASiblingRequires, .findingSeamTierOmissions, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts, .foldingMockRootPinColumns, .findingMockRootPins, .buildingTypeFactsGraphs, .walkingMockWorldsForRows, .namingMockRoots, .namingMockRootsLeftOutOfRows, .buildingMockWorldsSharedGraph, .addingRoundToSharedGraph, .findingSharedGraphOutcomes, .foldingSharedDeclarationParents, .answeringWorldParents, .makingMockWorldTopGraphs, .standingInForWorldsNotAdded, .findingMockWorldsRowArrivals, .walkingMockWorldsRows, .matchingMockWorldsRows, .askingMockWorldsRowQuestions, .writingMockWorldsRowColumns, .foldingPlanCaptures, .foldingReceivedCycleFacts, .askingMockRootWorld, .foldingMockWorldColumns, .buildingMockRootWorld, .readingMockTreeNamesReach, .readingMockTreeNamesInGenerationOrder, .readingMockTreeNamesInDeclarationOrder, .readingMockTreeNamesHidden, .readingMockRootInputs, .scanningMockWorldForErased, .foldingMockSendableConfigurations, .findingMockSendableCapture, .promotingMockRoot, .expandingPrelayRows, .expandingCleanWorldRows, .orderingCycleParameters, .walkingCycleFunctionBodies, .holdingWorldFacts, .sizingWorldFoldColumns, .hashingWorldValues, .sharingFillFieldsAsPrefixes, .givingWorldIDs, .hidingOnlyIfAvailableReceives, .findingRootEnumOfAFamily, .judgingSeamTierOmissionsFromPlaces, .judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes, .judgingSeamTierOmissionsByWalkForProviderIsCycleParameter, .judgingSeamTierOmissionsByWalkForProviderInUnreadableFile, .findingDispatchersOfAFilledCall, .makingRecordsOfAFilledCall, .readingHandedMemosOfFilledCall, .foldingMockWorldsSendableNames, .foldingMockRootWorldAnswers, .collectingImportsOfLaidOutRoots, .collectingImportsOfHostedRows, .presentingPassedUpPlacesByTreeWalk, .collectingCycleReentriesFromFacts, .placingHolesOnSeveralPaths, .placingRoutesToHolesOnSeveralPaths, .joiningCapturesOfCalledFunctions, .foldingTwoWaysParameters, .joiningCycleLabelsNoCallAnswers, .answeringFilledCalls, .makingRecordFactsMissingFromModule, .buildingMockWorldTopGraphInTask, .makingMockWorldTopGraphBatches, .rebuildingTopGraphInputs, .spellingFillFunction, .spellingFilledCallStatements, .makingFilledCallPlaceRecord, .findingBuildersCallPassesUp, .findingMockLoopMembers, .makingPublicMockCallKey, .listingFilledFamiliesOfCalls, .makingBuildersOfFilledFamilies, .foldingRowsGraphForCandidacy, .refusingMockWorldCandidatesForWantOfFact, .readingTopGraphsBeforeNames, .askingWhetherFileIsOwn, .askingConfigurationFieldArgument, .standingInForTests, .readingParameterLabelsOfFacts, .makingMockWorldTopGraphsBeforeNames, .handingOutMockWorldTopGraphs, .readingMockWorldTopGraphsMadeBeforeNames, .rebuildingTopGraphInputsForTests, .orderingPromotedChildren, .foldingPromotionRecordFacts, .foldingMockRootCycleSubtrees, .foldingMockRootCycleLabelReach, .validatingMockRootChildrenRequiringEachOther, .foldingPromotedTreesHiddenReceives, .walkingMockRootCycleSubtrees])
 		var countedSteps = Set<GenerationWork.Step>()
 		for shape in Shape.allCases {
 			var measures = [Measure]()
@@ -233,8 +236,57 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			work.append(count)
 		}
 		// A call's place lists the root functions of the calls nested in it, which a call holding it takes as listed: each
-		// level adds what its own call and fill hold, and the root's hoisting reads every level once.
-		#expect(work == [500, 1_044, 2_132])
+		// level adds what its own call and fill hold, and the root's hoisting reads every level once. With mocks laid out from
+		// node records, the records read each nested fill's root functions once too.
+		#expect(work == [425, 897, 1_841])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsRootFunctionsInWorkLinearInDepth_whenRecordsLayOutFillsThatNestDeep() async throws {
+		// The shape above, laid out from node records. A filled call's record lists the root functions its statements hold,
+		// and the record of a fill the root declares lists those of its code, so a fill around the call reads the lists, not
+		// the calls nested in it again: each level adds the same work.
+		var work = [Int]()
+		for depth in [32, 64, 128] {
+			var feature = [String]()
+			var app = [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home0: Home0"])]
+			for index in 0..<depth {
+				feature.append("public protocol Held\(index) {}")
+				feature.append(seamFixtureType(named: "Home\(index)", isSeam: true, declarations: ["@Instantiated let held\(index): any Held\(index)"]))
+				let declarations = index + 1 < depth ? ["@Instantiated let home\(index + 1): Home\(index + 1)"] : []
+				app.append(SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Fill\(index)", fulfilling: "Held\(index)", declarations: declarations))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let (reports, reportsContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+					try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { reportsContinuation.yield($0) }) {
+						try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+							_ = try await executeSafeDIToolMultiModuleTest(
+								modules: SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: app),
+								integration: .moduleInfo,
+								compileVerification: .skipped,
+								filesToDelete: &filesToDelete,
+							)
+						}
+					}
+				}
+			}
+			continuation.finish()
+			reportsContinuation.finish()
+			var count = 0
+			for await generationWork in stream where generationWork.step == .findingRootFunctions {
+				count += generationWork.elementCount
+			}
+			work.append(count)
+			var rootReports = [NodeRecordsReport]()
+			for await report in reports where report.root == "Root" {
+				rootReports.append(report)
+			}
+			#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+		}
+		#expect(work == [1_841, 3_729, 7_505])
 	}
 
 	@Test

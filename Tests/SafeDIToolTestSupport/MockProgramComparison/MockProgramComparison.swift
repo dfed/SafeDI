@@ -513,9 +513,21 @@ public enum MockProgramComparison {
 			let dropped = secondAttributes.subtracting(firstAttributes)
 			guard dropped.isEmpty else { throw Difference(reason: place + " (clause a: the records drop \(dropped.sorted()))") }
 			let gained = firstAttributes.subtracting(secondAttributes)
-			guard gained.isSubset(of: ["@Sendable", "nonisolated"]) else { throw Difference(reason: place + " (clause a: the records gain \(gained.sorted()))") }
 			let firstIsolation = firstFunction?.isolation ?? firstMockIsolation
 			let secondIsolation = secondFunction?.isolation ?? secondMockIsolation
+			// A global actor the records spell that the walk's function runs on already, unspelled, as a function local to a
+			// `mock()` takes the `mock()`'s isolation, changes nothing the function does. A `@Sendable` local function inherits
+			// no isolation (Swift 6.2 makes it nonisolated), which the syntax reader does not model, so a walk's `@Sendable`
+			// function never counts as running on the actor.
+			let walkFunctionInherits = !secondAttributes.contains("@Sendable")
+			let spellsIsolationTheWalkInherits = { (attribute: String) in walkFunctionInherits && attribute == firstIsolation && attribute == secondIsolation && MockProgramSyntaxReader.globalActor(in: [attribute]) == attribute }
+			guard gained.allSatisfy({ ["@Sendable", "nonisolated"].contains($0) || spellsIsolationTheWalkInherits($0) }) else { throw Difference(reason: place + " (clause a: the records gain \(gained.sorted()))") }
+			// Such a function runs where the walk's runs, so clauses b and c, which judge a function that runs elsewhere, have
+			// nothing to judge.
+			guard !gained.allSatisfy(spellsIsolationTheWalkInherits) else {
+				gains.append("records \(firstFunction?.name ?? "mock()") line \(firstFunction?.line ?? 0) spells \(gained.sorted()) over walk \(secondFunction?.name ?? "mock()") line \(secondFunction?.line ?? 0), the isolation it inherits")
+				return
+			}
 			let escapes = firstFunction?.escapes ?? false
 			guard firstIsolation == secondIsolation || !escapes else {
 				throw Difference(reason: place + " (clause b: an escaping function runs \(firstIsolation) against \(secondIsolation))")

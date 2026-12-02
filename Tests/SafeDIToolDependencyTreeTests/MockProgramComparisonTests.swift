@@ -156,6 +156,13 @@ struct MockProgramComparisonTests {
 	}
 
 	@Test
+	func compare_isEqual_whenRecordsSpellTheGlobalActorTheWalksFunctionInheritsFromItsMock() {
+		let walk = Self.edited(Self.actorStoreWalk, replacing: "    static func mock(", with: "    @MainActor static func mock(")
+		let records = Self.edited(walk, replacing: "        func __safeDI_actorWorker() -> S3169_ActorWorker {", with: "        @MainActor func __safeDI_actorWorker() -> S3169_ActorWorker {")
+		#expect(MockProgramComparison.compare(records: (records, []), walk: (walk, [])) == .equal)
+	}
+
+	@Test
 	func compare_isEqual_whenAHomeIsDeclaredAndCalledOnANestedTypesWholeName() {
 		let worker = Self.edited(Self.actorStoreHomes[0], replacing: "S3169_ActorHelper.__safeDI_mockBuilder(", with: "Feature.S3169_ActorHelper.__safeDI_mockBuilder(")
 		let helper = Self.edited(Self.actorStoreHomes[1], replacing: "extension S3169_ActorHelper {", with: "extension Feature.S3169_ActorHelper {")
@@ -255,6 +262,20 @@ struct MockProgramComparisonTests {
 	func compare_isDifferent_whenAFunctionAnInstanceIsMadeInGainsAnActor() {
 		let walk = Self.edited(Self.actorStoreWalk, replacing: "            func __safeDI_actorHelper() -> S3169_ActorHelper {", with: "            @MainActor func __safeDI_actorHelper() -> S3169_ActorHelper {")
 		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.actorStoreRecords, Self.actorStoreHomes), walk: (walk, []))))
+	}
+
+	@Test
+	func compare_isDifferent_whenRecordsSpellAGlobalActorTheWalksFunctionDoesNotInherit() {
+		let records = Self.edited(Self.actorStoreWalk, replacing: "        func __safeDI_actorWorker() -> S3169_ActorWorker {", with: "        @MainActor func __safeDI_actorWorker() -> S3169_ActorWorker {")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (records, []), walk: (Self.actorStoreWalk, []))))
+	}
+
+	@Test
+	func compare_isDifferent_whenRecordsSpellTheMocksGlobalActorOnASendableFunction() {
+		let mainActorWalk = Self.edited(Self.actorStoreWalk, replacing: "    static func mock(", with: "    @MainActor static func mock(")
+		let walk = Self.edited(mainActorWalk, replacing: "        func __safeDI_actorWorker() -> S3169_ActorWorker {", with: "        @Sendable func __safeDI_actorWorker() -> S3169_ActorWorker {")
+		let records = Self.edited(mainActorWalk, replacing: "        func __safeDI_actorWorker() -> S3169_ActorWorker {", with: "        @Sendable @MainActor func __safeDI_actorWorker() -> S3169_ActorWorker {")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (records, []), walk: (walk, []))))
 	}
 
 	@Test

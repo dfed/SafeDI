@@ -641,6 +641,18 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	// Every clean declaration must read in each later world what the module took from the first (`TypeFactsModuleReadsChecks`).
+	observers.append { generate in
+		try await TypeFactsModuleReadsChecks.comparing(handingOn: TypeFactsModuleReadsObservation.observer) {
+			try await generate()
+		}
+	}
+	// Every declaration's edges must be the module's in each world that reaches it (`TypeFactsModuleGraphChecks`).
+	observers.append { generate in
+		try await TypeFactsModuleGraphChecks.comparing(handingOn: TypeFactsModuleGraphObservation.observer) {
+			try await generate()
+		}
+	}
 	observers.append { generate in
 		try await LabelsReadFromAboveChecks.comparing(handingOn: LabelsReadFromAboveObservation.observer) {
 			try await generate()
@@ -677,6 +689,12 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	// No row of a column space drops an ID, and no fold masks its reads with rows numbered otherwise (`BitColumnSpaceChecks`).
+	observers.append { generate in
+		try await BitColumnSpaceChecks.checking(handingOn: BitColumnSpaceObservation.observer) {
+			try await generate()
+		}
+	}
 	// The fold that decides whether any route is walked must send every graph the walk rejects to the walk, and answer alike
 	// reading a mock scope map’s facts folded once (`FulfillmentFoldChecks`).
 	observers.append { generate in
@@ -687,6 +705,18 @@ func generateUnderTestObservers(
 	// A mock root's tree check its scopes left out must find nothing in its tree (`MockRootTreeChecksOracle`).
 	observers.append { generate in
 		try await MockRootTreeChecksOracle.comparing(handingOn: MockRootTreeChecksObservation.comparesTree) {
+			try await generate()
+		}
+	}
+	// Every mock root’s promotion from records must equal its promotion from scopes (`MockRootPromotionRecordsChecks`).
+	observers.append { generate in
+		try await MockRootPromotionRecordsChecks.comparing(handingOn: MockRootPromotionObservation.comparesRecords) {
+			try await generate()
+		}
+	}
+	// Every check of sections D, F and H on a mock root's records must find what the Scope path's finds.
+	observers.append { generate in
+		try await MockRootPromotionRecordsChecks.comparingChecks(handingOn: MockRootPromotionObservation.comparesChecks) {
 			try await generate()
 		}
 	}

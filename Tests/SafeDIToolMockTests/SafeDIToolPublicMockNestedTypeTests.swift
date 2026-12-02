@@ -1344,11 +1344,11 @@ struct SafeDIToolPublicMockNestedTypeTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Shell {
-			        func __safeDI_root() -> Root {
-			            let child = if let safeDIBuilder = safeDIOverrides.root.child { safeDIBuilder() } else { Child() }
-			            return Root.__safeDI_init(child: child, theme: safeDIOverrides.root.theme, label: safeDIOverrides.root.label, safeDIBuilder: safeDIOverrides.root.safeDIBuilder)
+			        func __safeDI_root(safeDIOverrides: __safeDI_Root_MockConfiguration) -> Root {
+			            let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder() } else { Child() }
+			            return Root.__safeDI_init(child: child, theme: safeDIOverrides.theme, label: safeDIOverrides.label, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let root: Root = __safeDI_root()
+			        let root: Root = __safeDI_root(safeDIOverrides: safeDIOverrides.root)
 			        return Shell(root: root)
 			    }
 			}

@@ -1443,12 +1443,12 @@ struct SafeDIToolOnlyIfAvailableRenameTests: ~Copyable {
 			    ) -> Root {
 			        let secretToken: Token? = safeDIOverrides.secretToken
 			        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
-			        func __safeDI_child() -> Child {
+			        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
 			            let token: Token? = secretToken // Declared as Child.token
-			            let grand = if let safeDIBuilder = safeDIOverrides.child.grand { safeDIBuilder(token) } else { Grand(token: token) }
-			            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(token, grand) } else { Child(token: token, grand: grand) }
+			            let grand = if let safeDIBuilder = safeDIOverrides.grand { safeDIBuilder(token) } else { Grand(token: token) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, grand) } else { Child(token: token, grand: grand) }
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Root(token: token, child: child)
 			    }
 			}

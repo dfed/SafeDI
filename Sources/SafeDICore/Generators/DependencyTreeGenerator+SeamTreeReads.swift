@@ -695,12 +695,12 @@ extension DependencyTreeGenerator.ParameterReads {
 	/// The reads of the seam's parameters the facts of its tree, `graph`, hold, as `receivers(in:of:instantiables:)` finds
 	/// them on the tree. Each label is one the world's own nodes read or bind, or one a site reads because nothing on a
 	/// route to it binds it, so the work is the world's and never grows with the module's other declarations, whose labels
-	/// the graph's table can hold once its IDs are the module's (`GenerationWork.Step.readingParameterLabelsOfFacts`).
+	/// the module's table holds (`GenerationWork.Step.readingParameterLabelsOfFacts`).
 	/// - A receive, an alias's fulfilling label, a nested seam call's parameters and a cycle-closing scope's call, each
 	///   where no scope enclosing it declares the label and no fill enclosing it binds the label from its site's struct,
 	///   are the labels the root's subtree reads from above it (`ReadsBeneathFills`).
 	/// - A hole's site reads every label none of the scopes enclosing it declares and no fill enclosing it binds: a hole
-	///   that a route from the root reaches through no node binding the label (`labelsReadAtSites(in:readsBeneathFills:)`).
+	///   that a route from the root reaches through no node binding the label (`readsAtSites(in:readsBeneathFills:)`).
 	/// - A read inside a `@Sendable` function is a label the subtree beneath an edge that opens one reads from above it,
 	///   which no node on the route to that edge binds (`labelsReadInsideSendableFunction(in:readsBeneathFills:)`), or a
 	///   parameter a nested seam's call takes `@Sendable` (`labelsSeamCallsTakeSendable(in:readsBeneathFills:)`).
@@ -768,6 +768,7 @@ extension DependencyTreeGenerator.ParameterReads {
 			let hiddenAtEdge = BitRows(rowCount: graph.graph.edgeCount, columnCount: columnCount) { edge, insert in
 				structBoundColumns[edge].forEach(insert)
 			}
+			GenerationWork.record(texts.count + own.columnCount + hidden.columnCount + hiddenAtEdge.columnCount, by: .sizingWorldFoldColumns)
 			var columnIsBound = [Bool](repeating: false, count: columnCount)
 			for columns in boundColumns + structBoundColumns {
 				for column in columns {

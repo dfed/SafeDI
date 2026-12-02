@@ -93,8 +93,9 @@ extension TypeFactsGraph {
 		let node = Int(variants.node(of: variant))
 		var entries = [Seed.Entry]()
 		let seedOutcomes = outcomes.forms(of: Int32(variant)).map(Seed.Outcome.init(form:))
+		let reads = readRow(ofNode: node)
 		for (position, key) in variants.keys(of: variant).enumerated() {
-			let read = readTable[Int(readColumn[Int(readOffsets[node]) + position])]
+			let read = readTable[Int(reads[reads.startIndex + position])]
 			let seedRead = Seed.Read(channel: read.channel, label: read.label >= 0 ? labelTexts[Int(read.label)] : nil)
 			guard key >= 0 else {
 				entries.append(Seed.Entry(read: seedRead, key: .parameter(key)))
@@ -120,14 +121,14 @@ extension TypeFactsGraph {
 	///   - seedVariants: The variant each seed is, in the order of `seeds`.
 	///   - statements: The statements offered so far, by entry, which this extends: a round's seeds name the statements
 	///     the seeds of the rounds before them named by the same IDs.
-	static func seedOutcomes(of seeds: some Collection<Seed>, seedVariants: some Collection<Int32>, statements: inout TypeFactsInterner<Seed.Entry>, variants: TypeFactsVariants, readTable: [Read], labels: [String], readColumn: [Int32], readOffsets: [Int32]) -> [(variant: Int32, outcomes: [TypeFactsOutcomes.Outcome])] {
+	static func seedOutcomes(of seeds: some Collection<Seed>, seedVariants: some Collection<Int32>, statements: inout TypeFactsInterner<Seed.Entry>, variants: TypeFactsVariants, readTable: TypeFactsSharedValues<Read>, labels: [String], readRow: (_ node: Int) -> ArraySlice<Int32>) -> [(variant: Int32, outcomes: [TypeFactsOutcomes.Outcome])] {
 		zip(seeds, seedVariants).map { seed, variant in
 			var offeredByRead = [Seed.Read: (entry: Seed.Entry, outcome: Seed.Outcome)]()
 			for (entry, outcome) in zip(seed.keys, seed.outcomes) {
 				offeredByRead[entry.read] = (entry, outcome)
 			}
 			let node = Int(variants.node(of: Int(variant)))
-			let offered = readColumn[Int(readOffsets[node])..<Int(readOffsets[node + 1])].map { readID -> TypeFactsOutcomes.Outcome in
+			let offered = readRow(node).map { readID -> TypeFactsOutcomes.Outcome in
 				let read = readTable[Int(readID)]
 				guard let (entry, outcome) = offeredByRead[Seed.Read(channel: read.channel, label: read.label >= 0 ? labels[Int(read.label)] : nil)] else { return .none }
 				return switch outcome.form {
@@ -254,7 +255,7 @@ extension TypeFactsGraph {
 			requiredAliasFulfilling: receives.requiredAliasFulfilling.columns(inRow: node).map { properties[Int($0)] },
 			typesBeneath: unionFacts.typesBeneath.columns(inRow: node).map { types[Int($0)] },
 			typesDeclaredEscaping: unionFacts.typesDeclaredEscaping.columns(inRow: node).map { types[Int($0)] },
-			reads: reads.rows.columns(inRow: node).map { readID in
+			reads: reads.columns(inRow: node).map { readID in
 				let read = readTable[Int(readID)]
 				return Seed.Read(channel: read.channel, label: read.label >= 0 ? labels[Int(read.label)] : nil)
 			},
@@ -435,9 +436,10 @@ struct MockWorldsSharedGraph: Sendable {
 	/// What each world's top graph is built from, made again from the table alone, with a store of record facts of its own:
 	/// for a top graph stood in for after the last round dropped the inputs (`finishJoinedFacts()`), which only a test's
 	/// oracle or report, or a reader of a world left out of the rows, asks. Counted in
-	/// `GenerationWork.Step.rebuildingTopGraphInputs`, one per stand-in made so; each dies with its stand-in.
+	/// `GenerationWork.Step.rebuildingTopGraphInputs`, or `rebuildingTopGraphInputsForTests` for a test's stand-in, one per
+	/// stand-in made so; each dies with its stand-in.
 	private func rebuiltTopGraphInputs() -> TopGraphInputs {
-		GenerationWork.record(1, by: .rebuildingTopGraphInputs)
+		GenerationWork.record(1, by: Self.standsInForTests ? .rebuildingTopGraphInputsForTests : .rebuildingTopGraphInputs)
 		var recordFacts = TypeFactsRecordFacts.ByRecord()
 		let build = GenerationWork.$observer.withValue(nil) { Self.rowsBuild(of: table, recordFacts: &recordFacts) }
 		return Self.topGraphInputs(of: build, table: table, recordFacts: &recordFacts)
@@ -482,10 +484,12 @@ struct MockWorldsSharedGraph: Sendable {
 	/// world the rounds lay out, and of the first world that makes a call a call part is made for
 	/// (`MockWorldsGraph.makeCallParts(callerModule:compilesGeneratedMocks:recordFacts:)`), so no top graph is made for a
 	/// world left out of the rows but for such a call.
-	mutating func makeTopGraphs(ofWorlds indexes: [Int]) async {
+	/// Returns the worlds it made, in the order of `indexes`.
+	@discardableResult
+	mutating func makeTopGraphs(ofWorlds indexes: [Int]) async -> [Int] {
 		var asked = Set<Int>()
 		let worldsToMake = indexes.filter { worldSlots[$0] == nil && topGraphsBeforeRounds[$0] == nil && asked.insert($0).inserted }
-		guard !worldsToMake.isEmpty else { return }
+		guard !worldsToMake.isEmpty else { return [] }
 		let inputs = topGraphInputs ?? rebuiltTopGraphInputs()
 		let made = await withTaskGroup(of: MockWorldTopGraph.self, returning: [MockWorldTopGraph].self) { taskGroup in
 			for world in worldsToMake {
@@ -505,6 +509,7 @@ struct MockWorldsSharedGraph: Sendable {
 		}
 		GenerationWork.record(worldsToMake.count, by: .makingMockWorldTopGraphs)
 		GenerationWork.record(1, by: .makingMockWorldTopGraphBatches)
+		return worldsToMake
 	}
 
 	/// Adds the worlds of `indexes`, by their index in the table, as one round: builds each one's top graph, seeds the
@@ -634,6 +639,28 @@ struct MockWorldsSharedGraph: Sendable {
 			topDeclarationByTableID: Self.topDeclarationsByTableID(of: topGraph, table: table, top: top),
 			builtWholeReason: nil,
 		)
+	}
+
+	/// Hands each world's slot out, or the world a reader before the rounds made the top graph of as `standInWorld(ofWorld:)`
+	/// reads it, `nil` for a world with neither, by its index in the table, and keeps no top graph: the mock driver hands
+	/// each to its root's lowering (`MockWorldsHandedOut`), which drops it once that root is lowered, so that no top graph is
+	/// held while every other root is lowered. Each world is handed out once
+	/// (`GenerationWork.Step.handingOutMockWorldTopGraphs`); a reader after it stands in, as for a world no round added.
+	mutating func takingWorlds() -> [World?] {
+		let taken = worldSlots.indices.map { index in
+			worldSlots[index] ?? topGraphsBeforeRounds[index].map { _ in standInWorld(ofWorld: index) }
+		}
+		GenerationWork.record(taken.count, by: .handingOutMockWorldTopGraphs)
+		droppingWorlds()
+		return taken
+	}
+
+	/// Drops every world this graph holds, its top graph with it, where a copy of this graph handed them out
+	/// (`takingWorlds()`): a reader after it stands in, as for a world no round added.
+	mutating func droppingWorlds() {
+		worldSlots = [World?](repeating: nil, count: worldSlots.count)
+		worlds = []
+		topGraphsBeforeRounds = [TypeFactsGraph?](repeating: nil, count: topGraphsBeforeRounds.count)
 	}
 
 	/// The top graph of the world at `index` where no round added it and no reader made it, made on the asking task and
@@ -1263,7 +1290,7 @@ extension TypeFactsGraph {
 		parts.append("edges [\(edgeFacts.map { "\(property(nodeProperties[Int($0.child)])) at \($0.buildPosition) loop \($0.loop) \($0.opens) fill \($0.isFill) after \($0.bindingsBefore)" }.joined(separator: ", "))]")
 		let bindings = bindings[Int(bindingOffsets[node])..<Int(bindingOffsets[node + 1])]
 		parts.append("bindings [\(bindings.map { "\(labelTexts[Int($0.label)]) \(property($0.property)) forwarded \($0.isForwarded) rebound \($0.isReboundByBuilderFunction)" }.joined(separator: ", "))]")
-		parts.append("reads \(spelled(reads.rows) { readTable[Int($0)].description(labels: labelTexts) })")
+		parts.append("reads [\(reads.columns(inRow: node).map { readTable[Int($0)].description(labels: labelTexts) }.sorted().joined(separator: ", "))]")
 		parts.append("received \(spelled(receives.received, property)) required \(spelled(receives.required, property))")
 		parts.append("unwrapped \(spelled(receives.onlyIfAvailableUnwrapped, property)) through aliases \(spelled(receives.requiredAliasFulfilling, property))")
 		parts.append("types \(spelled(unionFacts.typesBeneath) { typeTable[Int($0)].asSource }) escaping \(spelled(unionFacts.typesDeclaredEscaping) { typeTable[Int($0)].asSource })")
