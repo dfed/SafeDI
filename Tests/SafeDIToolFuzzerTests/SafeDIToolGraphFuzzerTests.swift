@@ -10203,7 +10203,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// mock root laid out. Most are listed under another shape too, which the run without layout shows alone. The change that
 	/// stops choosing a cycle edge by name deletes this list.
 	static let cycleEdgeChosenByNameSeeds: [UInt64] = [
-		24, 168, 204, 1_677, 1_970, 2_518, 2_553, 2_669, 3_049, 3_577, 3_579, 3_894, 4_206, 4_428, 4_640, 4_717,
+		24, 168, 204, 1_677, 1_970, 2_518, 2_553, 2_669, 3_049, 3_577, 3_579, 3_894, 4_206, 4_428, 4_640,
 		4_781, 4_786, 4_795,
 	]
 
