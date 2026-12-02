@@ -2539,25 +2539,28 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_refusesMockWorldAsReadAnsweredTwoWays_whenTheMockRootsRecordsAndBindingsAreOwed() async throws {
 		// The facts still owe every declaration of a mock root's world its required-receive records and bindings
-		// (`mockRootRecord`, `mockRootBinding`), which are set together.
-		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [
-				"""
-				@Instantiable(isRoot: true, generateMock: true)
-				public struct Root: Instantiable {
-				    public init(service: Service) {
-				        self.service = service
-				    }
-				    @Instantiated let service: Service
-				}
-				""",
-				"""
-				@Instantiable
-				public struct Service: Instantiable {
-				    public init() {}
-				}
-				""",
-			], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		// (`mockRootRecord`, `mockRootBinding`), which are set together. Mock roots laid out from their records
+		// (`NodeRecordsObservation.laysOutMockRoots`, on by default) owe neither, so the switch is off here.
+		let (_, reports) = try await NodeRecordsObservation.$laysOutMockRoots.withValue(false) {
+			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true, generateMock: true)
+					public struct Root: Instantiable {
+					    public init(service: Service) {
+					        self.service = service
+					    }
+					    @Instantiated let service: Service
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Service: Instantiable {
+					    public init() {}
+					}
+					""",
+				], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			}
 		}
 		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [["readAnsweredTwoWays"]])
 	}

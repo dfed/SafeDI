@@ -1511,7 +1511,7 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 			""",
 		]
 		fixtureFiles["Marked.swift"] = Self.markedFile
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -1519,7 +1519,7 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		// The order in which building the root, then two laps of the cycle, runs the initializers.
 		let path = "root.a.bBuilder.instantiate().a.bBuilder.instantiate().a"
-		let overrides = #".init(tag: { marked(Tag(), "tag") }, a: .init(bBuilder: .init(tag: { marked(Tag(), "b.tag") })))"#
+		let overrides = #".init(tag: { marked(Tag(), "tag") }, a: .init(log: { marked(Log(), "a.log") }, reader: { marked(Reader(tag: $0), "a.reader") }, bBuilder: .init(tag: { marked(Tag(), "b.tag") })))"#
 		let comparison = try await DifferentialValueOracle.compare(
 			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
 			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(walkOutput.generatedFiles)),
@@ -1546,7 +1546,8 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 			DifferentialValueDifference(probe: "mock creation order", path: ["Array<String>", "11"], feature: #"11: String "Tag""#, knownRight: #"11: String "Log""#),
 			DifferentialValueDifference(probe: "mock creation order is production's", path: ["Bool false"], feature: "Bool true", knownRight: "Bool false"),
 		], "\(comparison.report)")
-		for marker in ["tag", "b.tag"] {
+		// Each lap reads the root's configuration of `A`, as the walk does: its log and reader are the overrides' on every lap.
+		for marker in ["tag", "b.tag", "a.log", "a.reader"] {
 			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
 		}
 	}
@@ -1614,7 +1615,7 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 			""",
 		]
 		fixtureFiles["Marked.swift"] = Self.markedFile
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -1638,6 +1639,7 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 			probes: [
 				DifferentialValueProbe("Root.mock().t3Builder.instantiate().t0Builder.instantiate().t3Builder.instantiate()"),
 				DifferentialValueProbe(name: "overridden.t3Builder.instantiate().session", expression: #"Root.mock(safeDIOverrides: .init(session: { marked(Session(), "session") })).t3Builder.instantiate().session"#),
+				DifferentialValueProbe(name: "overridden lap", expression: #"Root.mock(safeDIOverrides: .init(session: { marked(Session(), "session") }, t3Builder: .init(log: { marked(Log(), "t3.log") }, t0Builder: .init(session: { marked(Session(), "t0.session") })))).t3Builder.instantiate().t0Builder.instantiate().t3Builder.instantiate()"#),
 				DifferentialValueProbe(name: "production creation order", expression: creationOrder(of: "Root()")),
 				DifferentialValueProbe(name: "mock creation order", expression: creationOrder(of: "Root.mock()")),
 				DifferentialValueProbe(name: "mock creation order is production's", expression: "\(creationOrder(of: "Root.mock()")) == \(creationOrder(of: "Root()"))"),
@@ -1655,7 +1657,10 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 			DifferentialValueDifference(probe: "mock creation order", path: ["Array<String>", "3"], feature: #"3: String "Session""#, knownRight: #"3: String "Log""#),
 			DifferentialValueDifference(probe: "mock creation order is production's", path: ["Bool false"], feature: "Bool true", knownRight: "Bool false"),
 		], "\(comparison.report)")
-		#expect(comparison.featureDescription.contains("\"session\""), "\(comparison.featureDescription)")
+		// The lap's `T3` reads the root's configuration of `T3`, as the walk does, and the session of the `T0` it is built beneath.
+		for marker in ["session", "t3.log", "t0.session"] {
+			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+		}
 	}
 
 	/// `ShareService` builds `ShareTicker`, whose `shareApi` its hand-written mock fulfills: by type a cycle, whose edge
@@ -1832,7 +1837,7 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { [fixture] filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -1883,7 +1888,7 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { [fixture] filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -1936,7 +1941,7 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { [fixture] filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -3039,7 +3044,7 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 	private mutating func expectWalksValues(fixture: [String: String], probes: [DifferentialValueProbe], markers: [String], mockRootCount: Int = 1) async throws {
 		var fixtureFiles = fixture
 		fixtureFiles["Marked.swift"] = Self.markedFile
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}

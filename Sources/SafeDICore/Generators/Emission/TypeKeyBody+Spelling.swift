@@ -448,7 +448,13 @@ extension TypeKeyLayout {
 			statements.append(.text("\(ScopeGenerator.standardIndent)\(leadingStatement.spelled)"))
 		}
 		statements += call.statementsAfterLeadingStatement
+		// A function that returns the property's type erases an erased place's value itself, so its binding does not
+		// (`bindingOfInPlaceCall(of:)`), as a built place's function does (`spelledFunction(ofClass:functionCode:)`).
+		let returnType = record.returnsPropertyType ? record.property.typeDescription.asInstantiatedTypeSpelledAsDeclared : record.concreteType
 		var value = Expression.construction(record.target, arguments: Self.labeled(argumentValues, of: record.arguments))
+		if record.returnsPropertyType {
+			value = value.erased(to: returnType, where: record.isErased)
+		}
 		if !record.alternatives.isEmpty {
 			// A closure the call tries first is called with the call's arguments, but those the alternative makes of the
 			// others. No call written where its place is holds a closure called with an argument as read.
@@ -460,7 +466,7 @@ extension TypeKeyLayout {
 			isSendable: record.isSendable,
 			parameters: record.forwardedProperties,
 			typesDeclaredEscaping: record.typesDeclaredEscaping,
-			returnType: record.concreteType,
+			returnType: returnType,
 			body: BuilderBody(statements: statements),
 			value: value,
 			lineEnd: record.lineEnd,
@@ -477,10 +483,10 @@ extension TypeKeyLayout {
 		     .sendableInstantiator,
 		     .sendableErasedInstantiator:
 			// The wrapper hands the function the values it is forwarded, as a built place's call does (`spelledCall`).
-			.text(ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: record.isExtension, isErased: record.isErased, handing: record.functionName, forwardedArguments: spreadForwardedArguments(of: record.forwardedProperties).joined(separator: ", ")))
+			.text(ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: record.isExtension, isErased: record.isErased && !record.returnsPropertyType, handing: record.functionName, forwardedArguments: spreadForwardedArguments(of: record.forwardedProperties).joined(separator: ", ")))
 		case .lazilyInstantiated,
 		     .sendableLazilyInstantiated:
-			.text("\(BindingDeclaration(property: record.property, rule: .lazilyInstantiated).spelled) = \(ScopeGenerator.lazilyInstantiatedInstantiation(of: record.property, callingFunctionNamed: record.functionName, cycleArguments: "", erasedToConcreteExistential: record.isErased))")
+			.text("\(BindingDeclaration(property: record.property, rule: .lazilyInstantiated).spelled) = \(ScopeGenerator.lazilyInstantiatedInstantiation(of: record.property, callingFunctionNamed: record.functionName, cycleArguments: "", erasedToConcreteExistential: record.isErased && !record.returnsPropertyType))")
 		case .constant:
 			SafeDICore.Statement.binding(
 				BindingDeclaration(
@@ -492,7 +498,7 @@ extension TypeKeyLayout {
 						isExtension: record.isExtension,
 					),
 				),
-				Expression.call(function: record.functionName, arguments: "").erased(to: record.property.typeDescription.unwrapped, where: record.isErased),
+				Expression.call(function: record.functionName, arguments: "").erased(to: record.property.typeDescription.unwrapped, where: record.isErased && !record.returnsPropertyType),
 				lineEnd: "",
 			).spelled
 		}
