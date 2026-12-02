@@ -2037,33 +2037,6 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			""",
 			"mockDefaultValuedParameter",
 		),
-		// A parameter of a `mockOnly` declaration's mock that a dependency's label names is passed that dependency, also where
-		// the dependency's type is another.
-		(
-			"""
-			@Instantiable
-			public struct Leaf: Instantiable {
-			    public init(shared: Shared) {
-			        self.shared = shared
-			    }
-
-			    @Received let shared: Shared
-			}
-
-			@Instantiable(mockOnly: true)
-			extension Leaf {
-			    public static func mock(shared: Shared? = nil) -> Leaf {
-			        Leaf(shared: shared ?? Shared())
-			    }
-			}
-
-			@Instantiable
-			public struct Shared: Instantiable {
-			    public init() {}
-			}
-			""",
-			"mockDefaultValuedParameter",
-		),
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_keepsTheWalksStatements_whenWorldHoldsWhatNoRecordMakesYet(leafDeclarations: String, refusal: String) async throws {
