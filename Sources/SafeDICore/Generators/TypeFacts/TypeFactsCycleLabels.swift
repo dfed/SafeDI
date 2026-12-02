@@ -28,9 +28,10 @@ extension TypeFactsGraph {
 	/// more, since one form is always carried by a parameter of that form. A call that closes a cycle on a declaration of
 	/// the same property is an edge of the world to a declaration on a cycle with it, so the function, the declaration
 	/// between and the caller are in one strongly connected component of the world. So a world none of whose declarations
-	/// on a cycle receives from above, in two forms, a label its component declares holds no such label, and the tree's
-	/// walk can find nothing. Its answer may be `true` where the tree holds none: counting forms, rather than judging them
-	/// as `CycleParameter.parameters` does, keeps it right where more forms make a label passable.
+	/// on a cycle receives from above a label its component declares in forms some choice of which one parameter cannot
+	/// pass (`CycleParameter.mayLeaveUnpassable(_:)`, which judges every choice, since a function's body can receive fewer
+	/// forms than the declaration and more forms can make a label passable) holds no such label, and the tree's walk can
+	/// find nothing. Its answer may be `true` where the tree holds none.
 	///
 	/// - A cycle the tree closes through twins, a value and a lazy wrapper of one label that cycle validation sees as one
 	///   property (`twins`), has no edge back in the world, so the declarations between the two are on no cycle of it. A
@@ -61,10 +62,11 @@ extension TypeFactsGraph {
 			for mate in madeAgain?.targets(of: index) ?? [] {
 				receivedForms.formUnion(receives.received.columns(inRow: Int(mate)))
 			}
-			var receivedLabels = Set<String>()
-			for property in receivedForms where declaredLabels.contains(propertyTable[Int(property)].label) {
-				guard receivedLabels.insert(propertyTable[Int(property)].label).inserted else { return true }
+			var formsByLabel = [String: [Property]]()
+			for property in receivedForms.sorted() where declaredLabels.contains(propertyTable[Int(property)].label) {
+				formsByLabel[propertyTable[Int(property)].label, default: []].append(propertyTable[Int(property)])
 			}
+			guard !formsByLabel.values.contains(where: { CycleParameter.mayLeaveUnpassable($0) }) else { return true }
 		}
 		return false
 	}

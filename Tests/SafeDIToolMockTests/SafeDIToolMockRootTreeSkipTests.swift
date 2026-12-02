@@ -2288,10 +2288,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_keepsTree_whenLazyCycleRedeclaresLabelItsFunctionReceivesInTwoForms() async throws {
-		// `S` declares `x` again on the cycle that closes on `A`, whose tree receives `x: X` and `x: X?`: the world may hold
-		// a label no one parameter passes, so the tree's walk judges it.
-		try await expectTreeKept(of: "Root", outcome: "treeCheck", in: [
+	mutating func mock_leavesTreeUnbuilt_whenLazyCycleRedeclaresLabelItsFunctionReceivesInTwoPassableForms() async throws {
+		// `S` declares `x` again on the cycle that closes on `A`, whose tree receives `x: X` and `x: X?`: one parameter
+		// `x: X` passes both (`CycleParameter.mayLeaveUnpassable(_:)`), so no check needs the tree.
+		try await expectReport(of: "Root", outcome: "left unbuilt", in: [
 			"""
 			@Instantiable(generateMock: true) public final class Root: Instantiable {
 			    @Instantiated let x: X
