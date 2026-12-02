@@ -616,6 +616,7 @@ struct MockWorldsSharing: Sendable {
 	func worldIndex(ofMockedType mockedType: TypeDescription) -> Int? {
 		indexByMockedType[mockedType]
 	}
+
 	/// The rows of the shared graph, made with each world's names.
 	private(set) var rows: MockWorldsRows
 	/// Each row the worlds reach with its children placed, expanded once for the module (`MockWorldsExpandedRows`).
