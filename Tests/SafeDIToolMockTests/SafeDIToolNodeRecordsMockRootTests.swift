@@ -1991,6 +1991,52 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			""",
 			"mockDefaultValuedParameter",
 		),
+		// A `@Sendable` `@autoclosure` parameter of a node whose parent is built both off a cycle and on one, whose function
+		// takes the places entered too.
+		(
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(cycleBuilder: Instantiator<Cycle>, panelBuilder: Instantiator<Panel>) {
+			        self.cycleBuilder = cycleBuilder
+			        self.panelBuilder = panelBuilder
+			    }
+
+			    @Instantiated let cycleBuilder: Instantiator<Cycle>
+			    @Instantiated let panelBuilder: Instantiator<Panel>
+			}
+
+			@Instantiable
+			public final class Cycle: Instantiable {
+			    public init(cycleBuilder: Instantiator<Cycle>, panelBuilder: Instantiator<Panel>) {
+			        self.cycleBuilder = cycleBuilder
+			        self.panelBuilder = panelBuilder
+			    }
+
+			    @Instantiated let cycleBuilder: Instantiator<Cycle>
+			    @Instantiated let panelBuilder: Instantiator<Panel>
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(poller: Poller) {
+			        self.poller = poller
+			    }
+
+			    @Instantiated let poller: Poller
+			}
+
+			@Instantiable
+			public final class Poller: Instantiable, Sendable {
+			    public init(interval: @autoclosure @escaping @Sendable () -> Int = 3) {
+			        self.interval = interval
+			    }
+
+			    let interval: @Sendable () -> Int
+			}
+			""",
+			"mockDefaultValuedParameter",
+		),
 		// A parameter of a `mockOnly` declaration's mock that a dependency's label names is passed that dependency, also where
 		// the dependency's type is another.
 		(

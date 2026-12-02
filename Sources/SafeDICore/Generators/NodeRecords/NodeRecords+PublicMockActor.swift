@@ -79,11 +79,12 @@ extension NodeRecords {
 	/// `MockLowering+Defaults.swift`), its parent's body reads the node's builder and each field its construction takes
 	/// into a local before the node's function, which reads those locals, named as an extraction for an actor's argument
 	/// names them (`publicMockActorLocals(of:startedBy:in:)`). Made for a configured constant that builds no child and has
-	/// one parent, on no cycle and beneath none, outside a `@Sendable` function and an actor's argument, whose extraction of
-	/// its own configuration the walk starts there instead, and where no local's name is taken; any other such node keeps
-	/// the walk (`NodeRecordRefusalSite.sendableAutoclosureArgument`). Never in a row of the mock worlds' shared graph, which has no
-	/// root (`TypeFactsGraph.noRoot`): the walk names each local by the path from its mock root, which two worlds sharing
-	/// the row reach by different paths, so such a row stays in each world's own layout.
+	/// one parent, outside a `@Sendable` function and an actor's argument, whose extraction of its own configuration the
+	/// walk starts there instead; any other such node keeps the walk (`NodeRecordRefusalSite.sendableAutoclosureArgument`),
+	/// and so does a world where such a node cannot read its locals (`checkSendableAutoclosureExtractions(in:slots:)`).
+	/// Never in a row of the mock worlds' shared graph, which has no root (`TypeFactsGraph.noRoot`): the walk names each
+	/// local by the path from its mock root, which two worlds sharing the row reach by different paths, so such a row
+	/// stays in each world's own layout.
 	static func startsSendableAutoclosureExtraction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		guard world.isMockWorld,
 		      world.rootDeclaration != TypeFactsGraph.noRoot,
@@ -97,20 +98,34 @@ extension NodeRecords {
 		      !isBuiltForPublicMockActorArgument(declaration, in: world),
 		      mockConfigurationFieldArguments(of: declaration, in: world).contains(where: { MockLowering.isSendableAutoclosure($0.argument.typeDescription) })
 		else { return false }
-		// A function on a cycle, or beneath one, takes its places entered in place of its overrides (`NodeRecords+MockCycle.swift`),
-		// which no extraction reads.
-		var ancestor = declaration
-		for _ in 0..<world.declarationCount {
-			guard ancestor != world.rootDeclaration else { break }
-			guard !world.isOnCycle(ancestor), let parent = world.parents(of: ancestor).first?.parent else { return false }
-			ancestor = parent
-		}
-		let localNames = publicMockActorExtractionLocals(startedBy: declaration, in: world).map(\.local.label)
-		guard Set(localNames).count == localNames.count else { return false }
-		let names = Set(localNames)
+		return true
+	}
+
+	/// Throws `mockDefaultValuedParameter` where a node that starts an extraction of its own
+	/// (`startsSendableAutoclosureExtraction(_:in:)`) cannot read its locals as the walk writes them: where its function or
+	/// its parent's takes the places entered in place of its overrides (`takesMockEnteredPlaces(_:in:)`), which no local is
+	/// read from, or where a node's label or function takes a local's name, or two locals share one, which the walk names
+	/// apart. Once per world: one pass over its declarations, and the locals of each starting node.
+	static func checkSendableAutoclosureExtractions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) throws(NodeRecordRefusal) {
+		guard world.isMockWorld, world.mockRootNames.publicMock == nil else { return }
+		let starts = (1..<Int32(world.declarationCount)).filter { startsSendableAutoclosureExtraction($0, in: world) }
+		guard !starts.isEmpty else { return }
 		// Every node but the root is built as a property.
-		let labels = (1..<Int32(world.declarationCount)).compactMap { world.property(of: $0)?.label }
-		return !labels.contains(where: { names.contains($0) || names.contains(ScopeGenerator.functionName(toBuildPropertyNamed: $0)) })
+		var namesTaken = Set<String>()
+		for declaration in 1..<Int32(world.declarationCount) {
+			if let label = world.property(of: declaration)?.label {
+				namesTaken.insert(label)
+				namesTaken.insert(ScopeGenerator.functionName(toBuildPropertyNamed: label))
+			}
+		}
+		for start in starts {
+			if let slots {
+				guard !takesMockEnteredPlaces(start, in: slots), !world.parents(of: start).contains(where: { takesMockEnteredPlaces($0.parent, in: slots) }) else { throw .mockDefaultValuedParameter }
+			}
+			for local in publicMockActorExtractionLocals(startedBy: start, in: world) {
+				guard namesTaken.insert(local.local.label).inserted else { throw .mockDefaultValuedParameter }
+			}
+		}
 	}
 
 	/// A local an extraction binds: the read, and the value its binding reads of the starting node's field of its
