@@ -33,6 +33,7 @@ of each module that declares an initializer and no mock(), one file per module t
   OUT/releases/<seed>-<UUID>/production-on/<module>.swift    ON_TOOL's
   OUT/releases/<seed>-<UUID>/production-off/<module>.swift   OFF_TOOL's
   OUT/releases/<seed>-<UUID>/meta.tsv                        seed, graph file
+  OUT/releases/<seed>-<UUID>/modules.txt                     the graph's modules in its order, one a line
 and the same production-on/ and production-off/ in each of the graph's pair folders.
 
 OUT/graphs.tsv lists every graph: seed, graph file, and `pairs N`, `identical`, `rejected by both`, `rejected by ON`
@@ -129,7 +130,9 @@ def production_of(module_blocks):
     return production
 
 
-def write_production(folder, sides):
+def write_production(folder, sides, modules):
+    with open(os.path.join(folder, 'modules.txt'), 'w') as file:
+        file.write(''.join(module + '\n' for module in modules))
     for side, production in sides:
         os.makedirs(os.path.join(folder, side), exist_ok=True)
         for module, module_production in production.items():
@@ -157,7 +160,8 @@ def prove(job):
     production_sides = [('production-on', production_of(on_blocks)), ('production-off', production_of(off_blocks))] if release else []
     if release:
         graph_folder = os.path.join(out, 'releases', identity)
-        write_production(graph_folder, production_sides)
+        os.makedirs(graph_folder, exist_ok=True)
+        write_production(graph_folder, production_sides, list(on_outputs))
         with open(os.path.join(graph_folder, 'meta.tsv'), 'w') as file:
             file.write('\t'.join([str(graph['seed']), os.path.basename(path)]) + '\n')
     def homes_of(module_blocks, module):
@@ -195,7 +199,8 @@ def prove(job):
             if production:
                 with open(os.path.join(pair, 'production.swift'), 'w') as file:
                     file.write('\n\n'.join(production) + '\n')
-            write_production(pair, production_sides)
+            if release:
+                write_production(pair, production_sides, list(on_outputs))
             with open(os.path.join(pair, 'meta.tsv'), 'w') as file:
                 file.write('\t'.join([str(graph['seed']), os.path.basename(path), module, name]) + '\n')
             pairs += 1

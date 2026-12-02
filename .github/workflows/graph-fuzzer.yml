@@ -87,6 +87,10 @@ on:
         description: Also prove the mocks two release builds of the commit ship alike, the one built with .github/scripts/mock-proof/lay-out-mocks.sh's edits (ON) and the one as committed (OFF), for every graph of the run the tool accepts. Run it with `switches` naming the four mock layout switches, so the fuzzer judges the same graphs. Fails on a seed with no accepted graph, a graph either tool rejects, or a pair the mock program comparison does not find EQUAL, unless Scripts/mock-proof-allowances.tsv claims an entry for it and its mock's events come in production's order.
         type: boolean
         default: false
+      mock_proof_releases:
+        description: With `mock_proof`, compare two releases instead of the commit's switches. Two commits, the newer release's and then the older's, separated by a space; the tools are each commit as committed, and the shards write each graph's production and each pair's comparison of the two releases (`mock-proof-shipped.py --release`, MockProofPairsTests' `compareReleases`) for the releases' own reading. Empty for the switches' proof.
+        required: false
+        default: ''
   # From verify.yml, in whose run the jobs below then run: they read the
   # bundle that run's build uploaded and build nothing.
   workflow_call:
@@ -229,6 +233,8 @@ jobs:
       - name: Generate With the Shipped Tools
         if: ${{ !cancelled() && inputs.mock_proof }}
         timeout-minutes: 15
+        env:
+          RELEASES: ${{ inputs.mock_proof_releases }}
         run: |
           tools="$RUNNER_TEMP/mock-proof/tools"
           for side in on off; do
@@ -236,7 +242,9 @@ jobs:
           done
           chmod +x "$tools"/mock-proof-tool-on/SafeDITool "$tools"/mock-proof-tool-off/SafeDITool
           status=0
-          python3 -I Scripts/mock-proof-shipped.py "$SAFEDI_GRAPH_FUZZER_ACCEPTED_FIXTURES" "$tools/mock-proof-tool-on/SafeDITool" "$tools/mock-proof-tool-off/SafeDITool" "$MOCK_PROOF" || status=$?
+          release=()
+          if [ -n "$RELEASES" ]; then release=(--release); fi
+          python3 -I Scripts/mock-proof-shipped.py "${release[@]}" "$SAFEDI_GRAPH_FUZZER_ACCEPTED_FIXTURES" "$tools/mock-proof-tool-on/SafeDITool" "$tools/mock-proof-tool-off/SafeDITool" "$MOCK_PROOF" || status=$?
           rm -rf "$MOCK_PROOF/work"
           exit "$status"
       # The comparison is a test of the shard's own build. About 10 pairs a
@@ -244,10 +252,19 @@ jobs:
       - name: Compare the Shipped Mocks
         if: ${{ !cancelled() && inputs.mock_proof }}
         timeout-minutes: 15
+        env:
+          RELEASES: ${{ inputs.mock_proof_releases }}
         run: |
           status=0
-          SAFEDI_MOCK_PROOF_PAIRS="$MOCK_PROOF/pairs" \
-            swift test -c release -Xswiftc -enable-testing --traits sourceBuild --skip-build --filter MockProofPairsTests || status=$?
+          if [ -n "$RELEASES" ]; then
+            SAFEDI_MOCK_PROOF_RELEASES="$MOCK_PROOF" \
+              swift test -c release -Xswiftc -enable-testing --traits sourceBuild --skip-build --filter 'MockProofPairsTests/compareReleases' || status=$?
+            tar -czf "$MOCK_PROOF/releases.tar.gz" -C "$MOCK_PROOF" releases
+            rm -rf "$MOCK_PROOF/releases"
+          else
+            SAFEDI_MOCK_PROOF_PAIRS="$MOCK_PROOF/pairs" \
+              swift test -c release -Xswiftc -enable-testing --traits sourceBuild --skip-build --filter 'MockProofPairsTests/compare_' || status=$?
+          fi
           # The report uploads the pairs as one archive: about 1.5 KB a pair,
           # so about 10 MB for a shard of eight of the base corpus, whose run writes about 50,000 pairs.
           tar -czf "$MOCK_PROOF/pairs.tar.gz" -C "$MOCK_PROOF" pairs
@@ -282,10 +299,23 @@ jobs:
       run:
         shell: bash
     steps:
+      # With `mock_proof_releases`, each side is its release's commit as committed.
+      - name: Name the Side's Commit
+        id: side
+        env:
+          RELEASES: ${{ inputs.mock_proof_releases }}
+          SIDE: ${{ matrix.side }}
+        run: |
+          if [ -z "$RELEASES" ]; then echo "ref=" >> "$GITHUB_OUTPUT"; exit 0; fi
+          read -r newer older <<< "$RELEASES"
+          test -n "$older" || { echo "::error::mock_proof_releases names two commits, the newer and then the older."; exit 1; }
+          if [ "$SIDE" = on ]; then echo "ref=$newer" >> "$GITHUB_OUTPUT"; else echo "ref=$older" >> "$GITHUB_OUTPUT"; fi
       - name: Checkout Repo
         uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.side.outputs.ref }}
       - name: Lay Mocks Out From Node Records
-        if: ${{ matrix.side == 'on' }}
+        if: ${{ matrix.side == 'on' && inputs.mock_proof_releases == '' }}
         run: |
           git config --global --add safe.directory "$PWD"
           .github/scripts/mock-proof/lay-out-mocks.sh . all
@@ -314,7 +344,7 @@ jobs:
   mock-proof-report:
     name: Report the Shipped Mock Proof on Linux
     needs: fuzz
-    if: ${{ !cancelled() && inputs.mock_proof && !inputs.coverage && !inputs.release_acceptance }}
+    if: ${{ !cancelled() && inputs.mock_proof && inputs.mock_proof_releases == '' && !inputs.coverage && !inputs.release_acceptance }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

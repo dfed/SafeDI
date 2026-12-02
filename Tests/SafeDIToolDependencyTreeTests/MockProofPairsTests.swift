@@ -78,4 +78,73 @@ struct MockProofPairsTests {
 			Issue.record("\(folder): \(result.verdict)")
 		}
 	}
+
+	/// The comparison of two releases (`mock-proof-shipped.py --release`), run where `SAFEDI_MOCK_PROOF_RELEASES` names
+	/// its output folder, and doing nothing where it is unset. For each graph's folder under `releases/`, it compares the
+	/// older release's production (`production-off/`) with the newer's (`production-on/`), module by module in the graph's
+	/// order (`modules.txt`), and writes a line per root to `releases.production.tsv`: folder, root, verdict. For each pair
+	/// folder under `pairs/`, it compares the older release's mock (`walk.swift`, `walk-home*.swift`, its production) with
+	/// the newer's (`records.swift`, `home*.swift`, `module-declarations.swift`, its production), and writes
+	/// `pairs.releases.tsv`: folder, verdict. In a verdict, "records" is the older release and "walk" the newer. Records an
+	/// issue for every verdict not EQUAL.
+	@Test
+	func compareReleases_provesEveryRootAndPair_inTheFolderTheEnvironmentNames() throws {
+		guard let directory = ProcessInfo.processInfo.environment["SAFEDI_MOCK_PROOF_RELEASES"] else { return }
+		@Sendable func texts(in folder: String, where isIncluded: (String) -> Bool) throws -> [String] {
+			try FileManager.default.contentsOfDirectory(atPath: folder).sorted().filter(isIncluded).map { try String(contentsOfFile: folder + "/" + $0, encoding: .utf8) }
+		}
+		@Sendable func production(of folder: String, side: String) throws -> [String] {
+			let modules = try String(contentsOfFile: folder + "/modules.txt", encoding: .utf8).split(separator: "\n").map(String.init)
+			return modules.compactMap { module in try? String(contentsOfFile: folder + "/" + side + "/" + module + ".swift", encoding: .utf8) }
+		}
+		func folders(in parent: String) -> [String] {
+			((try? FileManager.default.contentsOfDirectory(atPath: parent)) ?? []).sorted()
+		}
+		var issues = [String]()
+		let graphs = folders(in: directory + "/releases")
+		let productionLines = Mutex([[String]?](repeating: nil, count: graphs.count))
+		DispatchQueue.concurrentPerform(iterations: graphs.count) { index in
+			let folder = directory + "/releases/" + graphs[index]
+			let lines: [String]
+			do {
+				lines = try MockProgramComparison.compareProduction(first: production(of: folder, side: "production-off"), second: production(of: folder, side: "production-on")).map { root, verdict in
+					"\(graphs[index])\t\(root)\t\(verdict.description.replacingOccurrences(of: "\n", with: " "))"
+				}
+			} catch {
+				lines = ["\(graphs[index])\t\tHARNESS FAULT: the graph’s files: \(error)"]
+			}
+			productionLines.withLock { $0[index] = lines }
+		}
+		let rootLines = productionLines.withLock { $0 }.flatMap { $0 ?? [] }
+		try rootLines.map { $0 + "\n" }.joined().write(toFile: directory + "/releases.production.tsv", atomically: true, encoding: .utf8)
+		issues += rootLines.filter { !$0.hasSuffix("\t" + MockProgramComparison.Verdict.equal.description) }
+		let pairs = folders(in: directory + "/pairs").filter { FileManager.default.fileExists(atPath: directory + "/pairs/" + $0 + "/records.swift") }
+		let pairVerdicts = Mutex([String?](repeating: nil, count: pairs.count))
+		DispatchQueue.concurrentPerform(iterations: pairs.count) { index in
+			let folder = directory + "/pairs/" + pairs[index]
+			let verdict: String
+			do {
+				let newer = try (
+					root: String(contentsOfFile: folder + "/records.swift", encoding: .utf8),
+					homes: texts(in: folder) { $0.hasPrefix("home") || $0 == "module-declarations.swift" },
+					production: production(of: folder, side: "production-on"),
+				)
+				let older = try (
+					root: String(contentsOfFile: folder + "/walk.swift", encoding: .utf8),
+					homes: texts(in: folder) { $0.hasPrefix("walk-home") },
+					production: production(of: folder, side: "production-off"),
+				)
+				verdict = MockProgramComparison.compareReleases(first: older, second: newer).description
+			} catch {
+				verdict = "HARNESS FAULT: the pair’s files: \(error)"
+			}
+			pairVerdicts.withLock { $0[index] = verdict }
+		}
+		let pairLines = zip(pairs, pairVerdicts.withLock { $0 }).map { "\($0)\t\(($1 ?? "HARNESS FAULT: no verdict").replacingOccurrences(of: "\n", with: " "))" }
+		try pairLines.map { $0 + "\n" }.joined().write(toFile: directory + "/pairs.releases.tsv", atomically: true, encoding: .utf8)
+		issues += pairLines.filter { !$0.hasSuffix("\t" + MockProgramComparison.Verdict.equal.description) }
+		for issue in issues {
+			Issue.record("\(issue)")
+		}
+	}
 }
