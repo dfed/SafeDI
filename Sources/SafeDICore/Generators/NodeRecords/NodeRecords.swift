@@ -223,9 +223,15 @@ protocol NodeRecordVariantFacts {
 	var rootLevelNames: MockRootNames { get }
 }
 
-/// How many declarations and variants a world holds, for a walk that visits every one of them.
+/// How many declarations a world holds, for a walk that visits every one of them. A row of the mock worlds' shared graph
+/// is asked only of the variants it reaches, so how many variants a world holds only a whole world answers
+/// (`NodeRecordVariantCount`).
 protocol NodeRecordWorldCounts {
 	var declarationCount: Int { get }
+}
+
+/// How many variants a whole world holds, for a walk that visits every one of them (`NodeRecordWorldCounts`).
+protocol NodeRecordVariantCount {
 	var variantCount: Int { get }
 }
 
@@ -270,10 +276,6 @@ protocol NodeRecordParentFacts {
 	/// from the shared graph, which no world logs, so such a world keeps refusing the `@Sendable` shapes whose records read
 	/// a node's parents (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`).
 	var takesRows: Bool { get }
-	/// Whether a call builds `variant`'s body inside a `@Sendable` function, folded over this world's own calls only, or
-	/// `nil` where the world takes rows (`takesRows`): there the mark is the shared graph's, folded over every world
-	/// (`MockWorldsSharedGraph.finishJoinedFacts()`), which no record reads, so the cycle members it would mark keep the walk.
-	func sendableMarkOfOwnCalls(_ variant: VariantID) -> Bool?
 }
 
 /// The members a declaration of a loop of builders makes again, and the calls each makes: what the loop kinds read.
@@ -348,6 +350,11 @@ protocol NodeRecordSources: TypeFactsRecordReads, NodeRecordVariantFacts, NodeRe
 /// fills and the records of filled calls, which the walk, the claims of production's kinds and of public mock calls, and
 /// their records read. A row of the mock worlds' shared graph is asked none of them (`NodeRecordSources.wholeWorld`).
 protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, NodeRecordCycleFacts, NodeRecordRouteFacts, NodeRecordFillFacts {
+	/// Whether a call builds `variant`'s body inside a `@Sendable` function, folded over this world's own calls only, or
+	/// `nil` where the world takes rows (`NodeRecordParentFacts.takesRows`): there the mark is the shared graph's, folded
+	/// over every world (`MockWorldsSharedGraph.finishJoinedFacts()`), which no record reads, so the cycle members it would
+	/// mark keep the walk. Only a whole world asks: a row of the shared graph holds no cycle (`MockWorldsTable`).
+	func sendableMarkOfOwnCalls(_ variant: VariantID) -> Bool?
 	/// The records of `call`, a seam call of a root's tree that fills places of the seam it calls (`FilledCallRecords`), or
 	/// why node records leave the call to the tree.
 	func filledCallRecords(of call: DeclarationID) -> Result<FilledCallRecords, NodeRecordRefusal>
@@ -369,14 +376,6 @@ protocol NodeRecordRootBody {
 typealias NodeRecordWholeWorld = NodeRecordCycleParameterSources & NodeRecordSources & NodeRecordWholeWorldFacts & TypeFactsWorld
 
 extension NodeRecordSources {
-	func isSentToActor(_ declaration: DeclarationID) -> Bool {
-		parents(of: declaration).contains { NodeRecords.isActorBuiltWithInitializer($0.parent, in: self) }
-	}
-
-	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool {
-		parents(of: declaration).count == 1
-	}
-
 	func buildsMockChildWithOverride(_ declaration: DeclarationID) -> Bool {
 		NodeRecords.buildsMockChildWithOverride(amongEdgesOf: declaration, in: self)
 	}
@@ -1658,9 +1657,9 @@ struct NodeRecords: Sendable {
 		// function, so the world keeps its tree. A mock's walk serves every family from one place of a member, so a mock
 		// world lays the member out as one function.
 		// A member's family is its `@Sendable` mark over this world's own calls; a world whose mark is joined over every mock
-		// world (`NodeRecordParentFacts.sendableMarkOfOwnCalls(_:)`) keeps the walk.
+		// world (`NodeRecordWholeWorldFacts.sendableMarkOfOwnCalls(_:)`) keeps the walk.
 		func ownSendableMark(of variant: VariantID) throws(NodeRecordRefusal) -> Bool {
-			guard let mark = world.sendableMarkOfOwnCalls(variant) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+			guard let mark = world.wholeWorld?.sendableMarkOfOwnCalls(variant) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 			return mark
 		}
 		if sharedAcrossFamilies == nil, !cycleVariants.isEmpty, !world.isMockWorld {

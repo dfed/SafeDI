@@ -606,7 +606,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// The declarations of one label two calls see, `existing` and `other`: those both see, in the order both see them, as
 	/// the optional one where the calls see a declaration and its optional form, then, where
 	/// `mergesDeclarationsOneCallLacks`, each declaration only one of them sees, which provides no form another
-	/// declaration of the label provides (`TypeKeyBody.provides`): an `Instantiator`, or any declaration but a
+	/// declaration of the label provides (its type, its unwrapped type, or its lazy wrapper's instance): an `Instantiator`, or any declaration but a
 	/// `LazilyInstantiated` one or one whose type another's wraps in `LazilyInstantiated`, which provide one form alike.
 	/// - Throws: `onlyIfAvailableAnsweredApart` where the calls see the declarations both see in other states or another
 	///   order, or one sees a declaration the other does not that is not such a declaration.
