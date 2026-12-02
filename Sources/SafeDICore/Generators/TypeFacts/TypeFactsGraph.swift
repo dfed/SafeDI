@@ -427,8 +427,8 @@ struct TypeFactsGraph: Sendable {
 			self.rootLevelReceives = rootLevelReceives
 			self.casesBeneath = casesBeneath
 			self.parentOffsets = parentOffsets
-			self.parents = parents
-			self.fills = fills
+			self.parents = parents.trimmedToCount()
+			self.fills = fills.trimmedToCount()
 			// A place is a hole a tree builds: in a mock's tree every hole, elsewhere a hole that is not `nil`, an optional one
 			// that nothing fulfills (`ScopeGeneratorUnderConstruction.addHoleGenerator`). A call that passes a place up leads to
 			// it too.
@@ -457,7 +457,7 @@ struct TypeFactsGraph: Sendable {
 				},
 			)
 			self.fillPathEntries = fillPathEntries
-			self.fillFields = fillFields
+			self.fillFields = fillFields.trimmedToCount()
 			refusedFillDeclarations = Array(Set(fills.compactMap { $0.refusal == nil ? nil : graph.edgeTargets[Int($0.edge)] })).sorted()
 			self.fillSitePathLabels = fillSitePathLabels
 			let passUpColumns = TypeFactsGraph.passUpColumns(of: nodes)
@@ -490,7 +490,7 @@ struct TypeFactsGraph: Sendable {
 			labelIDsByText = GenerationWork.Shared(TypeFactsLabelIDsByText(labels: ids.labelsGiven) { labelValues[Int($0)] })
 			let valuesHashed = ids.valuesHashed
 			let worldIDsGiven = ids.propertiesGiven.count + ids.typesGiven.count + ids.labelsGiven.count + ids.modules.values.count + ids.locations.values.count
-			fillKeyTexts = fillKeys.values
+			fillKeyTexts = fillKeys.values.trimmedToCount()
 			let readAndLabelColumns = TypeFactsGraph.readAndLabelColumns(of: graph, reads: reads, readTable: readTable)
 			readColumn = readAndLabelColumns.readColumn
 			readOffsets = readAndLabelColumns.readOffsets
