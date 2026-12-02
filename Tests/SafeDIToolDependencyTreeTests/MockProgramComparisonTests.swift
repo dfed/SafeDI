@@ -170,6 +170,14 @@ struct MockProgramComparisonTests {
 	}
 
 	@Test
+	func compare_isDifferent_whenRecordsSpellTheMocksGlobalActorOnASendableFunction() {
+		let mainActorWalk = Self.edited(Self.actorStoreWalk, replacing: "    static func mock(", with: "    @MainActor static func mock(")
+		let walk = Self.edited(mainActorWalk, replacing: "        func __safeDI_actorWorker() -> S3169_ActorWorker {", with: "        @Sendable func __safeDI_actorWorker() -> S3169_ActorWorker {")
+		let records = Self.edited(mainActorWalk, replacing: "        func __safeDI_actorWorker() -> S3169_ActorWorker {", with: "        @Sendable @MainActor func __safeDI_actorWorker() -> S3169_ActorWorker {")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (records, []), walk: (walk, []))))
+	}
+
+	@Test
 	func compare_isDifferent_whenOneTextReadsANameBoundNowhere() {
 		let walk = Self.edited(Self.ifAvailableWalk, replacing: "S3201_IfAvailableLeaf(ifAvailableToken: ifAvailableToken)", with: "S3201_IfAvailableLeaf(ifAvailableToken: ifAvailableTokenElsewhere)")
 		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.ifAvailableRecords, []), walk: (walk, []))))
