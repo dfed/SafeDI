@@ -3003,7 +3003,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		}
 		""")
 		let rootReports = reports.filter { $0.root == "Root" }
-		print("MUT", rootReports.map(\.refusal), rootReports.map { NodeRecordsChecks.outcome(of: $0).differences }); #expect(rootReports.map(\.refusal) == [nil])
+		#expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(reports.flatMap(\.differences) == [])
 	}
@@ -3056,7 +3056,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		}
 		""")
 		let rootReports = reports.filter { $0.root == "Root" }
-		print("MUT", rootReports.map(\.refusal), rootReports.map { NodeRecordsChecks.outcome(of: $0).differences }); #expect(rootReports.map(\.refusal) == [nil])
+		#expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(reports.flatMap(\.differences) == [])
 	}
@@ -3202,7 +3202,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		}
 		""")
 		let rootReports = reports.filter { $0.root == "Root" }
-		print("MUT", rootReports.map(\.refusal), rootReports.map { NodeRecordsChecks.outcome(of: $0).differences }); #expect(rootReports.map(\.refusal) == [nil])
+		#expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(reports.flatMap(\.differences) == [])
 	}
@@ -3257,7 +3257,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		}
 		"""])
 		let rootReports = reports.filter { $0.root == "Root" }
-		print("MUT", rootReports.map(\.refusal), rootReports.map { NodeRecordsChecks.outcome(of: $0).differences }); #expect(rootReports.map(\.refusal) == [nil])
+		#expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
 		// The tree declares the call's functions at the root, as the type key does, so the two texts are equal and no entry
 		// approves anything.
@@ -3502,7 +3502,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		}
 		"""])
 		let rootReports = reports.filter { $0.root == "Root" }
-		print("MUT", rootReports.map(\.refusal), rootReports.map { NodeRecordsChecks.outcome(of: $0).differences }); #expect(rootReports.map(\.refusal) == [nil])
+		#expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
 		// The tree declares the call's functions at the root, as the type key does, so the two texts are equal and no entry
 		// approves anything.
@@ -3755,7 +3755,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		}
 		"""])
 		let rootReports = reports.filter { $0.root == "Root" }
-		print("MUT", rootReports.map(\.refusal), rootReports.map { NodeRecordsChecks.outcome(of: $0).differences }); #expect(rootReports.map(\.refusal) == [nil])
+		#expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
 		let outcomes = rootReports.map { NodeRecordsChecks.outcome(of: $0) }
 		#expect(outcomes.map(\.differences) == [[]])
@@ -3912,7 +3912,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		}
 		"""])
 		let rootReports = reports.filter { $0.root == "Root" }
-		print("MUT", rootReports.map(\.refusal), rootReports.map { NodeRecordsChecks.outcome(of: $0).differences }); #expect(rootReports.map(\.refusal) == [nil])
+		#expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
 		let outcomes = rootReports.map { NodeRecordsChecks.outcome(of: $0) }
 		#expect(outcomes.map(\.differences) == [[]])
@@ -4025,7 +4025,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		}
 		"""])
 		let rootReports = reports.filter { $0.root == "Root" }
-		print("MUT", rootReports.map(\.refusal), rootReports.map { NodeRecordsChecks.outcome(of: $0).differences }); #expect(rootReports.map(\.refusal) == [nil])
+		#expect(rootReports.map(\.refusal) == [nil])
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
 		let outcomes = rootReports.map { NodeRecordsChecks.outcome(of: $0) }
 		#expect(outcomes.map(\.differences) == [[]])

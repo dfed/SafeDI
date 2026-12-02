@@ -616,16 +616,6 @@ final class ConstructionInternerSpace {
 		builder.asValidatedForDependencyCycles(property)
 	}
 
-	/// The class of the type whose ID's raw value is `raw`, an ID the space gave.
-	func classID(ofTypeRaw raw: Int32) -> TypeClassID {
-		builder.classID(of: TypeID(Int(raw)))
-	}
-
-	/// The class of the property whose ID's raw value is `raw`, an ID the space gave.
-	func classID(ofPropertyRaw raw: Int32) -> PropertyClassID {
-		builder.classID(of: PropertyID(Int(raw)))
-	}
-
 	/// What the space holds now: the snapshot published last, while nothing has been interned since.
 	func snapshot() -> ConstructionInterner {
 		if let publishedSnapshot, publishedCount == builder.internedCount {

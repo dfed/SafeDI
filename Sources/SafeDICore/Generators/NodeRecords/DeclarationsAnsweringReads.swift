@@ -383,7 +383,7 @@ struct DeclarationsAnsweringReads: Sendable {
 	/// type's (`ownReceiveTypes(of:in:)`), and each callee's whose read of the label the call passes through, never one
 	/// the call binds. Folded by a worklist over the calls into each variant, which may close cycles: a variant is queued
 	/// again only when its types grow, so the fold costs the calls times the types of a label.
-	private static func receiveTypesReadFromAbove(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> [[WorldLabelID: Set<TypeDescription>]] {
+	private static func receiveTypesReadFromAbove(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources) -> [[WorldLabelID: Set<TypeDescription>]] {
 		var types = [[WorldLabelID: Set<TypeDescription>]](repeating: [:], count: world.variantCount)
 		var callsInto = [[(caller: VariantID, edgeIndex: Int)]](repeating: [], count: world.variantCount)
 		var ownTypesByDeclaration = [DeclarationID: [WorldLabelID: Set<TypeDescription>]]()

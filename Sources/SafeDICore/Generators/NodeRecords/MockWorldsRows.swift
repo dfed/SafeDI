@@ -370,12 +370,19 @@ struct MockWorldsRows: Sendable {
 		private var walkStepCountByWorld: [Int]
 	}
 
+	/// Drops every world's top graph the shared graph the rows are of holds (`MockWorldsSharedGraph.droppingWorlds()`),
+	/// once the sharing hands the worlds out.
+	mutating func droppingWorlds() {
+		shared.droppingWorlds()
+	}
+
 	/// Every row, by row ID.
 	let rows: [Row]
 	/// The rows each world takes, in the order of the table's worlds: of each shared variant it reaches, the row it takes.
 	let rowOfVariantByWorld: [WorldRows]
-	/// The shared graph the rows are of.
-	let shared: MockWorldsSharedGraph
+	/// The shared graph the rows are of, which holds each world's top graph until the sharing hands them out
+	/// (`MockWorldsSharing.takingWorlds()`).
+	private(set) var shared: MockWorldsSharedGraph
 	/// How many steps each world's walk above its reads only if available took (`MockWorldParents.walkStepCount`), in the
 	/// order of the table's worlds; 0 for a world that takes no row. Read only by a test's report.
 	let walkStepCountByWorld: [Int]
@@ -646,12 +653,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		true
 	}
 
-	/// A row's world reads the shared graph's mark, folded over every world, so it has none of its own calls; the shared
-	/// graph holds no cycle (`MockWorldsTable`), so no member of one asks.
-	func sendableMarkOfOwnCalls(_: VariantID) -> Bool? {
-		nil
-	}
-
 	/// A row is no whole world: it is a mock world's, so no production kind claims its nodes, and the table shares no
 	/// fill and no call of another module's public mock (`MockWorldsTable`), so it asks nothing only a whole world
 	/// answers (`NodeRecordWholeWorldFacts`). `TypeFactsGraph` names the type only because `Never` is no world.
@@ -771,16 +772,16 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.loopMembersSharedApart
 	}
 
-	var variantCount: Int {
-		graph.variantCount
-	}
-
 	func kind(of declaration: DeclarationID) -> TypeFactsKind {
 		graph.kind(of: declaration)
 	}
 
 	func construction(of declaration: DeclarationID) -> TypeFactsConstruction {
 		graph.construction(of: declaration)
+	}
+
+	func mockConfigurationFieldArguments(of declaration: DeclarationID) -> [(position: Int, argument: Initializer.Argument)] {
+		graph.mockConfigurationFieldArguments(of: declaration)
 	}
 
 	func isOnCycle(_ declaration: DeclarationID) -> Bool {

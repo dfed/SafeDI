@@ -245,7 +245,7 @@ extension TypeKeyLayout {
 		let arguments = Self.labeled(argumentValues, of: representative.arguments)
 		var parameters = representative.forwardedProperties
 		var typesDeclaredEscaping = representative.typesDeclaredEscaping
-		for label in passedLabels(ofClass: owner) {
+		for label in reads[membersByClass[owner][0]] where outcomes[owner][label] == .passed {
 			guard let parameterType = parameterTypes[owner][label] else { return nil }
 			parameters.append(Property(label: label, typeDescription: parameterType))
 			if parameterType.isClosure {
@@ -287,28 +287,11 @@ extension TypeKeyLayout {
 		).spelled(after: representative.target.leadingLine.map { "\($0)\n" } ?? "")
 	}
 
-	/// The labels `owner`'s function takes as parameters, in the order it declares them: each in the order its body reads
-	/// it, but for the cycle parameters of a function a lazy cycle closes on, which keep the positions its reads give them
-	/// and take them in the order today's walk of its body first meets them (`inOrderTheBodyFirstReceives`), which its
-	/// record holds. The body's reads list a construction's arguments before the reads of its statements, so a rename
-	/// declared before a receive would otherwise come after it.
-	func passedLabels(ofClass owner: Int) -> [String] {
-		let first = membersByClass[owner][0]
-		let passed = reads[first].filter { outcomes[owner][$0] == .passed }
-		let passedSet = Set(passed)
-		var cycleOrder = bodies[first].cycleParameters.map(\.label).filter { passedSet.contains($0) }.makeIterator()
-		let cycleSet = Set(bodies[first].cycleParameters.map(\.label))
-		return passed.map { label in
-			guard cycleSet.contains(label), let next = cycleOrder.next() else { return label }
-			return next
-		}
-	}
-
 	/// What a row's function text depends on beyond its row and its mark, in `owner`'s layout: the labels it takes and
 	/// their types, then each statement's callee's, so that two layouts that agree on it spell the row's function alike.
 	func parameterSignature(ofClass owner: Int) -> [String] {
 		func passed(_ owner: Int) -> String {
-			passedLabels(ofClass: owner).map { "\($0): \(parameterTypes[owner][$0]?.asSource ?? "")" }.joined(separator: ", ")
+			reads[membersByClass[owner][0]].filter { outcomes[owner][$0] == .passed }.map { "\($0): \(parameterTypes[owner][$0]?.asSource ?? "")" }.joined(separator: ", ")
 		}
 		// A label the function does not take is spelled as the root's declaration it captures, or `nil`.
 		let unpassed = reads[membersByClass[owner][0]].compactMap { label -> String? in
@@ -531,9 +514,9 @@ extension TypeKeyLayout {
 	/// each read the function takes as a parameter.
 	func spelledArguments(toCallOf callee: Int, inClass owner: Int, at index: Int) -> [String]? {
 		var arguments = [String]()
-		for label in passedLabels(ofClass: callee) {
+		for label in reads[membersByClass[callee][0]] where outcomes[callee][label] == .passed {
 			guard let parameterType = parameterTypes[callee][label],
-			      let value = spelledArgument(label, passing: passedDeclaration(label, toParameterOf: callee, inClass: owner, before: index), to: parameterType)
+			      let value = spelledArgument(label, passing: typeLookUp(label, inClass: owner, before: index), to: parameterType)
 			else { return nil }
 			arguments.append("\(label.spelledAsArgumentLabel): \(value)")
 		}
@@ -630,7 +613,7 @@ extension TypeKeyLayout {
 	}
 
 	/// What a call passes a parameter `label` of type `parameterType` where it passes `declaration`
-	/// (`passedDeclaration(_:toParameterOf:inClass:before:)`): the declaration, `nil`, or a wrapper made of a value where
+	/// (its nearest declaration of the label, `typeLookUp(_:inClass:before:)`): the declaration, `nil`, or a wrapper made of a value where
 	/// the parameter takes a wrapper.
 	func spelledArgument(_ label: String, passing declaration: TypeDeclaration, to parameterType: TypeDescription) -> String? {
 		guard let declaredType = type(of: declaration, label: label) else {

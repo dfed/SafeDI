@@ -83,14 +83,13 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 36, // IDs given per world, until module-wide IDs
 			"hashingWorldValues": 234, // world values hashed per world, until the content split
-			"holdingWorldFacts": 729, // variants, outcomes and answers held per world, until they are made once per module
+			"holdingReadColumns": 135, // read columns each world owns, until mock roots' worlds are built on the module's set
+			"holdingWorldFacts": 738, // variants, outcomes and answers held per world, until they are made once per module
 			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set
 			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
 		])
-		#expect(verdict.debt == [
-			"promotingMockRoot": 9, // promotion per mock root
-		])
+		#expect(verdict.debt == [:])
 		#expect(verdict.besideOutput == [:])
 		#expect(verdict.superlinearInRoots == [:])
 	}
@@ -111,7 +110,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		])
 		#expect(verdict.debt == [
 			"buildingMockRootWorld": 9, // a world built whole
-			"promotingMockRoot": 27, // promotion per mock root
 		])
 		#expect(verdict.besideOutput == [:])
 		#expect(verdict.superlinearInRoots == [:])
@@ -133,7 +131,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 45, // IDs given per world, until module-wide IDs
 			"hashingWorldValues": 243, // world values hashed per world, until the content split
-			"holdingWorldFacts": 738, // variants, outcomes and answers held per world, until they are made once per module
+			"holdingReadColumns": 135, // read columns each world owns, until mock roots' worlds are built on the module's set
+			"holdingWorldFacts": 747, // variants, outcomes and answers held per world, until they are made once per module
 			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set
 			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
 			"matchingMockWorldsRows": 9, // rows matched per world, until the content split
@@ -141,7 +140,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"writingMockWorldsRowColumns": 18, // row columns written per world, until the content split
 		])
 		#expect(verdict.debt == [
-			"promotingMockRoot": 36, // promotion per mock root
+			"promotingMockRoot": 9, // promotion per mock root
 		])
 		#expect(verdict.besideOutput == [:])
 		#expect(verdict.superlinearInRoots == [:])
@@ -241,6 +240,15 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.foldingMockSendableConfigurations: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
 		.findingMockSendableCapture: Unit(of: .world, asserting: .noInteraction),
 		.promotingMockRoot: Unit(of: .tree, asserting: .listedDebt),
+		// Accepted by the growth fuzzer lane (12-02): the steps of mock root promotion from records. All but the ordering of
+		// promoted children fold each record of the map once, however many mock roots reach it.
+		.validatingMockRootChildrenRequiringEachOther: Unit(of: .record, asserting: .flatInRoots),
+		.foldingPromotedTreesHiddenReceives: Unit(of: .record, asserting: .flatInRoots),
+		.orderingPromotedChildren: Unit(of: .world, asserting: .noInteraction),
+		.foldingPromotionRecordFacts: Unit(of: .record, asserting: .flatInRoots),
+		.foldingMockRootCycleSubtrees: Unit(of: .record, asserting: .flatInRoots),
+		.foldingMockRootCycleLabelReach: Unit(of: .record, asserting: .flatInRoots),
+		.walkingMockRootCycleSubtrees: Unit(of: .record, asserting: .flatInRoots),
 		.judgingSeamTierOmissionsFromPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter: Unit(of: .seam, asserting: .zeroWithoutSeams),
@@ -271,6 +279,10 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.givingWorldIDs: Unit(of: .world, asserting: .noInteraction),
 		.standingInForTests: Unit(of: .testOracle, asserting: .zeroWithoutSeams),
 		.makingMockWorldTopGraphBatches: Unit(of: .module, asserting: .flatInRoots),
+		.makingMockWorldTopGraphsBeforeNames: Unit(of: .world, asserting: .noInteraction),
+		.readingMockWorldTopGraphsMadeBeforeNames: Unit(of: .world, asserting: .noInteraction),
+		.handingOutMockWorldTopGraphs: Unit(of: .world, asserting: .noInteraction),
+		.rebuildingTopGraphInputsForTests: Unit(of: .testOracle, asserting: .zeroWithoutSeams),
 		.rebuildingTopGraphInputs: Unit(of: .world, asserting: .noInteraction),
 		.readingParameterLabelsOfFacts: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.askingConfigurationFieldArgument: Unit(of: .world, asserting: .noInteraction),
@@ -318,6 +330,9 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.makingRecordFactsMissingFromModule: Unit(of: .world, asserting: .noInteraction),
 		.makingFillSendabilityDispatchers: Unit(of: .record, asserting: .flatInRoots),
 		.buildingMockWorldTopGraphInTask: Unit(of: .world, asserting: .noInteraction),
+		// A world holds read columns only for what is not served from the module: listed as growing until its property facts
+		// are the module's too (facts core: properties as module IDs).
+		.holdingReadColumns: Unit(of: .record, asserting: .flatInRoots),
 	]
 
 	/// A shape: its smaller point, and its modules at any point.

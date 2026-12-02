@@ -204,8 +204,10 @@ struct SafeDIToolNodeRecordsPublicMockLoopTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+			try await NodeRecordsObservation.$laysOutPublicMockPlaces.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+				}
 			}
 		}
 		filesToDelete += filesMade
@@ -216,7 +218,7 @@ struct SafeDIToolNodeRecordsPublicMockLoopTests: ~Copyable {
 		}
 		// A consumer's fill of a public mock's place is laid out from node records only where records of filled calls are on;
 		// with nothing to fill, `Root`'s mock takes the place's builder and is laid out. The public mocks `Inner` and `Outer`
-		// hold a place and a loop. With `NodeRecordsObservation.laysOutPublicMockPlaces` on, as in 2.4.7, `Inner`, which builds
+		// hold a place and a loop. With `NodeRecordsObservation.laysOutPublicMockPlaces` on, as debt row 47 will ship it, `Inner`, which builds
 		// its place by value at its root, is laid out; `Outer`, whose loop its records do not lay out, keeps the walk's body.
 		#expect(reports.map(\.root) == ["Inner", "Outer", "Root"])
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true, false, !consumerFillsPlace || NodeRecordsChecks.recordsFilledCalls])
