@@ -2,7 +2,7 @@
 """Usage: generate-time-check.py [--runs N] [--large-memory-runs N] [--limit RATIO] [--memory-limit RATIO]
                                 [--large-memory-limit RATIO] [--size-limit RATIO] [--shapes NAME,…]
                                 [--growth NAME,…] [--growth-runs N] [--growth-limit RATIO] [--summary FILE]
-                                BASE_TOOL HEAD_TOOL DIRECTORY
+                                [--same-sources] BASE_TOOL HEAD_TOOL DIRECTORY
        generate-time-check.py --self-test DIRECTORY
 
 Compares how long two builds of `SafeDITool` take to `generate` synthetic dependency graphs, and exits 1 when
@@ -109,7 +109,13 @@ has not adopted seams writes its graph. They are also held to the tighter memory
                        shape has one root, so a release that held each root's work until the module was done grew
                        this shape's peak memory 1.8 times and no shape saw it.
 The ORD and APP shapes fail at 1.15 times the base's wall time or peak memory (`SHAPE_LIMITS`), MR20x1000-many-roots
-at 1.15 times its peak memory, the others at the limits above.
+at 1.15 times its peak memory, the others at the limits above. A memory limit of a shape's own is held on its runs
+with one allocator arena alone, as E24-public-mock's is ("Peak memory" below says why the timed runs cannot carry it).
+
+A head tool that is the base tool is not compared with it: when the two files hold the same bytes, or the caller
+passes `--same-sources` because no file the tool is built from differs between the two commits, the table says so and
+only the growth rows, which measure the head tool alone, run. Such a comparison can fail on nothing but the noise of
+its own measurement.
 
 How it measures: one untimed run of each tool per shape, then N (default 5) timed runs of each, alternating base and
 head so that a busy moment on the machine falls on both. The figure compared is the median wall time. CPU time (user
@@ -264,6 +270,9 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                of the layer above; each last-layer screen's leaf instantiates `any Api`, which only
                                module `App` fulfills, so every leaf is a place of the seam's hole, reached again
                                beneath every link up.
+  LST-layered-screens-opening-screen-above-over-twin-cycle
+                               one module: LS's layers of two screens over a cycle whose member is declared twice,
+                               lazily and by value, beneath every last-layer screen. It compares four layers with six.
   TS-leaves-reached-from-two-screens
                                one module: a root that instantiates `First`, `Even`, `Odd` and `Third`. `First` and
                                `Third` each instantiate every leaf, eight hundred for each of the row's number, and
@@ -302,6 +311,11 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                types every feature opens. Each entry instantiates 5 values, and at the larger size
                                25, under labels every feature declares with types of its own, which its screens
                                receive.
+  LPB-lifelike-chain-with-back-edges
+                               LP's chain (`shape_lifelike_chain` with `back_edges`) in which a tenth of the screens
+                               below a feature's first layer hold an `Instantiator` of a screen of a layer above,
+                               and each feature's last screen opens itself: the navigation cycles of an app, which
+                               most mock roots of the chain then enter.
   MB-calling-mocks-of-many-hole-types
                                `shape_m`: eighty mocks in module `App` that each call the public mock of `F` in
                                `Feat`, which takes a builder for each of the row's number of hole types, 40 and 80,
@@ -659,6 +673,8 @@ def shape_public_mock_seam_chain(depth, fan=3):
 
 # How often, in a hundred screens, a screen of `shape_lifelike_chain` has each trait.
 LIFELIKE_TRAITS = {"forwarded": 33, "sendable-worker": 25, "lazy": 30, "default-valued": 30, "optional": 15, "erased": 10, "hand-written": 40}
+# How often, in a hundred screens below the first layer, a screen of the chain with back edges opens a screen of a layer above.
+LIFELIKE_BACK_EDGES = 10
 
 
 def lifelike_declaration(attribute, name, properties, conformances="Instantiable", defaults=(), members=""):
@@ -670,7 +686,7 @@ def lifelike_declaration(attribute, name, properties, conformances="Instantiable
     return f"{attribute}\npublic final class {name}: {conformances} {{\n    public init({', '.join(parameters)}) {{\n{body}\n    }}\n\n{stored}\n{members}}}\n\n"
 
 
-def shape_lifelike_chain(features, screens=30, layers=4, seed=11):
+def shape_lifelike_chain(features, screens=30, layers=4, seed=11, back_edges=False):
     """An app as its authors would write one: module `Core`, feature modules `F0` to `F{features-1}`, each depending
     on `Core` and on every feature before it, and `App`. A chain of fewer features is the same modules without the
     last ones, so `F4` is one module in a chain of five and in a chain of ten.
@@ -684,8 +700,14 @@ def shape_lifelike_chain(features, screens=30, layers=4, seed=11):
     `SendableInstantiator` of a worker, a `LazilyInstantiated` formatter, a parameter with a default value, or a
     `Session` received only if available; it opens a child through an `ErasedInstantiator`; its repository receives
     the logger and the analytics client. `App`: the type that fulfills `any AnalyticsClient` and a mocked root that
-    opens every entry."""
+    opens every entry.
+
+    With `back_edges`, screens also open screens above them, as an app's screens open the one they came from: in each
+    feature a share of the screens below the first layer (`LIFELIKE_BACK_EDGES`) holds an `Instantiator` of a screen
+    of an earlier layer, and the feature's last screen opens itself, so most mock roots enter a cycle. Those draws
+    come from a stream of their own, so every other part of the graph is the chain's without them."""
     generator = random.Random(seed)
+    back_edge_generator = random.Random(seed + 1)
     drawn = lambda trait: generator.randrange(100) < LIFELIKE_TRAITS[trait]
     core = "import SafeDI\n\n"
     for service in ("Network", "Database", "Session", "ImageCache"):
@@ -736,6 +758,13 @@ def shape_lifelike_chain(features, screens=30, layers=4, seed=11):
                     properties.append((f'@Instantiated(fulfilledByType: "Screen{feature}_{child}")', f"screen{child}Builder", "ErasedInstantiator<(), any ScreenProtocol>"))
                 else:
                     properties.append(("@Instantiated", f"screen{child}Builder", f"Instantiator<Screen{feature}_{child}>"))
+            if back_edges:
+                earlier = [other for other in range(screens) if layer_of[other] < layer_of[screen]]
+                if earlier and back_edge_generator.randrange(100) < LIFELIKE_BACK_EDGES:
+                    above = back_edge_generator.choice(earlier)
+                    properties.append(("@Instantiated", f"screen{above}BackBuilder", f"Instantiator<Screen{feature}_{above}>"))
+                if screen == screens - 1:
+                    properties.append(("@Instantiated", "sameScreenBuilder", f"Instantiator<Screen{name}>"))
             source += lifelike_declaration("@Instantiable(generateMock: true)", f"Screen{name}", properties, conformances="Instantiable, ScreenProtocol")
         entry = [("@Received", "network", "Network"), ("@Received", "database", "Database"), ("@Received", "logger", "Logger"),
                  ("@Received", "analytics", "any AnalyticsClient"), ("@Instantiated", "session", "Session")]
@@ -1140,6 +1169,27 @@ def shape_screens_opening_screen_above(layers, width=2):
     return [("App", [], source)]
 
 
+def shape_screens_opening_screen_above_over_twin_cycle(layers, width=2):
+    """One module: `shape_screens_opening_screen_above`'s layers of screens over a cycle whose member is declared twice,
+    lazily and by value. Each last-layer screen instantiates `TwinFirst`, which instantiates `model` as a
+    `LazilyInstantiated<Model>`; `Model` holds an `Instantiator<TwinSecond>`, and `TwinSecond` instantiates `model` by
+    value. The two declarations of `model` partition the cycle's variants apart, so node records refuse the root
+    (`cycleVariantsPartitionApart`), its tree passes the tree limit, and the per-type plan's layout refuses it too
+    (`bodyBuildsNoPlace`): the tree is built again whole, with a place per path through the links up."""
+    source = "import SafeDI\n\n"
+    source += declaration("@Instantiable", "TwinFirst", [("@Instantiated", "model", "LazilyInstantiated<Model>")])
+    source += declaration("@Instantiable", "TwinSecond", [("@Instantiated", "model", "Model")])
+    source += declaration("@Instantiable", "Model", [("@Instantiated", "secondBuilder", "Instantiator<TwinSecond>")])
+    for layer in range(layers):
+        for position in range(width):
+            properties = [("@Instantiated", f"next{child}", f"Layer{layer + 1}Screen{child}") for child in range(width)] if layer < layers - 1 else [("@Instantiated", "first", "TwinFirst")]
+            if layer > 0:
+                properties.append(("@Instantiated", "parentFlowBuilder", f"Instantiator<Layer{layer - 1}Screen0>"))
+            source += declaration("@Instantiable", f"Layer{layer}Screen{position}", properties)
+    source += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", f"next{child}", f"Layer0Screen{child}") for child in range(width)])
+    return [("App", [], source)]
+
+
 def shape_seam_screens_opening_screen_above(layers, width=2):
     """Module `Feature`: `Home`, a seam, over `layers` layers of `width` screens, each screen instantiating every
     screen of the next layer, and each screen below the first holding an `Instantiator` of the first screen of the layer
@@ -1346,9 +1396,11 @@ LARGE_MEMORY_SHAPES = frozenset(["S12-mocks", "S16", "E32-inline-mocks", "C1500-
 # How many runs with one allocator arena those shapes take of each tool ("Peak memory" in the header says why).
 LARGE_MEMORY_RUNS = 5
 ONE_ARENA = {"MALLOC_ARENA_MAX": "1"}
-# The shapes whose peak memory is judged only on the runs with one allocator arena, at `--memory-limit` ("Peak memory"
-# in the header says why).
-ONE_ARENA_ONLY_SHAPES = frozenset(["E24-public-mock"])
+# The shapes whose peak memory is judged only on the runs with one allocator arena, at `--memory-limit` or at the
+# shape's own memory limit in `SHAPE_LIMITS` where it has one ("Peak memory" in the header says why). Every shape with
+# a memory limit of its own is one: a limit of 1.15 cannot be held on the timed runs, where one binary compared with
+# itself read 1.27 to 1.47 times its own peak on the ORD and APP shapes.
+ONE_ARENA_ONLY_SHAPES = frozenset(["E24-public-mock", "ORD400-ordinary", "APP100x800x3", "APP300x3000x3", "MR20x1000-many-roots"])
 
 # The growth rows ("Growth" in the header): name -> (the shape at a number of layers, the smaller number of layers,
 # the limits that differ from `--growth-limit`, by measure: "time", "memory", "size" or "code"). A row with limits of
@@ -1398,6 +1450,14 @@ GROWTH_ROWS = {
     # LS's screens are each built beneath every screen below them, so today's tree of its root grows with every path to
     # each screen (L8 took 15.0 s and 614 MB with 2.4.2); the root is laid out from one function per screen instead.
     "LS-layered-screens-opening-screen-above": (lambda layers: shape_screens_opening_screen_above(layers, width=4), 6, {}),
+    # LST is LS's layers over a cycle whose member is declared twice, lazily and by value: node records refuse the root
+    # (`cycleVariantsPartitionApart`), its tree passes the tree limit, and the per-type plan's layout refuses it too
+    # (`bodyBuildsNoPlace`), so the tree is built again whole, with a place per path through the links up. It is the
+    # 2.4.5 release's debt, the growth sweep's twin draws (seed 155): from four layers to six, the 2.4.5 release grows
+    # 7.01 times in time and 1.69 in peak memory, and a tool with the cycles lane's fold fix 0.145 s and 1.021 s (7.06;
+    # 9.64 in another run, whose four layers took 0.114 s), 48.4 MB and 79.7 MB (1.65), on a four-core Linux machine.
+    # The limit is that tool's with room; laying the type key's body out where it builds no place deletes it.
+    "LST-layered-screens-opening-screen-above-over-twin-cycle": (lambda layers: shape_screens_opening_screen_above_over_twin_cycle(layers), 4, {"time": 13.0}),
     # LSH is LS inside a seam with a hole at every leaf. Its seam's own root still emits a function for each path
     # through the links up, so the code and the `.safedi` grow by a factor per layer. On a four-core Linux machine, one
     # run each, release builds, wall time, peak memory and `Feature`'s generated code at three, four, five and six
@@ -1500,6 +1560,15 @@ GROWTH_ROWS = {
     # dispatchers of such a call asked, for each enum and place case, for its family's root enum by scanning every builder.
     "MB-calling-mocks-of-many-hole-types": (lambda builders: shape_m(builders, 80), (40, 80), {"time": 2.2, "code": 2.2}),
     "LP-lifelike-chain-under-the-plugin": (lambda features: shape_lifelike_chain(features), (5, 10), {"time": 2.35, "code": 2.2}, lambda features: f"F{features - 1}"),
+    # LPB: LP's chain whose screens also open screens above them, as an app's navigation does, so most mock roots
+    # enter a cycle. `F4` of five features and `F9` of ten, in a four-core container, three runs: the 2.4.4 release
+    # built from source measured 1.82 s and 3.45 s (1.90 times), 131 MB and 216 MB (1.65), and 15.7 MB and 26.4 MB of
+    # code (1.68); a tool that lays mocks out from per-type facts 2.14 s and 4.11 s (1.92), 147 MB and 249 MB (1.70),
+    # and 15.4 MB and 26.0 MB (1.68). LP's `F4` writes 3.4 MB: a tenth of the screens opening a screen above makes the
+    # same module write nearly five times the code, the tree a mock root writes for each path into a cycle, listed
+    # debt. Its time grows slightly faster than linear, about 2.1 times at the doubling in CI's container, as it has
+    # since the 2.4.5 release: listed debt, so its limits are CH's, a doubling's with room.
+    "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
 }
 GROWTH_STEP = 2
 GROWTH_RUNS = 3
@@ -1650,7 +1719,7 @@ def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, 
         modules = SHAPES[shape]()
         one_arena_only = shape in one_arena_only_shapes
         one_arena_runs = large_memory_runs if shape in large_memory_shapes or one_arena_only else 0
-        one_arena_limit = min(memory_limit, large_memory_limit) if shape in large_memory_shapes else memory_limit
+        one_arena_limit = min(memory_limit, large_memory_limit) if shape in large_memory_shapes else min(memory_limit, SHAPE_LIMITS.get(shape, {}).get("memory", memory_limit))
         refers = {"views_refer_to_modules": shape in REFERRING_SHAPES}
         sources = f"{directory}/{shape}/sources"
         for name, _, source in modules:
@@ -1791,7 +1860,7 @@ def grow(head_tool, directory, growth_rows, runs, limit, time_limit=GROWTH_TIME_
 
 
 def report(rows, size_rows, failures, runs, limit, memory_limit, size_limit, summary, large_memory_limit=1.1, large_memory_runs=LARGE_MEMORY_RUNS, growth_rows=[], growth_runs=GROWTH_RUNS, growth_limit=2.0):
-    lines = [f"`generate` time and peak memory, head against base: median of {runs} alternating runs; a shape fails at {limit:g} times the base's wall time or {memory_limit:g} times its peak memory, and {', '.join(sorted(LARGE_MEMORY_SHAPES))} also at {min(memory_limit, large_memory_limit):g} times the base's median peak of {large_memory_runs} more runs with one allocator arena. {', '.join(sorted(ONE_ARENA_ONLY_SHAPES))} is compared at {memory_limit:g} on its runs with one arena alone.", "",
+    lines = [f"`generate` time and peak memory, head against base: median of {runs} alternating runs; a shape fails at {limit:g} times the base's wall time or {memory_limit:g} times its peak memory, and {', '.join(sorted(LARGE_MEMORY_SHAPES))} also at {min(memory_limit, large_memory_limit):g} times the base's median peak of {large_memory_runs} more runs with one allocator arena. {', '.join(sorted(ONE_ARENA_ONLY_SHAPES))} are compared on their runs with one arena alone, at {memory_limit:g} or at the shape's own memory limit.", "",
              "| Shape | Runs | Base wall / CPU | Head wall / CPU | Head / base (wall) | Base peak | Head peak | Head / base (peak) | Generated code | Verdict |",
              "|---|---|---|---|---|---|---|---|---|---|"] + rows
     lines += ["", f"`.safedi` size, head against base: a module fails at {size_limit:g} times the base's bytes.", "",
@@ -1891,6 +1960,18 @@ def self_test(directory):
     expect("twice-the-memory-without-one-arena-of-a-one-arena-shape", held, tool("holds-twice-in-arenas", 0.0, allocates=64 * 1024 * 1024, allocates_without_one_arena=64 * 1024 * 1024), 0, "within the limits", one_arena_only_shapes=frozenset(["E16-seam"]))
     expect("a-fifth-more-with-one-arena-of-a-one-arena-shape", held, holds_more, 0, ", the figure compared", one_arena_only_shapes=frozenset(["E16-seam"]))
     expect("half-more-with-one-arena-of-a-one-arena-shape", held, tool("holds-half-more", 0.0, allocates=96 * 1024 * 1024), 1, "**memory over the limit**", one_arena_only_shapes=frozenset(["E16-seam"]))
+    # A shape with a memory limit of its own (`SHAPE_LIMITS`) is held to it on its runs with one arena, and what its
+    # timed runs alone hold more of, which one binary shows against itself, fails nothing.
+    SHAPE_LIMITS["E16-seam"] = {"memory": 1.15}
+    expect("a-fifth-more-with-one-arena-of-a-one-arena-shape-with-a-limit-of-its-own", held, holds_more, 1, "**memory over the limit**", one_arena_only_shapes=frozenset(["E16-seam"]))
+    expect("twice-the-memory-without-one-arena-of-a-one-arena-shape-with-a-limit-of-its-own", held, tool("holds-twice-in-arenas-under-a-limit", 0.0, allocates=64 * 1024 * 1024, allocates_without_one_arena=64 * 1024 * 1024), 0, "within the limits", one_arena_only_shapes=frozenset(["E16-seam"]))
+    del SHAPE_LIMITS["E16-seam"]
+    if not set(shape for shape, limits in SHAPE_LIMITS.items() if "memory" in limits) <= ONE_ARENA_ONLY_SHAPES:
+        failures.append("a shape with a memory limit of its own is not judged on its runs with one arena alone")
+    # A tool is the same file as itself and as its copy, and no other tool's.
+    write(f"{directory}/copy-of-holds-memory", open(held).read())
+    if not same_file(held, held) or not same_file(held, f"{directory}/copy-of-holds-memory") or same_file(held, holds_more):
+        failures.append("same_file: a tool and its copy must be the same file, and two tools must not")
     expect("runs-of-an-ordinary-shape", held, held, 0, "| E16-seam | 3 |", large_memory_runs=5)
     expect("slower-and-more-memory", fast, tool("slower-and-more-memory", 0.2, allocates=64 * 1024 * 1024), 2, "**time and memory over the limit**")
     expect("head-refuses", fast, tool("head-refuses", 0.0, refuses=True), 1, "**failed**")
@@ -2016,6 +2097,20 @@ def self_test(directory):
     return 1 if failures else 0
 
 
+def same_file(first, second):
+    """Whether two files hold the same bytes."""
+    def digest(path):
+        value = hashlib.sha256()
+        with open(path, "rb") as handle:
+            for chunk in iter(lambda: handle.read(1 << 20), b""):
+                value.update(chunk)
+        return value.digest()
+    return os.path.getsize(first) == os.path.getsize(second) and digest(first) == digest(second)
+
+
+SAME_TOOL_ROW = "| every shape | 0 | | | | | | | | not compared: the head tool is the base tool |"
+
+
 def main(arguments):
     runs = 5
     limit = 2.0
@@ -2028,12 +2123,15 @@ def main(arguments):
     growth_runs = GROWTH_RUNS
     growth_limit = 2.0
     summary = None
+    same_sources = False
     positional = []
     self_testing = False
     while arguments:
         argument = arguments.pop(0)
         if argument == "--self-test":
             self_testing = True
+        elif argument == "--same-sources":
+            same_sources = True
         elif argument in ("--runs", "--large-memory-runs", "--limit", "--memory-limit", "--large-memory-limit", "--size-limit", "--shapes", "--growth", "--growth-runs", "--growth-limit", "--summary") and arguments:
             value = arguments.pop(0)
             if argument == "--runs":
@@ -2072,7 +2170,14 @@ def main(arguments):
     if self_testing:
         return self_test(directory)
     else:
-        rows, size_rows, failures = compare(os.path.abspath(positional[0]), os.path.abspath(positional[1]), directory, shapes, runs, limit, memory_limit, size_limit, large_memory_limit, large_memory_runs=large_memory_runs)
+        # A head tool that is the base tool, byte for byte or by its sources (`--same-sources`, which the caller passes
+        # when no file the tool is built from differs between the two commits), has nothing to compare with the base:
+        # the two differ only by the noise of the measurement, which is all such a comparison can fail on.
+        if same_sources or same_file(positional[0], positional[1]):
+            print("The head tool is the base tool" + (" (the caller says their sources are the same)" if same_sources else ", byte for byte") + ": the comparison with the base is skipped. The growth rows, which measure the head tool alone, still run.", flush=True)
+            rows, size_rows, failures = [SAME_TOOL_ROW], [], []
+        else:
+            rows, size_rows, failures = compare(os.path.abspath(positional[0]), os.path.abspath(positional[1]), directory, shapes, runs, limit, memory_limit, size_limit, large_memory_limit, large_memory_runs=large_memory_runs)
         growth_rows, growth_failures = grow(os.path.abspath(positional[1]), directory, {row: GROWTH_ROWS[row] for row in growth}, growth_runs, growth_limit)
         failures += growth_failures
         report(rows, size_rows, failures, runs, limit, memory_limit, size_limit, summary, large_memory_limit, large_memory_runs, growth_rows, growth_runs, growth_limit)

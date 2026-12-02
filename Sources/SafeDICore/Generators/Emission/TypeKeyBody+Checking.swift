@@ -109,16 +109,28 @@ extension TypeKeyLayout {
 	/// Whether every read of every place reads in the type key's code the declaration it reads in the path key's.
 	mutating func checkEveryRead() -> Bool {
 		normalizeCycleParameters()
+		return everyReadChecks()
+	}
+
+	/// `checkEveryRead()` past normalizing the cycle parameters, which mutates nothing: a mutating function copies the whole
+	/// layout for each closure it makes over `self`.
+	private func everyReadChecks() -> Bool {
 		// Whether each read is `nil` in every member of its class, asked once per class rather than once per member: the
 		// answer is the class's, and asking it for every member walked every member again.
 		var isNilByRead = [NilReadKey: Bool]()
-		for body in bodies.indices {
+		// The module's pass of rows checks no call its root makes: each world checks its own calls of the rows.
+		for body in bodies.indices where !(isModulePass && body == 0) && skeletonsByBody[body] == nil {
 			let owner = classByBody[body]
 			let statements = bodies[body].statements
 			if let record = bodies[body].record {
 				for (position, argument) in record.arguments.enumerated() where record.argumentValues[position] == nil {
-					let isNil = Self.memoized(&isNilByRead, NilReadKey(owner: owner, statement: -1, position: position)) {
-						isNilAtEveryMember(owner: owner) { $0.arguments[position] }
+					let key = NilReadKey(owner: owner, statement: -1, position: position)
+					let isNil: Bool
+					if let known = isNilByRead[key] {
+						isNil = known
+					} else {
+						isNil = isNilAtEveryMember(owner: owner) { $0.arguments[position] }
+						isNilByRead[key] = isNil
 					}
 					guard checkRead(argument, inBody: body, before: statements.count, owner: owner, isNilAtEveryMember: isNil) else { return false }
 				}
@@ -127,15 +139,25 @@ extension TypeKeyLayout {
 				switch statement {
 				case let .inline(record):
 					for position in record.arguments.indices where record.argumentValues[position] == nil {
-						let isNil = Self.memoized(&isNilByRead, NilReadKey(owner: owner, statement: index, position: position)) {
-							isNilAtEveryMember(owner: owner, inlineStatement: index, argument: position)
+						let key = NilReadKey(owner: owner, statement: index, position: position)
+						let isNil: Bool
+						if let known = isNilByRead[key] {
+							isNil = known
+						} else {
+							isNil = isNilAtEveryMember(owner: owner, inlineStatement: index, argument: position)
+							isNilByRead[key] = isNil
 						}
 						guard checkRead(record.arguments[position], inBody: body, before: index, owner: owner, isNilAtEveryMember: isNil) else { return false }
 					}
 				case let .alias(record):
 					for position in record.listedReads.indices {
-						let isNil = Self.memoized(&isNilByRead, NilReadKey(owner: owner, statement: index, position: position)) {
-							isNilAtEveryMember(owner: owner, aliasStatement: index, read: position)
+						let key = NilReadKey(owner: owner, statement: index, position: position)
+						let isNil: Bool
+						if let known = isNilByRead[key] {
+							isNil = known
+						} else {
+							isNil = isNilAtEveryMember(owner: owner, aliasStatement: index, read: position)
+							isNilByRead[key] = isNil
 						}
 						guard checkRead(record.listedReads[position], inBody: body, before: index, owner: owner, isNilAtEveryMember: isNil),
 						      isNil || readsDeclarationOfSameType(record.listedReads[position], inBody: body, before: index, owner: owner)
@@ -149,8 +171,18 @@ extension TypeKeyLayout {
 					      let pathType = type(of: expected, label: fulfillingProperty.label),
 					      typeModeType.asSource == pathType.asSource
 					else { return false }
+				case let .function(record, _):
+					// The function takes no parameters (`callingFunctionsTakeNoParameters`), so only what its statement lists is
+					// read here; its own statements are its body's, checked as every body's are.
+					for position in record.listedReads.indices {
+						let key = NilReadKey(owner: owner, statement: index, position: position)
+						let isNil = isNilByRead[key] ?? isNilAtEveryMember(owner: owner, functionStatement: index, read: position)
+						isNilByRead[key] = isNil
+						guard checkRead(record.listedReads[position], inBody: body, before: index, owner: owner, isNilAtEveryMember: isNil) else { return false }
+					}
 				case let .built(child):
-					guard checkCall(of: child, from: body, at: index, closer: nil) else { return false }
+					// A place that declares only its function makes no call of it: its closers' calls are checked.
+					guard bodies[child].record?.declaresOnlyItsFunction == true || checkCall(of: child, from: body, at: index, closer: nil) else { return false }
 				case let .closer(record, target):
 					guard checkCall(of: target, from: body, at: index, closer: record) else { return false }
 				}
@@ -165,15 +197,6 @@ extension TypeKeyLayout {
 		let owner: Int
 		let statement: Int
 		let position: Int
-	}
-
-	static func memoized(_ answers: inout [NilReadKey: Bool], _ key: NilReadKey, _ answer: () -> Bool) -> Bool {
-		if let known = answers[key] {
-			return known
-		}
-		let computed = answer()
-		answers[key] = computed
-		return computed
 	}
 
 	func isNilAtEveryMember(owner: Int, read: (BuiltPlaceRecord) -> PlaceRead) -> Bool {
@@ -201,6 +224,15 @@ extension TypeKeyLayout {
 			return false
 		}
 		return true
+	}
+
+	/// Whether the read at `position` of the statement at `index`, which declares a function a place written as text declares,
+	/// is `nil` in every member of `owner`'s class, as `isNilAtEveryMember(owner:aliasStatement:read:)` judges a text place's.
+	func isNilAtEveryMember(owner: Int, functionStatement index: Int, read position: Int) -> Bool {
+		!statements(at: index, ofEveryMemberOf: owner).contains { statement in
+			guard case let .function(record, _) = statement else { return false }
+			return record.listedReads[position].source != .nil
+		}
 	}
 
 	/// The statement at `index` of each member of `owner`'s class, or of the root's body.
@@ -240,7 +272,10 @@ extension TypeKeyLayout {
 			siblingEdges = edges
 		}
 		for label in reads[membersByClass[callee][0]] where outcomes[callee][label] == .passed {
-			let declaration = passedDeclaration(label, toParameterOf: callee, inClass: owner, before: index)
+			// The nearest declaration of the label, which hides every one above it whatever its form. A nearest declaration
+			// that provides no form of an optional parameter's type would read a receive beneath the call hidden from a
+			// declaration above that provides it, which validation rejects (`HiddenReceivedProperty`).
+			let declaration = typeLookUp(label, inClass: owner, before: index)
 			let actual = normalized(evaluate(declaration, inBody: body))
 			if let siblingEdges {
 				// A member of a loop of builders calls a sibling's function: at each of its own places, the sibling its body's
@@ -273,8 +308,10 @@ extension TypeKeyLayout {
 	/// place: a member of a loop of builders calling a sibling's. Any other closer calls an enclosing place's function or a
 	/// statement the view's key pins (`KeyedDeclaration.absolute`).
 	func closesOnSibling(_ closer: ClosingPlaceRecord, from body: Int) -> Bool {
-		// A call of a variant of the per-type plan is never resolved by name (`ClosingPlaceRecord.targetVariant`).
-		guard closer.targetVariant == nil, closer.rebindsLoopMember || enclosingFunction(named: closer.closedOnFunctionName, from: body) == 0, body != 0, case let .statement(declaringBody, _, _) = resolvedFunction(named: closer.closedOnFunctionName, from: body) else { return false }
+		// A call of a variant of the per-type plan is never resolved by name (`ClosingPlaceRecord.targetVariant`). A function
+		// a place written as text declares is no place: its closers pass what it reads where it is declared, as any closer's
+		// call is checked.
+		guard bodies[body].callingFunction == nil, closer.targetVariant == nil, closer.rebindsLoopMember || enclosingFunction(named: closer.closedOnFunctionName, from: body) == 0, body != 0, case let .statement(declaringBody, _, _) = resolvedFunction(named: closer.closedOnFunctionName, from: body) else { return false }
 		return declaringBody == bodies[body].parent
 	}
 

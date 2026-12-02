@@ -8,7 +8,9 @@
 # digits and underscores, and a value only letters, digits, and `_ . , -`, so nothing here can set a variable the
 # runner or a tool reads, or write a second line to the file the runner reads. A variable the workflows themselves
 # set per job (which graphs a shard draws, where a report or a cache lies) is refused: a switch that changed it would
-# make the run test something other than what its jobs' names say. A name no file under Tests, Sources, Plugins
+# make the run test something other than what its jobs' names say. The fuzzer's three switches of how mocks are laid out
+# (from node records, sharing mock worlds, writing homes) are no such variable: no job of a corpus run sets them, and a
+# corpus run with them on judges what those paths generate over every seed. A name no file under Tests, Sources, Plugins
 # or Scripts holds is refused too: nothing would read it, so the run would test the branch with no switch on and say otherwise.
 #
 # `--check` refuses the same input and sets nothing. A job runs it right after its checkout, before it builds: the
@@ -25,6 +27,7 @@ if [ ${#switches[@]} -eq 0 ]; then
   exit 0
 fi
 reserved='^SAFEDI_(GRAPH_FUZZER|BASE_COMPARISON|RELEASE_ACCEPTANCE|COMPILE_CHECK|TEST)_|^SAFEDI_SKIP_COMPILE_CHECK$'
+mock_layout='^SAFEDI_GRAPH_FUZZER_(LAYS_OUT_MOCK_ROOTS|SHARES_MOCK_WORLDS|WRITES_HOMES)$'
 for switch in "${switches[@]}"; do
   if [[ ! $switch =~ ^(SAFEDI_[A-Z0-9_]+)(=([A-Za-z0-9_.,-]*))?$ ]]; then
     echo "::error::'$switch' is not a switch: write SAFEDI_NAME or SAFEDI_NAME=VALUE, where the value holds only letters, digits and _ . , -"
@@ -36,7 +39,7 @@ for switch in "${switches[@]}"; do
   else
     value=1
   fi
-  if [[ $name =~ $reserved ]]; then
+  if [[ $name =~ $reserved && ! $name =~ $mock_layout ]]; then
     echo "::error::$name is set by the workflow itself and cannot be a switch."
     exit 1
   fi

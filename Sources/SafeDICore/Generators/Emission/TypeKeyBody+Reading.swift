@@ -36,25 +36,24 @@ extension TypeKeyLayout {
 	mutating func read(_ rootBody: [GeneratedCode]) -> Bool {
 		var viewsByKey = [ViewKey: Int]()
 		let rootChildren = Self.statementCodes(of: rootBody)
-		let rootRecords = rootChildren.map(Self.record(of:))
-		declareChildren(rootRecords, ofBody: 0)
-		var frames = [(body: 0, children: rootChildren, records: rootRecords, next: 0)]
+		declareChildren(rootChildren, ofBody: 0)
+		var frames = [(body: 0, children: rootChildren, records: [PlaceRecord]?.none, next: 0)]
 		// Closers on the function of a statement the walk has not reached yet: a member of a loop of builders rebinds the
 		// members declared after it in the loop's body.
 		var closersOnLaterStatements = [(body: Int, position: Int, declaringBody: Int, index: Int)]()
 		while let frame = frames.last {
-			guard frame.next < frame.children.count else {
+			guard frame.next < frame.records?.count ?? frame.children.count else {
 				frames.removeLast()
 				continue
 			}
 			frames[frames.count - 1].next += 1
 			let body = frame.body
-			guard let record = frame.records[frame.next] else { return false }
+			guard let record = frame.records.map({ $0[frame.next] }) ?? Self.record(of: frame.children[frame.next]) else { return false }
 			// A statement of the root's body whose tree holds a place the type key cannot lay out keeps the path key's code,
 			// which reads only the root's declarations before it, as the type key's code declares them: functions are all
 			// declared in the root's body, so no function beneath it could keep reads it does not list. A closer is never one:
 			// it lays out, and its code holds no root function.
-			let keepsPathKeyCode = body == 0 && (!Self.laysOut(frame.children[frame.next]) || holdsKeptRootFunction(frame.children[frame.next]))
+			let keepsPathKeyCode = body == 0 && (!Self.laysOut(frame.children[frame.next]) || holdsKeptRootFunction(frame.children[frame.next]) || rootStatementsKeptAsPathKeyCode.contains(frame.next))
 			let position = bodies[body].statements.count
 			let statement: Statement
 			switch record {
@@ -64,6 +63,10 @@ extension TypeKeyLayout {
 					guard keepPathKeyCode(of: frame.children[frame.next], building: built.property) else { return false }
 					continue
 				}
+				// A place that declares only its function, which a function after it calls (`declaresOnlyItsFunction`), is a view
+				// as any place built by its function is, but no declaration of its label (`declareChildren`) and no call of its
+				// function.
+				guard !built.declaresOnlyItsFunction || built.hasFunction else { return false }
 				if built.hasFunction {
 					guard case let (domain, statementsOfBuilt)? = domainAndStatements(of: built) else { return false }
 					let isInSendableFamily = built.isSendable || bodies[body].isInSendableFamily
@@ -74,8 +77,9 @@ extension TypeKeyLayout {
 					// A view whose closers call a function declared outside it keeps the declarations themselves, but for a member of
 					// a loop of builders whose closers call only its siblings (`KeyedDeclaration`).
 					// A view inside a variant's body is keyed by kind too: a variant reads only its cycle parameters, at which
-					// `lookUp` stops, so no look-up from a view inside it resolves past the variant's body to the first call
-					// that gives the body its parent; `variantsReadOnlyTheirCycleParameters` gives up on the layout otherwise.
+					// `lookUp` stops, and statements of the root's body, which a view keys as themselves, so no look-up from a
+					// view inside it resolves past the variant's body to a declaration of the first call that gives the body its
+					// parent; `variantsReadOnlyTheirCycleParameters` gives up on the layout otherwise.
 					let keysByKind = closed.keysByKind
 					var outerView = [String: KeyedDeclaration]()
 					var resolvedOuterView = [String: PathValue]()
@@ -111,21 +115,36 @@ extension TypeKeyLayout {
 						))
 						viewsByKey[key] = newBody
 						statement = .built(body: newBody)
-						// `domainAndStatements(of:)` read them above, unless an earlier place of the node computed its domain.
-						guard let children = statementsOfBuilt ?? Self.readChildStatements(of: built) else { return false }
-						declareChildren(children.records, ofBody: newBody)
-						frames.append((body: newBody, children: children.codes, records: children.records, next: 0))
+						if let row = built.row, let skeleton = prelaidRows?.skeletons[row] {
+							// A row the module's pass laid out is read from what the pass read of it (`RowSkeleton`).
+							bodies[newBody].positionsByLabel = skeleton.positionsByLabel
+							bodies[newBody].positionsByDeclaredFunction = skeleton.positionsByDeclaredFunction
+							declaredFunctionsByBody[newBody] = skeleton.declaredFunctions
+							skeletonsByBody[newBody] = skeleton
+							// A row read as a leaf is not read into: the classes beneath it are named from the pass's
+							// (`readLeafDescendants()`).
+							if rowsReadAsLeaves.contains(row) || readsRowAsCall(row) {
+								leafBodies.insert(newBody)
+							} else {
+								frames.append((body: newBody, children: [], records: skeleton.children, next: 0))
+							}
+						} else {
+							// `domainAndStatements(of:)` read them above, unless an earlier place of the node computed its domain.
+							guard let children = statementsOfBuilt ?? Self.readChildStatements(of: built) else { return false }
+							declareChildren(children.records.lazy.map(Optional.some), ofBody: newBody)
+							frames.append((body: newBody, children: children.codes, records: children.records, next: 0))
+						}
 					}
 				} else {
 					guard built.children.isEmpty, built.cycleParameters.isEmpty else { return false }
 					statement = .inline(built)
 				}
 			case let .closer(closer):
-				// A seam call that makes its own member again counts for no loop: 2.4.5 wrote such a call as text, which the
-				// type key never read, so a root whose only other loop places stand for one place each was laid out by type
-				// around it. A call that makes other members again keeps its loop, which the root lays out only where the path
-				// key would write it more than once.
-				if closer.rebindsLoopMember, bodies[body].record?.leadingStatement == nil || bodies[body].record?.functionName != closer.closedOnFunctionName {
+				// A call that makes a member of a loop again keeps its loop, which the root lays out only where the path key would
+				// write it more than once. A seam call that makes its own member again is no closer here: it rebinds the member
+				// in its alias's call written where its place is (`InPlaceCall`), so it counts for no loop, as 2.4.5 wrote it as
+				// text the type key never read.
+				if closer.rebindsLoopMember {
 					loopRebindingBodies.insert(body)
 				}
 				if let index = closer.targetVariant {
@@ -152,7 +171,7 @@ extension TypeKeyLayout {
 						variantBodiesByIndex[index] = target
 						variantBodies.insert(target)
 						guard let children = Self.readChildStatements(of: variant.record) else { return false }
-						declareChildren(children.records, ofBody: target)
+						declareChildren(children.records.lazy.map(Optional.some), ofBody: target)
 						frames.append((body: target, children: children.codes, records: children.records, next: 0))
 					}
 					statement = .closer(closer, target: target)
@@ -194,11 +213,38 @@ extension TypeKeyLayout {
 				// no read tells apart. The labels it binds besides its own are declarations of its position, as its own is
 				// (`declareChildren`).
 				guard alias.listsItsReads, alias.calledFunctionNames.isEmpty else { return false }
+				holdsLoopPayloadBindings = holdsLoopPayloadBindings || alias.bindsLoopPayloads
+				if alias.bindsLoopPayloads {
+					// The statement of the root's body the walk is beneath, which the root's frame has moved past.
+					rootStatementsBindingLoopPayloads.insert(frames[0].next - 1)
+				}
 				namesInScope.formUnion(alias.declaredFunctionNames)
 				for name in alias.declaredFunctionNames {
 					bodies[body].positionsByDeclaredFunction[name, default: []].append(position)
 				}
-				statement = .alias(alias)
+				if let function = alias.function {
+					// The function the place declares is a body of its own, read where the statement is, as a variant's body is
+					// read where its first call is: the call it returns, its one statement. It is no view:
+					// its name is the place's, so it is declared by its statement, never shared with another body's.
+					guard alias.call == nil else { return false }
+					let functionDomain = Self.domain(of: function)
+					let functionBody = bodies.count
+					bodies.append(Body(
+						parent: body,
+						position: position,
+						record: nil,
+						isInSendableFamily: function.isSendable || bodies[body].isInSendableFamily,
+						domainLabels: functionDomain.labels,
+						outerView: [:],
+						forwardedLabels: Set(function.parameters.map(\.label)),
+						cycleParameters: [],
+					))
+					bodies[functionBody].callingFunction = function
+					frames.append((body: functionBody, children: [.place(PlacePlan(code: .empty, record: .closer(function.returnedCall)))], records: nil, next: 0))
+					statement = .function(alias, body: functionBody)
+				} else {
+					statement = .alias(alias)
+				}
 			}
 			bodies[body].statements.append(statement)
 		}
@@ -234,11 +280,16 @@ extension TypeKeyLayout {
 		cycleArgumentsByCloser[CallSite(owner: site.body, index: site.index)] = argumentsByLabel
 	}
 
-	mutating func declareChildren(_ records: [PlaceRecord?], ofBody body: Int) {
+	mutating func declareChildren(_ children: [GeneratedCode], ofBody body: Int) {
+		declareChildren(children.lazy.map(Self.record(of:)), ofBody: body)
+	}
+
+	/// Declares the statements of `body` from their records, `nil` for one that records nothing.
+	mutating func declareChildren(_ records: some Sequence<PlaceRecord?>, ofBody body: Int) {
 		let first = bodies[body].statements.count
 		// The walk appends one statement per record, and a statement is large: room for exactly that many leaves no
 		// doubling's spare room or freed buffers behind.
-		bodies[body].statements.reserveCapacity(first + records.count)
+		bodies[body].statements.reserveCapacity(first + records.underestimatedCount)
 		var functions = [String: DeclaredFunction]()
 		for (offset, record) in records.enumerated() {
 			switch record {
@@ -246,7 +297,11 @@ extension TypeKeyLayout {
 				if built.hasFunction, functions[built.functionName] == nil {
 					functions[built.functionName] = .statement(index: first + offset, record: built)
 				}
+				// A place that declares only its function binds nothing: the statement after it declares its label.
+				guard !built.declaresOnlyItsFunction else { continue }
 			case let .alias(alias):
+				// A function a place written as text declares, its `AliasPlaceRecord.function` included, is no closer's: no call that
+				// closes a cycle calls a `_received` function.
 				for name in alias.declaredFunctionNames where functions[name] == nil {
 					functions[name] = .text
 				}
@@ -267,7 +322,7 @@ extension TypeKeyLayout {
 
 	/// A function a statement of a body declares: a place's, at its index among the body's statements, or one a place
 	/// written as text declares, which no closer's function resolves to.
-	enum DeclaredFunction {
+	enum DeclaredFunction: Sendable {
 		case statement(index: Int, record: BuiltPlaceRecord)
 		case text
 	}
@@ -277,6 +332,20 @@ extension TypeKeyLayout {
 	enum ResolvedFunction {
 		case enclosing(Int)
 		case statement(body: Int, index: Int, record: BuiltPlaceRecord)
+	}
+
+	/// What `function`, which a place written as text declares, looks up outside itself: what the call it returns reads
+	/// that its parameters do not bind, and the name of the function it calls.
+	static func domain(of function: CallingFunction) -> Domain {
+		var domain = Domain()
+		let closer = function.returnedCall
+		let parameterLabels = Set(function.parameters.map(\.label))
+		for read in closer.callSiteReads where !parameterLabels.contains(read.label) {
+			domain.labels.insert(read.label)
+		}
+		// The call is of the loop member's own function, never a rebinding of a member.
+		domain.closedOnFunctionNames.insert(closer.closedOnFunctionName)
+		return domain
 	}
 
 	/// The body of the nearest enclosing place, from `body` outward, whose function is named `name`, or the root's body
@@ -416,7 +485,7 @@ extension TypeKeyLayout {
 			}
 			let children = statements.records
 			let pending = children.compactMap { child -> BuiltPlaceRecord? in
-				guard case let .built(childBuilt)? = child, childBuilt.hasFunction, domainsByNode[childBuilt.node] == nil else { return nil }
+				guard case let .built(childBuilt) = child, childBuilt.hasFunction, domainsByNode[childBuilt.node] == nil else { return nil }
 				return childBuilt
 			}
 			guard pending.isEmpty else {
@@ -438,8 +507,12 @@ extension TypeKeyLayout {
 			}
 			// A function a place of the body declares is resolved inside it (`resolvedFunction(named:from:)`), as its own is.
 			var declaredNames = Set<String>()
-			for case let .built(childBuilt)? in children where childBuilt.hasFunction {
+			// Two pattern loops rather than one `switch`, whose binding copied each child's record.
+			for case let .built(childBuilt) in children where childBuilt.hasFunction {
 				declaredNames.insert(childBuilt.functionName)
+			}
+			for case let .alias(alias) in children where alias.function != nil {
+				declaredNames.formUnion(alias.declaredFunctionNames)
 			}
 			func close(_ name: String, beneathTheBody: Bool, rebindsLoopMember: Bool) {
 				if name != current.functionName, !declaredNames.contains(name) {
@@ -450,7 +523,7 @@ extension TypeKeyLayout {
 					}
 				}
 			}
-			for case let child? in children {
+			for child in children {
 				switch child {
 				case let .built(childBuilt):
 					childBuilt.callSiteReads.forEach(lookUp)
@@ -464,7 +537,9 @@ extension TypeKeyLayout {
 					} else {
 						childBuilt.constructionReads.forEach(lookUp)
 					}
-					boundBefore.insert(childBuilt.property.label)
+					if !childBuilt.declaresOnlyItsFunction {
+						boundBefore.insert(childBuilt.property.label)
+					}
 				case let .closer(closer):
 					closer.callSiteReads.forEach(lookUp)
 					// A call of a variant passes what the variant reads as its cycle arguments, which the call site's reads hold.
@@ -477,6 +552,17 @@ extension TypeKeyLayout {
 						domain.labels.insert(fulfillingProperty.label)
 					}
 					alias.listedReads.forEach(lookUp)
+					if let function = alias.function {
+						// The function's call reads what its parameters do not bind outside it, as a place's function does.
+						let closer = function.returnedCall
+						let parameterLabels = Set(function.parameters.map(\.label))
+						for read in closer.callSiteReads where !parameterLabels.contains(read.label) {
+							lookUp(read)
+						}
+						if closer.targetVariant == nil {
+							close(closer.closedOnFunctionName, beneathTheBody: true, rebindsLoopMember: closer.rebindsLoopMember)
+						}
+					}
 					boundBefore.insert(alias.property.label)
 					boundBefore.formUnion(alias.otherBindings.map(\.label))
 				}
@@ -491,7 +577,7 @@ extension TypeKeyLayout {
 	/// records nothing.
 	static func readChildStatements(of built: BuiltPlaceRecord) -> ChildStatements? {
 		let codes = statementCodes(of: built.children)
-		var records = [PlaceRecord?]()
+		var records = [PlaceRecord]()
 		records.reserveCapacity(codes.count)
 		for code in codes {
 			guard let record = record(of: code) else { return nil }
@@ -500,10 +586,10 @@ extension TypeKeyLayout {
 		return ChildStatements(codes: codes, records: records)
 	}
 
-	/// The statements of a plan node's function's body, and the record of each, none `nil`.
+	/// The statements of a plan node's function's body, and the record of each.
 	struct ChildStatements {
 		let codes: [GeneratedCode]
-		let records: [PlaceRecord?]
+		let records: [PlaceRecord]
 	}
 
 	/// Whether the type key can lay out every place of `code`'s tree: each records what it builds, and each written as text
@@ -581,7 +667,8 @@ extension TypeKeyLayout {
 			record.property
 		case let .closer(record, _):
 			record.boundProperty
-		case let .alias(record):
+		case let .alias(record),
+		     let .function(record, _):
 			record.property.label == label ? record.property : record.otherBindings.first { $0.label == label }
 		}
 	}
@@ -597,6 +684,10 @@ extension TypeKeyLayout {
 		      !bodies[body].forwardedLabels.contains(label),
 		      !bodies[body].cycleParameterLabels.contains(label)
 		{
+			// In a mock's layout, a body that declares the label after the statement answers a read of it inside the body,
+			// as the tree does (`bodyAnswers`): the declaration is not built yet, and hides every one above it, so the read
+			// finds none. Production keeps climbing (`hidesDeclarationsAboveLaterOnes`).
+			guard !hidesDeclarationsAboveLaterOnes || (bodies[body].positionsByLabel[label]?.last ?? index) <= index else { return .none }
 			// The body's view resolved its domain's labels outside it when the walk reached it.
 			if let resolved = bodies[body].outerView[label] {
 				return resolved

@@ -40,29 +40,45 @@ struct TypeFactsMockRootPins: Sendable {
 	///   - root: The node of `graph` that is the mock root, whose own and promoted children the walk starts from.
 	///   - edgeIsFill: Whether each edge, by its position among every node's edges, is a fill, which the walk enters no
 	///     tree of.
-	init(graph: OrderedGraph<TypeFactsDeclaration>, root: Int, edgeIsFill: [Bool]) {
+	///   - requiredSetsBeneath: For each node of `graph`, by its position, the labels and read sets of the required receives
+	///     beneath it that `graph` does not hold: beneath a mock world's frontier, a leaf of its top graph whose subtree is
+	///     the shared graph's, what the mock worlds' pin columns fold there once for every world
+	///     (`MockWorldsPinColumns.requiredSetsBeneath(sharedNode:)`), down to a declaration of each label, as the walk
+	///     would have met them. Empty for a graph that holds every declaration of its world.
+	///   - step: The step the walk's visits are counted as, `nil` where they are not counted.
+	init(
+		graph: OrderedGraph<TypeFactsDeclaration>,
+		root: Int,
+		edgeIsFill: [Bool],
+		requiredSetsBeneath: (Int) -> [MockWorldsPinColumns.RequiredSet] = { _ in [] },
+		countingWorkAs step: GenerationWork.Step? = nil,
+	) {
 		let nodes = graph.nodes
 		var pinSets = TypeFactsInterner<Set<Property>>()
-		// Each node's required receives of a label and its receives of one only if available, as the walk judges them.
+		// Each node's required receives of a label and its receives of one only if available, as the walk judges them, and
+		// the required receives beneath a frontier.
 		var requiredByNode = [[(label: String, set: Int32)]]()
+		var requiredBeneathByNode = [[(label: String, set: Int32)]]()
 		var onlyIfAvailableByNode = [[(property: Property, dependency: Dependency)]]()
 		var declaredLabelsByNode = [Set<String>]()
 		requiredByNode.reserveCapacity(nodes.count)
-		for node in nodes {
+		for (index, node) in nodes.enumerated() {
+			requiredBeneathByNode.append(requiredSetsBeneath(index).map { ($0.label, pinSets.id(of: $0.propertiesRead)) })
 			guard node.key.leaf == .none else {
 				requiredByNode.append([])
 				onlyIfAvailableByNode.append([])
 				declaredLabelsByNode.append([])
 				continue
 			}
-			requiredByNode.append(DependencyTreeGenerator.propertiesReadByRequiredReceivesFromAbove(of: node.scope.instantiable, publicMockCall: node.scope.publicMockCall).map { ($0.label, pinSets.id(of: $0.propertiesRead)) })
-			onlyIfAvailableByNode.append(DependencyTreeGenerator.onlyIfAvailableReceivesFromAbove(of: node.scope))
-			declaredLabelsByNode.append(DependencyTreeGenerator.labelsDeclared(by: node.scope))
+			let reads = DependencyTreeGenerator.mockRootPinReads(of: node.scope)
+			requiredByNode.append(reads.required.map { ($0.label, pinSets.id(of: $0.propertiesRead)) })
+			onlyIfAvailableByNode.append(reads.onlyIfAvailable)
+			declaredLabelsByNode.append(reads.declaredLabels)
 		}
 
 		// A label is pinnable where some required receive of it in the world pins some receive of it only if available.
 		var requiredSetsByLabel = [String: [Int32]]()
-		for required in requiredByNode {
+		for required in requiredByNode + requiredBeneathByNode {
 			for (label, set) in required where !(requiredSetsByLabel[label]?.contains(set) ?? false) {
 				requiredSetsByLabel[label, default: []].append(set)
 			}
@@ -117,21 +133,28 @@ struct TypeFactsMockRootPins: Sendable {
 		let starts = [root] + graph.edges(from: root).enumerated().compactMap { index, target in
 			promotedEdges.contains(index) ? Int(target) : nil
 		}
+		// Counts each node a walk visits, a frontier's sets beneath it as one.
+		var visitCount = 0
 		for label in pinnableLabels.sorted() {
 			var reached = Set(starts)
 			var pending = starts
 			while let node = pending.popLast() {
+				visitCount += 1
 				let receives = onlyIfAvailableByNode[node].filter { $0.property.label == label }
 				if !receives.isEmpty {
-					var requiredSets = requiredByNode[node].filter { $0.label == label }.map(\.set)
-					var visited: Set = [node]
-					var beneath = children(of: node)
-					while let child = beneath.popLast() {
+					// The required receives on the receiving type and beneath it, back to a declaration of the label: the
+					// receiving type's own children are entered whatever it declares, a child's only where it does not
+					// declare the label, and a frontier stands for its subtree with the sets folded beneath it.
+					var requiredSets = [Int32]()
+					var visited = Set<Int>()
+					var beneath = [(node: node, entersChildren: true)]
+					while let (child, entersChildren) = beneath.popLast() {
 						guard visited.insert(child).inserted else { continue }
+						visitCount += 1
 						requiredSets.append(contentsOf: requiredByNode[child].filter { $0.label == label }.map(\.set))
-						if !declaredLabelsByNode[child].contains(label) {
-							beneath.append(contentsOf: children(of: child))
-						}
+						guard entersChildren || !declaredLabelsByNode[child].contains(label) else { continue }
+						requiredSets.append(contentsOf: requiredBeneathByNode[child].filter { $0.label == label }.map(\.set))
+						beneath.append(contentsOf: children(of: child).map { ($0, false) })
 					}
 					for receive in receives {
 						let isPinned = requiredSets.contains {
@@ -148,6 +171,8 @@ struct TypeFactsMockRootPins: Sendable {
 				}
 			}
 		}
+
+		GenerationWork.record(visitCount, by: step)
 
 		var requiredSetsByNodeAndLabel = [[String: [Int32]]]()
 		requiredSetsByNodeAndLabel.reserveCapacity(nodes.count)
@@ -238,7 +263,8 @@ struct TypeFactsMockRootPins: Sendable {
 	private let nodes: [TypeFactsDeclaration]
 	private let pinSets: [Set<Property>]
 	private let pinnableLabels: Set<String>
-	private let pinnedWhereverBuilt: [String: [TypeDescription: Set<Property>]]
+	/// Each pinnable label's receives pinned wherever their type is built, by the type that declares each.
+	let pinnedWhereverBuilt: [String: [TypeDescription: Set<Property>]]
 	private let requiredSetsByNodeAndLabel: [[String: [Int32]]]
 	/// The root's children it promotes, whose trees production builds above the mocked type.
 	private let promotedChildren: Set<Int>

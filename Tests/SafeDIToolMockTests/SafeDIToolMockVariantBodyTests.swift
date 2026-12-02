@@ -377,7 +377,238 @@ struct SafeDIToolMockVariantBodyTests: ~Copyable {
 		#expect(bodies == [])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_plansBodyOfTwinPathIsBuilding_whenLazilyInstantiatedDependencyClosesCycleOnConstant() async throws {
+		// `Root` and `Detail` build `home: Home` and `Panel` builds `home: LazilyInstantiated<Home>`, twins: each body says
+		// which twin its path is building, and `Panel`'s call closes the cycle on the constant's function beneath its own
+		// declaration of `home`, a second body of `Home`.
+		let plans = try await plans(of:
+			"""
+			@Instantiable(generateMock: true) public final class Root: Instantiable {
+			    @Instantiated let home: Home
+			    public init(home: Home) { self.home = home }
+			}
+
+			@Instantiable public final class Home: Instantiable {
+			    @Instantiated let detailBuilder: Instantiator<Detail>
+			    public init(detailBuilder: Instantiator<Detail>) { self.detailBuilder = detailBuilder }
+			}
+
+			@Instantiable public final class Detail: Instantiable {
+			    @Instantiated let panelBuilder: Instantiator<Panel>
+			    @Instantiated let home: Home
+			    public init(panelBuilder: Instantiator<Panel>, home: Home) { self.panelBuilder = panelBuilder; self.home = home }
+			}
+
+			@Instantiable public final class Panel: Instantiable {
+			    @Instantiated let home: LazilyInstantiated<Home>
+			    public init(home: LazilyInstantiated<Home>) { self.home = home }
+			}
+			""")
+
+		#expect(plans == [[
+			"Root",
+			"Home as home: Home [home = home: Home, being built] [building home: Home]",
+			"Detail as detailBuilder: Instantiator<Detail> [detailBuilder = detailBuilder: Instantiator<Detail>, being built] [building home: Home]",
+			"Panel as panelBuilder: Instantiator<Panel> [panelBuilder = panelBuilder: Instantiator<Panel>, being built] [building home: Home]",
+			"Home as home: Home [home = home: LazilyInstantiated<Home>, being built] [building home: Home]",
+		]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_plansOneBodyPerLoopMember_whenScopeBuildsItAfterCallOfLoopMate() async throws {
+		// `Flow` builds `screenBuilder` before `peerBuilder`, its loop mate, which `Screen` receives only if available: the
+		// call passes the wrapper made again, so `Screen`'s one body takes `peerBuilder` as an optional parameter.
+		let plans = try await plans(of:
+			"""
+			@Instantiable(generateMock: true) public final class Root: Instantiable {
+			    @Instantiated let flowBuilder: Instantiator<Flow>
+			    public init(flowBuilder: Instantiator<Flow>) { self.flowBuilder = flowBuilder }
+			}
+
+			@Instantiable public final class Screen: Instantiable {
+			    @Received(onlyIfAvailable: true) let peerBuilder: Instantiator<Peer>?
+			    @Instantiated let flowBuilder: Instantiator<Flow>
+			    public init(peerBuilder: Instantiator<Peer>?, flowBuilder: Instantiator<Flow>) { self.peerBuilder = peerBuilder; self.flowBuilder = flowBuilder }
+			}
+
+			@Instantiable public final class Flow: Instantiable {
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let peerBuilder: Instantiator<Peer>
+			    public init(screenBuilder: Instantiator<Screen>, peerBuilder: Instantiator<Peer>) { self.screenBuilder = screenBuilder; self.peerBuilder = peerBuilder }
+			}
+
+			@Instantiable public final class Peer: Instantiable {
+			    @Received let screenBuilder: Instantiator<Screen>
+			    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+			}
+			""")
+
+		#expect(plans == [[
+			"Root",
+			"Flow as flowBuilder: Instantiator<Flow> [flowBuilder = flowBuilder: Instantiator<Flow>, being built]",
+			"Screen as screenBuilder: Instantiator<Screen> [peerBuilder = peerBuilder: Instantiator<Peer>?, optional] [screenBuilder = screenBuilder: Instantiator<Screen>, being built]",
+		]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_plansOneBodyPerLoopMember_whenCycleClosesOnFunctionOfLoopMate() async throws {
+		// `Root` and `Flow` each build `screenBuilder` before `peerBuilder`: the root's call and the call that closes the
+		// cycle each pass the wrapper made again, and both share `Screen`'s one body.
+		let plans = try await plans(of:
+			"""
+			@Instantiable(generateMock: true) public final class Root: Instantiable {
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let peerBuilder: Instantiator<Peer>
+			    public init(screenBuilder: Instantiator<Screen>, peerBuilder: Instantiator<Peer>) { self.screenBuilder = screenBuilder; self.peerBuilder = peerBuilder }
+			}
+
+			@Instantiable public final class Screen: Instantiable {
+			    @Received(onlyIfAvailable: true) let peerBuilder: Instantiator<Peer>?
+			    @Instantiated let flowBuilder: Instantiator<Flow>
+			    public init(peerBuilder: Instantiator<Peer>?, flowBuilder: Instantiator<Flow>) { self.peerBuilder = peerBuilder; self.flowBuilder = flowBuilder }
+			}
+
+			@Instantiable public final class Flow: Instantiable {
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			    @Instantiated let peerBuilder: Instantiator<Peer>
+			    public init(screenBuilder: Instantiator<Screen>, peerBuilder: Instantiator<Peer>) { self.screenBuilder = screenBuilder; self.peerBuilder = peerBuilder }
+			}
+
+			@Instantiable public final class Peer: Instantiable {
+			    @Received let screenBuilder: Instantiator<Screen>
+			    public init(screenBuilder: Instantiator<Screen>) { self.screenBuilder = screenBuilder }
+			}
+			""")
+
+		#expect(plans == [[
+			"Root",
+			"Screen as screenBuilder: Instantiator<Screen> [peerBuilder = peerBuilder: Instantiator<Peer>?, optional] [screenBuilder = screenBuilder: Instantiator<Screen>, being built]",
+			"Flow as flowBuilder: Instantiator<Flow> [flowBuilder = flowBuilder: Instantiator<Flow>, being built]",
+		]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_plansNothing_whenBodiesOfOneDeclarationPassTheirBound() async throws {
+		// The hub's members declare their labels lazily, which a receive only if available reads through the wrapper's
+		// instance, so no optional parameter takes them and the hub's bodies double with each member: 8 at three members,
+		// which the plan builds, and 16 at four, past the bound, where the mock root has no plan.
+		var hubBodyCounts = [Int: [Int]]()
+		for memberCount in [3, 4] {
+			let plans = try await plans(of: Self.hubOpeningMembersDeclaringLabelsLazily(count: memberCount))
+			hubBodyCounts[memberCount] = plans.map { plan in plan.count { $0.hasPrefix("Hub ") } }
+		}
+		#expect(hubBodyCounts == [3: [8], 4: []])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_plansOptionalParameter_whenAliasReceivesLabelOnlyIfAvailable() async throws {
+		// `T3` receives `logger: Logger` only if available through an alias: the received form is the plain one, so the
+		// optional parameter that takes `logger` provides it as well as `logger: Logger?`, and `T3` has one body.
+		let plans = try await plans(of:
+			"""
+			@Instantiable(generateMock: true) public final class Home: Instantiable {
+			    @Instantiated let logger: Logger
+			    @Instantiated let t3Builder: Instantiator<T3>
+			    public init(logger: Logger, t3Builder: Instantiator<T3>) { self.logger = logger; self.t3Builder = t3Builder }
+			}
+
+			@Instantiable public final class T3: Instantiable {
+			    @Received(fulfilledByDependencyNamed: "logger", ofType: Logger.self, onlyIfAvailable: true) let log: Logger?
+			    @Instantiated let t0Builder: Instantiator<T0>
+			    public init(log: Logger?, t0Builder: Instantiator<T0>) { self.log = log; self.t0Builder = t0Builder }
+			}
+
+			@Instantiable public final class T0: Instantiable {
+			    @Instantiated let logger: Logger
+			    @Instantiated let t3Builder: Instantiator<T3>
+			    public init(logger: Logger, t3Builder: Instantiator<T3>) { self.logger = logger; self.t3Builder = t3Builder }
+			}
+
+			@Instantiable public final class Logger: Instantiable { public init() {} }
+			""")
+
+		#expect(plans == [[
+			"Home",
+			"T3 as t3Builder: Instantiator<T3> [logger = logger: Logger?, optional] [t3Builder = t3Builder: Instantiator<T3>, being built]",
+			"T0 as t0Builder: Instantiator<T0> [t0Builder = t0Builder: Instantiator<T0>, being built]",
+		]])
+	}
+
 	// MARK: Private
+
+	/// A mock root that opens a hub, which opens `count` members and builds a leaf that receives each member's label only
+	/// if available; each member declares its own label lazily and opens the hub again.
+	private static func hubOpeningMembersDeclaringLabelsLazily(count: Int) -> String {
+		let members = (0..<count)
+		var types = [
+			"""
+			@Instantiable(generateMock: true) public final class Root: Instantiable {
+			    @Instantiated let hubBuilder: Instantiator<Hub>
+			    public init(hubBuilder: Instantiator<Hub>) { self.hubBuilder = hubBuilder }
+			}
+			""",
+			"""
+			@Instantiable public final class Hub: Instantiable {
+			\(members.map { "    @Instantiated let member\($0)Builder: Instantiator<Member\($0)>" }.joined(separator: "\n"))
+			    @Instantiated let leaf: Leaf
+			    public init(\(members.map { "member\($0)Builder: Instantiator<Member\($0)>, " }.joined())leaf: Leaf) {
+			\(members.map { "        self.member\($0)Builder = member\($0)Builder" }.joined(separator: "\n"))
+			        self.leaf = leaf
+			    }
+			}
+			""",
+			"""
+			@Instantiable public final class Leaf: Instantiable {
+			\(members.map { "    @Received(onlyIfAvailable: true) let label\($0): Label\($0)?" }.joined(separator: "\n"))
+			    public init(\(members.map { "label\($0): Label\($0)?" }.joined(separator: ", "))) {
+			\(members.map { "        self.label\($0) = label\($0)" }.joined(separator: "\n"))
+			    }
+			}
+			""",
+		]
+		for member in members {
+			types.append("""
+			@Instantiable public final class Member\(member): Instantiable {
+			    @Instantiated let label\(member): LazilyInstantiated<Label\(member)>
+			    @Instantiated let hubBuilder: Instantiator<Hub>
+			    public init(label\(member): LazilyInstantiated<Label\(member)>, hubBuilder: Instantiator<Hub>) { self.label\(member) = label\(member); self.hubBuilder = hubBuilder }
+			}
+
+			@Instantiable public final class Label\(member): Instantiable { public init() {} }
+			""")
+		}
+		return types.joined(separator: "\n\n")
+	}
+
+	/// The descriptions of the bodies each mock root's plan builds, then those today's tree takes that the plan lacks,
+	/// for every mock root of `swiftFileContent`, compared whatever its shape.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func plans(of swiftFileContent: String) async throws -> [[String]] {
+		let (stream, continuation) = AsyncStream.makeStream(of: [String].self)
+		try await RootTreeChoiceObservation.$comparesOnlyRootsThePlanAdmits.withValue(false) {
+			try await MockVariantBodyObservation.$planObserver.withValue(TaskLocalFunction { mockRoot, bodiesOfPlan, todaysBodiesPlanLacks in
+				continuation.yield([mockRoot] + bodiesOfPlan + todaysBodiesPlanLacks.map { "lacks \($0)" })
+			}) {
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: [swiftFileContent],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		}
+		continuation.finish()
+		var plans = [[String]]()
+		for await plan in stream {
+			plans.append(plan)
+		}
+		return plans
+	}
 
 	private struct Bodies: Equatable {
 		let place: String
