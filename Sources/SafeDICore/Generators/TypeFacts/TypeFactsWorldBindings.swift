@@ -99,7 +99,7 @@ struct TypeFactsWorldBindings: Sendable {
 	/// The 32-bit elements of the world's IDs of the module's, by which a world served reads the module's rows: two for
 	/// each ID.
 	var idMapElementCount: Int {
-		served.map { 2 * ($0.properties.count + $0.locations.count + $0.modules.count) } ?? 0
+		served.map { 2 * ($0.locations.count + $0.modules.count) } ?? 0
 	}
 
 	/// What a world served reads of the module: one reference, which each row read from the module holds.
@@ -109,7 +109,6 @@ struct TypeFactsWorldBindings: Sendable {
 			self.cleanOwnRowCount = cleanOwnRowCount
 			declarations = moduleIDs.declarations
 			self.ownNodes = ownNodes
-			properties = TypeFactsWorldIDsOfModuleIDs(moduleIDs.properties)
 			locations = TypeFactsWorldIDsOfModuleIDs(moduleIDs.declarationLocations)
 			modules = TypeFactsWorldIDsOfModuleIDs(moduleIDs.modules)
 		}
@@ -121,8 +120,8 @@ struct TypeFactsWorldBindings: Sendable {
 		let ownNodes: [Int32]
 		/// How many of them are clean: declarations an earlier build gave their module IDs where they were not clean.
 		let cleanOwnRowCount: Int
-		/// The world's ID of each module ID its rows name.
-		let properties: TypeFactsWorldIDsOfModuleIDs
+		/// The world's ID of each module ID its rows name: a property's ID is the module's tables' in both
+		/// (`TypeFactsModuleTables`), so only locations and modules are translated.
 		let locations: TypeFactsWorldIDsOfModuleIDs
 		let modules: TypeFactsWorldIDsOfModuleIDs
 
@@ -179,7 +178,7 @@ struct TypeFactsBindingRow: RandomAccessCollection, Sendable {
 		let binding = moduleRow[moduleRow.startIndex + position]
 		return TypeFactsWorldBinding(
 			label: binding.label,
-			property: served.properties.worldID(of: binding.property),
+			property: binding.property,
 			declaringType: declaringType,
 			declarationLocation: binding.declarationLocation < 0 ? -1 : served.locations.worldID(of: binding.declarationLocation),
 			parameterTakingType: -1,

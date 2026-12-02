@@ -47,16 +47,6 @@ struct TypeFactsModuleIDs: Sendable {
 			)
 		}
 
-		/// The module's ID of `property`, which `interner` gave `propertyID`: found by its class.
-		mutating func id(of propertyID: PropertyID, interner: ConstructionInterner) -> Int32 {
-			properties.id(ofClass: interner.classID(of: propertyID).raw, global: propertyID.raw, hashed: &valuesHashed) { interner.property(propertyID) }
-		}
-
-		/// The module's ID of `property`, which no record holds an ID of: found by its value.
-		mutating func id(of property: Property) -> Int32 {
-			properties.id(ofValue: property, hashed: &valuesHashed)
-		}
-
 		mutating func id(of location: Dependency.DeclarationLocation) -> Int32 {
 			declarationLocations.id(of: location)
 		}
@@ -65,21 +55,7 @@ struct TypeFactsModuleIDs: Sendable {
 			moduleNames.id(of: name)
 		}
 
-		/// The ID `tables` give `label`, which `interner` gave: found by its class, as a world finds it.
-		mutating func labelID(of label: LabelID, interner: ConstructionInterner, in tables: inout TypeFactsModuleTables) -> Int32 {
-			tables.labels.id(ofClass: interner.classID(of: label).raw, global: label.raw, hashed: &valuesHashed) { interner.label(label) }
-		}
-
-		/// The ID `tables` give the label `text`, which no record holds an ID of: found by its text, as a world finds it.
-		mutating func labelID(ofText text: String, in tables: inout TypeFactsModuleTables) -> Int32 {
-			tables.labels.id(ofValue: text, hashed: &valuesHashed)
-		}
-
-		/// The property, location and module name of a module ID, for an observer's descriptions alone.
-		func property(_ id: Int32) -> Property {
-			properties.values[Int(id)]
-		}
-
+		/// The location and module name of a module ID, for an observer's descriptions alone.
 		func declarationLocation(_ id: Int32) -> Dependency.DeclarationLocation {
 			declarationLocations.values[Int(id)]
 		}

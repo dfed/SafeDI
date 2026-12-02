@@ -110,6 +110,7 @@ struct TypeFactsModuleBindings: Sendable {
 		var newRows = [Row](repeating: none, count: worldModuleIDs.declarations.count(where: { $0 >= firstNewDeclaration }))
 		var newBindings = [Binding]()
 		var newBindingsBefore = [Int32]()
+		var valuesHashed = 0
 		func declaredEdges(from index: Int) -> [Int] {
 			graph.edgeIndices(from: index).filter { !world.edgeFacts[$0].isFill }
 		}
@@ -135,11 +136,15 @@ struct TypeFactsModuleBindings: Sendable {
 					},
 					bind: { binding in
 						let location = binding.location.map { moduleIDs.id(of: $0) } ?? -1
+						// The tables' IDs, which the world gave each label and property already, found by class as it found them.
 						let (label, property) = switch binding.property {
 						case let .id(propertyID):
-							(moduleIDs.labelID(of: interner.labelID(of: propertyID), interner: interner, in: &tables), moduleIDs.id(of: propertyID, interner: interner))
+							(
+								tables.labels.id(ofClass: interner.classID(of: interner.labelID(of: propertyID)).raw, global: interner.labelID(of: propertyID).raw, hashed: &valuesHashed) { interner.label(interner.labelID(of: propertyID)) },
+								tables.properties.id(ofClass: interner.classID(of: propertyID).raw, global: propertyID.raw, hashed: &valuesHashed) { interner.property(propertyID) },
+							)
 						case let .value(property):
-							(moduleIDs.labelID(ofText: property.label, in: &tables), moduleIDs.id(of: property))
+							(tables.labels.id(ofValue: property.label, hashed: &valuesHashed), tables.properties.id(ofValue: property, hashed: &valuesHashed))
 						}
 						newBindings.append(Binding(label: label, property: property, declarationLocation: location, isReceivedOnlyIfAvailable: binding.isReceivedOnlyIfAvailable, isReboundByBuilderFunction: binding.isRebound, isForwarded: binding.isForwarded))
 					},
@@ -175,7 +180,7 @@ struct TypeFactsModuleBindings: Sendable {
 				of: worldBindings.map { binding in
 					Binding(
 						label: binding.label,
-						property: worldModuleIDs.properties[Int(binding.property)],
+						property: binding.property,
 						declarationLocation: binding.declarationLocation < 0 ? -1 : worldModuleIDs.declarationLocations[Int(binding.declarationLocation)],
 						isReceivedOnlyIfAvailable: binding.isReceivedOnlyIfAvailable,
 						isReboundByBuilderFunction: binding.isReboundByBuilderFunction,
@@ -194,7 +199,7 @@ struct TypeFactsModuleBindings: Sendable {
 	/// A row as text, for an observer alone: each binding, then each declared edge's count before it, then the module.
 	private func description(of rowBindings: ArraySlice<Binding>, before: ArraySlice<Int32>, module: Int32, moduleIDs: TypeFactsModuleIDs.Builder, tables: TypeFactsModuleTables) -> [String] {
 		rowBindings.map { binding in
-			var text = "\(tables.labels.values[Int(binding.label)]): \(moduleIDs.property(binding.property).asSource)"
+			var text = "\(tables.labels.values[Int(binding.label)]): \(tables.properties.values[Int(binding.property)].asSource)"
 			if binding.declarationLocation >= 0 {
 				let location = moduleIDs.declarationLocation(binding.declarationLocation)
 				let path = location.filePath
