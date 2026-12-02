@@ -602,6 +602,7 @@ struct MockWorldsSharing: Sendable {
 	mutating func takingWorlds() -> MockWorldsHandedOut {
 		let taken = shared.takingWorlds()
 		namingLater?.droppingTopGraphs()
+		rows.droppingWorlds()
 		handedOutWorlds = taken.indices.map { index in
 			taken[index].map { HandedOutWorld(builtWholeReason: reasonWorldIsBuiltWhole(ofWorld: index, sharedWorld: $0), frontierCalls: $0.frontierCalls, frontierSharedNodes: $0.frontiers.map(\.sharedNode)) }
 		}
@@ -613,7 +614,7 @@ struct MockWorldsSharing: Sendable {
 		indexByMockedType[mockedType]
 	}
 	/// The rows of the shared graph, made with each world's names.
-	let rows: MockWorldsRows
+	private(set) var rows: MockWorldsRows
 	/// Each row the worlds reach with its children placed, expanded once for the module (`MockWorldsExpandedRows`).
 	let expandedRows: MockWorldsExpandedRows
 	/// The configuration records of the rows, with no entry yet: the module's one set, which the driver fills serially
