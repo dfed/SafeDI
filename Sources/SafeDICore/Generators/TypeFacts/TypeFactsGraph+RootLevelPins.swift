@@ -49,6 +49,7 @@ extension TypeFactsGraph {
 	/// over the root's children; it is built only for a world whose pins pin something, and dies with the graph.
 	static func rootLevelReceives(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
+		pins: TypeFactsMockRootPins,
 		edgeIsFill: [Bool],
 		receives: TypeFactsReceives,
 		onlyIfAvailable: BitRows,
@@ -56,11 +57,9 @@ extension TypeFactsGraph {
 		ownOnlyIfAvailableReceives: [[OwnOnlyIfAvailableReceive]],
 		properties: [Property],
 		unwrapped: TypeFactsSharedValues<Int32>,
-		requiredSetsBeneath: (Int) -> [MockWorldsPinColumns.RequiredSet],
 		hiddenExactly: (_ node: Int, _ insert: (Int32) -> Void) -> Void,
 		hiddenUnwrapped: (_ node: Int, _ insert: (Int32) -> Void) -> Void,
 	) -> TypeFactsReceives? {
-		let pins = TypeFactsMockRootPins(graph: graph, root: 0, edgeIsFill: edgeIsFill, requiredSetsBeneath: requiredSetsBeneath)
 		guard pins.pinsAnyReceive else { return nil }
 		let nodes = graph.nodes
 		func isPinnable(_ property: Int32) -> Bool {
