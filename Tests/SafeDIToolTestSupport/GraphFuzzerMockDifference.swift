@@ -51,10 +51,14 @@ import SwiftSyntax
 ///   the places entered, so no node’s place in the tree shows there: the one read of a dropped field is the field of the
 ///   handed configuration a function hands on as it enters a child’s place (`__safeDI_entered.configuration.<label>`,
 ///   handed to `__safeDI_entered.entering`), where the outcome that lacks the field hands a new configuration of the
-///   field’s type (`NodeRecords.mockArgumentsHanded(to:labeled:by:in:slots:)`), and it reads as that. In a mock that
-///   may leave a place out, that call enters the place left out (`__safeDI_entered.leavingOut.entering`), where the
-///   outcome with the field hands it only where the places are not left out, or hands the field of the overrides a
-///   function without places entered takes, and that call reads as the other's (`leftOutEntryOfDroppedField(_:)`). A dropped field
+///   field’s type (`NodeRecords.mockArgumentsHanded(to:labeled:by:in:slots:)`), and it reads as that. Where the other
+///   outcome's mock may leave a place out, that call enters the place left out (`__safeDI_entered.leavingOut.entering`),
+///   whether or not this outcome's mock leaves any out, since which edge the configurations leave out follows type names
+///   (`Rendering.leavesPlacesOut(_:)`); the outcome with the field hands it only where the places are not left out, or
+///   hands the field of the overrides a function without places entered takes, and that call reads as the other's
+///   (`leftOutEntryOfDroppedField(_:)`). A construction in a function no configuration able to set an override reaches
+///   (`functionsEnteredOnlyWithNewConfigurations(in:)`) passes its default-valued fields, which the other outcome, with
+///   no field through which one could, leaves to their defaults, so those arguments go with the field too. A dropped field
 ///   is the field of an edge that closes a cycle, so the child it configures is on that cycle and its place is entered
 ///   by name: a call that enters the nearest place of a type, or only hands the places on, hands no dropped field, and
 ///   such a read there is not forgiven.
@@ -92,22 +96,26 @@ struct GraphFuzzerMockDifference: Sendable {
 		let otherFile = Parser.parse(source: otherCode)
 		guard !file.hasError, !otherFile.hasError else { return [] }
 
-		func form(of file: SourceFileSyntax, in fields: Fields, dropping droppedFields: Set<ConfigurationField>, sorted: Bool, recordingTo movableLists: MovableLists = MovableLists()) -> [UInt8] {
+		func form(of file: SourceFileSyntax, in fields: Fields, dropping droppedFields: Set<ConfigurationField>, sorted: Bool, besideFileThatLeavesPlacesOut otherFileLeavesPlacesOut: Bool, recordingTo movableLists: MovableLists = MovableLists()) -> [UInt8] {
 			let collector = MockMethodCollector(viewMode: .sourceAccurate)
 			collector.walk(file)
-			var rendering = Rendering(fields: fields, droppedFields: droppedFields, mockMethods: collector, sortsParametersAndFields: sorted, breaksLabelTiesByText: renaming?.changesOrderOfTypeNames == true, movableLists: movableLists)
+			var rendering = Rendering(fields: fields, droppedFields: droppedFields, mockMethods: collector, sortsParametersAndFields: sorted, breaksLabelTiesByText: renaming?.changesOrderOfTypeNames == true, movableLists: movableLists, otherFileLeavesPlacesOut: otherFileLeavesPlacesOut)
 			rendering.functionsEnteredOnlyWithNewConfigurations = rendering.functionsEnteredOnlyWithNewConfigurations(in: file)
 			return GraphFuzzerExtensionOrder.sortingExtensionsWithinTheirPlaces(in: rendering.text(of: Syntax(file), in: Rendering.Scope()))
 		}
 		let sortsParametersAndFields = renaming.map { $0.reversesLabels || $0.changesOrderOfTypeNames } ?? false
-		let unchanged = form(of: file, in: fields, dropping: [], sorted: false)
-		let otherUnchanged = form(of: otherFile, in: otherFields, dropping: [], sorted: false)
-		let withoutFields = form(of: file, in: fields, dropping: droppedFields, sorted: false)
-		let otherWithoutFields = form(of: otherFile, in: otherFields, dropping: otherDroppedFields, sorted: false)
+		// The entry of a dropped field reads as the other outcome's, which enters it left out where that outcome's mock
+		// leaves places out.
+		let fileLeavesPlacesOut = Rendering.leavesPlacesOut(file)
+		let otherFileLeavesPlacesOut = Rendering.leavesPlacesOut(otherFile)
+		let unchanged = form(of: file, in: fields, dropping: [], sorted: false, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut)
+		let otherUnchanged = form(of: otherFile, in: otherFields, dropping: [], sorted: false, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut)
+		let withoutFields = form(of: file, in: fields, dropping: droppedFields, sorted: false, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut)
+		let otherWithoutFields = form(of: otherFile, in: otherFields, dropping: otherDroppedFields, sorted: false, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut)
 		let movableLists = MovableLists()
 		let otherMovableLists = MovableLists()
-		let withoutFieldsSorted = form(of: file, in: fields, dropping: droppedFields, sorted: sortsParametersAndFields, recordingTo: movableLists)
-		let otherWithoutFieldsSorted = form(of: otherFile, in: otherFields, dropping: otherDroppedFields, sorted: sortsParametersAndFields, recordingTo: otherMovableLists)
+		let withoutFieldsSorted = form(of: file, in: fields, dropping: droppedFields, sorted: sortsParametersAndFields, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut, recordingTo: movableLists)
+		let otherWithoutFieldsSorted = form(of: otherFile, in: otherFields, dropping: otherDroppedFields, sorted: sortsParametersAndFields, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut, recordingTo: otherMovableLists)
 
 		guard withoutFieldsSorted == otherWithoutFieldsSorted, listsThatMovedAreInLabelOrder(movableLists, otherMovableLists) else { return [] }
 		var reasons = [Reason]()
@@ -470,6 +478,9 @@ private struct Rendering {
 	/// order of type names reorders.
 	let breaksLabelTiesByText: Bool
 	let movableLists: MovableLists
+	/// Whether the other outcome's file leaves a place out (`leavesPlacesOut(_:)`), which decides how it enters the
+	/// place of a field this file has and it lacks.
+	let otherFileLeavesPlacesOut: Bool
 	/// The functions of a mock laid out from node records that no configuration able to set an override reaches once
 	/// each dropped field reads as a new configuration, and that a dropped field reaches
 	/// (`functionsEnteredOnlyWithNewConfigurations(in:)`).
@@ -488,7 +499,7 @@ private struct Rendering {
 		} else if let call = node.as(FunctionCallExprSyntax.self), scope.isInFunctionBody, let entry = leftOutEntryOfDroppedField(call) {
 			// The other outcome has no field to hand, so its call enters the place left out with a new configuration of the
 			// field's type.
-			let enteredPlaces = Self.mayLeavePlacesOut(around: Syntax(call)) ? "\(Self.enteredPlacesParameterName).\(Self.leavingOutMemberName)" : Self.enteredPlacesParameterName
+			let enteredPlaces = otherFileLeavesPlacesOut ? "\(Self.enteredPlacesParameterName).\(Self.leavingOutMemberName)" : Self.enteredPlacesParameterName
 			return "\(call.leadingTrivia)\(enteredPlaces).\(Self.enteringFunctionName)(\(entry.slot), \(entry.field.type)()\(entry.entersNearestOfType ? ", \(Self.nearestOfTypeArgumentLabel): true" : ""))\(call.trailingTrivia)"
 		} else if let list = node.as(LabeledExprListSyntax.self), scope.isInFunctionBody {
 			return argumentsText(of: list, in: scope)
@@ -662,6 +673,10 @@ private struct Rendering {
 			          read.endsIn(label == mockOverridesParameterName ? nil : label)
 			{
 				label == Self.overrideBuilderName ? Place(text: "\(label): nil", sortedAs: nil) : nil
+			} else if let label = argument.label?.text, readsDefaultOfNewConfiguration(argument.expression, labeled: label, in: list) {
+				// No configuration that could set an override reaches the function, so the other outcome, which has no field
+				// through which one could, leaves the parameter its default, which the new configuration's field holds.
+				nil
 			} else if argument.label == nil, handsConfigurationToEnteredPlaces(list), let field = droppedFieldOfHandedConfiguration(readBy: argument.expression) {
 				// The other outcome's configuration has no such field, so its function hands the places a new configuration
 				// of the field's type.
@@ -683,6 +698,30 @@ private struct Rendering {
 		      callee.base?.trimmedDescription == scope.extendedType
 		else { return nil }
 		return scope.optionalParametersOfPublicMock.contains(label) || argument.expression.is(NilLiteralExprSyntax.self) ? label : nil
+	}
+
+	/// Whether `expression`, passed as the argument labeled `label` in `list`, reads the default-valued field of that label
+	/// from the configuration handed to a function of a mock laid out from node records that is handed only new
+	/// configurations once each dropped field reads as one (`functionsEnteredOnlyWithNewConfigurations`):
+	/// `__safeDI_entered.configuration.<label>`, or `…<label>()` where the field is a `@Sendable` autoclosure. The other
+	/// outcome builds that function's node with no configuration to read, so its construction leaves the parameter its
+	/// default, and a new configuration's field holds the same default, since the generator passes a field the node's
+	/// construction would leave out only where a hand-written mock declares its own default for it
+	/// (`MockLowering.OneWayConstruction`), which the other outcome then passes too.
+	private func readsDefaultOfNewConfiguration(_ expression: ExprSyntax, labeled label: String, in list: LabeledExprListSyntax) -> Bool {
+		guard let call = list.parent?.as(FunctionCallExprSyntax.self), !isBuilderCall(call) else { return false }
+		let read: MemberAccessExprSyntax? = if let readCall = expression.as(FunctionCallExprSyntax.self), readCall.arguments.isEmpty, readCall.trailingClosure == nil {
+			readCall.calledExpression.as(MemberAccessExprSyntax.self)
+		} else {
+			expression.as(MemberAccessExprSyntax.self)
+		}
+		guard let read, read.declName.baseName.text == label, Self.isHandedConfiguration(read.base) else { return false }
+		var ancestor = Syntax(list).parent
+		while let current = ancestor, !current.is(FunctionDeclSyntax.self) {
+			ancestor = current.parent
+		}
+		guard let function = ancestor?.as(FunctionDeclSyntax.self) else { return false }
+		return functionsEnteredOnlyWithNewConfigurations.contains(function.name.text)
 	}
 
 	/// Whether `list` is the arguments of the call that creates a configuration's storage, one for each of its fields.
@@ -717,8 +756,8 @@ private struct Rendering {
 	/// (`__safeDI_entered.configuration.<label>`), in a mock that may leave a place out read only where the places entered
 	/// are not left out (`__safeDI_entered.isLeftOut ? C() : __safeDI_entered.configuration.<label>`), or a field of the
 	/// configuration a function that takes no places entered is handed as its overrides (`safeDIOverrides.<label>`). The
-	/// other outcome, whose configuration has no such field, hands a new configuration of the field's type, and in a mock
-	/// that may leave a place out enters the place left out (`__safeDI_entered.leavingOut.entering(<slot>, C())`), as its
+	/// other outcome, whose configuration has no such field, hands a new configuration of the field's type, and where its
+	/// mock may leave a place out enters the place left out (`__safeDI_entered.leavingOut.entering(<slot>, C())`), as its
 	/// edge is one the configurations leave out.
 	func leftOutEntryOfDroppedField(_ call: FunctionCallExprSyntax) -> (slot: String, field: GraphFuzzerMockDifference.ConfigurationField, entersNearestOfType: Bool)? {
 		let arguments = Array(call.arguments)
@@ -734,6 +773,17 @@ private struct Rendering {
 		      let field = droppedFieldHandedWhereNotLeftOut(by: arguments[1].expression)
 		else { return nil }
 		return (arguments[0].expression.trimmedDescription, field, entersNearestOfType)
+	}
+
+	/// Whether a mock method of `file` may leave a place out (`mayLeavePlacesOut(around:)`). Which edge of a lazy cycle the
+	/// configurations leave out follows type names, so under a renaming one outcome's mock may leave a place out where the
+	/// other's leaves none, and the outcome that lacks a field enters its place left out exactly where its own mock leaves
+	/// places out.
+	static func leavesPlacesOut(_ file: SourceFileSyntax) -> Bool {
+		file.tokens(viewMode: .sourceAccurate).contains { token in
+			guard token.tokenKind == .identifier(isLeftOutMemberName) || token.tokenKind == .identifier(leavingOutMemberName) else { return false }
+			return mayLeavePlacesOut(around: Syntax(token))
+		}
 	}
 
 	/// Whether the mock method around `position` may leave a place out: its own places entered declare `leavingOut`
