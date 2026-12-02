@@ -64,12 +64,32 @@ enum TypeFactsFillSendability {
 
 	/// A dispatcher a call's record declares, keyed by text rather than by a world's IDs: it reads the call's record alone
 	/// (its called builders, and the sites its fills fill), so a store of record facts makes it once per record
-	/// (`TypeFactsRecordFacts.ByRecord.fillSendabilityDispatchers(of:)`), and each world that reaches the call interns its
+	/// (`TypeFactsRecordFacts.ByRecord.fillSendabilityCall(of:)`), and each world that reaches the call interns its
 	/// keys.
 	struct RecordDispatcher: Sendable {
 		let key: String
 		let isSendableFamily: Bool
 		let targets: [String]
+	}
+
+	/// What a walk reads of a call's record: its dispatchers (`recordDispatchers(of:)`), and the key of each fill the call
+	/// passes (`ScopeGenerator.fillKey(of:)`) by its place among the record's hole arguments, empty for an argument that
+	/// is no fill. Made once per record, so every world that reaches the call holds the same keys.
+	struct RecordCall: Sendable {
+		init(of scope: ConstructionScope) {
+			dispatchers = TypeFactsFillSendability.recordDispatchers(of: scope)
+			fillKeys = scope.holeArguments.map { argument in
+				switch argument {
+				case let .fill(hole, _, _):
+					ScopeGenerator.fillKey(of: hole)
+				case .passUp:
+					""
+				}
+			}
+		}
+
+		let dispatchers: [RecordDispatcher]
+		let fillKeys: [String]
 	}
 
 	/// The dispatchers the tree declares for the call `scope` makes where no enclosing call declares one of their enums

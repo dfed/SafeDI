@@ -833,11 +833,13 @@ struct TypeFactsGraph: Sendable {
 	/// The fills and dispatchers of a call that decide which of its fills are `@Sendable` (`TypeFactsFillSendability.Call`):
 	/// each fill edge's place, and the dispatchers its record declares (`TypeFactsFillSendability.recordDispatchers(of:)`),
 	/// their keys interned into the world's.
-	fileprivate static func sendabilityCall(at node: Int32, fillEdges: [(edge: Int32, hole: SeamSignature.Hole)], dispatchers: [TypeFactsFillSendability.RecordDispatcher], keys: inout TypeFactsInterner<String>) -> TypeFactsFillSendability.Call {
-		let fills = fillEdges.map { edge, hole in
-			TypeFactsFillSendability.Fill(edge: edge, key: keys.id(of: ScopeGenerator.fillKey(of: hole)), holeIsSendable: hole.isSendable)
+	/// The fills' keys are the record's (`TypeFactsFillSendability.RecordCall`), by each fill's place among its record's
+	/// hole arguments, `fillEntries`: made once per record, so the worlds that reach the call hold one copy of each.
+	fileprivate static func sendabilityCall(at node: Int32, fillEdges: [(edge: Int32, hole: SeamSignature.Hole)], fillEntries: [Int32], call: TypeFactsFillSendability.RecordCall, keys: inout TypeFactsInterner<String>) -> TypeFactsFillSendability.Call {
+		let fills = zip(fillEdges, fillEntries).map { fillEdge, entry in
+			TypeFactsFillSendability.Fill(edge: fillEdge.edge, key: keys.id(of: call.fillKeys[Int(entry)]), holeIsSendable: fillEdge.hole.isSendable)
 		}
-		let interned = dispatchers.map { dispatcher in
+		let interned = call.dispatchers.map { dispatcher in
 			TypeFactsFillSendability.Dispatcher(
 				key: keys.id(of: dispatcher.key),
 				isSendableFamily: dispatcher.isSendableFamily,
@@ -3571,9 +3573,12 @@ struct TypeFactsWalk {
 			guard frontier == nil else { return [] }
 			let edges = declaration.edges
 			var fillEdges = [(edge: Int32, hole: SeamSignature.Hole)]()
+			// Each fill edge's place among its record's hole arguments, which keys the record's fill keys.
+			var fillEntries = [Int32]()
 			for edge in edges {
 				if let filledHole = edge.filledHole {
 					fillEdges.append((Int32(edgeEntries.count), filledHole))
+					fillEntries.append(edge.entry)
 				}
 				edgeEntries.append(edge.entry)
 				edgeIsFill.append(edge.filledHole != nil)
@@ -3581,7 +3586,7 @@ struct TypeFactsWalk {
 			if !fillEdges.isEmpty {
 				fillHoles += fillEdges
 				fillsOfCalls.append(FillsOfCall(scope: declaration.scope, fillEdges: fillEdges))
-				sendabilityCalls.append(TypeFactsGraph.sendabilityCall(at: nodeIndex, fillEdges: fillEdges, dispatchers: recordFacts.fillSendabilityDispatchers(of: declaration.scope), keys: &fillKeys))
+				sendabilityCalls.append(TypeFactsGraph.sendabilityCall(at: nodeIndex, fillEdges: fillEdges, fillEntries: fillEntries, call: recordFacts.fillSendabilityCall(of: declaration.scope), keys: &fillKeys))
 			}
 			return edges.map { sharedDeclaration($0.target) }
 		}

@@ -411,7 +411,7 @@ struct MockWorldsSharedGraph: Sendable {
 		for id in 0..<Int32(table.declarationCount) {
 			let scope = table.declaration(ofID: id).scope
 			_ = recordFacts.facts(of: scope)
-			_ = recordFacts.fillSendabilityDispatchers(of: scope)
+			_ = recordFacts.fillSendabilityCall(of: scope)
 		}
 		let rowsGraph = build.rowsGraph
 		var frontierRowsByNode = [TypeFactsGraph.FrontierRows?](repeating: nil, count: rowsGraph.graph.nodes.count)
