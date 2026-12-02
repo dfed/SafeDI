@@ -349,6 +349,23 @@ enum NodeRecordsChecks {
 		}
 	}
 
+	/// Runs `generate`, holding back each report node records make until it returns, and hands them on, in the order they
+	/// came, only if it returns: a run that throws generates nothing, and its mock roots, lowered before a whole-module
+	/// check rejects the module, would otherwise be judged and read as roots of the run.
+	static func handingOnReportsOnlyIfGenerateReturns<Result>(_ generate: () async throws -> Result) async throws -> Result {
+		guard let observer = NodeRecordsObservation.observer else {
+			return try await generate()
+		}
+		let heldReports = HeldNodeRecordsReports()
+		let result = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { heldReports.add($0) }) {
+			try await generate()
+		}
+		for report in heldReports.reports() {
+			observer(report)
+		}
+		return result
+	}
+
 	/// Handed the totals of the oracle's events of each run that observes node records (`NodeRecordsOracleTally`), so a
 	/// corpus can pin them: a new path that takes a root's code from records and skips the comparison moves a pin.
 	@TaskLocal static var oracleTallyObserver: TaskLocalFunction<@Sendable (NodeRecordsOracleTally) -> Void>?
@@ -1009,6 +1026,21 @@ public struct NodeRecordsOracleTally: Sendable, Equatable {
 }
 
 /// The oracle's events of one run, in the order they arrived, which only their totals are read in.
+/// The reports of a run of `generate` held until it returns (`NodeRecordsChecks.handingOnReportsOnlyIfGenerateReturns`).
+private final class HeldNodeRecordsReports: Sendable {
+	// An `NSLock` rather than a `Mutex`, which needs macOS 15: this target compiles for the package’s `platforms`.
+	private let lock = NSLock()
+	nonisolated(unsafe) private var heldReports = [NodeRecordsReport]()
+
+	func add(_ report: NodeRecordsReport) {
+		lock.withLock { heldReports.append(report) }
+	}
+
+	func reports() -> [NodeRecordsReport] {
+		lock.withLock { heldReports }
+	}
+}
+
 private final class NodeRecordsOracleEvents: Sendable {
 	// An `NSLock` rather than a `Mutex`, which needs macOS 15: this target compiles for the package’s `platforms`.
 	private let lock = NSLock()
