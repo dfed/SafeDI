@@ -177,6 +177,17 @@ struct MockProgramComparisonTests {
 	}
 
 	@Test
+	func compare_isEqual_whenOneSideReadsADefaultThroughTheEnteredPlacesAndTheOtherSpellsItsConfiguration() {
+		#expect(MockProgramComparison.compare(records: (Self.enteredDefaultRecords, []), walk: (Self.enteredDefaultWalk, [])) == .equal)
+	}
+
+	@Test
+	func compare_isDifferent_whenADefaultReadThroughTheEnteredPlacesIsAnotherConfigurationsDefault() {
+		let walk = Self.edited(Self.enteredDefaultWalk, replacing: "flag: S1311_RepeatBadge.SafeDIMockConfiguration().flag()", with: "flag: S1311_RepeatScreen.SafeDIMockConfiguration().flag()")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.enteredDefaultRecords, []), walk: (walk, []))))
+	}
+
+	@Test
 	func compare_isEqual_whenOneSideReadsALazyCellFirstBeforeItsCycleFunctionAndTheOtherWhereAValueBeneathIsBuilt() {
 		#expect(MockProgramComparison.compare(records: (Self.lazyLabelRecords, []), walk: (Self.lazyLabelWalk, [])) == .equal)
 	}
@@ -361,6 +372,227 @@ struct MockProgramComparisonTests {
 	        self.init(log: log, session: session)
 	    }
 	}
+	"""
+
+	/// A mock whose cycle leaves a type's configuration out, so the records read its default through the entered places,
+	/// `__safeDI_entered.configuration.flag()`.
+	private static let enteredDefaultRecords = """
+	#if DEBUG
+	extension S1311_RepeatRoot {
+	    /// Overrides for the mock dependency tree.
+	    struct SafeDIOverrides {
+	        init(
+	            repeatScreen: S1311_RepeatScreen.SafeDIMockConfiguration = .init()
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                repeatScreen: repeatScreen
+	            )
+	        }
+
+	        var repeatScreen: S1311_RepeatScreen.SafeDIMockConfiguration { __safeDI_storage.repeatScreen }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage: Sendable {
+	            init(
+	                repeatScreen: S1311_RepeatScreen.SafeDIMockConfiguration
+	            ) {
+	                self.repeatScreen = repeatScreen
+	            }
+
+	            let repeatScreen: S1311_RepeatScreen.SafeDIMockConfiguration
+	        }
+	    }
+
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S1311_RepeatRoot {
+	        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+	            let configuration: Configuration
+	        }
+	        nonisolated final class __safeDI_Place: Sendable {
+	            let slot: Int?
+	            let isNearestOfType: Bool
+	            let configured: any Sendable
+	            let above: __safeDI_Place?
+	            let jump: __safeDI_Place?
+	            let nearestOfTypeAbove: __safeDI_Place?
+	            let configuredType: ObjectIdentifier
+	            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+	            let depth: Int
+	            let isLeftOut: Bool
+	            let entered0: UInt64
+	            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, isLeftOut: Bool, above: __safeDI_Place?) {
+	                self.slot = slot
+	                self.isNearestOfType = isNearestOfType
+	                self.configured = configured
+	                self.above = above
+	                self.isLeftOut = isLeftOut
+	                let depthAbove = above?.depth ?? 0
+	                let near = above?.jump
+	                let nearDepth = near?.depth ?? 0
+	                depth = depthAbove + 1
+	                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+	                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+	                nearestOfTypeAbove = nearestAbove
+	                configuredType = ObjectIdentifier(type(of: configured))
+	                if isNearestOfType, let nearestAbove {
+	                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+	                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+	                    nearestOfEachTypeAbove = nearestOfEachType
+	                } else {
+	                    nearestOfEachTypeAbove = [:]
+	                }
+	                let word = slot.map { $0 >> 6 } ?? -1
+	                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+	                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+	            }
+	            func has(_ slot: Int) -> Bool {
+	                let bit: UInt64 = 1 << UInt64(slot & 63)
+	                switch slot >> 6 {
+	                case 0: return entered0 & bit != 0
+	                default: return false
+	                }
+	            }
+	        }
+	        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+	            let configuration: Configuration
+	            var top: __safeDI_Place?
+	            var isLeftOut = false
+	            var leavingOut: __safeDI_Entered<Configuration> { .init(configuration: configuration, top: top, isLeftOut: true) }
+	            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+	                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+	                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+	                if let candidate = place, candidate.configuredType != type {
+	                    place = candidate.nearestOfEachTypeAbove[type]
+	                }
+	                guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
+	                return found.configuration
+	            }
+	            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+	                if var place = top, place.has(slot) {
+	                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+	                        place = next
+	                    }
+	                    if let found = place.configured as? __safeDI_Configured<Handed> {
+	                        return .init(configuration: place.isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
+	                    }
+	                }
+	                if nearestOfType, let nearest = nearest(Handed.self) {
+	                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), isLeftOut: false, above: top))
+	                }
+	                let configuration = handed()
+	                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+	            }
+	            func passing<Handed: Sendable>(_ handed: Handed) -> __safeDI_Entered<Handed> {
+	                .init(configuration: handed, top: top, isLeftOut: isLeftOut)
+	            }
+	        }
+	        let __safeDI_entered = __safeDI_Entered(configuration: ())
+	        @Sendable nonisolated func __safeDI_repeatFlow(__safeDI_entered: __safeDI_Entered<S1311_RepeatFlow.SafeDIMockConfiguration>) -> S1311_RepeatFlow {
+	            let repeatScreenBuilder = SendableInstantiator<S1311_RepeatScreen> { __safeDI_repeatScreenBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.isLeftOut ? S1311_RepeatScreen.SafeDIMockConfiguration() : __safeDI_entered.configuration.repeatScreenBuilder)) }
+	            return S1311_RepeatFlow(repeatScreenBuilder: repeatScreenBuilder)
+	        }
+	        @Sendable nonisolated func __safeDI_repeatScreenBuilder(__safeDI_entered: __safeDI_Entered<S1311_RepeatScreen.SafeDIMockConfiguration>) -> S1311_RepeatScreen {
+	            let repeatFlow = SendableInstantiator<S1311_RepeatFlow> { __safeDI_repeatFlow(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, S1311_RepeatFlow.SafeDIMockConfiguration())) }
+	            let repeatBadge: S1311_RepeatBadge = __safeDI_repeatBadge(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? S1311_RepeatBadge.SafeDIMockConfiguration() : __safeDI_entered.configuration.repeatBadge))
+	            return S1311_RepeatScreen(repeatFlow: repeatFlow, repeatBadge: repeatBadge)
+	        }
+	        @Sendable nonisolated func __safeDI_repeatBadge(__safeDI_entered: __safeDI_Entered<S1311_RepeatBadge.SafeDIMockConfiguration>) -> S1311_RepeatBadge {
+	            let repeatBadgeDetail: S1311_RepeatBadgeDetail = __safeDI_repeatBadgeDetail(safeDIOverrides: __safeDI_entered.configuration.repeatBadgeDetail)
+	            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(repeatBadgeDetail, __safeDI_entered.configuration.flag()) } else { S1311_RepeatBadge(repeatBadgeDetail: repeatBadgeDetail, flag: __safeDI_entered.configuration.flag()) }
+	        }
+	        @Sendable nonisolated func __safeDI_repeatBadgeDetail(safeDIOverrides: S1311_RepeatBadgeDetail.SafeDIMockConfiguration) -> S1311_RepeatBadgeDetail {
+	            let repeatBadgePart = if let safeDIBuilder = safeDIOverrides.repeatBadgePart { safeDIBuilder() } else { S1311_RepeatBadgePart() }
+	            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(repeatBadgePart) } else { S1311_RepeatBadgeDetail(repeatBadgePart: repeatBadgePart) }
+	        }
+	        func __safeDI_repeatBadge_(__safeDI_entered: __safeDI_Entered<S1311_RepeatBadge.SafeDIMockConfiguration>) -> S1311_RepeatBadge {
+	            let repeatBadgeDetail: S1311_RepeatBadgeDetail = __safeDI_repeatBadgeDetail_(safeDIOverrides: __safeDI_entered.configuration.repeatBadgeDetail)
+	            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(repeatBadgeDetail, __safeDI_entered.configuration.flag()) } else { S1311_RepeatBadge(repeatBadgeDetail: repeatBadgeDetail, flag: __safeDI_entered.configuration.flag()) }
+	        }
+	        func __safeDI_repeatBadgeDetail_(safeDIOverrides: S1311_RepeatBadgeDetail.SafeDIMockConfiguration) -> S1311_RepeatBadgeDetail {
+	            let repeatBadgePart = if let safeDIBuilder = safeDIOverrides.repeatBadgePart { safeDIBuilder() } else { S1311_RepeatBadgePart() }
+	            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(repeatBadgePart) } else { S1311_RepeatBadgeDetail(repeatBadgePart: repeatBadgePart) }
+	        }
+	        func __safeDI_repeatScreen(safeDIOverrides: S1311_RepeatScreen.SafeDIMockConfiguration) -> S1311_RepeatScreenProtocol {
+	            let repeatFlow = SendableInstantiator<S1311_RepeatFlow> { __safeDI_repeatFlow(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, S1311_RepeatFlow.SafeDIMockConfiguration())) }
+	            let repeatBadge: S1311_RepeatBadge = __safeDI_repeatBadge_(__safeDI_entered: __safeDI_entered.passing(safeDIOverrides.repeatBadge))
+	            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(repeatFlow, repeatBadge) } else { S1311_RepeatScreen.mock(repeatFlow: repeatFlow, repeatBadge: repeatBadge) }
+	        }
+	        let repeatScreen: S1311_RepeatScreenProtocol = __safeDI_repeatScreen(safeDIOverrides: safeDIOverrides.repeatScreen)
+	        return S1311_RepeatRoot(repeatScreen: repeatScreen)
+	    }
+	}
+	#endif
+	"""
+
+	/// The same root's walk, which spells the configuration whose default it reads.
+	private static let enteredDefaultWalk = """
+	#if DEBUG
+	extension S1311_RepeatRoot {
+	    /// Overrides for the mock dependency tree.
+	    struct SafeDIOverrides {
+	        init(
+	            repeatScreen: S1311_RepeatScreen.SafeDIMockConfiguration = .init()
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                repeatScreen: repeatScreen
+	            )
+	        }
+
+	        var repeatScreen: S1311_RepeatScreen.SafeDIMockConfiguration { __safeDI_storage.repeatScreen }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage: Sendable {
+	            init(
+	                repeatScreen: S1311_RepeatScreen.SafeDIMockConfiguration
+	            ) {
+	                self.repeatScreen = repeatScreen
+	            }
+
+	            let repeatScreen: S1311_RepeatScreen.SafeDIMockConfiguration
+	        }
+	    }
+
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S1311_RepeatRoot {
+	        func __safeDI_repeatScreen() -> S1311_RepeatScreenProtocol {
+	            @Sendable nonisolated func __safeDI_repeatFlow() -> S1311_RepeatFlow {
+	                @Sendable nonisolated func __safeDI_repeatScreenBuilder() -> S1311_RepeatScreen {
+	                    let repeatFlow = SendableInstantiator<S1311_RepeatFlow>(__safeDI_repeatFlow)
+	                    func __safeDI_repeatBadge() -> S1311_RepeatBadge {
+	                        func __safeDI_repeatBadgeDetail() -> S1311_RepeatBadgeDetail {
+	                            let repeatBadgePart = S1311_RepeatBadgePart()
+	                            return S1311_RepeatBadgeDetail(repeatBadgePart: repeatBadgePart)
+	                        }
+	                        let repeatBadgeDetail: S1311_RepeatBadgeDetail = __safeDI_repeatBadgeDetail()
+	                        return S1311_RepeatBadge(repeatBadgeDetail: repeatBadgeDetail, flag: S1311_RepeatBadge.SafeDIMockConfiguration().flag())
+	                    }
+	                    let repeatBadge: S1311_RepeatBadge = __safeDI_repeatBadge()
+	                    return S1311_RepeatScreen(repeatFlow: repeatFlow, repeatBadge: repeatBadge)
+	                }
+	                let repeatScreenBuilder = SendableInstantiator<S1311_RepeatScreen>(__safeDI_repeatScreenBuilder)
+	                return S1311_RepeatFlow(repeatScreenBuilder: repeatScreenBuilder)
+	            }
+	            let repeatFlow = SendableInstantiator<S1311_RepeatFlow>(__safeDI_repeatFlow)
+	            func __safeDI_repeatBadge() -> S1311_RepeatBadge {
+	                func __safeDI_repeatBadgeDetail() -> S1311_RepeatBadgeDetail {
+	                    let repeatBadgePart = if let safeDIBuilder = safeDIOverrides.repeatScreen.repeatBadge.repeatBadgeDetail.repeatBadgePart { safeDIBuilder() } else { S1311_RepeatBadgePart() }
+	                    return if let safeDIBuilder = safeDIOverrides.repeatScreen.repeatBadge.repeatBadgeDetail.safeDIBuilder { safeDIBuilder(repeatBadgePart) } else { S1311_RepeatBadgeDetail(repeatBadgePart: repeatBadgePart) }
+	                }
+	                let repeatBadgeDetail: S1311_RepeatBadgeDetail = __safeDI_repeatBadgeDetail()
+	                return if let safeDIBuilder = safeDIOverrides.repeatScreen.repeatBadge.safeDIBuilder { safeDIBuilder(repeatBadgeDetail, safeDIOverrides.repeatScreen.repeatBadge.flag()) } else { S1311_RepeatBadge(repeatBadgeDetail: repeatBadgeDetail, flag: safeDIOverrides.repeatScreen.repeatBadge.flag()) }
+	            }
+	            let repeatBadge: S1311_RepeatBadge = __safeDI_repeatBadge()
+	            return if let safeDIBuilder = safeDIOverrides.repeatScreen.safeDIBuilder { safeDIBuilder(repeatFlow, repeatBadge) } else { S1311_RepeatScreen.mock(repeatFlow: repeatFlow, repeatBadge: repeatBadge) }
+	        }
+	        let repeatScreen: S1311_RepeatScreenProtocol = __safeDI_repeatScreen()
+	        return S1311_RepeatRoot(repeatScreen: repeatScreen)
+	    }
+	}
+	#endif
 	"""
 
 	/// A mock whose cycle function takes a lazy cell that a node beneath receives only if available: the records hand

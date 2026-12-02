@@ -98,6 +98,8 @@ final class MockProgramScope {
 	/// reads an outer binding of the name where one exists (`let analytics = analytics` in a nested function reads the
 	/// enclosing function's), and refuses the read ("use of local variable before its declaration") where none does.
 	var declaredLater = Set<String>()
+	/// The type each parameter of the function this scope runs is declared with, by name.
+	var parameterTypes = [String: String]()
 
 	init(identifier: Int, parent: MockProgramScope?) {
 		self.identifier = identifier
@@ -106,6 +108,12 @@ final class MockProgramScope {
 
 	func resolve(_ name: String) -> Binding? {
 		bindings[name] ?? parent?.resolve(name)
+	}
+
+	/// The type the parameter `name` resolves to is declared with, where `name` resolves to a parameter.
+	func declaredParameterType(of name: String) -> String? {
+		guard bindings[name] == nil else { return parameterTypes[name] }
+		return parent?.declaredParameterType(of: name)
 	}
 
 	/// Whether `name`, read here, names a `let` not declared yet.
@@ -586,10 +594,10 @@ struct MockProgramRun {
 				return .instance(instance)
 			case .defaultConfiguration:
 				// A field of a configuration made with every default, called: the default the configuration declares, named
-				// by the configuration's type where the text spells it.
+				// by the configuration's type where the text spells it, or where the entered places it is read from type it.
 				let values = try arguments.map { try evaluate($0.value, in: scope) }
 				let instance = newInstance()
-				events.append(.callInput(input: "\(Self.configurationType(of: base) ?? "a default configuration").\(member)", labels: labels, arguments: values, instance: instance, line: line))
+				events.append(.callInput(input: "\(defaultConfigurationType(of: base, in: scope) ?? "a default configuration").\(member)", labels: labels, arguments: values, instance: instance, line: line))
 				return .instance(instance)
 			case let .configuration(fields) where fields[MockProgramScopeBuilderField.noScopeLabel] != nil:
 				return try invokeNoScopeField(member, of: fields, arguments: arguments, in: scope, line: line)
@@ -668,6 +676,7 @@ struct MockProgramRun {
 				let bound = try bound(value, toParameterOfType: parameter.type, line: line)
 				declare(bound, type: parameter.type)
 				scope.bindings[parameter.name] = .value(bound)
+				scope.parameterTypes[parameter.name] = parameter.type
 			}
 			functionStack.append(function)
 			defer { functionStack.removeLast() }
@@ -1022,6 +1031,20 @@ struct MockProgramRun {
 	/// A public mock's configuration of a type, which its module declares: `__safeDI_T_MockConfiguration`.
 	static func namesModuleConfiguration(_ name: String) -> Bool {
 		name.hasPrefix("__safeDI_") && name.hasSuffix("_MockConfiguration")
+	}
+
+	/// The type of the configuration made with every default that `expression` reads: the type its text spells, or the
+	/// configuration type of the entered places whose `configuration` it reads (`__safeDI_entered.configuration`), as the
+	/// function parameter that holds them declares it, so that a default read through the places is named as the same
+	/// default spelled out is.
+	func defaultConfigurationType(of expression: MockProgramExpression, in scope: MockProgramScope) -> String? {
+		if let type = Self.configurationType(of: expression) {
+			return type
+		}
+		guard case let .member(.name(name, _), "configuration", _) = expression, let type = scope.declaredParameterType(of: name),
+		      let form = enteredForms.values.first(where: { type.hasPrefix($0.enteredTypeName + "<") }), type.hasSuffix(">")
+		else { return nil }
+		return String(type.dropFirst(form.enteredTypeName.count + 1).dropLast())
 	}
 
 	static func configurationType(of expression: MockProgramExpression) -> String? {
