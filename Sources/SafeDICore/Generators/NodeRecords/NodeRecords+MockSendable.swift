@@ -47,12 +47,13 @@ extension NodeRecords {
 	/// The shapes of a node built in a `@Sendable` function this kind does not make yet, refused as `sendable`: a node
 	/// with more than one parent, whose override is read from more than one place; a node beneath a child of it that has
 	/// another parent or is on a cycle, or a child or node beneath one that reads its override into a local of its own (a
-	/// node built in a `@Sendable` function, or a wrapper an actor is sent), whose function would be handed the local's
-	/// field across the `@Sendable` function; and a local
-	/// whose name a node's label or function takes, which the walk names apart. A child wrapper that builds nothing
+	/// wrapper an actor is sent), whose function would be handed the local's field across the `@Sendable` function; and a
+	/// local whose name a node's label or function takes, which the walk names apart. A child wrapper that builds nothing
 	/// captures the local (`readsOverridesCapturedBySendableFunction(_:in:slots:)`), unless it has another parent, when
 	/// each parent hands it its configuration (`isSharedChildOfSendableFunction(_:in:)`), in a world with no cycle
-	/// (`checkMockCycles(in:slots:)`).
+	/// (`checkMockCycles(in:slots:)`). So does a child, or a node beneath one, built in a `@Sendable` function of its own:
+	/// it reads its field of the captured local and binds no local of its own (`mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`),
+	/// where the walk nests its function in its parent's, which reads that local.
 	///
 	/// A node on a cycle reads no local of its own: its function is handed its configuration with the places entered
 	/// (`NodeRecords+MockCycle.swift`), which each parent's call hands it and which `mock()` declares in their `Sendable`
@@ -81,7 +82,7 @@ extension NodeRecords {
 				      !isWrapperSentToActor(child, in: world)
 				else { return [.sendable] }
 			} else {
-				guard !isBuiltInSendableFunction(child, in: world), !isWrapperSentToActor(child, in: world) else { return [.sendable] }
+				guard !isWrapperSentToActor(child, in: world) else { return [.sendable] }
 				// A child that builds children reads its own field of the local, and hands each node it builds that node's field
 				// of its own, at every depth (`mockOverridesOfChildren(of:in:slots:)`): each node beneath the child has one
 				// parent, so each is visited once, and none reads a local of its own.
@@ -89,7 +90,6 @@ extension NodeRecords {
 				while let descendant = beneathChild.popLast() {
 					guard !world.isOnCycle(descendant),
 					      world.hasExactlyOneParent(descendant),
-					      !isBuiltInSendableFunction(descendant, in: world),
 					      !isWrapperSentToActor(descendant, in: world)
 					else { return [.sendable] }
 					beneathChild.append(contentsOf: world.edges(from: descendant))
@@ -171,6 +171,14 @@ extension NodeRecords {
 		!isWrapperSentToActor(declaration, in: world) && world.isBuiltByRootAlone(declaration)
 	}
 
+	/// Whether `declaration`, a node of a mock root's world built in a `@Sendable` function of its own, reads its field of
+	/// the local a `@Sendable` function above it captures (`readsOverridesCapturedBySendableFunction(_:in:slots:)`), and so
+	/// binds no local of its own. A world that takes rows refuses such a node (`mockSendableRefusals(of:in:filledCalls:)`),
+	/// so its rows ask nothing of it.
+	static func readsCapturedLocalAsSendableNode(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> Bool {
+		!world.takesRows && readsOverridesCapturedBySendableFunction(declaration, in: world, slots: slots)
+	}
+
 	/// Whether a node of a mock root's world is a child of a node built in a `@Sendable` function that captures the local
 	/// its override is read into (`capturesOverridesLocal(_:in:)`) and takes no places `slots` enter: its own function,
 	/// declared in the root's body and called inside the `@Sendable` one, captures that local too, and is handed nothing.
@@ -243,6 +251,8 @@ extension NodeRecords {
 		// A function that takes the places entered is handed its configuration with them, which a body that takes none binds
 		// to the local itself (`mockEnteredConfigurationLocal(of:labeled:handedBy:in:slots:)`).
 		guard world.isMockWorld, case let .built(built) = record, built.isSendable || isWrapperSentToActor(declaration, in: world), hasConfigurationByDeclaration?[Int(declaration)] ?? true, !(slots.map { takesMockEnteredPlaces(declaration, in: $0) } ?? false) else { return nil }
+		// A node beneath a `@Sendable` function that captures its local reads its field of that local, and binds none of its own.
+		guard isWrapperSentToActor(declaration, in: world) || !readsCapturedLocalAsSendableNode(declaration, in: world, slots: slots) else { return nil }
 		let instantiable = world.scope(of: declaration).instantiable
 		let isConfigured = isConfigured(declaration, in: world)
 		let usesHandWrittenMock = world.construction(of: declaration) == .handWrittenMock && instantiable.mockInitializer != nil
