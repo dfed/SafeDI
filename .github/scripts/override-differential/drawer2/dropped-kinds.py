@@ -45,11 +45,14 @@ def kinds(line):
 
 def tally(directories):
     probed, dropped, graphs_written, graphs_probed = {}, {}, {}, {}
+    skipped = []
     for directory in directories:
         for graph in sorted(os.listdir(directory)):
             path = os.path.join(directory, graph)
             if not os.path.isfile(os.path.join(path, "probes.txt")): continue
             seen_written, seen_probed = set(), set()
+            raw = os.path.join(path, "probes.raw")
+            if os.path.isfile(raw): skipped += [f"{graph}: {line[len('// skipped: '):].strip()}" for line in open(raw, errors="replace") if line.startswith("// skipped: ")]
             for name, counter in (("probes.txt", probed), ("dropped.txt", dropped)):
                 file = os.path.join(path, name)
                 if not os.path.isfile(file): continue
@@ -60,11 +63,13 @@ def tally(directories):
                         if name == "probes.txt": seen_probed.add(kind)
             for kind in seen_written: graphs_written[kind] = graphs_written.get(kind, 0) + 1
             for kind in seen_probed: graphs_probed[kind] = graphs_probed.get(kind, 0) + 1
-    return probed, dropped, graphs_written, graphs_probed
+    return probed, dropped, graphs_written, graphs_probed, skipped
 
 
 def report(directories):
-    probed, dropped, graphs_written, graphs_probed = tally(directories)
+    probed, dropped, graphs_written, graphs_probed, skipped = tally(directories)
+    for line in skipped[:20]: print("not written: " + line)
+    if skipped: print(f"probes not written, a parameter or field the writer cannot spell: {len(skipped)} (listed above, 20 at most)")
     never = []
     print(f"{'probed':>8} {'dropped':>8} {'graphs':>7} {'probed in':>9}  kind")
     for kind in sorted(set(probed) | set(dropped), key=lambda k: (-dropped.get(k, 0), k)):

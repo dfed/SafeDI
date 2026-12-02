@@ -68,7 +68,7 @@ def parse_graph(text):
         m = re.match(r"\s*@Forwarded (?:public |package )?let \w+: (\S.*?)$", line.rstrip())
         if m and owner: forwarded.setdefault(owner, []).append(m.group(1))
     for line in text.splitlines():
-        m = re.match(r"public protocol (\w+)", line)
+        m = re.match(r"(?:public |package )?protocol (\w+)", line)  # an internal protocol too: main imports each module @testable
         if m: protocols.append(m.group(1))
     current = None  # the class whose initializer is next: the first `init(` after its declaration
     for line in text.splitlines():
@@ -87,6 +87,7 @@ def parse_graph(text):
                 names = label.split()  # the argument label is the first name: `_ value` is unlabeled
                 params.append(("_" if names[0] == "_" else names[-1], type_text.strip().rsplit(" = ", 1)[0]))
             classes[current] = params; current = None
+    if current: classes.setdefault(current, [])  # the last type, with its init() on its own line (a stamp declaration)
     single = {owner: (owners_module.get(types[0].rstrip("?"), owners_module.get(owner, "Shop")), types[0]) for owner, types in forwarded.items() if len(types) == 1}
     return classes, protocols, single
 
@@ -243,7 +244,9 @@ def field_paths(struct_name, structs, seen, maker, path):
             value = maker.build(shape[1], {}, tag) if shape else None
         else:
             value = maker.closure(type_text, tag)
-        if value is None: continue
+        if value is None:
+            print(f"// skipped: an override {tag}: {type_text} cannot be spelled")
+            continue
         argument = value if positional else f"{label}: {value}"
         name = label.split()[-1]
         kind = "override " + (name if name in ("safeDIBuilder", "defaultStamp") else parameter_kind(type_text) + " field")
@@ -304,7 +307,9 @@ def main():
             if has_default: continue
             if parameter_kind(type_text) != "value": required_kinds.append(f"required {parameter_kind(type_text)} parameter")
             value = spell_parameter(maker, type_text, label)
-            if value is None: break
+            if value is None:  # said, never silent: dropped-kinds.py lists every mock root no probe reached
+                print(f"// skipped: {root}.mock(): its required {label}: {type_text} cannot be spelled")
+                break
             required.append(f"{label}: {value}"); required_by_label[label] = f"{label}: {value}"
         else:
             prefix = ", ".join(required)
@@ -316,7 +321,9 @@ def main():
             for label, type_text, has_default in params:
                 if not has_default or label == "safeDIOverrides": continue
                 value = spell_parameter(maker, type_text, "flat." + label)
-                if value is None: continue
+                if value is None:
+                    print(f"// skipped: {root}.mock(flat.{label}): {type_text} cannot be spelled")
+                    continue
                 flat.append((label, f"{label}: {value}", "flat defaultStamp" if label == "defaultStamp" else f"flat {parameter_kind(type_text)} parameter"))
             def call_with(flat_arguments, overrides_argument):
                 """Arguments in the mock's declared order: every required one, and the given flat ones and overrides."""

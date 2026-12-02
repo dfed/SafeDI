@@ -15,7 +15,7 @@ here=$(cd "$(dirname "$0")" && pwd); driver=$(dirname "$here")
 chmod +x "$prepared/on/SafeDITool" "$prepared/off/SafeDITool" "$prepared/plugin/SafeDIMacros-tool"
 export ON_TOOL=$prepared/on/SafeDITool OFF_TOOL=$prepared/off/SafeDITool
 export DRAWER_RUNTIME=$prepared/rt DRAWER_MACRO_PLUGIN="$prepared/plugin/SafeDIMacros-tool#SafeDIMacros"
-export RUN_DIR="$HOME/.cache/SafeDITests/override-differential/run" LAPS=2
+export RUN_DIR="${SWEEP_RUN_DIR:-$HOME/.cache/SafeDITests/override-differential/run}" LAPS=2  # SWEEP_RUN_DIR: a second set beside the first
 export TMPDIR="$HOME/.cache/SafeDITests/override-differential/tmp"
 mkdir -p "$RUN_DIR" "$TMPDIR"
 jobs=$(nproc 2>/dev/null || echo 4)
