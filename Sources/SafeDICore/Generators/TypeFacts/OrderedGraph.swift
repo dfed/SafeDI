@@ -215,6 +215,22 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 		Int(edgeOffsets[index])
 	}
 
+	/// The node whose edges hold edge `edge`, by a binary search over the nodes' offsets.
+	func source(ofEdge edge: Int) -> Int {
+		// The last node whose first edge is at or before `edge`, of those with an edge: the first node past it starts after.
+		var low = 0
+		var high = edgeOffsets.count - 1
+		while low < high {
+			let middle = (low + high) / 2
+			if Int(edgeOffsets[middle + 1]) <= edge {
+				low = middle + 1
+			} else {
+				high = middle
+			}
+		}
+		return low
+	}
+
 	func edges(from index: Int) -> ArraySlice<Int32> {
 		edgeTargets[Int(edgeOffsets[index])..<Int(edgeOffsets[index + 1])]
 	}
