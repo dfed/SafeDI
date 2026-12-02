@@ -127,9 +127,12 @@ extension ScopeGenerator {
 		var bindingLines = builderBindingLines.enumerated().sorted { ($0.element.label, $0.offset) < ($1.element.label, $1.offset) }.map { "\(bodyIndent)\($0.element.line)" }
 		// The mocked type's own receive of a builder its tree's calls pass up is bound again under its
 		// label, as a receive of a flat parameter named apart is at the mock root.
+		var passedUpBuildersReceivedAgain = [Property]()
 		for dependency in instantiable.dependencies where dependency.source.isReceived {
 			guard let name = signature.passedUpBuilderNames[dependency.property], name != dependency.property.label else { continue }
-			bindingLines.append("\(bodyIndent)let \(dependency.property.label): \(dependency.property.typeDescription.strippingEscaping.asSource) = \(name)")
+			let receivedType = dependency.property.typeDescription.strippingEscaping
+			bindingLines.append("\(bodyIndent)let \(dependency.property.label): \(receivedType.asSource) = \(name)")
+			passedUpBuildersReceivedAgain.append(Property(label: dependency.property.label, typeDescription: receivedType))
 		}
 		// Each `@Sendable` autoclosure parameter is read into a local, and the value of one the mocked
 		// type instantiates is bound under the parameter's name.
@@ -206,13 +209,16 @@ extension ScopeGenerator {
 			let overridesBoundBeforeNodes = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] == nil }
 			// The mocked type's own places of a seam's own mock, each bound from its builder before the nodes.
 			let rootPlaces = mockedTypeUncoveredProperties.filter { property in signature.passedUpBuilders.contains { $0.places.contains { $0.property == property } } }
-			let bindingsBeforeNodes = builderBindingCount + rootPlaces.count + overridesBoundBeforeNodes.count
+			// The lines bound before the nodes that the laid-out statements follow: the builders' bindings and adapters, the
+			// mocked type's receives of passed-up builders bound again, its own places and the overrides.
+			let bindingsBeforeNodes = builderBindingCount + passedUpBuildersReceivedAgain.count + rootPlaces.count + overridesBoundBeforeNodes.count
 			// Whether `mock()` binds nothing before its nodes but what node records bind there too, by the one rule a root left
-			// unbuilt reads from its world's signature (`MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`):
+			// unbuilt reads from its world's signature (`MockLowering.bindsOnlyNodesBesideNames(of:signature:inlinePlacesReadNoBuilder:bindsSendableFilledCallBuilderApart:)`):
 			// a place of another module's public mock the tree builds inline reads a builder `mock()` takes, which no record
-			// reads, and a builder of a call's fills is bound apart.
-			let callsBindNothing = walk.filledCallBuilders.builderBindingLines.isEmpty && walk.filledCallBuilders.holeBuildersByInlinePlace.isEmpty
-			let bindsOnlyNodesBesideNames = MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: callsBindNothing)
+			// reads.
+			let inlinePlacesReadNoBuilder = walk.filledCallBuilders.holeBuildersByInlinePlace.isEmpty
+			let bindsSendableFilledCallBuilderApart = walk.filledCallBuilders.bindsSendableBuilderApart
+			let bindsOnlyNodesBesideNames = MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, inlinePlacesReadNoBuilder: inlinePlacesReadNoBuilder, bindsSendableFilledCallBuilderApart: bindsSendableFilledCallBuilderApart)
 			var outerDeclarations = signature.parameters.map { Property(label: $0.name, typeDescription: $0.property.typeDescription) }
 			for builder in signature.passedUpBuilders {
 				for property in builder.properties.prefix(1) {
@@ -222,7 +228,11 @@ extension ScopeGenerator {
 						outerDeclarations.append(Property(label: builder.internalName, typeDescription: builderType))
 					}
 				}
+				// Each adapter, under the name a call whose form takes a value reads the builder by.
+				outerDeclarations += builder.adapters.map { Property(label: $0.name, typeDescription: $0.property.typeDescription.strippingEscaping) }
 			}
+			// Each builder of a call's fills bound apart from its label, under the name the call reads it by.
+			outerDeclarations += walk.filledCallBuilders.buildersBoundApart
 			// A builder of a seam's own places is a parameter of `mock()` too, which the type that instantiates a place calls
 			// (`NodeRecords.mockPlaceBuilderBindings(of:in:)`).
 			var placeBuilderBindings = [Property: MockPlaceBuilderBinding]()
@@ -279,6 +289,8 @@ extension ScopeGenerator {
 			}
 			// The mocked type's own receives bound again follow, then each lazy wrapper `mock()` makes of an instance it takes,
 			// under the name it binds it by.
+			// The mocked type's receives of passed-up builders bound again under their labels follow the builders they read.
+			outerDeclarations += passedUpBuildersReceivedAgain
 			let declarationsAfterReceivesBoundAgain = signature.lazilyInstantiatedBindings.map { Property(label: $0.name, typeDescription: $0.boundType) }
 			let rootNames = MockRootNames(
 				unavailableDependencyOverrides: signature.onlyIfAvailableOverrides.compactMap { override in signature.unavailableDependencyOverrideNames[override.receivedProperty].map { (override.receivedProperty, $0) } },
@@ -315,7 +327,7 @@ extension ScopeGenerator {
 				worldBuiltWhole: worldRoot.worldBuiltWhole,
 				mockRootHoles: mockRootHoles,
 				bindsOnlyNodesBesideNames: bindsOnlyNodesBesideNames,
-				sitesOfBindingsBeforeNodes: { MockLowering.sitesOfBindingsBeforeNodes(of: instantiable, signature: signature, callsBindNothing: callsBindNothing) },
+				sitesOfBindingsBeforeNodes: { MockLowering.sitesOfBindingsBeforeNodes(of: instantiable, signature: signature, inlinePlacesReadNoBuilder: inlinePlacesReadNoBuilder, bindsSendableFilledCallBuilderApart: bindsSendableFilledCallBuilderApart) },
 				rootBindings: rootBindings(of:),
 				sendableConfigurationTypeNames: context.sendableConfigurationTypeNames,
 				rootNames: rootNames,

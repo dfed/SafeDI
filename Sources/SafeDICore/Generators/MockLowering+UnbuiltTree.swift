@@ -555,7 +555,7 @@ extension ScopeGenerator {
 		let levelNames = names?.levelNames ?? MockLowering.rootLevelDeclarations(of: instantiable, signature: signature, rootLevelNodes: root.rootLevelNodes).names
 		// No call of a root left unbuilt passes a builder up, and no builder `mock()` takes for the places its calls fill
 		// is bound apart from its label (`UnbuiltMockRoot.leavingTreeUnbuilt`), so none binds one.
-		let bindsOnlyNodesBesideNames = MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: true)
+		let bindsOnlyNodesBesideNames = MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, inlinePlacesReadNoBuilder: true, bindsSendableFilledCallBuilderApart: false)
 		let rootBindings = { (levelNames: MockLowering.RootLevelNames) in
 			MockLowering.rootBindings(of: levelNames, instantiable: instantiable, signature: signature, nodeProperties: nodeProperties, bodyIndent: bodyIndent)
 		}
@@ -594,7 +594,7 @@ extension ScopeGenerator {
 				world: world,
 				levelNames: levelNames,
 				bindsOnlyNodesBesideNames: bindsOnlyNodesBesideNames,
-				sitesOfBindingsBeforeNodes: { MockLowering.sitesOfBindingsBeforeNodes(of: instantiable, signature: signature, callsBindNothing: true) },
+				sitesOfBindingsBeforeNodes: { MockLowering.sitesOfBindingsBeforeNodes(of: instantiable, signature: signature, inlinePlacesReadNoBuilder: true, bindsSendableFilledCallBuilderApart: false) },
 				rootBindings: rootBindings,
 				sendableConfigurationTypeNames: context.sendableConfigurationTypeNames,
 				outerDeclarations: outerDeclarations,

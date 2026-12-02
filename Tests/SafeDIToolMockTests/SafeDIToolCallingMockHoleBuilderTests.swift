@@ -387,13 +387,28 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 	mutating func mock_writesEachRootsCallAsItsOwnWorldMakesIt_whenTwentyRootsDeclareFillsNamesInPermutedOrders() async throws {
 		// The roots differ in everything outside the call's key: each declares, in its own order, values labeled as the
 		// call's fills and builders are. The part one root's world makes, which every root's call reads, writes what each
-		// world makes of its call alone, where the module shares no mock world.
+		// world makes of its call alone, where the module shares no mock world. Each root binds the builders of its call's
+		// fills apart from the labels it declares, and node records lay every root out, writing those bindings as the walk
+		// does.
 		let modules = Self.modulesOfRootsCallingMockFillingEveryHoleType(rootCount: 20, holeTypeCount: 3)
 		var files = [Bool: [String: String]]()
 		for sharesMockWorlds in [true, false] {
+			let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 			let output = try await Self.withMockSwitches(sharesMockWorlds: sharesMockWorlds) { [modules] in
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: sharesMockWorlds ? .recordingIssues : .skipped, filesToDelete: &filesToDelete)
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: sharesMockWorlds ? .recordingIssues : .skipped, filesToDelete: &filesToDelete)
+				}
 			}
+			continuation.finish()
+			var laidOutRoots = Set<String>()
+			for await report in stream where report.isMockRoot && report.root.hasPrefix("Root") {
+				#expect(report.refusal == nil, "\(report.root): \(report.refusal ?? "")")
+				#expect(report.differences.isEmpty, "\(report.root): \(report.differences)")
+				if report.isLaidOutFromNodeRecords {
+					laidOutRoots.insert(report.root)
+				}
+			}
+			#expect(laidOutRoots == Set((0..<20).map { "Root\($0)" }))
 			files[sharesMockWorlds] = output.modules["App"]?.generatedFiles
 		}
 		#expect(files[true] != nil)

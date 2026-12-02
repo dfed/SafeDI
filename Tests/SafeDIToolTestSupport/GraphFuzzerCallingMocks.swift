@@ -417,7 +417,17 @@ struct GraphFuzzerCallingMockDraw {
 		// Drawn after everything else, and only where a graph joins a filled call, so no other graph changes. A `.public` caller
 		// calls `Dock`'s public mock all the same (`DependencyTreeGenerator.publicMockCalls`).
 		buildsDockInline = joinsFilledCall && random.element(of: [false, true])
+		// Drawn after everything else, and only for the caller's own value's shape with a caller whose `mock()` is internal,
+		// so no other graph changes.
+		callerDeclaresBuildersLabel = cell.shape == .callersOwnValue && !cell.callerIsPublic && random.element(of: [false, true])
 	}
+
+	/// For the caller's own value's shape with an internal or listed caller, whether the caller also instantiates a value
+	/// of `Value` labeled as the builder its internal `mock()` takes for the hole type its call fills (`holeBuilderLabel`),
+	/// so `mock()` binds that builder apart from its label before its nodes and the call reads it under the name apart
+	/// (`FilledCallBuilders.buildersBoundApart`), which node records lay out as the walk writes it. `false` for every other
+	/// graph.
+	let callerDeclaresBuildersLabel: Bool
 
 	/// For the shape whose called type holds its place lazily, how.
 	struct LazyPlace {
@@ -2249,7 +2259,8 @@ struct GraphFuzzerCallingMockDraw {
 			declarations.append(callerDeclaration(form, properties: [(names.outer.lowercasedFirst, names.outer)]))
 		case .callersOwnValue, .calledTypeReceivesValueOnlyIfAvailableNothingProvides:
 			declarations.append(fillDeclaration(named: names.fill, protocolName: names.hole, received: (names.value.lowercasedFirst, names.value), isPublic: callerIsPublic))
-			declarations.append(callerDeclaration(form, properties: [(names.value.lowercasedFirst, names.value), (names.inner.lowercasedFirst, names.inner)]))
+			let valueLabeledAsBuilder = callerDeclaresBuildersLabel ? [(label: holeBuilderLabel, type: names.value)] : []
+			declarations.append(callerDeclaration(form, properties: [(names.value.lowercasedFirst, names.value), (names.inner.lowercasedFirst, names.inner)] + valueLabeledAsBuilder))
 		case .placeInstantiatedOnlyIfAvailable:
 			if implementationIsVisible {
 				declarations.append(fillDeclaration(named: names.fill, protocolName: names.hole, received: (names.value.lowercasedFirst, names.value), isPublic: callerIsPublic))

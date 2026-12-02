@@ -28,8 +28,8 @@ import Testing
 /// `mockRootBindsOtherThanNodes` and `mockDefaultValuedParameter`. Each test runs a shape one site refuses, with node
 /// records laying out mock roots (and making the records of filled calls, where a call's site is met only so), and pins
 /// every site that refuses each root, as `<root> <site id> <refusal> <file of the site>`
-/// (`NodeRecordRefusalSiteObservation`, `NodeRecordRefusalSite`). `B2` and `B6` have no cell: no test of the mock suite
-/// meets either, under node records' switches or without them.
+/// (`NodeRecordRefusalSiteObservation`, `NodeRecordRefusalSite`). `B2`, `B5` and `B6` have no cell: no test of the mock
+/// suite meets any of them, under node records' switches or without them.
 struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 	// MARK: Initialization
 
@@ -236,9 +236,9 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesCallBindingBuilderSite_whenFillsTreeBindsBuildersLabel() async throws {
-		// `Root`'s mock fills the place of `F`'s public mock with `Live`, and takes an optional builder for it, `apiBuilder`,
-		// which `Live` instantiates a property of, so the walk binds the builder apart before the nodes.
+	mutating func mock_namesInlinePlaceReadingBuilderSite_whenTreeBuildsPlaceOfPublicMockInline() async throws {
+		// `Root`'s mock calls `F`'s public mock and builds `G`, another public mock of `Feed`, inline: `G`'s place of
+		// `any Api` reads the builder `mock()` takes for that hole type, which no record reads.
 		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(recordsFilledCalls: true, filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(
 				modules: Self.feedAndApp(
@@ -255,29 +255,31 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 
 					    @Instantiated public let api: any Api
 					}
+
+					@Instantiable(generateMock: .public)
+					public struct G: Instantiable {
+					    public init(api: any Api) {
+					        self.api = api
+					    }
+
+					    @Instantiated public let api: any Api
+					}
 					""",
 					app: """
 					@Instantiable(fulfillingAdditionalTypes: [Api.self])
 					public struct Live: Api, Instantiable {
-					    public init(apiBuilder: Gadget) {
-					        self.apiBuilder = apiBuilder
-					    }
-
-					    @Instantiated public let apiBuilder: Gadget
-					}
-
-					@Instantiable
-					public struct Gadget: Instantiable {
 					    public init() {}
 					}
 
 					@Instantiable(generateMock: true)
 					public struct Root: Instantiable {
-					    public init(f: F) {
+					    public init(f: F, g: G) {
 					        self.f = f
+					        self.g = g
 					    }
 
 					    @Instantiated let f: F
+					    @Instantiated let g: G
 					}
 					""",
 				),
@@ -291,128 +293,77 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesPassedUpBuilderAdapterSite_whenAnotherCallsPlaceOfHoleTypeIsPlain() async throws {
-		// `First` holds `Gizmo` in an `Instantiator` and `Second` by value, so `Screen`'s mock takes one builder and binds
-		// an adapter of it for `First`'s call.
-		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+	mutating func mock_namesSendableFilledCallBuilderBoundApartSite_whenRootBuildsCallInsideSendableFunctionBesideBuildersLabel() async throws {
+		// `Second` builds `Hub`, which calls `F`'s public mock, inside a `@Sendable` function, beside a value labeled
+		// `apiSendableBuilder`, so `mock()` binds its `@Sendable` builder of `any Api` apart, which the call's record would
+		// not read.
+		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(recordsFilledCalls: true, filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(
 				modules: [
-					ModuleFixture(name: "Core", packageName: "core", swiftFileContentByFilePath: [
-						"Core.swift": """
-						import SafeDI
+				ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["F.swift": """
+				import SafeDI
 
-						open class Gizmo: Instantiable {
-						    public init() {}
-						}
+				public protocol Api: Sendable {}
 
-						@Instantiable(generateMock: .public)
-						public struct First: Instantiable {
-						    init(gizmoBuilder: Instantiator<Gizmo>) {
-						        self.gizmoBuilder = gizmoBuilder
-						    }
+				@Instantiable(generateMock: .public)
+				public struct F: Instantiable, Sendable {
+				    init(api: any Api) {
+				        self.api = api
+				    }
 
-						    @Instantiated let gizmoBuilder: Instantiator<Gizmo>
-						}
+				    @Instantiated public let api: any Api
+				}
+				"""]),
+				ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Roots.swift": """
+				import Feed
+				import SafeDI
 
-						@Instantiable(generateMock: .public)
-						public struct Second: Instantiable {
-						    init(gizmo: Gizmo) {
-						        self.gizmo = gizmo
-						    }
+				@Instantiable(fulfillingAdditionalTypes: [Api.self])
+				public struct Live: Api, Instantiable, Sendable {
+				    public init() {}
+				}
 
-						    @Instantiated let gizmo: Gizmo
-						}
-						""",
-					]),
-					ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: [
-						"Screen.swift": """
-						import Core
-						import SafeDI
+				@Instantiable
+				public struct Hub: Instantiable, Sendable {
+				    public init(f: F) {
+				        self.f = f
+				    }
 
-						@Instantiable(generateMock: true)
-						public struct Screen: Instantiable {
-						    public init(first: First, second: Second) {
-						        self.first = first
-						        self.second = second
-						    }
+				    @Instantiated public let f: F
+				}
 
-						    @Instantiated let first: First
-						    @Instantiated let second: Second
-						}
-						""",
-					], dependencies: ["Core"]),
-				],
+				@Instantiable(generateMock: true)
+				public struct First: Instantiable {
+				    public init(hub: Hub) {
+				        self.hub = hub
+				    }
+
+				    @Instantiated public let hub: Hub
+				}
+
+				@Instantiable(generateMock: true)
+				public struct Second: Instantiable {
+				    public init(hubBuilder: SendableInstantiator<Hub>, apiSendableBuilder: Gadget) {
+				        self.hubBuilder = hubBuilder
+				        self.apiSendableBuilder = apiSendableBuilder
+				    }
+
+				    @Instantiated public let hubBuilder: SendableInstantiator<Hub>
+				    @Instantiated public let apiSendableBuilder: Gadget
+				}
+
+				@Instantiable
+				public struct Gadget: Instantiable, Sendable {
+				    public init() {}
+				}
+				"""], dependencies: ["Feed"]),
+			],
 				integration: .moduleInfo,
 				filesToDelete: &filesToDelete,
 			)
 		}
 
-		#expect(sites == ["Screen B4 mockRootBindsOtherThanNodes MockLowering+LevelNames.swift"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesBindingsBeforeNodesSite_whenRootReceivesBuilderItsSendableFunctionPassesUp() async throws {
-		// `Root` receives `holeBuilder`, the builder `Panel`'s call inside `Screen`'s `SendableInstantiator` passes up, which
-		// the mock binds again under its label from the `@Sendable` builder it takes.
-		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolMultiModuleTest(
-				modules: [
-					ModuleFixture(name: "Core", packageName: "Shop", swiftFileContent: [
-						"""
-						import SafeDI
-
-						public final class Hole: Instantiable, Sendable {
-						    public init() {}
-						}
-
-						@Instantiable(generateMock: .public)
-						public final class Panel: Instantiable, @unchecked Sendable {
-						    init(holeBuilder: Instantiator<Hole>) {
-						        self.holeBuilder = holeBuilder
-						    }
-
-						    @Instantiated let holeBuilder: Instantiator<Hole>
-						}
-						""",
-					]),
-					ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
-						"""
-						import Core
-						import SafeDI
-
-						@Instantiable(generateMock: true)
-						public final class Root: Instantiable {
-						    public init(screenBuilder: SendableInstantiator<Screen>, holeBuilder: @escaping Instantiator<Hole>.Builder) {
-						        self.screenBuilder = screenBuilder
-						        self.holeBuilder = holeBuilder
-						    }
-
-						    @Instantiated let screenBuilder: SendableInstantiator<Screen>
-						    @Received let holeBuilder: Instantiator<Hole>.Builder
-						}
-						""",
-						"""
-						import Core
-						import SafeDI
-
-						@Instantiable
-						public final class Screen: Instantiable, @unchecked Sendable {
-						    public init(panel: Panel) {
-						        self.panel = panel
-						    }
-
-						    @Instantiated let panel: Panel
-						}
-						""",
-					], dependencies: ["Core"]),
-				],
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
-
-		#expect(sites == ["Root B5 mockRootBindsOtherThanNodes MockLowering+LevelNames.swift"])
+		#expect(sites == ["Second B8 mockRootBindsOtherThanNodes MockLowering+LevelNames.swift"])
 	}
 
 	@Test

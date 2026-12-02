@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+import SafeDICore
 import Testing
 @testable import SafeDIToolTestSupport
 
@@ -2179,6 +2180,55 @@ struct SafeDIToolGraphFuzzerCallingMockTests {
 
 		#expect(counts == ["graphs": 60, "none": 19, "builder": 12, "override": 15, "builderAndOverride": 14])
 		#expect(firstSeeds == ["none 16", "builder 17", "override 46", "builderAndOverride 19"])
+	}
+
+	/// The caller's own value's graphs with an internal or listed caller instantiate a value labeled as the builder the
+	/// calling mock takes for the filled hole type (`callerDeclaresBuildersLabel`) in the pinned number of its forty such
+	/// graphs, at least ten, so the mock gate's comparison of node records with the walk judges the builder bound apart.
+	@Test
+	func callersOwnValueDraw_declaresBuildersLabel_inPinnedNumberOfGraphs() {
+		let draws = (UInt64(0)..<UInt64(Self.callingMockCorpusSeedCount)).map { GraphFuzzerCallingMockDraw(seed: $0) }.filter { $0.cell.shape == .callersOwnValue && !$0.cell.callerIsPublic }
+		let counts = [
+			"graphs": draws.count,
+			"plain": draws.count { $0.callerDeclaresBuildersLabel && $0.cell.place == .plain },
+			"deferred": draws.count { $0.callerDeclaresBuildersLabel && $0.cell.place == .deferred },
+		]
+		let firstSeed = draws.first(where: \.callerDeclaresBuildersLabel)?.seed
+		print("calling-mock caller declares builder's label counts=\(counts.sorted { $0.key < $1.key }) firstSeed=\(firstSeed.map(String.init) ?? "none")")
+
+		#expect(counts == ["graphs": 40, "plain": 11, "deferred": 8])
+		#expect(firstSeed == 44)
+	}
+
+	/// The first graph whose caller instantiates a value labeled as the builder its mock takes for the filled hole type
+	/// (`callerDeclaresBuildersLabel`): `mock()` binds the builder apart from its label before its nodes, and node records
+	/// lay the caller's mock out, writing the walk's text, where they refused it while that binding was no declaration of
+	/// theirs (`FilledCallBuilders.buildersBoundApart`).
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func callingMock_laysOutBuilderBoundApart_whenDrawnCallerDeclaresBuildersLabel() async throws {
+		let seed: UInt64 = 44
+		let draw = GraphFuzzerCallingMockDraw(seed: seed)
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		let result = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await GraphFuzzerCallingMockCheck.run(draw.graph, seed: seed)
+				}
+			}
+		}
+		continuation.finish()
+		var callerReports = [NodeRecordsReport]()
+		for await report in stream where report.isMockRoot && report.root == draw.names.caller {
+			callerReports.append(report)
+		}
+
+		#expect(draw.callerDeclaresBuildersLabel)
+		#expect(draw.cell.shape == .callersOwnValue)
+		#expect(result.twinHasIntendedOutcome, "\(result.drawingDefect ?? "")")
+		#expect(result.failure == nil, "\(result.failure?.details ?? "")")
+		#expect(callerReports.map(\.refusal) == [nil])
+		#expect(callerReports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	/// The graphs of the fill that receives the caller's lazy value below the called type's root whose second place's fill

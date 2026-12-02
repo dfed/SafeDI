@@ -77,6 +77,8 @@ extension ScopeGenerator {
 		guard !found.calls.isEmpty || !seamMockBuilders.isEmpty else { return MockLowering.FilledCallBuilders(calls: [], parameters: [], fillPlaceBindings: FillPlaceBindings(bindingsByGenerator: [:])) }
 		var parameters = [(label: String, declaration: String)]()
 		var builderBindingLines = [(label: String, line: String)]()
+		var buildersBoundApart = [Property]()
+		var bindsSendableBuilderApart = false
 		var holeBuildersByCall = [ObjectIdentifier: [String: FillPlaceBindings.HoleBuilder]]()
 		var buildersByFamily = [MockRootParameters.SeamMockBuilder.Family: FillPlaceBindings.HoleBuilder]()
 		var fillPlaceBindingsInOrder = [(order: Int, generator: ObjectIdentifier, binding: SendableAutoclosureParameter)]()
@@ -100,6 +102,9 @@ extension ScopeGenerator {
 			}
 			if builder.internalName != builder.label {
 				builderBindingLines.append((builder.label, "let \(builder.internalName) = \(builder.label)"))
+				let builderType = builder.parameterType.strippingEscaping
+				buildersBoundApart.append(Property(label: builder.internalName, typeDescription: builder.isOptional ? .optional(builderType) : builderType))
+				bindsSendableBuilderApart = bindsSendableBuilderApart || builder.family.isSendable
 			}
 		}
 		if seamMockBuilders.isEmpty {
@@ -136,6 +141,8 @@ extension ScopeGenerator {
 		filledCallBuilders.holeBuildersByInlinePlace = inlinePlaceBuildersOutsideFills
 		filledCallBuilders.namesFillsDeclare = found.namesFillsDeclare
 		filledCallBuilders.builderBindingLines = builderBindingLines
+		filledCallBuilders.buildersBoundApart = buildersBoundApart
+		filledCallBuilders.bindsSendableBuilderApart = bindsSendableBuilderApart
 		return filledCallBuilders
 	}
 
@@ -702,6 +709,12 @@ extension MockLowering {
 		/// The lines that bind each builder `mock()` takes for the calls' places under its internal name where that is not
 		/// its label, with the label, which orders them among the signature's passed-up builders (`RootSignature.passedUpBuilders`).
 		var builderBindingLines = [(label: String, line: String)]()
+		/// The declarations those lines make, each under the internal name the calls read the builder by, which node records
+		/// read as declarations around the root's body.
+		var buildersBoundApart = [Property]()
+		/// Whether one of those builders is of the `@Sendable` family, which the records of a call built inside a
+		/// `@Sendable` function do not read (`NodeRecordRefusalSite.sendableFilledCallBuilderBoundApart`).
+		var bindsSendableBuilderApart = false
 		/// The builder `mock()` takes that each place of another module's public mock the tree builds inline outside every
 		/// fill reads, by the place's path of child indices beneath the root (`MockLowering.Walk.childIndexPath`).
 		var holeBuildersByInlinePlace = [[Int]: ScopeGenerator.FillPlaceBindings.HoleBuilder]()
