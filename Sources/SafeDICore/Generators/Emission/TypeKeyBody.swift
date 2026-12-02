@@ -459,8 +459,6 @@ struct TypeKeyLayout {
 	var functionNames = [String]()
 	/// The names the layout claims, by slot.
 	var slotNames = [String]()
-	/// What each slot names, by slot (`SlotRole`).
-	var slotRoles = [SlotRole]()
 	/// The rows whose functions another layout spells: a class whose representative is one is spelled as a reference
 	/// (`RowReference`), its text put in its place once every layout is done (`NameSlots.replacingRowReferences`).
 	var rowsSpelledElsewhere = Set<Int32>()
@@ -503,8 +501,6 @@ struct TypeKeyLayout {
 	var rowTexts = [RowTextKey: PrelaidFunctionText]()
 	/// The slot of each class's function name, and -1 for a class with no representative.
 	var functionNameSlots = [Int]()
-	/// The slot of each local in `boundArgumentNames`.
-	var boundArgumentSlots = [CallSite: [String: Int]]()
 	/// The variants of the per-type plan, which call places name by index; empty where the layout reads the path key's plan
 	/// alone.
 	var variants = [CycleVariantRecord]()
@@ -515,9 +511,6 @@ struct TypeKeyLayout {
 	/// The passed arguments each call of a place's function hands it, keyed by the body and index of the call: the places
 	/// of one view can each hand their own.
 	var passedArgumentsByCall = [[Int]: [PassedArgument]]()
-	/// The local each call binds a passed argument to before it calls (`PassedArgument.bindsBeforeCall`), by the call's
-	/// site and the parameter's name.
-	var boundArgumentNames = [CallSite: [String: String]]()
 	/// The declaration each label a view reads outside it resolves to at each of its places, keyed by the body and index of
 	/// the place's statement: what the walk looked up for the view's key, which `resolution(of:atPlace:edge:)` reads rather
 	/// than walking up again.

@@ -1,0 +1,50 @@
+#if DEBUG
+extension S3_ErasedFirstOuter {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            erasedFirstToken: (() -> S3_ErasedFirstToken)? = nil,
+            erasedFirstHost: S3_ErasedFirstHost.SafeDIMockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                erasedFirstToken: erasedFirstToken,
+                erasedFirstHost: erasedFirstHost
+            )
+        }
+
+        var erasedFirstToken: (() -> S3_ErasedFirstToken)? { __safeDI_storage.erasedFirstToken }
+        var erasedFirstHost: S3_ErasedFirstHost.SafeDIMockConfiguration { __safeDI_storage.erasedFirstHost }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                erasedFirstToken: (() -> S3_ErasedFirstToken)?,
+                erasedFirstHost: S3_ErasedFirstHost.SafeDIMockConfiguration
+            ) {
+                self.erasedFirstToken = erasedFirstToken
+                self.erasedFirstHost = erasedFirstHost
+            }
+
+            let erasedFirstToken: (() -> S3_ErasedFirstToken)?
+            let erasedFirstHost: S3_ErasedFirstHost.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S3_ErasedFirstOuter {
+        func __safeDI_erasedFirstHost() -> S3_ErasedFirstHost {
+            let erasedFirstScreenBuilder = ErasedInstantiator<(), any S3_ErasedFirstScreenApi>(__safeDI_erasedFirstScreenBuilder)
+            return if let safeDIBuilder = safeDIOverrides.erasedFirstHost.safeDIBuilder { safeDIBuilder(erasedFirstScreenBuilder) } else { S3_ErasedFirstHost(erasedFirstScreenBuilder: erasedFirstScreenBuilder) }
+        }
+        func __safeDI_erasedFirstScreenBuilder() -> S3_ErasedFirstScreen {
+            let erasedFirstPart = if let safeDIBuilder = safeDIOverrides.erasedFirstHost.erasedFirstScreenBuilder.erasedFirstPart { safeDIBuilder(erasedFirstToken) } else { S3_ErasedFirstPart(erasedFirstToken: erasedFirstToken) }
+            return if let safeDIBuilder = safeDIOverrides.erasedFirstHost.erasedFirstScreenBuilder.safeDIBuilder { safeDIBuilder(erasedFirstPart) } else { S3_ErasedFirstScreen(erasedFirstPart: erasedFirstPart) }
+        }
+        let erasedFirstToken = if let safeDIBuilder = safeDIOverrides.erasedFirstToken { safeDIBuilder() } else { S3_ErasedFirstToken() }
+        let erasedFirstHost: S3_ErasedFirstHost = __safeDI_erasedFirstHost()
+        return S3_ErasedFirstOuter(erasedFirstHost: erasedFirstHost)
+    }
+}
+#endif

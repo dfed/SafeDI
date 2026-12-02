@@ -66,7 +66,7 @@ Everything SafeDI produces is identical on every run over the same inputs: gener
 
 ## Growth
 
-`generate`'s work never grows with the number of paths through a graph, and nothing is exponential. Per world (a root, a seam, a mock root), time and peak memory are at most linear in the declarations and edges the world reads, times the number of labels a type reads from above, plus the size of what it writes, with sorting allowed. A type is generated once per world. Work that grows with a product of two dimensions of a project, with a power of one, or by a factor with each layer is a defect.
+`generate`'s work never grows with the number of paths through a graph, and nothing is exponential. Work shared by worlds (roots, seams, mock roots) is done once per module; per world, work (time, peak memory) is at most linear in what that world alone declares, calls and writes, times the number of labels a type reads from above, with sorting allowed. A type is generated once per world. Work that grows with a product of two dimensions of a project (worlds times shared types included), with a power of one, or by a factor with each layer is a defect.
 
 - **A difference a parameter can carry is never a variant.** Where two places build a type alike but for a value, the type is generated once and takes the value. The `@Sendable` form of a type is a second copy at most.
 - **A change that adds iteration proves its growth.** A new loop, walk, memo key or collection in the generator names what it grows with, and its pull request adds a growth row in `Scripts/generate-time-check.py` or a counted step (`GenerationWork`) with a test that fails when the work grows faster than the dimension.

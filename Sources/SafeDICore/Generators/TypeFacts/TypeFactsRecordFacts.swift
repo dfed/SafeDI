@@ -94,6 +94,7 @@ struct TypeFactsRecordFacts {
 		self.aliasIsDeclaredAtRoot = aliasIsDeclaredAtRoot
 		self.aliasIsDeclaredBeneathRoot = aliasIsDeclaredBeneathRoot
 		ownTypesDeclaredEscaping = Self.ownTypesDeclaredEscaping(of: scope)
+		declaredPropertyFormsTexts = scope.sortedDeclaredPropertyForms.map(\.forms.spelledInOrder)
 		var entryLocations = [Dependency.DeclarationLocation?]()
 		for propertyToGenerate in scope.identity.propertiesToGenerate {
 			switch propertyToGenerate {
@@ -128,6 +129,10 @@ struct TypeFactsRecordFacts {
 	let aliasIsDeclaredBeneathRoot: [Bool]
 	/// The names the scope's own construction declares `@escaping`, sorted.
 	let ownTypesDeclaredEscaping: [TypeDescription]
+	/// The forms each of the scope's declarations provides, as an answer's text spells them, in the order of
+	/// `ConstructionScope.sortedDeclaredPropertyForms`: spelled once per record, where each world's answers spelled them
+	/// again (`TypeFactsGraph.AnswerTable`).
+	let declaredPropertyFormsTexts: [String]
 	/// The location of the first dependency of each property to generate's label, in their order.
 	let entryLocations: [Dependency.DeclarationLocation?]
 	/// For a call of another module's public mock, what each of its fills binds from its site's scope struct, in the order
@@ -287,6 +292,8 @@ struct TypeFactsWorldIDs: Sendable {
 	private(set) var labelsGiven = [Int32]()
 	/// Each read the world gave an ID, by that ID, in the order the world first gave each.
 	private(set) var readsGiven = [Int32]()
+	/// Each type the world gave an ID, by that ID, in the order the world first gave each.
+	private(set) var typesGiven = [Int32]()
 
 	/// The world's ID of `read`, every world's of the tables.
 	mutating func id(of read: Read) -> Int32 {
@@ -317,6 +324,14 @@ struct TypeFactsWorldIDs: Sendable {
 	/// The labels the world gave an ID, to tell them from those other worlds of the tables gave.
 	private var isLabelGiven = Set<Int32>()
 	private var isReadGiven = Set<Int32>()
+	private var isTypeGiven = Set<Int32>()
+
+	private mutating func given(type: Int32) -> Int32 {
+		if isTypeGiven.insert(type).inserted {
+			typesGiven.append(type)
+		}
+		return type
+	}
 
 	private mutating func given(label: Int32) -> Int32 {
 		if isLabelGiven.insert(label).inserted {
@@ -334,9 +349,9 @@ struct TypeFactsWorldIDs: Sendable {
 		properties.id(ofClass: interner.classID(of: property).raw, global: property.raw, hashed: &valuesHashed) { interner.property(property) }
 	}
 
-	/// The world's ID of `type`.
+	/// The world's ID of `type`, every world's of the tables.
 	mutating func id(of type: TypeID) -> Int32 {
-		types.id(ofClass: interner.classID(of: type).raw, global: type.raw, hashed: &valuesHashed) { interner.type(type) }
+		given(type: tables.types.id(ofClass: interner.classID(of: type).raw, global: type.raw, hashed: &valuesHashed) { interner.type(type) })
 	}
 
 	/// The world's ID of `label`.
@@ -372,7 +387,7 @@ struct TypeFactsWorldIDs: Sendable {
 	/// The world's ID of `type`, which no record holds an ID of: a frontier's of a top graph, which the shared graph's
 	/// rows hold by value.
 	mutating func id(ofType type: TypeDescription) -> Int32 {
-		types.id(ofValue: type, hashed: &valuesHashed)
+		given(type: tables.types.id(ofValue: type, hashed: &valuesHashed))
 	}
 
 	/// The world's ID of `label`, which no record holds an ID of.
@@ -414,7 +429,6 @@ struct TypeFactsWorldIDs: Sendable {
 	}
 
 	private(set) var properties = TypeFactsClassInterner<Property>()
-	private(set) var types = TypeFactsClassInterner<TypeDescription>()
 	private(set) var modules = TypeFactsClassInterner<String>()
 	private(set) var locations = TypeFactsClassInterner<Dependency.DeclarationLocation>()
 	/// How many values the world has hashed: each value a lookup by value asks about or holds.

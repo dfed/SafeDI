@@ -58,18 +58,8 @@ struct TypeFactsModuleIDs: Sendable {
 					properties.append(self.properties.id(ofValue: property, hashed: &valuesHashed))
 				}
 			}
-			var types = [Int32]()
-			types.reserveCapacity(world.typeTable.count)
-			for (global, type) in zip(globalIDs.types, world.typeTable) {
-				if global >= 0 {
-					types.append(self.types.id(ofClass: space.classID(ofTypeRaw: global).raw, global: global, hashed: &valuesHashed) { type })
-				} else {
-					types.append(self.types.id(ofValue: type, hashed: &valuesHashed))
-				}
-			}
 			return TypeFactsWorldModuleIDs(
 				properties: properties,
-				types: types,
 				// By text: a label the generator gave an ID and one held by value are one label where their texts are equal.
 				modules: world.moduleNames.map { moduleNames.id(of: $0) },
 				declarationLocations: world.declarationLocations.map { declarationLocations.id(of: $0) },
@@ -84,7 +74,6 @@ struct TypeFactsModuleIDs: Sendable {
 
 		private let internerSpace: ConstructionInternerSpace
 		private var properties = TypeFactsClassInterner<Property>()
-		private var types = TypeFactsClassInterner<TypeDescription>()
 		/// How many values the module's tables hashed, which only lookups by value do.
 		private var valuesHashed = 0
 		private var moduleNames = TypeFactsInterner<String>()
@@ -97,14 +86,12 @@ struct TypeFactsModuleIDs: Sendable {
 /// for one the world holds by value.
 struct TypeFactsWorldGlobalIDs: Sendable {
 	let properties: [Int32]
-	let types: [Int32]
 }
 
 /// The module ID (`TypeFactsModuleIDs`) of each value and declaration a world gives an ID, by the world's ID: one map per
 /// kind, as long as the world's own table of that kind.
 struct TypeFactsWorldModuleIDs: Sendable {
 	let properties: [Int32]
-	let types: [Int32]
 	let modules: [Int32]
 	let declarationLocations: [Int32]
 	/// By the world's node index.

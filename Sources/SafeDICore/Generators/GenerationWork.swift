@@ -67,6 +67,21 @@ public struct GenerationWork: Sendable {
 		/// Spelling the statements a call of another module's public mock declares before its guard, its fills' functions
 		/// and its level functions' declarations (`NodeRecords.publicMockFilledCallRecord`): one element each time.
 		case spellingFilledCallStatements
+		/// Making the record of the place of a call of another module's public mock that fills a builder of the mock it calls
+		/// (`NodeRecords.publicMockFilledCallRecord`): one element each time. Where the module's roots share the call, the
+		/// first root that makes it with given inputs stores the record (`MockWorldsCallParts.placeRecord(of:)`), and every
+		/// other root with those inputs reads it, so the step grows with the calls and their inputs, never with the roots.
+		case makingFilledCallPlaceRecord
+		/// Finding the builders a call of another module's public mock passes up (`PublicMockCall.passedUpBuilders`), which
+		/// walks the called mock's routes, in a call's claim (`NodeRecords.publicMockCallClaim(of:in:filledCalls:)`): one
+		/// element each time. Where the module's roots share the call, the first root that claims it stores their labels
+		/// (`MockWorldsCallParts.passedUpBuilderLabels(of:)`) and every other root reads them, so the step grows with the
+		/// calls, never with the roots.
+		case findingBuildersCallPassesUp
+		/// Asking whether a node of a mock root's world is a member of a loop of builders by walking its parents' children
+		/// (`NodeRecords.isMockLoopMember(_:in:)`): one element per node asked. A world with no loop of builders asks
+		/// none, so the step grows with the nodes of worlds that have a loop, never with a module's roots alone.
+		case findingMockLoopMembers
 		/// Making the key of a call of another module's public mock from its scope (`PublicMockCallKey(callOf:)`): one
 		/// element per place the call fills or passes up, each spelled and hashed. The driver makes one per call record and
 		/// stores it (`MockWorldsCallParts.key(ofCallOf:)`), so a root that reads the key spells none.
@@ -194,7 +209,7 @@ public struct GenerationWork: Sendable {
 		/// roots share as long as each root builds its whole world.
 		case buildingMockRootWorld
 		/// Reaching the declarations of a mock root's world that its tree names read
-		/// (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:nameListReader:)`): each declaration the reach visits.
+		/// (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:nameListReader:answersPublicMockRoot:)`): each declaration the reach visits.
 		case readingMockTreeNamesReach
 		/// Walking a mock root's world in generation order, inside and outside `@Sendable` builder functions, for its tree
 		/// names: each (declaration, inside-`@Sendable`) state the walk visits.
@@ -351,6 +366,11 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsGraph.columnElementCount`). A column of what each subtree builds held, on a chain or a cycle, as many
 		/// elements as the declarations squared, which no generation read.
 		case holdingWorldFacts
+		/// Sizing the bit-set folds of a world's graph whose columns are the module's read or label IDs (`TypeFactsGraph.readColumns`,
+		/// `ReadsBeneathFills`): the columns of each such fold, and the entries of the column space that numbers the module's
+		/// IDs the world touches, once per world. A fold whose columns spanned the module's IDs set aside a word per 64 of them
+		/// in every world, which grew with the worlds times the module's reads.
+		case sizingWorldFoldColumns
 		/// Holding the rows of what the clean declarations of a module's worlds read from above, once per declaration for the
 		/// module (`TypeFactsModuleReads`): the elements each world's build adds, which a declaration an earlier world handed a
 		/// row adds nothing to.
@@ -481,6 +501,12 @@ public struct GenerationWork: Sendable {
 		/// dropped it (`MockWorldsSharedGraph.standInWorld(ofWorld:)`): one element per stand-in made so, which only a
 		/// test's oracle or report, or a reader of a world left out of the rows, asks.
 		case rebuildingTopGraphInputs
+		/// Reading which of a seam's parameters its tree's facts read (`DependencyTreeGenerator.ParameterReads(facts:)`):
+		/// each label the world's nodes read or bind, and each node a walk for a site's reads visits, one walk for every
+		/// label nothing binds and one per label something binds. None of it reads the graph's label table, so it stays
+		/// flat in the module's other declarations once the table's IDs are the module's. Counted only where a signature
+		/// pass proceeds with the facts' reads (`SeamTreeReadsObservation.Producer.facts`).
+		case readingParameterLabelsOfFacts
 	}
 
 	/// The step that did the work.

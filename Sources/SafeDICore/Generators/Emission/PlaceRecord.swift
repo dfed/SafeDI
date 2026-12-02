@@ -93,7 +93,7 @@ struct BuiltPlaceRecord: Sendable {
 	var children: [GeneratedCode]
 	/// The place's code as one node of the plan: made once each time a generator writes its code for a context, and
 	/// shared by every place that reads that code from the generator's cache.
-	let node: PlanNode
+	var node: PlanNode
 	/// What a place records beyond a call of its target, held in one box that most places leave `nil`, so a record stays
 	/// as small to copy as one that holds none of it.
 	var sharingFields: PlaceSharingFields?
@@ -469,11 +469,6 @@ struct PassedArgument: Hashable, Sendable {
 	/// Whether the value cannot cross into a `@Sendable` function: a call made inside one cannot hand it on, so no
 	/// function sharing moves such a call into one.
 	let staysOutsideSendableFunctions: Bool
-	/// Whether the call binds the value to a local of its own before it calls the function, and hands it the local. A
-	/// call made inside a `Sendable` wrapper's closure then captures the local, never what the value reads: so the value
-	/// may read what stays outside `@Sendable` functions only where the local is itself `Sendable`, which whoever sets
-	/// this says.
-	var bindsBeforeCall = false
 }
 
 /// A construction that is a value other than a call of the built type: `value`, wrapped in `resultWrapper` where set.
