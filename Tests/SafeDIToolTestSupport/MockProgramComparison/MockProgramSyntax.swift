@@ -361,7 +361,7 @@ struct MockProgramText {
 		}
 		var utf8 = Array(production.utf8)
 		for edit in edits.sorted(by: { $0.start > $1.start }) {
-			utf8.replaceSubrange(edit.start ..< edit.end, with: Array(edit.text.utf8))
+			utf8.replaceSubrange(edit.start..<edit.end, with: Array(edit.text.utf8))
 		}
 		return (String(decoding: utf8, as: UTF8.self), roots)
 	}
