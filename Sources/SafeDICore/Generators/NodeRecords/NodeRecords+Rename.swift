@@ -77,6 +77,7 @@ extension NodeRecords {
 		answers: OnlyIfAvailableAnswers,
 		autoclosureCall: String? = nil,
 		nameReadApart: String? = nil,
+		wrapperReadApart: String? = nil,
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		guard let (declaredProperty, renamedProperty, erasedToConcreteExistential, _, declarationReference) = rename(of: declaration, in: world) else { throw .renameOrHole }
 		// A rename of a mock root's level whose label another value of the level binds is bound under the name the root gives
@@ -91,11 +92,13 @@ extension NodeRecords {
 		// A rename of the root's level reads a fulfilling label the root names apart by its name apart, as the walk reads it
 		// (`MockLowering.rootLevelBindingNames(of:besideNamesTaken:)`).
 		let fulfillingNameApart = isOnRootsLevel ? world.rootLevelNames.nameApart(of: renamedProperty) : nil
-		let fulfillingProperty = (nameReadApart ?? fulfillingNameApart).map { Property(label: $0, typeDescription: renamedProperty.typeDescription) } ?? renamedProperty
 		// A rename of the wrapper itself is bound from the wrapper; only one of its value reads the instance. A rename that
 		// keeps its label reads the label past its own declaration, so its key names what it renames, as any rename's does.
 		guard let fulfillingKeyIsLazyWrapper = fulfillingKeyIsLazyWrapper(declaration, variant: variant, in: world) else { throw .lazy }
-		let readsWrappersInstance = fulfillingProperty.asUnwrappedProperty.propertyType.isConstant && fulfillingKeyIsLazyWrapper
+		let readsWrappersInstance = renamedProperty.asUnwrappedProperty.propertyType.isConstant && fulfillingKeyIsLazyWrapper
+		// A rename of the instance of a lazy wrapper the root names apart reads it through the wrapper's name apart
+		// (`MockNamesReadApart.wrapperNamesReadByRenames`) where its key says a wrapper answers the read, as the walk reads it.
+		let fulfillingProperty = (nameReadApart ?? fulfillingNameApart ?? (readsWrappersInstance ? wrapperReadApart : nil)).map { Property(label: $0, typeDescription: renamedProperty.typeDescription) } ?? renamedProperty
 		switch answers.renameBinding(of: variant) {
 		case .boundToNil:
 			// A rename only if available is still declared, so that the type declaring it reads it, `nil` included.

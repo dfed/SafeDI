@@ -771,8 +771,8 @@ struct SafeDIToolCallingMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 		        analyticsOptionalBuilder: (() -> (any Analytics)?)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Home {
-		        func __safeDI_shell() -> Shell {
-		            let config = if let safeDIBuilder = safeDIOverrides.shell.config { safeDIBuilder() } else { Config() }
+		        func __safeDI_shell(safeDIOverrides: Shell.SafeDIMockConfiguration) -> Shell {
+		            let config = if let safeDIBuilder = safeDIOverrides.config { safeDIBuilder() } else { Config() }
 		            func __safeDI_screen() -> Screen {
 		                func __safeDI_analyticsOptionalBuilder_Screen() -> Screen.SafeDIMockScope_AnalyticsOptional.__safeDI_Builder<(any Analytics)?> {
 		                    .init(middle: { _ in __safeDI_analyticsOptionalBuilder_Screen_Middle_Scope() })
@@ -787,12 +787,12 @@ struct SafeDIToolCallingMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 		                    })
 		                }
 		                _ = Screen.__safeDI_Screen_mock_619EB7E40DC508C0.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                return Screen.__safeDI_mock(analyticsOptionalBuilder: analyticsOptionalBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_analyticsOptionalBuilder_Screen(), safeDIOverrides: safeDIOverrides.shell.screen)
+		                return Screen.__safeDI_mock(analyticsOptionalBuilder: analyticsOptionalBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_analyticsOptionalBuilder_Screen(), safeDIOverrides: safeDIOverrides.screen)
 		            }
 		            let screen: Screen = __safeDI_screen()
-		            return if let safeDIBuilder = safeDIOverrides.shell.safeDIBuilder { safeDIBuilder(config, screen) } else { Shell(config: config, screen: screen) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(config, screen) } else { Shell(config: config, screen: screen) }
 		        }
-		        let shell: Shell = __safeDI_shell()
+		        let shell: Shell = __safeDI_shell(safeDIOverrides: safeDIOverrides.shell)
 		        return Home(shell: shell)
 		    }
 		}

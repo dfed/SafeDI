@@ -706,6 +706,11 @@ enum GraphFuzzerMultiModuleProperty {
 			throw GraphFuzzerInfrastructureError(description: "The multi-module test harness failed for seed \(seed) under \(integration) before or after SafeDITool ran: \(error)")
 		}
 
+		// The plugin's flow runs the same modules, so only the run over module info files is written.
+		if rejection == nil, integration == .moduleInfo {
+			try GraphFuzzerAcceptedFixtures.write(seed: seed, moduleFixtures: modules)
+		}
+
 		var verdicts = [GraphFuzzerMultiModuleOutcome.ModuleVerdict]()
 		// The modules before the rejected one, or every module when none was rejected.
 		for module in modules.prefix(while: { $0.name != rejection?.moduleName }) {

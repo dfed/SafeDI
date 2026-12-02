@@ -109,93 +109,41 @@ struct SafeDIToolMockCycleReceiveWalkTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen0 {
 		        let context: Context? = safeDIOverrides.context
-		        func __safeDI_screen5Builder() -> Screen5 {
-		            let context = if let safeDIBuilder = safeDIOverrides.screen5Builder.context { safeDIBuilder() } else { Context() }
-		            func __safeDI_screen3Builder() -> Screen3 {
-		                func __safeDI_screen6Builder() -> Screen6 {
-		                    func __safeDI_screen4Builder() -> Screen4 {
-		                        func __safeDI_screen2Builder() -> Screen2 {
-		                            let screen6Builder = Instantiator<Screen6>(__safeDI_screen6Builder)
-		                            return if let safeDIBuilder = safeDIOverrides.screen5Builder.screen3Builder.screen6Builder.screen4Builder.screen2Builder.safeDIBuilder { safeDIBuilder(screen6Builder) } else { Screen2(screen6Builder: screen6Builder) }
-		                        }
-		                        let screen2Builder = Instantiator<Screen2>(__safeDI_screen2Builder)
-		                        func __safeDI_screen7Builder() -> Screen7 {
-		                            func __safeDI_screen0Builder() -> Screen0 {
-		                                let screen5Builder = Instantiator<Screen5>(__safeDI_screen5Builder)
-		                                let screen7Builder = Instantiator<Screen7>(__safeDI_screen7Builder)
-		                                return Screen0(screen5Builder: screen5Builder, screen7Builder: screen7Builder)
-		                            }
-		                            let screen0Builder = Instantiator<Screen0>(__safeDI_screen0Builder)
-		                            let screen4Builder = Instantiator<Screen4>(__safeDI_screen4Builder)
-		                            return if let safeDIBuilder = safeDIOverrides.screen5Builder.screen3Builder.screen6Builder.screen4Builder.screen7Builder.safeDIBuilder { safeDIBuilder(screen0Builder, screen4Builder) } else { Screen7(screen0Builder: screen0Builder, screen4Builder: screen4Builder) }
-		                        }
-		                        let screen7Builder = Instantiator<Screen7>(__safeDI_screen7Builder)
-		                        return if let safeDIBuilder = safeDIOverrides.screen5Builder.screen3Builder.screen6Builder.screen4Builder.safeDIBuilder { safeDIBuilder(screen2Builder, screen7Builder) } else { Screen4(screen2Builder: screen2Builder, screen7Builder: screen7Builder) }
-		                    }
-		                    let screen4Builder = Instantiator<Screen4>(__safeDI_screen4Builder)
-		                    return if let safeDIBuilder = safeDIOverrides.screen5Builder.screen3Builder.screen6Builder.safeDIBuilder { safeDIBuilder(context, screen4Builder) } else { Screen6(context: context, screen4Builder: screen4Builder) }
-		                }
-		                let screen6Builder = Instantiator<Screen6>(__safeDI_screen6Builder)
-		                return if let safeDIBuilder = safeDIOverrides.screen5Builder.screen3Builder.safeDIBuilder { safeDIBuilder(screen6Builder) } else { Screen3(screen6Builder: screen6Builder) }
-		            }
-		            let screen3Builder = Instantiator<Screen3>(__safeDI_screen3Builder)
-		            return if let safeDIBuilder = safeDIOverrides.screen5Builder.safeDIBuilder { safeDIBuilder(context, screen3Builder) } else { Screen5(context: context, screen3Builder: screen3Builder) }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_screen5Builder(__safeDI_entered: __safeDI_Entered<Screen5.SafeDIMockConfiguration>) -> Screen5 {
+		            let context = if let safeDIBuilder = __safeDI_entered.configuration.context { safeDIBuilder() } else { Context() }
+		            let screen3Builder = Instantiator<Screen3> { __safeDI_screen3Builder(context: context, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.screen3Builder)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(context, screen3Builder) } else { Screen5(context: context, screen3Builder: screen3Builder) }
 		        }
-		        let screen5Builder = Instantiator<Screen5>(__safeDI_screen5Builder)
-		        func __safeDI_screen7Builder(context: Context?) -> Screen7 {
-		            func __safeDI_screen0Builder() -> Screen0 {
-		                func __safeDI_screen5Builder() -> Screen5 {
-		                    let context = Context()
-		                    func __safeDI_screen3Builder() -> Screen3 {
-		                        func __safeDI_screen6Builder() -> Screen6 {
-		                            func __safeDI_screen4Builder() -> Screen4 {
-		                                func __safeDI_screen2Builder() -> Screen2 {
-		                                    let screen6Builder = Instantiator<Screen6>(__safeDI_screen6Builder)
-		                                    return Screen2(screen6Builder: screen6Builder)
-		                                }
-		                                let screen2Builder = Instantiator<Screen2>(__safeDI_screen2Builder)
-		                                let screen7Builder = Instantiator<Screen7> {
-		                                    __safeDI_screen7Builder(context: context)
-		                                }
-		                                return Screen4(screen2Builder: screen2Builder, screen7Builder: screen7Builder)
-		                            }
-		                            let screen4Builder = Instantiator<Screen4>(__safeDI_screen4Builder)
-		                            return Screen6(context: context, screen4Builder: screen4Builder)
-		                        }
-		                        let screen6Builder = Instantiator<Screen6>(__safeDI_screen6Builder)
-		                        return Screen3(screen6Builder: screen6Builder)
-		                    }
-		                    let screen3Builder = Instantiator<Screen3>(__safeDI_screen3Builder)
-		                    return Screen5(context: context, screen3Builder: screen3Builder)
-		                }
-		                let screen5Builder = Instantiator<Screen5>(__safeDI_screen5Builder)
-		                let screen7Builder = Instantiator<Screen7> {
-		                    __safeDI_screen7Builder(context: context)
-		                }
-		                return Screen0(screen5Builder: screen5Builder, screen7Builder: screen7Builder)
-		            }
-		            let screen0Builder = Instantiator<Screen0>(__safeDI_screen0Builder)
-		            func __safeDI_screen4Builder() -> Screen4 {
-		                func __safeDI_screen2Builder() -> Screen2 {
-		                    func __safeDI_screen6Builder() -> Screen6 {
-		                        let screen4Builder = Instantiator<Screen4>(__safeDI_screen4Builder)
-		                        return Screen6(context: context, screen4Builder: screen4Builder)
-		                    }
-		                    let screen6Builder = Instantiator<Screen6>(__safeDI_screen6Builder)
-		                    return Screen2(screen6Builder: screen6Builder)
-		                }
-		                let screen2Builder = Instantiator<Screen2>(__safeDI_screen2Builder)
-		                let screen7Builder = Instantiator<Screen7> {
-		                    __safeDI_screen7Builder(context: context)
-		                }
-		                return Screen4(screen2Builder: screen2Builder, screen7Builder: screen7Builder)
-		            }
-		            let screen4Builder = Instantiator<Screen4>(__safeDI_screen4Builder)
-		            return if let safeDIBuilder = safeDIOverrides.screen7Builder.safeDIBuilder { safeDIBuilder(screen0Builder, screen4Builder) } else { Screen7(screen0Builder: screen0Builder, screen4Builder: screen4Builder) }
+		        func __safeDI_screen3Builder(context: Context?, __safeDI_entered: __safeDI_Entered<Screen3.SafeDIMockConfiguration>) -> Screen3 {
+		            let screen6Builder = Instantiator<Screen6> { __safeDI_screen6Builder(context: context, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.screen6Builder)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screen6Builder) } else { Screen3(screen6Builder: screen6Builder) }
 		        }
-		        let screen7Builder = Instantiator<Screen7> {
-		            __safeDI_screen7Builder(context: context)
+		        func __safeDI_screen6Builder(context: Context?, __safeDI_entered: __safeDI_Entered<Screen6.SafeDIMockConfiguration>) -> Screen6 {
+		            let screen4Builder = Instantiator<Screen4> { __safeDI_screen4Builder(context: context, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.screen4Builder)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(context, screen4Builder) } else { Screen6(context: context, screen4Builder: screen4Builder) }
 		        }
+		        func __safeDI_screen4Builder(context: Context?, __safeDI_entered: __safeDI_Entered<Screen4.SafeDIMockConfiguration>) -> Screen4 {
+		            let screen2Builder = Instantiator<Screen2> { __safeDI_screen2Builder(context: context, __safeDI_entered: __safeDI_entered.entering(4, __safeDI_entered.configuration.screen2Builder)) }
+		            let screen7Builder = Instantiator<Screen7> { __safeDI_screen7Builder(context: context, __safeDI_entered: __safeDI_entered.entering(5, __safeDI_entered.configuration.screen7Builder)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screen2Builder, screen7Builder) } else { Screen4(screen2Builder: screen2Builder, screen7Builder: screen7Builder) }
+		        }
+		        func __safeDI_screen2Builder(context: Context?, __safeDI_entered: __safeDI_Entered<Screen2.SafeDIMockConfiguration>) -> Screen2 {
+		            let screen6Builder = Instantiator<Screen6> { __safeDI_screen6Builder(context: context, __safeDI_entered: __safeDI_entered.entering(2, Screen6.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screen6Builder) } else { Screen2(screen6Builder: screen6Builder) }
+		        }
+		        func __safeDI_screen7Builder(context: Context?, __safeDI_entered: __safeDI_Entered<Screen7.SafeDIMockConfiguration>) -> Screen7 {
+		            let screen0Builder = Instantiator<Screen0> { __safeDI_screen0Builder(context: context, __safeDI_entered: __safeDI_entered.entering(6, Screen0.SafeDIMockConfiguration())) }
+		            let screen4Builder = Instantiator<Screen4> { __safeDI_screen4Builder(context: context, __safeDI_entered: __safeDI_entered.entering(3, Screen4.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screen0Builder, screen4Builder) } else { Screen7(screen0Builder: screen0Builder, screen4Builder: screen4Builder) }
+		        }
+		        func __safeDI_screen0Builder(context: Context?, __safeDI_entered: __safeDI_Entered<Screen0.SafeDIMockConfiguration>) -> Screen0 {
+		            let screen5Builder = Instantiator<Screen5> { __safeDI_screen5Builder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.screen5Builder)) }
+		            let screen7Builder = Instantiator<Screen7> { __safeDI_screen7Builder(context: context, __safeDI_entered: __safeDI_entered.entering(5, __safeDI_entered.configuration.screen7Builder)) }
+		            return Screen0(screen5Builder: screen5Builder, screen7Builder: screen7Builder)
+		        }
+		        let screen5Builder = Instantiator<Screen5> { __safeDI_screen5Builder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.screen5Builder)) }
+		        let screen7Builder = Instantiator<Screen7> { __safeDI_screen7Builder(context: context, __safeDI_entered: __safeDI_entered.entering(5, safeDIOverrides.screen7Builder)) }
 		        return Screen0(screen5Builder: screen5Builder, screen7Builder: screen7Builder)
 		    }
 		}
@@ -307,94 +255,42 @@ struct SafeDIToolMockCycleReceiveWalkTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen0 {
-		        func __safeDI_screen5Builder() -> Screen5 {
-		            let context = if let safeDIBuilder = safeDIOverrides.screen5Builder.context { safeDIBuilder() } else { Context() }
-		            func __safeDI_screen3Builder() -> Screen3 {
-		                func __safeDI_screen6Builder() -> Screen6 {
-		                    func __safeDI_screen4Builder() -> Screen4 {
-		                        func __safeDI_screen2Builder() -> Screen2 {
-		                            let screen6Builder = Instantiator<Screen6>(__safeDI_screen6Builder)
-		                            return if let safeDIBuilder = safeDIOverrides.screen5Builder.screen3Builder.screen6Builder.screen4Builder.screen2Builder.safeDIBuilder { safeDIBuilder(screen6Builder) } else { Screen2(screen6Builder: screen6Builder) }
-		                        }
-		                        let screen2Builder = Instantiator<Screen2>(__safeDI_screen2Builder)
-		                        func __safeDI_screen7Builder() -> Screen7 {
-		                            func __safeDI_screen0Builder() -> Screen0 {
-		                                let screen5Builder = Instantiator<Screen5>(__safeDI_screen5Builder)
-		                                let screen7Builder = Instantiator<Screen7>(__safeDI_screen7Builder)
-		                                return Screen0(screen5Builder: screen5Builder, screen7Builder: screen7Builder)
-		                            }
-		                            let screen0Builder = Instantiator<Screen0>(__safeDI_screen0Builder)
-		                            let screen4Builder = Instantiator<Screen4>(__safeDI_screen4Builder)
-		                            return if let safeDIBuilder = safeDIOverrides.screen5Builder.screen3Builder.screen6Builder.screen4Builder.screen7Builder.safeDIBuilder { safeDIBuilder(screen0Builder, screen4Builder) } else { Screen7(screen0Builder: screen0Builder, screen4Builder: screen4Builder) }
-		                        }
-		                        let screen7Builder = Instantiator<Screen7>(__safeDI_screen7Builder)
-		                        return if let safeDIBuilder = safeDIOverrides.screen5Builder.screen3Builder.screen6Builder.screen4Builder.safeDIBuilder { safeDIBuilder(screen2Builder, screen7Builder) } else { Screen4(screen2Builder: screen2Builder, screen7Builder: screen7Builder) }
-		                    }
-		                    let screen4Builder = Instantiator<Screen4>(__safeDI_screen4Builder)
-		                    return if let safeDIBuilder = safeDIOverrides.screen5Builder.screen3Builder.screen6Builder.safeDIBuilder { safeDIBuilder(context, screen4Builder) } else { Screen6(context: context, screen4Builder: screen4Builder) }
-		                }
-		                let screen6Builder = Instantiator<Screen6>(__safeDI_screen6Builder)
-		                return if let safeDIBuilder = safeDIOverrides.screen5Builder.screen3Builder.safeDIBuilder { safeDIBuilder(screen6Builder) } else { Screen3(screen6Builder: screen6Builder) }
-		            }
-		            let screen3Builder = Instantiator<Screen3>(__safeDI_screen3Builder)
-		            return if let safeDIBuilder = safeDIOverrides.screen5Builder.safeDIBuilder { safeDIBuilder(context, screen3Builder) } else { Screen5(context: context, screen3Builder: screen3Builder) }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_screen5Builder(__safeDI_entered: __safeDI_Entered<Screen5.SafeDIMockConfiguration>) -> Screen5 {
+		            let context = if let safeDIBuilder = __safeDI_entered.configuration.context { safeDIBuilder() } else { Context() }
+		            let screen3Builder = Instantiator<Screen3> { __safeDI_screen3Builder(context: context, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.screen3Builder)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(context, screen3Builder) } else { Screen5(context: context, screen3Builder: screen3Builder) }
 		        }
-		        let screen5Builder = Instantiator<Screen5>(__safeDI_screen5Builder)
+		        func __safeDI_screen3Builder(context: Context, __safeDI_entered: __safeDI_Entered<Screen3.SafeDIMockConfiguration>) -> Screen3 {
+		            let screen6Builder = Instantiator<Screen6> { __safeDI_screen6Builder(context: context, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.screen6Builder)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screen6Builder) } else { Screen3(screen6Builder: screen6Builder) }
+		        }
+		        func __safeDI_screen6Builder(context: Context, __safeDI_entered: __safeDI_Entered<Screen6.SafeDIMockConfiguration>) -> Screen6 {
+		            let screen4Builder = Instantiator<Screen4> { __safeDI_screen4Builder(context: context, __safeDI_entered: __safeDI_entered.entering(3, __safeDI_entered.configuration.screen4Builder)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(context, screen4Builder) } else { Screen6(context: context, screen4Builder: screen4Builder) }
+		        }
+		        func __safeDI_screen4Builder(context: Context, __safeDI_entered: __safeDI_Entered<Screen4.SafeDIMockConfiguration>) -> Screen4 {
+		            let screen2Builder = Instantiator<Screen2> { __safeDI_screen2Builder(context: context, __safeDI_entered: __safeDI_entered.entering(4, __safeDI_entered.configuration.screen2Builder)) }
+		            let screen7Builder = Instantiator<Screen7> { __safeDI_screen7Builder(context: context, __safeDI_entered: __safeDI_entered.entering(5, __safeDI_entered.configuration.screen7Builder)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screen2Builder, screen7Builder) } else { Screen4(screen2Builder: screen2Builder, screen7Builder: screen7Builder) }
+		        }
+		        func __safeDI_screen2Builder(context: Context, __safeDI_entered: __safeDI_Entered<Screen2.SafeDIMockConfiguration>) -> Screen2 {
+		            let screen6Builder = Instantiator<Screen6> { __safeDI_screen6Builder(context: context, __safeDI_entered: __safeDI_entered.entering(2, Screen6.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screen6Builder) } else { Screen2(screen6Builder: screen6Builder) }
+		        }
+		        func __safeDI_screen7Builder(context: Context, __safeDI_entered: __safeDI_Entered<Screen7.SafeDIMockConfiguration>) -> Screen7 {
+		            let screen0Builder = Instantiator<Screen0> { __safeDI_screen0Builder(context: context, __safeDI_entered: __safeDI_entered.entering(6, Screen0.SafeDIMockConfiguration())) }
+		            let screen4Builder = Instantiator<Screen4> { __safeDI_screen4Builder(context: context, __safeDI_entered: __safeDI_entered.entering(3, Screen4.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(screen0Builder, screen4Builder) } else { Screen7(screen0Builder: screen0Builder, screen4Builder: screen4Builder) }
+		        }
+		        func __safeDI_screen0Builder(context: Context, __safeDI_entered: __safeDI_Entered<Screen0.SafeDIMockConfiguration>) -> Screen0 {
+		            let screen5Builder = Instantiator<Screen5> { __safeDI_screen5Builder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.screen5Builder)) }
+		            let screen7Builder = Instantiator<Screen7> { __safeDI_screen7Builder(context: context, __safeDI_entered: __safeDI_entered.entering(5, __safeDI_entered.configuration.screen7Builder)) }
+		            return Screen0(screen5Builder: screen5Builder, screen7Builder: screen7Builder)
+		        }
+		        let screen5Builder = Instantiator<Screen5> { __safeDI_screen5Builder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.screen5Builder)) }
 		        let context = if let safeDIBuilder = safeDIOverrides.context { safeDIBuilder() } else { Context() }
-		        func __safeDI_screen7Builder(context: Context) -> Screen7 {
-		            func __safeDI_screen0Builder() -> Screen0 {
-		                func __safeDI_screen5Builder() -> Screen5 {
-		                    let context = Context()
-		                    func __safeDI_screen3Builder() -> Screen3 {
-		                        func __safeDI_screen6Builder() -> Screen6 {
-		                            func __safeDI_screen4Builder() -> Screen4 {
-		                                func __safeDI_screen2Builder() -> Screen2 {
-		                                    let screen6Builder = Instantiator<Screen6>(__safeDI_screen6Builder)
-		                                    return Screen2(screen6Builder: screen6Builder)
-		                                }
-		                                let screen2Builder = Instantiator<Screen2>(__safeDI_screen2Builder)
-		                                let screen7Builder = Instantiator<Screen7> {
-		                                    __safeDI_screen7Builder(context: context)
-		                                }
-		                                return Screen4(screen2Builder: screen2Builder, screen7Builder: screen7Builder)
-		                            }
-		                            let screen4Builder = Instantiator<Screen4>(__safeDI_screen4Builder)
-		                            return Screen6(context: context, screen4Builder: screen4Builder)
-		                        }
-		                        let screen6Builder = Instantiator<Screen6>(__safeDI_screen6Builder)
-		                        return Screen3(screen6Builder: screen6Builder)
-		                    }
-		                    let screen3Builder = Instantiator<Screen3>(__safeDI_screen3Builder)
-		                    return Screen5(context: context, screen3Builder: screen3Builder)
-		                }
-		                let screen5Builder = Instantiator<Screen5>(__safeDI_screen5Builder)
-		                let screen7Builder = Instantiator<Screen7> {
-		                    __safeDI_screen7Builder(context: context)
-		                }
-		                return Screen0(screen5Builder: screen5Builder, screen7Builder: screen7Builder)
-		            }
-		            let screen0Builder = Instantiator<Screen0>(__safeDI_screen0Builder)
-		            func __safeDI_screen4Builder() -> Screen4 {
-		                func __safeDI_screen2Builder() -> Screen2 {
-		                    func __safeDI_screen6Builder() -> Screen6 {
-		                        let screen4Builder = Instantiator<Screen4>(__safeDI_screen4Builder)
-		                        return Screen6(context: context, screen4Builder: screen4Builder)
-		                    }
-		                    let screen6Builder = Instantiator<Screen6>(__safeDI_screen6Builder)
-		                    return Screen2(screen6Builder: screen6Builder)
-		                }
-		                let screen2Builder = Instantiator<Screen2>(__safeDI_screen2Builder)
-		                let screen7Builder = Instantiator<Screen7> {
-		                    __safeDI_screen7Builder(context: context)
-		                }
-		                return Screen4(screen2Builder: screen2Builder, screen7Builder: screen7Builder)
-		            }
-		            let screen4Builder = Instantiator<Screen4>(__safeDI_screen4Builder)
-		            return if let safeDIBuilder = safeDIOverrides.screen7Builder.safeDIBuilder { safeDIBuilder(screen0Builder, screen4Builder) } else { Screen7(screen0Builder: screen0Builder, screen4Builder: screen4Builder) }
-		        }
-		        let screen7Builder = Instantiator<Screen7> {
-		            __safeDI_screen7Builder(context: context)
-		        }
+		        let screen7Builder = Instantiator<Screen7> { __safeDI_screen7Builder(context: context, __safeDI_entered: __safeDI_entered.entering(5, safeDIOverrides.screen7Builder)) }
 		        return Screen0(screen5Builder: screen5Builder, screen7Builder: screen7Builder)
 		    }
 		}

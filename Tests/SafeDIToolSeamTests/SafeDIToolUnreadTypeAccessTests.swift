@@ -968,7 +968,7 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 			        user: User? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        let user = if let user { user } else if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User.mock() }
+			        let user: User = if let user { user } else if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User.mock() }
 			        return Screen(user: user)
 			    }
 			}
@@ -1023,7 +1023,7 @@ struct SafeDIToolUnreadTypeAccessTests: ~Copyable {
 			        user: User? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        let user = if let user { user } else if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User.mock() }
+			        let user: User = if let user { user } else if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User.mock() }
 			        return Screen(user: user)
 			    }
 			}
