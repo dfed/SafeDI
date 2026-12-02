@@ -698,6 +698,12 @@ func generateUnderTestObservers(
 			}
 		}
 	}
+	// Where a sweep names a report, each site at which node records refuse a mock root's world (`NodeRecordRefusalSiteChecks`).
+	observers.append { generate in
+		try await NodeRecordRefusalSiteChecks.sweeping {
+			try await generate()
+		}
+	}
 	// Every call of a plan the per-type facts key must take the body, and its function the parameter order, the plan’s own rules give (`PlanFactsKeyChecks`).
 	observers.append { generate in
 		try await PlanFactsKeyChecks.comparing(handingOn: PlanFactsKeyObservation.observer) {

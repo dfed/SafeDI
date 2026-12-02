@@ -28,11 +28,25 @@ extension NodeRecords {
 	/// without fulfilling it, which the mock's walk passes that dependency, and a `@Sendable` `@autoclosure`, which it
 	/// passes a local the node's function reads the configuration into.
 	static func passesValueNoRecordMakes(_ construction: Initializer, given dependencies: [Dependency]) -> Bool {
-		construction.arguments.contains { argument in
-			guard !dependencies.contains(where: argument.isFulfilled(by:)) else { return false }
-			guard !dependencies.contains(where: { $0.property.label == argument.innerLabel }), argument.hasDefaultValue else { return true }
-			return !argument.isLeftToItsDefault && MockLowering.isSendableAutoclosure(argument.typeDescription)
+		construction.arguments.contains { site(ofValueNoRecordMakes: $0, given: dependencies) != nil }
+	}
+
+	/// The site of each argument of `construction` a call passes a value no record makes for, in the order of the
+	/// arguments, each site once (`passesValueNoRecordMakes(_:given:)`), for a test that observes the sites.
+	static func sitesOfValuesNoRecordMakes(_ construction: Initializer, given dependencies: [Dependency]) -> [NodeRecordRefusalSite] {
+		var sites = [NodeRecordRefusalSite]()
+		for site in construction.arguments.compactMap({ site(ofValueNoRecordMakes: $0, given: dependencies) }) where !sites.contains(site) {
+			sites.append(site)
 		}
+		return sites
+	}
+
+	/// The site of `argument` where a call passes it a value no record makes, and `nil` where a record makes its value.
+	private static func site(ofValueNoRecordMakes argument: Initializer.Argument, given dependencies: [Dependency]) -> NodeRecordRefusalSite? {
+		guard !dependencies.contains(where: argument.isFulfilled(by:)) else { return nil }
+		guard !dependencies.contains(where: { $0.property.label == argument.innerLabel }) else { return .argumentNamedLikeDependencyItDoesNotTake }
+		guard argument.hasDefaultValue else { return .argumentNothingFulfills }
+		return !argument.isLeftToItsDefault && MockLowering.isSendableAutoclosure(argument.typeDescription) ? .sendableAutoclosureArgument : nil
 	}
 
 	/// The arguments of the function that builds `declaration`'s node in a mock whose values are fields of the node's

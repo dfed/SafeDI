@@ -25,7 +25,11 @@ While a root's generator tree exists, a test is handed the root's fill findings 
 
 ## Default-valued parameters
 
-Where `lowerMockRootWithTree` lays a root out from node records (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`, `SafeDIToolNodeRecordsMockRootTests`), a node whose construction takes a default-valued parameter is built in a function that reads the field from its configuration, but for a configuration of the `Sendable` form, whose root keeps the walk (`NodeRecords+MockDefaultValuedParameter.swift`).
+Where `lowerMockRootWithTree` lays a root out from node records (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:bindsOnlyNodesBesideNames:sitesOfBindingsBeforeNodes:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`, `SafeDIToolNodeRecordsMockRootTests`), a node whose construction takes a default-valued parameter is built in a function that reads the field from its configuration, but for a configuration of the `Sendable` form, whose root keeps the walk (`NodeRecords+MockDefaultValuedParameter.swift`).
+
+## Which site refuses a root
+
+`NodeRecordRefusalSiteObservation`, task-local, names the site of each `mockOverrideNotParentField`, `mockRootBindsOtherThanNodes` and `mockDefaultValuedParameter` refusal (`NodeRecordRefusalSite`; two sites no test meets are unnamed), every failing term of what `mock()` binds before its nodes included. Tests read it through `NodeRecordRefusalSiteChecks` (`SafeDIToolNodeRecordRefusalSiteTests`, a cell per site); `SAFEDI_REFUSAL_SITES_REPORT` names a sweep's file. A new site gets a case and a cell.
 
 ## Functions on a cycle
 
