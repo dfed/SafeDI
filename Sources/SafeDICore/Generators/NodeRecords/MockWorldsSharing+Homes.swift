@@ -67,7 +67,7 @@ struct MockBuilderHome: Equatable, Sendable {
 
 	/// The row's type, whose extension declares the home.
 	let type: TypeDescription
-	/// The type's `mockAttributes`, which the home spells, and which a caller's must equal unless they are empty.
+	/// The type's `mockAttributes`, which the home spells, and which a caller's must equal, as written.
 	let mockAttributes: String
 	/// The labels the row's function captures from above, each with the type of the declaration it captures, in the
 	/// order of the row's reads (`MockWorldsRows.Row.reads`), which is every world's: the home takes each as a parameter,
