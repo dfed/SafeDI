@@ -9,13 +9,15 @@ not EQUAL to SUMMARY (Markdown, for the job summary) and to standard output, and
 skipped without a line.
 
 An existing entry may allow a pair that is DIFFERENT only where the proof itself shows that the mock's events come in
-production's order for that root (the lead, 12-02): Scripts/mock-proof-allowances.tsv lists each root an entry is
-claimed for (seed, module, type, entry, why), and the shard's pairs.production-order.tsv holds the comparison of the
+production's order for that root (the lead, 12-02): Scripts/mock-proof-allowances.tsv lists each pair an entry is
+claimed for (a pattern of its folder's name, entry, why: `<seed>-*-<module>-<type>` for a corpus root, the pair's own
+name for a test's pair), and the shard's pairs.production-order.tsv holds the comparison of the
 pair's records mock with production for that root (folder, then EQUAL or what differs). A DIFFERENT pair is allowed only
 when an allowance names its root and that comparison is EQUAL: order may follow production, and nothing else may
 differ. Otherwise it stays listed, with what is missing.
 """
 import collections
+import fnmatch
 import os
 import sys
 
@@ -31,10 +33,11 @@ ALLOWANCES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mock-proo
 
 
 def allowance_of(folder, allowances):
-    """The allowance naming the root of a pair's folder (`<seed>-<identity>-<module>-<type>`), or None."""
+    """The allowance whose pattern matches the name of a pair's folder (`<seed>-<identity>-<module>-<type>` for a corpus
+    root), or None."""
     name = os.path.basename(folder)
-    for seed, module, type_name, entry, why in allowances:
-        if name.startswith(f'{seed}-') and name.endswith(f'-{module}-{type_name}'):
+    for pattern, entry, why in allowances:
+        if fnmatch.fnmatchcase(name, pattern):
             return entry, why
     return None
 
@@ -48,7 +51,7 @@ def main():
     verdicts = []
     production_orders = {}
     faults = []
-    allowances = [row[:5] for row in rows(ALLOWANCES) or [] if not row[0].startswith('#') and len(row) >= 5]
+    allowances = [row[:3] for row in rows(ALLOWANCES) or [] if not row[0].startswith('#') and len(row) >= 3]
     for shard in sys.argv[3:]:
         shard_graphs = rows(os.path.join(shard, 'graphs.tsv'))
         shard_verdicts = rows(os.path.join(shard, 'pairs.verdicts.tsv'))
