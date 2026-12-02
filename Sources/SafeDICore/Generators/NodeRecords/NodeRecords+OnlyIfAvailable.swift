@@ -668,6 +668,15 @@ struct OnlyIfAvailableAnswers: Sendable {
 		bindings.allSatisfy { $0.state == .hiddenAvailable }
 	}
 
+	/// `bindings`, which one call sees of a label nearest first, without each declaration seen only hidden
+	/// (`hiddenAvailable`) behind a nearer one it does not see hidden: a look-up finds the nearer one first, and a hidden one
+	/// gives a read nothing, so where a nearer declaration is seen, a call that also sees a hidden one answers the label as a
+	/// call that sees only the nearer one does.
+	private static func droppingHiddenBehindNearer(_ bindings: [Binding]) -> [Binding] {
+		guard let nearer = bindings.firstIndex(where: { $0.state != .hiddenAvailable }) else { return bindings }
+		return bindings.enumerated().filter { index, binding in index <= nearer || binding.state != .hiddenAvailable }.map(\.element)
+	}
+
 	/// The declarations of one label two calls see, `existing` and `other`: those both see, in the order both see them, as
 	/// the optional one where the calls see a declaration and its optional form, then, where
 	/// `mergesDeclarationsOneCallLacks`, each declaration only one of them sees, which provides no form another
@@ -676,7 +685,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// - Throws: `onlyIfAvailableAnsweredApart` where the calls see the declarations both see in other states, or in another
 	///   order outside a mock's world or where two of them provide a form alike, or one sees a declaration the other does
 	///   not that is not such a declaration.
-	private static func bindings(merging existing: [Binding], with other: [Binding], mergesDeclarationsOneCallLacks: Bool) throws(NodeRecordRefusal) -> [Binding] {
+	private static func bindings(merging existingSeen: [Binding], with otherSeen: [Binding], mergesDeclarationsOneCallLacks: Bool) throws(NodeRecordRefusal) -> [Binding] {
+		// A declaration a call sees only hidden behind a nearer one gives no read anything, and no look-up reaches it past the
+		// nearer one, so the calls are compared without it.
+		let existing = Self.droppingHiddenBehindNearer(existingSeen)
+		let other = Self.droppingHiddenBehindNearer(otherSeen)
 		let existingProperties = Set(existing.map(\.property.asUnwrappedProperty))
 		let otherProperties = Set(other.map(\.property.asUnwrappedProperty))
 		let existingShared = existing.filter { otherProperties.contains($0.property.asUnwrappedProperty) }
