@@ -37,6 +37,12 @@ struct BitRows: Sendable {
 		self.init(rowCount: rowCount, columnCount: space.ids.count, space: space, columnsOfRow: columnsOfRow)
 	}
 
+	/// Rows in order over the columns `rows` can hold, in its space where it has one, each given its columns, by ID, by
+	/// `columnsOfRow`: rows a fold combines with `rows`.
+	init(rowCount: Int, columnsOf rows: BitRows, columnsOfRow: (_ row: Int, _ insert: (Int32) -> Void) -> Void) {
+		self.init(rowCount: rowCount, columnCount: rows.columnCount, space: rows.space, columnsOfRow: columnsOfRow)
+	}
+
 	private init(rowCount: Int, columnCount: Int, space: BitColumnSpace?, columnsOfRow: (_ row: Int, _ insert: (Int32) -> Void) -> Void) {
 		var accumulator = RowAccumulator(columnCount: columnCount)
 		self.init(columnCount: columnCount, space: space)

@@ -255,13 +255,12 @@ struct TypeFactsGraph: Sendable {
 		let labelIDs: [Int32]
 		var labelIDsByText: GenerationWork.Shared<TypeFactsLabelIDsByText>
 		let fillKeyTexts: [String]
-		var propertyTable: [Property]
+		var propertyTable: TypeFactsSharedValues<Property>
 		var typeTable: TypeFactsSharedValues<TypeDescription>
 		let typeIDs: [Int32]
 		let moduleNames: [String]
 		let declarationLocations: [Dependency.DeclarationLocation]
 		let owedFactsByNode: [TypeFactsOwedFacts]
-		let valueGlobalIDs: TypeFactsWorldGlobalIDs
 		let isCleanNode: [Bool]
 		/// The module's columns of the world's mode, once the world's set has frozen (`TypeFactsGraph.attaching(_:)`).
 		var moduleColumns: TypeFactsFrozenModuleColumns?
@@ -354,7 +353,7 @@ struct TypeFactsGraph: Sendable {
 			// root's declarations. No graph is built with seeds that hold an answer: a seed's answer is interned by the round
 			// that adds it (`SeededRounds.add(_:)`).
 			let rootDeclarationIDs = rootDeclarations.map { (property: $0, id: ids.id(of: $0)) }
-			let propertyFacts = TypeFactsGraph.propertyFacts(of: &ids, extending: propertyFactsOfNodes, comparesForms: comparesForms)
+			let propertyFacts = ids.propertyFacts(comparesForms: comparesForms)
 
 			let readColumns = TypeFactsGraph.readColumns(of: walk, forMockGeneration: forMockGeneration, bindings: bindings, bindingOffsets: bindingOffsets, fills: fills, fillFields: fillFields, hasLoop: buildOrder.hasLoop, madeAgainByEdge: buildOrder.madeAgainByEdge, ids: &ids, recordFacts: &recordFactsByRecord)
 			// Every read of the world has its ID once its read columns are made: the world keeps the reads as published.
@@ -426,13 +425,12 @@ struct TypeFactsGraph: Sendable {
 			self.fillHandedMemos = fillHandedMemos
 			self.propertyFacts = propertyFacts
 			owedFactsByNode = TypeFactsGraph.owedFacts(of: graph, forMockGeneration: forMockGeneration, refusedFillDeclarations: refusedFillDeclarations)
-			propertyTable = ids.properties.values
+			propertyTable = ids.publishedProperties()
 			typeIDs = ids.typesGiven
 			moduleNames = ids.modules.values
 			declarationLocations = ids.locations.values
 			let reads = ReadsFromAbove(graph: graph, own: readColumns.own, hidden: readColumns.hidden, hiddenAtEdge: readColumns.hiddenAtEdge, madeAgain: madeAgain)
 			self.reads = reads
-			valueGlobalIDs = TypeFactsWorldGlobalIDs(properties: ids.properties.globalIDs)
 			// A world folds its declarations once per world; the module folds a clean one once (`TypeFactsModuleReads`). A root,
 			// whose key builds no property, binds what it declares at the root.
 			isCleanNode = seeds != nil ? [Bool](repeating: false, count: nodes.count) : TypeFactsCleanDeclarations.clean(
@@ -451,7 +449,7 @@ struct TypeFactsGraph: Sendable {
 			labelIDs = ids.labelsGiven
 			labelIDsByText = GenerationWork.Shared(TypeFactsLabelIDsByText(labels: ids.labelsGiven) { labelValues[Int($0)] })
 			let valuesHashed = ids.valuesHashed
-			let worldIDsGiven = ids.properties.values.count + ids.typesGiven.count + ids.labelsGiven.count + ids.modules.values.count + ids.locations.values.count
+			let worldIDsGiven = ids.propertiesGiven.count + ids.typesGiven.count + ids.labelsGiven.count + ids.modules.values.count + ids.locations.values.count
 			fillKeyTexts = fillKeys.values
 			let readAndLabelColumns = TypeFactsGraph.readAndLabelColumns(of: graph, reads: reads, readTable: readTable)
 			let readColumn = readAndLabelColumns.readColumn
@@ -919,8 +917,8 @@ struct TypeFactsGraph: Sendable {
 			}
 			// Extends the facts by the properties the seeds added, and by any label those name; with none, it leaves them as
 			// they are.
-			let extendedPropertyFacts = ids.properties.values.count > copy.propertyFacts.labels.count
-				? TypeFactsGraph.propertyFacts(of: &ids, extending: copy.propertyFacts, comparesForms: inputs.comparesForms)
+			let extendedPropertyFacts = ids.hasPropertiesWithoutFacts
+				? ids.propertyFacts(comparesForms: inputs.comparesForms)
 				: nil
 			let labelValues = ids.labelValues
 			let labelIDsByText = extendedPropertyFacts.map { _ in
@@ -932,7 +930,7 @@ struct TypeFactsGraph: Sendable {
 			copy.changeFields { fields in
 				if let extendedPropertyFacts, let labelIDsByText {
 					fields.propertyFacts = extendedPropertyFacts
-					fields.propertyTable = ids.properties.values
+					fields.propertyTable = ids.publishedProperties()
 					fields.labelTexts = TypeFactsSharedValues(labelValues)
 					fields.labelIDsByText = labelIDsByText
 				}
@@ -1038,7 +1036,7 @@ struct TypeFactsGraph: Sendable {
 		/// The world's IDs, every property a round's seeds name interned after the graph's own.
 		var ids = TypeFactsWorldIDs(interner: ConstructionInternerSpace(declarationsOf: [Instantiable]()).snapshot())
 		/// Each node property's label, by the world's property ID.
-		var propertyLabels = [Int32]()
+		var propertyLabels = TypeFactsSharedValues<Int32>()
 		var bindingsBefore = [Int32]()
 		var forms: (table: [OnlyIfAvailableForm], rows: BitRows) = ([], BitRows(rowCount: 0, columnCount: 0) { _, _ in })
 		var onlyIfAvailableReceivesByLabel = [[Int32: [Int32]]]()
@@ -1349,12 +1347,12 @@ struct TypeFactsGraph: Sendable {
 			self.fillFields = fillFields
 			firstFieldPositionByLabelByRunStart = inputs.firstFieldPositionByLabelByRunStart
 			fillFieldLabelTexts = ids.labelValues
-			fillFieldPropertyTable = ids.properties.values
+			fillFieldPropertyTable = ids.publishedProperties()
 			var fieldsByLabelByStart = [Int32: [Int32: (property: Property, id: Int32, position: Int32)]]()
 			for (start, count) in longestFieldCountByStart {
 				var fields = [Int32: (property: Property, id: Int32, position: Int32)]()
 				for (offset, field) in fillFields[Int(start)..<Int(start + count)].enumerated() where fields[field.label] == nil {
-					fields[field.label] = (ids.properties.values[Int(field.property)], field.property, Int32(offset))
+					fields[field.label] = (fillFieldPropertyTable[Int(field.property)], field.property, Int32(offset))
 				}
 				fieldsByLabelByStart[start] = fields
 			}
@@ -1797,7 +1795,7 @@ struct TypeFactsGraph: Sendable {
 		/// in the IDs its round is handed.
 		private var ids: TypeFactsWorldIDs
 		private let nodeProperties: [Int32]
-		private let propertyLabels: [Int32]
+		private let propertyLabels: TypeFactsSharedValues<Int32>
 		private let bindings: [TypeFactsWorldBinding]
 		private let bindingOffsets: [Int32]
 		private let bindingsBefore: [Int32]
@@ -1818,7 +1816,7 @@ struct TypeFactsGraph: Sendable {
 		private let firstFieldPositionByLabelByRunStart: [Int32: [String: Int32]]
 		/// The world's label texts and properties when the table is made, which name every fill field and every read's label.
 		private let fillFieldLabelTexts: [String]
-		private let fillFieldPropertyTable: [Property]
+		private let fillFieldPropertyTable: TypeFactsSharedValues<Property>
 
 		/// The first field labeled `label` among a fill's `fields`, with its property and the world's ID of it.
 		private func fillField(at fields: (start: Int32, count: Int32), labeled label: Int32) -> (property: Property, id: Int32)? {
@@ -2234,7 +2232,7 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// Each property ID's property, which only text and a spelling lookup read.
-	var propertyTable: [Property] {
+	var propertyTable: TypeFactsSharedValues<Property> {
 		storage.fields.propertyTable
 	}
 
@@ -2262,12 +2260,6 @@ struct TypeFactsGraph: Sendable {
 	/// The facts producers still owe each node's answers (`TypeFactsOwedFacts`), found once for the whole world.
 	var owedFactsByNode: [TypeFactsOwedFacts] {
 		storage.fields.owedFactsByNode
-	}
-
-	/// The generator's ID of each property, type and label the world gives an ID, or -1 for one it holds by value, from
-	/// which the module's type facts give each its module-wide ID (`TypeFactsModuleIDs`).
-	var valueGlobalIDs: TypeFactsWorldGlobalIDs {
-		storage.fields.valueGlobalIDs
 	}
 
 	/// The facts producers still owe each node's answers, in one walk down from the fills: a node is beneath a fill where
@@ -2440,7 +2432,7 @@ struct TypeFactsGraph: Sendable {
 		var count = graph.columnElementCount + kinds.count + constructions.count + storage.fields.mockConfigurationFieldArguments.listIndices.count + nodeProperties.count + builtTypes.count
 		count += 8 * edgeFacts.count + 11 * bindings.count + bindingOffsets.count
 		count += cycleIDs.count + twins.count + buildsInSendableFunction.count + parentOffsets.count + 3 * parents.count
-		count += 17 * fills.count + 2 * fillPathEntries.count + 3 * fillFields.count + refusedFillDeclarations.count + fillSitePathLabels.count + 3 * fillHandedMemos.count + propertyFacts.columnElementCount + readIDs.count
+		count += 17 * fills.count + 2 * fillPathEntries.count + 3 * fillFields.count + refusedFillDeclarations.count + fillSitePathLabels.count + 3 * fillHandedMemos.count + readIDs.count
 		count += readColumn.count + readOffsets.count + labelColumn.count + labelOffsets.count + answerKeys.count + variants.columnElementCount
 		count += 2 * (reads.rows.wordCount + receives.wordCount + (rootLevelReceives?.wordCount ?? 0)) + ownEscapingTypeColumn.count + ownEscapingTypeOffsets.count + frontierTypesBeneath.count
 		count += madeAgain?.columnElementCount ?? 0
@@ -2616,14 +2608,14 @@ struct TypeFactsGraph: Sendable {
 	static func receives(addingRequired: [[Int32]], to receives: TypeFactsReceives, ownRequired: [[Int32]], onlyIfAvailableRows: BitRows, graph: OrderedGraph<TypeFactsDeclaration>, hidden: BitRows, followsEdge: (Int) -> Bool) -> TypeFactsReceives {
 		let required = ReadsFromAbove(
 			graph: graph,
-			own: BitRows(rowCount: graph.nodes.count, columnCount: hidden.columnCount) { node, insert in
+			own: BitRows(rowCount: graph.nodes.count, columnsOf: hidden) { node, insert in
 				ownRequired[node].forEach(insert)
 				addingRequired[node].forEach(insert)
 			},
 			hidden: hidden,
 			followsEdge: followsEdge,
 		).rows
-		let received = BitRows(rowCount: graph.nodes.count, columnCount: hidden.columnCount) { node, insert in
+		let received = BitRows(rowCount: graph.nodes.count, columnsOf: hidden) { node, insert in
 			required.columns(inRow: node).forEach(insert)
 			onlyIfAvailableRows.columns(inRow: node).forEach(insert)
 		}
@@ -3190,57 +3182,6 @@ struct TypeFactsGraph: Sendable {
 		case .sendableLazilyInstantiated:
 			return .sendableLazyWrapper
 		}
-	}
-
-	/// The facts of every property the world holds, interning the forms they name, each of which gets facts too:
-	/// `existing`'s, then those of each property interned since.
-	/// Without `comparesForms`, each property's runs of forms are empty, since nothing compares them.
-	static func propertyFacts(of ids: inout TypeFactsWorldIDs, extending existing: TypeFactsPropertyFacts, comparesForms: Bool) -> TypeFactsPropertyFacts {
-		var labelIDs = existing.labels
-		var unwrapped = existing.unwrapped
-		var isOptional = existing.isOptional
-		var instances = existing.instances
-		var isBuilder = existing.isBuilder
-		// The last offset ends the last run, and the runs go on past it.
-		var formsReadOffsets = existing.formsReadOffsets
-		formsReadOffsets.removeLast()
-		var formsRead = existing.formsRead
-		var formsProvidedOffsets = existing.formsProvidedOffsets
-		formsProvidedOffsets.removeLast()
-		var formsProvided = existing.formsProvided
-		var index = existing.labels.count
-		while index < ids.properties.values.count {
-			let property = ids.properties.values[index]
-			isOptional.append(property.typeDescription.isOptional)
-			isBuilder.append(ScopeGenerator.isBuilder(property))
-			labelIDs.append(ids.id(ofLabel: property.label))
-			unwrapped.append(ids.id(of: property.asUnwrappedProperty))
-			instances.append(property.asLazilyInstantiatedInstanceProperty.map { ids.id(of: $0) } ?? -1)
-			formsReadOffsets.append(Int32(formsRead.count))
-			formsProvidedOffsets.append(Int32(formsProvided.count))
-			if comparesForms {
-				for form in property.formsReadByOnlyIfAvailableReceive {
-					formsRead.append(ids.id(of: form))
-				}
-				for form in CycleParameter.forms(providedBy: property).sorted() {
-					formsProvided.append(ids.id(of: form))
-				}
-			}
-			index += 1
-		}
-		formsReadOffsets.append(Int32(formsRead.count))
-		formsProvidedOffsets.append(Int32(formsProvided.count))
-		return TypeFactsPropertyFacts(
-			labels: labelIDs,
-			unwrapped: unwrapped,
-			isOptional: isOptional,
-			instances: instances,
-			isBuilder: isBuilder,
-			formsReadOffsets: formsReadOffsets,
-			formsRead: formsRead,
-			formsProvidedOffsets: formsProvidedOffsets,
-			formsProvided: formsProvided,
-		)
 	}
 
 	/// The reads a declaration makes itself: the label of the property it is built as, whose nearest declaration its
