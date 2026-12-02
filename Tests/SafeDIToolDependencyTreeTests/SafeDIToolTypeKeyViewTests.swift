@@ -133,7 +133,7 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 			let targets = (0..<screenCount).map { screen in [1, 3, 7].map { (screen + $0) % screenCount }.sorted() }
 			try await totals.append(workCounts(of: Self.screensOpeningEachOther(roles: roles, targets: targets), by: .checkingReadsAtEveryMember).reduce(0, +))
 		}
-		#expect(totals == [152, 2127])
+		#expect(totals == [152, 2_127])
 	}
 
 	@Test
