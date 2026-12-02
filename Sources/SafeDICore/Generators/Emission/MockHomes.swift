@@ -666,7 +666,7 @@ extension TypeKeyBody {
 	/// as leaves may (`MockHomes.world(laidText:references:mockAttributes:texts:)`), with the rows of the homes it calls.
 	static func spelledStatementsReadingPrelaidRows(ofRootBody rootBody: [GeneratedCode], leadingStatements: [GeneratedCode], outerDeclarations: [Property], prelaid: PrelaidRows, mockAttributes: String) -> (text: String, calledHomeRows: [Int32], homeClaims: MockHomeClaims?)? {
 		// A world reads each row it may call the home of as that call, never walking it or naming what is beneath it,
-		// unless one such row is laid out under another key than its home's, which the world then reads as a row again.
+		// unless one such row is laid out under another key than its home's, where the world keeps every row's function.
 		let readsRowAsCall: (@Sendable (Int32) -> Bool)? = if let homes = prelaid.homes {
 			{ @Sendable row in homes.homeByRow[row].map { MockHomes.may(callFromAttributes: mockAttributes, $0) } == true }
 		} else {
@@ -687,10 +687,8 @@ extension TypeKeyBody {
 			}
 			return (world.text, world.calledRows, claims)
 		}
+		// A world that cannot read its rows as calls of their homes keeps every row's function, as a world without homes does.
 		guard let laid = laidWorldReadingPrelaidRows(ofRootBody: rootBody, leadingStatements: leadingStatements, outerDeclarations: outerDeclarations, prelaid: prelaid) else { return nil }
-		if laid.readsRowsAsLeaves, let homes = prelaid.homes, let world = homes.world(laidText: laid.text, references: laid.references, mockAttributes: mockAttributes, texts: prelaid.texts) {
-			return (world.text, world.calledRows, world.claims)
-		}
 		return NameSlots.replacingRowReferences(in: laid.text, references: laid.references, texts: prelaid.texts).map { ($0, [], nil) }
 	}
 }

@@ -36,7 +36,7 @@ extension NodeRecords {
 	///   - postOrder: Every variant the walk from the root reaches but the root, each after the places its body holds.
 	///   - seamCallsPlacedPerPath: The seam calls whose read of the struct they pass up is each path's
 	///     (`SeamCallRoutes.callsPlacedPerPath`).
-	static func holesPlacedOnSeveralPaths(entries: [[BodyEntry]], postOrder: [VariantID], kinds: [NodeRecordKind], seamCallsPlacedPerPath: Set<DeclarationID>, in world: some NodeRecordSources & NodeRecordRootBody) -> Set<DeclarationID> {
+	static func holesPlacedOnSeveralPaths(entries: [[BodyEntry]], postOrder: [VariantID], kinds: [NodeRecordKind], seamCallsPlacedPerPath: Set<DeclarationID>, in world: some NodeRecordSources & NodeRecordRootBody & NodeRecordVariantCount) -> Set<DeclarationID> {
 		var pathCounts = [UInt8](repeating: 0, count: world.variantCount)
 		pathCounts[Int(world.rootVariant)] = 1
 		var pathCountsByHole = [DeclarationID: UInt8]()
@@ -61,7 +61,7 @@ extension NodeRecords {
 		holesOnSeveralPaths: Set<DeclarationID>,
 		entries: [[BodyEntry]],
 		postOrder: [VariantID],
-		in world: some NodeRecordSources & NodeRecordRootBody,
+		in world: some NodeRecordSources & NodeRecordRootBody & NodeRecordVariantCount,
 	) -> [Bool]? {
 		guard !holesOnSeveralPaths.isEmpty else { return nil }
 		var isPlacedPerPath = [Bool](repeating: false, count: world.variantCount)
@@ -95,7 +95,7 @@ extension NodeRecords {
 		kinds: [NodeRecordKind],
 		seamHoles: SeamHoles,
 		heldInstanceProperties: HeldInstanceProperties,
-		in world: some NodeRecordSources & NodeRecordRootBody,
+		in world: some NodeRecordSources & NodeRecordRootBody & NodeRecordVariantCount,
 		makePlace: (_ variant: VariantID, _ childPlaces: [VariantID: GeneratedCode], _ sitePath: [Property], _ instancePropertiesAbove: Set<Property>) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>),
 		placed: (_ variant: VariantID, _ record: PlaceRecord?, _ escaping: Set<TypeDescription>) -> Void,
 		rootBody: (_ childPlaces: [VariantID: GeneratedCode]) throws -> RootBody,

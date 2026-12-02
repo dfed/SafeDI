@@ -7895,7 +7895,7 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		        let analytics_Analytics = LazilyInstantiated<Analytics>(__safeDI_analytics_Analytics)
 		        func __safeDI_logger() -> Logger {
 		            let analytics: LazilyInstantiated<Analytics>? = analytics_Analytics
-		            let renamed: Analytics = analytics.instance // Declared as Logger.renamed
+		            let renamed: Analytics = analytics_Analytics.instance // Declared as Logger.renamed
 		            return if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder(analytics, renamed) } else { Logger(analytics: analytics, renamed: renamed) }
 		        }
 		        let logger: Logger = __safeDI_logger()

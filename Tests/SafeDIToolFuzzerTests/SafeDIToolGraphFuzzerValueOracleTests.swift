@@ -951,6 +951,136 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		#expect(GraphFuzzerMockOverrides.matchOnceHomesMerge(oneHome, twoHomes))
 	}
 
+	@Test
+	func matchOnceBuilderFunctionsAreShapedAlike_matches_whenCorpusSeed1544sValueOracleRunSharesOneBuilderFunctionBetweenTwoPlaces() {
+		// Base corpus seed 1544: the value-oracle run's `mock()` of `S1544_T0`, homes restored, builds `S1544_T3` at both
+		// places through one function handed each place's override, where the corpus run's declares one function per place
+		// that reads its override in place, after a statement.
+		#expect(Self.seed1544SharingValueOracleMock != Self.seed1544PerPlaceDrawnMock)
+		#expect(!GraphFuzzerMockOverrides.matchOnceHomesMerge(Self.seed1544SharingValueOracleMock, Self.seed1544PerPlaceDrawnMock))
+		#expect(GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(Self.seed1544SharingValueOracleMock, Self.seed1544PerPlaceDrawnMock))
+	}
+
+	@Test
+	func matchOnceBuilderFunctionsAreShapedAlike_doesNotMatch_whenTheSharedFunctionIsHandedOnePlacesOverrideAtBoth() {
+		let secondPlaceReadingFirstPlacesOverride = Self.seed1544SharingValueOracleMock.replacingOccurrences(of: "safeDIOverrides: safeDIOverrides.t2.t2Builder)", with: "safeDIOverrides: safeDIOverrides.t2.t5Builder.t3Builder)")
+		#expect(secondPlaceReadingFirstPlacesOverride != Self.seed1544SharingValueOracleMock)
+		#expect(!GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(secondPlaceReadingFirstPlacesOverride, Self.seed1544PerPlaceDrawnMock))
+	}
+
+	@Test
+	func matchOnceBuilderFunctionsAreShapedAlike_doesNotMatch_whenOnePlacesFunctionBuildsOtherwise() {
+		let secondPlaceBuildingOtherwise = Self.seed1544PerPlaceDrawnMock.replacingOccurrences(
+			of: "safeDIOverrides.t2.t2Builder { safeDIBuilder(t0, service) } else { S1544_T3(t0: t0, service: service) }",
+			with: "safeDIOverrides.t2.t2Builder { safeDIBuilder(t0, service) } else { S1544_T3(t0: t0, service: S1544_Service.mock()) }",
+		)
+		#expect(secondPlaceBuildingOtherwise != Self.seed1544PerPlaceDrawnMock)
+		#expect(!GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(Self.seed1544SharingValueOracleMock, secondPlaceBuildingOtherwise))
+	}
+
+	@Test
+	func matchOnceBuilderFunctionsAreShapedAlike_matches_whenCorpusSeed1633sValueOracleRunHandsItsOverrideThroughALocal() {
+		// Base corpus seed 1633: the value-oracle run's `mock()` of `S1633_T1` is its own home inlined, whose `@Sendable`
+		// function takes the override the corpus run's reads through the local it binds.
+		#expect(Self.seed1633HandingValueOracleMock != Self.seed1633ReadingDrawnMock)
+		#expect(!GraphFuzzerMockOverrides.matchOnceHomesMerge(Self.seed1633HandingValueOracleMock, Self.seed1633ReadingDrawnMock))
+		#expect(GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(Self.seed1633HandingValueOracleMock, Self.seed1633ReadingDrawnMock))
+	}
+
+	@Test
+	func matchOnceBuilderFunctionsAreShapedAlike_doesNotMatch_whenTheFunctionHandedItsOverrideBuildsOtherwise() {
+		let buildingWithoutService = Self.seed1633HandingValueOracleMock.replacingOccurrences(of: "S1633_AnyT2(S1633_T2(service: service))", with: "S1633_AnyT2(S1633_T2(service: nil))")
+		#expect(buildingWithoutService != Self.seed1633HandingValueOracleMock)
+		#expect(!GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(buildingWithoutService, Self.seed1633ReadingDrawnMock))
+	}
+
+	private static let seed1544PerPlaceDrawnMock = """
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S1544_T0 {
+	        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { S1544_Service.mock() }
+	        func __safeDI_t5Builder() -> S1544_T5 {
+	            let t3Builder = Instantiator<S1544_T3> {
+	                __safeDI_t3Builder(t0: $0)
+	            }
+	            return if let safeDIBuilder = safeDIOverrides.t2.t5Builder.safeDIBuilder { safeDIBuilder(t3Builder) } else { S1544_T5(t3Builder: t3Builder) }
+	        }
+	        func __safeDI_t3Builder(t0: S1544_T0) -> S1544_T3 {
+	            if let safeDIBuilder = safeDIOverrides.t2.t5Builder.t3Builder { safeDIBuilder(t0, service) } else { S1544_T3(t0: t0, service: service) }
+	        }
+	        func __safeDI_t2() -> S1544_T2 {
+	            let t5Builder = Instantiator<S1544_T5>(__safeDI_t5Builder)
+	            let t2Builder = Instantiator<S1544_T3> {
+	                __safeDI_t2Builder(t0: $0)
+	            }
+	            return if let safeDIBuilder = safeDIOverrides.t2.safeDIBuilder { safeDIBuilder(t5Builder, t2Builder) } else { S1544_T2(t5Builder: t5Builder, t2Builder: t2Builder) }
+	        }
+	        let t2: S1544_T2 = __safeDI_t2()
+	        let t2Protocol: S1544_T2Protocol = t2 // Declared as S1544_T0.t2Protocol
+	        func __safeDI_t2Builder(t0: S1544_T0) -> S1544_T3 {
+	            if let safeDIBuilder = safeDIOverrides.t2.t2Builder { safeDIBuilder(t0, service) } else { S1544_T3(t0: t0, service: service) }
+	        }
+	        return S1544_T0(t2Protocol: t2Protocol)
+	    }
+	"""
+
+	private static let seed1544SharingValueOracleMock = """
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S1544_T0 {
+	        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { S1544_Service.mock() }
+	        func __safeDI_t5Builder() -> S1544_T5 {
+	            let t3Builder = Instantiator<S1544_T3> {
+	                __safeDI_t3Builder(t0: $0, safeDIOverrides: safeDIOverrides.t2.t5Builder.t3Builder)
+	            }
+	            return if let safeDIBuilder = safeDIOverrides.t2.t5Builder.safeDIBuilder { safeDIBuilder(t3Builder) } else { S1544_T5(t3Builder: t3Builder) }
+	        }
+	        func __safeDI_t3Builder(t0: S1544_T0, safeDIOverrides: ((S1544_T0, S1544_Service) -> S1544_T3)?) -> S1544_T3 {
+	            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(t0, service) } else { S1544_T3(t0: t0, service: service) }
+	        }
+	        func __safeDI_t2() -> S1544_T2 {
+	            let t5Builder = Instantiator<S1544_T5>(__safeDI_t5Builder)
+	            let t2Builder = Instantiator<S1544_T3> {
+	                __safeDI_t3Builder(t0: $0, safeDIOverrides: safeDIOverrides.t2.t2Builder)
+	            }
+	            return if let safeDIBuilder = safeDIOverrides.t2.safeDIBuilder { safeDIBuilder(t5Builder, t2Builder) } else { S1544_T2(t5Builder: t5Builder, t2Builder: t2Builder) }
+	        }
+	        let t2: S1544_T2 = __safeDI_t2()
+	        let t2Protocol: S1544_T2Protocol = t2 // Declared as S1544_T0.t2Protocol
+	        return S1544_T0(t2Protocol: t2Protocol)
+	    }
+	"""
+
+	private static let seed1633ReadingDrawnMock = """
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S1633_T1 {
+	        let service: S1633_Service? = safeDIOverrides.service
+	        let __safeDI_anyT2Builder__safeDIBuilder = safeDIOverrides.anyT2Builder
+	        @Sendable nonisolated func __safeDI_anyT2Builder() -> S1633_AnyT2 {
+	            if let safeDIBuilder = __safeDI_anyT2Builder__safeDIBuilder { safeDIBuilder(service) } else { S1633_AnyT2(S1633_T2(service: service)) }
+	        }
+	        let anyT2Builder = SendableErasedInstantiator<(), S1633_AnyT2>(__safeDI_anyT2Builder)
+	        return S1633_T1(anyT2Builder: anyT2Builder)
+	    }
+	"""
+
+	private static let seed1633HandingValueOracleMock = """
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S1633_T1 {
+	        let service: S1633_Service? = safeDIOverrides.service
+	        @Sendable nonisolated func __safeDI_anyT2Builder(safeDIOverrides: (@Sendable (S1633_Service?) -> S1633_AnyT2)?) -> S1633_AnyT2 {
+	            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(service) } else { S1633_AnyT2(S1633_T2(service: service)) }
+	        }
+	        let __safeDI_anyT2Builder__safeDIBuilder = safeDIOverrides.anyT2Builder
+	        let anyT2Builder = SendableErasedInstantiator<(), S1633_AnyT2> {
+	            __safeDI_anyT2Builder(safeDIOverrides: __safeDI_anyT2Builder__safeDIBuilder)
+	        }
+	        return S1633_T1(anyT2Builder: anyT2Builder)
+	    }
+	"""
+
 	private static let seed1544DrawnMock = """
 	    static func mock(
 	        safeDIOverrides: SafeDIOverrides = .init()

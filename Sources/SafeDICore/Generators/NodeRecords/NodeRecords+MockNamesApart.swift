@@ -66,6 +66,9 @@ extension NodeRecords {
 		/// The name each variant that is a rename of such a wrapper, or of a value the root names apart, reads, as the walk
 		/// reads it by name.
 		var namesReadByRenames: [VariantID: String]
+		/// The name of the lazy wrapper whose instance each variant that is a rename of a value reads, where the mock root
+		/// names the wrapper apart and no value of the renamed label, as the walk reads it by name.
+		var wrapperNamesReadByRenames: [VariantID: String] = [:]
 		/// The receives only if available each variant is passed `nil` for wherever its type is built beneath the mock
 		/// root's bindings of their labels (`MockRootNames.passesNilWhereverBuilt(toReceiveOf:on:)`), unless a sibling
 		/// built before it declares what the receive reads (`OnlyIfAvailableAnswers`).
@@ -136,7 +139,7 @@ extension NodeRecords {
 	/// a variant, or a variant it calls, receives or renames that label is refused (`onlyIfAvailableAnsweredApart`).
 	/// - Throws: `onlyIfAvailableAnsweredApart` where two calls of one variant see different names apart of a label that
 	///   the variant, or a variant beneath it, receives or renames.
-	static func mockNamesReadApart(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRootBody) throws(NodeRecordRefusal) -> MockNamesReadApart {
+	static func mockNamesReadApart(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources & NodeRecordRootBody) throws(NodeRecordRefusal) -> MockNamesReadApart {
 		var namesRead = MockNamesReadApart(
 			receivesBoundAgain: [[MockReceiveBoundAgain]](repeating: [], count: world.variantCount),
 			wrapperArgumentNames: [[Property: String]](repeating: [:], count: world.variantCount),
@@ -176,8 +179,15 @@ extension NodeRecords {
 				functionNames = ([:], [:])
 				let visible = visibleNames[Int(variant)] ?? ([:], [:])
 				// It reads a wrapper `mock()` makes by the wrapper's name, and a value the root names apart by its name apart.
-				if let fulfillingProperty = renamedProperty(of: declaration, in: world), let name = Self.name(of: fulfillingProperty, among: visible.wrapperNames) ?? Self.name(of: fulfillingProperty, among: visible.namesApart) {
-					namesRead.namesReadByRenames[variant] = name
+				if let fulfillingProperty = renamedProperty(of: declaration, in: world) {
+					if let name = Self.name(of: fulfillingProperty, among: visible.wrapperNames) ?? Self.name(of: fulfillingProperty, among: visible.namesApart) {
+						namesRead.namesReadByRenames[variant] = name
+					} else if let wrapper = visible.namesApart[fulfillingProperty.label].flatMap({ Self.lazyWrapperNamedApart(providingInstanceReadBy: fulfillingProperty, among: $0, insideSendableFunction: requiresSendable) }) {
+						// A rename of a lazy wrapper's instance the root names apart reads the instance through the wrapper's name
+						// apart, as the walk reads it (`MockLowering.AliasBinding`): a receive of the label on the rename's type
+						// binds its name again under the label, in the receive's own form, which may be optional.
+						namesRead.wrapperNamesReadByRenames[variant] = wrapper.label
+					}
 				}
 			} else {
 				let instantiable = world.scope(of: declaration).instantiable

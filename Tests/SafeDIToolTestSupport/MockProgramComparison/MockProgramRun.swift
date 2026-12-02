@@ -673,10 +673,11 @@ struct MockProgramRun {
 	private mutating func configuration(_ arguments: [MockProgramArgument], in scope: MockProgramScope) throws -> MockProgramValue {
 		guard !arguments.isEmpty else { return .defaultConfiguration }
 		// A builder of a public mock's places made from a builder that takes nothing: the type of the parameter it is handed
-		// to names the builder, whose fields `invokeNoScopeField` reads.
+		// to names the builder, whose fields `invokeNoScopeField` reads. Handed to a mock the texts do not declare (another
+		// type's `__safeDI_mock`, an event), it is a value that event takes, as any configuration is, and no field of it is
+		// called here.
 		let handedType = handedEnteredType
-		if arguments.map(\.label) == [MockProgramScopeBuilderField.noScopeLabel] {
-			guard let builderType = handedType.flatMap({ scopeBuilderType(named: $0) }) else { throw fault(nil, "a builder of places made with nothing, handed to no builder’s type the texts declare") }
+		if arguments.map(\.label) == [MockProgramScopeBuilderField.noScopeLabel], let builderType = handedType.flatMap({ scopeBuilderType(named: $0) }) {
 			return try .configuration([MockProgramScopeBuilderField.noScopeLabel: evaluate(arguments[0].value, in: scope), MockProgramScopeBuilderField.scopeField: .literal(builderType)])
 		}
 		var fields = [String: MockProgramValue]()

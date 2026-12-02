@@ -358,12 +358,12 @@ struct SeamPlacesDrafts: Sendable {
 			return lhs.count < rhs.count
 		}
 		// The cases in the stored graph's order, the order of the tree's walk to their sites: by their naming routes in
-		// source order, whatever their holes' labels and however their builders are named apart, and on one route a plain
-		// case before a `@Sendable` one.
-		self.cases = namedCases.sorted { lhs, rhs in
-			guard lhs.namingRoute == rhs.namingRoute else { return routePrecedes(lhs.namingRoute, rhs.namingRoute) }
-			return !lhs.isBuiltInSendableFunction && rhs.isBuiltInSendableFunction
-		}
+		// source order, whatever their holes' labels and however their builders are named apart. No two cases share a naming
+		// route: a route ends at its case's owner, whose declaration and edge key the case with its family, and the plain and
+		// `@Sendable` cases of one owner take their routes from different slots of the walk, which no route reaches both of
+		// (`namingRoutes(to:in:buildsInLine:holdsPlace:)`); a `@Sendable` case reads the plain slot too only where its hole is
+		// held `@Sendable`, which leaves its owner no plain case.
+		self.cases = namedCases.sorted { routePrecedes($0.namingRoute, $1.namingRoute) }
 		namingWork = naming.work
 		self.buildsInLine = buildsInLine
 		self.closesCycle = closesCycle
@@ -559,11 +559,10 @@ struct SeamPlacesDrafts: Sendable {
 			return route.reversed()
 		}
 		/// Whether `lhs`, a route whose labels are those of `rhs`, precedes it in source order: at the first step they part.
+		/// Two routes to one slot of one trie node part at some step: every step adds a piece, so neither is a prefix of the
+		/// other, and each route is followed once, so no two are alike.
 		func precedesInSourceOrder(_ lhs: Int32, _ rhs: Int32) -> Bool {
-			for (lhsStep, rhsStep) in zip(route(endingAt: lhs), route(endingAt: rhs)) where lhsStep != rhsStep {
-				return Dependency.DeclarationLocation.precedesInSourceOrder(declarationLocation(of: lhsStep, in: world), declarationLocation(of: rhsStep, in: world))
-			}
-			return false
+			zip(route(endingAt: lhs), route(endingAt: rhs)).first { $0 != $1 }.map { Dependency.DeclarationLocation.precedesInSourceOrder(declarationLocation(of: $0, in: world), declarationLocation(of: $1, in: world)) } ?? false
 		}
 		// The trie of the routes' label pieces; a route reaching a variant arrives at the node of its last piece, a slot
 		// per variant and whether the route opened a `@Sendable` function.
