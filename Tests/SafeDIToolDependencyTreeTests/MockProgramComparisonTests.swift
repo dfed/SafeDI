@@ -88,6 +88,27 @@ struct MockProgramComparisonTests {
 	}
 
 	@Test
+	func productionTwin_addsIsRootFirst_whenTheRootsInstantiableTakesArguments() {
+		let source = "@Instantiable(generateMock: true)\npublic final class Root: Instantiable {}\n@Instantiable(generateMock: true)\npublic final class Leaf: Instantiable {}"
+		#expect(MockProductionTwin.sources(["import SafeDI", source], makingRoot: "Root") == ["import SafeDI", "@Instantiable(isRoot: true, generateMock: true)\npublic final class Root: Instantiable {}\n@Instantiable(generateMock: true)\npublic final class Leaf: Instantiable {}"])
+	}
+
+	@Test
+	func productionTwin_addsAnArgumentList_whenTheRootsInstantiableTakesNone() {
+		#expect(MockProductionTwin.sources(["@Instantiable\nstruct Root: Instantiable {}"], makingRoot: "Root") == ["@Instantiable(isRoot: true)\nstruct Root: Instantiable {}"])
+	}
+
+	@Test
+	func productionTwin_isNil_whenTheRootIsAlreadyAProductionRoot() {
+		#expect(MockProductionTwin.sources(["@Instantiable(isRoot: true, generateMock: true)\nstruct Root: Instantiable {}"], makingRoot: "Root") == nil)
+	}
+
+	@Test
+	func productionTwin_isNil_whenNoInstantiableDeclaresTheRoot() {
+		#expect(MockProductionTwin.sources(["@Instantiable\nstruct Other: Instantiable {}"], makingRoot: "Root") == nil)
+	}
+
+	@Test
 	func compare_isEqual_whenABindingOfAValueToItselfIsDropped() {
 		let walk = Self.edited(Self.ifAvailableWalk, replacing: "        let ifAvailableScreen: S3201_IfAvailableScreen = __safeDI_ifAvailableScreen()\n        return S3201_IfAvailableRoot(ifAvailableScreen: ifAvailableScreen)", with: "        return S3201_IfAvailableRoot(ifAvailableScreen: __safeDI_ifAvailableScreen())")
 		#expect(MockProgramComparison.compare(records: (Self.ifAvailableRecords, []), walk: (walk, [])) == .equal)
