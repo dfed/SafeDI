@@ -859,6 +859,9 @@ struct NodeRecords: Sendable {
 		// receive.
 		let followedLabels = holdsCycle ? onlyIfAvailableAnswers.followedLabels : []
 		var nearestDeclarations = [CallIntoCycle: [String: NearestDeclaration]]()
+		// The mock places on a cycle a second caller below the root's body enters, whose trees receive a label only if
+		// available: each such call passes its own answers, which only the function's parameters carry.
+		var enteredCallsReadingApart = Set<VariantID>()
 		// Each place's parent and depth along the walk, by which a call's frames are found again once every function's
 		// parameters are known.
 		var walkParent = [VariantID](repeating: -1, count: followedLabels.isEmpty ? 0 : world.variantCount)
@@ -1012,11 +1015,15 @@ struct NodeRecords: Sendable {
 					// A mock's place on a cycle serves every call of its variant from one function, which takes the places entered
 					// above it, and the records make it from the call walked first. Where a second caller below the root's body enters
 					// the cycle at a place whose tree receives a label only if available, that caller's answer may differ from the
-					// first's, which the one function would hand it: until the entered places carry each call's answers, the world
-					// keeps the walk. A call made in the root's body reads what the mock root binds around its nodes, which the
-					// function's optional parameter carries, as the walk passes it.
+					// first's: the call passes its own nearest declarations to each parameter of the function
+					// (`CallIntoCycle.enteredCall`), and a label the function takes no parameter of, which it would read where the
+					// first call built it, keeps the walk (`enteredCallsReadingApart`). A call made in the root's body reads what the
+					// mock root binds around its nodes, which the function's optional parameter carries, as the walk passes it.
 					if enteredSlots != nil, nearestDeclarations[.firstCall(of: callee)] != nil, !followedLabelsReceived[Int(callee)].isEmpty, top.variant != world.rootVariant, walkParent[Int(callee)] != world.rootVariant {
-						throw NodeRecordRefusal.onlyIfAvailableAnsweredApart
+						enteredCallsReadingApart.insert(callee)
+					}
+					if enteredSlots != nil, !followedLabels.isEmpty {
+						nearestDeclarations[.enteredCall(inBodyOf: top.variant, entry: stack[stack.count - 1].entries.count)] = top.nearestFollowedDeclarations
 					}
 					// A mock's place serves every place of its variant: whether a call in it returns to a place above or
 					// enters a new one is decided when the mock runs, from the places it is handed (`mockPlace`), and where
@@ -1550,6 +1557,16 @@ struct NodeRecords: Sendable {
 					}
 					let placeOnPath = placesOnPath[callee] ?? places[Int(callee)]
 					var place = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: records[Int(callee)], of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots) : placeOnPath
+					if nearestDeclarations[.enteredCall(inBodyOf: variant, entry: entryIndex)] != nil {
+						let parameterLabels: Set<String> = if case let .built(built) = records[Int(callee)] { Set(built.cycleParameters.map(\.label)) } else { [] }
+						// A label the function takes no parameter of is read where its first call built it.
+						if enteredCallsReadingApart.contains(callee), !Set(followedLabelsReceived[Int(callee)].keys).isSubset(of: parameterLabels) {
+							throw NodeRecordRefusal.onlyIfAvailableAnsweredApart
+						}
+						if !parameterLabels.isEmpty {
+							place = Self.passing(cycleArguments(of: callee, holding: instancePropertiesInBody(of: variant), at: .enteredCall(inBodyOf: variant, entry: entryIndex), inBodyOf: variant), in: place)
+						}
+					}
 					// The mock root's call beneath its own type's pin passes the names apart it pins `nil`, which another call
 					// of the callee's one function passes the mock root's binding (`MockNamesReadApart.namesPassedNilByRootCall`).
 					if variant == world.rootVariant, let names = mockNamesReadApart.namesPassedNilByRootCall[callee] {
@@ -1850,6 +1867,8 @@ struct NodeRecords: Sendable {
 	private enum CallIntoCycle: Hashable {
 		case firstCall(of: VariantID)
 		case closer(inBodyOf: VariantID, entry: Int)
+		/// A call of a mock's place on a cycle that its first call has already built, which the place's one function serves.
+		case enteredCall(inBodyOf: VariantID, entry: Int)
 	}
 
 	/// A place `init(world:seamTree:seamHoles:declaredTypeNames:)`'s walk is making: its variant, its node's edges in build
@@ -2309,6 +2328,20 @@ extension NodeRecords {
 
 	/// `place`, whose call passes `nil` for each of `labels`: a function's call through `labelsCallPassesNil`, which the
 	/// type key's look-up reads, and a construction written where its place is through its arguments' sources.
+	/// `place`, whose call of its function passes `arguments` to the function's cycle parameters.
+	private static func passing(_ arguments: [PlaceRead], in place: GeneratedCode) -> GeneratedCode {
+		switch place.node {
+		case let .sequence(pieces):
+			return .sequence(pieces.map { passing(arguments, in: $0) })
+		case let .place(plan):
+			guard case var .built(built) = plan.record, !built.cycleParameters.isEmpty else { return place }
+			built.callCycleArguments = arguments
+			return .place(plan.with(record: .built(built)))
+		case .text, .lines, .indented, .rootFunction, .sendableFunction, .omittingRootFunctions:
+			return place
+		}
+	}
+
 	static func passingNil(toLabels labels: Set<String>, in place: GeneratedCode) -> GeneratedCode {
 		switch place.node {
 		case let .sequence(pieces):

@@ -514,11 +514,13 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesPlaceSharedByCallsThatAnswerReceiveApart_whenOneCallSeesOnlyIfAvailableLabelAndAnotherDoesNot() async throws {
+	mutating func mock_laysOutPlaceSharedByCallsThatAnswerReceiveApart_whenOneCallSeesOnlyIfAvailableLabelAndAnotherDoesNot() async throws {
 		// `A`, on a cycle with `B`, receives `x` only if available. `F1` builds its `x` after `aBuilder`, whose `X` receives
 		// it, so `F1`'s `A` is handed `nil`; `F2` builds `x` first, so its `A` is handed `F2`'s `X`. The records walk `A`'s
-		// place once and share it with `F2`'s call, whose one function takes the places entered and no `x`: it would hand
-		// `F2`'s `A` `nil`. The world keeps the walk, which takes `x` as a parameter.
+		// place once and share its one function with `F2`'s call, which takes `x` as a parameter: each call passes its own
+		// nearest declaration (`CallIntoCycle.enteredCall`), so `F2`'s call hands `F2`'s `X`, as the walk does
+		// (`SafeDIToolMockKindsNodeValueTests`' `mock_laysOutWalksValues_whenTwoEntriesToCycleDifferInCycleArgument`
+		// compares the values).
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -590,6 +592,88 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 					    }
 
 					    @Received(onlyIfAvailable: true) let aBuilder: Instantiator<A>?
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] != nil)
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesPlaceSharedByCallsThatAnswerReceiveApart_whenPlacesFunctionTakesNoParameterOfLabel() async throws {
+		// `A`, on a cycle with `B`, receives `y` only if available, which no place between `A` and the call that closes on
+		// it declares, so `A`'s one function takes no parameter of it and reads it where its first call built it. `F1`
+		// declares `y` before `aBuilder`, and `F2`'s `A` reads the mock root's `y`: the calls answer it apart, which no
+		// parameter carries, so the world keeps the walk.
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public final class Root: Instantiable {
+					    public init(f1: F1, f2: F2) {
+					        self.f1 = f1
+					        self.f2 = f2
+					    }
+
+					    @Instantiated let f1: F1
+					    @Instantiated let f2: F2
+					}
+					""",
+					"""
+					@Instantiable
+					public final class F1: Instantiable {
+					    public init(y: Y, aBuilder: Instantiator<A>) {
+					        self.y = y
+					        self.aBuilder = aBuilder
+					    }
+
+					    @Instantiated let y: Y
+					    @Instantiated let aBuilder: Instantiator<A>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class F2: Instantiable {
+					    public init(aBuilder: Instantiator<A>) {
+					        self.aBuilder = aBuilder
+					    }
+
+					    @Instantiated let aBuilder: Instantiator<A>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class A: Instantiable {
+					    public init(y: Y?, bBuilder: Instantiator<B>) {
+					        self.y = y
+					        self.bBuilder = bBuilder
+					    }
+
+					    @Received(onlyIfAvailable: true) let y: Y?
+					    @Instantiated let bBuilder: Instantiator<B>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class B: Instantiable {
+					    public init(aBuilder: Instantiator<A>) {
+					        self.aBuilder = aBuilder
+					    }
+
+					    @Instantiated let aBuilder: Instantiator<A>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Y: Instantiable {
+					    public init() {}
 					}
 					""",
 				],
