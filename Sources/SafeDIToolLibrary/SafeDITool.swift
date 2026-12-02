@@ -78,10 +78,30 @@ extension Data {
 	/// - Parameter atomically: Whether to write a temporary file and move it into place, so that a reader never sees
 	///   part of the file.
 	func writeIfChanged(toPath filePath: String, atomically: Bool = false) throws {
-		// safedi-source-rule: allow outsideRead — compares an output with the bytes about to be written, which the record checksums as produced; it decides only whether the file is rewritten.
-		guard (try? Data(contentsOf: filePath.asFileURL)) != self else { return }
+		guard (try? isHeld(byFileAtPath: filePath)) != true else { return }
 		try write(toPath: filePath, atomically: atomically)
 	}
+
+	/// Whether the file at `filePath` holds exactly these bytes. It reads the file a chunk at a time, so no copy of an
+	/// output of megabytes is held beside the bytes about to be written: a module's generated file is the largest
+	/// allocation `generate` makes, and reading it whole set the run's peak.
+	/// This reads the disk outside the source rule's patterns: it compares an output with the bytes about to be written,
+	/// which the record checksums as produced, and decides only whether the file is rewritten.
+	private func isHeld(byFileAtPath filePath: String) throws -> Bool {
+		guard let file = FileHandle(forReadingAtPath: filePath) else { return false }
+		defer { try? file.close() }
+		var offset = startIndex
+		while let chunk = try file.read(upToCount: Self.comparedChunkSize), !chunk.isEmpty {
+			let end = Swift.min(offset + chunk.count, endIndex)
+			guard end - offset == chunk.count, self[offset ..< end] == chunk else { return false }
+			offset = end
+		}
+		return offset == endIndex
+	}
+
+	/// The bytes `isHeld(byFileAtPath:)` reads at once: small beside a generated file, large enough that a file of
+	/// megabytes takes few reads.
+	static let comparedChunkSize = 1 << 16
 }
 
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
