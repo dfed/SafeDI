@@ -313,10 +313,13 @@ extension TypeKeyLayout {
 		let value = pathValue(of: argument, inBody: closer.body, before: closer.index)
 		// A declaration of the label that provides no form of an optional parameter's type hands it `nil`, as today's tree
 		// passes it and as the layout's call does (`passedDeclaration(_:toParameterOf:inClass:before:)`): a call of a
-		// variant of the per-type plan lists the label's nearest declaration whatever its type.
-		guard argument.property.typeDescription.isOptional,
+		// variant of the per-type plan lists the label's nearest declaration whatever its type. A lazy wrapper provides its
+		// instance, which today's tree passes through `instance`.
+		let parameterType = argument.property.typeDescription
+		guard parameterType.isOptional,
 		      let declaredType = type(of: value, label: label),
-		      !Self.provides(declaredType, argument.property.typeDescription)
+		      !Self.provides(declaredType, parameterType),
+		      declaredType.isOptional || declaredType.lazilyInstantiatedInstanceType != parameterType.unwrapped
 		else { return value }
 		return .none
 	}
