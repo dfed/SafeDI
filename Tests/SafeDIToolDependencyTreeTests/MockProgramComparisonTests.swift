@@ -222,6 +222,12 @@ struct MockProgramComparisonTests {
 	}
 
 	@Test
+	func compare_isDifferent_whenAFunctionThatDropsSendableAndNonisolatedIsUsedAsAValueInsideAnInstantiator() {
+		let records = Self.edited(Self.instantiatorRecords, replacing: "let t0Builder = Instantiator<S1279_T0> { __safeDI_t0Builder_(t2: $0, ", with: "let t0Builder = Instantiator<S1279_T0> {\n            let handler = __safeDI_t0Builder_\n            return handler(t2: $0, ")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (records, []), walk: (Self.instantiatorWalk, []))))
+	}
+
+	@Test
 	func compare_isDifferent_whenAFunctionThatDropsSendableAndNonisolatedRunsOnTheMocksActor() {
 		let records = Self.edited(Self.instantiatorRecords, replacing: "    static func mock(", with: "    @MainActor static func mock(")
 		let walk = Self.edited(Self.instantiatorWalk, replacing: "    static func mock(", with: "    @MainActor static func mock(")

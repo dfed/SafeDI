@@ -472,9 +472,10 @@ struct MockProgramText {
 				}
 				if !isCalled || closure != nil {
 					escapingNames.insert(node.baseName.unescapedText)
-					// Handed to an instantiator: the closure an `Instantiator<T> { … }` takes, or the name passed as its argument.
+					// Handed to an instantiator: called in the closure an `Instantiator<T> { … }` takes, or passed as its argument.
+					// A use as a value inside that closure hands the function on to whatever the closure gives it to.
 					let handedTo: FunctionCallExprSyntax? = if let closure {
-						closure.parent?.as(FunctionCallExprSyntax.self)
+						isCalled ? closure.parent?.as(FunctionCallExprSyntax.self) : nil
 					} else {
 						callee.parent?.as(LabeledExprSyntax.self)?.parent?.parent?.as(FunctionCallExprSyntax.self)
 					}

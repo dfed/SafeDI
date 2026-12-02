@@ -799,16 +799,27 @@ struct MockProgramRun {
 
 	/// Whether `argument` reads, by its own label, the field of a configuration made with every default
 	/// (`title: __safeDI_entered.configuration.title` where the places hold `.init()`, or
-	/// `flag: Badge.SafeDIMockConfiguration().flag`): the default that configuration gives the field. The configuration
-	/// is read only where reading it does nothing.
+	/// `flag: Badge.SafeDIMockConfiguration().flag`): the default that configuration gives the field. Only a chain of
+	/// members is read, rooted at a name or at a configuration made with no argument, which does nothing.
 	mutating func handsConfigurationDefault(_ argument: MockProgramArgument, in scope: MockProgramScope) throws -> Bool {
 		guard let label = argument.label, case let .member(base, member, _) = argument.value, member == label else { return false }
+		var current = base
+		while case let .member(inner, _, _) = current {
+			current = inner
+		}
+		switch current {
+		case let .name(name, _):
+			guard scope.resolve(name) != nil else { return false }
+		case let .call(.member(_, callee, _), arguments, _) where arguments.isEmpty && (callee == "SafeDIMockConfiguration" || callee == "init"):
+			break
+		case let .call(.implicitMember("init"), arguments, _) where arguments.isEmpty:
+			break
+		case .name, .literal, .nilLiteral, .member, .optionalMember, .implicitMember, .call, .typeName, .closure, .ifLet, .conditional:
+			return false
+		}
 		let eventCount = events.count
-		let instancesBefore = instanceCount
-		let lazyCellCount = lazyCells.count
 		defer { events.removeSubrange(eventCount...) }
-		guard let value = try? evaluate(base, in: scope), events.count == eventCount, instanceCount == instancesBefore, lazyCells.count == lazyCellCount else { return false }
-		return value == .defaultConfiguration
+		return try evaluate(base, in: scope) == .defaultConfiguration
 	}
 
 	/// The home `member` names on the type `base` spells, by the labels of the call where the type declares several of its
