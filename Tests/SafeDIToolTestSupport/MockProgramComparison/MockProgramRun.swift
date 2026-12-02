@@ -45,6 +45,8 @@ indirect enum MockProgramValue: Hashable {
 	/// read of its instance runs its builder and keeps the instance for every later read, so which reads share one is
 	/// what the comparison pairs.
 	case lazy(Int)
+	/// A tuple of two or more elements, with each element's label: it only holds its elements, so making one is no event.
+	case tuple([String?], [MockProgramValue])
 }
 
 /// What a run does that the other side's run must do alike.
@@ -275,7 +277,7 @@ struct MockProgramRun {
 	mutating func declare(_ value: MockProgramValue, type: String?, line: Int = 0) {
 		guard let type else { return }
 		switch value {
-		case .builder, .entered, .none, .defaultConfiguration, .literal:
+		case .builder, .entered, .none, .defaultConfiguration, .literal, .tuple:
 			return
 		case .instance, .symbol, .configuration, .wrapper, .lazy:
 			if case .symbol = value, let types = declaredTypes[value], !types.contains(type) {
@@ -435,19 +437,21 @@ struct MockProgramRun {
 				let instance = newInstance()
 				events.append(.branch(input: input, then: thenRest, thenResult: thenResult, else: renamedElse, elseResult: renamedElseResult, instance: instance, line: line))
 				return .instance(instance)
-			case .instance, .literal, .configuration, .builder, .entered, .wrapper, .lazy:
+			case .instance, .literal, .configuration, .builder, .entered, .wrapper, .lazy, .tuple:
 				// An instance the mock made, or a value it wrote, is never `nil`.
 				return try runBranch(then, binding: name, to: value, in: scope, line: line)
 			}
 		case let .call(callee, arguments, line):
 			return try call(callee, arguments, in: scope, line: line)
+		case let .tuple(elements):
+			return try .tuple(elements.map(\.label), elements.map { try evaluate($0.value, in: scope) })
 		case let .conditional(condition, then, otherwise, line):
 			switch try evaluate(condition, in: scope) {
 			case .literal("true"):
 				return try evaluate(then, in: scope)
 			case .literal("false"):
 				return try evaluate(otherwise, in: scope)
-			case .instance, .symbol, .literal, .none, .defaultConfiguration, .configuration, .builder, .entered, .wrapper, .lazy:
+			case .instance, .symbol, .literal, .none, .defaultConfiguration, .configuration, .builder, .entered, .wrapper, .lazy, .tuple:
 				throw fault(line, "a condition whose value the run does not know")
 			}
 		}
@@ -543,6 +547,8 @@ struct MockProgramRun {
 			return .instance(instance)
 		case .none, .builder:
 			throw defect(line, "a member \(member) of a value that has none")
+		case .tuple:
+			throw fault(line, "a member \(member) of a tuple")
 		}
 	}
 
@@ -613,10 +619,10 @@ struct MockProgramRun {
 				return .instance(instance)
 			case let .configuration(fields) where fields[MockProgramScopeBuilderField.noScopeLabel] != nil:
 				return try invokeNoScopeField(member, of: fields, arguments: arguments, in: scope, line: line)
-			case .symbol, .none, .configuration, .builder, .entered, .lazy:
+			case .symbol, .none, .configuration, .builder, .entered, .lazy, .tuple:
 				break
 			}
-		case .name, .call, .closure, .ifLet, .conditional, .literal, .nilLiteral, .implicitMember, .optionalMember:
+		case .name, .call, .closure, .ifLet, .conditional, .literal, .nilLiteral, .implicitMember, .optionalMember, .tuple:
 			break
 		}
 		let calleeValue = try evaluate(callee, in: scope)
@@ -654,7 +660,7 @@ struct MockProgramRun {
 			let instance = newInstance()
 			events.append(.callMember(base: calleeValue, member: "callAsFunction", labels: labels, arguments: values, instance: instance, line: line))
 			return .instance(instance)
-		case .literal, .none, .defaultConfiguration, .configuration, .entered, .wrapper, .lazy:
+		case .literal, .none, .defaultConfiguration, .configuration, .entered, .wrapper, .lazy, .tuple:
 			throw defect(line, "a call of a value that is no function")
 		}
 	}
@@ -825,7 +831,7 @@ struct MockProgramRun {
 			break
 		case let .call(.implicitMember("init"), arguments, _) where arguments.isEmpty:
 			break
-		case .name, .literal, .nilLiteral, .member, .optionalMember, .implicitMember, .call, .typeName, .closure, .ifLet, .conditional:
+		case .name, .literal, .nilLiteral, .member, .optionalMember, .implicitMember, .call, .typeName, .closure, .ifLet, .conditional, .tuple:
 			return false
 		}
 		let eventCount = events.count
@@ -916,7 +922,9 @@ struct MockProgramRun {
 			return Set(firstFields.keys) == Set(secondFields.keys) && firstFields.keys.allSatisfy { sameOptionalValue(firstFields[$0], secondFields[$0], aligned: aligned) }
 		case let (.lazy(firstCell), .lazy(secondCell)):
 			return firstCell == secondCell
-		case (.lazy, _), (.instance, _), (.builder, _), (.wrapper, _), (.configuration, _), (.symbol, _), (.literal, _), (.none, _), (.defaultConfiguration, _), (.entered, _):
+		case let (.tuple(firstLabels, firstElements), .tuple(secondLabels, secondElements)):
+			return firstLabels == secondLabels && zip(firstElements, secondElements).allSatisfy { sameValue($0, $1, aligned: aligned) }
+		case (.lazy, _), (.instance, _), (.builder, _), (.wrapper, _), (.configuration, _), (.symbol, _), (.literal, _), (.none, _), (.defaultConfiguration, _), (.entered, _), (.tuple, _):
 			return first == second
 		}
 	}
@@ -969,6 +977,8 @@ struct MockProgramRun {
 			.wrapper(type, arguments.map { renamed($0, by: renaming) })
 		case let .configuration(fields):
 			.configuration(fields.mapValues { renamed($0, by: renaming) })
+		case let .tuple(labels, elements):
+			.tuple(labels, elements.map { renamed($0, by: renaming) })
 		case .builder, .symbol, .literal, .none, .defaultConfiguration, .entered, .lazy:
 			value
 		}
@@ -1107,7 +1117,7 @@ struct MockProgramRun {
 		case let .name(name, _): return name + ".SafeDIMockConfiguration"
 		case let .typeName(name): return name + ".SafeDIMockConfiguration"
 		case let .member(_, name, _): return name + ".SafeDIMockConfiguration"
-		case .literal, .nilLiteral, .implicitMember, .call, .closure, .ifLet, .conditional, .optionalMember: return nil
+		case .literal, .nilLiteral, .implicitMember, .call, .closure, .ifLet, .conditional, .optionalMember, .tuple: return nil
 		}
 	}
 }
