@@ -3858,31 +3858,32 @@ struct SafeDIToolGraphFuzzerTests {
 		    ) -> S2420_T0 {
 		        let t6 = if let safeDIBuilder = safeDIOverrides.t6 { safeDIBuilder() } else { S2420_T6() }
 		        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { S2420_Service.preview() }
-		        func __safeDI_t2() -> S2420_T2 {
-		            func __safeDI_t1Builder() -> S2420_T1 {
-		                if let safeDIBuilder = safeDIOverrides.t2.t1Builder { safeDIBuilder(service) } else { S2420_T1.customMock(service: service) }
+		        func __safeDI_t1Builder(safeDIOverrides: ((S2420_Service) -> S2420_T1)?) -> S2420_T1 {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(service) } else { S2420_T1.customMock(service: service) }
+		        }
+		        func __safeDI_link0(t6Alias: S2420_T6?, safeDIOverrides: S2420_Link0.SafeDIMockConfiguration) -> S2420_Link0 {
+		            let t6AliasAlias: S2420_T6? = t6Alias // Declared as S2420_Link0.t6AliasAlias
+		            let link1: S2420_Link1 = __safeDI_link1(t6AliasAlias: t6AliasAlias, safeDIOverrides: safeDIOverrides.link1)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(t6AliasAlias, link1) } else { S2420_Link0(t6AliasAlias: t6AliasAlias, link1: link1) }
+		        }
+		        func __safeDI_link1(t6AliasAlias: S2420_T6?, safeDIOverrides: S2420_Link1.SafeDIMockConfiguration) -> S2420_Link1 {
+		            let t6AliasAliasAlias: S2420_T6? = t6AliasAlias // Declared as S2420_Link1.t6AliasAliasAlias
+		            let link2 = if let safeDIBuilder = safeDIOverrides.link2 { safeDIBuilder(t6AliasAliasAlias) } else { S2420_Link2(t6AliasAliasAlias: t6AliasAliasAlias) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(t6AliasAliasAlias, link2) } else { S2420_Link1(t6AliasAliasAlias: t6AliasAliasAlias, link2: link2) }
+		        }
+		        func __safeDI_t2(safeDIOverrides: S2420_T2.SafeDIMockConfiguration) -> S2420_T2 {
+		            let t1Builder = Instantiator<S2420_T1> {
+		                __safeDI_t1Builder(safeDIOverrides: safeDIOverrides.t1Builder)
 		            }
-		            let t1Builder = Instantiator<S2420_T1>(__safeDI_t1Builder)
 		            let t6Alias: S2420_T6? = t6 // Declared as S2420_T2.t6Alias
-		            func __safeDI_link0() -> S2420_Link0 {
-		                let t6AliasAlias: S2420_T6? = t6Alias // Declared as S2420_Link0.t6AliasAlias
-		                func __safeDI_link1() -> S2420_Link1 {
-		                    let t6AliasAliasAlias: S2420_T6? = t6AliasAlias // Declared as S2420_Link1.t6AliasAliasAlias
-		                    let link2 = if let safeDIBuilder = safeDIOverrides.t2.link0.link1.link2 { safeDIBuilder(t6AliasAliasAlias) } else { S2420_Link2(t6AliasAliasAlias: t6AliasAliasAlias) }
-		                    return if let safeDIBuilder = safeDIOverrides.t2.link0.link1.safeDIBuilder { safeDIBuilder(t6AliasAliasAlias, link2) } else { S2420_Link1(t6AliasAliasAlias: t6AliasAliasAlias, link2: link2) }
-		                }
-		                let link1: S2420_Link1 = __safeDI_link1()
-		                return if let safeDIBuilder = safeDIOverrides.t2.link0.safeDIBuilder { safeDIBuilder(t6AliasAlias, link1) } else { S2420_Link0(t6AliasAlias: t6AliasAlias, link1: link1) }
-		            }
-		            let link0: S2420_Link0 = __safeDI_link0()
-		            return if let safeDIBuilder = safeDIOverrides.t2.safeDIBuilder { safeDIBuilder(t1Builder, t6Alias, link0) } else { S2420_T2(t1Builder: t1Builder, t6Alias: t6Alias, link0: link0) }
+		            let link0: S2420_Link0 = __safeDI_link0(t6Alias: t6Alias, safeDIOverrides: safeDIOverrides.link0)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(t1Builder, t6Alias, link0) } else { S2420_T2(t1Builder: t1Builder, t6Alias: t6Alias, link0: link0) }
 		        }
-		        let t2: S2420_T2 = __safeDI_t2()
+		        let t2: S2420_T2 = __safeDI_t2(safeDIOverrides: safeDIOverrides.t2)
 		        let anyT1 = if let safeDIBuilder = safeDIOverrides.anyT1 { safeDIBuilder(service) } else { S2420_AnyT1(S2420_T1.customMock(service: service)) }
-		        func __safeDI_t1Builder() -> S2420_T1 {
-		            if let safeDIBuilder = safeDIOverrides.t1Builder { safeDIBuilder(service) } else { S2420_T1.customMock(service: service) }
+		        let t1Builder = Instantiator<S2420_T1> {
+		            __safeDI_t1Builder(safeDIOverrides: safeDIOverrides.t1Builder)
 		        }
-		        let t1Builder = Instantiator<S2420_T1>(__safeDI_t1Builder)
 		        return S2420_T0(t6: t6, t2: t2, anyT1: anyT1, t1Builder: t1Builder, service: service)
 		    }
 		}
@@ -4073,17 +4074,17 @@ struct SafeDIToolGraphFuzzerTests {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> S99_PassedLabelHost {
 		        let passedTracker: S99_PassedLabelTracker? = safeDIOverrides.passedTracker
-		        func __safeDI_passedLabelScope() -> S99_PassedLabelScope {
-		            let passedTracker = if let safeDIBuilder = safeDIOverrides.passedLabelScope.passedTracker { safeDIBuilder() } else { S99_PassedLabelTracker() }
-		            func __safeDI_passedSibling() -> S99_PassedLabelSibling {
-		                let passedTrackerAlias: S99_PassedLabelTracker? = passedTracker // Declared as S99_PassedLabelSibling.passedTrackerAlias
-		                let passedLeaf = if let safeDIBuilder = safeDIOverrides.passedLabelScope.passedSibling.passedLeaf { safeDIBuilder(passedTrackerAlias) } else { S99_PassedLabelLeaf(passedTrackerAlias: passedTrackerAlias) }
-		                return if let safeDIBuilder = safeDIOverrides.passedLabelScope.passedSibling.safeDIBuilder { safeDIBuilder(passedTrackerAlias, passedLeaf) } else { S99_PassedLabelSibling(passedTrackerAlias: passedTrackerAlias, passedLeaf: passedLeaf) }
-		            }
-		            let passedSibling: S99_PassedLabelSibling = __safeDI_passedSibling()
-		            return if let safeDIBuilder = safeDIOverrides.passedLabelScope.safeDIBuilder { safeDIBuilder(passedTracker, passedSibling) } else { S99_PassedLabelScope(passedTracker: passedTracker, passedSibling: passedSibling) }
+		        func __safeDI_passedSibling(passedTracker: S99_PassedLabelTracker, safeDIOverrides: S99_PassedLabelSibling.SafeDIMockConfiguration) -> S99_PassedLabelSibling {
+		            let passedTrackerAlias: S99_PassedLabelTracker? = passedTracker // Declared as S99_PassedLabelSibling.passedTrackerAlias
+		            let passedLeaf = if let safeDIBuilder = safeDIOverrides.passedLeaf { safeDIBuilder(passedTrackerAlias) } else { S99_PassedLabelLeaf(passedTrackerAlias: passedTrackerAlias) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(passedTrackerAlias, passedLeaf) } else { S99_PassedLabelSibling(passedTrackerAlias: passedTrackerAlias, passedLeaf: passedLeaf) }
 		        }
-		        let passedLabelScope: S99_PassedLabelScope = __safeDI_passedLabelScope()
+		        func __safeDI_passedLabelScope(safeDIOverrides: S99_PassedLabelScope.SafeDIMockConfiguration) -> S99_PassedLabelScope {
+		            let passedTracker = if let safeDIBuilder = safeDIOverrides.passedTracker { safeDIBuilder() } else { S99_PassedLabelTracker() }
+		            let passedSibling: S99_PassedLabelSibling = __safeDI_passedSibling(passedTracker: passedTracker, safeDIOverrides: safeDIOverrides.passedSibling)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(passedTracker, passedSibling) } else { S99_PassedLabelScope(passedTracker: passedTracker, passedSibling: passedSibling) }
+		        }
+		        let passedLabelScope: S99_PassedLabelScope = __safeDI_passedLabelScope(safeDIOverrides: safeDIOverrides.passedLabelScope)
 		        let passedLabelReader = if let safeDIBuilder = safeDIOverrides.passedLabelReader { safeDIBuilder(passedTracker) } else { S99_PassedLabelReader(passedTracker: passedTracker) }
 		        return S99_PassedLabelHost(passedLabelScope: passedLabelScope, passedLabelReader: passedLabelReader)
 		    }
