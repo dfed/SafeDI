@@ -42,19 +42,25 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test
-	mutating func mock_needsNoTreeForAnyCheck_whenEveryTypeOfRingOfInstantiatorsIsMocked() async throws {
-		let needingTreeByRoot = try await needingTreeByRoot(of: [
+	@Test(arguments: MockLayout.allCases)
+	mutating func mock_needsNoTreeForAnyCheck_whenEveryTypeOfRingOfInstantiatorsIsMocked(layout: MockLayout) async throws {
+		let needingTreeByRoot = try await needingTreeByRoot(layout: layout, of: [
 			Self.ringType(named: "RingA", building: "RingB"),
 			Self.ringType(named: "RingB", building: "RingC"),
 			Self.ringType(named: "RingC", building: "RingA"),
 		])
-		#expect(needingTreeByRoot == ["RingA": [], "RingB": [], "RingC": []])
+		switch layout {
+		case .byTheWalk:
+			#expect(needingTreeByRoot == ["RingA": [], "RingB": [], "RingC": []])
+		case .laidOut:
+			// A root laid out from node records compares no tree check.
+			#expect(needingTreeByRoot == [:])
+		}
 	}
 
-	@Test
-	mutating func mock_needsNoTreeForAnyCheck_whenWorldFindsNoCaptureInTreeBuildingSendableInstantiator() async throws {
-		let needingTreeByRoot = try await needingTreeByRoot(of: [
+	@Test(arguments: MockLayout.allCases)
+	mutating func mock_needsNoTreeForAnyCheck_whenWorldFindsNoCaptureInTreeBuildingSendableInstantiator(layout: MockLayout) async throws {
+		let needingTreeByRoot = try await needingTreeByRoot(layout: layout, of: [
 			"""
 			@Instantiable(generateMock: true)
 			public final class Screen: Instantiable {
@@ -72,7 +78,13 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(needingTreeByRoot == ["Screen": []])
+		switch layout {
+		case .byTheWalk:
+			#expect(needingTreeByRoot == ["Screen": []])
+		case .laidOut:
+			// A root laid out from node records compares no tree check.
+			#expect(needingTreeByRoot == [:])
+		}
 	}
 
 	@Test
@@ -186,11 +198,11 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 		#expect(needingTreeByRoot == ["Screen": [.sendableCaptures]])
 	}
 
-	@Test
-	mutating func mock_needsNoTreeForCycleLabels_whenTreeDeclaresLabelItReceivesInTwoFormsOnNoCycle() async throws {
+	@Test(arguments: MockLayout.allCases)
+	mutating func mock_needsNoTreeForCycleLabels_whenTreeDeclaresLabelItReceivesInTwoFormsOnNoCycle(layout: MockLayout) async throws {
 		// `Screen` declares `token`, which its children receive as `Token` and as `Token?`, but no cycle closes around the
 		// declaration, so the world holds no label a cycle's function could not pass.
-		let needingTreeByRoot = try await needingTreeByRoot(of: [
+		let needingTreeByRoot = try await needingTreeByRoot(layout: layout, of: [
 			"""
 			@Instantiable(generateMock: true)
 			public final class Screen: Instantiable {
@@ -232,14 +244,20 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(needingTreeByRoot == ["Screen": []])
+		switch layout {
+		case .byTheWalk:
+			#expect(needingTreeByRoot == ["Screen": []])
+		case .laidOut:
+			// A root laid out from node records compares no tree check.
+			#expect(needingTreeByRoot == [:])
+		}
 	}
 
-	@Test
-	mutating func mock_needsNoTreeForCycleLabels_whenLazyCycleReceivesInTwoFormsLabelDeclaredAboveIt() async throws {
+	@Test(arguments: MockLayout.allCases)
+	mutating func mock_needsNoTreeForCycleLabels_whenLazyCycleReceivesInTwoFormsLabelDeclaredAboveIt(layout: MockLayout) async throws {
 		// `Root` declares `token` above a lazy cycle of `S1` and `S2`, which receive it as `Token` and as `Token?`: the cycle
 		// declares only its builders, so its functions pass `token` from above whatever its forms.
-		let findings = try await cycleLabelFindingByRoot(of: """
+		let findings = try await cycleLabelFindingByRoot(layout: layout, of: """
 		@Instantiable(generateMock: true) public final class Root: Instantiable {
 		    @Instantiated let token: Token
 		    @Instantiated let s1Builder: Instantiator<S1>
@@ -260,7 +278,13 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 		    public init(token: Token?, s1Builder: Instantiator<S1>) { self.token = token; self.s1Builder = s1Builder }
 		}
 		""")
-		#expect(findings == ["Root": CycleLabelFinding(needsTree: false, world: false, tree: false)])
+		switch layout {
+		case .byTheWalk:
+			#expect(findings == ["Root": CycleLabelFinding(needsTree: false, world: false, tree: false)])
+		case .laidOut:
+			// A root laid out from node records compares no tree check.
+			#expect(findings == [:])
+		}
 	}
 
 	@Test
@@ -340,16 +364,18 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 
 	/// The checks each mock root's scopes say need its tree, by mocked type, of a run over `swiftFileContent`.
 	/// Where `throwsError`, the run must throw, as a capture's error does: its roots are compared before any tree is checked.
-	private mutating func needingTreeByRoot(of swiftFileContent: [String], throwsError: Bool = false) async throws -> [String: Set<MockRootTreeCheck>] {
+	private mutating func needingTreeByRoot(layout: MockLayout = .laidOut, of swiftFileContent: [String], throwsError: Bool = false) async throws -> [String: Set<MockRootTreeCheck>] {
 		let (comparisons, continuation) = AsyncStream.makeStream(of: MockRootTreeChecksComparison.self)
 		var didThrow = false
 		do {
-			_ = try await MockRootTreeChecksObservation.$comparesTree.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolTest(
-					swiftFileContent: swiftFileContent,
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-				)
+			_ = try await layout.generating {
+				try await MockRootTreeChecksObservation.$comparesTree.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolTest(
+						swiftFileContent: swiftFileContent,
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &filesToDelete,
+					)
+				}
 			}
 		} catch {
 			didThrow = true
@@ -374,16 +400,18 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 	/// parameter of a cycle's function can pass, by mocked type, of a run over `swiftFileContent`.
 	/// Where `throwsError`, the run must throw, as an unpassable label's error does: its roots are compared before any tree is
 	/// checked.
-	private mutating func cycleLabelFindingByRoot(of swiftFileContent: String, throwsError: Bool = false) async throws -> [String: CycleLabelFinding] {
+	private mutating func cycleLabelFindingByRoot(layout: MockLayout = .laidOut, of swiftFileContent: String, throwsError: Bool = false) async throws -> [String: CycleLabelFinding] {
 		let (comparisons, continuation) = AsyncStream.makeStream(of: MockRootTreeChecksComparison.self)
 		var didThrow = false
 		do {
-			_ = try await MockRootTreeChecksObservation.$comparesTree.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await executeSafeDIToolTest(
-					swiftFileContent: [swiftFileContent],
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-				)
+			_ = try await layout.generating {
+				try await MockRootTreeChecksObservation.$comparesTree.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolTest(
+						swiftFileContent: [swiftFileContent],
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &filesToDelete,
+					)
+				}
 			}
 		} catch {
 			didThrow = true

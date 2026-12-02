@@ -3257,7 +3257,7 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenRootCallsItsOwnHomeAfterItsPromotedCaptures() async throws {
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.promotedFirstFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.promotedFirstFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let output = try await Self.withHomesWritten {
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.promotedFirstFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -3280,19 +3280,12 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_callsHomeInsideEachLeafsFunction_whenTwoLeavesOfWorldBuildHomedType() async throws {
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.leavesBuildingHomedTypeFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		var homesOutput: TestOutput?
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.leavesBuildingHomedTypeFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		// Node records lay `Screen` out with `userService` and `widget` in the root's body, where the tree declares them in
-		// `service` and `board`, so their comparison differs until C3's proof of the shipped mocks replaces it. This test
-		// asserts the shipped output and its values instead; once the comparison passes, the known issue is reported missing.
-		try await withKnownIssue("The node records comparison of a home called inside a leaf function the world shares") {
-			homesOutput = try await Self.withHomesWritten {
-				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.leavesBuildingHomedTypeFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-			}
-		} matching: { issue in
-			issue.comments.contains { $0.rawValue.hasPrefix("Node records differ from the tree’s records of root Screen: ") }
+		// `service` and `board`; the mock proof of the shipped text judges the two programs equal.
+		let output = try await Self.withHomesWritten {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.leavesBuildingHomedTypeFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		let output = try #require(homesOutput)
 		#expect(output.mockFiles["Screen+SafeDIMock.swift"] == generatedFileHeader + """
 		#if DEBUG
 		extension Screen {

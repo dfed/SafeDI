@@ -237,7 +237,9 @@ def expand(lines,hoisted,base_indent,entered={},nearest={},visible=frozenset(),r
         entered=entered_at_level
         line=lines[i]
         own=FUNC.match(line)
-        if own and len(own.group(1))==base_indent and any(name in body_line for body_line in lines[i+1:block_end(lines,i)] for name in hoisted):
+        # a function whose closing brace this level does not hold (its block ends beyond the lines handed here) is read
+        # line by line, as any other line, rather than as a scope of its own
+        if own and len(own.group(1))==base_indent and block_end(lines,i)<len(lines) and any(name in body_line for body_line in lines[i+1:block_end(lines,i)] for name in hoisted):
             # a function declared here that is handed no configuration (only this level calls it, entry 1's
             # exception) is a scope of its own: the functions its body calls are declared inside it, as the
             # walk nests them, and not before it
