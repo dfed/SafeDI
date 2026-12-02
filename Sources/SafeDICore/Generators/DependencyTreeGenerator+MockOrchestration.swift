@@ -127,6 +127,9 @@ extension DependencyTreeGenerator {
 		// out from (`MockWorldRoot.worldBuiltWhole`), so the world is built once for both: one world per such root, held from
 		// its naming to the end of this function.
 		var worldsBuiltWholeOfTreeRoots = [TypeDescription: TypeFactsGraph]()
+		// The roots that keep their trees and whose records refuse them, which build no world and are lowered by their
+		// walks alone (`MockRootTreeChecks.buildsNoWorld`).
+		var typesBuildingNoWorld = Set<TypeDescription>()
 		// Why each mock root keeps its tree, by mocked type, only where a test compares the roots' names with those read from
 		// per-type facts (`MockRootNamesFromFactsObservation`).
 		let recordsTreeRootRefusals = MockRootNamesFromFactsObservation.observer != nil
@@ -325,7 +328,12 @@ extension DependencyTreeGenerator {
 				}
 				// Where the module shares its mock worlds, a root that keeps its tree is named from its world built whole below,
 				// so that world is built here, once, and its tree's checks read it rather than build it again.
-				let worldOfTreeRoot = NodeRecordsObservation.sharesMockWorlds ? UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &moduleRecordFacts) : nil
+				// A root whose records refuse it builds no world at all (`MockRootTreeChecks.buildsNoWorld`).
+				let buildsNoWorld = promoted.scopeTreeChecks.buildsNoWorld
+				if buildsNoWorld {
+					typesBuildingNoWorld.insert(instantiable.concreteInstantiable)
+				}
+				let worldOfTreeRoot = NodeRecordsObservation.sharesMockWorlds && !buildsNoWorld ? UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &moduleRecordFacts) : nil
 				let mockRootTree = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold, worldBuiltWhole: worldOfTreeRoot)
 				let mockRoot = mockRootTree.generator
 				if instantiable.generateMock == .public, let publicMockContext {
@@ -362,7 +370,7 @@ extension DependencyTreeGenerator {
 				// A root that keeps its tree reads its world's join only where some world holds an erased instantiator that
 				// forwards other properties, which no other reader asks.
 				let join = scansWorldsForErasedInstantiators && NodeRecordsObservation.sharesMockWorlds ? await graphsNamingRoots?.makingJoin(ofMockedType: instantiable.concreteInstantiable) : nil
-				if NodeRecordsObservation.sharesMockWorlds {
+				if NodeRecordsObservation.sharesMockWorlds, !buildsNoWorld {
 					switch UnbuiltMockRoot.namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, scansForErasedInstantiators: scansWorldsForErasedInstantiators, foreignPublicMockTypes: foreignPublicMockTypes, join: join, worldBuiltWhole: worldOfTreeRoot, worldsBuiltWhole: &worldsBuiltWholeForNames, recordFacts: &moduleRecordFacts) {
 					case let .leftUnbuilt(named):
 						treeMockRootsNamedFromWorld[instantiable.concreteInstantiable] = (instantiable: instantiable, named: named)
@@ -848,7 +856,8 @@ extension DependencyTreeGenerator {
 			differences += shared.parentDifferences(fromWorldsAddedInRounds: reversedRounds)
 			observer(table.report(shared: shared, differences: differences))
 		}
-		let worldRoots = recordedWorldRoots
+		// A root that builds no world is lowered by its walk with no records (`MockRootTreeChecks.buildsNoWorld`).
+		let worldRoots = recordedWorldRoots.filter { !typesBuildingNoWorld.contains($0.key) }
 		var recordedPromotions = [TypeDescription: MockRootPromotion]()
 		if let promotionRecording {
 			promotionRecording.continuation.finish()
