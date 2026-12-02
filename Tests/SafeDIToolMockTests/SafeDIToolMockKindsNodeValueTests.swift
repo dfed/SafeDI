@@ -162,6 +162,28 @@ struct SafeDIToolMockKindsNodeValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutWalksValues_whenTwoEntriesToCycleOfSendableBuildersDifferInCycleArgument() async throws {
+		// As the cell above, with the cycle's builders `Sendable`: each entry's call of `A`'s one function is built after a
+		// local that holds the configuration it hands the `@Sendable` function, and still passes its own `x`.
+		let fixtureFiles = [
+			"Root.swift": Self.type("Root", generateMock: true, properties: ["@Instantiated let f1: F1", "@Instantiated let f2: F2"]),
+			"F1.swift": Self.type("F1", properties: ["@Instantiated let aBuilder: SendableInstantiator<A>", "@Instantiated let x: X"]),
+			"F2.swift": Self.type("F2", properties: ["@Instantiated let x: X", "@Instantiated let aBuilder: SendableInstantiator<A>"]),
+			"A.swift": Self.type("A", conformances: ", Sendable", properties: ["@Received(onlyIfAvailable: true) let x: X?", "@Instantiated let bBuilder: SendableInstantiator<B>"]),
+			"B.swift": Self.type("B", conformances: ", Sendable", properties: ["@Instantiated let x: X", "@Instantiated let aBuilder: SendableInstantiator<A>"]),
+			"X.swift": Self.type("X", conformances: ", Sendable", properties: ["@Received(onlyIfAvailable: true) let aBuilder: SendableInstantiator<A>?"]),
+		]
+		let reports = try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+			DifferentialValueProbe("{ let root = Root.mock(); return root.f1.aBuilder.instantiate().x === root.f1.x }()"),
+			DifferentialValueProbe("{ let root = Root.mock(); return root.f2.aBuilder.instantiate().x === root.f2.x }()"),
+			DifferentialValueProbe("{ let root = Root.mock(); return root.f1.aBuilder.instantiate().x == nil }()"),
+			DifferentialValueProbe("{ let root = Root.mock(); return root.f2.aBuilder.instantiate().x == nil }()"),
+		], filesToDelete: &filesToDelete)
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutWalksValues_whenPromotedTypeIsBuiltAgainBeneathMockedTypesPin() async throws {
 		// `Root` requires `token: Instantiator<Token>`, which pins the `Leaf` beneath its own `Holder`'s `Source` to `nil`.
 		// The `Source` it promotes for its `source` receive is built above `Root` in production, where nothing pins its

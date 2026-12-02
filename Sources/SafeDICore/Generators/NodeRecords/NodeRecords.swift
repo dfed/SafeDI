@@ -827,6 +827,8 @@ struct NodeRecords: Sendable {
 		var postOrder = [VariantID]()
 		var isWalked = [Bool](repeating: false, count: world.variantCount)
 		var variantsClosedOn = [Set<VariantID>](repeating: [], count: world.variantCount)
+		// Whether a cycle closes on each variant's place, whose function then takes the cycle's parameters.
+		var isClosedOn = [Bool](repeating: false, count: world.variantCount)
 		var cycleVariantsBuilt = CycleVariantsBuilt(variantCount: world.variantCount)
 		let isOnCycle = { (variant: VariantID) in world.isOnCycle(world.declaration(of: variant)) }
 		var isOnPath = [Bool](repeating: false, count: world.variantCount)
@@ -1097,7 +1099,7 @@ struct NodeRecords: Sendable {
 			isWalked[Int(top.variant)] = true
 			postOrder.append(top.variant)
 			var closedOn = top.variantsClosedOn
-			closedOn.remove(top.variant)
+			isClosedOn[Int(top.variant)] = closedOn.remove(top.variant) != nil
 			variantsClosedOn[Int(top.variant)] = closedOn
 			cycleVariantsBuilt.record(top.variant, foldingIn: top.cycleVariantsBuiltFoldedIn)
 			stack[parent].entries.append(.place(top.variant))
@@ -1558,11 +1560,8 @@ struct NodeRecords: Sendable {
 					let placeOnPath = placesOnPath[callee] ?? places[Int(callee)]
 					var place = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: records[Int(callee)], of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots) : placeOnPath
 					if nearestDeclarations[.enteredCall(inBodyOf: variant, entry: entryIndex)] != nil {
-						let parameterLabels: Set<String> = if case let .built(built) = records[Int(callee)] {
-							Set(built.cycleParameters.map(\.label))
-						} else {
-							[]
-						}
+						// The function takes parameters where a cycle closes on it (`place(of:body:path:)`).
+						let parameterLabels = !isBuiltTwoWays && isClosedOn[Int(callee)] ? Set(cycleParameters(of: callee).map(\.property.label)) : []
 						// A label the function takes no parameter of is read where its first call built it.
 						if enteredCallsReadingApart.contains(callee), !Set(followedLabelsReceived[Int(callee)].keys).isSubset(of: parameterLabels) {
 							throw NodeRecordRefusal.onlyIfAvailableAnsweredApart
@@ -2330,34 +2329,35 @@ extension NodeRecords {
 		return labels
 	}
 
-	/// `place`, whose call passes `nil` for each of `labels`: a function's call through `labelsCallPassesNil`, which the
-	/// type key's look-up reads, and a construction written where its place is through its arguments' sources.
 	/// `place`, whose call of its function passes `arguments` to the function's cycle parameters.
 	private static func passing(_ arguments: [PlaceRead], in place: GeneratedCode) -> GeneratedCode {
-		switch place.node {
-		case let .sequence(pieces):
-			return .sequence(pieces.map { passing(arguments, in: $0) })
-		case let .place(plan):
-			guard case var .built(built) = plan.record, !built.cycleParameters.isEmpty else { return place }
+		rewritingBuiltRecords(in: place) { built in
+			guard !built.cycleParameters.isEmpty else { return }
 			built.callCycleArguments = arguments
-			return .place(plan.with(record: .built(built)))
-		case .text, .lines, .indented, .rootFunction, .sendableFunction, .omittingRootFunctions:
-			return place
 		}
 	}
 
+	/// `place`, whose call passes `nil` for each of `labels`: a function's call through `labelsCallPassesNil`, which the
+	/// type key's look-up reads, and a construction written where its place is through its arguments' sources.
 	static func passingNil(toLabels labels: Set<String>, in place: GeneratedCode) -> GeneratedCode {
-		switch place.node {
-		case let .sequence(pieces):
-			return .sequence(pieces.map { passingNil(toLabels: labels, in: $0) })
-		case let .place(plan):
-			guard case var .built(built) = plan.record else { return place }
+		rewritingBuiltRecords(in: place) { built in
 			built.labelsCallPassesNil = labels
 			if !built.hasFunction {
 				built.arguments = built.arguments.map { argument in
 					labels.contains(argument.label) ? PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil) : argument
 				}
 			}
+		}
+	}
+
+	/// `place`, with `rewrite` applied to the record of each place it builds.
+	private static func rewritingBuiltRecords(in place: GeneratedCode, _ rewrite: (inout BuiltPlaceRecord) -> Void) -> GeneratedCode {
+		switch place.node {
+		case let .sequence(pieces):
+			return .sequence(pieces.map { rewritingBuiltRecords(in: $0, rewrite) })
+		case let .place(plan):
+			guard case var .built(built) = plan.record else { return place }
+			rewrite(&built)
 			return .place(plan.with(record: .built(built)))
 		case .text, .lines, .indented, .rootFunction, .sendableFunction, .omittingRootFunctions:
 			return place
