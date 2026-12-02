@@ -581,11 +581,23 @@ struct FillCallerSources {
 	/// tree first binds it, which the fill captures as the walk's does.
 	func visibleDeclarations(facts: FillFacts, call: DeclarationID, variant: VariantID) -> [Property] {
 		let read = facts.readLabels.compactMap { label in
-			world.edges(from: call).lazy.filter { world.construction(of: $0) != .fill }.compactMap { world.property(of: $0) }.first { $0.label == label }
-				?? world.scope(of: call).instantiable.dependencies.lazy.filter { $0.source == .forwarded }.map(\.property).first { $0.label == label }
-				?? nearestDeclaration(of: label, above: variant)
+			callsOwnDeclaration(of: label, call: call) ?? nearestDeclaration(of: label, above: variant)
 		}
 		return read + placeBuilders(boundInTreeOf: facts.declaration, besideLabels: Set(read.map(\.label)))
+	}
+
+	/// Whether the fill `facts` are of, a fill of `call`, reads a label from above it that none of the call's own children
+	/// declares and the call is not forwarded, which the caller's nearest declaration answers in the form the caller
+	/// declares it (`visibleDeclarations(facts:call:variant:)`): a value, or a wrapper whose instance the fill reads.
+	func readsCallersDeclaration(facts: FillFacts, call: DeclarationID) -> Bool {
+		facts.readLabels.contains { callsOwnDeclaration(of: $0, call: call) == nil }
+	}
+
+	/// The declaration of `label` that `call` holds itself where it declares its fills: one of its own children, else a value
+	/// it is forwarded, which its function takes.
+	private func callsOwnDeclaration(of label: String, call: DeclarationID) -> Property? {
+		world.edges(from: call).lazy.filter { world.construction(of: $0) != .fill }.compactMap { world.property(of: $0) }.first { $0.label == label }
+			?? world.scope(of: call).instantiable.dependencies.lazy.filter { $0.source == .forwarded }.map(\.property).first { $0.label == label }
 	}
 
 	/// The builders `mock()` takes that `fill` or a node of its tree binds a place from, once each, in the order a walk of
