@@ -104,14 +104,6 @@ struct TypeFactsRecordFacts {
 		}
 		self.entryLocations = entryLocations
 		notGeneratedLocations = scope.instantiatedDependenciesNotGenerated.map { location(ofLabel: $0.property.label) }
-		var publicMockCallFillStructBindings = [ScopeGenerator.FillStructBindings]()
-		if scope.publicMockCall != nil {
-			let labelsSomeInnerRouteLacksBySite = scope.labelsSomeInnerRouteLacksBySite
-			for case let .fill(hole, _, _) in scope.holeArguments {
-				publicMockCallFillStructBindings.append(ScopeGenerator.structBindings(ofFillOf: hole, passedByPublicMockCall: true, labelsSomeInnerRouteLacks: labelsSomeInnerRouteLacksBySite[hole.site, default: []]))
-			}
-		}
-		self.publicMockCallFillStructBindings = publicMockCallFillStructBindings
 	}
 
 	/// Whether each dependency is an alias whose fulfilling label the scope instantiates or forwards, which the alias then
@@ -135,12 +127,6 @@ struct TypeFactsRecordFacts {
 	let declaredPropertyFormsTexts: [String]
 	/// The location of the first dependency of each property to generate's label, in their order.
 	let entryLocations: [Dependency.DeclarationLocation?]
-	/// For a call of another module's public mock, what each of its fills binds from its site's scope struct, in the order
-	/// of the call's fill arguments (`FillsOfCall.structBindings(receivedByFillTarget:publicMockCallFillStructBindings:)`),
-	/// and empty for any other scope. A public mock's caller hands its fills no memo and reads no case's caller reads, so
-	/// what a fill binds reads the call's record alone: made once per record, it is made once per module however many
-	/// worlds reach the call, where each world made it again, which grew with the fills times their fields in every world.
-	let publicMockCallFillStructBindings: [ScopeGenerator.FillStructBindings]
 
 	/// Each record's facts, and the dispatchers of each call record (`fillSendabilityDispatchers(of:)`), made the first
 	/// time a world being built reaches the record, by the record's identity: a
