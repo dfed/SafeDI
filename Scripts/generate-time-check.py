@@ -58,6 +58,13 @@ The shapes (every name invented; `--shapes` picks among them, default all):
   H1200-seam           twelve hundred seams in module `Feature`, seam i instantiating leaf i and `any Api`, which
                        only `DefaultApi` in module `App` fulfills, so each seam has a hole and the root in `App`,
                        which instantiates every seam, fills twelve hundred of them.
+  SC400-seam-calls-with-fills
+                       four hundred seams in module `Feature`, seam i instantiating leaf i and `any Api`; in module
+                       `Mid`, `DefaultApi`, which fulfills `Api` and receives `Token`, and four hundred seams, seam i
+                       instantiating `Token` and seam i of `Feature`, so each seam of `Mid` calls a seam of another
+                       module from its own tree and fills its hole with a value that reads what the calling seam
+                       declares; and a root in module `App` that instantiates every seam of `Mid`. No other shape
+                       has a seam whose own tree calls a seam with a fill.
   M80x80-calling-mocks eighty protocols in module `Base`; `F` in module `Feat`, `generateMock: .public`, instantiating
                        one value of each, none of which its module fulfills; and in module `App` an implementation
                        of each protocol and eighty types with `generateMock: true` that each instantiate `F`, so
@@ -531,6 +538,20 @@ def shape_h(count):
     app = declaration("@Instantiable(fulfillingAdditionalTypes: [Api.self])", "DefaultApi", [], conformances="Api, Instantiable")
     app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", f"seam{seam}", f"Seam{seam}") for seam in range(count)])
     return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
+
+
+def shape_seam_calls_with_fills(count):
+    """Three modules: `count` seams in `Mid` that each call a seam of `Feature` whose hole `any Api` `Mid` fills, the fill
+    reading a value the calling seam declares, and a root in `App` that builds every seam of `Mid`."""
+    feature = "import SafeDI\n\npublic protocol Api {}\n\n" + declaration("@Instantiable", "Token", [])
+    for seam in range(count):
+        feature += declaration("@Instantiable", f"Leaf{seam}", [])
+        feature += declaration("@Instantiable(generateDependencyTree: true)", f"FeatureSeam{seam}", [("@Instantiated", "leaf", f"Leaf{seam}"), ("@Instantiated", "api", "any Api")])
+    middle = declaration("@Instantiable(fulfillingAdditionalTypes: [Api.self])", "DefaultApi", [("@Received", "token", "Token")], conformances="Api, Instantiable")
+    for seam in range(count):
+        middle += declaration("@Instantiable(generateDependencyTree: true)", f"MidSeam{seam}", [("@Instantiated", "token", "Token"), ("@Instantiated", "feature", f"FeatureSeam{seam}")])
+    app = declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", f"midSeam{seam}", f"MidSeam{seam}") for seam in range(count)])
+    return [("Feature", [], feature), ("Mid", ["Feature"], "import Feature\nimport SafeDI\n\n" + middle), ("App", ["Feature", "Mid"], "import Feature\nimport Mid\nimport SafeDI\n\n" + app)]
 
 
 def shape_m(hole_types, mocks):
@@ -1376,6 +1397,7 @@ SHAPES = {
     "E24-lazy": lambda: shape_e(24, seam=True, variant="lazy"),
     "I800-seam": lambda: shape_i(800),
     "H1200-seam": lambda: shape_h(1200),
+    "SC400-seam-calls-with-fills": lambda: shape_seam_calls_with_fills(400),
     "M80x80-calling-mocks": lambda: shape_m(80, 80),
     "R10x10-referenced-modules": lambda: shape_r(10, 10, 20),
     "S12-mocks": lambda: shape_s(12, seed=5, mocks=True),
