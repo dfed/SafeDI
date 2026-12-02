@@ -2204,6 +2204,7 @@ extension NodeRecords {
 						// The root declares no rename through a variant of its own, so it is the scope of each rename among its edges.
 						autoclosureCall: world.edges(from: world.rootDeclaration).contains(declaration) ? world.property(of: declaration).flatMap { autoclosureCallByLabel[$0.label] } : nil,
 						nameReadApart: mockNamesReadApart.namesReadByRenames[variant],
+						wrapperReadApart: mockNamesReadApart.wrapperNamesReadByRenames[variant],
 					))
 				case .cycle:
 					try .built(NodeRecords.cycleRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, children: children))
