@@ -27,10 +27,29 @@ struct BitRows: Sendable {
 	/// Rows in order, each given its columns by `columnsOfRow`, which calls the function it is handed once per column of
 	/// the row, in any order and with repeats.
 	init(rowCount: Int, columnCount: Int, columnsOfRow: (_ row: Int, _ insert: (Int32) -> Void) -> Void) {
+		self.init(rowCount: rowCount, columnCount: columnCount, space: nil, columnsOfRow: columnsOfRow)
+	}
+
+	/// Rows in order whose columns are the IDs `space` holds, each given its columns, by ID, by `columnsOfRow`. The rows
+	/// hold each ID at its slot in the space, so a fold of them sets aside a word per 64 IDs the space holds, never per 64
+	/// IDs of the table the IDs come from; every set that a fold combines with these rows shares the space.
+	init(rowCount: Int, space: BitColumnSpace, columnsOfRow: (_ row: Int, _ insert: (Int32) -> Void) -> Void) {
+		self.init(rowCount: rowCount, columnCount: space.ids.count, space: space, columnsOfRow: columnsOfRow)
+	}
+
+	private init(rowCount: Int, columnCount: Int, space: BitColumnSpace?, columnsOfRow: (_ row: Int, _ insert: (Int32) -> Void) -> Void) {
 		var accumulator = RowAccumulator(columnCount: columnCount)
-		self.init(columnCount: columnCount)
+		self.init(columnCount: columnCount, space: space)
 		for row in 0..<rowCount {
-			columnsOfRow(row) { column in
+			columnsOfRow(row) { id in
+				let column: Int32
+				if let space {
+					// Every ID a row of the space is given is one the space holds: its maker numbers what the rows are given.
+					guard let slot = space.slot(of: id) else { return }
+					column = slot
+				} else {
+					column = id
+				}
 				let (word, bit) = Int(column).quotientAndRemainder(dividingBy: 64)
 				_ = accumulator.add(1 << UInt64(bit), toWord: Int32(word))
 			}
@@ -64,13 +83,24 @@ struct BitRows: Sendable {
 		}
 	}
 
-	fileprivate init(columnCount: Int) {
+	fileprivate init(columnCount: Int, space: BitColumnSpace? = nil) {
 		self.columnCount = columnCount
+		self.space = space
 	}
 
+	/// Empty rows over the columns of `rows`, in its space.
+	fileprivate init(sharingColumnsOf rows: BitRows) {
+		self.init(columnCount: rows.columnCount, space: rows.space)
+	}
+
+	/// The columns a row can hold: the slots of `space` where the rows have one.
 	let columnCount: Int
 
-	func contains(_ column: Int32, inRow row: Int) -> Bool {
+	/// The IDs the columns stand for, a column per ID at its slot; `nil` where each column is its own ID.
+	let space: BitColumnSpace?
+
+	func contains(_ id: Int32, inRow row: Int) -> Bool {
+		guard let column = column(of: id) else { return false }
 		let (word, bit) = Int(column).quotientAndRemainder(dividingBy: 64)
 		for index in Int(rowStarts[row])..<Int(rowEnds[row]) where wordIndices[index] == Int32(word) {
 			return wordBits[index] & 1 << UInt64(bit) != 0
@@ -78,34 +108,35 @@ struct BitRows: Sendable {
 		return false
 	}
 
-	/// The columns set in a row, in increasing order.
+	/// The IDs set in a row, in increasing order: a space's slots are in the order of its IDs.
 	func columns(inRow row: Int) -> [Int32] {
 		var columns = [Int32]()
 		for index in Int(rowStarts[row])..<Int(rowEnds[row]) {
 			var word = wordBits[index]
 			while word != 0 {
-				columns.append(wordIndices[index] * 64 + Int32(word.trailingZeroBitCount))
+				columns.append(id(ofColumn: wordIndices[index] * 64 + Int32(word.trailingZeroBitCount)))
 				word &= word - 1
 			}
 		}
 		return columns
 	}
 
-	/// Hands each column set in a row to `body`, in increasing order, with its rank: how many columns of the row precede it.
+	/// Hands each ID set in a row to `body`, in increasing order, with its rank: how many IDs of the row precede it.
 	func forEachColumn(inRow row: Int, _ body: (_ column: Int32, _ rank: Int) -> Void) {
 		var rank = 0
 		for index in Int(rowStarts[row])..<Int(rowEnds[row]) {
 			var word = wordBits[index]
 			while word != 0 {
-				body(wordIndices[index] * 64 + Int32(word.trailingZeroBitCount), rank)
+				body(id(ofColumn: wordIndices[index] * 64 + Int32(word.trailingZeroBitCount)), rank)
 				rank += 1
 				word &= word - 1
 			}
 		}
 	}
 
-	/// How many columns of a row precede `column`, where the row holds it; `nil` where it does not.
-	func rank(of column: Int32, inRow row: Int) -> Int? {
+	/// How many IDs of a row precede `id`, where the row holds it; `nil` where it does not.
+	func rank(of id: Int32, inRow row: Int) -> Int? {
+		guard let column = column(of: id) else { return nil }
 		let (word, bit) = Int(column).quotientAndRemainder(dividingBy: 64)
 		var rank = 0
 		for index in Int(rowStarts[row])..<Int(rowEnds[row]) {
@@ -120,6 +151,18 @@ struct BitRows: Sendable {
 			}
 		}
 		return nil
+	}
+
+	/// The column of `id`: its slot in the space, or the ID itself where there is none.
+	private func column(of id: Int32) -> Int32? {
+		guard let space else { return id }
+		return space.slot(of: id)
+	}
+
+	/// The ID a column stands for.
+	private func id(ofColumn column: Int32) -> Int32 {
+		guard let space else { return column }
+		return space.ids[Int(column)]
 	}
 
 	/// The words held, for a test to count what a fold keeps.
@@ -191,6 +234,37 @@ struct BitRows: Sendable {
 	private var wordBits = [UInt64]()
 }
 
+/// The IDs of a table, such as the module's reads, that one world touches, each given a slot in increasing ID order, so a
+/// fold over that world's rows of them is as wide as what the world touches, whatever the table holds. Made once per world
+/// and shared by every fold whose rows it numbers. The order of the slots is the order of the IDs, which is the order the
+/// module gave them in, build order; a reader of a row gets its IDs in that order, as it did before rows were numbered so.
+struct BitColumnSpace: Sendable {
+	init(ids: some Sequence<Int32>) {
+		let ids = Array(Set(ids)).sorted()
+		var slotByID = [Int32: Int32](minimumCapacity: ids.count)
+		for (slot, id) in ids.enumerated() {
+			slotByID[id] = Int32(slot)
+		}
+		self.ids = ids
+		self.slotByID = slotByID
+	}
+
+	/// The IDs, in increasing order, one per slot.
+	let ids: [Int32]
+
+	/// The slot of `id`, where the space holds it.
+	func slot(of id: Int32) -> Int32? {
+		slotByID[id]
+	}
+
+	/// The entries the space holds, for a test to count: each ID in its list and in its lookup.
+	var entryCount: Int {
+		2 * ids.count
+	}
+
+	private let slotByID: [Int32: Int32]
+}
+
 /// One row being gathered: a word per 64 columns, allocated once for every row a fold gathers, and the words a bit was set
 /// in, so emptying it costs what it held, never its width.
 private struct RowAccumulator {
@@ -256,7 +330,7 @@ struct ReadsFromAbove: Sendable {
 	///     hides: what a fill's scope struct hands the fill along the call's fill edge. `nil` where no edge hides any.
 	///   - madeAgain: The world's made-again calls, or `nil` for a world with no loop of builders.
 	init(graph: OrderedGraph<some Hashable & Sendable>, own: BitRows, hidden: BitRows, followsEdge: (_ edgeIndex: Int) -> Bool = { _ in true }, hiddenAtEdge: BitRows? = nil, madeAgain: MadeAgainEdges? = nil) {
-		var rows = BitRows(columnCount: own.columnCount)
+		var rows = BitRows(sharingColumnsOf: own)
 		rows.reserveRows(graph.nodes.count)
 		// Every row is a union of nodes' own reads, so where no node reads anything every row is empty, and the fold reads
 		// no word: the rows the walk below would leave, with none of its setup.
@@ -286,7 +360,7 @@ struct ReadsFromAbove: Sendable {
 			nextSlotByComponent[component] += 1
 		}
 		// A cycle's rows while it is folded, a row per member, each pointed at its words again whenever it gains a read.
-		var memberRows = BitRows(columnCount: own.columnCount)
+		var memberRows = BitRows(sharingColumnsOf: own)
 		var memberSlotByNode = [Int32](repeating: -1, count: graph.nodes.count)
 		var work = 0
 		// A component's number is lower than that of every component that reaches it, so every target outside the

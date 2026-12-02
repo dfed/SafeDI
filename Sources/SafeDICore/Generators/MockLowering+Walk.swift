@@ -246,6 +246,26 @@ extension ScopeGenerator {
 					)
 				}
 			}
+			// A place inside a fill of a call of another module's public mock is bound from its builder by the type in the fill
+			// that instantiates it, outside every `@Sendable` function, as the walk binds it (`FillPlaceBindings`). Where the mock
+			// also takes a flat parameter for the property, which its own tree reads outside its fills, the place has no binding,
+			// so that no node outside a fill binds it from the builder.
+			let flatParameterProperties = Set(signature.uncoveredRootParameters.map(\.property))
+			for builder in signature.seamMockBuilders {
+				let builderProperty = Property(label: builder.internalName, typeDescription: builder.parameterType.strippingEscaping)
+				for place in builder.fillPlaces where !place.isInsideSendableFunction && placeBuilderBindings[place.dependency.property] == nil && !flatParameterProperties.contains(place.dependency.property) {
+					placeBuilderBindings[place.dependency.property] = MockPlaceBuilderBinding(
+						dependency: place.dependency.property,
+						property: place.dependency.property,
+						builder: builderProperty,
+						text: SendableAutoclosureParameter(name: place.dependency.property.label, localName: builder.internalName, valueType: place.dependency.property.typeDescription).binding,
+					)
+					// The builder is a parameter of `mock()`, which the fill that binds the place captures.
+					if !outerDeclarations.contains(builderProperty) {
+						outerDeclarations.append(builderProperty)
+					}
+				}
+			}
 			outerDeclarations += rootPlaces.compactMap { placeBuilderBindings[$0]?.property }
 			outerDeclarations += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
 			// The override of a property instantiated only if available that nothing fulfills is an ordinary read from above

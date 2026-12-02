@@ -26,7 +26,7 @@
 	@available(macOS 13.0, *)
 	enum SafeDIToolMain {
 		static func main() async {
-			await SafeDITool.$processEndsWithCommand.withValue(true) {
+			await SafeDITool.runningAsExecutable {
 				await SafeDIToolCommandLine.rootCommand.main()
 			}
 		}
