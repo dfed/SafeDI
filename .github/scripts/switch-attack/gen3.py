@@ -267,6 +267,25 @@ def gen(seed, reverse=False, mocks=False, wide=False, erased=False, cycle_leaf=F
         cls("App", "HolderHost", host, attrs="(generateMock: true)")
         if hr.random() < 0.5:
             cls("App", "HolderSibling", [("@Instantiated", "widgetHolder", "WidgetHolder")], attrs="(generateMock: true)"); drawn.append("holderSibling")
+        if hr.random() < 0.5:
+            # A public mock's filled call beneath a cycle's closed-on place, an unmocked type between: `Ring` builds
+            # itself again through an instantiator of either family (directly, or through `RingStep`), and holds
+            # `RingInner`, which holds `Plug`. A cycle's call edge decides whether the call is inside a `@Sendable` function.
+            if "holderHoldsPlug" not in drawn:
+                modules["Lib"].append("public protocol PlugApi: Sendable {}")
+                cls("Lib", "Plug", [("@Instantiated", "plugApi", "any PlugApi")], attrs="(generateMock: .public)", access="")
+                cls("App", "PlugImpl", [], attrs="(fulfillingAdditionalTypes: [PlugApi.self])", conformances=", PlugApi")
+            ring_wrapper = hr.choice((WRAP_SENDABLE[0], WRAP_SENDABLE[0], WRAP_PLAIN[0]))
+            cls("App", "RingInner", [("@Instantiated", "plug", "Plug")])
+            ring = [("@Instantiated", "ringInner", "RingInner")]
+            if hr.random() < 0.5:
+                cls("App", "RingStep", [("@Instantiated", "ringBuilder", f"{ring_wrapper}<Ring>")]); ring.append(("@Instantiated", "ringStep", "RingStep")); drawn.append("ringThroughStep")
+            else:
+                ring.append(("@Instantiated", "ringBuilder", f"{ring_wrapper}<Ring>"))
+            hr.shuffle(ring)
+            cls("App", "Ring", ring)
+            cls("App", "RingHost", [("@Instantiated", "ring", "Ring")], attrs="(generateMock: true)")
+            drawn.append("ringCycle:" + ring_wrapper)
     if public_rows:
         # The table's public mock rows: `Socket`, a public mock in Lib, holds a mock, another public mock and now and then
         # the seam, each by value, through an instantiator or lazily, of either family; App reaches `Socket` lazily or by
