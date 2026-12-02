@@ -841,16 +841,22 @@ struct NodeRecords: Sendable {
 		/// declaration, where every such difference is one a parameter of the closed-on function carries: a read of the
 		/// label's value that both variants type as one parameter, such as a value read answered by a value in one place and
 		/// by a lazy wrapper's instance in another, since a mock's cycle function takes the value and each call reads it
-		/// from its wrapper. `nil` where a difference in type, in the wrapper kind that answers a read, or in a read of
-		/// another channel keeps the twins apart.
-		func readsAParameterCarries(apartFrom closedOn: VariantID, in callee: VariantID) -> [ReadID]? {
+		/// from its wrapper, and that a place of `framesBeneath`, those between the closed-on place and the call, declares,
+		/// so that the call names its own answer: an answer from above the closed-on place is named alike inside its
+		/// function, where the parameter hides it. `nil` where a difference in type, in the wrapper kind that answers a read,
+		/// in a read of another channel, or in an answer from above the closed-on place keeps the twins apart.
+		func readsAParameterCarries(apartFrom closedOn: VariantID, in callee: VariantID, framesBeneath: ArraySlice<PlaceFrame>) -> [ReadID]? {
 			let reads = world.reads(of: world.declaration(of: callee))
 			let closedOnKeys = world.keys(of: closedOn)
 			let calleeKeys = world.keys(of: callee)
 			var carried = [ReadID]()
 			for offset in 0..<reads.count where closedOnKeys[closedOnKeys.startIndex + offset] != calleeKeys[calleeKeys.startIndex + offset] {
 				let read = reads[reads.startIndex + offset]
-				guard world.read(read).channel.readsValueOfLabel, let parameter = world.parameterType(of: closedOn, read, arrivals: arrivals()), parameter == world.parameterType(of: callee, read, arrivals: arrivals()) else { return nil }
+				let label = world.text(ofLabel: world.read(read).label)
+				let isDeclaredBeneath = framesBeneath.contains { frame in
+					world.edges(from: world.declaration(of: frame.variant)).contains { world.property(of: $0)?.label == label }
+				}
+				guard isDeclaredBeneath, world.read(read).channel.readsValueOfLabel, let parameter = world.parameterType(of: closedOn, read, arrivals: arrivals()), parameter == world.parameterType(of: callee, read, arrivals: arrivals()) else { return nil }
 				carried.append(read)
 			}
 			return carried
@@ -992,7 +998,8 @@ struct NodeRecords: Sendable {
 				// one concrete type, which today's tree closes on each other as it closes a twin.
 				let mayCloseOnPlaceAbove = calleeDeclaration == world.rootDeclaration || twins.holdsPlaceOfItsCycleIdentity(calleeDeclaration)
 				var readsCarried = [ReadID]()
-				let closedOnTwin = isOnPath[Int(callee)] || !mayCloseOnPlaceAbove ? nil : stack.last(where: { frame in
+				let closedOnTwin = isOnPath[Int(callee)] || !mayCloseOnPlaceAbove ? nil : stack.indices.last(where: { index in
+					let frame = stack[index]
 					let declaration = world.declaration(of: frame.variant)
 					guard declaration == calleeDeclaration else {
 						return world.cycle(of: declaration) == world.cycle(of: calleeDeclaration)
@@ -1000,12 +1007,12 @@ struct NodeRecords: Sendable {
 					guard enteredSlots != nil, world.keys(of: frame.variant) != world.keys(of: callee) else {
 						return true
 					}
-					guard let carried = readsAParameterCarries(apartFrom: frame.variant, in: callee) else {
+					guard let carried = readsAParameterCarries(apartFrom: frame.variant, in: callee, framesBeneath: stack[(index + 1)...]) else {
 						return false
 					}
 					readsCarried = carried
 					return true
-				})?.variant
+				}).map { stack[$0].variant }
 				if let closedOnTwin {
 					readsCarriedByVariant[Int(closedOnTwin)].formUnion(readsCarried)
 				}
