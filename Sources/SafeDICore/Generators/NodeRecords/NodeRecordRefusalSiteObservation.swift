@@ -28,8 +28,6 @@
 /// (`NodeRecords.refusalOfNamingApart(_:in:)`, `refusalOfOrderingRootChildren(in:)`). The plan of the refusal lifts
 /// calls them `A3` and `A4`; a refusal there is observed at no site.
 public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
-	/// A child of the mock root, named apart there, whose property is optional (`NodeRecords.refusalOfNamingApart(_:in:)`).
-	case optionalChildNamedApartAtRoot = "A1"
 	/// A child of the mock root, named apart there, that another parent builds too, other than by a call.
 	case childNamedApartBuiltByAnotherParent = "A2"
 	/// A call of another module's public mock that takes overrides, whose parents hold its overrides in both forms
@@ -62,10 +60,6 @@ public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 	case argumentNamedLikeDependencyItDoesNotTake = "C1b"
 	/// A construction that takes an argument with no default value that no dependency fulfills.
 	case argumentNothingFulfills = "C1c"
-	/// An actor built with its initializer beside a configuration of the `Sendable` form with a field, which the walk reads
-	/// whole into a local before the function of the actor's argument
-	/// (`TypeFactsActorFold.readsSendableFieldBeneathActor(inWorldBuiltWhole:sendableConfigurationTypeNames:)`).
-	case sendableConfigurationBeneathActorArgument = "C2"
 
 	/// The name of the refusal the site reports (`NodeRecordRefusal`), as a `NodeRecordsReport` names it.
 	public var refusalName: String {
@@ -75,11 +69,11 @@ public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 	/// The refusal the site reports.
 	var refusal: NodeRecordRefusal {
 		switch self {
-		case .optionalChildNamedApartAtRoot, .childNamedApartBuiltByAnotherParent, .callReadsOverridesOfBothForms:
+		case .childNamedApartBuiltByAnotherParent, .callReadsOverridesOfBothForms:
 			.mockOverrideNotParentField
 		case .publicMockBindsOverrideBeforeNodes, .uncoveredSendableAutoclosureParameter, .callBindsBuilderBeforeNodes, .passedUpBuilderAdapter, .bindingsBeforeNodesDifferFromRecords, .rootNameApartNoRecordBinds, .callPassedWrapperNamedApart:
 			.mockRootBindsOtherThanNodes
-		case .sendableAutoclosureArgument, .argumentNamedLikeDependencyItDoesNotTake, .argumentNothingFulfills, .sendableConfigurationBeneathActorArgument:
+		case .sendableAutoclosureArgument, .argumentNamedLikeDependencyItDoesNotTake, .argumentNothingFulfills:
 			.mockDefaultValuedParameter
 		}
 	}
@@ -87,13 +81,13 @@ public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 	/// The file under `Sources/SafeDICore/Generators` whose code holds the site.
 	public var file: String {
 		switch self {
-		case .optionalChildNamedApartAtRoot, .childNamedApartBuiltByAnotherParent:
+		case .childNamedApartBuiltByAnotherParent:
 			"NodeRecords/NodeRecords+MockOverrideNotParentField.swift"
 		case .callReadsOverridesOfBothForms:
 			"NodeRecords/NodeRecords+PublicMockCall.swift"
 		case .publicMockBindsOverrideBeforeNodes, .uncoveredSendableAutoclosureParameter, .callBindsBuilderBeforeNodes, .passedUpBuilderAdapter, .bindingsBeforeNodesDifferFromRecords:
 			"MockLowering+LevelNames.swift"
-		case .rootNameApartNoRecordBinds, .sendableConfigurationBeneathActorArgument:
+		case .rootNameApartNoRecordBinds:
 			"MockLowering+NodeRecords.swift"
 		case .callPassedWrapperNamedApart:
 			"NodeRecords/NodeRecords.swift"

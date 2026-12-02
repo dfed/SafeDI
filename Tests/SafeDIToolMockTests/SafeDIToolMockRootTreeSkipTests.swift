@@ -2354,10 +2354,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_buildsTreeAfterAll_whenNodeRecordsRefuseRootLeftUnbuilt() async throws {
-		// Beneath an actor's argument the walk reads a configuration of the `Sendable` form whole into a local, which node
-		// records refuse once the tree is left unbuilt (`mockDefaultValuedParameter`).
-		try await expectTreeKept(of: "Screen", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused, in: [
+	mutating func mock_leavesRootUnbuilt_whenActorsArgumentBuildsTypeWhoseConfigurationIsSendable() async throws {
+		// Beneath an actor's argument the records hand each function its configuration of the `Sendable` form, where the
+		// walk reads that configuration whole into a local, so the root is laid out with its tree left unbuilt.
+		let fixture = [
 			"""
 			@Instantiable(generateMock: true)
 			public actor Screen: Instantiable {
@@ -2380,7 +2380,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			    let title: String
 			}
 			""",
-		])
+		]
+		let (output, reports) = try await layingOutMockRoots(of: fixture)
+		#expect(reports.filter { $0.root == "Screen" } == [MockRootTreeSkipReport(root: "Screen", outcome: MockRootTreeSkipReport.leftUnbuilt)])
+		let (outputWithTrees, _) = try await layingOutMockRoots(of: fixture, leavesTreesUnbuilt: false)
+		#expect(output.mockFiles == outputWithTrees.mockFiles)
 	}
 
 	@Test

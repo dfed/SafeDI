@@ -47,55 +47,6 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesOptionalChildNamedApartAtRootSite_whenRootBindsOptionalAliasApartBesidePromotedTree() async throws {
-		// `Screen`'s alias `leafProtocol: LeafProtocol?` is named apart at its root, beside the `leafProtocol` that
-		// `Promoted`'s tree requires.
-		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(
-				swiftFileContent: [
-					"""
-					protocol LeafProtocol {}
-
-					@Instantiable(generateMock: true)
-					final class Screen: Instantiable {
-					    init(leaf: Leaf, leafProtocol: LeafProtocol?, promoted: Promoted) {
-					        self.leaf = leaf
-					        self.leafProtocol = leafProtocol
-					        self.promoted = promoted
-					    }
-
-					    @Instantiated let leaf: Leaf
-					    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self, onlyIfAvailable: true) let leafProtocol: LeafProtocol?
-					    @Received let promoted: Promoted
-					}
-					""",
-					"""
-					@Instantiable
-					final class Promoted: Instantiable {
-					    init(leafProtocol: LeafProtocol) {
-					        self.leafProtocol = leafProtocol
-					    }
-
-					    @Received let leafProtocol: LeafProtocol
-					}
-					""",
-					"""
-					@Instantiable
-					final class Leaf: Instantiable, LeafProtocol {
-					    init() {}
-					}
-					""",
-				],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
-		}
-
-		#expect(sites == ["Screen A1 mockOverrideNotParentField NodeRecords/NodeRecords+MockOverrideNotParentField.swift"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_namesChildBuiltByAnotherParentSite_whenChildNamedApartAtRootIsAlsoBuiltByCyclesFunction() async throws {
 		// `Feature` names `t1Builder` apart, and the lazy cycle through `T3` and `T0` builds the same declaration in `T0`'s
 		// body, whose configuration holds the bare label.
@@ -608,59 +559,6 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 		}
 
 		#expect(sites == ["Screen C1c mockDefaultValuedParameter NodeRecords/NodeRecords+MockDefaultValuedParameter.swift"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesSendableConfigurationBeneathActorSite_whenInstantiatorTwoLevelsBeneathActorBuildsConfiguredType() async throws {
-		// `Root`, an actor, builds `Child`, whose initializer takes a default-valued parameter, two levels beneath its
-		// argument, so `Child`'s configuration takes the `Sendable` form, which the walk reads whole into a local.
-		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(
-				swiftFileContent: [
-					"""
-					@Instantiable(isRoot: true, generateMock: true)
-					public actor Root: Instantiable {
-					    public init(worker: Worker) {
-					        self.worker = worker
-					    }
-
-					    @Instantiated let worker: Worker
-					}
-					""",
-					"""
-					@Instantiable
-					public final class Worker: Instantiable {
-					    public init(helper: Helper) {
-					        self.helper = helper
-					    }
-
-					    @Instantiated let helper: Helper
-					}
-					""",
-					"""
-					@Instantiable
-					public final class Helper: Instantiable {
-					    public init(childBuilder: Instantiator<Child>) {
-					        self.childBuilder = childBuilder
-					    }
-
-					    @Instantiated let childBuilder: Instantiator<Child>
-					}
-					""",
-					"""
-					@Instantiable
-					public final class Child: Instantiable {
-					    public init(name: String = "child") {}
-					}
-					""",
-				],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
-		}
-
-		#expect(sites == ["Root C2 mockDefaultValuedParameter MockLowering+NodeRecords.swift"])
 	}
 
 	// MARK: Private

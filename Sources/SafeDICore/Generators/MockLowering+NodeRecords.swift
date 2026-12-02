@@ -19,14 +19,6 @@
 // SOFTWARE.
 
 extension ScopeGenerator {
-	/// Whether `world`, a mock root's, reads a configuration of the `Sendable` form beneath an actor's argument, which keeps
-	/// the walk's statements (`nodeRecordsMockStatements(of:world:levelNames:bindsOnlyNodesBesideNames:sitesOfBindingsBeforeNodes:rootBindings:sendableConfigurationTypeNames:outerDeclarations:handWrittenMockDefaultParameters:reportsRefusal:cleanWorld:prelaidRows:ownHome:declaresEnteredPlacesInModule:mockRootHoles:)`):
-	/// a public mock's records read each field into a local as the walk does. Where `cleanWorld` is given, the scan is the
-	/// pre-pass's.
-	private static func readsSendableFieldBeneathActor(_ world: TypeFactsGraph, cleanWorld: MockWorldsSharing.CleanWorld?, sendableConfigurationTypeNames: Set<String>) -> Bool {
-		world.mockRootNames.publicMock == nil && (cleanWorld?.readsSendableFieldBeneathActor ?? TypeFactsActorFold.readsSendableFieldBeneathActor(inWorldBuiltWhole: world, sendableConfigurationTypeNames: sendableConfigurationTypeNames))
-	}
-
 	/// The statements that build the nodes of `instantiable`'s mock, laid out from the node records of its world, the
 	/// root `worldRoot` builds, or `nil` where the mock's walk writes them: node records refuse the world, as they refuse
 	/// every mock root's where no test turns `NodeRecordsObservation.laysOutMockRoots` on (the mock root's facts are
@@ -74,8 +66,7 @@ extension ScopeGenerator {
 	/// Where `cleanWorld` is given, the pre-pass decided the root's world clean (`MockWorldsSharing.cleanWorld(ofMockedType:)`):
 	/// the records are those of its top graph with its rows (`NodeRecords.init(cleanWorld:frontierCalls:rows:rowOfVariant:expandedRows:outerDeclarations:)`),
 	/// `world` is then that top graph with the root's names, no world is built whole, and nothing is reported, since a
-	/// refusal there builds the world whole after, whose lowering reports; the actor scan is the pre-pass's
-	/// (`CleanWorld.readsSendableFieldBeneathActor`).
+	/// refusal there builds the world whole after, whose lowering reports.
 	@inline(never)
 	static func nodeRecordsMockStatements(of instantiable: Instantiable, world: TypeFactsGraph, levelNames: MockLowering.RootLevelNames, bindsOnlyNodesBesideNames: Bool, sitesOfBindingsBeforeNodes: () -> [NodeRecordRefusalSite], rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, sendableConfigurationTypeNames: Set<String>, outerDeclarations declarationsAroundReceivesBoundAgain: (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]), handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], reportsRefusal: Bool, cleanWorld: MockWorldsSharing.CleanWorld?, prelaidRows: PrelaidRows? = nil, ownHome: MockHomes.OneCall? = nil, declaresEnteredPlacesInModule: Bool = false, mockRootHoles: SeamHoles? = nil) -> (statements: String, surface: MockLowering.RootSurface, bindings: MockLowering.RootBindings, calledHomeRows: [Int32], homeClaims: MockHomeClaims?, callsOwnHome: Bool, moduleEnteredPlacesUse: MockEnteredPlacesUse?)? {
 		var world = world
@@ -141,28 +132,10 @@ extension ScopeGenerator {
 		// A read of a value the mock binds beside its nodes would resolve to no declaration of the records' body.
 		guard bindsOnlyNodes else {
 			if cleanWorld == nil, reportsRefusal {
-				// Every site the root meets: what `mock()` binds before its nodes, a name apart no record binds, and the
-				// `Sendable` configuration beneath an actor's argument the next guard would refuse.
-				NodeRecordRefusalSiteObservation.observe(root: instantiable.concreteInstantiable.asSource, sites: {
-					let terms: [(holds: Bool, site: NodeRecordRefusalSite)] = [
-						(!bindings.namesAreBindings, .rootNameApartNoRecordBinds),
-						(readsSendableFieldBeneathActor(world, cleanWorld: cleanWorld, sendableConfigurationTypeNames: sendableConfigurationTypeNames), .sendableConfigurationBeneathActorArgument),
-					]
-					return sitesOfBindingsBeforeNodes() + terms.compactMap { $0.holds ? $0.site : nil }
-				}())
+				// Every site the root meets: what `mock()` binds before its nodes, and a name apart no record binds.
+				NodeRecordRefusalSiteObservation.observe(root: instantiable.concreteInstantiable.asSource, sites: sitesOfBindingsBeforeNodes() + (bindings.namesAreBindings ? [] : [.rootNameApartNoRecordBinds]))
 			}
 			report(refusal: .mockRootBindsOtherThanNodes, everyRefusal: { [.mockRootBindsOtherThanNodes] }, isLaidOut: false, recordCount: 0)
-			return nil
-		}
-		// Beneath an actor's argument, the walk reads a configuration of the `Sendable` form whole into a local before the
-		// function that builds its node (`MockLowering.Walk.isInsideActorArgument`), where the records read the overrides
-		// the function was handed. The values are the same, but the text is not, so such a root keeps the walk's statements.
-		// A public mock's records read each field into a local as the walk does (`NodeRecords+PublicMockActor.swift`).
-		guard !readsSendableFieldBeneathActor(world, cleanWorld: cleanWorld, sendableConfigurationTypeNames: sendableConfigurationTypeNames) else {
-			if cleanWorld == nil, reportsRefusal {
-				NodeRecordRefusalSiteObservation.observe(root: instantiable.concreteInstantiable.asSource, sites: [.sendableConfigurationBeneathActorArgument])
-			}
-			report(refusal: .mockDefaultValuedParameter, everyRefusal: { [.mockDefaultValuedParameter] }, isLaidOut: false, recordCount: 0)
 			return nil
 		}
 		// Where the world's cycles enter places, `mock()` declares what holds them and binds a value with none entered
