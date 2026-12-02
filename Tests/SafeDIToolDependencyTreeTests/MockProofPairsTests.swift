@@ -90,10 +90,12 @@ struct MockProofPairsTests {
 	@Test
 	func compareReleases_provesEveryRootAndPair_inTheFolderTheEnvironmentNames() throws {
 		guard let directory = ProcessInfo.processInfo.environment["SAFEDI_MOCK_PROOF_RELEASES"] else { return }
-		@Sendable func texts(in folder: String, where isIncluded: (String) -> Bool) throws -> [String] {
+		@Sendable
+		func texts(in folder: String, where isIncluded: (String) -> Bool) throws -> [String] {
 			try FileManager.default.contentsOfDirectory(atPath: folder).sorted().filter(isIncluded).map { try String(contentsOfFile: folder + "/" + $0, encoding: .utf8) }
 		}
-		@Sendable func production(of folder: String, side: String) throws -> [String] {
+		@Sendable
+		func production(of folder: String, side: String) throws -> [String] {
 			let modules = try String(contentsOfFile: folder + "/modules.txt", encoding: .utf8).split(separator: "\n").map(String.init)
 			return modules.compactMap { module in try? String(contentsOfFile: folder + "/" + side + "/" + module + ".swift", encoding: .utf8) }
 		}
