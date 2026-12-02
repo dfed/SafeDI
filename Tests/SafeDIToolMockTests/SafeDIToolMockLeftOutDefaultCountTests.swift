@@ -277,7 +277,7 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 
 	/// `AppScreen` → `Profile`, which builds `Followers`, which builds `Profile` again, and `Settings`, whose `state` has a
 	/// default.
-	private static func reenteredCycle(followers: String, followersRead: String) -> [String: String] {
+	private static func reenteredCycle(followers: String, followersRead _: String) -> [String: String] {
 		let followersLabel = followers.prefix { $0 != ":" }
 		return [
 			"Counter.swift": counter + state,
