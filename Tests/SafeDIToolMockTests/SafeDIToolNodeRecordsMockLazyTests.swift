@@ -163,67 +163,10 @@ struct SafeDIToolNodeRecordsMockLazyTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsCycleFunctionTheWrapperNotItsInstance_whenTypeBeneathWrappersOwnerClosesCycleAndOwnerIsBuiltAgainErased() async throws {
+		let fixtureFiles = Self.badgeCycleFixture
 		let output = try await executeSafeDIToolTest(
-			swiftFileContent: [
-				"""
-				@Instantiable(generateMock: true)
-				public final class BadgeCycleHost: Instantiable {
-				    public init(screenBuilder: Instantiator<Screen>) {
-				        self.screenBuilder = screenBuilder
-				    }
-
-				    @Instantiated let screenBuilder: Instantiator<Screen>
-				}
-				""",
-				"""
-				public protocol Showing {}
-
-				public final class AnyScreen: Showing {
-				    public init(_ screen: some Showing) {}
-				}
-
-				@Instantiable
-				public final class Screen: Showing, Instantiable {
-				    public init(badge: LazilyInstantiated<Badge>, pageBuilder: Instantiator<Page>) {
-				        self.badge = badge
-				        self.pageBuilder = pageBuilder
-				    }
-
-				    @Instantiated let badge: LazilyInstantiated<Badge>
-				    @Instantiated let pageBuilder: Instantiator<Page>
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Page: Instantiable {
-				    public init(sectionBuilder: Instantiator<Section>) {
-				        self.sectionBuilder = sectionBuilder
-				    }
-
-				    @Instantiated let sectionBuilder: Instantiator<Section>
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Section: Instantiable {
-				    public init(badge: Badge, pageBuilder: Instantiator<Page>, anyScreenBuilder: ErasedInstantiator<(), AnyScreen>) {
-				        self.badge = badge
-				        self.pageBuilder = pageBuilder
-				        self.anyScreenBuilder = anyScreenBuilder
-				    }
-
-				    @Received let badge: Badge
-				    @Instantiated let pageBuilder: Instantiator<Page>
-				    @Instantiated(fulfilledByType: "Screen", erasedToConcreteExistential: true) let anyScreenBuilder: ErasedInstantiator<(), AnyScreen>
-				}
-				""",
-				"""
-				@Instantiable
-				public final class Badge: Instantiable {
-				    public init() {}
-				}
-				""",
-			],
+			swiftFileContent: [],
+			swiftFileContentByFilePath: fixtureFiles,
 			buildSwiftOutputDirectory: true,
 			filesToDelete: &filesToDelete,
 		)
@@ -302,7 +245,88 @@ struct SafeDIToolNodeRecordsMockLazyTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["BadgeCycleHost+SafeDIMock.swift"] ?? "")")
+		let path = try DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles))
+		try await expectDifferentialValuesAgree(
+			feature: path,
+			knownRight: path,
+			probes: [
+				// The badges made after the screen, after its page and after the page's section: production makes the one
+				// badge where the section reads it.
+				DifferentialValueProbe(
+					name: "a built page makes its badge only where its section reads it",
+					expression: "{ let start = Badge.made; let screen = BadgeCycleHost.mock().screenBuilder.instantiate(); let afterScreen = Badge.made - start; let page = screen.pageBuilder.instantiate(); let afterPage = Badge.made - start; _ = page.sectionBuilder.instantiate(); return [afterScreen, afterPage, Badge.made - start] }()",
+					knownRightExpression: "[0, 0, 1]",
+				),
+			],
+			filesToDelete: &filesToDelete,
+		)
 	}
+
+	private static let badgeCycleFixture = [
+		"BadgeCycleHost.swift": """
+		@Instantiable(generateMock: true)
+		public final class BadgeCycleHost: Instantiable {
+		    public init(screenBuilder: Instantiator<Screen>) {
+		        self.screenBuilder = screenBuilder
+		    }
+
+		    @Instantiated let screenBuilder: Instantiator<Screen>
+		}
+		""",
+		"Screen.swift": """
+		public protocol Showing {}
+
+		public final class AnyScreen: Showing {
+		    public init(_ screen: some Showing) {}
+		}
+
+		@Instantiable
+		public final class Screen: Showing, Instantiable {
+		    public init(badge: LazilyInstantiated<Badge>, pageBuilder: Instantiator<Page>) {
+		        self.badge = badge
+		        self.pageBuilder = pageBuilder
+		    }
+
+		    @Instantiated let badge: LazilyInstantiated<Badge>
+		    @Instantiated let pageBuilder: Instantiator<Page>
+		}
+		""",
+		"Page.swift": """
+		@Instantiable
+		public final class Page: Instantiable {
+		    public init(sectionBuilder: Instantiator<Section>) {
+		        self.sectionBuilder = sectionBuilder
+		    }
+
+		    @Instantiated let sectionBuilder: Instantiator<Section>
+		}
+		""",
+		"Section.swift": """
+		@Instantiable
+		public final class Section: Instantiable {
+		    public init(badge: Badge, pageBuilder: Instantiator<Page>, anyScreenBuilder: ErasedInstantiator<(), AnyScreen>) {
+		        self.badge = badge
+		        self.pageBuilder = pageBuilder
+		        self.anyScreenBuilder = anyScreenBuilder
+		    }
+
+		    @Received let badge: Badge
+		    @Instantiated let pageBuilder: Instantiator<Page>
+		    @Instantiated(fulfilledByType: "Screen", erasedToConcreteExistential: true) let anyScreenBuilder: ErasedInstantiator<(), AnyScreen>
+		}
+		""",
+		"Badge.swift": """
+		@Instantiable
+		public final class Badge: Instantiable {
+		    public init() {
+		        Badge.made += 1
+		    }
+
+		    /// How many badges the program has made, so that a probe reads when one is made.
+		    nonisolated(unsafe) public static var made = 0
+		}
+		""",
+	]
 
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
