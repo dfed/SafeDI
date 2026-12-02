@@ -603,9 +603,8 @@ struct MockWorldsSharing: Sendable {
 		let taken = shared.takingWorlds()
 		namingLater?.droppingTopGraphs()
 		rows.droppingWorlds()
-		for mockedType in rootsNamedInLayout.keys {
-			rootsNamedInLayout[mockedType]?.releasingTopGraph()
-		}
+		// The driver read each root named in the layout before the hand-out and releases its own copy's top graph.
+		rootsNamedInLayout = [:]
 		handedOutWorlds = taken.indices.map { index in
 			taken[index].map { HandedOutWorld(builtWholeReason: reasonWorldIsBuiltWhole(ofWorld: index, sharedWorld: $0), frontierCalls: $0.frontierCalls, frontierSharedNodes: $0.frontiers.map(\.sharedNode)) }
 		}
@@ -674,8 +673,8 @@ struct MockWorldsSharing: Sendable {
 
 	private let namesByMockedType: [TypeDescription: UnbuiltMockRootNames]
 	/// The roots made before their names that the layout named as it laid their worlds out, by mocked type, which their
-	/// lowerings read in place of those made before (`rootNamedInLayout(ofMockedType:)`), each without its top graph once
-	/// the worlds are handed out (`takingWorlds()`).
+	/// lowerings read in place of those made before (`rootNamedInLayout(ofMockedType:)`), before the worlds are handed out
+	/// (`takingWorlds()`), which empties it.
 	private var rootsNamedInLayout: [TypeDescription: UnbuiltMockRoot]
 	/// What names the roots made before their names, which a pre-pass that lays out every world reads too.
 	private(set) var namingLater: NamingLater?
