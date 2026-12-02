@@ -116,16 +116,12 @@ extension TypeKeyLayout {
 		// A row the world reads as a leaf and also meets beneath another leaf is one class of the world built whole, numbered
 		// where it is met first: a leaf that reaches another leaf, or a class the world read itself, is walked instead, with
 		// the rows between, and every other leaf still reads.
-		// A leaf is told by its row: the pass may lay one row out in two classes.
 		var rowsOfLeaves = Set<Int32>()
 		var passClassesOfLeaves = [Int]()
 		for owner in membersByClass.indices {
 			if let passClass = leafSkeleton(ofClass: owner)?.passClass, let row = classes[passClass].row, !readsRowAsCall(row) {
 				passClassesOfLeaves.append(passClass)
-				if !rowsOfLeaves.insert(row).inserted {
-					rowsToWalk.insert(row)
-					walkedPassClasses.append(passClass)
-				}
+				rowsOfLeaves.insert(row)
 			}
 		}
 		// A leaf descendant whose class starts as a leaf's class does could share that leaf's class in the world built whole,
@@ -158,13 +154,6 @@ extension TypeKeyLayout {
 				guard descendantByPassClass[passClass] == nil else { continue }
 				let prelaidClass = classes[passClass]
 				parentByPassClass[passClass] = parent
-				// A row the world calls from elsewhere is named, and nothing beneath it.
-				if let row = prelaidClass.row, readsRowAsCall(row) {
-					descendantByPassClass[passClass] = leafDescendants.count
-					leafDescendants.append(LeafDescendantClass(passClass: passClass, position: position))
-					position += 1
-					continue
-				}
 				guard prelaidClass.row != nil, prelaidClass.header.map({ headersOfReadBodies.contains($0) || headersOfLeaves.contains($0) }) != true, prelaidClass.row.map(rowsOfLeaves.contains) != true else {
 					// A leaf met beneath another is walked too: two leaves of one row would each declare its function.
 					var walked: Int? = passClass
@@ -315,8 +304,6 @@ extension TypeKeyLayout {
 			key: RowTextKey(row: row, isSendable: leafDescendants[descendant].isDecorated, parameters: prelaidClass.parameters),
 			ownName: leafDescendants[descendant].functionName,
 			calleeNames: descendantCallees(ofPassClass: leafDescendants[descendant].passClass).map { $0.map { leafDescendants[$0].functionName } },
-			// No call in a mock world binds a local before it calls (`PassedArgument.bindsBeforeCall`), so a leaf's rows claim none.
-			boundLocals: [:],
 			isLeafDescendant: true,
 		)
 	}

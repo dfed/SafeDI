@@ -164,11 +164,10 @@ extension TypeKeyLayout {
 			appendStatementParts(ofBody: body, to: &key, parts: &parts)
 			return key
 		}
+		// No place's own record begins its function with a statement (`BuiltPlaceRecord.leadingStatement`): each record that
+		// does is the call of an alias written where its place is (`InPlaceCall`), whose shape keys it
+		// (`inPlaceCallShape(_:)`).
 		var key = [header]
-		// A function that begins with a statement of its kind's writes other text than one that does not.
-		if let leadingStatement = record.leadingStatement {
-			key.append(parts.id(of: .leadingStatement(leadingStatement)))
-		}
 		// A function that returns the property's type spells it, and erases in its body.
 		if record.returnsPropertyType {
 			key.append(parts.id(of: .text("returns|\(record.property.typeDescription.asSource)|\(record.isErased)")))

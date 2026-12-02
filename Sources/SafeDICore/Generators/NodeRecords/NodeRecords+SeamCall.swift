@@ -85,7 +85,7 @@ extension NodeRecords {
 		typesDeclaredEscaping: Set<TypeDescription>,
 		loopRebindings: [GeneratedCode],
 		children: [GeneratedCode],
-	) throws -> AliasPlaceRecord {
+	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		let scope = world.scope(of: declaration)
 		let construction = try builtByInitializerRecord(of: declaration, variant: variant, in: world, unavailableProperties: answers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties.union(answers.rootWrappersInstancesRead(by: variant)), alwaysDeclaresFunction: true, typesDeclaredEscaping: typesDeclaredEscaping, children: [])
 		var arguments = construction.arguments

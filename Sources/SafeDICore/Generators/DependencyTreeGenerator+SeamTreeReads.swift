@@ -65,7 +65,10 @@ extension DependencyTreeGenerator {
 
 		/// What the facts of the seam's tree, `graph`, hold at its root, for each `FactsField`; every `TreeField` would be the
 		/// tree's reads', which no field is any more.
-		init(facts graph: TypeFactsGraph, instantiables: [TypeDescription: Instantiable], answeringOtherFieldsFrom _: SeamTreeReads) {
+		/// - Parameter workObserver: Where the work of reading the parameters' labels is counted
+		///   (`GenerationWork.Step.readingParameterLabelsOfFacts`): the run's observer where the pass proceeds with these
+		///   reads, else none.
+		init(facts graph: TypeFactsGraph, instantiables: [TypeDescription: Instantiable], answeringOtherFieldsFrom _: SeamTreeReads, workObserver: TaskLocalFunction<@Sendable (GenerationWork) -> Void>?) {
 			// The root is the graph's first node.
 			func properties(in rows: BitRows) -> Set<Property> {
 				Set(rows.columns(inRow: 0).map { graph.propertyTable[Int($0)] })
@@ -74,7 +77,9 @@ extension DependencyTreeGenerator {
 			requiredAliasFulfillingProperties = properties(in: graph.receives.requiredAliasFulfilling)
 			typesDeclaredEscaping = Set(graph.typesDeclaredEscapingBeneathRoot().map { graph.typeTable[Int($0)] })
 			receivers = FactsReceiversWalk(graph: graph, instantiables: instantiables).receivers
-			parameterReads = ParameterReads(facts: graph)
+			parameterReads = GenerationWork.$observer.withValue(workObserver) {
+				ParameterReads(facts: graph)
+			}
 			let names = Self.builderFunctionNames(in: graph)
 			builderFunctionNameSource = .facts(includingHoleSites: names.includingHoleSites, excludingHoleSites: names.excludingHoleSites)
 		}
@@ -188,10 +193,11 @@ extension DependencyTreeGenerator {
 			return treeReads
 		}
 		// The facts, and the comparison, which reads the tree again, are made only for a test, so they count no work of the
-		// run's.
+		// run's, but for the reads of the parameters' labels where the pass proceeds with the facts' reads.
+		let workObserver = producer == .facts ? GenerationWork.observer : nil
 		let factsReads = GenerationWork.$observer.withValue(nil) {
 			let world = TypeFactsGraph(root: rootScope, forMockGeneration: false)
-			let factsReads = SeamTreeReads(facts: world, instantiables: instantiables, answeringOtherFieldsFrom: treeReads)
+			let factsReads = SeamTreeReads(facts: world, instantiables: instantiables, answeringOtherFieldsFrom: treeReads, workObserver: workObserver)
 			if let observer {
 				observer(comparison(of: seam, treeReads: treeReads, factsReads: factsReads, drawnFills: drawnFillKeys(of: generator, world: world)))
 			}
@@ -687,22 +693,26 @@ public struct SeamTreeReadsComparison: Sendable {
 
 extension DependencyTreeGenerator.ParameterReads {
 	/// The reads of the seam's parameters the facts of its tree, `graph`, hold, as `receivers(in:of:instantiables:)` finds
-	/// them on the tree, for every label the world interns: a label the world does not hold is read by no scope of the tree.
+	/// them on the tree. Each label is one the world's own nodes read or bind, or one a site reads because nothing on a
+	/// route to it binds it, so the work is the world's and never grows with the module's other declarations, whose labels
+	/// the module's table holds (`GenerationWork.Step.readingParameterLabelsOfFacts`).
 	/// - A receive, an alias's fulfilling label, a nested seam call's parameters and a cycle-closing scope's call, each
 	///   where no scope enclosing it declares the label and no fill enclosing it binds the label from its site's struct,
 	///   are the labels the root's subtree reads from above it (`ReadsBeneathFills`).
 	/// - A hole's site reads every label none of the scopes enclosing it declares and no fill enclosing it binds: a hole
-	///   that a route from the root reaches through no node binding the label (`labelsReadAtSites(in:readsBeneathFills:)`).
+	///   that a route from the root reaches through no node binding the label (`readsAtSites(in:readsBeneathFills:)`).
 	/// - A read inside a `@Sendable` function is a label the subtree beneath an edge that opens one reads from above it,
 	///   which no node on the route to that edge binds (`labelsReadInsideSendableFunction(in:readsBeneathFills:)`), or a
 	///   parameter a nested seam's call takes `@Sendable` (`labelsSeamCallsTakeSendable(in:readsBeneathFills:)`).
 	init(facts graph: TypeFactsGraph) {
 		self.init()
 		let readsBeneathFills = ReadsBeneathFills(graph: graph)
-		for label in readsBeneathFills.labels(of: 0) {
-			labelsRead.insert(graph.labelTexts[Int(label)])
+		for column in readsBeneathFills.labels(of: 0) {
+			labelsRead.insert(readsBeneathFills.text(of: column))
 		}
-		labelsRead.formUnion(Self.labelsReadAtSites(in: graph, readsBeneathFills: readsBeneathFills))
+		let readsAtSites = Self.readsAtSites(in: graph, readsBeneathFills: readsBeneathFills)
+		labelsRead.formUnion(readsAtSites.boundLabelsRead)
+		sitesReadEveryLabelExcept = readsAtSites.everyLabelExcept
 		labelsReadInsideSendableFunction = Self.labelsReadInsideSendableFunction(in: graph, readsBeneathFills: readsBeneathFills)
 		let labelsSeamCallsTakeSendable = Self.labelsSeamCallsTakeSendable(in: graph, readsBeneathFills: readsBeneathFills)
 		labelsRead.formUnion(labelsSeamCallsTakeSendable)
@@ -716,42 +726,86 @@ extension DependencyTreeGenerator.ParameterReads {
 	/// alias its fulfilling label, a scope its property's label, its receives, and the fulfilling labels of its aliases of
 	/// what it does not create. A call's reads of the caller for the fills it passes, which the graph's reads count at the
 	/// call, are read here where the tree reads them, beneath the fill's edge, so the fill's struct hides them. Built once
-	/// per facts value, it holds a row of label IDs per node and one per edge, and dies with `ParameterReads(facts:)`.
+	/// per facts value, it holds a row of label columns per node and one per edge, and dies with `ParameterReads(facts:)`.
+	///
+	/// A column is a label text the world's own nodes read or bind, or its fills bind from a site's struct, numbered here
+	/// in node order, then edge order: never the graph's label table, whose IDs can be the module's, so that no width or
+	/// walk here grows with the module's other declarations.
 	private struct ReadsBeneathFills {
 		init(graph: TypeFactsGraph) {
-			var labelIDs = [String: Int32]()
-			for (index, label) in graph.labelTexts.enumerated() {
-				labelIDs[label] = Int32(index)
+			var columnByText = [String: Int32]()
+			var texts = [String]()
+			func column(of text: String) -> Int32 {
+				if let column = columnByText[text] {
+					return column
+				}
+				let column = Int32(texts.count)
+				columnByText[text] = column
+				texts.append(text)
+				return column
 			}
 			let nodes = graph.graph.nodes
-			let labelCount = graph.labelTexts.count
-			let own = BitRows(rowCount: nodes.count, columnCount: labelCount) { index, insert in
-				for label in Self.ownLabels(of: nodes[index]) {
-					labelIDs[label].map(insert)
+			var ownColumns = [[Int32]]()
+			var boundColumns = [[Int32]]()
+			ownColumns.reserveCapacity(nodes.count)
+			boundColumns.reserveCapacity(nodes.count)
+			for index in nodes.indices {
+				ownColumns.append(Self.ownLabels(of: nodes[index]).map(column(of:)))
+				boundColumns.append(graph.worldBindings(of: index).map { column(of: graph.labelTexts[Int($0.label)]) })
+			}
+			var structBoundColumns = [[Int32]]()
+			structBoundColumns.reserveCapacity(graph.graph.edgeCount)
+			for edge in 0..<graph.graph.edgeCount {
+				structBoundColumns.append(graph.receives.boundFromScopeStruct(atEdge: edge).map { column(of: graph.propertyTable[Int($0)].label) })
+			}
+			let columnCount = texts.count
+			let own = BitRows(rowCount: nodes.count, columnCount: columnCount) { index, insert in
+				ownColumns[index].forEach(insert)
+			}
+			let hidden = BitRows(rowCount: nodes.count, columnCount: columnCount) { index, insert in
+				boundColumns[index].forEach(insert)
+			}
+			let hiddenAtEdge = BitRows(rowCount: graph.graph.edgeCount, columnCount: columnCount) { edge, insert in
+				structBoundColumns[edge].forEach(insert)
+			}
+			GenerationWork.record(texts.count + own.columnCount + hidden.columnCount + hiddenAtEdge.columnCount, by: .sizingWorldFoldColumns)
+			var columnIsBound = [Bool](repeating: false, count: columnCount)
+			for columns in boundColumns + structBoundColumns {
+				for column in columns {
+					columnIsBound[Int(column)] = true
 				}
 			}
-			let hidden = BitRows(rowCount: nodes.count, columnCount: labelCount) { index, insert in
-				for binding in graph.worldBindings(of: index) {
-					insert(binding.label)
-				}
-			}
-			let hiddenAtEdge = BitRows(rowCount: graph.graph.edgeCount, columnCount: labelCount) { edge, insert in
-				for property in graph.receives.boundFromScopeStruct(atEdge: edge) {
-					labelIDs[graph.propertyTable[Int(property)].label].map(insert)
-				}
-			}
+			self.texts = texts
+			boundColumnsByNode = boundColumns
+			boundLabelColumns = columnIsBound.indices.filter { columnIsBound[$0] }.map(Int32.init)
 			self.hiddenAtEdge = hiddenAtEdge
 			reads = ReadsFromAbove(graph: graph.graph, own: own, hidden: hidden, hiddenAtEdge: hiddenAtEdge)
 		}
 
-		/// The label IDs `node`'s subtree reads from above it.
+		/// The label columns `node`'s subtree reads from above it.
 		func labels(of node: Int32) -> [Int32] {
 			reads.rows.columns(inRow: Int(node))
 		}
 
-		/// Whether the fill along `edge`, by its position among the graph's edges, binds `label` from its site's struct.
-		func edge(_ edge: Int, bindsFromScopeStruct label: Int32) -> Bool {
-			hiddenAtEdge.contains(label, inRow: edge)
+		/// The label columns `node`'s own declaration binds (`TypeFactsGraph.worldBindings(of:)`).
+		func boundLabels(of node: Int) -> [Int32] {
+			boundColumnsByNode[node]
+		}
+
+		/// The text of the label at `column`.
+		func text(of column: Int32) -> String {
+			texts[Int(column)]
+		}
+
+		/// The number of label columns: the labels the world's nodes read or bind and its fills bind from a site's struct.
+		var columnCount: Int {
+			texts.count
+		}
+
+		/// Whether the fill along `edge`, by its position among the graph's edges, binds the label at `column` from its
+		/// site's struct.
+		func edge(_ edge: Int, bindsFromScopeStruct column: Int32) -> Bool {
+			hiddenAtEdge.contains(column, inRow: edge)
 		}
 
 		/// The labels a node's own declaration reads, as `TypeFactsGraph`'s own reads of it name them.
@@ -793,6 +847,11 @@ extension DependencyTreeGenerator.ParameterReads {
 			return labels
 		}
 
+		/// Each label column some node binds or some fill binds from its site's struct, in column order: the only labels a
+		/// route to a site can be closed to.
+		let boundLabelColumns: [Int32]
+		private let texts: [String]
+		private let boundColumnsByNode: [[Int32]]
 		private let reads: ReadsFromAbove
 		private let hiddenAtEdge: BitRows
 	}
@@ -816,15 +875,13 @@ extension DependencyTreeGenerator.ParameterReads {
 			guard visits.insert(visit).inserted else { continue }
 			let declaration = graph.graph.nodes[Int(visit.node)]
 			if declaration.key.leaf == .none, let seamCall = declaration.scope.seamCall {
-				let boundLabelTexts = Set(visit.boundLabels.map { graph.labelTexts[Int($0)] })
+				let boundLabelTexts = Set(visit.boundLabels.map(readsBeneathFills.text(of:)))
 				for parameter in seamCall.parameters where parameter.deferral == .deferred(isSendable: true) && !boundLabelTexts.contains(parameter.property.label) {
 					labels.insert(parameter.property.label)
 				}
 			}
 			var boundLabels = visit.boundLabels
-			for binding in graph.worldBindings(of: Int(visit.node)) {
-				boundLabels.insert(binding.label)
-			}
+			boundLabels.formUnion(readsBeneathFills.boundLabels(of: Int(visit.node)))
 			for (target, edge) in zip(graph.edges(from: visit.node), graph.graph.edgeIndices(from: Int(visit.node))) {
 				let labelsOfTarget = readsBeneathFills.labels(of: target)
 				var targetBoundLabels = Set<Int32>()
@@ -837,31 +894,54 @@ extension DependencyTreeGenerator.ParameterReads {
 		return labels
 	}
 
-	/// Each label some hole's site in `graph` reads: a hole reached from the root along a route on which no node binds the
-	/// label and no fill binds it from its site's struct. One walk of the graph per label, each node visited once; it holds
-	/// a set of the nodes visited, which dies with the walk.
-	private static func labelsReadAtSites(in graph: TypeFactsGraph, readsBeneathFills: ReadsBeneathFills) -> Set<String> {
-		var labels = Set<String>()
-		guard graph.unionFacts().holesBeneath.contains(0, inRow: 0) else { return labels }
-		for label in graph.labelTexts.indices {
+	/// What the hole sites in `graph` read: a site reads a label where a route from the root reaches it on which no node
+	/// binds the label and no fill binds it from its site's struct. A label nothing binds is closed to no route, so a site
+	/// reads it exactly where some route reaches a site at all, one walk for every such label; each label something binds
+	/// takes a walk of its own. `boundLabelsRead` are the bound labels a site reads, and `everyLabelExcept`, where a site
+	/// is reached, the bound labels none reads: a site reads every other label, the module's labels this world never holds
+	/// among them, as the tree's sites read every parameter whose label no scope enclosing them declares. Each walk visits
+	/// each node once, holds a set of the nodes visited, which dies with it, and counts the nodes it visits
+	/// (`GenerationWork.Step.readingParameterLabelsOfFacts`).
+	private static func readsAtSites(in graph: TypeFactsGraph, readsBeneathFills: ReadsBeneathFills) -> (boundLabelsRead: Set<String>, everyLabelExcept: Set<String>?) {
+		var work = readsBeneathFills.columnCount
+		defer {
+			GenerationWork.record(work, by: .readingParameterLabelsOfFacts)
+		}
+		guard graph.unionFacts().holesBeneath.contains(0, inRow: 0) else { return ([], nil) }
+		/// Whether a route from the root reaches a site with no node binding the label at `column`, or, where `column` is
+		/// `nil`, with nothing closed.
+		func reachesSite(closedTo column: Int32?) -> Bool {
 			var visited: Set = [0]
 			var pending = [0]
-			var reachesSite = false
-			while !reachesSite, let node = pending.popLast() {
-				guard !graph.worldBindings(of: node).contains(where: { $0.label == Int32(label) }) else { continue }
-				for (target, edge) in zip(graph.edges(from: Int32(node)).map(Int.init), graph.graph.edgeIndices(from: node)) where !readsBeneathFills.edge(edge, bindsFromScopeStruct: Int32(label)) {
+			while let node = pending.popLast() {
+				work += 1
+				if let column {
+					guard !readsBeneathFills.boundLabels(of: node).contains(column) else { continue }
+				}
+				for (target, edge) in zip(graph.edges(from: Int32(node)).map(Int.init), graph.graph.edgeIndices(from: node)) {
+					if let column {
+						guard !readsBeneathFills.edge(edge, bindsFromScopeStruct: column) else { continue }
+					}
 					if graph.kind(of: Int32(target)) == .hole {
-						reachesSite = true
+						return true
 					} else if visited.insert(target).inserted {
 						pending.append(target)
 					}
 				}
 			}
-			if reachesSite {
-				labels.insert(graph.labelTexts[label])
+			return false
+		}
+		guard reachesSite(closedTo: nil) else { return ([], nil) }
+		var boundLabelsRead = Set<String>()
+		var boundLabelsUnread = Set<String>()
+		for column in readsBeneathFills.boundLabelColumns {
+			if reachesSite(closedTo: column) {
+				boundLabelsRead.insert(readsBeneathFills.text(of: column))
+			} else {
+				boundLabelsUnread.insert(readsBeneathFills.text(of: column))
 			}
 		}
-		return labels
+		return (boundLabelsRead, boundLabelsUnread)
 	}
 
 	/// Each label `graph`'s tree reads inside a `@Sendable` function: one its subtree beneath an edge that opens such a
@@ -884,9 +964,7 @@ extension DependencyTreeGenerator.ParameterReads {
 		while let visit = pending.popLast() {
 			guard visits.insert(visit).inserted else { continue }
 			var boundLabels = visit.boundLabels
-			for binding in graph.worldBindings(of: Int(visit.node)) {
-				boundLabels.insert(binding.label)
-			}
+			boundLabels.formUnion(readsBeneathFills.boundLabels(of: Int(visit.node)))
 			for ((target, edgeFacts), edge) in zip(zip(graph.edges(from: visit.node), graph.edgeFacts(from: visit.node)), graph.graph.edgeIndices(from: Int(visit.node))) {
 				let labelsOfTarget = readsBeneathFills.labels(of: target)
 				// A fill builds its tree in a `@Sendable` function where its place is built in one (`Hole.isSendable`, which
@@ -895,7 +973,7 @@ extension DependencyTreeGenerator.ParameterReads {
 				// (`TypeFactsFill.buildsInSendableFunction`, the tree's `ScopeGenerator.buildsInSendableFunction(ofFill:)`).
 				if graph.buildsTargetInSendableFunction(atEdge: edge) || fillEdgesBuiltInSendableFunction.contains(Int32(edge)) {
 					for label in labelsOfTarget where !boundLabels.contains(label) && !readsBeneathFills.edge(edge, bindsFromScopeStruct: label) {
-						labels.insert(graph.labelTexts[Int(label)])
+						labels.insert(readsBeneathFills.text(of: label))
 					}
 				} else if !edgeFacts.isFill {
 					pending.append(Visit(node: target, boundLabels: boundLabels.intersection(labelsOfTarget)))

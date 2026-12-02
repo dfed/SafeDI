@@ -189,7 +189,6 @@ extension PassedArgument {
 			type: type.asSource,
 			value: parts.id(of: value),
 			staysOutsideSendableFunctions: staysOutsideSendableFunctions,
-			bindsBeforeCall: bindsBeforeCall,
 		)
 	}
 
@@ -200,7 +199,7 @@ extension PassedArgument {
 	func closerPart(parts: inout StructuralKeyParts) -> StructuralKeyParts.Part {
 		switch value {
 		case let .read(read):
-			.passedRead(parameterName: parameterName, type: type.asSource, label: read.label, bindsBeforeCall: bindsBeforeCall)
+			.passedRead(parameterName: parameterName, type: type.asSource, label: read.label)
 		case .rootDeclaration,
 		     .passedArgument,
 		     .memberRead,
@@ -282,8 +281,7 @@ extension TypeKeyLayout {
 				// A function written as text reads only what its statements read, which the loop below checks.
 				guard bodies[member].record.map({ record in
 					!record.constructionReads.contains(where: \.staysOutsideSendableFunctions)
-						// A value bound before the call is read where the call is made, outside this function.
-						&& !record.passedArguments.contains(where: { $0.staysOutsideSendableFunctions && !$0.bindsBeforeCall })
+						&& !record.passedArguments.contains(where: \.staysOutsideSendableFunctions)
 				}) ?? (bodies[member].callingFunction != nil)
 				else { return false }
 				for (index, statement) in bodies[member].statements.enumerated() {
@@ -443,8 +441,6 @@ struct StructuralKeyParts {
 			reads: [String],
 		)
 		case argument(argumentLabel: String, label: String, property: String)
-		/// The statement a place's function begins with (`BuiltPlaceRecord.leadingStatement`).
-		case leadingStatement(CallGuard)
 		/// A part spelled as text: what a construction does besides calling its target, or an inline or alias statement.
 		case text(String)
 		case parameter(name: String, type: String)
@@ -460,8 +456,8 @@ struct StructuralKeyParts {
 		/// The statement of a place written as text that declares such a function: its binding and the function's name.
 		case functionStatement(property: String, functionName: String, reads: [String], binding: String)
 		case passedArgumentCount(Int)
-		case passed(parameterName: String, type: String, value: Int, staysOutsideSendableFunctions: Bool, bindsBeforeCall: Bool)
-		case passedRead(parameterName: String, type: String, label: String, bindsBeforeCall: Bool)
+		case passed(parameterName: String, type: String, value: Int, staysOutsideSendableFunctions: Bool)
+		case passedRead(parameterName: String, type: String, label: String)
 	}
 
 	/// The id of `part`.

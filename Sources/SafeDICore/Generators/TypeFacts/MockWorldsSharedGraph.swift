@@ -93,8 +93,9 @@ extension TypeFactsGraph {
 		let node = Int(variants.node(of: variant))
 		var entries = [Seed.Entry]()
 		let seedOutcomes = outcomes.forms(of: Int32(variant)).map(Seed.Outcome.init(form:))
+		let reads = readRow(ofNode: node)
 		for (position, key) in variants.keys(of: variant).enumerated() {
-			let read = readTable[Int(readColumn[Int(readOffsets[node]) + position])]
+			let read = readTable[Int(reads[reads.startIndex + position])]
 			let seedRead = Seed.Read(channel: read.channel, label: read.label >= 0 ? labelTexts[Int(read.label)] : nil)
 			guard key >= 0 else {
 				entries.append(Seed.Entry(read: seedRead, key: .parameter(key)))
@@ -120,14 +121,14 @@ extension TypeFactsGraph {
 	///   - seedVariants: The variant each seed is, in the order of `seeds`.
 	///   - statements: The statements offered so far, by entry, which this extends: a round's seeds name the statements
 	///     the seeds of the rounds before them named by the same IDs.
-	static func seedOutcomes(of seeds: some Collection<Seed>, seedVariants: some Collection<Int32>, statements: inout TypeFactsInterner<Seed.Entry>, variants: TypeFactsVariants, readTable: [Read], labels: [String], readColumn: [Int32], readOffsets: [Int32]) -> [(variant: Int32, outcomes: [TypeFactsOutcomes.Outcome])] {
+	static func seedOutcomes(of seeds: some Collection<Seed>, seedVariants: some Collection<Int32>, statements: inout TypeFactsInterner<Seed.Entry>, variants: TypeFactsVariants, readTable: TypeFactsSharedValues<Read>, labels: [String], readRow: (_ node: Int) -> ArraySlice<Int32>) -> [(variant: Int32, outcomes: [TypeFactsOutcomes.Outcome])] {
 		zip(seeds, seedVariants).map { seed, variant in
 			var offeredByRead = [Seed.Read: (entry: Seed.Entry, outcome: Seed.Outcome)]()
 			for (entry, outcome) in zip(seed.keys, seed.outcomes) {
 				offeredByRead[entry.read] = (entry, outcome)
 			}
 			let node = Int(variants.node(of: Int(variant)))
-			let offered = readColumn[Int(readOffsets[node])..<Int(readOffsets[node + 1])].map { readID -> TypeFactsOutcomes.Outcome in
+			let offered = readRow(node).map { readID -> TypeFactsOutcomes.Outcome in
 				let read = readTable[Int(readID)]
 				guard let (entry, outcome) = offeredByRead[Seed.Read(channel: read.channel, label: read.label >= 0 ? labels[Int(read.label)] : nil)] else { return .none }
 				return switch outcome.form {

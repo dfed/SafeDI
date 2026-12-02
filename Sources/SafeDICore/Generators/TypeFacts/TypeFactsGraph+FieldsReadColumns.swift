@@ -31,22 +31,22 @@ extension TypeFactsGraph {
 	static func readAndLabelColumns(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
 		reads: ReadsFromAbove,
-		readTable: [Read],
-		labelCount: Int,
+		readTable: TypeFactsSharedValues<Read>,
 	) -> ReadAndLabelColumns {
 		var readColumn = [Int32]()
 		var readOffsets = [Int32]()
 		var labelColumn = [Int32]()
 		var labelOffsets = [Int32]()
-		var labelSeen = [Int32](repeating: -1, count: labelCount)
+		// The last node each label was listed for, by the module's label ID: as many entries as the world reads labels.
+		var labelSeen = [Int32: Int32]()
 		for index in graph.nodes.indices {
 			readOffsets.append(Int32(readColumn.count))
 			labelOffsets.append(Int32(labelColumn.count))
 			reads.rows.forEachColumn(inRow: index) { read, _ in
 				readColumn.append(read)
 				let label = readTable[Int(read)].label
-				if label >= 0, labelSeen[Int(label)] != Int32(index) {
-					labelSeen[Int(label)] = Int32(index)
+				if label >= 0, labelSeen[label] != Int32(index) {
+					labelSeen[label] = Int32(index)
 					labelColumn.append(label)
 				}
 			}

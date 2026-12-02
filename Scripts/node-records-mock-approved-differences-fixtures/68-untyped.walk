@@ -1,0 +1,80 @@
+#if DEBUG
+extension S2514_T2 {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            t3Builder: S2514_T3.SafeDIMockConfiguration = .init(),
+            anyT3: S2514_T3.SafeDIMockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                t3Builder: t3Builder,
+                anyT3: anyT3
+            )
+        }
+
+        var t3Builder: S2514_T3.SafeDIMockConfiguration { __safeDI_storage.t3Builder }
+        var anyT3: S2514_T3.SafeDIMockConfiguration { __safeDI_storage.anyT3 }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                t3Builder: S2514_T3.SafeDIMockConfiguration,
+                anyT3: S2514_T3.SafeDIMockConfiguration
+            ) {
+                self.t3Builder = t3Builder
+                self.anyT3 = anyT3
+            }
+
+            let t3Builder: S2514_T3.SafeDIMockConfiguration
+            let anyT3: S2514_T3.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S2514_T2 {
+        func __safeDI_t3Builder() -> S2514_T3 {
+            func __safeDI_t4Builder() -> S2514_T4 {
+                if let safeDIBuilder = safeDIOverrides.t3Builder.t4Builder { safeDIBuilder() } else { S2514_T4() }
+            }
+            let t4Builder = Instantiator<S2514_T4>(__safeDI_t4Builder)
+            func __safeDI_t0Builder() -> S2514_T1 {
+                let t3Builder = Instantiator<S2514_T3>(__safeDI_t3Builder)
+                let t4BuilderAlias: Instantiator<S2514_T4> = t4Builder // Declared as S2514_T1.t4BuilderAlias
+                return if let safeDIBuilder = safeDIOverrides.t3Builder.t0Builder.safeDIBuilder { safeDIBuilder(t3Builder, t4BuilderAlias) } else { S2514_T1(t3Builder: t3Builder, t4BuilderAlias: t4BuilderAlias) }
+            }
+            let t0Builder = Instantiator<S2514_T1>(__safeDI_t0Builder)
+            return if let safeDIBuilder = safeDIOverrides.t3Builder.safeDIBuilder { safeDIBuilder(t0Builder, t4Builder) } else { S2514_T3(t0Builder: t0Builder, t4Builder: t4Builder) }
+        }
+        let t3Builder = Instantiator<S2514_T3>(__safeDI_t3Builder)
+        func __safeDI_anyT3() -> S2514_AnyT3 {
+            func __safeDI_t4Builder() -> S2514_T4 {
+                if let safeDIBuilder = safeDIOverrides.anyT3.t4Builder { safeDIBuilder() } else { S2514_T4() }
+            }
+            let t4Builder = Instantiator<S2514_T4>(__safeDI_t4Builder)
+            func __safeDI_t0Builder(t4Builder: Instantiator<S2514_T4>) -> S2514_T1 {
+                func __safeDI_t3Builder() -> S2514_T3 {
+                    func __safeDI_t4Builder() -> S2514_T4 {
+                        if let safeDIBuilder = safeDIOverrides.anyT3.t4Builder { safeDIBuilder() } else { S2514_T4() }
+                    }
+                    let t4Builder = Instantiator<S2514_T4>(__safeDI_t4Builder)
+                    let t0Builder = Instantiator<S2514_T1> {
+                        __safeDI_t0Builder(t4Builder: t4Builder)
+                    }
+                    return if let safeDIBuilder = safeDIOverrides.anyT3.safeDIBuilder { safeDIBuilder(t0Builder, t4Builder) } else { S2514_T3(t0Builder: t0Builder, t4Builder: t4Builder) }
+                }
+                let t3Builder = Instantiator<S2514_T3>(__safeDI_t3Builder)
+                let t4BuilderAlias: Instantiator<S2514_T4> = t4Builder // Declared as S2514_T1.t4BuilderAlias
+                return if let safeDIBuilder = safeDIOverrides.anyT3.t0Builder.safeDIBuilder { safeDIBuilder(t3Builder, t4BuilderAlias) } else { S2514_T1(t3Builder: t3Builder, t4BuilderAlias: t4BuilderAlias) }
+            }
+            let t0Builder = Instantiator<S2514_T1> {
+                __safeDI_t0Builder(t4Builder: t4Builder)
+            }
+            return if let safeDIBuilder = safeDIOverrides.anyT3.safeDIBuilder { S2514_AnyT3(safeDIBuilder(t0Builder, t4Builder)) } else { S2514_AnyT3(S2514_T3(t0Builder: t0Builder, t4Builder: t4Builder)) }
+        }
+        let anyT3: S2514_AnyT3 = __safeDI_anyT3()
+        return S2514_T2(t3Builder: t3Builder, anyT3: anyT3)
+    }
+}
+#endif
