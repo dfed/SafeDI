@@ -147,7 +147,10 @@ struct UnbuiltMockRoot: Sendable {
 	static func treeChecksLeavingTreeUnbuilt(_ promoted: DependencyTreeGenerator.PromotedMockRoot, worldAnswers: MockRootWorldAnswers?) -> MockRootTreeChecks? {
 		let answeredChecks = worldAnswers.map { promoted.scopeTreeChecks.answering(fromWorld: $0) } ?? promoted.scopeTreeChecks
 		let treeChecks = answeredChecks.asksWorldForFills && promoted.instantiable.generateMock != .public ? answeredChecks.leavingFilledCallsToWorld() : answeredChecks
-		guard treeChecks.needingTree.isEmpty, !treeChecks.callsThatNeedTree else { return nil }
+		guard treeChecks.needingTree.isEmpty, !treeChecks.callsThatNeedTree else {
+			treeChecks.recordFallbacks(root: promoted.instantiable.concreteInstantiable.asSource)
+			return nil
+		}
 		return treeChecks
 	}
 
