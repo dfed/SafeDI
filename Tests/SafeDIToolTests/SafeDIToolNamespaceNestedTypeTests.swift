@@ -533,12 +533,12 @@ struct SafeDIToolNamespaceNestedTypeTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_parentBuilder(mode: Feature.Mode) -> Feature.Parent {
-			            let child = if let safeDIBuilder = safeDIOverrides.parentBuilder.child { safeDIBuilder(mode) } else { Feature.Child(mode: mode) }
-			            return if let safeDIBuilder = safeDIOverrides.parentBuilder.safeDIBuilder { safeDIBuilder(mode, child) } else { Feature.Parent(mode: mode, child: child) }
+			        func __safeDI_parentBuilder(mode: Feature.Mode, safeDIOverrides: Feature.Parent.SafeDIMockConfiguration) -> Feature.Parent {
+			            let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(mode) } else { Feature.Child(mode: mode) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(mode, child) } else { Feature.Parent(mode: mode, child: child) }
 			        }
 			        let parentBuilder = Instantiator<Feature.Parent> {
-			            __safeDI_parentBuilder(mode: $0)
+			            __safeDI_parentBuilder(mode: $0, safeDIOverrides: safeDIOverrides.parentBuilder)
 			        }
 			        return Root(parentBuilder: parentBuilder)
 			    }
@@ -782,11 +782,11 @@ struct SafeDIToolNamespaceNestedTypeTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_parent() -> Feature.Parent {
-			            let service = if let safeDIBuilder = safeDIOverrides.parent.service { safeDIBuilder() } else { Feature.AnyService(Feature.Impl()) }
-			            return if let safeDIBuilder = safeDIOverrides.parent.safeDIBuilder { safeDIBuilder(service) } else { Feature.Parent(service: service) }
+			        func __safeDI_parent(safeDIOverrides: Feature.Parent.SafeDIMockConfiguration) -> Feature.Parent {
+			            let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { Feature.AnyService(Feature.Impl()) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service) } else { Feature.Parent(service: service) }
 			        }
-			        let parent: Feature.Parent = __safeDI_parent()
+			        let parent: Feature.Parent = __safeDI_parent(safeDIOverrides: safeDIOverrides.parent)
 			        return Root(parent: parent)
 			    }
 			}
