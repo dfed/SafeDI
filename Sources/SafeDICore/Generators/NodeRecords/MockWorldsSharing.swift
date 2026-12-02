@@ -181,10 +181,10 @@ struct MockWorldsSharing: Sendable {
 		/// root up in at once, rather than scanning every world for each root.
 		private let worldByMockedType: [TypeDescription: Int]
 
-		/// Drops every world's top graph its shared graph holds (`MockWorldsSharedGraph.takingWorlds()`), once the worlds are
+		/// Drops every world's top graph its shared graph holds (`MockWorldsSharedGraph.droppingWorlds()`), once the worlds are
 		/// handed out (`MockWorldsSharing.takingWorlds()`): a root named after it stands in for its world's.
 		mutating func droppingTopGraphs() {
-			_ = shared.takingWorlds()
+			shared.droppingWorlds()
 		}
 
 		/// The root of the world at `index` named from its top graph, that of `world`, the world a round added, with its
@@ -884,11 +884,11 @@ struct MockWorldsGraph: Sendable {
 		await shared.makeTopGraphs(ofWorlds: indexes)
 	}
 
-	/// Drops every world's top graph this graph's shared graph holds (`MockWorldsSharedGraph.takingWorlds()`), once the
+	/// Drops every world's top graph this graph's shared graph holds (`MockWorldsSharedGraph.droppingWorlds()`), once the
 	/// driver has handed the worlds of the pre-pass made from it to their roots' lowerings, which this graph is read no more
 	/// by.
 	mutating func droppingTopGraphs() {
-		_ = shared.takingWorlds()
+		shared.droppingWorlds()
 	}
 
 	/// Makes the top graph of the world of each of `mockedTypes`, the batch at once (`makeTopGraphs(ofWorlds:)`): the worlds

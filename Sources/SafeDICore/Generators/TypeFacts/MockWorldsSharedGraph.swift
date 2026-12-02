@@ -651,10 +651,16 @@ struct MockWorldsSharedGraph: Sendable {
 			worldSlots[index] ?? topGraphsBeforeRounds[index].map { _ in standInWorld(ofWorld: index) }
 		}
 		GenerationWork.record(taken.count, by: .handingOutMockWorldTopGraphs)
+		droppingWorlds()
+		return taken
+	}
+
+	/// Drops every world this graph holds, its top graph with it, where a copy of this graph handed them out
+	/// (`takingWorlds()`): a reader after it stands in, as for a world no round added.
+	mutating func droppingWorlds() {
 		worldSlots = [World?](repeating: nil, count: worldSlots.count)
 		worlds = []
 		topGraphsBeforeRounds = [TypeFactsGraph?](repeating: nil, count: topGraphsBeforeRounds.count)
-		return taken
 	}
 
 	/// The top graph of the world at `index` where no round added it and no reader made it, made on the asking task and
