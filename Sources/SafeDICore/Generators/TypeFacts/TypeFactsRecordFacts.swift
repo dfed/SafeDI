@@ -104,14 +104,6 @@ struct TypeFactsRecordFacts {
 		}
 		self.entryLocations = entryLocations
 		notGeneratedLocations = scope.instantiatedDependenciesNotGenerated.map { location(ofLabel: $0.property.label) }
-		var publicMockCallFillStructBindings = [ScopeGenerator.FillStructBindings]()
-		if scope.publicMockCall != nil {
-			let labelsSomeInnerRouteLacksBySite = scope.labelsSomeInnerRouteLacksBySite
-			for case let .fill(hole, _, _) in scope.holeArguments {
-				publicMockCallFillStructBindings.append(ScopeGenerator.structBindings(ofFillOf: hole, passedByPublicMockCall: true, labelsSomeInnerRouteLacks: labelsSomeInnerRouteLacksBySite[hole.site, default: []]))
-			}
-		}
-		self.publicMockCallFillStructBindings = publicMockCallFillStructBindings
 	}
 
 	/// Whether each dependency is an alias whose fulfilling label the scope instantiates or forwards, which the alias then
@@ -135,12 +127,6 @@ struct TypeFactsRecordFacts {
 	let declaredPropertyFormsTexts: [String]
 	/// The location of the first dependency of each property to generate's label, in their order.
 	let entryLocations: [Dependency.DeclarationLocation?]
-	/// For a call of another module's public mock, what each of its fills binds from its site's scope struct, in the order
-	/// of the call's fill arguments (`FillsOfCall.structBindings(receivedByFillTarget:publicMockCallFillStructBindings:)`),
-	/// and empty for any other scope. A public mock's caller hands its fills no memo and reads no case's caller reads, so
-	/// what a fill binds reads the call's record alone: made once per record, it is made once per module however many
-	/// worlds reach the call, where each world made it again, which grew with the fills times their fields in every world.
-	let publicMockCallFillStructBindings: [ScopeGenerator.FillStructBindings]
 
 	/// Each record's facts, and the dispatchers of each call record (`fillSendabilityDispatchers(of:)`), made the first
 	/// time a world being built reaches the record, by the record's identity: a
@@ -356,6 +342,9 @@ struct TypeFactsWorldIDs: Sendable {
 		return property
 	}
 
+	/// Called with an ID found beforehand, never with a lookup in the tables as its argument: the call reads the world's IDs
+	/// before its argument, and an argument that changes them then copies them, with every reference they hold to the
+	/// module's tables, once per call.
 	private func givenByThisWorld(property: Int32?) -> Int32? {
 		property.flatMap { isPropertyGiven.contains($0) ? $0 : nil }
 	}
@@ -443,23 +432,27 @@ struct TypeFactsWorldIDs: Sendable {
 
 	/// The world's ID of `property`, when the world has given it one.
 	mutating func existingID(of property: Property) -> Int32? {
-		givenByThisWorld(property: tables.properties.existingID(ofValue: property, hashed: &valuesHashed))
+		let id = tables.properties.existingID(ofValue: property, hashed: &valuesHashed)
+		return givenByThisWorld(property: id)
 	}
 
 	/// The world's ID of `label`, when the world has given it one.
 	mutating func existingID(ofLabel label: String) -> Int32? {
-		givenByThisWorld(tables.labels.existingID(ofValue: label, hashed: &valuesHashed))
+		let id = tables.labels.existingID(ofValue: label, hashed: &valuesHashed)
+		return givenByThisWorld(id)
 	}
 
 	/// The world's ID of `property`, when the world has given it one.
 	mutating func existingID(of property: PropertyID) -> Int32? {
-		givenByThisWorld(property: tables.properties.existingID(ofClass: interner.classID(of: property).raw, hashed: &valuesHashed) { interner.property(property) })
+		let id = tables.properties.existingID(ofClass: interner.classID(of: property).raw, hashed: &valuesHashed) { interner.property(property) }
+		return givenByThisWorld(property: id)
 	}
 
 	/// The world's ID of `property`'s label, when the world has given it one.
 	mutating func existingLabelID(of property: PropertyID) -> Int32? {
 		let label = interner.labelID(of: property)
-		return givenByThisWorld(tables.labels.existingID(ofClass: interner.classID(of: label).raw, hashed: &valuesHashed) { interner.label(label) })
+		let id = tables.labels.existingID(ofClass: interner.classID(of: label).raw, hashed: &valuesHashed) { interner.label(label) }
+		return givenByThisWorld(id)
 	}
 
 	/// Each property of the tables, by ID, which holds the world's own: for the world's build alone, as `labelValues` is.

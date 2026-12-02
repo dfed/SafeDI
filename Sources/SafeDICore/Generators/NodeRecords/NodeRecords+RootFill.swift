@@ -519,7 +519,10 @@ struct FillFacts: Sendable {
 /// above a call are the one thing two routes to it can differ in.
 struct FillCallerSources {
 	/// The sources of `world`'s fills' caller reads, which look each variant's caller up in a map made once.
-	init(world: TypeFactsGraph) {
+	/// - Parameter seamTree: What `world`'s root, where it is a seam, is handed (`SeamTree.rootDeclarations`), which answers
+	///   a read that reaches the root, as the seam's generated initializer binds each parameter in its body; `nil` for any
+	///   other root.
+	init(world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil) {
 		self.world = world
 		var callerByVariant = [(caller: VariantID, edge: Int)?](repeating: nil, count: world.variantCount)
 		for caller in 0..<Int32(world.variantCount) {
@@ -529,7 +532,7 @@ struct FillCallerSources {
 			}
 		}
 		self.callerByVariant = callerByVariant
-		rootDeclarations = world.mockRootNames.outerDeclarations
+		rootDeclarations = seamTree?.rootDeclarations ?? world.mockRootNames.outerDeclarations
 	}
 
 	/// The source of each of `facts`' caller reads, in their order, where `call` is reached as `variant`.
@@ -645,8 +648,9 @@ struct FillCallerSources {
 	private let world: TypeFactsGraph
 	/// The variant that calls each variant, and the index of the edge it calls it on; `nil` for the root's.
 	private let callerByVariant: [(caller: VariantID, edge: Int)?]
-	/// What a mock's body is declared inside (`MockRootNames.outerDeclarations`), empty for any other root: the nearest
-	/// declaration of a label no scope of the world declares.
+	/// What a mock's body is declared inside (`MockRootNames.outerDeclarations`), or a seam's root is handed
+	/// (`SeamTree.rootDeclarations`), empty for any other root: the nearest declaration of a label no scope of the world
+	/// declares.
 	private let rootDeclarations: [Property]
 
 	/// The declaration that answers a read `source` hands `callee`, built before the read, or `nil` where none does.

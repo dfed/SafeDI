@@ -88,6 +88,15 @@ enum GraphFuzzerAcceptedFixtures {
 			.write(to: directory.appendingPathComponent("\(seed)-\(UUID().uuidString).json"))
 	}
 
+	/// Marks `seed` as one whose graph the tool rejected, as the corpus draws some by design, when `directory` is set: the
+	/// proof names the seed and has nothing of it to prove, where a seed with neither a graph nor this mark is an accepted
+	/// graph that went missing.
+	static func writeRejected(seed: UInt64) throws {
+		guard let directory else { return }
+		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+		try Data().write(to: directory.appendingPathComponent("\(seed).rejected"))
+	}
+
 	/// Writes `modules`, a split graph of `seed` the tool accepted, leaving out each module SafeDI does not run for.
 	static func write(seed: UInt64, moduleFixtures: [ModuleFixture]) throws {
 		guard directory != nil else { return }

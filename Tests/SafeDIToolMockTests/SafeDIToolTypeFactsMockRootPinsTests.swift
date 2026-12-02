@@ -200,6 +200,73 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func outcomes_takePinnedReadAsParameter_whenOnlyOneCallerOfSharedVariantIsBeneathMockedTypesRequiredReceive() async throws {
+		// `Source` is built twice: promoted above `Root`, where its `Leaf` reads the mock's `token: Token?`, and beneath
+		// `Root`'s `Holder`, where `Root`'s required `token: Instantiator<Token>` pins it to `nil`. One variant, as the pin
+		// keys none: the root's call of `Holder` is pinned, so `Holder`'s read is `nil`, and `Source`'s two calls pass `nil`
+		// and the mock's value, which one parameter carries.
+		let report = try await mockReport(of: [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(token: Instantiator<Token>, source: Source, holder: Holder) {
+			        self.token = token
+			        self.source = source
+			        self.holder = holder
+			    }
+
+			    @Received let token: Instantiator<Token>
+			    @Received let source: Source
+			    @Instantiated let holder: Holder
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Holder: Instantiable {
+			    public init(source: Source) {
+			        self.source = source
+			    }
+
+			    @Instantiated let source: Source
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Source: Instantiable {
+			    public init(leaf: Leaf) {
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(token: Token?) {
+			        self.token = token
+			    }
+
+			    @Received(onlyIfAvailable: true) let token: Token?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Token: Instantiable {
+			    public init() {}
+			}
+			""",
+		])
+
+		#expect(pinsByDeclaration(in: report, of: ["Holder as holder: Holder", "Source as source: Source", "Leaf as leaf: Leaf"]) == [
+			"Holder as holder: Holder": [#"["parameter", "none pins nil", "none pins nil", "keysVariant"]"#],
+			"Source as source: Source": [#"["parameter", "none pins mock root+nil", "none pins mock root+nil", "keysVariant"]"#],
+			"Leaf as leaf: Leaf": [#"["parameter", "none pins mock root+nil", "none pins mock root+nil", "keysVariant"]"#],
+		], "\(report.world)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mockRootPins_matchTheWalk_whenRequiredReceiveOnLazyCycleIsAboveTheReceiveOnlyOnTheSecondLap() async throws {
 		// `B`'s required `token: Instantiator<Token>` is above `Leaf` only on the lap the closing `aBuilder` opens, where no
 		// place is built: the tree builds the first lap's `Leaf`, which nothing pins.
@@ -480,6 +547,21 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 			reports.append(report)
 		}
 		return try #require(reports.last)
+	}
+
+	/// The outcomes of each variant of each of `declarations`' nodes, with what the pins make of each read, as the world's
+	/// projection spells them.
+	private func pinsByDeclaration(in report: TypeFactsReport, of declarations: [String]) -> [String: [String]] {
+		var pins = [String: [String]]()
+		for declaration in declarations {
+			guard let node = report.places.first(where: { $0.declaration == declaration })?.node else { continue }
+			pins[declaration] = report.variantNodes.indices.filter { report.variantNodes[$0] == node }.map { variant in
+				let line = report.world.split(separator: "\n").first { $0.hasPrefix("v\(variant) ") } ?? ""
+				let outcomes = line.range(of: " outcomes ").map { line[$0.upperBound...] } ?? ""
+				return String(outcomes.prefix { $0 != "]" }) + "]"
+			}
+		}
+		return pins
 	}
 
 	/// The receives the pins along each place's path pass `nil`, by the place's declaration, where they pin any.

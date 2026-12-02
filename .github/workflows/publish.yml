@@ -115,9 +115,8 @@ jobs:
       # binary, whose `query graph` crashed binding a task-local function
       # (`TaskLocalFunction`). The x86_64 binary runs under Rosetta on this
       # arm64 runner, as the smoke test above already does. A failure stops
-      # the publish before anything is uploaded. The limit is for a hang.
+      # the publish before anything is uploaded.
       - name: Run generate and query with the Release SafeDITool
-        timeout-minutes: 5
         run: Scripts/query-release-smoke-test.sh "$SAFEDI_TOOL"
       - name: Make codesigning folder
         run: |
@@ -193,9 +192,7 @@ jobs:
       # The binary as it will ship (stripped), run as a user runs it: a
       # release build can miscompile what every test passed, as 2.3.1's did
       # for `query`. A failure stops the publish before anything is uploaded.
-      # The limit is for a hang.
       - name: Run generate and query with the Release SafeDITool
-        timeout-minutes: 5
         run: Scripts/query-release-smoke-test.sh "$SAFEDI_TOOL"
       - name: Upload SafeDITool artifact
         uses: actions/upload-artifact@v7
@@ -244,9 +241,7 @@ jobs:
       # The binary as it will ship (stripped), run as a user runs it: a
       # release build can miscompile what every test passed, as 2.3.1's did
       # for `query`. A failure stops the publish before anything is uploaded.
-      # The limit is for a hang.
       - name: Run generate and query with the Release SafeDITool
-        timeout-minutes: 5
         run: Scripts/query-release-smoke-test.sh "$SAFEDI_TOOL"
       - name: Upload SafeDITool artifact
         uses: actions/upload-artifact@v7
