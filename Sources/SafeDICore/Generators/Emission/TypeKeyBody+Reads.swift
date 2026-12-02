@@ -237,12 +237,6 @@ extension TypeKeyLayout {
 				list.append(label)
 			}
 		}
-		// A function a lazy cycle closes on takes its cycle parameters in the order today's walk of its body first meets
-		// them (`inOrderTheBodyFirstReceives`), which its record holds, never in the order of its construction's arguments:
-		// a rename declared before a receive reads first there.
-		for parameter in bodies[body].cycleParameters {
-			add(parameter.label)
-		}
 		for argument in bodies[body].record?.constructionReads ?? [] {
 			add(argument.label)
 		}
