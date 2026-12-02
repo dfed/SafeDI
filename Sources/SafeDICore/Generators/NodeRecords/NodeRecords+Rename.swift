@@ -107,10 +107,11 @@ extension NodeRecords {
 			// read as it keys `nil`, so the answers say which declaration binds it.
 			// Any other wrapper's instance is read from a non-optional wrapper, which the tree binds the rename from as itself.
 			// A read rule 1 keys as `nil` takes a wrapper's key from the receives beneath (`TypeFactsGraph`'s `nilKey`), where a
-			// mock root's own value of the label, which it takes as a parameter, answers it: the walk reads that value, which
-			// has no instance, and the records keep the walk.
-			guard readsRootWrappersInstance || !(readsWrappersInstance && (fulfillingBindingIsOptional || !fulfillingBindingIsLazyWrapper)) else { throw .lazy }
-			return renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance || readsRootWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: fulfillingBindingIsOptional || world.isMockWorld, declarationReference: declarationReference)
+			// mock root's own value of the label, which it takes as a parameter, answers it: that binding is no lazy wrapper, so
+			// the rename reads the value itself, which has no instance, as the walk reads it.
+			let readsBindingsInstance = readsWrappersInstance && fulfillingBindingIsLazyWrapper
+			guard readsRootWrappersInstance || !(readsBindingsInstance && fulfillingBindingIsOptional) else { throw .lazy }
+			return renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsBindingsInstance || readsRootWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: fulfillingBindingIsOptional || world.isMockWorld, declarationReference: declarationReference)
 		case nil:
 			// A required rename is bound from its fulfilling property, which its scope requires.
 			return renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: false, declarationReference: declarationReference)
