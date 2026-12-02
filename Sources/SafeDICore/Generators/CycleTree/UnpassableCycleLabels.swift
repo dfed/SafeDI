@@ -155,9 +155,11 @@ extension DependencyTreeGenerator {
 	/// Each scope between is on that cycle, so in the scope's strongly connected component. One received form is always
 	/// carried by a parameter of that form, so an unpassable label is received in two forms or more. The forms a place of
 	/// today's tree receives are among those its scope's tree receives (`collectReceivedProperties`), the least sets over
-	/// the scopes' graph, which every tree a path unfolds from it satisfies. Counting forms, rather than judging them as
-	/// `CycleParameter.parameters` does, keeps the answer right where a place receives fewer forms than its scope: more
-	/// forms can make a label passable (a required `LazilyInstantiated<X>` beside `X?` and `LazilyInstantiated<X>?`).
+	/// the scopes' graph, which every tree a path unfolds from it satisfies. A place can receive fewer forms than its
+	/// scope, and more forms can make a label passable (a required `LazilyInstantiated<X>` beside `X?` and
+	/// `LazilyInstantiated<X>?`), so the forms are judged as every place could receive them, each choice of them and of
+	/// which are required (`CycleParameter.mayLeaveUnpassable(_:)`): a label received as `x: X` and `x: X?`, which one
+	/// parameter always passes, keeps no root per path.
 	static func mayHaveUnpassableCycleLabel(inTreeOf root: Scope, cache: inout ReceivedPropertiesCache) -> Bool {
 		var scopeByIdentifier = [ObjectIdentifier(root): root]
 		let graph = OrderedGraph(root: ObjectIdentifier(root)) { identifier in
@@ -185,11 +187,11 @@ extension DependencyTreeGenerator {
 		var mayHaveUnpassableCycleLabel = false
 		for (index, scope) in scopes.enumerated() where !mayHaveUnpassableCycleLabel && graph.isOnCycle(index) {
 			let declaredLabels = declaredLabelsByComponent[graph.component(of: index), default: []]
-			var formCountByLabel = [String: Int]()
+			var formsByLabel = [String: [Property]]()
 			for receivedProperty in collectReceivedProperties(from: scope, cache: &cache).received where declaredLabels.contains(receivedProperty.label) {
-				formCountByLabel[receivedProperty.label, default: 0] += 1
+				formsByLabel[receivedProperty.label, default: []].append(receivedProperty)
 			}
-			mayHaveUnpassableCycleLabel = formCountByLabel.values.contains { $0 > 1 }
+			mayHaveUnpassableCycleLabel = formsByLabel.values.contains { CycleParameter.mayLeaveUnpassable($0) }
 		}
 		return mayHaveUnpassableCycleLabel
 	}

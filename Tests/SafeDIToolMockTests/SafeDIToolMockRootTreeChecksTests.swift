@@ -290,9 +290,9 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 	@Test(arguments: MockLayout.allCases)
 	mutating func mock_needsNoTreeForCycleLabels_whenLazyCycleRedeclaresLabelItsFunctionReceivesInFormsOneParameterPasses(layout: MockLayout) async throws {
 		// `A` requires `x: X` and `B` beneath it receives `x: X?`, and `S` declares `x` again on the cycle that closes on
-		// `A`. The world counts two forms, so it may hold a label no one parameter passes, but the scopes judge the forms:
-		// whatever a function's body receives of them, one parameter passes it (`x: X` passes both), so no check needs
-		// the tree, and the tree's walk finds none.
+		// `A`. The scopes and the world judge the forms: whatever a function's body receives of them, one parameter
+		// passes it (`x: X` passes both), so no check needs the tree, the world finds no label, and the tree's walk finds
+		// none.
 		let findings = try await cycleLabelFindingByRoot(layout: layout, of: """
 		@Instantiable(generateMock: true) public final class Root: Instantiable {
 		    @Instantiated let x: X
@@ -322,7 +322,7 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 		""")
 		switch layout {
 		case .byTheWalk:
-			#expect(findings == ["Root": CycleLabelFinding(needsTree: false, world: true, tree: false)])
+			#expect(findings == ["Root": CycleLabelFinding(needsTree: false, world: false, tree: false)])
 		case .laidOut:
 			// A root laid out from node records compares no tree check.
 			#expect(findings == [:])
@@ -363,20 +363,17 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 		    public init(x: X, a: A) { self.x = x; self.a = a }
 		}
 		""")
-		switch layout {
-		case .byTheWalk:
-			#expect(findings == ["Root": CycleLabelFinding(needsTree: false, world: true, tree: false)])
-		case .laidOut:
-			// A root laid out from node records compares no tree check.
-			#expect(findings == [:])
-		}
+		// The world answers a twin as one that may hold the label (`TypeFactsGraph.mayHoldUnpassableCycleLabel`), which the
+		// comparison reports however the mock is laid out.
+		#expect(findings == ["Root": CycleLabelFinding(needsTree: false, world: true, tree: false)])
 	}
 
 	@Test
-	mutating func mock_needsTreeForCycleLabels_whenLazyCycleRedeclaresLabelItsFunctionReceivesInFormsNoOneParameterPasses() async throws {
+	mutating func mock_reportsUnpassableCycleLabelBeforeComparingTreeChecks_whenLazyCycleRedeclaresLabelItsFunctionReceivesInFormsNoOneParameterPasses() async throws {
 		// `B` requires `x: X` and `C` receives `x: LazilyInstantiated<X>?` only if available, and `S` declares `x` again on
 		// the cycle that closes on `A`: a parameter `x: X` cannot carry the wrapper `C` would get from `S`'s declaration,
-		// so the scopes keep the tree for the check, which reports the label.
+		// so the cycle's validation reports the label (`unpassableCycleLabel`) before any mock root's tree checks are
+		// compared.
 		let findings = try await cycleLabelFindingByRoot(of: """
 		@Instantiable(generateMock: true) public final class Root: Instantiable {
 		    @Instantiated let x: LazilyInstantiated<X>
@@ -409,7 +406,7 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 		    public init(x: LazilyInstantiated<X>, aBuilder: Instantiator<A>) { self.x = x; self.aBuilder = aBuilder }
 		}
 		""", throwsError: true)
-		#expect(findings == ["Root": CycleLabelFinding(needsTree: true, world: true, tree: true)])
+		#expect(findings == [:])
 	}
 
 	@Test(arguments: MockLayout.allCases)

@@ -70,9 +70,9 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 	}
 
 	@Test(arguments: MockLayout.allCases)
-	mutating func mock_worldMayHoldUnpassableCycleLabel_whenFillClosesLazyCycleRedeclaringLabelItsFunctionReceivesInTwoForms(layout: MockLayout) async throws {
+	mutating func mock_worldFindsNoUnpassableCycleLabel_whenFillClosesLazyCycleRedeclaringLabelItsFunctionReceivesInTwoPassableForms(layout: MockLayout) async throws {
 		// The fill `A` requires `x: X`, and `B` beneath it receives `x: X?`; `S` declares `x` again on the cycle that closes
-		// on `A`: the world may hold a label no one parameter passes, so the tree's walk judges it.
+		// on `A`: the world judges the forms, which one parameter `x: X` passes, so it finds no unpassable label.
 		let answers = try await answersOfRoot(layout: layout, feat: Self.featHoldingHole, app: """
 		@Instantiable public final class X: Instantiable { public init() {} }
 
@@ -102,13 +102,13 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 			#expect(answers == Answers(
 				questionsAskedOfWorld: 2,
 				sendableCapture: Finding(foldClears: false, world: false, tree: false),
-				cycleLabel: Finding(foldClears: false, world: true, tree: false),
+				cycleLabel: Finding(foldClears: false, world: false, tree: false),
 			))
 		case .laidOut:
 			#expect(answers == Answers(
 				questionsAskedOfWorld: 3,
 				sendableCapture: Finding(foldClears: false, world: false, tree: false),
-				cycleLabel: Finding(foldClears: false, world: true, tree: false),
+				cycleLabel: Finding(foldClears: false, world: false, tree: false),
 			))
 		}
 	}

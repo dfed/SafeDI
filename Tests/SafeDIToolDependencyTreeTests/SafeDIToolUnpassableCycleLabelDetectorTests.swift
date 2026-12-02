@@ -44,10 +44,11 @@ struct SafeDIToolUnpassableCycleLabelDetectorTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsRootOnTodaysTree_whenCycleRedeclaresLabelItsTreeReceivesInTwoPassableForms() async throws {
+	mutating func generate_detectsNothing_whenCycleRedeclaresLabelItsTreeReceivesInTwoPassableForms() async throws {
 		// `A` requires `x: X` and `B` beneath it receives `x: X?` only if available: one parameter `x: X` carries both, so
-		// today reports nothing, but `S` declares `x` again on the cycle and `A`'s tree receives two forms of it, so the
-		// detector keeps the root on today's tree, whose code is today's.
+		// today reports nothing. `S` declares `x` again on the cycle and `A`'s tree receives two forms of it, but the
+		// detector judges the forms (`CycleParameter.mayLeaveUnpassable(_:)`), which one parameter passes, so it does not
+		// fire and reports nothing, and the code is today’s.
 		let (output, detections) = try await detections(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
 		    @Instantiated let x: X
@@ -76,7 +77,7 @@ struct SafeDIToolUnpassableCycleLabelDetectorTests: ~Copyable {
 		}
 		""")
 
-		#expect(detections == ["Root": Detection(detectorFires: true, todaysTreeReports: false)])
+		#expect(detections == [:])
 		#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
@@ -134,6 +135,49 @@ struct SafeDIToolUnpassableCycleLabelDetectorTests: ~Copyable {
 		#expect(detections == ["Root": Detection(detectorFires: false, todaysTreeReports: false)])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_detectorFires_whenCycleRedeclaresLabelItsTreeReceivesInFormsNoOneParameterPasses() async {
+		// `B` requires `x: X` and `C` receives `x: LazilyInstantiated<X>?` only if available, and `S` declares `x` again on
+		// the cycle that closes on `A`: no one parameter carries both, so the detector fires and today's tree reports
+		// the label.
+		let (message, detections) = await detectionsThrowing(of: """
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		    @Instantiated let x: LazilyInstantiated<X>
+		    @Instantiated let aBuilder: Instantiator<A>
+		    public init(x: LazilyInstantiated<X>, aBuilder: Instantiator<A>) { self.x = x; self.aBuilder = aBuilder }
+		}
+
+		@Instantiable public final class X: Instantiable { public init() {} }
+
+		@Instantiable public final class A: Instantiable {
+		    @Instantiated let b: B
+		    @Instantiated let c: C
+		    @Instantiated let sBuilder: Instantiator<S>
+		    public init(b: B, c: C, sBuilder: Instantiator<S>) { self.b = b; self.c = c; self.sBuilder = sBuilder }
+		}
+
+		@Instantiable public final class B: Instantiable {
+		    @Received let x: X
+		    public init(x: X) { self.x = x }
+		}
+
+		@Instantiable public final class C: Instantiable {
+		    @Received(onlyIfAvailable: true) let x: LazilyInstantiated<X>?
+		    public init(x: LazilyInstantiated<X>?) { self.x = x }
+		}
+
+		@Instantiable public final class S: Instantiable {
+		    @Instantiated let x: LazilyInstantiated<X>
+		    @Instantiated let aBuilder: Instantiator<A>
+		    public init(x: LazilyInstantiated<X>, aBuilder: Instantiator<A>) { self.x = x; self.aBuilder = aBuilder }
+		}
+		""")
+
+		#expect(detections == ["Root": Detection(detectorFires: true, todaysTreeReports: true)])
+		#expect(message?.contains("Root.swift:17:5: error: @Received property `x: X` is received in chain: A -> B. A dependency cycle builds `A` again beneath `S`, which declares `x: LazilyInstantiated<X>` with the same label, and SafeDI hands each `A` one value of `x`. `A` and the types it builds receive `x` as `x: LazilyInstantiated<X>?` and `x: X`, which one value cannot carry together. Receive `x: LazilyInstantiated<X>?` and `x: X` under different labels to fix.\n") == true)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -157,10 +201,36 @@ struct SafeDIToolUnpassableCycleLabelDetectorTests: ~Copyable {
 			)
 		}
 		continuation.finish()
+		return (output, await Self.detections(in: stream))
+	}
+
+	/// The detections of a graph whose generation throws, with the error it throws.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func detectionsThrowing(of swiftFileContent: String) async -> (String?, [String: Detection]) {
+		let (stream, continuation) = AsyncStream.makeStream(of: (String, Detection).self)
+		var message: String?
+		do {
+			_ = try await UnpassableCycleLabelObservation.$observer.withValue(TaskLocalFunction { root, detectorFires, todaysTreeReports in
+				continuation.yield((root, Detection(detectorFires: detectorFires, todaysTreeReports: todaysTreeReports)))
+			}) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [swiftFileContent],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		} catch {
+			message = "\(error)"
+		}
+		continuation.finish()
+		return (message, await Self.detections(in: stream))
+	}
+
+	private static func detections(in stream: AsyncStream<(String, Detection)>) async -> [String: Detection] {
 		var detections = [String: Detection]()
 		for await (root, detection) in stream {
 			detections[root] = detection
 		}
-		return (output, detections)
+		return detections
 	}
 }
