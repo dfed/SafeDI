@@ -930,6 +930,12 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(compared.readings.count >= 19)
 		#expect(compared.readings.allSatisfy { !$0.stored.isEmpty && $0.stored == $0.spelledByReader })
 		#expect(compared.files == shared.files)
+		// The root whose builder is named apart keys its place apart, so it makes the record of the call's place itself, and
+		// still reads the call's statements whole, which are what it spells from the fills' own entries.
+		let comparedWithRootForwarding = try await generate(rootCount: 20, sharesMockWorlds: true, comparesReaders: true, declaresRootForwardingBuildersLabel: true)
+		#expect(comparedWithRootForwarding.readings.count > compared.readings.count)
+		#expect(comparedWithRootForwarding.readings.allSatisfy { !$0.stored.isEmpty && $0.stored == $0.spelledByReader })
+		#expect(comparedWithRootForwarding.files == sharedWithRootForwarding.files)
 	}
 
 	@Test
