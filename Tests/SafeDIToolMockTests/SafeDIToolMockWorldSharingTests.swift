@@ -2290,9 +2290,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.worlds.map(\.mockedType) == ["Dashboard", "Sidebar"])
 		let dashboard = try #require(report.worlds.first)
 		#expect(dashboard.builtWholeReason == .rootOnCycle)
-		// `Dashboard`'s root is left with no tree and its world built whole, so it folds its imports over its world: the one
-		// world folded for imports.
-		#expect(report.worldsWalkedForImports == 1)
+		// `Dashboard`'s root is left with no tree and its world built whole, which reads its imports from its top graph and
+		// the shared graph beneath its frontiers, never folding them over its world: no world is folded for imports.
+		#expect(report.worldsWalkedForImports == 0)
 		#expect(dashboard.sharedRecordCount == 0)
 		#expect(dashboard.ownRecordCount == dashboard.recordCountBuiltWhole)
 		#expect(report.worlds.last?.printed == "Sidebar: clean, own 2, shared 0, built whole 2")

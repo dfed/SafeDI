@@ -690,19 +690,21 @@ extension DependencyTreeGenerator {
 				try await BoundedConcurrency.map(roots, width: BoundedConcurrency.mockRootWidth) { instantiableAndUnbuilt, _ in
 					let (instantiable, unbuilt) = instantiableAndUnbuilt
 					// A public mock is in no pre-pass: it is named from its world built whole, which lays it out.
+					let sharingOfWorld = sharing
 					let sharing = instantiable.generateMock == .public ? nil : sharing
 					let names = unbuilt.isNamed ? sharing?.names(ofMockedType: instantiable.concreteInstantiable) ?? unbuilt.completeNames(of: instantiable, cycleEdges: context.cycleEdges, sendableConfigurationTypeNames: context.sendableConfigurationTypeNames) : nil
 					// The root's own world, which only this task holds from here and drops when it returns.
-					let index = handedOutWorlds == nil ? nil : sharing?.worldIndex(ofMockedType: instantiable.concreteInstantiable)
+					let index = handedOutWorlds == nil ? nil : sharingOfWorld?.worldIndex(ofMockedType: instantiable.concreteInstantiable)
 					let handedOut: MockWorldsSharedGraph.World? = if let handedOutWorlds, let index {
 						await handedOutWorlds.taking(world: index)
 					} else {
 						nil
 					}
 					let lowering = Self.lowering(of: unbuilt, of: instantiable, names: names, nameRoot: { sharing?.namingLater?.named(ofRootLeftOutOfRows: instantiable, root: unbuilt) }, cleanWorld: { sharing?.cleanWorld(ofMockedType: instantiable.concreteInstantiable, homes: prelaidRows?.homes, handedOut: handedOut) }, ownHomeCallWorld: unbuilt.isNamed ? nil : sharing?.ownHomeCallWorld(ofMockedType: instantiable.concreteInstantiable, homes: prelaidRows?.homes), prelaidRows: prelaidRows, context: context, oracle: cleanLoweringOracle)
-					// What the world's own declarations need imported, read here where the imports read its top graph after
-					// (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsDeclaration:ownImportsOfTopGraph:rowsVisited:)`).
-					let ownImportsOfTopGraph: MockWorldsSharing.OwnImportsOfTopGraph? = if let handedOut, let index, lowering.result != nil, sharing?.reasonWorldIsBuiltWhole(ofWorld: index) == nil {
+					// What the world's own declarations need imported, read here where the imports read its top graph after, a clean
+					// world's (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsDeclaration:ownImportsOfTopGraph:rowsVisited:)`)
+					// and a world's built whole, a public mock's among them (`MockWorldsSharing.imports(ofMockedTypeBuiltWhole:ownImportsOfTopGraph:)`).
+					let ownImportsOfTopGraph: MockWorldsSharing.OwnImportsOfTopGraph? = if let handedOut, lowering.result != nil {
 						MockWorldsSharing.ownImportsOfTopGraph(of: handedOut)
 					} else {
 						nil
@@ -762,8 +764,11 @@ extension DependencyTreeGenerator {
 		}
 		// Each root laid out with no tree reads what its file imports here, while the pre-pass that answers a clean world's
 		// imports and the graph each root was named from are held: where a root's world the pre-pass decides clean, from the
-		// shared graph (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsDeclaration:rowsVisited:)`), and folded over its
-		// world otherwise, counted in `worldsWalkedForImports`.
+		// shared graph (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsDeclaration:rowsVisited:)`); where it builds the
+		// world whole, from the world's top graph and the shared graph beneath its frontiers
+		// (`MockWorldsSharing.imports(ofMockedTypeBuiltWhole:ownImportsOfTopGraph:)`); and folded over its world only where the
+		// module has one mock world, so no shared graph, counted in `worldsWalkedForImports`: that fold visits each of the
+		// module's mock declarations once, as the shared graph's would.
 		var worldsWalkedForImports = 0
 		var sharedDeclarationsVisitedForImports = 0
 		var laidOutLoweredRoots = [(root: GeneratedRoot, lowered: MockLowering.LoweredRoot)]()
@@ -775,6 +780,14 @@ extension DependencyTreeGenerator {
 				fulfillersOfWorld = folded.fulfillers
 			} else if let fromSharedGraph = sharing?.imports(ofCleanMockedType: instantiable.concreteInstantiable, calledHomeRows: lowered.calledHomeRows, homes: prelaidRows?.homes, rowsDeclaration: unbuilt.rowsDeclaration, ownImportsOfTopGraph: ownImportsOfTopGraph, rowsVisited: &sharedDeclarationsVisitedForImports) {
 				fulfillersOfWorld = fromSharedGraph
+			} else if let builtWhole = sharing?.imports(ofMockedTypeBuiltWhole: instantiable.concreteInstantiable, ownImportsOfTopGraph: ownImportsOfTopGraph) {
+				fulfillersOfWorld = builtWhole
+				if let observer = TypeFactsImportsObservation.comparesWalk {
+					let walkedFulfillers = GenerationWork.$observer.withValue(nil) {
+						TypeFactsImports(root: unbuilt.worldRoot.scope, buildingMock: true).fulfillers
+					}
+					observer(TypeFactsImportsComparison(root: "mock of " + instantiable.concreteInstantiable.asSource + " built whole", foldedFulfillers: builtWhole, walkedFulfillers: walkedFulfillers))
+				}
 			} else {
 				worldsWalkedForImports += 1
 				fulfillersOfWorld = TypeFactsImports(root: unbuilt.worldRoot.scope, buildingMock: true).fulfillers

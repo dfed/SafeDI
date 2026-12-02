@@ -448,25 +448,58 @@ struct MockWorldsSharing: Sendable {
 	/// handed (`ownImportsOfTopGraph(of:)`), where the driver handed the worlds out.
 	func importsBeneathFrontiers(ofCleanMockedType mockedType: TypeDescription, ownImportsOfTopGraph: OwnImportsOfTopGraph? = nil) -> Set<FulfillerImports.Fulfiller>? {
 		guard let index = indexByMockedType[mockedType], reasonWorldIsBuiltWhole(ofWorld: index) == nil else { return nil }
-		var fulfillers: Set<FulfillerImports.Fulfiller>
-		var pending: [Int32]
 		if let ownImportsOfTopGraph, let handedOut = handedOutWorlds?[index] {
-			fulfillers = ownImportsOfTopGraph.fulfillers
-			pending = handedOut.frontierSharedNodes
+			return importsBeneathFrontiers(ownImports: ownImportsOfTopGraph.fulfillers, frontierSharedNodes: handedOut.frontierSharedNodes).fulfillers
+		}
+		let sharedWorld = shared.standInWorld(ofWorld: index)
+		return importsBeneathFrontiers(ownImports: Self.ownImportsOfTopGraph(of: sharedWorld).fulfillers, frontierSharedNodes: sharedWorld.frontiers.map(\.sharedNode)).fulfillers
+	}
+
+	/// What the file of `mockedType`'s root imports for the types its world builds where the pre-pass builds that world
+	/// whole (`reasonWorldIsBuiltWhole(ofWorld:)` gives a reason): its lowering spells every declaration of the world, so the
+	/// file needs what each needs imported itself, its top graph's own declarations' and every shared declaration's beneath
+	/// its frontiers (`MockWorldsOwnImports`), each read once from the column the shared graph holds for the module, where
+	/// the fold over its world built whole (`TypeFactsImports.init(root:buildingMock:)`) made every declaration's fact
+	/// again for each root that reaches it. A declaration's fact is its own, whichever root reaches it, so the two are
+	/// equal, which the tests' oracle of the imports compares on every graph (`TypeFactsImportsObservation.comparesWalk`).
+	///
+	/// It reads the world its root was handed (`ownImportsOfTopGraph`, `HandedOutWorld.frontierSharedNodes`) where the driver
+	/// handed the worlds out, and the world the shared graph holds otherwise (`MockWorldsSharedGraph.standInWorld(ofWorld:)`):
+	/// `nil` where the pre-pass decides the world clean, or the type has no world here. It visits the top graph's declarations and each shared declaration beneath a frontier once,
+	/// counted in `GenerationWork.Step.collectingImportsOfLaidOutRoots`.
+	func imports(ofMockedTypeBuiltWhole mockedType: TypeDescription, ownImportsOfTopGraph: OwnImportsOfTopGraph?) -> Set<FulfillerImports.Fulfiller>? {
+		guard let index = indexByMockedType[mockedType], reasonWorldIsBuiltWhole(ofWorld: index) != nil else { return nil }
+		let ownImports: OwnImportsOfTopGraph
+		let frontierSharedNodes: [Int32]
+		if let ownImportsOfTopGraph, let handedOut = handedOutWorlds?[index] {
+			ownImports = ownImportsOfTopGraph
+			frontierSharedNodes = handedOut.frontierSharedNodes
 		} else {
 			let sharedWorld = shared.standInWorld(ofWorld: index)
-			fulfillers = Self.ownImportsOfTopGraph(of: sharedWorld).fulfillers
-			pending = sharedWorld.frontiers.map(\.sharedNode)
+			ownImports = Self.ownImportsOfTopGraph(of: sharedWorld)
+			frontierSharedNodes = sharedWorld.frontiers.map(\.sharedNode)
 		}
+		let imports = importsBeneathFrontiers(ownImports: ownImports.fulfillers, frontierSharedNodes: frontierSharedNodes)
+		GenerationWork.record(ownImports.declarationCount + imports.sharedDeclarationsVisited, by: .collectingImportsOfLaidOutRoots)
+		return imports.fulfillers
+	}
+
+	/// `ownImports`, what a world's own declarations need imported, with what every shared declaration beneath the world's
+	/// frontiers, `frontierSharedNodes`, needs imported itself, and how many shared declarations it visited, each once.
+	private func importsBeneathFrontiers(ownImports: Set<FulfillerImports.Fulfiller>, frontierSharedNodes: [Int32]) -> (fulfillers: Set<FulfillerImports.Fulfiller>, sharedDeclarationsVisited: Int) {
+		var fulfillers = ownImports
+		var pending = frontierSharedNodes
 		let graph = shared.graph.graph
 		var isVisited = [Bool](repeating: false, count: graph.nodes.count)
+		var visited = 0
 		while let node = pending.popLast() {
 			guard !isVisited[Int(node)] else { continue }
 			isVisited[Int(node)] = true
+			visited += 1
 			fulfillers.formUnion(shared.ownImports.fulfillers(ofNode: node))
 			pending.append(contentsOf: graph.edges(from: Int(node)))
 		}
-		return fulfillers
+		return (fulfillers, visited)
 	}
 
 	/// Why the world at `index` is built whole, read from the pre-pass alone, or `nil` where it is clean: what its own graph

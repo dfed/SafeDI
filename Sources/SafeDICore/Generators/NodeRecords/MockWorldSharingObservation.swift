@@ -140,7 +140,9 @@ public struct MockWorldSharingReport: Equatable, Sendable {
 	/// beside it aside (`CleanLoweringOracle`): zero, since a clean root builds none.
 	public let worldsBuiltWholeForCleanRootsCount: Int
 	/// How many mock roots left with no tree folded their imports over their world, each its world's declarations: none
-	/// whose world the pre-pass decides clean, which reads them from the shared graph beneath its frontiers.
+	/// where the pre-pass runs, since a clean world reads them from the shared graph beneath its frontiers and a world
+	/// built whole from its top graph and the shared graph beneath its frontiers; only a module with one mock world, which
+	/// has no pre-pass and no report, folds them.
 	public let worldsWalkedForImports: Int
 	/// How many rows the clean roots' imports visited, the rows each root's file spells, each once per root that spells
 	/// it, never one beneath a home it calls (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsDeclaration:rowsVisited:)`).
