@@ -58,10 +58,10 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		// (`MockWorldsTopGraphNaming`); the steps that still grow with S walk the promoted scope or a world built for the
 		// oracles.
 		#expect(work == [
-			// One world built whole, the one `worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)` builds
-			// because the executor's `MockRootTreeChecksOracle` compares the tree's checks, though the root's scopes ask
-			// nothing of its world: no world is built whole to name the root.
-			.buildingMockRootWorld: t - 1 + s,
+			// No world built whole: the root's scopes ask nothing of its world, and the one the executor's
+			// `MockRootTreeChecksOracle` has built to compare the tree's checks is no work of generation's (before, it counted
+			// t − 1 + S).
+			.buildingMockRootWorld: 0,
 			// Every declaration of the top graph.
 			.readingMockTreeNamesReach: t,
 			// Every declaration of the top graph but the root.
@@ -79,8 +79,9 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			// The module's fold of `Sendable` configuration names opens only the added root's own leaves: `Shared` and the
 			// chain were folded for the first root, in the same context.
 			.foldingMockWorldsSendableNames: t - 3,
-			// The capture check the oracle's comparison asks for scans every declaration and finds no `@Sendable` function.
-			.findingMockSendableCapture: t - 1 + s,
+			// No capture check: the one the oracle's comparison asks for is no work of generation's (before, it scanned every
+			// declaration of the world: t − 1 + S).
+			.findingMockSendableCapture: 0,
 			// The reach of unpassable cycle labels, which reads the root's own children's folded subtrees and inserts none of
 			// the root's own labels, since no label of the module is received in two forms (`MockRootCycleSubtrees`,
 			// `candidateLabels`): t − 2; the cycle check, which walks the root and skips each child's subtree, whose closable

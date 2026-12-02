@@ -857,7 +857,8 @@ extension DependencyTreeGenerator {
 			},
 		)
 		let clearance = fold.clearance(ofMockRootRootedAt: promoted.worldRoot, handed: mockRoot)
-		// A world built only for a test's comparison is no work of generation's (`GenerationWork.Step.buildingTypeFactsGraphs`).
+		// A world built, or a capture check run, only for a test's comparison is no work of generation's
+		// (`GenerationWork.Step.buildingTypeFactsGraphs`, `buildingMockRootWorld`, `findingMockSendableCapture`).
 		let generationAsksWorld = (checks.asksWorldForSendableCaptures && !clearance.clearsSendableCapture) || (checks.asksWorldForCycleLabels && !clearance.clearsCycleLabel)
 		var world: TypeFactsGraph?
 		func builtWorld() -> TypeFactsGraph {
@@ -867,11 +868,13 @@ extension DependencyTreeGenerator {
 			let built = GenerationWork.$observer.withValue(generationAsksWorld ? GenerationWork.observer : nil) {
 				TypeFactsGraph(root: promoted.worldRoot, forMockGeneration: true)
 			}
-			GenerationWork.record(built.declarationCount, by: .buildingMockRootWorld)
+			if generationAsksWorld {
+				GenerationWork.record(built.declarationCount, by: .buildingMockRootWorld)
+			}
 			world = built
 			return built
 		}
-		let worldFindsSendableCapture = asksSendableCapture && (comparesTree || !clearance.clearsSendableCapture) ? DeclarationsAnsweringReads(world: builtWorld(), mockRoot: mockRoot, countingWorkAs: .findingMockSendableCapture).sendableFunctionCapturesWrapper : nil
+		let worldFindsSendableCapture = asksSendableCapture && (comparesTree || !clearance.clearsSendableCapture) ? DeclarationsAnsweringReads(world: builtWorld(), mockRoot: mockRoot, countingWorkAs: checks.asksWorldForSendableCaptures && !clearance.clearsSendableCapture ? .findingMockSendableCapture : nil).sendableFunctionCapturesWrapper : nil
 		let worldMayHoldUnpassableCycleLabel = asksCycleLabel && (comparesTree || !clearance.clearsCycleLabel) ? builtWorld().mayHoldUnpassableCycleLabel : nil
 		if comparesTree, let observer = MockRootTreeChecksObservation.comparesFold {
 			observer(MockRootWorldAnswersFoldComparison(
