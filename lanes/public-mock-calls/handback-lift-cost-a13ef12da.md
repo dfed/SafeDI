@@ -34,4 +34,4 @@ match-the-tree debt: 47 (per-type place facts, the remaining cost)
 runs stopped: yes
 rooted sites: 73 on head, 73 on base (base e838018e2); stores of their own 24 and 24
 base: e838018e20611db78321d9377574f40398eff8f2, 0 min behind claude/project-thread-7m497r-247
-changed-line coverage: running (Scripts/changed-line-coverage.sh --first, base e838018e2); the count follows when it lands.
+changed-line coverage: 0 unexecuted (Scripts/changed-line-coverage.sh --first, base e838018e2: the 3 touched suites, 59 tests, execute every changed line)
