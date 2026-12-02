@@ -114,6 +114,79 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_needsTreeForSendableCapturesAlone_whenOnlyPromotedChildsTreeHoldsSendableBuilderCapturingInstantiator() async throws {
+		// `Screen` declares no `Sendable` wrapper: only the tree of `Panel`, which its mock promotes, holds one, so the
+		// root's holdings come from the promoted child's record.
+		let needingTreeByRoot = try await needingTreeByRoot(
+			of: [
+				"""
+				@Instantiable(generateMock: true)
+				public final class Screen: Instantiable {
+				    public init(panel: Panel) {
+				        self.panel = panel
+				    }
+
+				    @Received let panel: Panel
+				}
+				""",
+				Self.panelType(building: "Detail"),
+				Self.detailType,
+				Self.gizmoType,
+			],
+			throwsError: true,
+		)
+		#expect(needingTreeByRoot == ["Screen": [.sendableCaptures]])
+	}
+
+	@Test
+	mutating func mock_needsTreeForSendableCapturesAlone_whenPromotedChildReachesSendableBuilderCapturingInstantiatorThroughRingOfInstantiators() async throws {
+		// `Panel`, which `Screen`'s mock promotes, builds `Hub`, which builds `Panel` again: one cycle of records, whose
+		// member `Hub` holds the `Sendable` wrapper, so `Panel`'s holdings are joined over the cycle.
+		let needingTreeByRoot = try await needingTreeByRoot(
+			of: [
+				"""
+				@Instantiable(generateMock: true)
+				public final class Screen: Instantiable {
+				    public init(panel: Panel) {
+				        self.panel = panel
+				    }
+
+				    @Received let panel: Panel
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Panel: Instantiable {
+				    public init(hubBuilder: Instantiator<Hub>) {
+				        self.hubBuilder = hubBuilder
+				    }
+
+				    @Instantiated let hubBuilder: Instantiator<Hub>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Hub: Instantiable {
+				    public init(panelBuilder: Instantiator<Panel>, gizmoBuilder: Instantiator<Gizmo>, detailBuilder: SendableInstantiator<Detail>) {
+				        self.panelBuilder = panelBuilder
+				        self.gizmoBuilder = gizmoBuilder
+				        self.detailBuilder = detailBuilder
+				    }
+
+				    @Instantiated let panelBuilder: Instantiator<Panel>
+				    @Instantiated let gizmoBuilder: Instantiator<Gizmo>
+				    @Instantiated let detailBuilder: SendableInstantiator<Detail>
+				}
+				""",
+				Self.detailType,
+				Self.gizmoType,
+			],
+			throwsError: true,
+		)
+		#expect(needingTreeByRoot == ["Screen": [.sendableCaptures]])
+	}
+
+	@Test
 	mutating func mock_needsNoTreeForCycleLabels_whenTreeDeclaresLabelItReceivesInTwoFormsOnNoCycle() async throws {
 		// `Screen` declares `token`, which its children receive as `Token` and as `Token?`, but no cycle closes around the
 		// declaration, so the world holds no label a cycle's function could not pass.
@@ -327,6 +400,39 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 		}
 		return findings
 	}
+
+	private static func panelType(building builtName: String) -> String {
+		"""
+		@Instantiable
+		public final class Panel: Instantiable {
+		    public init(gizmoBuilder: Instantiator<Gizmo>, detailBuilder: SendableInstantiator<\(builtName)>) {
+		        self.gizmoBuilder = gizmoBuilder
+		        self.detailBuilder = detailBuilder
+		    }
+
+		    @Instantiated let gizmoBuilder: Instantiator<Gizmo>
+		    @Instantiated let detailBuilder: SendableInstantiator<\(builtName)>
+		}
+		"""
+	}
+
+	private static let detailType = """
+	@Instantiable
+	public final class Detail: Instantiable {
+	    public init(gizmoBuilder: Instantiator<Gizmo>) {
+	        self.gizmoBuilder = gizmoBuilder
+	    }
+
+	    @Received let gizmoBuilder: Instantiator<Gizmo>
+	}
+	"""
+
+	private static let gizmoType = """
+	@Instantiable
+	public final class Gizmo: Instantiable {
+	    public init() {}
+	}
+	"""
 
 	private static func ringType(named name: String, building builtName: String) -> String {
 		let label = "\(builtName.prefix(1).lowercased())\(builtName.dropFirst())Builder"
