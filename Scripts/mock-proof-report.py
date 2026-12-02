@@ -7,6 +7,13 @@ pairs. Every seed FIRST…LAST must have an accepted graph in some shard, no gra
 every pair must be EQUAL. Writes the counts, each seed with no accepted graph, each rejected graph and each pair that is
 not EQUAL to SUMMARY (Markdown, for the job summary) and to standard output, and exits 1 when any is listed: nothing is
 skipped without a line.
+
+An existing entry may allow a pair that is DIFFERENT only where the proof itself shows that the mock's events come in
+production's order for that root (the lead, 12-02): Scripts/mock-proof-allowances.tsv lists each root an entry is
+claimed for (seed, module, type, entry, why), and the shard's pairs.production-order.tsv holds the comparison of the
+pair's records mock with production for that root (folder, then EQUAL or what differs). A DIFFERENT pair is allowed only
+when an allowance names its root and that comparison is EQUAL: order may follow production, and nothing else may
+differ. Otherwise it stays listed, with what is missing.
 """
 import collections
 import os
@@ -20,6 +27,18 @@ def rows(path):
         return [line.rstrip('\n').split('\t') for line in file if line.strip()]
 
 
+ALLOWANCES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mock-proof-allowances.tsv')
+
+
+def allowance_of(folder, allowances):
+    """The allowance naming the root of a pair's folder (`<seed>-<identity>-<module>-<type>`), or None."""
+    name = os.path.basename(folder)
+    for seed, module, type_name, entry, why in allowances:
+        if name.startswith(f'{seed}-') and name.endswith(f'-{module}-{type_name}'):
+            return entry, why
+    return None
+
+
 def main():
     if len(sys.argv) < 4:
         sys.exit(__doc__.split('\n')[0])
@@ -27,7 +46,9 @@ def main():
     summary_path = sys.argv[2]
     graphs = []
     verdicts = []
+    production_orders = {}
     faults = []
+    allowances = [row[:5] for row in rows(ALLOWANCES) or [] if not row[0].startswith('#') and len(row) >= 5]
     for shard in sys.argv[3:]:
         shard_graphs = rows(os.path.join(shard, 'graphs.tsv'))
         shard_verdicts = rows(os.path.join(shard, 'pairs.verdicts.tsv'))
@@ -38,20 +59,38 @@ def main():
             faults.append(f'{shard}: pairs were written and no pairs.verdicts.tsv, so the comparison did not run')
         graphs += shard_graphs
         verdicts += shard_verdicts or []
+        for row in rows(os.path.join(shard, 'pairs.production-order.tsv')) or []:
+            production_orders[row[0]] = row[1] if len(row) > 1 else ''
+
     graphs_by_seed = collections.Counter(int(row[0]) for row in graphs)
     missing = [seed for seed in range(first, last + 1) if graphs_by_seed[seed] == 0]
     rejected = [row for row in graphs if row[2].startswith('rejected')]
-    unequal = [row for row in verdicts if row[1] != 'EQUAL']
+    unequal = []
+    allowed = []
+    for row in verdicts:
+        if row[1] == 'EQUAL':
+            continue
+        allowance = allowance_of(row[0], allowances) if row[1].startswith('DIFFERENT') else None
+        if allowance is None:
+            unequal.append(row)
+        elif production_orders.get(row[0]) == 'EQUAL':
+            allowed.append(row + [f'entry {allowance[0]} ({allowance[1]}); the mock\'s events come in production\'s order'])
+        else:
+            order = production_orders.get(row[0])
+            missing_proof = 'no comparison with production ran' if order is None else f'production\'s order differs: {order}'
+            unequal.append([row[0], f'{row[1]}; entry {allowance[0]} is claimed, and {missing_proof}'])
     outcomes = collections.Counter('pairs' if row[2].startswith('pairs') else row[2] for row in graphs)
     lines = [
         f'Shipped mock proof of seeds {first}…{last}: {len(graphs)} accepted graphs, {dict(sorted(outcomes.items()))};'
-        f' {len(verdicts)} pairs, {len(verdicts) - len(unequal)} EQUAL; {len(missing)} seeds with no accepted graph.',
+        f' {len(verdicts)} pairs, {len(verdicts) - len(unequal) - len(allowed)} EQUAL, {len(allowed)} allowed by an entry;'
+        f' {len(missing)} seeds with no accepted graph.',
         '',
     ]
     lines += [f'- harness: {fault}' for fault in faults]
     lines += [f'- no accepted graph: seed {seed}' for seed in missing]
     lines += [f'- {row[2]}: seed {row[0]} ({row[1]}): {row[3] if len(row) > 3 else ""}' for row in rejected]
     lines += [f'- not EQUAL: {row[0]}: {row[1]}' for row in unequal]
+    lines += [f'- allowed: {row[0]}: {row[2]}; {row[1]}' for row in allowed]
     text = '\n'.join(lines) + '\n'
     print(text, end='')
     with open(summary_path, 'a') as file:

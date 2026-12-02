@@ -1,0 +1,3 @@
+# The roots an existing entry is claimed for in the shipped mock proof (Scripts/mock-proof-report.py): seed, module, type,
+# entry, why. A claim allows a DIFFERENT pair only where the proof shows the mock's events in production's order for that
+# root; order may follow production, and nothing else may differ (the lead, 12-02).
