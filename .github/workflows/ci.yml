@@ -1571,6 +1571,19 @@ jobs:
           ) &
           sampler=$!
           status=0
+          # The test bundle first, then the rest: SwiftPM compiles SafeDICore
+          # twice, in the form the tests link and in the form the SafeDITool
+          # product links, and `--build-tests` runs the two compiles side by
+          # side. One compile holds 5.5 to 6.6 GB and this runner has 7 GB:
+          # side by side they swapped (up to 1.2 GB of swap in use) and took
+          # 42.5 and 43.6 minutes of this step's 55 in runs 46782400275 and
+          # 46767555731, against 20.2 without swap in main's run 46726447301.
+          # Building the test product alone compiles the first form only, and
+          # the second command then finds it built and compiles the other. A
+          # compiler that refuses to build the test product by name leaves
+          # the whole build to the second command, as before.
+          # shellcheck disable=SC2086 # The arguments are words to split.
+          xcrun swift build $SWIFT_TEST_ARGUMENTS --product SafeDIPackageTests || echo "::warning::Building the test product alone failed, so SafeDICore's two compiles run side by side in the build below."
           # shellcheck disable=SC2086 # The arguments are words to split.
           xcrun swift build --build-tests $SWIFT_TEST_ARGUMENTS || status=$?
           kill "$sampler" 2>/dev/null || true
@@ -3043,7 +3056,14 @@ jobs:
   # same 8 MB, since memory is decided where the peak is largest, on their
   # peak in runs with one allocator arena: with glibc's arenas one tool's
   # peak on one graph sits at either of two levels a tenth apart, which
-  # failed changes that used no more memory. It also fails
+  # failed changes that used no more memory. The shapes with a memory limit
+  # of their own (1.15 times, for an ordinary app's graphs and one of many
+  # roots) are held to it on those runs alone for the same reason: one
+  # binary compared with itself read 1.27 to 1.47 times its own peak on
+  # three of them in the timed runs. A change that alters no file the tool
+  # is built from is not compared with its base at all, which is the same
+  # tool; the growth rows, which measure the change's tool alone, still
+  # run. It also fails
   # when a module's `.safedi`
   # file is twice the base's size, because storing seam signatures once made
   # one 400 times its size unnoticed.
@@ -3130,6 +3150,21 @@ jobs:
           echo "head=$head" >> "$GITHUB_OUTPUT"
           echo "base=$base" >> "$GITHUB_OUTPUT"
           echo "head $head, base $base"
+          # Whether any file the tool is built from differs between the two
+          # commits: its sources, the manifest and the dependencies' pins.
+          # Where none does, the head tool is the base tool, and "Compare
+          # Generate Time" does not compare it with the base.
+          tool_sources() {
+            for path in Sources Package.swift Package.resolved; do
+              git rev-parse --verify --quiet "$1:$path" || echo "none"
+            done
+          }
+          if [ "$(tool_sources "$base")" = "$(tool_sources "$head")" ]; then
+            echo "same-sources=true" >> "$GITHUB_OUTPUT"
+            echo "no file the tool is built from differs between them"
+          else
+            echo "same-sources=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Restore the Base Commit's SafeDITool
         id: base-tool
         uses: actions/cache/restore@v6
@@ -3209,13 +3244,22 @@ jobs:
       # container the next run of this step measures, and this comment then
       # carries. RT20-roots-over-tree and RT100-roots-over-tree add about
       # 1.3 minutes (1.2 s and 5.3 s a run of each tool, six runs each, on
-      # a four-core Linux machine). The limit is about twice the
+      # a four-core Linux machine). Five runs with one arena of each tool
+      # on the four shapes with a memory limit of their own add about a
+      # minute (0.6, 0.6, 2.2 and 2.1 s a run on a four-core Linux
+      # machine). The limit is about twice the
       # measurement: a head tool slow enough to pass it fails the wall-time
       # limit on its shapes first.
       - name: Compare Generate Time
         timeout-minutes: 20
+        env:
+          SAME_SOURCES: ${{ steps.commits.outputs.same-sources }}
         run: |
-          python3 -I Scripts/generate-time-check.py --summary "$GITHUB_STEP_SUMMARY" \
+          same_sources=()
+          if [ "$SAME_SOURCES" = true ]; then
+            same_sources=(--same-sources)
+          fi
+          python3 -I Scripts/generate-time-check.py --summary "$GITHUB_STEP_SUMMARY" "${same_sources[@]}" \
             .generate-time/base/SafeDITool .generate-time/head/SafeDITool "$RUNNER_TEMP/generate-time"
       # The lines the change's tool generates for wide graphs, against
       # Scripts/compile-time-baseline.txt: generated code that compiled 2.4
