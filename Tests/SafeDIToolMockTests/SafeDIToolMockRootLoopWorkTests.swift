@@ -347,26 +347,37 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen0 {
-			        func __safeDI_chain0(safeDIOverrides: Chain0.SafeDIMockConfiguration) -> Chain0 {
-			            let chain1: Chain1 = __safeDI_chain1(safeDIOverrides: safeDIOverrides.chain1)
-			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(chain1) } else { Chain0(chain1: chain1) }
-			        }
-			        func __safeDI_chain1(safeDIOverrides: Chain1.SafeDIMockConfiguration) -> Chain1 {
-			            let chain2: Chain2 = __safeDI_chain2(safeDIOverrides: safeDIOverrides.chain2)
-			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(chain2) } else { Chain1(chain2: chain2) }
-			        }
-			        func __safeDI_chain2(safeDIOverrides: Chain2.SafeDIMockConfiguration) -> Chain2 {
-			            let chain3 = if let safeDIBuilder = safeDIOverrides.chain3 { safeDIBuilder() } else { Chain3() }
-			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(chain3) } else { Chain2(chain3: chain3) }
-			        }
 			        func __safeDI_shared(safeDIOverrides: Shared.SafeDIMockConfiguration) -> Shared {
-			            let chain0: Chain0 = __safeDI_chain0(safeDIOverrides: safeDIOverrides.chain0)
+			            let chain0: Chain0 = Chain0.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.chain0)
 			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(chain0) } else { Shared(chain0: chain0) }
 			        }
 			        let shared: Shared = __safeDI_shared(safeDIOverrides: safeDIOverrides.shared)
 			        let own0x0 = if let safeDIBuilder = safeDIOverrides.own0x0 { safeDIBuilder() } else { Own0x0() }
 			        let own0x1 = if let safeDIBuilder = safeDIOverrides.own0x1 { safeDIBuilder() } else { Own0x1() }
 			        return Screen0(shared: shared, own0x0: own0x0, own0x1: own0x1)
+			    }
+			}
+			#endif
+
+			#if DEBUG
+			extension Chain0 {
+			    static func __safeDI_mockBuilder(safeDIOverrides: Chain0.SafeDIMockConfiguration) -> Chain0 {
+			        let chain1: Chain1 = Chain1.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.chain1)
+			        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(chain1) } else { Chain0(chain1: chain1) }
+			    }
+			}
+
+			extension Chain1 {
+			    static func __safeDI_mockBuilder(safeDIOverrides: Chain1.SafeDIMockConfiguration) -> Chain1 {
+			        let chain2: Chain2 = Chain2.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.chain2)
+			        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(chain2) } else { Chain1(chain2: chain2) }
+			    }
+			}
+
+			extension Chain2 {
+			    static func __safeDI_mockBuilder(safeDIOverrides: Chain2.SafeDIMockConfiguration) -> Chain2 {
+			        let chain3 = if let safeDIBuilder = safeDIOverrides.chain3 { safeDIBuilder() } else { Chain3() }
+			        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(chain3) } else { Chain2(chain3: chain3) }
 			    }
 			}
 			#endif
@@ -418,20 +429,8 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen1 {
-			        func __safeDI_chain0(safeDIOverrides: Chain0.SafeDIMockConfiguration) -> Chain0 {
-			            let chain1: Chain1 = __safeDI_chain1(safeDIOverrides: safeDIOverrides.chain1)
-			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(chain1) } else { Chain0(chain1: chain1) }
-			        }
-			        func __safeDI_chain1(safeDIOverrides: Chain1.SafeDIMockConfiguration) -> Chain1 {
-			            let chain2: Chain2 = __safeDI_chain2(safeDIOverrides: safeDIOverrides.chain2)
-			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(chain2) } else { Chain1(chain2: chain2) }
-			        }
-			        func __safeDI_chain2(safeDIOverrides: Chain2.SafeDIMockConfiguration) -> Chain2 {
-			            let chain3 = if let safeDIBuilder = safeDIOverrides.chain3 { safeDIBuilder() } else { Chain3() }
-			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(chain3) } else { Chain2(chain3: chain3) }
-			        }
 			        func __safeDI_shared(safeDIOverrides: Shared.SafeDIMockConfiguration) -> Shared {
-			            let chain0: Chain0 = __safeDI_chain0(safeDIOverrides: safeDIOverrides.chain0)
+			            let chain0: Chain0 = Chain0.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.chain0)
 			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(chain0) } else { Shared(chain0: chain0) }
 			        }
 			        let shared: Shared = __safeDI_shared(safeDIOverrides: safeDIOverrides.shared)

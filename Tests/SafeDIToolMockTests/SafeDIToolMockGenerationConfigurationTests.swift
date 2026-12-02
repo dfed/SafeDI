@@ -653,11 +653,11 @@ struct SafeDIToolMockGenerationConfigurationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_child() -> Child {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.child.leaf { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(leaf) } else { Child(leaf: leaf) }
+		        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Child(leaf: leaf) }
 		        }
-		        let child: Child = __safeDI_child()
+		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 		        return Root(child: child)
 		    }
 		}
@@ -738,11 +738,11 @@ struct SafeDIToolMockGenerationConfigurationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> RootA {
-		        func __safeDI_middle() -> Middle {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.middle.leaf { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = safeDIOverrides.middle.safeDIBuilder { safeDIBuilder(leaf) } else { Middle(leaf: leaf) }
+		        func __safeDI_middle(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Middle(leaf: leaf) }
 		        }
-		        let middle: Middle = __safeDI_middle()
+		        let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
 		        return RootA(middle: middle)
 		    }
 		}
@@ -891,11 +891,11 @@ struct SafeDIToolMockGenerationConfigurationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> RootA {
-		        func __safeDI_middle() -> Middle {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.middle.leaf { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = safeDIOverrides.middle.safeDIBuilder { safeDIBuilder(leaf) } else { Middle(leaf: leaf) }
+		        func __safeDI_middle(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Middle(leaf: leaf) }
 		        }
-		        let middle: Middle = __safeDI_middle()
+		        let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
 		        return RootA(middle: middle)
 		    }
 		}
@@ -937,11 +937,11 @@ struct SafeDIToolMockGenerationConfigurationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> RootB {
-		        func __safeDI_middle() -> Middle {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.middle.leaf { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = safeDIOverrides.middle.safeDIBuilder { safeDIBuilder(leaf) } else { Middle(leaf: leaf) }
+		        func __safeDI_middle(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Middle(leaf: leaf) }
 		        }
-		        let middle: Middle = __safeDI_middle()
+		        let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
 		        return RootB(middle: middle)
 		    }
 		}
@@ -1579,11 +1579,11 @@ struct SafeDIToolMockGenerationConfigurationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Child {
-		        func __safeDI_b() -> B {
-		            let worker = if let safeDIBuilder = safeDIOverrides.b.worker { safeDIBuilder(nil) } else { Worker(c: nil) }
-		            return if let safeDIBuilder = safeDIOverrides.b.safeDIBuilder { safeDIBuilder(worker) } else { B(worker: worker) }
+		        func __safeDI_b(safeDIOverrides: B.SafeDIMockConfiguration) -> B {
+		            let worker = if let safeDIBuilder = safeDIOverrides.worker { safeDIBuilder(nil) } else { Worker(c: nil) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(worker) } else { B(worker: worker) }
 		        }
-		        let b: B = __safeDI_b()
+		        let b: B = __safeDI_b(safeDIOverrides: safeDIOverrides.b)
 		        let c = if let safeDIBuilder = safeDIOverrides.c { safeDIBuilder(b) } else { C(b: b) }
 		        return Child(c: c)
 		    }

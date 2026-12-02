@@ -3594,20 +3594,28 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> AlphaScreen {
-			        func __safeDI_section(safeDIOverrides: Section.SafeDIMockConfiguration) -> Section {
-			            let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
-			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holder) } else { Section(holder: holder) }
-			        }
-			        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
-			            let worker: any Working = if let safeDIBuilder = safeDIOverrides.worker { safeDIBuilder() } else { CoreWorker() }
-			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(worker) } else { Holder(worker: worker) }
-			        }
 			        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
-			            let section: Section = __safeDI_section(safeDIOverrides: safeDIOverrides.section)
+			            let section: Section = Section.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.section)
 			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(section) } else { Panel(section: section) }
 			        }
 			        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
 			        return AlphaScreen(panel: panel)
+			    }
+			}
+			#endif
+
+			#if DEBUG
+			extension Holder {
+			    static func __safeDI_mockBuilder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+			        let worker: any Working = if let safeDIBuilder = safeDIOverrides.worker { safeDIBuilder() } else { CoreWorker() }
+			        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(worker) } else { Holder(worker: worker) }
+			    }
+			}
+
+			extension Section {
+			    static func __safeDI_mockBuilder(safeDIOverrides: Section.SafeDIMockConfiguration) -> Section {
+			        let holder: Holder = Holder.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.holder)
+			        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holder) } else { Section(holder: holder) }
 			    }
 			}
 			#endif
@@ -3642,16 +3650,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> BetaScreen {
-			        func __safeDI_section(safeDIOverrides: Section.SafeDIMockConfiguration) -> Section {
-			            let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
-			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holder) } else { Section(holder: holder) }
-			        }
-			        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
-			            let worker: any Working = if let safeDIBuilder = safeDIOverrides.worker { safeDIBuilder() } else { CoreWorker() }
-			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(worker) } else { Holder(worker: worker) }
-			        }
 			        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
-			            let section: Section = __safeDI_section(safeDIOverrides: safeDIOverrides.section)
+			            let section: Section = Section.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.section)
 			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(section) } else { Panel(section: section) }
 			        }
 			        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)

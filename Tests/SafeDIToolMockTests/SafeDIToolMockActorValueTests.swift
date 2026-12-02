@@ -219,15 +219,17 @@ struct SafeDIToolMockActorValueTests: ~Copyable {
 		        let __safeDI_worker__worker_childBuilder_safeDIBuilder = safeDIOverrides.worker.childBuilder.safeDIBuilder
 		        let __safeDI_worker__worker_childBuilder_name = safeDIOverrides.worker.childBuilder.name
 		        let __safeDI_worker__safeDIBuilder = safeDIOverrides.worker.safeDIBuilder
+		        func __safeDI_tracker() -> Tracker {
+		            return Tracker.__safeDI_init(name: __safeDI_worker__worker_tracker_name(), safeDIBuilder: __safeDI_worker__worker_tracker_safeDIBuilder)
+		        }
+		        func __safeDI_childBuilder(tracker: Tracker) -> Child {
+		            Child.__safeDI_init(tracker: tracker, name: __safeDI_worker__worker_childBuilder_name(), safeDIBuilder: __safeDI_worker__worker_childBuilder_safeDIBuilder)
+		        }
 		        func __safeDI_worker() -> Worker {
-		            func __safeDI_tracker() -> Tracker {
-		                return Tracker.__safeDI_init(name: __safeDI_worker__worker_tracker_name(), safeDIBuilder: __safeDI_worker__worker_tracker_safeDIBuilder)
-		            }
 		            let tracker: Tracker = __safeDI_tracker()
-		            func __safeDI_childBuilder() -> Child {
-		                Child.__safeDI_init(tracker: tracker, name: __safeDI_worker__worker_childBuilder_name(), safeDIBuilder: __safeDI_worker__worker_childBuilder_safeDIBuilder)
+		            let childBuilder = Instantiator<Child> {
+		                __safeDI_childBuilder(tracker: tracker)
 		            }
-		            let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
 		            return Worker.__safeDI_init(tracker: tracker, childBuilder: childBuilder, safeDIBuilder: __safeDI_worker__safeDIBuilder)
 		        }
 		        let worker: Worker = __safeDI_worker()
