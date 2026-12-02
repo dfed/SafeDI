@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 import Foundation
-@testable import SafeDICore
 import Testing
+@testable import SafeDICore
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
@@ -819,8 +819,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	/// What `--tree-forcers-output` lists of a run of `files` in a module named `Feature`, and the files the run generates,
 	/// read from the run a test observes or from one no test observes.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private static let rootCallingPlacelessSeam = [
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private static let rootCallingPlacelessSeam = [
 		seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
 		seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let service: Service"]),
 		seamFixtureType(named: "Service", declarations: []),
