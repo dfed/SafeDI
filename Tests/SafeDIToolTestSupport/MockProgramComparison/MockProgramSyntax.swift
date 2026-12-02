@@ -361,9 +361,13 @@ struct MockProgramText {
 						for parameter in initializer.signature.parameterClause.parameters {
 							guard let defaultValue = parameter.defaultValue?.value else { continue }
 							let name = (parameter.secondName ?? parameter.firstName).unescapedText
-							let text = defaultValue.trimmedDescription
+							// A bare lowercase name in a default is a static member of the type the configuration is
+							// nested in (`label: String = mockLabel` reads `A.mockLabel`), which no home or pair file
+							// declares: it is one constant of that type, the same value on both sides.
+							let staticMember = defaultValue.as(DeclReferenceExprSyntax.self).map(\.baseName.text).flatMap { $0.first?.isLowercase == true ? extensionDeclaration.extendedType.trimmedDescription + "." + $0 : nil }
+							let text = staticMember ?? defaultValue.trimmedDescription
 							guard fieldDefaults[name]?.contains(where: { $0.text == text }) != true else { continue }
-							try fieldDefaults[name, default: []].append((text, reader.expression(defaultValue)))
+							try fieldDefaults[name, default: []].append((text, staticMember.map { .literal($0) } ?? reader.expression(defaultValue)))
 						}
 					}
 				}

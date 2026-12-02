@@ -94,8 +94,9 @@ final class MockProgramScope {
 	let identifier: Int
 	let parent: MockProgramScope?
 	var bindings = [String: Binding]()
-	/// The names a `let` of this scope's body binds that the run has not reached yet: Swift reads none of them before its
-	/// declaration, so a read of one is never of an outer binding of the name.
+	/// The names a `let` of this scope's body binds that the run has not reached yet. Before its declaration, Swift 6.2.1
+	/// reads an outer binding of the name where one exists (`let analytics = analytics` in a nested function reads the
+	/// enclosing function's), and refuses the read ("use of local variable before its declaration") where none does.
 	var declaredLater = Set<String>()
 
 	init(identifier: Int, parent: MockProgramScope?) {
@@ -112,7 +113,7 @@ final class MockProgramScope {
 		if bindings[name] != nil {
 			false
 		} else if declaredLater.contains(name) {
-			true
+			parent?.resolve(name) == nil
 		} else {
 			parent?.isDeclaredLater(name) ?? false
 		}
