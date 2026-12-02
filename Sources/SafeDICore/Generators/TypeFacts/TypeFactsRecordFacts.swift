@@ -104,7 +104,16 @@ struct TypeFactsRecordFacts {
 		}
 		self.entryLocations = entryLocations
 		notGeneratedLocations = scope.instantiatedDependenciesNotGenerated.map { location(ofLabel: $0.property.label) }
+		var fillKeyTexts = [String]()
+		for case let .fill(hole, _, _) in scope.holeArguments {
+			fillKeyTexts.append(ScopeGenerator.fillKey(of: hole))
+		}
+		self.fillKeyTexts = fillKeyTexts
 	}
+
+	/// The key of each fill the scope's call passes (`ScopeGenerator.fillKey(of:)`), in the order of its hole arguments:
+	/// spelled once per record, where each world that walks the call spelled them again (`TypeFactsWalk`).
+	let fillKeyTexts: [String]
 
 	/// Whether each dependency is an alias whose fulfilling label the scope instantiates or forwards, which the alias then
 	/// renames, in the order the instantiable declares them.

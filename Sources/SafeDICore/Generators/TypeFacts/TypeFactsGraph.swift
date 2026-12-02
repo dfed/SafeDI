@@ -184,8 +184,8 @@ struct TypeFactsGraph: Sendable {
 	/// hid what they hide there (`init(topOf:forMockGeneration:mockRootNames:frontierRows:)`).
 	///
 	/// Its records' facts are read from, and made into, `recordFacts`, the mock driver's store (`TypeFactsRecordFacts.ByRecord`).
-	init(roots: [TypeFactsDeclaration], forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, frontierRows: (TypeFactsDeclaration) -> FrontierRows? = { _ in nil }, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
-		let walk = TypeFactsWalk(roots: roots, frontierRows: frontierRows, recordFacts: &recordFacts)
+	init(roots: [TypeFactsDeclaration], forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, frontierRows: (TypeFactsDeclaration) -> FrontierRows? = { _ in nil }, canonicalDeclaration: (TypeFactsDeclaration) -> TypeFactsDeclaration = { $0 }, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
+		let walk = TypeFactsWalk(roots: roots, frontierRows: frontierRows, canonicalDeclaration: canonicalDeclaration, recordFacts: &recordFacts)
 		self.init(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, recordFacts: &recordFacts)
 	}
 
@@ -278,7 +278,7 @@ struct TypeFactsGraph: Sendable {
 		let passUps: [TypeFactsPassUp]
 		let fillHandedMemos: [TypeFactsHandedMemo]
 		var propertyFacts: TypeFactsPropertyFacts
-		let readTable: TypeFactsSharedValues<Read>
+		var readTable: TypeFactsSharedValues<Read>
 		let readIDs: [Int32]
 		var labelTexts: TypeFactsSharedValues<String>
 		let labelIDs: [Int32]
@@ -593,6 +593,20 @@ struct TypeFactsGraph: Sendable {
 
 	private var storage: Storage
 
+	/// The graph with each table it publishes, of properties, their facts, reads, label texts and types, as one run of
+	/// exactly its count (`TypeFactsSharedValues.compacted()`): for a mock world's top graph, whose tables are its task's
+	/// own (`MockWorldsSharedGraph.builtTopGraph(ofWorld:from:)`), so that a world kept until its root is lowered holds
+	/// each table in one block rather than one per publication.
+	mutating func compactingWorldTables() {
+		changeFields { fields in
+			fields.propertyFacts = fields.propertyFacts.compacted()
+			fields.propertyTable = fields.propertyTable.compacted()
+			fields.readTable = fields.readTable.compacted()
+			fields.labelTexts = fields.labelTexts.compacted()
+			fields.typeTable = fields.typeTable.compacted()
+		}
+	}
+
 	/// Changes the graph's columns through one copy of them, in a frame of its own: a caller that sets a column at a time
 	/// would copy every column once per column set, and, inlined, hold a copy of `Fields` in its own frame for each.
 	@inline(never)
@@ -859,9 +873,10 @@ struct TypeFactsGraph: Sendable {
 	/// The fills and dispatchers of a call that decide which of its fills are `@Sendable` (`TypeFactsFillSendability.Call`):
 	/// each fill edge's place, and the dispatchers its record declares (`TypeFactsFillSendability.recordDispatchers(of:)`),
 	/// their keys interned into the world's.
-	fileprivate static func sendabilityCall(at node: Int32, fillEdges: [(edge: Int32, hole: SeamSignature.Hole)], dispatchers: [TypeFactsFillSendability.RecordDispatcher], keys: inout TypeFactsInterner<String>) -> TypeFactsFillSendability.Call {
-		let fills = fillEdges.map { edge, hole in
-			TypeFactsFillSendability.Fill(edge: edge, key: keys.id(of: ScopeGenerator.fillKey(of: hole)), holeIsSendable: hole.isSendable)
+	/// - Parameter fillKeyTexts: The key of each of `fillEdges`' holes, in their order (`TypeFactsRecordFacts.fillKeyTexts`).
+	fileprivate static func sendabilityCall(at node: Int32, fillEdges: [(edge: Int32, hole: SeamSignature.Hole)], fillKeyTexts: [String], dispatchers: [TypeFactsFillSendability.RecordDispatcher], keys: inout TypeFactsInterner<String>) -> TypeFactsFillSendability.Call {
+		let fills = zip(fillEdges, fillKeyTexts).map { fillEdge, fillKeyText in
+			TypeFactsFillSendability.Fill(edge: fillEdge.edge, key: keys.id(of: fillKeyText), holeIsSendable: fillEdge.hole.isSendable)
 		}
 		let interned = dispatchers.map { dispatcher in
 			TypeFactsFillSendability.Dispatcher(
@@ -3615,8 +3630,10 @@ struct TypeFactsWalk {
 	}
 
 	/// The walk from each of `roots` in order; a declaration `frontierRows` gives rows of is a leaf of it. The dispatchers
-	/// of each call it reaches are read from, and made into, `recordFacts`.
-	init(roots: [TypeFactsDeclaration], frontierRows: (TypeFactsDeclaration) -> TypeFactsGraph.FrontierRows?, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
+	/// of each call it reaches are read from, and made into, `recordFacts`. Each declaration an edge leads to is the one
+	/// `canonicalDeclaration` gives of it, an equal one: a mock world's top graph takes the mock worlds' table's, so that its
+	/// nodes hold the table's declarations rather than one more of each per world (`MockWorldsSharedGraph.builtTopGraph(ofWorld:from:)`).
+	init(roots: [TypeFactsDeclaration], frontierRows: (TypeFactsDeclaration) -> TypeFactsGraph.FrontierRows?, canonicalDeclaration: (TypeFactsDeclaration) -> TypeFactsDeclaration = { $0 }, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
 		// Building the graph is an edge: it reads each record's properties and labels once per node, and interns them. The
 		// walk asks for a node's edges once, when it first reaches the node, so in node order, and each edge's entry among
 		// its scope's properties to generate, or among its fills, is appended in edge order.
@@ -3650,9 +3667,9 @@ struct TypeFactsWalk {
 			if !fillEdges.isEmpty {
 				fillHoles += fillEdges
 				fillsOfCalls.append(FillsOfCall(scope: declaration.scope, fillEdges: fillEdges))
-				sendabilityCalls.append(TypeFactsGraph.sendabilityCall(at: nodeIndex, fillEdges: fillEdges, dispatchers: recordFacts.fillSendabilityDispatchers(of: declaration.scope), keys: &fillKeys))
+				sendabilityCalls.append(TypeFactsGraph.sendabilityCall(at: nodeIndex, fillEdges: fillEdges, fillKeyTexts: recordFacts.facts(of: declaration.scope).fillKeyTexts, dispatchers: recordFacts.fillSendabilityDispatchers(of: declaration.scope), keys: &fillKeys))
 			}
-			return edges.map(\.target)
+			return edges.map { canonicalDeclaration($0.target) }
 		}
 		self.graph = graph
 		self.edgeEntries = edgeEntries

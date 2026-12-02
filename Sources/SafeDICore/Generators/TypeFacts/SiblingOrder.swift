@@ -93,6 +93,21 @@ struct TypeFactsPropertyFacts: Sendable {
 		return formsRead(by: fulfilling).contains(where: provided.contains)
 	}
 
+	/// The same facts with each column as one run of exactly its count (`TypeFactsSharedValues.compacted()`).
+	func compacted() -> Self {
+		var compacted = self
+		compacted.labels = labels.compacted()
+		compacted.unwrapped = unwrapped.compacted()
+		compacted.isOptional = isOptional.compacted()
+		compacted.instances = instances.compacted()
+		compacted.isBuilder = isBuilder.compacted()
+		compacted.formsReadStarts = formsReadStarts.compacted()
+		compacted.formsRead = formsRead.compacted()
+		compacted.formsProvidedStarts = formsProvidedStarts.compacted()
+		compacted.formsProvided = formsProvided.compacted()
+		return compacted
+	}
+
 	private func run(of property: Int32, starts: TypeFactsSharedValues<Int32>, columnCount: Int) -> Range<Int> {
 		guard comparesForms else { return 0..<0 }
 		let next = Int(property) + 1

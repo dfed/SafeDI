@@ -225,14 +225,16 @@ extension TypeFactsGraph {
 	/// A mock world's top graph: the world's graph from `root`, in which each declaration `frontierRows` gives rows of is a
 	/// leaf whose subtree is the mock worlds' shared graph's (`MockWorldsSharedGraph`). Its variants of a frontier are the
 	/// calls the world makes into the shared graph, keyed as the world built whole keys them.
-	/// Its records' facts are read from, and made into, `recordFacts`, the mock driver's store.
-	init(topOf root: ConstructionScope, forMockGeneration: Bool, recordFacts: inout TypeFactsRecordFacts.ByRecord, frontierRows: (TypeFactsDeclaration) -> FrontierRows?) {
+	/// Its records' facts are read from, and made into, `recordFacts`, the mock driver's store. Its root is `root`, and each
+	/// declaration an edge leads to is the one `canonicalDeclaration` gives of it (`TypeFactsWalk.init(roots:frontierRows:canonicalDeclaration:recordFacts:)`).
+	init(topOf root: TypeFactsDeclaration, forMockGeneration: Bool, recordFacts: inout TypeFactsRecordFacts.ByRecord, canonicalDeclaration: (TypeFactsDeclaration) -> TypeFactsDeclaration, frontierRows: (TypeFactsDeclaration) -> FrontierRows?) {
 		self.init(
-			roots: [TypeFactsDeclaration(scope: root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false)],
+			roots: [root],
 			forMockGeneration: forMockGeneration,
 			mockRootNames: MockRootNames(),
 			seeds: nil,
 			frontierRows: frontierRows,
+			canonicalDeclaration: canonicalDeclaration,
 			recordFacts: &recordFacts,
 		)
 	}
@@ -469,10 +471,16 @@ struct MockWorldsSharedGraph: Sendable {
 		let unseeded = inputs.unseeded
 		let frontierRowsByNode = inputs.frontierRowsByNode
 		var recordFacts = TypeFactsRecordFacts.ByRecord(reading: inputs.recordFacts)
-		let topGraph = TypeFactsGraph(topOf: table.declaration(ofID: table.rootDeclaration(ofWorld: world)).scope, forMockGeneration: true, recordFacts: &recordFacts) { declaration in
+		// The world's declarations are the table's, which holds every declaration a top graph reaches, so each node is held
+		// once for the module rather than once more per world.
+		var topGraph = TypeFactsGraph(topOf: table.declaration(ofID: table.rootDeclaration(ofWorld: world)), forMockGeneration: true, recordFacts: &recordFacts, canonicalDeclaration: { declaration in
+			table.declarationID(of: declaration).map(table.declaration(ofID:)) ?? declaration
+		}) { declaration in
 			guard let id = table.declarationID(of: declaration), !top.contains(id), let node = unseeded.graph.index(of: declaration) else { return nil }
 			return frontierRowsByNode[node]
 		}
+		// The world numbered its values in tables of its task's own, which no other world shares, so each is kept as one run.
+		topGraph.compactingWorldTables()
 		return answeringParents(of: topGraph, top: top, table: table, shared: unseeded, fold: inputs.parentsFold)
 	}
 
