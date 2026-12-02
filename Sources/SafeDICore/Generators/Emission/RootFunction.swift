@@ -303,10 +303,12 @@ public enum RootFunctionHoisting {
 	/// they are handed (`let x = scope_x`): the tree then declares that body once more, as a function named by its text in
 	/// the path key's layout (`ScopeGenerator.sharedFillBodyFunction`), which no record names. So does one such fill the
 	/// body reaches through two calls (a place two seam calls pass up), each of whose copies in the tree calls that body.
-	/// It reads the records the hoisting's walk found, so the body is walked once.
+	/// It reads the records the hoisting's walk found, so the body is walked once. A fill the root keeps in place, written
+	/// in the function of each call that holds it as the tree writes it, is no fill the root declares once, so it is not
+	/// read.
 	static func holdsFillsWritingOneBody(_ hoisting: Hoisting) -> Bool {
 		var bodies = Set<String>()
-		for record in hoisting.reachedRecords where record.key.calledSeam != nil {
+		for record in hoisting.reachedRecords where record.key.calledSeam != nil && hoisting.declaredNames.contains(record.name) {
 			guard let text = record.key.text else { continue }
 			guard hoisting.reachedOccurrenceCountByName[record.name, default: 0] < 2 else { return true }
 			// safedi-source-rule: allow stringScan — reads the text of each fill the root declares once, once per laid-out root.
