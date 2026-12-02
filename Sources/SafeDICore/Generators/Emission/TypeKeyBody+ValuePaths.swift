@@ -368,7 +368,10 @@ extension TypeKeyLayout {
 	///   - argumentValuesAsRead: The values of the construction's arguments with none of those at the given positions
 	///     replaced, for a closure called with them as the place reads them
 	///     (`ConstructionAlternative.positionsCalledWithArgumentAsRead`).
-	func spelledConstruction(of record: BuiltPlaceRecord, call: String, argumentValues: [String], argumentValuesAsRead: (Set<Int>) -> [String]?, inClass owner: Int, before index: Int) -> String? {
+	///   - callKeeping: The construction's call with the given values of the arguments at the given positions alone, for
+	///     an alternative that builds the place with some arguments left to their defaults
+	///     (`ConstructionAlternative.Use.constructionWhenSet(keepingArgumentsAt:)`).
+	func spelledConstruction(of record: BuiltPlaceRecord, call: String, argumentValues: [String], argumentValuesAsRead: (Set<Int>) -> [String]?, callKeeping: ([String], [Int]) -> String, inClass owner: Int, before index: Int) -> String? {
 		var construction = call
 		if let constructionValue = record.constructionValue {
 			guard let value = spelledValuePath(constructionValue.value, inClass: owner, before: index) else { return nil }
@@ -379,6 +382,8 @@ extension TypeKeyLayout {
 			var conditions = [String]()
 			if let bindingName = alternative.bindingName {
 				conditions.append(bindingName == closure ? "let \(bindingName)" : "let \(bindingName) = \(closure)")
+			} else if case .constructionWhenSet = alternative.use {
+				conditions.append(closure)
 			}
 			for absent in alternative.requiresAbsent {
 				guard let value = spelledValuePath(absent, inClass: owner, before: index) else { return nil }
@@ -408,6 +413,8 @@ extension TypeKeyLayout {
 				callee
 			case let .wrapped(wrapperType):
 				"\(wrapperType.spelledForConstruction)(\(callee))"
+			case let .constructionWhenSet(positions):
+				callKeeping(calledWith, positions)
 			}
 			let value = alternative.resultWrapper.map { "\($0.asSource)(\(result))" } ?? result
 			if conditions.isEmpty {
