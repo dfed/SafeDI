@@ -376,10 +376,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {corpus: base, features: '', starting-seed: 0, iterations: 1250}
-          - {corpus: base, features: '', starting-seed: 1250, iterations: 1250}
-          - {corpus: base, features: '', starting-seed: 2500, iterations: 1250}
-          - {corpus: base, features: '', starting-seed: 3750, iterations: 1250}
+          # Eight shards of 625 seeds, as in ci.yml, whose comment says why.
+          - {corpus: base, features: '', starting-seed: 0, iterations: 625}
+          - {corpus: base, features: '', starting-seed: 625, iterations: 625}
+          - {corpus: base, features: '', starting-seed: 1250, iterations: 625}
+          - {corpus: base, features: '', starting-seed: 1875, iterations: 625}
+          - {corpus: base, features: '', starting-seed: 2500, iterations: 625}
+          - {corpus: base, features: '', starting-seed: 3125, iterations: 625}
+          - {corpus: base, features: '', starting-seed: 3750, iterations: 625}
+          - {corpus: base, features: '', starting-seed: 4375, iterations: 625}
           - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 0, iterations: 80}
           - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 80, iterations: 80}
           - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 160, iterations: 80}
@@ -529,7 +534,7 @@ jobs:
         env:
           BASE: ${{ inputs.base }}
           # coverage-fuzz's matrix, `<corpus>-<starting-seed>` per shard.
-          EXPECTED_SHARDS: base-0 base-1250 base-2500 base-3750 generateDependencyTree-0 generateDependencyTree-80 generateDependencyTree-160 generateDependencyTree-240 generateDependencyTree-320 generateDependencyTree-400 generateDependencyTree-480 generateDependencyTree-560 generateDependencyTree-640 generateDependencyTree-720 generateDependencyTree-800 generateDependencyTree-880 generateDependencyTree-960 generateDependencyTree-1040 generateDependencyTree-1120 generateDependencyTree-1200 generateDependencyTree-1280 generateDependencyTree-1360 generateDependencyTree-1440 generateDependencyTree-1520 generateDependencyTree-1600 generateDependencyTree-1680 generateDependencyTree-1760 generateDependencyTree-1840 generateDependencyTree-1920 generateMockPublic-0 generateMockPublic-500
+          EXPECTED_SHARDS: base-0 base-625 base-1250 base-1875 base-2500 base-3125 base-3750 base-4375 generateDependencyTree-0 generateDependencyTree-80 generateDependencyTree-160 generateDependencyTree-240 generateDependencyTree-320 generateDependencyTree-400 generateDependencyTree-480 generateDependencyTree-560 generateDependencyTree-640 generateDependencyTree-720 generateDependencyTree-800 generateDependencyTree-880 generateDependencyTree-960 generateDependencyTree-1040 generateDependencyTree-1120 generateDependencyTree-1200 generateDependencyTree-1280 generateDependencyTree-1360 generateDependencyTree-1440 generateDependencyTree-1520 generateDependencyTree-1600 generateDependencyTree-1680 generateDependencyTree-1760 generateDependencyTree-1840 generateDependencyTree-1920 generateMockPublic-0 generateMockPublic-500
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           tar -xzf "$TEST_BUNDLE.tar.gz"

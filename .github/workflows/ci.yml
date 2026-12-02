@@ -3563,7 +3563,10 @@ jobs:
       # has pins of its own (fixture hash, accepted count
       # and seed-set sum, known issues); the combine job checks each corpus's shards against its pins, that the
       # shards cover it exactly once, and that every corpus the long run names has a report.
-      # The base corpus runs in four shards: its value oracle compiles every accepted graph's root mocks and mirrors
+      # The base corpus runs in eight shards of 625 seeds. In four of 1250 a shard fuzzed for 23.1 to 27.0 minutes
+      # (run 46807705220) and, with the mock switches on, reached the step's limit of 48 with about 50 seeds of
+      # its 1250 left (Verify run 46815860071); eight are not measured yet.
+      # It is sharded because its value oracle compiles every accepted graph's root mocks and mirrors
       # again, which the smoke batch suggests about doubles a base shard's time (not yet measured on CI). The seam
       # corpus runs in four and the public mock corpus in two, because their graphs cost the most and a shard's
       # time is what a run waits for after its build: in run 43751741235 the base shards fuzzed for 5.3 to 7.7
@@ -3580,19 +3583,35 @@ jobs:
           - corpus: base
             features: ""
             starting-seed: 0
-            iterations: 1250
+            iterations: 625
+          - corpus: base
+            features: ""
+            starting-seed: 625
+            iterations: 625
           - corpus: base
             features: ""
             starting-seed: 1250
-            iterations: 1250
+            iterations: 625
+          - corpus: base
+            features: ""
+            starting-seed: 1875
+            iterations: 625
           - corpus: base
             features: ""
             starting-seed: 2500
-            iterations: 1250
+            iterations: 625
+          - corpus: base
+            features: ""
+            starting-seed: 3125
+            iterations: 625
           - corpus: base
             features: ""
             starting-seed: 3750
-            iterations: 1250
+            iterations: 625
+          - corpus: base
+            features: ""
+            starting-seed: 4375
+            iterations: 625
           - corpus: generateDependencyTree
             features: generateDependencyTree
             starting-seed: 0
@@ -4081,7 +4100,7 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
           # graph-fuzzer's matrix, `<corpus>-<starting-seed>` per shard.
-          EXPECTED_SHARDS: base-0 base-1250 base-2500 base-3750 generateDependencyTree-0 generateDependencyTree-80 generateDependencyTree-160 generateDependencyTree-240 generateDependencyTree-320 generateDependencyTree-400 generateDependencyTree-480 generateDependencyTree-560 generateDependencyTree-640 generateDependencyTree-720 generateDependencyTree-800 generateDependencyTree-880 generateDependencyTree-960 generateDependencyTree-1040 generateDependencyTree-1120 generateDependencyTree-1200 generateDependencyTree-1280 generateDependencyTree-1360 generateDependencyTree-1440 generateDependencyTree-1520 generateDependencyTree-1600 generateDependencyTree-1680 generateDependencyTree-1760 generateDependencyTree-1840 generateDependencyTree-1920 generateMockPublic-0 generateMockPublic-500
+          EXPECTED_SHARDS: base-0 base-625 base-1250 base-1875 base-2500 base-3125 base-3750 base-4375 generateDependencyTree-0 generateDependencyTree-80 generateDependencyTree-160 generateDependencyTree-240 generateDependencyTree-320 generateDependencyTree-400 generateDependencyTree-480 generateDependencyTree-560 generateDependencyTree-640 generateDependencyTree-720 generateDependencyTree-800 generateDependencyTree-880 generateDependencyTree-960 generateDependencyTree-1040 generateDependencyTree-1120 generateDependencyTree-1200 generateDependencyTree-1280 generateDependencyTree-1360 generateDependencyTree-1440 generateDependencyTree-1520 generateDependencyTree-1600 generateDependencyTree-1680 generateDependencyTree-1760 generateDependencyTree-1840 generateDependencyTree-1920 generateMockPublic-0 generateMockPublic-500
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           tar -xzf graph-fuzzer-test-bundle.tar.gz
