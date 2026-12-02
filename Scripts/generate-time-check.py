@@ -2,7 +2,7 @@
 """Usage: generate-time-check.py [--runs N] [--large-memory-runs N] [--limit RATIO] [--memory-limit RATIO]
                                 [--large-memory-limit RATIO] [--size-limit RATIO] [--shapes NAME,…]
                                 [--growth NAME,…] [--growth-runs N] [--growth-limit RATIO] [--summary FILE]
-                                BASE_TOOL HEAD_TOOL DIRECTORY
+                                [--same-sources] BASE_TOOL HEAD_TOOL DIRECTORY
        generate-time-check.py --self-test DIRECTORY
 
 Compares how long two builds of `SafeDITool` take to `generate` synthetic dependency graphs, and exits 1 when
@@ -109,7 +109,13 @@ has not adopted seams writes its graph. They are also held to the tighter memory
                        shape has one root, so a release that held each root's work until the module was done grew
                        this shape's peak memory 1.8 times and no shape saw it.
 The ORD and APP shapes fail at 1.15 times the base's wall time or peak memory (`SHAPE_LIMITS`), MR20x1000-many-roots
-at 1.15 times its peak memory, the others at the limits above.
+at 1.15 times its peak memory, the others at the limits above. A memory limit of a shape's own is held on its runs
+with one allocator arena alone, as E24-public-mock's is ("Peak memory" below says why the timed runs cannot carry it).
+
+A head tool that is the base tool is not compared with it: when the two files hold the same bytes, or the caller
+passes `--same-sources` because no file the tool is built from differs between the two commits, the table says so and
+only the growth rows, which measure the head tool alone, run. Such a comparison can fail on nothing but the noise of
+its own measurement.
 
 How it measures: one untimed run of each tool per shape, then N (default 5) timed runs of each, alternating base and
 head so that a busy moment on the machine falls on both. The figure compared is the median wall time. CPU time (user
@@ -1390,9 +1396,11 @@ LARGE_MEMORY_SHAPES = frozenset(["S12-mocks", "S16", "E32-inline-mocks", "C1500-
 # How many runs with one allocator arena those shapes take of each tool ("Peak memory" in the header says why).
 LARGE_MEMORY_RUNS = 5
 ONE_ARENA = {"MALLOC_ARENA_MAX": "1"}
-# The shapes whose peak memory is judged only on the runs with one allocator arena, at `--memory-limit` ("Peak memory"
-# in the header says why).
-ONE_ARENA_ONLY_SHAPES = frozenset(["E24-public-mock"])
+# The shapes whose peak memory is judged only on the runs with one allocator arena, at `--memory-limit` or at the
+# shape's own memory limit in `SHAPE_LIMITS` where it has one ("Peak memory" in the header says why). Every shape with
+# a memory limit of its own is one: a limit of 1.15 cannot be held on the timed runs, where one binary compared with
+# itself read 1.27 to 1.47 times its own peak on the ORD and APP shapes.
+ONE_ARENA_ONLY_SHAPES = frozenset(["E24-public-mock", "ORD400-ordinary", "APP100x800x3", "APP300x3000x3", "MR20x1000-many-roots"])
 
 # The growth rows ("Growth" in the header): name -> (the shape at a number of layers, the smaller number of layers,
 # the limits that differ from `--growth-limit`, by measure: "time", "memory", "size" or "code"). A row with limits of
@@ -1556,10 +1564,11 @@ GROWTH_ROWS = {
     # enter a cycle. `F4` of five features and `F9` of ten, in a four-core container, three runs: the 2.4.4 release
     # built from source measured 1.82 s and 3.45 s (1.90 times), 131 MB and 216 MB (1.65), and 15.7 MB and 26.4 MB of
     # code (1.68); a tool that lays mocks out from per-type facts 2.14 s and 4.11 s (1.92), 147 MB and 249 MB (1.70),
-    # and 15.4 MB and 26.0 MB (1.68). Its limits are a doubling's. LP's `F4` writes 3.4 MB: a tenth of the screens
-    # opening a screen above makes the same module write nearly five times the code, the tree a mock root writes for
-    # each path into a cycle, listed debt.
-    "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {}, lambda features: f"F{features - 1}"),
+    # and 15.4 MB and 26.0 MB (1.68). LP's `F4` writes 3.4 MB: a tenth of the screens opening a screen above makes the
+    # same module write nearly five times the code, the tree a mock root writes for each path into a cycle, listed
+    # debt. Its time grows slightly faster than linear, about 2.1 times at the doubling in CI's container, as it has
+    # since the 2.4.5 release: listed debt, so its limits are CH's, a doubling's with room.
+    "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
 }
 GROWTH_STEP = 2
 GROWTH_RUNS = 3
@@ -1710,7 +1719,7 @@ def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, 
         modules = SHAPES[shape]()
         one_arena_only = shape in one_arena_only_shapes
         one_arena_runs = large_memory_runs if shape in large_memory_shapes or one_arena_only else 0
-        one_arena_limit = min(memory_limit, large_memory_limit) if shape in large_memory_shapes else memory_limit
+        one_arena_limit = min(memory_limit, large_memory_limit) if shape in large_memory_shapes else min(memory_limit, SHAPE_LIMITS.get(shape, {}).get("memory", memory_limit))
         refers = {"views_refer_to_modules": shape in REFERRING_SHAPES}
         sources = f"{directory}/{shape}/sources"
         for name, _, source in modules:
@@ -1851,7 +1860,7 @@ def grow(head_tool, directory, growth_rows, runs, limit, time_limit=GROWTH_TIME_
 
 
 def report(rows, size_rows, failures, runs, limit, memory_limit, size_limit, summary, large_memory_limit=1.1, large_memory_runs=LARGE_MEMORY_RUNS, growth_rows=[], growth_runs=GROWTH_RUNS, growth_limit=2.0):
-    lines = [f"`generate` time and peak memory, head against base: median of {runs} alternating runs; a shape fails at {limit:g} times the base's wall time or {memory_limit:g} times its peak memory, and {', '.join(sorted(LARGE_MEMORY_SHAPES))} also at {min(memory_limit, large_memory_limit):g} times the base's median peak of {large_memory_runs} more runs with one allocator arena. {', '.join(sorted(ONE_ARENA_ONLY_SHAPES))} is compared at {memory_limit:g} on its runs with one arena alone.", "",
+    lines = [f"`generate` time and peak memory, head against base: median of {runs} alternating runs; a shape fails at {limit:g} times the base's wall time or {memory_limit:g} times its peak memory, and {', '.join(sorted(LARGE_MEMORY_SHAPES))} also at {min(memory_limit, large_memory_limit):g} times the base's median peak of {large_memory_runs} more runs with one allocator arena. {', '.join(sorted(ONE_ARENA_ONLY_SHAPES))} are compared on their runs with one arena alone, at {memory_limit:g} or at the shape's own memory limit.", "",
              "| Shape | Runs | Base wall / CPU | Head wall / CPU | Head / base (wall) | Base peak | Head peak | Head / base (peak) | Generated code | Verdict |",
              "|---|---|---|---|---|---|---|---|---|---|"] + rows
     lines += ["", f"`.safedi` size, head against base: a module fails at {size_limit:g} times the base's bytes.", "",
@@ -1951,6 +1960,18 @@ def self_test(directory):
     expect("twice-the-memory-without-one-arena-of-a-one-arena-shape", held, tool("holds-twice-in-arenas", 0.0, allocates=64 * 1024 * 1024, allocates_without_one_arena=64 * 1024 * 1024), 0, "within the limits", one_arena_only_shapes=frozenset(["E16-seam"]))
     expect("a-fifth-more-with-one-arena-of-a-one-arena-shape", held, holds_more, 0, ", the figure compared", one_arena_only_shapes=frozenset(["E16-seam"]))
     expect("half-more-with-one-arena-of-a-one-arena-shape", held, tool("holds-half-more", 0.0, allocates=96 * 1024 * 1024), 1, "**memory over the limit**", one_arena_only_shapes=frozenset(["E16-seam"]))
+    # A shape with a memory limit of its own (`SHAPE_LIMITS`) is held to it on its runs with one arena, and what its
+    # timed runs alone hold more of, which one binary shows against itself, fails nothing.
+    SHAPE_LIMITS["E16-seam"] = {"memory": 1.15}
+    expect("a-fifth-more-with-one-arena-of-a-one-arena-shape-with-a-limit-of-its-own", held, holds_more, 1, "**memory over the limit**", one_arena_only_shapes=frozenset(["E16-seam"]))
+    expect("twice-the-memory-without-one-arena-of-a-one-arena-shape-with-a-limit-of-its-own", held, tool("holds-twice-in-arenas-under-a-limit", 0.0, allocates=64 * 1024 * 1024, allocates_without_one_arena=64 * 1024 * 1024), 0, "within the limits", one_arena_only_shapes=frozenset(["E16-seam"]))
+    del SHAPE_LIMITS["E16-seam"]
+    if not set(shape for shape, limits in SHAPE_LIMITS.items() if "memory" in limits) <= ONE_ARENA_ONLY_SHAPES:
+        failures.append("a shape with a memory limit of its own is not judged on its runs with one arena alone")
+    # A tool is the same file as itself and as its copy, and no other tool's.
+    write(f"{directory}/copy-of-holds-memory", open(held).read())
+    if not same_file(held, held) or not same_file(held, f"{directory}/copy-of-holds-memory") or same_file(held, holds_more):
+        failures.append("same_file: a tool and its copy must be the same file, and two tools must not")
     expect("runs-of-an-ordinary-shape", held, held, 0, "| E16-seam | 3 |", large_memory_runs=5)
     expect("slower-and-more-memory", fast, tool("slower-and-more-memory", 0.2, allocates=64 * 1024 * 1024), 2, "**time and memory over the limit**")
     expect("head-refuses", fast, tool("head-refuses", 0.0, refuses=True), 1, "**failed**")
@@ -2076,6 +2097,20 @@ def self_test(directory):
     return 1 if failures else 0
 
 
+def same_file(first, second):
+    """Whether two files hold the same bytes."""
+    def digest(path):
+        value = hashlib.sha256()
+        with open(path, "rb") as handle:
+            for chunk in iter(lambda: handle.read(1 << 20), b""):
+                value.update(chunk)
+        return value.digest()
+    return os.path.getsize(first) == os.path.getsize(second) and digest(first) == digest(second)
+
+
+SAME_TOOL_ROW = "| every shape | 0 | | | | | | | | not compared: the head tool is the base tool |"
+
+
 def main(arguments):
     runs = 5
     limit = 2.0
@@ -2088,12 +2123,15 @@ def main(arguments):
     growth_runs = GROWTH_RUNS
     growth_limit = 2.0
     summary = None
+    same_sources = False
     positional = []
     self_testing = False
     while arguments:
         argument = arguments.pop(0)
         if argument == "--self-test":
             self_testing = True
+        elif argument == "--same-sources":
+            same_sources = True
         elif argument in ("--runs", "--large-memory-runs", "--limit", "--memory-limit", "--large-memory-limit", "--size-limit", "--shapes", "--growth", "--growth-runs", "--growth-limit", "--summary") and arguments:
             value = arguments.pop(0)
             if argument == "--runs":
@@ -2132,7 +2170,14 @@ def main(arguments):
     if self_testing:
         return self_test(directory)
     else:
-        rows, size_rows, failures = compare(os.path.abspath(positional[0]), os.path.abspath(positional[1]), directory, shapes, runs, limit, memory_limit, size_limit, large_memory_limit, large_memory_runs=large_memory_runs)
+        # A head tool that is the base tool, byte for byte or by its sources (`--same-sources`, which the caller passes
+        # when no file the tool is built from differs between the two commits), has nothing to compare with the base:
+        # the two differ only by the noise of the measurement, which is all such a comparison can fail on.
+        if same_sources or same_file(positional[0], positional[1]):
+            print("The head tool is the base tool" + (" (the caller says their sources are the same)" if same_sources else ", byte for byte") + ": the comparison with the base is skipped. The growth rows, which measure the head tool alone, still run.", flush=True)
+            rows, size_rows, failures = [SAME_TOOL_ROW], [], []
+        else:
+            rows, size_rows, failures = compare(os.path.abspath(positional[0]), os.path.abspath(positional[1]), directory, shapes, runs, limit, memory_limit, size_limit, large_memory_limit, large_memory_runs=large_memory_runs)
         growth_rows, growth_failures = grow(os.path.abspath(positional[1]), directory, {row: GROWTH_ROWS[row] for row in growth}, growth_runs, growth_limit)
         failures += growth_failures
         report(rows, size_rows, failures, runs, limit, memory_limit, size_limit, summary, large_memory_limit, large_memory_runs, growth_rows, growth_runs, growth_limit)

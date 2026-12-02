@@ -35,6 +35,7 @@ struct Dump: ParsableCommand {
 
 	/// The file's contents as pretty-printed JSON with sorted keys.
 	func json() throws -> String {
+		// safedi-source-rule: allow outsideRead — not on `generate`’s path.
 		let data = try Data(contentsOf: file.asFileURL)
 		let encoder = JSONEncoder()
 		encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

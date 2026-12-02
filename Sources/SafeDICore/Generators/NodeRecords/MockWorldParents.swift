@@ -65,7 +65,7 @@ final class MockWorldParents {
 
 	/// Whether the world reaches `declaration` through exactly one parent. A deliberate gap: a world that takes rows keeps
 	/// refusing a child of a `@Sendable` node with another parent, since rows answer parents from the shared graph, which no
-	/// world logs; a world built whole lays it out (`NodeRecords.mockSendableRefusals(of:in:)`).
+	/// world logs; a world built whole lays it out (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`).
 	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool {
 		sharedParents.hasExactlyOneParent(ofShared: declaration)
 	}
@@ -78,7 +78,7 @@ final class MockWorldParents {
 	/// so the first is the world built whole's. A shared parent is built beneath a root's child at the nearest
 	/// (`MockWorldsTable`), never by the root alone. A parent the world keeps top is asked of the top graph, which lacks
 	/// a shared parent of it (a child of the root a shared declaration builds too); such a node built in a `@Sendable`
-	/// function has two parents, which refuses the world (`NodeRecords.mockSendableRefusals(of:in:)`), so its answer is
+	/// function has two parents, which refuses the world (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`), so its answer is
 	/// never read. A deliberate gap: a world that takes rows keeps refusing a child of a `@Sendable` node that builds children
 	/// of its own, since rows answer parents from the shared graph, which no world logs; a world built whole lays it out,
 	/// reading this answer of the child's parent (`NodeRecords.mockOverridesOfChildren(of:in:slots:)`).
@@ -111,7 +111,7 @@ final class MockWorldParents {
 	/// The answer is the declaration's, over every path the world reaches it by, not one variant's: a world whose calls
 	/// reach two variants of one shared declaration that differ only in the class a read is offered is built whole
 	/// (`MockWorldsSharedGraph.World.builtWholeReason`), and a variant built in a `@Sendable` family is refused where its
-	/// node, or its child, has two parents (`NodeRecords.mockSendableRefusals(of:in:)`), so the paths of a declaration in a
+	/// node, or its child, has two parents (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`), so the paths of a declaration in a
 	/// world that takes rows are those of the variants its calls reach.
 	func answersAbove(_ declaration: DeclarationID, reading property: Property) -> [MockWorldAnswerAbove] {
 		answers(of: ReadOnlyIfAvailable(declaration: declaration, property: property, bindsRename: false))
@@ -194,31 +194,38 @@ final class MockWorldParents {
 		// through parents of one type, which one function holds, where one sees the label only hidden and another sees it,
 		// are refused (`OnlyIfAvailableAnswers.isHidden(atOneCallOf:_:)`).
 		var seenByParentType = [TypeDescription: [OnlyIfAvailableAnswers.Binding]]()
-		for step in walkSteps(beneath: node) {
-			let (graph, parent) = graphAndDeclaration(of: step.parent)
-			let parentType = graph.scope(of: parent).instantiable.concreteInstantiable
-			for parentSeen in table[NodeLabel(node: step.parent, label: label)] ?? [] {
-				let seen = seenByCall(at: step, label: label, parentSeen: parentSeen)
-				guard !seen.isEmpty else { continue }
-				guard let first = seenByParentType[parentType] else {
-					seenByParentType[parentType] = seen
+		// Either refusal answers apart, in one catch. No test nor corpus graph makes the fold below throw: in a mock's world a
+		// call sees its caller's children built before it, or the one declaration they hide (`OnlyIfAvailableAnswers`'
+		// `nearestBindings`, NodeRecords+OnlyIfAvailable.swift:514, which keeps no `Instantiator` built later there), all available, so two calls' declarations differ
+		// only in a declaration one of them lacks, which merges unless it is held lazily, and the table shares no reader only
+		// if available of a label declared lazily (`MockWorldsTable.exclusions(of:nodesByComponent:worldRoots:)`, MockWorldsTable.swift:176). The fixtures
+		// tried, `Panel` forwarded the label beside `Dock` building it after, or building the reader inside it, merge or build
+		// both worlds whole.
+		do {
+			for step in walkSteps(beneath: node) {
+				let (graph, parent) = graphAndDeclaration(of: step.parent)
+				let parentType = graph.scope(of: parent).instantiable.concreteInstantiable
+				for parentSeen in table[NodeLabel(node: step.parent, label: label)] ?? [] {
+					let seen = seenByCall(at: step, label: label, parentSeen: parentSeen)
+					guard !seen.isEmpty else { continue }
+					guard let first = seenByParentType[parentType] else {
+						seenByParentType[parentType] = seen
+						continue
+					}
+					guard !OnlyIfAvailableAnswers.isHidden(atOneCallOf: first, seen) else { throw NodeRecordRefusal.onlyIfAvailableAnsweredApart }
+				}
+			}
+			for seen in seenByEveryCall where !seen.isEmpty {
+				guard let existing = merged else {
+					merged = seen
 					continue
 				}
-				guard !OnlyIfAvailableAnswers.isHidden(atOneCallOf: first, seen) else { return true }
-			}
-		}
-		for seen in seenByEveryCall where !seen.isEmpty {
-			guard let existing = merged else {
-				merged = seen
-				continue
-			}
-			do {
 				merged = try OnlyIfAvailableAnswers.bindings(merging: existing, with: seen, isMockWorld: true)
-			} catch {
-				return true
 			}
+			return false
+		} catch {
+			return true
 		}
-		return false
 	}
 
 	/// What each call by which the world reaches `node` sees of `label`, as `OnlyIfAvailableAnswers` finds what a variant's

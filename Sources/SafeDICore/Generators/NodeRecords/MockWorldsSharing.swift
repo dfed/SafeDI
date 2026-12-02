@@ -734,16 +734,6 @@ struct MockWorldsGraph: Sendable {
 		}
 	}
 
-	/// The world at `index` in `worlds` as the readers before the layout's rounds read it: its slot where a round added it,
-	/// otherwise its top graph made before the rounds and its frontiers, with no call into the shared graph and no reason it
-	/// is built whole (`MockWorldsSharedGraph.standInWorld(ofWorld:)`).
-	///
-	/// The stand-in until part B of the out-root work, which moves an out root's lowering off its world's top graph;
-	/// candidacy and the naming of a root left out read the rows graph instead (`MockWorldsCandidacies`).
-	func standInWorld(ofWorld index: Int) -> MockWorldsSharedGraph.World {
-		shared.standInWorld(ofWorld: index)
-	}
-
 	/// The stand-in world at `index` with why it would be built whole for its calls, from `builtWholeReasons`
 	/// (`MockWorldsSharedGraph.builtWholeReasonsSeedingEveryWorld()`): what the oracles of a test that observes the layout
 	/// read, the candidacy of 031020b91 asking the world's calls.

@@ -124,6 +124,7 @@ extension DependencyTreeGenerator {
 		var decodedStoredSignaturesByModuleName = try await Dictionary(
 			zip(
 				modulesWithStoredSignatures.map(\.moduleName),
+				// safedi-source-rule: allow outsideRead — the processor count decides only how many tasks decode at once; the result is keyed by module, in no completion order.
 				BoundedConcurrency.map(modulesWithStoredSignatures.map(\.storedSignatures), width: ProcessInfo.processInfo.activeProcessorCount) { storedSignatures, _ in
 					try storedSignatures.read()
 				},
@@ -968,6 +969,7 @@ extension DependencyTreeGenerator {
 			keepsFirstPassTrees: keepsFirstPassTrees,
 			seamsReachingThemselves: seamComponents.seamsReachingThemselves,
 		)
+		// safedi-source-rule: allow outsideRead — the processor count decides only how many tasks run a level at once; what they produce depends on no completion order.
 		let width = SeamSignatureObservation.width ?? ProcessInfo.processInfo.activeProcessorCount
 		// Made only when a level runs on more than one task: each task freezes its passes in an ID space of its own.
 		var base: FrozenScopeMap.Base?
@@ -2212,10 +2214,14 @@ extension DependencyTreeGenerator {
 		/// For each site of a hole, the labels the scopes enclosing it declare: the site reads every parameter whose label
 		/// none of them declares.
 		var siteDeclaredLabels = [Set<String>]()
+		/// Where the facts find a site the root reaches, the labels no site reads, of those a node binds or a fill binds from
+		/// its site's struct: a site reads every other label (`ParameterReads(facts:)`). `nil` in the tree's value, which
+		/// lists each site's declared labels instead.
+		var sitesReadEveryLabelExcept: Set<String>?
 
 		/// Whether the tree reads the parameter labeled `label`.
 		func reads(_ label: String) -> Bool {
-			labelsRead.contains(label) || siteDeclaredLabels.contains { !$0.contains(label) }
+			labelsRead.contains(label) || siteDeclaredLabels.contains { !$0.contains(label) } || sitesReadEveryLabelExcept.map { !$0.contains(label) } == true
 		}
 
 		/// Whether the tree reads the parameter labeled `label` inside a `@Sendable` function.

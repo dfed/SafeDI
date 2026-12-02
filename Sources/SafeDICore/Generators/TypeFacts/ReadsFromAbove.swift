@@ -27,10 +27,39 @@ struct BitRows: Sendable {
 	/// Rows in order, each given its columns by `columnsOfRow`, which calls the function it is handed once per column of
 	/// the row, in any order and with repeats.
 	init(rowCount: Int, columnCount: Int, columnsOfRow: (_ row: Int, _ insert: (Int32) -> Void) -> Void) {
+		self.init(rowCount: rowCount, columnCount: columnCount, space: nil, columnsOfRow: columnsOfRow)
+	}
+
+	/// Rows in order whose columns are the IDs `space` holds, each given its columns, by ID, by `columnsOfRow`. The rows
+	/// hold each ID at its slot in the space, so a fold of them sets aside a word per 64 IDs the space holds, never per 64
+	/// IDs of the table the IDs come from; every set that a fold combines with these rows shares the space.
+	init(rowCount: Int, space: BitColumnSpace, columnsOfRow: (_ row: Int, _ insert: (Int32) -> Void) -> Void) {
+		self.init(rowCount: rowCount, columnCount: space.ids.count, space: space, columnsOfRow: columnsOfRow)
+	}
+
+	/// Rows in order over the columns `rows` can hold, in its space where it has one, each given its columns, by ID, by
+	/// `columnsOfRow`: rows a fold combines with `rows`.
+	init(rowCount: Int, columnsOf rows: BitRows, columnsOfRow: (_ row: Int, _ insert: (Int32) -> Void) -> Void) {
+		self.init(rowCount: rowCount, columnCount: rows.columnCount, space: rows.space, columnsOfRow: columnsOfRow)
+	}
+
+	private init(rowCount: Int, columnCount: Int, space: BitColumnSpace?, columnsOfRow: (_ row: Int, _ insert: (Int32) -> Void) -> Void) {
 		var accumulator = RowAccumulator(columnCount: columnCount)
-		self.init(columnCount: columnCount)
+		self.init(columnCount: columnCount, space: space)
 		for row in 0..<rowCount {
-			columnsOfRow(row) { column in
+			columnsOfRow(row) { id in
+				let column: Int32
+				if let space {
+					// Every ID a row of the space is given is one the space holds: its maker numbers what the rows are given. One
+					// it lacks would be left out without a sign, so a test's observer is told of it.
+					guard let slot = space.slot(of: id) else {
+						BitColumnSpaceObservation.observer?(.idOutsideSpace(id))
+						return
+					}
+					column = slot
+				} else {
+					column = id
+				}
 				let (word, bit) = Int(column).quotientAndRemainder(dividingBy: 64)
 				_ = accumulator.add(1 << UInt64(bit), toWord: Int32(word))
 			}
@@ -64,13 +93,30 @@ struct BitRows: Sendable {
 		}
 	}
 
-	fileprivate init(columnCount: Int) {
-		self.columnCount = columnCount
+	/// Whether these rows number their columns as `rows` do: the same width and the same space, or both no space. A fold
+	/// masks one row with another column by column, so rows of two numberings combine the wrong bits.
+	fileprivate func sharesColumns(with rows: BitRows) -> Bool {
+		columnCount == rows.columnCount && space?.ids == rows.space?.ids
 	}
 
+	fileprivate init(columnCount: Int, space: BitColumnSpace? = nil) {
+		self.columnCount = columnCount
+		self.space = space
+	}
+
+	/// Empty rows over the columns of `rows`, in its space.
+	fileprivate init(sharingColumnsOf rows: BitRows) {
+		self.init(columnCount: rows.columnCount, space: rows.space)
+	}
+
+	/// The columns a row can hold: the slots of `space` where the rows have one.
 	let columnCount: Int
 
-	func contains(_ column: Int32, inRow row: Int) -> Bool {
+	/// The IDs the columns stand for, a column per ID at its slot; `nil` where each column is its own ID.
+	let space: BitColumnSpace?
+
+	func contains(_ id: Int32, inRow row: Int) -> Bool {
+		guard let column = column(of: id) else { return false }
 		let (word, bit) = Int(column).quotientAndRemainder(dividingBy: 64)
 		for index in Int(rowStarts[row])..<Int(rowEnds[row]) where wordIndices[index] == Int32(word) {
 			return wordBits[index] & 1 << UInt64(bit) != 0
@@ -78,34 +124,35 @@ struct BitRows: Sendable {
 		return false
 	}
 
-	/// The columns set in a row, in increasing order.
+	/// The IDs set in a row, in increasing order: a space's slots are in the order of its IDs.
 	func columns(inRow row: Int) -> [Int32] {
 		var columns = [Int32]()
 		for index in Int(rowStarts[row])..<Int(rowEnds[row]) {
 			var word = wordBits[index]
 			while word != 0 {
-				columns.append(wordIndices[index] * 64 + Int32(word.trailingZeroBitCount))
+				columns.append(id(ofColumn: wordIndices[index] * 64 + Int32(word.trailingZeroBitCount)))
 				word &= word - 1
 			}
 		}
 		return columns
 	}
 
-	/// Hands each column set in a row to `body`, in increasing order, with its rank: how many columns of the row precede it.
+	/// Hands each ID set in a row to `body`, in increasing order, with its rank: how many IDs of the row precede it.
 	func forEachColumn(inRow row: Int, _ body: (_ column: Int32, _ rank: Int) -> Void) {
 		var rank = 0
 		for index in Int(rowStarts[row])..<Int(rowEnds[row]) {
 			var word = wordBits[index]
 			while word != 0 {
-				body(wordIndices[index] * 64 + Int32(word.trailingZeroBitCount), rank)
+				body(id(ofColumn: wordIndices[index] * 64 + Int32(word.trailingZeroBitCount)), rank)
 				rank += 1
 				word &= word - 1
 			}
 		}
 	}
 
-	/// How many columns of a row precede `column`, where the row holds it; `nil` where it does not.
-	func rank(of column: Int32, inRow row: Int) -> Int? {
+	/// How many IDs of a row precede `id`, where the row holds it; `nil` where it does not.
+	func rank(of id: Int32, inRow row: Int) -> Int? {
+		guard let column = column(of: id) else { return nil }
 		let (word, bit) = Int(column).quotientAndRemainder(dividingBy: 64)
 		var rank = 0
 		for index in Int(rowStarts[row])..<Int(rowEnds[row]) {
@@ -120,6 +167,18 @@ struct BitRows: Sendable {
 			}
 		}
 		return nil
+	}
+
+	/// The column of `id`: its slot in the space, or the ID itself where there is none.
+	fileprivate func column(of id: Int32) -> Int32? {
+		guard let space else { return id }
+		return space.slot(of: id)
+	}
+
+	/// The ID a column stands for.
+	private func id(ofColumn column: Int32) -> Int32 {
+		guard let space else { return column }
+		return space.ids[Int(column)]
 	}
 
 	/// The words held, for a test to count what a fold keeps.
@@ -191,6 +250,53 @@ struct BitRows: Sendable {
 	private var wordBits = [UInt64]()
 }
 
+/// The IDs of a table, such as the module's reads, that one world touches, each given a slot in increasing ID order, so a
+/// fold over that world's rows of them is as wide as what the world touches, whatever the table holds. Made once per world
+/// and shared by every fold whose rows it numbers. The order of the slots is the order of the IDs, which is the order the
+/// module gave them in, build order; a reader of a row gets its IDs in that order, as it did before rows were numbered so.
+struct BitColumnSpace: Sendable {
+	init(ids: some Sequence<Int32>) {
+		let ids = Array(Set(ids)).sorted()
+		var slotByID = [Int32: Int32](minimumCapacity: ids.count)
+		for (slot, id) in ids.enumerated() {
+			slotByID[id] = Int32(slot)
+		}
+		self.ids = ids
+		self.slotByID = slotByID
+	}
+
+	/// The IDs, in increasing order, one per slot.
+	let ids: [Int32]
+
+	/// The slot of `id`, where the space holds it.
+	func slot(of id: Int32) -> Int32? {
+		slotByID[id]
+	}
+
+	/// The entries the space holds, for a test to count: each ID in its list and in its lookup.
+	var entryCount: Int {
+		2 * ids.count
+	}
+
+	private let slotByID: [Int32: Int32]
+}
+
+/// What a test watches of rows whose columns a `BitColumnSpace` numbers. Neither finding ever happens: a space's maker
+/// numbers every ID its rows are given, and a fold's rows all share its own reads' columns. Each would drop or misplace a
+/// read without a sign, so the test executors record an issue for each (`BitColumnSpaceChecks`), and the tool pays a
+/// read of the task-local only where one happens or a fold starts.
+public enum BitColumnSpaceObservation {
+	public enum Finding: Sendable, Equatable {
+		/// A row of a space was handed this ID, which the space does not hold, and left it out.
+		case idOutsideSpace(Int32)
+		/// `ReadsFromAbove` was handed hidden rows, or made-again calls' answered rows, whose columns are numbered otherwise
+		/// than its own reads'.
+		case foldOverRowsOfOtherSpaces
+	}
+
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (Finding) -> Void>?
+}
+
 /// One row being gathered: a word per 64 columns, allocated once for every row a fold gathers, and the words a bit was set
 /// in, so emptying it costs what it held, never its width.
 private struct RowAccumulator {
@@ -255,12 +361,17 @@ struct ReadsFromAbove: Sendable {
 	///   - hiddenAtEdge: The reads each edge, a row per edge by its position, hides from its source beside what the source
 	///     hides: what a fill's scope struct hands the fill along the call's fill edge. `nil` where no edge hides any.
 	///   - madeAgain: The world's made-again calls, or `nil` for a world with no loop of builders.
-	init(graph: OrderedGraph<some Hashable & Sendable>, own: BitRows, hidden: BitRows, followsEdge: (_ edgeIndex: Int) -> Bool = { _ in true }, hiddenAtEdge: BitRows? = nil, madeAgain: MadeAgainEdges? = nil) {
-		var rows = BitRows(columnCount: own.columnCount)
+	///   - served: The rows the fold takes rather than folds, of nodes off every cycle, or `nil` where it folds every
+	///     node: a served node holds no row here, and a node with an edge to it takes the served row as its target's.
+	init(graph: OrderedGraph<some Hashable & Sendable>, own: BitRows, hidden: BitRows, followsEdge: (_ edgeIndex: Int) -> Bool = { _ in true }, hiddenAtEdge: BitRows? = nil, madeAgain: MadeAgainEdges? = nil, served: ServedReadRows? = nil) {
+		if let observer = BitColumnSpaceObservation.observer, !([hidden] + (hiddenAtEdge.map { [$0] } ?? []) + (madeAgain.map { [$0.answered] } ?? [])).allSatisfy({ $0.sharesColumns(with: own) }) {
+			observer(.foldOverRowsOfOtherSpaces)
+		}
+		var rows = BitRows(sharingColumnsOf: own)
 		rows.reserveRows(graph.nodes.count)
-		// Every row is a union of nodes' own reads, so where no node reads anything every row is empty, and the fold reads
-		// no word: the rows the walk below would leave, with none of its setup.
-		guard own.wordCount > 0 else {
+		// Every row is a union of nodes' own reads and served rows, so where no node reads anything and none is served every
+		// row is empty, and the fold reads no word: the rows the walk below would leave, with none of its setup.
+		guard own.wordCount > 0 || served != nil else {
 			self.rows = rows
 			work = 0
 			return
@@ -286,26 +397,50 @@ struct ReadsFromAbove: Sendable {
 			nextSlotByComponent[component] += 1
 		}
 		// A cycle's rows while it is folded, a row per member, each pointed at its words again whenever it gains a read.
-		var memberRows = BitRows(columnCount: own.columnCount)
+		var memberRows = BitRows(sharingColumnsOf: own)
 		var memberSlotByNode = [Int32](repeating: -1, count: graph.nodes.count)
 		var work = 0
+		/// Adds the row of `target`, a node outside the component being folded, without what `exclusion` holds, and
+		/// returns whether that set a bit the accumulator lacked: the row served of it, or the one folded.
+		func addFinishedRow(of target: Int, excluding exclusion: RowAccumulator) -> Bool {
+			guard let servedRow = served?.row(ofNode: target) else {
+				work += rows.wordCount(ofRow: target)
+				return rows.add(row: target, to: &accumulator, excluding: exclusion)
+			}
+			var changed = false
+			var lastWord: Int32 = -1
+			// A served row holds read IDs, and the fold's columns are their slots in its space, which holds every read of a
+			// served row a folded node takes (`TypeFactsGraph.readColumns`).
+			for column in servedRow.compactMap({ rows.column(of: $0) }) {
+				let (word, bit) = column.quotientAndRemainder(dividingBy: 64)
+				if word != lastWord {
+					lastWord = word
+					work += 1
+				}
+				if accumulator.add((1 << UInt64(bit)) & ~exclusion.bits(ofWord: word), toWord: word) {
+					changed = true
+				}
+			}
+			return changed
+		}
 		// A component's number is lower than that of every component that reaches it, so every target outside the
 		// component is complete when the component starts.
 		for component in 0..<componentCount {
 			let members = nodesByComponent[Int(componentStarts[component])..<Int(componentStarts[component + 1])]
 			if members.count == 1, let index = members.first.map(Int.init), !(madeAgain?.isOnReadCycle[index] ?? graph.isOnCycle(index)) {
+				// A served node's row is the one served: the fold holds none of it, and folds nothing beneath it.
+				guard served?.row(ofNode: index) == nil else { continue }
 				mask.load(row: index, of: hidden)
 				own.add(row: index, to: &accumulator)
 				for edgeIndex in graph.edgeIndices(from: index) where followsEdge(edgeIndex) {
-					let target = graph.edgeTargets[edgeIndex]
-					work += rows.wordCount(ofRow: Int(target))
+					let target = Int(graph.edgeTargets[edgeIndex])
 					if let hiddenAtEdge, hiddenAtEdge.wordCount(ofRow: edgeIndex) > 0 {
 						edgeMask.load(row: index, of: hidden)
 						edgeMask.load(row: edgeIndex, of: hiddenAtEdge)
-						_ = rows.add(row: Int(target), to: &accumulator, excluding: edgeMask)
+						_ = addFinishedRow(of: target, excluding: edgeMask)
 						edgeMask.drain { _, _ in }
 					} else {
-						_ = rows.add(row: Int(target), to: &accumulator, excluding: mask)
+						_ = addFinishedRow(of: target, excluding: mask)
 					}
 				}
 				mask.drain { _, _ in }
@@ -358,11 +493,8 @@ struct ReadsFromAbove: Sendable {
 							if memberRows.add(row: Int(targetSlot), to: &accumulator, excluding: exclusion) {
 								changed = true
 							}
-						} else {
-							work += rows.wordCount(ofRow: Int(target))
-							if rows.add(row: Int(target), to: &accumulator, excluding: exclusion) {
-								changed = true
-							}
+						} else if addFinishedRow(of: Int(target), excluding: exclusion) {
+							changed = true
 						}
 					}
 					mask.load(row: index, of: hidden)
@@ -416,4 +548,111 @@ struct ReadsFromAbove: Sendable {
 	func reads(of index: Int) -> [Int32] {
 		rows.columns(inRow: index)
 	}
+}
+
+/// The rows a fold of reads from above takes rather than folds (`ReadsFromAbove.init(…served:)`): the module's row of each
+/// clean declaration an earlier world handed it (`TypeFactsModuleReads`), by the module's read IDs, which are the world's.
+struct ServedReadRows: Sendable {
+	/// - Parameters:
+	///   - rowByNode: Each node's position in `rows`, or -1 for a node not served.
+	///   - rows: The module's rows of reads, each in increasing read ID, held once for every world that reads them.
+	///   - labelRows: The labels of each row of `rows` asks about, each once, in read order.
+	init(rowByNode: [Int32], rows: TypeFactsSharedValues<[Int32]>, labelRows: TypeFactsSharedValues<[Int32]>) {
+		self.rowByNode = rowByNode
+		self.rows = rows
+		self.labelRows = labelRows
+	}
+
+	/// The reads of node `index`'s subtree from above, in increasing ID, where the node is served.
+	func row(ofNode index: Int) -> [Int32]? {
+		let row = rowByNode[index]
+		return row < 0 ? nil : rows[Int(row)]
+	}
+
+	/// The labels node `index`'s subtree reads from above, each once, in read order, where the node is served.
+	func labelRow(ofNode index: Int) -> [Int32]? {
+		let row = rowByNode[index]
+		return row < 0 ? nil : labelRows[Int(row)]
+	}
+
+	private let rowByNode: [Int32]
+	private let rows: TypeFactsSharedValues<[Int32]>
+	private let labelRows: TypeFactsSharedValues<[Int32]>
+}
+
+/// A world's reads from above, the one place every reader of them asks: a node the module serves
+/// (`TypeFactsModuleReads`) reads the module's row, and any other node the world's own fold, which stops at served nodes
+/// (`ReadsFromAbove`). Each row is in increasing read ID, as the world's fold of every node would give it.
+struct TypeFactsWorldReads: Sendable {
+	init(fold: ReadsFromAbove, served: ServedReadRows?) {
+		self.fold = fold
+		self.served = served
+	}
+
+	/// What the node's subtree reads from above it, in increasing ID order.
+	func columns(inRow index: Int) -> [Int32] {
+		served?.row(ofNode: index) ?? fold.rows.columns(inRow: index)
+	}
+
+	/// What the node's subtree reads from above it, in increasing ID order.
+	func reads(of index: Int) -> [Int32] {
+		columns(inRow: index)
+	}
+
+	/// Hands each read of the node's row to `body` in increasing order, with its rank in the row.
+	func forEachColumn(inRow index: Int, _ body: (_ column: Int32, _ rank: Int) -> Void) {
+		guard let row = served?.row(ofNode: index) else {
+			fold.rows.forEachColumn(inRow: index, body)
+			return
+		}
+		for (rank, column) in row.enumerated() {
+			body(column, rank)
+		}
+	}
+
+	/// The position of `column` among the node's reads, or `nil` where the node does not read it.
+	func rank(of column: Int32, inRow index: Int) -> Int? {
+		guard let row = served?.row(ofNode: index) else {
+			return fold.rows.rank(of: column, inRow: index)
+		}
+		var low = 0
+		var high = row.count
+		while low < high {
+			let middle = (low + high) / 2
+			if row[middle] < column {
+				low = middle + 1
+			} else {
+				high = middle
+			}
+		}
+		return low < row.count && row[low] == column ? low : nil
+	}
+
+	/// Whether the node reads the module's row rather than one of the world's.
+	func isServed(_ index: Int) -> Bool {
+		served?.row(ofNode: index) != nil
+	}
+
+	/// The module's row of the node's reads, in increasing ID, where the module serves the node.
+	func servedRow(ofNode index: Int) -> [Int32]? {
+		served?.row(ofNode: index)
+	}
+
+	/// The labels of the module's row of the node's reads, each once, in read order, where the module serves the node.
+	func servedLabelRow(ofNode index: Int) -> [Int32]? {
+		served?.labelRow(ofNode: index)
+	}
+
+	/// The words the world holds of its own rows, for a test to count what a world keeps.
+	var wordCount: Int {
+		fold.rows.wordCount
+	}
+
+	/// The words the world's fold read from its edges' targets (`ReadsFromAbove.work`).
+	var work: Int {
+		fold.work
+	}
+
+	private let fold: ReadsFromAbove
+	private let served: ServedReadRows?
 }

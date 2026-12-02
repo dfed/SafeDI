@@ -70,7 +70,7 @@ struct FillInnerScopes: Sendable {
 	/// - Throws: `NodeRecordRefusal.fill` where the call is inside a fill of an enclosing call that reaches one of its levels
 	///   (`reentersEnclosingCall(_:in:)`), or is reached along several paths from the mock root, each of which may hand its
 	///   fills other levels.
-	static func ofPublicMockCall(_ call: DeclarationID, in world: some NodeRecordSources, mockRootHoles: SeamHoles?) throws(NodeRecordRefusal) -> FillInnerScopes {
+	static func ofPublicMockCall(_ call: DeclarationID, in world: some NodeRecordSources & NodeRecordFillFacts, mockRootHoles: SeamHoles?) throws(NodeRecordRefusal) -> FillInnerScopes {
 		guard !reentersEnclosingCall(call, in: world) else { throw .fill }
 		guard let mockRootHoles else {
 			return levelsTakingNoStruct(of: world.scope(of: call))
