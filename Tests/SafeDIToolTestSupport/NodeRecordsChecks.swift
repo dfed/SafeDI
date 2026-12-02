@@ -1096,8 +1096,8 @@ private final class NodeRecordsOracleEvents: Sendable {
 /// The bound on the walk text the mock proof runs (`NodeRecordsChecks.outcomeJudgingMockText(of:)`). A walk nests one
 /// builder function per level of its tree, indented one level deeper each, so its text grows with the square of a chain's
 /// depth (2.8 MB at 400 features, 37 MB at 1,600), and reading and running it grows faster still. Only the tests named
-/// here, whose subject is the generator's depth and whose chain of twenty is proved and compiled by its own test, skip the
-/// proof above the bound; any other root above it fails, so no fixture or corpus graph is ever skipped quietly. The tool's
+/// here, whose subject is the generator's depth or fan-out and whose smaller shape is proved by a test of its own or by
+/// the same test, skip the proof above the bound; any other root above it fails, so no fixture or corpus graph is ever skipped quietly. The tool's
 /// own time on the chain (`Scripts/generate-time-check.py`) checks its growth.
 public enum MockProofSizeBound {
 	/// The largest walk text, in UTF-8 bytes, the proof runs.
@@ -1107,6 +1107,9 @@ public enum MockProofSizeBound {
 	public static let testsSkippingWalksAboveBound: Set<String> = [
 		"run_writesMock_whenTypeWhoseMockIsGeneratedStartsAChainOfFifteenHundredFeaturesEachInstantiatingTheNext()",
 		"run_keepsReadLogsGrowingWithTheChain_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachInstantiatingTheNext()",
+		// Layers of three screens, each building every screen of the next: the walk nests a copy of each layer's builders in
+		// every caller, so its text grows threefold a layer (7 MB at eight). The same test proves the shape at four layers.
+		"generate_visitsEachGeneratorOnceCollectingTypesOfMock_whenEveryScreenBuildsEveryScreenOfNextLayer()",
 	]
 
 	public enum Judgment: Equatable {
