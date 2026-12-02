@@ -3212,7 +3212,7 @@ struct TypeFactsGraph: Sendable {
 	/// the type instantiates or forwards a property of that label, which the alias then renames; and, for a call that passes
 	/// fills, each label the fills' trees receive, whose declaration the call hands them. A leaf reads nothing of its own:
 	/// its scope's own dependencies read for it.
-	static func ownReads(of node: TypeFactsDeclaration, forMockGeneration: Bool, ids: inout TypeFactsWorldIDs, recordFacts: (ConstructionScope) -> TypeFactsRecordFacts, formsReadOnlyIfAvailable: inout [OnlyIfAvailableForm]) -> [Read] {
+	static func ownReads(of node: TypeFactsDeclaration, forMockGeneration: Bool, isBuiltInCycleFunction: Bool = false, ids: inout TypeFactsWorldIDs, recordFacts: (ConstructionScope) -> TypeFactsRecordFacts, formsReadOnlyIfAvailable: inout [OnlyIfAvailableForm]) -> [Read] {
 		var reads = [Read]()
 		switch node.key.leaf {
 		case .none:
@@ -3226,7 +3226,11 @@ struct TypeFactsGraph: Sendable {
 				let label = ids.labelID(of: fulfillingProperty)
 				if node.isOnlyIfAvailableAlias {
 					appendReceiveReads(of: label, onlyIfAvailable: true, forMockGeneration: forMockGeneration, to: &reads)
-					reads.append(Read(.optionalRename, label: label))
+					// A rename a member of a cycle binds reads what its function is handed, which carries `nil` or the
+					// declaration alike, so one function serves both: it keys by rule 1 alone.
+					if !isBuiltInCycleFunction {
+						reads.append(Read(.optionalRename, label: label))
+					}
 					formsReadOnlyIfAvailable.append(OnlyIfAvailableForm(label: label, kind: fulfillingProperty.asUnwrappedProperty.propertyType))
 				} else {
 					reads.append(Read(.alias, label: label))
@@ -3259,7 +3263,8 @@ struct TypeFactsGraph: Sendable {
 					// optional rename channel where it is only if available, which this scope's own binding of the label hides
 					// from above; the scope reads it for the leaf, so its answer reaches it, and a rename bound to a declaration
 					// at one call and to `nil` at another is two variants.
-					if fulfillingProperty.label == dependency.property.label {
+					// A member of a cycle reads what its function is handed, as an alias leaf beneath it does.
+					if fulfillingProperty.label == dependency.property.label, !onlyIfAvailable || !isBuiltInCycleFunction {
 						reads.append(Read(onlyIfAvailable ? .optionalRename : .alias, label: label))
 					}
 					if onlyIfAvailable {
