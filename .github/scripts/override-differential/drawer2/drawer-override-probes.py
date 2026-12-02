@@ -213,21 +213,28 @@ def spell_parameter(maker, type_text, tag):
     return maker.closure(type_text, tag)
 
 
+def parameter_kind(type_text):
+    """The spelling a parameter's type asks for, which names a probe's kind (dropped-kinds.py counts them)."""
+    shape = closure_shape(type_text)
+    if shape is None: return "value"
+    return "autoclosure" if "@autoclosure" in type_text else "closure"
+
+
 def struct_of(type_text, structs):
     type_text = strip_attributes(type_text)
     return type_text if type_text in structs else None
 
 
 def field_paths(struct_name, structs, seen, maker, path):
-    """Yields (label path, argument expression, nested labels, leaf argument) for every field below struct_name."""
+    """Yields (label path, argument expression, nested labels, leaf argument, kind) for every field below struct_name."""
     for label, type_text in structs[struct_name]:
         positional = label.startswith("_ ")
         tag = ".".join(path + [label.split()[-1]])
         nested = struct_of(type_text, structs)
         if nested:
             if nested in seen or len(path) >= 5: continue
-            for inner_tag, inner, labels, leaf in field_paths(nested, structs, seen | {nested}, maker, path + [label]):
-                yield inner_tag, f"{label}: .init({inner})", [label] + labels, leaf
+            for inner_tag, inner, labels, leaf, kind in field_paths(nested, structs, seen | {nested}, maker, path + [label]):
+                yield inner_tag, f"{label}: .init({inner})", [label] + labels, leaf, kind
             continue
         if closure_shape(type_text) is None:  # a stored value (a hand-written default parameter): a value unlike its default
             value = maker.build(type_text, {}, tag)
@@ -238,7 +245,9 @@ def field_paths(struct_name, structs, seen, maker, path):
             value = maker.closure(type_text, tag)
         if value is None: continue
         argument = value if positional else f"{label}: {value}"
-        yield tag, argument, [], argument
+        name = label.split()[-1]
+        kind = "override " + (name if name in ("safeDIBuilder", "defaultStamp") else parameter_kind(type_text) + " field")
+        yield tag, argument, [], argument, kind + (", override nested field" if path else "")
 
 
 def merged(fields):
@@ -290,15 +299,17 @@ def main():
     maker.mockable = {root for root, params in roots if counts[root] == 1 and all(d for _, _, d in params)}
     for root, params in roots:
         if counts[root] > 1: continue  # one module's mock of a type another module mocks too: the call is ambiguous
-        required, required_by_label = [], {}
+        required, required_by_label, required_kinds = [], {}, []
         for label, type_text, has_default in params:
             if has_default: continue
+            if parameter_kind(type_text) != "value": required_kinds.append(f"required {parameter_kind(type_text)} parameter")
             value = spell_parameter(maker, type_text, label)
             if value is None: break
             required.append(f"{label}: {value}"); required_by_label[label] = f"{label}: {value}"
         else:
             prefix = ", ".join(required)
-            print(f'_ = __probe("{root}.mock()", showsMarks: true) {{ {root}.mock({prefix}) }}')
+            # Each probe line ends with its kinds, which dropped-kinds.py counts, so a kind dropped in every graph fails.
+            print(f'_ = __probe("{root}.mock()", showsMarks: true) {{ {root}.mock({prefix}) }} // kind: ' + ", ".join(["mock() with no override"] + sorted(set(required_kinds))))
             # A flat parameter with a default (a promoted dependency or a hand-written default): a supplied value,
             # alone, then with every other flat parameter and override at once. Parameters are in declaration order.
             flat = []
@@ -306,7 +317,7 @@ def main():
                 if not has_default or label == "safeDIOverrides": continue
                 value = spell_parameter(maker, type_text, "flat." + label)
                 if value is None: continue
-                flat.append((label, f"{label}: {value}"))
+                flat.append((label, f"{label}: {value}", "flat defaultStamp" if label == "defaultStamp" else f"flat {parameter_kind(type_text)} parameter"))
             def call_with(flat_arguments, overrides_argument):
                 """Arguments in the mock's declared order: every required one, and the given flat ones and overrides."""
                 ordered = []
@@ -314,20 +325,20 @@ def main():
                     if not has_default: ordered.append(required_by_label[label])
                     elif label == "safeDIOverrides":
                         if overrides_argument: ordered.append(overrides_argument)
-                    else: ordered += [a for l, a in flat_arguments if l == label]
+                    else: ordered += [a for l, a, _ in flat_arguments if l == label]
                 return ", ".join(ordered)
-            for label, argument in flat:
-                print(f'_ = __probe("{root}.mock(flat.{label})", showsMarks: true) {{ {root}.mock({call_with([(label, argument)], None)}) }}')
+            for label, argument, kind in flat:
+                print(f'_ = __probe("{root}.mock(flat.{label})", showsMarks: true) {{ {root}.mock({call_with([(label, argument, kind)], None)}) }} // kind: {kind}')
             overrides = [(l, t) for l, t, d in params if l == "safeDIOverrides"]
             struct_name = None
             if overrides:
                 struct_name = struct_of(overrides[0][1], structs) or struct_of(f"{root}.{overrides[0][1]}", structs)
             fields = list(field_paths(struct_name, structs, {struct_name}, maker, [])) if struct_name else []
-            for tag, argument, _, _ in fields:
-                print(f'_ = __probe("{root}.mock({tag})", showsMarks: true) {{ {root}.mock({call_with([], f"safeDIOverrides: .init({argument})")}) }}')
+            for tag, argument, _, _, kind in fields:
+                print(f'_ = __probe("{root}.mock({tag})", showsMarks: true) {{ {root}.mock({call_with([], f"safeDIOverrides: .init({argument})")}) }} // kind: {kind}')
             if len(fields) + len(flat) > 1:  # every flat parameter and every field at once
-                every = f"safeDIOverrides: .init({merged([(labels, leaf) for _, _, labels, leaf in fields])})" if fields else None
-                print(f'_ = __probe("{root}.mock(every field)", showsMarks: true) {{ {root}.mock({call_with(flat, every)}) }}')
+                every = f"safeDIOverrides: .init({merged([(labels, leaf) for _, _, labels, leaf, _ in fields])})" if fields else None
+                print(f'_ = __probe("{root}.mock(every field)", showsMarks: true) {{ {root}.mock({call_with(flat, every)}) }} // kind: every field')
 
 
 if __name__ == "__main__":

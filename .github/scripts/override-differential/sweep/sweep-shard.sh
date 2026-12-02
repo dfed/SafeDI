@@ -1,6 +1,9 @@
 #!/bin/bash
-# sweep-shard.sh SHARD SHARDS PREPARED RESULTS [h] [c]
+# sweep-shard.sh SHARD SHARDS PREPARED RESULTS [h] [l] [c]
 # With `h`: gen3 seeds 0...499 (flag wech) and 500...999 (flag mwech), the holder draw, both orders: 2,000 graphs.
+# With `l`: lane 3's lazily held public mock draw, seeds 0...39 with l, lwe and lh and 40...199 with l, one order: 280.
+# RESULTS/dropped-kinds.txt counts every override kind probed and dropped (drawer2/dropped-kinds.py); the shard fails
+# when a kind was dropped in every graph that drew it.
 # For .github/workflows/sweep.yml: this shard's graphs of the counted-defaults override differential, the seeds that
 # leave SHARD when divided by SHARDS, of gen3 0...249 (flag wec), gen3 250...499 (flag mwec) and gen2 0...499 (flag
 # mv), each in both orders: 2,000 graphs over all shards. One line per graph in RESULTS/graphs.txt, and for each graph
@@ -28,7 +31,14 @@ set_words=" ${*:5} "
 # only graphs that hold a lazily built value.
 case "$set_words" in *" c "*) export DRAWER_BUILDERS_FIRST=1 DRAWER_CREATION_STEPS=1 LAZY_ONLY=1;; esac
 case "$set_words" in *" h "*) holder=1;; *) holder=0;; esac
-if [ "$holder" = 1 ]; then
+case "$set_words" in *" l "*) lazy_shelf=1;; *) lazy_shelf=0;; esac
+if [ "$lazy_shelf" = 1 ]; then  # lane 3's set: seeds 0...39 with flags l, lwe and lh, 40...199 with l, one order
+  for flag in l lwe lh; do export GEN_FLAG=$flag
+    for seed in $(seq 0 39); do [ $((seed % shards)) -eq "$shard" ] && echo "gen3 $seed f"; done | xargs -P "$jobs" -L 1 bash "$here/run-graph.sh" >> "$results/graphs.txt" 2>&1
+  done
+  export GEN_FLAG=l
+  for seed in $(seq 40 199); do [ $((seed % shards)) -eq "$shard" ] && echo "gen3 $seed f"; done | xargs -P "$jobs" -L 1 bash "$here/run-graph.sh" >> "$results/graphs.txt" 2>&1
+elif [ "$holder" = 1 ]; then
   batch gen3 0 499 wech
   batch gen3 500 999 mwech
 else
@@ -47,4 +57,7 @@ for graph_directory in "$RUN_DIR"/v/*; do
     printf '%s\n' "$report" | sed "s/^/counts $graph /" >> "$results/counts.txt"
   fi
 done
-echo "shard $shard of $shards: $(wc -l < "$results/graphs.txt") graph lines"
+# Every override kind the writer drew, probed and dropped: fails when a kind was dropped in every graph that drew it.
+python3 "$driver/drawer2/dropped-kinds.py" "$RUN_DIR/v" > "$results/dropped-kinds.txt"; kinds_status=$?
+echo "shard $shard of $shards: $(wc -l < "$results/graphs.txt") graph lines; $(tail -1 "$results/dropped-kinds.txt")"
+exit $kinds_status
