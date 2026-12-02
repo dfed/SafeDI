@@ -832,6 +832,9 @@ struct NodeRecords: Sendable {
 		// parameters are known.
 		var walkParent = [VariantID](repeating: -1, count: followedLabels.isEmpty ? 0 : world.variantCount)
 		var walkDepth = [Int](repeating: 0, count: followedLabels.isEmpty ? 0 : world.variantCount)
+		// The places on a cycle a second caller below the root's body enters, where the place's tree receives a label only
+		// if available from above it: each keeps the walk unless its function takes every such label as a parameter.
+		var enteredAgainBelowRoot = [VariantID]()
 		// The labels each place's tree receives only if available from above it, each with the forms those receives read:
 		// a form a declaration in the tree provides is answered there, while a declaration of the label in another form
 		// hides nothing, as today's tree hides by form. Today's tree takes each such label a place between a function and a
@@ -981,11 +984,13 @@ struct NodeRecords: Sendable {
 					// A mock's place on a cycle serves every call of its variant from one function, which takes the places entered
 					// above it, and the records make it from the call walked first. Where a second caller below the root's body enters
 					// the cycle at a place whose tree receives a label only if available, that caller's answer may differ from the
-					// first's, which the one function would hand it: until the entered places carry each call's answers, the world
-					// keeps the walk. A call made in the root's body reads what the mock root binds around its nodes, which the
-					// function's optional parameter carries, as the walk passes it.
+					// first's: the one function serves both where it takes each such label as a parameter, and this call passes
+					// what it sees itself (`.enteredAgain`), as the walk's copy of the function is passed it (checked once the
+					// parameters are known, below). A call made in the root's body reads what the mock root binds around its
+					// nodes, which the function's optional parameter carries, as the walk passes it.
 					if enteredSlots != nil, nearestDeclarations[.firstCall(of: callee)] != nil, !followedLabelsReceived[Int(callee)].isEmpty, top.variant != world.rootVariant, walkParent[Int(callee)] != world.rootVariant {
-						throw NodeRecordRefusal.onlyIfAvailableAnsweredApart
+						enteredAgainBelowRoot.append(callee)
+						nearestDeclarations[.enteredAgain(inBodyOf: top.variant, entry: stack[stack.count - 1].entries.count)] = top.nearestFollowedDeclarations
 					}
 					// A mock's place serves every place of its variant: whether a call in it returns to a place above or
 					// enters a new one is decided when the mock runs, from the places it is handed (`mockPlace`), and where
@@ -1233,6 +1238,14 @@ struct NodeRecords: Sendable {
 				let labelsTaken = Set(cycleParameters(of: variant).map(\.property.label))
 				guard labelsTodaysFunctionTakesOnlyIfAvailable(of: variant).isSubset(of: labelsTaken) else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
 			}
+		}
+		// A place a second caller below the root's body enters serves each call from its one function only where the function
+		// takes every label its tree receives only if available from above as a parameter, which each call passes what it
+		// sees. A function that captured one would hand every call the first call's answer, so the world keeps the walk; a
+		// place built two ways takes the per-type plan's parameters instead.
+		for variant in enteredAgainBelowRoot {
+			let labelsTaken = isBuiltTwoWays ? [] : Set(cycleParameters(of: variant).map(\.property.label))
+			guard followedLabelsReceived[Int(variant)].keys.allSatisfy(labelsTaken.contains) else { throw NodeRecordRefusal.onlyIfAvailableAnsweredApart }
 		}
 		// A production call of another variant of a declaration whose place is on the path closes on that place, as today's
 		// tree closes it, where the facts build that variant again (`closesOnPlacesBuiltAgain`). A world laid out from the
@@ -1515,7 +1528,14 @@ struct NodeRecords: Sendable {
 						loopBindings.append(.indented(binding, by: indentation))
 					}
 					let placeOnPath = placesOnPath[callee] ?? places[Int(callee)]
-					let place = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: records[Int(callee)], of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots) : placeOnPath
+					// A place a second caller enters is passed what that caller sees (`.enteredAgain`), where the record was made
+					// from the call walked first.
+					var record = records[Int(callee)]
+					if case var .built(built)? = record, nearestDeclarations[.enteredAgain(inBodyOf: variant, entry: entryIndex)] != nil {
+						built.callCycleArguments = cycleArguments(of: callee, holding: instancePropertiesInBody(of: variant), at: .enteredAgain(inBodyOf: variant, entry: entryIndex), inBodyOf: variant)
+						record = .built(built)
+					}
+					let place = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots) : placeOnPath
 					children.append(.indented(place, by: indentation))
 					childPlaces.append((world.declaration(of: callee), place))
 					escaping.formUnion(typesDeclaredEscaping[Int(callee)])
@@ -1807,6 +1827,8 @@ struct NodeRecords: Sendable {
 	private enum CallIntoCycle: Hashable {
 		case firstCall(of: VariantID)
 		case closer(inBodyOf: VariantID, entry: Int)
+		/// A mock's call below the root's body that enters a place on a cycle another call entered first.
+		case enteredAgain(inBodyOf: VariantID, entry: Int)
 	}
 
 	/// A place `init(world:seamTree:seamHoles:declaredTypeNames:)`'s walk is making: its variant, its node's edges in build
