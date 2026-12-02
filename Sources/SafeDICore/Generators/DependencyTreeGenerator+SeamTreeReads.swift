@@ -768,6 +768,7 @@ extension DependencyTreeGenerator.ParameterReads {
 			let hiddenAtEdge = BitRows(rowCount: graph.graph.edgeCount, columnCount: columnCount) { edge, insert in
 				structBoundColumns[edge].forEach(insert)
 			}
+			GenerationWork.record(texts.count + own.columnCount + hidden.columnCount + hiddenAtEdge.columnCount, by: .sizingWorldFoldColumns)
 			var columnIsBound = [Bool](repeating: false, count: columnCount)
 			for columns in boundColumns + structBoundColumns {
 				for column in columns {

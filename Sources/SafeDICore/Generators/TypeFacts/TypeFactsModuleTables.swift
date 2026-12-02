@@ -18,8 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// The tables of values the worlds of a module number alike (`TypeFactsWorldIDs`), so that a world's ID of a label is the
-/// module's: one per store of record facts (`TypeFactsRecordFacts.ByRecord`), which the module's type facts hand every
+/// The tables of values the worlds of a module number alike (`TypeFactsWorldIDs`), so that a world's ID of a label, read or type is
+/// the module's: one per store of record facts (`TypeFactsRecordFacts.ByRecord`), which the module's type facts hand every
 /// world they build in the driver's serial phase (`TypeFactsModuleSet.Builder`), and which a world built on its own owns
 /// alone. Each world borrows the tables while it is built and gives them back with what it added
 /// (`TypeFactsWorldIDs.init(interner:tables:)`, `returningTables()`), and reads the texts through `labelTexts`, which
@@ -29,6 +29,8 @@ struct TypeFactsModuleTables: Sendable {
 	var labels = TypeFactsClassInterner<String>()
 	/// Each read by its ID: its channel and its label's ID in `labels`.
 	var reads = TypeFactsInterner<Read>()
+	/// Each type by its ID: by the generator's class of a type a record holds an ID of, and by its value otherwise.
+	var types = TypeFactsClassInterner<TypeDescription>()
 	/// The module's columns of the worlds built over the tables, production's and then mocks' (`TypeFactsModuleColumns`),
 	/// by the IDs above: here rather than beside the tables, so that a world being built holds every row a world before
 	/// it gave, as it holds their labels and reads. A world is only ever in one mode.
@@ -54,9 +56,16 @@ struct TypeFactsModuleTables: Sendable {
 		return publishedReadTable
 	}
 
+	/// Each type the tables hold, published as each world is built.
+	mutating func publishedTypes() -> TypeFactsSharedValues<TypeDescription> {
+		publishedTypeTable.append(contentsOf: types.values[publishedTypeTable.count...])
+		return publishedTypeTable
+	}
+
 	private var declarations = TypeFactsInterner<TypeFactsDeclaration>()
 	private var labelTexts = TypeFactsSharedValues<String>()
 	private var publishedReadTable = TypeFactsSharedValues<Read>()
+	private var publishedTypeTable = TypeFactsSharedValues<TypeDescription>()
 }
 
 /// Values appended in runs and read by position, each run held once in a chunk no later run copies: a world holds every

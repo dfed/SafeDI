@@ -257,7 +257,8 @@ struct TypeFactsGraph: Sendable {
 		var labelIDsByText: GenerationWork.Shared<TypeFactsLabelIDsByText>
 		let fillKeyTexts: [String]
 		var propertyTable: [Property]
-		let typeTable: [TypeDescription]
+		var typeTable: TypeFactsSharedValues<TypeDescription>
+		let typeIDs: [Int32]
 		let moduleNames: [String]
 		let declarationLocations: [Dependency.DeclarationLocation]
 		let owedFactsByNode: [TypeFactsOwedFacts]
@@ -422,12 +423,12 @@ struct TypeFactsGraph: Sendable {
 			self.propertyFacts = propertyFacts
 			owedFactsByNode = TypeFactsGraph.owedFacts(of: graph, forMockGeneration: forMockGeneration, refusedFillDeclarations: refusedFillDeclarations)
 			propertyTable = ids.properties.values
-			typeTable = ids.types.values
+			typeIDs = ids.typesGiven
 			moduleNames = ids.modules.values
 			declarationLocations = ids.locations.values
 			let reads = ReadsFromAbove(graph: graph, own: readColumns.own, hidden: readColumns.hidden, hiddenAtEdge: readColumns.hiddenAtEdge, madeAgain: madeAgain)
 			self.reads = reads
-			valueGlobalIDs = TypeFactsWorldGlobalIDs(properties: ids.properties.globalIDs, types: ids.types.globalIDs)
+			valueGlobalIDs = TypeFactsWorldGlobalIDs(properties: ids.properties.globalIDs)
 			// A world folds its declarations once per world; the module folds a clean one once (`TypeFactsModuleReads`). A root,
 			// whose key builds no property, binds what it declares at the root.
 			func isNodeWorldBound(_ node: Int) -> Bool {
@@ -468,7 +469,7 @@ struct TypeFactsGraph: Sendable {
 			labelIDs = ids.labelsGiven
 			labelIDsByText = GenerationWork.Shared(TypeFactsLabelIDsByText(labels: ids.labelsGiven) { labelValues[Int($0)] })
 			let valuesHashed = ids.valuesHashed
-			let worldIDsGiven = ids.properties.values.count + ids.types.values.count + ids.labelsGiven.count + ids.modules.values.count + ids.locations.values.count
+			let worldIDsGiven = ids.properties.values.count + ids.typesGiven.count + ids.labelsGiven.count + ids.modules.values.count + ids.locations.values.count
 			fillKeyTexts = fillKeys.values
 			let readAndLabelColumns = TypeFactsGraph.readAndLabelColumns(of: graph, reads: reads, readTable: readTable)
 			let readColumn = readAndLabelColumns.readColumn
@@ -533,9 +534,10 @@ struct TypeFactsGraph: Sendable {
 			outcomes = seedAnswers.outcomes
 			GenerationWork.record(valuesHashed, by: .hashingWorldValues)
 			GenerationWork.record(worldIDsGiven, by: .givingWorldIDs)
-			// The labels go back to the store with what this world added, and the world keeps their texts as published.
+			// The labels and types go back to the store with what this world added, and the world keeps them as published.
 			var tables = ids.returningTables()
 			labelTexts = tables.publishedLabelTexts()
+			typeTable = tables.publishedTypes()
 			recordFactsByRecord.tables = tables
 		}
 	}
@@ -2017,7 +2019,8 @@ struct TypeFactsGraph: Sendable {
 			of: graph,
 			edgeFacts: edgeFacts,
 			builtTypes: builtTypes,
-			typeCount: typeTable.count,
+			// The types this world gave, numbered for the folds, so no fold is as wide as the module's types.
+			typeSpace: BitColumnSpace(ids: typeIDs),
 			ownEscapingTypes: (column: ownEscapingTypeColumn, offsets: ownEscapingTypeOffsets),
 			frontierTypesBeneath: frontierTypesBeneath,
 		)
@@ -2030,13 +2033,13 @@ struct TypeFactsGraph: Sendable {
 	/// a mock root's (`MockWorldsCandidacies.rowsDeclaration(of:)`).
 	func typesDeclaredEscapingBeneathRoot(from root: Int = 0) -> [Int32] {
 		var isReached = [Bool](repeating: false, count: graph.nodes.count)
-		var isListed = [Bool](repeating: false, count: typeTable.count)
+		// By the types listed, never as wide as the module's types (`typeTable`).
+		var isListed = Set<Int32>()
 		var types = [Int32]()
 		var stack = [root]
 		isReached[root] = true
 		while let node = stack.popLast() {
-			for type in ownEscapingTypeColumn[Int(ownEscapingTypeOffsets[node])..<Int(ownEscapingTypeOffsets[node + 1])] where !isListed[Int(type)] {
-				isListed[Int(type)] = true
+			for type in ownEscapingTypeColumn[Int(ownEscapingTypeOffsets[node])..<Int(ownEscapingTypeOffsets[node + 1])] where isListed.insert(type).inserted {
 				types.append(type)
 			}
 			let edgeOffset = graph.edgeOffset(of: node)
@@ -2055,7 +2058,7 @@ struct TypeFactsGraph: Sendable {
 		of graph: OrderedGraph<TypeFactsDeclaration>,
 		edgeFacts: EdgeFacts,
 		builtTypes: [Int32],
-		typeCount: Int,
+		typeSpace: BitColumnSpace,
 		ownEscapingTypes: (column: [Int32], offsets: [Int32]),
 		frontierTypesBeneath: FrontierTypesBeneath,
 	) -> UnionFacts where EdgeFacts.Index == Int {
@@ -2063,10 +2066,10 @@ struct TypeFactsGraph: Sendable {
 		func followsEdge(_ edge: Int) -> Bool {
 			!edgeFacts[edge].isFill
 		}
-		let noneHidden = BitRows(rowCount: nodes.count, columnCount: typeCount) { _, _ in }
+		let noneHidden = BitRows(rowCount: nodes.count, space: typeSpace) { _, _ in }
 		let typesBeneath = ReadsFromAbove(
 			graph: graph,
-			own: BitRows(rowCount: nodes.count, columnCount: typeCount) { node, insert in
+			own: BitRows(rowCount: nodes.count, space: typeSpace) { node, insert in
 				if frontierTypesBeneath.isFrontier[node] {
 					frontierTypesBeneath.column[Int(frontierTypesBeneath.offsets[node])..<Int(frontierTypesBeneath.offsets[node + 1])].forEach(insert)
 				} else if nodes[node].key.leaf == .none {
@@ -2078,7 +2081,7 @@ struct TypeFactsGraph: Sendable {
 		).rows
 		let typesDeclaredEscaping = ReadsFromAbove(
 			graph: graph,
-			own: BitRows(rowCount: nodes.count, columnCount: typeCount) { node, insert in
+			own: BitRows(rowCount: nodes.count, space: typeSpace) { node, insert in
 				ownEscapingTypes.column[Int(ownEscapingTypes.offsets[node])..<Int(ownEscapingTypes.offsets[node + 1])].forEach(insert)
 			},
 			hidden: noneHidden,
@@ -2249,8 +2252,14 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// Each type ID's type, which only text and a spelling lookup read.
-	var typeTable: [TypeDescription] {
+	var typeTable: TypeFactsSharedValues<TypeDescription> {
 		storage.fields.typeTable
+	}
+
+	/// Each type the world gave an ID, in the order it first gave each: `typeTable` holds those of every world of its
+	/// module before it too.
+	var typeIDs: [Int32] {
+		storage.fields.typeIDs
 	}
 
 	/// Each module ID's name.

@@ -85,6 +85,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"hashingWorldValues": 234, // world values hashed per world, until the content split
 			"holdingEdgeColumns": 63, // edge rows given by mock rooted sites, whose worlds build off the module set (facts core)
 			"holdingWorldFacts": 918, // variants, outcomes and answers held per world, until they are made once per module
+			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
 		])
 		#expect(verdict.debt == [
@@ -134,6 +135,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"hashingWorldValues": 243, // world values hashed per world, until the content split
 			"holdingEdgeColumns": 63, // edge rows given by mock rooted sites, whose worlds build off the module set (facts core)
 			"holdingWorldFacts": 927, // variants, outcomes and answers held per world, until they are made once per module
+			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
 			"matchingMockWorldsRows": 9, // rows matched per world, until the content split
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
 			"writingMockWorldsRowColumns": 18, // row columns written per world, until the content split
@@ -284,6 +286,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.writingMockWorldsRowColumns: Unit(of: .record, asserting: .noInteraction),
 		.walkingCycleFunctionBodies: Unit(of: .world, asserting: .noInteraction),
 		.holdingWorldFacts: Unit(of: .world, asserting: .noInteraction),
+		// Provisional, until the growth fuzzer confirms it: a fold's columns and its space are the IDs one world touches.
+		.sizingWorldFoldColumns: Unit(of: .world, asserting: .noInteraction),
 		.hashingWorldValues: Unit(of: .world, asserting: .noInteraction),
 		.foldingMockWorldsSendableNames: Unit(of: .module, asserting: .flatInRoots),
 		.foldingPlanCaptures: Unit(of: .productionRoot, asserting: .flatInRoots),
