@@ -3354,6 +3354,17 @@ struct FillsOfCall {
 		labelsSomeInnerRouteLacksBySite = scope.labelsSomeInnerRouteLacksBySite
 	}
 
+	/// For a call of another module's public mock, what each fill edge's fill binds from its site's scope struct, by the
+	/// generator's ID of each property, made once with the call's record (`ScopeRecord.publicMockCallFillStructBindingIDs`),
+	/// in the order of the call's fill arguments, which is the order of its fill edges.
+	func publicMockCallBindingIDsByEdge() -> [Int32: ScopeRecord.FillStructBindingIDs] {
+		var bindingIDsByEdge = [Int32: ScopeRecord.FillStructBindingIDs]()
+		for ((edge, _), bindingIDs) in zip(fillEdges, scope.publicMockCallFillStructBindingIDs) {
+			bindingIDsByEdge[edge] = bindingIDs
+		}
+		return bindingIDsByEdge
+	}
+
 	/// What each fill edge's fill binds from its site's scope struct, and the memo it takes of each label some route hands
 	/// it one of, by the edge's position: `receivedByFillTarget` gives what the subtree of an edge's target reads from above
 	/// it, along the edges that are no fills.
@@ -3374,17 +3385,8 @@ struct FillsOfCall {
 	/// fill edge's received row is read once.
 	///
 	/// A call of another module's public mock hands its fills no memo, so each fill binds what its place's fields give it,
-	/// which the call's record decides alone: `publicMockCallFillStructBindings`, made once per record for the module
-	/// (`TypeFactsRecordFacts.publicMockCallFillStructBindings`), in the order of the call's fill arguments, which is the
-	/// order of its fill edges.
-	func structBindings(receivedByFillTarget: (_ edge: Int32) -> Set<Property>, publicMockCallFillStructBindings: [ScopeGenerator.FillStructBindings]) -> (bindingsByEdge: [Int32: ScopeGenerator.FillStructBindings], handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]) {
-		guard !isPublicMockCall else {
-			var bindingsByEdge = [Int32: ScopeGenerator.FillStructBindings]()
-			for ((edge, _), bindings) in zip(fillEdges, publicMockCallFillStructBindings) {
-				bindingsByEdge[edge] = bindings
-			}
-			return (bindingsByEdge, [:])
-		}
+	/// which the call's record decides alone (`publicMockCallBindingIDsByEdge()`): this is asked only of a seam's call.
+	func structBindings(receivedByFillTarget: (_ edge: Int32) -> Set<Property>) -> (bindingsByEdge: [Int32: ScopeGenerator.FillStructBindings], handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]) {
 		var handedMemosByKey = [String: ScopeGenerator.FillDispatcher.HandedMemos]()
 		var emittedFills = [(fill: ScopeGenerator.FillDispatcher.EmittedFill, edge: Int32, placeFields: [SeamSignature.Hole.Field])]()
 		// The labels the one fill of each case nested by type reads of the caller's scope on a route no level of which
@@ -3473,7 +3475,7 @@ struct FillsOfCall {
 	/// The call, whose record's facts hold what a public mock call's fills bind.
 	let scope: ConstructionScope
 	private let fillEdges: [(edge: Int32, hole: SeamSignature.Hole)]
-	private let isPublicMockCall: Bool
+	let isPublicMockCall: Bool
 	private let calledBuilders: CalledBuilders?
 	/// See `ScopeRecord.caseFieldsByCaseKey`.
 	private let caseFieldsByCaseKey: [String: ScopeGenerator.CaseFields]
