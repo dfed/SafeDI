@@ -130,6 +130,53 @@ struct MockProgramComparisonTests {
 	}
 
 	@Test
+	func compareProduction_isEqual_whenTheSameFilesAreComparedWithThemselves() {
+		let verdicts = MockProgramComparison.compareProduction(first: Self.seamProduction, second: Self.seamProduction)
+		#expect(verdicts.map(\.root) == ["DefaultUserService.init()", "Root.init()"])
+		#expect(verdicts.map(\.verdict) == [.equal, .equal])
+	}
+
+	@Test
+	func compareProduction_isEqual_whenASeamsCarrierAndInitializerChangeShapeAlike() {
+		// A release whose carrier is another generated type, made by its name with a field of another name: the seam's
+		// initializer and its caller change together, and the program each root runs is the same.
+		var feature = Self.edited(Self.seamProduction[0], replacing: "__safeDI_UserServiceCarrier<__safeDI_Built> {\n        public let userService: () -> __safeDI_Built\n\n        public init(userService: @escaping () -> __safeDI_Built) {\n            self.userService = userService", with: "__safeDI_UserServiceClosures<__safeDI_Built> {\n        public let build: () -> __safeDI_Built\n\n        public init(build: @escaping () -> __safeDI_Built) {\n            self.build = build")
+		feature = Self.edited(feature, replacing: "public convenience init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {\n        let userService: any UserService = __safeDI_userServiceBuilder.userService()", with: "public convenience init(__safeDI_userServiceClosures: __safeDI_UserServiceClosures<any UserService>) {\n        let userService: any UserService = __safeDI_userServiceClosures.build()")
+		var app = Self.edited(Self.seamProduction[2], replacing: "func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {\n            .init(userService: { __safeDI_userServiceBuilder_Service_userService() })", with: "func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceClosures<any UserService> {\n            Service.__safeDI_UserServiceClosures<any UserService>(build: { __safeDI_userServiceBuilder_Service_userService() })")
+		app = Self.edited(app, replacing: "return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())", with: "return Service(__safeDI_userServiceClosures: __safeDI_userServiceBuilder_Service())")
+		let verdicts = MockProgramComparison.compareProduction(first: Self.seamProduction, second: [feature, Self.seamProduction[1], app])
+		#expect(verdicts.map(\.verdict) == [.equal, .equal])
+	}
+
+	@Test
+	func compareProduction_isDifferent_whenASeamsInitializerBuildsItsDependencyTwice() {
+		let feature = Self.edited(Self.seamProduction[0], replacing: "self.init(userService: userService)", with: "_ = __safeDI_userServiceBuilder.userService()\n        self.init(userService: userService)")
+		let verdicts = MockProgramComparison.compareProduction(first: Self.seamProduction, second: [feature, Self.seamProduction[1], Self.seamProduction[2]])
+		#expect(verdicts.map { Self.isDifferent($0.verdict) } == [false, true])
+	}
+
+	@Test
+	func compareProduction_isDifferent_whenOnlyOneReleaseDeclaresARoot() {
+		let verdicts = MockProgramComparison.compareProduction(first: Self.seamProduction, second: [Self.seamProduction[0], Self.seamProduction[2]])
+		#expect(verdicts.first?.verdict == .different("only the first declares DefaultUserService.init()"))
+	}
+
+	@Test
+	func compareReleases_isEqual_whenAMockCallsASeamWhoseCarrierChangesShape() {
+		let mock = "extension Root {\n    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {\n        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { Service(__safeDI_userServiceBuilder: .init(userService: { DefaultUserService() })) }\n        return Root(service: service)\n    }\n}\n"
+		let changedMock = Self.edited(mock, replacing: "Service(__safeDI_userServiceBuilder: .init(userService: { DefaultUserService() }))", with: "Service(__safeDI_userServiceClosures: Service.__safeDI_UserServiceClosures<any UserService>(build: { DefaultUserService() }))")
+		let feature = Self.edited(Self.seamProduction[0], replacing: "public convenience init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {\n        let userService: any UserService = __safeDI_userServiceBuilder.userService()", with: "public convenience init(__safeDI_userServiceClosures: __safeDI_UserServiceClosures<any UserService>) {\n        let userService: any UserService = __safeDI_userServiceClosures.build()")
+		#expect(MockProgramComparison.compareReleases(first: (mock, [], [Self.seamProduction[0]]), second: (changedMock, [], [feature])) == .equal)
+	}
+
+	@Test
+	func compareReleases_isDifferent_whenAMocksSeamDropsAnOverrideOfItsBuild() {
+		let mock = "extension Root {\n    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Root {\n        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { Service(__safeDI_userServiceBuilder: .init(userService: { DefaultUserService() })) }\n        return Root(service: service)\n    }\n}\n"
+		let changedMock = Self.edited(mock, replacing: "if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { Service(__safeDI_userServiceBuilder: .init(userService: { DefaultUserService() })) }", with: "Service(__safeDI_userServiceBuilder: .init(userService: { DefaultUserService() }))")
+		#expect(Self.isDifferent(MockProgramComparison.compareReleases(first: (mock, [], [Self.seamProduction[0]]), second: (changedMock, [], [Self.seamProduction[0]]))))
+	}
+
+	@Test
 	func compare_isEqual_whenRecordsSpellTheGlobalActorTheWalksFunctionInheritsFromItsMock() {
 		let walk = Self.edited(Self.actorStoreWalk, replacing: "    static func mock(", with: "    @MainActor static func mock(")
 		let records = Self.edited(walk, replacing: "        func __safeDI_actorWorker() -> S3169_ActorWorker {", with: "        @MainActor func __safeDI_actorWorker() -> S3169_ActorWorker {")
@@ -173,6 +220,12 @@ struct MockProgramComparisonTests {
 	}
 
 	@Test
+	func compare_isEqual_whenAHomeAndTheWalkHandAnInitializerOneTuple() {
+		let (homes, walk) = Self.tupleHanding(walkTuple: Self.handedTuple)
+		#expect(MockProgramComparison.compare(records: (Self.actorStoreRecords, homes), walk: (walk, [])) == .equal)
+	}
+
+	@Test
 	func compare_isEqual_whenABindingOfAValueToItselfIsDropped() {
 		let walk = Self.edited(Self.ifAvailableWalk, replacing: "        let ifAvailableScreen: S3201_IfAvailableScreen = __safeDI_ifAvailableScreen()\n        return S3201_IfAvailableRoot(ifAvailableScreen: ifAvailableScreen)", with: "        return S3201_IfAvailableRoot(ifAvailableScreen: __safeDI_ifAvailableScreen())")
 		#expect(MockProgramComparison.compare(records: (Self.ifAvailableRecords, []), walk: (walk, [])) == .equal)
@@ -184,6 +237,18 @@ struct MockProgramComparisonTests {
 	func compare_isDifferent_whenAnOverrideIsHandedSwappedArguments() {
 		let walk = Self.edited(Self.ifAvailableWalk, replacing: "safeDIBuilder(ifAvailableLeaf, ifAvailableToken)", with: "safeDIBuilder(ifAvailableToken, ifAvailableLeaf)")
 		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.ifAvailableRecords, []), walk: (walk, []))))
+	}
+
+	@Test
+	func compare_isDifferent_whenOneSidesTupleHoldsAnotherElement() {
+		let (homes, walk) = Self.tupleHanding(walkTuple: "(onTap: {}, count: 2)")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.actorStoreRecords, homes), walk: (walk, []))))
+	}
+
+	@Test
+	func compare_isDifferent_whenOneSidesTupleLabelsAnElementAnotherWay() {
+		let (homes, walk) = Self.tupleHanding(walkTuple: "(onTap: {}, total: 1)")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.actorStoreRecords, homes), walk: (walk, []))))
 	}
 
 	@Test
@@ -290,6 +355,21 @@ struct MockProgramComparisonTests {
 		#expect(MockProgramComparison.compare(records: (Self.lazyLabelRecords, []), walk: (Self.lazyLabelWalk, [])) == .equal)
 	}
 
+	/// Both branches of an `if` read the last of a chain of lazy cells first, each cell's build reading the one before, and
+	/// the other side reads it before the `if`: the branches' builds are aligned in the order they finished, whatever order
+	/// a dictionary of the cells holds them in, so the six-cell chain is equal on every run.
+	@Test
+	func compare_isEqual_whenBothBranchesOfAnIfBuildAChainOfLazyCellsTheOtherSideReadsBefore() {
+		let leaf = "let ifAvailableLeaf = if let safeDIBuilder = safeDIOverrides.ifAvailableLeaf { safeDIBuilder(ifAvailableToken) } else { S3201_IfAvailableLeaf(ifAvailableToken: ifAvailableToken) }"
+		let chain = (0..<6).map { index in
+			let built = index == 0 ? "S3201_Link0()" : "S3201_Link\(index)(link: link\(index - 1).instance)"
+			return "let link\(index) = LazilyInstantiated<S3201_Link\(index)> { \(built) }\n            "
+		}.joined()
+		let records = Self.edited(Self.ifAvailableRecords, replacing: leaf, with: chain + "let ifAvailableLeaf = if let safeDIBuilder = safeDIOverrides.ifAvailableLeaf { safeDIBuilder(ifAvailableToken, link5.instance) } else { S3201_IfAvailableLeaf(ifAvailableToken: ifAvailableToken, link: link5.instance) }")
+		let walk = Self.edited(Self.ifAvailableRecords, replacing: leaf, with: chain + "let link = link5.instance\n            let ifAvailableLeaf = if let safeDIBuilder = safeDIOverrides.ifAvailableLeaf { safeDIBuilder(ifAvailableToken, link) } else { S3201_IfAvailableLeaf(ifAvailableToken: ifAvailableToken, link: link) }")
+		#expect(MockProgramComparison.compare(records: (records, []), walk: (walk, [])) == .equal)
+	}
+
 	@Test
 	func compare_isDifferent_whenALazyCellReadFirstElsewhereBuildsAnotherValue() {
 		let walk = Self.edited(Self.lazyLabelWalk, replacing: "if let safeDIBuilder = safeDIOverrides.tag { safeDIBuilder() } else { Tag() }", with: "if let safeDIBuilder = safeDIOverrides.tag { safeDIBuilder() } else { Log() }")
@@ -393,6 +473,16 @@ struct MockProgramComparisonTests {
 		return text.replacingOccurrences(of: old, with: new)
 	}
 
+	/// A tuple a home spells, as a parameter's default with a closure element does (`(onTap: {}, count: 1)`).
+	private static let handedTuple = "(onTap: {}, count: 1)"
+
+	/// `actorStoreHomes`, whose helper's home hands the initializer `handedTuple`, and `actorStoreWalk`, whose helper hands it `walkTuple`.
+	private static func tupleHanding(walkTuple: String) -> (homes: [String], walk: String) {
+		let construction = "S3169_ActorHelper(actorChild: actorChild) }"
+		let homes = [actorStoreHomes[0], edited(actorStoreHomes[1], replacing: construction, with: "S3169_ActorHelper(actorChild: actorChild, spelled: \(handedTuple)) }")]
+		return (homes, edited(actorStoreWalk, replacing: construction, with: "S3169_ActorHelper(actorChild: actorChild, spelled: \(walkTuple)) }"))
+	}
+
 	private static func isDifferent(_ verdict: MockProgramComparison.Verdict) -> Bool {
 		guard case .different = verdict else { return false }
 		return true
@@ -446,6 +536,62 @@ struct MockProgramComparisonTests {
 	}
 	#endif
 	"""
+
+	/// A seam's three modules' production files: the seam `Service` in Feature, which takes its user service through a
+	/// carrier, the implementation in FeatureImpl, and App's root, which fills the carrier and calls the seam.
+	private static let seamProduction = [
+		"""
+		extension Service {
+		    nonisolated public final class __safeDI_UserServiceCarrier<__safeDI_Built> {
+		        public let userService: () -> __safeDI_Built
+
+		        public init(userService: @escaping () -> __safeDI_Built) {
+		            self.userService = userService
+		        }
+		    }
+
+		    public convenience init(__safeDI_userServiceBuilder: __safeDI_UserServiceCarrier<any UserService>) {
+		        let userService: any UserService = __safeDI_userServiceBuilder.userService()
+		        self.init(userService: userService)
+		    }
+		}
+
+		extension Service {
+		    public enum __safeDI_Service_3AB0D4BFE5B82066 {}
+		}
+		""",
+		"""
+		extension DefaultUserService {
+		    public convenience init() {
+		        let cache = Cache()
+		        self.init(cache: cache)
+		    }
+		}
+		""",
+		"""
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_userServiceBuilder_Service_userService() -> any UserService {
+		            func __safeDI_userService() -> DefaultUserService {
+		                _ = DefaultUserService.__safeDI_DefaultUserService_CBF29CE484222325.self
+		                return DefaultUserService()
+		            }
+		            let userService: any UserService = __safeDI_userService()
+		            return userService
+		        }
+		        func __safeDI_userServiceBuilder_Service() -> Service.__safeDI_UserServiceCarrier<any UserService> {
+		            .init(userService: { __safeDI_userServiceBuilder_Service_userService() })
+		        }
+		        func __safeDI_service() -> Service {
+		            _ = Service.__safeDI_Service_3AB0D4BFE5B82066.self
+		            return Service(__safeDI_userServiceBuilder: __safeDI_userServiceBuilder_Service())
+		        }
+		        let service: Service = __safeDI_service()
+		        self.init(service: service)
+		    }
+		}
+		""",
+	]
 
 	/// The same root's production initializer.
 	private static let ifAvailableProduction = """

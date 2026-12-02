@@ -243,7 +243,7 @@ protocol TypeFactsRecordReads {
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32>
 	/// The loop members whose variants make different sets again, which a stage that writes from nodes refuses.
 	var loopMembersSharedApart: [Int32] { get }
-	func edgeFacts(from declaration: DeclarationID) -> ArraySlice<TypeFactsEdge>
+	func edgeFacts(from declaration: DeclarationID) -> TypeFactsNodeEdges
 	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent>
 	/// What the node's subtree reads from above it, by read ID in increasing order.
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID>
@@ -459,7 +459,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 		(madeAgain?.reboundDeclarations(ofSet: variants.madeAgainSet(of: Int(variant))) ?? []).compactMap { graph.nodes[Int($0)].property }
 	}
 
-	func edgeFacts(from declaration: DeclarationID) -> ArraySlice<TypeFactsEdge> {
+	func edgeFacts(from declaration: DeclarationID) -> TypeFactsNodeEdges {
 		edgeFacts(from: Int(declaration))
 	}
 

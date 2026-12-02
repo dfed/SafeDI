@@ -503,6 +503,62 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromRecordsAsTheTreeWritesIt_whenTwoCallsSeeLabelApartThatNothingBeneathReads() async throws {
+		// `Shared` is built by `First`, whose own `token` is built after it and hides the root’s, and by `Second`, which sees
+		// the root’s: the two calls see `token` apart. Only `Second` reads the label, and nothing `Shared` builds does, so one
+		// function serves both calls, as in the tree.
+		let fixture = """
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		    @Instantiated let token: Token
+		    @Instantiated let first: First
+		    @Instantiated let second: Second
+		    public init(token: Token, first: First, second: Second) { self.token = token; self.first = first; self.second = second }
+		}
+		@Instantiable public final class First: Instantiable {
+		    @Instantiated let shared: Shared
+		    @Instantiated let token: Token
+		    public init(shared: Shared, token: Token) { self.shared = shared; self.token = token }
+		}
+		@Instantiable public final class Second: Instantiable {
+		    @Received(onlyIfAvailable: true) let token: Token?
+		    @Instantiated let shared: Shared
+		    public init(token: Token?, shared: Shared) { self.token = token; self.shared = shared }
+		}
+		@Instantiable public final class Shared: Instantiable {
+		    public init() {}
+		}
+		@Instantiable public final class Token: Instantiable {
+		    public init() {}
+		}
+		"""
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        let token = Token()
+		        func __safeDI_first() -> First {
+		            let shared = Shared()
+		            let token = Token()
+		            return First(shared: shared, token: token)
+		        }
+		        let first: First = __safeDI_first()
+		        func __safeDI_second() -> Second {
+		            let shared = Shared()
+		            return Second(token: token, shared: shared)
+		        }
+		        let second: Second = __safeDI_second()
+		        self.init(token: token, first: first, second: second)
+		    }
+		}
+		"""])
+	}
+
 	@Test(arguments: ShapeRefused.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_refusesWorldAsOnlyIfAvailableAnsweredApart_whenOneOptionalParameterCannotServeEveryCall(shape: ShapeRefused) async throws {

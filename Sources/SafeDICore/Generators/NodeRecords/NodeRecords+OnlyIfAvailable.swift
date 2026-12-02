@@ -139,6 +139,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// What each variant's construction sees of each followed label: what the call that reaches it sees, with the
 		// declarations of the node that calls it, in the order that node builds its children.
 		var contextByVariant = [[String: [Binding]]?](repeating: nil, count: world.variantCount)
+		// By declaration, the followed labels read at or beneath it, wherever a node between declares them again.
+		let labelsReadByDeclaration = Self.labelsRead(atOrBeneathEachDeclarationAmong: labels, in: world)
 		// A seam's parameters, and what a mock root binds before its nodes, are available throughout the tree, each the
 		// nearest declaration of its label.
 		var rootContext = [String: [Binding]]()
@@ -310,6 +312,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 						calleeContext[property.label] = [Binding(property: property, state: .available)]
 					}
 				}
+				// A call hands its callee only the labels its subtree reads, so two calls that differ in a label nothing the callee
+				// builds reads answer it alike. A label something inside declares again is still handed: what the call sees of it
+				// decides whether a read beneath sees it only hidden, by a child being built or built later.
+				let labelsReadBeneath = labelsReadByDeclaration[Int(world.declaration(of: callee))]
+				calleeContext = calleeContext.filter { labelsReadBeneath.contains($0.key) }
 				// Two variants of one type the type key lays out as one function, which makes one call of the callee for both: where
 				// one sees the label only hidden and the other sees it, that call cannot answer each apart.
 				if world.isMockWorld, !world.isOnCycle(declaration), !world.isOnCycle(world.declaration(of: callee)) {
@@ -604,6 +611,29 @@ struct OnlyIfAvailableAnswers: Sendable {
 			}
 		}
 		return merged
+	}
+
+	/// Those of `labels` that the subtree of `declaration` reads from above it (`TypeFactsRecordReads.reads(of:)`): the
+	/// labels whose declaration above it a read beneath it can find, which are all its calls can answer apart.
+	/// By declaration, the followed labels its subtree reads, wherever a node of it declares them again: the union of what
+	/// the facts fold as each declaration's subtree reads from above it (`reads(of:)`), over every declaration at or
+	/// beneath it, each declaration's reads read once. Declarations on one cycle reach each other, so the passes go on
+	/// until no union grows.
+	private static func labelsRead(atOrBeneathEachDeclarationAmong labels: Set<String>, in world: some NodeRecordWholeWorld) -> [Set<String>] {
+		var labelsByDeclaration = (0..<world.declarationCount).map { declaration in
+			Set(world.reads(of: DeclarationID(declaration)).lazy.map { world.read($0) }.filter(\.channel.asksAboutLabel).map { world.text(ofLabel: $0.label) }.filter { labels.contains($0) })
+		}
+		var grew = true
+		while grew {
+			grew = false
+			for declaration in (0..<world.declarationCount).reversed() {
+				for child in world.edges(from: DeclarationID(declaration)) where !labelsByDeclaration[Int(child)].isSubset(of: labelsByDeclaration[declaration]) {
+					labelsByDeclaration[declaration].formUnion(labelsByDeclaration[Int(child)])
+					grew = true
+				}
+			}
+		}
+		return labelsByDeclaration
 	}
 
 	/// What a variant sees of one followed label where one call of it sees `existing` and another `other`, both

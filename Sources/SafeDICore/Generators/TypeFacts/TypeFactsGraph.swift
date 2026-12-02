@@ -246,12 +246,14 @@ struct TypeFactsGraph: Sendable {
 		var mockRootNames: MockRootNames
 		var publicMockCallParts: MockWorldsCallParts = .init()
 		let reads: TypeFactsWorldReads
-		let kinds: [TypeFactsKind]
-		let constructions: [TypeFactsConstruction]
+		/// Each node's kind and construction, and each edge's child, position and opened function, the module's where it
+		/// serves the node (`TypeFactsWorldEdgeRows`).
+		let edgeRows: TypeFactsWorldEdgeRows
 		let mockConfigurationFieldArguments: MockConfigurationFieldArgumentColumn
 		let nodeProperties: [Int32]
 		let builtTypes: [Int32]
-		let edgeFacts: [TypeFactsEdge]
+		/// What the world holds of each edge whatever the module serves (`TypeFactsEdgeFlags`).
+		let edgeFlags: [TypeFactsEdgeFlags]
 		let buildsInsideSendableFunction: [Bool]
 		let cycleFacts: TypeFactsCycleFacts?
 		let bindings: [TypeFactsWorldBinding]
@@ -389,12 +391,32 @@ struct TypeFactsGraph: Sendable {
 
 			// A world folds its declarations once per world; the module folds a clean one once (`TypeFactsModuleReads`). A root,
 			// whose key builds no property, binds what it declares at the root.
+			func isNodeWorldBound(_ node: Int) -> Bool {
+				(nodes[node].key.property < 0 && nodes[node].key.leaf == .none) || frontiers[node] != nil
+			}
+			func isEdgeWorldBound(_ edge: Int) -> Bool {
+				edgeIsFill[edge] || !buildOrder.madeAgainByEdge[edge].isEmpty
+			}
 			let isCleanNode = seeds != nil ? [Bool](repeating: false, count: nodes.count) : TypeFactsCleanDeclarations.clean(
 				in: graph,
-				isNodeWorldBound: { (nodes[$0].key.property < 0 && nodes[$0].key.leaf == .none) || frontiers[$0] != nil },
-				isEdgeWorldBound: { edgeIsFill[$0] || !buildOrder.madeAgainByEdge[$0].isEmpty },
+				isNodeWorldBound: isNodeWorldBound,
+				isEdgeWorldBound: isEdgeWorldBound,
 			)
 			self.isCleanNode = isCleanNode
+			// The module serves the clean nodes' rows, and the world holds the others' (`TypeFactsWorldEdgeRows`).
+			edgeRows = TypeFactsGraph.servedEdgeRows(
+				of: graph,
+				kinds: kinds,
+				constructions: constructions,
+				edgeFacts: edgeFacts,
+				isCleanNode: isCleanNode,
+				isNodeWorldBound: isNodeWorldBound,
+				isEdgeWorldBound: isEdgeWorldBound,
+				forMockGeneration: forMockGeneration,
+				holesArePlaces: holesArePlaces,
+				ids: &ids,
+			)
+			edgeFlags = edgeFacts.map { TypeFactsEdgeFlags(loop: $0.loop, isFill: $0.isFill, bindingsBefore: $0.bindingsBefore, isCallEdge: $0.isCallEdge, isCarrier: $0.isCarrier) }
 			let served = TypeFactsGraph.servedReadRows(of: graph, isCleanNode: isCleanNode, hasLoop: buildOrder.hasLoop, forMockGeneration: forMockGeneration, ids: ids)
 			let readColumns = TypeFactsGraph.readColumns(of: walk, forMockGeneration: forMockGeneration, bindings: bindings, bindingOffsets: bindingOffsets, fills: fills, fillFields: fillFields, hasLoop: buildOrder.hasLoop, madeAgainByEdge: buildOrder.madeAgainByEdge, served: served, ids: &ids, recordFacts: &recordFactsByRecord)
 			// Every read of the world has its ID once its read columns are made: the world keeps the reads as published.
@@ -408,12 +430,9 @@ struct TypeFactsGraph: Sendable {
 			hasRoot = seeds == nil
 			self.mockRootNames = mockRootNames
 			self.holesArePlaces = holesArePlaces
-			self.constructions = constructions
 			self.mockConfigurationFieldArguments = mockConfigurationFieldArguments
-			self.kinds = kinds
 			self.nodeProperties = nodeProperties
 			self.builtTypes = builtTypes
-			self.edgeFacts = edgeFacts
 			self.buildsInsideSendableFunction = buildsInsideSendableFunction
 			cycleFacts = TypeFactsCycleFacts(graph: graph, twins: twins)
 			self.bindings = bindings
@@ -587,6 +606,7 @@ struct TypeFactsGraph: Sendable {
 		storage = Storage(Fields(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, recordFacts: &recordFactsByRecord, seedInputs: &seedInputs))
 		GenerationWork.record(columnElementCount, by: .holdingWorldFacts)
 		GenerationWork.record(readColumnsElementCount, by: .holdingReadColumns)
+		GenerationWork.record(storage.fields.edgeRows.ownElementCount, by: .holdingEdgeColumns)
 	}
 
 	/// The world, reading `columns` as the module's columns of its mode: a new box over the same columns, made once per
@@ -1190,7 +1210,7 @@ struct TypeFactsGraph: Sendable {
 	/// The facts joined over every call into a variant, which only the final set of seeds decides: the twin groups and,
 	/// over them, the `@Sendable` marks, each seed's variant marked where its caller builds it in a `@Sendable` function,
 	/// the marks of the closing calls, and the set each node makes again.
-	private static func joinedFacts(of variants: TypeFactsVariants, seeds: [Seed], graph: OrderedGraph<TypeFactsDeclaration>, edgeFacts: [TypeFactsEdge], madeAgain: MadeAgainEdges?, cycleIDs: [CycleID], twins: [Int32], readRow: (_ node: Int) -> ArraySlice<Int32>) -> JoinedFacts {
+	private static func joinedFacts(of variants: TypeFactsVariants, seeds: [Seed], graph: OrderedGraph<TypeFactsDeclaration>, edgeFacts: some Sequence<TypeFactsEdge>, madeAgain: MadeAgainEdges?, cycleIDs: [CycleID], twins: [Int32], readRow: (_ node: Int) -> ArraySlice<Int32>) -> JoinedFacts {
 		let edgeOpens = edgeFacts.map(\.opens)
 		let oneFunctionGroups = twinGroups(of: variants, cycleIDs: cycleIDs, twins: twins, isOnCycle: graph.isOnCycle, readRow: readRow)
 		var initiallyMarked = [Int]()
@@ -1980,8 +2000,8 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// Each node's kind: the form of the property it is built as.
-	var kinds: [TypeFactsKind] {
-		storage.fields.kinds
+	var kinds: TypeFactsNodeKinds {
+		TypeFactsNodeKinds(rows: storage.fields.edgeRows)
 	}
 
 	/// Whether the world is a mock root's (`forMockGeneration`).
@@ -1990,8 +2010,8 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// How each node's type comes to exist.
-	var constructions: [TypeFactsConstruction] {
-		storage.fields.constructions
+	var constructions: TypeFactsNodeConstructions {
+		TypeFactsNodeConstructions(rows: storage.fields.edgeRows)
 	}
 
 	/// The arguments of the construction of `declaration`'s scope that are fields of its mock configuration
@@ -2011,8 +2031,8 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// Each edge's facts, parallel to `graph.edgeTargets`.
-	var edgeFacts: [TypeFactsEdge] {
-		storage.fields.edgeFacts
+	var edgeFacts: TypeFactsEdgeColumn {
+		TypeFactsEdgeColumn(graph: graph, rows: storage.fields.edgeRows, flags: storage.fields.edgeFlags)
 	}
 
 	/// Whether some route builds each node inside a `@Sendable` function.
@@ -2115,14 +2135,14 @@ struct TypeFactsGraph: Sendable {
 	/// What `unionFacts()` folds, from the graph's parts, for a top graph's build, which reads them before the graph is
 	/// whole. A frontier of a top graph (one `frontierTypesBeneath` gives rows of) builds the types its shared subtree
 	/// builds, which the shared graph's rows hold.
-	static func unionFacts(
+	static func unionFacts<EdgeFacts: RandomAccessCollection<TypeFactsEdge>>(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
-		edgeFacts: [TypeFactsEdge],
+		edgeFacts: EdgeFacts,
 		builtTypes: [Int32],
 		typeSpace: BitColumnSpace,
 		ownEscapingTypes: (column: [Int32], offsets: [Int32]),
 		frontierTypesBeneath: FrontierTypesBeneath,
-	) -> UnionFacts {
+	) -> UnionFacts where EdgeFacts.Index == Int {
 		let nodes = graph.nodes
 		func followsEdge(_ edge: Int) -> Bool {
 			!edgeFacts[edge].isFill
@@ -2436,8 +2456,8 @@ struct TypeFactsGraph: Sendable {
 		return targets
 	}
 
-	func edgeFacts(from index: Int) -> ArraySlice<TypeFactsEdge> {
-		edgeFacts[graph.edgeIndices(from: index)]
+	func edgeFacts(from index: Int) -> TypeFactsNodeEdges {
+		edgeFacts.from(index)
 	}
 
 	/// Whether some route builds `declaration` inside a `@Sendable` function: its own, or one around it.
@@ -2473,16 +2493,21 @@ struct TypeFactsGraph: Sendable {
 
 	/// The declaration at `index` of `graph` as text (`description(ofNode:)`).
 	static func description(ofNode index: Int, in graph: OrderedGraph<TypeFactsDeclaration>) -> String {
-		let key = graph.nodes[index].key
+		description(of: graph.nodes[index])
+	}
+
+	/// `node` as text, for reports and a test's observations.
+	static func description(of node: TypeFactsDeclaration) -> String {
+		let key = node.key
 		var description = switch key.leaf {
 		case .none:
-			graph.nodes[index].scope.instantiable.concreteInstantiable.asSource
+			node.scope.instantiable.concreteInstantiable.asSource
 		case .alias:
 			"alias"
 		case .hole:
 			"hole"
 		}
-		if let property = graph.nodes[index].property {
+		if let property = node.property {
 			description.append(" as \(property.asSource)")
 		}
 		if key.erasedToConcreteExistential {
@@ -2510,8 +2535,10 @@ struct TypeFactsGraph: Sendable {
 	/// elements of its columns (each 64-bit word of a bit set counts two, each edge's and binding's facts eight, a byte or
 	/// a flag one), which a test counts per node and per edge.
 	var columnElementCount: Int {
-		var count = graph.columnElementCount + kinds.count + constructions.count + storage.fields.mockConfigurationFieldArguments.listIndices.count + nodeProperties.count + builtTypes.count
-		count += 8 * edgeFacts.count + 11 * bindings.count + bindingOffsets.count
+		var count = graph.columnElementCount + storage.fields.mockConfigurationFieldArguments.listIndices.count + nodeProperties.count + builtTypes.count
+		// The rows the world holds itself, where each node's row is, and what it holds of each edge whatever the module serves.
+		count += storage.fields.edgeRows.ownElementCount + 2 * storage.fields.edgeRows.addressByNode.count + TypeFactsEdgeFlags.elementCount * edgeFacts.count
+		count += 11 * bindings.count + bindingOffsets.count
 		count += cycleIDs.count + twins.count + buildsInSendableFunction.count + parentOffsets.count + 3 * parents.count
 		count += 17 * fills.count + 2 * fillPathEntries.count + 3 * fillFields.count + refusedFillDeclarations.count + fillSitePathLabels.count + 3 * fillHandedMemos.count + readIDs.count
 		count += readColumn.count + readOffsets.count + labelColumn.count + labelOffsets.count + answerKeys.count + variants.columnElementCount
