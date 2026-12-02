@@ -356,7 +356,7 @@ public actor DependencyTreeGenerator {
 					ownAccessProof: ownAccessProof,
 					plansCyclesPerType: request.generatesDependencyTrees,
 					drawsTrees: request.generatesDOTTree,
-					readersOfEveryTree: request.generatesDOTTree ? [.reader(.dotGraph)] : [],
+					readersOfEveryTree: NodeRecordsObservation.keepsEveryTree ? [.reader(.keptByTest)] : [],
 				)
 			}
 			: nil
@@ -402,7 +402,7 @@ public actor DependencyTreeGenerator {
 				}
 				// Drawn from the trees the code is generated from, before any mock is built. Drawing a tree throws nothing.
 				let drawnTree: String? = if let trees, request.generatesDOTTree {
-					await generateDOTTree(of: trees.roots.compactMap { $0.scopeGenerator ?? $0.drawnTree })
+					await generateDOTTree(of: trees.roots)
 				} else {
 					nil
 				}
@@ -623,14 +623,19 @@ public actor DependencyTreeGenerator {
 		}
 	}
 
-	/// The DOT graph of the trees `rootScopeGenerators` root.
-	private func generateDOTTree(of rootScopeGenerators: [ScopeGenerator]) async -> String {
+	/// The DOT graph of `roots`: each drawn from its tree where the run built one, and from its world's facts otherwise
+	/// (`RootScopeInfo.dotGraph`).
+	private func generateDOTTree(of roots: [RootScopeInfo]) async -> String {
 		let dependencyTree = await withTaskGroup(
 			of: String.self,
 			returning: String.self,
 		) { taskGroup in
-			for rootInfo in rootScopeGenerators {
-				taskGroup.addTask { await rootInfo.generateDOT() }
+			for root in roots {
+				if let tree = root.scopeGenerator ?? root.drawnTree {
+					taskGroup.addTask { await tree.generateDOT() }
+				} else if let dotGraph = root.dotGraph {
+					taskGroup.addTask { dotGraph }
+				}
 			}
 			var generatedRoots = [String]()
 			for await generatedRoot in taskGroup {
@@ -809,8 +814,12 @@ public actor DependencyTreeGenerator {
 
 		/// What made this run build the root's tree (`TreeForcer`); empty where it built none.
 		var treeForcers: [TreeForcer] = [.seamWorld]
-		/// The root's tree per path where its code is laid out from its plan by type and the caller draws the trees.
+		/// The root's tree per path where its code is laid out from its plan by type, the caller draws the trees and the
+		/// world's facts do not draw it (`TypeFactsDOT.init(graph:)`).
 		var drawnTree: ScopeGenerator?
+		/// The root's DOT graph drawn from its world's facts, where the caller draws the trees and the root builds no tree
+		/// to draw (`TypeFactsDOT.init(graph:)`).
+		var dotGraph: String?
 		/// The tree a test builds beside the node records of a root laid out from them whose seam call passes a fill, which the
 		/// checks of fills judge to show the records refuse what they report (`NodeRecordsObservation.judgesRootFillsOnTree`);
 		/// `nil` for every other root, and in every run no test observes.
@@ -824,7 +833,7 @@ public actor DependencyTreeGenerator {
 		/// built (`SeamTierOmissionsFromPlaces`); `nil` for every other root, whose tree the walk judges.
 		var seamTierOmissions: SeamTierOmissionsFromPlaces.Judgement?
 
-		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, receivedValueSupplies: ReceivedValueSupplies?, rootScope: ConstructionScope?, ownSeamRoot: ScopeGenerator.SeamRoot? = nil, treeForcers: [TreeForcer] = [.seamWorld], drawnTree: ScopeGenerator? = nil, planCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = nil, seamTierOmissions: SeamTierOmissionsFromPlaces.Judgement? = nil) {
+		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, receivedValueSupplies: ReceivedValueSupplies?, rootScope: ConstructionScope?, ownSeamRoot: ScopeGenerator.SeamRoot? = nil, treeForcers: [TreeForcer] = [.seamWorld], drawnTree: ScopeGenerator? = nil, planCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = nil, seamTierOmissions: SeamTierOmissionsFromPlaces.Judgement? = nil, dotGraph: String? = nil) {
 			self.typeDescription = typeDescription
 			self.instantiable = instantiable
 			self.sourceFilePath = sourceFilePath
@@ -837,6 +846,7 @@ public actor DependencyTreeGenerator {
 			self.drawnTree = drawnTree
 			self.planCaptures = planCaptures
 			self.seamTierOmissions = seamTierOmissions
+			self.dotGraph = dotGraph
 		}
 
 		/// The root's place tree, where this run built one for its code.
@@ -1092,12 +1102,14 @@ public actor DependencyTreeGenerator {
 			// The walk of the world's declarations, where the decision made one, which the root's imports read before it is
 			// dropped, so no tree is built while it is held.
 			var worldWalk: TypeFactsWalk?
+			var dotGraph: String?
 			if let readersOfEveryTree {
-				(nodeRecordsLayout, treeForcers, worldWalk) = Self.nodeRecordsLayout(
+				(nodeRecordsLayout, treeForcers, worldWalk, dotGraph) = Self.nodeRecordsLayout(
 					of: scope.instantiable,
 					constructionScope: constructionScope,
 					declaredTypeNames: declaredTypeNames,
 					readersOfEveryTree: readersOfEveryTree,
+					drawsGraph: drawsTrees,
 					mayHaveUnpassableCycleLabel: { Self.mayHaveUnpassableCycleLabel(inTreeOf: scope, cache: &receivedPropertiesCache) },
 					typeFacts: &typeFacts,
 				)
@@ -1123,7 +1135,7 @@ public actor DependencyTreeGenerator {
 						constructionMemo: &comparisonMemo,
 					)
 				}
-				roots.append(RootScopeInfo(
+				var rootInfo = RootScopeInfo(
 					typeDescription: typeDescription,
 					instantiable: scope.instantiable,
 					sourceFilePath: typeDescriptionToFulfillingInstantiableMap[typeDescription]?.sourceFilePath,
@@ -1132,7 +1144,9 @@ public actor DependencyTreeGenerator {
 					receivedValueSupplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope),
 					rootScope: RootScopeInfo.kept(constructionScope),
 					treeForcers: treeForcers,
-				))
+				)
+				rootInfo.dotGraph = dotGraph
+				roots.append(rootInfo)
 			}
 			guard nodeRecordsLayout == nil else { continue }
 			// Today's tree, one generator per place, or `nil` where it passed the limit and was abandoned. A root within
@@ -1217,12 +1231,17 @@ public actor DependencyTreeGenerator {
 			}
 			let built: RootScopeInfo.Built
 			var drawnTree: ScopeGenerator?
+			var perTypeDOTGraph: String?
 			if passedLimit, let perTypeTree {
 				built = perTypeTree
-				if drawsTrees || comparesWithTodaysTree {
-					// The graph is drawn from a tree per path, whatever the root's code is laid out from, so the code is
-					// the same with and without a graph. A test that compares the plan with today's tree has the tree
-					// built too, after the plan, as a run that draws has.
+				// The graph is drawn from the world's facts, walking its paths only then, whatever the root's code is laid
+				// out from, so the code is the same with and without a graph; a world whose places only a tree draws yet is
+				// drawn from a tree per path.
+				if drawsTrees {
+					perTypeDOTGraph = TypeFactsDOT(graph: typeFacts.build(rootedAt: constructionScope, forMockGeneration: false, holds: false).world)?.unfolded
+				}
+				if drawsTrees && perTypeDOTGraph == nil || comparesWithTodaysTree {
+					// A test that compares the plan with today's tree has the tree built too, after the plan.
 					let scopeGenerator = try record.createScopeGenerator(
 						in: table,
 						lazilyInstantiatedInstanceProperties: [],
@@ -1256,8 +1275,9 @@ public actor DependencyTreeGenerator {
 				receivedValueSupplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope),
 				rootScope: RootScopeInfo.kept(constructionScope),
 				treeForcers: treeForcers,
-				drawnTree: drawnTree,
+				drawnTree: perTypeDOTGraph == nil ? drawnTree : nil,
 				planCaptures: planCaptures,
+				dotGraph: perTypeDOTGraph,
 			))
 			// Whether the plan's detector of labels no one parameter can pass keeps the root on today's tree, checked
 			// against what today's tree reports only where a test observes it.

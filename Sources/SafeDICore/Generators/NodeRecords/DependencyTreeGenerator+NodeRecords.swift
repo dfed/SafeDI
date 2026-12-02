@@ -31,12 +31,13 @@ extension DependencyTreeGenerator {
 		constructionScope: ConstructionScope,
 		declaredTypeNames: DeclaredTypeNames,
 		readersOfEveryTree: [TreeForcer],
+		drawsGraph: Bool,
 		mayHaveUnpassableCycleLabel: () -> Bool,
 		typeFacts: inout TypeFactsModuleSet.Builder,
-	) -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer], walk: TypeFactsWalk?) {
+	) -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer], walk: TypeFactsWalk?, dotGraph: String?) {
 		// A root every tree's reader forces is built from its tree, so only a test that observes node records makes its
 		// world, to name what they refuse.
-		guard readersOfEveryTree.isEmpty || NodeRecordsObservation.observer != nil else { return (nil, readersOfEveryTree, nil) }
+		guard readersOfEveryTree.isEmpty || NodeRecordsObservation.observer != nil else { return (nil, readersOfEveryTree, nil, nil) }
 		// A world that holds a cycle is laid out from its records where they accept it, but it keeps its tree where a label
 		// may be passed around a cycle in forms no one parameter can take, which only the tree reports
 		// (`unpassableCycleLabelsInTree`). A run no test observes then builds neither the world's facts nor its records for
@@ -56,7 +57,7 @@ extension DependencyTreeGenerator {
 		case .memberMayBeBuiltTwoWays:
 			(holdsCycle, walkFindsMemberMayBeBuiltTwoWays, skipsWorld) = (true, true, mayHaveUnpassableCycleLabel())
 		}
-		guard !skipsWorld || NodeRecordsObservation.observer != nil else { return (nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)], walk) }
+		guard !skipsWorld || NodeRecordsObservation.observer != nil else { return (nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)], walk, nil) }
 		// The world is read by the records and the layout made here, and kept in the module's type facts for any reader
 		// after them, where one can look the root up (`RootScopeInfo.kept(_:)`): otherwise it dies with this step.
 		let world = typeFacts.build(rootedAt: constructionScope, forMockGeneration: false, walk: walk, holds: RootScopeInfo.kept(constructionScope) != nil).world
@@ -69,10 +70,15 @@ extension DependencyTreeGenerator {
 			return try NodeRecordsLayout(of: instantiable, nodeRecords: nodeRecords)
 		}) {
 		case let .success(layout):
-			guard let layout else { return (nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)] + readersOfEveryTree, walk) }
-			return (readersOfEveryTree.isEmpty ? layout : nil, readersOfEveryTree, walk)
+			guard let layout else { return (nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)] + readersOfEveryTree, walk, nil) }
+			guard readersOfEveryTree.isEmpty else { return (nil, readersOfEveryTree, walk, nil) }
+			// A run that draws the graph draws a root laid out from its records from the world's facts, walking its paths
+			// only then; a world whose places only a tree draws yet keeps its tree for the drawing.
+			guard drawsGraph else { return (layout, [], walk, nil) }
+			guard let dotGraph = TypeFactsDOT(graph: world)?.unfolded else { return (nil, [.reader(.dotGraph)], walk, nil) }
+			return (layout, [], walk, dotGraph)
 		case let .failure(refusal):
-			return (nil, [.nodeRecordKind(refusal.rawValue)] + readersOfEveryTree, walk)
+			return (nil, [.nodeRecordKind(refusal.rawValue)] + readersOfEveryTree, walk, nil)
 		}
 	}
 
@@ -137,26 +143,31 @@ extension DependencyTreeGenerator {
 		constructionScope: ConstructionScope,
 		declaredTypeNames: DeclaredTypeNames,
 		readersOfEveryTree: [TreeForcer],
-	) throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer], validatesFillsOnTree: Bool) {
-		guard NodeRecordsObservation.laysOutSeamWorldRoots else { return (nil, [.seamWorld] + readersOfEveryTree, false) }
+		drawsGraph: Bool,
+	) throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer], validatesFillsOnTree: Bool, dotGraph: String?) {
+		guard NodeRecordsObservation.laysOutSeamWorldRoots else { return (nil, [.seamWorld] + readersOfEveryTree, false, nil) }
 		// With filled calls off, records refuse every filled call, so the checks read only the world's scopes, and a world
 		// that goes to its tree for a fill builds no facts it never reads.
 		let checksOfScopes = NodeRecordsObservation.recordsFilledCalls ? [] : seamCallChecks(of: constructionScope.scopesOfWorld)
-		guard checksOfScopes.isEmpty else { return (nil, checksOfScopes + readersOfEveryTree, false) }
+		guard checksOfScopes.isEmpty else { return (nil, checksOfScopes + readersOfEveryTree, false, nil) }
 		// A root that a reader forces, or whose world holds a cycle, is built from its tree whatever its records say, so
 		// only a run that names what they refuse walks its world and builds its records: one that a test observes, or that
 		// reports what forced each tree. Any other run would pay for both and then for the tree.
 		let namesRefusal = NodeRecordsObservation.observer != nil || RootScopeInfo.keepsRootScopes
-		guard namesRefusal || readersOfEveryTree.isEmpty else { return (nil, readersOfEveryTree, false) }
+		guard namesRefusal || readersOfEveryTree.isEmpty else { return (nil, readersOfEveryTree, false, nil) }
 		let walk = TypeFactsWalk(root: constructionScope)
 		let holdsCycle = walk.cycleShape != .none
-		guard namesRefusal || !holdsCycle else { return (nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)], false) }
+		guard namesRefusal || !holdsCycle else { return (nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)], false, nil) }
 		let world = TypeFactsGraph(walk: walk, forMockGeneration: false)
 		// With filled calls on, every world's records are made, so the checks read the scopes of the facts' own walk.
 		let checks = NodeRecordsObservation.recordsFilledCalls ? seamCallChecks(of: (0..<Int32(world.declarationCount)).lazy.map { world.scope(of: $0) }) : []
 		let passesFill = checks.contains(.seamCallCheck(.passesFill))
 		let (layout, treeForcers) = try acceptedLayout(of: instantiable, world: world, declaredTypeNames: declaredTypeNames, forcers: checks.filter { $0 != .seamCallCheck(.passesFill) } + readersOfEveryTree)
-		return (layout, treeForcers, passesFill)
+		// A run that draws the graph draws a root laid out from its records from the world's facts, as a module without seams
+		// does (`nodeRecordsLayout`).
+		guard drawsGraph, layout != nil else { return (layout, treeForcers, passesFill, nil) }
+		guard let dotGraph = TypeFactsDOT(graph: world)?.unfolded else { return (nil, [.reader(.dotGraph)], passesFill, nil) }
+		return (layout, treeForcers, passesFill, dotGraph)
 	}
 
 	/// The layout of `instantiable`'s code from the node records of `world` where `forcers` is empty and the records lay
