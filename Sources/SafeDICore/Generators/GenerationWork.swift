@@ -385,6 +385,9 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsModuleGraph`): the elements each world's build adds, which a declaration an earlier world reached adds
 		/// nothing to.
 		case holdingModuleGraphColumns
+		/// Making the facts of each property of a module's tables (`TypeFactsModuleTables.publishedPropertyFacts(hashed:)`),
+		/// once per property for the module however many worlds give it an ID: each property whose facts are made.
+		case makingModulePropertyFacts
 		/// Building a world's graph of per-type facts: each property, type, label, module name or declaration location it
 		/// hashes to give it the world's ID, once per world (`TypeFactsWorldIDs`). A world reads by class the IDs its
 		/// records hold of the properties they build, and the rest by value, which no table interns when it is frozen

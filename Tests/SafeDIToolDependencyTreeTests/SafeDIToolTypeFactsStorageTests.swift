@@ -931,7 +931,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	/// Every column the graph holds is an array whose elements hold no array, set, dictionary or class: only the node
 	/// records, their lookup, the spellings, which text alone reads, and the names a mock root's lowering hands the node
 	/// records of its world, which no fact reads, and the module's store of filled public mock calls' parts, which the
-	/// records of each world read and no fact does, hold more.
+	/// records of each world read and no fact does, and the facts of the module's properties, which every world of its tables
+	/// shares, hold more.
 	private static func expectFlatColumns(of graph: TypeFactsGraph) throws {
 		let spellings: Set = [
 			"graph.nodes", "graph.indexByNode", "readTable", "labelTexts", "labelIDsByText", "fillKeyTexts", "propertyTable", "typeTable", "moduleNames", "declarationLocations",
@@ -941,6 +942,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			"publicMockCallParts",
 			// The module's columns of the world's mode, one reference every world of the mode shares once its set freezes.
 			"moduleColumns",
+			// The facts of the module's properties, in runs every world of the module's tables shares.
+			"propertyFacts",
 		]
 		var columnCount = 0
 		// The graph holds its columns behind one reference, `storage`, so that a copy of it is one word: its columns are that

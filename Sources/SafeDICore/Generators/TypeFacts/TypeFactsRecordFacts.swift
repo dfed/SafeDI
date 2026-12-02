@@ -294,6 +294,8 @@ struct TypeFactsWorldIDs: Sendable {
 	private(set) var readsGiven = [Int32]()
 	/// Each type the world gave an ID, by that ID, in the order the world first gave each.
 	private(set) var typesGiven = [Int32]()
+	/// Each property the world gave an ID, by that ID, in the order the world first gave each.
+	private(set) var propertiesGiven = [Int32]()
 
 	/// The world's ID of `read`, every world's of the tables.
 	mutating func id(of read: Read) -> Int32 {
@@ -345,6 +347,18 @@ struct TypeFactsWorldIDs: Sendable {
 	private var isLabelGiven = Set<Int32>()
 	private var isReadGiven = Set<Int32>()
 	private var isTypeGiven = Set<Int32>()
+	private var isPropertyGiven = Set<Int32>()
+
+	private mutating func given(property: Int32) -> Int32 {
+		if isPropertyGiven.insert(property).inserted {
+			propertiesGiven.append(property)
+		}
+		return property
+	}
+
+	private func givenByThisWorld(property: Int32?) -> Int32? {
+		property.flatMap { isPropertyGiven.contains($0) ? $0 : nil }
+	}
 
 	private mutating func given(type: Int32) -> Int32 {
 		if isTypeGiven.insert(type).inserted {
@@ -364,9 +378,9 @@ struct TypeFactsWorldIDs: Sendable {
 		label.flatMap { isLabelGiven.contains($0) ? $0 : nil }
 	}
 
-	/// The world's ID of `property`.
+	/// The world's ID of `property`, every world's of the tables.
 	mutating func id(of property: PropertyID) -> Int32 {
-		properties.id(ofClass: interner.classID(of: property).raw, global: property.raw, hashed: &valuesHashed) { interner.property(property) }
+		given(property: tables.properties.id(ofClass: interner.classID(of: property).raw, global: property.raw, hashed: &valuesHashed) { interner.property(property) })
 	}
 
 	/// The world's ID of `type`, every world's of the tables.
@@ -399,9 +413,9 @@ struct TypeFactsWorldIDs: Sendable {
 		id(ofLabel: property.label)
 	}
 
-	/// The world's ID of `property`, which no record holds an ID of.
+	/// The world's ID of `property`, which no record holds an ID of, every world's of the tables.
 	mutating func id(of property: Property) -> Int32 {
-		properties.id(ofValue: property, hashed: &valuesHashed)
+		given(property: tables.properties.id(ofValue: property, hashed: &valuesHashed))
 	}
 
 	/// The world's ID of `type`, which no record holds an ID of: a frontier's of a top graph, which the shared graph's
@@ -429,7 +443,7 @@ struct TypeFactsWorldIDs: Sendable {
 
 	/// The world's ID of `property`, when the world has given it one.
 	mutating func existingID(of property: Property) -> Int32? {
-		properties.existingID(ofValue: property, hashed: &valuesHashed)
+		givenByThisWorld(property: tables.properties.existingID(ofValue: property, hashed: &valuesHashed))
 	}
 
 	/// The world's ID of `label`, when the world has given it one.
@@ -439,7 +453,7 @@ struct TypeFactsWorldIDs: Sendable {
 
 	/// The world's ID of `property`, when the world has given it one.
 	mutating func existingID(of property: PropertyID) -> Int32? {
-		properties.existingID(ofClass: interner.classID(of: property).raw, hashed: &valuesHashed) { interner.property(property) }
+		givenByThisWorld(property: tables.properties.existingID(ofClass: interner.classID(of: property).raw, hashed: &valuesHashed) { interner.property(property) })
 	}
 
 	/// The world's ID of `property`'s label, when the world has given it one.
@@ -448,7 +462,50 @@ struct TypeFactsWorldIDs: Sendable {
 		return givenByThisWorld(tables.labels.existingID(ofClass: interner.classID(of: label).raw, hashed: &valuesHashed) { interner.label(label) })
 	}
 
-	private(set) var properties = TypeFactsClassInterner<Property>()
+	/// Each property of the tables, by ID, which holds the world's own: for the world's build alone, as `labelValues` is.
+	var propertyValues: [Property] {
+		tables.properties.values
+	}
+
+	/// Each property of the tables, published, which a world keeps: called once the world has given every property an ID.
+	mutating func publishedProperties() -> TypeFactsSharedValues<Property> {
+		tables.publishedProperties()
+	}
+
+	/// The facts of every property of the tables (`TypeFactsPropertyFacts`), made once for every world of the tables, read
+	/// with or without forms as `comparesForms` says. The world gives an ID to what the facts name of each property it
+	/// gave one, as a world that made them itself did: its label, its unwrapped form, the instance a lazy wrapper creates
+	/// and, where it compares forms, the forms, in that order, property by property.
+	mutating func propertyFacts(comparesForms: Bool) -> TypeFactsPropertyFacts {
+		var facts = tables.publishedPropertyFacts(hashed: &valuesHashed)
+		facts.comparesForms = comparesForms
+		while propertiesWithFactsGiven < propertiesGiven.count {
+			let property = propertiesGiven[propertiesWithFactsGiven]
+			_ = given(label: facts.labels[Int(property)])
+			_ = given(property: facts.unwrapped[Int(property)])
+			let instance = facts.instances[Int(property)]
+			if instance >= 0 {
+				_ = given(property: instance)
+			}
+			for form in facts.formsRead(by: property) {
+				_ = given(property: form)
+			}
+			for form in facts.formsProvided(by: property) {
+				_ = given(property: form)
+			}
+			propertiesWithFactsGiven += 1
+		}
+		return facts
+	}
+
+	/// Whether the world gave an ID to a property since it last read the facts (`propertyFacts(comparesForms:)`).
+	var hasPropertiesWithoutFacts: Bool {
+		propertiesWithFactsGiven < propertiesGiven.count
+	}
+
+	/// How many of `propertiesGiven` the world gave what their facts name.
+	private var propertiesWithFactsGiven = 0
+
 	private(set) var modules = TypeFactsClassInterner<String>()
 	private(set) var locations = TypeFactsClassInterner<Dependency.DeclarationLocation>()
 	/// How many values the world has hashed: each value a lookup by value asks about or holds.

@@ -62,10 +62,10 @@ struct TypeFactsModuleReads: Sendable {
 	/// (`TypeFactsModuleTables`), so its ID of a read is the module's.
 	private var readByModuleRead = [Int32: Read]()
 
-	/// Takes the rows of `world`'s clean declarations, which `moduleIDs` gives the module's IDs of: a declaration no world
-	/// handed a row yet keeps this world's, and one that has a row is compared with it where a test observes.
-	mutating func take(rowsOf world: TypeFactsGraph, moduleIDs: TypeFactsWorldModuleIDs) {
-		// The world's read and label IDs are the module's (`TypeFactsModuleTables`).
+	/// Takes the rows of `world`'s clean declarations, whose IDs are the module's: a declaration no world handed a row yet
+	/// keeps this world's, and one that has a row is compared with it where a test observes.
+	mutating func take(rowsOf world: TypeFactsGraph) {
+		// The world's read, label and property IDs are the module's (`TypeFactsModuleTables`).
 		func moduleRead(_ read: Int32) -> Int32 {
 			if readByModuleRead[read] == nil {
 				let value = world.readTable[Int(read)]
@@ -76,12 +76,12 @@ struct TypeFactsModuleReads: Sendable {
 			}
 			return read
 		}
-		func moduleProperty(_ worldProperty: Int32) -> Int32 {
-			let moduleProperty = moduleIDs.properties[Int(worldProperty)]
-			if textByModuleProperty[moduleProperty] == nil {
-				textByModuleProperty[moduleProperty] = world.propertyTable[Int(worldProperty)].asSource
+		// The world's property IDs are the module's too.
+		func moduleProperty(_ property: Int32) -> Int32 {
+			if textByModuleProperty[property] == nil {
+				textByModuleProperty[property] = world.propertyTable[Int(property)].asSource
 			}
-			return moduleProperty
+			return property
 		}
 		// In the order of their values, which is the same in every world (see the type's comment).
 		func inValueOrder(reads worldReads: some Sequence<Int32>) -> [Int32] {
