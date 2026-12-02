@@ -230,6 +230,20 @@ struct MockProgramFault: Error, CustomStringConvertible {
 }
 
 /// One side's text, read: the `mock()` it compares and the homes it can call, keyed `Type.name`.
+/// What calling a field of a builder of a public mock's places gives: the value it builds, or the builder of the places
+/// beneath, by the whole name of the type that nests that builder.
+enum MockProgramScopeBuilderField: Equatable {
+	case built
+	case nested(String)
+
+	static let builderTypeName = "__safeDI_Builder"
+	/// The label of the initializer through which `mock()` hands a builder that takes nothing, which every field of the
+	/// builder made with it calls, ignoring what the field is handed.
+	static let noScopeLabel = "__safeDI_noScope"
+	/// The field of the configuration that models a builder made with `noScopeLabel`, which names its type.
+	static let scopeField = "__safeDI_scope"
+}
+
 struct MockProgramText {
 	/// Every declaration of the root's extension other than `mock()`, and `mock()`'s own declaration, as written: these
 	/// are compared as text.
@@ -247,6 +261,9 @@ struct MockProgramText {
 	let fieldDefaults: [String: [(text: String, expression: MockProgramExpression)]]
 	/// Where `mock()` runs: the global actor its attributes state, else `nonisolated`.
 	let mockIsolation: String
+	/// The fields of each builder of a public mock's places (`SafeDIMockScope_<Hole>…__safeDI_Builder`) these texts
+	/// declare, by the whole name of the type that nests it (`Panel.SafeDIMockScope_Service.Row_Scope`).
+	let scopeBuilderFields: [String: [String: MockProgramScopeBuilderField]]
 
 	/// A debug build of SwiftParser stops at 20 levels of nesting, and a mock's builders nest one level per node of a
 	/// chain; the comparison runs on a stack with room for the nesting a corpus graph reaches.
@@ -484,6 +501,13 @@ struct MockProgramText {
 			}
 		}
 		self.fieldDefaults = fieldDefaults
+		var scopeBuilderFields = [String: [String: MockProgramScopeBuilderField]]()
+		for file in [root] + homeFiles {
+			for extensionDeclaration in Self.extensions(in: file) {
+				Self.collectScopeBuilderFields(in: extensionDeclaration.memberBlock, of: extensionDeclaration.extendedType.trimmedDescription, extendedType: extensionDeclaration.extendedType.trimmedDescription, into: &scopeBuilderFields)
+			}
+		}
+		self.scopeBuilderFields = scopeBuilderFields
 		mockCount = mocks.count
 		guard mockIndex < mocks.count, let body = mocks[mockIndex].body else { throw MockProgramFault(stage: "parse", line: nil, reason: "no mock() with a body") }
 		let mock = mocks[mockIndex]
@@ -531,6 +555,30 @@ struct MockProgramText {
 		self.homes = homes
 		self.overridesFieldTypes = overridesFieldTypes
 		functionCount = reader.functionCount
+	}
+
+	/// Collects the fields of each `__safeDI_Builder` that `members` of the type `typeName` nest, at any depth.
+	private static func collectScopeBuilderFields(in members: MemberBlockSyntax, of typeName: String, extendedType: String, into fields: inout [String: [String: MockProgramScopeBuilderField]]) {
+		for member in members.members {
+			if let structure = member.decl.as(StructDeclSyntax.self), structure.name.text == MockProgramScopeBuilderField.builderTypeName {
+				for case let variable? in structure.memberBlock.members.map({ $0.decl.as(VariableDeclSyntax.self) }) {
+					for binding in variable.bindings {
+						guard let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.unescapedText, let type = binding.typeAnnotation?.type.as(FunctionTypeSyntax.self) else { continue }
+						let result = type.returnClause.type.trimmedDescription
+						let nestedSuffix = "." + MockProgramScopeBuilderField.builderTypeName + "<__safeDI_Built>"
+						fields[typeName, default: [:]][name] = if result.hasSuffix(nestedSuffix) {
+							.nested(extendedType + "." + result.dropLast(nestedSuffix.count))
+						} else {
+							.built
+						}
+					}
+				}
+			} else if let structure = member.decl.as(StructDeclSyntax.self) {
+				collectScopeBuilderFields(in: structure.memberBlock, of: typeName + "." + structure.name.text, extendedType: extendedType, into: &fields)
+			} else if let enumeration = member.decl.as(EnumDeclSyntax.self) {
+				collectScopeBuilderFields(in: enumeration.memberBlock, of: typeName + "." + enumeration.name.text, extendedType: extendedType, into: &fields)
+			}
+		}
 	}
 
 	/// The items of `file` outside every declaration, also inside `#if` clauses.

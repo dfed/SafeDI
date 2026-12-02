@@ -196,6 +196,9 @@ struct MockProgramRun {
 	/// The lines of the root file's functions the run called: what shows an edit of a function this mock never calls.
 	var calledRootFunctionLines = Set<Int>()
 
+	/// `MockProgramText.scopeBuilderFields` of the texts this run reads.
+	var scopeBuilderFields = [String: [String: MockProgramScopeBuilderField]]()
+
 	init(homes: [String: MockProgramFunction]) {
 		self.homes = homes
 	}
@@ -552,6 +555,8 @@ struct MockProgramRun {
 				let instance = newInstance()
 				events.append(.callInput(input: "\(Self.configurationType(of: base) ?? "a default configuration").\(member)", labels: labels, arguments: values, instance: instance, line: line))
 				return .instance(instance)
+			case let .configuration(fields) where fields[MockProgramScopeBuilderField.noScopeLabel] != nil:
+				return try invokeNoScopeField(member, of: fields, arguments: arguments, in: scope, line: line)
 			case .symbol, .none, .configuration, .builder, .entered, .lazy:
 				break
 			}
@@ -667,12 +672,50 @@ struct MockProgramRun {
 
 	private mutating func configuration(_ arguments: [MockProgramArgument], in scope: MockProgramScope) throws -> MockProgramValue {
 		guard !arguments.isEmpty else { return .defaultConfiguration }
+		// A builder of a public mock's places made from a builder that takes nothing: the type of the parameter it is handed
+		// to names the builder, whose fields `invokeNoScopeField` reads.
+		let handedType = handedEnteredType
+		if arguments.map(\.label) == [MockProgramScopeBuilderField.noScopeLabel] {
+			guard let builderType = handedType.flatMap({ scopeBuilderType(named: $0) }) else { throw fault(nil, "a builder of places made with nothing, handed to no builder’s type the texts declare") }
+			return try .configuration([MockProgramScopeBuilderField.noScopeLabel: evaluate(arguments[0].value, in: scope), MockProgramScopeBuilderField.scopeField: .literal(builderType)])
+		}
 		var fields = [String: MockProgramValue]()
 		for argument in arguments {
 			guard let label = argument.label else { throw fault(nil, "a configuration made with an unlabeled argument") }
 			fields[label] = try evaluate(argument.value, in: scope)
 		}
 		return .configuration(fields)
+	}
+
+	/// The whole name of the type that nests the builder of places `type` spells (`Panel.SafeDIMockScope_Service` of
+	/// `Panel.SafeDIMockScope_Service.__safeDI_Builder<any Service>`), where the texts declare that builder.
+	func scopeBuilderType(named type: String) -> String? {
+		let withoutGenerics = type.firstIndex(of: "<").map { String(type[..<$0]) } ?? type
+		let suffix = "." + MockProgramScopeBuilderField.builderTypeName
+		guard withoutGenerics.hasSuffix(suffix) else { return nil }
+		let nesting = String(withoutGenerics.dropLast(suffix.count))
+		if scopeBuilderFields[nesting] != nil {
+			return nesting
+		}
+		let candidates = scopeBuilderFields.keys.filter { $0.hasSuffix("." + nesting) }
+		return candidates.count == 1 ? candidates.first : nil
+	}
+
+	/// Calls the field `member` of a builder of places made from `builder`, which takes nothing: each field ignores what it
+	/// is handed, and gives what `builder` builds or the builder of the places beneath made from `builder` too.
+	private mutating func invokeNoScopeField(_ member: String, of fields: [String: MockProgramValue], arguments: [MockProgramArgument], in scope: MockProgramScope, line: Int) throws -> MockProgramValue {
+		guard let builder = fields[MockProgramScopeBuilderField.noScopeLabel], case let .literal(builderType)? = fields[MockProgramScopeBuilderField.scopeField],
+		      let field = scopeBuilderFields[builderType]?[member]
+		else { throw fault(line, "a call of \(member) that no builder of places declares") }
+		for argument in arguments {
+			_ = try evaluate(argument.value, in: scope)
+		}
+		switch field {
+		case .built:
+			return try invoke(builder, arguments: [], in: scope, line: line)
+		case let .nested(nestedType):
+			return .configuration([MockProgramScopeBuilderField.noScopeLabel: builder, MockProgramScopeBuilderField.scopeField: .literal(nestedType)])
+		}
 	}
 
 	/// SafeDI's wrappers of a builder, whose values `MockProgramValue.wrapper` holds.
