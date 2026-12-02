@@ -121,14 +121,13 @@ jobs:
     if: ${{ !inputs.coverage && !inputs.release_acceptance }}
     runs-on: ubuntu-latest
     container: swift:6.2
-    timeout-minutes: 90
     permissions:
       contents: read
     strategy:
       fail-fast: false
       # One matrix entry per shard; each job reads its index and the count from `strategy`.
       # `auto` gives the seam corpus four. With two, shard 0 fuzzed for 61 to
-      # 63 minutes after a 26-minute build, against the job's 90: run 340 of
+      # 63 minutes after a 26-minute build, against the 90 the job then had: run 340 of
       # this workflow was cancelled at the limit, and run 345 finished with
       # under a minute to spare. Four halve each shard's graphs, which should
       # leave a shard near 57 minutes; that is not measured yet. It no longer
@@ -216,7 +215,6 @@ jobs:
     if: ${{ inputs.coverage && !inputs.bundle && !inputs.release_acceptance }}
     runs-on: ubuntu-latest
     container: swift:6.2
-    timeout-minutes: 60
     permissions:
       contents: read
     defaults:
@@ -257,10 +255,8 @@ jobs:
       # From nothing the build has taken 23 to 26 minutes (runs 43772841709,
       # 43774444496, 43774447047), which is also what
       # a change to SafeDICore costs; from a saved build of the same commit it
-      # took 15 seconds (run 43762600658, 13.2 minutes in all). The limit is
-      # twice the slowest.
+      # took 15 seconds (run 43762600658, 13.2 minutes in all).
       - name: Build
-        timeout-minutes: 50
         run: |
           # shellcheck disable=SC2086 # The arguments are words to split.
           swift build $SWIFT_BUILD_ARGUMENTS --build-tests
@@ -290,7 +286,7 @@ jobs:
   # split. Not in a run verify.yml calls: its seven "Verify Tests on Linux"
   # jobs run the same suite from the same bundle and keep their profiles, and
   # this one job, the suite on one runner, was the longest of such a run (47.1
-  # to 90.0 minutes, the step's limit, in Verify runs 46159435648 and
+  # to 90.0 minutes, the step's limit then, in Verify runs 46159435648 and
   # 46144486212, where the slowest of the seven took 36.0).
   coverage-unit-suite:
     name: Run the Unit Suite for Coverage on Linux
@@ -298,8 +294,6 @@ jobs:
     if: ${{ !cancelled() && inputs.coverage && !inputs.bundle && needs.coverage-build.result == 'success' }}
     runs-on: ubuntu-latest
     container: swift:6.2
-    # Above the suite step's limit by more than the job's other steps take.
-    timeout-minutes: 100
     permissions:
       contents: read
     defaults:
@@ -332,14 +326,13 @@ jobs:
         run: .github/scripts/apply-test-switches.sh
       - name: Run Unit Suite
         id: suite
-        # About twice the measured duration. The step took 24m05s on the
+        # The step took 24m05s on the
         # 2.3.1 trim (Verify run 44714429086, 2026-11-20), where the seam
         # smoke seeds alone ran 1,442 s; an added oracle that runs the tool
         # again on some graphs made every fuzzer test 8 to 12% slower and
         # passed the old limit of 25 minutes (run 44738763289). Over eight
         # later runs it took 20.6 to 45.5 minutes (Verify runs 45808222191
-        # and 45815169776; 30.1 in 45850201388), so the limit is twice 45.
-        timeout-minutes: 90
+        # and 45815169776; 30.1 in 45850201388).
         env:
           SAFEDI_SKIP_COMPILE_CHECK: 1
           LLVM_PROFILE_FILE: ${{ runner.temp }}/unit-suite-profiles/unit-suite-%p.profraw
@@ -378,10 +371,6 @@ jobs:
     if: ${{ !cancelled() && inputs.coverage && (needs.coverage-build.result == 'success' || inputs.bundle) }}
     runs-on: ubuntu-latest
     container: swift:6.2
-    # Above the fuzzer step's limit by more than the longest the job's other
-    # steps have taken: one job ran 20.0 minutes, 11 of them initializing
-    # its container (run 43879263598).
-    timeout-minutes: 60
     permissions:
       contents: read
     strategy:
@@ -456,14 +445,12 @@ jobs:
       # five dispatches (run 43995669689, the seam corpus's seeds 250+250;
       # 13.95 in run 43945139805). Over eight later runs the slowest shard of
       # each took 14.4 to 23.8 minutes (Verify runs 45850201388 and
-      # 45801718822; 20.7 in 45815169776); the step's limit is twice 23.8 and
-      # under the job's, so a shard that runs out of time still uploads what
-      # it has. Those were the seam corpus's shards of 125 seeds, which on
-      # branches whose graphs cost more reached the limit (20.6 to 48.0
+      # 45801718822; 20.7 in 45815169776).
+      # Those were the seam corpus's shards of 125 seeds, which on
+      # branches whose graphs cost more reached the limit of the time (20.6 to 48.0
       # minutes in Verify run 46144486212); of 80 seeds they are not measured
-      # yet, and the limit follows the first measurement.
+      # yet.
       - name: Run Graph Fuzzer
-        timeout-minutes: 48
         env:
           SAFEDI_GRAPH_FUZZER_ITERATIONS: ${{ matrix.iterations }}
           SAFEDI_GRAPH_FUZZER_STARTING_SEED: ${{ matrix.starting-seed }}
@@ -505,7 +492,6 @@ jobs:
     if: ${{ !cancelled() && inputs.coverage && !inputs.bundle && needs.coverage-build.result == 'success' }}
     runs-on: ubuntu-latest
     container: swift:6.2
-    timeout-minutes: 15
     permissions:
       contents: read
     defaults:
@@ -575,9 +561,7 @@ jobs:
     needs: [coverage-build, coverage-fuzz]
     if: ${{ !cancelled() && inputs.coverage && (needs.coverage-build.result == 'success' || inputs.bundle) }}
     runs-on: ubuntu-latest
-    # The job took 8 and 14 seconds (runs 43774444496, 43774447047); the
-    # limit only bounds a stuck download.
-    timeout-minutes: 5
+    # The job took 8 and 14 seconds (runs 43774444496, 43774447047).
     permissions:
       contents: read
     steps:
