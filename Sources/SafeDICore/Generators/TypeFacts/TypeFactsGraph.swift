@@ -1189,7 +1189,7 @@ struct TypeFactsGraph: Sendable {
 			seeds: seeds,
 		)
 		let joined = Self.joinedFacts(of: variants, seeds: seeds ?? [], graph: graph, edgeFacts: edgeFacts, madeAgain: madeAgain, cycleIDs: cycleIDs, twins: twins, readRow: readRows.readRow(ofNode:))
-		let outcomes = Self.outcomes(of: variants, seeds: seeds, isBeingBuilt: answers.isBeingBuilt, graph: graph, readTable: readTable, readRows: readRows, sourcePin: mockRootPins.flatMap { pins in
+		let outcomes = Self.outcomes(of: variants, seeds: seeds, isBeingBuilt: answers.isBeingBuilt, graph: graph, readTable: readTable, readRows: readRows, answersCalls: mockRootPins != nil, sourcePin: mockRootPins.flatMap { pins in
 			Self.sourcePin(by: pins, variants: variants, graph: graph, edgeIsFill: edgeFacts.map(\.isFill), readTable: readTable, labels: inputs.ids.labelValues, properties: inputs.ids.propertyValues, onlyIfAvailableReceivesByLabel: inputs.onlyIfAvailableReceivesByLabel, readRows: readRows)
 		})
 		return SeedAnswers(
@@ -1247,7 +1247,7 @@ struct TypeFactsGraph: Sendable {
 
 	/// Every variant's outcomes, from the root where `seeds` is `nil`, else, for the shared graph's rows, whose `seeds` are
 	/// empty, from no seed: the shared graph's seeds offer their outcomes round by round (`TypeFactsOutcomes.Rounds.add`).
-	private static func outcomes(of variants: TypeFactsVariants, seeds: [Seed]?, isBeingBuilt: [Bool], graph: OrderedGraph<TypeFactsDeclaration>, readTable: TypeFactsSharedValues<Read>, readRows: ReadAndLabelColumns, sourcePin: ((_ variant: Int, _ edgeIndex: Int, _ position: Int) -> TypeFactsOutcomes.Input.SourcePin)?) -> TypeFactsOutcomes {
+	private static func outcomes(of variants: TypeFactsVariants, seeds: [Seed]?, isBeingBuilt: [Bool], graph: OrderedGraph<TypeFactsDeclaration>, readTable: TypeFactsSharedValues<Read>, readRows: ReadAndLabelColumns, answersCalls: Bool, sourcePin: ((_ variant: Int, _ edgeIndex: Int, _ position: Int) -> TypeFactsOutcomes.Input.SourcePin)?) -> TypeFactsOutcomes {
 		TypeFactsOutcomes(.init(
 			variants: variants,
 			cellRule: { variant, position in
@@ -1261,6 +1261,11 @@ struct TypeFactsGraph: Sendable {
 			edgeOffset: { graph.edgeOffset(of: $0) },
 			hasRoot: seeds == nil,
 			sourcePin: sourcePin,
+			readsOnlyIfAvailable: !answersCalls ? nil : { variant, position in
+				let reads = readRows.readRow(ofNode: Int(variants.node(of: variant)))
+				let channel = readTable[Int(reads[reads.startIndex + position])].channel
+				return channel == .optional || channel == .optionalValue
+			},
 		))
 	}
 

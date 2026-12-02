@@ -271,10 +271,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 						for var pinsAbove in pinsOfCalls {
 							for requiredReceive in requiredReceives where requiredReceive.label == label {
 								pinsAbove = pinsAbove.filter { $0.propertiesRead != requiredReceive.propertiesRead }
+								// A pin the mock root's own receive makes through a call it makes after it binds the label is bound to
+								// `nil` by the callee's function, for everything that call builds (`Pin.isMadeAfterMockRootsBinding`).
+								let isMadeAfterMockRootsBinding = variant == world.rootVariant && (calleeContext[label] ?? []).contains { $0.state == .available }
 								pinsAbove.insert(Pin(
 									propertiesRead: requiredReceive.propertiesRead,
-									variant: variant,
-									isMadeAfterMockRootsBinding: variant == world.rootVariant && (calleeContext[label] ?? []).contains { $0.state == .available },
+									variant: isMadeAfterMockRootsBinding ? callee : variant,
+									isMadeAfterMockRootsBinding: isMadeAfterMockRootsBinding,
 								))
 							}
 							if pinsByVariant[Int(callee)][label, default: []].insert(pinsAbove).inserted {
@@ -441,6 +444,15 @@ struct OnlyIfAvailableAnswers: Sendable {
 		self.unavailablePropertiesByVariant = unavailablePropertiesByVariant
 		self.renameBindingByVariant = renameBindingByVariant
 		self.receivesReadingRootWrappersInstanceByVariant = receivesReadingRootWrappersInstanceByVariant
+		// The callee a pin the mock root makes after it binds the label moves to binds `nil` for every call of it, so each of
+		// its calls must be beneath the pin.
+		for pinsOfReceive in pinsOfReceiveByVariant {
+			for (property, pins) in pinsOfReceive {
+				for pin in pins where pin.isMadeAfterMockRootsBinding {
+					guard (pinsByVariant[Int(pin.variant)][property.label] ?? []).allSatisfy({ $0.contains(pin) }) else { throw .onlyIfAvailableAnsweredApart }
+				}
+			}
+		}
 		var variantsPinningReceiveByVariant = pinsOfReceiveByVariant.map { $0.mapValues { Set($0.map(\.variant)) } }
 		for (variant, callersByProperty) in callersSeeingNoSiblingByVariant.enumerated() {
 			for (property, callers) in callersByProperty where siblingDeclaresReceivePassedNilByVariant[variant][property] == true {
@@ -463,8 +475,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 		/// Whether the mock root's own type declares the receive and the pin is made through a call the mock root makes
 		/// after it binds the label. The mock root's level holds the binding itself, so no function of its own binds `nil`
 		/// for only what it builds: a call made before the binding passes a function beneath the pin `nil`, since the name
-		/// is not declared yet (`TypeKeyBody.spelledArgument(_:passing:to:)`), and the mock builds its own children before
-		/// what it promotes, but a call made after passes the binding.
+		/// is not declared yet (`TypeKeyBody.spelledArgument(_:passing:to:)`), but a call made after passes the binding, so
+		/// the pin's variant is then the callee, whose function binds `nil` for everything it builds, where every call of
+		/// the callee is beneath the pin.
 		let isMadeAfterMockRootsBinding: Bool
 	}
 
@@ -613,8 +626,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// `mergesDeclarationsOneCallLacks`, each declaration only one of them sees, which provides no form another
 	/// declaration of the label provides (its type, its unwrapped type, or its lazy wrapper's instance): an `Instantiator`, or any declaration but a
 	/// `LazilyInstantiated` one or one whose type another's wraps in `LazilyInstantiated`, which provide one form alike.
-	/// - Throws: `onlyIfAvailableAnsweredApart` where the calls see the declarations both see in other states or another
-	///   order, or one sees a declaration the other does not that is not such a declaration.
+	/// - Throws: `onlyIfAvailableAnsweredApart` where the calls see the declarations both see in other states, or in another
+	///   order outside a mock's world or where two of them provide a form alike, or one sees a declaration the other does
+	///   not that is not such a declaration.
 	private static func bindings(merging existing: [Binding], with other: [Binding], mergesDeclarationsOneCallLacks: Bool) throws(NodeRecordRefusal) -> [Binding] {
 		let existingProperties = Set(existing.map(\.property.asUnwrappedProperty))
 		let otherProperties = Set(other.map(\.property.asUnwrappedProperty))
@@ -623,17 +637,35 @@ struct OnlyIfAvailableAnswers: Sendable {
 		let onlyOneCallSees = existing.filter { !otherProperties.contains($0.property.asUnwrappedProperty) }
 			+ other.filter { !existingProperties.contains($0.property.asUnwrappedProperty) }
 		let lazilyInstantiatedInstanceTypes = Set((existing + other).compactMap(\.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType))
-		guard existingShared.map(\.unwrapped.comparedForMerging) == otherShared.map(\.unwrapped.comparedForMerging),
+		// In a mock's world, two calls can see the declarations both see in another order, where each provides forms no other
+		// does: the mock binds its own overrides before a receive it declares, and a call beneath that receive sees the
+		// receive nearer. A read finds the one declaration that provides a form it reads whatever the order.
+		let otherSharedInExistingOrder = mergesDeclarationsOneCallLacks && existingShared.count == otherShared.count && Self.providesDisjointForms(existingShared)
+			? existingShared.compactMap { existingBinding in otherShared.first { $0.unwrapped.comparedForMerging.property == existingBinding.unwrapped.comparedForMerging.property } }
+			: otherShared
+		guard existingShared.map(\.unwrapped.comparedForMerging) == otherSharedInExistingOrder.map(\.unwrapped.comparedForMerging),
 		      onlyOneCallSees.isEmpty || (mergesDeclarationsOneCallLacks && onlyOneCallSees.allSatisfy { binding in
 		      	let type = binding.property.typeDescription.unwrapped
 		      	return binding.property.propertyType.isInstantiator || (type.lazilyInstantiatedInstanceType == nil && !lazilyInstantiatedInstanceTypes.contains(type))
 		      })
 		else { throw .onlyIfAvailableAnsweredApart }
-		return zip(existingShared, otherShared).map { existingBinding, otherBinding in
+		return zip(existingShared, otherSharedInExistingOrder).map { existingBinding, otherBinding in
 			var binding = existingBinding.property.typeDescription.isOptional ? existingBinding : otherBinding
 			binding.isHiddenByScopeBeingBuilt = existingBinding.isHiddenByScopeBeingBuilt || otherBinding.isHiddenByScopeBeingBuilt
 			return binding
 		} + onlyOneCallSees
+	}
+
+	/// Whether no two of `bindings` provide a form alike (`CycleParameter.forms(providedBy:)`), so that a read finds the
+	/// one that provides a form it reads whatever their order.
+	private static func providesDisjointForms(_ bindings: [Binding]) -> Bool {
+		var formsProvided = Set<Property>()
+		for binding in bindings {
+			let forms = CycleParameter.forms(providedBy: binding.property)
+			guard formsProvided.isDisjoint(with: forms) else { return false }
+			formsProvided.formUnion(forms)
+		}
+		return true
 	}
 
 	/// The declaration in `context` a read only if available of `property` is passed, or `nil` where none is available.
@@ -651,8 +683,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// whether every call that reads the mock root's binding of the label is beneath one; none, at no call, where
 	/// `pinsOfCalls` is empty: no call reads that binding of a label pinned from above.
 	/// - Throws: `onlyIfAvailableAnsweredApart` where only some calls are beneath such a receive and two receives above
-	///   one call make the pin, or the mock root's own receive makes it through a call made after the mock root binds the
-	///   label, so that no one variant's function binds `nil` for what is beneath it.
+	///   one call make the pin, so that no one variant's function binds `nil` for what is beneath it.
 	private static func pins(of dependency: Dependency, among pinsOfCalls: Set<Set<Pin>>) throws(NodeRecordRefusal) -> (pins: Set<Pin>, isPinnedAtEveryCall: Bool) {
 		var pins = Set<Pin>()
 		var isPinnedAtEveryCall = !pinsOfCalls.isEmpty
@@ -661,7 +692,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			let pinning = pinsAbove.filter { DependencyTreeGenerator.requiredReceive(reading: $0.propertiesRead, pinsReceiveOf: dependency) }
 			pins.formUnion(pinning)
 			isPinnedAtEveryCall = isPinnedAtEveryCall && !pinning.isEmpty
-			pinsOnlyOncePerCall = pinsOnlyOncePerCall && pinning.count <= 1 && !pinning.contains(where: \.isMadeAfterMockRootsBinding)
+			pinsOnlyOncePerCall = pinsOnlyOncePerCall && pinning.count <= 1
 		}
 		guard isPinnedAtEveryCall || pinsOnlyOncePerCall else { throw .onlyIfAvailableAnsweredApart }
 		return (pins, isPinnedAtEveryCall)

@@ -259,9 +259,9 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 		])
 
 		#expect(pinsByDeclaration(in: report, of: ["Holder as holder: Holder", "Source as source: Source", "Leaf as leaf: Leaf"]) == [
-			"Holder as holder: Holder": [#"["parameter", "none pins nil", "none pins nil", "keysVariant"]"#],
-			"Source as source: Source": [#"["parameter", "none pins mock root+nil", "none pins mock root+nil", "keysVariant"]"#],
-			"Leaf as leaf: Leaf": [#"["parameter", "none pins mock root+nil", "none pins mock root+nil", "keysVariant"]"#],
+			"Holder as holder: Holder": [#"["parameter", "none answered nil", "none answered nil", "keysVariant"]"#],
+			"Source as source: Source": [#"["parameter", "none answered mock root+nil", "none answered mock root+nil", "keysVariant"]"#],
+			"Leaf as leaf: Leaf": [#"["parameter", "none answered mock root+nil", "none answered mock root+nil", "keysVariant"]"#],
 		], "\(report.world)")
 	}
 
@@ -533,6 +533,71 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 		}
 		""",
 	]
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func callAnswer_handsNil_whenCallSeesLabelOnlyHiddenByChildBeingBuilt() async throws {
+		// `Second`'s `Holder` builds `Badge`, whose `holder` read sees only the `Holder` being built, so its call hands `nil`;
+		// `First`'s `Holder`, built through a builder, hands `Badge` the mock's `holder`.
+		let report = try await mockReport(of: [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(first: First, second: Second) {
+			        self.first = first
+			        self.second = second
+			    }
+
+			    @Instantiated let first: First
+			    @Instantiated let second: Second
+			}
+			""",
+			"""
+			@Instantiable
+			public final class First: Instantiable {
+			    public init(holderBuilder: Instantiator<Holder>) {
+			        self.holderBuilder = holderBuilder
+			    }
+
+			    @Instantiated let holderBuilder: Instantiator<Holder>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Second: Instantiable {
+			    public init(holder: Holder) {
+			        self.holder = holder
+			    }
+
+			    @Instantiated let holder: Holder
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Holder: Instantiable {
+			    public init(badgeBuilder: Instantiator<Badge>) {
+			        self.badgeBuilder = badgeBuilder
+			    }
+
+			    @Instantiated let badgeBuilder: Instantiator<Badge>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Badge: Instantiable {
+			    public init(holder: Holder?) {
+			        self.holder = holder
+			    }
+
+			    @Received(onlyIfAvailable: true) let holder: Holder?
+			}
+			""",
+		])
+		#expect(pinsByDeclaration(in: report, of: ["Holder as holder: Holder", "Badge as badgeBuilder: Instantiator<Badge>"]) == [
+			"Holder as holder: Holder": [#"["none answered nil", "none answered nil", "keysVariant", "parameter"]"#],
+			"Badge as badgeBuilder: Instantiator<Badge>": [#"["parameter", "none answered mock root+nil", "none answered mock root+nil", "keysVariant"]"#],
+		], "\(report.world)")
+	}
 
 	/// The report of the last mock tree of `Root`.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
