@@ -207,8 +207,12 @@ struct MockProgramEnteredForm: Hashable {
 	let noneEnteredName: String
 
 	var declaredNames: Set<String> {
-		[configuredTypeName, placeTypeName, enteredTypeName, noneEnteredName]
+		[configuredTypeName, placeTypeName, enteredTypeName, noneEnteredName, Self.madeTypeName]
 	}
+
+	/// The class the plain form holds each configuration in, made the first time it is read; the `Sendable` forms
+	/// declare none, so the name is the plain form's alone.
+	static let madeTypeName = "__safeDI_Made"
 
 	static let plain = MockProgramEnteredForm(configuredTypeName: "__safeDI_Configured", placeTypeName: "__safeDI_Place", enteredTypeName: "__safeDI_Entered", noneEnteredName: "__safeDI_entered")
 	static let sendableBesidePlain = MockProgramEnteredForm(configuredTypeName: "__safeDI_SendableConfigured", placeTypeName: "__safeDI_SendablePlace", enteredTypeName: "__safeDI_SendableEntered", noneEnteredName: "__safeDI_enteredSendable")
@@ -746,8 +750,8 @@ struct MockProgramSyntaxReader {
 		return statements
 	}
 
-	/// The lines of an entered places' declaration, unindented: a struct or class named `__safeDI_…Configured`, `…Place` or
-	/// `…Entered`, or the `let` of `__safeDI_entered` or `__safeDI_sendableEntered`.
+	/// The lines of an entered places' declaration, unindented: a struct or class named `__safeDI_…Configured`, `…Place`,
+	/// `…Entered` or `__safeDI_Made`, or the `let` of `__safeDI_entered` or `__safeDI_sendableEntered`.
 	static func enteredPlacesLines(of item: CodeBlockItemSyntax.Item) -> [String]? {
 		let names = MockProgramEnteredForm.plain.declaredNames.union(MockProgramEnteredForm.sendableBesidePlain.declaredNames)
 		let name: String? = if let structure = item.as(StructDeclSyntax.self) {
@@ -765,6 +769,14 @@ struct MockProgramSyntaxReader {
 		guard let indentation = lines.dropFirst().map({ $0.prefix(while: { $0 == " " }).count }).min() else { return lines }
 		let outer = lines.dropFirst().last.map { $0.prefix(while: { $0 == " " }).count } ?? indentation
 		return [lines[0]] + lines.dropFirst().map { String($0.dropFirst(min(outer, $0.prefix(while: { $0 == " " }).count))) }
+	}
+
+	/// The value of a block of one expression, a branch of an `if` whose condition is a value.
+	mutating func onlyValue(of items: CodeBlockItemListSyntax, in node: ExprSyntax) throws -> MockProgramExpression {
+		guard items.count == 1, let item = items.first, case let .expression(statement) = try statement(item.item) else {
+			throw fault(node, "an `if` branch other than one value")
+		}
+		return statement
 	}
 
 	mutating func statement(_ item: CodeBlockItemSyntax.Item) throws -> MockProgramStatement {
@@ -849,6 +861,14 @@ struct MockProgramSyntaxReader {
 		}
 		if let closure = node.as(ClosureExprSyntax.self) {
 			return try .closure(self.closure(closure))
+		}
+		// `if condition { value } else …`, whose condition the run knows: a place entered left out builds as the walk does.
+		if let conditional = node.as(IfExprSyntax.self), conditional.conditions.count == 1, case let .expression(condition)? = conditional.conditions.first?.condition, let elseBody = conditional.elseBody {
+			let otherwise: MockProgramExpression = switch elseBody {
+			case let .codeBlock(block): try onlyValue(of: block.statements, in: node)
+			case let .ifExpr(nested): try expression(ExprSyntax(nested))
+			}
+			return try .conditional(expression(condition), then: onlyValue(of: conditional.body.statements, in: node), else: otherwise, line: line(of: node))
 		}
 		if let conditional = node.as(IfExprSyntax.self) {
 			guard conditional.conditions.count == 1, let binding = conditional.conditions.first?.condition.as(OptionalBindingConditionSyntax.self),
