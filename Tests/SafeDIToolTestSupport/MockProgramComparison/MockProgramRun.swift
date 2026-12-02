@@ -689,9 +689,32 @@ struct MockProgramRun {
 			}
 			return .wrapper(type, values)
 		}
+		// An initializer a production file declares (`MockProgramText.productionAsHomes`) runs inlined, as a home does: the
+		// seam's initializer as its caller calls it, and the plain one that forwards to it.
+		let labelsKey = "(" + arguments.map { ($0.label ?? "_") + ":" }.joined() + ")"
+		if let home = homes[type + "." + MockProgramText.productionInitializerName + labelsKey] {
+			builders.append(MockProgramBuilder(code: .function(home), scope: newScope(parent: nil), decided: decided))
+			return try invoke(builders.count - 1, labels: arguments.map(\.label), with: values, line: line)
+		}
+		// A type only generated code names (a seam's carrier): it holds what it is made with, as a configuration does, so
+		// a change of its shape between releases is no change of the program.
+		if Self.namesGeneratedType(type) {
+			var fields = [String: MockProgramValue]()
+			for (argument, value) in zip(arguments, values) {
+				guard let label = argument.label else { throw fault(line, "a generated \(type) made with an unlabeled argument") }
+				fields[label] = value
+			}
+			return .configuration(fields)
+		}
 		let instance = newInstance()
 		events.append(.construct(type: type, labels: arguments.map(\.label), arguments: values, instance: instance, line: line))
 		return .instance(instance)
+	}
+
+	/// Whether `type`'s own name, after its generic arguments are dropped, is one only SafeDI's generated code declares.
+	static func namesGeneratedType(_ type: String) -> Bool {
+		let withoutGenerics = type.firstIndex(of: "<").map { String(type[..<$0]) } ?? type
+		return withoutGenerics.split(separator: ".").last?.hasPrefix("__safeDI_") == true
 	}
 
 	// MARK: Branches alike
