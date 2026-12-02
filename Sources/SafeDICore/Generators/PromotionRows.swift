@@ -22,8 +22,9 @@
 /// (`DependencyTreeGenerator.promoteMockRoot(_:rootRecord:rows:)`) reads a mock root's own row, the rows of what it promotes, and
 /// their facts, which are folded once for the map (`PromotionRecordFacts`).
 protocol PromotionRows: Sendable {
-	/// The record the map holds under `type`, or `nil` when it holds none.
-	func record(forType type: TypeDescription) -> ScopeRecord?
+	/// The record the map holds under `type`, with its position in the map's table, which a mock root's record names it by
+	/// (`FrozenScopeMap.freezing(mockRootOf:ownRecord:promoted:)`), or `nil` when it holds none.
+	func record(forType type: TypeDescription) -> (id: ScopeID, record: ScopeRecord)?
 	/// What the tree of `record` receives from above it.
 	func receivedProperties(of record: ScopeRecord) -> DependencyTreeGenerator.ReceivedProperties
 	/// What `record` declares for the records beneath it.
@@ -48,8 +49,6 @@ protocol PromotionRows: Sendable {
 	func holeFills(of record: ScopeRecord) -> [(hole: SeamSignature.Hole, record: ScopeRecord)]
 	/// What the tree of `record`, the record included, holds of what the checks of a mock root's tree ask.
 	func treeHoldings(of record: ScopeRecord) -> PromotionRecordFacts.TreeHoldings
-	/// The position of `record` in the map's table, which a mock root's record names it by (`FrozenScopeMap.freezing(mockRootOf:ownRecord:promoted:)`).
-	func id(of record: ScopeRecord) -> ScopeID?
 	/// The subtree of each record of the map, as a mock root's cycle validation reads it (`MockRootCycleSubtrees`).
 	var cycleSubtrees: MockRootCycleSubtrees { get }
 	/// Whether this module can construct everything the tree of `record`, built as `property`, constructs, which a mock
@@ -70,8 +69,8 @@ struct ScopeRecordPromotionRows: PromotionRows {
 		self.checksConstructions = checksConstructions
 	}
 
-	func record(forType type: TypeDescription) -> ScopeRecord? {
-		table.id(forKey: type).map { table[$0] }
+	func record(forType type: TypeDescription) -> (id: ScopeID, record: ScopeRecord)? {
+		table.id(forKey: type).map { (id: $0, record: table[$0]) }
 	}
 
 	func receivedProperties(of record: ScopeRecord) -> DependencyTreeGenerator.ReceivedProperties {
@@ -120,10 +119,6 @@ struct ScopeRecordPromotionRows: PromotionRows {
 
 	func treeHoldings(of record: ScopeRecord) -> PromotionRecordFacts.TreeHoldings {
 		facts.treeHoldings(of: record)
-	}
-
-	func id(of record: ScopeRecord) -> ScopeID? {
-		facts.id(of: record)
 	}
 
 	var cycleSubtrees: MockRootCycleSubtrees {

@@ -114,13 +114,6 @@ struct PromotionRecordFacts: Sendable {
 	/// The subtree of each record, as a mock root's cycle validation and its reach of unpassable cycle labels read it.
 	fileprivate(set) var cycleSubtrees = MockRootCycleSubtrees()
 
-	/// The position of each record in the map's table, by record.
-	fileprivate(set) var idByRecord = [ObjectIdentifier: ScopeID]()
-
-	func id(of record: ScopeRecord) -> ScopeID? {
-		idByRecord[ObjectIdentifier(record)]
-	}
-
 	func receivedProperties(of record: ScopeRecord) -> DependencyTreeGenerator.ReceivedProperties? {
 		receivedPropertiesByRecord[ObjectIdentifier(record)]
 	}
@@ -190,7 +183,6 @@ extension DependencyTreeGenerator {
 			facts.cycleSubtrees.setFirstErrorInside(error, of: record)
 		}
 		GenerationWork.record(recordsWalked, by: .walkingMockRootCycleSubtrees)
-		facts.idByRecord = frozenScopeMap.table.idsByRecord()
 
 		// The records the calls of other modules' public mocks build when passed `nil`, as promotion finds the record of each
 		// (`promoteMockRoot(_:rootRecord:rows:)`), each asked once for each way its root is built.

@@ -797,17 +797,6 @@ struct FrozenScopeMap {
 }
 
 extension ScopeTable {
-	/// The position of each record of this table, by record.
-	func idsByRecord() -> [ObjectIdentifier: ScopeID] {
-		var idsByRecord = [ObjectIdentifier: ScopeID]()
-		idsByRecord.reserveCapacity(count)
-		for index in 0..<count {
-			let id = ScopeID(index)
-			idsByRecord[ObjectIdentifier(self[id])] = id
-		}
-		return idsByRecord
-	}
-
 	/// The record each of `keys` names, as text in which each scope it refers to is named by the smallest of `keys` that
 	/// names it, never by its position, so that two tables of one pass that number their records differently compare
 	/// (the overlay oracle). A key that names no record is left out.

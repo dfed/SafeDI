@@ -646,16 +646,16 @@ struct MockRootPromotionCheckOutcomes {
 }
 
 extension DependencyTreeGenerator {
-	/// The record of the mock root `plan` promotes, frozen from the plan and its rows in `frozenScopeMap`, the map the rows
+	/// The record of the mock root `plan` promotes, frozen from the plan in `frozenScopeMap`, the map the plan's rows
 	/// read (section I of promotion off Scope): the mocked type's own record's properties, then each promoted child, built
 	/// from its record, so no `Scope` of the root is made or walked.
-	static func freezingMockRoot(of plan: MockRootPromotionPlan, rows: any PromotionRows, in frozenScopeMap: FrozenScopeMap) -> (table: ScopeTable, record: ScopeRecord) {
+	static func freezingMockRoot(of plan: MockRootPromotionPlan, in frozenScopeMap: FrozenScopeMap) -> (table: ScopeTable, record: ScopeRecord) {
 		frozenScopeMap.freezing(
 			mockRootOf: plan.instantiable,
 			ownRecord: plan.rootRecord,
 			ownChildProperties: plan.ownChildProperties,
-			promoted: plan.promoted.compactMap { child in
-				rows.id(of: child.record).map { (property: child.property, id: $0, erasedToConcreteExistential: child.erasedToConcreteExistential) }
+			promoted: plan.promoted.map { child in
+				(property: child.property, id: child.id, erasedToConcreteExistential: child.erasedToConcreteExistential)
 			},
 		)
 	}

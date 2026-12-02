@@ -33,6 +33,8 @@ struct MockRootPromotionPlan: Sendable {
 		let property: Property
 		/// The record the mock builds it from.
 		let record: ScopeRecord
+		/// The position of `record` in the map's table, which the mock root's frozen record names it by.
+		let id: ScopeID
 		/// Whether the property's type is erased from the record's concrete type.
 		let erasedToConcreteExistential: Bool
 	}
@@ -118,11 +120,11 @@ extension DependencyTreeGenerator {
 			!mockedTypeAliasProperties.isEmpty
 				&& ScopeGenerator.provides(property, declaredProperties: mockedTypeAliasProperties, forwardedProperties: [])
 		}
-		func recordToPromote(for receivedProperty: Property) -> (record: ScopeRecord, erasedToConcreteExistential: Bool)? {
-			let recordOfReceivedProperty: (record: ScopeRecord, erasedToConcreteExistential: Bool)? = if let receivedRecord = rows.record(forType: receivedProperty.typeDescription.asInstantiatedType) {
-				(receivedRecord, false)
-			} else if let concreteType = rows.concreteTypeErased(to: receivedProperty), let receivedRecord = rows.record(forType: concreteType) {
-				(receivedRecord, true)
+		func recordToPromote(for receivedProperty: Property) -> (record: ScopeRecord, id: ScopeID, erasedToConcreteExistential: Bool)? {
+			let recordOfReceivedProperty: (record: ScopeRecord, id: ScopeID, erasedToConcreteExistential: Bool)? = if let received = rows.record(forType: receivedProperty.typeDescription.asInstantiatedType) {
+				(received.record, received.id, false)
+			} else if let concreteType = rows.concreteTypeErased(to: receivedProperty), let received = rows.record(forType: concreteType) {
+				(received.record, received.id, true)
 			} else {
 				nil
 			}
@@ -221,10 +223,11 @@ extension DependencyTreeGenerator {
 		for receivedProperty in propertiesToPromote.sorted()
 			where receivedProperty.asUnwrappedProperty == receivedProperty || !propertiesToPromote.contains(receivedProperty.asUnwrappedProperty)
 		{
-			guard let (receivedRecord, erasedToConcreteExistential) = recordToPromote(for: receivedProperty) else { continue }
+			guard let (receivedRecord, receivedID, erasedToConcreteExistential) = recordToPromote(for: receivedProperty) else { continue }
 			promoted.append(MockRootPromotionPlan.PromotedChild(
 				property: mockedTypeSpellings.spelling(of: receivedProperty),
 				record: receivedRecord,
+				id: receivedID,
 				erasedToConcreteExistential: erasedToConcreteExistential,
 			))
 		}
