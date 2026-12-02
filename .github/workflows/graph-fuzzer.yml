@@ -83,6 +83,10 @@ on:
         description: Environment variables to set for the tests, separated by spaces, to test a branch with a switch its tests read turned on. `SAFEDI_NAME` sets it to 1 and `SAFEDI_NAME=VALUE` to VALUE (.github/scripts/apply-test-switches.sh says which names and values it takes). Empty for none.
         required: false
         default: ''
+      mock_proof:
+        description: Also prove the mocks two release builds of the commit ship alike, the one built with .github/scripts/mock-proof/lay-out-mocks.sh's edits (ON) and the one as committed (OFF), for every graph of the run the tool accepts. Run it with `switches` naming the four mock layout switches, so the fuzzer judges the same graphs. Fails on a seed with no accepted graph, a graph either tool rejects, or a pair the mock program comparison does not find EQUAL, unless Scripts/mock-proof-allowances.tsv claims an entry for it and its mock's events come in production's order.
+        type: boolean
+        default: false
   # From verify.yml, in whose run the jobs below then run: they read the
   # bundle that run's build uploaded and build nothing.
   workflow_call:
@@ -123,6 +127,8 @@ jobs:
     container: swift:6.2
     permissions:
       contents: read
+      # With `mock_proof`, "Wait for the Shipped Tools" lists the run's artifacts.
+      actions: read
     strategy:
       fail-fast: false
       # One matrix entry per shard; each job reads its index and the count from `strategy`.
@@ -168,6 +174,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/graph-fuzzer"
           echo "REPORT=$RUNNER_TEMP/graph-fuzzer/report.txt" >> "$GITHUB_ENV"
           echo "SUMMARY=$RUNNER_TEMP/graph-fuzzer/summary.md" >> "$GITHUB_ENV"
+      # The fuzzer writes every graph the tool accepts there, for the shipped
+      # mock proof's steps after the run (GraphFuzzerAcceptedFixtures).
+      - name: Name Mock Proof Files
+        if: ${{ inputs.mock_proof }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/mock-proof/fixtures" "$RUNNER_TEMP/graph-fuzzer/mock-proof"
+          echo "SAFEDI_GRAPH_FUZZER_ACCEPTED_FIXTURES=$RUNNER_TEMP/mock-proof/fixtures" >> "$GITHUB_ENV"
+          echo "MOCK_PROOF=$RUNNER_TEMP/graph-fuzzer/mock-proof" >> "$GITHUB_ENV"
       # Release, as the Linux test job builds, so the tool's thousands of runs are fast.
       - name: Build
         run: swift build -c release -Xswiftc -enable-testing --traits sourceBuild --build-tests
@@ -187,6 +201,57 @@ jobs:
       - name: Summarize
         if: ${{ !cancelled() }}
         run: .github/scripts/summarize-graph-fuzzer-report.sh "$REPORT" "$SUMMARY" "$STARTING_SEED" "$ITERATIONS" "$FEATURES"
+      # The shard does not need "Build the Shipped Mock Proof's SafeDITool":
+      # those builds take about 20 minutes, under the shard's own build and
+      # run, so the tools are normally uploaded before the run ends and the
+      # proof adds no wait. Where runners were queued and the tool jobs started
+      # late, the shard waits for them here rather than failing after its run.
+      # Its limit is the wait's 25 minutes and the API's time to answer.
+      # The fuzz job's 90 minutes: with every switch on, four shards ended
+      # after 78 and 82 minutes or at the limit (run 46554859971); eight
+      # halve a shard's graphs, which leaves about 55 minutes with its build,
+      # and the proof's steps add about 6. Not yet measured with them.
+      - name: Wait for the Shipped Tools
+        if: ${{ !cancelled() && inputs.mock_proof }}
+        timeout-minutes: 30
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I .github/scripts/mock-proof/wait-for-artifacts.py 25 mock-proof-tool-on mock-proof-tool-off
+      - name: Download the Shipped Tools
+        if: ${{ !cancelled() && inputs.mock_proof }}
+        uses: ./.github/actions/download-artifact
+        with:
+          pattern: mock-proof-tool-*
+          path: ${{ runner.temp }}/mock-proof/tools
+      # About 0.125 CPU-seconds a graph for the two tools, measured on 4 cores
+      # in a container: about 3 minutes for a shard of eight.
+      - name: Generate With the Shipped Tools
+        if: ${{ !cancelled() && inputs.mock_proof }}
+        timeout-minutes: 15
+        run: |
+          tools="$RUNNER_TEMP/mock-proof/tools"
+          for side in on off; do
+            test -f "$tools/mock-proof-tool-$side/SafeDITool" || { echo "::error::The $side tool was not downloaded."; exit 1; }
+          done
+          chmod +x "$tools"/mock-proof-tool-on/SafeDITool "$tools"/mock-proof-tool-off/SafeDITool
+          status=0
+          python3 -I Scripts/mock-proof-shipped.py "$SAFEDI_GRAPH_FUZZER_ACCEPTED_FIXTURES" "$tools/mock-proof-tool-on/SafeDITool" "$tools/mock-proof-tool-off/SafeDITool" "$MOCK_PROOF" || status=$?
+          rm -rf "$MOCK_PROOF/work"
+          exit "$status"
+      # The comparison is a test of the shard's own build. About 10 pairs a
+      # CPU-second: about 3 minutes for a shard of eight.
+      - name: Compare the Shipped Mocks
+        if: ${{ !cancelled() && inputs.mock_proof }}
+        timeout-minutes: 15
+        run: |
+          status=0
+          SAFEDI_MOCK_PROOF_PAIRS="$MOCK_PROOF/pairs" \
+            swift test -c release -Xswiftc -enable-testing --traits sourceBuild --skip-build --filter MockProofPairsTests || status=$?
+          # The report uploads the pairs as one archive: about 1.5 KB a pair,
+          # so about 10 MB for a shard of eight of the base corpus, whose run writes about 50,000 pairs.
+          tar -czf "$MOCK_PROOF/pairs.tar.gz" -C "$MOCK_PROOF" pairs
+          rm -rf "$MOCK_PROOF/pairs"
+          exit "$status"
       - name: Upload Report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -194,6 +259,98 @@ jobs:
           name: graph-fuzzer-report-${{ strategy.job-index }}
           path: ${{ runner.temp }}/graph-fuzzer/
           if-no-files-found: ignore
+
+  # With `mock_proof`, the two release tools the shards' proof generates
+  # with: ON with .github/scripts/mock-proof/lay-out-mocks.sh's edits, the
+  # mock gate's four switches, and OFF as committed. Both are the commit the
+  # run is dispatched on, built as a release is, and nothing reads or saves
+  # a cache.
+  mock-proof-tools:
+    name: Build the Shipped Mock Proof's SafeDITool on Linux (${{ matrix.side }})
+    if: ${{ inputs.mock_proof && !inputs.coverage && !inputs.release_acceptance }}
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    timeout-minutes: 50
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: true
+      matrix:
+        side: ['on', 'off']
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+      - name: Lay Mocks Out From Node Records
+        if: ${{ matrix.side == 'on' }}
+        run: |
+          git config --global --add safe.directory "$PWD"
+          .github/scripts/mock-proof/lay-out-mocks.sh . all
+      # Not yet measured here; ci.yml's "Build Release SafeDITool on Linux"
+      # takes 17 to 18 minutes with one more build of every target, and a
+      # cold release build of the tool alone took about 20 minutes on 4 cores
+      # in a container. Set this to twice the first run's time.
+      - name: Build SafeDITool
+        timeout-minutes: 40
+        run: swift build -c release --product SafeDITool --static-swift-stdlib
+      - name: Package the Tool
+        run: |
+          mkdir tool
+          cp .build/release/SafeDITool tool/
+          tool/SafeDITool --version
+      - name: Upload the Tool
+        uses: actions/upload-artifact@v7
+        with:
+          name: mock-proof-tool-${{ matrix.side }}
+          path: tool/
+          if-no-files-found: error
+          retention-days: 3
+
+  # Combines the shards' shipped mock proofs: every seed of the run has an
+  # accepted graph, neither tool rejects one, and every pair is EQUAL.
+  mock-proof-report:
+    name: Report the Shipped Mock Proof on Linux
+    needs: fuzz
+    if: ${{ !cancelled() && inputs.mock_proof && !inputs.coverage && !inputs.release_acceptance }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      ITERATIONS: ${{ inputs.iterations || 'corpus' }}
+      STARTING_SEED: ${{ inputs.starting_seed || '0' }}
+      FEATURES: ${{ inputs.features || '' }}
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: Scripts
+      - name: Download the Shards' Reports
+        uses: ./.github/actions/download-artifact
+        with:
+          pattern: graph-fuzzer-report-*
+          path: ${{ runner.temp }}/reports
+      # A corpus's seed count is the fuzzer's corpusSeedCount,
+      # publicMockCorpusSeedCount or seamCorpusSeedCount
+      # (SafeDIToolGraphFuzzerTests.swift); keep these in step.
+      - name: Report
+        run: |
+          if [ "$ITERATIONS" = corpus ]; then
+            case "$FEATURES" in
+              '') count=5000 ;;
+              generateMockPublic) count=1000 ;;
+              generateDependencyTree) count=2000 ;;
+              *) echo "::error::No corpus seed count for features '$FEATURES': name the iterations."; exit 1 ;;
+            esac
+          else
+            count=$ITERATIONS
+          fi
+          python3 -I Scripts/mock-proof-report.py "$STARTING_SEED-$((STARTING_SEED + count - 1))" "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP"/reports/graph-fuzzer-report-*/mock-proof
 
   # The jobs below run only with `coverage`. This one builds the test bundle
   # with "Build Tests on Linux"'s arguments, which are also the arguments
