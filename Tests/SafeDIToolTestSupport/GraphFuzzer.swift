@@ -3069,6 +3069,7 @@ enum GraphFuzzerGenerator {
 			wrapperKindsWorkerRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.wrapperKindsWorkerRandomSeedMask)
 			actorArgumentRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.actorArgumentRandomSeedMask)
 			actorClassWrapperRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.actorClassWrapperRandomSeedMask)
+			erasedFirstPlaceRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.erasedFirstPlaceRandomSeedMask)
 			instantiatedOnlyIfAvailableRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.instantiatedOnlyIfAvailableRandomSeedMask)
 			instantiatedOnlyIfAvailableErasureRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.instantiatedOnlyIfAvailableErasureRandomSeedMask)
 			optionalPlaceRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.optionalPlaceRandomSeedMask)
@@ -3177,6 +3178,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingActorAndClassBuildingSameWrapper(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingMockRootEnteringDenseCycleTwice(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingErasedBuilderFirstReachingMockedType(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingMockTwinsReadingLazyWrapperAndValue(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
@@ -3680,6 +3683,9 @@ enum GraphFuzzerGenerator {
 		/// that tree.
 		private var actorArgumentRandom: GraphFuzzerRandomNumberGenerator
 		private var actorClassWrapperRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingErasedBuilderFirstReachingMockedType`'s choices: whether a graph gains `ErasedFirstHost`'s tree,
+		/// and every shape of that tree.
+		private var erasedFirstPlaceRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingDependencyInstantiatedOnlyIfAvailable`'s choices: whether a graph gains `IfAvailableRoot`'s
 		/// tree, and every shape of that tree.
 		private var instantiatedOnlyIfAvailableRandom: GraphFuzzerRandomNumberGenerator
@@ -8731,6 +8737,71 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let actorClassWrapperRandomSeedMask: UInt64 = 0x6163744373577270
+
+		// MARK: An erased builder that first reaches a type whose mock is generated
+
+		/// The base corpus's draw of an erased instantiator to an existential as the first place that reaches a type whose
+		/// own mock is generated, in a module where a second mock world reaches it too. `ErasedFirstScreen`, whose mock is
+		/// generated, conforms to `ErasedFirstScreenApi` and instantiates `ErasedFirstPart`, whose mock is generated and which
+		/// receives `erasedFirstToken`, which no type of the tree instantiates, so each mock takes it. `ErasedFirstHost`, whose
+		/// mock is generated, instantiates `erasedFirstScreenBuilder: ErasedInstantiator<(), any ErasedFirstScreenApi>`
+		/// fulfilled by the screen, and half the time the screen by value too, in either order. `ErasedFirstOuter`, whose mock
+		/// is generated, builds the host through an `Instantiator` or by value, so the host's tree is laid out in a second mock
+		/// world. In `Sendable` graphs, and in half the mixed ones, the wrappers are `Sendable`. Most draws put the erased
+		/// place first, the order in which a mock's builder home of the screen once took the existential for its return
+		/// type, so the home returned `any ErasedFirstScreenApi` where the screen's `mock()` returns the screen, which does not
+		/// compile. No root reaches the tree, so the compile and the value oracle's mirror of each mock judge it.
+		/// `erasedFirstPlaceRandom` draws only for this pass, after every other, and only in the base corpus.
+		private mutating func addingErasedBuilderFirstReachingMockedType(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard !omitsDrawsOlderReleasesReject, features.isEmpty, erasedFirstPlaceRandom.percentChance(12) else { return declarations }
+			// Every roll is made before any is read, so that each draws as it does whatever the others draw.
+			let hostHoldsValueToo = erasedFirstPlaceRandom.percentChance(50)
+			let erasedComesFirst = erasedFirstPlaceRandom.percentChance(70)
+			let sendableRoll = erasedFirstPlaceRandom.percentChance(50)
+			let outerBuildsHostByValue = erasedFirstPlaceRandom.percentChance(30)
+			let isSendable = switch sendability {
+			case .nonSendable: false
+			case .sendable: true
+			case .mixed: sendableRoll
+			}
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			func declaration(_ name: String, generatesMock: Bool = true, _ properties: [PropertyDeclaration]) -> TypeDeclaration {
+				TypeDeclaration(
+					name: name,
+					instantiableArguments: generatesMock ? ["generateMock: true"] : [],
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: conformances,
+				)
+			}
+			let apiName = "\(prefix)ErasedFirstScreenApi"
+			let tokenName = "\(prefix)ErasedFirstToken"
+			let partName = "\(prefix)ErasedFirstPart"
+			let screenName = "\(prefix)ErasedFirstScreen"
+			let hostName = "\(prefix)ErasedFirstHost"
+			var declarations = declarations
+			declarations.append(declaration(tokenName, generatesMock: false, []))
+			declarations.append(declaration(partName, [PropertyDeclaration(attribute: "@Received", label: "erasedFirstToken", type: tokenName)]))
+			var screen = declaration(screenName, [PropertyDeclaration(attribute: "@Instantiated", label: "erasedFirstPart", type: partName)])
+			screen.additionalConformances.append(apiName)
+			screen.additionalDeclarations.append("public protocol \(apiName)\(isSendable || helperTypesAreSendable ? ": Sendable" : "") {}")
+			declarations.append(screen)
+			let erasedPlace = PropertyDeclaration(attribute: "@Instantiated(fulfilledByType: \"\(screenName)\")", label: "erasedFirstScreenBuilder", type: "\(isSendable ? "SendableErasedInstantiator" : "ErasedInstantiator")<(), any \(apiName)>")
+			var hostProperties = [erasedPlace]
+			if hostHoldsValueToo {
+				let valuePlace = PropertyDeclaration(attribute: "@Instantiated", label: "erasedFirstScreen", type: screenName)
+				hostProperties = erasedComesFirst ? [erasedPlace, valuePlace] : [valuePlace, erasedPlace]
+			}
+			declarations.append(declaration(hostName, hostProperties))
+			declarations.append(declaration("\(prefix)ErasedFirstOuter", [
+				outerBuildsHostByValue
+					? PropertyDeclaration(attribute: "@Instantiated", label: "erasedFirstHost", type: hostName)
+					: PropertyDeclaration(attribute: "@Instantiated", label: "erasedFirstHostBuilder", type: "\(isSendable ? "SendableInstantiator" : "Instantiator")<\(hostName)>"),
+			]))
+			return declarations
+		}
+
+		private static let erasedFirstPlaceRandomSeedMask: UInt64 = 0x4572617365644669
 
 		// MARK: A dependency instantiated only if available
 

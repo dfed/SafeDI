@@ -46,7 +46,7 @@ struct FillReferences: Sendable {
 	static func of(
 		fills: [(key: String, node: DeclarationID, payloadLabels: Set<String>)],
 		dispatchers: [ScopeGenerator.FillDispatcher],
-		in world: some NodeRecordSources,
+		in world: some NodeRecordSources & NodeRecordWholeWorldFacts,
 		callingTreeHoldsHoles: Bool,
 	) throws(NodeRecordRefusal) -> FillReferences {
 		let enclosingKeys = Set(fills.map(\.key) + dispatchers.map(\.key))
@@ -85,7 +85,7 @@ struct FillReferences: Sendable {
 		_ call: DeclarationID,
 		insideFillWithPayloadLabels payloadLabels: Set<String>,
 		enclosingKeys: Set<String>,
-		in world: some NodeRecordSources,
+		in world: some NodeRecordSources & NodeRecordWholeWorldFacts,
 		callingTreeHoldsHoles: Bool,
 	) throws(NodeRecordRefusal) -> (referenced: Set<String>, referencedFromSendableFunctions: Set<String>, named: Set<String>) {
 		let scope = world.scope(of: call)
