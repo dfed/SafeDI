@@ -2,6 +2,8 @@ import Foundation
 import SafeDI
 
 // PROBE_LAPS bounds how often the walk goes round one edge (default 3); a graph whose cycles fan out needs 1.
+let __buildersFirst = ProcessInfo.processInfo.environment["DRAWER_BUILDERS_FIRST"] == "1"
+func __isBuilder(_ value: Any) -> Bool { value is __Called || __forwardedCallers.contains { $0.1(value) != nil } }
 let __lapLimit = Int(ProcessInfo.processInfo.environment["PROBE_LAPS"] ?? "") ?? 3
 
 protocol __Called { func __call() -> Any }
@@ -105,7 +107,10 @@ final class __Describer {
             var chain: [Mirror] = []
             while let each = current { chain.append(each); current = each.superclassMirror }
             for each in chain.reversed() { children += each.children }
-            for child in children where child.label != "differentialValueCreationStamp" {
+            // Creation order (DRAWER_BUILDERS_FIRST=1): call every builder a value holds before reading any lazily built
+            // value, so a side that builds a lazy value early (while a builder runs) prints another `creationStep`.
+            if __buildersFirst { children = children.filter { __isBuilder($0.value) } + children.filter { !__isBuilder($0.value) } }
+            for child in children where __buildersFirst || child.label != "differentialValueCreationStamp" {
                 // Each field of the probed root walks on a budget of its own: a walk that went depth-first through the
                 // first builder's laps spent the whole budget before it reached the root's later fields (1596's
                 // t0Builder, the field its probe configured, at two laps).

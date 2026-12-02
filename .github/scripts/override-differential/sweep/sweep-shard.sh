@@ -1,5 +1,5 @@
 #!/bin/bash
-# sweep-shard.sh SHARD SHARDS PREPARED RESULTS [h]
+# sweep-shard.sh SHARD SHARDS PREPARED RESULTS [h] [c]
 # With `h`: gen3 seeds 0...499 (flag wech) and 500...999 (flag mwech), the holder draw, both orders: 2,000 graphs.
 # For .github/workflows/sweep.yml: this shard's graphs of the counted-defaults override differential, the seeds that
 # leave SHARD when divided by SHARDS, of gen3 0...249 (flag wec), gen3 250...499 (flag mwec) and gen2 0...499 (flag
@@ -23,7 +23,12 @@ batch() { # batch SRC FIRST LAST FLAG
   done | xargs -P "$jobs" -L 1 bash "$here/run-graph.sh" >> "$results/graphs.txt" 2>&1
 }
 : > "$results/graphs.txt"; : > "$results/counts.txt"
-if [ "${5:-}" = h ]; then
+set_words=" ${*:5} "
+# `c`: the creation-order rerun: builders called before lazy values are read, each value's creation step printed, and
+# only graphs that hold a lazily built value.
+case "$set_words" in *" c "*) export DRAWER_BUILDERS_FIRST=1 DRAWER_CREATION_STEPS=1 LAZY_ONLY=1;; esac
+case "$set_words" in *" h "*) holder=1;; *) holder=0;; esac
+if [ "$holder" = 1 ]; then
   batch gen3 0 499 wech
   batch gen3 500 999 mwech
 else

@@ -10,16 +10,17 @@ for line in open(sys.argv[1], errors="replace"):
     if line.startswith("counts "): counts.append(line)
     elif re.match(r"gen[23]-\d+[fr] ", line): graphs.append(line)
 total = {"probes": 0, "dropped": 0, "differing": 0}
-rejected = generate_differs = clean = 0; report = []
+rejected = generate_differs = clean = no_lazy = 0; report = []
 for line in graphs:
     if "rejected by both" in line: rejected += 1; continue
+    if "no lazy value" in line: no_lazy += 1; continue
     if "GENERATE DIFFERS" in line: generate_differs += 1; report.append(line); continue
     found = {key: re.search(key + r" (\d+)", line) for key in total}
     if not all(found.values()): report.append(line + "   <- no counts in this line"); continue
     for key in total: total[key] += int(found[key].group(1))
     if int(found["differing"].group(1)) == 0: clean += 1
     else: report.append(line)
-print(f"graphs {len(graphs)} (expected 2000): differing 0 on {clean}, rejected by both {rejected}, GENERATE DIFFERS {generate_differs}, to read {len(report) - generate_differs}")
+print(f"graphs {len(graphs)} (expected 2000): differing 0 on {clean}, rejected by both {rejected}, no lazy value {no_lazy}, GENERATE DIFFERS {generate_differs}, to read {len(report) - generate_differs}")
 print(f"probes {total['probes']}, dropped {total['dropped']}, differing {total['differing']}")
 if len(graphs) != 2000: print("WARNING: not 2,000 graph lines: a shard is missing or a graph printed no line")
 print("\n".join(["", "Graphs to read:"] + (report or ["none"])))

@@ -7,6 +7,8 @@ src=$1; s=$2; o=$3; R=${RUN_DIR:?}; K=$R/k/$src-$s$o; mkdir -p "$K"
 rf=""; [ "$o" = r ] && rf=r
 if [ "$src" = gen3 ]; then python3 "$X/gen3.py" "$s" "$rf${GEN_FLAG:-}" > "$K/g.swift"
 else { echo "// module: M package: shop"; python3 "$X/gen2.py" "$s" "$rf${GEN2_FLAG:-mv}"; } > "$K/g.swift"; fi
+# The creation-order rerun reads only graphs that hold a lazily built value.
+if [ "${LAZY_ONLY:-}" = 1 ] && ! grep -q LazilyInstantiated "$K/g.swift"; then echo "$src-$s$o no lazy value"; exit 0; fi
 python3 "$driver/stamp.py" "$K/g.swift" 2>/dev/null
 bash "$X/two-module-generate.sh" "${ON_TOOL:?}" "$K/g.swift" "$K/on" > /dev/null 2>&1; en=$?
 bash "$X/two-module-generate.sh" "${OFF_TOOL:?}" "$K/g.swift" "$K/off" > /dev/null 2>&1; eo=$?
