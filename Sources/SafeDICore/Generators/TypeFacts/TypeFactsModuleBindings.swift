@@ -201,14 +201,11 @@ struct TypeFactsModuleBindings: Sendable {
 				let fileName = path.utf8.lastIndex(of: UInt8(ascii: "/")).map { String(path[path.utf8.index(after: $0)...]) } ?? path
 				text += " at \(fileName) \(location.order)\(location.position.map { " \($0.line):\($0.column)" } ?? "")"
 			}
-			if binding.isForwarded {
-				text += " forwarded"
-			}
-			if binding.isReceivedOnlyIfAvailable {
-				text += " only if available"
-			}
-			if binding.isReboundByBuilderFunction {
-				text += " rebound"
+			// A binding rebound by a builder function is on a loop of builders, whose members a world makes again, so no clean
+			// row holds one today; the flag is spelled all the same, so that a row which held one would be compared whole.
+			let flags = [(binding.isForwarded, "forwarded"), (binding.isReceivedOnlyIfAvailable, "only if available"), (binding.isReboundByBuilderFunction, "rebound")]
+			for (isSet, flag) in flags where isSet {
+				text += " \(flag)"
 			}
 			return text
 		} + before.map { "\($0) before an edge" } + (rowBindings.isEmpty ? [] : ["module \(module < 0 ? "none" : moduleIDs.moduleName(module))"])

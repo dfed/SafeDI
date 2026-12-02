@@ -55,9 +55,8 @@ struct TypeFactsWorldBindings: Sendable {
 		var cleanOwnRowCount = 0
 		for index in 0..<ownOffsets.count - 1 {
 			let hasModuleRow = column.row(of: moduleIDs.declarations[index]) != nil
-			if isCleanNode[index], !hasModuleRow {
-				cleanOwnRowCount += 1
-			}
+			// Zero on every build the tests make (`GenerationWork.Step.holdingOwnRowsOfCleanDeclarations`).
+			cleanOwnRowCount += isCleanNode[index] && !hasModuleRow ? 1 : 0
 			let row = ownBindings[Int(ownOffsets[index])..<Int(ownOffsets[index + 1])]
 			// A clean node's row is the module's; any other node keeps its own, which an empty row needs only where the
 			// module would otherwise serve its declaration's.
@@ -71,16 +70,16 @@ struct TypeFactsWorldBindings: Sendable {
 		return servedBindings
 	}
 
-	/// Every node's row, by offsets of one per node: the world's own where the module serves it nothing, as a reader of
-	/// every row at once asks.
-	var everyRow: (bindings: [TypeFactsWorldBinding], offsets: [Int32]) {
-		guard let served else { return (ownBindings, ownOffsets) }
+	/// Every node's row, by offsets of one per node, node `index` building `declaringTypes[index]`, as a reader of every row
+	/// at once asks.
+	func everyRow(declaringTypes: [Int32]) -> (bindings: [TypeFactsWorldBinding], offsets: [Int32]) {
+		guard served != nil else { return (ownBindings, ownOffsets) }
 		var bindings = [TypeFactsWorldBinding]()
 		var offsets = [Int32]()
-		offsets.reserveCapacity(served.declarations.count + 1)
-		for index in served.declarations.indices {
+		offsets.reserveCapacity(declaringTypes.count + 1)
+		for index in declaringTypes.indices {
 			offsets.append(Int32(bindings.count))
-			bindings.append(contentsOf: row(of: index, declaringType: -1))
+			bindings.append(contentsOf: row(of: index, declaringType: declaringTypes[index]))
 		}
 		offsets.append(Int32(bindings.count))
 		return (bindings, offsets)
@@ -232,4 +231,17 @@ struct TypeFactsWorldIDsOfModuleIDs: Sendable {
 
 	private let moduleIDs: [Int32]
 	private let worldIDs: [Int32]
+}
+
+/// A world's bindings as it reads them once the module's type facts serve it, beside the same world's before it was
+/// served: each node's row, then every row at once, as text (`TypeFactsGraph.bindingRowsDescription`). The two must be
+/// equal: serving changes what a world holds, never what it reads.
+public struct TypeFactsServedBindingsObservation: Sendable {
+	/// The world, by its root.
+	public let world: String
+	public let served: [String]
+	public let own: [String]
+
+	/// Called with each world the module's type facts serve, when set: by the tests, never by the tool.
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (TypeFactsServedBindingsObservation) -> Void>?
 }

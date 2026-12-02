@@ -616,6 +616,12 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	// A world the module serves must read its bindings as it read them before (`TypeFactsServedBindingsChecks`).
+	observers.append { generate in
+		try await TypeFactsServedBindingsChecks.comparing(handingOn: TypeFactsServedBindingsObservation.observer) {
+			try await generate()
+		}
+	}
 	// Every clean declaration's bindings must be the module's row in each world that reaches it
 	// (`TypeFactsModuleBindingsChecks`).
 	observers.append { generate in

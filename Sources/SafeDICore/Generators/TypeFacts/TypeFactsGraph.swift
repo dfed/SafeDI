@@ -878,7 +878,7 @@ struct TypeFactsGraph: Sendable {
 		init(graph: TypeFactsGraph, inputs: SeedInputs) {
 			copy = graph
 			self.inputs = inputs
-			let everyRow = graph.storage.fields.bindingRows.everyRow
+			let everyRow = graph.everyBindingRow
 			answers = AnswerTable(
 				of: graph.graph,
 				reads: graph.reads,
@@ -2353,6 +2353,18 @@ struct TypeFactsGraph: Sendable {
 	/// The node's bindings, in the order its scope binds them.
 	func worldBindings(of index: Int) -> TypeFactsBindingRow {
 		storage.fields.bindingRows.row(of: index, declaringType: builtTypes[index])
+	}
+
+	/// Every node's bindings, by offsets of one per node, as a reader of every row at once asks.
+	var everyBindingRow: (bindings: [TypeFactsWorldBinding], offsets: [Int32]) {
+		storage.fields.bindingRows.everyRow(declaringTypes: builtTypes)
+	}
+
+	/// Each node's bindings, then every row at once, as text: what a world reads of its bindings, which serving it from the
+	/// module's rows leaves as it was (`TypeFactsServedBindingsObservation`).
+	var bindingRowsDescription: [String] {
+		let everyRow = everyBindingRow
+		return builtTypes.indices.map { "\($0): \(Array(worldBindings(of: $0)))" } + ["every row: \(everyRow.bindings) at \(everyRow.offsets)"]
 	}
 
 	/// How many clean nodes the graph keeps its own rows of bindings of, which the module holds no row of.
