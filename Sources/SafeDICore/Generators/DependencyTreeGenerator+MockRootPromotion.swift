@@ -369,7 +369,7 @@ extension DependencyTreeGenerator {
 		// Build the final ScopeGenerator once. The mock root binds every received
 		// property it does not promote — as a `mock()` parameter or a `SafeDIOverrides`
 		// entry — so each is receivable throughout the tree.
-		let (mockRootTable, mockRootRecord) = Self.freezingMockRoot(of: plan, rows: rows, in: frozenScopeMap)
+		let (mockRootTable, mockRootRecord) = Self.freezingMockRoot(of: plan, in: frozenScopeMap)
 		if let comparesChecks = MockRootPromotionObservation.comparesChecks {
 			let (scopeTable, scopeRecord) = MockRootPlan(mockRootScope: mockRootScope, frozenScopeMap: frozenScopeMap).freezingRoot()
 			comparesChecks(MockRootPromotionCheckComparison(
