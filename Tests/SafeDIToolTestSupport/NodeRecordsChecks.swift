@@ -351,20 +351,41 @@ enum NodeRecordsChecks {
 
 	/// Runs `generate`, holding back each report node records make until it returns, and hands them on, in the order they
 	/// came, only if it returns: a run that throws generates nothing, and its mock roots, lowered before a whole-module
-	/// check rejects the module, would otherwise be judged and read as roots of the run.
+	/// check rejects the module, would otherwise be judged and read as roots of the run. Inside
+	/// `handingOnReportsOnlyIfEveryGenerateReturns`, the reports wait for every run it holds.
 	static func handingOnReportsOnlyIfGenerateReturns<Result>(_ generate: () async throws -> Result) async throws -> Result {
 		guard let observer = NodeRecordsObservation.observer else {
 			return try await generate()
 		}
 		let heldReports = HeldNodeRecordsReports()
-		let result = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { heldReports.add($0) }) {
+		let result = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { heldReports.add($0, for: observer) }) {
 			try await generate()
 		}
-		for report in heldReports.reports() {
-			observer(report)
+		if let reportsOfEnclosingRun {
+			reportsOfEnclosingRun.add(heldReports)
+		} else {
+			heldReports.handOn()
 		}
 		return result
 	}
+
+	/// Runs `body`, which runs `generate` once per module, holding the reports of every run that returns until `body` does,
+	/// and hands them on, in the order the runs returned, only if it does: a graph a later module rejects generates nothing.
+	static func handingOnReportsOnlyIfEveryGenerateReturns<Result>(_ body: () async throws -> Result) async throws -> Result {
+		let heldReports = HeldNodeRecordsReports()
+		let result = try await $reportsOfEnclosingRun.withValue(heldReports) {
+			try await body()
+		}
+		if let reportsOfEnclosingRun {
+			reportsOfEnclosingRun.add(heldReports)
+		} else {
+			heldReports.handOn()
+		}
+		return result
+	}
+
+	/// The reports held for a run of several modules (`handingOnReportsOnlyIfEveryGenerateReturns`), if any.
+	@TaskLocal private static var reportsOfEnclosingRun: HeldNodeRecordsReports?
 
 	/// Handed the totals of the oracle's events of each run that observes node records (`NodeRecordsOracleTally`), so a
 	/// corpus can pin them: a new path that takes a root's code from records and skips the comparison moves a pin.
@@ -1034,18 +1055,27 @@ public struct NodeRecordsOracleTally: Sendable, Equatable {
 }
 
 /// The oracle's events of one run, in the order they arrived, which only their totals are read in.
-/// The reports of a run of `generate` held until it returns (`NodeRecordsChecks.handingOnReportsOnlyIfGenerateReturns`).
+/// The node records reports of runs of `generate` held until they return, each with the observer to hand it to
+/// (`NodeRecordsChecks.handingOnReportsOnlyIfGenerateReturns`).
 private final class HeldNodeRecordsReports: Sendable {
 	// An `NSLock` rather than a `Mutex`, which needs macOS 15: this target compiles for the package’s `platforms`.
 	private let lock = NSLock()
-	nonisolated(unsafe) private var heldReports = [NodeRecordsReport]()
+	nonisolated(unsafe) private var heldReports = [(report: NodeRecordsReport, observer: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>)]()
 
-	func add(_ report: NodeRecordsReport) {
-		lock.withLock { heldReports.append(report) }
+	func add(_ report: NodeRecordsReport, for observer: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>) {
+		lock.withLock { heldReports.append((report, observer)) }
 	}
 
-	func reports() -> [NodeRecordsReport] {
-		lock.withLock { heldReports }
+	func add(_ other: HeldNodeRecordsReports) {
+		let reports = other.lock.withLock { other.heldReports }
+		lock.withLock { heldReports += reports }
+	}
+
+	/// Hands each held report to its observer, in the order they came.
+	func handOn() {
+		for (report, observer) in lock.withLock({ heldReports }) {
+			observer(report)
+		}
 	}
 }
 
