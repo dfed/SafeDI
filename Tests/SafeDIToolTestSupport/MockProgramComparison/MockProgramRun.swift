@@ -340,7 +340,7 @@ struct MockProgramRun {
 			guard value != .none else { return .none }
 			return try read(member, of: value, line: line)
 		case let .member(base, member, line):
-			if case let .name(typeName, _) = base, scope.resolve(typeName) == nil, let home = homes[typeName + "." + member] {
+			if let home = home(member, of: base, labels: nil, in: scope) {
 				builders.append(MockProgramBuilder(code: .function(home), scope: newScope(parent: nil), decided: decided))
 				return .builder(builders.count - 1)
 			}
@@ -520,12 +520,11 @@ struct MockProgramRun {
 			guard Self.namesAType(name) else { throw defect(line, "a call of \(name), bound nowhere") }
 			return try construct(name, arguments, in: scope, line: line)
 		case let .member(base, member, _):
+			if let home = home(member, of: base, labels: labels, in: scope) {
+				builders.append(MockProgramBuilder(code: .function(home), scope: newScope(parent: nil), decided: decided))
+				return try invoke(.builder(builders.count - 1), arguments: arguments, in: scope, line: line)
+			}
 			if case let .name(typeName, _) = base, scope.resolve(typeName) == nil {
-				// A home, by the labels of the call where the type declares several of its name.
-				if let home = homes[typeName + "." + member + "(" + labels.map { ($0 ?? "_") + ":" }.joined() + ")"] ?? homes[typeName + "." + member] {
-					builders.append(MockProgramBuilder(code: .function(home), scope: newScope(parent: nil), decided: decided))
-					return try invoke(.builder(builders.count - 1), arguments: arguments, in: scope, line: line)
-				}
 				guard Self.namesAType(typeName) else { throw defect(line, "a call of \(typeName).\(member), bound nowhere") }
 				// A static member of a type, such as a hand-written mock: an event, compared by name.
 				let values = try arguments.map { try evaluate($0.value, in: scope) }
@@ -715,6 +714,24 @@ struct MockProgramRun {
 	static func namesGeneratedType(_ type: String) -> Bool {
 		let withoutGenerics = type.firstIndex(of: "<").map { String(type[..<$0]) } ?? type
 		return withoutGenerics.split(separator: ".").last?.hasPrefix("__safeDI_") == true
+	}
+
+	/// The home `member` names on the type `base` spells, by the labels of the call where the type declares several of its
+	/// name: `base` spelled as the extension that declares the home spells its type, whole (`Feature.Gadget`, the home
+	/// `extension Feature.Gadget` declares), its first name bound nowhere in `scope`.
+	func home(_ member: String, of base: MockProgramExpression, labels: [String?]?, in scope: MockProgramScope) -> MockProgramFunction? {
+		var components = [String]()
+		var current = base
+		while case let .member(inner, name, _) = current {
+			components.insert(name, at: 0)
+			current = inner
+		}
+		guard case let .name(first, _) = current, scope.resolve(first) == nil else { return nil }
+		let type = ([first] + components).joined(separator: ".")
+		if let labels, let home = homes[type + "." + member + "(" + labels.map { ($0 ?? "_") + ":" }.joined() + ")"] {
+			return home
+		}
+		return homes[type + "." + member]
 	}
 
 	// MARK: Branches alike

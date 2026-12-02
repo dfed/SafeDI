@@ -416,8 +416,8 @@ struct MockProgramText {
 		for extensionDeclaration in Self.extensions(in: root) {
 			let extendedType = extensionDeclaration.extendedType.trimmedDescription
 			for member in extensionDeclaration.memberBlock.members {
-				if let function = member.decl.as(FunctionDeclSyntax.self), function.name.text == "mock" || function.name.text.hasPrefix("__safeDI_") {
-					if function.name.text == "mock" {
+				if let function = member.decl.as(FunctionDeclSyntax.self), function.name.unescapedText == "mock" || function.name.unescapedText.hasPrefix("__safeDI_") {
+					if function.name.unescapedText == "mock" {
 						mocks.append(function)
 						declarationTexts.append(Self.signatureText(of: function))
 					} else {
@@ -448,7 +448,7 @@ struct MockProgramText {
 				// by a generated name are read. A seam's initializer and a public mock's tier functions (`__safeDI_init`,
 				// `__safeDI_mock`, `__safeDI_mockDefault`) are read as any other, so each side's must be among its homes.
 				for member in extensionDeclaration.memberBlock.members {
-					guard let function = member.decl.as(FunctionDeclSyntax.self), function.name.text.hasPrefix("__safeDI_") else { continue }
+					guard let function = member.decl.as(FunctionDeclSyntax.self), function.name.unescapedText.hasPrefix("__safeDI_") else { continue }
 					try addHome(function, of: extendedType)
 				}
 			}
@@ -632,7 +632,7 @@ struct MockProgramSyntaxReader {
 
 	mutating func function(_ declaration: FunctionDeclSyntax, homeType: String?) throws -> MockProgramFunction {
 		guard declaration.genericParameterClause == nil, declaration.genericWhereClause == nil, declaration.signature.effectSpecifiers == nil, let body = declaration.body else {
-			throw fault(declaration, "a function \(declaration.name.text) that is generic, effectful or has no body")
+			throw fault(declaration, "a function \(declaration.name.unescapedText) that is generic, effectful or has no body")
 		}
 		functionCount += 1
 		var attributes = declaration.attributes.map(\.trimmedDescription)
@@ -674,7 +674,7 @@ struct MockProgramSyntaxReader {
 		isolationStack.removeLast()
 		let function = try MockProgramFunction(
 			identifier: identifier(),
-			name: declaration.name.text,
+			name: declaration.name.unescapedText,
 			attributes: attributes.sorted(),
 			parameters: declaration.signature.parameterClause.parameters.map { try parameter($0) },
 			body: bodyStatements,
