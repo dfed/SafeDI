@@ -3477,6 +3477,77 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		""",
 	]
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsNoMockRootToTheObserver_whenGenerateThrowsAfterLoweringTheMockRoots() async {
+		// Every mock root is lowered before the run rejects `MyService`, which its hand-written mock and its initializer
+		// build with one configuration: a run that throws generates nothing, so no observer reads a report of it.
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		await assertThrowsError(containing: "Generated mocks build `MyService`") {
+			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolTest(
+						swiftFileContent: [
+							"""
+							@Instantiable(generateMock: true)
+							public struct Parent: Instantiable {
+							    public init(service: ServiceProtocol, concreteService: MyService) {
+							        self.service = service
+							        self.concreteService = concreteService
+							    }
+							    @Instantiated let service: ServiceProtocol
+							    @Instantiated let concreteService: MyService
+							}
+							""",
+							"""
+							public protocol ServiceProtocol {}
+							""",
+							"""
+							@Instantiable
+							public struct Database: Instantiable {
+							    public init() {}
+							}
+							""",
+							"""
+							@Instantiable
+							public struct Logger: Instantiable {
+							    public init() {}
+							}
+							""",
+							"""
+							@Instantiable(fulfillingAdditionalTypes: [ServiceProtocol.self])
+							public struct MyService: ServiceProtocol, Instantiable {
+							    public init(database: Database, logger: Logger) {
+							        self.database = database
+							        self.logger = logger
+							    }
+							    @Instantiated let database: Database
+							    @Instantiated let logger: Logger
+							}
+							""",
+							"""
+							@Instantiable(fulfillingAdditionalTypes: [ServiceProtocol.self], mockOnly: true)
+							extension MyService {
+							    public static func mock(database: Database = Database()) -> ServiceProtocol { MyService(database: database, logger: Logger()) }
+							}
+							""",
+						],
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &filesMade,
+					)
+				}
+			}
+		}
+		filesToDelete += filesMade
+		continuation.finish()
+		var roots = [String]()
+		for await report in stream {
+			roots.append(report.root)
+		}
+		#expect(roots == [])
+	}
+
 	/// Dependencies the mock cannot build, instantiated by the root and by a node, which share a label and so are named apart,
 	/// received beneath the node by a lazy type and a type built in a `@Sendable` function.
 	/// A root that instantiates two values no declaration fulfills, which `mock()` takes, and receives a `Garage` whose
