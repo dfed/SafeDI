@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Usage: mock-proof-shipped.py [--jobs N] [--seeds FIRST-LAST|N,N…] FIXTURES ON_TOOL OFF_TOOL OUT
+"""Usage: mock-proof-shipped.py [--jobs N] [--seeds FIRST-LAST|N,N…] [--release] FIXTURES ON_TOOL OFF_TOOL OUT
 
 Generates each graph of a graph fuzzer run that SafeDITool accepted with two release builds of one head, and pairs the
 mocks they write for the mock proof to compare: ON_TOOL is the head with the mock gate's switches on (lay-out-mocks.sh
@@ -26,6 +26,15 @@ differently, OUT/pairs/<seed>-<UUID>-<module>-<type>/ holds:
   meta.tsv                    seed, graph file, module, type
 A mocked type both tools write byte for byte alike is proved without a pair.
 
+--release compares two releases rather than one head's switches: ON_TOOL is the newer release's tool and OFF_TOOL the
+older's (records is the newer release, walk the older). It also writes each graph's production, every extension block
+of each module that declares an initializer and no mock(), one file per module that has any, for
+`MockProgramComparison.compareProduction` and `compareReleases`:
+  OUT/releases/<seed>-<UUID>/production-on/<module>.swift    ON_TOOL's
+  OUT/releases/<seed>-<UUID>/production-off/<module>.swift   OFF_TOOL's
+  OUT/releases/<seed>-<UUID>/meta.tsv                        seed, graph file
+and the same production-on/ and production-off/ in each of the graph's pair folders.
+
 OUT/graphs.tsv lists every graph: seed, graph file, and `pairs N`, `identical`, `rejected by both`, `rejected by ON`
 or `rejected by OFF` with the first error. OUT/seeds.tsv lists every seed of --seeds (or every seed a graph names):
 seed, graphs, and `no accepted graph` where the run wrote none. Exits 1 when any seed has no accepted graph or any graph
@@ -42,6 +51,7 @@ import subprocess
 import sys
 
 FUNCTION = re.compile(r'\bfunc\s+(\w+)')
+INITIALIZER = re.compile(r'^\s+(?:(?:public|internal|package|private|fileprivate) )?(?:convenience )?init[(<]', re.M)
 PRODUCTION_ROOT_INITIALIZER = re.compile(r'^\s*(?:(?:public|internal|package) )?(?:convenience )?init\(\) \{', re.M)
 EXTENSION = re.compile(r'^(?:(?:public|internal|package|private|fileprivate) )?extension ([\w.]+)')
 FILE_SCOPE_TYPE = re.compile(r'^(?:(?:public|internal|package|private|fileprivate) )?(?:final )?(?:struct|class|enum|actor) ')
@@ -109,8 +119,26 @@ def generate(tool, graph, work):
     return outputs, None
 
 
+def production_of(module_blocks):
+    """Each module's production blocks, by module: its extension blocks that declare an initializer and no mock()."""
+    production = {}
+    for module, (extensions, _) in module_blocks.items():
+        blocks_of_module = [block for type_blocks in extensions.values() for block in type_blocks if 'func mock(' not in block and INITIALIZER.search(block)]
+        if blocks_of_module:
+            production[module] = blocks_of_module
+    return production
+
+
+def write_production(folder, sides):
+    for side, production in sides:
+        os.makedirs(os.path.join(folder, side), exist_ok=True)
+        for module, module_production in production.items():
+            with open(os.path.join(folder, side, module + '.swift'), 'w') as file:
+                file.write('\n\n'.join(module_production) + '\n')
+
+
 def prove(job):
-    path, on, off, out = job
+    path, on, off, out, release = job
     with open(path) as file:
         graph = json.load(file)
     identity = os.path.basename(path)[:-len('.json')]
@@ -126,6 +154,12 @@ def prove(job):
     on_blocks = {module: blocks(text) for module, text in on_outputs.items()}
     off_blocks = {module: blocks(text) for module, text in off_outputs.items()}
     dependencies_of = {module['name']: module['dependencies'] for module in graph['modules']}
+    production_sides = [('production-on', production_of(on_blocks)), ('production-off', production_of(off_blocks))] if release else []
+    if release:
+        graph_folder = os.path.join(out, 'releases', identity)
+        write_production(graph_folder, production_sides)
+        with open(os.path.join(graph_folder, 'meta.tsv'), 'w') as file:
+            file.write('\t'.join([str(graph['seed']), os.path.basename(path)]) + '\n')
     def homes_of(module_blocks, module):
         # The homes a pair in `module` sees: a block two modules write alike is written once, and where modules write one
         # home (its type and the functions it declares) apart, only the copy a call in `module` resolves to is kept: the
@@ -161,6 +195,7 @@ def prove(job):
             if production:
                 with open(os.path.join(pair, 'production.swift'), 'w') as file:
                     file.write('\n\n'.join(production) + '\n')
+            write_production(pair, production_sides)
             with open(os.path.join(pair, 'meta.tsv'), 'w') as file:
                 file.write('\t'.join([str(graph['seed']), os.path.basename(path), module, name]) + '\n')
             pairs += 1
@@ -178,6 +213,7 @@ def main():
     parser = argparse.ArgumentParser(usage=__doc__.split('\n')[0][len('Usage: '):])
     parser.add_argument('--jobs', type=int, default=os.cpu_count())
     parser.add_argument('--seeds')
+    parser.add_argument('--release', action='store_true')
     parser.add_argument('fixtures')
     parser.add_argument('on')
     parser.add_argument('off')
@@ -191,7 +227,7 @@ def main():
     rows = []
     graphs_by_seed = collections.Counter()
     with concurrent.futures.ProcessPoolExecutor(max_workers=arguments.jobs) as executor:
-        for seed, row in executor.map(prove, [(path, on, off, out) for path in paths], chunksize=8):
+        for seed, row in executor.map(prove, [(path, on, off, out, arguments.release) for path in paths], chunksize=8):
             rows.append(row)
             graphs_by_seed[seed] += 1
     rows.sort(key=lambda row: (int(row[0]), row[1]))
