@@ -52,6 +52,41 @@ struct ReadsFromAboveTests {
 	}
 
 	@Test
+	func bitRows_tellsObserverOfIdItsSpaceLacks_whenGivenOne() async {
+		let (findings, continuation) = AsyncStream.makeStream(of: BitColumnSpaceObservation.Finding.self)
+		BitColumnSpaceObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			_ = BitRows(rowCount: 2, space: BitColumnSpace(ids: [3, 9])) { row, insert in
+				[[9, 4], [3]][row].forEach(insert)
+			}
+		}
+		continuation.finish()
+
+		#expect(await findings.reduce(into: []) { $0.append($1) } == [.idOutsideSpace(4)])
+	}
+
+	@Test
+	func readsFromAbove_tellsObserverOfHiddenRowsOfOtherColumns_whenOwnRowsHaveSpaceAndHiddenRowsNone() async {
+		// The hidden rows are as wide as the own reads but number their columns by ID, with no space: masking one with the
+		// other column by column would hide the wrong reads.
+		let graph = OrderedGraph(root: 0) { node in
+			[0: [1]][node, default: []]
+		}
+		let space = BitColumnSpace(ids: [5, 1_000])
+		let own = BitRows(rowCount: 2, space: space) { row, insert in
+			[[], [5, 1_000]][row].forEach(insert)
+		}
+		let hidden = BitRows(rowCount: 2, columnCount: 2) { _, _ in }
+		let (findings, continuation) = AsyncStream.makeStream(of: BitColumnSpaceObservation.Finding.self)
+		BitColumnSpaceObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			_ = ReadsFromAbove(graph: graph, own: own, hidden: hidden)
+			_ = ReadsFromAbove(graph: graph, own: own, hidden: BitRows(rowCount: 2, columnsOf: own) { _, _ in })
+		}
+		continuation.finish()
+
+		#expect(await findings.reduce(into: []) { $0.append($1) } == [.foldOverRowsOfOtherSpaces])
+	}
+
+	@Test
 	func bitRows_holdsNothingOfIdItsSpaceLacks_whenGivenOne() {
 		let space = BitColumnSpace(ids: [3, 9])
 		let rows = BitRows(rowCount: 1, space: space) { _, insert in
