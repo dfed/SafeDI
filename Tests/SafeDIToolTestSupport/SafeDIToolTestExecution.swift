@@ -451,22 +451,22 @@ func executeSafeDIToolTest(
 					let (twinFiles, twinFilesToDelete) = await Task.detached { [swiftFileContent, swiftFileContentByFilePath, additionalDirectorySwiftFileContent, dependentModuleInfoPaths, additionalImportedModules, pluginInvocation, includeFolders, activeCompilationConditions, buildSettingArguments, moduleMembershipArguments, sourceLocation] in
 						var filesToDelete = [URL]()
 						let twin = try? await executeSafeDIToolTest(
-						swiftFileContent: Array(twinSources.prefix(swiftFileContent.count)),
-						swiftFileContentByFilePath: Dictionary(uniqueKeysWithValues: zip(swiftFileContentByFilePath.keys.sorted(), twinSources.dropFirst(swiftFileContent.count))),
-						additionalDirectorySwiftFileContent: additionalDirectorySwiftFileContent,
-						dependentModuleInfoPaths: dependentModuleInfoPaths,
-						additionalImportedModules: additionalImportedModules,
-						buildSwiftOutputDirectory: true,
-						pluginInvocation: pluginInvocation,
-						filesToDelete: &filesToDelete,
-						includeFolders: includeFolders,
-						skipCompileVerification: true,
-						activeCompilationConditions: activeCompilationConditions,
-						buildSettingArguments: buildSettingArguments,
-						moduleMembershipArguments: moduleMembershipArguments,
-						recordDirectory: nil,
-						sourceLocation: sourceLocation,
-					)
+							swiftFileContent: Array(twinSources.prefix(swiftFileContent.count)),
+							swiftFileContentByFilePath: Dictionary(uniqueKeysWithValues: zip(swiftFileContentByFilePath.keys.sorted(), twinSources.dropFirst(swiftFileContent.count))),
+							additionalDirectorySwiftFileContent: additionalDirectorySwiftFileContent,
+							dependentModuleInfoPaths: dependentModuleInfoPaths,
+							additionalImportedModules: additionalImportedModules,
+							buildSwiftOutputDirectory: true,
+							pluginInvocation: pluginInvocation,
+							filesToDelete: &filesToDelete,
+							includeFolders: includeFolders,
+							skipCompileVerification: true,
+							activeCompilationConditions: activeCompilationConditions,
+							buildSettingArguments: buildSettingArguments,
+							moduleMembershipArguments: moduleMembershipArguments,
+							recordDirectory: nil,
+							sourceLocation: sourceLocation,
+						)
 						return (twin?.generatedFiles, filesToDelete)
 					}.value
 					filesToDelete += twinFilesToDelete
