@@ -70,6 +70,9 @@ struct FilledCallRecords: Sendable {
 		// What the root dispatcher hands each parameter of the caller's scope a fill takes: the first fill that reads it bound.
 		var callerArguments = [Property: ArgumentSource]()
 		let callerSources = FillCallerSources(world: world, seamTree: seamTree)
+		// A caller's value a fill reads that the caller builds after the call, which the tree's sibling order builds before
+		// it, or that no declaration above the call answers, keeps the tree (`FillCallerSources.readsAboveRoot`).
+		guard !allFacts.contains(where: { callerSources.readsAboveRoot(facts: $0, call: call, variant: variant) }) else { throw .fill }
 		for facts in allFacts {
 			let declarations = callerSources.declarations(facts: facts, call: call, variant: variant)
 			let sources = callerSources.of(facts: facts, call: call, variant: variant)
