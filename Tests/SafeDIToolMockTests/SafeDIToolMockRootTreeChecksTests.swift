@@ -405,7 +405,12 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 		    @Instantiated let aBuilder: Instantiator<A>
 		    public init(x: LazilyInstantiated<X>, aBuilder: Instantiator<A>) { self.x = x; self.aBuilder = aBuilder }
 		}
-		""", throwsError: true)
+		""", diagnostics: { fixtures in
+			"""
+			\(fixtures["Root.swift"]):17:5: error: @Received property `x: X` is received in chain: A -> B. A dependency cycle builds `A` again beneath `S`, which declares `x: LazilyInstantiated<X>` with the same label, and SafeDI hands each `A` one value of `x`. `A` and the types it builds receive `x` as `x: LazilyInstantiated<X>?` and `x: X`, which one value cannot carry together. Receive `x: LazilyInstantiated<X>?` and `x: X` under different labels to fix.
+			\(fixtures["Root.swift"]):27:5: note: `x: LazilyInstantiated<X>` is declared here
+			"""
+		})
 		#expect(findings == [:])
 	}
 
@@ -493,13 +498,12 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 
 	/// Whether each mock root's cycle label check needs its tree, and what its world and its tree find of a label no one
 	/// parameter of a cycle's function can pass, by mocked type, of a run over `swiftFileContent`.
-	/// Where `throwsError`, the run must throw, as an unpassable label's error does: its roots are compared before any tree is
-	/// checked.
-	private mutating func cycleLabelFindingByRoot(layout: MockLayout = .laidOut, of swiftFileContent: String, throwsError: Bool = false) async throws -> [String: CycleLabelFinding] {
+	/// Where `diagnostics` is given, the run must throw exactly those diagnostics, as an unpassable label's error does: its
+	/// roots are compared before any tree is checked.
+	private mutating func cycleLabelFindingByRoot(layout: MockLayout = .laidOut, of swiftFileContent: String, diagnostics: ((_ fixtures: FixturePaths) -> String)? = nil) async throws -> [String: CycleLabelFinding] {
 		let (comparisons, continuation) = AsyncStream.makeStream(of: MockRootTreeChecksComparison.self)
-		var didThrow = false
-		do {
-			_ = try await layout.generating {
+		let run = { (filesToDelete: inout [URL]) in
+			try await layout.generating {
 				try await MockRootTreeChecksObservation.$comparesTree.withValue(TaskLocalFunction { continuation.yield($0) }) {
 					try await executeSafeDIToolTest(
 						swiftFileContent: [swiftFileContent],
@@ -508,11 +512,15 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 					)
 				}
 			}
-		} catch {
-			didThrow = true
+		}
+		if let diagnostics {
+			await assertThrowsError(diagnostics: diagnostics) {
+				try await run(&filesToDelete)
+			}
+		} else {
+			_ = try await run(&filesToDelete)
 		}
 		continuation.finish()
-		#expect(didThrow == throwsError)
 		var findings = [String: CycleLabelFinding]()
 		for await comparison in comparisons {
 			findings[comparison.root] = CycleLabelFinding(
