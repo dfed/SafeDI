@@ -50,16 +50,35 @@ func generatingMocksByTheWalk<Result>(_ body: () async throws -> Result) async r
 /// works out for the roots node records refuse), and they go with the tree in 2.4.7.
 struct MocksByTheWalkTrait: TestTrait, TestScoping {
 	func provideScope(for _: Test, testCase _: Test.Case?, performing function: @Sendable () async throws -> Void) async throws {
-		// The switches' defaults alone, not `generatingMocksByTheWalk(_:)`'s pins, so that a switch the test turns on still
-		// turns on.
-		try await NodeRecordsObservation.$laysOutMockRoots.withValue(false) {
-			try await NodeRecordsObservation.$recordsFilledCalls.withValue(false) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(false) {
-					try await MockBuilderHomesObservation.$writesHomes.withValue(false) {
-						try await function()
+		try await MockLayout.byTheWalk.generating {
+			try await function()
+		}
+	}
+}
+
+/// How a test of what the walk observes generates its mocks: by the walk, or laid out from node records, as `generate`
+/// ships them. A test of the walk's observations takes it as an argument, so that it also states what a laid-out root
+/// observes, until the tree is deleted.
+enum MockLayout: CaseIterable, Sendable {
+	case byTheWalk
+	case laidOut
+
+	/// Runs `body` with mocks generated this way. By the walk, it binds the switches' defaults alone, not
+	/// `generatingMocksByTheWalk(_:)`'s pins, so that a switch the test turns on still turns on.
+	func generating<Result>(_ body: () async throws -> Result) async rethrows -> Result {
+		switch self {
+		case .byTheWalk:
+			try await NodeRecordsObservation.$laysOutMockRoots.withValue(false) {
+				try await NodeRecordsObservation.$recordsFilledCalls.withValue(false) {
+					try await NodeRecordsObservation.$sharesMockWorlds.withValue(false) {
+						try await MockBuilderHomesObservation.$writesHomes.withValue(false) {
+							try await body()
+						}
 					}
 				}
 			}
+		case .laidOut:
+			try await body()
 		}
 	}
 }

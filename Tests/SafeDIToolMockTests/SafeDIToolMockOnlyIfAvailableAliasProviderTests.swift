@@ -1439,6 +1439,9 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 		let siblingConstruction = withSibling
 			? "                let sibling = if let safeDIBuilder = safeDIOverrides.aBuilder.midBuilder.sibling { safeDIBuilder(\(label)Alias) } else { Sibling(\(label)Alias: \(label)Alias) }\n"
 			: ""
+		let enteredSiblingConstruction = withSibling
+			? "            let sibling = if let safeDIBuilder = __safeDI_entered.configuration.sibling { safeDIBuilder(\(label)Alias) } else { Sibling(\(label)Alias: \(label)Alias) }\n"
+			: ""
 		// Appended rather than joined with `+` around a ternary: Swift 6.2 on Linux can time out type-checking a `+` chain
 		// of arrays with a ternary; later Swift does not.
 		var midArguments = [label, "\(label)Alias"]
@@ -1446,6 +1449,55 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 			midArguments.append("sibling")
 		}
 		midArguments.append("aBuilder")
+		// Laid out from node records, the constant's cycle of instantiators enters a place for each builder of the cycle;
+		// the instantiator's keeps the walk's nested functions.
+		let mockBody = switch fulfillingProperty {
+		case .constant:
+			"""
+			    static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Holder {
+			        let \(label)Alias: \(type)? = safeDIOverrides.\(label)Alias
+			        let __safeDI_entered = __safeDI_Entered(configuration: ())
+			        func __safeDI_aBuilder(\(label)Alias: \(type)?, __safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
+			            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder, nearestOfType: true)) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(\(label)Alias, midBuilder) } else { A(\(label)Alias: \(label)Alias, midBuilder: midBuilder) }
+			        }
+			        func __safeDI_midBuilder(__safeDI_entered: __safeDI_Entered<Mid.SafeDIMockConfiguration>) -> Mid {
+			            let service = if let safeDIBuilder = __safeDI_entered.configuration.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
+			            let \(label)Alias: \(type)? = \(label) // Declared as Mid.\(label)Alias
+			\(enteredSiblingConstruction)            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder(\(label)Alias: \(label)Alias, __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
+			            }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(\(midArguments.joined(separator: ", "))) } else { Mid(\(midArguments.map { "\($0): \($0)" }.joined(separator: ", "))) }
+			        }
+			        let aBuilder = Instantiator<A> {
+			            __safeDI_aBuilder(\(label)Alias: \(label)Alias, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder))
+			        }
+			"""
+		case .instantiator:
+			"""
+			    static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Holder {
+			        let \(label)Alias: \(type)? = safeDIOverrides.\(label)Alias
+			        func __safeDI_aBuilder(\(label)Alias: \(type)?) -> A {
+			            func __safeDI_midBuilder() -> Mid {
+			\(fulfillingPropertyConstruction)
+			                let \(label)Alias: \(type)? = \(label) // Declared as Mid.\(label)Alias
+			\(siblingConstruction)                let aBuilder = Instantiator<A> {
+			                    __safeDI_aBuilder(\(label)Alias: \(label)Alias)
+			                }
+			                return if let safeDIBuilder = safeDIOverrides.aBuilder.midBuilder.safeDIBuilder { safeDIBuilder(\(midArguments.joined(separator: ", "))) } else { Mid(\(midArguments.map { "\($0): \($0)" }.joined(separator: ", "))) }
+			            }
+			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
+			            return if let safeDIBuilder = safeDIOverrides.aBuilder.safeDIBuilder { safeDIBuilder(\(label)Alias, midBuilder) } else { A(\(label)Alias: \(label)Alias, midBuilder: midBuilder) }
+			        }
+			        let aBuilder = Instantiator<A> {
+			            __safeDI_aBuilder(\(label)Alias: \(label)Alias)
+			        }
+			"""
+		}
 		return """
 		#if DEBUG
 		extension Holder {
@@ -1477,25 +1529,7 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 		        }
 		    }
 
-		    static func mock(
-		        safeDIOverrides: SafeDIOverrides = .init()
-		    ) -> Holder {
-		        let \(label)Alias: \(type)? = safeDIOverrides.\(label)Alias
-		        func __safeDI_aBuilder(\(label)Alias: \(type)?) -> A {
-		            func __safeDI_midBuilder() -> Mid {
-		\(fulfillingPropertyConstruction)
-		                let \(label)Alias: \(type)? = \(label) // Declared as Mid.\(label)Alias
-		\(siblingConstruction)                let aBuilder = Instantiator<A> {
-		                    __safeDI_aBuilder(\(label)Alias: \(label)Alias)
-		                }
-		                return if let safeDIBuilder = safeDIOverrides.aBuilder.midBuilder.safeDIBuilder { safeDIBuilder(\(midArguments.joined(separator: ", "))) } else { Mid(\(midArguments.map { "\($0): \($0)" }.joined(separator: ", "))) }
-		            }
-		            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-		            return if let safeDIBuilder = safeDIOverrides.aBuilder.safeDIBuilder { safeDIBuilder(\(label)Alias, midBuilder) } else { A(\(label)Alias: \(label)Alias, midBuilder: midBuilder) }
-		        }
-		        let aBuilder = Instantiator<A> {
-		            __safeDI_aBuilder(\(label)Alias: \(label)Alias)
-		        }
+		\(mockBody)
 		        return Holder(aBuilder: aBuilder)
 		    }
 		}
