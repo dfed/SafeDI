@@ -775,8 +775,8 @@ struct MockProgramRun {
 	static let wrapperTypeNames: Set<String> = ["Instantiator", "ErasedInstantiator", "SendableInstantiator", "SendableErasedInstantiator", "LazilyInstantiated", "SendableLazilyInstantiated"]
 
 	private mutating func construct(_ type: String, _ arguments: [MockProgramArgument], in scope: MockProgramScope, line: Int) throws -> MockProgramValue {
-		let values = try arguments.map { try evaluate($0.value, in: scope) }
 		if let open = type.firstIndex(of: "<"), Self.wrapperTypeNames.contains(String(type[..<open])) {
+			let values = try arguments.map { try evaluate($0.value, in: scope) }
 			if type.hasPrefix("LazilyInstantiated<") || type.hasPrefix("SendableLazilyInstantiated<") {
 				guard values.count == 1 else { throw fault(line, "a lazy wrapper made with \(values.count) arguments") }
 				lazyCells.append((type, values[0]))
@@ -784,21 +784,39 @@ struct MockProgramRun {
 			}
 			return .wrapper(type, values)
 		}
+		// An initializer handed the field of its configuration made with every default, by the parameter's label, is handed
+		// the parameter's own default, which the configuration copies from the declaration: it is left out, as a call that
+		// elides the argument leaves it (as for `instantiate()`, `handsConfigurationDefault(_:in:)`).
+		var passed = [MockProgramArgument]()
+		for argument in arguments where try !handsConfigurationDefault(argument, in: scope) {
+			passed.append(argument)
+		}
+		let values = try passed.map { try evaluate($0.value, in: scope) }
 		let instance = newInstance()
-		events.append(.construct(type: type, labels: arguments.map(\.label), arguments: values, instance: instance, line: line))
+		events.append(.construct(type: type, labels: passed.map(\.label), arguments: values, instance: instance, line: line))
 		return .instance(instance)
 	}
 
 	/// Whether `argument` reads, by its own label, the field of a configuration made with every default
-	/// (`title: __safeDI_entered.configuration.title` where the places hold `.init()`): the default that configuration
-	/// gives the field. Only a chain of names and members is read, which does nothing.
+	/// (`title: __safeDI_entered.configuration.title` where the places hold `.init()`, or
+	/// `flag: Badge.SafeDIMockConfiguration().flag`): the default that configuration gives the field. Only a chain of
+	/// members is read, rooted at a name or at a configuration made with no argument, which does nothing.
 	mutating func handsConfigurationDefault(_ argument: MockProgramArgument, in scope: MockProgramScope) throws -> Bool {
 		guard let label = argument.label, case let .member(base, member, _) = argument.value, member == label else { return false }
 		var current = base
 		while case let .member(inner, _, _) = current {
 			current = inner
 		}
-		guard case let .name(name, _) = current, scope.resolve(name) != nil else { return false }
+		switch current {
+		case let .name(name, _):
+			guard scope.resolve(name) != nil else { return false }
+		case let .call(.member(_, callee, _), arguments, _) where arguments.isEmpty && (callee == "SafeDIMockConfiguration" || callee == "init"):
+			break
+		case let .call(.implicitMember("init"), arguments, _) where arguments.isEmpty:
+			break
+		case .name, .literal, .nilLiteral, .member, .optionalMember, .implicitMember, .call, .typeName, .closure, .ifLet, .conditional:
+			return false
+		}
 		let eventCount = events.count
 		defer { events.removeSubrange(eventCount...) }
 		return try evaluate(base, in: scope) == .defaultConfiguration
