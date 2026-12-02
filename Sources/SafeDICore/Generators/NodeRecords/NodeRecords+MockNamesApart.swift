@@ -73,6 +73,10 @@ extension NodeRecords {
 		/// root's bindings of their labels (`MockRootNames.passesNilWhereverBuilt(toReceiveOf:on:)`), unless a sibling
 		/// built before it declares what the receive reads (`OnlyIfAvailableAnswers`).
 		var receivesPassedNil: [Set<Property>]
+		/// The names apart the mock root's call of each variant passes `nil`, which its function takes as parameters: the
+		/// call is beneath a required receive of the mock root's own type that pins them, and another call of the variant
+		/// is not (`OnlyIfAvailableAnswers.rootCallsPinningReceives(of:)`).
+		var namesPassedNilByRootCall: [VariantID: Set<String>] = [:]
 
 		/// Leaves each variant only the receives it binds again that it is not passed `nil` for: a receive only if
 		/// available whose name apart is not built where the variant is, as `answers` find it, binds nothing, as the walk
@@ -110,6 +114,20 @@ extension NodeRecords {
 					wrapperArgumentNames[variant][property] = nameApart.label
 					for pinningVariant in pinningVariants where pinningVariant != world.rootVariant {
 						namesBoundToNil[Int(pinningVariant), default: []].insert(Property(label: nameApart.label, typeDescription: .optional(nameApart.typeDescription.unwrapped)))
+					}
+				}
+			}
+			for variant in receivesBoundAgain.indices {
+				for (property, calledVariants) in answers.rootCallsPinningReceives(of: VariantID(variant)) {
+					guard let index = receivesBoundAgain[variant].firstIndex(where: { $0.property == property }),
+					      let nameApart = receivesBoundAgain[variant][index].nameApart,
+					      nameApart.typeDescription.unwrapped == property.asUnwrappedProperty.typeDescription,
+					      world.scope(of: world.declaration(of: VariantID(variant))).publicMockCall == nil
+					else { throw .onlyIfAvailableAnsweredApart }
+					receivesBoundAgain[variant].remove(at: index)
+					wrapperArgumentNames[variant][property] = nameApart.label
+					for calledVariant in calledVariants {
+						namesPassedNilByRootCall[calledVariant, default: []].insert(nameApart.label)
 					}
 				}
 			}

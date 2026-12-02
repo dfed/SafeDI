@@ -133,6 +133,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			self.renameBindingByVariant = renameBindingByVariant
 			self.receivesReadingRootWrappersInstanceByVariant = receivesReadingRootWrappersInstanceByVariant
 			variantsPinningReceiveByVariant = []
+			rootCallsPinningReceiveByVariant = []
 			return
 		}
 		// What each variant's construction sees of each followed label: what the call that reaches it sees, with the
@@ -444,15 +445,23 @@ struct OnlyIfAvailableAnswers: Sendable {
 		self.unavailablePropertiesByVariant = unavailablePropertiesByVariant
 		self.renameBindingByVariant = renameBindingByVariant
 		self.receivesReadingRootWrappersInstanceByVariant = receivesReadingRootWrappersInstanceByVariant
-		// The callee a pin the mock root makes after it binds the label moves to binds `nil` for every call of it, so each of
-		// its calls must be beneath the pin.
-		for pinsOfReceive in pinsOfReceiveByVariant {
-			for (property, pins) in pinsOfReceive {
-				for pin in pins where pin.isMadeAfterMockRootsBinding {
-					guard (pinsByVariant[Int(pin.variant)][property.label] ?? []).allSatisfy({ $0.contains(pin) }) else { throw .onlyIfAvailableAnsweredApart }
+		// The callee a pin the mock root makes after it binds the label moves to binds `nil` for every call of it, where each
+		// of its calls is beneath the pin. Where another call of the callee is not, the one function that serves both takes the
+		// mock root's binding as a parameter, which the mock root's own call passes `nil` and every other call the binding:
+		// the answer of each call (`TypeFactsWorld.callAnswer(ofCall:of:at:)`), the pinned call's `nil`.
+		var rootCallsPinningReceiveByVariant = [[Property: Set<VariantID>]](repeating: [:], count: world.variantCount)
+		for variant in pinsOfReceiveByVariant.indices {
+			for (property, pins) in pinsOfReceiveByVariant[variant] {
+				for pin in pins where pin.isMadeAfterMockRootsBinding && !(pinsByVariant[Int(pin.variant)][property.label] ?? []).allSatisfy({ $0.contains(pin) }) {
+					rootCallsPinningReceiveByVariant[variant][property, default: []].insert(pin.variant)
+					pinsOfReceiveByVariant[variant][property]?.remove(pin)
+				}
+				if pinsOfReceiveByVariant[variant][property]?.isEmpty == true {
+					pinsOfReceiveByVariant[variant][property] = nil
 				}
 			}
 		}
+		self.rootCallsPinningReceiveByVariant = rootCallsPinningReceiveByVariant
 		var variantsPinningReceiveByVariant = pinsOfReceiveByVariant.map { $0.mapValues { Set($0.map(\.variant)) } }
 		for (variant, callersByProperty) in callersSeeingNoSiblingByVariant.enumerated() {
 			for (property, callers) in callersByProperty where siblingDeclaresReceivePassedNilByVariant[variant][property] == true {
@@ -723,6 +732,14 @@ struct OnlyIfAvailableAnswers: Sendable {
 		variantsPinningReceiveByVariant.indices.contains(Int(variant)) ? variantsPinningReceiveByVariant[Int(variant)] : [:]
 	}
 
+	/// The receives only if available of `variant` that a required receive of the mock root's own type pins at the mock
+	/// root's calls of some variants made after it binds the label, which other calls of those variants are not beneath,
+	/// each with those variants: the one function that serves every call reads the mock root's binding as a parameter,
+	/// which the mock root's call of each of those variants passes `nil` (`NodeRecords.MockNamesReadApart.namesPassedNilByRootCall`).
+	func rootCallsPinningReceives(of variant: VariantID) -> [Property: Set<VariantID>] {
+		rootCallsPinningReceiveByVariant.indices.contains(Int(variant)) ? rootCallsPinningReceiveByVariant[Int(variant)] : [:]
+	}
+
 	/// Answers of one variant, every other variant finding every receive only if available available and binding no
 	/// rename: those a row of the mock worlds' shared graph makes for the one variant it is of, answered for the world it
 	/// is made for (`MockWorldsRows`). They hold the one variant's answers alone, with no column by variant, since a row is
@@ -735,6 +752,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		receivesReadingRootWrappersInstanceByVariant = []
 		followedLabels = []
 		variantsPinningReceiveByVariant = []
+		rootCallsPinningReceiveByVariant = []
 	}
 
 	/// A declaration of a followed label that a call sees, and whether it is built where the call reads it.
@@ -803,4 +821,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// By variant, the receives only if available that only some calls of it are beneath a pin of, with the variants whose
 	/// required receives pin them; empty where the world follows no label.
 	private let variantsPinningReceiveByVariant: [[Property: Set<VariantID>]]
+	/// By variant, the receives only if available the mock root's own pins reach at only its calls of some variants, with
+	/// those variants (`rootCallsPinningReceives(of:)`); empty where the world follows no label.
+	private let rootCallsPinningReceiveByVariant: [[Property: Set<VariantID>]]
 }

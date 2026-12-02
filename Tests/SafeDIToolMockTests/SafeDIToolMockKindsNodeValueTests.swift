@@ -160,11 +160,6 @@ struct SafeDIToolMockKindsNodeValueTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
 	}
 
-	// MARK: Private
-
-	private var filesToDelete: [URL]
-
-	/// The source of a type that takes each of `properties` in its initializer.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutWalksValues_whenPromotedTypeIsBuiltAgainBeneathMockedTypesPin() async throws {
@@ -209,6 +204,11 @@ struct SafeDIToolMockKindsNodeValueTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
 	}
 
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// The source of a type that takes each of `properties` in its initializer.
 	private static func type(_ name: String, kind: String = "final class", generateMock: Bool = false, conformances: String = "", properties: [String]) -> String {
 		let labelsAndTypes = properties.map { property -> (label: String, type: String) in
 			let declaration = property.components(separatedBy: " let ").last ?? property

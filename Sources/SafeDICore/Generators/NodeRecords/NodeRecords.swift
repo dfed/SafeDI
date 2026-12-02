@@ -1543,7 +1543,12 @@ struct NodeRecords: Sendable {
 						loopBindings.append(.indented(binding, by: indentation))
 					}
 					let placeOnPath = placesOnPath[callee] ?? places[Int(callee)]
-					let place = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: records[Int(callee)], of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots) : placeOnPath
+					var place = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: records[Int(callee)], of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots) : placeOnPath
+					// The mock root's call beneath its own type's pin passes the names apart it pins `nil`, which another call
+					// of the callee's one function passes the mock root's binding (`MockNamesReadApart.namesPassedNilByRootCall`).
+					if variant == world.rootVariant, let names = mockNamesReadApart.namesPassedNilByRootCall[callee] {
+						place = Self.passingNil(toLabels: names, in: place)
+					}
 					children.append(.indented(place, by: indentation))
 					childPlaces.append((world.declaration(of: callee), place))
 					escaping.formUnion(typesDeclaredEscaping[Int(callee)])
@@ -2271,6 +2276,28 @@ extension NodeRecords {
 				record = .built(built)
 			}
 			return (record, escaping)
+		}
+	}
+}
+
+extension NodeRecords {
+	/// `place`, whose call passes `nil` for each of `labels`: a function's call through `labelsCallPassesNil`, which the
+	/// type key's look-up reads, and a construction written where its place is through its arguments' sources.
+	static func passingNil(toLabels labels: Set<String>, in place: GeneratedCode) -> GeneratedCode {
+		switch place.node {
+		case let .sequence(pieces):
+			return .sequence(pieces.map { passingNil(toLabels: labels, in: $0) })
+		case let .place(plan):
+			guard case var .built(built) = plan.record else { return place }
+			built.labelsCallPassesNil = labels
+			if !built.hasFunction {
+				built.arguments = built.arguments.map { argument in
+					labels.contains(argument.label) ? PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil) : argument
+				}
+			}
+			return .place(plan.with(record: .built(built)))
+		case .text, .lines, .indented, .rootFunction, .sendableFunction, .omittingRootFunctions:
+			return place
 		}
 	}
 }
