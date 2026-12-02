@@ -1232,7 +1232,7 @@ struct NodeRecords: Sendable {
 			for (index, label) in world.parameterOrder(of: world.declaration(of: variant), among: labelIDs, joining: [], in: cycleFacts).enumerated() {
 				position[world.text(ofLabel: label)] = index
 			}
-			return parameters.enumerated().sorted { ((position[$0.element.property.label] ?? Int.max), $0.offset) < ((position[$1.element.property.label] ?? Int.max), $1.offset) }.map(\.element)
+			return parameters.enumerated().sorted { (position[$0.element.property.label] ?? Int.max, $0.offset) < (position[$1.element.property.label] ?? Int.max, $1.offset) }.map(\.element)
 		}
 		func cycleParameters(of variant: VariantID) -> [TypeFactsParameter] {
 			if let parameters = cycleParametersByVariant[Int(variant)] {
