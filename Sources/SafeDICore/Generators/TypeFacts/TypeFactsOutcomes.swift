@@ -336,6 +336,7 @@ struct TypeFactsOutcomes: Sendable {
 			/// callee, so the tree passes `nil` where the mock root's value is the nearest declaration.
 			case pinned
 		}
+
 		/// Per read of the root, what the world binds for it: a seam root’s parameter, or none.
 		var rootSources: [AnswerSource]
 		/// Whether variant 0 is the root's: false for the mock worlds' shared graph, whose variants start from seeds.
