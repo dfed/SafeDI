@@ -313,14 +313,15 @@ struct MockProgramComparisonTests {
 	/// a dictionary of the cells holds them in, so the six-cell chain is equal on every run.
 	@Test
 	func compare_isEqual_whenBothBranchesOfAnIfBuildAChainOfLazyCellsTheOtherSideReadsBefore() {
-		let leaf = "let ifAvailableLeaf = if let safeDIBuilder = safeDIOverrides.ifAvailableLeaf { safeDIBuilder(ifAvailableToken) } else { S3201_IfAvailableLeaf(ifAvailableToken: ifAvailableToken) }"
-		let chain = (0..<6).map { index in
-			let built = index == 0 ? "S3201_Link0()" : "S3201_Link\(index)(link: link\(index - 1).instance)"
-			return "let link\(index) = LazilyInstantiated<S3201_Link\(index)> { \(built) }\n            "
-		}.joined()
-		let records = Self.edited(Self.ifAvailableRecords, replacing: leaf, with: chain + "let ifAvailableLeaf = if let safeDIBuilder = safeDIOverrides.ifAvailableLeaf { safeDIBuilder(ifAvailableToken, link5.instance) } else { S3201_IfAvailableLeaf(ifAvailableToken: ifAvailableToken, link: link5.instance) }")
-		let walk = Self.edited(Self.ifAvailableRecords, replacing: leaf, with: chain + "let link = link5.instance\n            let ifAvailableLeaf = if let safeDIBuilder = safeDIOverrides.ifAvailableLeaf { safeDIBuilder(ifAvailableToken, link) } else { S3201_IfAvailableLeaf(ifAvailableToken: ifAvailableToken, link: link) }")
+		let (records, walk) = Self.lazyChainReadInBranches(walkReadingTheChain: "link5.instance")
 		#expect(MockProgramComparison.compare(records: (records, []), walk: (walk, [])) == .equal)
+	}
+
+	/// The same chain, where the side that reads before the `if` makes a fresh last link instead of reading the cell.
+	@Test
+	func compare_isDifferent_whenOneSideHandsAFreshValueWhereBothBranchesOfTheOthersIfReadAChainsLastLazyCell() {
+		let (records, walk) = Self.lazyChainReadInBranches(walkReadingTheChain: "S3201_Link5(link: link4.instance)")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (records, []), walk: (walk, []))))
 	}
 
 	@Test
@@ -434,6 +435,20 @@ struct MockProgramComparisonTests {
 		let construction = "S3169_ActorHelper(actorChild: actorChild) }"
 		let homes = [actorStoreHomes[0], edited(actorStoreHomes[1], replacing: construction, with: "S3169_ActorHelper(actorChild: actorChild, spelled: \(handedTuple)) }")]
 		return (homes, edited(actorStoreWalk, replacing: construction, with: "S3169_ActorHelper(actorChild: actorChild, spelled: \(walkTuple)) }"))
+	}
+
+	/// `ifAvailableRecords` with a chain of six lazy cells, each built of the one before, whose last cell both branches of
+	/// the leaf's `if` read (the records), and with the chain's last value read before the `if` as `walkReadingTheChain`
+	/// spells it (the walk).
+	private static func lazyChainReadInBranches(walkReadingTheChain: String) -> (records: String, walk: String) {
+		let leaf = "let ifAvailableLeaf = if let safeDIBuilder = safeDIOverrides.ifAvailableLeaf { safeDIBuilder(ifAvailableToken) } else { S3201_IfAvailableLeaf(ifAvailableToken: ifAvailableToken) }"
+		let chain = (0..<6).map { index in
+			let built = index == 0 ? "S3201_Link0()" : "S3201_Link\(index)(link: link\(index - 1).instance)"
+			return "let link\(index) = LazilyInstantiated<S3201_Link\(index)> { \(built) }\n            "
+		}.joined()
+		let records = edited(ifAvailableRecords, replacing: leaf, with: chain + "let ifAvailableLeaf = if let safeDIBuilder = safeDIOverrides.ifAvailableLeaf { safeDIBuilder(ifAvailableToken, link5.instance) } else { S3201_IfAvailableLeaf(ifAvailableToken: ifAvailableToken, link: link5.instance) }")
+		let walk = edited(ifAvailableRecords, replacing: leaf, with: chain + "let link = \(walkReadingTheChain)\n            let ifAvailableLeaf = if let safeDIBuilder = safeDIOverrides.ifAvailableLeaf { safeDIBuilder(ifAvailableToken, link) } else { S3201_IfAvailableLeaf(ifAvailableToken: ifAvailableToken, link: link) }")
+		return (records, walk)
 	}
 
 	private static func isDifferent(_ verdict: MockProgramComparison.Verdict) -> Bool {
