@@ -1099,6 +1099,7 @@ jobs:
       - name: Delete All but the Newest Build
         # A list and a delete for each older build, usually one. One minute
         # is the least the limit can be set to in whole minutes.
+        timeout-minutes: 1
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1314,6 +1315,7 @@ jobs:
         # ref already gone. One minute is the least the limit can be set to
         # in whole minutes; a step it stops leaves the ref for the tool and,
         # by `continue-on-error`, fails neither the job nor the run.
+        timeout-minutes: 1
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}

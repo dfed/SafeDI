@@ -700,6 +700,7 @@ jobs:
       # so `kill -0` from the runner user would report EPERM instead of
       # "alive".
       - name: Ensure Platforms Are Installed
+        timeout-minutes: 35
         if: ${{ !cancelled() && steps.xcode-26-2.outcome == 'success' }}
         env:
           DEADLINE_SECONDS: '900'
@@ -2179,6 +2180,7 @@ jobs:
         # A list for each job, then a comparison and a delete for each older
         # build, usually one per job. One minute is the least the limit can
         # be set to in whole minutes.
+        timeout-minutes: 1
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2227,6 +2229,7 @@ jobs:
       # landings; a run whose base's tool is gone builds it, which costs
       # time and changes no result.
       - name: Delete All but the Thirty Newest Generate Time Tools
+        timeout-minutes: 1
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2262,6 +2265,7 @@ jobs:
       # older image its entry goes. A hundred entries are listed, which the
       # repository's 10 GB cannot hold at these sizes.
       - name: Delete the Scratch Directories of the Integrations Job That No Image in Use Restores
+        timeout-minutes: 1
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2313,6 +2317,7 @@ jobs:
       # newer image's build by prefix, which costs it a longer build and
       # changes no result.
       - name: Delete the Documentation and CodeQL Builds of Older Runner Images
+        timeout-minutes: 1
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
