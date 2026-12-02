@@ -140,9 +140,9 @@ struct SafeDIToolMockKindsNodeValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsWalksValues_whenTwoEntriesToCycleDifferInCycleArgument() async throws {
+	mutating func mock_laysOutWalksValues_whenTwoEntriesToCycleDifferInCycleArgument() async throws {
 		// `F1` builds `x` after `aBuilder` and `F2` before it, so the two entries to the cycle of `A` and `B` differ only in
-		// the `x` their calls hand it.
+		// the `x` their calls hand it. `A`'s function takes `x` as a parameter, so each entry passes its own.
 		let fixtureFiles = [
 			"Root.swift": Self.type("Root", generateMock: true, properties: ["@Instantiated let f1: F1", "@Instantiated let f2: F2"]),
 			"F1.swift": Self.type("F1", properties: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let x: X"]),
@@ -151,12 +151,13 @@ struct SafeDIToolMockKindsNodeValueTests: ~Copyable {
 			"B.swift": Self.type("B", properties: ["@Instantiated let x: X", "@Instantiated let aBuilder: Instantiator<A>"]),
 			"X.swift": Self.type("X", properties: ["@Received(onlyIfAvailable: true) let aBuilder: Instantiator<A>?"]),
 		]
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+		let reports = try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
 			DifferentialValueProbe("{ let root = Root.mock(); return root.f1.aBuilder.instantiate().x === root.f1.x }()"),
 			DifferentialValueProbe("{ let root = Root.mock(); return root.f2.aBuilder.instantiate().x === root.f2.x }()"),
 			DifferentialValueProbe("{ let root = Root.mock(); return root.f1.aBuilder.instantiate().x == nil }()"),
 			DifferentialValueProbe("{ let root = Root.mock(); return root.f2.aBuilder.instantiate().x == nil }()"),
 		], filesToDelete: &filesToDelete)
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
 	}
 
 	// MARK: Private
