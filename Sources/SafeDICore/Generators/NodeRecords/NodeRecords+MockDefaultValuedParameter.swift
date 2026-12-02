@@ -22,14 +22,14 @@
 // mock holds as a field of the type's configuration and the node's construction reads.
 extension NodeRecords {
 	/// The site of each argument of `construction` a call a mock writes passes a value no record makes for, in the order of
-	/// the arguments, each site once. An argument a dependency of `dependencies` fulfills is that dependency's read, a
+	/// the arguments, each site once. An argument a dependency of `dependencies` fulfills is that dependency's read, an
 	/// argument a dependency's label names without fulfilling it is passed that dependency, as the mock's walk passes it
-	/// (`argumentsPassedDependencyOfTheirLabel(of:given:)`), a default-valued one no dependency's label names is a field of
-	/// the node's configuration (`mockConfigurationFieldArguments(of:in:)`) or left to its default
-	/// (`Initializer.Argument.isLeftToItsDefault`), and every other one has a site: an argument without a default nothing
-	/// fulfills, and a `@Sendable` `@autoclosure`, which the walk passes a local the node's parent reads the configuration
-	/// into, a site the records lift where the node starts an extraction of its own
-	/// (`startsSendableAutoclosureExtraction(_:in:)`).
+	/// (`argumentsPassedDependencyOfTheirLabel(of:given:)`), one without a default no dependency's label names is passed
+	/// the value of its own name (`argumentsPassedTheirOwnName(of:given:)`), a default-valued one no dependency's label
+	/// names is a field of the node's configuration (`mockConfigurationFieldArguments(of:in:)`) or left to its default
+	/// (`Initializer.Argument.isLeftToItsDefault`), and the one other has a site: a `@Sendable` `@autoclosure`, which the
+	/// walk passes a local the node's parent reads the configuration into, a site the records lift where the node starts
+	/// an extraction of its own (`startsSendableAutoclosureExtraction(_:in:)`).
 	static func sitesOfValuesNoRecordMakes(_ construction: Initializer, given dependencies: [Dependency]) -> [NodeRecordRefusalSite] {
 		var sites = [NodeRecordRefusalSite]()
 		for site in construction.arguments.compactMap({ site(ofValueNoRecordMakes: $0, given: dependencies) }) where !sites.contains(site) {
@@ -40,8 +40,7 @@ extension NodeRecords {
 
 	/// The site of `argument` where a call passes it a value no record makes, and `nil` where a record makes its value.
 	private static func site(ofValueNoRecordMakes argument: Initializer.Argument, given dependencies: [Dependency]) -> NodeRecordRefusalSite? {
-		guard MockLowering.dependency(passedTo: argument, among: dependencies) == nil else { return nil }
-		guard argument.hasDefaultValue else { return .argumentNothingFulfills }
+		guard MockLowering.dependency(passedTo: argument, among: dependencies) == nil, argument.hasDefaultValue else { return nil }
 		return !argument.isLeftToItsDefault && MockLowering.isSendableAutoclosure(argument.typeDescription) ? .sendableAutoclosureArgument : nil
 	}
 
@@ -67,7 +66,35 @@ extension NodeRecords {
 					passed.append((position: position, argument: argument, dependency: dependency))
 				}
 				position += 1
-			} else if argument.hasDefaultValue, !argument.isLeftToItsDefault {
+			} else if !argument.hasDefaultValue || !argument.isLeftToItsDefault {
+				position += 1
+			}
+		}
+		return passed
+	}
+
+	/// The arguments of `construction`, the function that builds a node of a type with `dependencies` in a mock, without a
+	/// default value that no dependency's label names, each with its position among the arguments the call passes, in the
+	/// function's order: each is passed the value of its own name, as a fill's call of a hand-written mock passes it
+	/// (`Initializer.createHandWrittenMockArgumentList`). Such an argument takes a dependency only an `#if` clause the
+	/// build does not select declares, in a build that compiles no generated mock, since
+	/// `DependencyTreeGenerator.validateHandWrittenMocksTakeOnlyFulfilledParameters` reports it in every other build: the
+	/// mock is inside the mock condition the build leaves inactive, so no compiler reads the call. The mock's walk reads a
+	/// member of the node's override there, which no override has; the records write the fill's form instead, a
+	/// difference from the walk that only a run leaving the mock condition inactive shows. The positions count
+	/// as `mockConfigurationFieldArguments(of:builtBy:)` counts them.
+	static func argumentsPassedTheirOwnName(of construction: Initializer?, given dependencies: [Dependency]) -> [(position: Int, argument: Initializer.Argument)] {
+		guard let construction else { return [] }
+		let dependencyLabels = Set(dependencies.map(\.property.label))
+		var passed = [(position: Int, argument: Initializer.Argument)]()
+		var position = 0
+		for argument in construction.arguments {
+			if dependencyLabels.contains(argument.innerLabel) {
+				position += 1
+			} else if !argument.hasDefaultValue {
+				passed.append((position: position, argument: argument))
+				position += 1
+			} else if !argument.isLeftToItsDefault {
 				position += 1
 			}
 		}
@@ -99,7 +126,10 @@ extension NodeRecords {
 			if !dependenciesOfLabel.isEmpty {
 				// The walk passes the dependency of the argument's label, whatever its type (`MockLowering.dependency(passedTo:among:)`).
 				position += 1
-			} else if argument.hasDefaultValue, !argument.isLeftToItsDefault {
+			} else if !argument.hasDefaultValue {
+				// Passed the value of its own name (`argumentsPassedTheirOwnName(of:given:)`).
+				position += 1
+			} else if !argument.isLeftToItsDefault {
 				fieldArguments.append((position: position, argument: argument))
 				position += 1
 			}

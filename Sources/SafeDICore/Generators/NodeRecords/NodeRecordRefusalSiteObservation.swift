@@ -55,8 +55,6 @@ public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 	/// A construction that takes a `@Sendable` `@autoclosure` default-valued argument, where its node starts no extraction of
 	/// its own (`NodeRecords.startsSendableAutoclosureExtraction(_:in:)`).
 	case sendableAutoclosureArgument = "C1a"
-	/// A construction that takes an argument with no default value that no dependency fulfills.
-	case argumentNothingFulfills = "C1c"
 
 	/// The name of the refusal the site reports (`NodeRecordRefusal`), as a `NodeRecordsReport` names it.
 	public var refusalName: String {
@@ -70,7 +68,7 @@ public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 			.mockOverrideNotParentField
 		case .publicMockBindsOverrideBeforeNodes, .uncoveredSendableAutoclosureParameter, .callBindsBuilderBeforeNodes, .passedUpBuilderAdapter, .bindingsBeforeNodesDifferFromRecords, .rootNameApartNoRecordBinds, .callPassedWrapperNamedApart:
 			.mockRootBindsOtherThanNodes
-		case .sendableAutoclosureArgument, .argumentNothingFulfills:
+		case .sendableAutoclosureArgument:
 			.mockDefaultValuedParameter
 		}
 	}
@@ -88,7 +86,7 @@ public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 			"MockLowering+NodeRecords.swift"
 		case .callPassedWrapperNamedApart:
 			"NodeRecords/NodeRecords.swift"
-		case .sendableAutoclosureArgument, .argumentNothingFulfills:
+		case .sendableAutoclosureArgument:
 			"NodeRecords/NodeRecords+MockDefaultValuedParameter.swift"
 		}
 	}

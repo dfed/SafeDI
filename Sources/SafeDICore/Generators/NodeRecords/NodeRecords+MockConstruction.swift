@@ -145,7 +145,8 @@ extension NodeRecords {
 			construction: handWrittenMock,
 			typeFunctionReturns: boundProperty?.typeDescription.asInstantiatedTypeSpelledAsDeclared,
 			boundProperty: boundProperty,
-			argumentsOfOtherValues: fieldArgumentsPassed,
+			// An argument without a default nothing names is passed the value of its own name (`argumentsPassedTheirOwnName(of:given:)`).
+			argumentsOfOtherValues: fieldArgumentsPassed + argumentsPassedTheirOwnName(of: mockConstructionFunction(of: declaration, in: world), given: instantiable.dependencies),
 			// An argument a dependency's label names without fulfilling it is passed that dependency, as the walk passes it.
 			argumentsPassedDependencyOfTheirLabel: argumentsPassedDependencyOfTheirLabel(of: mockConstructionFunction(of: declaration, in: world), given: instantiable.dependencies),
 			// A dependency `mock()` takes is read by the name it takes it under, and a wrapper `mock()` binds around a value it

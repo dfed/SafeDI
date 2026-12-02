@@ -132,7 +132,9 @@ extension NodeRecords {
 		// `canonicalConstructionInitializer`, through `Initializer.isValid(forFulfilling:)`, which makes the same binding).
 		// The records refuse what they cannot make, so the `Initializer.GenerationError` it would throw is `recordsThrew`, as before.
 		let arguments = try Result { () throws(Initializer.GenerationError) in
-			try initializer?.createInitializerArguments(given: instantiable.dependencies, unavailableProperties: unavailableProperties, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties) ?? []
+			// A hand-written mock's argument no dependency is passed to is among `argumentsOfOtherValues`, passed the value of
+			// its own name (`NodeRecords.argumentsPassedTheirOwnName(of:given:)`).
+			try initializer?.createInitializerArguments(given: instantiable.dependencies, unavailableProperties: unavailableProperties, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties, leavingOutArgumentsFulfilledByNone: construction != nil) ?? []
 		}.mapError { _ in NodeRecordRefusal.recordsThrew }.get()
 		let isExtension = instantiable.declarationType.isExtension
 		let initializerTarget: ConstructionTarget = isExtension ? .instantiate(instantiable.concreteInstantiable) : .initializer(instantiable.concreteInstantiable)
