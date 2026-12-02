@@ -109,6 +109,12 @@ struct MockProgramComparisonTests {
 	}
 
 	@Test
+	func compare_isEqual_whenAFunctionIsNamedByARawIdentifier() {
+		let records = Self.ifAvailableRecords.replacingOccurrences(of: "__safeDI_ifAvailableScreen(", with: "`__safeDI_if available screen`(")
+		#expect(MockProgramComparison.compare(records: (records, []), walk: (Self.ifAvailableWalk, [])) == .equal)
+	}
+
+	@Test
 	func compare_isEqual_whenABindingOfAValueToItselfIsDropped() {
 		let walk = Self.edited(Self.ifAvailableWalk, replacing: "        let ifAvailableScreen: S3201_IfAvailableScreen = __safeDI_ifAvailableScreen()\n        return S3201_IfAvailableRoot(ifAvailableScreen: ifAvailableScreen)", with: "        return S3201_IfAvailableRoot(ifAvailableScreen: __safeDI_ifAvailableScreen())")
 		#expect(MockProgramComparison.compare(records: (Self.ifAvailableRecords, []), walk: (walk, [])) == .equal)
