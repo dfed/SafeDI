@@ -1216,17 +1216,21 @@ extension DependencyTreeGenerator {
 				// A seam found to equal its own initializer is computed again from that initializer's parameters:
 				// a change to the trees of the module's other seams can make it a seam after all.
 				let previousSeamRoot = seamRoots[seam.concreteInstantiable] ?? nil
+				// Where a test observes the place graph of a seam whose own sites the facts read, the facts' signature is
+				// compared with the tree the pass builds below, once it is built (`SeamTreeReadsObservation.comparesFacts`).
+				var comparesFactsWithTree: ((_ tree: (generator: ScopeGenerator, rootScope: ConstructionScope)) -> Void)?
 				do {
 					// A seam whose tree holds no place, or only places of its own sites while it makes no seam call and closes no
 					// cycle, is read from its facts alone, and builds no tree: its signature reads of a tree only what the facts
 					// give (`SeamTreeReads`), and the holes of its own sites (`ownHolesFromFacts`).
 					if !SeamSignatureObservation.readsEverySignatureFromItsTree, let factsTree = Self.treeReadFromFacts(of: rootScope, declaredTypeNames: declaredTypeNames) {
-						func fromFacts() throws -> ScopeGenerator.SeamRoot? {
+						func fromFacts(comparedWith tree: (generator: ScopeGenerator, rootScope: ConstructionScope)? = nil) throws -> ScopeGenerator.SeamRoot? {
 							try Self.seamRootFromFacts(
 								of: seam,
 								rootScope: rootScope,
 								in: construction.signaturePass(over: frozenScopeMap),
 								treeSeamRoot: previousSeamRoot ?? initialSeamRoot(of: seam),
+								comparedTree: tree,
 								readsOwnSites: factsTree.holdsOwnSites,
 								proof: proof,
 								instantiables: instantiables,
@@ -1237,10 +1241,12 @@ extension DependencyTreeGenerator {
 						}
 						if factsTree.holdsOwnSites, SeamPlaceLevels.observer != nil {
 							// A test that observes the place graph observes it drafted from the tree's walk of each site, which the
-							// tree path keeps; the signature the facts give, outside that observation, is compared with the tree's
-							// beside it (`SeamTreeReadsObservation.comparesFacts`), and either path's error is the tree's to throw.
+							// tree path keeps; the signature the facts give, outside that observation, is compared with the tree's,
+							// reading the tree the pass builds, and either path's error is the tree's to throw.
 							if SeamTreeReadsObservation.comparesFacts != nil {
-								_ = try? SeamPlaceLevels.$observer.withValue(nil) { try fromFacts() }
+								comparesFactsWithTree = { tree in
+									_ = try? SeamPlaceLevels.$observer.withValue(nil) { try fromFacts(comparedWith: tree) }
+								}
 							}
 						} else {
 							do {
@@ -1269,6 +1275,7 @@ extension DependencyTreeGenerator {
 						declaredTypeNames: declaredTypeNames,
 					)
 					let generator = tree.generator
+					comparesFactsWithTree?(tree)
 					let seamRoot = try Self.seamRoot(
 						of: seam,
 						reads: Self.seamTreeReads(of: seam, generator: generator, rootScope: tree.rootScope, instantiables: instantiables),
@@ -1959,13 +1966,15 @@ extension DependencyTreeGenerator {
 	/// `seam`'s root, read from the facts of its tree rooted at `rootScope` in `world`, a tree the facts can read
 	/// (`treeReadFromFacts(of:declaredTypeNames:)`), building no tree: its own sites' holes too where `readsOwnSites`, which
 	/// throws `OwnSitesNotReadFromFacts` where the facts give no hole of a site. Where a test compares the facts with the tree
-	/// (`SeamTreeReadsObservation.comparesFacts`), the tree is built beside them from `treeSeamRoot`, as the pass would have
-	/// built it, and the comparison holds both reads and the signatures `seamRoot` reads from each.
+	/// (`SeamTreeReadsObservation.comparesFacts`), the comparison reads `comparedTree`, the tree the pass built, or else a
+	/// tree built beside them from `treeSeamRoot`, as the pass would have built it, and holds both reads and the signatures
+	/// `seamRoot` reads from each.
 	private static func seamRootFromFacts(
 		of seam: Instantiable,
 		rootScope: Scope,
 		in world: SeamTreeWorld,
 		treeSeamRoot: ScopeGenerator.SeamRoot,
+		comparedTree: (generator: ScopeGenerator, rootScope: ConstructionScope)?,
 		readsOwnSites: Bool,
 		proof: TypeAccessProof,
 		instantiables: [TypeDescription: Instantiable],
@@ -1995,7 +2004,7 @@ extension DependencyTreeGenerator {
 						.threw((error as? any SourceLocatedError)?.sourceDiagnostics ?? [])
 					}
 				}
-				let tree = try seamRootGenerator(rootScope: rootScope, in: world, seamRoot: treeSeamRoot, declaredTypeNames: declaredTypeNames)
+				let tree = try comparedTree ?? seamRootGenerator(rootScope: rootScope, in: world, seamRoot: treeSeamRoot, declaredTypeNames: declaredTypeNames)
 				let treeReads = SeamTreeReads(tree: tree.generator, of: seam, instantiables: instantiables)
 				let comparedFromFacts = SeamTreeReadsObservation.perturbsFactsField.map { signature(reading: reads.emptying($0), generator: nil, rootScope: constructionScope) } ?? fromFacts
 				observer(comparison(

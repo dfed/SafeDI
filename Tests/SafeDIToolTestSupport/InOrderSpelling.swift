@@ -45,9 +45,16 @@ enum InOrderSpelling {
 			text += "="
 		}
 
-		func write(primitive value: Any) {
+		func write(primitive value: String) {
 			// A string's is quoted, with its quotation marks and backslashes escaped.
-			text += String(reflecting: value)
+			text += value.debugDescription
+			text += ";"
+		}
+
+		func write(primitive value: some CustomStringConvertible) {
+			// A number's or a Boolean's, read without `String(reflecting:)`, whose reflection of an `Any` took a third of
+			// the time spelling a signature of thousands of holes.
+			text += value.description
 			text += ";"
 		}
 
