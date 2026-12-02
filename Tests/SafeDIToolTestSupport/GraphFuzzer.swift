@@ -8741,9 +8741,10 @@ enum GraphFuzzerGenerator {
 		/// place first, the order in which a mock's builder home of the screen once took the existential for its return
 		/// type, so the home returned `any ErasedFirstScreenApi` where the screen's `mock()` returns the screen, which does not
 		/// compile. No root reaches the tree, so the compile and the value oracle's mirror of each mock judge it.
-		/// `erasedFirstPlaceRandom` draws only for this pass, after every other, and only in the base corpus.
+		/// `erasedFirstPlaceRandom` draws only for this pass, after every other, and only in the base corpus. No release is
+		/// known to reject the shape, so the release acceptance fixture draws it too, and its run judges it.
 		private mutating func addingErasedBuilderFirstReachingMockedType(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
-			guard !omitsDrawsOlderReleasesReject, features.isEmpty, erasedFirstPlaceRandom.percentChance(12) else { return declarations }
+			guard features.isEmpty, erasedFirstPlaceRandom.percentChance(12) else { return declarations }
 			// Every roll is made before any is read, so that each draws as it does whatever the others draw.
 			let hostHoldsValueToo = erasedFirstPlaceRandom.percentChance(50)
 			let erasedComesFirst = erasedFirstPlaceRandom.percentChance(70)

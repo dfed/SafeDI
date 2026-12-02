@@ -82,8 +82,9 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"findingOwedFacts": 18, // owed facts found per world, until the content split
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 36, // IDs given per world, until module-wide IDs
-			"hashingWorldValues": 135, // world values hashed per world, until the content split
-			"holdingWorldFacts": 729, // variants, outcomes and answers held per world, until they are made once per module
+			"hashingWorldValues": 234, // world values hashed per world, until the content split
+			"holdingReadColumns": 135, // read columns each world owns, until mock roots' worlds are built on the module's set
+			"holdingWorldFacts": 738, // variants, outcomes and answers held per world, until they are made once per module
 			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
 		])
@@ -131,8 +132,9 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"findingOwedFacts": 18, // owed facts found per world, until the content split
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 45, // IDs given per world, until module-wide IDs
-			"hashingWorldValues": 144, // world values hashed per world, until the content split
-			"holdingWorldFacts": 738, // variants, outcomes and answers held per world, until they are made once per module
+			"hashingWorldValues": 243, // world values hashed per world, until the content split
+			"holdingReadColumns": 135, // read columns each world owns, until mock roots' worlds are built on the module's set
+			"holdingWorldFacts": 747, // variants, outcomes and answers held per world, until they are made once per module
 			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
 			"matchingMockWorldsRows": 9, // rows matched per world, until the content split
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
@@ -316,6 +318,9 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.makingRecordFactsMissingFromModule: Unit(of: .world, asserting: .noInteraction),
 		.makingFillSendabilityDispatchers: Unit(of: .record, asserting: .flatInRoots),
 		.buildingMockWorldTopGraphInTask: Unit(of: .world, asserting: .noInteraction),
+		// A world holds read columns only for what is not served from the module: listed as growing until its property facts
+		// are the module's too (facts core: properties as module IDs).
+		.holdingReadColumns: Unit(of: .record, asserting: .flatInRoots),
 	]
 
 	/// A shape: its smaller point, and its modules at any point.

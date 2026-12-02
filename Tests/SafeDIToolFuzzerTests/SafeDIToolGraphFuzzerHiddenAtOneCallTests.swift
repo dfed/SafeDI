@@ -1,0 +1,148 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolTestSupport
+
+/// Base corpus seeds whose mocks reach one variant from callers of two types, one of which sees a label received only if
+/// available only hidden by a child it builds, while the other sees the label: the records declare the variant's one
+/// function where the other call is made, so the call beneath the hiding child would read the declaration the walk's
+/// copy passes `nil` for (`OnlyIfAvailableAnswers`, the merge of a call's context). Each named mock keeps the walk.
+struct SafeDIToolGraphFuzzerHiddenAtOneCallTests {
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func mock_keepsTheWalk_whenCallersOfTwoTypesSeeLabelOnlyIfAvailableOneOnlyHidden() async throws {
+		let fixture = Self.rootsMocked(GraphFuzzerGenerator.fixture(forSeed: 21))
+		var filesToDelete = [URL]()
+		defer { for file in filesToDelete {
+			try? FileManager.default.removeItem(at: file)
+		} }
+		let files = Self.files(of: fixture)
+		let walk = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (laidOut, refusals) = try await Self.withShipSet {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(refusals["S21_Root0"]?.contains { $0.contains("onlyIfAvailableAnsweredApart") } == true, "\(refusals)")
+		let mockFile = "S21_Root0+SafeDIMock.swift"
+		#expect(laidOut.mockFiles[mockFile] != nil)
+		#expect(laidOut.mockFiles[mockFile] == walk.mockFiles[mockFile])
+	}
+
+	/// The value the refusal keeps: an override of `t3`, which the root's own `T0` reads, never reaches the `T0` that
+	/// `T1`'s `t3` builds, which sees `t3` still being built, so production passes it `nil`; on every lap of `T1`'s cycle.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func mock_passesNilBeneathHidingChildOnEveryLap_whenOverrideSetsLabelOneCallerSeesOnlyHidden() async throws {
+		let fixture = Self.rootsMocked(GraphFuzzerGenerator.fixture(forSeed: 21, storingEveryParameter: true))
+		var filesToDelete = [URL]()
+		defer { for file in filesToDelete {
+			try? FileManager.default.removeItem(at: file)
+		} }
+		let files = Self.files(of: fixture)
+		let walk = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (laidOut, _) = try await Self.withShipSet {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		let laps = """
+		{ () -> Any in
+		    let sample = S21_T3(t3_S21_T3: S21_Leaf(), t0Builder: Instantiator<S21_T0> { S21_T0(t3: nil) }, t6BuilderAlias: nil)
+		    let root = S21_Root0.mock(safeDIOverrides: .init(t3: sample))
+		    let lap1 = root.t1Builder.instantiate()
+		    let lap1T5 = lap1.anyT5Builder.instantiate(S21_T2(t1: lap1, t3_S21_T3: S21_Leaf(), anyT4Builder: ErasedInstantiator<(), S21_AnyT4> { fatalError() })).value
+		    let lap2 = lap1T5.t1Builder.instantiate()
+		    let lap2T5 = lap2.anyT5Builder.instantiate(S21_T2(t1: lap2, t3_S21_T3: S21_Leaf(), anyT4Builder: ErasedInstantiator<(), S21_AnyT4> { fatalError() })).value
+		    let lap3 = lap2T5.t1Builder.instantiate()
+		    return (sample: sample, rootT0: root.t0Builder.instantiate(), lap1: lap1, lap1T0: lap1.t3.t0Builder.instantiate(), lap1T5: lap1T5, lap2: lap2, lap2T0: lap2.t3.t0Builder.instantiate(), lap3: lap3, lap3T0: lap3.t3.t0Builder.instantiate())
+		}()
+		"""
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixture: fixture, generatedFiles: laidOut.generatedFiles ?? [:]),
+			knownRight: DifferentialValuePath(fixture: fixture, generatedFiles: walk.generatedFiles ?? [:]),
+			probes: [DifferentialValueProbe(name: "laps", expression: laps)],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	/// Seed 3046's graph is rejected, and each remedy its error states makes a graph whose `T1` mock reaches the variant
+	/// from callers of two types; in each, the mock keeps the walk.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func mock_keepsTheWalk_whenCallersOfTwoTypesSeeLabelOnlyIfAvailableOneOnlyHiddenInRemediedGraph() async throws {
+		let fixture = GraphFuzzerGenerator.fixture(forSeed: 3_046)
+		guard case let .rejected(diagnostics) = try await GraphFuzzerOracle.toolOutcome(of: fixture) else {
+			Issue.record("Seed 3046's graph is accepted, so no remedy is applied")
+			return
+		}
+		let remedies = GraphFuzzerRemedies.remedies(of: fixture, diagnostics: diagnostics)
+		#expect(remedies.map(\.kind) == [.removeReceive, .receiveOptionallyIfAvailable])
+		for remedy in remedies {
+			let walk = try await GraphFuzzerOracle.toolOutcome(of: remedy.fixture)
+			let (laidOut, refusals) = try await Self.withShipSet { try await GraphFuzzerOracle.toolOutcome(of: remedy.fixture) }
+			#expect(refusals["S3046_T1"]?.contains { $0.contains("onlyIfAvailableAnsweredApart") } == true, "\(remedy.kind): \(refusals)")
+			let laidOutMock = Self.mockOfS3046T1(in: laidOut)
+			#expect(laidOutMock != nil, "\(remedy.kind)")
+			#expect(laidOutMock == Self.mockOfS3046T1(in: walk), "\(remedy.kind)")
+		}
+	}
+
+	private static func mockOfS3046T1(in outcome: GraphFuzzerToolOutcome) -> String? {
+		switch outcome {
+		case let .accepted(generatedFiles, _):
+			generatedFiles.sorted { $0.key < $1.key }.first { $0.key.hasSuffix("+SafeDIMock.swift") && $0.value.contains("extension S3046_T1 {") }?.value
+		case .rejected:
+			nil
+		}
+	}
+
+	private static func rootsMocked(_ fixture: GraphFuzzerFixture) -> GraphFuzzerFixture {
+		GraphFuzzerFixture(seed: fixture.seed, swiftFileContent: fixture.swiftFileContent.map {
+			$0.replacingOccurrences(of: "@Instantiable(isRoot: true)\n", with: "@Instantiable(isRoot: true, generateMock: true)\n")
+		})
+	}
+
+	private static func files(of fixture: GraphFuzzerFixture) -> [String: String] {
+		Dictionary(uniqueKeysWithValues: zip(fixture.fileNames, fixture.swiftFileContent))
+	}
+
+	/// `body`'s result under the switches 2.4.6 ships (mock roots laid out, mock worlds shared, homes, filled calls), with
+	/// every refusal each mock root's world holds, by root.
+	private static func withShipSet<Result>(_ body: () async throws -> Result) async throws -> (Result, [String: [String]]) {
+		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		let result = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+					try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+						try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
+							try await body()
+						}
+					}
+				}
+			}
+		}
+		reportContinuation.finish()
+		var refusals = [String: [String]]()
+		for await report in reportStream where report.isMockRoot {
+			refusals[report.root, default: []] += report.everyRefusal
+		}
+		return (result, refusals)
+	}
+}

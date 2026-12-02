@@ -340,6 +340,26 @@ struct TypeFactsWorldIDs: Sendable {
 		tables.publishedReads()
 	}
 
+	/// The world's ID of `read`, without listing it among the reads the world gave: for the oracle that folds a served
+	/// declaration again under a test, so that the world lists the same reads whether a test watches. The module's row of
+	/// the declaration holds every read its subtree makes, so the tables give no new ID here unless that row is wrong.
+	mutating func unlistedID(of read: Read) -> Int32 {
+		tables.reads.id(of: read)
+	}
+
+	/// The module's row of what `declaration`'s subtree reads from above in the world's mode, as its position in
+	/// `servedReadRows(forMockGeneration:)`, where an earlier world of the tables handed the module that row.
+	func servedReadRow(of declaration: TypeFactsDeclaration, forMockGeneration: Bool) -> Int32? {
+		tables.columns[forMockGeneration ? 1 : 0].reads.servedReadRow(of: declaration)
+	}
+
+	/// The module's rows of reads in the world's mode, which the world's nodes read at `rowByNode`
+	/// (`TypeFactsModuleReads.readRowsInIDOrder`).
+	func servedReadRows(rowByNode: [Int32], forMockGeneration: Bool) -> ServedReadRows {
+		let reads = tables.columns[forMockGeneration ? 1 : 0].reads
+		return ServedReadRows(rowByNode: rowByNode, rows: reads.readRowsInIDOrder, labelRows: reads.labelRowsInReadOrder)
+	}
+
 	/// The text of each label of the tables, by ID, which holds the world's own: for the world's build alone, which keeps
 	/// no reference to it (`TypeFactsModuleTables.publishedLabelTexts()` gives the texts a world keeps).
 	var labelValues: TypeFactsTableValues<String> {

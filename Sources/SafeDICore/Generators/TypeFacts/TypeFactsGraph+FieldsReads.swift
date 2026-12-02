@@ -27,10 +27,21 @@ extension TypeFactsGraph {
 		let hidden: BitRows
 		let hiddenAtEdge: BitRows
 		let madeAgain: MadeAgainEdges?
+		/// The columns of a fold of every node, the served ones too, by the IDs the tables already hold: made only where a
+		/// test watches the module's rows (`TypeFactsModuleReadsObservation.observer`) and the world serves a node, for the
+		/// oracle that compares each served row with the world's own fold of it.
+		let unserved: Unserved?
+
+		struct Unserved {
+			let own: BitRows
+			let hidden: BitRows
+			let hiddenAtEdge: BitRows
+		}
 	}
 
 	/// The reads each node of a world makes itself and those it hides, at a node and at a fill’s edge, the forms its own
-	/// receives only if available declare, and the edges its loops of builders make again.
+	/// receives only if available declare, and the edges its loops of builders make again. A node `served` serves gives its
+	/// reads no ID: its subtree's reads are the module's row, which the fold takes (`ReadsFromAbove.init(…served:)`).
 	static func readColumns(
 		of walk: TypeFactsWalk,
 		forMockGeneration: Bool,
@@ -40,6 +51,7 @@ extension TypeFactsGraph {
 		fillFields: [TypeFactsFillField],
 		hasLoop: Bool,
 		madeAgainByEdge: [[LoopTarget]],
+		served: ServedReadRows?,
 		ids: inout TypeFactsWorldIDs,
 		recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord,
 	) -> ReadColumns {
@@ -56,48 +68,95 @@ extension TypeFactsGraph {
 		// The forms each node's own receives only if available declare, by label and kind, as columns of their own.
 		var formInterner = TypeFactsInterner<OnlyIfAvailableForm>()
 		var ownFormsByNode = [[Int32]]()
-		let ownReadsByNode = zip(nodes, frontiers).map { node, frontier in
+		let foldsServedNodesAgain = served != nil && TypeFactsModuleReadsObservation.observer != nil
+		var ownReadsOfServedNodes = [Int: [Read]]()
+		let ownReadsByNode = zip(nodes, frontiers).enumerated().map { index, nodeAndFrontier in
+			let (node, frontier) = nodeAndFrontier
 			if let frontier {
 				ownFormsByNode.append(frontier.formsRead.map { formInterner.id(of: OnlyIfAvailableForm(label: ids.id(ofLabel: $0.label), kindPosition: $0.kindPosition)) })
 				return frontier.reads.map { read in ids.id(of: read.label.map { Read(read.channel, label: ids.id(ofLabel: $0)) } ?? Read(read.channel)) }
 			}
 			var ownForms = [OnlyIfAvailableForm]()
-			let reads = TypeFactsGraph.ownReads(of: node, forMockGeneration: forMockGeneration, ids: &ids, recordFacts: recordFacts(of:), formsReadOnlyIfAvailable: &ownForms).map { ids.id(of: $0) }
+			let reads = TypeFactsGraph.ownReads(of: node, forMockGeneration: forMockGeneration, ids: &ids, recordFacts: recordFacts(of:), formsReadOnlyIfAvailable: &ownForms)
 			ownFormsByNode.append(ownForms.map { formInterner.id(of: $0) })
-			return reads
+			guard served?.row(ofNode: index) == nil else {
+				if foldsServedNodesAgain {
+					ownReadsOfServedNodes[index] = reads
+				}
+				return [Int32]()
+			}
+			return reads.map { ids.id(of: $0) }
+		}
+		// The reads of each served row a node the world folds has an edge to, which that node takes as its target's row.
+		var readsTaken = [Int32]()
+		if let served {
+			for index in nodes.indices where served.row(ofNode: index) == nil {
+				for edgeIndex in graph.edgeIndices(from: index) {
+					readsTaken.append(contentsOf: served.row(ofNode: Int(graph.edgeTargets[edgeIndex])) ?? [])
+				}
+			}
 		}
 		// The folds' columns are the module's reads this world touches, numbered once for the world, so no fold is as wide as
-		// the module's reads.
-		let readSpace = BitColumnSpace(ids: ids.readsGiven)
+		// the module's reads: those it gave an ID, and those of the served rows its folded nodes take.
+		let readSpace = BitColumnSpace(ids: ids.readsGiven + readsTaken)
 		let own = BitRows(rowCount: nodes.count, space: readSpace) { index, insert in
 			ownReadsByNode[index].forEach(insert)
 		}
-		// By the module's label ID: as many entries as the world reads labels.
+		// By the module's label ID: as many entries as the world reads labels. A node hides what the rows it takes read as
+		// well as what its world's nodes read.
 		var readsByLabel = [Int32: [Int32]]()
 		let readValues = ids.readValues
-		for id in ids.readsGiven where readValues[Int(id)].channel.asksAboutLabel {
-			readsByLabel[readValues[Int(id)].label, default: []].append(id)
+		var readsListed = Set<Int32>()
+		func list(_ id: Int32) {
+			if readValues[Int(id)].channel.asksAboutLabel, readsListed.insert(id).inserted {
+				readsByLabel[readValues[Int(id)].label, default: []].append(id)
+			}
 		}
+		ids.readsGiven.forEach(list)
+		readsTaken.forEach(list)
 		// A fill builds its place's property: its tree beneath it reads that label as still being built, and its own read is
 		// the caller's (`Scope`'s fill, which builds the property past the caller's declarations).
-		let hidden = BitRows(rowCount: nodes.count, space: readSpace) { index, insert in
-			for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] where frontiers[index] == nil {
-				readsByLabel[binding.label]?.forEach(insert)
+		func hiddenRows(readsByLabel: [Int32: [Int32]], space: BitColumnSpace) -> (hidden: BitRows, hiddenAtEdge: BitRows) {
+			let hidden = BitRows(rowCount: nodes.count, space: space) { index, insert in
+				for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] where frontiers[index] == nil {
+					readsByLabel[binding.label]?.forEach(insert)
+				}
+				if nodes[index].key.isFill, let propertyID = nodes[index].propertyID, let label = ids.existingLabelID(of: propertyID) {
+					readsByLabel[label]?.forEach(insert)
+				}
 			}
-			if nodes[index].key.isFill, let propertyID = nodes[index].propertyID, let label = ids.existingLabelID(of: propertyID) {
-				readsByLabel[label]?.forEach(insert)
+			// A call's edge to a fill hides what the fill binds as fields, which the call's other fills do not.
+			var fillIndexByEdge = [Int32: Int]()
+			for (index, fill) in fills.enumerated() {
+				fillIndexByEdge[fill.edge] = index
 			}
+			let hiddenAtEdge = BitRows(rowCount: graph.edgeCount, space: space) { edge, insert in
+				guard let fill = fillIndexByEdge[Int32(edge)].map({ fills[$0] }) else { return }
+				for field in fillFields[Int(fill.fieldStart)..<Int(fill.fieldStart + fill.fieldCount)] {
+					readsByLabel[field.label]?.forEach(insert)
+				}
+			}
+			return (hidden, hiddenAtEdge)
 		}
-		// A call's edge to a fill hides what the fill binds as fields, which the call's other fills do not.
-		var fillIndexByEdge = [Int32: Int]()
-		for (index, fill) in fills.enumerated() {
-			fillIndexByEdge[fill.edge] = index
-		}
-		let hiddenAtEdge = BitRows(rowCount: graph.edgeCount, space: readSpace) { edge, insert in
-			guard let fill = fillIndexByEdge[Int32(edge)].map({ fills[$0] }) else { return }
-			for field in fillFields[Int(fill.fieldStart)..<Int(fill.fieldStart + fill.fieldCount)] {
-				readsByLabel[field.label]?.forEach(insert)
+		let (hidden, hiddenAtEdge) = hiddenRows(readsByLabel: readsByLabel, space: readSpace)
+		// Under a test, the columns of a fold of every node: the served nodes' own reads by the IDs the tables hold, and the
+		// hidings of every read those give.
+		var unserved: ReadColumns.Unserved?
+		if foldsServedNodesAgain {
+			var ownIDsOfServedNodes = [Int: [Int32]]()
+			for index in ownReadsOfServedNodes.keys.sorted() {
+				ownIDsOfServedNodes[index] = ownReadsOfServedNodes[index]?.map { ids.unlistedID(of: $0) }
+				ownIDsOfServedNodes[index]?.forEach(list)
 			}
+			let unservedSpace = BitColumnSpace(ids: readSpace.ids + ownIDsOfServedNodes.values.joined())
+			let unservedHiddenRows = hiddenRows(readsByLabel: readsByLabel, space: unservedSpace)
+			unserved = ReadColumns.Unserved(
+				own: BitRows(rowCount: nodes.count, space: unservedSpace) { index, insert in
+					(ownIDsOfServedNodes[index] ?? ownReadsByNode[index]).forEach(insert)
+				},
+				hidden: unservedHiddenRows.hidden,
+				hiddenAtEdge: unservedHiddenRows.hiddenAtEdge,
+			)
 		}
 		// A member binds each label it rebinds at the top of its body, which its parent's edge answers for every read of the
 		// label from beneath it (`answers`), so no node hides a rebound read: the reads closure keeps them, and the member's
@@ -124,6 +183,6 @@ extension TypeFactsGraph {
 			},
 		) : nil
 		GenerationWork.record(readSpace.entryCount + own.columnCount + hidden.columnCount + hiddenAtEdge.columnCount + (madeAgain?.answered.columnCount ?? 0), by: .sizingWorldFoldColumns)
-		return ReadColumns(formInterner: formInterner, ownFormsByNode: ownFormsByNode, own: own, hidden: hidden, hiddenAtEdge: hiddenAtEdge, madeAgain: madeAgain)
+		return ReadColumns(formInterner: formInterner, ownFormsByNode: ownFormsByNode, own: own, hidden: hidden, hiddenAtEdge: hiddenAtEdge, madeAgain: madeAgain, unserved: unserved)
 	}
 }

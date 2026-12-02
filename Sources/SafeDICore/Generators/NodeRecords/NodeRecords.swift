@@ -186,6 +186,8 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 protocol NodeRecordVariantFacts {
 	func kind(of declaration: DeclarationID) -> TypeFactsKind
 	func construction(of declaration: DeclarationID) -> TypeFactsConstruction
+	/// The arguments of the construction of `declaration`'s scope that are fields of its mock configuration.
+	func mockConfigurationFieldArguments(of declaration: DeclarationID) -> [(position: Int, argument: Initializer.Argument)]
 	func isOnCycle(_ declaration: DeclarationID) -> Bool
 	func edges(from declaration: DeclarationID) -> ArraySlice<Int32>
 	func edgeFacts(from declaration: DeclarationID) -> ArraySlice<TypeFactsEdge>
@@ -2168,6 +2170,20 @@ extension NodeRecords {
 			// A wrapper `mock()` binds around a value it takes is passed to each receiver by a name apart from its label, which
 			// a public mock's call does not read (`mockNamesReadApart(in:)`).
 			guard kind != .publicMockCall || mockNamesReadApart.wrapperArgumentNames[Int(variant)].isEmpty else { throw NodeRecordRefusal.mockRootBindsOtherThanNodes }
+			// A fill, or a node a fill's tree builds, in a mock root's world passes each receive only if available the
+			// declaration the world finds (`fillOnlyIfAvailableDischarges(in:)`); every other node of the kinds its record serves
+			// that receives one is refused by its claim.
+			if kind == .builtByInitializer {
+				try NodeRecords.requireReceivesOnlyIfAvailableAnswered(of: declaration, variant: variant, in: world, answers: onlyIfAvailableAnswers)
+			}
+			// A deliberate gap: a hand-written mock a fill's tree builds the node with that takes an argument without a default
+			// no dependency of the type is passed to (one only an `#if` clause the build does not select declares, in a build
+			// that compiles no generated mock) is passed the value of its own name by the walk
+			// (`Initializer.createHandWrittenMockArgumentList`), which the world records no read of, so the records leave the
+			// root to the walk. A read of that name in the world's facts would lift it.
+			guard NodeRecords.fillTreeHandWrittenMock(of: declaration, in: world).map({ $0.function.argumentsWithoutDefaultFulfilledByNone(of: world.scope(of: declaration).instantiable.dependencies).isEmpty }) != false else {
+				throw NodeRecordRefusal.construction
+			}
 			func makeRecord(children: [GeneratedCode]) throws(NodeRecordRefusal) -> PlaceRecord {
 				switch kind {
 				// A hole's place is made above, from no record.
