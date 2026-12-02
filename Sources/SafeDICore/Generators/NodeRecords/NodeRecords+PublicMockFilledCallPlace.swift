@@ -35,7 +35,7 @@ extension NodeRecords {
 	static func publicMockFilledCallRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
-		in world: some NodeRecordSources & NodeRecordCallSources,
+		in world: some NodeRecordSources & NodeRecordCallSources & NodeRecordVariantCount,
 		records: Result<PublicMockFilledCallRecords, NodeRecordRefusal>,
 		receivesBoundAgain: [MockReceiveBoundAgain],
 		enteredSlots: MockEnteredSlots?,
@@ -144,14 +144,14 @@ extension NodeRecords {
 		}
 		// The call names the mock's guard after its fills.
 		record.callFields = CallFields(leadingStatement: CallGuard(calledType: calledType, guardTypeName: call.guardTypeName, comment: call.comment), closureArguments: [])
-		// What the call reads of the caller's scope, which its function captures: its arguments but a builder's value, and what
-		// its root level functions hand the fills of the caller's scope.
-		var reads = record.arguments.filter { argument in
+		// What the call reads of the caller's scope, which its function captures: its arguments but a builder's value. Its fills
+		// read nothing of the caller's scope here: a fill reads it only where routes to its case nested by type hold different
+		// labels (`ScopeGeneratorUnderConstruction.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`), so the case
+		// has a place on each route, each a fill of one type, and the records leave a call with two fills of a type to the walk
+		// (`FilledCallRecordsMemo.isOnlyFillOfItsType(_:in:)`).
+		let reads = record.arguments.filter { argument in
 			guard case .spelledArgument = argument.source else { return true }
 			return false
-		}
-		for declaration in records.callerReadDeclarations {
-			reads.append(PlaceRead(argumentLabel: declaration.label, label: declaration.label, property: declaration, source: .binding(label: declaration.label)))
 		}
 		var alias = AliasPlaceRecord(property: record.property, fulfillingProperty: nil, text: "", reads: reads)
 		alias.declaredFunctionNames = [record.functionName]
