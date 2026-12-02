@@ -84,6 +84,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"givingWorldIDs": 36, // IDs given per world, until module-wide IDs
 			"hashingWorldValues": 234, // world values hashed per world, until the content split
 			"holdingWorldFacts": 729, // variants, outcomes and answers held per world, until they are made once per module
+			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set (facts core, part 1)
 			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
 		])
@@ -133,6 +134,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"givingWorldIDs": 45, // IDs given per world, until module-wide IDs
 			"hashingWorldValues": 243, // world values hashed per world, until the content split
 			"holdingWorldFacts": 738, // variants, outcomes and answers held per world, until they are made once per module
+			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set (facts core, part 1)
 			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
 			"matchingMockWorldsRows": 9, // rows matched per world, until the content split
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
@@ -311,6 +313,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// and edges once, however many worlds reach it, as it makes each record's facts once.
 		.holdingModuleReadColumns: Unit(of: .record, asserting: .flatInRoots),
 		.holdingModuleGraphColumns: Unit(of: .record, asserting: .flatInRoots),
+		// Each property's facts are made once per module (12-02 00:22Z, growth fuzzer's condition on the properties step).
+		.makingModulePropertyFacts: Unit(of: .record, asserting: .flatInRoots),
 		.makingRecordFactsMissingFromModule: Unit(of: .world, asserting: .noInteraction),
 		.makingFillSendabilityDispatchers: Unit(of: .record, asserting: .flatInRoots),
 		.buildingMockWorldTopGraphInTask: Unit(of: .world, asserting: .noInteraction),

@@ -98,6 +98,7 @@ struct TypeFactsModuleTables: Sendable {
 			formsProvided.append(provided)
 			index += 1
 		}
+		GenerationWork.record(labelIDs.count, by: .makingModulePropertyFacts)
 		propertyFacts.append(labels: labelIDs, unwrapped: unwrapped, isOptional: isOptional, instances: instances, isBuilder: isBuilder, formsRead: formsRead, formsProvided: formsProvided)
 		return propertyFacts
 	}
