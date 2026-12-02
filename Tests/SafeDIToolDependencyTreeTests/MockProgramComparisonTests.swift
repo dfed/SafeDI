@@ -26,6 +26,27 @@ import Testing
 /// The comparator of a root's two mock texts (`MockProgramComparison`), on texts the graph fuzzer's corpora generated:
 /// the records' mock and the walk's of one root, then each with one edit of the kinds the oracles must catch.
 struct MockProgramComparisonTests {
+	// MARK: Size bound
+
+	@Test
+	func judgment_runsTheProof_whenWalkIsWithinTheBound() {
+		#expect(MockProofSizeBound.judgment(walkByteCount: MockProofSizeBound.largestWalkByteCount, testName: "anyTest()") == .runs)
+	}
+
+	@Test
+	func judgment_skipsTheProof_whenTestTheBoundNamesHasWalkAboveIt() {
+		for testName in MockProofSizeBound.testsSkippingWalksAboveBound {
+			#expect(MockProofSizeBound.judgment(walkByteCount: MockProofSizeBound.largestWalkByteCount + 1, testName: testName) == .skips)
+		}
+	}
+
+	@Test
+	func judgment_fails_whenTestTheBoundDoesNotNameHasWalkAboveIt() {
+		// A corpus run, or any fixture whose walk grows past the bound, fails rather than skipping the proof.
+		#expect(MockProofSizeBound.judgment(walkByteCount: MockProofSizeBound.largestWalkByteCount + 1, testName: "longRun()") == .failsUnlisted("the mock proof skips a walk of 1048577 bytes, above its bound of 1048576, only in a test MockProofSizeBound names, not in longRun()"))
+		#expect(MockProofSizeBound.judgment(walkByteCount: MockProofSizeBound.largestWalkByteCount + 1, testName: nil) == .failsUnlisted("the mock proof skips a walk of 1048577 bytes, above its bound of 1048576, only in a test MockProofSizeBound names, not in a run no test names"))
+	}
+
 	// MARK: Equal
 
 	@Test
