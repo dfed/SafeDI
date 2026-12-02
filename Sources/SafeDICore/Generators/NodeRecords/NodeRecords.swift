@@ -804,6 +804,28 @@ struct NodeRecords: Sendable {
 		var labelsDeclaredBetween = [Set<String>](repeating: [], count: world.variantCount)
 		var variantsBetween = [Set<VariantID>](repeating: [], count: world.variantCount)
 		var twinsClosedOn = [[VariantID]](repeating: [], count: world.variantCount)
+		// In a mock's world, the reads of each variant a call of its twin closes on that the twin answers apart, each a
+		// difference a parameter carries (`readsAParameterCarries(apartFrom:in:)`): the closed-on function takes each, and
+		// every call passes its own answer.
+		var readsCarriedByVariant = [Set<ReadID>](repeating: [], count: world.variantCount)
+		/// The reads of `callee`'s declaration whose answers in `callee` differ from those in `closedOn`, a variant of the same
+		/// declaration, where every such difference is one a parameter of the closed-on function carries: a read of the
+		/// label's value that both variants type as one parameter, such as a value read answered by a value in one place and
+		/// by a lazy wrapper's instance in another, since a mock's cycle function takes the value and each call reads it
+		/// from its wrapper. `nil` where a difference in type, in the wrapper kind that answers a read, or in a read of
+		/// another channel keeps the twins apart.
+		func readsAParameterCarries(apartFrom closedOn: VariantID, in callee: VariantID) -> [ReadID]? {
+			let reads = world.reads(of: world.declaration(of: callee))
+			let closedOnKeys = world.keys(of: closedOn)
+			let calleeKeys = world.keys(of: callee)
+			var carried = [ReadID]()
+			for offset in 0..<reads.count where closedOnKeys[closedOnKeys.startIndex + offset] != calleeKeys[calleeKeys.startIndex + offset] {
+				let read = reads[reads.startIndex + offset]
+				guard world.read(read).channel.readsValueOfLabel, let parameter = world.parameterType(of: closedOn, read, arrivals: arrivals()), parameter == world.parameterType(of: callee, read, arrivals: arrivals()) else { return nil }
+				carried.append(read)
+			}
+			return carried
+		}
 		var twins = TwinsOnPath(world: world, holdsCycle: holdsCycle)
 		// Whether a shared place is written once where today's tree builds it again beneath a twin's place above
 		// (`writesSharedPlaceOnce`). No world does so today: the walk refuses that shape (below).
@@ -940,10 +962,24 @@ struct NodeRecords: Sendable {
 				// of one property, such as `ErasedInstantiator<Void, any Ring>` and `ErasedInstantiator<Void, Ring>`, built for
 				// one concrete type, which today's tree closes on each other as it closes a twin.
 				let mayCloseOnPlaceAbove = calleeDeclaration == world.rootDeclaration || twins.holdsPlaceOfItsCycleIdentity(calleeDeclaration)
+				var readsCarried = [ReadID]()
 				let closedOnTwin = isOnPath[Int(callee)] || !mayCloseOnPlaceAbove ? nil : stack.last(where: { frame in
 					let declaration = world.declaration(of: frame.variant)
-					return declaration == calleeDeclaration ? enteredSlots == nil || world.keys(of: frame.variant) == world.keys(of: callee) : world.cycle(of: declaration) == world.cycle(of: calleeDeclaration)
+					guard declaration == calleeDeclaration else {
+						return world.cycle(of: declaration) == world.cycle(of: calleeDeclaration)
+					}
+					guard enteredSlots != nil, world.keys(of: frame.variant) != world.keys(of: callee) else {
+						return true
+					}
+					guard let carried = readsAParameterCarries(apartFrom: frame.variant, in: callee) else {
+						return false
+					}
+					readsCarried = carried
+					return true
 				})?.variant
+				if let closedOnTwin {
+					readsCarriedByVariant[Int(closedOnTwin)].formUnion(readsCarried)
+				}
 				if let closedOnVariant = isOnPath[Int(callee)] ? callee : closedOnTwin {
 					if closedOnVariant != callee, !twinsClosedOn[Int(closedOnVariant)].contains(callee) {
 						twinsClosedOn[Int(closedOnVariant)].append(callee)
@@ -1179,6 +1215,25 @@ struct NodeRecords: Sendable {
 			solvedPlaceParameters = solved
 			return solved.parameters(of: variant).map { TypeFactsParameter(property: $0.parameter.property, readsInstanceOfWrapper: false) }
 		}
+		// A read a call of a twin answers apart (`readsCarriedByVariant`) is a parameter of the closed-on function too, which
+		// each call passes its own answer of, in the walk's order of the function's parameters, never the order of the
+		// reads' IDs.
+		func addingReadsCarried(to parameters: [TypeFactsParameter], of variant: VariantID, in cycleFacts: TypeFactsCycleFacts, where isTaken: (TypeFactsParameter) -> Bool, as form: (ReadID, TypeFactsParameter) -> TypeFactsParameter) -> [TypeFactsParameter] {
+			var parameters = parameters
+			let countBefore = parameters.count
+			for read in readsCarriedByVariant[Int(variant)].sorted() {
+				if let parameter = world.parameterType(of: variant, read, arrivals: arrivals()), isTaken(parameter), !parameters.contains(where: { $0.property.label == parameter.property.label }) {
+					parameters.append(form(read, parameter))
+				}
+			}
+			guard parameters.count > countBefore else { return parameters }
+			let labelIDs = Set(parameters.compactMap { world.labelID(spelled: $0.property.label) })
+			var position = [String: Int]()
+			for (index, label) in world.parameterOrder(of: world.declaration(of: variant), among: labelIDs, joining: [], in: cycleFacts).enumerated() {
+				position[world.text(ofLabel: label)] = index
+			}
+			return parameters.enumerated().sorted { ((position[$0.element.property.label] ?? Int.max), $0.offset) < ((position[$1.element.property.label] ?? Int.max), $1.offset) }.map(\.element)
+		}
 		func cycleParameters(of variant: VariantID) -> [TypeFactsParameter] {
 			if let parameters = cycleParametersByVariant[Int(variant)] {
 				return parameters
@@ -1216,6 +1271,7 @@ struct NodeRecords: Sendable {
 					parameters.append(generatorForm(of: parameter))
 				}
 			}
+			parameters = addingReadsCarried(to: parameters, of: variant, in: cycleFacts, where: isTaken, as: { generatorForm(of: $1) })
 			if !followedLabels.isEmpty, !world.isMockWorld {
 				parameters = joiningLabelsNoCallAnswers(to: parameters, of: variant, in: cycleFacts)
 			}
@@ -1236,6 +1292,19 @@ struct NodeRecords: Sendable {
 		// tree closes it, where the facts build that variant again (`closesOnPlacesBuiltAgain`). A world laid out from the
 		// per-type plan, which calls each variant's own function, keeps its tree.
 		guard !closesOnPlacesBuiltAgain || !isBuiltTwoWays else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
+		// The lazy wrapper a carried read (`readsCarriedByVariant`) of `variant`'s function takes, where the variant or a twin
+		// that closes on it is answered by one whose instance is the value `parameter` takes: the function takes the wrapper,
+		// a call that holds the value wraps it, and the body reads the instance where the walk reads it, so the instance is
+		// created where the walk creates it, never at the call. `nil` where no wrapper answers the read.
+		func wrapperCarrying(_ read: ReadID, _ parameter: TypeFactsParameter, of variant: VariantID) -> TypeFactsParameter? {
+			let reads = world.reads(of: world.declaration(of: variant))
+			let offset = reads.firstIndex(of: read).map { $0 - reads.startIndex }
+			return ([variant] + twinsClosedOn[Int(variant)]).lazy.compactMap { twin in
+				offset.flatMap { world.declaredProperty(ofKey: world.keys(of: twin)[world.keys(of: twin).startIndex + $0]) }
+			}.first { $0.label == parameter.property.label && $0.asLazilyInstantiatedInstancePropertyOfDeclaredBinding == parameter.property }.map {
+				TypeFactsParameter(property: $0, readsInstanceOfWrapper: true)
+			}
+		}
 		// The parameters of the function of `variant`, a variant of the per-type plan where a member of a cycle is built two
 		// ways: a read the facts fold to a parameter (`TypeFactsWorld.parameters(of:arrivals:)`), optional where some call
 		// passes `nil`, so that one function serves a call that finds the value and one that finds it still being built,
@@ -1250,7 +1319,7 @@ struct NodeRecords: Sendable {
 				return parameters
 			}
 			GenerationWork.record(world.reads(of: world.declaration(of: variant)).count, by: .foldingTwoWaysParameters)
-			let parameters = world.cycleFacts.map { world.parameters(of: variant, arrivals: arrivals(), in: $0) } ?? []
+			let parameters = world.cycleFacts.map { addingReadsCarried(to: world.parameters(of: variant, arrivals: arrivals(), in: $0), of: variant, in: $0, where: { _ in true }, as: { wrapperCarrying($0, $1, of: variant) ?? $1 }) } ?? []
 			twoWaysParametersByVariant[Int(variant)] = parameters
 			return parameters
 		}

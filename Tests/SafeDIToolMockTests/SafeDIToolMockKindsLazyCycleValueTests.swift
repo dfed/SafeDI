@@ -143,9 +143,183 @@ struct SafeDIToolMockKindsLazyCycleValueTests: ~Copyable {
 		], filesToDelete: &filesToDelete)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValuesInWalksCreationOrder_whenTwinsOfCycleMemberReadValueAnsweredByLazyWrapperAndByValue(hubDeclaresMarkFirst: Bool) async throws {
+		// `T` beneath `Hub` reads `mark` from `Hub`'s `LazilyInstantiated<Mark>`, and `T` beneath `C` reads `C`'s own `Mark`:
+		// twins of one declaration whose one read is answered by a lazy wrapper's instance and by a value. Each `T` reads its
+		// own place's `Mark`, `Mark` is created when its reader is built, after the `Sibling` built before it, and `Hub`'s
+		// `Mark` is created only on a path that reads it.
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: Self.twinsOfLazyAndValueRead(hubDeclaresMarkFirst: hubDeclaresMarkFirst), probes: (0..<6).map { seed in
+			DifferentialValueProbe("walks(seed: \(seed), depth: 6)")
+		} + [
+			DifferentialValueProbe("{ creationLog.entries = []; let hub = Hub.mock(); let c = hub.cBuilder.instantiate(); let t = c.tBuilder.instantiate(); return [t.reader.mark === c.mark ? \"same\" : \"apart\"] + creationLog.entries }()"),
+			DifferentialValueProbe("{ creationLog.entries = []; let hub = Hub.mock(); let t = hub.tBuilder.instantiate(); let c = t.cBuilder.instantiate(); let inner = c.tBuilder.instantiate(); return [t.reader.mark === hub.mark.instance ? \"same\" : \"apart\", inner.reader.mark === c.mark ? \"same\" : \"apart\"] + creationLog.entries }()"),
+		], judgesTextByValues: true, filesToDelete: &filesToDelete)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_runsOverridesWhereWalkRunsThem_whenTwinsOfCycleMemberReadValueAnsweredByLazyWrapperAndByValue(hubDeclaresMarkFirst: Bool) async throws {
+		// An override of each `Mark`, and of the reader and sibling around it, logs when it runs: each runs at the same point
+		// among the creations around it as in the walk, on a path through `Hub`'s lazy `Mark` and through `C`'s own.
+		let overrides = """
+		.init(mark: { creationLog.entries.append("Hub.mark override"); return Mark() }, \
+		tBuilder: .init(sibling: { creationLog.entries.append("tBuilder.sibling override"); return Sibling() }, reader: { mark in creationLog.entries.append("tBuilder.reader override \\(mark.id)"); return MarkReader(mark: mark) }), \
+		cBuilder: .init(mark: { creationLog.entries.append("cBuilder.mark override"); return Mark() }, tBuilder: .init(reader: { mark in creationLog.entries.append("cBuilder.tBuilder.reader override \\(mark.id)"); return MarkReader(mark: mark) })), \
+		t: .init(reader: { mark in creationLog.entries.append("t.reader override \\(mark.id)"); return MarkReader(mark: mark) }))
+		"""
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: Self.twinsOfLazyAndValueRead(hubDeclaresMarkFirst: hubDeclaresMarkFirst), probes: [
+			DifferentialValueProbe("{ creationLog.entries = []; creationLog.nextMark = 0; let hub = Hub.mock(safeDIOverrides: \(overrides)); let t = hub.tBuilder.instantiate(); let c = t.cBuilder.instantiate(); let inner = c.tBuilder.instantiate(); return [t.reader.mark === hub.mark.instance ? \"same\" : \"apart\", inner.reader.mark === c.mark ? \"same\" : \"apart\"] + creationLog.entries }()"),
+			DifferentialValueProbe("{ creationLog.entries = []; creationLog.nextMark = 0; let hub = Hub.mock(safeDIOverrides: \(overrides)); let c = hub.cBuilder.instantiate(); let t = c.tBuilder.instantiate(); let inner = t.cBuilder.instantiate().tBuilder.instantiate(); return [t.reader.mark === c.mark ? \"same\" : \"apart\", inner.reader.mark.id == t.reader.mark.id ? \"same id\" : \"other id\"] + creationLog.entries }()"),
+		], judgesTextByValues: true, filesToDelete: &filesToDelete)
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutRootFromNodeRecords_whenTwinsOfCycleMemberReadValueAnsweredByLazyWrapperAndByValue(hubDeclaresMarkFirst: Bool) async throws {
+		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		_ = try await NodeRecordsChecks.$judgesMockTextByValues.withValue(true) {
+			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
+					try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.twinsOfLazyAndValueRead(hubDeclaresMarkFirst: hubDeclaresMarkFirst), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+				}
+			}
+		}
+		reportContinuation.finish()
+		var mockRootReports = [NodeRecordsReport]()
+		for await report in reportStream where report.isMockRoot {
+			mockRootReports.append(report)
+		}
+
+		// The call beneath `C` closes the cycle on the `T` above it, whose function takes `mark` as a parameter, rather than
+		// keeping a twin whose one read is answered apart.
+		#expect(mockRootReports.map(\.refusal) == [nil], "\(mockRootReports.map { "\($0.root) \($0.refusal ?? "") \($0.everyRefusal)" })")
+		#expect(mockRootReports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// A cycle `T` → `C` → `T` beneath `Hub`, whose `T` receives `mark` through its `MarkReader`: beneath `Hub` from `Hub`'s
+	/// `LazilyInstantiated<Mark>`, beneath `C` from `C`'s `Mark`. Every `Mark` and `Sibling` logs its creation, and
+	/// `walks(seed:depth:)` walks a mock's values along a path the seed draws.
+	private static func twinsOfLazyAndValueRead(hubDeclaresMarkFirst: Bool) -> [String: String] {
+		let hubProperties = [
+			("tBuilder", "Instantiator<T>"),
+			("cBuilder", "Instantiator<C>"),
+			("mark", "LazilyInstantiated<Mark>"),
+			("t", "T"),
+		]
+		let ordered = hubDeclaresMarkFirst ? [hubProperties[2], hubProperties[0], hubProperties[1], hubProperties[3]] : hubProperties
+		let parameters = ordered.map { "\($0.0): \($0.1)" }.joined(separator: ", ")
+		let assignments = ordered.map { "        self.\($0.0) = \($0.0)" }.joined(separator: "\n")
+		let declarations = ordered.map { "    @Instantiated public let \($0.0): \($0.1)" }.joined(separator: "\n")
+		return [
+			"Types.swift": """
+			public final class CreationLog: @unchecked Sendable {
+			    public init() {}
+			    public var entries = [String]()
+			    public var nextMark = 0
+			}
+			public let creationLog = CreationLog()
+
+			@Instantiable
+			public final class Mark: Instantiable {
+			    public init() {
+			        creationLog.nextMark += 1
+			        id = creationLog.nextMark
+			        creationLog.entries.append("Mark \\(id)")
+			    }
+			    public let id: Int
+			}
+
+			@Instantiable
+			public final class Sibling: Instantiable {
+			    public init() {
+			        creationLog.entries.append("Sibling")
+			    }
+			}
+
+			@Instantiable
+			public final class MarkReader: Instantiable {
+			    public init(mark: Mark) { self.mark = mark }
+			    @Received public let mark: Mark
+			}
+
+			@Instantiable
+			public final class T: Instantiable {
+			    public init(sibling: Sibling, reader: MarkReader, cBuilder: Instantiator<C>) {
+			        self.sibling = sibling
+			        self.reader = reader
+			        self.cBuilder = cBuilder
+			    }
+			    @Instantiated public let sibling: Sibling
+			    @Instantiated public let reader: MarkReader
+			    @Instantiated public let cBuilder: Instantiator<C>
+			}
+
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(mark: Mark, tBuilder: Instantiator<T>) {
+			        self.mark = mark
+			        self.tBuilder = tBuilder
+			    }
+			    @Instantiated public let mark: Mark
+			    @Instantiated public let tBuilder: Instantiator<T>
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Hub: Instantiable {
+			    public init(\(parameters)) {
+			\(assignments)
+			    }
+			\(declarations)
+			}
+			""",
+			"Walks.swift": """
+			struct WalkGenerator {
+			    var state: UInt64
+			    mutating func next(_ bound: Int) -> Int {
+			        state = state &* 6364136223846793005 &+ 1442695040888963407
+			        return Int((state >> 33) % UInt64(bound))
+			    }
+			}
+
+			func walk(_ value: Hub, _ depth: Int, _ generator: inout WalkGenerator) {
+			    switch generator.next(4) {
+			    case 0: creationLog.entries.append("-> tBuilder"); walk(value.tBuilder.instantiate(), depth - 1, &generator)
+			    case 1: creationLog.entries.append("-> cBuilder"); walk(value.cBuilder.instantiate(), depth - 1, &generator)
+			    case 2: creationLog.entries.append("-> t"); walk(value.t, depth - 1, &generator)
+			    default: creationLog.entries.append("hub.mark \\(value.mark.instance.id)")
+			    }
+			}
+
+			func walk(_ value: T, _ depth: Int, _ generator: inout WalkGenerator) {
+			    creationLog.entries.append("T.reader.mark \\(value.reader.mark.id)")
+			    guard depth > 0 else { return }
+			    creationLog.entries.append("-> cBuilder"); walk(value.cBuilder.instantiate(), depth - 1, &generator)
+			}
+
+			func walk(_ value: C, _ depth: Int, _ generator: inout WalkGenerator) {
+			    creationLog.entries.append("C.mark \\(value.mark.id)")
+			    guard depth > 0 else { return }
+			    creationLog.entries.append("-> tBuilder"); walk(value.tBuilder.instantiate(), depth - 1, &generator)
+			}
+
+			#if DEBUG
+			func walks(seed: Int, depth: Int) -> [String] {
+			    creationLog.entries = []
+			    creationLog.nextMark = 0
+			    var generator = WalkGenerator(state: UInt64(seed) &* 0x9E37_79B9_7F4A_7C15 &+ 1)
+			    walk(Hub.mock(), depth, &generator)
+			    return creationLog.entries
+			}
+			#endif
+			""",
+		]
+	}
 
 	/// Every order of `elements`, in a fixed order.
 	private static func permutations(of elements: [String]) -> [[String]] {

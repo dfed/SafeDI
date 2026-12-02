@@ -34,10 +34,13 @@ import Testing
 /// (`SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS`) too.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum MockKindsAcceptance {
-	/// Generates the mock of `fixtureFiles` both ways and records an issue for each probe whose values differ.
+	/// Generates the mock of `fixtureFiles` both ways and records an issue for each probe whose values differ. Where
+	/// `judgesTextByValues` holds, the laid-out mock's text is judged by those values alone
+	/// (`NodeRecordsChecks.judgesMockTextByValues`).
 	static func expectLaidOutValuesEqualWalks(
 		fixtureFiles: [String: String],
 		probes: [DifferentialValueProbe],
+		judgesTextByValues: Bool = false,
 		filesToDelete: inout [URL],
 		sourceLocation: SourceLocation = #_sourceLocation,
 	) async throws {
@@ -45,9 +48,11 @@ enum MockKindsAcceptance {
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		let laidOut = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
-				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let laidOut = try await NodeRecordsChecks.$judgesMockTextByValues.withValue(judgesTextByValues) {
+			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
+					try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+				}
 			}
 		}
 		reportContinuation.finish()

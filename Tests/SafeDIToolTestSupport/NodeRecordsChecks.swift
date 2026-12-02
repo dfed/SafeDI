@@ -95,6 +95,12 @@ enum NodeRecordsChecks {
 	/// mock differences judge of it, which no test's report observer is: a test whose subject is that the comparison runs.
 	@TaskLocal static var wholeMockTextObserver: TaskLocalFunction<@Sendable (_ report: NodeRecordsReport, _ approvedEntries: [String], _ differences: [String]) -> Void>?
 
+	/// Whether a mock's whole text laid out from node records is judged by what it builds alone, never read against the
+	/// walk's text by the approved mock differences: set by a cell that compares the values, identity and creation order
+	/// the laid-out mock builds with its walk's (`MockKindsAcceptance.expectLaidOutValuesEqualWalks`) for a shape whose text
+	/// no approved difference reads, which the mock proof judges as it judges every mock.
+	@TaskLocal static var judgesMockTextByValues = false
+
 	/// Whether the runs inside share their module's mock worlds, whatever the sweep's switch says, as
 	/// `pinnedLaysOutMockRoots` says of the layout: set by a test whose fixture is meant for one path of the rows.
 	@TaskLocal static var pinnedSharesMockWorlds: Bool?
@@ -320,7 +326,7 @@ enum NodeRecordsChecks {
 									enclosingObserver?(report)
 									return
 								}
-								let outcome = Self.outcomeJudgingMockText(of: report)
+								let outcome = report.comparesWholeMockText && judgesMockTextByValues ? (differences: [], approvedEntries: []) : Self.outcomeJudgingMockText(of: report)
 								for difference in outcome.differences {
 									let kind = if difference.contains(": holdsCall is ") {
 										"holdsCall"

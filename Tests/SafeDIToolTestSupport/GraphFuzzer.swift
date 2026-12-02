@@ -2630,6 +2630,10 @@ enum GraphFuzzerGenerator {
 	/// oracle's traversals; on in the draw's own rolls, which lay `DenseRoot`'s mock out and compare its values.
 	@TaskLocal static var drawsMockRootEnteringDenseCycleTwice = false
 
+	/// Whether a graph may gain `MarkTwinHub`'s tree (`addingMockTwinsReadingLazyWrapperAndValue`). Off in the corpora, so
+	/// that their pins hold; on in the draw's own rolls, which lay `MarkTwinHub`'s mock out and compare its values.
+	@TaskLocal static var drawsMockTwinsReadingLazyWrapperAndValue = false
+
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
 	///   default-valued parameters of a type's initializer, and the parameters of an extension's `instantiate(…)`,
@@ -3070,6 +3074,7 @@ enum GraphFuzzerGenerator {
 			optionalPlaceRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.optionalPlaceRandomSeedMask)
 			nestedCycleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.nestedCycleRandomSeedMask)
 			denseCycleEntryRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.denseCycleEntryRandomSeedMask)
+			markTwinRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.markTwinRandomSeedMask)
 			perTypePlanRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.perTypePlanRandomSeedMask)
 			perTypePlanJobRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.perTypePlanJobRandomSeedMask)
 			twinRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.twinRandomSeedMask)
@@ -3172,6 +3177,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingActorAndClassBuildingSameWrapper(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingMockRootEnteringDenseCycleTwice(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingMockTwinsReadingLazyWrapperAndValue(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3688,6 +3695,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingMockRootEnteringDenseCycleTwice`'s choices: whether a graph gains `DenseRoot`'s tree, and every
 		/// shape of that tree.
 		private var denseCycleEntryRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingMockTwinsReadingLazyWrapperAndValue`'s choices: whether a graph gains `MarkTwinHub`'s tree, and
+		/// every shape of that tree.
+		private var markTwinRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingScreensLaidOutFromPerTypePlan`'s choices: whether a graph gains `PlanRoot`'s tree, and every
 		/// shape of that tree.
 		private var perTypePlanRandom: GraphFuzzerRandomNumberGenerator
@@ -8910,6 +8920,59 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let denseCycleEntryRandomSeedMask: UInt64 = 0x64656E7365456E74
+
+		/// Adds, to one base corpus graph in twenty-five, `MarkTwinHub`'s tree: a mocked root above a cycle whose member reads
+		/// a label the root declares as a lazy wrapper and another member of the cycle declares as a value, so the member's
+		/// twins differ only in a read a parameter carries. `MarkTwinHub`, declared with `generateMock: true`, declares
+		/// `markTwinMark` as a `LazilyInstantiated` (a `SendableLazilyInstantiated` in a graph of `Sendable` types) and opens
+		/// `MarkTwinT` through an instantiator, now and then builds it by value too, and now and then opens `MarkTwinC`.
+		/// `MarkTwinT` builds `MarkTwinReader`, which receives `markTwinMark`, now and then builds `MarkTwinSibling` too, and
+		/// opens `MarkTwinC`, which declares `markTwinMark` by value and opens `MarkTwinT`, closing the cycle. A mock call of
+		/// `MarkTwinT` beneath `MarkTwinC` closes on the `MarkTwinT` above it, whose function takes the mark, and each call
+		/// passes its own. Each type's properties are in an order of their own. `markTwinRandom` draws only for this pass,
+		/// after every other, and only in the base corpus.
+		private mutating func addingMockTwinsReadingLazyWrapperAndValue(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, markTwinRandom.percentChance(4), GraphFuzzerGenerator.drawsMockTwinsReadingLazyWrapperAndValue else { return declarations }
+			var declarations = declarations
+			let isSendable = sendability == .sendable
+			let instantiator = isSendable ? "SendableInstantiator" : "Instantiator"
+			let lazyWrapper = isSendable ? "SendableLazilyInstantiated" : "LazilyInstantiated"
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			func append(_ name: String, arguments: [String] = [], _ properties: [PropertyDeclaration]) {
+				var properties = properties
+				// Each type's properties in an order of their own, so that no order the walk relies on is always drawn.
+				for index in properties.indices.reversed() {
+					properties.swapAt(index, markTwinRandom.integer(in: 0...index))
+				}
+				declarations.append(TypeDeclaration(
+					name: "\(prefix)\(name)",
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: conformances,
+				))
+			}
+			let markName = "\(prefix)MarkTwinMark"
+			let tBuilder = PropertyDeclaration(attribute: "@Instantiated", label: "markTwinTBuilder", type: "\(instantiator)<\(prefix)MarkTwinT>")
+			let cBuilder = PropertyDeclaration(attribute: "@Instantiated", label: "markTwinCBuilder", type: "\(instantiator)<\(prefix)MarkTwinC>")
+			let buildsSibling = markTwinRandom.percentChance(50)
+			let hubBuildsT = markTwinRandom.percentChance(50)
+			let hubOpensC = markTwinRandom.percentChance(50)
+			append("MarkTwinMark", [])
+			if buildsSibling {
+				append("MarkTwinSibling", [])
+			}
+			append("MarkTwinReader", [PropertyDeclaration(attribute: "@Received", label: "markTwinMark", type: markName)])
+			append("MarkTwinT", [PropertyDeclaration(attribute: "@Instantiated", label: "markTwinReader", type: "\(prefix)MarkTwinReader"), cBuilder] + (buildsSibling ? [PropertyDeclaration(attribute: "@Instantiated", label: "markTwinSibling", type: "\(prefix)MarkTwinSibling")] : []))
+			append("MarkTwinC", [PropertyDeclaration(attribute: "@Instantiated", label: "markTwinMark", type: markName), tBuilder])
+			append("MarkTwinHub", arguments: ["isRoot: true", "generateMock: true"], [
+				PropertyDeclaration(attribute: "@Instantiated", label: "markTwinMark", type: "\(lazyWrapper)<\(markName)>"),
+				tBuilder,
+			] + (hubBuildsT ? [PropertyDeclaration(attribute: "@Instantiated", label: "markTwinT", type: "\(prefix)MarkTwinT")] : []) + (hubOpensC ? [cBuilder] : []))
+			return declarations
+		}
+
+		private static let markTwinRandomSeedMask: UInt64 = 0x6D61726B5477696E
 
 		// MARK: Screens laid out from the per-type plan
 
