@@ -2859,7 +2859,7 @@ jobs:
             .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest Scripts/stack-frame-ceilings-coverage.txt
 
   linux-repeat-pass:
-    name: Repeat Tests on Linux (pass ${{ matrix.pass }})
+    name: Repeat Tests on Linux (pass ${{ matrix.pass }}, ${{ matrix.half }})
     # On main it skips when a pull request's run passed the four passes on the same tree ("Find Builds a Pull
     # Request Passed on This Tree").
     needs: [changes, linux-build, passed-on-this-tree, stack-position]
@@ -2870,8 +2870,20 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
+      # Each pass is two jobs, because every test starts when its process
+      # does and shares four cores, so a pass takes its work over its
+      # cores: the graph fuzzer's suite, whose seam smoke tests ended every
+      # pass, and every other test. One pattern selects the first and is
+      # skipped by the second, so no test is left out or run in both, and
+      # each test still runs once in each of the four passes.
       matrix:
         pass: [1, 2, 3, 4]
+        half: [fuzzer, others]
+        include:
+          - half: fuzzer
+            selection: --filter ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/
+          - half: others
+            selection: --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
@@ -2899,13 +2911,20 @@ jobs:
       # test failed; over the nine runs before it a pass took 17.1 to 32.0.
       # The limit is twice 36. Every test starts when the pass does, and the
       # seam smoke tests end it: they took 1,923 of that 32.3 minute pass's
-      # 1,932 seconds.
+      # 1,932 seconds. With 9,782 tests a pass in one job took 36 to 70
+      # minutes on one commit (run 46742648025), and 59 in run 46794023888,
+      # whose pass 3 the limit cut off with those smoke tests still running
+      # and every test a third slower than in the pass beside it; the pass
+      # was then split in two ("matrix" above), and this comment carries the
+      # halves' times once a run has measured them.
       - name: Run Tests
         timeout-minutes: 72
         env:
           SAFEDI_SKIP_COMPILE_CHECK: 1
           LLVM_PROFILE_FILE: ${{ runner.temp }}/repeat-tests-%p.profraw
-        run: .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest --testing-library swift-testing
+          SELECTION: ${{ matrix.selection }}
+        # shellcheck disable=SC2086 # The selection is words to split.
+        run: .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest --testing-library swift-testing $SELECTION
 
   # Reports the four passes under the name the one job that ran them had. It
   # only reads their result, so it needs no container. It fails when a pass
@@ -2923,7 +2942,7 @@ jobs:
         env:
           PASSES_RESULT: ${{ needs.linux-repeat-pass.result }}
         run: |
-          echo "Repeat Tests on Linux (pass 1 to 4): $PASSES_RESULT"
+          echo "Repeat Tests on Linux (pass 1 to 4, both halves): $PASSES_RESULT"
           test "$PASSES_RESULT" = success
 
   # Builds SafeDITool exactly as publish.yml's Linux jobs build the release
