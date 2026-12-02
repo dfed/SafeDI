@@ -595,6 +595,12 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	// A run that throws generates nothing, so the checks above see no report of it (`NodeRecordsChecks.handingOnReportsOnlyIfGenerateReturns`).
+	observers.append { generate in
+		try await NodeRecordsChecks.handingOnReportsOnlyIfGenerateReturns {
+			try await generate()
+		}
+	}
 	observers.append { generate in
 		try await ConstructionMemoOracle.$observer.withValue(ConstructionMemoChecks.recordingDifferences(handingOn: ConstructionMemoOracle.observer)) {
 			try await generate()
