@@ -101,44 +101,15 @@ extension NodeRecords {
 		return [mockEnteredPlacesArgument(to: declaration, handing: configuration, from: entered, in: world, slots: slots)]
 	}
 
-	/// The configuration types a call of the world hands new, made by their initializer that takes no argument, along an
-	/// edge the configurations leave out or from a place that may be entered left out (`mockArgumentsHanded(to:labeled:by:in:slots:)`).
-	var mockConfigurationTypesHandedNew: Set<TypeDescription> {
-		var types = Set<TypeDescription>()
-		func collect(_ value: ValuePath) {
-			switch value {
-			case let .emptyInitialization(type):
-				types.insert(type)
-			case let .spliced(segments):
-				for case let .value(inner) in segments {
-					collect(inner)
-				}
-			case .rootDeclaration, .read, .passedArgument, .memberRead, .call, .implicitMemberCall:
-				break
-			}
-		}
-		for record in records {
-			switch record {
-			case let .built(built):
-				for argument in built.passedArguments {
-					collect(argument.value)
-				}
-			case let .closer(closer):
-				for argument in closer.passedArguments {
-					collect(argument.value)
-				}
-			case .alias, nil:
-				break
-			}
-		}
-		return types
-	}
-
-	/// The configuration types of `world` whose initializer evaluates a default, a nested configuration's included: a
-	/// default-valued field the initializer takes as a value, not an `@autoclosure`, or the configuration of a child the
-	/// type's configuration holds whose initializer does. A type whose configuration is handed new on every lap of a cycle
-	/// evaluates the default on every lap, where the walk evaluates it once.
-	static func mockConfigurationTypesEvaluatingDefaults(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Set<TypeDescription> {
+	/// Whether a call of the world beneath an edge the configurations leave out hands a new configuration whose initializer
+	/// evaluates a default, a nested configuration's included: a default-valued field the initializer takes as a value, not
+	/// an `@autoclosure`. Along such an edge, and from a place beneath it that may be entered left out, a call hands a
+	/// configuration made by its initializer that takes no argument (`mockArgumentsHanded(to:labeled:by:in:slots:)`), on
+	/// every lap of the cycle, where the walk evaluates each default once. Every place beneath the edge is counted, so the
+	/// answer holds wherever such a call is placed.
+	static func mockLeftOutEdgeEvaluatesDefault(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		// Nearly every mock's module has no such edge.
+		guard !world.mockRootNames.edgesConfigurationsLeaveOut.isEmpty else { return false }
 		let sendableTypeNames = world.mockRootNames.sendableConfigurationTypeNames
 		func evaluatesOwnDefault(_ declaration: DeclarationID) -> Bool {
 			let instantiable = world.scope(of: declaration).instantiable
@@ -149,39 +120,24 @@ extension NodeRecords {
 				fieldLabels.contains(parameter.label) && !parameter.isAutoclosure && (parameter.isClosureType || !storesValuesAsClosures)
 			}
 		}
-		// The children whose configuration a declaration's configuration holds: none along an edge the configurations
-		// leave out.
-		func configuredChildren(of declaration: DeclarationID) -> [DeclarationID] {
-			world.edges(from: declaration).filter { child in
-				!mockConfigurationLeavesOut(child, builtBy: declaration, in: world) && isOverriddenByConfiguration(child, in: world)
+		// The places beneath each edge left out, each visited once, without recursion: a mock's tree can be thousands of
+		// types deep. A nested configuration's place is beneath its holder's, so its defaults are counted with them.
+		var isBeneathEdgeLeftOut = [Bool](repeating: false, count: world.declarationCount)
+		var pending = [DeclarationID]()
+		for parent in 0..<Int32(world.declarationCount) {
+			for child in world.edges(from: parent) where !isBeneathEdgeLeftOut[Int(child)] && mockConfigurationLeavesOut(child, builtBy: parent, in: world) {
+				isBeneathEdgeLeftOut[Int(child)] = true
+				pending.append(child)
 			}
 		}
-		// Each declaration after the children its configuration holds, without recursion: a mock's tree can be thousands
-		// of types deep. A configuration a path reaches again, around a cycle, evaluates what its other fields do.
-		var evaluatesByDeclaration = [Bool?](repeating: nil, count: world.declarationCount)
-		var visiting = [Bool](repeating: false, count: world.declarationCount)
-		for start in 0..<Int32(world.declarationCount) where evaluatesByDeclaration[Int(start)] == nil {
-			var pending: [(declaration: DeclarationID, childrenDone: Bool)] = [(start, false)]
-			while let (declaration, childrenDone) = pending.popLast() {
-				guard evaluatesByDeclaration[Int(declaration)] == nil else { continue }
-				let children = configuredChildren(of: declaration)
-				if childrenDone {
-					visiting[Int(declaration)] = false
-					evaluatesByDeclaration[Int(declaration)] = evaluatesOwnDefault(declaration) || children.contains { evaluatesByDeclaration[Int($0)] == true }
-				} else if !visiting[Int(declaration)] {
-					visiting[Int(declaration)] = true
-					pending.append((declaration, true))
-					for child in children where evaluatesByDeclaration[Int(child)] == nil && !visiting[Int(child)] {
-						pending.append((child, false))
-					}
-				}
+		while let declaration = pending.popLast() {
+			guard !evaluatesOwnDefault(declaration) else { return true }
+			for child in world.edges(from: declaration) where !isBeneathEdgeLeftOut[Int(child)] {
+				isBeneathEdgeLeftOut[Int(child)] = true
+				pending.append(child)
 			}
 		}
-		var types = Set<TypeDescription>()
-		for declaration in 0..<Int32(world.declarationCount) where evaluatesByDeclaration[Int(declaration)] == true {
-			types.insert(mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world))
-		}
-		return types
+		return false
 	}
 
 	/// The argument a call of the function of `declaration`, which takes the places entered, hands it: `configuration`

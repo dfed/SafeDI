@@ -138,8 +138,7 @@ extension ScopeGenerator {
 		// A call along an edge the configurations leave out hands a new configuration on every lap of its cycle, whose
 		// initializer evaluates the defaults it holds, its nested configurations' included, each time, where the walk
 		// evaluates them once: a world that hands one whose initializer evaluates a default keeps the walk's statements.
-		let configurationTypesHandedNew = nodeRecords.mockConfigurationTypesHandedNew
-		guard configurationTypesHandedNew.isEmpty || configurationTypesHandedNew.isDisjoint(with: NodeRecords.mockConfigurationTypesEvaluatingDefaults(in: world)) else {
+		guard !NodeRecords.mockLeftOutEdgeEvaluatesDefault(in: world) else {
 			report(refusal: .mockLeftOutEdgeEvaluatesDefault, everyRefusal: { [.mockLeftOutEdgeEvaluatesDefault] }, isLaidOut: false, recordCount: 0)
 			return nil
 		}
