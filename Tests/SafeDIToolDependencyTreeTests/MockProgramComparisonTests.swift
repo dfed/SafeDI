@@ -109,6 +109,14 @@ struct MockProgramComparisonTests {
 	}
 
 	@Test
+	func compare_isEqual_whenAHomeIsDeclaredAndCalledOnANestedTypesWholeName() {
+		let worker = Self.edited(Self.actorStoreHomes[0], replacing: "S3169_ActorHelper.__safeDI_mockBuilder(", with: "Feature.S3169_ActorHelper.__safeDI_mockBuilder(")
+		let helper = Self.edited(Self.actorStoreHomes[1], replacing: "extension S3169_ActorHelper {", with: "extension Feature.S3169_ActorHelper {")
+		let records = Self.edited(Self.actorStoreRecords, replacing: "S3169_ActorHelper.__safeDI_mockBuilder(", with: "Feature.S3169_ActorHelper.__safeDI_mockBuilder(")
+		#expect(MockProgramComparison.compare(records: (records, [worker, helper]), walk: (Self.actorStoreWalk, [])) == .equal)
+	}
+
+	@Test
 	func compare_isEqual_whenAFunctionIsNamedByARawIdentifier() {
 		let records = Self.ifAvailableRecords.replacingOccurrences(of: "__safeDI_ifAvailableScreen(", with: "`__safeDI_if available screen`(")
 		#expect(MockProgramComparison.compare(records: (records, []), walk: (Self.ifAvailableWalk, [])) == .equal)
