@@ -217,13 +217,6 @@ public enum RootFunctionHoisting {
 		let declarations: [GeneratedCode]
 		/// The body, without the root functions the root declares at its top.
 		let body: [GeneratedCode]
-		/// The root functions the body reaches, once per name, as the walk that found them reached them; empty where the
-		/// hoisting was not found by walking the body (`TypeKeyBody.statements(ofFunctionBody:…)`).
-		var reachedRecords: [RootFunctionRecord] = []
-		/// How many times the body reaches each root function, by name, once per call that reaches it; empty where
-		/// `reachedRecords` is.
-		var reachedOccurrenceCountByName: [String: Int] = [:]
-
 		/// The body preceded by the root functions it declares once.
 		var hoistedStatements: [GeneratedCode] {
 			declarations + body
@@ -282,7 +275,7 @@ public enum RootFunctionHoisting {
 		// A body written in its fill declares no function, so its name is in scope nowhere.
 		let rootFunctionNames = Set(records.map(\.name))
 		guard !declared.isEmpty else {
-			return Hoisting(rootFunctionNames: rootFunctionNames, declaredNames: [], declarations: [], body: statements, reachedRecords: found.records, reachedOccurrenceCountByName: found.occurrenceCountByName)
+			return Hoisting(rootFunctionNames: rootFunctionNames, declaredNames: [], declarations: [], body: statements)
 		}
 		let declaredNames = Set(declared.map(\.name))
 		// A fill the root declares holds the root functions its tree declares, which the root declares beside it.
@@ -293,32 +286,7 @@ public enum RootFunctionHoisting {
 				.omittingRootFunctions(record.hoisted(atIndentation: indentation, isSendable: sendable.contains(record.name), omittingRootFunctionsNamed: declaredNames), named: declaredNames)
 			},
 			body: [.omittingRootFunctions(.lines(statements), named: declaredNames)],
-			reachedRecords: found.records,
-			reachedOccurrenceCountByName: found.occurrenceCountByName,
 		)
-	}
-
-	/// Whether two fills that the body `hoisting` was found in holds, and that the root declares once each
-	/// (`RootFunctionRecord.sharedFill`), write one body after their declarations' first lines, apart from binding what
-	/// they are handed (`let x = scope_x`): the tree then declares that body once more, as a function named by its text in
-	/// the path key's layout (`ScopeGenerator.sharedFillBodyFunction`), which no record names. So does one such fill the
-	/// body reaches through two calls (a place two seam calls pass up), each of whose copies in the tree calls that body.
-	/// It reads the records the hoisting's walk found, so the body is walked once. A fill the root keeps in place, written
-	/// in the function of each call that holds it as the tree writes it, is no fill the root declares once, so it is not
-	/// read.
-	static func holdsFillsWritingOneBody(_ hoisting: Hoisting) -> Bool {
-		var bodies = Set<String>()
-		for record in hoisting.reachedRecords where record.key.calledSeam != nil && hoisting.declaredNames.contains(record.name) {
-			guard let text = record.key.text else { continue }
-			guard hoisting.reachedOccurrenceCountByName[record.name, default: 0] < 2 else { return true }
-			// safedi-source-rule: allow stringScan — reads the text of each fill the root declares once, once per laid-out root.
-			let body = text.split(separator: "\n", omittingEmptySubsequences: false).dropFirst().filter { line in
-				// safedi-source-rule: allow stringScan — one line of a fill's text, once per laid-out root.
-				!line.trimmingCharacters(in: .whitespaces).hasPrefix("let ") || !(line.contains(" = scope_") || line.contains(" = scope."))
-			}
-			guard bodies.insert(body.joined(separator: "\n")).inserted else { return true }
-		}
-		return false
 	}
 
 	/// The names of the root functions `codes` hold outside every other root function: omitting those omits every root
@@ -523,6 +491,75 @@ struct FillBodyFunction: Sendable {
 	/// fill binds its fields and holds the body itself, as a fill that shares no body does.
 	let inPlace: GeneratedCode
 
+	/// A fill's function, named `name` and taking `parameters`, that calls the function `body` is the body of, which takes
+	/// `bodyParameters` and is named after the hash of its text (`ReservedName.fillBodyFunctionName(hash:)`), passing it
+	/// `arguments` under `argumentLabels` (each argument's own label where `nil`). That function reads only its parameters and
+	/// the functions it calls by name, `calls` (`ScopeGenerator.sharesFillBody(handedParameterFields:)`), so every fill whose
+	/// body writes the same text calls one function, which the root declares once (`RootFunctionHoisting`). The arguments are
+	/// read in the order the fill bound its fields, so each value is read, and created, where it was. Where only one fill of
+	/// the root calls the function, the root declares none and the fill's function holds `inPlaceBody`, its statements as a
+	/// fill that shares no body writes them. The tree and node records write a fill that shares its body alike.
+	static func sharedFill(
+		named name: String,
+		parameters: [String],
+		bodyParameters: [String],
+		arguments: [String],
+		argumentLabels: [String]?,
+		returnType: String,
+		body: FillBodyLayout,
+		inPlaceBody: [GeneratedCode],
+		isSendable: Bool,
+		calls: [String],
+	) -> GeneratedCode {
+		let indent = ScopeGenerator.standardIndent
+		let prefix = ScopeGenerator.localFunctionPrefix(isSendable: isSendable)
+		let signatureAfterName = "(\(bodyParameters.joined(separator: ", "))) -> \(returnType) {"
+		// Named after the text of its tree in the path key's layout, which the type key's layout is a function of.
+		let statements = GeneratedCode.lines(body.pathStatements)
+		let heldNames = RootFunctionHoisting.outermostNames(in: [statements])
+		let statementsText = GeneratedCode.omittingRootFunctions(statements, named: heldNames).spelled()
+		var hash = SeamSignatureHash()
+		hash.combine(prefix + signatureAfterName)
+		// The name reads nothing an integration or a checkout spells its own way: a seam call's guard comment, a file's
+		// path. The key keeps the whole text, so two bodies that differ only there are two keys of one name, each kept
+		// where its call declares it.
+		hash.combine(GeneratedCodeText.withoutIntegrationSpellings(statementsText))
+		let bodyName = ReservedName.fillBodyFunctionName(hash: hash.hexadecimal)
+		let labels = argumentLabels ?? arguments
+		let argumentList = zip(labels, arguments).map { "\($0.spelledAsArgumentLabel): \($1)" }.joined(separator: ", ")
+		let bodyRecord = RootFunctionRecord(
+			key: RootFunctionKey(
+				calledSeam: nil,
+				level: bodyName,
+				isSendable: isSendable,
+				inlinedFillKeys: [],
+				fillsTakingPayloadFields: [],
+				typesDeclaredEscaping: [],
+				labelsHiddenByReenteringCalls: [],
+				indentation: "",
+				text: prefix + signatureAfterName + "\n" + statementsText,
+			),
+			name: bodyName,
+			declaration: .fillBody(
+				FillBodyFunction(
+					declaration: "\(prefix)func \(bodyName)\(signatureAfterName)",
+					body: body,
+					isSendable: isSendable,
+					call: .text("\(indent)return \(bodyName)(\(argumentList))"),
+					inPlace: .lines(inPlaceBody),
+				),
+				inPlaceIndentation: indent,
+			),
+			isSendable: isSendable,
+			calls: calls,
+		)
+		return ScopeGenerator.fillFunction(
+			declaredBy: "\(prefix)func \(name)(\(parameters.joined(separator: ", "))) -> \(returnType) {",
+			body: [.rootFunction(bodyRecord)],
+			isSendable: isSendable,
+		)
+	}
+
 	/// The function with its tree in the path key's layout, as a call writes it where the root does not declare it.
 	var pathCode: GeneratedCode {
 		ScopeGenerator.fillFunction(declaredBy: declaration, body: body.pathStatements, isSendable: isSendable)
@@ -542,6 +579,9 @@ struct FillBodyLayout: Sendable {
 	let tree: [GeneratedCode]
 	let outerDeclarations: [Property]
 	let trailing: [GeneratedCode]
+	/// The code the type key lays the tree out from, where it is not `tree`: a fill's place, where node records write
+	/// `tree` laid out already (`FilledCallRecords.Fill`).
+	var typeKeyTree: [GeneratedCode]?
 
 	/// The statements with the tree in the path key's layout.
 	var pathStatements: [GeneratedCode] {
@@ -553,7 +593,7 @@ struct FillBodyLayout: Sendable {
 	/// statement the type key keeps in the path key's code is written as text, which no omission around it reaches.
 	func laidOutStatements(omittingRootFunctionsNamed declaredNames: Set<String>) -> [GeneratedCode] {
 		guard leading.isEmpty,
-		      let statements = TypeKeyBody.statements(ofFunctionBody: tree, outerDeclarations: outerDeclarations, omittingRootFunctionsNamed: declaredNames, indentation: ScopeGenerator.standardIndent)
+		      let statements = TypeKeyBody.statements(ofFunctionBody: typeKeyTree ?? tree, outerDeclarations: outerDeclarations, omittingRootFunctionsNamed: declaredNames, indentation: ScopeGenerator.standardIndent)
 		else { return pathStatements }
 		return statements + trailing
 	}

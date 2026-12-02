@@ -107,6 +107,7 @@ struct FilledCallRecords: Sendable {
 					innerScopeParameters: facts.innerScopeParameters,
 					declaresFunction: facts.declaresFunction,
 					readLabels: facts.labelsReceived,
+					holdsPlace: facts.holdsPlace,
 				)
 			},
 			dispatchers: levels.dispatchers,
@@ -329,8 +330,9 @@ public struct FilledCallRecordsObservation: Sendable {
 			} catch {
 				continue
 			}
-			// A deliberate gap: no record spells a fill the root declares once for every call, which calls the body it shares
-			// (`ScopeGenerator.sharesFillBody(handedParameterFields:)`), so such a call is left unobserved.
+			// The functions are spelled up to each fill's tree, which a fill the root declares once for every call does not
+			// write: it calls the body it shares (`FillBodyFunction.sharedFill`), which the comparison of the root's layout with
+			// the tree's checks, so such a call is left unobserved here.
 			guard records.decisions.rootFunctionFillKeys.isEmpty else { continue }
 			functions.merge(records.spelledFunctions(typesDeclaredEscaping: typesDeclaredEscaping), uniquingKeysWith: { first, _ in first })
 			// The tree writes no record of a call in a world with a loop of builders it refuses, whose members' functions rebind

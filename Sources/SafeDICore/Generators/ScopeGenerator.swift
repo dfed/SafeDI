@@ -10758,14 +10758,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		return Self.fillFunction(declaredBy: "\(Self.localFunctionPrefix(isSendable: isSendable))func \(functionName)(\(parameters.joined(separator: ", "))) -> \(hole.builtType.asSource) {", body: bindings + body, isSendable: isSendable)
 	}
 
-	/// A fill's function, named `name` and taking `parameters`, that calls the function `body` is the body of, which takes
-	/// `bodyParameters` and is named after the hash of its text (`ReservedName.fillBodyFunctionName(hash:)`), passing it
-	/// `arguments` under `argumentLabels` (each argument's own label where `nil`). That function reads only its parameters and
-	/// the functions it calls by name (`sharesFillBody(handedParameterFields:)`), so every fill whose body writes the same text
-	/// calls one function, which the root declares once (`RootFunctionHoisting`); where it does not, the fill's function
-	/// declares it, as it declared its body before. The arguments are read in the order the fill bound its fields, so each
-	/// value is read, and created, where it was. Where only one fill of the root calls the function, the root declares none
-	/// and the fill's function holds `inPlaceBody`, its statements as a fill that shares no body writes them.
+	/// A fill's function that calls the function its body is the body of (`FillBodyFunction.sharedFill`), whose text calls
+	/// the fills and dispatchers this fill names by name.
 	nonisolated private func sharedFillBodyFunction(
 		named name: String,
 		parameters: [String],
@@ -10777,52 +10771,17 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		inPlaceBody: [GeneratedCode],
 		isSendable: Bool,
 	) -> GeneratedCode {
-		let indent = Self.standardIndent
-		let prefix = Self.localFunctionPrefix(isSendable: isSendable)
-		let signatureAfterName = "(\(bodyParameters.joined(separator: ", "))) -> \(returnType) {"
-		// Named after the text of its tree in the path key's layout, which the type key's layout is a function of.
-		let statements = GeneratedCode.lines(body.pathStatements)
-		let heldNames = RootFunctionHoisting.outermostNames(in: [statements])
-		let statementsText = GeneratedCode.omittingRootFunctions(statements, named: heldNames).spelled()
-		var hash = SeamSignatureHash()
-		hash.combine(prefix + signatureAfterName)
-		// The name reads nothing an integration or a checkout spells its own way: a seam call's guard comment, a file's
-		// path. The key keeps the whole text, so two bodies that differ only there are two keys of one name, each kept
-		// where its call declares it.
-		hash.combine(GeneratedCodeText.withoutIntegrationSpellings(statementsText))
-		let bodyName = ReservedName.fillBodyFunctionName(hash: hash.hexadecimal)
-		let labels = argumentLabels ?? arguments
-		let argumentList = zip(labels, arguments).map { "\($0.spelledAsArgumentLabel): \($1)" }.joined(separator: ", ")
-		let bodyRecord = RootFunctionRecord(
-			key: RootFunctionKey(
-				calledSeam: nil,
-				level: bodyName,
-				isSendable: isSendable,
-				inlinedFillKeys: [],
-				fillsTakingPayloadFields: [],
-				typesDeclaredEscaping: [],
-				labelsHiddenByReenteringCalls: [],
-				indentation: "",
-				text: prefix + signatureAfterName + "\n" + statementsText,
-			),
-			name: bodyName,
-			declaration: .fillBody(
-				FillBodyFunction(
-					declaration: "\(prefix)func \(bodyName)\(signatureAfterName)",
-					body: body,
-					isSendable: isSendable,
-					call: .text("\(indent)return \(bodyName)(\(argumentList))"),
-					inPlace: .lines(inPlaceBody),
-				),
-				inPlaceIndentation: indent,
-			),
+		FillBodyFunction.sharedFill(
+			named: name,
+			parameters: parameters,
+			bodyParameters: bodyParameters,
+			arguments: arguments,
+			argumentLabels: argumentLabels,
+			returnType: returnType,
+			body: body,
+			inPlaceBody: inPlaceBody,
 			isSendable: isSendable,
 			calls: referencedFillNamesByKey.values.sorted(),
-		)
-		return Self.fillFunction(
-			declaredBy: "\(prefix)func \(name)(\(parameters.joined(separator: ", "))) -> \(returnType) {",
-			body: [.rootFunction(bodyRecord)],
-			isSendable: isSendable,
 		)
 	}
 

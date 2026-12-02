@@ -82,6 +82,9 @@ struct FillFacts: Sendable {
 	/// root's call that holds no call of its own (`NodeRecordRefusal.fillHoldsCall`), since only a seam's own tree holds its
 	/// hole sites.
 	let readsInnerScopes: Bool
+	/// Whether the fill's tree builds a place of the calling seam's holes or passes one up, which keeps the fill's body
+	/// its own (`FillEmissionDecisions.Fill.holdsPlace`), whether or not it reads the inner-scope levels.
+	var holdsPlace = false
 	/// The structs of levels the fill takes on a carried route (`FillCallerReads.innerScopeParameters`), the last of
 	/// `parametersTaken`; empty where it reads none.
 	let innerScopeParameters: [SeamSignature.Hole.Field]
@@ -318,7 +321,12 @@ struct FillFacts: Sendable {
 			// A public mock's root binds a value again in the forms its tree reads, so a level can hold a label in a form the
 			// fill's tree does not read, which the fill then reads from the caller: the forms it reads decide what it binds.
 			let formsRead = scope.publicMockCall == nil ? nil : scope.fillReceivedProperties[fill.hole.site] ?? []
-			allFacts.append(facts(of: fill, node: fillNode, call: call, readingForms: formsRead, in: world, readsInnerScopes: levelsOfCallingTree != nil && readsInnerScopes(fillNode, in: world), log: &log))
+			// Only a seam's own tree holds its hole sites, so only a fill of a call in it can build one of its places.
+			let holdsPlace = levelsOfCallingTree != nil && holdsPlace(fillNode, in: world)
+			let readsInnerScopes = holdsPlace && world.property(of: fillNode)?.propertyType.isSendable != true
+			var fillFacts = facts(of: fill, node: fillNode, call: call, readingForms: formsRead, in: world, readsInnerScopes: readsInnerScopes, log: &log)
+			fillFacts.holdsPlace = holdsPlace
+			allFacts.append(fillFacts)
 		}
 		return .facts(allFacts)
 	}
@@ -356,11 +364,10 @@ struct FillFacts: Sendable {
 		return false
 	}
 
-	/// Whether the fill whose node is `node` is handed the structs of its own level (`ScopeGenerator.readsFillInnerScopes`):
-	/// its tree holds a site of the calling tree's holes, or a call that passes a place up, and it builds its type in no
-	/// `@Sendable` builder function of the type's own.
-	private static func readsInnerScopes(_ node: DeclarationID, in world: TypeFactsGraph) -> Bool {
-		guard world.property(of: node)?.propertyType.isSendable != true else { return false }
+	/// Whether the tree of the fill whose node is `node` holds a site of the calling tree's holes, or a call that passes a
+	/// place up (`ScopeGenerator.containsBuildSite`). Such a fill is handed the structs of its own level
+	/// (`ScopeGenerator.readsFillInnerScopes`) where it builds its type in no `@Sendable` builder function of the type's own.
+	private static func holdsPlace(_ node: DeclarationID, in world: TypeFactsGraph) -> Bool {
 		var pending = [node]
 		var visited: Set = [node]
 		while let declaration = pending.popLast() {

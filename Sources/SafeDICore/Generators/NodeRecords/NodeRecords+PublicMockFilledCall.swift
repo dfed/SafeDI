@@ -312,6 +312,7 @@ struct PublicMockCallFillRecords: Sendable {
 					innerScopeParameters: facts.innerScopeParameters,
 					declaresFunction: facts.declaresFunction,
 					readLabels: facts.labelsReceived,
+					holdsPlace: facts.holdsPlace,
 				)
 			},
 			dispatchers: levels.dispatchers,
