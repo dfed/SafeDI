@@ -4981,6 +4981,21 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(!aspects.contains(.mockCode))
 	}
 
+	/// Seeds 93 and 974 of the public mock corpus, the pass-through ring and the twin draw's cycle of `.public` types:
+	/// where one naming leaves the cycle's field out, the functions of the types only that field reaches are handed only
+	/// new configurations, so they pass each `.public` type's `__safeDI_init` the builder `nil`, build each child with no
+	/// override, and, in seed 93's ring of three, hand the next link a new configuration, where the other naming reads each
+	/// from the configuration the field hands them. The override goes with the field, which `computeCycleEdges` places by
+	/// names; this goes once it no longer does.
+	@Test(arguments: [93, 974] as [UInt64])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func renamedGraphFailures_nameOnlyThePresenceOfAConfigurationField_whenALaidOutPublicMocksCycleOfPublicTypesDropsAField(seed: UInt64) async throws {
+		let (toolRuns, mockRootReports) = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateMockPublic]))
+
+		#expect(mockRootReports.contains { $0.isLaidOutFromNodeRecords })
+		#expect(Set(toolRuns.renamedGraphFailures.map(\.renamedGraphDifference)) == [.mockConfigurationFieldPresence])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenALaidOutMockBuildsWithNoOverrideATypeAKeptConfigurationReaches() async throws {
@@ -5810,6 +5825,101 @@ struct SafeDIToolGraphFuzzerTests {
 			"@Instantiable(generateMock: true)\npublic final class \(prefix)T7: Instantiable, Sendable {\n\tpublic init(t8Builder: SendableInstantiator<\(prefix)T8>, theme: Int = 1) {\n\t\tself.t8Builder = t8Builder\n\t}\n\t@Instantiated let t8Builder: SendableInstantiator<\(prefix)T8>\n}\n",
 			"@Instantiable(generateMock: true)\npublic final class \(prefix)T8: Instantiable, Sendable {\n\tpublic init(t7Builder: SendableInstantiator<\(prefix)T7>, count: Int = 2, size: Int = 3) {\n\t\tself.t7Builder = t7Builder\n\t}\n\t@Instantiated let t7Builder: SendableInstantiator<\(prefix)T7>\n}\n",
 		])
+	}
+
+	/// A `.public` mock of `T0`, which builds `T1`, the first of `links`, each a `.public` type that builds the next
+	/// through an `Instantiator` and the last the first again, a lazy cycle, and builds a `Leaf` where it has one: the
+	/// public mock corpus's pass-through ring (`drawPassThroughRingPublicMock`). Each link's mock is laid out as a function
+	/// that returns the link's `__safeDI_init`, which takes the link's builder as `safeDIBuilder`.
+	private static func publicMockRingFixture(links: [(name: String, buildsLeaf: Bool)]) -> GraphFuzzerFixture {
+		let prefix = mockDifferencePrefix
+		var files = [
+			"@Instantiable\npublic final class \(prefix)Leaf: Instantiable {\n\tpublic init() {}\n}\n",
+			"@Instantiable(generateMock: .public)\npublic final class \(prefix)T0: Instantiable {\n\tpublic init(first: \(prefix)\(links[0].name)) {\n\t\tself.first = first\n\t}\n\t@Instantiated let first: \(prefix)\(links[0].name)\n}\n",
+		]
+		for (index, link) in links.enumerated() {
+			let next = links[(index + 1) % links.count].name
+			let dependencies = (link.buildsLeaf ? [(label: "leaf", type: "\(prefix)Leaf")] : []) + [(label: "next\(index)Builder", type: "Instantiator<\(prefix)\(next)>")]
+			let parameters = dependencies.map { "\($0.label): \($0.type)" }.joined(separator: ", ")
+			let assignments = dependencies.map { "\t\tself.\($0.label) = \($0.label)\n" }.joined()
+			let instantiated = dependencies.map { "\t@Instantiated let \($0.label): \($0.type)\n" }.joined()
+			files.append("@Instantiable\npublic final class \(prefix)\(link.name): Instantiable {\n\tpublic init(\(parameters)) {\n\(assignments)\t}\n\(instantiated)}\n")
+		}
+		return GraphFuzzerFixture(seed: 1_000_000_011, swiftFileContent: files)
+	}
+
+	/// The differences of a field's presence, in `T0`'s mock and the configuration file, that a renaming which moves a
+	/// ring's dropped field shows.
+	private static var ringFieldPresenceDescriptions: [String] {
+		[
+			"which configuration fields its generated mock has, in \(mockFileName(of: "T0"))",
+			"which configuration fields its generated mock has, in SafeDIMockConfiguration.swift",
+		]
+	}
+
+	/// Seeds 93 and 974 of the public mock corpus: the naming that keeps a field the other drops hands `T2`'s function that
+	/// field, a configuration nothing can set an override in once the field reads as a new one, so it passes `T2`'s
+	/// `__safeDI_init` the builder that configuration holds, where the other naming passes `nil`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_namePresence_whenALaidOutPublicTypeNoConfigurationReachesPassesItsInitializerTheHandedBuilder() async throws {
+		let differences = try await Self.differences(of: Self.publicMockRingFixture(links: [("T1", false), ("T2", false)]), under: Self.reversalOfTypeNames)
+
+		#expect(differences.map(\.description) == Self.ringFieldPresenceDescriptions)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutPublicTypeNoConfigurationReachesPassesItsInitializerAnotherField() async throws {
+		let differences = try await Self.differences(of: Self.publicMockRingFixture(links: [("T1", false), ("T2", false)]), under: Self.reversalOfTypeNames, editingOutcome: { files in
+			let fileName = Self.mockFileName(of: "T0")
+			files[fileName] = Self.replacing("next1Builder: next1Builder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)", with: "next1Builder: next1Builder, safeDIBuilder: __safeDI_entered.configuration.otherBuilder)", in: files[fileName])
+		})
+
+		#expect(differences.filter { $0.fileName == Self.mockFileName(of: "T0") }.map(\.aspect) == [.mockCode])
+	}
+
+	/// Seed 974 of the public mock corpus: the function of `T2`, which no configuration able to set an override reaches,
+	/// reads its child's override in the naming that keeps the field, and builds the child with none in the other.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_namePresence_whenALaidOutFunctionNoConfigurationReachesReadsAChildsOverride() async throws {
+		let differences = try await Self.differences(of: Self.publicMockRingFixture(links: [("T1", false), ("T2", true)]), under: Self.reversalOfTypeNames)
+
+		#expect(differences.map(\.description) == Self.ringFieldPresenceDescriptions)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutFunctionNoConfigurationReachesHandsAChildsOverrideOtherArguments() async throws {
+		let differences = try await Self.differences(of: Self.publicMockRingFixture(links: [("T1", false), ("T2", true)]), under: Self.reversalOfTypeNames, editingOutcome: { files in
+			let fileName = Self.mockFileName(of: "T0")
+			files[fileName] = Self.replacing("{ safeDIBuilder() } else { \(Self.mockDifferencePrefix)Leaf() }", with: "{ safeDIBuilder(next1Builder) } else { \(Self.mockDifferencePrefix)Leaf() }", in: files[fileName])
+		})
+
+		#expect(differences.filter { $0.fileName == Self.mockFileName(of: "T0") }.map(\.aspect) == [.mockCode])
+	}
+
+	/// Seed 93 of the public mock corpus: under the move, the naming that keeps the field from `T1` to `T2` hands it to
+	/// `T2`'s function, which hands its own field for `T3` on to `T3`'s; the other naming hands each a new configuration.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_namePresence_whenALaidOutFunctionNoConfigurationReachesHandsOnAFieldOfItsConfiguration() async throws {
+		let differences = try await Self.differences(of: Self.publicMockRingFixture(links: [("T1", false), ("T2", false), ("T3", false)]), under: Self.moveOfTypeNames)
+
+		#expect(differences.map(\.description) == Self.ringFieldPresenceDescriptions)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutFunctionNoConfigurationReachesHandsOnAConfigurationOfAnotherType() async throws {
+		let prefix = Self.mockDifferencePrefix
+		let differences = try await Self.differences(of: Self.publicMockRingFixture(links: [("T1", false), ("T2", false), ("T3", false)]), under: Self.moveOfTypeNames, editingRenamedOutcome: { files in
+			let fileName = Self.mockFileName(of: "T0")
+			files[fileName] = Self.replacing("__safeDI_entered.entering(1, __safeDI_\(prefix)T3_MockConfiguration())", with: "__safeDI_entered.entering(1, __safeDI_\(prefix)T2_MockConfiguration())", in: files[fileName])
+		})
+
+		#expect(differences.filter { $0.fileName == Self.mockFileName(of: "T0") }.map(\.aspect) == [.mockCode])
 	}
 
 	@Test(.mocksByTheWalk)
