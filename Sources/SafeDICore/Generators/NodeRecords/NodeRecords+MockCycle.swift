@@ -219,25 +219,38 @@ extension NodeRecords {
 			// edge the configurations leave out alone, reads no field of the configuration that body was handed: the walk
 			// calls the mock with no override there (`MockLowering.Walk.publicMockCallNode`).
 			return .place(PlacePlan(code: .empty, record: .built(built.callingPublicMockWithNoOverride)))
-		} else if built.hasFunction, takesMockEnteredPlaces(parent, in: slots), slots.mayBeEnteredLeftOutByDeclaration[Int(parent)], !isConfigured(declaration, in: world) {
-			// A node a closure overrides, built in its own function in the body of a place that may be entered along an edge
-			// the configurations leave out, is built there as the walk builds it, with no override: reading its field would
-			// make that body's configuration afresh and evaluate defaults no construction keeps. So the call hands `nil`
-			// where the place was entered so.
-			built.passedArguments = built.passedArguments.map { argument in
-				argument.parameterName == ReservedName.mockOverridesParameterName
-					? PassedArgument(
-						parameterName: argument.parameterName,
-						type: argument.type,
-						value: .choice(
-							byMember: ReservedName.mockEnteredIsLeftOutMemberName,
-							of: .passedArgument(ReservedName.mockEnteredPlacesParameterName),
-							whenSet: .spliced([.text("nil")]),
-							otherwise: argument.value,
-						),
-						staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions,
+		} else if takesMockEnteredPlaces(parent, in: slots), slots.mayBeEnteredLeftOutByDeclaration[Int(parent)], !isConfigured(declaration, in: world) {
+			// A node a closure overrides, built in the body of a place that may be entered along an edge the configurations
+			// leave out, is built there as the walk builds it, with no override: reading its field would make that body's
+			// configuration afresh and evaluate defaults no construction keeps. So the body reads `nil` where the place was
+			// entered so: in the argument it hands the node's function, or in the closure a node built in place tries first.
+			let unlessEnteredLeftOut = { (value: ValuePath) in
+				ValuePath.choice(
+					byMember: ReservedName.mockEnteredIsLeftOutMemberName,
+					of: .passedArgument(ReservedName.mockEnteredPlacesParameterName),
+					whenSet: .spliced([.text("nil")]),
+					otherwise: value,
+				)
+			}
+			if built.hasFunction {
+				built.passedArguments = built.passedArguments.map { argument in
+					argument.parameterName == ReservedName.mockOverridesParameterName
+						? PassedArgument(parameterName: argument.parameterName, type: argument.type, value: unlessEnteredLeftOut(argument.value), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+						: argument
+				}
+			} else {
+				built.alternatives = built.alternatives.map { alternative in
+					var read = ConstructionAlternative(
+						closure: unlessEnteredLeftOut(alternative.closure),
+						bindingName: alternative.bindingName,
+						requiresAbsent: alternative.requiresAbsent,
+						use: alternative.use,
+						resultWrapper: alternative.resultWrapper,
 					)
-					: argument
+					read.positionsCalledWithArgumentAsRead = alternative.positionsCalledWithArgumentAsRead
+					read.argumentsMadeOfOtherArguments = alternative.argumentsMadeOfOtherArguments
+					return read
+				}
 			}
 		} else {
 			guard overrides != mockOverridesOfChildren(of: firstParent, in: world, slots: slots) else { return place }
