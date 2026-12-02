@@ -26,7 +26,27 @@ extension NodeRecords {
 	/// discharges `uncoveredDependency` where it binds every place it instantiates from a builder (`fillPlaceDischarges(of:in:)`).
 	static func fillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> NodeRecordClaim? {
 		guard NodeRecordsObservation.recordsFilledCalls, world.construction(of: declaration) == .fill else { return nil }
-		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union([.construction]).union(fillPlaceDischarges(of: declaration, in: world)))
+		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union([.construction]).union(fillPlaceDischarges(of: declaration, in: world)).union(fillOnlyIfAvailableDischarges(in: world)))
+	}
+
+	/// `onlyIfAvailable` where the node is a fill, or a node a fill's tree builds, in a mock root's world: its construction
+	/// passes each receive only if available of its type the declaration of its label the fill binds, takes or captures, or
+	/// one its tree declares, as the walk does, where the world finds that receive answered on the node's path
+	/// (`requireReceivesOnlyIfAvailableAnswered(of:variant:in:answers:)`, which the record asks). Empty in a production
+	/// world, whose fills keep the refusal.
+	static func fillOnlyIfAvailableDischarges(in world: some NodeRecordVariantFacts) -> Set<NodeRecordRefusal> {
+		world.isMockWorld ? [.onlyIfAvailable] : []
+	}
+
+	/// Throws `onlyIfAvailable` where `answers` finds a receive only if available of `declaration`'s type unavailable at
+	/// `variant`: the record passes no receive `nil`, so such a node keeps its tree. That covers a receive nothing the fill
+	/// binds, takes, captures or builds answers, and one the world's build order finds unanswered where the walk orders the
+	/// caller's value before the call, since the fill reads it.
+	static func requireReceivesOnlyIfAvailableAnswered(of declaration: DeclarationID, variant: VariantID, in world: some NodeRecordVariantFacts, answers: OnlyIfAvailableAnswers) throws(NodeRecordRefusal) {
+		let receivedOnlyIfAvailable = world.scope(of: declaration).instantiable.dependencies.filter { $0.source == .received(onlyIfAvailable: true) }.map(\.property)
+		guard !receivedOnlyIfAvailable.isEmpty else { return }
+		let unavailable = answers.unavailableProperties(of: variant)
+		guard receivedOnlyIfAvailable.allSatisfy({ !unavailable.contains($0) }) else { throw .onlyIfAvailable }
 	}
 
 	/// `uncoveredDependency` where `declaration`, a fill or a node of a fill's tree in a mock root's world, instantiates
@@ -58,7 +78,7 @@ extension NodeRecords {
 	static func insideFillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
 		guard NodeRecordsObservation.recordsFilledCalls, filledCalls.isBuiltBeneathFill(declaration, in: world) else { return nil }
 		let builtWithMock: Set<NodeRecordRefusal> = world.construction(of: declaration) == .handWrittenMock ? [.construction] : []
-		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union(builtWithMock).union(fillPlaceDischarges(of: declaration, in: world)))
+		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union(builtWithMock).union(fillPlaceDischarges(of: declaration, in: world)).union(fillOnlyIfAvailableDischarges(in: world)))
 	}
 
 	/// The hand-written mock that builds `declaration`, a fill in a mock root's world or a node a fill's tree builds there,

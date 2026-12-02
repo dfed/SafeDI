@@ -785,6 +785,10 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.construction(of: declaration)
 	}
 
+	func mockConfigurationFieldArguments(of declaration: DeclarationID) -> [(position: Int, argument: Initializer.Argument)] {
+		graph.mockConfigurationFieldArguments(of: declaration)
+	}
+
 	func isOnCycle(_ declaration: DeclarationID) -> Bool {
 		graph.isOnCycle(declaration)
 	}
