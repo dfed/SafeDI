@@ -50,6 +50,10 @@ struct MockBuilderHome: Equatable, Sendable {
 		case nonisolatedInitializer
 		/// The row is built in the `@Sendable` family, where a home of a type on a global actor cannot be called.
 		case sendableFamily
+		/// The row calls, directly or beneath a callee, a row that holds no record, so the module's pass of rows never
+		/// places it (`MockWorldsExpandedRows.expand(_:rows:mockRootNames:reusing:into:countingWorkAs:)`) and no home can
+		/// be spelled of it: only a world built whole reaches it.
+		case callsRowWithoutRecord
 
 		var description: String {
 			switch self {
@@ -61,6 +65,7 @@ struct MockBuilderHome: Equatable, Sendable {
 			case .notHandedConfiguration: "not handed its configuration"
 			case .nonisolatedInitializer: "nonisolated initializer"
 			case .sendableFamily: "built in the Sendable family"
+			case .callsRowWithoutRecord: "calls a row with no record"
 			}
 		}
 	}
@@ -94,7 +99,8 @@ extension MockWorldsSharing {
 
 	/// The same, of `rows`, rows of `shared`, whose module's mocked types are the keys of `indexByMockedType`.
 	static func homeDecisions(rows: MockWorldsRows, shared: MockWorldsSharedGraph, indexByMockedType: [TypeDescription: Int], isDeclaredInModule: (Instantiable) -> Bool) -> [MockBuilderHome.Decision] {
-		rows.rows.map { row in
+		let callsRowWithoutRecord = rows.callsRowWithoutRecord
+		return rows.rows.enumerated().map { index, row in
 			guard case let .success(.built(record)) = row.content, record.hasFunction else { return .local(.noFunction) }
 			let declaration = shared.graph.declaration(of: row.sharedVariant)
 			let instantiable = shared.graph.scope(of: declaration).instantiable
@@ -115,6 +121,7 @@ extension MockWorldsSharing {
 			guard record.passedArguments.contains(where: { $0.parameterName == ReservedName.mockOverridesParameterName && $0.type == configurationType }) else { return .local(.notHandedConfiguration) }
 			guard MockHome.typeRefusal(of: instantiable) == nil else { return .local(.nonisolatedInitializer) }
 			guard !row.isInSendableFamily else { return .local(.sendableFamily) }
+			guard !callsRowWithoutRecord[index] else { return .local(.callsRowWithoutRecord) }
 			return .home(MockBuilderHome(
 				type: instantiable.concreteInstantiable,
 				mockAttributes: instantiable.mockAttributes,
@@ -171,4 +178,32 @@ public enum MockBuilderHomesObservation {
 	/// Whether the mocks the worlds' pre-pass lays out call their types' homes (`MockHomes`), which the module then
 	/// declares in each homed type's extension. Off unless a test turns it on, until the switch flips.
 	@TaskLocal public static var writesHomes = true
+}
+
+extension MockWorldsRows {
+	/// Whether each row calls, directly or beneath a callee, a row that holds no record, which the module's pass of rows
+	/// never places (`MockWorldsExpandedRows.expand(_:rows:mockRootNames:reusing:into:countingWorkAs:)`), so neither is
+	/// the row. Each row is asked once, callees first.
+	var callsRowWithoutRecord: [Bool] {
+		var callsRowWithoutRecord = [Bool?](repeating: nil, count: rows.count)
+		// A row is entered once, so a loop of callees, which no row is a member of, could not walk forever.
+		var entered = Set<Int>()
+		for start in rows.indices {
+			var pending = [(row: start, calleesAsked: false)]
+			while let (row, calleesAsked) = pending.popLast() {
+				guard callsRowWithoutRecord[row] == nil, calleesAsked || entered.insert(row).inserted else { continue }
+				let callees = rows[row].callees.map(Int.init)
+				guard calleesAsked else {
+					pending.append((row, true))
+					pending += callees.map { (row: $0, calleesAsked: false) }
+					continue
+				}
+				callsRowWithoutRecord[row] = callees.contains { callee in
+					guard case .success = rows[callee].content else { return true }
+					return callsRowWithoutRecord[callee] == true
+				}
+			}
+		}
+		return callsRowWithoutRecord.map { $0 == true }
+	}
 }

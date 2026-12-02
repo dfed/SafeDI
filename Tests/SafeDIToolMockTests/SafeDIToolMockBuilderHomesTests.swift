@@ -621,6 +621,36 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func homes_keepRowLocal_whenRowCallsRowWithNoRecord() async throws {
+		let rows = try await Self.homes(filesToDelete: &filesToDelete, screenProperty: "featureBuilder: Instantiator<Feature>", featureDeclaration: """
+		@Instantiable(generateMock: true)
+		public struct Feature: Instantiable {
+		    public init(client: Client) {
+		        self.client = client
+		    }
+
+		    @Instantiated let client: Client
+		}
+
+		@Instantiable
+		extension Client: Instantiable {
+		    public static func instantiate(retryCount: Int = 3, pollInterval: @autoclosure @escaping @Sendable () -> Int = 3) -> Client {
+		        Client()
+		    }
+		}
+
+		public struct Client {
+		    public init() {}
+		}
+		""")
+		#expect(rows == [
+			"0 featureBuilder: Instantiator<Feature>: local, calls a row with no record",
+			"1 client: Client: local, no function",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func homes_keepRowLocal_whenAnotherModuleWritesMockedTypesMock() async throws {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Feature.swift": """
