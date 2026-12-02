@@ -289,7 +289,8 @@ public enum BitColumnSpaceObservation {
 	public enum Finding: Sendable, Equatable {
 		/// A row of a space was handed this ID, which the space does not hold, and left it out.
 		case idOutsideSpace(Int32)
-		/// `ReadsFromAbove` was handed hidden rows whose columns are numbered otherwise than its own reads'.
+		/// `ReadsFromAbove` was handed hidden rows, or made-again calls' answered rows, whose columns are numbered otherwise
+		/// than its own reads'.
 		case foldOverRowsOfOtherSpaces
 	}
 
@@ -361,7 +362,7 @@ struct ReadsFromAbove: Sendable {
 	///     hides: what a fill's scope struct hands the fill along the call's fill edge. `nil` where no edge hides any.
 	///   - madeAgain: The world's made-again calls, or `nil` for a world with no loop of builders.
 	init(graph: OrderedGraph<some Hashable & Sendable>, own: BitRows, hidden: BitRows, followsEdge: (_ edgeIndex: Int) -> Bool = { _ in true }, hiddenAtEdge: BitRows? = nil, madeAgain: MadeAgainEdges? = nil) {
-		if let observer = BitColumnSpaceObservation.observer, !([hidden] + (hiddenAtEdge.map { [$0] } ?? [])).allSatisfy({ $0.sharesColumns(with: own) }) {
+		if let observer = BitColumnSpaceObservation.observer, !([hidden] + (hiddenAtEdge.map { [$0] } ?? []) + (madeAgain.map { [$0.answered] } ?? [])).allSatisfy({ $0.sharesColumns(with: own) }) {
 			observer(.foldOverRowsOfOtherSpaces)
 		}
 		var rows = BitRows(sharingColumnsOf: own)
