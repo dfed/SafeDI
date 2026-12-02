@@ -203,6 +203,16 @@ class Maker:
         return f"{{ {head}{body} }}"
 
 
+def spell_parameter(maker, type_text, tag):
+    """A mock() parameter's argument: an @autoclosure takes the expression itself, any other closure a closure, a value
+    a value. (Spelling every closure bare, as bare-autoclosures.py did after the fact, dropped every probe of a builder
+    parameter such as `apiSendableBuilder: (@Sendable () -> any Api)?`, the kind lane 7's defect hid in.)"""
+    shape = closure_shape(type_text)
+    if shape is None: return maker.build(type_text, {}, tag)
+    if "@autoclosure" in type_text: return maker.build(shape[1], {}, tag)
+    return maker.closure(type_text, tag)
+
+
 def struct_of(type_text, structs):
     type_text = strip_attributes(type_text)
     return type_text if type_text in structs else None
@@ -283,7 +293,7 @@ def main():
         required, required_by_label = [], {}
         for label, type_text, has_default in params:
             if has_default: continue
-            value = maker.closure(type_text, label) if closure_shape(type_text) else maker.build(type_text, {}, label)
+            value = spell_parameter(maker, type_text, label)
             if value is None: break
             required.append(f"{label}: {value}"); required_by_label[label] = f"{label}: {value}"
         else:
@@ -294,7 +304,7 @@ def main():
             flat = []
             for label, type_text, has_default in params:
                 if not has_default or label == "safeDIOverrides": continue
-                value = maker.closure(type_text, "flat." + label) if closure_shape(type_text) else maker.build(type_text, {}, "flat." + label)
+                value = spell_parameter(maker, type_text, "flat." + label)
                 if value is None: continue
                 flat.append((label, f"{label}: {value}"))
             def call_with(flat_arguments, overrides_argument):

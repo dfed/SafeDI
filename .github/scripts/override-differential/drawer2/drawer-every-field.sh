@@ -11,7 +11,7 @@ RT=${DRAWER_RUNTIME:?a directory with SafeDI.swiftmodule and libSafeDI.a}; PLUGI
 rm -rf "${O:?}"; mkdir -p "$O/src"
 python3 -I $X/split-modules.py $K/g.swift $O/src > $O/order.txt
 python3 -I $X/drawer-override-probes.py $K/g.swift $(while read m p; do echo $K/off/$m.out.swift; done < $O/order.txt) > $O/probes.raw
-python3 -I $X/bare-autoclosures.py < $O/probes.raw > $O/probes.txt
+cp $O/probes.raw $O/probes.txt  # drawer-override-probes.py spells each @autoclosure itself
 for side in off on; do
   B=$O/b-$side; mkdir -p $B; libs=()
   while read -r m pkg; do

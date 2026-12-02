@@ -28,11 +28,16 @@ import random, sys
 # and now and then `ReadLeaf`, which `Screen` builds and which reads `token`, a label `Screen` declares, required or
 # only if available; `Leaf` holds a numbered `LeafPart` now and then, and `LeafShelf` builds `LeafHost` now and
 # then. Every leaf and screen numbers its constructions (`call`), so a merged or skipped one shifts them.
+# `l` adds, from a stream of its own, the value harness's two cells no drawer drew (cells-1202): `WidgetShelf`, in Lib
+# or App, a mock, an unmocked type, a `.public` mock or (in Lib) a seam, holding `Widget` through either family's lazy
+# wrapper, or in Lib by value; `ShelfHost`, a mock that builds the shelf by value, through an instantiator or lazily,
+# always when the shelf is unmocked, and through a `@Sendable` wrapper whenever the shelf holds `Widget` by value, so
+# that value is built inside a `@Sendable` function in `Widget`'s own module.
 WRAP_PLAIN = ("Instantiator", "LazilyInstantiated")
 WRAP_SENDABLE = ("SendableInstantiator", "SendableLazilyInstantiated")
 
 
-def gen(seed, reverse=False, mocks=False, wide=False, erased=False, cycle_leaf=False, holder=False, public_rows=False):
+def gen(seed, reverse=False, mocks=False, wide=False, erased=False, cycle_leaf=False, holder=False, public_rows=False, widget_cells=False):
     r = random.Random(seed ^ 0x47656E33)
     sendable = r.random() < 0.3  # every wrapper `Sendable`, so a place can be in the `@Sendable` family
     wrappers = WRAP_SENDABLE if sendable else WRAP_PLAIN
@@ -42,6 +47,7 @@ def gen(seed, reverse=False, mocks=False, wide=False, erased=False, cycle_leaf=F
     cr = random.Random(seed ^ 0x43796C65)  # `c` only
     hr = random.Random(seed ^ 0x486F6C64)  # `h` only
     pr = random.Random(seed ^ 0x50756273)  # `p` only
+    lr = random.Random(seed ^ 0x4C617A79)  # `l` only
 
     def mocked(chance):
         return mr.random() < (0.7 if mocks else chance)
@@ -315,6 +321,31 @@ def gen(seed, reverse=False, mocks=False, wide=False, erased=False, cycle_leaf=F
         if pr.random() < 0.5:
             cls("Lib", "LibSocketHost", [("@Instantiated", "socket", f"{lib_reach}<Socket>") if lib_reach != "sendableValue" else ("@Instantiated", "socketBuilder", "SendableInstantiator<Socket>")], attrs="(generateMock: true)")
             drawn.append("libSocketReach:" + lib_reach)
+    if widget_cells:
+        # Cells no drawer drew before (the value harness's table of 2026-12-02): a parent of every kind that builds Lib's
+        # public mock `Widget` lazily, through a plain or a `Sendable` lazy wrapper, from Lib or from App; and a parent in Lib
+        # that builds it by value inside a `@Sendable` function, under a mock that builds the parent through a `Sendable`
+        # wrapper. App builds no seam of its own here: its production tree would call `Widget`'s initializer, which App
+        # cannot call.
+        module = lr.choice(["Lib", "App"])
+        cell = "lazy" if module == "App" else lr.choice(["lazy", "sendableValue"])
+        kind = lr.choice(["mock", "unmocked", "publicMock"] + (["seam"] if module == "Lib" else []))
+        lazy = lr.choice(WRAP_PLAIN[1:] + WRAP_SENDABLE[1:])
+        shelf = [("@Instantiated", "widget", f"{lazy}<Widget>" if cell == "lazy" else "Widget")]
+        if lr.random() < 0.3:
+            shelf.insert(lr.randrange(2), ("@Instantiated", "token", "Token")); drawn.append("shelfDeclaresToken")
+        attrs = {"mock": "(generateMock: true)", "unmocked": "", "publicMock": "(generateMock: .public)",
+                 "seam": "(generateDependencyTree: true" + (", generateMock: true)" if lr.random() < 0.5 else ")")}[kind]
+        cls(module, "WidgetShelf", shelf, attrs=attrs, access="" if kind == "publicMock" else "public")
+        drawn.extend([f"shelfIn:{module}", "shelfKind:" + kind, "shelfCell:" + cell] + (["shelfLazy:" + lazy] if cell == "lazy" else []))
+        # A mock that builds the shelf: an unmocked shelf needs one to be reached, and the `@Sendable` cell needs one that
+        # opens the function; any other shelf has one now and then.
+        if kind == "unmocked" or cell == "sendableValue" or lr.random() < 0.5:
+            wrapper = lr.choice(WRAP_SENDABLE) if cell == "sendableValue" else lr.choice(("value",) + WRAP_PLAIN + WRAP_SENDABLE)
+            host = [("@Instantiated", "widgetShelf", "WidgetShelf") if wrapper == "value" else
+                    ("@Instantiated", "widgetShelfBuilder" if "Instantiator" in wrapper else "widgetShelf", f"{wrapper}<WidgetShelf>")]
+            cls(module, "ShelfHost", host, attrs="(generateMock: true)")
+            drawn.append("shelfHost:" + wrapper)
     if sendable: drawn.append("sendableWrappers")
     text = []
     for name in ("Lib", "App"):
@@ -325,6 +356,6 @@ def gen(seed, reverse=False, mocks=False, wide=False, erased=False, cycle_leaf=F
 
 if __name__ == "__main__":
     flags = "".join(sys.argv[2:])
-    text, drawn = gen(int(sys.argv[1]), "r" in flags, "m" in flags, "w" in flags, "e" in flags, "c" in flags, "h" in flags, "p" in flags)
+    text, drawn = gen(int(sys.argv[1]), "r" in flags, "m" in flags, "w" in flags, "e" in flags, "c" in flags, "h" in flags, "p" in flags, "l" in flags)
     if "d" in flags: print(" ".join(drawn))
     else: print(text, end="")
