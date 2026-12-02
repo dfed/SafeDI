@@ -167,7 +167,8 @@ struct MockRootCycleSubtrees: Sendable {
 
 	/// What `DependencyTreeGenerator.canHoldUnpassableCycleLabel(inTreeRootedAt:)` reads of a tree: the
 	/// labels its scopes declare and the forms in which they receive each label, the property an alias is fulfilled by
-	/// standing for the alias, and whether a label it declares is received in two forms or more.
+	/// standing for the alias, and whether a label it declares is received in forms a cycle's function may not pass
+	/// (`CycleParameter.mayLeaveUnpassable(_:)`).
 	struct CycleLabelReach: Sendable {
 		/// The reach of a tree whose root declares `ownDeclaredLabels` and receives `ownReceivedForms`, and builds the trees
 		/// whose reaches are `children`: the largest child's sets, shared, with the other children's and the root's own
@@ -215,7 +216,7 @@ struct MockRootCycleSubtrees: Sendable {
 				insert(receivedForm: form)
 			}
 			if !holdsUnpassableCycleLabel {
-				holdsUnpassableCycleLabel = touchedLabels.contains { declaredLabels.contains($0) && (receivedForms.value(of: $0)?.count ?? 0) > 1 }
+				holdsUnpassableCycleLabel = touchedLabels.contains { declaredLabels.contains($0) && CycleParameter.mayLeaveUnpassable(receivedForms.value(of: $0) ?? []) }
 			}
 			self.declaredLabels = declaredLabels
 			self.receivedForms = receivedForms
@@ -240,7 +241,8 @@ struct MockRootCycleSubtrees: Sendable {
 			return forms
 		}
 
-		/// Whether a label the tree declares is received in it in two forms or more.
+		/// Whether a label the tree declares is received in it in forms a cycle's function may not pass
+		/// (`CycleParameter.mayLeaveUnpassable(_:)`).
 		let holdsUnpassableCycleLabel: Bool
 		private let declaredLabels: LabelSet
 		private let receivedForms: LabelMap<[Property]>

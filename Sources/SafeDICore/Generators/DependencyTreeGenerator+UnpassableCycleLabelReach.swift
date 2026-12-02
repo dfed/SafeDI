@@ -27,8 +27,8 @@ extension DependencyTreeGenerator {
 	/// of its cycle-closing scopes declares, and only where the function's body receives the label in two or more
 	/// forms: one form is always the parameter's, or the form the parameter was made optional from. Both the declaring
 	/// scope and every receiver are scopes of the tree, so a tree none of whose declared labels its scopes receive in
-	/// two forms holds no such label, and its generators, which a tree with a dense lazy cycle builds once per path,
-	/// need not be built to learn that. An alias receives the property it is fulfilled by, as `ScopeGenerator.receives`
+	/// forms a function's body may not pass (`CycleParameter.mayLeaveUnpassable(_:)`) holds no such label, and its
+	/// generators, which a tree with a dense lazy cycle builds once per path, need not be built to learn that. An alias receives the property it is fulfilled by, as `ScopeGenerator.receives`
 	/// counts it. The answer may be `true` for a tree that holds none: where no cycle
 	/// closes around the declaration, or the forms are received on different branches.
 	/// The walk counts each scope it visits as `step`'s work (`GenerationWork`), where `step` is not `nil`.
@@ -55,7 +55,7 @@ extension DependencyTreeGenerator {
 			}
 		}
 		GenerationWork.record(visitedScopes.count, by: step)
-		return declaredLabels.contains { (receivedFormsByLabel[$0]?.count ?? 0) > 1 }
+		return declaredLabels.contains { CycleParameter.mayLeaveUnpassable(receivedFormsByLabel[$0] ?? []) }
 	}
 
 	/// `canHoldUnpassableCycleLabel(inTreeRootedAt:)` of the tree a mock root's promotion plan builds, read
