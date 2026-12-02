@@ -197,9 +197,9 @@ struct SafeDIToolMockKindsNodeValueTests: ~Copyable {
 			"Next.swift": Self.type("Next", properties: ["@Instantiated let feedBuilder: Instantiator<Feed>"]),
 		]
 		let reports = try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
-			DifferentialValueProbe("Screen.mock(value: Value()).detail.value == nil"),
-			DifferentialValueProbe("Screen.mock(value: Value()).feed.detail.value == nil"),
-			DifferentialValueProbe("Screen.mock(value: Value()).feed.nextBuilder.instantiate().feedBuilder.instantiate().detail.value == nil"),
+			DifferentialValueProbe("Screen.mock().detail.value == nil"),
+			DifferentialValueProbe("Screen.mock().feed.detail.value == nil"),
+			DifferentialValueProbe("Screen.mock().feed.nextBuilder.instantiate().feedBuilder.instantiate().detail.value == nil"),
 		], filesToDelete: &filesToDelete)
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
 	}
