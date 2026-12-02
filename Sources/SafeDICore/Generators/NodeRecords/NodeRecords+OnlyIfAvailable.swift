@@ -326,6 +326,14 @@ struct OnlyIfAvailableAnswers: Sendable {
 					var labelsOneCallAnswers = Set(existingContext.keys).symmetricDifference(calleeContext.keys)
 					// In a mock's world, a call that sees a declaration of a label only hidden by a child its caller builds after
 					// it, or by the one it builds, sees none, which it is passed as `nil` (`context(merging:with:…)`).
+					// In a production world, a call that sees a declaration only hidden by a scope being built around it, or built
+					// after it, is passed `nil` by its own call (`NodeRecords.labelsPassedNil(byCallOf:from:in:)`), the other call
+					// the declaration: a label each call answers apart, judged as one call answers and another does not.
+					if !world.isMockWorld {
+						for (label, bindings) in existingContext where calleeContext[label].map({ Self.isHidden(bindings) != Self.isHidden($0) }) ?? false {
+							labelsOneCallAnswers.insert(label)
+						}
+					}
 					if world.isMockWorld {
 						var labelsSeenHiddenAtOneCall = Set<String>()
 						for (label, bindings) in existingContext where calleeContext[label].map({ Self.isHidden(bindings) != Self.isHidden($0) }) ?? false {
@@ -605,7 +613,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// what each path's call sees with it (`MockWorldParents`), so a row refuses where the world built whole does.
 	/// - Throws: `onlyIfAvailableAnsweredApart` where the two calls see declarations that differ otherwise.
 	static func bindings(merging existing: [Binding], with other: [Binding], isMockWorld: Bool) throws(NodeRecordRefusal) -> [Binding] {
-		if isMockWorld, isHidden(existing) != isHidden(other) {
+		if isHidden(existing) != isHidden(other) {
 			isHidden(existing) ? other : existing
 		} else {
 			try bindings(merging: existing, with: other, mergesDeclarationsOneCallLacks: isMockWorld)
