@@ -148,14 +148,17 @@ extension ScopeGenerator {
 
 	/// The family of each builder a call of another module's public mock in the tree of `generators` passes up, by the
 	/// property the call's leaf receives it as, with whether a `@Sendable` builder function captures it, from
-	/// `PublicMockCall.passedUpBuilders`. Walked with a stack,
-	/// since a tree can be as deep as the module has types. The lowering's signature names a builder per family
-	/// (`seamMockBuilders`).
-	func passedUpBuilderFamilies(of generators: [ScopeGenerator]) -> [Property: MockLowering.PassedUpBuilderFamily] {
+	/// `PublicMockCall.passedUpBuilders`, and of each of `callsInsideFillsOfSendableFunctions`, the calls inside fills that
+	/// a `@Sendable` function makes, whose builders that function captures as it captures those of a call outside the fills
+	/// (`FilledCall`). Walked with a stack, since a tree can be as deep as the module has types. The lowering's signature
+	/// names a builder per family (`seamMockBuilders`).
+	func passedUpBuilderFamilies(of generators: [ScopeGenerator], callsInsideFillsOfSendableFunctions: [ScopeGenerator]) -> [Property: MockLowering.PassedUpBuilderFamily] {
 		var familyByProperty = [Property: MockLowering.PassedUpBuilderFamily]()
-		// Each generator with whether a `@Sendable` builder function encloses it.
-		var generatorsToVisit = generators.map { ($0, false) }
-		while let (generator, isInsideSendableFunction) = generatorsToVisit.popLast() {
+		// Each generator with whether a `@Sendable` builder function encloses it and whether its children are walked: the calls
+		// inside fills, below the tree's generators on the stack, are visited after the tree, each alone, since the walk lists
+		// each call inside a fill a `@Sendable` function makes.
+		var generatorsToVisit = callsInsideFillsOfSendableFunctions.reversed().map { ($0, true, false) } + generators.map { ($0, false, true) }
+		while let (generator, isInsideSendableFunction, walksChildren) = generatorsToVisit.popLast() {
 			let capturesSendably = isInsideSendableFunction || generator.buildsInSendableFunction
 			if let publicMockCall = generator.publicMockCall {
 				let passedUpLabels = Set(publicMockCall.passedUpBuilders.map(\.label))
@@ -176,26 +179,10 @@ extension ScopeGenerator {
 					)
 				}
 			}
-			generatorsToVisit.append(contentsOf: generator.orderedChildGenerators.map { ($0, capturesSendably) })
+			guard walksChildren else { continue }
+			generatorsToVisit.append(contentsOf: generator.orderedChildGenerators.map { ($0, capturesSendably, true) })
 		}
 		return familyByProperty
-	}
-
-	/// The properties the calls of other modules' public mocks inside fills, among `filledCalls`, receive the builders they
-	/// pass up as, where a `@Sendable` function makes the call. Such a builder joins no family: `mock()` takes it as a flat
-	/// received parameter, which that function captures, so `mock()` takes it `@Sendable`, as it takes one a call outside the
-	/// fills passes up inside a `@Sendable` function (`passedUpBuilderFamilies(of:)`).
-	func propertiesPassedUpSendably(byCallsInsideFills filledCalls: [FilledCall]) -> Set<Property> {
-		var properties = Set<Property>()
-		for call in filledCalls where !call.enclosingCalls.isEmpty && call.isInsideSendableFunction {
-			guard let publicMockCall = call.generator.publicMockCall else { continue }
-			let passedUpLabels = Set(publicMockCall.passedUpBuilders.map(\.label))
-			for parameter in publicMockCall.passedParameters {
-				guard let builder = parameter.builder, passedUpLabels.contains(builder.label), callsLeafReceivesBuilder(of: call.generator, parameter.dependency.property) else { continue }
-				properties.insert(parameter.dependency.property)
-			}
-		}
-		return properties
 	}
 
 	/// The builder `mock()` takes for each place of another module's public mock that the tree of `orderedChildren` builds

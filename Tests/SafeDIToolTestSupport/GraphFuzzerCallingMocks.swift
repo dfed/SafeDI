@@ -417,6 +417,8 @@ struct GraphFuzzerCallingMockDraw {
 		// Drawn after everything else, and only where a graph joins a filled call, so no other graph changes. A `.public` caller
 		// calls `Dock`'s public mock all the same (`DependencyTreeGenerator.publicMockCalls`).
 		buildsDockInline = joinsFilledCall && random.element(of: [false, true])
+		// Drawn after everything else, and only for its shape where `Part` instantiates the types, so no other graph changes.
+		partIsCalledPublicMock = cell.shape == .fillInstantiatesWhatNothingFulfills && fillHoles?.depth == 2 && random.element(of: [false, true])
 	}
 
 	/// For the shape whose called type holds its place lazily, how.
@@ -894,6 +896,18 @@ struct GraphFuzzerCallingMockDraw {
 	/// (`ScopeGenerator.holeBuildersByInlinePlace`). The same probe judges it (`joinedCallProbes`).
 	let buildsDockInline: Bool
 
+	/// For the shape whose fill instantiates what nothing fulfills, where `Part` instantiates the types, whether the outer
+	/// module declares `Part`, with the types' protocols and stubs, as a seam and a public mock, so the fill calls `Part`'s
+	/// public mock inside the called mock's fill, inside `Part`'s `SendableInstantiator`'s `@Sendable` function where
+	/// `FillHoles.isInsideSendableFunction`: the call passes the types' builders up, which `mock()` takes of the family the
+	/// twin's seam initializer takes, and the `@Sendable` function captures.
+	let partIsCalledPublicMock: Bool
+
+	/// The module that declares the stubs of the types the fill instantiates that nothing fulfills.
+	var fillHolesStubModuleName: String {
+		partIsCalledPublicMock ? names.outerModuleName : names.callerModuleName
+	}
+
 	/// The name and label of the second called type of `joinsFilledCall`.
 	var dockName: String {
 		"\(names.inner)Dock"
@@ -1168,8 +1182,8 @@ struct GraphFuzzerCallingMockDraw {
 		case .fillInstantiatesWhatNothingFulfills, .seamCallerFillSharesBuilder:
 			fillHoles.map { _ in
 				let builders = expectedBuilders
-				let mockArguments = builders.map { "\($0.label): \($0.value(names.callerModuleName))" }
-				let twinArguments = builders.map { "\($0.label): \($0.value(names.callerModuleName))" }
+				let mockArguments = builders.map { "\($0.label): \($0.value(fillHolesStubModuleName))" }
+				let twinArguments = builders.map { "\($0.label): \($0.value(fillHolesStubModuleName))" }
 				return ("\(caller).mock(\(mockArguments.joined(separator: ", ")))", "\(caller)(\(twinArguments.joined(separator: ", ")))")
 			}
 		case .outerSeamValue, .appOnlyScreenInLoop, .seamBuiltAgain, .loopThroughInnerSeamBuilder, .noVisibleImplementation, .fillReceivesValueBuildingTheCall, .fillInstantiatesTypeNoDeclarationCanFulfill, .fillInstantiatesTypeNoDeclarationCanFulfillWhereMockConditionIsInactive, .fillReceivesCallersLazyValueBelowCalledRoot, .fillHoldsBuilderOfEnclosingCalledType, .fillRequiresValueCalledTypeReceivesInOptionalWrapper, .fillCallsMockTakingGuardedValueWhereMockConditionIsInactive, .fillConstructsTypeCallerModuleCannotReach:
@@ -2059,7 +2073,7 @@ struct GraphFuzzerCallingMockDraw {
 			    @Instantiated public let \(value): \(names.value)
 			    @Instantiated public let \(inner): \(names.inner)
 			}
-			"""
+			""" + (partIsCalledPublicMock ? fillHoles.map { "\n\n" + fillHolesTypeDeclarations($0).joined(separator: "\n\n") } ?? "" : "")
 		}
 	}
 
@@ -2146,34 +2160,15 @@ struct GraphFuzzerCallingMockDraw {
 
 	/// The declarations of the shape whose fill instantiates what nothing fulfills: the protocols of the types nothing
 	/// fulfills and their stubs, which are no SafeDI declarations, `Part` where the types are instantiated one level beneath
-	/// the implementation, and the implementation, a seam or a plain type, that fills the called mock's place.
+	/// the implementation, unless the outer module declares them (`partIsCalledPublicMock`), and the implementation, a seam or
+	/// a plain type, that fills the called mock's place.
 	private func fillHolesDeclarations(_ fillHoles: FillHoles) -> [String] {
-		var declarations = [String]()
-		for protocolName in fillHoles.protocols {
-			declarations.append("""
-			public protocol \(protocolName): AnyObject {}
-
-			public final class \(fillHoles.stub(of: protocolName)): \(protocolName) {
-			    public init(id: Int) {}
-			}
-			""")
-		}
-		let properties = fillHoles.properties
-		let instantiating = """
-		    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) { \(properties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")) }
-		\(properties.map { "    \($0.attribute) let \($0.label): \($0.type)" }.joined(separator: "\n"))
-		"""
+		var declarations = partIsCalledPublicMock ? [] : fillHolesTypeDeclarations(fillHoles)
 		var fillProperties = [(label: String, type: String, attribute: String)]()
 		if fillHoles.depth == 2 {
-			declarations.append("""
-			@Instantiable
-			public final class Part: Instantiable {
-			\(instantiating)
-			}
-			""")
 			fillProperties.append(("part", fillHoles.isInsideSendableFunction ? "SendableInstantiator<Part>" : "Part", "@Instantiated"))
 		} else {
-			fillProperties = properties
+			fillProperties = fillHoles.properties
 		}
 		var parameters = [String]()
 		var assignments = [String]()
@@ -2197,6 +2192,32 @@ struct GraphFuzzerCallingMockDraw {
 		\(callerAccess)final class \(names.fill): \(names.hole), Instantiable {
 		    \(callerAccess)init(\(parameters.joined(separator: ", "))) { \(assignments.joined(separator: "; ")) }
 		\(lines.map { "    \($0)" }.joined(separator: "\n"))
+		}
+		""")
+		return declarations
+	}
+
+	/// The protocols of the types the fill instantiates that nothing fulfills, their stubs, which are no SafeDI declarations,
+	/// and `Part` where it instantiates them: in the caller's module, or, where `partIsCalledPublicMock`, the outer module's,
+	/// whose `Part` is a seam and a public mock.
+	private func fillHolesTypeDeclarations(_ fillHoles: FillHoles) -> [String] {
+		var declarations = [String]()
+		for protocolName in fillHoles.protocols {
+			declarations.append("""
+			public protocol \(protocolName): AnyObject {}
+
+			public final class \(fillHoles.stub(of: protocolName)): \(protocolName) {
+			    public init(id: Int) {}
+			}
+			""")
+		}
+		guard fillHoles.depth == 2 else { return declarations }
+		let properties = fillHoles.properties
+		declarations.append("""
+		\(partIsCalledPublicMock ? "@Instantiable(generateDependencyTree: true, generateMock: .public)" : "@Instantiable")
+		public final class Part: Instantiable {
+		    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) { \(properties.map { "self.\($0.label) = \($0.label)" }.joined(separator: "; ")) }
+		\(properties.map { "    \($0.attribute) let \($0.label): \($0.type)" }.joined(separator: "\n"))
 		}
 		""")
 		return declarations

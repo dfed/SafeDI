@@ -131,6 +131,14 @@ extension ScopeGenerator {
 			guard let name = signature.passedUpBuilderNames[dependency.property], name != dependency.property.label else { continue }
 			bindingLines.append("\(bodyIndent)let \(dependency.property.label): \(dependency.property.typeDescription.strippingEscaping.asSource) = \(name)")
 		}
+		// A call inside a fill that a `@Sendable` function makes passes each builder it passes up by the label its leaf
+		// receives it as, which the fill reads from `mock()`'s scope (`Scope.builderCallArguments(fillNames:)`): bound again
+		// under that label, `@Sendable` as `mock()` takes it, where the mocked type's own receive does not bind it.
+		let mockedTypeReceivedProperties = Set(instantiable.dependencies.lazy.filter(\.source.isReceived).map(\.property))
+		for property in signature.propertiesPassedUpByCallsInsideSendableFills where !mockedTypeReceivedProperties.contains(property) {
+			guard let name = signature.passedUpBuilderNames[property], name != property.label else { continue }
+			bindingLines.append("\(bodyIndent)let \(property.label) = \(name)")
+		}
 		// Each `@Sendable` autoclosure parameter is read into a local, and the value of one the mocked
 		// type instantiates is bound under the parameter's name.
 		bindingLines.append(contentsOf: signature.sendableAutoclosureLocalBindingLines(indent: bodyIndent))
