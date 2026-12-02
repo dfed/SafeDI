@@ -2630,6 +2630,11 @@ enum GraphFuzzerGenerator {
 	/// oracle's traversals; on in the draw's own rolls, which lay `DenseRoot`'s mock out and compare its values.
 	@TaskLocal static var drawsMockRootEnteringDenseCycleTwice = false
 
+	/// Whether a graph may gain `ApartRoot`'s tree (`addingNamesApartSeenFromOneCaller`). Off in the corpora, whose graphs
+	/// and pins are those before the draw; on in the draw's own rolls, which check that node records refuse the mock root
+	/// and keep the walk.
+	@TaskLocal static var drawsNamesApartSeenFromOneCaller = false
+
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
 	///   default-valued parameters of a type's initializer, and the parameters of an extension's `instantiate(…)`,
@@ -3071,6 +3076,7 @@ enum GraphFuzzerGenerator {
 			optionalPlaceRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.optionalPlaceRandomSeedMask)
 			nestedCycleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.nestedCycleRandomSeedMask)
 			denseCycleEntryRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.denseCycleEntryRandomSeedMask)
+			namesApartRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.namesApartRandomSeedMask)
 			perTypePlanRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.perTypePlanRandomSeedMask)
 			perTypePlanJobRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.perTypePlanJobRandomSeedMask)
 			twinRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.twinRandomSeedMask)
@@ -3175,6 +3181,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingMockRootEnteringDenseCycleTwice(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingErasedBuilderFirstReachingMockedType(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingNamesApartSeenFromOneCaller(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3694,6 +3702,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingMockRootEnteringDenseCycleTwice`'s choices: whether a graph gains `DenseRoot`'s tree, and every
 		/// shape of that tree.
 		private var denseCycleEntryRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingNamesApartSeenFromOneCaller`'s choices: whether a graph gains `ApartRoot`'s tree, and every shape
+		/// of that tree.
+		private var namesApartRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingScreensLaidOutFromPerTypePlan`'s choices: whether a graph gains `PlanRoot`'s tree, and every
 		/// shape of that tree.
 		private var perTypePlanRandom: GraphFuzzerRandomNumberGenerator
@@ -8982,6 +8993,62 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let denseCycleEntryRandomSeedMask: UInt64 = 0x64656E7365456E74
+
+		// MARK: A label the mock root names apart, forwarded on one path
+
+		/// Adds, to one base corpus graph in twenty-five, `ApartRoot`'s tree: a mocked root whose `mock()` names apart the
+		/// overrides of a label, of which one caller of a shared reader forwards its own. `ApartRoot`, declared with
+		/// `generateMock: true`, opens `ApartForwarding` through an instantiator and builds `ApartPlain` and `ApartGauge` by
+		/// value, in an order of its own. `ApartForwarding` is forwarded `apartService`, an `ApartEngine`; `ApartPlain`
+		/// declares none, so the mock root binds an override of it; `ApartGauge` receives an instantiator of `ApartEngine`
+		/// under the same label only if available, so `mock()` names the two overrides apart. Both callers build
+		/// `ApartMiddle`, which builds `ApartLeaf`, which receives `apartService` only if available or renames it only if
+		/// available. Beneath `ApartForwarding` the leaf reads the forwarded value and beneath `ApartPlain` the override, yet
+		/// both calls reach one variant of `ApartMiddle`, since the read is keyed alike whichever answers it: node records
+		/// refuse the mock root (`onlyIfAvailableAnsweredApart`) and keep its walk, which writes a function for each call.
+		/// Laid out from one variant, the leaf beneath `ApartPlain` read the forwarded name or the leaf beneath
+		/// `ApartForwarding` the override (seed 514 of the mock gate's draws). In a graph of `Sendable` types the root opens
+		/// `ApartForwarding`, and the gauge receives, through `SendableInstantiator`s. `namesApartRandom` draws only for this
+		/// pass, after every other, and only in the base corpus.
+		private mutating func addingNamesApartSeenFromOneCaller(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, namesApartRandom.percentChance(4), GraphFuzzerGenerator.drawsNamesApartSeenFromOneCaller else { return declarations }
+			var declarations = declarations
+			let instantiator = sendability == .sendable ? "SendableInstantiator" : "Instantiator"
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			func append(_ name: String, arguments: [String] = [], _ properties: [PropertyDeclaration]) {
+				var properties = properties
+				// Each type's properties in an order of their own, so that no order the walk relies on is always drawn.
+				for index in properties.indices.reversed() {
+					properties.swapAt(index, namesApartRandom.integer(in: 0...index))
+				}
+				declarations.append(TypeDeclaration(
+					name: "\(prefix)\(name)",
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: conformances,
+				))
+			}
+			let engineName = "\(prefix)ApartEngine"
+			let leafRenames = namesApartRandom.percentChance(50)
+			append("ApartEngine", [])
+			append("ApartLeaf", [leafRenames
+					? PropertyDeclaration(attribute: "@Received(fulfilledByDependencyNamed: \"apartService\", ofType: \(engineName).self, onlyIfAvailable: true)", label: "apartOther", type: engineName + "?")
+					: PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "apartService", type: engineName + "?")])
+			let middle = PropertyDeclaration(attribute: "@Instantiated", label: "apartMiddle", type: "\(prefix)ApartMiddle")
+			append("ApartMiddle", [PropertyDeclaration(attribute: "@Instantiated", label: "apartLeaf", type: "\(prefix)ApartLeaf")])
+			append("ApartForwarding", [middle, PropertyDeclaration(attribute: "@Forwarded", label: "apartService", type: engineName)])
+			append("ApartPlain", [middle])
+			append("ApartGauge", [PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "apartService", type: "\(instantiator)<\(engineName)>?")])
+			append("ApartRoot", arguments: ["generateMock: true"], [
+				PropertyDeclaration(attribute: "@Instantiated", label: "apartForwardingBuilder", type: "\(instantiator)<\(prefix)ApartForwarding>"),
+				PropertyDeclaration(attribute: "@Instantiated", label: "apartPlain", type: "\(prefix)ApartPlain"),
+				PropertyDeclaration(attribute: "@Instantiated", label: "apartGauge", type: "\(prefix)ApartGauge"),
+			])
+			return declarations
+		}
+
+		private static let namesApartRandomSeedMask: UInt64 = 0x4170617274526F6F
 
 		// MARK: Screens laid out from the per-type plan
 
