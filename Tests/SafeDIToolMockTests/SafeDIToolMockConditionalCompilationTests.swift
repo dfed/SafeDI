@@ -2087,11 +2087,11 @@ struct SafeDIToolMockConditionalCompilationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
-		        func __safeDI_service() -> Service {
-		            let userService = if let safeDIBuilder = safeDIOverrides.service.userService { safeDIBuilder(analytics) } else { DefaultUserService.mock(analytics: analytics) }
-		            return Service.__safeDI_init(userService: userService, safeDIBuilder: safeDIOverrides.service.safeDIBuilder)
+		        func __safeDI_service(safeDIOverrides: __safeDI_App_Service_MockConfiguration) -> Service {
+		            let userService = if let safeDIBuilder = safeDIOverrides.userService { safeDIBuilder(analytics) } else { DefaultUserService.mock(analytics: analytics) }
+		            return Service.__safeDI_init(userService: userService, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let service: Service = __safeDI_service()
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Screen(analytics: analytics, service: service)
 		    }
 		}

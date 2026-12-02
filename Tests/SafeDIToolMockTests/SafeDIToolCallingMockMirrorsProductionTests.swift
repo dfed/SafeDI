@@ -1880,17 +1880,17 @@ struct SafeDIToolCallingMockMirrorsProductionTests: ~Copyable {
 		            if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { Log() }
 		        }
 		        let log = LazilyInstantiated<Log>(__safeDI_log)
-		        func __safeDI_mid() -> Mid {
-		            \(Self.guardLine(calledType: "5DD5A60BEFB14B01"))
-		            func __safeDI_f() -> F {
-		                let apiBuilder: () -> any Api = __safeDI_apiBuilder
-		                let otherBuilder: () -> any Other = __safeDI_otherBuilder
-		                return F.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: apiBuilder), otherBuilder: .init(__safeDI_noScope: otherBuilder), log: log.instance, safeDIOverrides: safeDIOverrides.mid.f)
-		            }
-		            let f: F = __safeDI_f()
-		            return if let safeDIBuilder = safeDIOverrides.mid.safeDIBuilder { safeDIBuilder(f) } else { Mid(f: f) }
+		        \(Self.guardLine(calledType: "5DD5A60BEFB14B01"))
+		        func __safeDI_f(safeDIOverrides: F.SafeDIOverrides) -> F {
+		            let apiBuilder: () -> any Api = __safeDI_apiBuilder
+		            let otherBuilder: () -> any Other = __safeDI_otherBuilder
+		            return F.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: apiBuilder), otherBuilder: .init(__safeDI_noScope: otherBuilder), log: log.instance, safeDIOverrides: safeDIOverrides)
 		        }
-		        let mid: Mid = __safeDI_mid()
+		        func __safeDI_mid(safeDIOverrides: Mid.SafeDIMockConfiguration) -> Mid {
+		            let f: F = __safeDI_f(safeDIOverrides: safeDIOverrides.f)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(f) } else { Mid(f: f) }
+		        }
+		        let mid: Mid = __safeDI_mid(safeDIOverrides: safeDIOverrides.mid)
 		        return Root(log: log, mid: mid)
 		    }
 		}
