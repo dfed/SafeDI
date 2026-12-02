@@ -167,11 +167,11 @@ struct SafeDIToolQueryTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Feature {
 		        let logger = if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder() } else { Logger() }
-		        func __safeDI_service() -> Service {
-		            let cache = if let safeDIBuilder = safeDIOverrides.service.cache { safeDIBuilder() } else { Cache() }
-		            return if let safeDIBuilder = safeDIOverrides.service.safeDIBuilder { safeDIBuilder(cache, logger) } else { Service(cache: cache, logger: logger) }
+		        func __safeDI_service(safeDIOverrides: Service.SafeDIMockConfiguration) -> Service {
+		            let cache = if let safeDIBuilder = safeDIOverrides.cache { safeDIBuilder() } else { Cache() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(cache, logger) } else { Service(cache: cache, logger: logger) }
 		        }
-		        let service: Service = __safeDI_service()
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
 		        return Feature(service: service, logger: logger)
 		    }
 		}

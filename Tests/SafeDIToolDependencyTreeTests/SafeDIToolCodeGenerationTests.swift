@@ -9293,20 +9293,20 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_parentBuilder(session: Session) -> Parent {
-		            let source = if let safeDIBuilder = safeDIOverrides.parentBuilder.source { safeDIBuilder(session) } else { Source(session: session) }
-		            func __safeDI_child() -> Child {
-		                let first: FirstGreeter? = source // Declared as Child.first
-		                let second: SecondGreeter? = source // Declared as Child.second
-		                let firstReceiver = if let safeDIBuilder = safeDIOverrides.parentBuilder.child.firstReceiver { safeDIBuilder(first) } else { FirstReceiver(first: first) }
-		                let secondReceiver = if let safeDIBuilder = safeDIOverrides.parentBuilder.child.secondReceiver { safeDIBuilder(second) } else { SecondReceiver(second: second) }
-		                return if let safeDIBuilder = safeDIOverrides.parentBuilder.child.safeDIBuilder { safeDIBuilder(first, second, firstReceiver, secondReceiver) } else { Child(first: first, second: second, firstReceiver: firstReceiver, secondReceiver: secondReceiver) }
-		            }
-		            let child: Child = __safeDI_child()
-		            return if let safeDIBuilder = safeDIOverrides.parentBuilder.safeDIBuilder { safeDIBuilder(session, child, source) } else { Parent(session: session, child: child, source: source) }
+		        func __safeDI_child(source: Source, safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		            let first: FirstGreeter? = source // Declared as Child.first
+		            let second: SecondGreeter? = source // Declared as Child.second
+		            let firstReceiver = if let safeDIBuilder = safeDIOverrides.firstReceiver { safeDIBuilder(first) } else { FirstReceiver(first: first) }
+		            let secondReceiver = if let safeDIBuilder = safeDIOverrides.secondReceiver { safeDIBuilder(second) } else { SecondReceiver(second: second) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(first, second, firstReceiver, secondReceiver) } else { Child(first: first, second: second, firstReceiver: firstReceiver, secondReceiver: secondReceiver) }
+		        }
+		        func __safeDI_parentBuilder(session: Session, safeDIOverrides: Parent.SafeDIMockConfiguration) -> Parent {
+		            let source = if let safeDIBuilder = safeDIOverrides.source { safeDIBuilder(session) } else { Source(session: session) }
+		            let child: Child = __safeDI_child(source: source, safeDIOverrides: safeDIOverrides.child)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session, child, source) } else { Parent(session: session, child: child, source: source) }
 		        }
 		        let parentBuilder = Instantiator<Parent> {
-		            __safeDI_parentBuilder(session: $0)
+		            __safeDI_parentBuilder(session: $0, safeDIOverrides: safeDIOverrides.parentBuilder)
 		        }
 		        return Root(parentBuilder: parentBuilder)
 		    }

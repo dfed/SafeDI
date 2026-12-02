@@ -178,16 +178,14 @@ struct SafeDIToolKeywordLabelTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_default() -> Thing {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.`default`.leaf { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = safeDIOverrides.`default`.safeDIBuilder { safeDIBuilder(leaf) } else { Thing(leaf: leaf) }
+		        func __safeDI_default(safeDIOverrides: Thing.SafeDIMockConfiguration) -> Thing {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Thing(leaf: leaf) }
 		        }
-		        let `default`: Thing = __safeDI_default()
-		        func __safeDI_class() -> Thing {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.`class`.leaf { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = safeDIOverrides.`class`.safeDIBuilder { safeDIBuilder(leaf) } else { Thing(leaf: leaf) }
+		        let `default`: Thing = __safeDI_default(safeDIOverrides: safeDIOverrides.`default`)
+		        let `class` = Instantiator<Thing> {
+		            __safeDI_default(safeDIOverrides: safeDIOverrides.`class`)
 		        }
-		        let `class` = Instantiator<Thing>(__safeDI_class)
 		        return Root(default: `default`, class: `class`)
 		    }
 		}
@@ -332,11 +330,11 @@ struct SafeDIToolKeywordLabelTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let `default` = if let safeDIBuilder = safeDIOverrides.`default` { safeDIBuilder() } else { Leaf() }
-		        func __safeDI_thing() -> Thing {
-		            let `class` = if let safeDIBuilder = safeDIOverrides.thing.`class` { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = safeDIOverrides.thing.safeDIBuilder { safeDIBuilder(`class`) } else { Thing(class: `class`) }
+		        func __safeDI_thing(safeDIOverrides: Thing.SafeDIMockConfiguration) -> Thing {
+		            let `class` = if let safeDIBuilder = safeDIOverrides.`class` { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(`class`) } else { Thing(class: `class`) }
 		        }
-		        let thing: Thing = __safeDI_thing()
+		        let thing: Thing = __safeDI_thing(safeDIOverrides: safeDIOverrides.thing)
 		        return Root(default: `default`, thing: thing)
 		    }
 		}
@@ -859,11 +857,11 @@ struct SafeDIToolKeywordLabelTests: ~Copyable {
 		    ) -> Root {
 		        let `inout` = if let safeDIBuilder = safeDIOverrides.`inout` { safeDIBuilder() } else { Leaf() }
 		        let `_` = if let safeDIBuilder = safeDIOverrides.`_` { safeDIBuilder() } else { Leaf() }
-		        func `__safeDI_my leaf`() -> Thing {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.`my leaf`.leaf { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = safeDIOverrides.`my leaf`.safeDIBuilder { safeDIBuilder(leaf) } else { Thing(leaf: leaf) }
+		        func `__safeDI_my leaf`(safeDIOverrides: Thing.SafeDIMockConfiguration) -> Thing {
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Thing(leaf: leaf) }
 		        }
-		        let `my leaf`: Thing = `__safeDI_my leaf`()
+		        let `my leaf`: Thing = `__safeDI_my leaf`(safeDIOverrides: safeDIOverrides.`my leaf`)
 		        return Root(`inout`: `inout`, `_`: `_`, `my leaf`: `my leaf`)
 		    }
 		}

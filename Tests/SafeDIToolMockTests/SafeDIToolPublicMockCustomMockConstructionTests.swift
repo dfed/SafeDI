@@ -1258,11 +1258,11 @@ struct SafeDIToolPublicMockCustomMockConstructionTests: ~Copyable {
 		            if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
 		        }
 		        let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
-		        func __safeDI_anyT0() -> AnyT0 {
-		            let t3 = if let safeDIBuilder = safeDIOverrides.anyT0.t3 { safeDIBuilder() } else { T3() }
-		            return if let safeDIBuilder = safeDIOverrides.anyT0.safeDIBuilder { AnyT0(safeDIBuilder(t3, analytics)) } else { AnyT0(T0.customMock(t3: t3, analytics: analytics)) }
+		        func __safeDI_anyT0(safeDIOverrides: T0.SafeDIMockConfiguration) -> AnyT0 {
+		            let t3 = if let safeDIBuilder = safeDIOverrides.t3 { safeDIBuilder() } else { T3() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { AnyT0(safeDIBuilder(t3, analytics)) } else { AnyT0(T0.customMock(t3: t3, analytics: analytics)) }
 		        }
-		        let anyT0: AnyT0 = __safeDI_anyT0()
+		        let anyT0: AnyT0 = __safeDI_anyT0(safeDIOverrides: safeDIOverrides.anyT0)
 		        return T8(anyT0: anyT0, analytics: analytics)
 		    }
 		}
