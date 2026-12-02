@@ -68,8 +68,8 @@ enum CheckKnownIssues {
 			seed: 16,
 			check: .nodeRecords,
 			kind: "other",
-			judged: ["BadgeCycleHost"],
-			reason: "The tree’s mock walk, as 2.4.5’s, hands a cycle’s function a lazy wrapper’s instance, so building the function’s type makes the wrapped value; node records hand the wrapper, as production does (SafeDIToolNodeRecordsMockLazyTests’ BadgeCycleHost).",
+			judged: ["BadgeCycleHost", "S16_Root0", "S16_Root1"],
+			reason: "Entry 78. The tree’s mock walk, as 2.4.5’s, hands a cycle’s function a lazy wrapper’s instance, so building the function’s type makes the wrapped value; node records hand the wrapper, as production does (SafeDIToolNodeRecordsMockLazyTests’ BadgeCycleHost, and the base corpus’s S16_Root0 and S16_Root1, where 2.4.5 makes S16_T5 before S16_T1 when the overridden builder builds S16_T3).",
 		),
 		// Owner: the facts core, which fixes it before declaresLoopOfBuilders lifts and deletes this entry.
 		Entry(
