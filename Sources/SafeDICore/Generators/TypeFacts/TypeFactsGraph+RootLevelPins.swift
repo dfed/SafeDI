@@ -55,7 +55,7 @@ extension TypeFactsGraph {
 		onlyIfAvailableUnwrappedIncludingRequired: BitRows,
 		ownOnlyIfAvailableReceives: [[OwnOnlyIfAvailableReceive]],
 		properties: [Property],
-		unwrapped: [Int32],
+		unwrapped: TypeFactsSharedValues<Int32>,
 		requiredSetsBeneath: (Int) -> [MockWorldsPinColumns.RequiredSet],
 		hiddenExactly: (_ node: Int, _ insert: (Int32) -> Void) -> Void,
 		hiddenUnwrapped: (_ node: Int, _ insert: (Int32) -> Void) -> Void,
@@ -199,7 +199,7 @@ extension TypeFactsGraph {
 		unwrappedRows[0] = rootRow(base: onlyIfAvailableUnwrappedIncludingRequired, rows: unwrappedRows, hidden: hiddenUnwrapped) { unwrapped[Int(columns[Int($0)].property)] }
 
 		return TypeFactsReceives(
-			received: BitRows(rowCount: nodes.count, columnCount: properties.count) { node, insert in
+			received: BitRows(rowCount: nodes.count, columnsOf: receives.received) { node, insert in
 				guard let exact = exactRows[node] else { return }
 				receives.required.columns(inRow: node).forEach(insert)
 				exact.forEach(insert)
@@ -207,7 +207,7 @@ extension TypeFactsGraph {
 			required: receives.required,
 			requiredIncludingFills: receives.requiredIncludingFills,
 			fillRows: receives.fillRows,
-			onlyIfAvailableUnwrapped: BitRows(rowCount: nodes.count, columnCount: properties.count) { node, insert in
+			onlyIfAvailableUnwrapped: BitRows(rowCount: nodes.count, columnsOf: receives.onlyIfAvailableUnwrapped) { node, insert in
 				guard let unwrappedRow = unwrappedRows[node] else { return }
 				let requiredUnwrapped = Set(receives.required.columns(inRow: node).map { unwrapped[Int($0)] })
 				for property in unwrappedRow where !requiredUnwrapped.contains(property) {
