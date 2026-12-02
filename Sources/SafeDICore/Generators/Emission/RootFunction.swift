@@ -47,6 +47,17 @@ struct RootFunctionRecord: Sendable {
 	let isSendable: Bool
 	/// The names of the root functions the text calls, which are declared with it or not at all.
 	let calls: [String]
+	/// The names of the root functions the declaration's code holds, in the order `RootFunctionHoisting.names(in:)` reaches
+	/// them there, where the record was made with them listed (`listingRootFunctionsOfItsCode`): that walk then reads the
+	/// list, not the code, so a fill whose tree holds a call holding a fill is not read again at each call around it.
+	var rootFunctionNamesOfCode: [String]?
+
+	/// The record with the root functions its code holds listed (`rootFunctionNamesOfCode`), as the walk finds them.
+	var listingRootFunctionsOfItsCode: RootFunctionRecord {
+		var record = self
+		record.rootFunctionNamesOfCode = Array(RootFunctionHoisting.names(in: [.rootFunction(self)]).drop { $0 == name })
+		return record
+	}
 
 	/// The record of the function of a fill whose text is a function of what it is handed alone, which the root declares
 	/// once for every call (`ScopeGenerator.sharesFillBody(handedParameterFields:)`): `code`, its declaration with no
@@ -381,7 +392,11 @@ public enum RootFunctionHoisting {
 				if seenNames.insert(record.name).inserted {
 					names.append(record.name)
 				}
-				if record.declaresCode, inPlace.holdsRootFunction {
+				if let listedNames = record.rootFunctionNamesOfCode {
+					for name in listedNames where seenNames.insert(name).inserted {
+						names.append(name)
+					}
+				} else if record.declaresCode, inPlace.holdsRootFunction {
 					work.append(inPlace)
 				}
 			}

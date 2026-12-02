@@ -762,33 +762,36 @@ struct SafeDIToolNestedLazyCycleNearestDeclarationTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
+			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        let l = if let safeDIBuilder = safeDIOverrides.l { safeDIBuilder() } else { L() }
-			        func __safeDI_wBuilder(l: L) -> W {
-			            func __safeDI_uBuilder(l: L) -> U {
-			                func __safeDI_pBuilder() -> P {
-			                    let l = L()
-			                    let uBuilder = Instantiator<U> {
-			                        __safeDI_uBuilder(l: l)
-			                    }
-			                    return P(l: l, uBuilder: uBuilder)
-			                }
-			                let pBuilder = Instantiator<P>(__safeDI_pBuilder)
-			                let wBuilder = Instantiator<W> {
-			                    __safeDI_wBuilder(l: l)
-			                }
-			                return U(pBuilder: pBuilder, wBuilder: wBuilder)
-			            }
+			        func __safeDI_wBuilder(l: L, __safeDI_entered: __safeDI_Entered<W.SafeDIMockConfiguration>) -> W {
 			            let uBuilder = Instantiator<U> {
-			                __safeDI_uBuilder(l: l)
+			                __safeDI_uBuilder(l: l, __safeDI_entered: __safeDI_entered.entering(1, U.SafeDIMockConfiguration()))
 			            }
-			            func __safeDI_vBuilder() -> V {
-			                if let safeDIBuilder = safeDIOverrides.wBuilder.vBuilder { safeDIBuilder(l) } else { V(l: l) }
+			            let vBuilder = Instantiator<V> {
+			                __safeDI_vBuilder(l: l, safeDIOverrides: __safeDI_entered.configuration.vBuilder)
 			            }
-			            let vBuilder = Instantiator<V>(__safeDI_vBuilder)
-			            return if let safeDIBuilder = safeDIOverrides.wBuilder.safeDIBuilder { safeDIBuilder(uBuilder, vBuilder) } else { W(uBuilder: uBuilder, vBuilder: vBuilder) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(uBuilder, vBuilder) } else { W(uBuilder: uBuilder, vBuilder: vBuilder) }
+			        }
+			        func __safeDI_uBuilder(l: L, __safeDI_entered: __safeDI_Entered<U.SafeDIMockConfiguration>) -> U {
+			            let pBuilder = Instantiator<P> { __safeDI_pBuilder(__safeDI_entered: __safeDI_entered.entering(2, P.SafeDIMockConfiguration())) }
+			            let wBuilder = Instantiator<W> {
+			                __safeDI_wBuilder(l: l, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.wBuilder))
+			            }
+			            return U(pBuilder: pBuilder, wBuilder: wBuilder)
+			        }
+			        func __safeDI_pBuilder(__safeDI_entered: __safeDI_Entered<P.SafeDIMockConfiguration>) -> P {
+			            let l = if let safeDIBuilder = __safeDI_entered.configuration.l { safeDIBuilder() } else { L() }
+			            let uBuilder = Instantiator<U> {
+			                __safeDI_uBuilder(l: l, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.uBuilder))
+			            }
+			            return P(l: l, uBuilder: uBuilder)
+			        }
+			        func __safeDI_vBuilder(l: L, safeDIOverrides: ((L) -> V)?) -> V {
+			            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(l) } else { V(l: l) }
 			        }
 			        let wBuilder = Instantiator<W> {
-			            __safeDI_wBuilder(l: l)
+			            __safeDI_wBuilder(l: l, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.wBuilder))
 			        }
 			        return Root(l: l, wBuilder: wBuilder)
 			    }
@@ -904,33 +907,110 @@ struct SafeDIToolNestedLazyCycleNearestDeclarationTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        let l = if let safeDIBuilder = safeDIOverrides.l { safeDIBuilder() } else { L() }
-			        func __safeDI_wBuilder(l: L) -> W {
-			            func __safeDI_uBuilder(l: L) -> U {
-			                func __safeDI_pBuilder() -> P {
-			                    let l = L()
-			                    let uBuilder = Instantiator<U> {
-			                        __safeDI_uBuilder(l: l)
+			        struct __safeDI_Configured<Configuration> {
+			            let configuration: Configuration
+			        }
+			        final class __safeDI_Place {
+			            let slot: Int?
+			            let isNearestOfType: Bool
+			            let configured: Any
+			            let above: __safeDI_Place?
+			            let jump: __safeDI_Place?
+			            let nearestOfTypeAbove: __safeDI_Place?
+			            let configuredType: ObjectIdentifier
+			            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+			            let depth: Int
+			            let entered0: UInt64
+			            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+			                self.slot = slot
+			                self.isNearestOfType = isNearestOfType
+			                self.configured = configured
+			                self.above = above
+			                let depthAbove = above?.depth ?? 0
+			                let near = above?.jump
+			                let nearDepth = near?.depth ?? 0
+			                depth = depthAbove + 1
+			                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+			                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			                nearestOfTypeAbove = nearestAbove
+			                configuredType = ObjectIdentifier(type(of: configured))
+			                if isNearestOfType, let nearestAbove {
+			                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+			                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+			                    nearestOfEachTypeAbove = nearestOfEachType
+			                } else {
+			                    nearestOfEachTypeAbove = [:]
+			                }
+			                let word = slot.map { $0 >> 6 } ?? -1
+			                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+			                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+			            }
+			            func has(_ slot: Int) -> Bool {
+			                let bit: UInt64 = 1 << UInt64(slot & 63)
+			                switch slot >> 6 {
+			                case 0: return entered0 & bit != 0
+			                default: return false
+			                }
+			            }
+			        }
+			        struct __safeDI_Entered<Configuration> {
+			            let configuration: Configuration
+			            var top: __safeDI_Place?
+			            func nearest<Handed>(_: Handed.Type) -> Handed? {
+			                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+			                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			                if let candidate = place, candidate.configuredType != type {
+			                    place = candidate.nearestOfEachTypeAbove[type]
+			                }
+			                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+			                return found.configuration
+			            }
+			            func entering<Handed>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+			                if var place = top, place.has(slot) {
+			                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+			                        place = next
 			                    }
-			                    return P.__safeDI_init(l: l, uBuilder: uBuilder, safeDIBuilder: nil)
+			                    if let found = place.configured as? __safeDI_Configured<Handed> {
+			                        return .init(configuration: found.configuration, top: place)
+			                    }
 			                }
-			                let pBuilder = Instantiator<P>(__safeDI_pBuilder)
-			                let wBuilder = Instantiator<W> {
-			                    __safeDI_wBuilder(l: l)
+			                if nearestOfType, let nearest = nearest(Handed.self) {
+			                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
 			                }
-			                return U.__safeDI_init(pBuilder: pBuilder, wBuilder: wBuilder, safeDIBuilder: nil)
+			                let configuration = handed()
+			                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
 			            }
+			        }
+			        let __safeDI_entered = __safeDI_Entered(configuration: ())
+			        let l = if let safeDIBuilder = safeDIOverrides.l { safeDIBuilder() } else { L() }
+			        func __safeDI_wBuilder(l: L, __safeDI_entered: __safeDI_Entered<__safeDI_W_MockConfiguration>) -> W {
 			            let uBuilder = Instantiator<U> {
-			                __safeDI_uBuilder(l: l)
+			                __safeDI_uBuilder(l: l, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_U_MockConfiguration()))
 			            }
-			            func __safeDI_vBuilder() -> V {
-			                if let safeDIBuilder = safeDIOverrides.wBuilder.vBuilder { safeDIBuilder(l) } else { V(l: l) }
+			            let vBuilder = Instantiator<V> {
+			                __safeDI_vBuilder(l: l, safeDIOverrides: __safeDI_entered.configuration.vBuilder)
 			            }
-			            let vBuilder = Instantiator<V>(__safeDI_vBuilder)
-			            return W.__safeDI_init(uBuilder: uBuilder, vBuilder: vBuilder, safeDIBuilder: safeDIOverrides.wBuilder.safeDIBuilder)
+			            return W.__safeDI_init(uBuilder: uBuilder, vBuilder: vBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+			        }
+			        func __safeDI_uBuilder(l: L, __safeDI_entered: __safeDI_Entered<__safeDI_U_MockConfiguration>) -> U {
+			            let pBuilder = Instantiator<P> { __safeDI_pBuilder(__safeDI_entered: __safeDI_entered.entering(2, __safeDI_P_MockConfiguration())) }
+			            let wBuilder = Instantiator<W> {
+			                __safeDI_wBuilder(l: l, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_W_MockConfiguration()))
+			            }
+			            return U.__safeDI_init(pBuilder: pBuilder, wBuilder: wBuilder, safeDIBuilder: nil)
+			        }
+			        func __safeDI_pBuilder(__safeDI_entered: __safeDI_Entered<__safeDI_P_MockConfiguration>) -> P {
+			            let l = L()
+			            let uBuilder = Instantiator<U> {
+			                __safeDI_uBuilder(l: l, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_U_MockConfiguration()))
+			            }
+			            return P.__safeDI_init(l: l, uBuilder: uBuilder, safeDIBuilder: nil)
+			        }
+			        func __safeDI_vBuilder(l: L, safeDIOverrides: ((L) -> V)?) -> V {
+			            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(l) } else { V(l: l) }
 			        }
 			        let wBuilder = Instantiator<W> {
-			            __safeDI_wBuilder(l: l)
+			            __safeDI_wBuilder(l: l, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.wBuilder))
 			        }
 			        return Root(l: l, wBuilder: wBuilder)
 			    }

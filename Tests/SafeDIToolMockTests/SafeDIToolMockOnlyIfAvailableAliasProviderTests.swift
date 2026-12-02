@@ -103,12 +103,12 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let serviceAlias: Service? = safeDIOverrides.serviceAlias
-			        func __safeDI_child() -> Child {
-			            let service = if let safeDIBuilder = safeDIOverrides.child.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
+			        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+			            let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
 			            let serviceAlias: Service? = service // Declared as Child.serviceAlias
-			            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(service, serviceAlias) } else { Child(service: service, serviceAlias: serviceAlias) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, serviceAlias) } else { Child(service: service, serviceAlias: serviceAlias) }
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        let sibling = if let safeDIBuilder = safeDIOverrides.sibling { safeDIBuilder(serviceAlias) } else { Sibling(serviceAlias: serviceAlias) }
 			        return Root(child: child, sibling: sibling)
 			    }
@@ -161,12 +161,12 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_child() -> Child {
-			            let service = if let safeDIBuilder = safeDIOverrides.child.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
+			        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+			            let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
 			            let serviceAlias: Service? = service // Declared as Child.serviceAlias
-			            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(service, serviceAlias) } else { Child(service: service, serviceAlias: serviceAlias) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, serviceAlias) } else { Child(service: service, serviceAlias: serviceAlias) }
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Root(child: child)
 			    }
 			}
@@ -229,16 +229,20 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let leafBuilderAlias: Instantiator<Leaf>? = safeDIOverrides.leafBuilderAlias
-			        func __safeDI_child() -> Child {
-			            func __safeDI_leafBuilder() -> Leaf {
-			                let leafBuilderAlias: Instantiator<Leaf>? = Instantiator<Leaf>(__safeDI_leafBuilder)
-			                return if let safeDIBuilder = safeDIOverrides.child.leafBuilder { safeDIBuilder(leafBuilderAlias) } else { Leaf(leafBuilderAlias: leafBuilderAlias) }
+			        func __safeDI_leafBuilder(safeDIOverrides: ((Instantiator<Leaf>?) -> Leaf)?) -> Leaf {
+			            let leafBuilderAlias: Instantiator<Leaf>? = Instantiator<Leaf> {
+			                __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides)
 			            }
-			            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
-			            let leafBuilderAlias: Instantiator<Leaf>? = leafBuilder // Declared as Child.leafBuilderAlias
-			            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(leafBuilder, leafBuilderAlias) } else { Child(leafBuilder: leafBuilder, leafBuilderAlias: leafBuilderAlias) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(leafBuilderAlias) } else { Leaf(leafBuilderAlias: leafBuilderAlias) }
 			        }
-			        let child: Child = __safeDI_child()
+			        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+			            let leafBuilder = Instantiator<Leaf> {
+			                __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides.leafBuilder)
+			            }
+			            let leafBuilderAlias: Instantiator<Leaf>? = leafBuilder // Declared as Child.leafBuilderAlias
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder, leafBuilderAlias) } else { Child(leafBuilder: leafBuilder, leafBuilderAlias: leafBuilderAlias) }
+			        }
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        let sibling = if let safeDIBuilder = safeDIOverrides.sibling { safeDIBuilder(leafBuilderAlias) } else { Sibling(leafBuilderAlias: leafBuilderAlias) }
 			        return Root(child: child, sibling: sibling)
 			    }
@@ -369,16 +373,20 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_child() -> Child {
-			            func __safeDI_leafBuilder() -> Leaf {
-			                let leafBuilderAlias: Instantiator<Leaf>? = Instantiator<Leaf>(__safeDI_leafBuilder)
-			                return if let safeDIBuilder = safeDIOverrides.child.leafBuilder { safeDIBuilder(leafBuilderAlias) } else { Leaf(leafBuilderAlias: leafBuilderAlias) }
+			        func __safeDI_leafBuilder(safeDIOverrides: ((Instantiator<Leaf>?) -> Leaf)?) -> Leaf {
+			            let leafBuilderAlias: Instantiator<Leaf>? = Instantiator<Leaf> {
+			                __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides)
 			            }
-			            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
-			            let leafBuilderAlias: Instantiator<Leaf>? = leafBuilder // Declared as Child.leafBuilderAlias
-			            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(leafBuilder, leafBuilderAlias) } else { Child(leafBuilder: leafBuilder, leafBuilderAlias: leafBuilderAlias) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(leafBuilderAlias) } else { Leaf(leafBuilderAlias: leafBuilderAlias) }
 			        }
-			        let child: Child = __safeDI_child()
+			        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+			            let leafBuilder = Instantiator<Leaf> {
+			                __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides.leafBuilder)
+			            }
+			            let leafBuilderAlias: Instantiator<Leaf>? = leafBuilder // Declared as Child.leafBuilderAlias
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder, leafBuilderAlias) } else { Child(leafBuilder: leafBuilder, leafBuilderAlias: leafBuilderAlias) }
+			        }
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Root(child: child)
 			    }
 			}
@@ -444,12 +452,12 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Holder {
 			        let serviceAlias: Service? = safeDIOverrides.serviceAlias
-			        func __safeDI_child() -> Child {
-			            let service = if let safeDIBuilder = safeDIOverrides.child.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
+			        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+			            let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
 			            let serviceAlias: Service? = service // Declared as Child.serviceAlias
-			            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(service, serviceAlias) } else { Child(service: service, serviceAlias: serviceAlias) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, serviceAlias) } else { Child(service: service, serviceAlias: serviceAlias) }
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        let sibling = if let safeDIBuilder = safeDIOverrides.sibling { safeDIBuilder(serviceAlias) } else { Sibling(serviceAlias: serviceAlias) }
 			        return Holder(child: child, sibling: sibling)
 			    }
@@ -503,12 +511,12 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Holder {
-			        func __safeDI_child() -> Child {
-			            let service = if let safeDIBuilder = safeDIOverrides.child.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
+			        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+			            let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
 			            let serviceAlias: Service? = service // Declared as Child.serviceAlias
-			            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(service, serviceAlias) } else { Child(service: service, serviceAlias: serviceAlias) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, serviceAlias) } else { Child(service: service, serviceAlias: serviceAlias) }
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Holder(child: child)
 			    }
 			}
@@ -572,16 +580,20 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Holder {
 			        let leafBuilderAlias: Instantiator<Leaf>? = safeDIOverrides.leafBuilderAlias
-			        func __safeDI_child() -> Child {
-			            func __safeDI_leafBuilder() -> Leaf {
-			                let leafBuilderAlias: Instantiator<Leaf>? = Instantiator<Leaf>(__safeDI_leafBuilder)
-			                return if let safeDIBuilder = safeDIOverrides.child.leafBuilder { safeDIBuilder(leafBuilderAlias) } else { Leaf(leafBuilderAlias: leafBuilderAlias) }
+			        func __safeDI_leafBuilder(safeDIOverrides: ((Instantiator<Leaf>?) -> Leaf)?) -> Leaf {
+			            let leafBuilderAlias: Instantiator<Leaf>? = Instantiator<Leaf> {
+			                __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides)
 			            }
-			            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
-			            let leafBuilderAlias: Instantiator<Leaf>? = leafBuilder // Declared as Child.leafBuilderAlias
-			            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(leafBuilder, leafBuilderAlias) } else { Child(leafBuilder: leafBuilder, leafBuilderAlias: leafBuilderAlias) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(leafBuilderAlias) } else { Leaf(leafBuilderAlias: leafBuilderAlias) }
 			        }
-			        let child: Child = __safeDI_child()
+			        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+			            let leafBuilder = Instantiator<Leaf> {
+			                __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides.leafBuilder)
+			            }
+			            let leafBuilderAlias: Instantiator<Leaf>? = leafBuilder // Declared as Child.leafBuilderAlias
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder, leafBuilderAlias) } else { Child(leafBuilder: leafBuilder, leafBuilderAlias: leafBuilderAlias) }
+			        }
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        let sibling = if let safeDIBuilder = safeDIOverrides.sibling { safeDIBuilder(leafBuilderAlias) } else { Sibling(leafBuilderAlias: leafBuilderAlias) }
 			        return Holder(child: child, sibling: sibling)
 			    }
@@ -711,16 +723,20 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Holder {
-			        func __safeDI_child() -> Child {
-			            func __safeDI_leafBuilder() -> Leaf {
-			                let leafBuilderAlias: Instantiator<Leaf>? = Instantiator<Leaf>(__safeDI_leafBuilder)
-			                return if let safeDIBuilder = safeDIOverrides.child.leafBuilder { safeDIBuilder(leafBuilderAlias) } else { Leaf(leafBuilderAlias: leafBuilderAlias) }
+			        func __safeDI_leafBuilder(safeDIOverrides: ((Instantiator<Leaf>?) -> Leaf)?) -> Leaf {
+			            let leafBuilderAlias: Instantiator<Leaf>? = Instantiator<Leaf> {
+			                __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides)
 			            }
-			            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
-			            let leafBuilderAlias: Instantiator<Leaf>? = leafBuilder // Declared as Child.leafBuilderAlias
-			            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(leafBuilder, leafBuilderAlias) } else { Child(leafBuilder: leafBuilder, leafBuilderAlias: leafBuilderAlias) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(leafBuilderAlias) } else { Leaf(leafBuilderAlias: leafBuilderAlias) }
 			        }
-			        let child: Child = __safeDI_child()
+			        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+			            let leafBuilder = Instantiator<Leaf> {
+			                __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides.leafBuilder)
+			            }
+			            let leafBuilderAlias: Instantiator<Leaf>? = leafBuilder // Declared as Child.leafBuilderAlias
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder, leafBuilderAlias) } else { Child(leafBuilder: leafBuilder, leafBuilderAlias: leafBuilderAlias) }
+			        }
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Holder(child: child)
 			    }
 			}
@@ -820,16 +836,20 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let leafBuilderAlias: Instantiator<Leaf>? = safeDIOverrides.leafBuilderAlias
-			        func __safeDI_child() -> Child {
-			            func __safeDI_leafBuilder() -> Leaf {
-			                let leafBuilderAlias: Instantiator<Leaf>? = Instantiator<Leaf>(__safeDI_leafBuilder)
-			                return if let safeDIBuilder = safeDIOverrides.child.leafBuilder { safeDIBuilder(leafBuilderAlias) } else { Leaf(leafBuilderAlias: leafBuilderAlias) }
+			        func __safeDI_leafBuilder(safeDIOverrides: ((Instantiator<Leaf>?) -> Leaf)?) -> Leaf {
+			            let leafBuilderAlias: Instantiator<Leaf>? = Instantiator<Leaf> {
+			                __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides)
 			            }
-			            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
-			            let leafBuilderAlias: Instantiator<Leaf>? = leafBuilder // Declared as Child.leafBuilderAlias
-			            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(leafBuilder, leafBuilderAlias) } else { Child(leafBuilder: leafBuilder, leafBuilderAlias: leafBuilderAlias) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(leafBuilderAlias) } else { Leaf(leafBuilderAlias: leafBuilderAlias) }
 			        }
-			        let child: Child = __safeDI_child()
+			        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+			            let leafBuilder = Instantiator<Leaf> {
+			                __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides.leafBuilder)
+			            }
+			            let leafBuilderAlias: Instantiator<Leaf>? = leafBuilder // Declared as Child.leafBuilderAlias
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder, leafBuilderAlias) } else { Child(leafBuilder: leafBuilder, leafBuilderAlias: leafBuilderAlias) }
+			        }
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        let sibling = if let safeDIBuilder = safeDIOverrides.sibling { safeDIBuilder(leafBuilderAlias) } else { Sibling(leafBuilderAlias: leafBuilderAlias) }
 			        return Root(child: child, sibling: sibling)
 			    }
@@ -883,16 +903,20 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_child() -> Child {
-			            func __safeDI_leafBuilder() -> Leaf {
-			                let leafBuilderAlias: Instantiator<Leaf>? = Instantiator<Leaf>(__safeDI_leafBuilder)
-			                return if let safeDIBuilder = safeDIOverrides.child.leafBuilder { safeDIBuilder(leafBuilderAlias) } else { Leaf(leafBuilderAlias: leafBuilderAlias) }
+			        func __safeDI_leafBuilder(safeDIOverrides: ((Instantiator<Leaf>?) -> Leaf)?) -> Leaf {
+			            let leafBuilderAlias: Instantiator<Leaf>? = Instantiator<Leaf> {
+			                __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides)
 			            }
-			            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
-			            let leafBuilderAlias: Instantiator<Leaf>? = leafBuilder // Declared as Child.leafBuilderAlias
-			            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(leafBuilder, leafBuilderAlias) } else { Child(leafBuilder: leafBuilder, leafBuilderAlias: leafBuilderAlias) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(leafBuilderAlias) } else { Leaf(leafBuilderAlias: leafBuilderAlias) }
 			        }
-			        let child: Child = __safeDI_child()
+			        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+			            let leafBuilder = Instantiator<Leaf> {
+			                __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides.leafBuilder)
+			            }
+			            let leafBuilderAlias: Instantiator<Leaf>? = leafBuilder // Declared as Child.leafBuilderAlias
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder, leafBuilderAlias) } else { Child(leafBuilder: leafBuilder, leafBuilderAlias: leafBuilderAlias) }
+			        }
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Root(child: child)
 			    }
 			}
@@ -998,16 +1022,20 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Holder {
 			        let leafBuilderAlias: Instantiator<Leaf>? = safeDIOverrides.leafBuilderAlias
-			        func __safeDI_child() -> Child {
-			            func __safeDI_leafBuilder() -> Leaf {
-			                let leafBuilderAlias: Instantiator<Leaf>? = Instantiator<Leaf>(__safeDI_leafBuilder)
-			                return if let safeDIBuilder = safeDIOverrides.child.leafBuilder { safeDIBuilder(leafBuilderAlias) } else { Leaf(leafBuilderAlias: leafBuilderAlias) }
+			        func __safeDI_leafBuilder(safeDIOverrides: ((Instantiator<Leaf>?) -> Leaf)?) -> Leaf {
+			            let leafBuilderAlias: Instantiator<Leaf>? = Instantiator<Leaf> {
+			                __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides)
 			            }
-			            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
-			            let leafBuilderAlias: Instantiator<Leaf>? = leafBuilder // Declared as Child.leafBuilderAlias
-			            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(leafBuilder, leafBuilderAlias) } else { Child(leafBuilder: leafBuilder, leafBuilderAlias: leafBuilderAlias) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(leafBuilderAlias) } else { Leaf(leafBuilderAlias: leafBuilderAlias) }
 			        }
-			        let child: Child = __safeDI_child()
+			        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+			            let leafBuilder = Instantiator<Leaf> {
+			                __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides.leafBuilder)
+			            }
+			            let leafBuilderAlias: Instantiator<Leaf>? = leafBuilder // Declared as Child.leafBuilderAlias
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder, leafBuilderAlias) } else { Child(leafBuilder: leafBuilder, leafBuilderAlias: leafBuilderAlias) }
+			        }
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        let sibling = if let safeDIBuilder = safeDIOverrides.sibling { safeDIBuilder(leafBuilderAlias) } else { Sibling(leafBuilderAlias: leafBuilderAlias) }
 			        return Holder(child: child, sibling: sibling)
 			    }
@@ -1061,16 +1089,20 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Holder {
-			        func __safeDI_child() -> Child {
-			            func __safeDI_leafBuilder() -> Leaf {
-			                let leafBuilderAlias: Instantiator<Leaf>? = Instantiator<Leaf>(__safeDI_leafBuilder)
-			                return if let safeDIBuilder = safeDIOverrides.child.leafBuilder { safeDIBuilder(leafBuilderAlias) } else { Leaf(leafBuilderAlias: leafBuilderAlias) }
+			        func __safeDI_leafBuilder(safeDIOverrides: ((Instantiator<Leaf>?) -> Leaf)?) -> Leaf {
+			            let leafBuilderAlias: Instantiator<Leaf>? = Instantiator<Leaf> {
+			                __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides)
 			            }
-			            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
-			            let leafBuilderAlias: Instantiator<Leaf>? = leafBuilder // Declared as Child.leafBuilderAlias
-			            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(leafBuilder, leafBuilderAlias) } else { Child(leafBuilder: leafBuilder, leafBuilderAlias: leafBuilderAlias) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(leafBuilderAlias) } else { Leaf(leafBuilderAlias: leafBuilderAlias) }
 			        }
-			        let child: Child = __safeDI_child()
+			        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+			            let leafBuilder = Instantiator<Leaf> {
+			                __safeDI_leafBuilder(safeDIOverrides: safeDIOverrides.leafBuilder)
+			            }
+			            let leafBuilderAlias: Instantiator<Leaf>? = leafBuilder // Declared as Child.leafBuilderAlias
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder, leafBuilderAlias) } else { Child(leafBuilder: leafBuilder, leafBuilderAlias: leafBuilderAlias) }
+			        }
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Holder(child: child)
 			    }
 			}
@@ -1149,12 +1181,12 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let serviceAlias = if let safeDIBuilder = safeDIOverrides.serviceAlias { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
-			        func __safeDI_child() -> Child {
-			            let service = if let safeDIBuilder = safeDIOverrides.child.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
+			        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+			            let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
 			            let serviceAlias: Service? = service // Declared as Child.serviceAlias
-			            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(service, serviceAlias) } else { Child(service: service, serviceAlias: serviceAlias) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, serviceAlias) } else { Child(service: service, serviceAlias: serviceAlias) }
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Root(serviceAlias: serviceAlias, child: child)
 			    }
 			}
@@ -1276,22 +1308,23 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Holder {
+			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        let serviceAlias = if let safeDIBuilder = safeDIOverrides.serviceAlias { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
 			        let other = if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(serviceAlias) } else { Other(serviceAlias: serviceAlias) }
-			        func __safeDI_aBuilder(serviceAlias: Service?) -> A {
-			            func __safeDI_midBuilder() -> Mid {
-			                let service = if let safeDIBuilder = safeDIOverrides.aBuilder.midBuilder.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
-			                let serviceAlias: Service? = service // Declared as Mid.serviceAlias
-			                let aBuilder = Instantiator<A> {
-			                    __safeDI_aBuilder(serviceAlias: serviceAlias)
-			                }
-			                return if let safeDIBuilder = safeDIOverrides.aBuilder.midBuilder.safeDIBuilder { safeDIBuilder(service, serviceAlias, aBuilder) } else { Mid(service: service, serviceAlias: serviceAlias, aBuilder: aBuilder) }
+			        func __safeDI_aBuilder(serviceAlias: Service?, __safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
+			            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder, nearestOfType: true)) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(serviceAlias, midBuilder) } else { A(serviceAlias: serviceAlias, midBuilder: midBuilder) }
+			        }
+			        func __safeDI_midBuilder(__safeDI_entered: __safeDI_Entered<Mid.SafeDIMockConfiguration>) -> Mid {
+			            let service = if let safeDIBuilder = __safeDI_entered.configuration.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
+			            let serviceAlias: Service? = service // Declared as Mid.serviceAlias
+			            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder(serviceAlias: serviceAlias, __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
 			            }
-			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-			            return if let safeDIBuilder = safeDIOverrides.aBuilder.safeDIBuilder { safeDIBuilder(serviceAlias, midBuilder) } else { A(serviceAlias: serviceAlias, midBuilder: midBuilder) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(service, serviceAlias, aBuilder) } else { Mid(service: service, serviceAlias: serviceAlias, aBuilder: aBuilder) }
 			        }
 			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(serviceAlias: serviceAlias)
+			            __safeDI_aBuilder(serviceAlias: serviceAlias, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder))
 			        }
 			        return Holder(other: other, aBuilder: aBuilder)
 			    }
@@ -1345,20 +1378,21 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 			        serviceAlias: Service,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Holder {
-			        func __safeDI_aBuilder(serviceAlias: Service?) -> A {
-			            func __safeDI_midBuilder() -> Mid {
-			                let service = if let safeDIBuilder = safeDIOverrides.aBuilder.midBuilder.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
-			                let serviceAlias: Service? = service // Declared as Mid.serviceAlias
-			                let aBuilder = Instantiator<A> {
-			                    __safeDI_aBuilder(serviceAlias: serviceAlias)
-			                }
-			                return if let safeDIBuilder = safeDIOverrides.aBuilder.midBuilder.safeDIBuilder { safeDIBuilder(service, serviceAlias, aBuilder) } else { Mid(service: service, serviceAlias: serviceAlias, aBuilder: aBuilder) }
+			        let __safeDI_entered = __safeDI_Entered(configuration: ())
+			        func __safeDI_aBuilder(serviceAlias: Service?, __safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
+			            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder, nearestOfType: true)) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(serviceAlias, midBuilder) } else { A(serviceAlias: serviceAlias, midBuilder: midBuilder) }
+			        }
+			        func __safeDI_midBuilder(__safeDI_entered: __safeDI_Entered<Mid.SafeDIMockConfiguration>) -> Mid {
+			            let service = if let safeDIBuilder = __safeDI_entered.configuration.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
+			            let serviceAlias: Service? = service // Declared as Mid.serviceAlias
+			            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder(serviceAlias: serviceAlias, __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
 			            }
-			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-			            return if let safeDIBuilder = safeDIOverrides.aBuilder.safeDIBuilder { safeDIBuilder(serviceAlias, midBuilder) } else { A(serviceAlias: serviceAlias, midBuilder: midBuilder) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(service, serviceAlias, aBuilder) } else { Mid(service: service, serviceAlias: serviceAlias, aBuilder: aBuilder) }
 			        }
 			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder(serviceAlias: serviceAlias)
+			            __safeDI_aBuilder(serviceAlias: serviceAlias, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder))
 			        }
 			        return Holder(serviceAlias: serviceAlias, aBuilder: aBuilder)
 			    }
@@ -1405,6 +1439,9 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 		let siblingConstruction = withSibling
 			? "                let sibling = if let safeDIBuilder = safeDIOverrides.aBuilder.midBuilder.sibling { safeDIBuilder(\(label)Alias) } else { Sibling(\(label)Alias: \(label)Alias) }\n"
 			: ""
+		let enteredSiblingConstruction = withSibling
+			? "            let sibling = if let safeDIBuilder = __safeDI_entered.configuration.sibling { safeDIBuilder(\(label)Alias) } else { Sibling(\(label)Alias: \(label)Alias) }\n"
+			: ""
 		// Appended rather than joined with `+` around a ternary: Swift 6.2 on Linux can time out type-checking a `+` chain
 		// of arrays with a ternary; later Swift does not.
 		var midArguments = [label, "\(label)Alias"]
@@ -1412,6 +1449,55 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 			midArguments.append("sibling")
 		}
 		midArguments.append("aBuilder")
+		// Laid out from node records, the constant's cycle of instantiators enters a place for each builder of the cycle;
+		// the instantiator's keeps the walk's nested functions.
+		let mockBody = switch fulfillingProperty {
+		case .constant:
+			"""
+			    static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Holder {
+			        let \(label)Alias: \(type)? = safeDIOverrides.\(label)Alias
+			        let __safeDI_entered = __safeDI_Entered(configuration: ())
+			        func __safeDI_aBuilder(\(label)Alias: \(type)?, __safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
+			            let midBuilder = Instantiator<Mid> { __safeDI_midBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.midBuilder, nearestOfType: true)) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(\(label)Alias, midBuilder) } else { A(\(label)Alias: \(label)Alias, midBuilder: midBuilder) }
+			        }
+			        func __safeDI_midBuilder(__safeDI_entered: __safeDI_Entered<Mid.SafeDIMockConfiguration>) -> Mid {
+			            let service = if let safeDIBuilder = __safeDI_entered.configuration.service { safeDIBuilder(nil) } else { Service(serviceAlias: nil) }
+			            let \(label)Alias: \(type)? = \(label) // Declared as Mid.\(label)Alias
+			\(enteredSiblingConstruction)            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder(\(label)Alias: \(label)Alias, __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
+			            }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(\(midArguments.joined(separator: ", "))) } else { Mid(\(midArguments.map { "\($0): \($0)" }.joined(separator: ", "))) }
+			        }
+			        let aBuilder = Instantiator<A> {
+			            __safeDI_aBuilder(\(label)Alias: \(label)Alias, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder))
+			        }
+			"""
+		case .instantiator:
+			"""
+			    static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Holder {
+			        let \(label)Alias: \(type)? = safeDIOverrides.\(label)Alias
+			        func __safeDI_aBuilder(\(label)Alias: \(type)?) -> A {
+			            func __safeDI_midBuilder() -> Mid {
+			\(fulfillingPropertyConstruction)
+			                let \(label)Alias: \(type)? = \(label) // Declared as Mid.\(label)Alias
+			\(siblingConstruction)                let aBuilder = Instantiator<A> {
+			                    __safeDI_aBuilder(\(label)Alias: \(label)Alias)
+			                }
+			                return if let safeDIBuilder = safeDIOverrides.aBuilder.midBuilder.safeDIBuilder { safeDIBuilder(\(midArguments.joined(separator: ", "))) } else { Mid(\(midArguments.map { "\($0): \($0)" }.joined(separator: ", "))) }
+			            }
+			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
+			            return if let safeDIBuilder = safeDIOverrides.aBuilder.safeDIBuilder { safeDIBuilder(\(label)Alias, midBuilder) } else { A(\(label)Alias: \(label)Alias, midBuilder: midBuilder) }
+			        }
+			        let aBuilder = Instantiator<A> {
+			            __safeDI_aBuilder(\(label)Alias: \(label)Alias)
+			        }
+			"""
+		}
 		return """
 		#if DEBUG
 		extension Holder {
@@ -1443,25 +1529,7 @@ struct SafeDIToolMockOnlyIfAvailableAliasProviderTests: ~Copyable {
 		        }
 		    }
 
-		    static func mock(
-		        safeDIOverrides: SafeDIOverrides = .init()
-		    ) -> Holder {
-		        let \(label)Alias: \(type)? = safeDIOverrides.\(label)Alias
-		        func __safeDI_aBuilder(\(label)Alias: \(type)?) -> A {
-		            func __safeDI_midBuilder() -> Mid {
-		\(fulfillingPropertyConstruction)
-		                let \(label)Alias: \(type)? = \(label) // Declared as Mid.\(label)Alias
-		\(siblingConstruction)                let aBuilder = Instantiator<A> {
-		                    __safeDI_aBuilder(\(label)Alias: \(label)Alias)
-		                }
-		                return if let safeDIBuilder = safeDIOverrides.aBuilder.midBuilder.safeDIBuilder { safeDIBuilder(\(midArguments.joined(separator: ", "))) } else { Mid(\(midArguments.map { "\($0): \($0)" }.joined(separator: ", "))) }
-		            }
-		            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-		            return if let safeDIBuilder = safeDIOverrides.aBuilder.safeDIBuilder { safeDIBuilder(\(label)Alias, midBuilder) } else { A(\(label)Alias: \(label)Alias, midBuilder: midBuilder) }
-		        }
-		        let aBuilder = Instantiator<A> {
-		            __safeDI_aBuilder(\(label)Alias: \(label)Alias)
-		        }
+		\(mockBody)
 		        return Holder(aBuilder: aBuilder)
 		    }
 		}
