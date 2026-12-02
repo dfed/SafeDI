@@ -477,6 +477,10 @@ public struct GenerationWork: Sendable {
 		/// `readingMockWorldTopGraphsMadeBeforeNames` in a run whose roots are all named: the batch makes no top graph that no
 		/// root reads, which would be held through the naming for nothing.
 		case makingMockWorldTopGraphsBeforeNames
+		/// Handing each mock world's top graph out of the mock worlds' shared graph to its root's lowering before the module's
+		/// mock roots are lowered (`MockWorldsSharedGraph.takingWorlds()`): one element per world of the table, once per
+		/// module.
+		case handingOutMockWorldTopGraphs
 		/// Reading, while a root is named, its world's join over a top graph the batch before the naming made
 		/// (`MockWorldsGraph.makingJoin(ofMockedType:)`): one element per such world, at its first read.
 		case readingMockWorldTopGraphsMadeBeforeNames

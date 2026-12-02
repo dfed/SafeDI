@@ -641,6 +641,22 @@ struct MockWorldsSharedGraph: Sendable {
 		)
 	}
 
+	/// Hands each world's slot out, or the world a reader before the rounds made the top graph of as `standInWorld(ofWorld:)`
+	/// reads it, `nil` for a world with neither, by its index in the table, and keeps no top graph: the mock driver hands
+	/// each to its root's lowering (`MockWorldsHandedOut`), which drops it once that root is lowered, so that no top graph is
+	/// held while every other root is lowered. Each world is handed out once
+	/// (`GenerationWork.Step.handingOutMockWorldTopGraphs`); a reader after it stands in, as for a world no round added.
+	mutating func takingWorlds() -> [World?] {
+		let taken = worldSlots.indices.map { index in
+			worldSlots[index] ?? topGraphsBeforeRounds[index].map { _ in standInWorld(ofWorld: index) }
+		}
+		GenerationWork.record(taken.count, by: .handingOutMockWorldTopGraphs)
+		worldSlots = [World?](repeating: nil, count: worldSlots.count)
+		worlds = []
+		topGraphsBeforeRounds = [TypeFactsGraph?](repeating: nil, count: topGraphsBeforeRounds.count)
+		return taken
+	}
+
 	/// The top graph of the world at `index` where no round added it and no reader made it, made on the asking task and
 	/// kept by no one: counted in `GenerationWork.Step.standingInForTests` where a test's oracle or report asks it
 	/// (`standsInForTests`), and otherwise in `GenerationWork.Step.standingInForWorldsNotAdded`, which generation never
