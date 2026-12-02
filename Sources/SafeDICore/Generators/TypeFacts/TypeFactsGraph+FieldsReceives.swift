@@ -178,19 +178,20 @@ extension TypeFactsGraph {
 			|| nodes.contains { node in
 				node.key.leaf == .alias || node.key.isFill || !node.scope.holeArguments.isEmpty || node.scope.seamCall != nil || node.scope.publicMockCall != nil
 			}
-		let propertyFactsOfNodes = TypeFactsGraph.propertyFacts(of: &ids, extending: .empty, comparesForms: comparesForms)
+		let propertyFactsOfNodes = ids.propertyFacts(comparesForms: comparesForms)
 
 		// The masks of what each node provides: a property it declares or forwards, the optional form of one, and, for a
 		// receive only if available, each form it reads.
 		var propertiesByUnwrapped = [Int32: [Int32]]()
 		var propertiesByFormRead = [Int32: [Int32]]()
-		for property in 0..<Int32(ids.properties.values.count) {
+		for property in ids.propertiesGiven {
 			propertiesByUnwrapped[propertyFactsOfNodes.unwrapped[Int(property)], default: []].append(property)
 			for form in propertyFactsOfNodes.formsRead(by: property) {
 				propertiesByFormRead[form, default: []].append(property)
 			}
 		}
-		let propertyCount = ids.properties.values.count
+		// The rows over properties hold the world's own, never every property of the module's tables, which number them.
+		let propertySpace = BitColumnSpace(ids: ids.propertiesGiven)
 		func provided(by node: Int, _ insert: (Int32) -> Void) {
 			for property in declared[node] {
 				insert(property)
@@ -207,14 +208,14 @@ extension TypeFactsGraph {
 		}
 		let requiredRows = ReadsFromAbove(
 			graph: graph,
-			own: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in ownRequired[node].forEach(insert) },
-			hidden: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in provided(by: node, insert) },
+			own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownRequired[node].forEach(insert) },
+			hidden: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in provided(by: node, insert) },
 			followsEdge: followsEdge,
 		).rows
 		let onlyIfAvailableRows = ReadsFromAbove(
 			graph: graph,
-			own: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in ownOnlyIfAvailable[node].forEach(insert) },
-			hidden: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in
+			own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownOnlyIfAvailable[node].forEach(insert) },
+			hidden: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
 				provided(by: node, insert)
 				providesAFormRead(by: node, insert)
 			},
@@ -222,11 +223,11 @@ extension TypeFactsGraph {
 		).rows
 		let onlyIfAvailableUnwrappedIncludingRequired = ReadsFromAbove(
 			graph: graph,
-			own: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in ownOnlyIfAvailableUnwrapped[node].forEach(insert) },
-			hidden: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in providesAFormRead(by: node, insert) },
+			own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownOnlyIfAvailableUnwrapped[node].forEach(insert) },
+			hidden: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in providesAFormRead(by: node, insert) },
 			followsEdge: followsEdge,
 		).rows
-		let received = BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in
+		let received = BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
 			requiredRows.columns(inRow: node).forEach(insert)
 			onlyIfAvailableRows.columns(inRow: node).forEach(insert)
 		}
@@ -244,7 +245,7 @@ extension TypeFactsGraph {
 			fillRows = nil
 		} else {
 			var fillStructBindingsByEdge = [Int32: ScopeGenerator.FillStructBindings]()
-			let propertyValues = ids.properties.values
+			let propertyValues = ids.propertyValues
 			for fillsOfCall in fillsOfCalls {
 				let (bindingsByEdge, memoByLabelByEdge) = fillsOfCall.structBindings(
 					receivedByFillTarget: { edge in
@@ -257,7 +258,7 @@ extension TypeFactsGraph {
 			}
 			// A property no node reads or declares has no ID, and hides nothing.
 			func rows(_ selected: (ScopeGenerator.FillStructBindings) -> Set<Property>) -> BitRows {
-				BitRows(rowCount: graph.edgeCount, columnCount: propertyCount) { edge, insert in
+				BitRows(rowCount: graph.edgeCount, space: propertySpace) { edge, insert in
 					for case let id? in (fillStructBindingsByEdge[Int32(edge)].map(selected) ?? []).map({ ids.existingID(of: $0) }) {
 						insert(id)
 						propertiesByUnwrapped[id]?.forEach(insert)
@@ -267,14 +268,14 @@ extension TypeFactsGraph {
 			let hiddenFromCaller = rows(\.hiddenFromCaller)
 			requiredIncludingFillsRows = ReadsFromAbove(
 				graph: graph,
-				own: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in ownRequired[node].forEach(insert) },
-				hidden: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in provided(by: node, insert) },
+				own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownRequired[node].forEach(insert) },
+				hidden: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in provided(by: node, insert) },
 				hiddenAtEdge: hiddenFromCaller,
 			).rows
 			let onlyIfAvailableIncludingFillsRows = ReadsFromAbove(
 				graph: graph,
-				own: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in ownOnlyIfAvailable[node].forEach(insert) },
-				hidden: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in
+				own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownOnlyIfAvailable[node].forEach(insert) },
+				hidden: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
 					provided(by: node, insert)
 					providesAFormRead(by: node, insert)
 				},
@@ -282,7 +283,7 @@ extension TypeFactsGraph {
 			).rows
 			fillRows = (rows(\.bound), hiddenFromCaller, onlyIfAvailableIncludingFillsRows)
 		}
-		let onlyIfAvailableUnwrapped = BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in
+		let onlyIfAvailableUnwrapped = BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
 			let requiredUnwrapped = Set(requiredRows.columns(inRow: node).map { propertyFactsOfNodes.unwrapped[Int($0)] })
 			for property in onlyIfAvailableUnwrappedIncludingRequired.columns(inRow: node) where !requiredUnwrapped.contains(property) {
 				insert(property)
@@ -300,10 +301,10 @@ extension TypeFactsGraph {
 			aliasColumnProperties.insert(childProperty.aliasFulfilling)
 		}
 		let propertyByAliasColumn = aliasColumnProperties.sorted()
-		var aliasColumnOfProperty = [Int32](repeating: -1, count: propertyCount)
+		var aliasColumnOfProperty = [Int32: Int32]()
 		var aliasColumnsByLabel = [Int32: [Int32]]()
 		for (column, property) in propertyByAliasColumn.enumerated() {
-			aliasColumnOfProperty[Int(property)] = Int32(column)
+			aliasColumnOfProperty[property] = Int32(column)
 			aliasColumnsByLabel[propertyFactsOfNodes.labels[Int(property)], default: []].append(Int32(column))
 		}
 		var aliasHiddenColumnCount = 0
@@ -320,7 +321,7 @@ extension TypeFactsGraph {
 				graph: graph,
 				// A requirement stops at the nearest declaration of its label, the scope's own included.
 				own: BitRows(rowCount: nodes.count, columnCount: propertyByAliasColumn.count) { node, insert in
-					for column in ownRequiredThroughAlias[node].map({ aliasColumnOfProperty[Int($0)] }) where !hiddenByDeclaredLabels.contains(column, inRow: node) {
+					for column in ownRequiredThroughAlias[node].compactMap({ aliasColumnOfProperty[$0] }) where !hiddenByDeclaredLabels.contains(column, inRow: node) {
 						insert(column)
 					}
 				},
@@ -328,7 +329,7 @@ extension TypeFactsGraph {
 				followsEdge: followsEdge,
 			).rows
 			// Back to property IDs, in increasing order, as every other receive row holds them.
-			return BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in
+			return BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
 				for column in rows.columns(inRow: node) {
 					insert(propertyByAliasColumn[Int(column)])
 				}
@@ -401,7 +402,7 @@ extension TypeFactsGraph {
 		let siblingOrderReceives = if fillCallerRequired.allSatisfy(\.isEmpty) {
 			receives
 		} else {
-			TypeFactsGraph.receives(addingRequired: fillCallerRequired, to: receives, ownRequired: ownRequired, onlyIfAvailableRows: onlyIfAvailableRows, graph: graph, hidden: BitRows(rowCount: nodes.count, columnCount: propertyCount) { node, insert in provided(by: node, insert) }, followsEdge: followsEdge)
+			TypeFactsGraph.receives(addingRequired: fillCallerRequired, to: receives, ownRequired: ownRequired, onlyIfAvailableRows: onlyIfAvailableRows, graph: graph, hidden: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in provided(by: node, insert) }, followsEdge: followsEdge)
 		}
 		// A mock root's world, whose root is its first node, with the mock root's pins applied at the root's level: to what
 		// the root's level receives, and to what orders its children, which adds what its calls' fills require.
@@ -414,7 +415,7 @@ extension TypeFactsGraph {
 				onlyIfAvailable: onlyIfAvailableRows,
 				onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired,
 				ownOnlyIfAvailableReceives: ownOnlyIfAvailableReceives,
-				properties: ids.properties.values,
+				properties: ids.propertyValues,
 				unwrapped: propertyFactsOfNodes.unwrapped,
 				requiredSetsBeneath: { frontiers[$0]?.requiredSetsBeneath ?? [] },
 				hiddenExactly: { node, insert in

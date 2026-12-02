@@ -22,10 +22,42 @@ extension NodeRecords {
 	/// The claim of `declaration` as `builtByInitializer` where it fills a place of the seam its parent calls, once a test
 	/// turns on records of filled calls (`NodeRecordsObservation.recordsFilledCalls`): its place is the body of its fill's
 	/// function, which the call's record declares (`filledSeamCallRecord`), built as its type's initializer builds it. A fill's
-	/// node that calls a seam is claimed as that call above it (`seamCallClaim(of:in:)`).
-	static func fillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> NodeRecordClaim? {
+	/// node that calls a seam is claimed as that call above it (`seamCallClaim(of:in:)`). In a mock root's world it also
+	/// discharges `uncoveredDependency` where it binds every place it instantiates from a builder (`fillPlaceDischarges(of:in:)`).
+	static func fillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> NodeRecordClaim? {
 		guard NodeRecordsObservation.recordsFilledCalls, world.construction(of: declaration) == .fill else { return nil }
-		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union([.construction]))
+		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union([.construction]).union(fillPlaceDischarges(of: declaration, in: world)).union(fillOnlyIfAvailableDischarges(in: world)))
+	}
+
+	/// `onlyIfAvailable` where the node is a fill, or a node a fill's tree builds, in a mock root's world: its construction
+	/// passes each receive only if available of its type the declaration of its label the fill binds, takes or captures, or
+	/// one its tree declares, as the walk does, where the world finds that receive answered on the node's path
+	/// (`requireReceivesOnlyIfAvailableAnswered(of:variant:in:answers:)`, which the record asks). Empty in a production
+	/// world, whose fills keep the refusal.
+	static func fillOnlyIfAvailableDischarges(in world: some NodeRecordVariantFacts) -> Set<NodeRecordRefusal> {
+		world.isMockWorld ? [.onlyIfAvailable] : []
+	}
+
+	/// Throws `onlyIfAvailable` where `answers` finds a receive only if available of `declaration`'s type unavailable at
+	/// `variant`: the record passes no receive `nil`, so such a node keeps its tree. That covers a receive nothing the fill
+	/// binds, takes, captures or builds answers, and one the world's build order finds unanswered where the walk orders the
+	/// caller's value before the call, since the fill reads it.
+	static func requireReceivesOnlyIfAvailableAnswered(of declaration: DeclarationID, variant: VariantID, in world: some NodeRecordVariantFacts, answers: OnlyIfAvailableAnswers) throws(NodeRecordRefusal) {
+		let receivedOnlyIfAvailable = world.scope(of: declaration).instantiable.dependencies.filter { $0.source == .received(onlyIfAvailable: true) }.map(\.property)
+		guard !receivedOnlyIfAvailable.isEmpty else { return }
+		let unavailable = answers.unavailableProperties(of: variant)
+		guard receivedOnlyIfAvailable.allSatisfy({ !unavailable.contains($0) }) else { throw .onlyIfAvailable }
+	}
+
+	/// `uncoveredDependency` where `declaration`, a fill or a node of a fill's tree in a mock root's world, instantiates
+	/// places of an internal mock's builders (`ScopeGenerator.FillPlace`) and binds each from its builder at the top of its
+	/// function, as the walk does (`FillPlaceBindings`, `mockPlaceBuilderBindings(of:in:)`); empty otherwise. A place the
+	/// mock also takes a flat parameter for outside its fills has no binding (`MockRootNames.placeBuilderBinding(of:)`), nor
+	/// does a node built in or beneath a `@Sendable` function, so such a node keeps the refusal.
+	static func fillPlaceDischarges(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Set<NodeRecordRefusal> {
+		let uncoveredDependencies = world.scope(of: declaration).instantiatedDependenciesNotGenerated
+		guard !uncoveredDependencies.isEmpty, mockPlaceBuilderBindings(of: declaration, in: world).count == uncoveredDependencies.count else { return [] }
+		return [.uncoveredDependency]
 	}
 
 	/// The claim of `declaration` as `builtByInitializer` where only the trees of fills build it in a mock root's world,
@@ -34,10 +66,10 @@ extension NodeRecords {
 	/// (`fillTreeHandWrittenMock(of:in:)`), as the fill above it is (`fillClaim(of:in:)`). Only a fill whose whole tree is
 	/// so built has its call's record made (`NodeRecords.buildsTreeRecordsMake(_:in:filledCalls:)`); any other root keeps
 	/// the walk.
-	static func insideFillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
+	static func insideFillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
 		guard NodeRecordsObservation.recordsFilledCalls, filledCalls.isBuiltBeneathFill(declaration, in: world) else { return nil }
 		let builtWithMock: Set<NodeRecordRefusal> = world.construction(of: declaration) == .handWrittenMock ? [.construction] : []
-		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union(builtWithMock))
+		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union(builtWithMock).union(fillPlaceDischarges(of: declaration, in: world)).union(fillOnlyIfAvailableDischarges(in: world)))
 	}
 
 	/// The hand-written mock that builds `declaration`, a fill in a mock root's world or a node a fill's tree builds there,
@@ -80,7 +112,7 @@ extension NodeRecords {
 		typesDeclaredEscaping: Set<TypeDescription>,
 		childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
-	) throws -> AliasPlaceRecord {
+	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		guard !isInSeamTree, case let .success(records) = filledCallRecords else { throw NodeRecordRefusal.fill }
 		let scope = world.scope(of: declaration)
 		let construction = try builtByInitializerRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties, alwaysDeclaresFunction: true, typesDeclaredEscaping: typesDeclaredEscaping, children: [])

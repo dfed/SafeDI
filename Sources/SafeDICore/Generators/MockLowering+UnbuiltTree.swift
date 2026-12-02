@@ -91,39 +91,26 @@ struct UnbuiltMockRoot: Sendable {
 		TypeFactsGraph(root: worldRoot, forMockGeneration: true, recordFacts: &recordFacts)
 	}
 
-	/// The root's world built whole: the one it was named from, or else built now (`worldBuiltWhole(of:recordFacts:)`),
-	/// reading the facts the module's mock graphs made of its records from `moduleRecordFacts`.
+	/// The root's world built whole, as `worldBuiltWhole(recordFacts:)` gives it, outside the driver's serial phase: the
+	/// facts the module's mock graphs made of its records are read from `moduleRecordFacts`.
 	func worldBuiltWhole(reading moduleRecordFacts: TypeFactsRecordFacts.ByRecord.Frozen) -> TypeFactsGraph {
+		var recordFacts = TypeFactsRecordFacts.ByRecord(reading: moduleRecordFacts)
+		return worldBuiltWhole(recordFacts: &recordFacts)
+	}
+
+	/// The root's world built whole: the one it was named from, or else built now (`worldBuiltWhole(of:recordFacts:)`),
+	/// making the facts of its records in `recordFacts`, the module's store in the driver's serial phase.
+	func worldBuiltWhole(recordFacts: inout TypeFactsRecordFacts.ByRecord) -> TypeFactsGraph {
 		switch namedFrom {
 		case let .worldBuiltWhole(world):
 			return world
 		case .topGraph, nil:
 			// Counted as the naming's is (`namedFromWorld`), so a root named from its top graph, or not named, that is then
 			// lowered from its world built whole shows as a world built.
-			let world = Self.worldBuiltWhole(of: worldRoot.scope, reading: moduleRecordFacts)
-			GenerationWork.record(world.declarationCount, by: .buildingMockRootWorld)
-			return world
-		}
-	}
-
-	/// The root's world built whole, as `worldBuiltWhole(reading:)` gives it, in the driver's serial phase: a world built
-	/// now makes the facts of its records in `recordFacts`, the module's store.
-	func worldBuiltWhole(recordFacts: inout TypeFactsRecordFacts.ByRecord) -> TypeFactsGraph {
-		switch namedFrom {
-		case let .worldBuiltWhole(world):
-			return world
-		case .topGraph, nil:
 			let world = Self.worldBuiltWhole(of: worldRoot.scope, recordFacts: &recordFacts)
 			GenerationWork.record(world.declarationCount, by: .buildingMockRootWorld)
 			return world
 		}
-	}
-
-	/// The world of the mock root whose world's root is `worldRoot`, built whole, outside the driver's serial phase: its
-	/// records' facts are read from `moduleRecordFacts`, and those it lacks made for this world alone.
-	static func worldBuiltWhole(of worldRoot: ConstructionScope, reading moduleRecordFacts: TypeFactsRecordFacts.ByRecord.Frozen) -> TypeFactsGraph {
-		var recordFacts = TypeFactsRecordFacts.ByRecord(reading: moduleRecordFacts)
-		return worldBuiltWhole(of: worldRoot, recordFacts: &recordFacts)
 	}
 
 	/// Why a mock root keeps its generator tree, for the observation that counts the roots left unbuilt.
@@ -551,12 +538,16 @@ extension ScopeGenerator {
 		}
 		let laidOut: MockLowering.RootStatements?
 		if names == nil {
-			// A root with no names is laid out only as one call of its own type's home, read with no world, or not at all.
+			// A root with no names is laid out only as one call of its own type's home, read with no world, or not at all. No
+			// test reaches the "not at all": a root has no names only where its world is left out of the rows, which needs its
+			// own home, and a world left out whose home the pass of rows does not spell is the layout oracle's difference
+			// (`MockWorldsLayout.swift:82`, `layoutReport(isDeclaredInModule:homes:)`: "left out with no home the pass of rows
+			// spells"); every left-out root the layout tests build, `SafeDIToolMockWorldsLayoutTests`'
+			// `mock_leavesWorldOutOfRows_whenRootIsOneCallOfOwnHome` among them, has its home spelled. So the optional flows on as it is, with no branch of its own, and a root it leaves `nil` is built from
+			// its tree (`DependencyTreeGenerator.lowering(of:of:names:nameRoot:cleanWorld:ownHomeCallWorld:prelaidRows:context:oracle:)`).
 			let bindings = rootBindings(levelNames)
-			laidOut = if let ownHome, let homeWorld {
-				MockLowering.ownHomeCallStatements(ownHome: ownHome, bindings: bindings, bindsOnlyNodes: MockLowering.bindsOnlyNodes(besideNames: bindsOnlyNodesBesideNames, bindings: bindings), homeWorld: homeWorld)
-			} else {
-				nil
+			laidOut = ownHome.flatMap { ownHome in
+				homeWorld.flatMap { MockLowering.ownHomeCallStatements(ownHome: ownHome, bindings: bindings, bindsOnlyNodes: MockLowering.bindsOnlyNodes(besideNames: bindsOnlyNodesBesideNames, bindings: bindings), homeWorld: $0) }
 			}
 		} else {
 			// A clean world's records are its top graph's with its rows, so no world is built whole for it; any other root's
@@ -733,10 +724,6 @@ struct UnbuiltMockRootLowering: Sendable {
 		/// Where the oracle ran and the root calls homes, its code laid out without homes, which the oracle compares in its
 		/// place; `nil` inside where the root is refused without homes.
 		let codeWithoutHomes: String??
-		/// Lays the root out from its world built whole, for a root whose entries the module's configuration step refuses
-		/// and that the oracle did not lower already. It holds the root, its names and the mock context, which the module
-		/// holds until that step anyway, and dies with these configurations once the step settles the root.
-		let lowerWorldBuiltWhole: @Sendable () -> MockLowering.Result?
 	}
 
 	/// The root's code, or `nil` where its records refuse it and its tree is built. A root laid out from its clean world
@@ -763,18 +750,19 @@ extension DependencyTreeGenerator {
 	/// the oracle.
 	static func lowering(of root: UnbuiltMockRoot, of instantiable: Instantiable, names: UnbuiltMockRootNames?, nameRoot: () -> (instantiable: Instantiable, root: UnbuiltMockRoot, names: UnbuiltMockRootNames)?, cleanWorld cleanWorldOfRoot: () -> MockWorldsSharing.CleanWorld?, ownHomeCallWorld: MockWorldsSharing.OwnHomeCallWorld?, prelaidRows: PrelaidRows?, context: ScopeGenerator.MockContext, oracle: CleanLoweringOracle?) -> UnbuiltMockRootLowering {
 		guard let names else {
-			// Where its world's records refuse it, its tree is built, as for every root whose records refuse it.
-			guard let clean = ownHomeCallWorld.flatMap({ ScopeGenerator.lowerUnbuiltMockRoot(root, of: instantiable, names: nil, context: context, ownHomeCallWorld: $0, prelaidRows: prelaidRows) }) else {
-				return UnbuiltMockRootLowering(result: nil, path: .worldBuiltWhole, oracleDifference: nil)
-			}
+			// Where its world's records refuse it, its tree is built, as for every root whose records refuse it: `clean` is then
+			// `nil`, which no test reaches, since a root with no names has a home the pass of rows spells, or the layout oracle
+			// reports it (`MockWorldsLayout.swift:82`, `layoutReport(isDeclaredInModule:homes:)`), so the `nil` flows through the
+			// one return below with no branch of its own (`lowerUnbuiltMockRoot`'s own-home statements say the same).
+			let clean = ownHomeCallWorld.flatMap { ScopeGenerator.lowerUnbuiltMockRoot(root, of: instantiable, names: nil, context: context, ownHomeCallWorld: $0, prelaidRows: prelaidRows) }
 			// The oracle lowers the root named, no work of generation's, and hands on its world built whole, which the module's
 			// configuration step compares the lowering with no names with.
-			let oracles = oracle.flatMap { _ in
+			let oracles = clean.flatMap { _ in oracle }.flatMap { _ in
 				MockWorldsSharedGraph.$standsInForTests.withValue(true) {
 					GenerationWork.$observer.withValue(nil) { nameRoot() }.flatMap { Self.lowering(of: $0.root, of: instantiable, names: $0.names, nameRoot: nameRoot, cleanWorld: cleanWorldOfRoot, ownHomeCallWorld: nil, prelaidRows: prelaidRows, context: context, oracle: oracle).cleanConfigurations }
 				}
 			}
-			return UnbuiltMockRootLowering(result: clean.result, path: .cleanWorld, oracleDifference: nil, cleanConfigurations: .init(walk: clean.cleanConfigurationWalk, oraclesLowering: oracles?.oraclesLowering, codeWithoutHomes: oracles?.codeWithoutHomes, lowerWorldBuiltWhole: { nil }))
+			return UnbuiltMockRootLowering(result: clean?.result, path: clean == nil ? .worldBuiltWhole : .cleanWorld, oracleDifference: nil, cleanConfigurations: clean.map { .init(walk: $0.cleanConfigurationWalk, oraclesLowering: oracles?.oraclesLowering, codeWithoutHomes: oracles?.codeWithoutHomes) })
 		}
 		let lowerWorldBuiltWhole: @Sendable () -> MockLowering.Result? = {
 			ScopeGenerator.lowerUnbuiltMockRoot(root, of: instantiable, names: names, context: context)?.result
@@ -807,16 +795,15 @@ extension DependencyTreeGenerator {
 		} else {
 			nil
 		}
-		return UnbuiltMockRootLowering(result: clean.result, path: .cleanWorld, oracleDifference: nil, cleanConfigurations: .init(walk: clean.cleanConfigurationWalk, oraclesLowering: oraclesLowering, codeWithoutHomes: codeWithoutHomes, lowerWorldBuiltWhole: lowerWorldBuiltWhole))
+		return UnbuiltMockRootLowering(result: clean.result, path: .cleanWorld, oracleDifference: nil, cleanConfigurations: .init(walk: clean.cleanConfigurationWalk, oraclesLowering: oraclesLowering, codeWithoutHomes: codeWithoutHomes))
 	}
 
 	/// The module's configuration step for the roots left unbuilt, once every one is lowered: `lowerings`, the lowering of
 	/// the root of each of `mockedTypes`, with each root laid out from its clean world settled, and that root's surface
 	/// over `configurations`, the module's one set of configuration records, by mocked type. Serially, in mocked type order,
 	/// each such root's walk takes the entries of its frontier positions (`MockWorldsConfigurationRecords.surface(of:handWrittenMockDefaultParameters:)`),
-	/// made where none is yet, so no entry is made twice in the module; a root whose entries are refused is laid out from
-	/// its world built whole after all (`CleanConfigurations.lowerWorldBuiltWhole`), as its lowering lays out a root
-	/// whose clean records refuse it. Where the oracle ran, each root's code and its surface expanded whole, as the tree
+	/// made where none is yet, so no entry is made twice in the module: every entry is made, since a row's configuration
+	/// reads only built places (`MockWorldsConfigurationRecords.childFieldSources(ofRow:with:in:)`). Where the oracle ran, each root's code and its surface expanded whole, as the tree
 	/// lists its records, are compared with its world built whole's, and a difference is reported to the test that
 	/// observes node records.
 	static func settlingCleanConfigurations(
@@ -832,10 +819,7 @@ extension DependencyTreeGenerator {
 			settled[index].cleanConfigurations = nil
 			var configurationsExpandedWhole = result.configurations
 			if let walk = cleanConfigurations.walk {
-				guard let surface = configurations.surface(of: walk, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters) else {
-					settled[index] = UnbuiltMockRootLowering(result: cleanConfigurations.oraclesLowering ?? cleanConfigurations.lowerWorldBuiltWhole(), path: .worldBuiltWholeAfterCleanWorldRefused, oracleDifference: nil)
-					continue
-				}
+				let surface = configurations.surface(of: walk, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters)
 				surfaces[mockedTypes[index]] = surface
 				if cleanConfigurations.oraclesLowering != nil {
 					var expandedOnThisPath = [Bool](repeating: false, count: configurations.entries.count)
@@ -845,7 +829,7 @@ extension DependencyTreeGenerator {
 			guard let oraclesLowering = cleanConfigurations.oraclesLowering else { continue }
 			let mockedType = mockedTypes[index].asSource
 			// The code without homes, where the root calls any; `nil` where the root is refused without them.
-			let comparedCode: String? = cleanConfigurations.codeWithoutHomes ?? result.code
+			let comparedCode: String? = MockWorldsOracleMutation.current == .dropsCleanLoweringsCode ? nil : cleanConfigurations.codeWithoutHomes ?? result.code
 			let difference = comparedCode.map { Self.difference(ofCleanLowering: MockLowering.Result(code: $0, configurations: configurationsExpandedWhole), from: oraclesLowering, of: mockedType) } ?? "\(mockedType): its clean world lays out with homes but not without them"
 			settled[index].oracleDifference = difference
 			if let difference {

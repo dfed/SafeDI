@@ -394,6 +394,82 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_asksEachConfigurationFieldArgumentOfItsLabelsDependenciesAlone_whenMockedTypeTakesManyDependencies() async throws {
+		// A mock's node of a type that takes D dependencies, each an argument of its initializer, asks each argument of the
+		// one dependency of its label, so doubling D doubles the asks. Asked of every dependency, each argument was compared
+		// with all D: doubling D made four times the asks.
+		var asks = [Int]()
+		for dependencyCount in [8, 16] {
+			let leaves = (0..<dependencyCount).map { "@Instantiated let leaf\($0): Leaf\($0)" }
+			var fixture = [
+				seamFixtureType(named: "Screen", declarations: ["@Instantiated let wide: Wide"])
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
+				seamFixtureType(named: "Wide", declarations: leaves),
+			]
+			fixture += (0..<dependencyCount).map { seamFixtureType(named: "Leaf\($0)", declarations: []) }
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
+					var filesMade = [URL]()
+					defer {
+						for file in filesMade {
+							try? FileManager.default.removeItem(at: file)
+						}
+					}
+					return try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+				}
+			}
+			continuation.finish()
+			var askCount = 0
+			for await work in stream where work.step == .askingConfigurationFieldArgument {
+				askCount += work.elementCount
+			}
+			asks.append(askCount)
+		}
+		#expect(asks[0] > 0, "\(asks)")
+		#expect(asks[1] <= 2 * asks[0], "\(asks)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_asksConfigurationFieldArgumentsOncePerType_whenPublicMockHoldsManyPlaces() async throws {
+		// A public mock whose type builds P places, each a hole its module cannot fill, lays each place out as a child of
+		// the root's body. Each place is a leaf of the type that declares it, so asking whether the place is overridden by
+		// its configuration asks of that type's P arguments: asked once per place, doubling P made four times the asks.
+		var asks = [Int]()
+		for placeCount in [8, 16] {
+			var fixture = (0..<placeCount).map { "public protocol Api\($0) {}" }
+			fixture.append(
+				seamFixtureType(named: "Panel", declarations: (0..<placeCount).map { "@Instantiated let api\($0): any Api\($0)" })
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: .public)\n"),
+			)
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+				try await NodeRecordsObservation.$laysOutPublicMockPlaces.withValue(true) {
+					try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
+						var filesMade = [URL]()
+						defer {
+							for file in filesMade {
+								try? FileManager.default.removeItem(at: file)
+							}
+						}
+						return try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
+					}
+				}
+			}
+			continuation.finish()
+			var askCount = 0
+			for await work in stream where work.step == .askingConfigurationFieldArgument {
+				askCount += work.elementCount
+			}
+			asks.append(askCount)
+		}
+		#expect(asks[0] > 0, "\(asks)")
+		#expect(asks[1] <= 2 * asks[0], "\(asks)")
+	}
+
+	@Test
 	mutating func mock_buildsEachRootFromItsRecords_whenTwoMockRootsShareChainOfFour() async throws {
 		// The compiled case of the counted shape: two roots over a chain of four, each left unbuilt.
 		let (output, reports) = try await layingOutMockRoots(of: Self.fixture(rootCount: 2, chainLength: 4, isFeatured: false))
