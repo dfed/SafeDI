@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 import Foundation
-import SafeDICore
+@testable import SafeDICore
 import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
@@ -197,6 +197,32 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		roots that built a tree: 0 of 1
 
 		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsNoTreeOfPlacelessSeam_whenRunNoTestObservesLaysItsOwnRootOutFromNodeRecords() async throws {
+		// `Screen`'s tree holds no place, so its signature is read from its facts, and a run no test observes, which names
+		// no refusal, lays its own root out from its node records: no tree is built of it, or of the root that calls it.
+		let fallbacks = try await treeFallbacksOfRunNoTestObserves(of: Self.rootCallingPlacelessSeam)
+
+		#expect(fallbacks == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_countsTreeOfPlacelessSeamWithItsReason_whenSeamWorldLayoutIsSwitchedOff() async throws {
+		// The same run with the seam world's layout switched off builds both trees, each counted with why.
+		let fallbacks = try await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) {
+			try await treeFallbacksOfRunNoTestObserves(of: Self.rootCallingPlacelessSeam)
+		}
+
+		// The root's tree counts as a seam-world root's and as a production root's (`TreeFallback`).
+		#expect(fallbacks == [
+			"Root\tproduction root tree\tseam world",
+			"Root\tseam-world root tree\tseam world",
+			"Screen\tseam's own root tree\tseam world layout switched off",
+		])
 	}
 
 	@Test
@@ -794,6 +820,34 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 	/// What `--tree-forcers-output` lists of a run of `files` in a module named `Feature`, and the files the run generates,
 	/// read from the run a test observes or from one no test observes.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static let rootCallingPlacelessSeam = [
+		seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
+		seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let service: Service"]),
+		seamFixtureType(named: "Service", declarations: []),
+	]
+
+	/// Each fallback to the place tree a run no test observes makes over `files`, as `root`, kind and reason, sorted
+	/// (`TreeFallbackObservation`).
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func treeFallbacksOfRunNoTestObserves(of files: [String]) async throws -> [String] {
+		let (stream, continuation) = AsyncStream.makeStream(of: String.self)
+		_ = try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in continuation.yield("\(root)\t\(fallback.kind)\t\(fallback.reason)") }) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: files,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				moduleMembershipArguments: ["--module-name", "Feature"],
+				generatesAsRunNoTestObserves: true,
+			)
+		}
+		continuation.finish()
+		var fallbacks = [String]()
+		for await fallback in stream {
+			fallbacks.append(fallback)
+		}
+		return fallbacks.sorted()
+	}
+
 	private mutating func treeForcersAndGeneratedFiles(of files: [String], generatesAsRunNoTestObserves: Bool) async throws -> (forcers: String, generatedFiles: [String: String]?) {
 		let output = TestTemporaryDirectory.uniquePath(prefix: "TreeForcers", pathExtension: "txt")
 		filesToDelete.append(output)
