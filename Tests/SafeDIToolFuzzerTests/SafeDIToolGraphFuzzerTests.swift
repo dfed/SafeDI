@@ -5720,6 +5720,20 @@ struct SafeDIToolGraphFuzzerTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutMocksAlternativeForAPlaceLeftOutBuildsAnotherValueThanItsConstruction() async throws {
+		let prefix = Self.mockDifferencePrefix
+		// The alternative builds `t4` afresh, where its construction passes the `t4` its function built, which reads the
+		// configuration's override: a value change, which the reading of the alternative as going with the dropped fields
+		// must not forgive.
+		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
+			Self.replacing("if __safeDI_entered.isLeftOut { \(prefix)T7(t8Builder: t8Builder, t4: t4, t5: t5) }", with: "if __safeDI_entered.isLeftOut { \(prefix)T7(t8Builder: t8Builder, t4: \(prefix)T3(), t5: t5) }", in: $0)
+		}
+
+		#expect(aspects == [.mockCode])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenALaidOutMockEntersADroppedFieldsPlaceNotLeftOutWhereItLeavesPlacesOut() async throws {
 		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
 			Self.replacing("__safeDI_entered.leavingOut.entering(0, \(Self.mockDifferencePrefix)T8.SafeDIMockConfiguration())", with: "__safeDI_entered.entering(0, \(Self.mockDifferencePrefix)T8.SafeDIMockConfiguration())", in: $0)
@@ -10189,7 +10203,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// mock root laid out. Most are listed under another shape too, which the run without layout shows alone. The change that
 	/// stops choosing a cycle edge by name deletes this list.
 	static let cycleEdgeChosenByNameSeeds: [UInt64] = [
-		24, 168, 204, 1_677, 1_970, 2_518, 2_553, 2_669, 3_049, 3_577, 3_579, 3_894, 4_206, 4_428, 4_640, 4_717,
+		24, 168, 204, 1_677, 1_970, 2_518, 2_553, 2_669, 3_049, 3_577, 3_579, 3_894, 4_206, 4_428, 4_640,
 		4_781, 4_786, 4_795,
 	]
 
