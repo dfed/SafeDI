@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 /// The tables of values the worlds of a module number alike (`TypeFactsWorldIDs`), so that a world's ID of a label, read, type or property is
 /// the module's: one per store of record facts (`TypeFactsRecordFacts.ByRecord`), which the module's type facts hand every
 /// world they build in the driver's serial phase (`TypeFactsModuleSet.Builder`), and which a world built on its own owns
