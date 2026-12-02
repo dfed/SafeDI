@@ -1571,6 +1571,19 @@ jobs:
           ) &
           sampler=$!
           status=0
+          # The test bundle first, then the rest: SwiftPM compiles SafeDICore
+          # twice, in the form the tests link and in the form the SafeDITool
+          # product links, and `--build-tests` runs the two compiles side by
+          # side. One compile holds 5.5 to 6.6 GB and this runner has 7 GB:
+          # side by side they swapped (up to 1.2 GB of swap in use) and took
+          # 42.5 and 43.6 minutes of this step's 55 in runs 46782400275 and
+          # 46767555731, against 20.2 without swap in main's run 46726447301.
+          # Building the test product alone compiles the first form only, and
+          # the second command then finds it built and compiles the other. A
+          # compiler that refuses to build the test product by name leaves
+          # the whole build to the second command, as before.
+          # shellcheck disable=SC2086 # The arguments are words to split.
+          xcrun swift build $SWIFT_TEST_ARGUMENTS --product SafeDIPackageTests || echo "::warning::Building the test product alone failed, so SafeDICore's two compiles run side by side in the build below."
           # shellcheck disable=SC2086 # The arguments are words to split.
           xcrun swift build --build-tests $SWIFT_TEST_ARGUMENTS || status=$?
           kill "$sampler" 2>/dev/null || true
