@@ -218,6 +218,26 @@ extension NodeRecords {
 			use: .calledWithConstructionArguments,
 			resultWrapper: nil,
 		)]
+		// A place entered along an edge the configurations leave out, or beneath one, is built as the walk builds it there,
+		// with no override: its construction reads none of its empty configuration, which is then never made, and leaves each
+		// default-valued argument to its own default, but those it reads from a configuration built afresh.
+		if let enteredSlots, enteredSlots.mayBeEnteredLeftOutByDeclaration[Int(declaration)] {
+			let readAfresh = mockFieldArgumentsReadAfresh(of: declaration, among: fieldArguments, in: world)
+			let leftToDefaults = Set(fieldArguments.map(\.position)).subtracting(readAfresh.map(\.position))
+			var leftOut = ConstructionAlternative(
+				closure: .member(ReservedName.mockEnteredIsLeftOutMemberName, of: .passedArgument(ReservedName.mockEnteredPlacesParameterName)),
+				bindingName: nil,
+				requiresAbsent: [],
+				use: .constructionWhenSet(keepingArgumentsAt: record.arguments.indices.filter { !leftToDefaults.contains($0) }),
+				resultWrapper: nil,
+			)
+			let configuredAfresh = mockConfigurationType(of: instantiable, in: world).asSource
+			for (position, argument) in readAfresh {
+				let call = mockConfigurationStoresAsClosure(argument, storesFieldsAsClosures: storesFieldsAsClosures) ? "()" : ""
+				leftOut.argumentsMadeOfOtherArguments[position] = [.text("\(configuredAfresh)().\(argument.label.spelledAsMemberReference)\(call)")]
+			}
+			record.alternatives.insert(leftOut, at: 0)
+		}
 		guard let publicMock else { return record }
 		if let start = publicMockActorExtractionStart(of: declaration, in: world), let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) {
 			// A node built for an actor's argument reads the locals of its extraction (`NodeRecords+PublicMockActor.swift`),
