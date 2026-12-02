@@ -54,6 +54,22 @@ public enum ValidationWalkObservation: Sendable {
 	/// (`FulfillmentFold.ReceivedCycleFacts`), with what the fold answered reading them and what a fold that folds the map
 	/// itself answers; the tool never sets it.
 	@TaskLocal public static var receivedCycleFactsComparison: TaskLocalFunction<@Sendable (ReceivedCycleFactsComparison) -> Void>?
+
+	/// Called, when set, for each record whose tree a mock root's promoted trees reach after a validation passed it, with
+	/// what the fold says the tree reads from above (`DependencyTreeGenerator.ReadsFromAboveFold`) and what a walk of each
+	/// read up the tree finds; the tool never sets it.
+	@TaskLocal public static var readsFromAboveComparison: TaskLocalFunction<@Sendable (ReadsFromAboveComparison) -> Void>?
+}
+
+/// What the fold of a record's reads from above answered, beside what a walk of each read up the record's tree finds. The
+/// fold may hold more reads than the walk, on a cycle, and never fewer.
+public struct ReadsFromAboveComparison: Sendable {
+	/// The type of the record.
+	public let type: String
+	/// Each read the fold holds, as `label: forms`, sorted.
+	public let folded: [String]
+	/// Each read the walk finds, as `label: forms`, sorted.
+	public let walked: [String]
 }
 
 /// What the fold over the facts of each type answered reading a mock scope map's facts folded once, beside what it answers

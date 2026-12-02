@@ -97,8 +97,8 @@ extension DependencyTreeGenerator {
 		// Create mock-root ScopeGenerators using the production Scope tree.
 		var seen = Set<TypeDescription>()
 		var childrenRequiringEachOtherValidation = ChildrenRequiringEachOtherValidation()
-		var promotedScopesValidatedForHiddenReceives = Set<ObjectIdentifier>()
-		var scopesWithValidatedDeclarations = Set<ObjectIdentifier>()
+		var promotedTreesValidation = PromotedTreesValidation()
+		var recordsWithValidatedDeclarations = Set<ObjectIdentifier>()
 		var mockRoots = [(instantiable: Instantiable, scopeGenerator: ScopeGenerator)]()
 		// Where node records lay mock roots out, the internal mock roots that need no generator tree, each with its
 		// promotion, from which its tree is built after all where its records refuse it (`UnbuiltMockRoot`). A root whose
@@ -180,7 +180,7 @@ extension DependencyTreeGenerator {
 			let isAdditionalMock = additionalMocksToGenerate.contains(instantiable.concreteInstantiable.asSource)
 			// A public mock's tree is built from the scopes with holes.
 			let rootMockScopes = mockScopes.forMockRoot(instantiable)
-			guard let scope = rootMockScopes.typeDescriptionToScopeMap[instantiable.concreteInstantiable] else { continue }
+			guard let scope = rootMockScopes.typeDescriptionToScopeMap[instantiable.concreteInstantiable], let rootRecord = rootMockScopes.frozenScopeMap.record(of: scope) else { continue }
 			let instantiable = mockRootInstantiable(for: instantiable, scope: scope)
 			// Without module scoping, every type belongs to the current module.
 			let isDeclaredInCurrentModule = currentModuleSourceFilePaths.map { currentModuleSourceFilePaths in
@@ -193,6 +193,7 @@ extension DependencyTreeGenerator {
 				let promoted = try await promoteMockRoot(
 					for: instantiable,
 					scope: scope,
+					rootRecord: rootRecord,
 					// A `generateMock: true` type declared in this module gets its mock whether
 					// or not it is listed; any other type reaching here is generated only
 					// because it is listed, so removing it from the list is also a fix.
@@ -202,8 +203,8 @@ extension DependencyTreeGenerator {
 					emittingModule: emittingModuleToCheck,
 					receivedPropertiesCache: &receivedPropertiesCache,
 					childrenRequiringEachOtherValidation: &childrenRequiringEachOtherValidation,
-					promotedScopesValidatedForHiddenReceives: &promotedScopesValidatedForHiddenReceives,
-					scopesWithValidatedDeclarations: &scopesWithValidatedDeclarations,
+					promotedTreesValidation: &promotedTreesValidation,
+					recordsWithValidatedDeclarations: &recordsWithValidatedDeclarations,
 				)
 				promotedMockRoots.append((instantiable: instantiable, promoted: promoted, isDeclaredInCurrentModule: isDeclaredInCurrentModule))
 			} catch let error as DependencyTreeGeneratorError {
@@ -1242,10 +1243,11 @@ extension DependencyTreeGenerator {
 	struct MockScopes {
 		/// These scopes, with the tree of a public mock built from `publicMockTypeDescriptionToScopeMap`.
 		func forMockRoot(_ instantiable: Instantiable) -> MockScopes {
-			guard instantiable.generateMock == .public, let publicMockTypeDescriptionToScopeMap, let frozenPublicMockScopeMap, let publicMockReceivedCycleFacts else { return self }
+			guard instantiable.generateMock == .public, let publicMockTypeDescriptionToScopeMap, let frozenPublicMockScopeMap, let publicMockReceivedCycleFacts, let publicMockPromotionFacts else { return self }
 			var mockScopes = self
 			mockScopes.typeDescriptionToScopeMap = publicMockTypeDescriptionToScopeMap
 			mockScopes.frozenScopeMap = frozenPublicMockScopeMap
+			mockScopes.promotionFacts = publicMockPromotionFacts
 			mockScopes.receivedCycleFacts = publicMockReceivedCycleFacts
 			return mockScopes
 		}
@@ -1266,6 +1268,11 @@ extension DependencyTreeGenerator {
 		var frozenScopeMap: FrozenScopeMap
 		/// `publicMockTypeDescriptionToScopeMap`, frozen.
 		let frozenPublicMockScopeMap: FrozenScopeMap?
+		/// What promotion reads of `frozenScopeMap`'s records, folded once for the map, in the serial phase, before any mock
+		/// root is promoted.
+		var promotionFacts: PromotionRecordFacts
+		/// What promotion's records path reads of `frozenPublicMockScopeMap`'s records, likewise.
+		let publicMockPromotionFacts: PromotionRecordFacts?
 		/// The facts of `typeDescriptionToScopeMap`'s scopes the fold of received properties reads, folded once for every
 		/// mock root's promotion.
 		var receivedCycleFacts: FulfillmentFold.ReceivedCycleFacts
@@ -1410,13 +1417,23 @@ extension DependencyTreeGenerator {
 		let publicMockTypeDescriptionToScopeMap = generatesPublicMock
 			? createMockTypeDescriptionToScopeMapping(publicMockCalls: publicMockCalls, buildsHoles: true)
 			: nil
+		let frozenScopeMap = FrozenScopeMap(freezing: typeDescriptionToScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace)
+		let frozenPublicMockScopeMap = publicMockTypeDescriptionToScopeMap.map { map in FrozenScopeMap(freezing: map.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace) }
+		// Promotion reads each map's facts, folded once here, before any mock root is promoted.
+		let promotionFacts = promotionRecordFacts(of: frozenScopeMap, in: typeDescriptionToScopeMap, erasedToConcreteTypeMap: erasedToConcreteTypeMap, emittingModule: mockEmittingModule, receivedPropertiesCache: receivedPropertiesCache)
+		var publicMockPromotionFacts: PromotionRecordFacts?
+		if let frozenPublicMockScopeMap, let publicMockTypeDescriptionToScopeMap {
+			publicMockPromotionFacts = promotionRecordFacts(of: frozenPublicMockScopeMap, in: publicMockTypeDescriptionToScopeMap, erasedToConcreteTypeMap: erasedToConcreteTypeMap, emittingModule: mockEmittingModule, receivedPropertiesCache: receivedPropertiesCache)
+		}
 		return MockScopes(
 			erasureDeclarations: erasureDeclarations,
 			erasedToConcreteTypeMap: erasedToConcreteTypeMap,
 			typeDescriptionToScopeMap: typeDescriptionToScopeMap,
 			publicMockTypeDescriptionToScopeMap: publicMockTypeDescriptionToScopeMap,
-			frozenScopeMap: FrozenScopeMap(freezing: typeDescriptionToScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace),
-			frozenPublicMockScopeMap: publicMockTypeDescriptionToScopeMap.map { map in FrozenScopeMap(freezing: map.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace) },
+			frozenScopeMap: frozenScopeMap,
+			frozenPublicMockScopeMap: frozenPublicMockScopeMap,
+			promotionFacts: promotionFacts,
+			publicMockPromotionFacts: publicMockPromotionFacts,
 			receivedCycleFacts: Self.receivedCycleFacts(of: typeDescriptionToScopeMap),
 			publicMockReceivedCycleFacts: publicMockTypeDescriptionToScopeMap.map(Self.receivedCycleFacts(of:)),
 			flatParameterMockDefaults: flatParameterMockDefaults(in: typeDescriptionToScopeMap, emittingModule: mockEmittingModule),
@@ -1552,12 +1569,14 @@ extension DependencyTreeGenerator {
 	///     reports what a type needs, not what keeps one module from compiling its mock, so it checks no access. This is
 	///     the one check of a single mock root that the two callers do not share; the access that decides which flat
 	///     parameters default is asked of `mockScopes` instead, by both.
+	///   - rootRecord: The record of `scope` in `mockScopes.frozenScopeMap`.
 	///   - checksConstructions: See `createMockRootScopeGenerator`.
-	///   - promotedScopesValidatedForHiddenReceives: See `createMockRootScopeGenerator`.
-	///   - scopesWithValidatedDeclarations: See `createMockRootScopeGenerator`.
+	///   - promotedTreesValidation: See `createMockRootScopeGenerator`.
+	///   - recordsWithValidatedDeclarations: See `createMockRootScopeGenerator`.
 	func createMockRoot(
 		for instantiable: Instantiable,
 		scope: Scope,
+		rootRecord: ScopeRecord,
 		generatedMockReason: GeneratedMockReason?,
 		mockScopes: MockScopes,
 		publicMockContext: PublicMockContext?,
@@ -1565,17 +1584,19 @@ extension DependencyTreeGenerator {
 		checksConstructions: Bool = true,
 		receivedPropertiesCache: inout ReceivedPropertiesCache,
 		childrenRequiringEachOtherValidation: inout ChildrenRequiringEachOtherValidation,
-		promotedScopesValidatedForHiddenReceives: inout Set<ObjectIdentifier>,
-		scopesWithValidatedDeclarations: inout Set<ObjectIdentifier>,
+		promotedTreesValidation: inout PromotedTreesValidation,
+		recordsWithValidatedDeclarations: inout Set<ObjectIdentifier>,
 		constructionMemo: inout ConstructionMemo,
 	) async throws -> MockRootTree {
 		try validateNoHandWrittenMockSharesGeneratedMockName(of: instantiable, generatedMockReason: generatedMockReason, mockScopes: mockScopes)
 		return try await createMockRootScopeGenerator(
 			for: instantiable,
 			scope: scope,
+			rootRecord: rootRecord,
 			typeDescriptionToScopeMap: mockScopes.typeDescriptionToScopeMap,
 			receivedCycleFacts: mockScopes.receivedCycleFacts,
 			frozenScopeMap: mockScopes.frozenScopeMap,
+			promotionFacts: mockScopes.promotionFacts,
 			flatParameterMockDefaults: mockScopes.flatParameterMockDefaults,
 			erasedToConcreteTypeMap: mockScopes.erasedToConcreteTypeMap,
 			publicMockContext: publicMockContext,
@@ -1583,8 +1604,8 @@ extension DependencyTreeGenerator {
 			checksConstructions: checksConstructions,
 			receivedPropertiesCache: &receivedPropertiesCache,
 			childrenRequiringEachOtherValidation: &childrenRequiringEachOtherValidation,
-			promotedScopesValidatedForHiddenReceives: &promotedScopesValidatedForHiddenReceives,
-			scopesWithValidatedDeclarations: &scopesWithValidatedDeclarations,
+			promotedTreesValidation: &promotedTreesValidation,
+			recordsWithValidatedDeclarations: &recordsWithValidatedDeclarations,
 			constructionMemo: &constructionMemo,
 		)
 	}
@@ -1594,6 +1615,7 @@ extension DependencyTreeGenerator {
 	func promoteMockRoot(
 		for instantiable: Instantiable,
 		scope: Scope,
+		rootRecord: ScopeRecord,
 		generatedMockReason: GeneratedMockReason?,
 		mockScopes: MockScopes,
 		publicMockContext: PublicMockContext?,
@@ -1601,16 +1623,18 @@ extension DependencyTreeGenerator {
 		checksConstructions: Bool = true,
 		receivedPropertiesCache: inout ReceivedPropertiesCache,
 		childrenRequiringEachOtherValidation: inout ChildrenRequiringEachOtherValidation,
-		promotedScopesValidatedForHiddenReceives: inout Set<ObjectIdentifier>,
-		scopesWithValidatedDeclarations: inout Set<ObjectIdentifier>,
+		promotedTreesValidation: inout PromotedTreesValidation,
+		recordsWithValidatedDeclarations: inout Set<ObjectIdentifier>,
 	) async throws -> PromotedMockRoot {
 		try validateNoHandWrittenMockSharesGeneratedMockName(of: instantiable, generatedMockReason: generatedMockReason, mockScopes: mockScopes)
 		return try await promoteMockRootScope(
 			for: instantiable,
 			scope: scope,
+			rootRecord: rootRecord,
 			typeDescriptionToScopeMap: mockScopes.typeDescriptionToScopeMap,
 			receivedCycleFacts: mockScopes.receivedCycleFacts,
 			frozenScopeMap: mockScopes.frozenScopeMap,
+			promotionFacts: mockScopes.promotionFacts,
 			flatParameterMockDefaults: mockScopes.flatParameterMockDefaults,
 			erasedToConcreteTypeMap: mockScopes.erasedToConcreteTypeMap,
 			publicMockContext: publicMockContext,
@@ -1618,8 +1642,8 @@ extension DependencyTreeGenerator {
 			checksConstructions: checksConstructions,
 			receivedPropertiesCache: &receivedPropertiesCache,
 			childrenRequiringEachOtherValidation: &childrenRequiringEachOtherValidation,
-			promotedScopesValidatedForHiddenReceives: &promotedScopesValidatedForHiddenReceives,
-			scopesWithValidatedDeclarations: &scopesWithValidatedDeclarations,
+			promotedTreesValidation: &promotedTreesValidation,
+			recordsWithValidatedDeclarations: &recordsWithValidatedDeclarations,
 		)
 	}
 
