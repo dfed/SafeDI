@@ -26,17 +26,16 @@ extension NodeRecords {
 	/// discharges `uncoveredDependency` where it binds every place it instantiates from a builder (`fillPlaceDischarges(of:in:)`).
 	static func fillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> NodeRecordClaim? {
 		guard NodeRecordsObservation.recordsFilledCalls, world.construction(of: declaration) == .fill else { return nil }
-		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union([.construction]).union(fillPlaceDischarges(of: declaration, in: world)).union(fillOnlyIfAvailableDischarges(in: world)))
+		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union([.construction]).union(fillPlaceDischarges(of: declaration, in: world)).union(fillOnlyIfAvailableDischarges))
 	}
 
-	/// `onlyIfAvailable` where the node is a fill, or a node a fill's tree builds, in a mock root's world: its construction
-	/// passes each receive only if available of its type the declaration of its label the fill binds, takes or captures, or
-	/// one its tree declares, as the walk does, where the world finds that receive answered on the node's path
-	/// (`requireReceivesOnlyIfAvailableAnswered(of:variant:in:answers:)`, which the record asks). Empty in a production
-	/// world, whose fills keep the refusal.
-	static func fillOnlyIfAvailableDischarges(in world: some NodeRecordVariantFacts) -> Set<NodeRecordRefusal> {
-		world.isMockWorld ? [.onlyIfAvailable] : []
-	}
+	/// `onlyIfAvailable` where the node is a fill, or a node a fill's tree builds: its construction passes each receive only
+	/// if available of its type the declaration of its label the fill binds, takes or captures, or one its tree declares, as
+	/// the walk does, where the world finds that receive answered on the node's path
+	/// (`requireReceivesOnlyIfAvailableAnswered(of:variant:in:answers:)`, which the record asks). In a seam's own tree the
+	/// declaration a fill takes can be the seam's parameter, which the call hands it as the seam's initializer binds it
+	/// (`FillCallerSources`).
+	static let fillOnlyIfAvailableDischarges: Set<NodeRecordRefusal> = [.onlyIfAvailable]
 
 	/// Throws `onlyIfAvailable` where `answers` finds a receive only if available of `declaration`'s type unavailable at
 	/// `variant`: the record passes no receive `nil`, so such a node keeps its tree. That covers a receive nothing the fill
@@ -69,7 +68,7 @@ extension NodeRecords {
 	static func insideFillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
 		guard NodeRecordsObservation.recordsFilledCalls, filledCalls.isBuiltBeneathFill(declaration, in: world) else { return nil }
 		let builtWithMock: Set<NodeRecordRefusal> = world.construction(of: declaration) == .handWrittenMock ? [.construction] : []
-		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union(builtWithMock).union(fillPlaceDischarges(of: declaration, in: world)).union(fillOnlyIfAvailableDischarges(in: world)))
+		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union(builtWithMock).union(fillPlaceDischarges(of: declaration, in: world)).union(fillOnlyIfAvailableDischarges))
 	}
 
 	/// The hand-written mock that builds `declaration`, a fill in a mock root's world or a node a fill's tree builds there,
@@ -158,8 +157,8 @@ extension NodeRecords {
 		// dispatcher's declaration reads.
 		var arguments = construction.arguments
 		var argumentValues = [Int: ValuePath]()
-		for (argument, closure) in zip(records.closureArguments, records.builtClosures) {
-			argumentValues[arguments.count] = .spliced([.text(closure.spelled(dispatcherName: records.dispatcherNames[closure.rootDispatcherKey] ?? "", structNames: []))])
+		for (argument, (closure, structNames)) in zip(records.closureArguments, zip(records.builtClosures, records.carriedStructNames)) {
+			argumentValues[arguments.count] = .spliced([.text(closure.spelled(dispatcherName: records.dispatcherNames[closure.rootDispatcherKey] ?? "", structNames: structNames))])
 			arguments.append(PlaceRead(argumentLabel: argument.label, label: argument.label, property: Property(label: argument.label, typeDescription: .void(.tuple)), source: .spelledArgument(argument.label), staysOutsideSendableFunctions: true))
 		}
 		var record = BuiltPlaceRecord(
@@ -201,12 +200,24 @@ extension FilledCallRecords.Fill {
 	/// what it reads of the caller's scope and takes no parameter of, which it captures as the caller declares it. A field
 	/// bound or taken as a deferred parameter's memo is declared as the memo, whose instance the body reads.
 	var outerDeclarations: [Property] {
-		let bound = signature.bound.map { $0.bindsMemo ? $0.field.bindingItsMemo.memoProperty : $0.field.property }
-		let taken = bound + (signature.fieldsTakenUnbound + signature.parameters).map { $0.bindsMemo ? $0.memoProperty : $0.property }
+		let taken = takenDeclarations
 		let takenLabels = Set(taken.map(\.label))
-		let captured = callerDeclarations.filter { !takenLabels.contains($0.label) }
+		let captured = capturedCallerDeclarations
 		let capturedLabels = Set(captured.map(\.label))
 		return captured + facts.parametersTakenOfCallerReads.filter { !takenLabels.contains($0.label) && !capturedLabels.contains($0.label) } + taken
+	}
+
+	/// The declarations of the caller's scope the fill captures, as the caller declares them: those it reads and neither
+	/// binds of its case nor takes as a function's parameters.
+	var capturedCallerDeclarations: [Property] {
+		let takenLabels = Set(takenDeclarations.map(\.label))
+		return callerDeclarations.filter { !takenLabels.contains($0.label) }
+	}
+
+	/// What the fill binds of its case and takes as a function's parameters.
+	private var takenDeclarations: [Property] {
+		let bound = signature.bound.map { $0.bindsMemo ? $0.field.bindingItsMemo.memoProperty : $0.field.property }
+		return bound + (signature.fieldsTakenUnbound + signature.parameters).map { $0.bindsMemo ? $0.memoProperty : $0.property }
 	}
 }
 

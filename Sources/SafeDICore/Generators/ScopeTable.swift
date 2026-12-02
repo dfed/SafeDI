@@ -122,6 +122,13 @@ final class ScopeRecord: Sendable {
 	/// Found once, when the record of a call that passes a fill is made: the facts' fill rows, the tree's fills and the records' fills each read it, and
 	/// reading it over every route to a case costs a walk of the called seam's place graph.
 	let caseFieldsByCaseKey: [String: ScopeGenerator.CaseFields]
+	/// For a call of another module's public mock, what each of its fills binds from its site's scope struct
+	/// (`ScopeGenerator.structBindings(ofFillOf:passedByPublicMockCall:labelsSomeInnerRouteLacks:)`), in the order of the
+	/// call's fill arguments, which is the order of its fill edges, and empty for any other scope. A public mock's caller
+	/// hands its fills no memo and reads no case's caller reads, so what a fill binds reads the call's record alone: made
+	/// once, when the record is made, by the generator's ID of each property, so that every world that reaches the call
+	/// looks each up by its class (`TypeFactsWorldIDs.existingID(of:)`), where each world hashed every property again.
+	let publicMockCallFillStructBindingIDs: [FillStructBindingIDs]
 	/// See `Scope.fillReceivedProperties`.
 	let fillReceivedProperties: [SeamSignature.Hole.Site: Set<Property>]
 	/// See `Scope.fillLabelsReadOnlyIfAvailable`.
@@ -146,6 +153,15 @@ final class ScopeRecord: Sendable {
 	let holdsSendableWrapper: Bool
 	/// See `Scope.createdBindings`.
 	private let createdBindings: [Property: Property]
+
+	/// What one fill of a call of another module's public mock binds (`ScopeGenerator.FillStructBindings`), each property
+	/// by the generator's ID, in property order.
+	struct FillStructBindingIDs: Sendable {
+		/// See `ScopeGenerator.FillStructBindings.bound`.
+		let bound: [PropertyID]
+		/// See `ScopeGenerator.FillStructBindings.hiddenFromCaller`.
+		let hiddenFromCaller: [PropertyID]
+	}
 
 	/// See `Scope.calledBuilders`.
 	var calledBuilders: CalledBuilders? {
@@ -184,6 +200,7 @@ final class ScopeRecord: Sendable {
 		holeArguments = []
 		labelsSomeInnerRouteLacksBySite = [:]
 		caseFieldsByCaseKey = [:]
+		publicMockCallFillStructBindingIDs = []
 		fillReceivedProperties = [:]
 		fillLabelsReadOnlyIfAvailable = [:]
 		var generatedProperties = Set<Property>()
@@ -236,7 +253,7 @@ final class ScopeRecord: Sendable {
 			|| propertiesToGenerate.contains(where: \.property.propertyType.isSendable)
 	}
 
-	fileprivate init(freezing scope: Scope, concreteTypeID: TypeID, propertiesToGenerate: [PropertyToGenerate], instantiatedTypeIDs: [TypeID], holeArguments: [HoleArgument]) {
+	fileprivate init(freezing scope: Scope, concreteTypeID: TypeID, propertiesToGenerate: [PropertyToGenerate], instantiatedTypeIDs: [TypeID], holeArguments: [HoleArgument], interning intern: (Property) -> PropertyID) {
 		instantiable = scope.instantiable
 		self.concreteTypeID = concreteTypeID
 		builtInlineSeamComment = scope.builtInlineSeamComment
@@ -271,6 +288,18 @@ final class ScopeRecord: Sendable {
 		caseFieldsByCaseKey = placesByCaseKey.mapValues { places in
 			CalledBuilders.caseFields(of: places, calledBuilders: calledBuilders, in: placesQuery, labelsSomeInnerRouteLacksBySite: labelsSomeInnerRouteLacksBySite)
 		}
+		var publicMockCallFillStructBindingIDs = [FillStructBindingIDs]()
+		if scope.publicMockCall != nil {
+			for hole in filledPlaces {
+				let bindings = ScopeGenerator.structBindings(ofFillOf: hole, passedByPublicMockCall: true, labelsSomeInnerRouteLacks: labelsSomeInnerRouteLacksBySite[hole.site, default: []])
+				// Sorted, so that a property the generator's space did not hold takes the same ID on every run.
+				publicMockCallFillStructBindingIDs.append(FillStructBindingIDs(
+					bound: bindings.bound.sorted().map(intern),
+					hiddenFromCaller: bindings.hiddenFromCaller.sorted().map(intern),
+				))
+			}
+		}
+		self.publicMockCallFillStructBindingIDs = publicMockCallFillStructBindingIDs
 		fillReceivedProperties = scope.fillReceivedProperties
 		fillLabelsReadOnlyIfAvailable = scope.fillLabelsReadOnlyIfAvailable
 		propertiesToDeclare = scope.propertiesToDeclare
@@ -770,7 +799,10 @@ struct FrozenScopeMap {
 				.passUp(hole)
 			}
 		}
-		return ScopeRecord(freezing: scope, concreteTypeID: internerSpace.intern(scope.instantiable.concreteInstantiable), propertiesToGenerate: propertiesToGenerate, instantiatedTypeIDs: instantiatedTypeIDs, holeArguments: holeArguments)
+		let internerSpace = internerSpace
+		return ScopeRecord(freezing: scope, concreteTypeID: internerSpace.intern(scope.instantiable.concreteInstantiable), propertiesToGenerate: propertiesToGenerate, instantiatedTypeIDs: instantiatedTypeIDs, holeArguments: holeArguments) { property in
+			internerSpace.interning(countingMissesIn: .internedAtFreeze) { internerSpace.intern(property) }
+		}
 	}
 
 	/// The record of `scope`, as `record(freezing:holeArguments:)` makes it, counting what a leaf that calls a seam or
