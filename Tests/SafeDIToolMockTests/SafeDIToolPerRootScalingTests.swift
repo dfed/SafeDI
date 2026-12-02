@@ -84,7 +84,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"givingWorldIDs": 36, // IDs given per world, until module-wide IDs
 			"hashingWorldValues": 234, // world values hashed per world, until the content split
 			"holdingWorldBindings": 9, // bindings held per world, until mock worlds read the module's fact set
-			"holdingWorldFacts": 729, // variants, outcomes and answers held per world, until they are made once per module
+			"holdingReadColumns": 135, // read columns each world owns, until mock roots' worlds are built on the module's set
+			"holdingWorldFacts": 738, // variants, outcomes and answers held per world, until they are made once per module
 			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set
 			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
@@ -135,7 +136,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"givingWorldIDs": 45, // IDs given per world, until module-wide IDs
 			"hashingWorldValues": 243, // world values hashed per world, until the content split
 			"holdingWorldBindings": 9, // bindings held per world, until mock worlds read the module's fact set
-			"holdingWorldFacts": 738, // variants, outcomes and answers held per world, until they are made once per module
+			"holdingReadColumns": 135, // read columns each world owns, until mock roots' worlds are built on the module's set
+			"holdingWorldFacts": 747, // variants, outcomes and answers held per world, until they are made once per module
 			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set
 			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
 			"matchingMockWorldsRows": 9, // rows matched per world, until the content split
@@ -324,6 +326,9 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.makingRecordFactsMissingFromModule: Unit(of: .world, asserting: .noInteraction),
 		.makingFillSendabilityDispatchers: Unit(of: .record, asserting: .flatInRoots),
 		.buildingMockWorldTopGraphInTask: Unit(of: .world, asserting: .noInteraction),
+		// A world holds read columns only for what is not served from the module: listed as growing until its property facts
+		// are the module's too (facts core: properties as module IDs).
+		.holdingReadColumns: Unit(of: .record, asserting: .flatInRoots),
 	]
 
 	/// A shape: its smaller point, and its modules at any point.

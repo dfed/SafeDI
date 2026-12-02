@@ -255,7 +255,7 @@ extension TypeFactsGraph {
 			requiredAliasFulfilling: receives.requiredAliasFulfilling.columns(inRow: node).map { properties[Int($0)] },
 			typesBeneath: unionFacts.typesBeneath.columns(inRow: node).map { types[Int($0)] },
 			typesDeclaredEscaping: unionFacts.typesDeclaredEscaping.columns(inRow: node).map { types[Int($0)] },
-			reads: reads.rows.columns(inRow: node).map { readID in
+			reads: reads.columns(inRow: node).map { readID in
 				let read = readTable[Int(readID)]
 				return Seed.Read(channel: read.channel, label: read.label >= 0 ? labels[Int(read.label)] : nil)
 			},
@@ -1264,7 +1264,7 @@ extension TypeFactsGraph {
 		parts.append("edges [\(edgeFacts.map { "\(property(nodeProperties[Int($0.child)])) at \($0.buildPosition) loop \($0.loop) \($0.opens) fill \($0.isFill) after \($0.bindingsBefore)" }.joined(separator: ", "))]")
 		let bindings = worldBindings(of: node)
 		parts.append("bindings [\(bindings.map { "\(labelTexts[Int($0.label)]) \(property($0.property)) forwarded \($0.isForwarded) rebound \($0.isReboundByBuilderFunction)" }.joined(separator: ", "))]")
-		parts.append("reads \(spelled(reads.rows) { readTable[Int($0)].description(labels: labelTexts) })")
+		parts.append("reads [\(reads.columns(inRow: node).map { readTable[Int($0)].description(labels: labelTexts) }.sorted().joined(separator: ", "))]")
 		parts.append("received \(spelled(receives.received, property)) required \(spelled(receives.required, property))")
 		parts.append("unwrapped \(spelled(receives.onlyIfAvailableUnwrapped, property)) through aliases \(spelled(receives.requiredAliasFulfilling, property))")
 		parts.append("types \(spelled(unionFacts.typesBeneath) { typeTable[Int($0)].asSource }) escaping \(spelled(unionFacts.typesDeclaredEscaping) { typeTable[Int($0)].asSource })")

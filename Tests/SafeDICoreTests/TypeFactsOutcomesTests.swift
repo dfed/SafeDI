@@ -234,7 +234,7 @@ struct TypeFactsOutcomesTests {
 		let firstEdgeOfEachParent = [1, 2].map { graph.edgeOffset(of: graph.index(of: $0) ?? 0) }
 		let variants = TypeFactsVariants(
 			graph: graph,
-			reads: ReadsFromAbove(graph: graph, own: own, hidden: hidden),
+			reads: TypeFactsWorldReads(fold: ReadsFromAbove(graph: graph, own: own, hidden: hidden), served: nil),
 			rootAnswer: { _ in nil },
 			binding: { edge, _ in firstEdgeOfEachParent.firstIndex(of: edge).map { VariantBinding(answer: 7, declaration: Int32(1 + $0)) } },
 			family: { _, family in family },

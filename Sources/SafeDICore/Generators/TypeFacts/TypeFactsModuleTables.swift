@@ -44,9 +44,12 @@ struct TypeFactsModuleTables: Sendable {
 		return labelTexts
 	}
 
-	/// Each read the tables hold, published as each world is built.
+	/// Each read the tables hold, published as each world is built. The reads a world adds are recorded here, once for
+	/// the tables, as the read columns the module holds (`holdingReadColumns`), never by each world that reads the table.
 	mutating func publishedReads() -> TypeFactsSharedValues<Read> {
-		publishedReadTable.append(contentsOf: reads.values[publishedReadTable.count...])
+		let added = reads.values[publishedReadTable.count...]
+		GenerationWork.record(added.count, by: .holdingReadColumns)
+		publishedReadTable.append(contentsOf: added)
 		return publishedReadTable
 	}
 
