@@ -88,6 +88,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"holdingWorldFacts": 738, // variants, outcomes and answers held per world, until they are made once per module
 			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set
 			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
+			"readingOverridesLocalParentChain": 9, // parent chains folded per mock world, until the content split
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
 		])
 		#expect(verdict.debt == [:])
@@ -138,6 +139,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set
 			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
 			"matchingMockWorldsRows": 9, // rows matched per world, until the content split
+			"readingOverridesLocalParentChain": 18, // parent chains folded per mock world, until the content split
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
 			"writingMockWorldsRowColumns": 18, // row columns written per world, until the content split
 		])
@@ -287,6 +289,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.rebuildingTopGraphInputsForTests: Unit(of: .testOracle, asserting: .zeroWithoutSeams),
 		.rebuildingTopGraphInputs: Unit(of: .world, asserting: .noInteraction),
 		.readingParameterLabelsOfFacts: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.readingOverridesLocalParentChain: Unit(of: .world, asserting: .noInteraction),
 		.askingConfigurationFieldArgument: Unit(of: .world, asserting: .noInteraction),
 		.collectingImportsOfLaidOutRoots: Unit(of: .world, asserting: .noInteraction),
 		.collectingImportsOfHostedRows: Unit(of: .record, asserting: .flatInRoots),
