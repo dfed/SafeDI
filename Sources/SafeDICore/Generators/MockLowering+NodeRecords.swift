@@ -82,6 +82,9 @@ extension ScopeGenerator {
 		// Every refusal is listed only where the report is made: a clean world, whose refusal is not reported, is no world to
 		// list a whole world's refusals in.
 		func report(refusal: NodeRecordRefusal?, everyRefusal: () -> [NodeRecordRefusal], isLaidOut: Bool, recordCount: Int) {
+			if cleanWorld == nil, let refusal {
+				TreeFallbackObservation.record(.mockRecordsRefused(refusal), root: instantiable.concreteInstantiable.asSource)
+			}
 			guard cleanWorld == nil, let observer = NodeRecordsObservation.observer, isLaidOut || reportsRefusal else { return }
 			var report = NodeRecordsReport(
 				root: instantiable.concreteInstantiable.asSource,
