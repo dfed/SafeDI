@@ -10228,10 +10228,13 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// The public mock corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, each in the pass-through
 	/// ring's `RingScreen` (`drawPassThroughRingPublicMock`), observed with every mock root laid out. Each is listed under
-	/// `lazyCycleConfigurationFieldReason` too, which the run without layout shows alone.
+	/// `lazyCycleConfigurationFieldReason` too, which the run without layout shows alone. 836's is the twin draw's
+	/// `TwinHome` (`drawTwinsPublicMock`), listed by seed alone (lead, 2026-12-02): in every naming its mocks build the
+	/// values, sharing and default evaluations release 2.4.5's do, whose namings differ from one another the same way, so
+	/// it is kept under seed 114's debt for 2.4.7 or later, never a rule for any other seed.
 	static let publicMockCycleEdgeChosenByNameSeeds: [UInt64] = [
 		6, 171, 212, 219, 241, 265, 296, 319, 343, 362, 372, 406, 425, 440, 498, 516, 562, 571, 646, 674, 681, 786, 814, 823,
-		887, 917,
+		836, 887, 917,
 	]
 
 	/// `issues` with `cycleEdgeChosenByNameReason`'s shape, combined with its seeds' other shapes, where the run lays out
