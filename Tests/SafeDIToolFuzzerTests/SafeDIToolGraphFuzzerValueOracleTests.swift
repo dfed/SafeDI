@@ -1602,8 +1602,8 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let runs = try await Self.valueOracleToolRuns(
 			of: Self.twoParentsOfConfiguredDetailFixture,
 			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
-			replacing: "let first = if let safeDIBuilder = safeDIOverrides.panel.detail.pair.first {",
-			with: "let first = if let safeDIBuilder = safeDIOverrides.screen.detail.pair.first {",
+			replacing: "let panel: S1_Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)",
+			with: try Self.mutatingInlineBuild(Self.twoParentsPanelBuiltInline, replacing: "let first = if let safeDIBuilder = safeDIOverrides.panel.detail.pair.first {", with: "let first = if let safeDIBuilder = safeDIOverrides.screen.detail.pair.first {"),
 		)
 
 		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
@@ -1639,8 +1639,8 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let runs = try await Self.valueOracleToolRuns(
 			of: Self.twoParentsOfConfiguredDetailFixture,
 			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
-			replacing: "let second = if let safeDIBuilder = safeDIOverrides.panel.detail.pair.second { safeDIBuilder() } else { S1_Part() }",
-			with: "let second = S1_Part()",
+			replacing: "let panel: S1_Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)",
+			with: try Self.mutatingInlineBuild(Self.twoParentsPanelBuiltInline, replacing: "let second = if let safeDIBuilder = safeDIOverrides.panel.detail.pair.second { safeDIBuilder() } else { S1_Part() }", with: "let second = S1_Part()"),
 		)
 
 		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
@@ -1667,8 +1667,8 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let runs = try await Self.valueOracleToolRuns(
 			of: Self.twoParentsOfConfiguredDetailFixture,
 			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
-			replacing: "safeDIOverrides.panel.detail.pair.safeDIBuilder { safeDIBuilder(first, second) } else { S1_Pair(first: first, second: second) }",
-			with: "safeDIOverrides.panel.detail.pair.safeDIBuilder { safeDIBuilder(second, first) } else { S1_Pair(first: second, second: first) }",
+			replacing: "let panel: S1_Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)",
+			with: try Self.mutatingInlineBuild(Self.twoParentsPanelBuiltInline, replacing: "safeDIOverrides.panel.detail.pair.safeDIBuilder { safeDIBuilder(first, second) } else { S1_Pair(first: first, second: second) }", with: "safeDIOverrides.panel.detail.pair.safeDIBuilder { safeDIBuilder(second, first) } else { S1_Pair(first: second, second: first) }"),
 		)
 
 		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
@@ -1705,8 +1705,8 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let runs = try await Self.valueOracleToolRuns(
 			of: Self.twoParentsOfConfiguredDetailFixture,
 			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
-			replacing: "safeDIOverrides.panel.safeDIBuilder { safeDIBuilder(detail) }",
-			with: "safeDIOverrides.panel.safeDIBuilder { safeDIBuilder(__safeDI_detail()) }",
+			replacing: "return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(detail) } else { S1_Panel(detail: detail) }",
+			with: "return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(__safeDI_detail(safeDIOverrides: safeDIOverrides.detail)) } else { S1_Panel(detail: detail) }",
 		)
 
 		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
@@ -1771,8 +1771,8 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let runs = try await Self.valueOracleToolRuns(
 			of: Self.configuredDetailBehindInstantiatorsFixture,
 			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
-			replacing: "safeDIOverrides.screenBuilder.panelBuilder.detail.safeDIBuilder { safeDIBuilder(part) }",
-			with: "safeDIOverrides.screenBuilder.detail.safeDIBuilder { safeDIBuilder(part) }",
+			replacing: "__safeDI_screenBuilder(safeDIOverrides: safeDIOverrides.screenBuilder)",
+			with: try Self.mutatingInlineBuild(Self.screenBuiltInlineAboveInstantiatedPanel, replacing: "safeDIOverrides.screenBuilder.panelBuilder.detail.safeDIBuilder { safeDIBuilder(part) }", with: "safeDIOverrides.screenBuilder.detail.safeDIBuilder { safeDIBuilder(part) }"),
 		)
 
 		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
@@ -1799,8 +1799,8 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let runs = try await Self.valueOracleToolRuns(
 			of: Self.configuredDetailBehindInstantiatorsFixture,
 			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
-			replacing: "let part = if let safeDIBuilder = safeDIOverrides.screenBuilder.panelBuilder.detail.part { safeDIBuilder() } else { S1_Part() }",
-			with: "let part = S1_Part()",
+			replacing: "__safeDI_screenBuilder(safeDIOverrides: safeDIOverrides.screenBuilder)",
+			with: try Self.mutatingInlineBuild(Self.screenBuiltInlineAboveInstantiatedPanel, replacing: "let part = if let safeDIBuilder = safeDIOverrides.screenBuilder.panelBuilder.detail.part { safeDIBuilder() } else { S1_Part() }", with: "let part = S1_Part()"),
 		)
 
 		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
@@ -1873,7 +1873,7 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let runs = try await Self.valueOracleToolRuns(
 			of: Self.configuredTypesOnLazyCycleFixture,
 			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
-			replacing: "if let safeDIBuilder = safeDIOverrides.first.model.safeDIBuilder { safeDIBuilder(secondBuilder) } else { S1_Model(secondBuilder: secondBuilder) }",
+			replacing: "if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(secondBuilder) } else { S1_Model(secondBuilder: secondBuilder) }",
 			with: "S1_Model(secondBuilder: secondBuilder)",
 		)
 
@@ -1896,8 +1896,11 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let runs = try await Self.valueOracleToolRuns(
 			of: Self.configuredTypesOnLazyCycleFixture,
 			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
-			replacing: "safeDIOverrides.first.model.secondBuilder.screen.panel { safeDIBuilder() }",
-			with: "safeDIOverrides.first.screen.panel { safeDIBuilder() }",
+			replacing: "let screen: S1_Screen = __safeDI_screen(model: model, safeDIOverrides: __safeDI_entered.configuration.screen)",
+			with: """
+			let panel = if let safeDIBuilder = safeDIOverrides.first.screen.panel { safeDIBuilder() } else { S1_Panel() }
+			let screen = if let safeDIBuilder = __safeDI_entered.configuration.screen.safeDIBuilder { safeDIBuilder(panel, model.instance) } else { S1_Screen(panel: panel, model: model.instance) }
+			""",
 		)
 
 		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
@@ -1963,8 +1966,8 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let runs = try await Self.valueOracleToolRuns(
 			of: Self.instantiatorOnThreePathsFixture,
 			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
-			replacing: "safeDIOverrides.middle.shared.rowBuilder.part { safeDIBuilder() }",
-			with: "safeDIOverrides.left.shared.rowBuilder.part { safeDIBuilder() }",
+			replacing: "let middle: S1_Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)",
+			with: try Self.mutatingInlineBuild(Self.middleBuiltInlineBesideTwoPaths, replacing: "safeDIOverrides.middle.shared.rowBuilder.part { safeDIBuilder() }", with: "safeDIOverrides.left.shared.rowBuilder.part { safeDIBuilder() }"),
 		)
 
 		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
@@ -2031,8 +2034,8 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let runs = try await Self.valueOracleToolRuns(
 			of: Self.twoParentsOfConfiguredDetailFixture,
 			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
-			replacing: "safeDIOverrides.panel.detail.pair.safeDIBuilder { safeDIBuilder(first, second) } else { S1_Pair(first: first, second: second) }",
-			with: "safeDIOverrides.panel.detail.pair.safeDIBuilder { safeDIBuilder(first, second) } else { S1_Pair(first: first, second: S1_Part()) }",
+			replacing: "let panel: S1_Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)",
+			with: try Self.mutatingInlineBuild(Self.twoParentsPanelBuiltInline, replacing: "safeDIOverrides.panel.detail.pair.safeDIBuilder { safeDIBuilder(first, second) } else { S1_Pair(first: first, second: second) }", with: "safeDIOverrides.panel.detail.pair.safeDIBuilder { safeDIBuilder(first, second) } else { S1_Pair(first: first, second: S1_Part()) }"),
 		)
 
 		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
@@ -2064,7 +2067,7 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let runs = try await Self.valueOracleToolRuns(
 			of: Self.configuredDetailBehindForwardingInstantiatorFixture,
 			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
-			replacing: "let part = if let safeDIBuilder = safeDIOverrides.screenBuilder.detail.part { safeDIBuilder() } else { S1_Part() }",
+			replacing: "let part = if let safeDIBuilder = safeDIOverrides.part { safeDIBuilder() } else { S1_Part() }",
 			with: "let part = S1_Part()",
 		)
 
@@ -2642,6 +2645,52 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 			secondOutcome: editedOutcome,
 			valueOracle: GraphFuzzerValueOracleRun(plan: plan, outcome: edited(GraphFuzzerOracle.toolOutcome(of: plan.valueOracleFixture(storingEveryParameter: false)))),
 		)
+	}
+
+	/// `panel` of `twoParentsOfConfiguredDetailFixture`, built inline where the mock calls `panel`'s function, reading
+	/// each field at its path from the root as the tree's mock read it. The laid-out mock builds `detail` and `pair` with
+	/// one function shared by both parents, so a defect on `panel`'s path alone is planted in this copy of the path.
+	private static let twoParentsPanelBuiltInline = """
+	let panel: S1_Panel = {
+	    let first = if let safeDIBuilder = safeDIOverrides.panel.detail.pair.first { safeDIBuilder() } else { S1_Part() }
+	    let second = if let safeDIBuilder = safeDIOverrides.panel.detail.pair.second { safeDIBuilder() } else { S1_Part() }
+	    let pair = if let safeDIBuilder = safeDIOverrides.panel.detail.pair.safeDIBuilder { safeDIBuilder(first, second) } else { S1_Pair(first: first, second: second) }
+	    let detail = if let safeDIBuilder = safeDIOverrides.panel.detail.safeDIBuilder { safeDIBuilder(pair) } else { S1_Detail(pair: pair) }
+	    return if let safeDIBuilder = safeDIOverrides.panel.safeDIBuilder { safeDIBuilder(detail) } else { S1_Panel(detail: detail) }
+	}()
+	"""
+
+	/// `screen` of `configuredDetailBehindInstantiatorsFixture`, built inline inside its instantiator, reading each field at
+	/// its path from the root, so that a defect reaches the `detail` beneath `panel`'s instantiator and not `screen`'s own,
+	/// which the laid-out mock builds with one function.
+	private static let screenBuiltInlineAboveInstantiatedPanel = """
+	let part = if let safeDIBuilder = safeDIOverrides.screenBuilder.detail.part { safeDIBuilder() } else { S1_Part() }
+	let detail = if let safeDIBuilder = safeDIOverrides.screenBuilder.detail.safeDIBuilder { safeDIBuilder(part) } else { S1_Detail(part: part) }
+	let panelBuilder = Instantiator<S1_Panel> {
+	    let part = if let safeDIBuilder = safeDIOverrides.screenBuilder.panelBuilder.detail.part { safeDIBuilder() } else { S1_Part() }
+	    let detail = if let safeDIBuilder = safeDIOverrides.screenBuilder.panelBuilder.detail.safeDIBuilder { safeDIBuilder(part) } else { S1_Detail(part: part) }
+	    return if let safeDIBuilder = safeDIOverrides.screenBuilder.panelBuilder.safeDIBuilder { safeDIBuilder(detail) } else { S1_Panel(detail: detail) }
+	}
+	return if let safeDIBuilder = safeDIOverrides.screenBuilder.safeDIBuilder { safeDIBuilder(detail, panelBuilder) } else { S1_Screen(detail: detail, panelBuilder: panelBuilder) }
+	"""
+
+	/// `middle` of `instantiatorOnThreePathsFixture`, built inline where the mock calls `middle`'s function, reading each
+	/// field at its path from the root. The laid-out mock builds `shared` and its row with functions all three paths share.
+	private static let middleBuiltInlineBesideTwoPaths = """
+	let middle: S1_Middle = {
+	    let rowBuilder = Instantiator<S1_Row> {
+	        let part = if let safeDIBuilder = safeDIOverrides.middle.shared.rowBuilder.part { safeDIBuilder() } else { S1_Part() }
+	        return if let safeDIBuilder = safeDIOverrides.middle.shared.rowBuilder.safeDIBuilder { safeDIBuilder(part) } else { S1_Row(part: part) }
+	    }
+	    let shared = if let safeDIBuilder = safeDIOverrides.middle.shared.safeDIBuilder { safeDIBuilder(rowBuilder) } else { S1_Shared(rowBuilder: rowBuilder) }
+	    return if let safeDIBuilder = safeDIOverrides.middle.safeDIBuilder { safeDIBuilder(shared) } else { S1_Middle(shared: shared) }
+	}()
+	"""
+
+	/// `inlineBuild` with its one `original` replaced by `replacement`: a generator defect planted in a path built inline.
+	private static func mutatingInlineBuild(_ inlineBuild: String, replacing original: String, with replacement: String) throws -> String {
+		try #require(inlineBuild.components(separatedBy: original).count == 2, "\(inlineBuild)")
+		return inlineBuild.replacingOccurrences(of: original, with: replacement)
 	}
 
 	/// The runs of `fixture` with its value-oracle run, in which the value-oracle run's generated file `fileName`, when
