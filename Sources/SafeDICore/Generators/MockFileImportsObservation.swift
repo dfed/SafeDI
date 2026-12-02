@@ -30,7 +30,7 @@ public enum MockFileImportsObservation {
 
 	/// Hands `observer` the report of the module's laid-out mock roots, `laidOutRoots`, whose files are `generatedRoots`,
 	/// where it is set.
-	static func report(sharing: MockWorldsSharing?, homes: MockHomes?, laidOutRoots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot, lowered: MockLowering.Result)], homeTextsByHost: [TypeDescription: [(type: TypeDescription, text: String, rows: [Int32])]], generatedRoots: [DependencyTreeGenerator.GeneratedRoot], mockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault]) {
+	static func report(sharing: MockWorldsSharing?, homes: MockHomes?, laidOutRoots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot, lowered: MockLowering.Result, ownImportsOfTopGraph: MockWorldsSharing.OwnImportsOfTopGraph?)], homeTextsByHost: [TypeDescription: [(type: TypeDescription, text: String, rows: [Int32])]], generatedRoots: [DependencyTreeGenerator.GeneratedRoot], mockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault]) {
 		guard let observer, let sharing else { return }
 		var hostByRow = [Int32: TypeDescription]()
 		for (host, texts) in homeTextsByHost {
@@ -47,7 +47,7 @@ public enum MockFileImportsObservation {
 		var reports = [MockFileImports]()
 		for root in laidOutRoots {
 			let mockedType = root.instantiable.concreteInstantiable
-			guard let beneathFrontiers = sharing.importsBeneathFrontiers(ofCleanMockedType: mockedType), let after = fulfillersByType[mockedType] else { continue }
+			guard let beneathFrontiers = sharing.importsBeneathFrontiers(ofCleanMockedType: mockedType, ownImportsOfTopGraph: root.ownImportsOfTopGraph), let after = fulfillersByType[mockedType] else { continue }
 			// The hosts of the homes the root calls, and of those they call in turn.
 			var hosts = Set<TypeDescription>()
 			var isReached = Set<Int32>()

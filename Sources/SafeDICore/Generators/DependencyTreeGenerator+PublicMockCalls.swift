@@ -451,15 +451,16 @@ extension DependencyTreeGenerator {
 			builtMockScopes = mockScopes
 		}
 		let rootMockScopes = mockScopes.forMockRoot(declaredInstantiable)
-		guard let scope = rootMockScopes.typeDescriptionToScopeMap[declaredInstantiable.concreteInstantiable] else { return nil }
+		guard let scope = rootMockScopes.typeDescriptionToScopeMap[declaredInstantiable.concreteInstantiable], let rootRecord = rootMockScopes.frozenScopeMap.record(of: scope) else { return nil }
 		let instantiable = mockRootInstantiable(for: declaredInstantiable, scope: scope)
 		var childrenRequiringEachOtherValidation = ChildrenRequiringEachOtherValidation()
-		var promotedScopesValidatedForHiddenReceives = Set<ObjectIdentifier>()
-		var scopesWithValidatedDeclarations = Set<ObjectIdentifier>()
+		var promotedTreesValidation = PromotedTreesValidation()
+		var recordsWithValidatedDeclarations = Set<ObjectIdentifier>()
 		var constructionMemo = ConstructionMemo()
 		let mockRoot = try await createMockRoot(
 			for: instantiable,
 			scope: scope,
+			rootRecord: rootRecord,
 			generatedMockReason: .generateMock,
 			mockScopes: rootMockScopes,
 			publicMockContext: publicMockContext,
@@ -469,8 +470,8 @@ extension DependencyTreeGenerator {
 			checksConstructions: false,
 			receivedPropertiesCache: &receivedPropertiesCache,
 			childrenRequiringEachOtherValidation: &childrenRequiringEachOtherValidation,
-			promotedScopesValidatedForHiddenReceives: &promotedScopesValidatedForHiddenReceives,
-			scopesWithValidatedDeclarations: &scopesWithValidatedDeclarations,
+			promotedTreesValidation: &promotedTreesValidation,
+			recordsWithValidatedDeclarations: &recordsWithValidatedDeclarations,
 			constructionMemo: &constructionMemo,
 		).generator
 		return await Self.ownPublicMockPlan(of: instantiable, mockRoot: mockRoot, mockDefaults: mockScopes.flatParameterMockDefaults, publicMockContext: publicMockContext)

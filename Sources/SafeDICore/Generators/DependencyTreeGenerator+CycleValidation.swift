@@ -72,6 +72,9 @@ extension DependencyTreeGenerator {
 		/// a scope require one another depends on the scope's tree alone: a requirement through an `onlyIfAvailable` alias
 		/// stops at the nearest declaration of its label, wherever the scope is built.
 		var validatedScopes = Set<Scope>()
+		/// The records whose children, and whose trees' children, are known not to require one another, as
+		/// `validatedScopes` holds scopes.
+		var validatedRecords = Set<ObjectIdentifier>()
 	}
 
 	/// The instantiated children of `scope` that require one another in a cycle, if any:
@@ -86,10 +89,56 @@ extension DependencyTreeGenerator {
 		in scope: Scope,
 		cache: inout ReceivedPropertiesCache,
 	) -> ChildrenRequiringEachOther? {
-		var children = [(property: Property, scope: Scope)]()
+		var children = [(property: Property, receivedProperties: ReceivedProperties)]()
+		var childScopes = [Scope]()
 		for case let .instantiated(property, childScope, _) in scope.propertiesToGenerate {
-			children.append((property, childScope))
+			children.append((property, collectReceivedProperties(from: childScope, cache: &cache)))
+			childScopes.append(childScope)
 		}
+		var aliases = [ChildAlias]()
+		for case let .aliased(property, fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable, _) in scope.propertiesToGenerate {
+			aliases.append(ChildAlias(property: property, fulfillingProperty: fulfillingProperty, erasedToConcreteExistential: erasedToConcreteExistential, onlyIfAvailable: onlyIfAvailable))
+		}
+		return childrenRequiringEachOther(children: children, aliases: aliases) { childIndex, property in
+			requiredReceiver(of: property, inTreeOf: childScopes[childIndex], cache: &cache)
+		}
+	}
+
+	/// `childrenRequiringEachOther(in:cache:)` of `record`, whose instantiated children are `children` in order, each with
+	/// the record that builds it, as the map's records and the facts folded for the map have it.
+	static func childrenRequiringEachOther(
+		of record: ScopeRecord,
+		children: [(property: Property, record: ScopeRecord)],
+		rows: some PromotionRows,
+	) -> ChildrenRequiringEachOther? {
+		var aliases = [ChildAlias]()
+		for case let .aliased(property, fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable, _) in record.propertiesToGenerate {
+			aliases.append(ChildAlias(property: property, fulfillingProperty: fulfillingProperty, erasedToConcreteExistential: erasedToConcreteExistential, onlyIfAvailable: onlyIfAvailable))
+		}
+		return childrenRequiringEachOther(
+			children: children.map { (property: $0.property, receivedProperties: rows.receivedProperties(of: $0.record)) },
+			aliases: aliases,
+		) { childIndex, property in
+			requiredReceiver(of: property, inTreeOf: children[childIndex].record, rows: rows)
+		}
+	}
+
+	/// An alias a scope declares beside its children, as `Scope.PropertyToGenerate.aliased` holds it.
+	struct ChildAlias {
+		let property: Property
+		let fulfillingProperty: Property
+		let erasedToConcreteExistential: Bool
+		let onlyIfAvailable: Bool
+	}
+
+	/// `childrenRequiringEachOther(in:cache:)` of a scope with `children`, each with what its tree receives, in order, and
+	/// `aliases`, in declaration order: `closingReceiver` finds the dependency in a child's tree, by the child's index, that
+	/// requires a property, which only a cycle found asks.
+	static func childrenRequiringEachOther(
+		children: [(property: Property, receivedProperties: ReceivedProperties)],
+		aliases: [ChildAlias],
+		closingReceiver: (_ childIndex: Int, _ property: Property) -> RequiredReceiver?,
+	) -> ChildrenRequiringEachOther? {
 		// A property names a child most directly as the child's own property, then as the property that receives
 		// its instance when it is lazily instantiated, then as an alias the scope declares, in declaration order.
 		var childByProperty = [Property: NamedChild]()
@@ -120,11 +169,14 @@ extension DependencyTreeGenerator {
 		// A rename that erases an instantiator is no instantiator, nor is one only if available of anything but an
 		// instantiator a child builds, which it is then always bound from: a value on a cycle through it.
 		var valueAliasProperties = Set<Property>()
-		for case let .aliased(property, fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable, _) in scope.propertiesToGenerate {
+		for alias in aliases {
+			let property = alias.property
+			let fulfillingProperty = alias.fulfillingProperty
+			let onlyIfAvailable = alias.onlyIfAvailable
 			func isBoundFromBuilderChild() -> Bool {
 				childBindingOnlyIfAvailableAlias(of: fulfillingProperty).map { ScopeGenerator.isBuilder(children[$0.index].property) } ?? false
 			}
-			if erasedToConcreteExistential || !ScopeGenerator.isBuilder(property) || onlyIfAvailable && !isBoundFromBuilderChild() {
+			if alias.erasedToConcreteExistential || !ScopeGenerator.isBuilder(property) || onlyIfAvailable && !isBoundFromBuilderChild() {
 				valueAliasProperties.insert(property)
 			}
 			let namedChild: NamedChild?
@@ -154,7 +206,7 @@ extension DependencyTreeGenerator {
 		// check, but one that receives it through an alias or unwrapped requires itself here. Only the received properties
 		// that name a sibling are kept, so nothing is sorted on the common path.
 		let requiredSiblings = children.enumerated().map { index, child in
-			let receivedProperties = collectReceivedProperties(from: child.scope, cache: &cache)
+			let receivedProperties = child.receivedProperties
 			var mostDirectReceivedPropertyBySiblingIndex = [Int: (property: Property, directness: Int)]()
 			func recordRequiredProperty(_ property: Property) {
 				// Two optional properties can name a child by one unwrapped form, so the property breaks the tie.
@@ -206,11 +258,7 @@ extension DependencyTreeGenerator {
 			return ChildrenRequiringEachOther(
 				instantiated: children[path[0]].property,
 				receivedPropertyChain: receivedPropertyChain,
-				closingReceiver: requiredReceiver(
-					of: closingReceivedProperty,
-					inTreeOf: children[path[path.count - 1]].scope,
-					cache: &cache,
-				),
+				closingReceiver: closingReceiver(path[path.count - 1], closingReceivedProperty),
 				requiredOnlyIfAvailableAliases: receivedPropertyChain.compactMap { property in
 					onlyIfAvailableAliasFulfillingPropertyByProperty[property].map {
 						.init(property: property, fulfillingProperty: $0)
@@ -365,6 +413,55 @@ extension DependencyTreeGenerator {
 		}
 	}
 
+	/// `validateChildrenDoNotRequireEachOther(inTreesRootedAt:cache:validation:)` of the trees of `rootRecords`, as the
+	/// map's records and the facts folded for the map have them, skipping and adding to `validation`'s `validatedRecords`.
+	/// Each record walked counts as a step of validating mock roots' children requiring each other.
+	static func validateChildrenDoNotRequireEachOther(
+		inTreesRootedAt rootRecords: [ScopeRecord],
+		rows: some PromotionRows,
+		validation: inout ChildrenRequiringEachOtherValidation,
+	) throws {
+		var treeErrors = [DependencyTreeGeneratorError]()
+		for rootRecord in rootRecords {
+			// The records of this tree validated so far, each with the index here of the record that instantiates it.
+			var walkedRecords = [(record: ScopeRecord, parentIndex: Int?)]()
+			var recordsToValidate: [(record: ScopeRecord, parentIndex: Int?)] = [(record: rootRecord, parentIndex: nil)]
+			do {
+				while let (record, parentIndex) = recordsToValidate.popLast() {
+					guard validation.validatedRecords.insert(ObjectIdentifier(record)).inserted else { continue }
+					GenerationWork.record(1, by: .validatingMockRootChildrenRequiringEachOther)
+					walkedRecords.append((record: record, parentIndex: parentIndex))
+					let walkedRecordIndex = walkedRecords.count - 1
+					let children = rows.instantiatedChildren(of: record)
+					if case let renamesContradictingOwnProperties = renamesContradictingOwnProperties(of: record.instantiable),
+					   !renamesContradictingOwnProperties.isEmpty
+					{
+						// As `validateChildrenDoNotRequireEachOther(inTreesRootedAt:cache:validation:)` reports them.
+						throw DependencyTreeGeneratorError.renamesContradictingOwnProperties(renamesContradictingOwnProperties)
+					} else if let childrenRequiringEachOther = childrenRequiringEachOther(of: record, children: children, rows: rows) {
+						throw childrenRequiringEachOther.error
+					} else {
+						// The record validated next is the last one on the stack, so the first child goes last.
+						for child in children.reversed() {
+							recordsToValidate.append((record: child.record, parentIndex: walkedRecordIndex))
+						}
+					}
+				}
+			} catch let error as DependencyTreeGeneratorError {
+				// As the scopes' walk does, the records on the path to the error are validated again by the next tree.
+				var walkedRecordIndex = walkedRecords.indices.last
+				while let index = walkedRecordIndex {
+					validation.validatedRecords.remove(ObjectIdentifier(walkedRecords[index].record))
+					walkedRecordIndex = walkedRecords[index].parentIndex
+				}
+				treeErrors.append(error)
+			}
+		}
+		if let error = DependencyTreeGeneratorError.reportingAll(of: treeErrors) {
+			throw error
+		}
+	}
+
 	/// The renames of `scope`'s type, in declaration order, whose `fulfilledByDependencyNamed:` label the type also
 	/// declares – as a property it instantiates or forwards – with a type their `ofType:` does not name. A rename
 	/// refers to the property of that name on its own type. One whose `ofType:` names that property is built after it
@@ -376,10 +473,17 @@ extension DependencyTreeGenerator {
 	static func renamesContradictingOwnProperties(
 		in scope: Scope,
 	) -> [DependencyTreeGeneratorError.RenameContradictingOwnProperty] {
+		renamesContradictingOwnProperties(of: scope.instantiable)
+	}
+
+	/// `renamesContradictingOwnProperties(in:)` of a scope or record of `instantiable`, which reads only its type.
+	static func renamesContradictingOwnProperties(
+		of instantiable: Instantiable,
+	) -> [DependencyTreeGeneratorError.RenameContradictingOwnProperty] {
 		// Most types rename nothing, and every walk of every tree asks of each of its scopes.
-		guard scope.instantiable.dependencies.contains(where: { $0.source.fulfillingProperty != nil }) else { return [] }
+		guard instantiable.dependencies.contains(where: { $0.source.fulfillingProperty != nil }) else { return [] }
 		var ownDependencyByLabel = [String: Dependency]()
-		for dependency in scope.instantiable.dependencies {
+		for dependency in instantiable.dependencies {
 			switch dependency.source {
 			case .instantiated, .forwarded:
 				ownDependencyByLabel[dependency.property.label] = dependency
@@ -387,7 +491,7 @@ extension DependencyTreeGenerator {
 				continue
 			}
 		}
-		return scope.instantiable.dependencies.compactMap { dependency in
+		return instantiable.dependencies.compactMap { dependency in
 			guard case let .aliased(fulfillingProperty, _, _) = dependency.source,
 			      let ownDependency = ownDependencyByLabel[fulfillingProperty.label],
 			      !ownDependency.receivableProperties.contains(fulfillingProperty)
@@ -398,7 +502,7 @@ extension DependencyTreeGenerator {
 				declarationLocation: dependency.declarationLocation,
 				ownProperty: ownDependency.property,
 				ownPropertyDeclarationLocation: ownDependency.declarationLocation,
-				renamingType: scope.instantiable.concreteInstantiable,
+				renamingType: instantiable.concreteInstantiable,
 			)
 		}
 	}
@@ -428,6 +532,52 @@ extension DependencyTreeGenerator {
 		inTreeOf scope: Scope,
 		cache: inout ReceivedPropertiesCache,
 	) -> RequiredReceiver? {
+		requiredReceiver(
+			of: property,
+			inTreeOf: scope,
+			identity: { ObjectIdentifier($0) },
+			declarations: { ScopeDeclarations(scope: $0) },
+			instantiable: \.instantiable,
+			children: { scope in
+				var childScopes = [Scope]()
+				for case let .instantiated(_, childScope, _) in scope.propertiesToGenerate {
+					childScopes.append(childScope)
+				}
+				return childScopes
+			},
+			receivedProperties: { collectReceivedProperties(from: $0, cache: &cache) },
+		)
+	}
+
+	/// `requiredReceiver(of:inTreeOf:cache:)` in the tree of `record`, as the map's records and the facts folded for the
+	/// map have it.
+	static func requiredReceiver(
+		of property: Property,
+		inTreeOf record: ScopeRecord,
+		rows: some PromotionRows,
+	) -> RequiredReceiver? {
+		requiredReceiver(
+			of: property,
+			inTreeOf: record,
+			identity: { ObjectIdentifier($0) },
+			declarations: { rows.declarations(of: $0) },
+			instantiable: \.instantiable,
+			children: { rows.instantiatedChildren(of: $0).map(\.record) },
+			receivedProperties: { rows.receivedProperties(of: $0) },
+		)
+	}
+
+	/// `requiredReceiver(of:inTreeOf:cache:)` in a tree of nodes, a scope's or a record's, each read through the given
+	/// functions.
+	private static func requiredReceiver<Node>(
+		of property: Property,
+		inTreeOf scope: Node,
+		identity: (Node) -> ObjectIdentifier,
+		declarations declarationsOf: (Node) -> ScopeDeclarations,
+		instantiable instantiableOf: (Node) -> Instantiable,
+		children childrenOf: (Node) -> [Node],
+		receivedProperties receivedPropertiesOf: (Node) -> ReceivedProperties,
+	) -> RequiredReceiver? {
 		var searchedScopes = Set<SearchedScope>()
 		var scopesToSearch = [(
 			scope: scope,
@@ -436,8 +586,8 @@ extension DependencyTreeGenerator {
 		)]
 		var receiver: RequiredReceiver?
 		while receiver == nil, let (scope, property, requiredOnlyIfAvailableAliases) = scopesToSearch.popLast() {
-			guard searchedScopes.insert(SearchedScope(scope: ObjectIdentifier(scope), property: property)).inserted else { continue }
-			let declarations = ScopeDeclarations(scope: scope)
+			guard searchedScopes.insert(SearchedScope(scope: identity(scope), property: property)).inserted else { continue }
+			let declarations = declarationsOf(scope)
 			/// The properties of the `onlyIfAvailable` aliases the scope declares that a receiver in a child's tree requires,
 			/// as the walk finds them in `UnfinishedReceivedPropertiesWalk.finished`. Computed once, when the scope declares
 			/// an `onlyIfAvailable` alias bound from the searched property.
@@ -448,8 +598,8 @@ extension DependencyTreeGenerator {
 				} else {
 					var childRequiredReceived = Set<Property>()
 					var childRequiredAliasFulfillingProperties = Set<Property>()
-					for case let .instantiated(_, childScope, _) in scope.propertiesToGenerate {
-						let childReceivedProperties = collectReceivedProperties(from: childScope, cache: &cache)
+					for childScope in childrenOf(scope) {
+						let childReceivedProperties = receivedPropertiesOf(childScope)
 						childRequiredReceived.formUnion(childReceivedProperties.received.subtracting(childReceivedProperties.onlyIfAvailable))
 						childRequiredAliasFulfillingProperties.formUnion(childReceivedProperties.requiredAliasFulfillingProperties)
 					}
@@ -466,7 +616,7 @@ extension DependencyTreeGenerator {
 			var searchedProperty = property
 			var searchedPropertyIsOwnAlias = false
 			var requiredOnlyIfAvailableAliases = requiredOnlyIfAvailableAliases
-			if let dependency = scope.instantiable.dependencies.first(where: { dependency in
+			if let dependency = instantiableOf(scope).dependencies.first(where: { dependency in
 				switch dependency.source {
 				case let .received(onlyIfAvailable):
 					!onlyIfAvailable && dependency.property == property
@@ -498,7 +648,7 @@ extension DependencyTreeGenerator {
 			if receiver == nil, searchedPropertyIsOwnAlias || !declarations.provides(searchedProperty) {
 				// The scope searched next is the last one on the stack, so the first child goes last.
 				let firstChildIndex = scopesToSearch.endIndex
-				for case let .instantiated(_, childScope, _) in scope.propertiesToGenerate {
+				for childScope in childrenOf(scope) {
 					scopesToSearch.append((childScope, searchedProperty, requiredOnlyIfAvailableAliases))
 				}
 				scopesToSearch.reverseElements(from: firstChildIndex)
@@ -514,10 +664,19 @@ extension DependencyTreeGenerator {
 	/// `requiredAliasFulfillingProperties` to decide what each tree is built after.
 	struct ScopeDeclarations {
 		init(scope: Scope) {
-			propertiesToDeclare = scope.propertiesToDeclare
-			forwardedProperties = scope.instantiable.forwardedReceivableProperties
+			self.init(propertiesToDeclare: scope.propertiesToDeclare, instantiable: scope.instantiable)
+		}
+
+		/// The declarations of the scope `record` was frozen from.
+		init(record: ScopeRecord) {
+			self.init(propertiesToDeclare: record.propertiesToDeclare, instantiable: record.instantiable)
+		}
+
+		private init(propertiesToDeclare: Set<Property>, instantiable: Instantiable) {
+			self.propertiesToDeclare = propertiesToDeclare
+			forwardedProperties = instantiable.forwardedReceivableProperties
 			var onlyIfAvailableAliases = [DependencyTreeGeneratorError.RequiredOnlyIfAvailableAlias]()
-			for case let (property, .aliased(fulfillingProperty, _, onlyIfAvailable: true)) in scope.instantiable.dependencies.lazy.map({ ($0.property, $0.source) }) {
+			for case let (property, .aliased(fulfillingProperty, _, onlyIfAvailable: true)) in instantiable.dependencies.lazy.map({ ($0.property, $0.source) }) {
 				onlyIfAvailableAliases.append(.init(property: property, fulfillingProperty: fulfillingProperty))
 			}
 			self.onlyIfAvailableAliases = onlyIfAvailableAliases
@@ -633,15 +792,36 @@ extension DependencyTreeGenerator {
 		closingReceive: CycleClosingReceive?,
 		lazilyInstantiatedProperties: @autoclosure () -> [Property],
 	) throws {
+		if let error = invalidCycle(
+			propertiesInCycle: propertiesInCycle,
+			declaredProperty: declaredProperty,
+			declarationLocation: declarationLocation,
+			directParent: directParent,
+			closingReceive: closingReceive,
+			lazilyInstantiatedProperties: lazilyInstantiatedProperties(),
+		) {
+			throw error
+		}
+	}
+
+	/// The error `throwIfInvalidCycle` throws for the cycle, or `nil` where it accepts the cycle.
+	func invalidCycle(
+		propertiesInCycle: [Property],
+		declaredProperty: Property,
+		declarationLocation: Dependency.DeclarationLocation?,
+		directParent: TypeDescription,
+		closingReceive: CycleClosingReceive?,
+		lazilyInstantiatedProperties: @autoclosure () -> [Property],
+	) -> DependencyTreeGeneratorError? {
 		// A receive of an instantiator that is still being built reads a wrapper the instantiator's builder function makes
 		// again of that function (see `ScopeGenerator.ReceivedBuilderLoops`): a loop through that instantiator alone, which
 		// `childrenRequiringEachOther` rejects where a property that is not an instantiator is on it. The property received
 		// is a form of the entry it repeats, so a receive of anything else receives a constant (a lazily instantiated
 		// property is validated as the constant it stands for).
 		if closingReceive != nil, let closedOnEntry = propertiesInCycle.last, ScopeGenerator.isBuilder(closedOnEntry) {
-			return
+			nil
 		} else if closingReceive != nil || propertiesInCycle.allSatisfy(\.propertyType.isConstant) {
-			throw invalidCycleError(
+			invalidCycleError(
 				propertiesInCycle: propertiesInCycle,
 				declaredProperty: declaredProperty,
 				declarationLocation: declarationLocation,
@@ -649,6 +829,8 @@ extension DependencyTreeGenerator {
 				closingReceive: closingReceive,
 				lazilyInstantiatedProperties: lazilyInstantiatedProperties(),
 			)
+		} else {
+			nil
 		}
 	}
 
@@ -830,14 +1012,25 @@ extension DependencyTreeGenerator {
 	/// alias the same way, since `Scope.requiredReceivedProperties` lists its fulfilling property unless `scope`
 	/// instantiates or is forwarded it.
 	static func closingReceive(of dependency: Dependency, in scope: Scope) -> CycleClosingReceive? {
+		closingReceive(of: dependency, creating: { scope.createdProperties.contains($0) })
+	}
+
+	/// `closingReceive(of:in:)` for a dependency of a record's type, `instantiable`, which creates the properties
+	/// `Scope.createdProperties(of:)` lists.
+	static func closingReceive(of dependency: Dependency, declaredBy instantiable: Instantiable) -> CycleClosingReceive? {
+		closingReceive(of: dependency, creating: { Scope.createdProperties(of: instantiable).contains($0) })
+	}
+
+	/// `closingReceive(of:in:)`, where `creates` says whether the dependency's scope creates a property.
+	private static func closingReceive(of dependency: Dependency, creating creates: (Property) -> Bool) -> CycleClosingReceive? {
 		switch dependency.source {
 		case .received:
 			CycleClosingReceive()
 		case let .aliased(fulfillingProperty, _, _):
-			// An alias receives its fulfilling property, unless `scope` creates the property, which the alias then
+			// An alias receives its fulfilling property, unless its scope creates the property, which the alias then
 			// refers to, so the dependency that creates it is what closes the cycle. An `onlyIfAvailable` alias closes
 			// no cycle (`Dependency.canCloseDependencyCycle`).
-			if scope.createdProperties.contains(fulfillingProperty) {
+			if creates(fulfillingProperty) {
 				nil
 			} else {
 				CycleClosingReceive()
@@ -856,6 +1049,8 @@ extension DependencyTreeGenerator {
 	/// - Parameters:
 	///   - fulfillingProperty: The property `dependency` instantiates, or the property it receives: the fulfilling
 	///     property of an alias.
+	///   - builtType: The concrete type of the scope `scope` builds for a property, the first it builds of it, or `nil`
+	///     where it builds no scope of it.
 	///   - receivedForms: The forms of `fulfillingProperty`, as cycle validation sees them, that a stack entry matches,
 	///     the first the property itself.
 	///   - closesByReceive: Whether `dependency` closes a cycle by receiving (see `closingReceive(of:in:)`).
@@ -868,7 +1063,7 @@ extension DependencyTreeGenerator {
 	///     is declared by a scope built inside `propertyStack.count - 1 - i` scopes.
 	static func indexOfEntryClosedOn(
 		by fulfillingProperty: Property,
-		of scope: Scope,
+		builtType: (Property) -> TypeDescription?,
 		receivedForms: [Property],
 		closesByReceive: Bool,
 		propertyStack: [Property],
@@ -886,9 +1081,15 @@ extension DependencyTreeGenerator {
 			// instantiated type nothing fulfills is rejected before scopes exist, and a dependency a mock cannot build shares
 			// no property with an entry built from a scope.
 			guard propertyStack.contains(receivedForms[0]) else { return nil }
-			let builtType = scope.propertiesToGenerate.first { $0.property == fulfillingProperty }?.builtScope?.instantiable.concreteInstantiable
+			let builtType = builtType(fulfillingProperty)
 			return propertyStack.indices.first { propertyStack[$0] == receivedForms[0] && concreteTypeOfEntry($0) == builtType }
 		}
+	}
+
+	/// The concrete type of the scope `scope` builds for `property`, the first it builds of it, or `nil` where it builds no
+	/// scope of it: `indexOfEntryClosedOn`'s `builtType` for a scope.
+	static func concreteTypeBuilt(for property: Property, by scope: Scope) -> TypeDescription? {
+		scope.propertiesToGenerate.first { $0.property == property }?.builtScope?.instantiable.concreteInstantiable
 	}
 
 	/// Whether a receive of `receivedForms`, the first the property received, as cycle validation sees them, resolves to a
@@ -958,9 +1159,11 @@ extension DependencyTreeGenerator {
 		/// reach one.
 		var scopesLeftToWalk = Set<ObjectIdentifier>()
 		/// Whether a scope's received properties are completed by component before any walk, and what is told of each
-		/// scope whose received properties are collected: both the tests', read once per cache.
+		/// scope whose received properties are collected: both the tests', read once per cache. A copy that collects for a
+		/// test's comparison alone tells nothing (`promotionRecordFacts(of:in:erasedToConcreteTypeMap:emittingModule:receivedPropertiesCache:)`),
+		/// so the collections a test counts are generation's.
 		let completesByComponent = ValidationWalkObservation.completesReceivedPropertiesByComponent
-		let observer = ValidationWalkObservation.observer
+		var observer = ValidationWalkObservation.observer
 	}
 
 	/// A scope's received properties as one walk found them.

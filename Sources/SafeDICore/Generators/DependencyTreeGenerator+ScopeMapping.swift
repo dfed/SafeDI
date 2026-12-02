@@ -202,7 +202,7 @@ extension DependencyTreeGenerator {
 					if let instantiable = typeDescriptionToFulfillingInstantiableMap[instantiatedType],
 					   let instantiatedScope = typeDescriptionToScopeMap[instantiatedType]
 					{
-						if let error = forwardedPropertyError(
+						if let error = Self.forwardedPropertyError(
 							for: dependency,
 							instantiable: instantiable,
 							parent: scope.instantiable,
@@ -455,7 +455,7 @@ extension DependencyTreeGenerator {
 
 	/// The error for a constant or lazily instantiated `@Instantiated` dependency on `parent` whose `instantiable`
 	/// has `@Forwarded` properties, or `nil` when the dependency is valid.
-	func forwardedPropertyError(
+	static func forwardedPropertyError(
 		for dependency: Dependency,
 		instantiable: Instantiable,
 		parent: Instantiable,

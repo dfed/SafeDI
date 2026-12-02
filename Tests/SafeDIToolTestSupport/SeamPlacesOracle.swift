@@ -762,7 +762,7 @@ public enum SeamPlacesOracle {
 	/// An uncarried declaration's record without the sites of the places its tree holds, which the graph holds as cases and
 	/// the oracle compares apart.
 	private static func uncarriedJSON(_ value: SeamSignature.Hole.UncarriedDeclaration) -> String {
-		normalizedJSON(value, droppingKeys: ["placesInTree"])
+		normalizedJSON(value.withoutPlacesInTree, droppingKeys: ["placesInTree"])
 	}
 
 	/// `value` encoded with sorted keys, every array of labels held above the seam sorted (a set today), and `droppingKeys`
@@ -814,5 +814,26 @@ extension SeamSignature.Places.Answer {
 		case .field, .callersOwn:
 			nil
 		}
+	}
+}
+
+extension SeamSignature.Hole.UncarriedDeclaration {
+	/// The declaration with no sites of the places its tree holds, for an oracle to encode the rest: a declaration of a seam
+	/// whose tree holds a place on every path holds every site, so encoding the sites again for each site's declarations
+	/// grew with the square of the sites (24 screens in six layers, 972 sites, spent a quarter of an hour encoding them).
+	var withoutPlacesInTree: Self {
+		Self(
+			storing: property,
+			declaringType: declaringType,
+			declarationLocation: declarationLocation,
+			parameterTakingType: parameterTakingType,
+			builtAfter: builtAfter,
+			reason: reason,
+			isBoundFromCallersArgument: isBoundFromCallersArgument,
+			isBuildableAboveSeam: isBuildableAboveSeam,
+			labelsHeldAboveSeam: labelsHeldAboveSeam,
+			placesInTree: [],
+			holdsPlaceFilledElsewhere: holdsPlaceFilledElsewhere,
+		)
 	}
 }

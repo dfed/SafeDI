@@ -43,6 +43,35 @@ final class ScopeRecord: Sendable {
 			onlyIfAvailable: Bool,
 			declarationReference: String,
 		)
+
+		/// See `Scope.PropertyToGenerate.property`.
+		var property: Property {
+			switch self {
+			case let .instantiated(property, _, _, _),
+			     let .hole(property, _),
+			     let .aliased(property, _, _, _, _):
+				property
+			}
+		}
+
+		/// See `Scope.PropertyToGenerate.lazilyInstantiatedInstanceProperty`.
+		var lazilyInstantiatedInstanceProperty: Property? {
+			switch self {
+			case let .instantiated(property, _, _, _), let .hole(property, _):
+				property.asLazilyInstantiatedInstanceProperty
+			case let .aliased(property, _, _, _, _):
+				property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding
+			}
+		}
+
+		/// See `Scope.PropertyToGenerate.receivableProperties`.
+		var receivableProperties: [Property] {
+			if let lazilyInstantiatedInstanceProperty {
+				[property, lazilyInstantiatedInstanceProperty]
+			} else {
+				[property]
+			}
+		}
 	}
 
 	/// How a call passes the builder for one place, as `Scope.HoleArgument` holds it, with the scope of a fill named by its
@@ -109,6 +138,12 @@ final class ScopeRecord: Sendable {
 	let sortedDeclaredPropertyForms: [(property: Property, forms: Set<Property>)]
 	/// See `Scope.declaredLazilyInstantiatedInstanceProperties`.
 	let declaredLazilyInstantiatedInstanceProperties: Set<Property>
+	/// Whether the scope calls another tree: a seam's call, a public mock's call, or a hole argument. Folded over a mock
+	/// root's records, it is `MockRootTreeChecks.holdsCall`, read without a walk of the root's scopes.
+	let holdsCall: Bool
+	/// Whether the scope's type has a dependency, or the scope a child, of a `Sendable` wrapper type. Folded over a mock
+	/// root's records, it is the walk's `holdsSendableWrapper` in `MockRootTreeChecks`.
+	let holdsSendableWrapper: Bool
 	/// See `Scope.createdBindings`.
 	private let createdBindings: [Property: Property]
 
@@ -129,6 +164,76 @@ final class ScopeRecord: Sendable {
 			}
 		}
 		return nil
+	}
+
+	/// The record of a mock root made from its promotion plan, as `init(freezing:concreteTypeID:propertiesToGenerate:instantiatedTypeIDs:holeArguments:)`
+	/// makes it from the mock root's `Scope`: a mock root calls no other tree, stands for no call place and is built, so
+	/// every field a call or a production tree sets is empty, and every field `Scope` computes on first read is computed
+	/// here from `instantiable` and `propertiesToGenerate`, as `Scope` computes it.
+	fileprivate init(mockRootOf instantiable: Instantiable, concreteTypeID: TypeID, propertiesToGenerate: [PropertyToGenerate], instantiatedTypeIDs: [TypeID]) {
+		self.instantiable = instantiable
+		self.concreteTypeID = concreteTypeID
+		builtInlineSeamComment = nil
+		isUnavailableDependency = false
+		isCallPlace = false
+		callPlaceRequiredAliasFulfillingProperties = []
+		seamCall = nil
+		publicMockCall = nil
+		self.propertiesToGenerate = propertiesToGenerate
+		self.instantiatedTypeIDs = instantiatedTypeIDs
+		holeArguments = []
+		labelsSomeInnerRouteLacksBySite = [:]
+		caseFieldsByCaseKey = [:]
+		fillReceivedProperties = [:]
+		fillLabelsReadOnlyIfAvailable = [:]
+		var generatedProperties = Set<Property>()
+		for propertyToGenerate in propertiesToGenerate {
+			generatedProperties.insert(propertyToGenerate.property)
+			if let instanceProperty = propertyToGenerate.lazilyInstantiatedInstanceProperty {
+				generatedProperties.insert(instanceProperty)
+			}
+		}
+		let instantiatedDependenciesNotGenerated = instantiable.dependencies.filter { dependency in
+			switch dependency.source {
+			case .instantiated:
+				!generatedProperties.contains(dependency.property)
+			case .received, .aliased, .forwarded:
+				false
+			}
+		}
+		self.instantiatedDependenciesNotGenerated = instantiatedDependenciesNotGenerated
+		propertiesToDeclare = Set(
+			propertiesToGenerate.flatMap(\.receivableProperties)
+				+ instantiatedDependenciesNotGenerated.flatMap(\.receivableProperties),
+		)
+		let forwardedDependencies = instantiable.dependencies.filter { $0.source == .forwarded }
+		let forwardedLazilyInstantiatedInstanceProperties = forwardedDependencies.compactMap(\.lazilyInstantiatedInstanceProperty)
+		self.forwardedLazilyInstantiatedInstanceProperties = forwardedLazilyInstantiatedInstanceProperties
+		let declaredProperties = propertiesToGenerate.map(\.property)
+			+ instantiatedDependenciesNotGenerated.map(\.property)
+			+ forwardedDependencies.map(\.property)
+		declaredLabels = Set(declaredProperties.map(\.label))
+		sortedDeclaredPropertyForms = declaredProperties
+			.sorted()
+			.map { (property: $0, forms: CycleParameter.forms(providedBy: $0)) }
+		let declaredPropertySet = Set(declaredProperties)
+		declaredLazilyInstantiatedInstanceProperties = Set(
+			(
+				propertiesToGenerate.compactMap(\.lazilyInstantiatedInstanceProperty)
+					+ instantiatedDependenciesNotGenerated.compactMap(\.lazilyInstantiatedInstanceProperty)
+					+ forwardedLazilyInstantiatedInstanceProperties,
+			).filter { !declaredPropertySet.contains($0) },
+		)
+		var createdBindings = [Property: Property]()
+		for dependency in instantiable.dependencies where !dependency.source.isReceived {
+			for form in CycleParameter.forms(providedBy: dependency.property) where createdBindings[form] == nil {
+				createdBindings[form] = dependency.property
+			}
+		}
+		self.createdBindings = createdBindings
+		holdsCall = false
+		holdsSendableWrapper = instantiable.dependencies.contains(where: \.property.propertyType.isSendable)
+			|| propertiesToGenerate.contains(where: \.property.propertyType.isSendable)
 	}
 
 	fileprivate init(freezing scope: Scope, concreteTypeID: TypeID, propertiesToGenerate: [PropertyToGenerate], instantiatedTypeIDs: [TypeID], holeArguments: [HoleArgument]) {
@@ -175,6 +280,9 @@ final class ScopeRecord: Sendable {
 		sortedDeclaredPropertyForms = scope.sortedDeclaredPropertyForms
 		declaredLazilyInstantiatedInstanceProperties = scope.declaredLazilyInstantiatedInstanceProperties
 		createdBindings = scope.createdBindings
+		holdsCall = scope.seamCall != nil || scope.publicMockCall != nil || !scope.holeArguments.isEmpty
+		holdsSendableWrapper = scope.instantiable.dependencies.contains(where: \.property.propertyType.isSendable)
+			|| scope.propertiesToGenerate.contains(where: \.property.propertyType.isSendable)
 	}
 }
 
@@ -535,6 +643,38 @@ struct FrozenScopeMap {
 		return (frozenScopeMap.table, record)
 	}
 
+	/// The record of the mock root of `instantiable`, made of its own record's properties followed by `promoted`, each
+	/// built from a record this map holds, and the table its children are found in: this map's, which holds every record
+	/// the root refers to, so none is appended. What the root's promotion respells is interned with its record, as
+	/// `freezing(rootScope:)` interns it.
+	func freezing(mockRootOf instantiable: Instantiable, ownRecord: ScopeRecord, ownChildProperties: [Property], promoted: [(property: Property, id: ScopeID, erasedToConcreteExistential: Bool)]) -> (table: ScopeTable, record: ScopeRecord) {
+		var frozenScopeMap = self
+		let record = internerSpace.interning(countingMissesIn: .internedAtFreeze) {
+			// The mocked type's own children, each as the mock root builds it: an own `x: X` its tree receives as a
+			// `LazilyInstantiated` is built as that wrapper (`MockRootPromotionPlan.ownChildProperties`).
+			var propertiesToGenerate = [ScopeRecord.PropertyToGenerate]()
+			// Each child's instantiated type, interned as `record(freezing:holeArguments:)` interns it.
+			var instantiatedTypeIDs = [TypeID]()
+			for (index, (propertyToGenerate, builtProperty)) in zip(ownRecord.propertiesToGenerate, ownChildProperties).enumerated() {
+				switch propertyToGenerate {
+				case let .instantiated(_, id, erasedToConcreteExistential, _):
+					propertiesToGenerate.append(.instantiated(builtProperty, id, erasedToConcreteExistential: erasedToConcreteExistential, id: internerSpace.intern(builtProperty)))
+					instantiatedTypeIDs.append(internerSpace.intern(builtProperty.typeDescription.asInstantiatedType))
+				case .hole, .aliased:
+					propertiesToGenerate.append(propertyToGenerate)
+					instantiatedTypeIDs.append(ownRecord.instantiatedTypeIDs[index])
+				}
+			}
+			for (property, id, erasedToConcreteExistential) in promoted {
+				propertiesToGenerate.append(.instantiated(property, id, erasedToConcreteExistential: erasedToConcreteExistential, id: internerSpace.intern(property)))
+				instantiatedTypeIDs.append(internerSpace.intern(property.typeDescription.asInstantiatedType))
+			}
+			return ScopeRecord(mockRootOf: instantiable, concreteTypeID: internerSpace.intern(instantiable.concreteInstantiable), propertiesToGenerate: propertiesToGenerate, instantiatedTypeIDs: instantiatedTypeIDs)
+		}
+		frozenScopeMap.publishInterner()
+		return (frozenScopeMap.table, record)
+	}
+
 	/// The scopes of the map this one was frozen from, in `ScopeID` order, with the position of each: shared, as
 	/// `ScopeTable.Storage` is. Holding them keeps each identifier naming its own scope.
 	private final class ScopeStorage {
@@ -556,6 +696,17 @@ struct FrozenScopeMap {
 	private var addedIDByScope = [ObjectIdentifier: ScopeID]()
 	/// A signature pass's scopes, held for as long as their identifiers name positions (`overlaying`).
 	private var overlaidScopes = [Scope]()
+
+	/// Every scope this map gave a position, in `ScopeID` order.
+	var scopesInIDOrder: [Scope] {
+		scopeStorage.scopes + addedScopes
+	}
+
+	/// The record of `scope`, a scope this map gave a position, or `nil` for one it gave none.
+	func record(of scope: Scope) -> ScopeRecord? {
+		let identifier = ObjectIdentifier(scope)
+		return (addedIDByScope[identifier] ?? scopeStorage.idByScope[identifier]).map { table[$0] }
+	}
 
 	/// The position of `scope`, given to it now when it has none.
 	private mutating func id(of scope: Scope) -> ScopeID {
