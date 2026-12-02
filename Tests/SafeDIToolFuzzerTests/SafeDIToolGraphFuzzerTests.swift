@@ -8608,7 +8608,7 @@ struct SafeDIToolGraphFuzzerTests {
 		.holeScreenValueReadWithoutReentry: 116,
 		.reenteredFillCallThroughSeamPassingPlaceUpInSendableFill: 64,
 		.reenteredFillCallThroughSeamPassingPlaceUpByTypeOfAnotherModule: 62,
-		.nestedCallChain: 40,
+		.nestedCallChain: 187,
 		.nestedCycleHole: 263,
 		.nestedCycleHoleLabelDeclaredAfterCloser: 132,
 		.nestedCycleHoleLabelNoFunctionTakes: 16,
@@ -9744,7 +9744,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// Pinned by `publicMockSmokeAndKnownIssueFixtureHash`.
 	static let publicMockSmokeSeeds: [UInt64] = [0, 7, 10, 23, 37, 43, 46, 59, 98, 142, 151, 189, 197, 208, 215, 253, 551, 555, 836, 1_339, 1_649, 2_687, 2_840]
 
-	static let publicMockSmokeAndKnownIssueFixtureHash: UInt64 = 0x1176CAAE14A01332
+	static let publicMockSmokeAndKnownIssueFixtureHash: UInt64 = 0xA4691F577E8B1362
 
 	/// Seeds in `0..<publicMockCorpusSeedCount` whose graphs fail today, by shape. Every seed is the feature's own: the
 	/// draw shares no graph with the base corpus.
