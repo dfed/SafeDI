@@ -520,7 +520,7 @@ extension DependencyTreeGenerator {
 		for (instantiable, mockRoot) in mockRoots {
 			sendableConfigurationTypeNames.formUnion(treeFactsByMockedType[instantiable.concreteInstantiable]?.sendableConfigurationTypeNames(of: instantiable, tree: mockRoot) ?? [])
 		}
-		sendableConfigurationTypeNames = Self.sendableConfigurationTypeNames(sendableConfigurationTypeNames, closedOverConfigurationsNestedIn: typeDescriptionToScopeMap, cycleEdges: cycleEdges)
+		sendableConfigurationTypeNames = Self.sendableConfigurationTypeNames(sendableConfigurationTypeNames, closedOverConfigurationsNestedIn: mockScopes.frozenScopeMap.table, cycleEdges: cycleEdges)
 		// Where a test compares the roots' names with those read from facts, the oracle of the module's names from facts: the
 		// union of the folds of each root left unbuilt's world whole, as the module read them before; and, for each root left
 		// unbuilt, the lowering's actor scan answered from its top graph and the shared graph's bits against its world whole.
@@ -1723,31 +1723,34 @@ extension DependencyTreeGenerator {
 	/// nests can be built only outside: an actor in a ring of instantiators has its ring's first type closed on inside its
 	/// argument, whose configuration holds the actor's, built outside it.
 	///
-	/// Cost: one pass over the module's mock scopes and their instantiated children, and one walk down from the names,
+	/// The edges are read from the records of the module's frozen mock scope map (`table`), never from its scopes.
+	///
+	/// Cost: one pass over the module's mock scope records and their instantiated children, and one walk down from the names,
 	/// following each edge once. Memory: the edges, until it returns.
 	private static func sendableConfigurationTypeNames(
 		_ typeNames: Set<String>,
-		closedOverConfigurationsNestedIn scopeMap: [TypeDescription: Scope],
+		closedOverConfigurationsNestedIn table: ScopeTable,
 		cycleEdges: Set<ScopeGenerator.CycleEdge>,
 	) -> Set<String> {
 		guard !typeNames.isEmpty else { return typeNames }
 		var nestedTypeNamesByTypeName = [String: [String]]()
 		var constructions = ScopeGenerator.MockConstructions()
-		for scope in Set(scopeMap.values) {
-			let parent = scope.instantiable.concreteInstantiable.asSource
-			for case let .instantiated(childProperty, childScope, _) in scope.propertiesToGenerate {
-				let child = childScope.instantiable.concreteInstantiable.asSource
+		for record in table.recordsOfKeys {
+			let parent = record.instantiable.concreteInstantiable.asSource
+			for case let .instantiated(childProperty, childID, _, _) in record.propertiesToGenerate {
+				let childRecord = table[childID]
+				let child = childRecord.instantiable.concreteInstantiable.asSource
 				// Only a type with a configuration struct is a field of the struct above it: one with a child of its own,
 				// a cycle-closing one included, or default-valued construction parameters (`sendableConfigurationTypeNames(ofMockRootOf:)`).
-				let hasConfigurationStruct = childScope.propertiesToGenerate.contains(where: {
+				let hasConfigurationStruct = childRecord.propertiesToGenerate.contains(where: {
 					if case .instantiated = $0 {
 						true
 					} else {
 						false
 					}
 				}) || !constructions.construction(
-					of: childScope.instantiable,
-					useMockInitializer: childScope.instantiable.mockReturnTypeIsCompatible(withPropertyType: childProperty.typeDescription.asInstantiatedType),
+					of: childRecord.instantiable,
+					useMockInitializer: childRecord.instantiable.mockReturnTypeIsCompatible(withPropertyType: childProperty.typeDescription.asInstantiatedType),
 					builderTypesDeclaredEscaping: [],
 				).defaultParameters.isEmpty
 				if hasConfigurationStruct, !cycleEdges.contains(ScopeGenerator.CycleEdge(parent: parent, child: child)) {

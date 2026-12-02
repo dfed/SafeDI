@@ -388,6 +388,12 @@ struct ScopeTable: Sendable {
 		box.contents.count
 	}
 
+	/// The record of each scope the map held under some key, each once, in `ScopeID` order: every scope of the map this table
+	/// was frozen from, since a map builds its scopes' children from its own entries.
+	var recordsOfKeys: [ScopeRecord] {
+		Set(storage.idByKey.values.map(\.index)).sorted().map { self[ScopeID(Int($0))] }
+	}
+
 	/// The position of the scope the map held under `key`, or `nil` when it held none: for a signature pass's table, when
 	/// the pass's map holds no `key`, whatever the base holds.
 	func id(forKey key: TypeDescription) -> ScopeID? {
