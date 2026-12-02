@@ -476,6 +476,9 @@ public enum MockProgramComparison {
 			case let (.wrapper(firstType, firstArguments), .wrapper(secondType, secondArguments)):
 				guard firstType == secondType else { throw Difference(reason: place + ": \(firstType) against \(secondType)") }
 				try relate(firstArguments, secondArguments, at: place + ", in \(firstType)")
+			case let (.tuple(firstLabels, firstElements), .tuple(secondLabels, secondElements)):
+				guard firstLabels == secondLabels else { throw Difference(reason: place + ": a tuple labeled \(firstLabels) against \(secondLabels)") }
+				try relate(firstElements, secondElements, at: place + ", in a tuple")
 			case let (.lazy(firstCell), .lazy(secondCell)):
 				// A lazy cell is one object on each side: the first relation pairs the two, and every later one must agree.
 				if firstLazyToSecond[firstCell] == nil, secondLazyToFirst[secondCell] == nil {
@@ -489,7 +492,7 @@ public enum MockProgramComparison {
 				} else {
 					guard firstLazyToSecond[firstCell] == secondCell else { throw Difference(reason: place + ": a lazy instance shared on one side and not the other") }
 				}
-			case (.lazy, _), (.instance, _), (.builder, _), (.configuration, _), (.symbol, _), (.literal, _), (.none, _), (.defaultConfiguration, _), (.entered, _), (.wrapper, _):
+			case (.lazy, _), (.instance, _), (.builder, _), (.configuration, _), (.symbol, _), (.literal, _), (.none, _), (.defaultConfiguration, _), (.entered, _), (.wrapper, _), (.tuple, _):
 				throw Difference(reason: place + ": \(firstValue) against \(secondValue)")
 			}
 		}
@@ -497,12 +500,22 @@ public enum MockProgramComparison {
 		/// Where both sides declare one value with a type, they must declare it with one type they share.
 		func checkDeclaredTypes(_ firstValue: MockProgramValue, _ secondValue: MockProgramValue, at place: String) throws {
 			guard let firstTypes = first.declaredTypes[firstValue], let secondTypes = second.declaredTypes[secondValue], firstTypes.isDisjoint(with: secondTypes) else { return }
+			// A parameter of a function the mock declares, only ever called and handed a value that is not `nil`, declares it
+			// as its type with one Optional level fewer would (`MockProgramRun.optionalParameterTypes`).
+			func unwrapped(_ types: Set<String>, _ optionalParameterTypes: Set<String>) -> Set<String> {
+				Set(types.map { optionalParameterTypes.contains($0) ? String($0.dropLast()) : $0 })
+			}
+			let firstUnwrapped = unwrapped(firstTypes, first.optionalParameterTypes[firstValue] ?? [])
+			let secondUnwrapped = unwrapped(secondTypes, second.optionalParameterTypes[secondValue] ?? [])
+			guard firstUnwrapped.isDisjoint(with: secondUnwrapped) else { return }
 			throw Difference(reason: place + ": declared \(firstTypes.sorted()) against \(secondTypes.sorted())")
 		}
 
 		/// Whether the functions two paired instances, or two builders, were made in carry attributes that agree: alike, or
 		/// the records' gaining over the walk's under the attribute condition (`mock()`'s own body, `nil`, carries none).
-		/// (a) The records' attributes are a superset of the walk's, gaining only `@Sendable` and `nonisolated`.
+		/// (a) The records' attributes are a superset of the walk's, gaining only `@Sendable` and `nonisolated`. They may
+		/// instead drop only those two, gaining nothing, where the records' function is synchronous, escapes only into
+		/// non-`Sendable` `Instantiator<T>`s (`MockProgramFunction.escapesOnlyIntoInstantiators`) and runs where the walk's does.
 		/// (b) Where the records' function escapes (`MockProgramFunction.escapes`), where it runs does not change.
 		/// (c) In the mock of a type a global actor isolates, no gaining function's body awaits or names that type. An
 		/// actor's static `mock()` runs nonisolated, and no function is `async`, so an actor's mock gives nothing to (c).
@@ -511,10 +524,19 @@ public enum MockProgramComparison {
 			let secondAttributes = Set(secondFunction?.attributes ?? [])
 			guard firstAttributes != secondAttributes else { return }
 			let dropped = secondAttributes.subtracting(firstAttributes)
-			guard dropped.isEmpty else { throw Difference(reason: place + " (clause a: the records drop \(dropped.sorted()))") }
 			let gained = firstAttributes.subtracting(secondAttributes)
 			let firstIsolation = firstFunction?.isolation ?? firstMockIsolation
 			let secondIsolation = secondFunction?.isolation ?? secondMockIsolation
+			if !dropped.isEmpty {
+				// A records function may drop `@Sendable` and `nonisolated` only where nothing it is handed to can tell: it is
+				// synchronous (an effectful function is no text the reader takes), it escapes only into non-`Sendable`
+				// `Instantiator<T>`s, and it runs where the walk's does.
+				guard gained.isEmpty, dropped.isSubset(of: ["@Sendable", "nonisolated"]), let firstFunction, firstFunction.escapesOnlyIntoInstantiators, firstIsolation == secondIsolation else {
+					throw Difference(reason: place + " (clause a: the records drop \(dropped.sorted()))")
+				}
+				gains.append("records \(firstFunction.name) line \(firstFunction.line) drops \(dropped.sorted()) of walk \(secondFunction?.name ?? "mock()") line \(secondFunction?.line ?? 0): synchronous, handed only to Instantiator<T>, runs \(firstIsolation) on both sides")
+				return
+			}
 			// A global actor the records spell that the walk's function runs on already, unspelled, as a function local to a
 			// `mock()` takes the `mock()`'s isolation, changes nothing the function does. A `@Sendable` local function inherits
 			// no isolation (Swift 6.2 makes it nonisolated), which the syntax reader does not model, so a walk's `@Sendable`
@@ -554,6 +576,9 @@ public enum MockProgramComparison {
 			case let (.wrapper(firstType, firstArguments), .wrapper(secondType, secondArguments)):
 				guard firstType == secondType, firstArguments.count == secondArguments.count else { return "≠" }
 				return try zip(firstArguments, secondArguments).map { try pairing($0, $1, depth: depth) }.joined()
+			case let (.tuple(firstLabels, firstElements), .tuple(secondLabels, secondElements)):
+				guard firstLabels == secondLabels, firstElements.count == secondElements.count else { return "≠" }
+				return try "(" + zip(firstElements, secondElements).map { try pairing($0, $1, depth: depth) }.joined(separator: ",") + ")"
 			case let (.configuration(firstFields), .configuration(secondFields)):
 				let fields = firstFields.keys.sorted()
 				guard fields == secondFields.keys.sorted() else { return "≠" }
@@ -567,7 +592,7 @@ public enum MockProgramComparison {
 				return Self.enteredShape(first.entered[firstIndex]) == Self.enteredShape(second.entered[secondIndex]) ? "=" : "≠"
 			case let (.lazy(firstCell), .lazy(secondCell)):
 				return firstLazyToSecond[firstCell] == secondCell ? "=" : firstLazyToSecond[firstCell] == nil && secondLazyToFirst[secondCell] == nil ? "?" : "≠"
-			case (.lazy, _), (.instance, _), (.builder, _), (.configuration, _), (.symbol, _), (.literal, _), (.none, _), (.defaultConfiguration, _), (.entered, _), (.wrapper, _):
+			case (.lazy, _), (.instance, _), (.builder, _), (.configuration, _), (.symbol, _), (.literal, _), (.none, _), (.defaultConfiguration, _), (.entered, _), (.wrapper, _), (.tuple, _):
 				return firstValue == secondValue ? "=" : "≠"
 			}
 		}
@@ -601,6 +626,7 @@ public enum MockProgramComparison {
 			func shape(of value: MockProgramValue) -> String {
 				switch value {
 				case .builder, .wrapper: "b"
+				case let .tuple(_, elements): "(" + elements.map(shape(of:)).joined(separator: ",") + ")"
 				case let .lazy(cell): "l\(run.lazyInstances[cell] == nil ? "" : "!")"
 				// One side's own numbering of its places, so that builders capturing different places key apart.
 				case let .entered(index): "e\(run.entered[index].top.map(String.init) ?? "-")\(run.entered[index].isLeftOut ? "l" : "")"

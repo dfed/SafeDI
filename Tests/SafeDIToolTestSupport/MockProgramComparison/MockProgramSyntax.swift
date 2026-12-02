@@ -50,6 +50,12 @@ final class MockProgramFunction {
 	/// Whether the function is used as a value (stored, or handed to an instantiator or a builder parameter), or called
 	/// inside a closure, which the generated code always hands on: where its isolation is kept beyond the call.
 	var escapes = false
+	/// Whether every use that lets the function escape is inside a non-`Sendable` `Instantiator<T>` it is handed to, which
+	/// keeps it on the isolation it is made in: where a function that states no `@Sendable` or `nonisolated` stays
+	/// callable as it was.
+	var escapesOnlyIntoInstantiators = false
+	/// Whether the function's name is only ever called, inside closures or not, and never used as a value.
+	var isOnlyCalled = true
 	/// Whether the root's file declares the function, rather than a home's file: what a report of the root's functions a
 	/// run called names by line.
 	let isInRootFile: Bool
@@ -128,6 +134,8 @@ indirect enum MockProgramExpression {
 	case ifLet(name: String, value: MockProgramExpression, then: [MockProgramStatement], else: [MockProgramStatement], line: Int)
 	/// `condition ? then : else`, whose condition the run knows: `__safeDI_entered.isLeftOut`.
 	case conditional(MockProgramExpression, then: MockProgramExpression, else: MockProgramExpression, line: Int)
+	/// `(label: value, …)`: a tuple of two or more elements, such as a parameter's default a home spells.
+	case tuple([MockProgramArgument])
 }
 
 enum MockProgramStatement {
@@ -164,6 +172,10 @@ enum MockProgramStatement {
 			collectNames(in: callee, into: &names)
 			for argument in arguments {
 				collectNames(in: argument.value, into: &names)
+			}
+		case let .tuple(elements):
+			for element in elements {
+				collectNames(in: element.value, into: &names)
 			}
 		case let .closure(closure):
 			names.formUnion(closure.freeNames)
@@ -521,6 +533,10 @@ struct MockProgramText {
 		var escapingNames = Set<String>()
 		final class EscapeVisitor: SyntaxVisitor {
 			var escapingNames = Set<String>()
+			/// The names that escape anywhere other than into a non-`Sendable` `Instantiator<T>`.
+			var namesEscapingElsewhere = Set<String>()
+			/// The names used as a value somewhere, rather than called.
+			var namesUsedAsValues = Set<String>()
 			override func visit(_ node: DeclReferenceExprSyntax) -> SyntaxVisitorContinueKind {
 				var callee = Syntax(node)
 				if let member = node.parent?.as(MemberAccessExprSyntax.self), member.declName.id == node.id {
@@ -528,27 +544,53 @@ struct MockProgramText {
 				}
 				let isCalled = callee.parent?.as(FunctionCallExprSyntax.self).map { $0.calledExpression.id == callee.id } ?? false
 				var ancestor = node.parent
-				var isInClosure = false
+				var closure: ClosureExprSyntax?
 				while let current = ancestor {
-					if current.is(ClosureExprSyntax.self) {
-						isInClosure = true
+					if let found = current.as(ClosureExprSyntax.self) {
+						closure = found
 						break
 					}
 					ancestor = current.parent
 				}
-				if !isCalled || isInClosure {
+				if !isCalled {
+					namesUsedAsValues.insert(node.baseName.unescapedText)
+				}
+				if !isCalled || closure != nil {
 					escapingNames.insert(node.baseName.unescapedText)
+					// Handed to an instantiator: called in the closure an `Instantiator<T> { … }` takes, or passed as its argument.
+					// A use as a value inside that closure hands the function on to whatever the closure gives it to.
+					let handedTo: FunctionCallExprSyntax? = if let closure {
+						isCalled ? closure.parent?.as(FunctionCallExprSyntax.self) : nil
+					} else {
+						callee.parent?.as(LabeledExprSyntax.self)?.parent?.parent?.as(FunctionCallExprSyntax.self)
+					}
+					let isHandedToInstantiator = handedTo.map { Self.isNonSendableInstantiator($0.calledExpression) } ?? false
+					if !isHandedToInstantiator {
+						namesEscapingElsewhere.insert(node.baseName.unescapedText)
+					}
 				}
 				return .visitChildren
 			}
+
+			/// Whether `type` is `Instantiator<T>`, the instantiator that is not `Sendable`.
+			static func isNonSendableInstantiator(_ type: ExprSyntax) -> Bool {
+				guard let specialized = type.as(GenericSpecializationExprSyntax.self) else { return false }
+				return specialized.expression.as(DeclReferenceExprSyntax.self)?.baseName.text == "Instantiator"
+			}
 		}
+		var namesEscapingElsewhere = Set<String>()
+		var namesUsedAsValues = Set<String>()
 		for syntax in [Syntax(body)] + homeFiles.map(Syntax.init) {
 			let visitor = EscapeVisitor(viewMode: .sourceAccurate)
 			visitor.walk(syntax)
 			escapingNames.formUnion(visitor.escapingNames)
+			namesEscapingElsewhere.formUnion(visitor.namesEscapingElsewhere)
+			namesUsedAsValues.formUnion(visitor.namesUsedAsValues)
 		}
 		for function in reader.functions {
 			function.escapes = escapingNames.contains(function.name)
+			function.escapesOnlyIntoInstantiators = function.escapes && !namesEscapingElsewhere.contains(function.name)
+			function.isOnlyCalled = !namesUsedAsValues.contains(function.name)
 		}
 		declarationTexts += reader.localStructureTexts
 		declarationTexts += reader.guardTexts.sorted()
@@ -963,8 +1005,11 @@ struct MockProgramSyntaxReader {
 			if tuple.elements.isEmpty {
 				return .literal("()")
 			}
-			guard tuple.elements.count == 1, let only = tuple.elements.first, only.label == nil else { throw fault(node, "a tuple") }
-			return try expression(only.expression)
+			if tuple.elements.count == 1, let only = tuple.elements.first {
+				guard only.label == nil else { throw fault(node, "a tuple of one labeled element") }
+				return try expression(only.expression)
+			}
+			return try .tuple(tuple.elements.map { try MockProgramArgument(label: Self.label($0.label), value: expression($0.expression)) })
 		}
 		if let type = node.as(TypeExprSyntax.self) {
 			return .typeName(Self.spelled(type.type))
