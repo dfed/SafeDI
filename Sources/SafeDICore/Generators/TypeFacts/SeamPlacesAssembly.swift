@@ -70,20 +70,20 @@ extension SeamPlacesDrafts {
 			return targets[targets.startIndex + Int(level.edge)]
 		}
 		// The `@Sendable` function a level's scope is built in, which the edge of its first parent that builds it in line opens,
-		// or its own builder function, where a cycle closes on it from inside a `@Sendable` function.
+		// or its own builder function, where a cycle closes on it from inside a `@Sendable` function. Only a fill's edge opens
+		// another `@Sendable` function (`TypeFactsGraph.edgeColumns`), and the variant a fill's edge enters is the fill's, whose
+		// entry level is built in the fill's function instead (`fillEntriesByVariant`): no level asks of such an edge.
 		func opensSendableFunction(into draft: SeamPlacesLevelDraft) -> SeamSignature.Places.SendableFunctionOpened? {
 			guard let parent = draft.parents.first(where: buildsInLine), let parentDraft = draftByLevel[parent], let property = node(of: draft.id.variant).property else { return nil }
 			let builtType = world.typeTable[Int(world.builtTypes[Int(target(of: parent))])]
 			switch parentDraft.opens {
-			case .none, .instantiatorBuilder:
+			case .none, .instantiatorBuilder, .otherSendableFunction:
 				guard world.isMadeSendableByClosingCall(draft.id.variant) else { return nil }
 				return .init(property: property, function: DependencyTreeGenerator.sendableFunction(openedBy: property, building: builtType))
 			case .sendableInstantiatorBuilder:
 				return .init(property: property, function: .instantiator(builtType: builtType))
 			case .sendableLazyWrapper:
 				return .init(property: property, function: .sendableLazyWrapper(builtType: builtType))
-			case .otherSendableFunction:
-				return .init(property: property, function: .other)
 			}
 		}
 		let cycleParameters = SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: solvesCycleFunctionParameters)
