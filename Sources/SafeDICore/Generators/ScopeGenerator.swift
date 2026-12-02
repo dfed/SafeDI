@@ -12484,8 +12484,13 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// also receives (`publicMockWrapperParameters(…)`): the tree reads each as the wrapper's instance, which
 	/// `DependencyTreeGenerator.createMockRootScopeGenerator` builds the tree again to read.
 	func instancesReadThroughPublicMockWrapperParameters(of instantiable: Instantiable, mockDefaults: [TypeDescription: FlatParameterMockDefault]) async -> Set<Property> {
-		let parameters = mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults)
-		return Set(parameters.publicMockWrapperParameterByInstance.keys.filter { instance in
+		Self.instancesReadThroughPublicMockWrapperParameters(of: mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults), receivedProperties: receivedProperties)
+	}
+
+	/// The values of `parameters`, a public mock's, taken as a wrapper (`publicMockWrapperParameters(…)`) that its tree,
+	/// which receives `receivedProperties`, also receives by value, and so reads as the wrapper's instance.
+	static func instancesReadThroughPublicMockWrapperParameters(of parameters: MockRootParameters, receivedProperties: Set<Property>) -> Set<Property> {
+		Set(parameters.publicMockWrapperParameterByInstance.keys.filter { instance in
 			receivedProperties.contains(instance) || receivedProperties.contains(instance.asOptionalProperty)
 		})
 	}
