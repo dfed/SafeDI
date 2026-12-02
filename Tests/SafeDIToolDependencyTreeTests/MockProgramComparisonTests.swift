@@ -224,6 +224,24 @@ struct MockProgramComparisonTests {
 	}
 
 	@Test
+	func compare_isEqual_whenOneSideReadsALazyCellFirstBeforeItsCycleFunctionAndTheOtherWhereAValueBeneathIsBuilt() {
+		#expect(MockProgramComparison.compare(records: (Self.lazyLabelRecords, []), walk: (Self.lazyLabelWalk, [])) == .equal)
+	}
+
+	@Test
+	func compare_isDifferent_whenALazyCellReadFirstElsewhereBuildsAnotherValue() {
+		let walk = Self.edited(Self.lazyLabelWalk, replacing: "if let safeDIBuilder = safeDIOverrides.tag { safeDIBuilder() } else { Tag() }", with: "if let safeDIBuilder = safeDIOverrides.tag { safeDIBuilder() } else { Log() }")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.lazyLabelRecords, []), walk: (walk, []))))
+	}
+
+	@Test
+	func compare_isDifferent_whenALazyCellReadFirstElsewhereIsReadOnOneSideOnly() {
+		let walk = Self.edited(Self.lazyLabelWalk, replacing: "let reader = if let safeDIBuilder = safeDIOverrides.a.reader { safeDIBuilder(tag) } else { Reader(tag: tag) }", with: "let reader = if let safeDIBuilder = safeDIOverrides.a.reader { safeDIBuilder(nil) } else { Reader(tag: nil) }")
+		let unread = Self.edited(walk, replacing: "let a: A = __safeDI_a(tag: tag.instance)\n        return Root", with: "let a: A = __safeDI_a(tag: nil)\n        return Root")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.lazyLabelRecords, []), walk: (unread, []))))
+	}
+
+	@Test
 	func compare_isDifferent_whenALazyValueReadBeforeIsHandedAsAFreshWrapper() {
 		let readHelper = Self.edited(Self.actorStoreHomes[1], replacing: "        }\n        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(actorChild) }", with: "        }\n        _ = actorChild.instance\n        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(actorChild) }")
 		let readWalk = Self.edited(Self.actorStoreWalk, replacing: "LazilyInstantiated<S3169_ActorChild>(__safeDI_actorChild)\n", with: "LazilyInstantiated<S3169_ActorChild>(__safeDI_actorChild)\n                _ = actorChild.instance\n")
@@ -446,6 +464,209 @@ struct MockProgramComparisonTests {
 	        self.init(log: log, session: session)
 	    }
 	}
+	"""
+
+	/// A mock whose cycle function takes a lazy cell that a node beneath receives only if available: the records hand
+	/// the cell along and read it where `Reader` is built, after `Log`, as production does.
+	private static let lazyLabelRecords = """
+	#if DEBUG
+	extension Root {
+	    /// Overrides for the mock dependency tree.
+	    struct SafeDIOverrides {
+	        init(
+	            tag: (() -> Tag)? = nil,
+	            a: A.SafeDIMockConfiguration = .init()
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                tag: tag,
+	                a: a
+	            )
+	        }
+
+	        var tag: (() -> Tag)? { __safeDI_storage.tag }
+	        var a: A.SafeDIMockConfiguration { __safeDI_storage.a }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                tag: (() -> Tag)?,
+	                a: A.SafeDIMockConfiguration
+	            ) {
+	                self.tag = tag
+	                self.a = a
+	            }
+
+	            let tag: (() -> Tag)?
+	            let a: A.SafeDIMockConfiguration
+	        }
+	    }
+
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Root {
+	        struct __safeDI_Configured<Configuration> {
+	            let configuration: Configuration
+	        }
+	        final class __safeDI_Place {
+	            let slot: Int?
+	            let isNearestOfType: Bool
+	            let configured: Any
+	            let above: __safeDI_Place?
+	            let jump: __safeDI_Place?
+	            let nearestOfTypeAbove: __safeDI_Place?
+	            let configuredType: ObjectIdentifier
+	            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+	            let depth: Int
+	            let entered0: UInt64
+	            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+	                self.slot = slot
+	                self.isNearestOfType = isNearestOfType
+	                self.configured = configured
+	                self.above = above
+	                let depthAbove = above?.depth ?? 0
+	                let near = above?.jump
+	                let nearDepth = near?.depth ?? 0
+	                depth = depthAbove + 1
+	                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+	                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+	                nearestOfTypeAbove = nearestAbove
+	                configuredType = ObjectIdentifier(type(of: configured))
+	                if isNearestOfType, let nearestAbove {
+	                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+	                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+	                    nearestOfEachTypeAbove = nearestOfEachType
+	                } else {
+	                    nearestOfEachTypeAbove = [:]
+	                }
+	                let word = slot.map { $0 >> 6 } ?? -1
+	                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+	                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+	            }
+	            func has(_ slot: Int) -> Bool {
+	                let bit: UInt64 = 1 << UInt64(slot & 63)
+	                switch slot >> 6 {
+	                case 0: return entered0 & bit != 0
+	                default: return false
+	                }
+	            }
+	        }
+	        struct __safeDI_Entered<Configuration> {
+	            let configuration: Configuration
+	            var top: __safeDI_Place?
+	            func nearest<Handed>(_: Handed.Type) -> Handed? {
+	                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+	                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+	                if let candidate = place, candidate.configuredType != type {
+	                    place = candidate.nearestOfEachTypeAbove[type]
+	                }
+	                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+	                return found.configuration
+	            }
+	            func entering<Handed>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+	                if var place = top, place.has(slot) {
+	                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+	                        place = next
+	                    }
+	                    if let found = place.configured as? __safeDI_Configured<Handed> {
+	                        return .init(configuration: found.configuration, top: place)
+	                    }
+	                }
+	                if nearestOfType, let nearest = nearest(Handed.self) {
+	                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+	                }
+	                let configuration = handed()
+	                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+	            }
+	        }
+	        let __safeDI_entered = __safeDI_Entered(configuration: ())
+	        func __safeDI_tag(safeDIOverrides: (() -> Tag)?) -> Tag {
+	            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Tag() }
+	        }
+	        let tag = LazilyInstantiated<Tag> {
+	            __safeDI_tag(safeDIOverrides: safeDIOverrides.tag)
+	        }
+	        func __safeDI_a(tag: LazilyInstantiated<Tag>, __safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
+	            let log = if let safeDIBuilder = __safeDI_entered.configuration.log { safeDIBuilder() } else { Log() }
+	            let reader = if let safeDIBuilder = __safeDI_entered.configuration.reader { safeDIBuilder(tag.instance) } else { Reader(tag: tag.instance) }
+	            let bBuilder = Instantiator<B> { __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.bBuilder)) }
+	            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(log, reader, bBuilder) } else { A(log: log, reader: reader, bBuilder: bBuilder) }
+	        }
+	        func __safeDI_bBuilder(__safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>) -> B {
+	            let tag = LazilyInstantiated<Tag> {
+	                __safeDI_tag(safeDIOverrides: __safeDI_entered.configuration.tag)
+	            }
+	            let a: A = __safeDI_a(tag: tag, __safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()))
+	            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(tag, a) } else { B(tag: tag, a: a) }
+	        }
+	        let a: A = __safeDI_a(tag: tag, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.a))
+	        return Root(tag: tag, a: a)
+	    }
+	}
+	#endif
+	"""
+
+	/// The same root's walk, which reads the cell at each call of the cycle function, before `Log`.
+	private static let lazyLabelWalk = """
+	#if DEBUG
+	extension Root {
+	    /// Overrides for the mock dependency tree.
+	    struct SafeDIOverrides {
+	        init(
+	            tag: (() -> Tag)? = nil,
+	            a: A.SafeDIMockConfiguration = .init()
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                tag: tag,
+	                a: a
+	            )
+	        }
+
+	        var tag: (() -> Tag)? { __safeDI_storage.tag }
+	        var a: A.SafeDIMockConfiguration { __safeDI_storage.a }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                tag: (() -> Tag)?,
+	                a: A.SafeDIMockConfiguration
+	            ) {
+	                self.tag = tag
+	                self.a = a
+	            }
+
+	            let tag: (() -> Tag)?
+	            let a: A.SafeDIMockConfiguration
+	        }
+	    }
+
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Root {
+	        func __safeDI_tag() -> Tag {
+	            if let safeDIBuilder = safeDIOverrides.tag { safeDIBuilder() } else { Tag() }
+	        }
+	        let tag = LazilyInstantiated<Tag>(__safeDI_tag)
+	        func __safeDI_a(tag: Tag?) -> A {
+	            let log = if let safeDIBuilder = safeDIOverrides.a.log { safeDIBuilder() } else { Log() }
+	            let reader = if let safeDIBuilder = safeDIOverrides.a.reader { safeDIBuilder(tag) } else { Reader(tag: tag) }
+	            func __safeDI_bBuilder() -> B {
+	                func __safeDI_tag() -> Tag {
+	                    if let safeDIBuilder = safeDIOverrides.a.bBuilder.tag { safeDIBuilder() } else { Tag() }
+	                }
+	                let tag = LazilyInstantiated<Tag>(__safeDI_tag)
+	                let a: A = __safeDI_a(tag: tag.instance)
+	                return if let safeDIBuilder = safeDIOverrides.a.bBuilder.safeDIBuilder { safeDIBuilder(tag, a) } else { B(tag: tag, a: a) }
+	            }
+	            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+	            return if let safeDIBuilder = safeDIOverrides.a.safeDIBuilder { safeDIBuilder(log, reader, bBuilder) } else { A(log: log, reader: reader, bBuilder: bBuilder) }
+	        }
+	        let a: A = __safeDI_a(tag: tag.instance)
+	        return Root(tag: tag, a: a)
+	    }
+	}
+	#endif
 	"""
 
 	/// A mock that hands another type's public mock, which no text here declares, a builder of its places made from the

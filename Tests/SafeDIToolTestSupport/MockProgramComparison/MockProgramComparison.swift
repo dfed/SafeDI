@@ -251,6 +251,8 @@ public enum MockProgramComparison {
 		}
 		proof.first.fieldDefaults = fieldDefaults
 		proof.second.fieldDefaults = fieldDefaults
+		proof.first.detachesLazyBuilds = !againstProduction
+		proof.second.detachesLazyBuilds = !againstProduction
 		proof.first.scopeBuilderFields = first.scopeBuilderFields
 		proof.second.scopeBuilderFields = second.scopeBuilderFields
 		proof.firstMockIsolation = first.mockIsolation
@@ -448,6 +450,13 @@ public enum MockProgramComparison {
 		mutating func relate(_ firstValue: MockProgramValue, _ secondValue: MockProgramValue, at place: String) throws {
 			switch (firstValue, secondValue) {
 			case let (.instance(firstInstance), .instance(secondInstance)):
+				// Two values lazy cells built apart, first compared here: their builds are compared now, wherever each side
+				// read its cell first.
+				if firstToSecond[firstInstance] == nil, secondToFirst[secondInstance] == nil,
+				   let firstBuild = first.lazyBuildOfInstance.removeValue(forKey: firstInstance), let secondBuild = second.lazyBuildOfInstance.removeValue(forKey: secondInstance)
+				{
+					try matchEvents(first.lazyBuilds[firstBuild].events[...], second.lazyBuilds[secondBuild].events[...])
+				}
 				guard firstToSecond[firstInstance] == secondInstance else { throw Difference(reason: place + ": another instance") }
 				try checkDeclaredTypes(firstValue, secondValue, at: place)
 			case let (.builder(firstBuilder), .builder(secondBuilder)):
