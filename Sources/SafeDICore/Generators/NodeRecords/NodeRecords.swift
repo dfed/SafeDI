@@ -663,8 +663,17 @@ struct NodeRecords: Sendable {
 			rootParameterLabels: Set(seamTree?.parameters.map(\.label) ?? []),
 			mockRoot: Self.mockRootOfCaptureCheck(outerDeclarations: outerDeclarations, in: world),
 		)
-		// The tree reports the capture, and a seam call's omission of a value, as errors, which the records cannot.
-		guard !answeringDeclarations.sendableFunctionCapturesWrapper else { throw NodeRecordRefusal.sendableFunctionCapturesWrapper }
+		// A production root's world reports its captures itself, which the module throws as its error
+		// (`RecordsSendableCaptures`). The tree reports a seam's own root's, a mock root's and those of a world that calls a
+		// seam, and a seam call's omission of a value, as errors, which the records cannot.
+		if answeringDeclarations.sendableFunctionCapturesWrapper {
+			guard Self.reportsSendableCaptures(of: world, seamTree: seamTree, outerDeclarations: outerDeclarations),
+			      let captures = RecordsSendableCaptures.captures(in: world)
+			else { throw NodeRecordRefusal.sendableFunctionCapturesWrapper }
+			sendableCaptures = captures
+		} else {
+			sendableCaptures = []
+		}
 		guard !answeringDeclarations.seamCallOmitsProvidedValue else { throw NodeRecordRefusal.seamCallOmitsProvidedValue }
 		// The call of each deferred parameter's autoclosure that the seam's own rename keeping its label is bound from.
 		let autoclosureCallByLabel = seamTree?.seamRoot.autoclosureCallByLabel(of: world.scope(of: world.rootDeclaration).instantiable) ?? [:]
@@ -1744,6 +1753,9 @@ struct NodeRecords: Sendable {
 	/// (`validateNoSeamTierOmitsProvidedValue`), so a seam's own root that holds one keeps its tree
 	/// (`DependencyTreeGenerator.ownSeamRootLayout`).
 	let holdsSeamCall: Bool
+	/// The captures of a `@Sendable` function that reads a wrapper that is not `Sendable` from outside it, which the module
+	/// reports as an error (`RecordsSendableCaptures`); empty for every world that captures nothing.
+	let sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]
 	/// The holes the root's tree reaches along more than one path, each placed once for each path
 	/// (`placesOfHolesOnSeveralPaths`).
 	let holesPlacedPerPath: Set<DeclarationID>
@@ -1901,12 +1913,20 @@ struct NodeRecords: Sendable {
 			rootParameterLabels: Set(seamTree?.parameters.map(\.label) ?? []),
 			mockRoot: mockRootOfCaptureCheck(outerDeclarations: outerDeclarations, in: world),
 		)
-		if answeringDeclarations.sendableFunctionCapturesWrapper {
+		if answeringDeclarations.sendableFunctionCapturesWrapper, !reportsSendableCaptures(of: world, seamTree: seamTree, outerDeclarations: outerDeclarations) {
 			refusals.insert(.sendableFunctionCapturesWrapper)
 		}
 		// A world whose seam call omits a value it holds (`seamCallOmitsProvidedValue`) is no report's: its tree's check
 		// throws before any root is reported (`DependencyTreeGenerator.validateNoSeamTierOmitsProvidedValue(inTreesRootedAt:)`).
 		return NodeRecordRefusal.allCases.filter(refusals.contains)
+	}
+
+	/// Whether `world`'s records report what its `@Sendable` functions capture themselves (`RecordsSendableCaptures`): a
+	/// production root's world that is no seam's own, calls no seam and holds no loop of builders, whose rebindings answer
+	/// reads the walk does not follow. Every other world that captures is refused
+	/// (`NodeRecordRefusal.sendableFunctionCapturesWrapper`), and its tree reports the captures.
+	static func reportsSendableCaptures(of world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, outerDeclarations: [Property]) -> Bool {
+		seamTree == nil && outerDeclarations.isEmpty && !world.isMockWorld && !world.hasLoopOfBuilders && !(0..<Int32(world.declarationCount)).contains { world.scope(of: $0).seamCall != nil }
 	}
 
 	/// What a mock root's `mock()` binds above its tree, for the check of what its `@Sendable` functions capture, which then

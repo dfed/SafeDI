@@ -359,7 +359,7 @@ struct DeclarationsAnsweringReads: Sendable {
 	/// a receive up among them (`ScopeGenerator.nonSendableWrapperCaptures`): what its type forwards, what a mock root
 	/// cannot build, then its children in the order it builds them (`TypeFactsEdge.buildPosition`), each with the instance
 	/// it offers (`Dependency.lazilyInstantiatedInstanceProperty`, and an alias's of its declared binding).
-	private static func declarationsByLabel(madeBy declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> [String: [Declaration]] {
+	static func declarationsByLabel(madeBy declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> [String: [Declaration]] {
 		let scope = world.scope(of: declaration)
 		var declarations = [String: [Declaration]]()
 		for dependency in scope.instantiable.dependencies.filter({ $0.source == .forwarded }) + scope.instantiatedDependenciesNotGenerated {

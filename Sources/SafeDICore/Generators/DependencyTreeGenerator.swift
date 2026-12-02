@@ -448,9 +448,10 @@ public actor DependencyTreeGenerator {
 			}
 		}
 		// A root laid out from its node records has no tree, and needs none of these checks: node records refuse a world
-		// with a fill (`fill`), one whose `@Sendable` function captures a wrapper that is not `Sendable`
-		// (`sendableFunctionCapturesWrapper`, a seam call's `@Sendable` deferrals included), and one whose seam call omits
-		// a value the world holds (`seamCallOmitsProvidedValue`), so each root these checks could report keeps its tree. A
+		// with a fill (`fill`), one other than a production root's whose `@Sendable` function captures a wrapper that is not
+		// `Sendable` (`sendableFunctionCapturesWrapper`, a seam call's `@Sendable` deferrals included), and one whose seam
+		// call omits a value the world holds (`seamCallOmitsProvidedValue`), so each root these checks could report keeps
+		// its tree. A production root's records find its captures themselves (`NodeRecordsLayout.sendableCaptures`). A
 		// root whose seam call passes a fill, where records of filled calls lay it out, needs none either: records refuse every fill
 		// `validateFills` may report (`NodeRecordRefusal.fillFinding`), and every `@Sendable` function of a fill that captures
 		// a wrapper (`sendableFunctionCapturesWrapper`). A test judges the tree it builds beside such a root's records
@@ -470,8 +471,14 @@ public actor DependencyTreeGenerator {
 		try await validateSendableBuildersCaptureNoNonSendableWrapper(
 			inTreesRootedAt: roots.compactMap(\.tree),
 			planCaptures: roots.flatMap { root -> [ScopeGenerator.NonSendableWrapperCapture] in
-				guard case .perType = root.built else { return [] }
-				return root.planCaptures ?? []
+				switch root.built {
+				case .perType:
+					root.planCaptures ?? []
+				case let .nodeRecords(layout, _):
+					layout.sendableCaptures
+				case .tree:
+					[]
+				}
 			},
 		)
 		try await validateNoSeamTierOmitsProvidedValue(inTreesRootedAt: roots)

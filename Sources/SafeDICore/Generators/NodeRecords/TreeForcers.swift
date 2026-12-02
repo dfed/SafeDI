@@ -109,6 +109,8 @@ struct NodeRecordsLayout: Sendable {
 	let isLaidOutFromCyclePlan: Bool
 	/// Whether node records write a shared place once where today's tree builds it again (`NodeRecords.writesSharedPlaceOnce`).
 	let writesSharedPlaceOnce: Bool
+	/// What the root's `@Sendable` functions capture that the module reports as an error (`NodeRecords.sendableCaptures`).
+	let sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]
 
 	/// The layout of `instantiable`'s code from `nodeRecords`, which throws `NodeRecordRefusal.notLaidOut` where the
 	/// engine cannot lay them out.
@@ -126,5 +128,6 @@ struct NodeRecordsLayout: Sendable {
 		recordCount = nodeRecords.recordCount
 		isLaidOutFromCyclePlan = !nodeRecords.cycleVariants.isEmpty
 		writesSharedPlaceOnce = nodeRecords.writesSharedPlaceOnce
+		sendableCaptures = nodeRecords.sendableCaptures
 	}
 }

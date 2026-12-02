@@ -810,65 +810,67 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsTheTreesCaptureError_whenRootsAreLaidOutFromNodeRecordsAndASendableFunctionCapturesAnInstantiator() async {
-		// The records cannot report the capture, so the world is refused (`NodeRecordRefusal.sendableFunctionCapturesWrapper`)
-		// and its root keeps the tree whose check reports it, also where every root node records accept is laid out from
-		// them.
-		await assertThrowsError(
-			diagnostics: { fixtures in
-				"""
-				\(fixtures["Settings.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Root` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Root`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Root`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
-				\(fixtures["Root.swift"]):7:5: note: `childBuilder: Instantiator<Child>` is declared here
-				"""
-			},
-		) {
-			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-				try await executeSafeDIToolTest(
-					swiftFileContent: [
-						"""
-						@Instantiable(isRoot: true)
-						public final class Root: Instantiable {
-						    public init(childBuilder: Instantiator<Child>, settingsBuilder: SendableInstantiator<Settings>) {
-						        fatalError("SafeDI doesn't inspect the initializer body")
-						    }
+	mutating func generate_throwsCaptureErrorFromNodeRecords_whenRootsAreLaidOutFromNodeRecordsAndASendableFunctionCapturesAnInstantiator() async {
+		// The records report the capture themselves (`RecordsSendableCaptures`), so the world is accepted and its root is
+		// laid out from them, building no tree, and the module throws the error the tree's check throws.
+		let treeForcers = await Self.treeForcers(ofRootNamed: "Root") {
+			await assertThrowsError(
+				diagnostics: { fixtures in
+					"""
+					\(fixtures["Settings.swift"]):7:5: error: @Received property `childBuilder: Instantiator<Child>` cannot be received inside a `@Sendable` function in chain: Root -> Settings. SafeDI builds `settingsBuilder: SendableInstantiator<Settings>` on `Root` in a `@Sendable` function, which cannot capture `childBuilder: Instantiator<Child>` on `Root`, because `Instantiator<Child>` is not `Sendable`. Declare `childBuilder` on `Root`, and this property, as `SendableInstantiator<Child>` to fix. `SendableInstantiator<Child>` builds `Child` in a `@Sendable` function, so what the tree of `Child` receives from outside that function must be `Sendable` too.
+					\(fixtures["Root.swift"]):7:5: note: `childBuilder: Instantiator<Child>` is declared here
+					"""
+				},
+			) {
+				try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+					try await executeSafeDIToolTest(
+						swiftFileContent: [
+							"""
+							@Instantiable(isRoot: true)
+							public final class Root: Instantiable {
+							    public init(childBuilder: Instantiator<Child>, settingsBuilder: SendableInstantiator<Settings>) {
+							        fatalError("SafeDI doesn't inspect the initializer body")
+							    }
 
-						    @Instantiated let childBuilder: Instantiator<Child>
-						    @Instantiated let settingsBuilder: SendableInstantiator<Settings>
-						}
-						""",
-						"""
-						@Instantiable
-						public final class Child: Instantiable {
-						    public init() {}
-						}
-						""",
-						"""
-						@Instantiable
-						public final class Settings: Instantiable {
-						    public init(childBuilder: Instantiator<Child>) {
-						        fatalError("SafeDI doesn't inspect the initializer body")
-						    }
+							    @Instantiated let childBuilder: Instantiator<Child>
+							    @Instantiated let settingsBuilder: SendableInstantiator<Settings>
+							}
+							""",
+							"""
+							@Instantiable
+							public final class Child: Instantiable {
+							    public init() {}
+							}
+							""",
+							"""
+							@Instantiable
+							public final class Settings: Instantiable {
+							    public init(childBuilder: Instantiator<Child>) {
+							        fatalError("SafeDI doesn't inspect the initializer body")
+							    }
 
-						    @Received let childBuilder: Instantiator<Child>
-						}
-						""",
-					],
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-				)
+							    @Received let childBuilder: Instantiator<Child>
+							}
+							""",
+						],
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &filesToDelete,
+					)
+				}
 			}
 		}
+		#expect(Set(treeForcers) == [[]])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_throwsTheTreesCaptureError_whenRootsAreLaidOutFromNodeRecordsAndOneVariantIsCalledBeforeAndAfterTheLazyWrapperItCaptures() async {
+	mutating func generate_throwsCaptureError_whenRootsAreLaidOutFromNodeRecordsAndOneVariantIsCalledBeforeAndAfterTheLazyWrapperItCaptures() async {
 		// `Root` builds `Screen` twice: through `screenBuilder`, which `Store` receives, so it is built before `store` and
 		// `Detail`'s read only if available is passed `nil` there; and through `otherScreenBuilder`, built after `store`,
 		// whose `Detail` reads the wrapper from inside `detailBuilder`'s `@Sendable` function. Rule 1 keys the read alike
 		// either way, so one variant of `Detail` serves both calls, and the call that answers the read finds the capture
-		// whichever call the walk meets first (`DeclarationsAnsweringReads`): the world is refused, and its root keeps the
-		// tree whose check reports the capture.
+		// whichever call the walk meets first (`DeclarationsAnsweringReads`), and the records report it on the path
+		// through `otherScreenBuilder` (`RecordsSendableCaptures`).
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		await assertThrowsError(containing: "cannot be received inside a `@Sendable` function in chain: Root -> Screen -> Detail") {
