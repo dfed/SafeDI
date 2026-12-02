@@ -79,9 +79,9 @@ extension NodeRecords {
 	/// `MockLowering+Defaults.swift`), its parent's body reads the node's builder and each field its construction takes
 	/// into a local before the node's function, which reads those locals, named as an extraction for an actor's argument
 	/// names them (`publicMockActorLocals(of:startedBy:in:)`). Made for a configured constant that builds no child and has
-	/// one parent, outside a `@Sendable` function and an actor's argument, whose extraction of its own configuration the
-	/// walk starts there instead, and where no local's name is taken; any other such node keeps the walk
-	/// (`NodeRecordRefusalSite.sendableAutoclosureArgument`). Never in a row of the mock worlds' shared graph, which has no
+	/// one parent, on no cycle and beneath none, outside a `@Sendable` function and an actor's argument, whose extraction of
+	/// its own configuration the walk starts there instead, and where no local's name is taken; any other such node keeps
+	/// the walk (`NodeRecordRefusalSite.sendableAutoclosureArgument`). Never in a row of the mock worlds' shared graph, which has no
 	/// root (`TypeFactsGraph.noRoot`): the walk names each local by the path from its mock root, which two worlds sharing
 	/// the row reach by different paths, so such a row stays in each world's own layout.
 	static func startsSendableAutoclosureExtraction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
@@ -97,6 +97,14 @@ extension NodeRecords {
 		      !isBuiltForPublicMockActorArgument(declaration, in: world),
 		      mockConfigurationFieldArguments(of: declaration, in: world).contains(where: { MockLowering.isSendableAutoclosure($0.argument.typeDescription) })
 		else { return false }
+		// A function on a cycle, or beneath one, takes its places entered in place of its overrides (`NodeRecords+MockCycle.swift`),
+		// which no extraction reads.
+		var ancestor = declaration
+		for _ in 0..<world.declarationCount {
+			guard ancestor != world.rootDeclaration else { break }
+			guard !world.isOnCycle(ancestor), let parent = world.parents(of: ancestor).first?.parent else { return false }
+			ancestor = parent
+		}
 		let localNames = publicMockActorExtractionLocals(startedBy: declaration, in: world).map(\.local.label)
 		guard Set(localNames).count == localNames.count else { return false }
 		let names = Set(localNames)
