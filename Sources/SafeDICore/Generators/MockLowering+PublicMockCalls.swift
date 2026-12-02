@@ -181,6 +181,23 @@ extension ScopeGenerator {
 		return familyByProperty
 	}
 
+	/// The properties the calls of other modules' public mocks inside fills, among `filledCalls`, receive the builders they
+	/// pass up as, where a `@Sendable` function makes the call. Such a builder joins no family: `mock()` takes it as a flat
+	/// received parameter, which that function captures, so `mock()` takes it `@Sendable`, as it takes one a call outside the
+	/// fills passes up inside a `@Sendable` function (`passedUpBuilderFamilies(of:)`).
+	func propertiesPassedUpSendably(byCallsInsideFills filledCalls: [FilledCall]) -> Set<Property> {
+		var properties = Set<Property>()
+		for call in filledCalls where !call.enclosingCalls.isEmpty && call.isInsideSendableFunction {
+			guard let publicMockCall = call.generator.publicMockCall else { continue }
+			let passedUpLabels = Set(publicMockCall.passedUpBuilders.map(\.label))
+			for parameter in publicMockCall.passedParameters {
+				guard let builder = parameter.builder, passedUpLabels.contains(builder.label), callsLeafReceivesBuilder(of: call.generator, parameter.dependency.property) else { continue }
+				properties.insert(parameter.dependency.property)
+			}
+		}
+		return properties
+	}
+
 	/// The builder `mock()` takes for each place of another module's public mock that the tree of `orderedChildren` builds
 	/// inline outside the fills of its calls, keyed by the place's path of child indices (`OrderedChild.index`, one per level
 	/// beneath the root), as `ScopeGenerator.holeBuildersByInlinePlace(in:buildersByFamily:foreignPublicMocks:)` finds them

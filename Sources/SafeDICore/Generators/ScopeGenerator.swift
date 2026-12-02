@@ -11989,6 +11989,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		var sharedFilledCallBuilders: SharedFilledCallBuilders?
 		/// The family of each builder the tree's calls pass up, by the property each call's leaf receives it as.
 		var passedUpBuilderFamilies = [Property: MockLowering.PassedUpBuilderFamily]()
+		/// The properties the calls inside the fills receive the builders they pass up as where a `@Sendable` function makes
+		/// the call, which `mock()` takes `@Sendable` (`propertiesPassedUpSendably(byCallsInsideFills:)`).
+		var propertiesPassedUpSendablyByCallsInsideFills = Set<Property>()
 		/// Every node of the tree that builds a type, a node that closes a cycle included, each before its children, depth
 		/// first in generation order.
 		var propertyNodes = [PropertyNode]()

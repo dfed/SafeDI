@@ -454,10 +454,17 @@ extension ScopeGenerator {
 		for parameter in namedUncoveredParameters where parameter.label != parameter.property.label {
 			uncoveredParameterNamesByLabelAndType[parameter.property.label, default: [:]][parameter.property.typeDescription] = parameter.label
 		}
+		// A builder a call inside a fill passes up is a flat received parameter, which a `@Sendable` function that makes the
+		// call captures, so `mock()` takes it `@Sendable`, as it takes one a call outside the fills passes up (`passedUpType(of:)`
+		// in `seamMockBuilders`).
+		let propertiesPassedUpSendably = tree.names.propertiesPassedUpSendablyByCallsInsideFills
 		var flatReceivedParameters = zip(flatReceivedProperties, flatReceivedNames).map { property, name in
 			MockLowering.RootSignature.Parameter(
 				property: property,
 				defaultExpression: flatParameterMockDefaults[property.typeDescription]?.expression,
+				typeSource: propertiesPassedUpSendably.contains(property) && !property.typeDescription.isSendableFunction
+					? property.typeDescription.asSendableBuilder.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping).asSource
+					: nil,
 				name: name,
 			)
 		}
@@ -739,6 +746,7 @@ extension ScopeGenerator {
 			names.fillPlaces = found.fillPlaces
 			names.namesDeclaredInFills = found.namesFillsDeclare
 			names.filledCalls = found.filledCalls
+			names.propertiesPassedUpSendablyByCallsInsideFills = propertiesPassedUpSendably(byCallsInsideFills: found.filledCalls)
 		}
 		return TreeNames(
 			names: names,
