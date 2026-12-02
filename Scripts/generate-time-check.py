@@ -10,8 +10,8 @@
 
 Compares how long two builds of `SafeDITool` take to `generate` synthetic dependency graphs, and exits 1 when
 HEAD_TOOL takes RATIO (default 2) times as long as BASE_TOOL, or longer, on any of them, or needs MEMORY-LIMIT (default
-1.3) times its peak memory, or, on the shapes whose peak is the largest, LARGE-MEMORY-LIMIT (default 1.1) times its
-peak with one allocator arena.
+1.3) times its peak memory with one allocator arena, or, on the shapes whose peak is the largest, LARGE-MEMORY-LIMIT
+(default 1.1) times it.
 "Check Generate Time on Linux"
 in ci.yml runs it with main's tool as BASE_TOOL and the change's as HEAD_TOOL, so a change that makes generation several
 times slower is seen before it lands, not when an adopter's build slows down.
@@ -124,8 +124,8 @@ has not adopted seams writes its graph. They are also held to the tighter memory
                        shape has one root, so a release that held each root's work until the module was done grew
                        this shape's peak memory 1.8 times and no shape saw it.
 The ORD and APP shapes fail at 1.15 times the base's wall time or peak memory (`SHAPE_LIMITS`), MR20x1000-many-roots
-at 1.15 times its peak memory, the others at the limits above. A memory limit of a shape's own is held on its runs
-with one allocator arena alone, as E24-public-mock's is ("Peak memory" below says why the timed runs cannot carry it).
+at 1.15 times its peak memory, the others at the limits above. Every shape's memory limit is held on its runs with
+one allocator arena alone ("Peak memory" below says why the timed runs cannot carry one).
 
 A head tool that is the base tool is not compared with it: when the two files hold the same bytes, or the caller
 passes `--same-sources` because no file the tool is built from differs between the two commits, the table says so and
@@ -164,17 +164,20 @@ So the large shapes take LARGE-MEMORY-RUNS (default 5) more runs of each tool, a
 in the tool's environment, and the figure held to LARGE-MEMORY-LIMIT is the median peak of those. They are runs of
 their own because one arena makes the tool's threads wait on one another (E32-inline-mocks took 2.4 s where it takes
 1.3 s), so their times are not compared. Their peaks are printed, lowest first, beside the median of the timed
-runs, which is held to MEMORY-LIMIT as every shape's is. What this figure cannot see: a change that allocates no
-more but leaves more unused in the arenas, as by allocating from more threads at once, is seen only at MEMORY-LIMIT.
+runs, which is printed and not compared. What this figure cannot see: a change that allocates no more but leaves
+more unused in the arenas, as by allocating from more threads at once.
 The variable is glibc's, so on macOS these runs measure what the timed runs do. Where a large shape peaks under 80 MB,
 a tenth of it is under the 8 MB, which then decides the shape: S16 peaked at 67 MB with one arena on that machine and
 failed from about 1.12 times, and at 146.7 MB in CI's container, where the tenth decides. Why the two machines differ
 on that shape is not known.
 
-E24-public-mock is judged on the runs with one arena alone, at MEMORY-LIMIT. Its timed runs' peak moves by more than
-the limit between runs of one tool on one machine: on one commit its base tool's median peak read 186.5 MB and, half
-an hour later, 143.5 MB, and that difference failed a check of a change that had not touched memory, twice. Its timed
-peak is still printed, and is not compared.
+Every other shape is judged on runs with one arena alone too, at MEMORY-LIMIT or its own limit, and no shape's timed
+peak is compared; it is still printed. A timed peak moves by more than the limit between runs of one tool on one
+machine: on one commit E24-public-mock's base tool read a median of 186.5 MB and, half an hour later, 143.5 MB, which
+failed a check of a change that had not touched memory, twice; one binary compared with itself read 1.27 to 1.47
+times its own peak on the ORD and APP shapes; and CH1500-chain sat at about 76 MB or about 100 MB with one tool,
+which read as a tenth over its limit. A tool that holds more, such as a second copy of a graph, peaks higher with
+one arena as with many, and is over its limit there.
 
 Growth: the comparison above holds a change to what main does, so it passes a shape that main already generates in
 time that grows by a factor with each layer of the graph, and such a shape cannot be made large enough to matter
@@ -1411,11 +1414,11 @@ LARGE_MEMORY_SHAPES = frozenset(["S12-mocks", "S16", "E32-inline-mocks", "C1500-
 # How many runs with one allocator arena those shapes take of each tool ("Peak memory" in the header says why).
 LARGE_MEMORY_RUNS = 5
 ONE_ARENA = {"MALLOC_ARENA_MAX": "1"}
-# The shapes whose peak memory is judged only on the runs with one allocator arena, at `--memory-limit` or at the
-# shape's own memory limit in `SHAPE_LIMITS` where it has one ("Peak memory" in the header says why). Every shape with
-# a memory limit of its own is one: a limit of 1.15 cannot be held on the timed runs, where one binary compared with
-# itself read 1.27 to 1.47 times its own peak on the ORD and APP shapes.
-ONE_ARENA_ONLY_SHAPES = frozenset(["E24-public-mock", "ORD400-ordinary", "APP100x800x3", "APP300x3000x3", "MR20x1000-many-roots"])
+# The shapes whose peak memory is judged only on the runs with one allocator arena, at `--memory-limit`, at the
+# shape's own memory limit in `SHAPE_LIMITS` where it has one, or at `--large-memory-limit` for a large shape: every
+# shape ("Peak memory" in the header says why). The timed runs' peak, with glibc's arenas, sits at one of several
+# levels for one tool on one graph, so a limit held on it failed changes that used no more memory.
+ONE_ARENA_ONLY_SHAPES = frozenset(SHAPES)
 
 # The growth rows ("Growth" in the header): name -> (the shape at a number of layers, the smaller number of layers,
 # the limits that differ from `--growth-limit`, by measure: "time", "memory", "size" or "code"). A row with limits of
@@ -1904,7 +1907,7 @@ def report(rows, size_rows, failures, runs, limit, memory_limit, size_limit, sum
     lines = [headline, ""] + [f"- {failure}" for failure in failing]
     if listed:
         lines += ["", "Reported and not failed:", ""] + [f"- {failure}" for failure in listed]
-    lines += ["", "<details><summary>Every shape and row</summary>", "", f"`generate` time and peak memory, head against base: median of {runs} alternating runs; a shape fails at {limit:g} times the base's wall time or {memory_limit:g} times its peak memory, and {', '.join(sorted(LARGE_MEMORY_SHAPES))} also at {min(memory_limit, large_memory_limit):g} times the base's median peak of {large_memory_runs} more runs with one allocator arena. {', '.join(sorted(ONE_ARENA_ONLY_SHAPES))} are compared on their runs with one arena alone, at {memory_limit:g} or at the shape's own memory limit.", "",
+    lines += ["", "<details><summary>Every shape and row</summary>", "", f"`generate` time and peak memory, head against base: median of {runs} alternating runs; a shape is over its limit at {limit:g} times the base's wall time, or at {memory_limit:g} times the base's median peak memory of {large_memory_runs} more runs with one allocator arena, or its own memory limit there; {', '.join(sorted(LARGE_MEMORY_SHAPES))} at {min(memory_limit, large_memory_limit):g} times. The timed runs' peak is printed and not compared.", "",
              "| Shape | Runs | Base wall / CPU | Head wall / CPU | Head / base (wall) | Base peak | Head peak | Head / base (peak) | Generated code | Verdict |",
              "|---|---|---|---|---|---|---|---|---|---|"] + rows
     lines += ["", f"`.safedi` size, head against base: a module fails at {size_limit:g} times the base's bytes.", "",
