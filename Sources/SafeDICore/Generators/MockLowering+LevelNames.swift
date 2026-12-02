@@ -275,16 +275,13 @@ extension MockLowering {
 	static func bindsOnlyNodesBesideNames(of instantiable: Instantiable, signature: RootSignature, callsBindNothing: Bool) -> Bool {
 		let mockedTypeUncoveredProperties = mockedTypeUncoveredProperties(of: instantiable, signature: signature)
 		// What `mock()` binds before its nodes beyond the builders its calls pass up, as the walk binds it: the mocked type's
-		// receives of such a builder bound again under their labels, each `@Sendable` autoclosure read into a local, each
-		// value of one the mocked type instantiates, and each override of an internal mock that its tree receives only if
-		// available.
-		var bindingsBeforeNodes = signature.uncoveredRootParameters.count { $0.isSendableAutoclosure }
+		// receives of such a builder bound again under their labels, and each override of an internal mock that its tree
+		// receives only if available.
+		var bindingsBeforeNodes = 0
 		for dependency in instantiable.dependencies where dependency.source.isReceived {
 			guard let name = signature.passedUpBuilderNames[dependency.property], name != dependency.property.label else { continue }
 			bindingsBeforeNodes += 1
 		}
-		let sendableAutoclosureBindings = signature.sendableAutoclosureBindings
-		bindingsBeforeNodes += mockedTypeUncoveredProperties.count { sendableAutoclosureBindings[$0] != nil }
 		let overridesBoundBeforeNodes = signature.onlyIfAvailableOverrides.count { signature.unavailableDependencyOverrideNames[$0.receivedProperty] == nil }
 		if instantiable.generateMock != .public {
 			bindingsBeforeNodes += overridesBoundBeforeNodes
@@ -301,8 +298,10 @@ extension MockLowering {
 		// (`NodeRecords.mockNamesReadApart(in:)`).
 		// A builder a call passes up is a parameter of `mock()`, bound again under the name the calls read it by, which the
 		// call's node binds again under its label (`NodeRecords.mockNamesReadApart(in:)`); an adapter of one is not.
+		// Each `@Sendable` autoclosure parameter read into a local, and the value of each the mocked type instantiates, are
+		// bound before the nodes where records lay the root out too (`rootSendableAutoclosureBindingLines(of:signature:indent:)`),
+		// and the types that instantiate the value bind it from the local (`NodeRecords.mockPlaceBuilderBindings(of:in:)`).
 		return bindingsBeforeNodes == rootPlaceCount + overridesBoundBeforeNodes
-			&& !signature.uncoveredRootParameters.contains(where: \.isSendableAutoclosure)
 			&& callsBindNothing
 			&& signature.passedUpBuilders.allSatisfy(\.adapters.isEmpty)
 	}

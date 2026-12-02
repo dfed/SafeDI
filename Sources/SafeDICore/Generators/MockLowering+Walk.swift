@@ -206,7 +206,11 @@ extension ScopeGenerator {
 			let overridesBoundBeforeNodes = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] == nil }
 			// The mocked type's own places of a seam's own mock, each bound from its builder before the nodes.
 			let rootPlaces = mockedTypeUncoveredProperties.filter { property in signature.passedUpBuilders.contains { $0.places.contains { $0.property == property } } }
-			let bindingsBeforeNodes = builderBindingCount + rootPlaces.count + overridesBoundBeforeNodes.count
+			// Each `@Sendable` autoclosure parameter read into a local, and the value of each the mocked type instantiates, which
+			// the walk binds among the root's places.
+			let sendableAutoclosureBindingCount = signature.uncoveredRootParameters.count(where: \.isSendableAutoclosure)
+				+ mockedTypeUncoveredProperties.count { property in signature.uncoveredRootParameters.contains { $0.isSendableAutoclosure && $0.property == property } }
+			let bindingsBeforeNodes = builderBindingCount + rootPlaces.count + sendableAutoclosureBindingCount + overridesBoundBeforeNodes.count
 			// Whether `mock()` binds nothing before its nodes but what node records bind there too, by the one rule a root left
 			// unbuilt reads from its world's signature (`MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`):
 			// a place of another module's public mock the tree builds inline reads a builder `mock()` takes, which no record
@@ -267,6 +271,15 @@ extension ScopeGenerator {
 				}
 			}
 			outerDeclarations += rootPlaces.compactMap { placeBuilderBindings[$0]?.property }
+			// A dependency the mock cannot build that `mock()` takes as a `@Sendable` autoclosure is read into a local before
+			// the nodes, and the value of one the mocked type instantiates is bound from it there; the type that instantiates
+			// one beneath binds it from the local (`NodeRecords.mockPlaceBuilderBindings(of:in:)`).
+			let sendableAutoclosurePlaceBindings = signature.sendableAutoclosurePlaceBindings
+			for (property, binding) in sendableAutoclosurePlaceBindings where placeBuilderBindings[property] == nil {
+				placeBuilderBindings[property] = binding
+			}
+			outerDeclarations += signature.sendableAutoclosureLocals
+			outerDeclarations += mockedTypeUncoveredProperties.compactMap { sendableAutoclosurePlaceBindings[$0]?.property }
 			outerDeclarations += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
 			// The override of a property instantiated only if available that nothing fulfills is an ordinary read from above
 			// in the records, so `mock()` binds it before its nodes too, where the walk has the type that declares the

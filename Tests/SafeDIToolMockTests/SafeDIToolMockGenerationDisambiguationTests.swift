@@ -7590,17 +7590,19 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Dashboard {
 		        let __safeDI_engine_Engine = engine_Engine
-		        func __safeDI_garage() -> Garage {
-		            let engine = if let safeDIBuilder = safeDIOverrides.garage.engine { safeDIBuilder() } else { Toolbox() }
-		            let __safeDI_carBuilder__safeDIBuilder = safeDIOverrides.garage.carBuilder
-		            @Sendable nonisolated func __safeDI_carBuilder() -> Car {
-		                let engine_Engine = __safeDI_engine_Engine()
-		                return if let safeDIBuilder = __safeDI_carBuilder__safeDIBuilder { safeDIBuilder(engine_Engine) } else { Car(engine: engine_Engine) }
-		            }
-		            let carBuilder = SendableInstantiator<Car>(__safeDI_carBuilder)
-		            return if let safeDIBuilder = safeDIOverrides.garage.safeDIBuilder { safeDIBuilder(engine, carBuilder) } else { Garage(engine: engine, carBuilder: carBuilder) }
+		        @Sendable nonisolated func __safeDI_carBuilder(safeDIOverrides: (@Sendable (Engine) -> Car)?) -> Car {
+		            let engine_Engine = __safeDI_engine_Engine()
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(engine_Engine) } else { Car(engine: engine_Engine) }
 		        }
-		        let garage: Garage = __safeDI_garage()
+		        func __safeDI_garage(safeDIOverrides: Garage.SafeDIMockConfiguration) -> Garage {
+		            let engine = if let safeDIBuilder = safeDIOverrides.engine { safeDIBuilder() } else { Toolbox() }
+		            let __safeDI_carBuilder__safeDIBuilder = safeDIOverrides.carBuilder
+		            let carBuilder = SendableInstantiator<Car> {
+		                __safeDI_carBuilder(safeDIOverrides: __safeDI_carBuilder__safeDIBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(engine, carBuilder) } else { Garage(engine: engine, carBuilder: carBuilder) }
+		        }
+		        let garage: Garage = __safeDI_garage(safeDIOverrides: safeDIOverrides.garage)
 		        return Dashboard(garage: garage)
 		    }
 		}

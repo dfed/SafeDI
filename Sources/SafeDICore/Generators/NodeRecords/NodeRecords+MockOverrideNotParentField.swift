@@ -18,9 +18,18 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// How the type that instantiates a place of a seam's own mock binds it from the builder `mock()` takes for the place, as
-/// the walk binds it at the top of the type's function (`ScopeGenerator.SendableAutoclosureParameter.binding`).
+/// How the type that instantiates a place of a seam's own mock binds it from the builder `mock()` takes for the place, or
+/// a dependency the mock cannot build from the `@Sendable` autoclosure `mock()` takes for it, as the walk binds either at
+/// the top of the type's function (`ScopeGenerator.SendableAutoclosureParameter.binding`).
 struct MockPlaceBuilderBinding: Sendable {
+	init(dependency: Property, property: Property, builder: Property, text: String, isSendableAutoclosure: Bool = false) {
+		self.dependency = dependency
+		self.property = property
+		self.builder = builder
+		self.text = text
+		self.isSendableAutoclosure = isSendableAutoclosure
+	}
+
 	/// The place's property, as the type that instantiates it declares it.
 	let dependency: Property
 	/// The place, under the name the binding declares.
@@ -29,6 +38,11 @@ struct MockPlaceBuilderBinding: Sendable {
 	let builder: Property
 	/// The binding's statement.
 	let text: String
+	/// Whether the builder is the local `mock()` reads a `@Sendable` autoclosure parameter into before any function
+	/// (`MockLowering.RootSignature.sendableAutoclosureLocalBindingLines(indent:)`), for a dependency the mock cannot build
+	/// that a type built in a `@Sendable` function instantiates: a `@Sendable` closure, which every function calls where
+	/// the type that instantiates the dependency is built, inside a `@Sendable` function or not, once per construction.
+	let isSendableAutoclosure: Bool
 
 	/// The place of the binding in a node's function, read as a rename of the builder is, so that what the node builds
 	/// reads the place as any value the node declares.

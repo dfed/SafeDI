@@ -96,7 +96,7 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		#expect(report.worldValue(of: "uncoveredDependencies") == "engine: Engine instantiates Engine hidden: true sendable: false creatingTypes: [Car]")
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func treeNames_equalTreesNames_whenUncoveredDependencyIsInstantiatedInsideSendableInstantiatorsTree() async throws {
 		// `Garage` builds `Car` inside a `SendableInstantiator`'s builder function first, then by value: `Car`'s `engine`

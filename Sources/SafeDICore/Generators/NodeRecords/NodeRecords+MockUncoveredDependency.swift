@@ -22,8 +22,9 @@ extension NodeRecords {
 	/// does not build (`Scope.instantiatedDependenciesNotGenerated`): `uncoveredDependency` where `mock()` takes each as a
 	/// plain value (`MockRootNames.uncoveredParameterName(of:)`), which the node's construction reads by the parameter's
 	/// name (`uncoveredArgumentNames(of:in:)`) and every receive beneath reads as the walk routes it
-	/// (`mockNamesReadApart(in:)`). A dependency `mock()` takes as a `@Sendable` autoclosure, which the node binds
-	/// from it at the top of its function, keeps the refusal, as does a place a seam's own mock builds from its builder.
+	/// (`mockNamesReadApart(in:)`). A dependency `mock()` takes as a `@Sendable` autoclosure, and a place a seam's own mock
+	/// builds from its builder, is bound at the top of the node's function from the local or the builder
+	/// (`mockPlaceBuilderBindings(of:in:)`), or before the nodes where the mocked type instantiates it.
 	static func mockUncoveredDependencyDischarges(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Set<NodeRecordRefusal> {
 		let uncoveredDependencies = world.scope(of: declaration).instantiatedDependenciesNotGenerated
 		guard !uncoveredDependencies.isEmpty else { return [] }
@@ -46,17 +47,19 @@ extension NodeRecords {
 	static func mockPlaceBuilderBindings(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [MockPlaceBuilderBinding] {
 		guard world.isMockWorld, declaration != world.rootDeclaration else { return [] }
 		let bindings = world.scope(of: declaration).instantiatedDependenciesNotGenerated.compactMap { world.mockRootNames.placeBuilderBinding(of: $0.property) }
-		guard !bindings.isEmpty, !isBuiltInOrBeneathSendableFunction(declaration, in: world) else { return [] }
-		return bindings
+		// A dependency `mock()` takes as a `@Sendable` autoclosure is bound from the local it is read into, a `@Sendable`
+		// closure every function may call, inside a `@Sendable` function or not, as the walk binds it.
+		let isBeneathSendableFunction = bindings.contains { !$0.isSendableAutoclosure } && isBuiltInOrBeneathSendableFunction(declaration, in: world)
+		return bindings.filter { $0.isSendableAutoclosure || !isBeneathSendableFunction }
 	}
 
 	/// Whether `dependency` is a place of a seam's own mock that the mocked type itself instantiates, which `mock()` binds
 	/// from its builder before its nodes, as a declaration the nodes read. One held in a wrapper is served only where the
 	/// mock builds no node, since a node's read of the wrapper's instance is no read of a declaration the records hold.
 	private static func isPlaceMockBindsBeforeItsNodes(_ dependency: Dependency, of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
-		declaration == world.rootDeclaration
-			&& world.mockRootNames.placeBuilderBinding(of: dependency.property) != nil
-			&& (dependency.property.propertyType.isConstant || world.declarationCount == 1)
+		guard declaration == world.rootDeclaration, let binding = world.mockRootNames.placeBuilderBinding(of: dependency.property) else { return false }
+		// The value of a `@Sendable` autoclosure is held in no wrapper: `mock()` binds the closure's value itself.
+		return binding.isSendableAutoclosure || dependency.property.propertyType.isConstant || world.declarationCount == 1
 	}
 
 	/// Whether `declaration`, a node of a mock root's world, or a node on any path above it, is built in a `@Sendable`

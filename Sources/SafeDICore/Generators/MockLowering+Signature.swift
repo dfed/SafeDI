@@ -245,6 +245,35 @@ extension MockLowering {
 			return bindings
 		}
 
+		/// The binding of each dependency the mock cannot build that `mock()` takes as a `@Sendable` autoclosure, by its
+		/// property, from the local the parameter is read into (`sendableAutoclosureLocalBindingLines(indent:)`): what the type
+		/// that instantiates it binds at the top of its function, as the walk does (`sendableAutoclosureBindings`), and what
+		/// the mocked type binds before its nodes where it instantiates it.
+		var sendableAutoclosurePlaceBindings: [Property: MockPlaceBuilderBinding] {
+			var bindings = [Property: MockPlaceBuilderBinding]()
+			for parameter in uncoveredRootParameters where parameter.isSendableAutoclosure {
+				let localName = MockLowering.sendableAutoclosureLocalName(of: parameter.label)
+				bindings[parameter.property] = MockPlaceBuilderBinding(
+					dependency: parameter.property,
+					property: Property(label: parameter.label, typeDescription: parameter.property.typeDescription),
+					builder: sendableAutoclosureLocal(of: parameter),
+					text: ScopeGenerator.SendableAutoclosureParameter(name: parameter.label, localName: localName).binding,
+					isSendableAutoclosure: true,
+				)
+			}
+			return bindings
+		}
+
+		/// The local each `@Sendable` autoclosure parameter is read into before any builder function, as a declaration the
+		/// records read.
+		var sendableAutoclosureLocals: [Property] {
+			uncoveredRootParameters.filter(\.isSendableAutoclosure).map(sendableAutoclosureLocal(of:))
+		}
+
+		private func sendableAutoclosureLocal(of parameter: ScopeGenerator.MockRootParameters.UncoveredParameter) -> Property {
+			Property(label: MockLowering.sendableAutoclosureLocalName(of: parameter.label), typeDescription: MockLowering.closureTaken(forAutoclosureReturning: parameter.property.typeDescription, isSendable: true))
+		}
+
 		/// The lines that read each `@Sendable` autoclosure parameter into a local before any builder function, which the
 		/// types that instantiate its value call (`ScopeGenerator.SendableAutoclosureParameter`).
 		func sendableAutoclosureLocalBindingLines(indent: String) -> [String] {

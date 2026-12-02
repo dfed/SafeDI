@@ -156,11 +156,15 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		// `DefaultThing`: t + 2 + S declarations. The erased instantiator forwards its type's properties, so it keeps no
 		// tree; the records refuse each root, whose tree is then built.
 		#expect(work == [
-			// Four worlds built whole: two that answer the tree's checks, for the root left unbuilt and for the tree built after
-			// its records refuse it, the one its lowering builds once its clean records refuse it
-			// (`UnbuiltMockRoot.worldBuiltWhole()`), and the one the tree's walk lays it out from. The root is named from its top
-			// graph.
-			.buildingMockRootWorld: 4 * (t + 2 + s),
+			// Three worlds built whole: two that answer the tree's checks, for the root left unbuilt and for the tree built after
+			// its records refuse it, and the one the tree's walk lays it out from. Over a chain of four every row the world
+			// reaches holds a record, so the world is shared, and the records of its top graph with its rows refuse it where
+			// they lay out the erased instantiator inside `Chain2`'s `@Sendable` function (`notLaidOut`), which its world built
+			// whole would refuse too, so its lowering builds none; the uncovered `engine` its `@Sendable` autoclosure carries
+			// no longer refuses them. Over a chain of sixteen a row the world reaches holds none
+			// (`reachesSharedVariantThatIsNoRow`), so its lowering also builds it whole (`UnbuiltMockRoot.worldBuiltWhole()`):
+			// four. The root is named from its top graph.
+			.buildingMockRootWorld: (s == 4 ? 3 : 4) * (t + 2 + s),
 			// Every declaration of the top graph.
 			.readingMockTreeNamesReach: t,
 			// Every declaration of the top graph but the root.

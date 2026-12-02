@@ -84,7 +84,7 @@ enum MockRootNamesQuestion: Hashable, Sendable {
 		case let .uncoveredParameterName(property):
 			Self.spelled(names.uncoveredParameterName(of: property))
 		case let .placeBuilderBinding(property):
-			Self.spelled(names.placeBuilderBinding(of: property)?.text)
+			Self.spelled(names.placeBuilderBinding(of: property).map { $0.isSendableAutoclosure ? "\($0.text) (@Sendable autoclosure)" : $0.text })
 		case .namesBoundAgain:
 			Self.spelled(names.namesBoundAgain)
 		case .labelsOfUncoveredParametersNamedApart:

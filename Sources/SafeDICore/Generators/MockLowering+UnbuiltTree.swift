@@ -405,7 +405,9 @@ extension UnbuiltMockRoot {
 				uniquingKeysWith: { first, _ in first },
 			),
 			edgesConfigurationsLeaveOut: cycleEdges,
-			placeBuilderBindings: [:],
+			// A dependency the mock cannot build that `mock()` takes as a `@Sendable` autoclosure is bound from the local the
+			// parameter is read into by the type that instantiates it, as a place of a seam's own mock is from its builder.
+			placeBuilderBindings: signature.sendableAutoclosurePlaceBindings,
 			wrapperBindingNames: signature.lazilyInstantiatedBindingNamesByLabelAndType,
 			loopMembersBoundNowhere: loopMembersBoundNowhere,
 			filledCallBuilders: signature.filledCallBuildersByFamily,
@@ -439,17 +441,21 @@ extension MockLowering {
 	static func rootLevelDeclarations(of instantiable: Instantiable, signature: RootSignature, rootLevelNodes: [LevelNode]) -> (names: RootLevelNames, outerDeclarations: [Property]) {
 		let levelNames = rootLevelNames(of: rootLevelNodes, besideNamesTaken: RootLevelNamesTaken(of: signature), renamesAbove: rootRenamesAbove(of: instantiable, signature: signature))
 		let receivesBoundAgain = rootBindings(of: levelNames, instantiable: instantiable, signature: signature, nodeProperties: nodeProperties(of: rootLevelNodes), bodyIndent: "").receivesBoundAgain
-		return (levelNames, outerDeclarations(around: receivesBoundAgain, outerDeclarations(of: signature)))
+		return (levelNames, outerDeclarations(around: receivesBoundAgain, outerDeclarations(of: instantiable, signature: signature)))
 	}
 
 	/// What the body of the mock of a root left unbuilt is declared inside, around the mocked type's own receives bound
-	/// again: the parameters of `mock()`, each override of what its tree receives only if available that something
-	/// fulfills, then each override of a dependency nothing fulfills, and after the receives bound again, the wrappers it
-	/// makes of the instances it takes.
-	static func outerDeclarations(of signature: RootSignature) -> (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]) {
+	/// again: the parameters of `mock()`, the local each `@Sendable` autoclosure parameter is read into and the value of
+	/// each the mocked type instantiates (`rootSendableAutoclosureBindingLines(of:signature:indent:)`), each override of what
+	/// its tree receives only if available that something fulfills, then each override of a dependency nothing fulfills,
+	/// and after the receives bound again, the wrappers it makes of the instances it takes.
+	static func outerDeclarations(of instantiable: Instantiable, signature: RootSignature) -> (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]) {
 		let overridesBoundBeforeNodes = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] == nil }
 		let unavailableDependencyOverrides = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] != nil }
 		var before = signature.parameters.map { Property(label: $0.name, typeDescription: $0.property.typeDescription) }
+		before += signature.sendableAutoclosureLocals
+		let sendableAutoclosurePlaceBindings = signature.sendableAutoclosurePlaceBindings
+		before += mockedTypeUncoveredProperties(of: instantiable, signature: signature).compactMap { sendableAutoclosurePlaceBindings[$0]?.property }
 		before += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
 		before += unavailableDependencyOverrides.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
 		return (before, signature.lazilyInstantiatedBindings.map { Property(label: $0.name, typeDescription: $0.boundType) })
@@ -463,6 +469,15 @@ extension MockLowering {
 		outerDeclarations += receivesBoundAgain
 		outerDeclarations += declarations.afterReceivesBoundAgain
 		return outerDeclarations
+	}
+
+	/// The lines `mock()` begins with where it takes a dependency it cannot build as a `@Sendable` autoclosure, as the walk
+	/// writes them: each such parameter read into a local, then the value of each the mocked type instantiates.
+	static func rootSendableAutoclosureBindingLines(of instantiable: Instantiable, signature: RootSignature, indent: String) -> [String] {
+		let sendableAutoclosurePlaceBindings = signature.sendableAutoclosurePlaceBindings
+		return signature.sendableAutoclosureLocalBindingLines(indent: indent) + mockedTypeUncoveredProperties(of: instantiable, signature: signature).compactMap { property in
+			sendableAutoclosurePlaceBindings[property].map { "\(indent)\($0.text)" }
+		}
 	}
 
 	/// The mocked type's receives only if available its construction is passed `nil`, as the walk of its tree reads them
@@ -580,7 +595,7 @@ extension ScopeGenerator {
 				world.mockRootNames = names.names
 			}
 			world.publicMockCallParts = context.publicMockCallParts
-			var outerDeclarations = MockLowering.outerDeclarations(of: signature)
+			var outerDeclarations = MockLowering.outerDeclarations(of: instantiable, signature: signature)
 			if let publicMockRoot {
 				world.mockRootNames.publicMock = publicMockRoot.names
 				// It takes each child it promotes as an optional parameter, which the child reads first
@@ -607,7 +622,8 @@ extension ScopeGenerator {
 			)
 		}
 		guard let layout = laidOut else { return nil }
-		var bindingLines = overridesBoundBeforeNodes.map { override in
+		var bindingLines = MockLowering.rootSendableAutoclosureBindingLines(of: instantiable, signature: signature, indent: bodyIndent)
+		bindingLines += overridesBoundBeforeNodes.map { override in
 			"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"
 		}
 		bindingLines += unavailableDependencyOverrides.map { override in
