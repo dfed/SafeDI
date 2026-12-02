@@ -106,15 +106,6 @@ struct TypeFactsOutcomes: Sendable {
 			}
 		}
 
-		// A call from outside the graph offers each read of the variant it reaches the outcome its caller's graph found.
-		// The seeds tell variants apart by the class of what each read is offered (`TypeFactsVariants.Seed`), and a
-		// statement of a caller's root body is one statement whichever world offers it, so no join here changes an outcome.
-		for (variant, offered) in input.seedOutcomes {
-			for (read, outcome) in offered.enumerated() {
-				cells.join(outcome, into: Int(readOffsets[Int(variant)]) + read, through: -1)
-			}
-		}
-
 		while let cell = cells.nextChanged() {
 			let outcome = cells.outcomes[cell]
 			for index in Int(dependentOffsets[cell])..<Int(dependentOffsets[cell + 1]) {
@@ -144,10 +135,8 @@ struct TypeFactsOutcomes: Sendable {
 			buildsInCallersBody: (_ variant: Int, _ edgeIndex: Int) -> Bool,
 			edgeOffset: (_ declaration: Int) -> Int,
 			hasRoot: Bool = true,
-			seedOutcomes: [(variant: Int32, outcomes: [Outcome])] = [],
 		) {
 			self.hasRoot = hasRoot
-			self.seedOutcomes = seedOutcomes
 			readOffsets = [0]
 			cellRules = []
 			families = []
@@ -194,7 +183,6 @@ struct TypeFactsOutcomes: Sendable {
 			rootSources: [AnswerSource],
 		) {
 			hasRoot = true
-			seedOutcomes = []
 			self.readOffsets = readOffsets
 			self.cellRules = cellRules
 			self.families = families
@@ -256,9 +244,8 @@ struct TypeFactsOutcomes: Sendable {
 		var rootSources: [AnswerSource]
 		/// Whether variant 0 is the root's: false for the mock worlds' shared graph, whose variants start from seeds.
 		var hasRoot: Bool
-		/// Per variant a call from outside the graph reaches, the outcome the call offers each of its reads, in its read
-		/// order: what the caller's own graph found for the variant it calls there.
-		var seedOutcomes: [(variant: Int32, outcomes: [Outcome])]
+		// No seed's outcomes: a world folded whole is built from its root or, as the shared graph's rows are, from no
+		// seed; the seeds of the mock worlds' shared graph join their outcomes round by round (`Rounds.add`).
 	}
 
 	/// What a variant’s body uses for the value of one read: its form, the statement of the root’s body it reads where it

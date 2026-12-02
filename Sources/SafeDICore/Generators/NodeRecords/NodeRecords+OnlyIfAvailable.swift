@@ -318,8 +318,22 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// In a mock's world, a call that sees a declaration of a label only hidden by a child its caller builds after
 					// it, or by the one it builds, sees none, which it is passed as `nil` (`context(merging:with:…)`).
 					if world.isMockWorld {
+						var labelsSeenHiddenAtOneCall = Set<String>()
 						for (label, bindings) in existingContext where calleeContext[label].map({ Self.isHidden(bindings) != Self.isHidden($0) }) ?? false {
 							labelsOneCallAnswers.insert(label)
+							let hiddenBindings = Self.isHidden(bindings) ? bindings : calleeContext[label] ?? []
+							if hiddenBindings.contains(where: \.isHiddenByScopeBeingBuilt) {
+								labelsSeenHiddenAtOneCall.insert(label)
+							}
+						}
+						// The variant's one function is declared where the call that sees the label is made, and every other call
+						// of it calls that function, so a read beneath it would find the declaration that a scope still being built
+						// around the other call hides from the walk's copy, which passes `nil` there (corpus seed 21, where the
+						// callers are of two types). A declaration a later sibling hides the layout passes `nil` for
+						// (`hidesDeclarationsAboveLaterOnes`). Unless the function, or the caller's function it is called in, takes
+						// each such label from its calls as a parameter, the world is refused.
+						guard labelsSeenHiddenAtOneCall.allSatisfy({ Self.takesAsParameter($0, callee, in: world) || Self.takesAsParameter($0, variant, in: world) }) else {
+							throw .onlyIfAvailableAnsweredApart
 						}
 					}
 					// A rename only if available is bound where its scope is built, to the declaration or to `nil`, by one
@@ -468,6 +482,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 		}
 	}
 
+	/// Whether the function of `variant` reads `label` and takes it from its calls as a parameter
+	/// (`TypeFactsOutcome.parameter`) at each read of it.
+	private static func takesAsParameter(_ label: String, _ variant: VariantID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts) -> Bool {
+		let outcomes = zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)).filter { read, _ in world.text(ofLabel: world.read(read).label) == label }.map(\.1)
+		return !outcomes.isEmpty && outcomes.allSatisfy { $0 == .parameter }
+	}
+
 	/// How a rename only if available is bound where its scope is built.
 	enum RenameBinding: Equatable {
 		/// To `nil`: no declaration it reads is available.
@@ -514,7 +535,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 	private static func nearestBindings(_ bindings: [Binding], shadowing shadowed: [Binding]?, keepsInstantiatorsBuiltLater: Bool) -> [Binding]? {
 		var nearest = bindings.filter { $0.state == .available || (keepsInstantiatorsBuiltLater && $0.property.propertyType.isInstantiator) }
 		if !nearest.contains(where: { $0.state == .available }), let hidden = shadowed?.first(where: { $0.state == .available || $0.state == .hiddenAvailable }) {
-			nearest.append(Binding(property: hidden.property, state: .hiddenAvailable, rootWrappersInstance: hidden.rootWrappersInstance, readsRootWrappersInstanceAtSomeCalls: hidden.readsRootWrappersInstanceAtSomeCalls))
+			nearest.append(Binding(
+				property: hidden.property,
+				state: .hiddenAvailable,
+				rootWrappersInstance: hidden.rootWrappersInstance,
+				readsRootWrappersInstanceAtSomeCalls: hidden.readsRootWrappersInstanceAtSomeCalls,
+				isHiddenByScopeBeingBuilt: hidden.isHiddenByScopeBeingBuilt || bindings.contains { $0.state == .beingBuilt },
+			))
 		}
 		return nearest.isEmpty ? nil : nearest
 	}
@@ -579,7 +606,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// The declarations of one label two calls see, `existing` and `other`: those both see, in the order both see them, as
 	/// the optional one where the calls see a declaration and its optional form, then, where
 	/// `mergesDeclarationsOneCallLacks`, each declaration only one of them sees, which provides no form another
-	/// declaration of the label provides (`TypeKeyBody.provides`): an `Instantiator`, or any declaration but a
+	/// declaration of the label provides (its type, its unwrapped type, or its lazy wrapper's instance): an `Instantiator`, or any declaration but a
 	/// `LazilyInstantiated` one or one whose type another's wraps in `LazilyInstantiated`, which provide one form alike.
 	/// - Throws: `onlyIfAvailableAnsweredApart` where the calls see the declarations both see in other states or another
 	///   order, or one sees a declaration the other does not that is not such a declaration.
@@ -591,13 +618,17 @@ struct OnlyIfAvailableAnswers: Sendable {
 		let onlyOneCallSees = existing.filter { !otherProperties.contains($0.property.asUnwrappedProperty) }
 			+ other.filter { !existingProperties.contains($0.property.asUnwrappedProperty) }
 		let lazilyInstantiatedInstanceTypes = Set((existing + other).compactMap(\.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType))
-		guard existingShared.map(\.unwrapped) == otherShared.map(\.unwrapped),
+		guard existingShared.map(\.unwrapped.comparedForMerging) == otherShared.map(\.unwrapped.comparedForMerging),
 		      onlyOneCallSees.isEmpty || (mergesDeclarationsOneCallLacks && onlyOneCallSees.allSatisfy { binding in
 		      	let type = binding.property.typeDescription.unwrapped
 		      	return binding.property.propertyType.isInstantiator || (type.lazilyInstantiatedInstanceType == nil && !lazilyInstantiatedInstanceTypes.contains(type))
 		      })
 		else { throw .onlyIfAvailableAnsweredApart }
-		return zip(existingShared, otherShared).map { $0.property.typeDescription.isOptional ? $0 : $1 } + onlyOneCallSees
+		return zip(existingShared, otherShared).map { existingBinding, otherBinding in
+			var binding = existingBinding.property.typeDescription.isOptional ? existingBinding : otherBinding
+			binding.isHiddenByScopeBeingBuilt = existingBinding.isHiddenByScopeBeingBuilt || otherBinding.isHiddenByScopeBeingBuilt
+			return binding
+		} + onlyOneCallSees
 	}
 
 	/// The declaration in `context` a read only if available of `property` is passed, or `nil` where none is available.
@@ -694,6 +725,18 @@ struct OnlyIfAvailableAnswers: Sendable {
 		/// read of the instance, which the tree reads through the root's wrapper at those calls and as a value at the others,
 		/// is one the variant's one function cannot write.
 		var readsRootWrappersInstanceAtSomeCalls = false
+		/// Whether, for a declaration a call sees only hidden (`hiddenAvailable`), a scope that hides it is still being built
+		/// around the call, rather than built after it: the type key's layout passes `nil` for a declaration a later sibling
+		/// hides (`hidesDeclarationsAboveLaterOnes`), and has no such rule for one a scope being built hides.
+		var isHiddenByScopeBeingBuilt = false
+
+		/// This declaration as two calls' declarations are compared when they merge: why a declaration is hidden is no part
+		/// of what a call sees, and a merge keeps it if either call's declaration has it.
+		var comparedForMerging: Binding {
+			var binding = self
+			binding.isHiddenByScopeBeingBuilt = false
+			return binding
+		}
 
 		/// Whether a read of `property` is of the instance of the wrapper a seam's root holds.
 		/// - Throws: `lazy` where only some of the calls that see this declaration see that wrapper.
@@ -705,7 +748,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 
 		/// The declaration of the unwrapped form of the property, built as this one is.
 		var unwrapped: Binding {
-			Binding(property: property.asUnwrappedProperty, state: state, rootWrappersInstance: rootWrappersInstance, readsRootWrappersInstanceAtSomeCalls: readsRootWrappersInstanceAtSomeCalls)
+			Binding(property: property.asUnwrappedProperty, state: state, rootWrappersInstance: rootWrappersInstance, readsRootWrappersInstanceAtSomeCalls: readsRootWrappersInstanceAtSomeCalls, isHiddenByScopeBeingBuilt: isHiddenByScopeBeingBuilt)
 		}
 	}
 

@@ -427,33 +427,29 @@ struct MockWorldsRows: Sendable {
 		let declaration = world.declaration(of: variant)
 		let instantiable = world.scope(of: declaration).instantiable
 		guard labelsReadApart(by: instantiable, in: world).isEmpty else { return (.failure(NoRowError(reason: .readsNameMockRootBindsApart)), []) }
-		let kind: NodeRecordKind
+		// One refusal ends the row wherever it is found: the declaration's kind, the answers of its reads only if available, or
+		// its record, which keeps the refusal of each. No test nor corpus graph makes a row's record refuse once its kind and
+		// answers are found: the shared graph holds no root (`MockWorldsTable`'s `isShareable`, MockWorldsTable.swift:113, so no `noInitializer`), no
+		// fill, hole or call of another module's public mock, and no reader only if available of a label declared lazily
+		// (`MockWorldsTable.exclusions(of:nodesByComponent:worldRoots:)`, MockWorldsTable.swift:176), and the answers are found before the record. So the
+		// record's refusal is caught where the two that are reached are, with no catch of its own.
 		do {
-			kind = try NodeRecords.sharedDeclarationKind(of: declaration, in: world)
-		} catch {
-			return (.failure(NoRowError(reason: .refused(error))), [])
-		}
-		let onlyIfAvailableAnswers: OnlyIfAvailableAnswers
-		do {
-			onlyIfAvailableAnswers = try Self.onlyIfAvailableAnswers(of: variant, declaration: declaration, in: world)
-		} catch {
-			return (.failure(NoRowError(reason: .refused(error))), [])
-		}
-		var filledCalls = FilledCallRecordsMemo()
-		let maker = NodeRecords.VariantRecordMaker(
-			world: world,
-			seamCallRoutes: SeamCallRoutes(),
-			mockNamesReadApart: noNamesReadApart,
-			onlyIfAvailableAnswers: onlyIfAvailableAnswers,
-			mockLoopLevels: mockLoopLevels,
-			enteredSlots: nil,
-			// The table shares no fill (`MockWorldsTable`), so no row holds a call that fills a place: a constant of every row.
-			refusesFilledCalls: true,
-			// Only a seam's own root binds a rename from a deferred parameter's autoclosure, and no mock world is one.
-			autoclosureCallByLabel: [:],
-			hasConfigurationByDeclaration: nil,
-		)
-		do {
+			let kind = try NodeRecords.sharedDeclarationKind(of: declaration, in: world)
+			let onlyIfAvailableAnswers = try Self.onlyIfAvailableAnswers(of: variant, declaration: declaration, in: world)
+			var filledCalls = FilledCallRecordsMemo()
+			let maker = NodeRecords.VariantRecordMaker(
+				world: world,
+				seamCallRoutes: SeamCallRoutes(),
+				mockNamesReadApart: noNamesReadApart,
+				onlyIfAvailableAnswers: onlyIfAvailableAnswers,
+				mockLoopLevels: mockLoopLevels,
+				enteredSlots: nil,
+				// The table shares no fill (`MockWorldsTable`), so no row holds a call that fills a place: a constant of every row.
+				refusesFilledCalls: true,
+				// Only a seam's own root binds a rename from a deferred parameter's autoclosure, and no mock world is one.
+				autoclosureCallByLabel: [:],
+				hasConfigurationByDeclaration: nil,
+			)
 			let made = try maker.record(
 				of: variant,
 				declaration: declaration,
@@ -650,12 +646,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		true
 	}
 
-	/// A row's world reads the shared graph's mark, folded over every world, so it has none of its own calls; the shared
-	/// graph holds no cycle (`MockWorldsTable`), so no member of one asks.
-	func sendableMarkOfOwnCalls(_: VariantID) -> Bool? {
-		nil
-	}
-
 	/// A row is no whole world: it is a mock world's, so no production kind claims its nodes, and the table shares no
 	/// fill and no call of another module's public mock (`MockWorldsTable`), so it asks nothing only a whole world
 	/// answers (`NodeRecordWholeWorldFacts`). `TypeFactsGraph` names the type only because `Never` is no world.
@@ -773,10 +763,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 
 	var loopMembersSharedApart: [Int32] {
 		graph.loopMembersSharedApart
-	}
-
-	var variantCount: Int {
-		graph.variantCount
 	}
 
 	func kind(of declaration: DeclarationID) -> TypeFactsKind {

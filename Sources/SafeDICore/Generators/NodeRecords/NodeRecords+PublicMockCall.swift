@@ -226,7 +226,7 @@ extension NodeRecords {
 		_ dependency: Dependency,
 		by declaration: DeclarationID,
 		variant: VariantID,
-		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources,
 	) throws(NodeRecordRefusal) -> ArgumentSource {
 		let reads = world.reads(of: declaration)
 		guard let position = reads.indices.first(where: {
@@ -272,7 +272,7 @@ extension NodeRecords {
 	static func publicMockCallRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
-		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordParentFacts,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources & NodeRecordParentFacts,
 		receivesBoundAgain: [MockReceiveBoundAgain],
 		enteredSlots: MockEnteredSlots?,
 		typesDeclaredEscaping: Set<TypeDescription>,
@@ -293,7 +293,7 @@ extension NodeRecords {
 	static func publicMockCallInputs(
 		of declaration: DeclarationID,
 		variant: VariantID,
-		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordParentFacts,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources & NodeRecordParentFacts,
 		receivesBoundAgain: [MockReceiveBoundAgain],
 		enteredSlots: MockEnteredSlots?,
 		typesDeclaredEscaping: Set<TypeDescription>,
@@ -345,6 +345,11 @@ extension NodeRecords {
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			children: receivesBoundAgain.map(\.place),
 			isSpelledInPlace: isSpelledInPlace,
+			promotedParameterName: world.mockRootNames.publicMock.flatMap { publicMock in
+				publicMock.promotedProperties.contains(property) && world.edges(from: world.rootDeclaration).contains(declaration)
+					? publicMock.promotedParameterNames[property] ?? property.label
+					: nil
+			},
 		)
 	}
 
@@ -487,9 +492,16 @@ extension NodeRecords {
 			children: inputs.children,
 			node: PlanNode(),
 		)
-		record.sharingFields = PlaceSharingFields(passedArguments: passedArguments, constructionValue: nil, alternatives: alternatives, argumentValues: argumentValues, functionReturnType: nil)
-		// An erased call's function returns the property's type, as an erased construction's does.
-		return inputs.isMockErased ? mockErasedDecoration(of: record) : record
+		// A call a public mock's root promotes reads the value `mock()` takes for it first, as every node the root promotes
+		// does (`mockConstructionRecord`), and as the walk passes it (`ScopeGenerator.passing(_:orBuilding:)`).
+		let promotedAlternatives = inputs.promotedParameterName.map { [publicMockPromotedAlternative(named: $0, of: property.typeDescription.unwrapped)] } ?? []
+		record.sharingFields = PlaceSharingFields(passedArguments: passedArguments, constructionValue: nil, alternatives: promotedAlternatives + alternatives, argumentValues: argumentValues, functionReturnType: nil)
+		// An erased call's function returns the property's type, as an erased construction's does. So does a call's function
+		// that tries a value of the property's type first, the override closure's or the one `mock()` takes for a call it
+		// promotes, as the walk's builder function does (`MockLowering.Walk`'s `builderFunctionDeclarationLine`): a call
+		// that fills a place of a type the called mock's type fulfills, such as a protocol it names in
+		// `fulfillingAdditionalTypes`, could return neither from a function that returns the called type.
+		return inputs.isMockErased || !record.alternatives.isEmpty ? mockErasedDecoration(of: record) : record
 	}
 }
 
@@ -575,6 +587,9 @@ struct PublicMockCallInputs: Sendable {
 	/// The code of the receives the call's function binds again.
 	let children: [GeneratedCode]
 	let isSpelledInPlace: Bool
+	/// The name of the parameter `mock()` takes for the call where the public mock's root promotes it, which the call reads
+	/// first (`NodeRecords.publicMockPromotedAlternative(named:of:)`), or `nil` where it does not.
+	let promotedParameterName: String?
 
 	/// An explicit projection of every input, which two calls' records are equal where it is: each type by its spelling,
 	/// never by `TypeDescription`'s `==`, which reads `any P` as `P`. `nil` where the call binds receives again, whose code
@@ -594,6 +609,7 @@ struct PublicMockCallInputs: Sendable {
 			isMockErased: isMockErased,
 			typesDeclaredEscaping: Set(typesDeclaredEscaping.map(\.asSource)),
 			isSpelledInPlace: isSpelledInPlace,
+			promotedParameterName: promotedParameterName,
 		)
 	}
 
@@ -612,6 +628,7 @@ struct PublicMockCallInputs: Sendable {
 		let isMockErased: Bool
 		let typesDeclaredEscaping: Set<String>
 		let isSpelledInPlace: Bool
+		let promotedParameterName: String?
 
 		static func == (lhs: Key, rhs: Key) -> Bool {
 			lhs.scope === rhs.scope
@@ -626,6 +643,7 @@ struct PublicMockCallInputs: Sendable {
 				&& lhs.isMockErased == rhs.isMockErased
 				&& lhs.typesDeclaredEscaping == rhs.typesDeclaredEscaping
 				&& lhs.isSpelledInPlace == rhs.isSpelledInPlace
+				&& lhs.promotedParameterName == rhs.promotedParameterName
 		}
 
 		func hash(into hasher: inout Hasher) {
@@ -641,6 +659,7 @@ struct PublicMockCallInputs: Sendable {
 			hasher.combine(isMockErased)
 			hasher.combine(typesDeclaredEscaping)
 			hasher.combine(isSpelledInPlace)
+			hasher.combine(promotedParameterName)
 		}
 	}
 }

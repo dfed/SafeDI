@@ -1,5 +1,16 @@
 name: CI
 
+# No job and no step that builds, tests, fuzzes or measures has a time limit:
+# a limit sized from past runs failed work that was only slower than those
+# runs, and a run that fails at a limit tells nothing about the change. Speed
+# is checked where it is measured (Check Generate Time on Linux, the growth
+# rows), and GitHub's six hours end a step that hangs. Steps that only fetch,
+# download, upload or resolve keep a short limit, because a server that
+# stalls would otherwise hold a runner for those six hours. A comment below
+# that says "the limit" of such a build or test step describes what the step
+# was measured to take; verify.yml, graph-fuzzer.yml, release-acceptance.yml
+# and macos-build-check.yml follow the same rule.
+
 on:
   push:
     branches:
@@ -610,7 +621,6 @@ jobs:
       - name: Build DocC
         id: docc
         if: ${{ needs.stack-position.outputs.stacked-under == '' }}
-        timeout-minutes: 25
         uses: ./.github/actions/retry
         with:
           command: swift package generate-documentation --target SafeDI --warnings-as-errors
@@ -653,7 +663,6 @@ jobs:
           key: ${{ steps.packages-cache.outputs.cache-primary-key }}
       - name: Build Framework (platform=macOS)
         if: ${{ !cancelled() && needs.changes.outputs.source != 'false' }}
-        timeout-minutes: 6
         run: xcrun xcodebuild -skipMacroValidation -skipPackagePluginValidation build -scheme SafeDI-Package -destination platform=macOS -clonedSourcePackagesDirPath "$RUNNER_TEMP/xcode-packages" -derivedDataPath "$RUNNER_TEMP/framework-xcode-26.0"
       - name: Report Free Disk Space
         if: ${{ !cancelled() }}
@@ -693,7 +702,6 @@ jobs:
       # so `kill -0` from the runner user would report EPERM instead of
       # "alive".
       - name: Ensure Platforms Are Installed
-        timeout-minutes: 35
         if: ${{ !cancelled() && steps.xcode-26-2.outcome == 'success' }}
         env:
           DEADLINE_SECONDS: '900'
@@ -730,25 +738,21 @@ jobs:
           done
       - name: Build Framework (generic/platform=ios)
         if: ${{ !cancelled() && steps.xcode-26-2.outcome == 'success' }}
-        timeout-minutes: 14
         run: xcrun xcodebuild -skipMacroValidation -skipPackagePluginValidation build -scheme SafeDI-Package -destination generic/platform=ios -clonedSourcePackagesDirPath "$RUNNER_TEMP/xcode-packages" -derivedDataPath "$RUNNER_TEMP/framework-xcode-26.2"
       # Reuses the host tools and macros the iOS step built (2.3 minutes at
       # most over ten runs); after an iOS failure it builds them itself, as
       # long as iOS's 4.7, so the limit is about twice that.
       - name: Build Framework (generic/platform=tvos)
         if: ${{ !cancelled() && steps.xcode-26-2.outcome == 'success' }}
-        timeout-minutes: 10
         run: xcrun xcodebuild -skipMacroValidation -skipPackagePluginValidation build -scheme SafeDI-Package -destination generic/platform=tvos -clonedSourcePackagesDirPath "$RUNNER_TEMP/xcode-packages" -derivedDataPath "$RUNNER_TEMP/framework-xcode-26.2"
       - name: Build Framework (generic/platform=watchos)
         if: ${{ !cancelled() && steps.xcode-26-2.outcome == 'success' }}
-        timeout-minutes: 14
         run: xcrun xcodebuild -skipMacroValidation -skipPackagePluginValidation build -scheme SafeDI-Package -destination generic/platform=watchos -clonedSourcePackagesDirPath "$RUNNER_TEMP/xcode-packages" -derivedDataPath "$RUNNER_TEMP/framework-xcode-26.2"
       # Reuses the host tools and macros the iOS step built (2.3 minutes at
       # most over ten runs); after an iOS failure it builds them itself, as
       # long as iOS's 4.7, so the limit is about twice that.
       - name: Build Framework (generic/platform=visionos)
         if: ${{ !cancelled() && steps.xcode-26-2.outcome == 'success' }}
-        timeout-minutes: 10
         run: xcrun xcodebuild -skipMacroValidation -skipPackagePluginValidation build -scheme SafeDI-Package -destination generic/platform=visionos -clonedSourcePackagesDirPath "$RUNNER_TEMP/xcode-packages" -derivedDataPath "$RUNNER_TEMP/framework-xcode-26.2"
       - name: Report Free Disk Space
         if: ${{ !cancelled() }}
@@ -775,7 +779,6 @@ jobs:
       # Each configuration builds into its own DerivedData directory, so
       # neither grep can read the other build's generated file.
       - name: Build Project Integration
-        timeout-minutes: 6
         id: project-2
         if: ${{ !cancelled() && steps.project-1.outcome == 'success' }}
         run: |
@@ -784,7 +787,6 @@ jobs:
           popd
           grep -q "ConsoleEventLogger()" "$(find "$RUNNER_TEMP/project-debug/Build/Intermediates.noindex/BuildToolPluginIntermediates" -path "*/SafeDIOutput/NotesApp+SafeDI.swift")"
       - name: Build Project Integration in release configuration
-        timeout-minutes: 7
         id: project-3
         if: ${{ !cancelled() && steps.project-2.outcome == 'success' }}
         run: |
@@ -800,7 +802,6 @@ jobs:
         with:
           command: (cd Examples/ExampleMultiProjectIntegration && xcrun xcodebuild -resolvePackageDependencies -skipPackagePluginValidation -skipMacroValidation -scheme ExampleMultiProjectIntegration)
       - name: Build Multi Project Integration
-        timeout-minutes: 7
         id: multi-project-2
         if: ${{ !cancelled() && steps.multi-project-1.outcome == 'success' }}
         run: pushd Examples/ExampleMultiProjectIntegration; xcrun xcodebuild build -skipPackagePluginValidation -skipMacroValidation -scheme ExampleMultiProjectIntegration; popd
@@ -953,7 +954,6 @@ jobs:
           fi
       - name: Build Package Integration (swift build, native backend)
         id: native-debug
-        timeout-minutes: 7
         if: ${{ !cancelled() }}
         run: |
           rm -rf "$RUNNER_TEMP/native-debug/plugins/outputs"
@@ -963,7 +963,6 @@ jobs:
       # median was 3.9).
       - name: Build Package Integration in release configuration (swift build, native backend)
         id: native-release
-        timeout-minutes: 11
         if: ${{ !cancelled() }}
         run: |
           rm -rf "$RUNNER_TEMP/native-release/plugins/outputs"
@@ -980,7 +979,6 @@ jobs:
       # 44041978606).
       - name: Build Package Integration (xcodebuild)
         id: xcodebuild-debug
-        timeout-minutes: 8
         if: ${{ !cancelled() }}
         run: |
           log="$RUNNER_TEMP/xcodebuild-debug.log"
@@ -998,7 +996,6 @@ jobs:
       # median was 2.4).
       - name: Build Package Integration in release configuration (xcodebuild)
         id: xcodebuild-release
-        timeout-minutes: 7
         if: ${{ !cancelled() }}
         run: |
           log="$RUNNER_TEMP/xcodebuild-release.log"
@@ -1047,7 +1044,6 @@ jobs:
           fi
       - name: Build Package Integration without the DEBUG define (swift build, native backend, expects the assertion)
         id: native-without-define
-        timeout-minutes: 7
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         run: |
           log="$RUNNER_TEMP/native-without-define.log"
@@ -1080,7 +1076,6 @@ jobs:
       # the arguments too, so the expectations hold whichever binary ran, and
       # the report names it.
       - name: Build Package Integration without the DEBUG define (swift build, Swift Build backend)
-        timeout-minutes: 5
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' && steps.backends.outputs.swiftbuild == 'true' }}
         env:
           SWIFTBUILD_IS_DEFAULT: ${{ steps.backends.outputs.swiftbuild_is_default }}
@@ -1107,7 +1102,6 @@ jobs:
               ;;
           esac
       - name: Build Package Integration without the DEBUG define in release configuration (swift build, Swift Build backend)
-        timeout-minutes: 8
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' && steps.backends.outputs.swiftbuild == 'true' }}
         env:
           SWIFTBUILD_IS_DEFAULT: ${{ steps.backends.outputs.swiftbuild_is_default }}
@@ -1150,7 +1144,6 @@ jobs:
         with:
           command: (cd Examples/ExampleTuistIntegration && tuist install)
       - name: Tuist Generate
-        timeout-minutes: 3
         id: tuist-3
         if: ${{ !cancelled() && steps.tuist-2.outcome == 'success' }}
         env:
@@ -1167,7 +1160,6 @@ jobs:
       # `DisabledEventLogger` and the generated compile-time assertion would
       # fail this build; the grep makes the check explicit.
       - name: Build Tuist Integration
-        timeout-minutes: 5
         id: tuist-4
         if: ${{ !cancelled() && steps.tuist-3.outcome == 'success' }}
         run: |
@@ -1180,7 +1172,6 @@ jobs:
       # only the active architecture is built because only the configuration
       # matters here.
       - name: Build Tuist Integration in release configuration
-        timeout-minutes: 4
         id: tuist-5
         if: ${{ !cancelled() && steps.tuist-4.outcome == 'success' }}
         run: |
@@ -1242,7 +1233,6 @@ jobs:
       # Each command runs in a subshell so a `cd` for the example
       # build doesn't leak its cwd change into subsequent retries.
       - name: Build SafeDI targets (mirrors BCR `verify_safedi_build`)
-        timeout-minutes: 30
         id: bazel-2
         if: ${{ !cancelled() && steps.bazel-1.outcome == 'success' }}
         uses: ./.github/actions/retry
@@ -1253,7 +1243,6 @@ jobs:
           # multi-line YAML command leaves `&& break` orphaned.
           command: bazelisk build --disk_cache="$HOME/.cache/bazel-disk" --repository_cache="$HOME/.cache/bazel-repository" //Sources/SafeDI:SafeDI //Sources/SafeDICore:SafeDICore //Sources/SafeDIMacros:SafeDIMacros //Sources/SafeDITool:SafeDITool //bazel:safedi
       - name: Build downstream example (mirrors BCR `bcr_test_module.build_example`)
-        timeout-minutes: 30
         id: bazel-3
         if: ${{ !cancelled() && steps.bazel-2.outcome == 'success' }}
         uses: ./.github/actions/retry
@@ -1268,7 +1257,6 @@ jobs:
       # the retry wrapper: the build above fetched everything the query
       # reads, and a wrong tool is deterministic, not a flake.
       - name: Verify the example ran the SafeDITool built from this checkout
-        timeout-minutes: 3
         id: bazel-4
         if: ${{ !cancelled() && steps.bazel-3.outcome == 'success' }}
         working-directory: Examples/ExampleBazelIntegration
@@ -1293,7 +1281,6 @@ jobs:
       # it. Kept out of the retry wrapper: the build above
       # fetched everything this runs.
       - name: Run SafeDITool through bazel run with a relative path
-        timeout-minutes: 5
         id: bazel-5
         if: ${{ !cancelled() && steps.bazel-4.outcome == 'success' }}
         working-directory: Examples/ExampleBazelIntegration/Subproject
@@ -1307,7 +1294,6 @@ jobs:
       # `#elseif NDEBUG` logger. The `_safedi` target is listed so
       # Bazel writes its output to bazel-bin even when every action is a cache hit.
       - name: Build downstream example in opt mode
-        timeout-minutes: 20
         id: bazel-6
         if: ${{ !cancelled() && steps.bazel-5.outcome == 'success' }}
         uses: ./.github/actions/retry
@@ -1334,7 +1320,6 @@ jobs:
       # cache hit is left out of the execution log; a disk cache hit is in
       # it. Kept out of the retry wrapper: an extra action is deterministic.
       - name: Verify a moved line in Subproject reruns no SafeDI action above it
-        timeout-minutes: 10
         id: bazel-8
         if: ${{ !cancelled() && steps.bazel-7.outcome == 'success' }}
         working-directory: Examples/ExampleBazelIntegration
@@ -1561,7 +1546,6 @@ jobs:
       # process is large beside a runner's memory, so a line here says
       # whether a slow build was swapping.
       - name: Build Framework and Tests
-        timeout-minutes: 55
         run: |
           echo "memory: $(( $(sysctl -n hw.memsize) / 1048576 )) MB, $(sysctl -n hw.ncpu) cores"
           (
@@ -1571,6 +1555,19 @@ jobs:
           ) &
           sampler=$!
           status=0
+          # The test bundle first, then the rest: SwiftPM compiles SafeDICore
+          # twice, in the form the tests link and in the form the SafeDITool
+          # product links, and `--build-tests` runs the two compiles side by
+          # side. One compile holds 5.5 to 6.6 GB and this runner has 7 GB:
+          # side by side they swapped (up to 1.2 GB of swap in use) and took
+          # 42.5 and 43.6 minutes of this step's 55 in runs 46782400275 and
+          # 46767555731, against 20.2 without swap in main's run 46726447301.
+          # Building the test product alone compiles the first form only, and
+          # the second command then finds it built and compiles the other. A
+          # compiler that refuses to build the test product by name leaves
+          # the whole build to the second command, as before.
+          # shellcheck disable=SC2086 # The arguments are words to split.
+          xcrun swift build $SWIFT_TEST_ARGUMENTS --product SafeDIPackageTests || echo "::warning::Building the test product alone failed, so SafeDICore's two compiles run side by side in the build below."
           # shellcheck disable=SC2086 # The arguments are words to split.
           xcrun swift build --build-tests $SWIFT_TEST_ARGUMENTS || status=$?
           kill "$sampler" 2>/dev/null || true
@@ -1592,7 +1589,6 @@ jobs:
       # Packing took 14 seconds and the upload 11 in the first run, so each
       # limit is the least a step that started slowly still fits in.
       - name: Package Test Build
-        timeout-minutes: 2
         run: |
           xcrun swift --version > .build/built-with-compiler.txt 2>&1
           tar -cf - .build | zstd -T0 -3 -q -o xcode-test-build.tar.zst
@@ -1759,7 +1755,6 @@ jobs:
         with:
           name: xcode-test-build
       - name: Unpack Test Build
-        timeout-minutes: 2
         run: |
           zstd -dc xcode-test-build.tar.zst | tar -xf -
           rm xcode-test-build.tar.zst
@@ -1865,7 +1860,6 @@ jobs:
       # macOS runner.
       - name: Test Framework
         id: tests
-        timeout-minutes: ${{ matrix.part == 'all' && 110 || 65 }}
         env:
           SAFEDI_COMPILE_CHECK_PASSED_CACHE: ${{ github.workspace }}/.compile-check-cache/passed.txt
           SELECTION: ${{ steps.part.outputs.selection }}
@@ -1885,7 +1879,6 @@ jobs:
       - name: Stop What the Tests Left Running
         if: ${{ always() && steps.tests.outcome != 'skipped' }}
         continue-on-error: true
-        timeout-minutes: 3
         run: .github/scripts/stop-test-processes.sh .compile-check-cache
       # A run keeps in its branch's cache only the value comparison outputs it
       # read or printed and those the newest artifacts of its identity hold,
@@ -1896,7 +1889,6 @@ jobs:
       - name: Keep the Value Comparison Outputs This Run Used
         if: ${{ always() && hashFiles('.compile-check-cache/passed.txt') != '' }}
         continue-on-error: true
-        timeout-minutes: 5
         env:
           TEST_OUTCOME: ${{ steps.tests.outcome }}
         run: .github/scripts/keep-value-outputs-used-in-run.sh .compile-check-cache "$GITHUB_RUN_ID" "$TEST_OUTCOME"
@@ -1990,7 +1982,6 @@ jobs:
     needs: [changes, spm-plan, spm-tests, stack-position]
     if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && (needs.changes.outputs.source != 'false' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -2135,7 +2126,6 @@ jobs:
       # test run each log reports (the runs the job's comment names), and
       # Verify's release build from nothing 10 to 17.
       - name: Build Tests
-        timeout-minutes: 35
         run: |
           # shellcheck disable=SC2086 # The arguments are words to split.
           swift build --build-tests $SWIFT_TEST_ARGUMENTS
@@ -2197,7 +2187,6 @@ jobs:
         # A list for each job, then a comparison and a delete for each older
         # build, usually one per job. One minute is the least the limit can
         # be set to in whole minutes.
-        timeout-minutes: 1
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2246,7 +2235,6 @@ jobs:
       # landings; a run whose base's tool is gone builds it, which costs
       # time and changes no result.
       - name: Delete All but the Thirty Newest Generate Time Tools
-        timeout-minutes: 1
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2282,7 +2270,6 @@ jobs:
       # older image its entry goes. A hundred entries are listed, which the
       # repository's 10 GB cannot hold at these sizes.
       - name: Delete the Scratch Directories of the Integrations Job That No Image in Use Restores
-        timeout-minutes: 1
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2334,7 +2321,6 @@ jobs:
       # newer image's build by prefix, which costs it a longer build and
       # changes no result.
       - name: Delete the Documentation and CodeQL Builds of Older Runner Images
-        timeout-minutes: 1
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2454,7 +2440,6 @@ jobs:
       # 45757312407; 45.5 in 45766677692), so the limit is twice 60.
       - name: Test
         id: tests
-        timeout-minutes: 120
         env:
           SAFEDI_COMPILE_CHECK_PASSED_CACHE: ${{ github.workspace }}/.compile-check-cache/passed.txt
           LLVM_PROFILE_FILE: ${{ runner.temp }}/unit-suite-profiles/unit-suite-%p.profraw
@@ -2466,7 +2451,6 @@ jobs:
       - name: Stop What the Tests Left Running
         if: ${{ always() && steps.tests.outcome != 'skipped' }}
         continue-on-error: true
-        timeout-minutes: 3
         run: .github/scripts/stop-test-processes.sh .compile-check-cache
       # A run keeps in its branch's cache only the value comparison outputs it
       # read or printed and those the newest artifacts of its identity hold,
@@ -2477,7 +2461,6 @@ jobs:
       - name: Keep the Value Comparison Outputs This Run Used
         if: ${{ always() && hashFiles('.compile-check-cache/passed.txt') != '' }}
         continue-on-error: true
-        timeout-minutes: 5
         env:
           TEST_OUTCOME: ${{ steps.tests.outcome }}
         run: .github/scripts/keep-value-outputs-used-in-run.sh .compile-check-cache "$GITHUB_RUN_ID" "$TEST_OUTCOME"
@@ -2606,7 +2589,6 @@ jobs:
     runs-on: ubuntu-latest
     # About twice what its steps take: the checkout, the restores, of which
     # the last stops itself after three minutes, and a count.
-    timeout-minutes: 10
     permissions:
       contents: read
       # To read the passed compile checks other runs uploaded.
@@ -2795,7 +2777,6 @@ jobs:
       # tool (2026-11-20); the limit leaves room for a slower runner and the
       # bundle's coverage-instrumented tool.
       - name: Compile Written Calls
-        timeout-minutes: 2
         run: |
           products="$GITHUB_WORKSPACE/.build/x86_64-unknown-linux-gnu/release"
           "$RUNNER_TEMP/main/Scripts/release-checks/written-calls.sh" --keep-going \
@@ -2840,13 +2821,12 @@ jobs:
       # Reading 72,554 functions' frames and the bundle's direct calls took
       # 83 seconds on a 4-core Linux machine; the limit is three times that.
       - name: Check Stack Frame Sizes
-        timeout-minutes: 4
         run: |
           python3 -I Scripts/async-frame-check.py --summary "$GITHUB_STEP_SUMMARY" \
             .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest Scripts/stack-frame-ceilings-coverage.txt
 
   linux-repeat-pass:
-    name: Repeat Tests on Linux (pass ${{ matrix.pass }})
+    name: Repeat Tests on Linux (pass ${{ matrix.pass }}, ${{ matrix.half }})
     # On main it skips when a pull request's run passed the four passes on the same tree ("Find Builds a Pull
     # Request Passed on This Tree").
     needs: [changes, linux-build, passed-on-this-tree, stack-position]
@@ -2857,8 +2837,20 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
+      # Each pass is two jobs, because every test starts when its process
+      # does and shares four cores, so a pass takes its work over its
+      # cores: the graph fuzzer's suite, whose seam smoke tests ended every
+      # pass, and every other test. One pattern selects the first and is
+      # skipped by the second, so no test is left out or run in both, and
+      # each test still runs once in each of the four passes.
       matrix:
         pass: [1, 2, 3, 4]
+        half: [fuzzer, others]
+        include:
+          - half: fuzzer
+            selection: --filter ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/
+          - half: others
+            selection: --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
@@ -2886,13 +2878,19 @@ jobs:
       # test failed; over the nine runs before it a pass took 17.1 to 32.0.
       # The limit is twice 36. Every test starts when the pass does, and the
       # seam smoke tests end it: they took 1,923 of that 32.3 minute pass's
-      # 1,932 seconds.
+      # 1,932 seconds. With 9,782 tests a pass in one job took 36 to 70
+      # minutes on one commit (run 46742648025), and 59 in run 46794023888,
+      # whose pass 3 the limit cut off with those smoke tests still running
+      # and every test a third slower than in the pass beside it; the pass
+      # was then split in two ("matrix" above), and this comment carries the
+      # halves' times once a run has measured them.
       - name: Run Tests
-        timeout-minutes: 72
         env:
           SAFEDI_SKIP_COMPILE_CHECK: 1
           LLVM_PROFILE_FILE: ${{ runner.temp }}/repeat-tests-%p.profraw
-        run: .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest --testing-library swift-testing
+          SELECTION: ${{ matrix.selection }}
+        # shellcheck disable=SC2086 # The selection is words to split.
+        run: .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest --testing-library swift-testing $SELECTION
 
   # Reports the four passes under the name the one job that ran them had. It
   # only reads their result, so it needs no container. It fails when a pass
@@ -2910,7 +2908,7 @@ jobs:
         env:
           PASSES_RESULT: ${{ needs.linux-repeat-pass.result }}
         run: |
-          echo "Repeat Tests on Linux (pass 1 to 4): $PASSES_RESULT"
+          echo "Repeat Tests on Linux (pass 1 to 4, both halves): $PASSES_RESULT"
           test "$PASSES_RESULT" = success
 
   # Builds SafeDITool exactly as publish.yml's Linux jobs build the release
@@ -3001,7 +2999,6 @@ jobs:
       # step at once; the limit is for a hang. Not yet measured on a runner
       # (under a minute on a 4-core Linux machine); set it from the first runs.
       - name: Run generate and query with the Release SafeDITool
-        timeout-minutes: 5
         run: Scripts/query-release-smoke-test.sh "$SAFEDI_TOOL"
       # The executable alone skips `generate` when nothing it reads changed, so
       # no test runs the skip the way a build does: this runs the release tool
@@ -3011,7 +3008,6 @@ jobs:
       # 10 seconds on a 4-core Linux machine with a debug tool; the limit is for
       # a hang, set from the first runs.
       - name: Check that generate skips only when nothing it reads changed
-        timeout-minutes: 5
         run: Scripts/verify-generate-skip.sh "$SAFEDI_TOOL" "Examples/Example Package Integration/Sources" "$RUNNER_TEMP/generate-skip"
       # `--static-swift-stdlib` links Swift's runtime into the binary but not
       # glibc, so the newest glibc symbol version it binds is the oldest glibc
@@ -3043,7 +3039,14 @@ jobs:
   # same 8 MB, since memory is decided where the peak is largest, on their
   # peak in runs with one allocator arena: with glibc's arenas one tool's
   # peak on one graph sits at either of two levels a tenth apart, which
-  # failed changes that used no more memory. It also fails
+  # failed changes that used no more memory. The shapes with a memory limit
+  # of their own (1.15 times, for an ordinary app's graphs and one of many
+  # roots) are held to it on those runs alone for the same reason: one
+  # binary compared with itself read 1.27 to 1.47 times its own peak on
+  # three of them in the timed runs. A change that alters no file the tool
+  # is built from is not compared with its base at all, which is the same
+  # tool; the growth rows, which measure the change's tool alone, still
+  # run. It also fails
   # when a module's `.safedi`
   # file is twice the base's size, because storing seam signatures once made
   # one 400 times its size unnoticed.
@@ -3130,6 +3133,21 @@ jobs:
           echo "head=$head" >> "$GITHUB_OUTPUT"
           echo "base=$base" >> "$GITHUB_OUTPUT"
           echo "head $head, base $base"
+          # Whether any file the tool is built from differs between the two
+          # commits: its sources, the manifest and the dependencies' pins.
+          # Where none does, the head tool is the base tool, and "Compare
+          # Generate Time" does not compare it with the base.
+          tool_sources() {
+            for path in Sources Package.swift Package.resolved; do
+              git rev-parse --verify --quiet "$1:$path" || echo "none"
+            done
+          }
+          if [ "$(tool_sources "$base")" = "$(tool_sources "$head")" ]; then
+            echo "same-sources=true" >> "$GITHUB_OUTPUT"
+            echo "no file the tool is built from differs between them"
+          else
+            echo "same-sources=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Restore the Base Commit's SafeDITool
         id: base-tool
         uses: actions/cache/restore@v6
@@ -3145,7 +3163,6 @@ jobs:
       # from nothing.
       - name: Build the Base Commit's SafeDITool
         if: ${{ steps.base-tool.outputs.cache-hit != 'true' }}
-        timeout-minutes: 25
         env:
           BASE: ${{ steps.commits.outputs.base }}
           HEAD: ${{ steps.commits.outputs.head }}
@@ -3158,7 +3175,6 @@ jobs:
           git checkout --quiet --detach "$HEAD"
           "$RUNNER_TEMP/stamp-source-times.sh"
       - name: Build SafeDITool
-        timeout-minutes: 25
         run: |
           mkdir -p .generate-time/base .generate-time/head
           mv .generate-time/cached/SafeDITool .generate-time/base/SafeDITool
@@ -3186,10 +3202,8 @@ jobs:
       # a 4-core Linux machine, so the self-test, which compiles a small
       # program, is a step of its own and neither needs more than a minute.
       - name: Test the Frame Size Check
-        timeout-minutes: 1
         run: python3 -I Scripts/async-frame-check.py --self-test "$RUNNER_TEMP/async-frame-self-test"
       - name: Check Async Frame Sizes
-        timeout-minutes: 1
         run: python3 -I Scripts/async-frame-check.py --summary "$GITHUB_STEP_SUMMARY" .generate-time/head/SafeDITool
       # The comparison of every shape took 5.6 minutes in this container
       # (run 44968921336, comparing a tool with itself). Before the four
@@ -3209,13 +3223,21 @@ jobs:
       # container the next run of this step measures, and this comment then
       # carries. RT20-roots-over-tree and RT100-roots-over-tree add about
       # 1.3 minutes (1.2 s and 5.3 s a run of each tool, six runs each, on
-      # a four-core Linux machine). The limit is about twice the
+      # a four-core Linux machine). Five runs with one arena of each tool
+      # on the four shapes with a memory limit of their own add about a
+      # minute (0.6, 0.6, 2.2 and 2.1 s a run on a four-core Linux
+      # machine). The limit is about twice the
       # measurement: a head tool slow enough to pass it fails the wall-time
       # limit on its shapes first.
       - name: Compare Generate Time
-        timeout-minutes: 20
+        env:
+          SAME_SOURCES: ${{ steps.commits.outputs.same-sources }}
         run: |
-          python3 -I Scripts/generate-time-check.py --summary "$GITHUB_STEP_SUMMARY" \
+          same_sources=()
+          if [ "$SAME_SOURCES" = true ]; then
+            same_sources=(--same-sources)
+          fi
+          python3 -I Scripts/generate-time-check.py --summary "$GITHUB_STEP_SUMMARY" "${same_sources[@]}" \
             .generate-time/base/SafeDITool .generate-time/head/SafeDITool "$RUNNER_TEMP/generate-time"
       # The lines the change's tool generates for wide graphs, against
       # Scripts/compile-time-baseline.txt: generated code that compiled 2.4
@@ -3227,7 +3249,6 @@ jobs:
       # rewritten often; a tool that cannot generate a shape still fails.
       - name: Compare Generated Lines with the Baseline
         if: ${{ !cancelled() && hashFiles('.generate-time/head/SafeDITool') != '' }}
-        timeout-minutes: 1
         run: |
           python3 -I Scripts/compile-time-check.py --lines --warn-only --summary "$GITHUB_STEP_SUMMARY" \
             .generate-time/head/SafeDITool "$RUNNER_TEMP/compile-time-lines"
@@ -3284,7 +3305,6 @@ jobs:
     # on CI for "Check Generate Time on Linux"'s build of the same product.
     # The build step keeps its own 25; this bounds the fetch, cache and
     # upload steps around it.
-    timeout-minutes: 35
     permissions:
       contents: read
     outputs:
@@ -3375,7 +3395,6 @@ jobs:
       # 44055931063); the limit is about twice that.
       - name: Build the Base Tool
         if: ${{ steps.cache.outputs.cache-hit != 'true' && steps.main-cache.outputs.cache-hit != 'true' }}
-        timeout-minutes: 25
         run: swift build -c release --package-path base --product SafeDITool
       - name: Stage the Base Tool
         if: ${{ steps.cache.outputs.cache-hit != 'true' }}
@@ -3473,7 +3492,6 @@ jobs:
       # a function whose time is spread over short passes.
       - name: Build SafeDICore with the Compiler's Timers
         if: ${{ steps.scope.outputs.timed == 'true' }}
-        timeout-minutes: 25
         run: |
           set -o pipefail
           swift build -c release --traits sourceBuild --target SafeDICore -v \
@@ -3509,7 +3527,6 @@ jobs:
     # than the longest the job's other steps have taken, so that a shard that
     # runs out of time still uploads: one job spent 11 minutes initializing
     # its container (run 43879263598).
-    timeout-minutes: 60
     permissions:
       contents: read
     strategy:
@@ -3519,7 +3536,10 @@ jobs:
       # has pins of its own (fixture hash, accepted count
       # and seed-set sum, known issues); the combine job checks each corpus's shards against its pins, that the
       # shards cover it exactly once, and that every corpus the long run names has a report.
-      # The base corpus runs in four shards: its value oracle compiles every accepted graph's root mocks and mirrors
+      # The base corpus runs in eight shards of 625 seeds. In four of 1250 a shard fuzzed for 23.1 to 27.0 minutes
+      # (run 46807705220) and, with the mock switches on, reached the step's limit of 48 with about 50 seeds of
+      # its 1250 left (Verify run 46815860071); eight are not measured yet.
+      # It is sharded because its value oracle compiles every accepted graph's root mocks and mirrors
       # again, which the smoke batch suggests about doubles a base shard's time (not yet measured on CI). The seam
       # corpus runs in four and the public mock corpus in two, because their graphs cost the most and a shard's
       # time is what a run waits for after its build: in run 43751741235 the base shards fuzzed for 5.3 to 7.7
@@ -3536,19 +3556,35 @@ jobs:
           - corpus: base
             features: ""
             starting-seed: 0
-            iterations: 1250
+            iterations: 625
+          - corpus: base
+            features: ""
+            starting-seed: 625
+            iterations: 625
           - corpus: base
             features: ""
             starting-seed: 1250
-            iterations: 1250
+            iterations: 625
+          - corpus: base
+            features: ""
+            starting-seed: 1875
+            iterations: 625
           - corpus: base
             features: ""
             starting-seed: 2500
-            iterations: 1250
+            iterations: 625
+          - corpus: base
+            features: ""
+            starting-seed: 3125
+            iterations: 625
           - corpus: base
             features: ""
             starting-seed: 3750
-            iterations: 1250
+            iterations: 625
+          - corpus: base
+            features: ""
+            starting-seed: 4375
+            iterations: 625
           - corpus: generateDependencyTree
             features: generateDependencyTree
             starting-seed: 0
@@ -3695,7 +3731,6 @@ jobs:
       # 45779351174 and 45895711547; 18.4 in 45800264261), so the limit is
       # twice 20.5.
       - name: Run Graph Fuzzer
-        timeout-minutes: 41
         env:
           SAFEDI_GRAPH_FUZZER_ITERATIONS: ${{ matrix.iterations }}
           SAFEDI_GRAPH_FUZZER_STARTING_SEED: ${{ matrix.starting-seed }}
@@ -3719,7 +3754,6 @@ jobs:
       # average; the limit is about twice the longest.
       - name: Compare with the Base Tool
         if: ${{ !cancelled() && needs.base-tool.result == 'success' }}
-        timeout-minutes: 3
         env:
           SAFEDI_BASE_COMPARISON_BASE_TOOL: ${{ github.workspace }}/base-tool/SafeDITool
           SAFEDI_BASE_COMPARISON_HEAD_TOOL: ${{ github.workspace }}/.build/x86_64-unknown-linux-gnu/release/SafeDITool
@@ -4002,7 +4036,6 @@ jobs:
     if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && !(github.event_name == 'push' && needs.passed-on-this-tree.outputs.graph-fuzzer == 'true') && needs.changes.outputs.source != 'false' && needs.linux.result == 'success' }}
     runs-on: ubuntu-latest
     container: swift:6.2
-    timeout-minutes: 15
     permissions:
       contents: read
     defaults:
@@ -4037,7 +4070,7 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
           # graph-fuzzer's matrix, `<corpus>-<starting-seed>` per shard.
-          EXPECTED_SHARDS: base-0 base-1250 base-2500 base-3750 generateDependencyTree-0 generateDependencyTree-80 generateDependencyTree-160 generateDependencyTree-240 generateDependencyTree-320 generateDependencyTree-400 generateDependencyTree-480 generateDependencyTree-560 generateDependencyTree-640 generateDependencyTree-720 generateDependencyTree-800 generateDependencyTree-880 generateDependencyTree-960 generateDependencyTree-1040 generateDependencyTree-1120 generateDependencyTree-1200 generateDependencyTree-1280 generateDependencyTree-1360 generateDependencyTree-1440 generateDependencyTree-1520 generateDependencyTree-1600 generateDependencyTree-1680 generateDependencyTree-1760 generateDependencyTree-1840 generateDependencyTree-1920 generateMockPublic-0 generateMockPublic-500
+          EXPECTED_SHARDS: base-0 base-625 base-1250 base-1875 base-2500 base-3125 base-3750 base-4375 generateDependencyTree-0 generateDependencyTree-80 generateDependencyTree-160 generateDependencyTree-240 generateDependencyTree-320 generateDependencyTree-400 generateDependencyTree-480 generateDependencyTree-560 generateDependencyTree-640 generateDependencyTree-720 generateDependencyTree-800 generateDependencyTree-880 generateDependencyTree-960 generateDependencyTree-1040 generateDependencyTree-1120 generateDependencyTree-1200 generateDependencyTree-1280 generateDependencyTree-1360 generateDependencyTree-1440 generateDependencyTree-1520 generateDependencyTree-1600 generateDependencyTree-1680 generateDependencyTree-1760 generateDependencyTree-1840 generateDependencyTree-1920 generateMockPublic-0 generateMockPublic-500
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           tar -xzf graph-fuzzer-test-bundle.tar.gz
@@ -4166,7 +4199,6 @@ jobs:
         # scratch path. Ten CI runs on the 4-core Linux runner took at most
         # 1.9 minutes (2026-11-16 and 17); the limit is about two and a half
         # times that, rounded up for the runner's variance.
-        timeout-minutes: 5
         run: swift build --build-system swiftbuild --traits sourceBuild --target SafeDIToolTestSupport --scratch-path "$RUNNER_TEMP/swiftbuild-test-support"
       # Built in a step of its own so that one group saves the build
       # directory after a build that succeeded and before the tests, which
@@ -4179,7 +4211,6 @@ jobs:
       # (runs 45757312407 and 45907962627; 6.3, 5.7 and 6.6 between), so the
       # limit is twice 7.1.
       - name: Build Tests
-        timeout-minutes: 14
         run: swift build --build-tests --traits sourceBuild
       # One group saves, since all seven build the same thing.
       - name: Save Build Directory
@@ -4211,7 +4242,6 @@ jobs:
       # 45907962627; 30.1 in 45895711547 and 27.2 in 45766677692), so the
       # limit is twice 32.
       - name: Build and Test Framework
-        timeout-minutes: 64
         shell: bash
         env:
           SELECTION: ${{ matrix.selection }}
@@ -4258,7 +4288,6 @@ jobs:
     needs: [changes, linux-latest-swift-group, stack-position]
     if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && needs.changes.outputs.source != 'false' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
     # To check out the download action.
     permissions:
       contents: read

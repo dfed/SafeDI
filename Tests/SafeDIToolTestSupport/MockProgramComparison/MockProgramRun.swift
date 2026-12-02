@@ -196,6 +196,9 @@ struct MockProgramRun {
 	/// The lines of the root file's functions the run called: what shows an edit of a function this mock never calls.
 	var calledRootFunctionLines = Set<Int>()
 
+	/// `MockProgramText.scopeBuilderFields` of the texts this run reads.
+	var scopeBuilderFields = [String: [String: MockProgramScopeBuilderField]]()
+
 	init(homes: [String: MockProgramFunction]) {
 		self.homes = homes
 	}
@@ -340,7 +343,7 @@ struct MockProgramRun {
 			guard value != .none else { return .none }
 			return try read(member, of: value, line: line)
 		case let .member(base, member, line):
-			if case let .name(typeName, _) = base, scope.resolve(typeName) == nil, let home = homes[typeName + "." + member] {
+			if let home = home(member, of: base, labels: nil, in: scope) {
 				builders.append(MockProgramBuilder(code: .function(home), scope: newScope(parent: nil), decided: decided))
 				return .builder(builders.count - 1)
 			}
@@ -520,12 +523,11 @@ struct MockProgramRun {
 			guard Self.namesAType(name) else { throw defect(line, "a call of \(name), bound nowhere") }
 			return try construct(name, arguments, in: scope, line: line)
 		case let .member(base, member, _):
+			if let home = home(member, of: base, labels: labels, in: scope) {
+				builders.append(MockProgramBuilder(code: .function(home), scope: newScope(parent: nil), decided: decided))
+				return try invoke(.builder(builders.count - 1), arguments: arguments, in: scope, line: line)
+			}
 			if case let .name(typeName, _) = base, scope.resolve(typeName) == nil {
-				// A home, by the labels of the call where the type declares several of its name.
-				if let home = homes[typeName + "." + member + "(" + labels.map { ($0 ?? "_") + ":" }.joined() + ")"] ?? homes[typeName + "." + member] {
-					builders.append(MockProgramBuilder(code: .function(home), scope: newScope(parent: nil), decided: decided))
-					return try invoke(.builder(builders.count - 1), arguments: arguments, in: scope, line: line)
-				}
 				guard Self.namesAType(typeName) else { throw defect(line, "a call of \(typeName).\(member), bound nowhere") }
 				// A static member of a type, such as a hand-written mock: an event, compared by name.
 				let values = try arguments.map { try evaluate($0.value, in: scope) }
@@ -553,6 +555,8 @@ struct MockProgramRun {
 				let instance = newInstance()
 				events.append(.callInput(input: "\(Self.configurationType(of: base) ?? "a default configuration").\(member)", labels: labels, arguments: values, instance: instance, line: line))
 				return .instance(instance)
+			case let .configuration(fields) where fields[MockProgramScopeBuilderField.noScopeLabel] != nil:
+				return try invokeNoScopeField(member, of: fields, arguments: arguments, in: scope, line: line)
 			case .symbol, .none, .configuration, .builder, .entered, .lazy:
 				break
 			}
@@ -668,12 +672,51 @@ struct MockProgramRun {
 
 	private mutating func configuration(_ arguments: [MockProgramArgument], in scope: MockProgramScope) throws -> MockProgramValue {
 		guard !arguments.isEmpty else { return .defaultConfiguration }
+		// A builder of a public mock's places made from a builder that takes nothing: the type of the parameter it is handed
+		// to names the builder, whose fields `invokeNoScopeField` reads. Handed to a mock the texts do not declare (another
+		// type's `__safeDI_mock`, an event), it is a value that event takes, as any configuration is, and no field of it is
+		// called here.
+		let handedType = handedEnteredType
+		if arguments.map(\.label) == [MockProgramScopeBuilderField.noScopeLabel], let builderType = handedType.flatMap({ scopeBuilderType(named: $0) }) {
+			return try .configuration([MockProgramScopeBuilderField.noScopeLabel: evaluate(arguments[0].value, in: scope), MockProgramScopeBuilderField.scopeField: .literal(builderType)])
+		}
 		var fields = [String: MockProgramValue]()
 		for argument in arguments {
 			guard let label = argument.label else { throw fault(nil, "a configuration made with an unlabeled argument") }
 			fields[label] = try evaluate(argument.value, in: scope)
 		}
 		return .configuration(fields)
+	}
+
+	/// The whole name of the type that nests the builder of places `type` spells (`Panel.SafeDIMockScope_Service` of
+	/// `Panel.SafeDIMockScope_Service.__safeDI_Builder<any Service>`), where the texts declare that builder.
+	func scopeBuilderType(named type: String) -> String? {
+		let withoutGenerics = type.firstIndex(of: "<").map { String(type[..<$0]) } ?? type
+		let suffix = "." + MockProgramScopeBuilderField.builderTypeName
+		guard withoutGenerics.hasSuffix(suffix) else { return nil }
+		let nesting = String(withoutGenerics.dropLast(suffix.count))
+		if scopeBuilderFields[nesting] != nil {
+			return nesting
+		}
+		let candidates = scopeBuilderFields.keys.filter { $0.hasSuffix("." + nesting) }
+		return candidates.count == 1 ? candidates.first : nil
+	}
+
+	/// Calls the field `member` of a builder of places made from `builder`, which takes nothing: each field ignores what it
+	/// is handed, and gives what `builder` builds or the builder of the places beneath made from `builder` too.
+	private mutating func invokeNoScopeField(_ member: String, of fields: [String: MockProgramValue], arguments: [MockProgramArgument], in scope: MockProgramScope, line: Int) throws -> MockProgramValue {
+		guard let builder = fields[MockProgramScopeBuilderField.noScopeLabel], case let .literal(builderType)? = fields[MockProgramScopeBuilderField.scopeField],
+		      let field = scopeBuilderFields[builderType]?[member]
+		else { throw fault(line, "a call of \(member) that no builder of places declares") }
+		for argument in arguments {
+			_ = try evaluate(argument.value, in: scope)
+		}
+		switch field {
+		case .built:
+			return try invoke(builder, arguments: [], in: scope, line: line)
+		case let .nested(nestedType):
+			return .configuration([MockProgramScopeBuilderField.noScopeLabel: builder, MockProgramScopeBuilderField.scopeField: .literal(nestedType)])
+		}
 	}
 
 	/// SafeDI's wrappers of a builder, whose values `MockProgramValue.wrapper` holds.
@@ -692,6 +735,24 @@ struct MockProgramRun {
 		let instance = newInstance()
 		events.append(.construct(type: type, labels: arguments.map(\.label), arguments: values, instance: instance, line: line))
 		return .instance(instance)
+	}
+
+	/// The home `member` names on the type `base` spells, by the labels of the call where the type declares several of its
+	/// name: `base` spelled as the extension that declares the home spells its type, whole (`Feature.Gadget`, the home
+	/// `extension Feature.Gadget` declares), its first name bound nowhere in `scope`.
+	func home(_ member: String, of base: MockProgramExpression, labels: [String?]?, in scope: MockProgramScope) -> MockProgramFunction? {
+		var components = [String]()
+		var current = base
+		while case let .member(inner, name, _) = current {
+			components.insert(name, at: 0)
+			current = inner
+		}
+		guard case let .name(first, _) = current, scope.resolve(first) == nil else { return nil }
+		let type = ([first] + components).joined(separator: ".")
+		if let labels, let home = homes[type + "." + member + "(" + labels.map { ($0 ?? "_") + ":" }.joined() + ")"] {
+			return home
+		}
+		return homes[type + "." + member]
 	}
 
 	// MARK: Branches alike

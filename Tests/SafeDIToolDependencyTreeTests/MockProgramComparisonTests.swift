@@ -109,6 +109,49 @@ struct MockProgramComparisonTests {
 	}
 
 	@Test
+	func compare_isEqual_whenRecordsSpellTheGlobalActorTheWalksFunctionInheritsFromItsMock() {
+		let walk = Self.edited(Self.actorStoreWalk, replacing: "    static func mock(", with: "    @MainActor static func mock(")
+		let records = Self.edited(walk, replacing: "        func __safeDI_actorWorker() -> S3169_ActorWorker {", with: "        @MainActor func __safeDI_actorWorker() -> S3169_ActorWorker {")
+		#expect(MockProgramComparison.compare(records: (records, []), walk: (walk, [])) == .equal)
+	}
+
+	@Test
+	func compare_isEqual_whenAHomeIsDeclaredAndCalledOnANestedTypesWholeName() {
+		let worker = Self.edited(Self.actorStoreHomes[0], replacing: "S3169_ActorHelper.__safeDI_mockBuilder(", with: "Feature.S3169_ActorHelper.__safeDI_mockBuilder(")
+		let helper = Self.edited(Self.actorStoreHomes[1], replacing: "extension S3169_ActorHelper {", with: "extension Feature.S3169_ActorHelper {")
+		let records = Self.edited(Self.actorStoreRecords, replacing: "S3169_ActorHelper.__safeDI_mockBuilder(", with: "Feature.S3169_ActorHelper.__safeDI_mockBuilder(")
+		#expect(MockProgramComparison.compare(records: (records, [worker, helper]), walk: (Self.actorStoreWalk, [])) == .equal)
+	}
+
+	@Test
+	func compare_isEqual_whenAFunctionIsNamedByARawIdentifier() {
+		let records = Self.ifAvailableRecords.replacingOccurrences(of: "__safeDI_ifAvailableScreen(", with: "`__safeDI_if available screen`(")
+		#expect(MockProgramComparison.compare(records: (records, []), walk: (Self.ifAvailableWalk, [])) == .equal)
+	}
+
+	@Test
+	func compare_isEqual_whenAPublicMocksPlacesAreBuiltFromABuilderThatTakesNothing() {
+		#expect(MockProgramComparison.compare(records: (Self.publicPlacesRecords, []), walk: (Self.publicPlacesWalk, [])) == .equal)
+	}
+
+	@Test
+	func compare_isEqual_whenABuilderOfPlacesThatTakesNothingIsHandedToAnotherTypesMock() {
+		#expect(MockProgramComparison.compare(records: (Self.handedPlacesRecords, []), walk: (Self.handedPlacesWalk, [])) == .equal)
+	}
+
+	@Test
+	func compare_isDifferent_whenABuilderOfPlacesHandedToAnotherTypesMockWrapsAnotherBuilder() {
+		let walk = Self.edited(Self.handedPlacesWalk, replacing: "s6_OverriddenPlace1ApiBuilder.map { .init(__safeDI_noScope: $0) }", with: "s6_OverriddenPlace1ApiBuilder.map { _ in .init(__safeDI_noScope: __safeDI_s6_OverriddenPlace1ApiBuilder_S6_OverriddenDetail_overriddenApi) }")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.handedPlacesRecords, []), walk: (walk, []))))
+	}
+
+	@Test
+	func compare_isDifferent_whenAPublicMocksPlaceCallsItsBuilderThatTakesNothingTwice() {
+		let walk = Self.edited(Self.publicPlacesWalk, replacing: "return Row.__safeDI_init(service: service,", with: "return Row.__safeDI_init(service: __safeDI_serviceBuilder_row.service(SafeDIMockScope_Service.Row_Scope.service_Values()),")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.publicPlacesRecords, []), walk: (walk, []))))
+	}
+
+	@Test
 	func compare_isEqual_whenABindingOfAValueToItselfIsDropped() {
 		let walk = Self.edited(Self.ifAvailableWalk, replacing: "        let ifAvailableScreen: S3201_IfAvailableScreen = __safeDI_ifAvailableScreen()\n        return S3201_IfAvailableRoot(ifAvailableScreen: ifAvailableScreen)", with: "        return S3201_IfAvailableRoot(ifAvailableScreen: __safeDI_ifAvailableScreen())")
 		#expect(MockProgramComparison.compare(records: (Self.ifAvailableRecords, []), walk: (walk, [])) == .equal)
@@ -154,6 +197,20 @@ struct MockProgramComparisonTests {
 	func compare_isDifferent_whenAFunctionAnInstanceIsMadeInGainsAnActor() {
 		let walk = Self.edited(Self.actorStoreWalk, replacing: "            func __safeDI_actorHelper() -> S3169_ActorHelper {", with: "            @MainActor func __safeDI_actorHelper() -> S3169_ActorHelper {")
 		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.actorStoreRecords, Self.actorStoreHomes), walk: (walk, []))))
+	}
+
+	@Test
+	func compare_isDifferent_whenRecordsSpellAGlobalActorTheWalksFunctionDoesNotInherit() {
+		let records = Self.edited(Self.actorStoreWalk, replacing: "        func __safeDI_actorWorker() -> S3169_ActorWorker {", with: "        @MainActor func __safeDI_actorWorker() -> S3169_ActorWorker {")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (records, []), walk: (Self.actorStoreWalk, []))))
+	}
+
+	@Test
+	func compare_isDifferent_whenRecordsSpellTheMocksGlobalActorOnASendableFunction() {
+		let mainActorWalk = Self.edited(Self.actorStoreWalk, replacing: "    static func mock(", with: "    @MainActor static func mock(")
+		let walk = Self.edited(mainActorWalk, replacing: "        func __safeDI_actorWorker() -> S3169_ActorWorker {", with: "        @Sendable func __safeDI_actorWorker() -> S3169_ActorWorker {")
+		let records = Self.edited(mainActorWalk, replacing: "        func __safeDI_actorWorker() -> S3169_ActorWorker {", with: "        @Sendable @MainActor func __safeDI_actorWorker() -> S3169_ActorWorker {")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (records, []), walk: (walk, []))))
 	}
 
 	@Test
@@ -307,6 +364,306 @@ struct MockProgramComparisonTests {
 	        self.init(log: log, session: session)
 	    }
 	}
+	"""
+
+	/// A mock that hands another type's public mock, which no text here declares, a builder of its places made from the
+	/// closure the mock takes.
+	private static let handedPlacesRecords = """
+	#if DEBUG
+	extension S6_OverriddenScreen {
+	    /// Overrides for the mock dependency tree.
+	    struct SafeDIOverrides {
+	        init(
+	            overriddenSession: (() -> S6_OverriddenSession)? = nil,
+	            overriddenDetail: ((S6_OverriddenSession, @escaping () -> any S6_OverriddenPlace1Api) -> S6_OverriddenDetail)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                overriddenSession: overriddenSession,
+	                overriddenDetail: overriddenDetail
+	            )
+	        }
+
+	        var overriddenSession: (() -> S6_OverriddenSession)? { __safeDI_storage.overriddenSession }
+	        var overriddenDetail: ((S6_OverriddenSession, @escaping () -> any S6_OverriddenPlace1Api) -> S6_OverriddenDetail)? { __safeDI_storage.overriddenDetail }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                overriddenSession: (() -> S6_OverriddenSession)?,
+	                overriddenDetail: ((S6_OverriddenSession, @escaping () -> any S6_OverriddenPlace1Api) -> S6_OverriddenDetail)?
+	            ) {
+	                self.overriddenSession = overriddenSession
+	                self.overriddenDetail = overriddenDetail
+	            }
+
+	            let overriddenSession: (() -> S6_OverriddenSession)?
+	            let overriddenDetail: ((S6_OverriddenSession, @escaping () -> any S6_OverriddenPlace1Api) -> S6_OverriddenDetail)?
+	        }
+	    }
+
+	    static func mock(
+	        s6_OverriddenPlace1ApiBuilder: (() -> any S6_OverriddenPlace1Api)? = nil,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S6_OverriddenScreen {
+	        let overriddenSession: S6_OverriddenSession = if let safeDIBuilder = safeDIOverrides.overriddenSession { safeDIBuilder() } else { S6_OverriddenSession.instantiate() }
+	        func __safeDI_overriddenDetail() -> S6_OverriddenDetail {
+	            func __safeDI_s6_OverriddenPlace1ApiBuilder_S6_OverriddenDetail_overriddenApi() -> any S6_OverriddenPlace1Api {
+	                let overriddenApi: any S6_OverriddenPlace1Api = S6_OverriddenLive()
+	                return overriddenApi
+	            }
+	            func __safeDI_s6_OverriddenPlace1ApiBuilder_S6_OverriddenDetail() -> S6_OverriddenDetail.SafeDIMockScope_S6_OverriddenPlace1Api.__safeDI_Builder<any S6_OverriddenPlace1Api> {
+	                .init(overriddenApi: { _ in __safeDI_s6_OverriddenPlace1ApiBuilder_S6_OverriddenDetail_overriddenApi() })
+	            }
+	            _ = S6_OverriddenDetail.__safeDI_S6_OverriddenDetail_mock_2D5FDF86027E0A43.self // If this line does not compile, add the SafeDI plugin to the target that declares S6_OverriddenDetail.
+	            return if let safeDIBuilder = safeDIOverrides.overriddenDetail { safeDIBuilder(overriddenSession, { if let s6_OverriddenPlace1ApiBuilder { s6_OverriddenPlace1ApiBuilder() } else { __safeDI_s6_OverriddenPlace1ApiBuilder_S6_OverriddenDetail_overriddenApi() } }) } else { S6_OverriddenDetail.__safeDI_mock(overriddenSession: overriddenSession, s6_OverriddenPlace1ApiBuilder: s6_OverriddenPlace1ApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_s6_OverriddenPlace1ApiBuilder_S6_OverriddenDetail()) }
+	        }
+	        let overriddenDetail: S6_OverriddenDetail = __safeDI_overriddenDetail()
+	        return S6_OverriddenScreen(overriddenSession: overriddenSession, overriddenDetail: overriddenDetail)
+	    }
+	}
+	#endif
+	"""
+
+	/// The same root's walk.
+	private static let handedPlacesWalk = """
+	#if DEBUG
+	extension S6_OverriddenScreen {
+	    /// Overrides for the mock dependency tree.
+	    struct SafeDIOverrides {
+	        init(
+	            overriddenSession: (() -> S6_OverriddenSession)? = nil,
+	            overriddenDetail: ((S6_OverriddenSession, @escaping () -> any S6_OverriddenPlace1Api) -> S6_OverriddenDetail)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                overriddenSession: overriddenSession,
+	                overriddenDetail: overriddenDetail
+	            )
+	        }
+
+	        var overriddenSession: (() -> S6_OverriddenSession)? { __safeDI_storage.overriddenSession }
+	        var overriddenDetail: ((S6_OverriddenSession, @escaping () -> any S6_OverriddenPlace1Api) -> S6_OverriddenDetail)? { __safeDI_storage.overriddenDetail }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                overriddenSession: (() -> S6_OverriddenSession)?,
+	                overriddenDetail: ((S6_OverriddenSession, @escaping () -> any S6_OverriddenPlace1Api) -> S6_OverriddenDetail)?
+	            ) {
+	                self.overriddenSession = overriddenSession
+	                self.overriddenDetail = overriddenDetail
+	            }
+
+	            let overriddenSession: (() -> S6_OverriddenSession)?
+	            let overriddenDetail: ((S6_OverriddenSession, @escaping () -> any S6_OverriddenPlace1Api) -> S6_OverriddenDetail)?
+	        }
+	    }
+
+	    static func mock(
+	        s6_OverriddenPlace1ApiBuilder: (() -> any S6_OverriddenPlace1Api)? = nil,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S6_OverriddenScreen {
+	        let overriddenSession = if let safeDIBuilder = safeDIOverrides.overriddenSession { safeDIBuilder() } else { S6_OverriddenSession.instantiate() }
+	        func __safeDI_overriddenDetail() -> S6_OverriddenDetail {
+	            func __safeDI_s6_OverriddenPlace1ApiBuilder_S6_OverriddenDetail_overriddenApi() -> any S6_OverriddenPlace1Api {
+	                let overriddenApi: any S6_OverriddenPlace1Api = S6_OverriddenLive()
+	                return overriddenApi
+	            }
+	            func __safeDI_s6_OverriddenPlace1ApiBuilder_S6_OverriddenDetail() -> S6_OverriddenDetail.SafeDIMockScope_S6_OverriddenPlace1Api.__safeDI_Builder<any S6_OverriddenPlace1Api> {
+	                .init(overriddenApi: { _ in __safeDI_s6_OverriddenPlace1ApiBuilder_S6_OverriddenDetail_overriddenApi() })
+	            }
+	            _ = S6_OverriddenDetail.__safeDI_S6_OverriddenDetail_mock_2D5FDF86027E0A43.self // If this line does not compile, add the SafeDI plugin to the target that declares S6_OverriddenDetail.
+	            return if let safeDIBuilder = safeDIOverrides.overriddenDetail { safeDIBuilder(overriddenSession, { if let s6_OverriddenPlace1ApiBuilder { s6_OverriddenPlace1ApiBuilder() } else { __safeDI_s6_OverriddenPlace1ApiBuilder_S6_OverriddenDetail_overriddenApi() } }) } else { S6_OverriddenDetail.__safeDI_mock(overriddenSession: overriddenSession, s6_OverriddenPlace1ApiBuilder: s6_OverriddenPlace1ApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_s6_OverriddenPlace1ApiBuilder_S6_OverriddenDetail()) }
+	        }
+	        let overriddenDetail: S6_OverriddenDetail = __safeDI_overriddenDetail()
+	        return S6_OverriddenScreen(overriddenSession: overriddenSession, overriddenDetail: overriddenDetail)
+	    }
+	}
+	#endif
+	"""
+
+	/// A public mock laid out from node records whose place beneath a child is built by the builder of places `mock()`
+	/// makes from the closure it takes, which takes nothing.
+	private static let publicPlacesRecords = """
+	#if DEBUG
+	extension Panel {
+	    nonisolated public enum SafeDIMockScope_Service {
+	        nonisolated public struct row_Values {}
+
+	        nonisolated public enum Row_Scope {
+	            nonisolated public struct service_Values {}
+
+	            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+	            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+	                public let service: (service_Values) -> __safeDI_Built
+
+	                public init(service: @escaping (service_Values) -> __safeDI_Built) {
+	                    self.service = service
+	                }
+
+	                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+	                    self.init(service: { _ in __safeDI_builder() })
+	                }
+	            }
+	        }
+
+	        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+	        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+	            public let row: (row_Values) -> SafeDIMockScope_Service.Row_Scope.__safeDI_Builder<__safeDI_Built>
+
+	            public init(row: @escaping (row_Values) -> SafeDIMockScope_Service.Row_Scope.__safeDI_Builder<__safeDI_Built>) {
+	                self.row = row
+	            }
+
+	            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+	                self.init(row: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+	            }
+	        }
+	    }
+
+	    /// Overrides for the mock dependency tree.
+	    nonisolated public struct SafeDIOverrides {
+	        public init(
+	            row: __safeDI_Row_MockConfiguration = .init()
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                row: row
+	            )
+	        }
+
+	        public var row: __safeDI_Row_MockConfiguration { __safeDI_storage.row }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                row: __safeDI_Row_MockConfiguration
+	            ) {
+	                self.row = row
+	            }
+
+	            let row: __safeDI_Row_MockConfiguration
+	        }
+	    }
+
+	    public static func mock(
+	        serviceBuilder: @escaping () -> any Service,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Panel {
+	        Panel.__safeDI_mock(serviceBuilder: .init(__safeDI_noScope: serviceBuilder), safeDIOverrides: safeDIOverrides)
+	    }
+
+	    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+	    public static func __safeDI_mock(
+	        serviceBuilder __safeDI_serviceBuilder: Panel.SafeDIMockScope_Service.__safeDI_Builder<any Service>,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Panel {
+	        let __safeDI_serviceBuilder_row = __safeDI_serviceBuilder.row(SafeDIMockScope_Service.row_Values())
+	        func __safeDI_row(safeDIOverrides: __safeDI_Row_MockConfiguration) -> Row {
+	            let service: any Service = __safeDI_serviceBuilder_row.service(SafeDIMockScope_Service.Row_Scope.service_Values())
+	            return Row.__safeDI_init(service: service, size: safeDIOverrides.size, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+	        }
+	        let row: Row = __safeDI_row(safeDIOverrides: safeDIOverrides.row)
+	        return Panel(row: row)
+	    }
+	}
+
+	extension Panel {
+	    public enum __safeDI_Panel_mock_B706D085DDE066FA {}
+	}
+	#endif
+	"""
+
+	/// The same root's walk, which reads the child's configuration where the records hand it to the child's function.
+	private static let publicPlacesWalk = """
+	#if DEBUG
+	extension Panel {
+	    nonisolated public enum SafeDIMockScope_Service {
+	        nonisolated public struct row_Values {}
+
+	        nonisolated public enum Row_Scope {
+	            nonisolated public struct service_Values {}
+
+	            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+	            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+	                public let service: (service_Values) -> __safeDI_Built
+
+	                public init(service: @escaping (service_Values) -> __safeDI_Built) {
+	                    self.service = service
+	                }
+
+	                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+	                    self.init(service: { _ in __safeDI_builder() })
+	                }
+	            }
+	        }
+
+	        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+	        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+	            public let row: (row_Values) -> SafeDIMockScope_Service.Row_Scope.__safeDI_Builder<__safeDI_Built>
+
+	            public init(row: @escaping (row_Values) -> SafeDIMockScope_Service.Row_Scope.__safeDI_Builder<__safeDI_Built>) {
+	                self.row = row
+	            }
+
+	            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+	                self.init(row: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+	            }
+	        }
+	    }
+
+	    /// Overrides for the mock dependency tree.
+	    nonisolated public struct SafeDIOverrides {
+	        public init(
+	            row: __safeDI_Row_MockConfiguration = .init()
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                row: row
+	            )
+	        }
+
+	        public var row: __safeDI_Row_MockConfiguration { __safeDI_storage.row }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                row: __safeDI_Row_MockConfiguration
+	            ) {
+	                self.row = row
+	            }
+
+	            let row: __safeDI_Row_MockConfiguration
+	        }
+	    }
+
+	    public static func mock(
+	        serviceBuilder: @escaping () -> any Service,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Panel {
+	        Panel.__safeDI_mock(serviceBuilder: .init(__safeDI_noScope: serviceBuilder), safeDIOverrides: safeDIOverrides)
+	    }
+
+	    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+	    public static func __safeDI_mock(
+	        serviceBuilder __safeDI_serviceBuilder: Panel.SafeDIMockScope_Service.__safeDI_Builder<any Service>,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Panel {
+	        let __safeDI_serviceBuilder_row = __safeDI_serviceBuilder.row(SafeDIMockScope_Service.row_Values())
+	        func __safeDI_row() -> Row {
+	            let service: any Service = __safeDI_serviceBuilder_row.service(SafeDIMockScope_Service.Row_Scope.service_Values())
+	            return Row.__safeDI_init(service: service, size: safeDIOverrides.row.size, safeDIBuilder: safeDIOverrides.row.safeDIBuilder)
+	        }
+	        let row: Row = __safeDI_row()
+	        return Panel(row: row)
+	    }
+	}
+
+	extension Panel {
+	    public enum __safeDI_Panel_mock_B706D085DDE066FA {}
+	}
+	#endif
 	"""
 
 	/// The same root's walk, whose function captures the configuration.

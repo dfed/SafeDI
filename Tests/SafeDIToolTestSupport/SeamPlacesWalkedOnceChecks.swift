@@ -78,17 +78,17 @@ public enum SeamPlacesWalkedOnceChecks {
 				let ownFacts = contents.uncarriedDeclarations
 				let treeUncarried = hole.uncarriedDeclarations
 				let ownDiffer = ownFacts.count > treeUncarried.count || zip(ownFacts, treeUncarried).contains { facts, tree in
-					!facts.isBoundFromCallersArgument && uncarriedJSON(facts) != uncarriedJSON(tree)
+					!facts.isBoundFromCallersArgument && !uncarriedAgree(facts, tree)
 				}
 				if ownDiffer {
-					let firstDiffering = zip(ownFacts, treeUncarried).first { facts, tree in !facts.isBoundFromCallersArgument && uncarriedJSON(facts) != uncarriedJSON(tree) }
+					let firstDiffering = zip(ownFacts, treeUncarried).first { facts, tree in !facts.isBoundFromCallersArgument && !uncarriedAgree(facts, tree) }
 					differing.append("\(path): uncarried \(ownFacts.map(\.property.label)), per site \(treeUncarried.map(\.property.label)); first differing facts \(firstDiffering.map { uncarriedJSON($0.0) } ?? "none"), tree \(firstDiffering.map { uncarriedJSON($0.1) } ?? "none")")
 				}
 				// What the hole holds after its own: the copies inside the fills on its route leave uncarried. The calls that
 				// present the site add theirs before those (not from facts yet), so only a hole without them is compared.
-				let treeAdded = treeUncarried.dropFirst(ownFacts.count).map(uncarriedJSON)
-				let factsAdded = contents.calledCopyDeclarations.map(uncarriedJSON)
-				if !factsAdded.isEmpty || !treeAdded.isEmpty, treeAdded != factsAdded {
+				let treeAdded = Array(treeUncarried.dropFirst(ownFacts.count))
+				let factsAdded = contents.calledCopyDeclarations
+				if treeAdded.count != factsAdded.count || zip(treeAdded, factsAdded).contains(where: { !uncarriedAgree($0, $1) }) {
 					differing.append("\(path): called copies \(contents.calledCopyDeclarations.map(\.property.label)), per site \(treeUncarried.dropFirst(ownFacts.count).map(\.property.label))")
 				}
 				if contents.declarationsHiddenByFields.map({ json($0) }) != hole.declarationsHiddenByFields.map({ json($0) }) {
@@ -182,6 +182,12 @@ public enum SeamPlacesWalkedOnceChecks {
 	}
 
 	/// An uncarried declaration's record, the labels held above the seam sorted.
+	/// Whether two uncarried declarations agree: their records but for the sites of the places their trees hold, as
+	/// `uncarriedJSON` spells them, and those sites compared apart (`withoutPlacesInTree`).
+	private static func uncarriedAgree(_ first: SeamSignature.Hole.UncarriedDeclaration, _ second: SeamSignature.Hole.UncarriedDeclaration) -> Bool {
+		first.placesInTree == second.placesInTree && uncarriedJSON(first.withoutPlacesInTree) == uncarriedJSON(second.withoutPlacesInTree)
+	}
+
 	private static func uncarriedJSON(_ value: SeamSignature.Hole.UncarriedDeclaration) -> String {
 		let encoder = JSONEncoder()
 		encoder.outputFormatting = .sortedKeys

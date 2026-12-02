@@ -98,7 +98,6 @@ jobs:
       # have been measured.
       - name: List the Run's Artifacts
         id: find
-        timeout-minutes: 5
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
