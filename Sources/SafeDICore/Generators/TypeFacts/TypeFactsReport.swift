@@ -645,8 +645,8 @@ public struct TypeFactsReport: Sendable {
 		return lines.joined(separator: "\n")
 	}
 
-	/// What the mock root's pins make of a variant's read, as the projection spells it after its outcome: what reaches it,
-	/// and whether its pin is undecided; nothing for a read no pin reaches.
+	/// What the mock root's pins make of a variant's read, as the projection spells it after its outcome: what reaches it;
+	/// nothing for a read no pin reaches.
 	private static func pinDescription(of variant: VariantID, at position: Int, in world: some TypeFactsWorld) -> String {
 		let reads = world.pinnedReads(of: variant, at: position)
 		guard !reads.isEmpty else { return "" }
@@ -660,7 +660,7 @@ public struct TypeFactsReport: Sendable {
 		if reads.contains(.otherValue) {
 			names.append("other")
 		}
-		return " pins \(names.joined(separator: "+"))\(world.pinIsUndecided(of: variant, at: position) ? " undecided" : "")"
+		return " pins \(names.joined(separator: "+"))"
 	}
 
 	/// A call's source as the projection spells it: its kind, and for a bound answer its form, and whether it provides a

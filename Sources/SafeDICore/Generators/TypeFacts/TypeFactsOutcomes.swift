@@ -127,10 +127,10 @@ struct TypeFactsOutcomes: Sendable {
 		// outcomes answer none), at each call from the root but a pinned one, which offers `nil`; any other declaration's
 		// value is another's; a source passed through hands on its caller's set, the mock root's value made `nil` where the
 		// source is pinned. A cell whose set holds the mock root's value and `nil` takes one optional parameter, which each
-		// call passes `nil` or the mock root's value; a pinned source handed a caller's set that holds both the mock root's
-		// value and another's cannot pass one argument for it, so its callee's cell is undecided.
+		// call passes `nil` or the mock root's value. No pinned source is handed a caller's set that holds both the mock
+		// root's value and another's: the caller's type requires the label in a form the callee's read cannot read, so a
+		// declaration above it in a form the read can read hides that required receive, which the hidden-chain error rejects.
 		var pinnedReads = [TypeFactsPinnedReads](repeating: [], count: input.sourcePins.isEmpty ? 0 : cells.count)
-		var pinIsUndecided = [Bool]()
 		if !pinnedReads.isEmpty {
 			var changed = [Int32]()
 			var isQueued = [Bool](repeating: false, count: cells.count)
@@ -163,12 +163,6 @@ struct TypeFactsOutcomes: Sendable {
 					offer(dependentIsPinned[index] ? pinnedReads[cell].pinned : pinnedReads[cell], to: Int(dependents[index]))
 				}
 			}
-			pinIsUndecided = [Bool](repeating: false, count: cells.count)
-			for cell in 0..<cells.count where pinnedReads[cell].isSuperset(of: [.mockRootValue, .otherValue]) {
-				for index in Int(dependentOffsets[cell])..<Int(dependentOffsets[cell + 1]) where dependentIsPinned[index] {
-					pinIsUndecided[Int(dependents[index])] = true
-				}
-			}
 		}
 
 		self.readOffsets = readOffsets
@@ -176,7 +170,6 @@ struct TypeFactsOutcomes: Sendable {
 		declarations = cells.outcomes.map(\.declaration)
 		boundBefore = cells.outcomes.map(\.boundBefore)
 		self.pinnedReads = pinnedReads
-		self.pinIsUndecided = pinIsUndecided.contains(true) ? pinIsUndecided : []
 		let pinsAnySource = input.sourcePins.contains(.pinned)
 		sourceIsPinned = pinsAnySource ? input.sourcePins.map { $0 == .pinned } : []
 		pinnedCallOffsets = pinsAnySource ? callOffsets : []
@@ -377,13 +370,6 @@ struct TypeFactsOutcomes: Sendable {
 		pinnedReads.isEmpty ? [] : pinnedReads[Int(readOffsets[Int(variant)]) + position]
 	}
 
-	/// Whether the pin of `variant`'s read at `position` is undecided: a pinned source passed it a caller's parameter,
-	/// which may hold the mock root's value on one call and another declaration's on the next, so one parameter of the
-	/// callee cannot carry what the pin passes.
-	func pinIsUndecided(of variant: Int32, at position: Int) -> Bool {
-		!pinIsUndecided.isEmpty && pinIsUndecided[Int(readOffsets[Int(variant)]) + position]
-	}
-
 	/// Whether the source of `variant`'s call at `edgeIndex` for the callee's read at `position` is pinned: where the
 	/// caller's answer is the mock root's binding, the callee is passed `nil` there.
 	func sourceIsPinned(ofCall edgeIndex: Int, of variant: Int32, at position: Int) -> Bool {
@@ -402,8 +388,6 @@ struct TypeFactsOutcomes: Sendable {
 	private let boundBefore: [Int32]
 	/// Per cell, what reaches it where a pin can (`pinnedReads(of:at:)`); empty where nothing is pinnable.
 	private let pinnedReads: [TypeFactsPinnedReads]
-	/// Per cell, whether its pin is undecided (`pinIsUndecided(of:at:)`); empty where none is.
-	private let pinIsUndecided: [Bool]
 	/// Per source, whether it is pinned (`Input.sourceIsPinned`), with the offsets of each variant's calls and each call's
 	/// sources that find it; all empty where none is.
 	private let sourceIsPinned: [Bool]
@@ -511,7 +495,6 @@ struct TypeFactsOutcomes: Sendable {
 		self.declarations = declarations
 		self.boundBefore = boundBefore
 		pinnedReads = []
-		pinIsUndecided = []
 		sourceIsPinned = []
 		pinnedCallOffsets = []
 		pinnedSourceOffsets = []

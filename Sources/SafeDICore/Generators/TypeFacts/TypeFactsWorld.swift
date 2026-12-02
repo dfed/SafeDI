@@ -254,6 +254,10 @@ protocol TypeFactsRecordReads {
 	func keys(of variant: VariantID) -> ArraySlice<AnswerID>
 	/// What each read of the variant comes to, parallel to `keys(of:)` (the outcomes fold).
 	func outcomes(of variant: VariantID) -> ArraySlice<TypeFactsOutcome>
+}
+
+/// What every track reads of one world.
+protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordVariantCount {
 	/// Whether the source of the variant's call at `edgeIndex` for the callee's read at `position` is pinned by a required
 	/// receive of the variant's type: the callee is passed `nil` where the variant's answer is the mock root's binding
 	/// (`TypeFactsOutcomes.Input.sourceIsPinned`).
@@ -261,13 +265,6 @@ protocol TypeFactsRecordReads {
 	/// What reaches the variant's read at `position` where the mock root's pins can pin it, over every call into it
 	/// (`TypeFactsOutcomes.pinnedReads(of:at:)`).
 	func pinnedReads(of variant: VariantID, at position: Int) -> TypeFactsPinnedReads
-	/// Whether the pin of the variant's read at `position` is undecided, so that no one parameter carries what its calls
-	/// pass (`TypeFactsOutcomes.pinIsUndecided(of:at:)`).
-	func pinIsUndecided(of variant: VariantID, at position: Int) -> Bool
-}
-
-/// What every track reads of one world.
-protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordVariantCount {
 	/// The `PropertyID.raw` of the property the declaration is built as, -1 for the root.
 	func propertyID(of declaration: DeclarationID) -> Int32
 	func builtType(of declaration: DeclarationID) -> TypeID
@@ -589,10 +586,6 @@ extension TypeFactsGraph: TypeFactsWorld {
 
 	func pinnedReads(of variant: VariantID, at position: Int) -> TypeFactsPinnedReads {
 		outcomes.pinnedReads(of: variant, at: position)
-	}
-
-	func pinIsUndecided(of variant: VariantID, at position: Int) -> Bool {
-		outcomes.pinIsUndecided(of: variant, at: position)
 	}
 
 	var rootReadArrivals: TypeFactsArrivals {
