@@ -248,10 +248,13 @@ extension MockLowering {
 		/// The binding of each dependency the mock cannot build that `mock()` takes as a `@Sendable` autoclosure, by its
 		/// property, from the local the parameter is read into (`sendableAutoclosureLocalBindingLines(indent:)`): what the type
 		/// that instantiates it binds at the top of its function, as the walk does (`sendableAutoclosureBindings`), and what
-		/// the mocked type binds before its nodes where it instantiates it.
+		/// the mocked type binds before its nodes where it instantiates it. None for a parameter named apart from its
+		/// dependency's label: the walk binds its value under the name apart and routes each receive of the label beneath to
+		/// it, which the records' names do not serve, so the dependency keeps the `uncoveredDependency` refusal and the walk
+		/// lays the root out.
 		var sendableAutoclosurePlaceBindings: [Property: MockPlaceBuilderBinding] {
 			var bindings = [Property: MockPlaceBuilderBinding]()
-			for parameter in uncoveredRootParameters where parameter.isSendableAutoclosure {
+			for parameter in uncoveredRootParameters where parameter.isSendableAutoclosure && parameter.label == parameter.property.label {
 				let localName = MockLowering.sendableAutoclosureLocalName(of: parameter.label)
 				bindings[parameter.property] = MockPlaceBuilderBinding(
 					dependency: parameter.property,
