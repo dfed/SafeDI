@@ -2398,7 +2398,7 @@ jobs:
           done
 
   # Runs the suite once, with compile checks and coverage, from the bundle
-  # "Build Tests on Linux" built, as four parts, each in a job of its own.
+  # "Build Tests on Linux" built, as five parts, each in a job of its own.
   # In one process the suite took 45.6 to 77.4 minutes over nine runs with
   # every compile check skipped (runs 46403561576 and 46407669685 among
   # them): about 7,300 of its 8,490 tests ended in the first 20 minutes, and
@@ -2406,7 +2406,13 @@ jobs:
   # sharing four cores, on a runner whose speed varied 1.7 times. The parts
   # are groups of verify.yml's "Verify Tests on Linux", with its selections:
   # the seam smoke seeds, the other smoke tests and every test no other
-  # selection names each get a part, and the four largest targets share one.
+  # selection names each get a part, the seam target has one and three other
+  # large targets share one. One seam suite, SafeDIToolSeamScopeByTypeTests,
+  # runs with the tests no selection names instead: its twenty-four-screen
+  # test is one thread of work that ended 10 to 19 minutes after every other
+  # test of whatever job ran it (28.4 and 37.4 minutes in Verify's seam
+  # group, where the others ended by 11.8 and 18.3; runs 46805991481 and
+  # 46805622253), so it goes where the cores are least shared.
   # Keep the selections in step with verify.yml's; a selection that drops or
   # repeats a test fails "Build and Test on Linux" below either way. The
   # last part runs every test the others' filters leave out, so a new
@@ -2429,13 +2435,17 @@ jobs:
       matrix:
         include:
           - part: targets
-            selection: --filter ^SafeDIToolMockTests\. --filter ^SafeDIToolSeamTests\. --filter ^SafeDIToolDependencyTreeTests\. --filter ^SafeDIToolTests\.
+            selection: --filter ^SafeDIToolMockTests\. --filter ^SafeDIToolDependencyTreeTests\. --filter ^SafeDIToolTests\.
+          - part: seams
+            selection: --filter ^SafeDIToolSeamTests\. --skip ^SafeDIToolSeamTests\.SafeDIToolSeamScopeByTypeTests(/|$)
           - part: fuzzer-seam-smoke
             selection: --filter ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/seamSmokeSeeds
           - part: fuzzer-smoke
             selection: --filter ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/ --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/seamSmokeSeeds
+          # Skips the seam target but for the suite named above; `(/|$)` keeps
+          # the suite itself, which a skip of its name alone would drop.
           - part: others
-            selection: --skip ^SafeDIToolMockTests\. --skip ^SafeDIToolSeamTests\. --skip ^SafeDIToolDependencyTreeTests\. --skip ^SafeDIToolTests\. --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/
+            selection: --skip ^SafeDIToolMockTests\. --skip ^SafeDIToolSeamTests\.(?!SafeDIToolSeamScopeByTypeTests(/|$)) --skip ^SafeDIToolDependencyTreeTests\. --skip ^SafeDIToolTests\. --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/
     steps:
       - name: Require the Build
         env:
@@ -2507,7 +2517,9 @@ jobs:
       # 46393825793 and 46409013933). As the parts of this job they took 9.2
       # minutes for the tests no selection names, 16.3 for the seam smoke
       # seeds, 16.6 for the other smoke tests and 19.1 for the four targets
-      # (run 46437366910), so the limit is about twice the slowest.
+      # (run 46437366910), so the limit is about twice the slowest. The seam
+      # target has had a part of its own since, and one of its suites runs
+      # with the tests no selection names (the job's comment says why).
       - name: Test
         id: tests
         timeout-minutes: 42
@@ -2519,6 +2531,9 @@ jobs:
           LLVM_PROFILE_FILE: ${{ runner.temp }}/unit-suite-profiles/unit-suite-%p.profraw
         run: |
           set -o pipefail
+          # A selection is a regular expression, whose `?` and `*` are not
+          # for the shell to match against file names.
+          set -f
           # shellcheck disable=SC2086 # The selection is words to split.
           .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest --testing-library swift-testing $SELECTION 2>&1 | tee "$RUNNER_TEMP/linux-test-output.txt"
           # The count of tests the run's last line reports, which "Build and
@@ -2535,7 +2550,7 @@ jobs:
           if-no-files-found: error
           overwrite: true
       # A part whose tests wrote no profile fails here, as the one process
-      # did: "Build and Test on Linux" merges exactly four.
+      # did: "Build and Test on Linux" merges exactly five.
       - name: Merge the Part's Coverage Profile
         shell: bash
         env:
@@ -2700,7 +2715,7 @@ jobs:
         env:
           BUNDLE_TESTS: ${{ needs.linux-build.outputs.tests }}
           # The count of parts in "Build and Test on Linux (…)"'s matrix.
-          EXPECTED_PARTS: 4
+          EXPECTED_PARTS: 5
         run: |
           parts=$(find linux-test-counts -name '*.txt' | wc -l)
           sum=0
@@ -2731,7 +2746,7 @@ jobs:
         shell: bash
         env:
           # The count of parts in "Build and Test on Linux (…)"'s matrix.
-          EXPECTED_PARTS: 4
+          EXPECTED_PARTS: 5
         run: |
           shopt -s nullglob
           profiles=(linux-test-profiles/*.profdata)
