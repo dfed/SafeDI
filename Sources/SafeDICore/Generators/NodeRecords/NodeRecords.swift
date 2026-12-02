@@ -2174,6 +2174,14 @@ extension NodeRecords {
 			if kind == .builtByInitializer {
 				try NodeRecords.requireReceivesOnlyIfAvailableAnswered(of: declaration, variant: variant, in: world, answers: onlyIfAvailableAnswers)
 			}
+			// A deliberate gap: a hand-written mock a fill's tree builds the node with that takes an argument without a default
+			// no dependency of the type is passed to (one only an `#if` clause the build does not select declares, in a build
+			// that compiles no generated mock) is passed the value of its own name by the walk
+			// (`Initializer.createHandWrittenMockArgumentList`), which the world records no read of, so the records leave the
+			// root to the walk. A read of that name in the world's facts would lift it.
+			guard NodeRecords.fillTreeHandWrittenMock(of: declaration, in: world).map({ $0.function.argumentsWithoutDefaultFulfilledByNone(of: world.scope(of: declaration).instantiable.dependencies).isEmpty }) != false else {
+				throw NodeRecordRefusal.construction
+			}
 			func makeRecord(children: [GeneratedCode]) throws(NodeRecordRefusal) -> PlaceRecord {
 				switch kind {
 				// A hole's place is made above, from no record.
