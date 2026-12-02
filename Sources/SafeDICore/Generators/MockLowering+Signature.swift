@@ -80,6 +80,9 @@ extension MockLowering {
 		// The builders the calls of other modules' public mocks pass up, in label order, each one
 		// parameter of `mock()` among the flat received parameters.
 		var passedUpBuilders = [PassedUpBuilder]()
+		/// The properties the calls inside fills that a `@Sendable` function makes receive the builders they pass up as, in
+		/// label order: the fills read each under its label, which `mock()` binds from the builder of its family.
+		var propertiesPassedUpByCallsInsideSendableFills = [Property]()
 
 		/// Every builder an internal mock takes, from the one classification of its parameters (`seamMockBuilders`), which the
 		/// calls' builders and the places inside their fills read (`filledCallBuilders`).
@@ -454,17 +457,10 @@ extension ScopeGenerator {
 		for parameter in namedUncoveredParameters where parameter.label != parameter.property.label {
 			uncoveredParameterNamesByLabelAndType[parameter.property.label, default: [:]][parameter.property.typeDescription] = parameter.label
 		}
-		// A builder a call inside a fill passes up is a flat received parameter, which a `@Sendable` function that makes the
-		// call captures, so `mock()` takes it `@Sendable`, as it takes one a call outside the fills passes up (`passedUpType(of:)`
-		// in `seamMockBuilders`).
-		let propertiesPassedUpSendably = tree.names.propertiesPassedUpSendablyByCallsInsideFills
 		var flatReceivedParameters = zip(flatReceivedProperties, flatReceivedNames).map { property, name in
 			MockLowering.RootSignature.Parameter(
 				property: property,
 				defaultExpression: flatParameterMockDefaults[property.typeDescription]?.expression,
-				typeSource: propertiesPassedUpSendably.contains(property) && !property.typeDescription.isSendableFunction
-					? property.typeDescription.asSendableBuilder.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping).asSource
-					: nil,
 				name: name,
 			)
 		}
@@ -495,6 +491,7 @@ extension ScopeGenerator {
 		signature.passedUpBuilders = passedUpBuilders
 		signature.seamMockBuilders = parameters.seamMockBuilders
 		signature.filledCallBuildersByFamilyOfSharedCall = parameters.filledCallBuildersByFamilyOfSharedCall
+		signature.propertiesPassedUpByCallsInsideSendableFills = tree.names.propertiesPassedUpByCallsInsideSendableFills
 		for override in onlyIfAvailableOverrides where parameters.unavailableDependencyOverrideProperties.contains(override.receivedProperty) {
 			signature.unavailableDependencyOverrideNames[override.receivedProperty] = override.name
 		}
@@ -736,17 +733,19 @@ extension ScopeGenerator {
 		names.propertyNodes = propertyNodes
 		names.unavailableDependencyProperties = unavailableProperties
 		names.rootHoleSiteProperties = rootHoleSiteProperties
-		// The families of the builders the calls pass up, which only a tree that passes one up walks for.
-		if readsFills, !passedUpBuilderProperties.isEmpty {
-			names.passedUpBuilderFamilies = passedUpBuilderFamilies(of: orderedChildGenerators)
-		}
 		// The calls that fill builders and the places inside their fills, which only a tree that holds such a call walks for.
+		var callsInsideFillsOfSendableFunctions = [ScopeGenerator]()
 		if readsFills, holdsCallFillingBuilder {
 			let found = callsFillingBuilders(of: orderedChildrenComputedAfresh(propertiesGeneratedLater: []))
 			names.fillPlaces = found.fillPlaces
 			names.namesDeclaredInFills = found.namesFillsDeclare
 			names.filledCalls = found.filledCalls
-			names.propertiesPassedUpSendablyByCallsInsideFills = propertiesPassedUpSendably(byCallsInsideFills: found.filledCalls)
+			callsInsideFillsOfSendableFunctions = found.filledCalls.filter { !$0.enclosingCalls.isEmpty && $0.isInsideSendableFunction }.map(\.generator)
+		}
+		// The families of the builders the calls pass up, which only a tree that passes one up walks for.
+		if readsFills, !passedUpBuilderProperties.isEmpty || !callsInsideFillsOfSendableFunctions.isEmpty {
+			names.passedUpBuilderFamilies = passedUpBuilderFamilies(of: orderedChildGenerators, callsInsideFillsOfSendableFunctions: callsInsideFillsOfSendableFunctions)
+			names.propertiesPassedUpByCallsInsideSendableFills = passedUpBuilderFamilies(of: [], callsInsideFillsOfSendableFunctions: callsInsideFillsOfSendableFunctions).keys.sorted()
 		}
 		return TreeNames(
 			names: names,
