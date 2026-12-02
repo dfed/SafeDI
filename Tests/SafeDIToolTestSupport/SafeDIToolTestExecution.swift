@@ -659,6 +659,12 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	// No row of a column space drops an ID, and no fold masks its reads with rows numbered otherwise (`BitColumnSpaceChecks`).
+	observers.append { generate in
+		try await BitColumnSpaceChecks.checking(handingOn: BitColumnSpaceObservation.observer) {
+			try await generate()
+		}
+	}
 	// The fold that decides whether any route is walked must send every graph the walk rejects to the walk, and answer alike
 	// reading a mock scope map’s facts folded once (`FulfillmentFoldChecks`).
 	observers.append { generate in

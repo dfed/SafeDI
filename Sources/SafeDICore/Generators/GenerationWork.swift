@@ -366,6 +366,12 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsGraph.columnElementCount`). A column of what each subtree builds held, on a chain or a cycle, as many
 		/// elements as the declarations squared, which no generation read.
 		case holdingWorldFacts
+		/// Holding what the declarations of a module's worlds of per-type facts read and receive from above: the 32-bit
+		/// elements of each world's read and label columns with their offsets and its rows of what each subtree reads and
+		/// receives (`TypeFactsGraph.readColumnsElementCount`), and of the reads table once for the module's tables, as
+		/// each world adds to it (`TypeFactsModuleTables.publishedReads()`). Each world held them for every declaration it
+		/// reaches, so roots that share declarations held them once per root.
+		case holdingReadColumns
 		/// Sizing the bit-set folds of a world's graph whose columns are the module's read or label IDs (`TypeFactsGraph.readColumns`,
 		/// `ReadsBeneathFills`): the columns of each such fold, and the entries of the column space that numbers the module's
 		/// IDs the world touches, once per world. A fold whose columns spanned the module's IDs set aside a word per 64 of them
@@ -383,6 +389,9 @@ public struct GenerationWork: Sendable {
 		/// build position and opened function. A world counts what it holds itself, once per world, and the module what each
 		/// world's build adds to its rows of clean declarations (`TypeFactsModuleEdges`).
 		case holdingEdgeColumns
+		/// Making the facts of each property of a module's tables (`TypeFactsModuleTables.publishedPropertyFacts(hashed:)`),
+		/// once per property for the module however many worlds give it an ID: each property whose facts are made.
+		case makingModulePropertyFacts
 		/// Building a world's graph of per-type facts: each property, type, label, module name or declaration location it
 		/// hashes to give it the world's ID, once per world (`TypeFactsWorldIDs`). A world reads by class the IDs its
 		/// records hold of the properties they build, and the rest by value, which no table interns when it is frozen
