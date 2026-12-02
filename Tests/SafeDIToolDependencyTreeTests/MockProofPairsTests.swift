@@ -35,6 +35,7 @@ import Testing
 /// `<folder>.production-order.tsv`, which an entry's allowance reads (`Scripts/mock-proof-report.py`).
 struct MockProofPairsTests {
 	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	func compare_provesEveryPair_inTheFolderTheEnvironmentNames() throws {
 		guard let directory = ProcessInfo.processInfo.environment["SAFEDI_MOCK_PROOF_PAIRS"] else { return }
 		let folders = try FileManager.default.contentsOfDirectory(atPath: directory).sorted().filter { folder in

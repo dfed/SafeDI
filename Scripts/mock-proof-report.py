@@ -4,7 +4,8 @@
 Combines the shards of a corpus's shipped mock proof (graph-fuzzer.yml's `mock_proof`). Each SHARD_OUT is one shard's
 Scripts/mock-proof-shipped.py output: its graphs.tsv, and pairs.verdicts.tsv, which MockProofPairsTests wrote for its
 pairs. Every seed FIRST…LAST must have an accepted graph in some shard, no graph may be rejected by either tool, and
-every pair must be EQUAL. Writes the counts, each seed with no accepted graph, each rejected graph and each pair that is
+every pair must be EQUAL. A seed the fuzzer marked as one whose graph the tool rejects by design (its shard's seeds.tsv
+says `rejected by design`) has nothing to prove: it is skipped, and named with the count in the summary. Writes the counts, each seed with no accepted graph, each rejected graph and each pair that is
 not EQUAL to SUMMARY (Markdown, for the job summary) and to standard output, and exits 1 when any is listed: nothing is
 skipped without a line. As a canary that ON and OFF are different tools, it also fails when the two wrote the same mocks
 for every graph both generated.
@@ -49,6 +50,7 @@ def main():
     first, last = (int(seed) for seed in sys.argv[1].split('-'))
     summary_path = sys.argv[2]
     graphs = []
+    designed = set()
     verdicts = []
     production_orders = {}
     faults = []
@@ -62,12 +64,14 @@ def main():
         if shard_verdicts is None and any(row[2].startswith('pairs') for row in shard_graphs):
             faults.append(f'{shard}: pairs were written and no pairs.verdicts.tsv, so the comparison did not run')
         graphs += shard_graphs
+        designed |= {int(row[0]) for row in rows(os.path.join(shard, 'seeds.tsv')) or [] if len(row) > 2 and row[2] == 'rejected by design'}
         verdicts += shard_verdicts or []
         for row in rows(os.path.join(shard, 'pairs.production-order.tsv')) or []:
             production_orders[row[0]] = row[1] if len(row) > 1 else ''
 
     graphs_by_seed = collections.Counter(int(row[0]) for row in graphs)
-    missing = [seed for seed in range(first, last + 1) if graphs_by_seed[seed] == 0]
+    missing = [seed for seed in range(first, last + 1) if graphs_by_seed[seed] == 0 and seed not in designed]
+    skipped = [seed for seed in range(first, last + 1) if graphs_by_seed[seed] == 0 and seed in designed]
     rejected = [row for row in graphs if row[2].startswith('rejected')]
     unequal = []
     allowed = []
@@ -87,7 +91,7 @@ def main():
     lines = [
         f'Shipped mock proof of seeds {first}…{last}: {len(graphs)} accepted graphs, {dict(sorted(outcomes.items()))};'
         f' {len(verdicts)} pairs, {len(verdicts) - len(unequal) - len(allowed)} EQUAL, {len(allowed)} allowed by an entry;'
-        f' {len(missing)} seeds with no accepted graph.',
+        f' {len(skipped)} seeds rejected by design, skipped; {len(missing)} seeds with no accepted graph.',
         '',
     ]
     # The canary: a run whose two tools write the same mocks for every graph compared nothing, as when both sides were
@@ -100,6 +104,8 @@ def main():
     lines += [f'- {row[2]}: seed {row[0]} ({row[1]}): {row[3] if len(row) > 3 else ""}' for row in rejected]
     lines += [f'- not EQUAL: {row[0]}: {row[1]}' for row in unequal]
     lines += [f'- allowed: {row[0]}: {row[2]}; {row[1]}' for row in allowed]
+    if skipped:
+        lines.append(f'- rejected by design, nothing to prove ({len(skipped)} seeds): ' + ', '.join(str(seed) for seed in skipped))
     text = '\n'.join(lines) + '\n'
     print(text, end='')
     with open(summary_path, 'a') as file:
